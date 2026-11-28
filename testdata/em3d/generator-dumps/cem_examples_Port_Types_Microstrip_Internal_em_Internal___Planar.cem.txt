@@ -1,0 +1,31 @@
+refusal (none)
+note Port 1 at (300, 0) µm is a pad-to-plane port: a vertical lumped sheet 1540 µm (1.54 mm) wide and 508 µm (0.508 mm) tall from 'Top Copper' down to 'Bottom Copper'. Its width is the pad's own across the sheet. It is centred on the label.
+note Port 2 at (19700, 0) µm is a pad-to-plane port: a vertical lumped sheet 1540 µm (1.54 mm) wide and 508 µm (0.508 mm) tall from 'Top Copper' down to 'Bottom Copper'. Its width is the pad's own across the sheet. It is centred on the label.
+note Via barrels in this EM problem are solid: 'Plated Through-Hole' (Fill Plated, 25 µm wall) is built solid. A hollow barrel's air core changes nothing an RF answer can see and meshes into inverted elements; a thermal problem keeps the wall.
+note The air box's floor is the underside of 'Bottom Copper' at 0 µm, as a PEC face: it is a drawn ground plane with no hole in it, under all the drawn metal, so nothing below it carries field. State the AirBox's ZMin to pad below it instead.
+solid Laminate PTFE-glass laminate Dielectric 1 box (-0.01,-0.02,1.8E-05) (0.03,0.02,0.000526)
+solid air Air Air 2 box (-0.01,-0.02,0.000526) (0.03,0.02,0.001088)
+solid Bottom Copper/1 Copper Conductor 3 extrude 0 1.8E-05 [0,-0.01 0.02,-0.01 0.02,0.01 0,0.01]
+solid Top Copper/1 Copper Conductor 4 extrude 0.000526 0.000544 [0,-0.0007700000000000001 0.02,-0.0007700000000000001 0.02,0.0007700000000000001 0,0.0007700000000000001]
+solid via/1 Copper Conductor 5 extrude 0 0.000544 [0,-0.00030000000000000003 0.0006000000000000001,-0.00030000000000000003 0.0006000000000000001,0.00030000000000000003 0,0.00030000000000000003]
+solid via/2 Copper Conductor 6 extrude 0 0.000544 [0.0194,-0.00030000000000000003 0.02,-0.00030000000000000003 0.02,0.00030000000000000003 0.0194,0.00030000000000000003]
+material Copper 1 - 0 1 58000000
+material PTFE-glass laminate 2.2 - 0.0009 1 0
+material Air 1 - 0 1 0
+port 1 port/1 Lumped Top Copper/1 Bottom Copper/1 (0.00030000000000000003,-0.0007700000000000001,1.8E-05) (0.00030000000000000003,0.0007700000000000001,0.000526) (0,0,1) 50 0 (0.00030000000000000003,0,0.000272) (-1,0,0) 0 - -
+port 2 port/2 Lumped Top Copper/1 Bottom Copper/1 (0.019700000000000002,-0.0007700000000000001,1.8E-05) (0.019700000000000002,0.0007700000000000001,0.000526) (0,0,1) 50 0 (0.019700000000000002,0,0.000272) (1,0,0) 0 - -
+box (-0.01,-0.02,0) (0.03,0.02,0.001088) Em3dFaces { XMin = Absorbing, XMax = Absorbing, YMin = Absorbing, YMax = Absorbing, ZMin = Pec, ZMax = Absorbing }
+freq 1000000000 10000000000 10 Linear 20
+type Driven eigen 3 1000000000
+ground 
+origin Bottom Copper/1 Conductor Bottom Copper LayerKey { Layer = 2, Datatype = 0 } -
+origin Laminate Dielectric Laminate - -
+origin Top Copper/1 Conductor Top Copper LayerKey { Layer = 1, Datatype = 0 } -
+origin air Air - - -
+origin via/1 Via Plated Through-Hole LayerKey { Layer = 7, Datatype = 0 } -
+origin via/2 Via Plated Through-Hole LayerKey { Layer = 7, Datatype = 0 } -
+material-source Air technology 'Port Types: board, connector and silicon' Materials
+material-source Copper technology 'Port Types: board, connector and silicon' Materials
+material-source PTFE-glass laminate technology 'Port Types: board, connector and silicon' Materials
+no-alpha 
+unknown-temperature 
