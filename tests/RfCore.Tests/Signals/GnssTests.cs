@@ -157,10 +157,17 @@ public class GnssTests
 
     [Theory]
     [InlineData(GnssSignal.GpsL1Ca, 45, 20)]
+    [InlineData(GnssSignal.BeidouB1I, 44, 20)]
+    public void G5_Cn0EstimateWithin1Db(GnssSignal sig, double cn0, int ms) => Cn0EstimateWithin1Db(sig, cn0, ms);
+
+    /// <summary>G5 for the two signals whose record takes over 10 s to generate and correlate.</summary>
+    [Theory]
+    [Trait("Category", "Benchmark")]
     [InlineData(GnssSignal.GpsL5, 45, 20)]
     [InlineData(GnssSignal.GalileoE1, 42, 40)]
-    [InlineData(GnssSignal.BeidouB1I, 44, 20)]
-    public void G5_Cn0EstimateWithin1Db(GnssSignal sig, double cn0, int ms)
+    public void G5_Cn0EstimateWithin1Db_LongRecords(GnssSignal sig, double cn0, int ms) => Cn0EstimateWithin1Db(sig, cn0, ms);
+
+    private static void Cn0EstimateWithin1Db(GnssSignal sig, double cn0, int ms)
     {
         int p1 = 2, p2 = 9;                                             // B1I: PRN 2 is a GEO (D2), PRN 9 a MEO/IGSO (D1)
         var s = new GnssShape(sig, [new(p1, 1800, 12), new(p2, -2600, 345, -3)], Cn0DbHz: cn0, RecordMs: ms, Seed: 7);

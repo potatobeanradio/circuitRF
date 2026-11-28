@@ -1,0 +1,31 @@
+refusal (none)
+note 3 shape(s) came from 1 placed instance(s), flattened into world coordinates for extraction.
+note 3 overlapping conductor shape(s) were merged into 1 — copper that overlaps on one level is one conductor, in 3D as in the planar model.
+note Port 1 ('1') at (0, 0 mil) was taken to be on the conductor's low-x (left) end (the port's own direction), driving current in the +x direction, at 50 Ω.
+note Port 2 ('2') at (866.1417, 0 mil) was taken to be on the conductor's high-x (right) end (the port's own direction), driving current in the −x direction, at 50 Ω.
+note Port 1 at its line's end is a vertical lumped sheet 1100 µm (43.3071 mil) wide and 508 µm (20 mil) tall from 'Top Copper (1 oz)' down to 'Bottom Copper (1 oz)': the nearest ground-reference plane with metal under the port.
+note Port 2 at its line's end is a vertical lumped sheet 1100 µm (43.3071 mil) wide and 508 µm (20 mil) tall from 'Top Copper (1 oz)' down to 'Bottom Copper (1 oz)': the nearest ground-reference plane with metal under the port.
+note Robust meshing removed 4 of 18 outline points that lay within a fraction of a micrometre of the line through their neighbours; no outline moved by more than 8.67362E-13 µm.
+note The air box's floor is the underside of 'Bottom Copper (1 oz)' at 0 µm, as a PEC face: it is a drawn ground plane with no hole in it, under all the drawn metal, so nothing below it carries field. State the AirBox's ZMin to pad below it instead.
+solid Substrate Laminate Dielectric 1 box (-0.010686534184782609,-0.011236534184782609,3.5000000000000004E-05) (0.03268653418478261,0.011236534184782609,0.0005430000000000001)
+solid air Air Air 2 box (-0.010686534184782609,-0.011236534184782609,0.0005430000000000001) (0.03268653418478261,0.011236534184782609,0.0011560000000000001)
+solid Bottom Copper (1 oz)/1 Copper Conductor 3 extrude 0 3.5000000000000004E-05 [0.024540000000000003,0.0030900000000000003 -0.00254,0.0030900000000000003 -0.00254,-0.0030900000000000003 0.024540000000000003,-0.0030900000000000003]
+solid Top Copper (1 oz)/1 Copper Conductor 4 extrude 0.0005430000000000001 0.0005780000000000001 [0.022000000000000002,-0.00055 0.022000000000000002,0.00055 0.014410000000000001,0.00055 0.014410000000000001,-0.0001 0.005,-0.0001 0.005,0.0001 0.01421,0.0001 0.01421,0.00055 0,0.00055 0,-0.00055]
+material Copper 1 - 0 1 58000000
+material Laminate 3.66 - 0.0037 1 0
+material Air 1 - 0 1 0
+port 1 port/1 Lumped Top Copper (1 oz)/1 Bottom Copper (1 oz)/1 (0,-0.00055,3.5000000000000004E-05) (0,0.00055,0.0005430000000000001) (0,0,1) 50 0 (0,0,0.00028900000000000003) (1,0,0) 0 - -
+port 2 port/2 Lumped Top Copper (1 oz)/1 Bottom Copper (1 oz)/1 (0.022000000000000002,-0.00055,3.5000000000000004E-05) (0.022000000000000002,0.00055,0.0005430000000000001) (0,0,1) 50 0 (0.022000000000000002,0,0.00028900000000000003) (-1,0,0) 0 - -
+box (-0.010686534184782609,-0.011236534184782609,0) (0.03268653418478261,0.011236534184782609,0.0011560000000000001) Em3dFaces { XMin = Absorbing, XMax = Absorbing, YMin = Absorbing, YMax = Absorbing, ZMin = Pec, ZMax = Absorbing }
+freq 4600000000 5600000000 41 Linear 20
+type Driven eigen 3 4600000000
+ground 
+origin Bottom Copper (1 oz)/1 Conductor Bottom Copper (1 oz) LayerKey { Layer = 2, Datatype = 0 } -
+origin Substrate Dielectric Substrate - -
+origin Top Copper (1 oz)/1 Conductor Top Copper (1 oz) LayerKey { Layer = 1, Datatype = 0 } -
+origin air Air - - -
+material-source Air built in (free space)
+material-source Copper technology 'Schematic-to-layout test microstrip (0.508 mm, 1 oz)' Materials
+material-source Laminate technology 'Schematic-to-layout test microstrip (0.508 mm, 1 oz)' Materials
+no-alpha 
+unknown-temperature 

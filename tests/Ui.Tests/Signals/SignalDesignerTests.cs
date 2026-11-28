@@ -776,7 +776,7 @@ public class SignalDesignerTests : FirstLaunchUserState
         => SignalDesignerViewModel.Analyse(SignalComposer.Generate(new SignalSpec { Carriers = [c.ToSpec()] }));
 
     [Fact]
-    public void WifiPreset_SetsTheCard_AndReadsEvmAgainstTheMcsLimit_UnderItsMask()
+    public async Task WifiPreset_SetsTheCard_AndReadsEvmAgainstTheMcsLimit_UnderItsMask()
     {
         using var d = Designer();
         var c = Pick(d, d.ConnectivityMenus, "Wi-Fi", "802.11ax 80 MHz");
@@ -785,7 +785,8 @@ public class SignalDesignerTests : FirstLaunchUserState
         Assert.Contains("Std=ax;BW=80MHz;MCS=11;Oversample=4", RoundTrip(c));
         Assert.True(d.IsSingleCarrier && !d.CanClip && d.HasEvmTab);
         Assert.Equal("Packet power (dBm)", d.PowerLabel);
-        d.ShowPreview(SignalComposer.Generate(new SignalSpec { Carriers = [c.ToSpec()] }));
+        await d.PreviewAsync();                                               // supersedes the preset's scheduled preview
+        Assert.StartsWith("Ready", d.Status);
         Assert.True(d.HasConstellation);
         var (ds, stats) = Analysed(c);
         Assert.Matches(@"Wi-Fi EVM \d\.\d\d %.* limit .*\(MCS11, -35 dB\)   PASS", stats);
@@ -798,7 +799,7 @@ public class SignalDesignerTests : FirstLaunchUserState
     }
 
     [Fact]
-    public void GnssPreset_SetsTheCard_AndReadsEachPrnsCodePhaseAndCn0()
+    public async Task GnssPreset_SetsTheCard_AndReadsEachPrnsCodePhaseAndCn0()
     {
         using var d = Designer();
         var c = Pick(d, d.NavigationMenus, "GNSS", "GPS L1 C/A");
@@ -806,7 +807,8 @@ public class SignalDesignerTests : FirstLaunchUserState
         Assert.Equal(("GNSS", "L1CA", SignalDesignerViewModel.GnssPresetSatellites, "45"), (c.Standard, Field(c, "Signal"), Field(c, "Sats"), Field(c, "CN0")));
         RoundTrip(c);
         Assert.Equal("Quality", d.SecondTabHeader);
-        d.ShowPreview(SignalComposer.Generate(new SignalSpec { Carriers = [c.ToSpec()] }));
+        await d.PreviewAsync();                                               // supersedes the preset's scheduled preview
+        Assert.StartsWith("Ready", d.Status);
         Assert.False(d.HasConstellation);                                     // a per-PRN reading, no points to draw
         Assert.Contains("PRN 5", d.QualityText);
         var (ds, stats) = Analysed(c);
@@ -905,6 +907,7 @@ public class SignalDesignerTests : FirstLaunchUserState
     }
 
     [Fact]
+    [Trait("Category", "Benchmark")]
     public void OfdmPresets_SetTheNrOptionsAndTheNumerologyCard_AndReadTheirEvm()
     {
         using var d = Designer();

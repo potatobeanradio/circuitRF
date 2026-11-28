@@ -43039,3 +43039,12 @@ grounds. The step is now 900 (the Match pitch plus two grid steps) and the tank 
   (`tools/UiSnapshot --pcell-designer <cell folder>`).
 - The shared build lock was held by orphaned MSBuild reuse nodes for a whole session; the fix was `flock -o`, a fresh lock
   file and node reuse off.
+
+## Signal Designer tests: a preset's scheduled preview raced a direct `ShowPreview` (2026-11-28)
+
+- A preset schedules the automatic preview 400 ms later (`SchedulePreview`). Under xunit there is no UI
+  synchronization context, so that preview's continuation runs on a thread-pool thread and fills the same plots a test
+  thread is filling. `Plot.AutoscaleCore` then threw "Collection was modified". It showed only under load, when the test
+  took longer than 400 ms between the preset and its own preview. In the application both run on the UI thread.
+- A test that picks a preset and then wants a preview awaits `PreviewAsync()`. That call cancels the scheduled preview
+  first. A direct `ShowPreview` call does not cancel it. Both tests added in PR #92 now await `PreviewAsync()`.
