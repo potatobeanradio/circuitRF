@@ -43048,3 +43048,15 @@ grounds. The step is now 900 (the Match pitch plus two grid steps) and the tank 
   took longer than 400 ms between the preset and its own preview. In the application both run on the UI thread.
 - A test that picks a preset and then wants a preview awaits `PreviewAsync()`. That call cancels the scheduled preview
   first. A direct `ShowPreview` call does not cancel it. Both tests added in PR #92 now await `PreviewAsync()`.
+
+## Linux copies offered no vector format any Linux app reads (2026-11-29)
+
+- Every copy's PDF and SVG went on the macOS/Linux clipboard under the macOS UTIs `com.adobe.pdf` and
+  `public.svg-image`. Avalonia passes a platform format's identifier to the platform as is, and X11 names a
+  clipboard target by its MIME type. So on Linux and FreeBSD the targets were literally those UTI strings,
+  which no app there asks for, and Inkscape, LibreOffice and GIMP pasted the bitmap.
+- `ClipboardFormats.SetVector` now chooses the names for each platform: the UTIs on macOS, `application/pdf`
+  and `image/svg+xml` on Linux and FreeBSD. Windows is unchanged: only the plot and symbol copies reach the
+  Avalonia clipboard there, offering the PDF alone. The six writers (schematic, symbol, layout, wBond, the
+  3D view and Data Display plots) all call it rather than naming formats themselves.
+- Gate: `ClipboardVectorFormatTests`, one case per platform. It has not been pasted on a real Linux desktop.

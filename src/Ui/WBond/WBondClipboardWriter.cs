@@ -108,10 +108,7 @@ internal static class WBondClipboardWriter
 
         // ── macOS / Linux: one DataTransfer, native UTIs first, text last. ──
         var item = new DataTransferItem();
-        if (pdf is not null)
-            item.Set(ClipboardFormats.PdfNativeMacFormat, pdf);
-        if (svg is { } sv)
-            item.Set(ClipboardFormats.SvgNativeFormat, Encoding.UTF8.GetBytes(sv.Svg));
+        ClipboardFormats.SetVector(item, pdf, svg?.Svg);
         if (bmp is not null)
             item.Set(DataFormat.Bitmap, bmp);
         ClipboardPayload.Set(item, json);   // circuitRF's own; never plain text (ClipboardPayload)

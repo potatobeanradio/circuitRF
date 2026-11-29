@@ -112,12 +112,9 @@ public static class LayoutClipboard
             return;
         }
 
-        // ── macOS / Linux: Avalonia cross-platform clipboard (native PDF/SVG UTIs + PNG + text). ──
+        // ── macOS / Linux: Avalonia cross-platform clipboard (PDF/SVG under each platform's names + PNG). ──
         var item = new DataTransferItem();
-        if (pdf is not null)
-            item.Set(ClipboardFormats.PdfNativeMacFormat, pdf);
-        if (svg is { } sv)
-            item.Set(ClipboardFormats.SvgNativeFormat, Encoding.UTF8.GetBytes(sv.Svg));
+        ClipboardFormats.SetVector(item, pdf, svg?.Svg);
         if (bmp is not null)
             item.Set(DataFormat.Bitmap, bmp);
         ClipboardPayload.Set(item, json);   // circuitRF's own; never plain text (ClipboardPayload)

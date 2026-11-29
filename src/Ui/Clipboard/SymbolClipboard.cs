@@ -91,12 +91,8 @@ public static class SymbolClipboard
             if (worldW >= 1 && worldH >= 1)
             {
                 byte[]? pdf = TryRenderToPdf(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
-                if (pdf is not null)
-                    item.Set(OperatingSystem.IsWindows() ? ClipboardFormats.PdfNativeWinFormat : ClipboardFormats.PdfNativeMacFormat, pdf);
-
                 string? svg = TryRenderToSvg(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
-                if (svg is not null && !OperatingSystem.IsWindows())
-                    item.Set(ClipboardFormats.SvgNativeFormat, Encoding.UTF8.GetBytes(svg));
+                ClipboardFormats.SetVector(item, pdf, svg);
 
                 Bitmap? bmp = TryRenderToAvaloniaImage(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
                 if (bmp is not null)

@@ -82,12 +82,9 @@ public static class SchematicClipboard
             return;
         }
 
-        // ── macOS / Linux: Avalonia cross-platform clipboard (native PDF/SVG UTIs + PNG + text). ──
+        // ── macOS / Linux: Avalonia cross-platform clipboard (PDF/SVG under each platform's names + PNG). ──
         var item = new DataTransferItem();
-        if (pdf is not null)
-            item.Set(ClipboardFormats.PdfNativeMacFormat, pdf);
-        if (svg is { } sv)
-            item.Set(ClipboardFormats.SvgNativeFormat, Encoding.UTF8.GetBytes(sv.Svg));
+        ClipboardFormats.SetVector(item, pdf, svg?.Svg);
         if (bmp is not null)
             item.Set(DataFormat.Bitmap, bmp);
         ClipboardPayload.Set(item, json);   // circuitRF's own; never plain text (ClipboardPayload)
@@ -418,13 +415,40 @@ public static class SchematicClipboard
 internal static class ClipboardFormats
 {
     // "com.adobe.pdf" is the macOS UTI recognised by Keynote, Preview, Pages, etc.
-    // On Windows, Office apps don't recognise that UTI, so use the IANA MIME type instead.
     internal static readonly DataFormat<byte[]> PdfNativeMacFormat =
         DataFormat.CreateBytesPlatformFormat("com.adobe.pdf");
+
+    // "application/pdf": a registered format name on Windows, where Office does not know the UTI, and the
+    // X11 target name on Linux and FreeBSD.
     internal static readonly DataFormat<byte[]> PdfNativeWinFormat =
         DataFormat.CreateBytesPlatformFormat("application/pdf");
 
-    // "public.svg-image" is the macOS/Linux UTI for Illustrator, Inkscape, Keynote (Catalina+).
+    // "public.svg-image" is the macOS UTI for SVG (Illustrator, Keynote).
     internal static readonly DataFormat<byte[]> SvgNativeFormat =
         DataFormat.CreateBytesPlatformFormat("public.svg-image");
+
+    // "image/svg+xml" is the X11 target name Inkscape, LibreOffice and GIMP read on Linux and FreeBSD.
+    internal static readonly DataFormat<byte[]> SvgMimeFormat =
+        DataFormat.CreateBytesPlatformFormat("image/svg+xml");
+
+    internal enum Platform { MacOS, Windows, Unix }
+
+    internal static Platform Current =>
+        OperatingSystem.IsMacOS() ? Platform.MacOS : OperatingSystem.IsWindows() ? Platform.Windows : Platform.Unix;
+
+    /// <summary>
+    /// Puts a copy's PDF and SVG on <paramref name="item"/> under the names this platform's apps look for:
+    /// the UTIs on macOS, and the MIME types on Linux and FreeBSD, where X11 names a clipboard target by its
+    /// MIME type and no app looks for a macOS UTI. On Windows, only the plot and symbol copies reach here
+    /// (every other copy writes the Windows clipboard itself), and they offer the PDF alone, as before.
+    /// </summary>
+    internal static void SetVector(DataTransferItem item, byte[]? pdf, string? svg) => SetVector(item, pdf, svg, Current);
+
+    internal static void SetVector(DataTransferItem item, byte[]? pdf, string? svg, Platform platform)
+    {
+        if (pdf is not null)
+            item.Set(platform == Platform.MacOS ? PdfNativeMacFormat : PdfNativeWinFormat, pdf);
+        if (svg is not null && platform != Platform.Windows)
+            item.Set(platform == Platform.MacOS ? SvgNativeFormat : SvgMimeFormat, Encoding.UTF8.GetBytes(svg));
+    }
 }

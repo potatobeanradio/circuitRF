@@ -482,8 +482,8 @@ namespace CircuitRF.Ui.DataDisplay
 
         /// <summary>
         /// Builds a <see cref="DataTransfer"/> holding multiple clipboard representations:
-        /// PDF and SVG under their native macOS UTIs (com.adobe.pdf / public.svg-image) for
-        /// cross-app paste (Keynote, Preview, Illustrator), app-scoped PDF/SVG for
+        /// PDF and SVG under the names each platform's apps look for (<see cref="ClipboardFormats.SetVector(DataTransferItem, byte[], string)"/>:
+        /// macOS UTIs, Linux MIME types) for cross-app paste, app-scoped PDF/SVG for
         /// circuitRF-to-circuitRF fidelity, an optional raster bitmap (public.png) as a universal
         /// fallback, and the DataDisplay config JSON in <see cref="ClipboardPayload"/> for the Paste command —
         /// never as plain text, which a chat client would take in preference to every picture here.
@@ -493,9 +493,7 @@ namespace CircuitRF.Ui.DataDisplay
         {
             var item = new DataTransferItem();
 
-            item.Set(OperatingSystem.IsWindows() ? PdfNativeWinFormat : PdfNativeMacFormat, pdf);
-            if (!OperatingSystem.IsWindows())
-                item.Set(SvgNativeFormat, Encoding.UTF8.GetBytes(svg));
+            ClipboardFormats.SetVector(item, pdf, svg);
             if (bitmap is not null)
                 item.Set(DataFormat.Bitmap, bitmap);
             item.Set(PdfFormat, pdf);
@@ -512,13 +510,6 @@ namespace CircuitRF.Ui.DataDisplay
             DataFormat.CreateBytesApplicationFormat("circuitRF.pdf");
         internal static readonly DataFormat<string> SvgFormat =
             DataFormat.CreateStringApplicationFormat("circuitRF.svg");
-
-        private static readonly DataFormat<byte[]> PdfNativeMacFormat =
-            DataFormat.CreateBytesPlatformFormat("com.adobe.pdf");
-        private static readonly DataFormat<byte[]> PdfNativeWinFormat =
-            DataFormat.CreateBytesPlatformFormat("application/pdf");
-        private static readonly DataFormat<byte[]> SvgNativeFormat =
-            DataFormat.CreateBytesPlatformFormat("public.svg-image");
 
         // ---- Tab-delimited text writer (Table plots only) ---------------
 

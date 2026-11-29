@@ -172,8 +172,7 @@ public static class Viewer3DVectorExport
         {
             if (TopLevel.GetTopLevel(pane)?.Clipboard is not { } clipboard) { report("The view could not be copied: this window has no clipboard."); return; }
             var item = new DataTransferItem();
-            if (pdf is not null) item.Set(ClipboardFormats.PdfNativeMacFormat, pdf);
-            item.Set(ClipboardFormats.SvgNativeFormat, Encoding.UTF8.GetBytes(svg));
+            ClipboardFormats.SetVector(item, pdf, svg);
             if (bitmap is not null) item.Set(DataFormat.Bitmap, bitmap);
             var transfer = new DataTransfer();
             transfer.Add(item);
