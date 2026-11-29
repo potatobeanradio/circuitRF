@@ -376,9 +376,13 @@ public static class C3dThermal
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (e.Technology is null) return map;
-        foreach (var b in doc.EffectiveBlocks.Where(b => b.Enabled))
+        var enabled = doc.EffectiveBlocks.Where(b => b.Enabled).ToList();
+        foreach (var b in enabled)
             if (Thermal.ThermalEffectiveBlocks.Lower(doc, e, b, e.Technology, 0, out _) is { } low)
                 foreach (string r in low.Removed) map.TryAdd(r, b.Name);
+        // and what they replace together (a slab under two of them), as the lowering removes it
+        foreach (string r in Thermal.ThermalEffectiveBlocks.CoveredTogether(doc, e, enabled))
+            map.TryAdd(r, string.Join(" + ", enabled.Select(b => b.Name)));
         return map;
     }
 
@@ -706,17 +710,35 @@ public static class C3dThermal
         if (e is { Ok: true, Technology: not null })
         {
             var missing = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var stackup = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             var read = new HashSet<TechMaterial>(ReferenceEqualityComparer.Instance);
             foreach (var s in e.Solids)
             {
                 if (Thermal.ThermalMaterials.NotMeshed(s.Role, s.Material)) continue;
                 var (tech, baseName) = Thermal.ThermalMaterials.Source(e, s.Name, s.Material);
-                if (tech?.FindMaterial(baseName) is not { } tm) continue;      // undefined: elaboration's own refusal says
+                // A stackup entry that names no material (its own εr and tanδ) is no record of the technology's at all, and
+                // states no k: skipped here as "undefined", it passed check and Simulate, and the run reached the solve after
+                // the whole mesh and dereferenced a record that was never there.
+                if (tech?.FindMaterial(baseName) is not { } tm)
+                {
+                    if (IsStackupEntry(tech, baseName)) (stackup.TryGetValue(baseName, out var sl) ? sl : stackup[baseName] = []).Add(s.Name);
+                    continue;      // otherwise undefined: elaboration's own refusal says
+                }
                 if (Thermal.ThermalMaterials.Find(tech, baseName) is { } rec) read.Add(rec.Material);
                 else (missing.TryGetValue(tm.Name, out var l) ? l : missing[tm.Name] = []).Add(s.Name);
             }
             foreach (var (material, objects) in missing)
                 found.Add(D.MaterialK(name, material, objects));
+            foreach (var (entry, objects) in stackup)
+                found.Add(D.StackupK(name, entry, objects));
+
+            // A whole board's vias, meshed one by one: every barrel is cut out of every slab and pour it passes, and the 606 of a
+            // 25 × 37 mm six-layer board took 14 minutes to cut and more than 7 GB to join before a single element was made. An
+            // effective block makes the same board a minute's run; the warning says so before the wait, never refusing.
+            var replacedNow = doc.EffectiveBlocks.Any(b => b.Enabled) ? ReplacedBy(doc, e) : [];
+            int barrels = e.Solids.Count(x => x.Role != Em3dRole.Air && e.Origins.TryGetValue(x.Name, out var o) && o.Kind == Em3dObjectKind.Via
+                                              && !replacedNow.ContainsKey(x.Name));
+            if (barrels > ManyViaBarrels) found.Add(D.ManyVias(name, barrels));
             // the records the run will READ, held to the materials' own rules (a table running backwards, a k of zero): a
             // .ctech's check says so too, but a .c3d's check is what stands between the record and the solver
             // (one at a time: two technologies' same-name records are not a duplicate)
@@ -845,6 +867,7 @@ public static class C3dThermal
                 {
                     if (Thermal.ThermalMaterials.NotMeshed(sol.Role, sol.Material)) continue;
                     var (tech, baseName) = Thermal.ThermalMaterials.Source(e, sol.Name, sol.Material);
+                    // a stackup entry naming no material states no heat capacity either (the k check above names it)
                     if (tech?.FindMaterial(baseName) is not { } tm) continue;
                     if (Thermal.ThermalMaterials.HeatCapacity(e, sol.Name, sol.Material) is null)
                         (missing.TryGetValue(tm.Name, out var l) ? l : missing[tm.Name] = []).Add(sol.Name);
@@ -1127,6 +1150,14 @@ public static class C3dThermal
     /// would refuse at its first point, said before any meshing. A value is not EVALUATED here (a swept variable has no one
     /// value), only its names checked.
     /// </summary>
+    /// <summary>More via barrels than this, meshed one by one, draw the many-vias warning.</summary>
+    public const int ManyViaBarrels = 100;
+
+    /// <summary>True when <paramref name="name"/> is a stackup entry of <paramref name="tech"/> that names no material: a solid
+    /// built from it carries the entry's own numbers.</summary>
+    private static bool IsStackupEntry(Technology? tech, string name)
+        => tech?.Stackup.Layers.Any(l => string.Equals(l.Name, name, StringComparison.Ordinal) && string.IsNullOrEmpty(l.Material)) == true;
+
     public static string? Unresolvable(string text, ThermalQuantity quantity, C3dResolution resolution)
     {
         if (Unparsable(text, quantity) is { } why) return why;
@@ -1195,6 +1226,7 @@ public static class C3dThermal
         public const string BoundaryValueId  = "c3d.thermal.boundary-value";
         public const string SetupSourceId    = "c3d.thermal.setup-source";
         public const string MaterialKId      = "c3d.thermal.material-k";
+        public const string ManyViasId       = "c3d.thermal.many-vias";
         public const string SweepId          = "c3d.thermal.sweep";
         public const string SweepGeometryId  = "c3d.thermal.sweep-geometry";
         public const string MeasureId        = "c3d.thermal.measure";
@@ -1260,6 +1292,18 @@ public static class C3dThermal
             => E(MaterialKId, "Thermal setup '{setup}' meshes {objects}, made of '{material}', which states no thermal conductivity " +
                  "(ThermalK or ThermalKVsTemp). A thermal run never assumes one: add it to the material.",
                  ("setup", setup), ("material", material),
+                 ("objects", List(objects.Take(4)) + (objects.Count > 4 ? $" and {objects.Count - 4} more" : "")));
+        public static Diagnostic ManyVias(string setup, int barrels)
+            => Diagnostic.Create(ManyViasId, DiagnosticSeverity.Warning,
+                 "Thermal setup '{setup}' meshes {barrels} via barrels one by one: cutting each out of every layer it passes takes a long " +
+                 "time and a lot of memory, and may not finish on a whole board. An effective block (3D ▸ Draw ▸ Effective Block, then " +
+                 "Model on) stands in for the vias, planes and dielectric under it with one anisotropic block.",
+                 ("setup", setup), ("barrels", barrels.ToString(CultureInfo.InvariantCulture)));
+        public static Diagnostic StackupK(string setup, string entry, IReadOnlyList<string> objects)
+            => E(MaterialKId, "Thermal setup '{setup}' meshes {objects}, from the stackup entry '{entry}', which names no material: its own " +
+                 "numbers (εr, tanδ) state no thermal conductivity. A thermal run never assumes one: in the technology's stackup, set the " +
+                 "entry's Material to one that states ThermalK (FR-4 in the generic material library, for a glass-epoxy board).",
+                 ("setup", setup), ("entry", entry),
                  ("objects", List(objects.Take(4)) + (objects.Count > 4 ? $" and {objects.Count - 4} more" : "")));
         public static Diagnostic MaterialInvalid(string setup, string what)
             => E(MaterialInvalidId, "Thermal setup '{setup}' reads a material the solver cannot use: {what}", ("setup", setup), ("what", what));

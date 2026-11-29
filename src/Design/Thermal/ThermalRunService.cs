@@ -406,6 +406,7 @@ public static partial class ThermalRunService
                 control?.BeginStage("the mesh-convergence check");
                 notes.AddRange(ConvergenceCheck(document, e, t, gmsh.Installation.Path, runDir, conductivity, points[0], path, reads[0],
                                                 fields[0].Where(double.IsFinite).DefaultIfEmpty(0).Min(),
+                                                fields[0].Where(double.IsFinite).DefaultIfEmpty(0).Max(),
                                                 options, control, ct, global is null ? null : new ThermalField(global.Mesh, global.Temperatures[0])));
             }
 
@@ -953,7 +954,7 @@ public static partial class ThermalRunService
     /// moved. A report, not a refinement loop.</summary>
     private static IEnumerable<string> ConvergenceCheck(C3dDocument doc, C3dElaboration e, CemThermal t, string gmsh, string runDir,
                                                         List<ThermalConductivity> k, List<(string Var, double Value)> point, string path,
-                                                        Dictionary<string, ProbeRead> coarse, double coarseMinC, ThermalSolveOptions options,
+                                                        Dictionary<string, ProbeRead> coarse, double coarseMinC, double coarseMaxC, ThermalSolveOptions options,
                                                         RunControl? control, CancellationToken ct, ThermalField? global = null)
     {
         var fine = ThermalLowerings.Build(doc, e, t, CheckScale, out string? why);
@@ -972,6 +973,10 @@ public static partial class ThermalRunService
         catch (InvalidOperationException x) { return [$"The mesh-convergence check could not be solved: {x.Message}"]; }
         var read = ReadProbes(doc.Probes, fine, new ThermalField(mesh, sol.Temperature), doc.DbuPerMicron);
         var lines = new List<string> { $"Mesh-convergence check: every element size × {CheckScale} ({mesh.TetCount:N0} tetrahedra), the first sweep point." };
+        // the hottest point of the whole model, always: a setup with no probe got the line above and nothing it could judge by
+        double hot = sol.Temperature.Where(double.IsFinite).DefaultIfEmpty(0).Max(), hotRise = coarseMaxC - coarseMinC;
+        lines.Add($"  the hottest point: {coarseMaxC:F4} → {hot:F4} °C, changed by {hot - coarseMaxC:+0.0000;-0.0000} °C" +
+                  (hotRise > 0 ? $" ({100 * (hot - coarseMaxC) / hotRise:+0.000;-0.000} % of its rise)." : "."));
         foreach (var (name, c) in coarse)
         {
             if (!read.TryGetValue(name, out var f)) continue;
@@ -1011,7 +1016,10 @@ public static partial class ThermalRunService
                 conductivity.Add(block.Conductivity);
                 continue;
             }
-            var rec = ThermalMaterials.For(e, lowering.Regions[i].Solid, lowering.Regions[i].Material)!;
+            // check refuses a material stating no k before any meshing; reaching here without one is a defect, said as one
+            var rec = ThermalMaterials.For(e, lowering.Regions[i].Solid, lowering.Regions[i].Material)
+                      ?? throw new InvalidOperationException($"'{lowering.Regions[i].Solid}' ({lowering.Regions[i].Material}) states no thermal conductivity, " +
+                                                             "and the setup's check did not refuse it.");
             if (rec.LookThroughNote is { } look && !notes.Contains(look)) notes.Add(look);
             records.Add(rec);
             var m = rec.Material;

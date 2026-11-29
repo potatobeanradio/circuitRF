@@ -113,6 +113,41 @@ public static class ThermalEffectiveBlocks
         => e.Origins.TryGetValue(s.Name, out var o) && o.StackupEntry is not null &&
            o.Kind is Em3dObjectKind.Dielectric or Em3dObjectKind.Conductor or Em3dObjectKind.Via or Em3dObjectKind.Air;
 
+    /// <summary>
+    /// How far a solid may reach past the blocks and still count as replaced, metres: a block is drawn by hand to a board's
+    /// edge, and a board's 78 nm beyond it kept the whole laminate in the run as an edge strip of that width, which the mesher
+    /// then had to fill. What a block leaves under a micrometre carries nothing a thermal run can see.
+    /// </summary>
+    public const double CoverTolerance = 1e-6;
+
+    /// <summary>
+    /// The solids a set of enabled blocks replaces TOGETHER: each one a block may replace whose box their boxes cover between
+    /// them, though no single block holds it. Blocks tiling a board left a pour or a dielectric slab running across two of
+    /// them in the run, cut to nothing by the blocks it lay under: its empty remains selected nothing in the mesh, and the run
+    /// refused after the whole geometry had been built. Judged on the solid's box, so a solid reaching beyond the blocks is kept
+    /// (and cut, keeping the part outside), as one reaching out of a single block is.
+    /// </summary>
+    public static IReadOnlyList<string> CoveredTogether(C3dDocument doc, C3dElaboration e, IReadOnlyList<C3dEffectiveBlock> blocks)
+    {
+        if (blocks.Count < 2) return [];
+        double tol = 1e-6 / doc.DbuPerMicron;
+        var boxes = blocks.Select(b => Box(doc, b)).ToList();
+        var covered = new List<string>();
+        foreach (var s in e.Solids)
+        {
+            if (!Replaceable(e, s)) continue;
+            var bb = Em3dProblem.Bounds(s.Primitive);
+            // the blocks reaching it, each holding its whole height
+            var under = boxes.Where(x => Cuts(bb, x.Min, x.Max, tol)).ToList();
+            if (under.Count < 2 || under.Any(x => bb.Z0 < x.Min.Z - CoverTolerance || bb.Z1 > x.Max.Z + CoverTolerance)) continue;
+            var footprint = Rect(new Point3(bb.X0, bb.Y0, 0), new Point3(bb.X1, bb.Y1, 0));
+            var cover = Clipper.Union(new Paths64(under.SelectMany(x => Rect(x.Min, x.Max))), FillRule.NonZero);
+            var left = Clipper.Difference(footprint, Clipper.InflatePaths(cover, CoverTolerance * Nm, JoinType.Miter, EndType.Polygon), FillRule.NonZero);
+            if (left.Count == 0 || left.Sum(p => Math.Abs(Clipper.Area(p))) == 0) covered.Add(s.Name);
+        }
+        return covered;
+    }
+
     /// <summary>The box of block <paramref name="b"/>, metres.</summary>
     public static (Point3 Min, Point3 Max) Box(C3dDocument doc, C3dEffectiveBlock b)
     {
@@ -182,7 +217,7 @@ public static class ThermalEffectiveBlocks
         for (int k = 0; k + 1 < cuts.Count; k++)
         {
             double z0 = cuts[k], z1 = cuts[k + 1], mid = 0.5 * (z0 + z1);
-            var painted = new List<(Em3dSolid Solid, Paths64 Area)>();
+            var mines = new List<(Em3dSolid Solid, Paths64 Area, Rect64 Bounds)>();
             int layerVias = 0;
             foreach (var s in inside)
             {
@@ -195,15 +230,25 @@ public static class ThermalEffectiveBlocks
                 }
                 var mine = Clipper.Intersect(fp, box, FillRule.EvenOdd);
                 if (mine.Count == 0) continue;
-                for (int i = 0; i < painted.Count; i++)
-                    painted[i] = (painted[i].Solid, Clipper.Difference(painted[i].Area, mine, FillRule.NonZero));
-                painted.Add((s, mine));
+                mines.Add((s, mine, Clipper.GetBounds(mine)));
                 if (e.Origins.TryGetValue(s.Name, out var o) && o.Kind == Em3dObjectKind.Via && s.Primitive is Em3dCylinder c &&
                     c.AxisStart.X >= lo.X && c.AxisStart.X <= hi.X && c.AxisStart.Y >= lo.Y && c.AxisStart.Y <= hi.Y)
                 {
                     layerVias++;
                     vias.Add(s.Name);
                 }
+            }
+            // Each solid keeps what no later (outranking) solid takes: its area less the union of the later ones that reach its
+            // box, in one difference. Subtracting each new solid from every earlier one was a difference per PAIR — a board's
+            // 600 vias and its pours made hundreds of thousands per layer, and a block over a whole board took minutes.
+            var painted = new List<(Em3dSolid Solid, Paths64 Area)>(mines.Count);
+            for (int i = 0; i < mines.Count; i++)
+            {
+                var (si, ai, bi) = mines[i];
+                var later = new Paths64();
+                for (int j = i + 1; j < mines.Count; j++)
+                    if (Touch(bi, mines[j].Bounds)) later.AddRange(mines[j].Area);
+                painted.Add((si, later.Count == 0 ? ai : Clipper.Difference(ai, later, FillRule.NonZero)));
             }
             double cu = 0, cuK = 0, di = 0, diK = 0;
             double? rhoC = 0;
@@ -237,7 +282,7 @@ public static class ThermalEffectiveBlocks
             layers.Add(layer);
         }
         var mix = Mix(layers);
-        var removed = inside.Where(s => Within(Em3dProblem.Bounds(s.Primitive), lo, hi, tol)).Select(s => s.Name).ToList();
+        var removed = inside.Where(s => Within(Em3dProblem.Bounds(s.Primitive), lo, hi, CoverTolerance)).Select(s => s.Name).ToList();
         var solid = new Em3dSolid(b.Name, EffectiveMaterial(b.Name), Em3dRole.Conductor, new Em3dBox(lo, hi), order);
         return new EffectiveBlockLowering(b.Name, solid, removed, mix, vias.Count);
     }
@@ -245,11 +290,16 @@ public static class ThermalEffectiveBlocks
     /// <summary>The material name an effective block's region carries (no technology record has it).</summary>
     public static string EffectiveMaterial(string block) => $"effective block {block}";
 
+    /// <summary>True for the material an effective block's region carries.</summary>
+    public static bool IsEffectiveMaterial(string material) => material.StartsWith("effective block ", StringComparison.Ordinal);
+
     private static bool Cuts((double X0, double Y0, double Z0, double X1, double Y1, double Z1) a, Point3 lo, Point3 hi, double tol)
         => a.X0 < hi.X - tol && a.X1 > lo.X + tol && a.Y0 < hi.Y - tol && a.Y1 > lo.Y + tol && a.Z0 < hi.Z - tol && a.Z1 > lo.Z + tol;
 
     private static bool Within((double X0, double Y0, double Z0, double X1, double Y1, double Z1) a, Point3 lo, Point3 hi, double tol)
         => a.X0 >= lo.X - tol && a.X1 <= hi.X + tol && a.Y0 >= lo.Y - tol && a.Y1 <= hi.Y + tol && a.Z0 >= lo.Z - tol && a.Z1 <= hi.Z + tol;
+
+    private static bool Touch(Rect64 a, Rect64 b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
     private static string Um(double m) => (m * 1e6).ToString("G6", System.Globalization.CultureInfo.InvariantCulture);
 

@@ -32986,3 +32986,42 @@ decisions. What is worth keeping here, because it was found the hard way:
 - **`check` warned that a `cpcell:` generator "is not built in, and no kit loaded here offers it"**: its generator test did
   not register `DesignedPCellResolver` for the workspace, as Update Layout does. It now takes a designed cell's generator
   as offered.
+
+## A whole board's thermal run: refusals that came too late, and where the time went (2026-11-29)
+
+A user's thermal setup on an imported six-layer board (25 × 37 mm, 606 plated vias, 105 µm copper) meshed slowly and then
+complained. Run headlessly under a memory watchdog:
+
+- **No boundary** (`NoSink`): `check` already said so. The other refusal was not said.
+- **A stackup entry naming no material** carries its own εr and tanδ and no thermal conductivity. `C3dThermal.Setup`'s k check
+  skipped it as an "undefined material, elaboration refuses that", but elaboration accepts it, so the board passed check and
+  Simulate. The run would have reached `Conductivities` after the whole mesh and dereferenced the missing record
+  (`ThermalMaterials.For(...)!`). Now `D.StackupK` names each entry and the fix (set its Material to one stating ThermalK, FR-4
+  for glass-epoxy), and the run throws a defect's message there instead of a null dereference.
+- **Building the geometry** took 14 minutes (793 cuts), and joining the solids then passed 7 GB with no element made. About ten
+  cuts carry the time: each dielectric slab and ground pour against the 300–680 via barrels that pass through it, 70–230 s each.
+  Two cuts the writer stated did nothing, and both are gone. A cut between solids whose boxes overlap and whose footprints do
+  not (`Em3dFootprintOverlap.MayShare`: a pad in its pour's clearance hole, a via through an antipad) is skipped. A via's bore as
+  a second tool beside its own barrel (`Inside`) is also skipped. Tools fell from 16,701 to 7,911 with byte-identical results
+  on the via-field gate (126,430 tetrahedra and 29.4001 °C either way), but the big cuts were no faster: their cost is the
+  barrels that really cross. The estimate said so before any of it: 245 million tetrahedra, 119 GB. The estimate line (panel
+  and `explain --analysis`) now says when the solve will not fit this machine (`ThermalSizeEstimate.MemoryWarning`), and
+  `check` warns past 100 via barrels meshed one by one (`D.ManyVias`), naming the effective block.
+- **Effective blocks**, the answer the warning names, had three defects of their own:
+  - `Lower` subtracted every new solid's footprint from every earlier one, a Clipper difference per pair. A board's vias
+    and pours made `check` take over five minutes. It now takes one difference per solid: its area less the union of the
+    later solids reaching its box. The fractions are unchanged and pinned against the hand-worked annulus arithmetic. Check
+    now takes 3.4 s.
+  - Blocks tiling a board replaced only what each held whole. A laminate or pour running under two of them stayed in the
+    run, cut to nothing; its empty remains failed the mesh after a 262 s geometry build (`CoveredTogether`).
+  - Coverage was judged to a nanometre. A board 78 nm wider than blocks drawn by hand to its edge kept every laminate as an
+    edge strip, and the estimate counted each strip's whole box at the laminate's element size: 11 million tetrahedra against
+    a real 18,107. `CoverTolerance` is 1 µm, and the estimate leaves out the box volume a block covers.
+- **The convergence check** compared probes only, and a setup with none got its heading and nothing else. It now always
+  reports the hottest point (coarse → fine, as a share of the rise).
+
+With five blocks tiling the board, FR-4 dielectrics, convection on the exposed faces and a 0.5–2 W sweep, the same board runs
+in 7 s (18,107 tetrahedra, 222 MB). R_th is 52.5 °C/W, and the convergence check moves the hottest point by 1.7 % of its rise.
+Not changed: the thermal sizing's MinThroughThickness = 2 for every solid. It is what puts a board's slabs at 245 million
+tetrahedra, and the DC lowering's in-plane sizing is the precedent. Changing it moves every validated thermal number, so it
+is a decision for its own measured brief.

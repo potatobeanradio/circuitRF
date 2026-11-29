@@ -110,6 +110,7 @@ public sealed class ThermalRunTests(ITestOutputHelper output) : IDisposable
         Assert.All(data["thermal.Energy:balance"].RealValues, b => Assert.True(b <= 1e-6, $"balance {b}"));
         Assert.Contains("energy balance", stderr);
         Assert.Contains("Mesh-convergence check", stderr);                                // R-em3d74-5e, a report
+        Assert.Contains("the hottest point:", stderr);                                    // always: a setup with no probe got nothing
         Assert.Contains("probe 'die_top' (max):", stderr);
 
         string pvd = Path.Combine(ws, "results", "Cell Hot.thermal", "postpro", "paraview", "thermal", "thermal.pvd");

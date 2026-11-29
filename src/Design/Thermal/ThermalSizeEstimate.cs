@@ -25,11 +25,18 @@ public sealed record ThermalSizeEstimate(long Elements, long Unknowns, ThermalSo
         var z = input.Sizing;
         double sizeMax = z.Scale * GmshGeoWriter.ThermalMaxElementM(input);
         double elements = 0, background = sizeMax;
+        // an effective block outranks what it reaches into: a solid it covers in part is meshed only outside it, and counting the
+        // solid's whole box at its own (fine) size put a board's laminate, cut to an edge strip, at 11 million tetrahedra
+        var blocks = input.Solids.Where(s => ThermalEffectiveBlocks.IsEffectiveMaterial(s.Material)).Select(s => Em3dProblem.Bounds(s.Primitive)).ToList();
         foreach (var s in input.Solids)
         {
-            var (x0, y0, z0, x1, y1, z1) = Em3dProblem.Bounds(s.Primitive);
+            var b = Em3dProblem.Bounds(s.Primitive);
             double h = z.Scale * GmshGeoWriter.ThermalSolidSizeM(input, s);
-            elements += (x1 - x0) * (y1 - y0) * (z1 - z0) / (TetVolume * h * h * h);
+            double volume = Volume(b);
+            if (!ThermalEffectiveBlocks.IsEffectiveMaterial(s.Material))
+                foreach (var k in blocks) volume -= Volume((Math.Max(b.X0, k.X0), Math.Max(b.Y0, k.Y0), Math.Max(b.Z0, k.Z0),
+                                                            Math.Min(b.X1, k.X1), Math.Min(b.Y1, k.Y1), Math.Min(b.Z1, k.Z1)));
+            elements += Math.Max(0, volume) / (TetVolume * h * h * h);
             background = Math.Min(background, h);
         }
         foreach (var sh in input.Sheets)
@@ -55,6 +62,22 @@ public sealed record ThermalSizeEstimate(long Elements, long Unknowns, ThermalSo
         long tets = (long)Math.Ceiling(Math.Max(elements, input.Solids.Count));
         long unknowns = (long)Math.Ceiling(tets * (z.Order == 2 ? P2NodesPerTet : P1NodesPerTet));
         return Of(tets, unknowns, options);
+    }
+
+    private static double Volume((double X0, double Y0, double Z0, double X1, double Y1, double Z1) b)
+        => Math.Max(0, b.X1 - b.X0) * Math.Max(0, b.Y1 - b.Y0) * Math.Max(0, b.Z1 - b.Z0);
+
+    /// <summary>
+    /// When the solve needs more memory than this machine has, the sentence that says so, with what makes it fit; null when it
+    /// fits. Said before the run: a whole board's estimate was 119 GB on a 16 GB machine, and the run spent a quarter of an hour
+    /// building geometry before it could fail.
+    /// </summary>
+    public string? MemoryWarning(long? physicalBytes = null)
+    {
+        long have = physicalBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        if (have <= 0 || MemoryBytes <= have) return null;
+        return $"That is more than this machine's {have / 1073741824.0:F0} GB: the run will not fit. An effective block over a via field, " +
+               "or fewer elements (Through thickness, Across a source), is what makes it smaller.";
     }
 
     /// <summary>brief-dfr36-1 R-dfr36-1-2 — the solver and the memory for a known count, which a mesh on disk gives exactly.</summary>

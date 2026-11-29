@@ -617,7 +617,8 @@ public sealed partial class EmSetupEditorViewModel
             var solver = t.Mesh?.Solver switch { ThermalMeshSolver.Direct => ThermalSolverKind.Direct, ThermalMeshSolver.Iterative => ThermalSolverKind.Iterative, _ => ThermalSolverKind.Auto };
             var est = ThermalSizeEstimate.Of(lowering.Input, new ThermalSolveOptions { Solver = solver });
             return $"Estimate: ≈ {est.Elements:N0} elements, ≈ {est.Unknowns:N0} unknowns, the {est.Solver.ToString().ToLowerInvariant()} solver, " +
-                   $"≈ {est.MemoryBytes / 1e6:N0} MB. An estimate before meshing: each solid at its own element size.";
+                   $"≈ {est.MemoryBytes / 1e6:N0} MB. An estimate before meshing: each solid at its own element size." +
+                   (est.MemoryWarning() is { } tooBig ? " " + tooBig : "");
         }
         catch (Exception x) when (x is InvalidOperationException or ArgumentException) { return "No estimate: " + x.Message; }
     }

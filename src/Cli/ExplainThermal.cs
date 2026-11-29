@@ -102,7 +102,7 @@ internal static class ExplainThermal
                     $"about {size.Elements.ToString("N0", CultureInfo.InvariantCulture)} tetrahedra of order {low.Input.Sizing.Order}, " +
                     $"{size.Unknowns.ToString("N0", CultureInfo.InvariantCulture)} unknowns; the " +
                     $"{(size.Solver == CircuitRF.Thermal.ThermalSolverKind.Direct ? "direct (Cholesky)" : "iterative (PCG + AMG)")} solver; " +
-                    $"about {size.MemoryBytes / 1048576.0:F0} MB for the solve",
+                    $"about {size.MemoryBytes / 1048576.0:F0} MB for the solve" + (size.MemoryWarning() is { } tooBig ? ". " + tooBig : ""),
                     "an estimate from the sizing rules (each solid at its own element size, each heat source's graded shell, each " +
                     "mesh region's box); the direct solver below 5,000 unknowns (brief 72's crossover), unless the setup's " +
                     "Mesh.Solver says otherwise"));

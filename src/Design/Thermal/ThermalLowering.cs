@@ -191,6 +191,9 @@ public static class ThermalLowerings
         }
         if (blocks.Count > 0)
         {
+            var enabled = doc.EffectiveBlocks.Where(b => b.Enabled).ToList();
+            foreach (string r in ThermalEffectiveBlocks.CoveredTogether(doc, e, enabled))
+                replacedBy.TryAdd(r, string.Join(" + ", enabled.Select(b => b.Name)));
             solids.RemoveAll(s => replacedBy.ContainsKey(s.Name));
             voids.RemoveAll(s => replacedBy.ContainsKey(s.Name));
             solids.AddRange(blocks.Select(bl => bl.Solid));

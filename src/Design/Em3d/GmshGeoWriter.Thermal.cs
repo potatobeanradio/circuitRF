@@ -215,7 +215,9 @@ public static partial class GmshGeoWriter
                                .DistinctBy(x => x.FileName).ToList();
 
         L("// ---- disjoint by construction order: each solid loses what a higher-order solid takes -----");
-        var bounds = input.Solids.Select(s => Em3dProblem.Bounds(s.Primitive)).ToList();
+        // solids first, then voids: whether two share volume is asked of their footprints, not only of their boxes
+        var overlap = new Em3dFootprintOverlap([.. input.Solids.Select(s => s.Primitive), .. input.Voids.Select(v => v.Primitive)]);
+        int voidAt = input.Solids.Count;
         var precedence = Em3dPrecedence.Of([.. input.Solids, .. input.Voids], []);
         if (precedence.Shift > 0) L("// metal takes precedence over dielectric: every metal is ranked above every dielectric (em-3d.md §6.3a)");
         // brief-em3d-76 — an air solid that outranks a meshed one it overlaps cuts it, as in EM, and is then deleted
@@ -224,10 +226,9 @@ public static partial class GmshGeoWriter
         {
             var v = input.Voids[k];
             int pv = precedence.Of(v);
-            var vb = Em3dProblem.Bounds(v.Primitive);
             var of = Enumerable.Range(0, input.Solids.Count)
                                .Where(i => (pv > precedence.Of(input.Solids[i]) || pv == precedence.Of(input.Solids[i]) && v.Order > input.Solids[i].Order)
-                                           && Overlap(bounds[i], vb)).ToList();
+                                           && overlap.MayShare(i, voidAt + k)).ToList();
             if (of.Count == 0) continue;
             voidCuts.Add((k, of));
             L($"// void {Comment(v.Name)}: {Comment(v.Material)}, never meshed; it cuts what it outranks");
@@ -235,15 +236,18 @@ public static partial class GmshGeoWriter
         }
         for (int i = 0; i < input.Solids.Count; i++)
         {
-            var tools = new List<string>();
             int pi = precedence.Of(input.Solids[i]);
-            for (int j = 0; j < input.Solids.Count; j++)
+            var solidTools = Enumerable.Range(0, input.Solids.Count).Where(j =>
             {
-                if (j == i) continue;
+                if (j == i) return false;
                 int pj = precedence.Of(input.Solids[j]);
-                if ((pj > pi || (pj == pi && j > i)) && Overlap(bounds[i], bounds[j])) tools.Add($"s{j}[]");
-            }
-            tools.AddRange(voidCuts.Where(c => c.Of.Contains(i)).Select(c => $"v{c.Void}[]"));
+                return (pj > pi || (pj == pi && j > i)) && overlap.MayShare(i, j);
+            }).ToList();
+            var tools = solidTools.Select(j => $"s{j}[]").ToList();
+            // a void wholly inside a solid this cut already takes is taken with it: a via's bore inside its barrel cut a pour a
+            // second time, half of every pour's and dielectric's tools
+            tools.AddRange(voidCuts.Where(c => c.Of.Contains(i) && !solidTools.Any(j => overlap.Inside(voidAt + c.Void, j)))
+                                   .Select(c => $"v{c.Void}[]"));
             if (tools.Count == 0) continue;
             L($"s{i}[] = BooleanDifference{{ Volume{{s{i}[]}}; Delete; }}{{ Volume{{{string.Join(", ", tools)}}}; }};");
         }

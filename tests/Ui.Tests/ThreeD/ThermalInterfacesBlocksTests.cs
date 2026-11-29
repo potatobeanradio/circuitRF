@@ -6,6 +6,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em3d;
@@ -156,6 +157,122 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         Assert.Equal(EmRunStatus.Refused, refused.Status);
         Assert.Contains("cuts through 'flange'", refused.Error);
     }
+
+    /// <summary>
+    /// The block measures each layer's phases exactly: the board's plated vias (300 µm drill, 50 µm wall, so a 100 µm bore) in
+    /// a 2 mm square over the field. In a plane the bores are the void and the rest copper; in the laminate the barrels' annuli
+    /// are copper, the bores void and the rest laminate. Each solid's area is what no outranking solid takes, in one difference.
+    /// </summary>
+    [Fact]
+    public void Gate4_TheBlocksPhases_AreTheViaFieldsAnnulusArithmetic()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, path) = BoardDocument(ws);
+        var b = new C3dEffectiveBlock { Name = "vias", Min = new(500 * Um, 500 * Um, Z(e, 0)), Size = new(2000 * Um, 2000 * Um, Z(e, 1) - Z(e, 0)), Enabled = true };
+        var low = ThermalEffectiveBlocks.Lower(doc, e, b, e.Technology!, 1, out string? why);
+        Assert.True(low is not null, why);
+        double area = 2e-3 * 2e-3, bore = 16 * Math.PI * 100e-6 * 100e-6, barrel = 16 * Math.PI * (150e-6 * 150e-6 - 100e-6 * 100e-6);
+        // the 32-gon a round via is drawn as, against the circle: well inside 1 % of each fraction
+        foreach (var (layer, _, _) in low!.Mixture.Layers)
+        {
+            output.WriteLine($"{layer.Name}: copper {layer.CopperFraction:P3}, dielectric {layer.DielectricFraction:P3}, void {layer.VoidFraction:P3}");
+            bool plane = layer.DielectricFraction == 0;
+            Assert.Equal(bore / area, layer.VoidFraction, 0.01 * bore / area);
+            Assert.Equal(plane ? 1 - bore / area : barrel / area, layer.CopperFraction, 0.01 * barrel / area);
+        }
+        Assert.Equal(16, low.Vias);
+    }
+
+    /// <summary>
+    /// Blocks tiling a board: a plane or a laminate running under both is replaced by the two together, though neither holds it.
+    /// Left in the run it was cut to nothing by the blocks it lay under, and its empty remains failed the mesh after the whole
+    /// geometry had been built.
+    /// </summary>
+    [Fact]
+    public void TwoBlocksTilingTheBoard_ReplaceWhatRunsUnderBoth()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), dz = Z(e, 1) - z0;
+        C3dEffectiveBlock[] halves =
+        [
+            new() { Name = "west", Min = new(0, 0, z0), Size = new(1500 * Um, 3000 * Um, dz), Enabled = true },
+            new() { Name = "east", Min = new(1500 * Um, 0, z0), Size = new(1500 * Um, 3000 * Um, dz), Enabled = true },
+        ];
+        var together = ThermalEffectiveBlocks.CoveredTogether(doc, e, halves);
+        var spanning = e.Solids.Where(s => ThermalEffectiveBlocks.Replaceable(e, s) && Em3dProblem.Bounds(s.Primitive) is var bb
+                                           && bb.X0 < 1.5e-3 && bb.X1 > 1.5e-3).Select(s => s.Name).ToList();
+        Assert.NotEmpty(spanning);
+        Assert.Equal(spanning.Order(StringComparer.Ordinal), together.Order(StringComparer.Ordinal));
+        // and one block alone replaces nothing together
+        Assert.Empty(ThermalEffectiveBlocks.CoveredTogether(doc, e, [halves[0]]));
+        // drawn by hand to the board's edge, short of it by under a micrometre (the field's board was 78 nm wider than its
+        // blocks): still replaced, rather than left in the run as an edge strip the mesher must fill
+        halves[0].Min = new(500, 0, z0);
+        halves[0].Size = new(1500 * Um - 500, 3000 * Um, dz);
+        Assert.Equal(spanning.Order(StringComparer.Ordinal), ThermalEffectiveBlocks.CoveredTogether(doc, e, halves).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// A stackup entry that names no material carries its own εr and tanδ and no thermal conductivity. Check skipped it as an
+    /// undefined material, so a board straight from an import passed check and Simulate, and the run reached the solve after
+    /// the whole mesh. It is refused, naming the entry and how to give it one.
+    /// </summary>
+    [Fact]
+    public void AStackupEntryNamingNoMaterial_IsRefusedByCheck_NotFoundByTheSolve()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        string techPath = Path.Combine(ws, "board.ctech");
+        var tech = TechPersistence.LoadFromFile(techPath);
+        foreach (var l in tech.Stackup!.Layers.Where(l => l.Kind == StackupKind.Dielectric)) { l.Material = null; l.Epsr = 4.4; }
+        TechPersistence.SaveToFile(techPath, tech);
+        var (doc, e, path) = BoardDocument(ws);
+        var setup = Thermal("Hot", new CemThermal { Boundaries = [new() { Face = C3dThermal.ExposedFaces, Kind = ThermalBoundaryKind.Convection, H = "10", AmbientC = "25" }] });
+        doc.HeatSources = [Sheet("fet", 0, 1250, 1250, 500, 500, "1", offsetDbu: Z(e, 1))];
+        var found = C3dThermal.Setup("Hot", setup, doc, e, C3dResolver.Resolve(doc, C3dCell.Of(path)));
+        var stackup = found.Where(d => d.Id == C3dThermal.D.MaterialKId).Select(d => d.Render()).ToList();
+        Assert.NotEmpty(stackup);
+        Assert.All(stackup, m => Assert.Contains("names no material", m));
+    }
+
+    /// <summary>
+    /// The size estimate before meshing: a solid a block reaches into is meshed only outside it, so its box is not counted where
+    /// the block is (a board's laminate cut to an edge strip read 11 million tetrahedra, against a real mesh of 67,000). And a
+    /// solve larger than the machine's memory is said, with what makes it smaller.
+    /// </summary>
+    [Fact]
+    public void TheSizeEstimate_LeavesOutWhatABlockCovers_AndSaysWhenItWillNotFit()
+    {
+        var sizing = ThermalLowerings.Sizing(null);
+        // a 100 µm laminate over 1 cm², and a 1 mm block over 99 % of it (a block stands for the board's whole thickness)
+        Em3dSolid Slab(string name, string material, double x1, double z1) => new(name, material, Em3dRole.Dielectric,
+            new Em3dBox(new Point3(0, 0, 0), new Point3(x1, 0.01, z1)), 1);
+        var alone = new GmshThermalInput([Slab("laminate", "FR-4", 0.01, 1e-4)], [], [], Exposed: false, [], sizing);
+        var underBlock = new GmshThermalInput([Slab("laminate", "FR-4", 0.01, 1e-4), Slab("b", ThermalEffectiveBlocks.EffectiveMaterial("b"), 0.0099, 1e-3)],
+                                              [], [], Exposed: false, [], sizing);
+        long a = ThermalSizeEstimate.Of(alone).Elements, b = ThermalSizeEstimate.Of(underBlock).Elements;
+        Assert.True(b < a / 10, $"a laminate under a block for 99 % of it still counts {b:N0} of its {a:N0} elements");
+
+        var big = ThermalSizeEstimate.Of(1_000_000_000, 400_000_000, new CircuitRF.Thermal.ThermalSolveOptions());
+        Assert.Contains("more than this machine's 16 GB", big.MemoryWarning(16L << 30));
+        Assert.Null(ThermalSizeEstimate.Of(1000, 200, new CircuitRF.Thermal.ThermalSolveOptions()).MemoryWarning(16L << 30));
+    }
+
+    private static (C3dDocument Doc, C3dElaboration E, string Path) BoardDocument(string ws)
+    {
+        var doc = new C3dDocument { Instances = [new C3dInstance { Name = "U1", CellRef = "../../Board", View = C3dInstanceView.Layout }] };
+        string path = WriteC3d(ws, doc);
+        var e = C3dElaborator.ElaborateOnce(doc, path, null);
+        Assert.True(e.Ok, string.Join(" ", e.Refusals));
+        return (doc, e, path);
+    }
+
+    /// <summary>The board's bottom (0) or top (1) height, DBU.</summary>
+    private static long Z(C3dElaboration e, int top)
+        => (long)Math.Round((top == 0 ? e.Solids.Min(s => Em3dProblem.Bounds(s.Primitive).Z0) : e.Solids.Max(s => Em3dProblem.Bounds(s.Primitive).Z1)) * 1e9);
 
     /// <summary>
     /// The thermal series review: a block that cuts into a board solid only in part takes its footprint out of that solid's
