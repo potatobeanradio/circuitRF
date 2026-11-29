@@ -2,7 +2,7 @@
 //  PropertiesTypingSurvivesReloadTests.cs — a field of a .c3d's Properties panel typed in and not yet committed survives the
 //  reload that adopting the previous edit's scene performs. A heat source's corner was committed, the next field typed,
 //  and the reload rebuilt every field from the document: the typing vanished. And a heat source's power naming no variable
-//  is said under the field, not first by Simulate. A bond wire's point rows, loop height and span the same.
+//  is said under the field, not first by Simulate. A bond wire's point rows, loop height and span, and a polygon's outline points, the same.
 // ================================================================
 
 using CircuitRF.Design.Layout;
@@ -92,6 +92,33 @@ public sealed class PropertiesTypingSurvivesReloadTests : IDisposable
         Assert.Equal("360", p.WirePoints[1].XField.Text);
         Assert.Equal(span, p.WireSpan);
         Assert.Equal("210", p.WirePoints[1].ZField.Text);   // the committed one shows what is stored, not the text it was typed as
+    }
+
+    [Fact]
+    public void APolygonsNextPointTyped_WhileThePreviousEditsSceneIsAdopted_KeepsItsText()
+    {
+        var vm = Open(new C3dDocument
+        {
+            DisplayUnit = LayoutUnit.Um, SnapDbu = 1 * Um,
+            Objects =
+            [
+                new C3dSheet
+                {
+                    Name = "poly", Material = "Fill", Plane = C3dPlane.XY, Offset = 0,
+                    Outline = [new(0, 0), new(500 * Um, 0), new(700 * Um, 300 * Um), new(0, 400 * Um)],
+                },
+            ],
+        }, "poly");
+        var p = vm.Properties;
+        C3dOutlinePointRow Row(int i) => p.OutlinePoints.OfType<C3dOutlinePointRow>().Single(r => r.Index == i);
+        Row(1).X = "510";
+        p.CommitOutlinePoint(Row(1));               // its write reloads the panel before the commit returns
+        Row(2).Y = "320";                           // the next point typed meanwhile
+        Settle(vm);
+        Assert.Equal("320", Row(2).Y);
+        Assert.Equal("510", Row(1).X);              // the committed one, as stored
+        p.CommitOutlinePoint(Row(2));
+        Assert.Equal(320 * Um, ((C3dSheet)vm.Document.Objects.Single()).Outline[2].V);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────

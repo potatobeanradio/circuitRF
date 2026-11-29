@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using CircuitRF.Ui.Appearance;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Appearance;
 
@@ -31,6 +32,7 @@ public partial class AppearanceEditorView : UserControl
     public AppearanceEditorView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
         AddHandler(PointerReleasedEvent, (s, e) => Release(e.Source), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (s, e) => Release(e.Source), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyUpEvent, (s, e) => Release(e.Source), RoutingStrategies.Bubble, handledEventsToo: true);

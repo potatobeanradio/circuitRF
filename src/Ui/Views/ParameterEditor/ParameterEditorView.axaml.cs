@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.Ui.Views.Dialogs;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.ParameterEditor;
 
@@ -18,6 +19,7 @@ public partial class ParameterEditorView : UserControl
     public ParameterEditorView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
         DataContextChanged += OnDataContextChanged;
 
         // The vendor part picker (brief vendorlib-3 R-vl3-1a): keys in the Part field drive the

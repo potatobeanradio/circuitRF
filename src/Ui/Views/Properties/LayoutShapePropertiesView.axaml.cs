@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.Ui.Views.Dialogs;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Properties;
 
@@ -20,7 +21,11 @@ namespace CircuitRF.Ui.Views.Properties;
 /// since each row owns its own X/Y commit/revert.</summary>
 public partial class LayoutShapePropertiesView : UserControl
 {
-    public LayoutShapePropertiesView() => InitializeComponent();
+    public LayoutShapePropertiesView()
+    {
+        InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
+    }
 
     private LayoutShapePropertiesViewModel? Vm => DataContext as LayoutShapePropertiesViewModel;
 

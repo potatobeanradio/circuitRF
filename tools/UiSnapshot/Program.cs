@@ -1733,7 +1733,8 @@ foreach (var (kind, arg) in steps)
             }
             if (c3dShown is { } shownVm)
                 Console.WriteLine($"  properties error '{shownVm.Properties.Error}', status '{shownVm.StatusMessage}'");
-            Console.WriteLine($"--chars '{arg}': focus is {(host.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "none"} " +
+            Console.WriteLine($"--chars '{arg}': focus is {(host.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "none"}" +
+                              $"{(host.FocusManager?.GetFocusedElement() is Control { } focusedNow && !focusedNow.IsAttachedToVisualTree() ? " (DETACHED)" : "")} " +
                               $"'{(host.FocusManager?.GetFocusedElement() as TextBox)?.Text}'");
             break;
         }

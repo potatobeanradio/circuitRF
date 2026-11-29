@@ -170,9 +170,9 @@ public sealed class C3dOutlinePointRow
     public string X { get; set; } = "";
     public string Y { get; set; } = "";
     public string Z { get; set; } = "";
-    public string LoadedX { get; init; } = "";
-    public string LoadedY { get; init; } = "";
-    public string LoadedZ { get; init; } = "";
+    public string LoadedX { get; set; } = "";
+    public string LoadedY { get; set; } = "";
+    public string LoadedZ { get; set; } = "";
     public bool XReadOnly { get; init; }
     public bool YReadOnly { get; init; }
     public bool ZReadOnly { get; init; }
@@ -465,6 +465,10 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         foreach (var r in WirePoints.Where(r => r != _committing))
             foreach (var f in new[] { r.XField, r.YField, r.ZField })
                 if (f.Text != f.Loaded) typedPoints[(r.Index, f.Axis)] = f.Text;
+        // and a polygon's, a prism's or a polyline's outline points
+        var typedOutline = new Dictionary<int, (string X, string Y, string Z)>();
+        foreach (var r in OutlinePoints.OfType<C3dOutlinePointRow>())
+            if (r.Changed && r != _committing) typedOutline[r.Index] = (r.X, r.Y, r.Z);
         string? typedLoop = IsWire && WireLoopHeight != _wireLoaded.LoopHeight && !Equals(_committing, nameof(WireLoopHeight)) ? WireLoopHeight : null;
         string? typedSpan = IsWire && WireSpan != _wireLoaded.Span && !Equals(_committing, nameof(WireSpan)) ? WireSpan : null;
         Reloading?.Invoke();
@@ -481,6 +485,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
                 foreach (var r in WirePoints)
                     foreach (var f in new[] { r.XField, r.YField, r.ZField })
                         if (typedPoints.TryGetValue((r.Index, f.Axis), out string? t)) f.Text = t;
+                foreach (var r in OutlinePoints.OfType<C3dOutlinePointRow>())
+                    if (typedOutline.TryGetValue(r.Index, out var t)) (r.X, r.Y, r.Z) = t;
                 if (IsWire && typedLoop is not null) WireLoopHeight = typedLoop;
                 if (IsWire && typedSpan is not null) WireSpan = typedSpan;
             }
@@ -1327,7 +1333,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
             Error = $"A point is three lengths, in {LengthUnit} unless a unit is written.";
             return;
         }
-        Error = editor.SetOutlinePoint(ObjectIndex, row.Index, new C3dPoint3(x, y, z)) ?? "";
+        Committing(row, () => Error = editor.SetOutlinePoint(ObjectIndex, row.Index, new C3dPoint3(x, y, z)) ?? "");
+        (row.LoadedX, row.LoadedY, row.LoadedZ) = (row.X, row.Y, row.Z);     // committed or refused: no longer typing
     }
 
     /// <summary>3D editor round 3 — a wire point's Enter or lost focus: the point moved and the feet re-seated exactly as a

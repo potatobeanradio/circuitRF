@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using CircuitRF.Ui.ViewModels;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
@@ -13,6 +14,7 @@ public partial class NonlinearCvEditorView : UserControl
     public NonlinearCvEditorView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
     }
 
     private NonlinearCvEditorViewModel? Vm => DataContext as NonlinearCvEditorViewModel;

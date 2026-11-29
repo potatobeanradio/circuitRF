@@ -22,6 +22,8 @@ public partial class C3dPropertiesView : UserControl
         InitializeComponent();
         // 3D editor round 1 — Esc in a field cancels the edit and leaves the field.
         EscapeCancelsEdit.Attach(this);
+        // Tab into the next field across a reload; a click's replaced box is restored here, by field (OnReloaded)
+        KeepTypingAcrossRebuild.Attach(this, tabOnly: true);
         // brief-em3d-92 — the slider previews while it moves and writes on release: the pointer let go (its thumb captures it,
         // so the release may arrive as a lost capture) or an arrow key let go.
         TransparencySlider.AddHandler(PointerReleasedEvent, (_, _) => _vm?.CommitTransparencySlider(), RoutingStrategies.Bubble, handledEventsToo: true);
@@ -55,7 +57,7 @@ public partial class C3dPropertiesView : UserControl
         }
     }
 
-    // A reload rebuilds the dimension, thermal and wire-point fields, so the box being typed in is replaced by a new one and the keys went
+    // A reload rebuilds the dimension, thermal, wire-point and outline-point fields, so the box being typed in is replaced by a new one and the keys went
     // on into the old, detached box: the typing vanished. The caret moves to the new box of the same field.
     private (object Key, int Start, int End, int Caret)? _focusedField;
 
@@ -64,6 +66,7 @@ public partial class C3dPropertiesView : UserControl
         C3dDimensionField f => ("dimension", f.Path),
         C3dThermalTextField t => ("thermal", t.Key),
         C3dWirePointRow r => ("wire point", $"{r.Index}{box.Tag}"),     // a bond wire's point: its row, and x, y or z
+        C3dOutlinePointRow o => ("outline point", $"{o.Index}{box.Tag}"),
         _ => null,
     };
 
@@ -184,7 +187,8 @@ public partial class C3dPropertiesView : UserControl
 
     private void OnOutlinePointLostFocus(object? sender, RoutedEventArgs e)
     {
-        if (sender is TextBox { DataContext: C3dOutlinePointRow row }) _vm?.CommitOutlinePoint(row);
+        if (sender is Control gone && !gone.IsAttachedToVisualTree()) return;
+        if (sender is TextBox { DataContext: C3dOutlinePointRow row }) CommitAfterFocusMoves(() => _vm?.CommitOutlinePoint(row));
     }
 
     private void OnVertexKey(object? sender, KeyEventArgs e)

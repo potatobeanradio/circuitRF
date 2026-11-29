@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using CircuitRF.Ui.DataDisplay.ViewModels;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Properties;
 
@@ -19,6 +20,7 @@ public partial class DatasetsListView : UserControl
     public DatasetsListView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
         Loaded += OnLoaded;
     }
 

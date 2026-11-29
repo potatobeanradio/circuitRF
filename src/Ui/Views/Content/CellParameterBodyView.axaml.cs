@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.ViewModels;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Content;
 
@@ -13,7 +14,11 @@ public partial class CellParameterBodyView : UserControl
     private bool _suppressUnitCommit;
     private bool _suppressDimCommit;
 
-    public CellParameterBodyView() => InitializeComponent();
+    public CellParameterBodyView()
+    {
+        InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
+    }
 
     // ── Name TextBox ──────────────────────────────────────────────────────────
 

@@ -629,5 +629,28 @@ A user report from a thermal setup: a heat source's corner typed into Properties
 
 Gate: `PropertiesTypingSurvivesReloadTests`. Each half fails before the fix: a reload that keeps nothing, and one that keeps
 the field being committed. The click half is a view behaviour, verified with the `UiSnapshot` steps above, on a heat source
-and on the Thermal Output Wires example's wire. Not covered: a polygon's outline point rows (`OutlinePoints`) are rebuilt
-the same way and were left as they were.
+and on the Thermal Output Wires example's wire. A polygon's, prism's or polyline's outline point rows (`OutlinePoints`) were
+rebuilt the same way and are covered the same way: a box is found again by its row and its `Tag`.
+
+**Other panels had it too, and one shared behaviour covers them: `Controls/KeepTypingAcrossRebuild`.** A snapshot
+editor's commit re-reads the whole document and rebuilds its rows, or a reload replaces a row list. Reproduced headlessly
+with `--chars`:
+- a standalone `.cem`'s port rows (`ApplySnapshot` → `RebuildAll` → `PortRows`);
+- the layout Inspector's PCell parameter rows (a new value set is a new `CellRef`, so the rows are rebuilt);
+- by code, the parameter editor's wBond array and control rows when an array is renamed.
+
+Attached once per view, the behaviour watches the focused box. When the box leaves the tree while it still has focus, the
+box in the same place in the rebuilt panel takes focus, with what was typed and not yet committed, and the caret where it
+was. "The same place" is the same path of child indices down the visual tree from the host, to a control of the same type
+and tag. A position counted among the panel's controls moved: after the first commit Undo turns enabled, one more tab
+stop above every row. A box is tracked at its pointer press, not its GotFocus: the field being left commits as focus
+moves, and its rebuild detaches the clicked box before that box hears GotFocus. A host inside another host keeps its own
+boxes. Enter marks the typing committed, so the document's spelling comes back. Attached to the EM setup, technology,
+parameter, cell parameter, PCell parameter, VAR, datasets, C-V, Smith preferred values and appearance editors, the layout
+Inspector and the wBond wire panel. It does nothing where rows are refreshed in place, which is what the technology
+editor, the parameter editor's ordinary rows and the wBond app's vertex list do (each checked headlessly). **Tab** from a field into the next across a rebuild lost focus the same way (a `.cem` port's Z0, Tab: focus sat on the
+detached port-kind picker). Its target is worked out before focus moves, as the next tab stop in visual order (these
+panels set no TabIndex), and focused again in the rebuilt panel when focus was lost. The 3D Properties panel takes only
+this half (`tabOnly`). Not covered: a box rewritten in place while it is typed in (the parameter
+editor's wBond control rows' `Pull`, which runs only inside a commit). The 3D Properties panel keeps its own, more exact
+handling above. Verified headlessly; Ui.Tests has no headless window to drive it from.

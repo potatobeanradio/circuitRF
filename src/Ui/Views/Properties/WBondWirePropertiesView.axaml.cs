@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using CircuitRF.Ui.WBond;
 using CircuitRF.Ui.Views.Dialogs;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Properties;
 
@@ -17,7 +18,11 @@ namespace CircuitRF.Ui.Views.Properties;
 /// </summary>
 public partial class WBondWirePropertiesView : UserControl
 {
-    public WBondWirePropertiesView() => InitializeComponent();
+    public WBondWirePropertiesView()
+    {
+        InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
+    }
 
     private WBondWirePropertiesViewModel? Vm => DataContext as WBondWirePropertiesViewModel;
 

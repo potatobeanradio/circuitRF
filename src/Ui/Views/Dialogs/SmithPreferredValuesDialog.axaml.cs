@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using CircuitRF.Ui.Smith;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
@@ -16,7 +17,11 @@ namespace CircuitRF.Ui.Views.Dialogs;
 /// </remarks>
 public partial class SmithPreferredValuesDialog : Window
 {
-    public SmithPreferredValuesDialog() => InitializeComponent();
+    public SmithPreferredValuesDialog()
+    {
+        InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
+    }
 
     private void OnRowLostFocus(object? sender, RoutedEventArgs e)
         => Commit(sender);

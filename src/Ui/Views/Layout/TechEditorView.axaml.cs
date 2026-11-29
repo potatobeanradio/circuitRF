@@ -23,6 +23,7 @@ public partial class TechEditorView : UserControl
     public TechEditorView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
 
         // TUNNELLING, not bubbling: a ListBox handles Page Up/Down and Home/End itself (moving the
         // selection), and these lists are flattened so that selection is invisible — the keystroke

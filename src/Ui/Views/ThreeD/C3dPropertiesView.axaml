@@ -325,11 +325,11 @@
                         <DataTemplate DataType="t3:C3dOutlinePointRow">
                             <Grid ColumnDefinitions="22,*,3,*,3,*,46" Margin="0,1" ToolTip.Tip="{Binding Bound}">
                                 <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10" Opacity="0.6" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1" Text="{Binding X}" Classes="dim" Padding="3,1" IsReadOnly="{Binding XReadOnly}"
+                                <TextBox Grid.Column="1" Text="{Binding X}" Tag="x" Classes="dim" Padding="3,1" IsReadOnly="{Binding XReadOnly}"
                                          KeyDown="OnOutlinePointKey" LostFocus="OnOutlinePointLostFocus"/>
-                                <TextBox Grid.Column="3" Text="{Binding Y}" Classes="dim" Padding="3,1" IsReadOnly="{Binding YReadOnly}"
+                                <TextBox Grid.Column="3" Text="{Binding Y}" Tag="y" Classes="dim" Padding="3,1" IsReadOnly="{Binding YReadOnly}"
                                          KeyDown="OnOutlinePointKey" LostFocus="OnOutlinePointLostFocus"/>
-                                <TextBox Grid.Column="5" Text="{Binding Z}" Classes="dim" Padding="3,1" IsReadOnly="{Binding ZReadOnly}"
+                                <TextBox Grid.Column="5" Text="{Binding Z}" Tag="z" Classes="dim" Padding="3,1" IsReadOnly="{Binding ZReadOnly}"
                                          KeyDown="OnOutlinePointKey" LostFocus="OnOutlinePointLostFocus"/>
                                 <TextBlock Grid.Column="6" Text="{Binding EdgeText}" FontSize="9" Opacity="0.6"
                                            VerticalAlignment="Center" Margin="4,0,0,0" TextTrimming="CharacterEllipsis"/>

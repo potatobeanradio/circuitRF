@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using CircuitRF.Ui.Layout.Em;
 using CircuitRF.Ui.ViewModels;
+using CircuitRF.Ui.Controls;
 
 namespace CircuitRF.Ui.Views.Layout;
 
@@ -22,6 +23,7 @@ public partial class EmSetupEditorView : UserControl
     public EmSetupEditorView()
     {
         InitializeComponent();
+        KeepTypingAcrossRebuild.Attach(this);   // a commit that rebuilds the rows keeps the field being typed in
         EditTechButton.Click     += OnEditTechnologyClick;
         SaveAsButton.Click       += OnSaveAsClick;
         ChangeLayoutButton.Click += OnChangeLayoutClick;
