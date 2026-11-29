@@ -24,6 +24,9 @@ namespace CircuitRF.Render.DataDisplay
     /// </summary>
     public readonly record struct VswrReadout(string Text, SkiaSharp.SKPoint PointerPx);
 
+    /// <summary>Transient nearest-trace preview shown while the pointer rests near a curve.</summary>
+    public readonly record struct HoverReadout(IReadOnlyList<string> Lines, SkiaSharp.SKPoint PointerPx);
+
     // ============================================================
     //  TransformSet
     // ============================================================
@@ -352,7 +355,8 @@ namespace CircuitRF.Render.DataDisplay
             bool?                 alwaysShowSource = null,
             Action<SKCanvas, TransformSet>? overlay = null,
             TrialLayerCache?      trialCache      = null,
-            bool                  drawCard        = true)
+            bool                  drawCard        = true,
+            HoverReadout?         hoverReadout    = null)
         {
             // The card (Plot.Card): the plot sits on the panel display controls and marker boxes are drawn on, under
             // everything else, for every plot kind — fitted to what the plot draws (PlotCanvasGeometry.CardSpan). A host
@@ -618,7 +622,54 @@ namespace CircuitRF.Render.DataDisplay
                     canvas.DrawText(ro.Text, ro.PointerPx.X + 10f, ro.PointerPx.Y - 10f,
                                     SKTextAlign.Left, font, paint);
                 }
+
             }
+            if (hoverReadout is { } hoverPreview)
+                DrawHoverReadout(canvas, canvasSize, theme, hoverPreview);
+        }
+
+        private static void DrawHoverReadout(SKCanvas canvas, (double W, double H) canvasSize,
+            RenderTheme theme, HoverReadout readout)
+        {
+            const float fontSize = 12;
+            const float padding = 8;
+            const float lineHeight = 17;
+            float maxTextWidth = (float)Math.Min(300, canvasSize.W - 2 * padding - 8);
+            if (maxTextWidth <= 0) return;
+
+            var lines = readout.Lines
+                .SelectMany(line => MarkerTableRenderer.WrapText(line, maxTextWidth))
+                .Take(8).ToList();
+            if (lines.Count == 0) return;
+
+            using var font = new SKFont(SkiaFonts.PlexRegular, fontSize);
+            using var bold = new SKFont(SkiaFonts.PlexBold, fontSize);
+            using var fallback = new SKFont(SkiaFonts.DejaVuRegular, fontSize);
+            using var fallbackBold = new SKFont(SkiaFonts.DejaVuBold, fontSize);
+            using var text = new SKPaint { Color = theme.TextColor, IsAntialias = true };
+            using var fill = new SKPaint { Color = theme.BackgroundColor.WithAlpha(245), Style = SKPaintStyle.Fill };
+            using var border = new SKPaint { Color = theme.BorderColor, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
+
+            float contentWidth = 0;
+            for (int line = 0; line < lines.Count; line++)
+                contentWidth = Math.Max(contentWidth, RendererText.MeasureTextWithFallback(lines[line],
+                    line == 0 ? bold : font, line == 0 ? fallbackBold : fallback));
+            float width = Math.Min((float)canvasSize.W - 8, contentWidth + 2 * padding);
+            float height = lines.Count * lineHeight + 2 * padding;
+            float x = readout.PointerPx.X + 14;
+            float y = readout.PointerPx.Y + 14;
+            if (x + width > canvasSize.W - 4) x = readout.PointerPx.X - width - 14;
+            if (y + height > canvasSize.H - 4) y = readout.PointerPx.Y - height - 14;
+            x = Math.Clamp(x, 4, (float)canvasSize.W - width - 4);
+            y = Math.Clamp(y, 4, (float)canvasSize.H - height - 4);
+
+            var rect = new SKRect(x, y, x + width, y + height);
+            canvas.DrawRoundRect(rect, 4, 4, fill);
+            canvas.DrawRoundRect(rect, 4, 4, border);
+            for (int line = 0; line < lines.Count; line++)
+                RendererText.DrawLeftTextWithFallback(canvas, lines[line], x + padding,
+                    y + padding + fontSize + line * lineHeight, line == 0 ? bold : font,
+                    line == 0 ? fallbackBold : fallback, text);
         }
 
         // §6.1: VSWR locus is available only when the marker has a well-defined Z/Γ value.

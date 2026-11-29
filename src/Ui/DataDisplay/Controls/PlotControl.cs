@@ -21,6 +21,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SkiaSharp;
 using Material.Icons;
@@ -436,6 +437,11 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         /// redraw — a hover test runs on every pointer move over the plot.</summary>
         private object? _overlayHoverHandle;
 
+        private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
+        private Point _hoverPreviewPosition;
+        private HoverReadout? _hoverPreview;
+        private bool _hoverPointerPressed;
+
         /// <summary>
         /// The world point under a canvas position, on the PRIMARY axis — Γ on a Smith plot.
         /// </summary>
@@ -457,6 +463,143 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (Overlay is not { } ov || _plot is null) return null;
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));
             return ov.HitTest(pos.X, pos.Y, tf, shift);
+        }
+
+        private void ScheduleHoverPreview(Point position)
+        {
+            if (_plot is null || _plot.PlotType is not (PlotType.Rect or PlotType.Smith or PlotType.Polar)
+                || _hoverPointerPressed || _isDragging || _isDraggingSecondary || _surfaceRotating
+                || _legendPressed || _legendLifted || _tableColResizeDragging || _tableDraggingMarker is not null
+                || _draggingMarker is not null || _draggingVswrMarker is not null || _overlayDragHandle is not null
+                || _rightButtonDown || ContainerProvider?.Invoke()?.MarkerToolArmed == true)
+            {
+                ClearHoverPreview();
+                return;
+            }
+            _hoverPreviewPosition = position;
+            _hoverPreviewTimer.Stop();
+            _hoverPreviewTimer.Start();
+        }
+
+        private void ClearHoverPreview()
+        {
+            _hoverPreviewTimer.Stop();
+            if (_hoverPreview is null) return;
+            _hoverPreview = null;
+            InvalidateVisual();
+        }
+
+        private void UpdateHoverPreview()
+        {
+            _hoverPreviewTimer.Stop();
+            if (_plot is null || _hoverPointerPressed || _isDragging || _isDraggingSecondary
+                || _surfaceRotating || _legendPressed || _legendLifted || _tableColResizeDragging
+                || _tableDraggingMarker is not null || _draggingMarker is not null
+                || _draggingVswrMarker is not null || _overlayDragHandle is not null || _rightButtonDown)
+            {
+                ClearHoverPreview();
+                return;
+            }
+
+            var next = BuildHoverPreview(_hoverPreviewPosition);
+            if (_hoverPreview is { } previous && next is { } current
+                && previous.PointerPx == current.PointerPx && previous.Lines.SequenceEqual(current.Lines)) return;
+            _hoverPreview = next;
+            InvalidateVisual();
+        }
+
+        private HoverReadout? BuildHoverPreview(Point position)
+        {
+            if (_plot is not { PlotType: PlotType.Rect or PlotType.Smith or PlotType.Polar } plot
+                || Bounds.Width <= 0 || Bounds.Height <= 0) return null;
+
+            var transforms = PlotRenderer.BuildTransforms(plot, (Bounds.Width, Bounds.Height));
+            var viewport = transforms.Viewport;
+            double normalizedX = position.X / Bounds.Width;
+            double normalizedY = position.Y / Bounds.Height;
+            if (normalizedX < viewport.X || normalizedX > viewport.X + viewport.Width
+                || normalizedY < viewport.Y || normalizedY > viewport.Y + viewport.Height) return null;
+
+            const double hitRadius = 20;
+            double bestDistance = hitRadius * hitRadius;
+            Trace? bestTrace = null;
+            System.Numerics.Vector2 bestPoint = default;
+            int bestCurve = -1;
+            int bestPointIndex = -1;
+
+            void ConsiderPoint(Trace trace, System.Numerics.Vector2 point, int pointIndex, int curveIndex)
+            {
+                if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
+                var screen = transforms.ToCanvas(point.X, point.Y, trace.UseSecondaryAxis);
+                double dx = screen.X - position.X;
+                double dy = screen.Y - position.Y;
+                double distance = dx * dx + dy * dy;
+                if (distance >= bestDistance) return;
+                bestDistance = distance;
+                bestTrace = trace;
+                bestPoint = point;
+                bestCurve = curveIndex;
+                bestPointIndex = pointIndex;
+            }
+
+            foreach (var trace in plot.Traces)
+            {
+                if (trace.IsHidden || trace.IsAnnotation || trace.IsContourTrace || trace.IsSummaryColumn) continue;
+                if (trace.IsStabilityCircle)
+                {
+                    var world = transforms.PrimaryFromCanvas((float)position.X, (float)position.Y);
+                    var nearest = trace.FindNearestTraceData(new System.Numerics.Vector2((float)world.Wx, (float)world.Wy),
+                        transforms.XLog, transforms);
+                    if (nearest is { } hit) ConsiderPoint(trace, hit.NearestPoint, hit.FreqIndex, -1);
+                    continue;
+                }
+                if (trace.IsFamily)
+                {
+                    for (int curve = 0; curve < trace.FamilyCurves.Count; curve++)
+                        for (int index = 0; index < trace.FamilyCurves[curve].Points.Count; index++)
+                            ConsiderPoint(trace, trace.FamilyCurves[curve].Points[index], index, curve);
+                }
+                else
+                    for (int index = 0; index < trace.Points.Count; index++)
+                        ConsiderPoint(trace, trace.Points[index], index, -1);
+            }
+
+            if (bestTrace is null || bestPointIndex < 0) return null;
+            double frequency = 0;
+            if (!bestTrace.IsCubeBound && bestTrace.Data.Frequencies.Length > 0)
+            {
+                var frequencies = bestTrace.Data.Frequencies;
+                int frequencyIndex = Math.Clamp(bestPointIndex, 0, frequencies.Length - 1);
+                if (bestTrace.XIsFrequency && !bestTrace.IsStabilityCircle)
+                {
+                    double scale = plot.FreqUnits.Scale();
+                    double bestXDistance = double.PositiveInfinity;
+                    for (int index = 0; index < frequencies.Length; index++)
+                    {
+                        double distance = Math.Abs(frequencies[index] * scale - bestPoint.X);
+                        if (distance >= bestXDistance) continue;
+                        bestXDistance = distance;
+                        frequencyIndex = index;
+                    }
+                }
+                frequency = frequencies[frequencyIndex];
+            }
+            var markerPosition = bestTrace.IsFamily
+                ? new System.Numerics.Vector2(bestPoint.X, bestCurve)
+                : bestPoint;
+            var marker = new Marker(bestTrace, frequency, false, false, 1, plot.FreqUnits)
+            {
+                PositionStatic = markerPosition,
+            };
+            var coordinateIndices = new List<int>();
+            var lines = bestTrace.BuildMarkerBoxLines(marker, plot.FreqUnits, showFilePrefix: false,
+                plotTraces: [bestTrace], coordinateIndices: coordinateIndices);
+            var previewLines = new List<string> { bestTrace.ReadoutDescription(false) };
+            previewLines.AddRange(coordinateIndices.Select(index => lines[index].Text));
+            for (int index = 1; index < lines.Count; index++)
+                if (!coordinateIndices.Contains(index))
+                    previewLines.Add(MarkerTable.CellValue(bestTrace, lines[index].Text));
+            return new HoverReadout(previewLines, new SkiaSharp.SKPoint((float)position.X, (float)position.Y));
         }
 
         // ============================================================
@@ -490,7 +633,9 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             PointerPressed      += OnPointerPressed;
             PointerMoved        += OnPointerMoved;
             PointerReleased     += OnPointerReleased;
+            PointerExited       += (_, _) => ClearHoverPreview();
             PointerWheelChanged += OnPointerWheel;
+            _hoverPreviewTimer.Tick += (_, _) => UpdateHoverPreview();
 
             ((Avalonia.Controls.IResourceHost)this).ResourcesChanged += (_, _) => InvalidateVisual();
         }
@@ -508,6 +653,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
+            ClearHoverPreview();
             base.OnDetachedFromVisualTree(e);
             if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
                 topLevel.SizeChanged -= OnTopLevelSizeChanged;
@@ -541,7 +687,6 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             //  trace on the undo stack at all.
             if (e.Key == Key.Escape && _overlayDragHandle is not null)
             {
-                _overlayDragHandle = null;
                 Overlay?.DragEnd(cancelled: true);
                 e.Handled = true;
                 InvalidateVisual();
@@ -1299,7 +1444,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 legendSel,
                 _trialCache,
                 DrawsCard,
-                HitArea?.Invoke(Bounds.Size)));
+                HitArea?.Invoke(Bounds.Size),
+                _hoverPreview));
             Rendered?.Invoke();
         }
 
@@ -1325,6 +1471,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             private readonly TrialLayerCache? _trialCache;
             private readonly bool _drawCard;
             private readonly Rect? _hitArea;
+            private readonly HoverReadout? _hoverPreview;
 
             public PlotDrawOperation(
                 Rect             bounds,
@@ -1342,10 +1489,12 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 SKColor legendSelection = default,
                 TrialLayerCache? trialCache = null,
                 bool drawCard = true,
-                Rect? hitArea = null)
+                Rect? hitArea = null,
+                HoverReadout? hoverPreview = null)
             {
                 _drawCard        = drawCard;
                 _hitArea         = hitArea;
+                _hoverPreview    = hoverPreview;
                 _legendSelection = legendSelection;
                 _trialCache      = trialCache;
                 _bounds          = bounds;
@@ -1401,7 +1550,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     // the first target it had been handed.
                     overlay: _overlay is { } ov ? (c, tf) => ov(c, tf, _theme) : null,
                     trialCache: _trialCache,
-                    drawCard: _drawCard);
+                    drawCard: _drawCard,
+                    hoverReadout: _hoverPreview);
                 if (_legendSelection != default
                     && LegendRenderer.DockedBounds(canvasSize, _plot, PlotRenderer.BuildTransforms(_plot, canvasSize),
                                                    _aliasFor, _alwaysShowSource) is { } legendRect)
@@ -1433,6 +1583,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
         {
             if (_plot is null) return;
+            _hoverPointerPressed = true;
+            ClearHoverPreview();
             Focus();
 
             var props = e.GetCurrentPoint(this).Properties;
@@ -1736,6 +1888,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (_plot is null) return;
 
             var current = e.GetPosition(this);
+            ScheduleHoverPreview(current);
 
             // ---- A docked legend dragged out of the plot ----
             if (_legendPressed && ContainerProvider?.Invoke() is { } legendHost)
@@ -1966,6 +2119,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
         private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
         {
+            _hoverPointerPressed = false;
             // ---- The docked legend's press ends: a click left it selected, a drag dropped it on the canvas ----
             if (_legendPressed)
             {

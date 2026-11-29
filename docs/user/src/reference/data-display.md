@@ -386,6 +386,9 @@ at the same frequency, interpolating between samples when needed; values outside
 Click the `freq=` row of a marker's box to enter a frequency in the displayed unit. The marker moves to
 the nearest available sample; Enter commits and Escape cancels.
 
+Pause the pointer near a visible curve to preview its nearest sample, X coordinate and formatted value. The preview
+is transient and does not add or save a marker.
+
 **Marker table.** Right-click a plot and choose **Show Marker Table** to collect its markers in a movable table.
 Each row names its marker and shows its X coordinate. When all markers share one coordinate, its name appears in
 the heading instead of being repeated in each cell; mixed or multiple coordinates keep their labels. Each trace has
