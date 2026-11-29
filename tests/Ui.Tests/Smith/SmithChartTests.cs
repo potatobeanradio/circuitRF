@@ -383,6 +383,27 @@ public sealed class SmithChartTests
         Assert.Contains("e.KeyModifiers.HasFlag(KeyModifiers.Shift)) is { } handle)", pressed);
     }
 
+    /// <summary>
+    /// <b>Escape ends an overlay drag, so the release that follows does not commit it.</b>
+    /// </summary>
+    /// <remarks>
+    /// The Escape branch must clear <c>_overlayDragHandle</c> before it cancels. While the handle is
+    /// set, every move still calls <c>DragTo</c> and the release calls <c>DragEnd(cancelled: false)</c>,
+    /// which pushes the abandoned gesture as an undo step. Read from the source, as the press order above
+    /// is, because a real key press cannot be synthesised in <c>Ui.Tests</c>.
+    /// </remarks>
+    [Fact]
+    public void EscapeClearsTheOverlayDragHandle_BeforeCancellingTheDrag()
+    {
+        string code = StripComments(ReadRepoFile("src/Ui/DataDisplay/Controls/PlotControl.cs"));
+        int branch = code.IndexOf("if (e.Key == Key.Escape && _overlayDragHandle is not null)", StringComparison.Ordinal);
+        Assert.True(branch > 0, "PlotControl no longer has an Escape branch for an overlay drag.");
+        int cancel = code.IndexOf("DragEnd(cancelled: true)", branch, StringComparison.Ordinal);
+        int clear  = code.IndexOf("_overlayDragHandle = null;", branch, StringComparison.Ordinal);
+        Assert.True(cancel > branch, "The Escape branch no longer cancels the overlay drag.");
+        Assert.True(clear > branch && clear < cancel, "Escape must clear _overlayDragHandle before cancelling the drag.");
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  7. The container provider is set (R-smith5-5)
     // ═════════════════════════════════════════════════════════════════════════

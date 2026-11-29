@@ -716,6 +716,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             //  trace on the undo stack at all.
             if (e.Key == Key.Escape && _overlayDragHandle is not null)
             {
+                _overlayDragHandle = null;
                 Overlay?.DragEnd(cancelled: true);
                 e.Handled = true;
                 InvalidateVisual();
