@@ -865,6 +865,28 @@ public class PackagingScriptTests
             + "without it stops Linux updates with no error anywhere.");
     }
 
+    /// <summary>
+    /// <b>The one-Mac release script runs the three platform scripts and builds nothing itself.</b>
+    /// <c>packaging/release-from-mac.sh</c> moves the source into each UTM VM and brings <c>dist/</c> back.
+    /// A build step copied into it would drift from the platform script it copied, and a release cut
+    /// from the Mac would then differ from one cut by hand on each machine.
+    /// </summary>
+    [Fact]
+    public void TheReleaseScript_RunsEachPlatformScriptUnchanged_AndBuildsNothingItself()
+    {
+        string release = File.ReadAllText(RepoFile("packaging", "release-from-mac.sh"));
+
+        // Each platform script is run with no arguments: its default is the complete release (above).
+        Assert.Contains("bash packaging/linux/build-linux.sh;", release);
+        Assert.Contains(@"-File .\packaging\windows\build-windows.ps1'", release);
+        Assert.Contains("\"$ROOT/packaging/macos/build-macos.sh\"\n", release);
+        Assert.Contains("\"$ROOT/packaging/sign-release.sh\"", release);
+
+        foreach (string step in new[] { "dotnet publish", "wix build", "fpm ", "hdiutil", "codesign", "notarytool", "zig " })
+            Assert.False(release.Contains(step, StringComparison.Ordinal),
+                $"packaging/release-from-mac.sh contains '{step}'. Build steps belong in the platform scripts it runs.");
+    }
+
     // -- the AppImage (brief APPIMG) ---------------------------------------------------------------
 
     /// <summary>

@@ -761,6 +761,56 @@ staged. Quit and relaunch — that relaunch is what the matrix is actually testi
 
 ---
 
+## One command from macOS (UTM)
+
+<a id="release-from-mac"></a>
+
+`packaging/release-from-mac.sh` cuts the whole release from one Mac. It runs each platform script on
+the machine it must run on: `build-linux.sh` in a UTM VM named **Linux**, `build-windows.ps1` in a UTM
+VM named **Windows**, and `build-macos.sh` on the Mac. It collects all nineteen files in the Mac's
+`dist/`, then runs `sign-release.sh`.
+
+```bash
+./packaging/release-from-mac.sh                     # everything, then sign-release.sh
+./packaging/release-from-mac.sh --check             # start each VM, reach it over SSH, stop it
+./packaging/release-from-mac.sh --only windows --no-sign
+```
+
+**It builds nothing itself.** Each platform script runs unchanged, with no arguments, exactly as when
+run by hand on that machine, so a change to how a platform is built is made in that script alone.
+`PackagingScriptTests` holds that.
+
+- **What is built is the committed HEAD.** Each VM gets a `git archive` of it (Windows' copy with
+  `core.autocrlf=true`, as a Git for Windows clone checks out), unpacked into a fresh
+  `~/crf-release/src` that is deleted and re-created on every run. A dirty tree is refused, because the
+  VMs would not see the change and the Mac would. The OpenCASCADE and gdstk caches live outside that
+  folder and are kept.
+- **One VM at a time.** A VM the script started is shut down cleanly (never powered off) before the
+  next one starts; the Windows VM alone takes 8 GB.
+- **No flags are needed.** With no arguments it ends where the three scripts run by hand and
+  `sign-release.sh` end: nineteen files, plus `update-manifest.json` and its `.sig`, in `dist/`.
+- **A full run moves an earlier `dist/` aside**, to `dist.previous-<date>-<time>/` (git-ignored),
+  never deleted: `sign-release.sh` signs and uploads everything in `dist/`, so a previous release's
+  files must not still be in it. A run narrowed with `--only` adds to `dist/` instead, so a leg that
+  failed can be run again on its own: `--only windows`, then `./packaging/sign-release.sh`.
+- **`CRF_ALLOW_*` and `CRF_VERSION`**, when you set them on the Mac, are passed through to every
+  platform script as if set there. The script sets none of them itself.
+
+**One-time setup in each VM.** First, the platform script must already work there when run by hand.
+Then:
+
+| VM | SSH server | Address |
+|---|---|---|
+| Linux | `sudo apt install openssh-server` | `sudo apt install qemu-guest-agent` |
+| Windows | Settings ▸ System ▸ Optional features ▸ **OpenSSH Server**, then `Start-Service sshd; Set-Service sshd -StartupType Automatic` (admin PowerShell) | the QEMU guest agent from UTM's Windows guest tools |
+
+Put this Mac's public key in the VM: `~/.ssh/authorized_keys` on Linux. On Windows it goes in
+`%USERPROFILE%\.ssh\authorized_keys`, or in `C:\ProgramData\ssh\administrators_authorized_keys` for an
+administrator account. The script never types a password. Without the guest agent, give the address
+yourself: `CRF_LINUX_SSH=me@192.168.64.10`, `CRF_WINDOWS_SSH=me@192.168.64.8` (or a `~/.ssh/config`
+alias). The user defaults to the Mac's own; `CRF_LINUX_USER` and `CRF_WINDOWS_USER` change it. Run
+`--check` once to confirm both VMs answer.
+
 ## Release checklist
 
 1. `dotnet test` is green (see the root `CLAUDE.md` for what the default test gate covers). Then
@@ -779,6 +829,9 @@ staged. Quit and relaunch — that relaunch is what the matrix is actually testi
 
    Each prints what it produced and warns if the count is short. Nineteen files in `dist/` is a
    complete release; anything less ships a platform that cannot update itself.
+
+   From a Mac with the UTM VMs set up, `./packaging/release-from-mac.sh` runs all three and step 7
+   in one go (see [One command from macOS](#release-from-mac)).
 4. Install each one on a clean machine; confirm the icon appears in the file manager, **Help ▸ About**
    shows the version you set, and double-clicking a workspace (`.crfw` / `.cws`) opens it. Check a
    document type too (a `.csch` is the quickest): it should open as an orphan tab, and with circuitRF

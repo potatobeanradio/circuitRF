@@ -1645,3 +1645,31 @@ and retries up to three attempts **only** when a failed run's output contains `\
 failure (WIX0091, a missing published file) is deterministic and still stops on the first attempt.
 Checked off Windows against a fake `wix`: the flaky case builds on its second call, a WIX0091 throws
 after one, and a clean build runs once.
+
+## Cutting the release from one Mac through UTM (2026-11-29)
+
+`packaging/release-from-mac.sh` runs the three platform scripts unchanged: `build-linux.sh` and
+`build-windows.ps1` over SSH in the UTM VMs, `build-macos.sh` on the Mac, then `sign-release.sh`.
+Docker plus Wine was ruled out for Windows. WiX stops at bind without Windows' `msi.dll`. The only
+maintained WiX-under-Wine image is amd64 and stays on WiX 5.0.2 because of the licence terms of later
+versions. Wine under emulation had already failed here. And the SDK embeds the apphost icon only when
+publishing on Windows.
+
+Traps found while building it:
+
+- **`utmctl stop` is a power-off by default.** Only `--request` asks the guest to shut down. A guest
+  still booting ignores the request, so the script repeats it every 30 s.
+- **`utmctl --hide` fails with OSStatus -10004** from a shell, but the command it accompanies still
+  runs. The script does not use `--hide`. utmctl also prints `Error from event:` lines on success;
+  the script filters them out.
+- **`utmctl ip-address` and `exec` need the QEMU guest agent in the guest.** Without it they print
+  "The QEMU guest agent is not running". UTM's Shared network leases appear in
+  `/var/db/dhcpd_leases` by MAC address, which helped during setup but is not used by the script.
+- **`git -c core.autocrlf=true archive` converts text files to CRLF**, as a Git for Windows clone
+  would. Every `.cmd` in the repo is stored with LF, and there is no `.gitattributes`.
+- **Plain `tar` on Windows can be GNU tar** from Git for Windows' `usr\bin`, which reads `C:\...` as a
+  remote host. The script runs `%SystemRoot%\System32\tar.exe` by path.
+- **A failing `grep` inside `$(...)` ends a `set -euo pipefail` script** before its own message
+  prints. Each such call needs `|| true`.
+- **`ThereAreExactlyThreeBuildScripts_OnePerPlatform`** counts `packaging/**/build-*`. The orchestrator
+  is named `release-from-mac.sh` so that rule still means one build script per platform.
