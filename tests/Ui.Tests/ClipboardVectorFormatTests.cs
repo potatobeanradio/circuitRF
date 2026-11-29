@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using Avalonia.Input;
 using CircuitRF.Ui.Clipboard;
@@ -31,4 +33,29 @@ public class ClipboardVectorFormatTests
     [Fact]
     public void OnWindows_OnlyThePdfIsOffered_AsBefore()
         => Assert.Equal(["application/pdf"], Identifiers(ClipboardFormats.Platform.Windows));
+
+    /// <summary>
+    /// Every copy that offers a vector picture also writes the Windows clipboard itself on Windows, where
+    /// <c>WindowsClipboard.SetClipboard</c> adds the <c>CF_ENHMETAFILE</c> PowerPoint and Word paste as
+    /// vector. Avalonia's clipboard cannot carry it. The symbol editor's copy went through Avalonia alone
+    /// until 2026-11-29, so on Windows it pasted into PowerPoint as a bitmap. Read from the source because
+    /// the Windows clipboard cannot be driven from a test on another OS.
+    /// </summary>
+    [Fact]
+    public void EveryVectorCopy_WritesTheWindowsClipboardItselfOnWindows()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "circuitRF.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        string ui = Path.Combine(dir!.FullName, "src", "Ui");
+
+        var writers = Directory.GetFiles(ui, "*.cs", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f).Contains("ClipboardFormats.SetVector(", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(writers);
+        foreach (string f in writers)
+            Assert.True(File.ReadAllText(f).Contains("WindowsClipboard.SetClipboard(", StringComparison.Ordinal),
+                $"{Path.GetRelativePath(dir.FullName, f)} puts a vector picture on the clipboard but never calls "
+                + "WindowsClipboard.SetClipboard, so on Windows it carries no EMF and PowerPoint pastes a bitmap.");
+    }
 }

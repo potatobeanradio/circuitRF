@@ -16,7 +16,8 @@ namespace CircuitRF.Ui.Clipboard;
 /// <summary>
 /// System-clipboard helper for symbol editor selections.
 /// Primary format: JSON text (cross-platform, round-trips perfectly).
-/// Rich formats: PDF vector + SVG (macOS/Linux) + PNG raster — mirrors SchematicClipboard.
+/// Rich formats: PDF vector + SVG + PNG raster, and on Windows the CF_ENHMETAFILE PowerPoint and Word
+/// paste as vector — mirrors SchematicClipboard, including its one-session Windows write.
 /// Rendering calls SchematicRenderer.DrawSymbol directly (same as PaletteGlyphControl),
 /// bypassing the editor-overlay infrastructure not needed for a clipboard image.
 /// </summary>
@@ -43,7 +44,7 @@ public static class SymbolClipboard
 
     /// <summary>
     /// Copies the given selection to the system clipboard.
-    /// Places JSON text + PDF + SVG (non-Windows) + PNG on the clipboard simultaneously so
+    /// Places JSON text + PDF + SVG + PNG (and on Windows an EMF) on the clipboard simultaneously so
     /// receiving apps can pick the richest representation they understand.
     /// No-op if both lists are empty.
     /// </summary>
@@ -84,22 +85,35 @@ public static class SymbolClipboard
         double worldW = hasBounds ? bbMaxX - bbMinX : 0;
         double worldH = hasBounds ? bbMaxY - bbMinY : 0;
 
-        var item = new DataTransferItem();
-
+        // Rich formats are best-effort; JSON is always present.
+        byte[]? pdf = null;
+        string? svg = null;
+        Bitmap? bmp = null;
         try
         {
             if (worldW >= 1 && worldH >= 1)
             {
-                byte[]? pdf = TryRenderToPdf(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
-                string? svg = TryRenderToSvg(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
-                ClipboardFormats.SetVector(item, pdf, svg);
-
-                Bitmap? bmp = TryRenderToAvaloniaImage(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
-                if (bmp is not null)
-                    item.Set(DataFormat.Bitmap, bmp);
+                pdf = TryRenderToPdf(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
+                svg = TryRenderToSvg(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
+                bmp = TryRenderToAvaloniaImage(primitives, pins, bbMinX, bbMinY, worldW, worldH, renderTheme, transparent);
             }
         }
         catch { /* rich formats are best-effort; JSON is always present */ }
+
+        // ── Windows: every format, the EMF first, in ONE session, as every other copy writes it
+        //    (WindowsClipboard.cs says why Avalonia's clipboard cannot carry the EMF). ──
+        if (OperatingSystem.IsWindows())
+        {
+            var (svgW, svgH) = SvgPixelSize(worldW, worldH);
+            var (pageW, pageH) = svg is not null ? LayoutClipboard.ClipboardPageSize(svgW, svgH) : (0f, 0f);
+            WindowsClipboard.SetClipboard(IntPtr.Zero, pdf, svg, json, bmp, pageW, pageH);
+            return;
+        }
+
+        var item = new DataTransferItem();
+        ClipboardFormats.SetVector(item, pdf, svg);
+        if (bmp is not null)
+            item.Set(DataFormat.Bitmap, bmp);
 
         ClipboardPayload.Set(item, json);           // JSON — primary / always; never plain text (ClipboardPayload)
 
@@ -236,6 +250,20 @@ public static class SymbolClipboard
         catch { return null; }
     }
 
+    private const double SvgPad = 0.15;
+
+    private static double SvgZoom(double worldW, double worldH)
+        => Math.Min(800.0 / (worldW * (1 + 2 * SvgPad)), 800.0 / (worldH * (1 + 2 * SvgPad)));
+
+    /// <summary>The copied SVG's size in pixels. One copy of the arithmetic, because the Windows copy
+    /// sizes the EMF frame from it and must agree with the SVG it draws into that frame.</summary>
+    private static (int W, int H) SvgPixelSize(double worldW, double worldH)
+    {
+        double zoom = SvgZoom(worldW, worldH);
+        return (Math.Clamp((int)Math.Ceiling(worldW * zoom * (1 + 2 * SvgPad)), 80, 2400),
+                Math.Clamp((int)Math.Ceiling(worldH * zoom * (1 + 2 * SvgPad)), 80, 2400));
+    }
+
     internal static string? TryRenderToSvg(
         IReadOnlyList<SymbolPrimitive> primitives,
         IReadOnlyList<SymbolPin>       pins,
@@ -245,10 +273,9 @@ public static class SymbolClipboard
     {
         try
         {
-            const double pad = 0.15;
-            double zoom = Math.Min(800.0 / (worldW * (1 + 2 * pad)), 800.0 / (worldH * (1 + 2 * pad)));
-            int pxW = Math.Clamp((int)Math.Ceiling(worldW * zoom * (1 + 2 * pad)), 80, 2400);
-            int pxH = Math.Clamp((int)Math.Ceiling(worldH * zoom * (1 + 2 * pad)), 80, 2400);
+            const double pad = SvgPad;
+            double zoom = SvgZoom(worldW, worldH);
+            var (pxW, pxH) = SvgPixelSize(worldW, worldH);
             double panX = bbMinX - worldW * pad;
             double panY = bbMinY - worldH * pad;
 

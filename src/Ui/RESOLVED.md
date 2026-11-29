@@ -43060,3 +43060,15 @@ grounds. The step is now 900 (the Match pitch plus two grid steps) and the tank 
   Avalonia clipboard there, offering the PDF alone. The six writers (schematic, symbol, layout, wBond, the
   3D view and Data Display plots) all call it rather than naming formats themselves.
 - Gate: `ClipboardVectorFormatTests`, one case per platform. It has not been pasted on a real Linux desktop.
+
+## The symbol editor's copy carried no EMF on Windows (2026-11-29)
+
+- Every other copy of a picture writes the Windows clipboard itself (`WindowsClipboard.SetClipboard`, one
+  session, `CF_ENHMETAFILE` first), because Avalonia's clipboard cannot carry an EMF. `SymbolClipboard` went
+  through Avalonia alone, so on Windows a symbol pasted into PowerPoint or Word as a PDF-or-bitmap, never
+  as an EMF.
+- It now takes the same Windows route, with the EMF frame from `LayoutClipboard.ClipboardPageSize` and the
+  SVG's own size (`SvgPixelSize`, the same arithmetic `TryRenderToSvg` draws with).
+- Gate: `ClipboardVectorFormatTests.EveryVectorCopy_WritesTheWindowsClipboardItselfOnWindows`. Any source
+  file that puts a vector picture on the clipboard must also call `WindowsClipboard.SetClipboard`. It has
+  not been pasted into PowerPoint on Windows.
