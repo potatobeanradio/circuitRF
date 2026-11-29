@@ -278,6 +278,49 @@ public sealed class DataDisplayEditUndoTests : IDisposable
     }
 
     [Fact]
+    public async Task MarkerTableTraceIsolationRestoresControlVisibilityAndClosesCleanly()
+    {
+        var window = await OpenSavedDisplayAsync();
+        var display = window.DataDisplay!;
+        var container = display.Plots[0];
+        container.Inspector.AddTraceCommand.Execute(null);
+        var plot = container.PlotVM.Plot;
+        var linkedHidden = plot.Traces[0];
+        var other = plot.Traces[1];
+        linkedHidden.ShownBy = "control-1";
+        linkedHidden.HiddenByControl = true;
+        var firstMarker = new Marker(linkedHidden, 1e9, false, false, 1, plot.FreqUnits);
+        var secondMarker = new Marker(other, 1e9, false, false, 2, plot.FreqUnits);
+        linkedHidden.Markers.Add(firstMarker);
+        other.Markers.Add(secondMarker);
+        display.SetMarkerTableVisible(container, true);
+        var table = Assert.Single(display.MarkerTables);
+
+        table.ToggleTraceIsolation(other);
+        Assert.Same(other, table.IsolatedTrace);
+        Assert.True(linkedHidden.HiddenByMarkerTable);
+        Assert.True(linkedHidden.HiddenByControl);
+        Assert.False(other.HiddenByMarkerTable);
+        Assert.False(other.HiddenByControl);
+
+        table.ToggleTraceIsolation(linkedHidden);
+        Assert.False(linkedHidden.HiddenByMarkerTable);
+        Assert.True(linkedHidden.HiddenByControl);
+        Assert.True(other.HiddenByMarkerTable);
+        table.RestoreTraceVisibility();
+        Assert.False(linkedHidden.HiddenByMarkerTable);
+        Assert.False(other.HiddenByMarkerTable);
+        Assert.True(linkedHidden.HiddenByControl);
+
+        table.ToggleTraceIsolation(other);
+        table.Close();
+        Assert.Empty(display.MarkerTables);
+        Assert.False(linkedHidden.HiddenByMarkerTable);
+        Assert.False(other.HiddenByMarkerTable);
+        Assert.True(linkedHidden.HiddenByControl);
+    }
+
+    [Fact]
     public async Task MarkerTableRevealsNewMarkerOnLaterTrace()
     {
         var window = await OpenSavedDisplayAsync();

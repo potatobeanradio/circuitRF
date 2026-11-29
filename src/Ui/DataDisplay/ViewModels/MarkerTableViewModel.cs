@@ -14,6 +14,8 @@ public sealed class MarkerTableViewModel : CanvasBoxViewModel
     public double ScrollOffset { get; private set; }
     public double HorizontalScrollOffset { get; private set; }
     public int NeedsRedraw { get; private set; }
+    public Trace? IsolatedTrace { get; private set; }
+    public bool IsTraceIsolated => IsolatedTrace is not null;
 
     public MarkerTableViewModel(PlotContainerViewModel container, DataDisplayViewModel parent, double left, double top)
         : base(container, parent, left, top) => Refresh();
@@ -23,6 +25,11 @@ public sealed class MarkerTableViewModel : CanvasBoxViewModel
     public void Refresh()
     {
         var rows = Rows;
+        if (IsolatedTrace is { } isolated)
+        {
+            if (!Plot.Traces.Contains(isolated)) RestoreTraceVisibility();
+            else ApplyTraceIsolation();
+        }
         var (width, height) = MarkerTableRenderer.Measure(rows);
         ScrollOffset = Math.Clamp(ScrollOffset, 0, MarkerTableRenderer.MaxScroll(rows));
         HorizontalScrollOffset = Math.Clamp(HorizontalScrollOffset, 0, MarkerTableRenderer.MaxHorizontalScroll(rows));
@@ -91,11 +98,55 @@ public sealed class MarkerTableViewModel : CanvasBoxViewModel
         OnPropertyChanged(nameof(NeedsRedraw));
     }
 
+    public void ToggleTraceIsolation(Trace trace)
+    {
+        if (ReferenceEquals(IsolatedTrace, trace))
+        {
+            RestoreTraceVisibility();
+            return;
+        }
+        if (!Plot.Traces.Contains(trace)) return;
+        IsolatedTrace = trace;
+        ApplyTraceIsolation();
+        OnPropertyChanged(nameof(IsTraceIsolated));
+        OnPropertyChanged(nameof(NeedsRedraw));
+        Container.RequestPlotRedraw();
+    }
+
+    public void RestoreTraceVisibility()
+    {
+        bool changed = IsolatedTrace is not null || Plot.Traces.Any(trace => trace.HiddenByMarkerTable);
+        if (!changed) return;
+        if (IsolatedTrace is { } isolated) isolated.HiddenByMarkerTable = false;
+        IsolatedTrace = null;
+        foreach (var trace in Plot.Traces) trace.HiddenByMarkerTable = false;
+        NotifyTraceVisibilityChanged();
+        OnPropertyChanged(nameof(IsTraceIsolated));
+        OnPropertyChanged(nameof(NeedsRedraw));
+        Container.RequestPlotRedraw();
+    }
+
+    private void ApplyTraceIsolation()
+    {
+        foreach (var trace in Plot.Traces)
+            trace.HiddenByMarkerTable = !ReferenceEquals(trace, IsolatedTrace);
+        NotifyTraceVisibilityChanged();
+    }
+
+    private void NotifyTraceVisibilityChanged()
+    {
+        foreach (var row in Container.Inspector.Traces) row.RefreshVisibility();
+    }
+
     public void SelectMarker(MarkerTableRow row) => _parent.SelectMarkerFromTable(Container, row.Trace, row.Marker);
     public MarkerInfoBoxViewModel MarkerEditor(MarkerTableRow row) => _parent.GetOrCreateInfoBoxVm(row.Marker, row.Trace, Container);
     public void ToggleBoxes() => _parent.SetMarkerTableBoxes(Container, !Plot.MarkerTableShowInfoBoxes);
     public override bool IsPositionLocked => Plot.MarkerTablePositionLocked;
     public void ToggleLocked() => _parent.SetMarkerTableLocked(Container, !Plot.MarkerTablePositionLocked);
     public void ToggleCard() => _parent.SetMarkerTableCard(Container, !Plot.MarkerTableOnCard);
-    public void Close() => _parent.SetMarkerTableVisible(Container, false);
+    public void Close()
+    {
+        RestoreTraceVisibility();
+        _parent.SetMarkerTableVisible(Container, false);
+    }
 }
