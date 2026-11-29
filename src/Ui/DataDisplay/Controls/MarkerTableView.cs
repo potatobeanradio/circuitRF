@@ -5,13 +5,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
-using CircuitRF.Ui.DataDisplay.ViewModels;
 using Material.Icons;
 using Material.Icons.Avalonia;
+using CircuitRF.Ui.DataDisplay.ViewModels;
 using CircuitRF.Ui.Views.DataDisplay;
 using SkiaSharp;
 
@@ -21,6 +22,7 @@ public sealed class MarkerTableView : UserControl
 {
     private MarkerTableViewModel? _vm;
     private bool _scrollingHorizontal;
+    private MarkerTableRow? _contextRow;
 
     public MarkerTableView()
     {
@@ -37,6 +39,38 @@ public sealed class MarkerTableView : UserControl
         {
             menu.Items.Clear();
             if (_vm is not { } vm) return;
+            if (_contextRow is { } row)
+            {
+                var copyRow = new MenuItem { Header = "Copy marker row" };
+                copyRow.Click += async (_, _) => await CopyMarkerRowAsync(row);
+                menu.Items.Add(copyRow);
+            }
+            var copy = new MenuItem { Header = "Copy marker table" };
+            copy.Click += async (_, _) => await CopyTableAsync();
+            if (_contextRow is not null) menu.Items.Add(new Separator());
+            menu.Items.Add(copy);
+            menu.Items.Add(new Separator());
+
+            if (vm.IsTraceIsolated)
+            {
+                var restore = new MenuItem { Header = "Restore trace visibility" };
+                restore.Click += (_, _) => vm.RestoreTraceVisibility();
+                menu.Items.Add(restore);
+            }
+            var isolate = new MenuItem { Header = "Show only trace" };
+            foreach (var column in MarkerTable.Columns(vm.Rows))
+            {
+                var item = new MenuItem
+                {
+                    Header = column.Label,
+                    ToggleType = MenuItemToggleType.CheckBox,
+                    IsChecked = ReferenceEquals(vm.IsolatedTrace, column.Trace),
+                };
+                item.Click += (_, _) => vm.ToggleTraceIsolation(column.Trace);
+                isolate.Items.Add(item);
+            }
+            if (isolate.Items.Count > 0) menu.Items.Add(isolate);
+            menu.Items.Add(new Separator());
             var boxes = new MenuItem { Header = vm.Plot.MarkerTableShowInfoBoxes ? "Hide Marker Boxes" : "Show Marker Boxes" };
             boxes.Click += (_, _) => vm.ToggleBoxes();
             // The two checkbox rows a plot's own menu has, with the same glyphs: the table's place and its card.
@@ -53,6 +87,21 @@ public sealed class MarkerTableView : UserControl
             menu.Items.Add(close);
         };
         ContextMenu = menu;
+    }
+
+    private async System.Threading.Tasks.Task CopyTableAsync()
+    {
+        if (_vm is not { } vm) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+            await clipboard.SetTextAsync(MarkerTable.ToTsv(vm.Rows));
+    }
+
+    private async System.Threading.Tasks.Task CopyMarkerRowAsync(MarkerTableRow row)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+            await clipboard.SetTextAsync(MarkerTable.ToTsv([row]));
     }
 
     private static MaterialIcon CheckIcon(bool on)
@@ -119,7 +168,19 @@ public sealed class MarkerTableView : UserControl
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_vm is not { } vm || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (_vm is not { } vm) return;
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsRightButtonPressed)
+        {
+            var contextRows = vm.Rows;
+            double contextScale = Bounds.Width / MarkerTableRenderer.Measure(contextRows).W;
+            _contextRow = contextScale > 0
+                ? MarkerTableRenderer.RowAt(contextRows, e.GetPosition(this).Y / contextScale, vm.ScrollOffset)
+                : null;
+            return;
+        }
+        if (!properties.IsLeftButtonPressed) return;
+        _contextRow = null;
         Focus();
         var rows = vm.Rows;
         var size = MarkerTableRenderer.Measure(rows);

@@ -308,7 +308,7 @@ namespace CircuitRF.Render.DataDisplay
                 DrawSample(canvas, r.Trace, r.X, r.X + sample, r.Cy, (float)m.Lw, theme, r.Curve);
                 string s = Fit(r.Label, r.TextRoom, font, fallback);
                 RendererText.DrawLeftTextWithFallback(canvas, s, r.X + sample + gap, r.Cy + baseline, font, fallback,
-                                                      r.Trace.HiddenByControl ? hidden : text);
+                                                      r.Trace.IsHidden ? hidden : text);
             }
         }
 
@@ -327,7 +327,7 @@ namespace CircuitRF.Render.DataDisplay
                 string name = i >= 0 && i < minimal.Count ? minimal[i] : t.ShortDescription;
                 name = plot.PlotType == PlotType.Rect ? t.RectYLabel(name, false) : name;
                 string label = curve < 0 ? name : oneTrace ? t.FamilyCurveLabel(curve) : $"{t.FamilyCurveLabel(curve)}: {name}";
-                list.Add((t, t.HiddenByControl ? label + " (hidden)" : label, curve));
+                list.Add((t, t.IsHidden ? label + " (hidden)" : label, curve));
             }
             return list;
         }

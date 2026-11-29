@@ -1328,7 +1328,7 @@ namespace CircuitRF.Render.DataDisplay
                                     && !string.Equals(t.ComparableXAxisName, refCubeXAxis, StringComparison.Ordinal);
                     // A trace hidden by a control keeps its label, said to be hidden, as its legend row does (brief-ddl-6).
                     string label = t.RectYLabel(networkFallback, mismatch);
-                    return t.HiddenByControl ? label + " (hidden)" : label;
+                    return t.IsHidden ? label + " (hidden)" : label;
                 }
 
                 string yLabel = plot.YLabel;

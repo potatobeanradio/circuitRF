@@ -23,12 +23,13 @@ public partial class TraceRowViewModel
     /// <summary>The eye: open while the trace always shows, a closed eye while a control hides it now, and a dashed
     /// one while a control shows it.</summary>
     public MaterialIconKind VisibilityIcon
-        => _trace.ShownBy is null ? MaterialIconKind.EyeOutline
-         : _trace.HiddenByControl ? MaterialIconKind.EyeOffOutline
+        => _trace.IsHidden ? MaterialIconKind.EyeOffOutline
+         : _trace.ShownBy is null ? MaterialIconKind.EyeOutline
          : MaterialIconKind.EyeCheckOutline;
 
     public string VisibilityTip
-        => _trace.ShownBy is null ? "Shown always. Click to show it only while a control is on"
+        => _trace.HiddenByMarkerTable ? "Temporarily hidden by marker-table trace isolation"
+         : _trace.ShownBy is null ? "Shown always. Click to show it only while a control is on"
          : $"Shown while {_trace.ShownByName ?? "its control"} is {(_trace.ShownByInverted ? "off (zero)" : "on (non-zero)")}"
            + (_trace.HiddenByControl ? "; hidden now" : "");
 

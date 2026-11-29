@@ -47,6 +47,15 @@ Exports measure and draw the complete table, including columns outside the on-sc
 Rows are sorted by numeric marker index across traces. Adding a marker also reveals its row and owning trace
 column, including on redo, because either can otherwise be outside the scrollable viewport.
 
+The table context menu copies either one marker row or the complete table as quoted TSV. Trace isolation adds
+a transient `HiddenByMarkerTable` overlay rather than writing `HiddenByControl`: a control-linked trace's live
+visibility survives isolation, switching the isolated trace, and restoring or closing the table. The renderer,
+axes and legend consume the combined hidden state.
+
+The plot hover preview waits 120 ms after pointer movement, then picks the nearest visible trace sample in screen
+space and draws its existing marker readout beside the pointer. The sample is held only in the draw operation; it is
+not appended to a trace, selected as a marker, or saved. The idle delay keeps the point scan off the per-motion path.
+
 ## 2026-11-23 — Escape never reached the display; crosshair over plots; toolbar wraps
 
 **Escape.** The workspace window binds Escape at Window level (`DisarmPlacement`), and a Window KeyBinding claims the

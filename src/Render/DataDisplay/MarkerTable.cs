@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.IO;
+using System.Text;
 using SkiaSharp;
 
 namespace CircuitRF.Render.DataDisplay;
@@ -30,6 +31,43 @@ public sealed record MarkerTableRow(Marker Marker, Trace Trace, string TraceLabe
 
 public static class MarkerTable
 {
+    public static string ToTsv(IReadOnlyList<MarkerTableRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var columns = Columns(rows);
+        var output = new StringBuilder();
+        AppendRecord(output, ["Marker", CoordinateName(rows) ?? "X", .. columns.Select(column => column.Label)]);
+        foreach (var row in rows)
+        {
+            var cells = new List<string>
+            {
+                row.MarkerName,
+                string.Join(" | ", row.DisplayCoordinates),
+            };
+            foreach (var column in columns)
+            {
+                var reading = row.TraceReadings.FirstOrDefault(item => ReferenceEquals(item.Trace, column.Trace));
+                cells.Add(reading is null ? "" : string.Join(" | ", reading.DisplayValues));
+            }
+            AppendRecord(output, cells);
+        }
+        return output.ToString();
+    }
+
+    private static void AppendRecord(StringBuilder output, IReadOnlyList<string> cells)
+    {
+        if (output.Length > 0) output.Append('\n');
+        for (int index = 0; index < cells.Count; index++)
+        {
+            if (index > 0) output.Append('\t');
+            string cell = cells[index];
+            if (cell.IndexOfAny(['\t', '\r', '\n', '"']) >= 0)
+                output.Append('"').Append(cell.Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
+            else
+                output.Append(cell);
+        }
+    }
+
     internal static string? CoordinateName(IReadOnlyList<MarkerTableRow> rows)
     {
         string? common = null;

@@ -191,6 +191,41 @@ public sealed class MarkerFrequencyToleranceTests
     }
 
     [Fact]
+    public void MarkerTableCopiesSortedTraceColumnsAsQuotedTsv()
+    {
+        var (plot, first) = Fixture();
+        first.Label = "Input";
+        var second = new Trace(first.Data, MatrixType.S, 1, 0, DependentVarFormat.Db) { Label = "Output\ttrace" };
+        second.BuildPath(PlotType.Rect, plot.FreqUnits);
+        plot.Traces.Add(second);
+        second.Markers.Add(new Marker(second, first.Data.Frequencies[1], false, false, 2, plot.FreqUnits));
+        first.Markers.Add(new Marker(first, first.Data.Frequencies[0], false, false, 1, plot.FreqUnits));
+
+        var rows = MarkerTable.Rows(plot);
+        string[] records = MarkerTable.ToTsv(rows).Split('\n');
+        Assert.Equal(3, records.Length);
+        Assert.Equal($"Marker\tfreq\tInput\t\"Output\ttrace\"", records[0]);
+        var firstMarker = records[1].Split('\t');
+        Assert.Equal(4, firstMarker.Length);
+        Assert.Equal("m1", firstMarker[0]);
+        Assert.Equal("0.001 GHz", firstMarker[1]);
+        Assert.NotEmpty(firstMarker[2]);
+        Assert.Empty(firstMarker[3]);
+        var secondMarker = records[2].Split('\t');
+        Assert.Equal(4, secondMarker.Length);
+        Assert.Equal("m2", secondMarker[0]);
+        Assert.Empty(secondMarker[2]);
+        Assert.NotEmpty(secondMarker[3]);
+        Assert.DoesNotContain("Input=", records[1]);
+        Assert.DoesNotContain("Output\ttrace=", records[2]);
+
+        string[] copiedRow = MarkerTable.ToTsv([rows[1]]).Split('\n');
+        Assert.Equal(2, copiedRow.Length);
+        Assert.Equal("Marker\tfreq\t\"Output\ttrace\"", copiedRow[0]);
+        Assert.StartsWith("m2\t", copiedRow[1]);
+    }
+
+    [Fact]
     public void MarkerTableSortsNumericallyAcrossTraces()
     {
         var (plot, first) = Fixture();

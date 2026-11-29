@@ -386,6 +386,9 @@ at the same frequency, interpolating between samples when needed; values outside
 Click the `freq=` row of a marker's box to enter a frequency in the displayed unit. The marker moves to
 the nearest available sample; Enter commits and Escape cancels.
 
+Pause the pointer near a visible curve to preview its nearest sample, X coordinate and formatted value. The preview
+is transient and does not add or save a marker.
+
 **Marker table.** Right-click a plot and choose **Show Marker Table** to collect its markers in a movable table.
 Each row names its marker and shows its X coordinate. When all markers share one coordinate, its name appears in
 the heading instead of being repeated in each cell; mixed or multiple coordinates keep their labels. Each trace has
@@ -395,12 +398,16 @@ identifies the trace, so its values omit the repeated trace name; additional rea
 Markers on different sources keep their own trace and sample; the source is shown when needed to
 distinguish them. Rows follow marker-number order across traces, and a newly added marker is brought into view.
 Click a row to select its marker, use the arrow keys to step it, or double-click the row to edit
-its properties. Drag the table by its header and scroll it when it has more rows than fit. For wide tables, drag
+its properties. Right-click a row to copy that marker's readings, or choose **Copy marker table** to copy all rows
+as tab-separated text. Use **Show only trace** to isolate one trace temporarily; **Restore trace visibility** or
+closing the table restores its previous visibility. Drag the table by its header and scroll it when it has more rows
+than fit. For wide tables, drag
 the horizontal scrollbar or use Shift+wheel to reach the other trace columns.
 
 The table hides the individual marker boxes by default without changing their own visibility settings. Right-click
 the table to show those boxes or hide the table. **Lock Position** there keeps the table where it is when it or its
-plot is dragged, and **Card Background** draws it on a card; until that is chosen, the table follows its plot's card. The table's placement and box preference are saved with the display;
+plot is dragged, and **Card Background** draws it on a card; until that is chosen, the table follows its plot's card.
+The table's placement and box preference are saved with the display;
 deleting the table leaves its markers intact. Display exports include every row and column, not just the scrolled view.
 
 **The arrow keys step a selected marker** from one sample to the next — Right or Up to the next higher

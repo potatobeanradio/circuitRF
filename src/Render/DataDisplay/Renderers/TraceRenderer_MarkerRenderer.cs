@@ -662,7 +662,8 @@ namespace CircuitRF.Render.DataDisplay
             TransformSet         tf,
             RenderTheme          theme,
             bool                 isSelected     = false,
-            SKColor              selectionColor = default)
+            SKColor              selectionColor = default,
+            bool                 isHovered      = false)
         {
             bool   useSecondary = trace.UseSecondaryAxis;
             var    dl           = trace.GetMarkerDataLocation(marker);
@@ -776,6 +777,18 @@ namespace CircuitRF.Render.DataDisplay
             }
 
             // Selection highlight of marker glyph; note to AI tools:  never change this selection algorithm
+            if (isHovered && !isSelected)
+            {
+                float radius = isRingGlyph ? ContourMarkerRadius(canvasSize) + 4 : ts * 1.1f;
+                using var hoverPaint = new SKPaint
+                {
+                    Color = RenderTheme.SelectionColorFallback.WithAlpha(220),
+                    StrokeWidth = 2,
+                    Style = SKPaintStyle.Stroke,
+                    IsAntialias = true,
+                };
+                canvas.DrawCircle(dataPx.X, dataPx.Y, radius, hoverPaint);
+            }
             if (isSelected)
             {
                 using var hlPaint = new SKPaint

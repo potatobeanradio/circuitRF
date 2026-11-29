@@ -3551,6 +3551,11 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public bool HiddenByControl { get; set; }
 
+        /// <summary>A temporary trace-isolation overlay, not saved and independent of control links.</summary>
+        public bool HiddenByMarkerTable { get; set; }
+
+        public bool IsHidden => HiddenByControl || HiddenByMarkerTable;
+
         /// <summary>Where a marker sits to read cube sample <paramref name="sample"/> of this single-curve cube trace —
         /// its world point, on a Rect or a Smith plot alike — or null when the sample is not drawn.</summary>
         public Vector2? CubeSamplePosition(int sample)

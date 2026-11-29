@@ -572,7 +572,10 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 _legendBoxes.RemoveAt(i);
         for (int i = _markerTables.Count - 1; i >= 0; i--)
             if (_markerTables[i].Container == container)
+            {
+                _markerTables[i].RestoreTraceVisibility();
                 _markerTables.RemoveAt(i);
+            }
     }
 
     internal void RebuildMarkerTable(PlotContainerViewModel container)
@@ -581,7 +584,11 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         var existing = _markerTables.FirstOrDefault(table => table.Container == container);
         if (!plot.ShowMarkerTable)
         {
-            if (existing is not null) _markerTables.Remove(existing);
+            if (existing is not null)
+            {
+                existing.RestoreTraceVisibility();
+                _markerTables.Remove(existing);
+            }
         }
         else
         {
@@ -589,7 +596,11 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 plot.MarkerTablePos = new PlotPoint(container.Left, container.Top + container.Height + 24);
             if (existing is null || existing.LogicalLeft != plot.MarkerTablePos.X || existing.LogicalTop != plot.MarkerTablePos.Y)
             {
-                if (existing is not null) _markerTables.Remove(existing);
+                if (existing is not null)
+                {
+                    existing.RestoreTraceVisibility();
+                    _markerTables.Remove(existing);
+                }
                 existing = new MarkerTableViewModel(container, this, plot.MarkerTablePos.X, plot.MarkerTablePos.Y);
                 _markerTables.Add(existing);
             }
