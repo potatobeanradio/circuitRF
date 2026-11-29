@@ -440,6 +440,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
         private Point _hoverPreviewPosition;
         private HoverReadout? _hoverPreview;
+        private Marker? _hoveredMarker;
+        private Trace? _hoveredMarkerTrace;
         private bool _hoverPointerPressed;
 
         /// <summary>
@@ -467,6 +469,24 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
         private void ScheduleHoverPreview(Point position)
         {
+            if (_plot is null)
+            {
+                ClearHoverState();
+                return;
+            }
+            var markerHit = HitTestMarker(position);
+            Marker? marker = markerHit?.Marker;
+            Trace? trace = markerHit?.Trace;
+            bool markerChanged = !ReferenceEquals(marker, _hoveredMarker)
+                              || !ReferenceEquals(trace, _hoveredMarkerTrace);
+            _hoveredMarker = marker;
+            _hoveredMarkerTrace = trace;
+            if (markerChanged) InvalidateVisual();
+            if (markerHit.HasValue)
+            {
+                ClearHoverPreview();
+                return;
+            }
             if (_plot is null || _plot.PlotType is not (PlotType.Rect or PlotType.Smith or PlotType.Polar)
                 || _hoverPointerPressed || _isDragging || _isDraggingSecondary || _surfaceRotating
                 || _legendPressed || _legendLifted || _tableColResizeDragging || _tableDraggingMarker is not null
@@ -486,6 +506,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             _hoverPreviewTimer.Stop();
             if (_hoverPreview is null) return;
             _hoverPreview = null;
+            InvalidateVisual();
+        }
+
+        private void ClearHoverState()
+        {
+            ClearHoverPreview();
+            if (_hoveredMarker is null) return;
+            _hoveredMarker = null;
+            _hoveredMarkerTrace = null;
             InvalidateVisual();
         }
 
@@ -633,7 +662,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             PointerPressed      += OnPointerPressed;
             PointerMoved        += OnPointerMoved;
             PointerReleased     += OnPointerReleased;
-            PointerExited       += (_, _) => ClearHoverPreview();
+            PointerExited       += (_, _) => ClearHoverState();
             PointerWheelChanged += OnPointerWheel;
             _hoverPreviewTimer.Tick += (_, _) => UpdateHoverPreview();
 
@@ -653,7 +682,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
-            ClearHoverPreview();
+            ClearHoverState();
             base.OnDetachedFromVisualTree(e);
             if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
                 topLevel.SizeChanged -= OnTopLevelSizeChanged;
@@ -1445,7 +1474,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 _trialCache,
                 DrawsCard,
                 HitArea?.Invoke(Bounds.Size),
-                _hoverPreview));
+                _hoverPreview,
+                _hoveredMarker));
             Rendered?.Invoke();
         }
 
@@ -1472,6 +1502,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             private readonly bool _drawCard;
             private readonly Rect? _hitArea;
             private readonly HoverReadout? _hoverPreview;
+            private readonly Marker? _hoveredMarker;
 
             public PlotDrawOperation(
                 Rect             bounds,
@@ -1490,11 +1521,13 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 TrialLayerCache? trialCache = null,
                 bool drawCard = true,
                 Rect? hitArea = null,
-                HoverReadout? hoverPreview = null)
+                HoverReadout? hoverPreview = null,
+                Marker? hoveredMarker = null)
             {
                 _drawCard        = drawCard;
                 _hitArea         = hitArea;
                 _hoverPreview    = hoverPreview;
+                _hoveredMarker   = hoveredMarker;
                 _legendSelection = legendSelection;
                 _trialCache      = trialCache;
                 _bounds          = bounds;
@@ -1551,7 +1584,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     overlay: _overlay is { } ov ? (c, tf) => ov(c, tf, _theme) : null,
                     trialCache: _trialCache,
                     drawCard: _drawCard,
-                    hoverReadout: _hoverPreview);
+                    hoverReadout: _hoverPreview,
+                    hoveredMarker: _hoveredMarker);
                 if (_legendSelection != default
                     && LegendRenderer.DockedBounds(canvasSize, _plot, PlotRenderer.BuildTransforms(_plot, canvasSize),
                                                    _aliasFor, _alwaysShowSource) is { } legendRect)
@@ -1584,7 +1618,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         {
             if (_plot is null) return;
             _hoverPointerPressed = true;
-            ClearHoverPreview();
+            ClearHoverState();
             Focus();
 
             var props = e.GetCurrentPoint(this).Properties;
@@ -2616,6 +2650,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             for (int ti = _plot.Traces.Count - 1; ti >= 0; ti--)
             {
                 var trace = _plot.Traces[ti];
+                if (trace.IsHidden) continue;
                 for (int mi = trace.Markers.Count - 1; mi >= 0; mi--)
                 {
                     var marker   = trace.Markers[mi];

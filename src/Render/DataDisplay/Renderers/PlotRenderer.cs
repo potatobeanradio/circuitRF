@@ -356,7 +356,8 @@ namespace CircuitRF.Render.DataDisplay
             Action<SKCanvas, TransformSet>? overlay = null,
             TrialLayerCache?      trialCache      = null,
             bool                  drawCard        = true,
-            HoverReadout?         hoverReadout    = null)
+            HoverReadout?         hoverReadout    = null,
+            Marker?               hoveredMarker   = null)
         {
             // The card (Plot.Card): the plot sits on the panel display controls and marker boxes are drawn on, under
             // everything else, for every plot kind — fitted to what the plot draws (PlotCanvasGeometry.CardSpan). A host
@@ -607,7 +608,8 @@ namespace CircuitRF.Render.DataDisplay
                         canvas.ClipRect(MarkerRenderer.GlyphClip(viewportClip, resolvedMarker, trace, tf, canvasSize));
                         MarkerRenderer.DrawSymbol(canvas, canvasSize, resolvedMarker, trace, tf, theme,
                             isSelected:     selectedMarkers?.Contains(marker) ?? false,
-                            selectionColor: selectionColor);
+                            selectionColor: selectionColor,
+                            isHovered:      ReferenceEquals(hoveredMarker, marker));
                         canvas.Restore();
                     }
 
