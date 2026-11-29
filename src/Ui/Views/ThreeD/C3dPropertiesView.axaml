@@ -269,13 +269,13 @@
                           <StackPanel Spacing="1">
                             <Grid ColumnDefinitions="36,*,3,*,3,*,3,54" Margin="0,1">
                                 <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1" Text="{Binding XField.Text}" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding XField.Label}"
+                                <TextBox Grid.Column="1" Text="{Binding XField.Text}" Tag="x" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding XField.Label}"
                                          Classes.error="{Binding XField.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                          KeyDown="OnWirePointKey" LostFocus="OnWirePointLostFocus"/>
-                                <TextBox Grid.Column="3" Text="{Binding YField.Text}" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding YField.Label}"
+                                <TextBox Grid.Column="3" Text="{Binding YField.Text}" Tag="y" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding YField.Label}"
                                          Classes.error="{Binding YField.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                          KeyDown="OnWirePointKey" LostFocus="OnWirePointLostFocus"/>
-                                <TextBox Grid.Column="5" Text="{Binding ZField.Text}" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding ZField.Label}"
+                                <TextBox Grid.Column="5" Text="{Binding ZField.Text}" Tag="z" Classes="dim" Padding="3,1" ToolTip.Tip="{Binding ZField.Label}"
                                          Classes.error="{Binding ZField.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                          KeyDown="OnWirePointKey" LostFocus="OnWirePointLostFocus"/>
                                 <!-- Add a point above or below this one, on the curve through its neighbours; remove an interior one. -->
@@ -569,6 +569,7 @@
                                 <TextBox Text="{Binding Text}" PlaceholderText="{Binding Hint}" ToolTip.Tip="{Binding Hint}"
                                          IsVisible="{Binding !HasChoices}"
                                          KeyDown="OnThermalFieldKey" LostFocus="OnThermalFieldLostFocus"/>
+                                <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" FontSize="11" Foreground="IndianRed" TextWrapping="Wrap"/>
                                 <!-- a field of a few values (a lumped element's topology, a unit): picking one commits it -->
                                 <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Text, Mode=OneWay}"
                                           IsVisible="{Binding HasChoices}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding Hint}"

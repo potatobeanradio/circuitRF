@@ -40,9 +40,66 @@ public partial class C3dPropertiesView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_vm is not null) _vm.RenameRequested -= OnRenameRequested;
+        if (_vm is not null)
+        {
+            _vm.RenameRequested -= OnRenameRequested;
+            _vm.Reloading -= OnReloading;
+            _vm.Reloaded -= OnReloaded;
+        }
         _vm = DataContext as C3dPropertiesViewModel;
-        if (_vm is not null) _vm.RenameRequested += OnRenameRequested;
+        if (_vm is not null)
+        {
+            _vm.RenameRequested += OnRenameRequested;
+            _vm.Reloading += OnReloading;
+            _vm.Reloaded += OnReloaded;
+        }
+    }
+
+    // A reload rebuilds the dimension, thermal and wire-point fields, so the box being typed in is replaced by a new one and the keys went
+    // on into the old, detached box: the typing vanished. The caret moves to the new box of the same field.
+    private (object Key, int Start, int End, int Caret)? _focusedField;
+
+    private static object? FieldKey(TextBox box) => box.DataContext switch
+    {
+        C3dDimensionField f => ("dimension", f.Path),
+        C3dThermalTextField t => ("thermal", t.Key),
+        C3dWirePointRow r => ("wire point", $"{r.Index}{box.Tag}"),     // a bond wire's point: its row, and x, y or z
+        _ => null,
+    };
+
+    /// <summary>
+    /// A field left for another field of this panel commits once the click into the other has finished. Committed inside the
+    /// change of focus, its reload rebuilt the fields before the click placed its caret, and the caret went into the replaced
+    /// box. Left for anything else (a tree row, the canvas), it commits at once, before the selection can change under it.
+    /// </summary>
+    private void CommitAfterFocusMoves(Action commit)
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox next && this.IsVisualAncestorOf(next))
+            Dispatcher.UIThread.Post(commit);
+        else commit();
+    }
+
+    private void OnReloading()
+    {
+        // a fixed box (a wire's loop height, the air box's padding) is not replaced, but a reload hides it for an instant and
+        // it loses focus all the same: it is found again as itself
+        _focusedField = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox box && this.IsVisualAncestorOf(box)
+            ? (FieldKey(box) ?? box, box.SelectionStart, box.SelectionEnd, box.CaretIndex) : null;
+    }
+
+    private void OnReloaded()
+    {
+        if (_focusedField is not { } was) return;
+        _focusedField = null;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.IsEffectivelyVisible && Equals(FieldKey(b) ?? b, was.Key))
+                is not { } box || box.IsFocused) return;
+            int length = box.Text?.Length ?? 0;
+            box.Focus();
+            box.CaretIndex = Math.Min(was.Caret, length);
+            if (was.Start != was.End) { box.SelectionStart = Math.Min(was.Start, length); box.SelectionEnd = Math.Min(was.End, length); }
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnRenameRequested()
@@ -100,7 +157,7 @@ public partial class C3dPropertiesView : UserControl
         else if (e.Key == Key.Escape) { _vm?.Reload(); e.Handled = true; }
     }
 
-    private void OnWireLoopHeightLostFocus(object? sender, RoutedEventArgs e) => _vm?.CommitWireLoopHeight();
+    private void OnWireLoopHeightLostFocus(object? sender, RoutedEventArgs e) => CommitAfterFocusMoves(() => _vm?.CommitWireLoopHeight());
 
     private void OnWireSpanKey(object? sender, KeyEventArgs e)
     {
@@ -108,7 +165,7 @@ public partial class C3dPropertiesView : UserControl
         else if (e.Key == Key.Escape) { _vm?.Reload(); e.Handled = true; }
     }
 
-    private void OnWireSpanLostFocus(object? sender, RoutedEventArgs e) => _vm?.CommitWireSpan();
+    private void OnWireSpanLostFocus(object? sender, RoutedEventArgs e) => CommitAfterFocusMoves(() => _vm?.CommitWireSpan());
 
     private void OnRotateKey(object? sender, KeyEventArgs e)
     {
@@ -164,7 +221,9 @@ public partial class C3dPropertiesView : UserControl
 
     private void OnDimensionLostFocus(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is C3dDimensionField f) _vm?.CommitField(f);
+        // a box a reload replaced: its typing was carried to the new box, which commits it
+        if (sender is Control gone && !gone.IsAttachedToVisualTree()) return;
+        if ((sender as Control)?.DataContext is C3dDimensionField f) CommitAfterFocusMoves(() => _vm?.CommitField(f));
     }
 
     // 3D editor round 3 — a bond wire's points.
@@ -178,7 +237,8 @@ public partial class C3dPropertiesView : UserControl
 
     private void OnWirePointLostFocus(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is C3dWirePointRow row) _vm?.CommitWirePoint(row);
+        if (sender is Control gone && !gone.IsAttachedToVisualTree()) return;
+        if ((sender as Control)?.DataContext is C3dWirePointRow row) CommitAfterFocusMoves(() => _vm?.CommitWirePoint(row));
     }
 
     private void OnWirePointAddAbove(object? sender, RoutedEventArgs e)
@@ -207,7 +267,8 @@ public partial class C3dPropertiesView : UserControl
 
     private void OnThermalFieldLostFocus(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is C3dThermalTextField f) _vm?.CommitThermalField(f);
+        if (sender is Control gone && !gone.IsAttachedToVisualTree()) return;
+        if ((sender as Control)?.DataContext is C3dThermalTextField f) CommitAfterFocusMoves(() => _vm?.CommitThermalField(f));
     }
 
     // A field of a few values commits on the pick; the binding is one way, so a selection cleared by a reload writes nothing.

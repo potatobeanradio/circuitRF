@@ -597,3 +597,37 @@ Wire); the toolbar's Probe made a point on whatever face lay under the cursor, w
 behind it. `ProbeTool` now asks `IC3dDrawHost.WireUnderCursor` first — `Viewer3DViewModel.WireAtCursor`, the same rule an
 Object-mode click selects a wire by (the ID pass's object, else the nearest wire within the snap radius that nothing in front
 hides) — and a hit makes the wire probe the menu makes, `Stat` Max. Gate: `ThermalEditorTests.ProbeTool_ClickOnAWire_MakesAWireProbe`.
+
+## A field typed in Properties vanished after the previous field's commit (2026-11-29)
+
+A user report from a thermal setup: a heat source's corner typed into Properties disappeared at once. Reproduced headlessly
+(`UiSnapshot --c3d-setups … --c3d-row fet`, a click into Corner u, `--chars`, a click into Corner v, `--chars`). Two halves:
+
+- **The click.** Leaving a field for the next one commits it on LostFocus, inside the click's change of focus. The commit
+  reloads the panel, which rebuilds `Fields`/`ThermalFields`, so the box being clicked is replaced before the click places
+  its caret. The keys went on into the old, detached box: what was typed showed nowhere and its Enter wrote nothing. Fix:
+  a field left for another field of the same panel commits on a posted call (`CommitAfterFocusMoves`), after the click.
+  Left for anything else it still commits at once, before the selection can change. A detached box's LostFocus commits
+  nothing.
+- **The adopted scene.** DFR32-3's case, for every generated field and not only the air-box padding: the commit's scene is
+  adopted while the next field is typed, and `OnSceneAdopted` → `Properties.Reload()` wrote every field back from the
+  document. `Reload` now keeps a dimension or thermal field whose text differs from what was loaded into it, when the same
+  item is still shown. A commit marks its field loaded, so a reload never brings committed or refused text back. The view
+  hears `Reloading`/`Reloaded` and puts the caret back in the new box of the field that had it, at the same index and
+  selection. Read them at `Reloading`: a detached box's caret reads 0.
+- **A heat source's power naming no variable** (`P` with no VAR `P`) was taken silently, and only Simulate refused it. The
+  Power field now shows `C3dThermal.Unresolvable`'s sentence under it and keeps the value, since the VAR may be added
+  next.
+
+- **A bond wire's entries** had both halves too: its point rows (`WirePoints`) are rebuilt by a reload, and its loop height
+  and span are fixed boxes whose text a reload wrote back, and which lost focus because `Load` hides them for an instant.
+  The same fix covers them: a point's coordinate is found again by its row and its box's `Tag` (x, y, z), and a fixed box
+  as itself.
+- **A commit reloads the panel before it returns** (the editor's write is synchronous), so that reload saw the field being
+  committed as typing and kept its text (`420.7779`) in place of what is stored, shown to three decimals. `Committing`
+  marks that field (a wire point by its row, loop height and span by name) for the reload to leave out.
+
+Gate: `PropertiesTypingSurvivesReloadTests`. Each half fails before the fix: a reload that keeps nothing, and one that keeps
+the field being committed. The click half is a view behaviour, verified with the `UiSnapshot` steps above, on a heat source
+and on the Thermal Output Wires example's wire. Not covered: a polygon's outline point rows (`OutlinePoints`) are rebuilt
+the same way and were left as they were.

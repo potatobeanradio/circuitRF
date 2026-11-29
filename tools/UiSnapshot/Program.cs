@@ -467,7 +467,7 @@ for (int i = 0; i < args.Length; i++)
             width = double.Parse(wh[0]); height = double.Parse(wh[1]);
             sizeGiven = true;
             break;
-        case "--click" or "--dclick" or "--drag" or "--drag-hold" or "--key" or "--shot" or "--rclick" or "--menu" or "--type" or "--button" or "--hover" or "--wait"
+        case "--click" or "--dclick" or "--drag" or "--drag-hold" or "--key" or "--shot" or "--rclick" or "--menu" or "--type" or "--button" or "--hover" or "--wait" or "--chars"
             or "--unit" or "--rename-stackup" or "--rename-tech" or "--kit-row" or "--c3d-pick" or "--c3d-pick-add" or "--c3d-boolean-menu" or "--c3d-menu"
             when i + 1 < args.Length:
             steps.Add((args[i], args[++i]));
@@ -1711,6 +1711,30 @@ foreach (var (kind, arg) in steps)
             var key = Enum.Parse<Key>(parts[^1], ignoreCase: true);
             host.KeyPress(key, mods, PhysicalKey.None, null);
             host.KeyRelease(key, mods, PhysicalKey.None, null);
+            break;
+        }
+        case "--chars":
+        {
+            // Typed one character at a time as a keyboard does: the key's down, its text, its up — into whatever has focus.
+            foreach (char ch in arg)
+            {
+                var key = ch switch
+                {
+                    >= '0' and <= '9' => Key.D0 + (ch - '0'),
+                    >= 'a' and <= 'z' => Key.A + (ch - 'a'),
+                    >= 'A' and <= 'Z' => Key.A + (ch - 'A'),
+                    '.' => Key.OemPeriod, ' ' => Key.Space, '-' => Key.OemMinus,
+                    _ => Key.None,
+                };
+                host.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, ch.ToString());
+                host.KeyTextInput(ch.ToString());
+                host.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, ch.ToString());
+                Pump();
+            }
+            if (c3dShown is { } shownVm)
+                Console.WriteLine($"  properties error '{shownVm.Properties.Error}', status '{shownVm.StatusMessage}'");
+            Console.WriteLine($"--chars '{arg}': focus is {(host.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "none"} " +
+                              $"'{(host.FocusManager?.GetFocusedElement() as TextBox)?.Text}'");
             break;
         }
         case "--shot":

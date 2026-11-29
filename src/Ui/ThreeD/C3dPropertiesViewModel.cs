@@ -41,6 +41,10 @@ public sealed partial class C3dThermalTextField : ObservableObject
     public bool HasChoices => Choices is not null;
     [ObservableProperty] private string _text = "";
     internal string Loaded { get; set; } = "";
+    /// <summary>What the run would refuse in the stored value (a heat source's power reading a name that is no variable), shown
+    /// under the field; empty when nothing.</summary>
+    public string Note { get; init; } = "";
+    public bool HasNote => Note.Length > 0;
 }
 
 /// <summary>3D editor round 1 — one face of the air box in the Inspector: its boundary, editable, and its padding now.</summary>
@@ -329,13 +333,16 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         NameText = name;
         string kind = item switch { C3dHeatSource => "Heat source", C3dProbe => "Probe", C3dEffectiveBlock => "Effective block", _ => "Mesh region" };
         Heading = $"{kind} {name}";
-        void Text(string label, string key, string? value, string hint = "")
-            => ThermalFields.Add(new C3dThermalTextField { Label = label, Key = key, Text = value ?? "", Loaded = value ?? "", Hint = hint });
+        void Text(string label, string key, string? value, string hint = "", string note = "")
+            => ThermalFields.Add(new C3dThermalTextField { Label = label, Key = key, Text = value ?? "", Loaded = value ?? "", Hint = hint, Note = note });
         switch (item)
         {
             case C3dHeatSource h:
                 Rows.Add(new C3dPropertyRow("Spread over", h.Solid is { } s ? $"the solid {s} (volumetric)" : "a sheet on the drawing plane"));
-                Text("Default power", "Power", h.Power, "W unless Density says otherwise; an expression sweeps");
+                // a power naming no variable is kept (the VAR may be added next) and said at once, not first by Simulate
+                string powerNote = h.Power is { } pw && C3dThermal.Unresolvable(pw, ThermalQuantity.Power, editor.Resolution) is { } why
+                    ? char.ToUpperInvariant(why[0]) + why[1..] + "." : "";
+                Text("Default power", "Power", h.Power, "W unless Density says otherwise; an expression sweeps", powerNote);
                 Text("Density", "Density", h.Density.ToString(), "Total, PerArea or PerVolume");
                 if (h.Solid is not null) Text("Solid", "Solid", h.Solid);
                 LoadHeatSourceModel(h);                                  // brief-em3d-93 D1
@@ -401,12 +408,14 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         if (!IsThermalPlace || field.Text == field.Loaded) return;
         if (_placeIsLumped)
         {
-            Error = editor.SetLumpedText(_placeName, field.Key, field.Text) ?? "";
+            Committing(field, () => Error = editor.SetLumpedText(_placeName, field.Key, field.Text) ?? "");
             if (Error.Length > 0) field.Text = field.Loaded;
+            else field.Loaded = field.Text;
             return;
         }
-        Error = editor.SetPlaceText(_placeName, field.Key, field.Text) ?? "";
+        Committing(field, () => Error = editor.SetPlaceText(_placeName, field.Key, field.Text) ?? "");
         if (Error.Length > 0) field.Text = field.Loaded;
+        else field.Loaded = field.Text;
     }
     partial void OnIsEditableChanged(bool value) => OnPropertyChanged(nameof(FieldsVisible));
     partial void OnIsFeatureChanged(bool value) => OnPropertyChanged(nameof(FieldsVisible));
@@ -423,20 +432,61 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     internal void RequestRename() => RenameRequested?.Invoke();
 
     /// <summary>Shows the current selection.</summary>
+    /// <summary>Raised before and after <see cref="Reload"/> rebuilds the fields: the view keeps the caret in the field that had it.</summary>
+    public event Action? Reloading;
+    public event Action? Reloaded;
+
+    /// <summary>The field (a wire point's row; a wire's loop height or span by name) whose commit is running: its write reloads
+    /// the panel before the commit returns, and that reload must not keep the text being committed as typing.</summary>
+    private object? _committing;
+
+    private void Committing(object field, Action commit)
+    {
+        _committing = field;
+        try { commit(); }
+        finally { _committing = null; }
+    }
+
     public void Reload()
     {
         // brief-dfr32-3 R-dfr32-3-1 — a padding box typed in and not yet committed survives a reload of the air box: the scene of
         // the face committed just before it is adopted while the next one is being typed, and that reload wiped the typing,
         // so its Enter then read the old value back and stated nothing.
         var typed = IsAirBox ? PaddingTyped() : null;
+        // The same for a dimension or a thermal place's field (a heat source's corner, its power): the scene of the field
+        // committed just before is adopted while the next is typed, and the rebuilt list wiped it and took its caret.
+        string shown = Heading;
+        var typedFields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in Fields) if (f.Text != f.Loaded && f != _committing) typedFields[f.Path] = f.Text;
+        var typedThermal = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in ThermalFields) if (f.Text != f.Loaded && f != _committing) typedThermal[f.Key] = f.Text;
+        // and a bond wire's: a point's coordinates, its loop height and its span
+        var typedPoints = new Dictionary<(int, string), string>();
+        foreach (var r in WirePoints.Where(r => r != _committing))
+            foreach (var f in new[] { r.XField, r.YField, r.ZField })
+                if (f.Text != f.Loaded) typedPoints[(r.Index, f.Axis)] = f.Text;
+        string? typedLoop = IsWire && WireLoopHeight != _wireLoaded.LoopHeight && !Equals(_committing, nameof(WireLoopHeight)) ? WireLoopHeight : null;
+        string? typedSpan = IsWire && WireSpan != _wireLoaded.Span && !Equals(_committing, nameof(WireSpan)) ? WireSpan : null;
+        Reloading?.Invoke();
         _loading = true;
         try
         {
             Load();
             if (typed is not null && IsAirBox)
                 foreach (var (face, text) in typed) SetPadText(face, text);
+            if (Heading == shown)
+            {
+                foreach (var f in Fields) if (typedFields.TryGetValue(f.Path, out string? t)) f.Text = t;
+                foreach (var f in ThermalFields) if (typedThermal.TryGetValue(f.Key, out string? t)) f.Text = t;
+                foreach (var r in WirePoints)
+                    foreach (var f in new[] { r.XField, r.YField, r.ZField })
+                        if (typedPoints.TryGetValue((r.Index, f.Axis), out string? t)) f.Text = t;
+                if (IsWire && typedLoop is not null) WireLoopHeight = typedLoop;
+                if (IsWire && typedSpan is not null) WireSpan = typedSpan;
+            }
         }
         finally { _loading = false; }
+        Reloaded?.Invoke();
         EndStrayTransparencyPreview();
         EndStrayAppearancePreview();               // brief-em3d-108 — the Appearance group's drag, the same guard
         EndStrayFaceImagePreview();
@@ -1288,7 +1338,9 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         C3dDimensionField[] fields = [row.XField, row.YField, row.ZField];
         if (!IsWire || ObjectIndex < 0 || fields.All(f => f.Text == f.Loaded)) return;
         if (fields.FirstOrDefault(f => f.Text != f.Loaded && RefusedName(f.Text)) is { } named) { named.Text = named.Loaded; return; }
-        Error = editor.SetWirePoint(ObjectIndex, row.Index, [.. fields.Select(f => f.Text == f.Loaded ? null : f.Text)]) ?? "";
+        string?[] typed = [.. fields.Select(f => f.Text == f.Loaded ? null : f.Text)];
+        Committing(row, () => Error = editor.SetWirePoint(ObjectIndex, row.Index, typed) ?? "");
+        foreach (var f in fields) f.Loaded = f.Text;     // committed or refused: no longer typing a reload should keep
     }
 
     /// <summary>A point added between <paramref name="row"/> and the one before it (<paramref name="below"/> false) or after
@@ -1311,7 +1363,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     {
         if (!IsWire || ObjectIndex < 0 || WireLoopHeight == _wireLoaded.LoopHeight) return;
         if (RefusedName(WireLoopHeight)) { WireLoopHeight = _wireLoaded.LoopHeight; return; }
-        Error = editor.SetWireLoopHeight(ObjectIndex, WireLoopHeight) ?? "";
+        Committing(nameof(WireLoopHeight), () => Error = editor.SetWireLoopHeight(ObjectIndex, WireLoopHeight) ?? "");
+        _wireLoaded.LoopHeight = WireLoopHeight;
     }
 
     /// <summary>3D editor round 4 — the span's Enter or lost focus: the end foot moves, one undo entry, or the refusal.</summary>
@@ -1319,7 +1372,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     {
         if (!IsWire || ObjectIndex < 0 || WireSpan == _wireLoaded.Span) return;
         if (RefusedName(WireSpan)) { WireSpan = _wireLoaded.Span; return; }
-        Error = editor.SetWireSpan(ObjectIndex, WireSpan) ?? "";
+        Committing(nameof(WireSpan), () => Error = editor.SetWireSpan(ObjectIndex, WireSpan) ?? "");
+        _wireLoaded.Span = WireSpan;
     }
 
     /// <summary>A typed dimension naming something nothing defines: the refusal shown, true — the caller puts the field's
@@ -1624,6 +1678,14 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     public void CommitField(C3dDimensionField field)
     {
         if (field.Text != field.Loaded && RefusedName(field.Text)) { field.Text = field.Loaded; return; }
+        string typed = field.Text;
+        Committing(field, () => CommitFieldText(field));
+        // what was committed (or refused, with its reason beside it) is no longer typing a reload should keep
+        if (field.Text == typed) field.Loaded = typed;
+    }
+
+    private void CommitFieldText(C3dDimensionField field)
+    {
         if (IsGroup && field.Path.StartsWith(GroupCornerPath, StringComparison.Ordinal))
         {
             if (field.Text != field.Loaded) Error = editor.SetGroupCorner(_groupPath, field.Path[^1] - '0', field.Text) ?? "";
