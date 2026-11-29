@@ -24,7 +24,8 @@ public static class C3dExpressionText
     public static IReadOnlyList<string> Names(string expression)
     {
         HashSet<string> refs;
-        try { refs = AstWalker.CollectRefs(Parser.Parse(expression)); }
+        // a trailing unit ("Pdiss * 2 W") is the value's, not a name: lifted as the resolver lifts it
+        try { refs = AstWalker.CollectRefs(Parser.Parse(Units.LiftInlineUnit(expression).Expression)); }
         catch (ExpressionException) { return []; }
         var order = new List<string>();
         foreach (var t in RefTokens(expression))
@@ -45,7 +46,7 @@ public static class C3dExpressionText
         var tokens = RefTokens(expression).Where(t => t.Text == from).OrderByDescending(t => t.Position).ToList();
         string result = expression;
         foreach (var t in tokens) result = result[..t.Position] + to + result[(t.Position + from.Length)..];
-        var after = AstWalker.CollectRefs(Parser.Parse(result));
+        var after = AstWalker.CollectRefs(Parser.Parse(Units.LiftInlineUnit(result).Expression));
         if (after.Contains(from) || !after.Contains(to))
             throw new InvalidOperationException($"Renaming '{from}' to '{to}' in '{expression}' did not rename the reference.");
         return result;

@@ -187,7 +187,8 @@
 				"Mesh": {
 					"Order": 1,
 					"SizeFromSources": 12,
-					"MinThroughThickness": 1
+					"MinThroughThickness": 1,
+					"ThinLayerAspect": 1
 				}
 			}
 		}

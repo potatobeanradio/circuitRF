@@ -257,7 +257,8 @@
         ],
         "Mesh": {
           "Order": 1,
-          "MinThroughThickness": 1
+          "MinThroughThickness": 1,
+          "ThinLayerAspect": 1
         }
       }
     }

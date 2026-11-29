@@ -193,6 +193,9 @@ public sealed partial class EmSetupEditorViewModel
     [ObservableProperty] private string _thermalSizeFromSources = "";
     [ObservableProperty] private string _thermalMinThroughThickness = "";
     [ObservableProperty] private string _thermalGrading = "";
+    /// <summary>How many times wider than deep a thin layer's elements may be; empty takes the default.</summary>
+    [ObservableProperty] private string _thermalThinLayerAspect = "";
+    public static string ThermalThinLayerAspectPlaceholder => ThermalLowerings.DefaultThinLayerAspect.ToString(CultureInfo.InvariantCulture);
     [ObservableProperty] private string _thermalSolver = "Auto";
     [ObservableProperty] private bool _thermalCheck;
     [ObservableProperty] private bool _thermalKOfT = true;
@@ -314,6 +317,7 @@ public sealed partial class EmSetupEditorViewModel
             ThermalSizeFromSources = G(m?.SizeFromSources);
             ThermalMinThroughThickness = m?.MinThroughThickness?.ToString(CultureInfo.InvariantCulture) ?? "";
             ThermalGrading = G(m?.Grading);
+            ThermalThinLayerAspect = G(m?.ThinLayerAspect);
             ThermalSolver = m?.Solver?.ToString() ?? "Auto";
             ThermalCheck = m?.Check ?? false;
             ThermalKOfT = t.Balance?.KOfT ?? true;
@@ -470,6 +474,7 @@ public sealed partial class EmSetupEditorViewModel
             SizeFromSources = D(ThermalSizeFromSources, "Elements across a source", true),
             MinThroughThickness = I(ThermalMinThroughThickness, "Elements through the thinnest solid"),
             Grading = D(ThermalGrading, "The grading", true),
+            ThinLayerAspect = D(ThermalThinLayerAspect, "Thin layers", true),
             Solver = ThermalSolver switch { "Direct" => ThermalMeshSolver.Direct, "Iterative" => ThermalMeshSolver.Iterative, _ => null },
             Check = ThermalCheck ? true : null,
         };
@@ -480,8 +485,10 @@ public sealed partial class EmSetupEditorViewModel
             Tolerance = D(ThermalTolerance, "The balance's tolerance", true),
             MaxIterations = I(ThermalMaxIterations, "The most Newton steps"),
         };
+        if (mesh.ThinLayerAspect is < 1 && ThermalError is null)
+            ThermalError = "Thin layers is how many times wider than deep an element may be: at least 1.";
         if (ThermalError is not null) return;
-        t.Mesh = mesh is { Order: null, SizeFromSources: null, MinThroughThickness: null, Grading: null, Solver: null, Check: null } ? null : mesh;
+        t.Mesh = mesh is { Order: null, SizeFromSources: null, MinThroughThickness: null, Grading: null, ThinLayerAspect: null, Solver: null, Check: null } ? null : mesh;
         t.Balance = balance is { KOfT: null, SigmaOfT: null, Tolerance: null, MaxIterations: null } ? null : balance;
         // a combo whose choice left its list pushes null back: an empty box, not a crash
         t.Submodel = (ThermalSubmodelFrom ?? "").Trim().Length > 0

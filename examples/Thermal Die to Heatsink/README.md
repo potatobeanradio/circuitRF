@@ -87,6 +87,9 @@ refines the SAME order-1 elements; it does not see the order-2 difference above,
 
 **One element through thin solids** (`MinThroughThickness` 1; the default is 2). Every solid is meshed at an element size from
 its thinnest dimension, so the 70 µm copper and the 100 µm interface material set the element count; the setting halves it.
+*Thin layers* (`ThinLayerAspect`) is 1 here, so every solid is sized through its thickness, as the numbers above were recorded.
+The default, 4, lets the interface material and the board's layers take flat elements: several times fewer, for about 1 % of
+the die's rise.
 
 ## The via field as an effective block
 

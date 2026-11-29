@@ -1145,13 +1145,18 @@ else if (c3dSetupPanel is not null)
     // with its Component ports list over the document's placed layouts; --check-component-ports presses Check.
     var c3dDoc = CircuitRF.Design.ThreeD.C3dPersistence.LoadFromFile(c3dSetupPanel);
     string? panelCws = CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(c3dSetupPanel));
-    var embedded = CircuitRF.Design.ThreeD.C3dSetups.Read(c3dDoc).First(s => s.Setup is { IsThermal: false });
+    // the first EM setup; a view with none shows its first (thermal) setup, its thermal page reading the document
+    var setupList = CircuitRF.Design.ThreeD.C3dSetups.Read(c3dDoc);
+    var embedded = setupList.FirstOrDefault(s => s.Setup is { IsThermal: false }) ?? setupList.First(s => s.Setup is not null);
     var elaboration = new CircuitRF.Design.ThreeD.C3dElaborator().Elaborate(c3dDoc, c3dSetupPanel, panelCws);
     var panelVm = new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel(c3dSetupPanel, embedded.Setup!, embedded: true)
     {
         ComponentPortsHost = new CircuitRF.Ui.Layout.Em.C3dComponentPortsHost(() => c3dDoc, () => c3dSetupPanel, () => panelCws, () => elaboration,
                                                                                (text, warning) => Console.WriteLine($"message ({(warning ? "warning" : "info")}): {text}")),
     };
+    if (embedded.Setup!.IsThermal)
+        panelVm.ThermalContext = new CircuitRF.Ui.Layout.Em.EmThermalContext(() => c3dDoc,
+            () => CircuitRF.Design.ThreeD.C3dResolver.Resolve(c3dDoc, CircuitRF.Design.ThreeD.C3dCell.Of(c3dSetupPanel)), () => elaboration);
     // The parts are listed off the UI thread: pump until they are.
     while (!panelVm.ComponentPartsListing.IsCompleted) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
     Dispatcher.UIThread.RunJobs();

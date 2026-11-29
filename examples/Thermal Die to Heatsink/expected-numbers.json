@@ -2,7 +2,7 @@
   "About": "Every number README.md and the Thermal page quote, in one place. Each value's Readme text appears verbatim in both pages (tests/Ui.Tests/Examples/ThermalExamplesTests.cs), and the Category=Benchmark test re-runs the shipped setup and holds Recorded to Tolerance. Measured once on an Apple M4 (10 cores, 16 GB), macOS 27.0, the Debug build (what circuitRF's own runs use), Gmsh 4.15.2. A time is the whole run's wall clock through `circuitrf em`; memory is the process's peak resident size.",
   "Shipped": {
     "Setup": "Steady",
-    "Mesh": "order 1, SizeFromSources 12, MinThroughThickness 1",
+    "Mesh": "order 1, SizeFromSources 12, MinThroughThickness 1, ThinLayerAspect 1",
     "Size": "543,980 tetrahedra, 116,282 nodes",
     "Solver": "PCG + AMG; 3 to 4 Newton steps over k(T) per point",
     "Readme": [ "1 min 17 s", "1.1 GB", "543,980 tetrahedra" ],

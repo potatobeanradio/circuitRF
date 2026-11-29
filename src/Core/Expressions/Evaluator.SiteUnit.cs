@@ -82,6 +82,22 @@ public sealed partial class Evaluator
     /// <summary>True when <paramref name="ast"/> holds a unit literal anywhere.</summary>
     public static bool ContainsUnitLiteral(Expr ast) => AnyNode(ast, e => e is NumberExpr { Unit: not null });
 
+    /// <summary>
+    /// True when <paramref name="expression"/> bears a unit ONLY through literals that are not lengths (<c>1W</c>,
+    /// <c>500mW</c>, <c>2GHz</c>), reaching no unit-bearing name and no <c>lambda()</c>. A caller marking a derived binding
+    /// with the base LENGTH unit must not mark such a value: a power written into a 3D view's VAR was labelled metres.
+    /// </summary>
+    public static bool BearsOnlyNonLengthLiterals(string expression, Scope scope)
+    {
+        Expr ast;
+        try { ast = Parser.Parse(expression); }
+        catch (ExpressionException) { return false; }
+        if (IsLength(ast) || AstWalker.CollectRefs(ast).Any(n => NameIsUnitBearing(n, scope, null))) return false;
+        var units = new List<string>();
+        AnyNode(ast, e => { if (e is NumberExpr { Unit: { } u }) units.Add(u); return false; });
+        return units.Count > 0 && units.All(u => Units.BaseUnit(u) != "metre" && u != "metre");
+    }
+
     private static bool NameIsUnitBearing(string name, Scope scope, HashSet<string>? visiting)
     {
         if (scope.Lookup(name) is not { } found) return false;

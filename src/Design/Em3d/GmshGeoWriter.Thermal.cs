@@ -47,8 +47,10 @@ public sealed record GmshThermalFace(string Name, int Solid, IReadOnlyList<Em3dF
 /// <param name="Grading">The ratio by which neighbouring elements may grow.</param>
 /// <param name="Order">1 or 2.</param>
 /// <param name="Scale">Every size multiplied by this — 0.7 for the mesh-convergence check (R-em3d74-5e).</param>
+/// <param name="ThinLayerAspect">How many times wider than deep an element of a thin, wide box or extrusion may be (never
+/// fewer than two across it in plane); 1 sizes every solid through its thickness alone.</param>
 public sealed record GmshThermalSizing(double MaxFraction, double SizeFromSources, int MinThroughThickness, double Grading,
-                                       int Order, double Scale = 1);
+                                       int Order, double Scale = 1, double ThinLayerAspect = 1);
 
 /// <summary>Everything a thermal lowering writes: solids (in construction order), source sheets, faces, whether
 /// <c>*exposed*</c> is asked for, the mesh regions and the sizing.</summary>
@@ -101,6 +103,13 @@ public static partial class GmshGeoWriter
     /// <summary>brief-em3d-76 — the group name of a submodel's cut faces.</summary>
     public const string CutGroup = "*cut*";
 
+    /// <summary>
+    /// A solid at least this many times wider than thick is a LAYER, whose elements ThinLayerAspect lets be flat: an attach
+    /// line, a board's copper and laminate. A die or a flange is not, and keeps its through-thickness sizing — where the heat
+    /// spreads under a source, flattening them lost 3–5 % of Rth_jc on Die to Heatsink at every aspect tried (RESOLVED).
+    /// </summary>
+    public const double ThinLayerRatio = 20;
+
     /// <summary>The largest element of a thermal mesh, metres, before <see cref="GmshThermalSizing.Scale"/>.</summary>
     public static double ThermalMaxElementM(GmshThermalInput input)
     {
@@ -138,6 +147,18 @@ public static partial class GmshGeoWriter
         thin = Math.Min(thin, wall);
         double max = ThermalMaxElementM(input);
         double size = thin > 0 ? Math.Min(max, thin / Math.Max(1, input.Sizing.MinThroughThickness)) : max;
+        // A thin, wide layer: its elements may be ThinLayerAspect times wider than deep, never fewer than two across it. Sized
+        // through its thickness alone, a board's laminate is one element-thickness-sized cell after another over its whole
+        // area (245 million tetrahedra on a 25 × 37 mm board); conduction through a thin layer is nearly linear across it, and
+        // what the temperatures need in plane is resolved by the heat sources' own refinement.
+        if (input.InPlaneElements is null && input.Sizing.ThinLayerAspect > 1 && s.Primitive is Em3dBox or Em3dExtrudedPolygon && thin > 0)
+        {
+            double[] dims = [x1 - x0, y1 - y0, z1 - z0];
+            Array.Sort(dims);
+            double width = Math.Min(dims[1], wall);
+            if (width >= ThinLayerRatio * thin)
+                size = Math.Min(max, Math.Max(size, Math.Min(input.Sizing.ThinLayerAspect * size, width / 2)));
+        }
         if (input.InPlaneElements is not { } across || s.Primitive is not (Em3dBox or Em3dExtrudedPolygon)) return size;
         double[] sides = [x1 - x0, y1 - y0, z1 - z0];
         Array.Sort(sides);
@@ -405,6 +426,8 @@ public static partial class GmshGeoWriter
           (z.Scale != 1 ? $"; every size x {Num(z.Scale)} (the convergence check)." : "."));
         if (input.InPlaneElements is { } inPlane)
             L($"// A box or an extrusion is sized by its second-smallest side / {Num(inPlane)} instead (a DC conduction mesh).");
+        else if (z.ThinLayerAspect > 1)
+            L($"// A thin, wide box or extrusion's elements may be {Num(z.ThinLayerAspect)} times wider than deep (two across it at least).");
         L($"Mesh.MeshSizeMax = {Num(sizeMax)};");
         L("Mesh.MeshSizeFromPoints = 0;");
         L("Mesh.MeshSizeExtendFromBoundary = 0;");

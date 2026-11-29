@@ -246,7 +246,8 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
     [Fact]
     public void TheSizeEstimate_LeavesOutWhatABlockCovers_AndSaysWhenItWillNotFit()
     {
-        var sizing = ThermalLowerings.Sizing(null);
+        // through-thickness sizing, so the laminate's own count is the large one being left out (flat layers would hide it)
+        var sizing = ThermalLowerings.Sizing(new CemThermalMesh { ThinLayerAspect = 1 });
         // a 100 µm laminate over 1 cm², and a 1 mm block over 99 % of it (a block stands for the board's whole thickness)
         Em3dSolid Slab(string name, string material, double x1, double z1) => new(name, material, Em3dRole.Dielectric,
             new Em3dBox(new Point3(0, 0, 0), new Point3(x1, 0.01, z1)), 1);
@@ -259,6 +260,36 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         var big = ThermalSizeEstimate.Of(1_000_000_000, 400_000_000, new CircuitRF.Thermal.ThermalSolveOptions());
         Assert.Contains("more than this machine's 16 GB", big.MemoryWarning(16L << 30));
         Assert.Null(ThermalSizeEstimate.Of(1000, 200, new CircuitRF.Thermal.ThermalSolveOptions()).MemoryWarning(16L << 30));
+    }
+
+    /// <summary>
+    /// A thin, wide layer's elements may be ThinLayerAspect times wider than deep (4 by default, measured: RESOLVED). Only a
+    /// LAYER, 20 times wider than thick: a die or a flange keeps its through-thickness sizing, where flattening it lost 3–5 %
+    /// of Rth_jc on Die to Heatsink. Aspect 1 is the sizing every solid had before. The key round-trips through the setup and a
+    /// value below 1 is refused by check.
+    /// </summary>
+    [Fact]
+    public void AThinLayer_IsSizedFlat_ADieIsNot_AndAspectOneIsTheOldSizing()
+    {
+        Em3dSolid Slab(string name, double w, double t) => new(name, "FR-4", Em3dRole.Dielectric, new Em3dBox(new Point3(0, 0, 0), new Point3(w, w, t)), 1);
+        var layer = Slab("laminate", 0.02, 1e-4);           // 200 times wider than thick
+        var die = Slab("die", 1e-3, 1e-4);                   // 10 times
+        var big = Slab("room", 0.2, 0.2);                    // sets the largest element well above both
+        double Size(Em3dSolid s, double aspect)
+            => GmshGeoWriter.ThermalSolidSizeM(new GmshThermalInput([layer, die, big], [], [], Exposed: false, [],
+                   ThermalLowerings.Sizing(new CemThermalMesh { ThinLayerAspect = aspect })), s);
+        Assert.Equal(ThermalLowerings.DefaultThinLayerAspect, ThermalLowerings.Sizing(null).ThinLayerAspect);
+        Assert.Equal(0.5e-4, Size(layer, 1), 1e-12);         // two elements through it
+        Assert.Equal(4 * 0.5e-4, Size(layer, 4), 1e-12);     // four times wider than deep
+        Assert.Equal(0.5e-4, Size(die, 4), 1e-12);           // not a layer
+        Assert.Equal(0.5e-4, Size(die, 1), 1e-12);
+
+        var setup = Thermal("T", new CemThermal { Boundaries = [Fixed("x/zmin")], Mesh = new CemThermalMesh { ThinLayerAspect = 6 } });
+        var back = EmSetupPersistence.Deserialize(EmSetupPersistence.Serialize(setup));
+        Assert.Equal(6, back.Thermal!.Mesh!.ThinLayerAspect);
+        setup.Thermal!.Mesh!.ThinLayerAspect = 0.5;
+        var found = C3dThermal.Setup("T", setup, new C3dDocument(), null, C3dResolver.Resolve(new C3dDocument(), C3dCell.None));
+        Assert.Contains(found, d => d.Render().Contains("Mesh.ThinLayerAspect 0.5", StringComparison.Ordinal));
     }
 
     private static (C3dDocument Doc, C3dElaboration E, string Path) BoardDocument(string ws)

@@ -103,11 +103,13 @@ public static class ThermalLowerings
     public const double DefaultGrading = 1.3;
     /// <summary>The largest element, as a fraction of the problem's largest side.</summary>
     public const double MaxFraction = 0.1;
+    /// <summary>A thin, wide layer's elements may be this many times wider than deep (CemThermalMesh.ThinLayerAspect).</summary>
+    public const double DefaultThinLayerAspect = 4;
 
     /// <summary>The sizing a setup's Mesh section asks for, with this brief's defaults filling what it omits.</summary>
     public static GmshThermalSizing Sizing(CemThermalMesh? m, double scale = 1)
         => new(MaxFraction, m?.SizeFromSources ?? DefaultSizeFromSources, m?.MinThroughThickness ?? DefaultMinThroughThickness,
-               m?.Grading ?? DefaultGrading, m?.Order ?? DefaultOrder, scale);
+               m?.Grading ?? DefaultGrading, m?.Order ?? DefaultOrder, scale, m?.ThinLayerAspect ?? DefaultThinLayerAspect);
 
     /// <summary>
     /// brief-em3d-75 — the pieces of the face spelled <paramref name="spelled"/> (<c>object/face</c>) on its solid in

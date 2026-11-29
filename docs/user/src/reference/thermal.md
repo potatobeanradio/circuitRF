@@ -216,8 +216,20 @@ limit to `Pin` ≈ 13.06.
 Each solid is meshed at an element size set by its **thinnest dimension** (at least *MinThroughThickness* elements through it,
 2 unless stated), across its whole extent; a heat source's surroundings are refined to its own size, and a mesh region is
 refined to the size you give it. So a layer that is thin AND wide is the expensive thing in a thermal model: a 2 µm epitaxial
-layer over a millimetre die, or a 20 µm attach over a flange, forces micrometre elements everywhere it reaches. The remedies,
-in order:
+layer over a millimetre die, or a 20 µm attach over a flange, forces micrometre elements everywhere it reaches.
+
+A **layer** — a box or an extrusion at least 20 times wider than thick: a board's copper and laminate, an attach line — may
+take flat elements, *Thin layers* (`ThinLayerAspect`) times wider than deep, 4 unless stated, never fewer than two across it.
+Heat crosses a thin layer almost linearly, and what the temperatures need in plane comes from the heat sources' own refinement.
+A die or a flange is not a layer and keeps its sizing: flattening those is where the error was. Measured against a mesh with
+three elements through every solid: on a copper-laminate-copper stack under a 1 mm source, 4 reads the peak within 0.05 % of the
+rise at a seventeenth of the elements; on *Die to Heatsink*'s solids it reads Rth_jc 0.3 % and Rth_ja 0.6 % below the mesh
+sized through thickness alone, at a third of the elements. 1 sizes every solid through its thickness, as the shipped examples do.
+
+A whole board meshed one via at a time is still out of reach: its vias are cut out of every layer before a single element is
+made. Use an **effective block** over the board ([Drawing in 3D ▸ Temperature](drawing-in-3d.md#thermal)); `check` warns past 100 via barrels.
+
+The remedies, in order:
 
 - state a thin bond line as a **contact resistance** (its thickness over its conductivity) instead of drawing it;
 - draw fine detail only where it is — *Channel vs Surface* draws the epitaxy on a 20 µm cell, *Die to Heatsink* does not draw it;
@@ -227,7 +239,7 @@ in order:
   kept.
 
 `circuitrf explain <view> --analysis <setup>` estimates the tetrahedra, unknowns and memory before anything is meshed, and the
-setup's *Mesh ▸ Check* meshes again with every size × 0.7 and reports how far each probe moved — on *Die to Heatsink*,
+setup's *Mesh ▸ Check* meshes again with every size × 0.7 and reports how far the hottest point and each probe moved — on *Die to Heatsink*,
 +0.13 °C (+0.41 % of its rise), in 2 min 57 s. That check refines the same elements; it does not measure the difference between orders.
 
 ## What is not modelled {#not-modelled}

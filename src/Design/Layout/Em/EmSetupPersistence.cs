@@ -925,6 +925,10 @@ public sealed class CemThermalMesh
     /// <summary>How fast elements may grow away from a refined region: the ratio between neighbours.</summary>
     public double? Grading { get; set; }
 
+    /// <summary>How many times wider than deep an element of a thin, wide solid (a laminate, a plane, an attach layer) may be:
+    /// 1 sizes it through its thickness only, as every solid is sized. Omitted, the thermal default.</summary>
+    public double? ThinLayerAspect { get; set; }
+
     /// <summary>brief-em3d-74 — <c>Direct</c> or <c>Iterative</c>; omitted, chosen by the number of unknowns (direct below
     /// 5,000).</summary>
     public ThermalMeshSolver? Solver { get; set; }

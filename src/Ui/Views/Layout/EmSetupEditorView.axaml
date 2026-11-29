@@ -1562,7 +1562,7 @@
                                          IsVisible="{Binding ViewModel.ThermalMeasureErrors, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
                     <TextBlock Classes="colhdr" FontWeight="SemiBold" Margin="0,6,0,0" Text="Mesh"/>
-                    <Grid ColumnDefinitions="Auto,90,Auto,90" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+                    <Grid ColumnDefinitions="Auto,90,Auto,90" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="3">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="colhdr" Text="Order" VerticalAlignment="Center"/>
                         <ComboBox Grid.Row="0" Grid.Column="1" Classes="cell" ItemsSource="{x:Static em:EmSetupEditorViewModel.ThermalOrders}"
                                   SelectedItem="{Binding ViewModel.ThermalOrder}"/>
@@ -1580,6 +1580,11 @@
                                  ToolTip.Tip="How fast elements grow away from a refined region" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
                         <CheckBox Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" IsChecked="{Binding ViewModel.ThermalCheck}" Content="Convergence check"
                                   ToolTip.Tip="Mesh again with every size × 0.7, solve the first point, and report how far each probe moved"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="colhdr" Text="Thin layers" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" Classes="cell" Text="{Binding ViewModel.ThermalThinLayerAspect}"
+                                 PlaceholderText="{x:Static em:EmSetupEditorViewModel.ThermalThinLayerAspectPlaceholder}"
+                                 ToolTip.Tip="How many times wider than deep an element of a thin, wide layer (a laminate, a plane, an attach layer) may be. 1 sizes every layer through its thickness alone."
+                                 LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
                     </Grid>
                     <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Opacity="0.85" Text="{Binding ViewModel.ThermalEstimate}"/>
 

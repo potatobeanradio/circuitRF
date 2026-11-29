@@ -773,6 +773,8 @@ public static class C3dThermal
                 found.Add(D.Mesh(name, $"has Mesh.SizeFromSources {Num(sfs)}; it is a number of elements, above 0"));
             if (tm0.MinThroughThickness is { } mtt && mtt < 1)
                 found.Add(D.Mesh(name, $"has Mesh.MinThroughThickness {mtt}; it is a number of elements, at least 1"));
+            if (tm0.ThinLayerAspect is { } tla && !(tla >= 1 && double.IsFinite(tla)))
+                found.Add(D.Mesh(name, $"has Mesh.ThinLayerAspect {Num(tla)}; it is how many times wider than deep an element may be, at least 1"));
         }
         if (t.Balance is { } bal)
         {

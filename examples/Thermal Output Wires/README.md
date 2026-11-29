@@ -140,7 +140,8 @@ reaches its limit at `Pin` ≈ **13.06**. Draft is the setting for a run you rep
 3D: the DcSweep takes **47 s** instead of 24 s, and the hottest wire at 14 A reads **386.0 °C** against 385.6 °C.
 
 **Element order 1** and one element through thin solids (`MinThroughThickness` 1). The 10 µm gold pads set the element size where
-they are; order 2 multiplies the unknowns by about eight.
+they are; order 2 multiplies the unknowns by about eight. *Thin layers* (`ThinLayerAspect`) is 1, sizing every solid through its
+thickness, as the numbers above were recorded.
 
 ## Things to try
 

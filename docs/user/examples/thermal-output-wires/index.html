@@ -223,7 +223,8 @@ reaches its limit at <code>Pin</code> ≈ <strong>13.06</strong>. Draft is the s
 <p><strong>The pad and the lead as one potential each.</strong> With <em>Balance ▸ EquipotentialBelow</em> = 0 every conductor's potential is solved in
 3D: the DcSweep takes <strong>47 s</strong> instead of 24 s, and the hottest wire at 14 A reads <strong>386.0 °C</strong> against 385.6 °C.</p>
 <p><strong>Element order 1</strong> and one element through thin solids (<code>MinThroughThickness</code> 1). The 10 µm gold pads set the element size where
-they are; order 2 multiplies the unknowns by about eight.</p>
+they are; order 2 multiplies the unknowns by about eight. <em>Thin layers</em> (<code>ThinLayerAspect</code>) is 1, sizing every solid through its
+thickness, as the numbers above were recorded.</p>
 <h2 id="things-to-try">Things to try</h2>
 <ul>
 <li>Change <code>Tcase</code>, or the sweep on a setup's page.</li>

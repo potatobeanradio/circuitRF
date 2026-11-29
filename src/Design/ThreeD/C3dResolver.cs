@@ -293,6 +293,24 @@ public static class C3dResolver
             if (!seen.Add(v.Name)) { r.Errors.Add($"VAR '{v.Name}' is declared more than once; a VAR's name is unique in its 3D view."); continue; }
             string? unit = C3dUnits.Engine(v.Unit, out string? unitError);
             if (unitError is not null) { r.Errors.Add($"VAR '{v.Name}': {unitError}"); continue; }
+            // A unit written after the value ("1 W", "0.5 mW", "2 mm") is the VAR's unit, as it is in a heat source's power:
+            // read as the expression it was, "1 W" was a parse error at the W while "2W" typed into the power itself ran.
+            string expression = v.Expression;
+            var (lifted, inline) = Units.LiftInlineUnit(v.Expression);
+            // an identity unit (W, V, A) scales nothing: the value is already in it, as a heat source's "2 W" is
+            if (inline is not null && !Units.IsKnown(inline) && Units.IsRecognizedUnit(inline)) { expression = lifted; inline = null; }
+            if (inline is not null)
+            {
+                string? inlineUnit = C3dUnits.Engine(inline, out string? inlineError);
+                if (inlineError is not null) { r.Errors.Add($"VAR '{v.Name}': {inlineError}"); continue; }
+                bool same = unit is null || (Units.BaseUnit(unit) == Units.BaseUnit(inlineUnit!) && Units.Scale(unit) == Units.Scale(inlineUnit!));
+                if (!same)
+                {
+                    r.Errors.Add($"VAR '{v.Name}' = {v.Expression} is written in {inline} and its Unit is {v.Unit}: give it one unit.");
+                    continue;
+                }
+                (expression, unit) = (lifted, inlineUnit);
+            }
             var param = cell.Parameter(v.Name);
             if (param is not null && v.Linked != false)
             {
@@ -303,8 +321,8 @@ public static class C3dResolver
             if (param is not null)
                 r.Warnings.Add($"VAR '{v.Name}' hides cell parameter '{v.Name}'; an instance's override of '{v.Name}' does not change this " +
                                "3D view. Link it, or rename one.");
-            scope.Bind(v.Name, v.Expression, unit);
-            r.Names[v.Name] = new C3dName(v.Name, C3dNameSource.Var, v.Expression, unit, null, null);
+            scope.Bind(v.Name, expression, unit);
+            r.Names[v.Name] = new C3dName(v.Name, C3dNameSource.Var, expression, unit, null, null);
         }
 
         // A unit-less VAR (or parameter default) that references a unit-bearing name TAKES that name's unit (R-em3d51-1c:
@@ -364,6 +382,8 @@ public static class C3dResolver
                                 || n is { Source: C3dNameSource.LinkedVar, ParameterSource: C3dNameSource.CellDefault };
                 if (n.Unit is not null || !fromText) continue;
                 if (!Evaluator.IsUnitBearing(n.Expression, scope)) continue;
+                // a length takes the base length unit; "1W" or "500mW" is a power, and was labelled metre
+                if (Evaluator.BearsOnlyNonLengthLiterals(n.Expression, scope)) continue;
                 scope.Bind(n.Name, n.Expression, BaseUnit);
                 r.Names[n.Name] = n with { Unit = BaseUnit };
                 changed = true;

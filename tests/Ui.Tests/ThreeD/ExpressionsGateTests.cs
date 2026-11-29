@@ -151,6 +151,41 @@ public sealed class ExpressionsGateTests : IDisposable
         Assert.Equal(10e-6 + Mil, r.FieldValues[("slab", "Size[1]")], 1e-15);
     }
 
+    /// <summary>
+    /// A unit written after a VAR's value is its unit, as it is in a heat source's power: `P = 1 W` read as an expression was a
+    /// parse error at the W, while `2W` typed into the power itself ran. A scaled unit scales (`500 mW` is 0.5 W, `2 mm` a
+    /// length a field takes as is); an identity unit (W) scales nothing; a VAR stating a different Unit as well is refused;
+    /// and a power is never labelled a length (`1W` was marked metre).
+    /// </summary>
+    [Fact]
+    public void Gate6e_AVarWrittenWithAUnit_TakesIt()
+    {
+        var doc = new C3dDocument
+        {
+            Variables =
+            [
+                new C3dVariable { Name = "p1", Expression = "1 W" },
+                new C3dVariable { Name = "p2", Expression = "500 mW" },
+                new C3dVariable { Name = "p3", Expression = "1W" },
+                new C3dVariable { Name = "w", Expression = "2 mm" },
+            ],
+        };
+        var b = Box("slab", 0, 0, 0, 1, 1, 1);
+        Bind(b, "Size", 0, "w", "Mil");
+        doc.Objects.Add(b);
+        var r = C3dResolver.Resolve(doc, C3dCell.None);
+        Assert.True(r.Ok, string.Join(" | ", r.Errors));
+        Assert.Equal(1, r.Names["p1"].Value!.Value, 1e-15);
+        Assert.Equal(0.5, r.Names["p2"].Value!.Value, 1e-15);
+        Assert.Equal(1, r.Names["p3"].Value!.Value, 1e-15);
+        Assert.NotEqual(C3dResolver.BaseUnit, r.Names["p3"].Unit);
+        Assert.Equal(2e-3, r.FieldValues[("slab", "Size[0]")], 1e-15);          // the VAR's mm, not re-scaled by the field's mil
+
+        var both = new C3dDocument { Variables = [new C3dVariable { Name = "p", Expression = "500 mW", Unit = "uW" }] };
+        var refused = C3dResolver.Resolve(both, C3dCell.None);
+        Assert.Contains(refused.Errors, e => e.Contains("give it one unit", StringComparison.Ordinal));
+    }
+
     /// <summary>`2m` is two MILLI: legal in an expression, warned about in a length, and refused as a whole typed value.</summary>
     [Fact]
     public void Gate6d_ABareMInALength_IsMilli_AndSaysSo()

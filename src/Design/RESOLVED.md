@@ -33025,3 +33025,39 @@ in 7 s (18,107 tetrahedra, 222 MB). R_th is 52.5 °C/W, and the convergence chec
 Not changed: the thermal sizing's MinThroughThickness = 2 for every solid. It is what puts a board's slabs at 245 million
 tetrahedra, and the DC lowering's in-plane sizing is the precedent. Changing it moves every validated thermal number, so it
 is a decision for its own measured brief.
+
+## Thin layers: flat elements in a thermal mesh, measured, not the DC rule (2026-11-29)
+
+Every thermal solid was sized through its thinnest dimension (`MinThroughThickness`, 2) over its whole extent, so a board's
+laminate and copper set element counts in the hundreds of millions. The DC lowering sizes a flat conductor by its width / 8 and
+never cared, but a thermal run is read for its peak temperature, and heat crosses a thin layer, so its rule was not copied.
+`GmshThermalSizing.ThinLayerAspect` (`CemThermalMesh.ThinLayerAspect`, the panel's *Thin layers*, default 4) lets a LAYER's
+elements be that many times wider than deep, never fewer than two across it. A layer is a box or extrusion at least
+`ThinLayerRatio` (20) times wider than thick. 1 is exactly the old sizing.
+
+Measured at order 1 against three elements through every solid (`aspect` study, one run at a time under a watchdog):
+
+| Case | aspect 1 (old) | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|
+| copper-laminate-copper stack, 1 mm source: peak rise vs reference | −0.003 % | | −0.04 % | −0.15 % | −0.21 % |
+| …tetrahedra | 621,311 | | 35,728 | 9,757 | 8,128 |
+| Die to Heatsink at default mesh: Rth_jc / Rth_ja vs aspect 1 | — | | −0.30 / −0.64 % | −0.41 / −1.28 % | −0.70 / −1.96 % |
+| …tetrahedra | 2,930,314 | | 975,121 | 886,742 | 876,802 |
+
+Without the 20× threshold every box was flattened, the die (10×) and flange (4×) included, where the heat spreads under the
+source: Rth_jc fell 3–5 % at every aspect from 2 to 16. That is why a die is not a layer. The old sizing is itself 0.7–1.0 % off
+the finer reference on Die to Heatsink, so 4 stays inside the error the mesh already had.
+
+The shipped examples state `ThinLayerAspect: 1`, so their recorded numbers (absolute ±0.05 °C gates, external closed forms)
+stay true. At 4, Die to Heatsink's die top at 11 W reads 206.55 °C against the recorded 207.94; Output Wires moves at most
+0.12 %; Channel vs Surface does not move. Gate: `ThermalInterfacesBlocksTests.AThinLayer_IsSizedFlat_ADieIsNot_AndAspectOneIsTheOldSizing`.
+
+## A 3D view's VAR written with a unit (2026-11-29)
+
+`P = 1 W` was a parse error at the W, while `2W` typed into a heat source's power ran: a VAR's expression went to the parser
+as typed, and only the power lifted a trailing unit. `C3dResolver` now lifts it (`Units.LiftInlineUnit`) as the VAR's unit.
+A scaled unit scales (`500 mW` is 0.5 W, `2 mm` a length a field takes without re-scaling). An identity unit (W, V, A) scales
+nothing, so `1 W` is 1 with no unit, as the power reads it. A Unit field that differs is refused, naming both.
+`C3dExpressionText.Names`/`Rename` lift the same way, so `Pdiss * 2 W` still renames. Separately, `MarkDerivedUnits` marked
+every unit-bearing VAR with the base LENGTH unit, so `1W` and `500mW` were labelled metres; `Evaluator.BearsOnlyNonLengthLiterals`
+leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_TakesIt`.
