@@ -168,7 +168,7 @@
                                 </StackPanel>
                             </Button>
                             <TextBox Text="{Binding GrowAmount}" Width="70" ToolTip.Tip="Grow amount, an expression"/>
-                            <TextBox Text="{Binding GrowOnto}" Width="70" Watermark="onto" ToolTip.Tip="The layer the grown copper goes to; empty is its own"/>
+                            <TextBox Text="{Binding GrowOnto}" Width="70" PlaceholderText="onto" ToolTip.Tip="The layer the grown copper goes to; empty is its own"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <Button Command="{Binding RepeatCommand}" ToolTip.Tip="Repeat — copies of the selection in rows and columns at the pitches" Padding="6,3">
