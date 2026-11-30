@@ -51,8 +51,11 @@ internal static class ExplainThermal
         // (a trailing unit lifted, "100 mW" is 0.1) and bound as that number. --set is NOT applied to the document: `em` hands
         // it to the linked circuit's globals only, and an explain that applied it here would describe a run `em` never makes.
         var baseRes = C3dResolver.Resolve(doc, C3dCell.Of(full), null, []);
-        var first = sweep.Select(s => (s.Var, C3dThermal.Evaluate(baseRes, s.Start, out _) is { } v
-            ? v.ToString("R", CultureInfo.InvariantCulture) : s.Start)).ToList();
+        // brief-em3d-143 — an axis of segments starts at its lowest value, as the run expands it
+        var axisValues = sweep.Select(s => C3dThermal.SweepAxis(s, baseRes, C3dThermal.SweepUnitFamily(doc, baseRes, s.Var), [])).ToList();
+        var first = sweep.Select((s, i) => (s.Var, axisValues[i] is [var v, ..]
+            ? v.ToString("R", CultureInfo.InvariantCulture) : C3dThermal.Evaluate(baseRes, s.Start ?? "", out _) is { } v0
+            ? v0.ToString("R", CultureInfo.InvariantCulture) : s.Start ?? "")).ToList();
         var res = first.Count == 0 ? baseRes : C3dResolver.Resolve(doc, C3dCell.Of(full), null, first);
         if (sets.Count > 0)
             walks.Add(new ResolutionStepJson($"thermal setup '{name}': --set", full,
@@ -131,14 +134,27 @@ internal static class ExplainThermal
         }
 
         // ── the sweep: base SI, with the variable's unit and scale (CLAUDE.md: a mark read without its scale ran at 2 Hz) ──
-        foreach (var s in sweep)
+        for (int i = 0; i < sweep.Count; i++)
         {
+            var s = sweep[i];
             // the unit is the VAR's own, read before the sweep binds it (a bound value carries none)
             string unit = baseRes.Names.TryGetValue(s.Var, out var n) ? n.Unit ?? "(none)" : "(not a variable)";
             double scale = n?.Unit is { } u ? CircuitRF.Core.Expressions.Units.Scale(u) ?? 1 : 1;
+            if (s.Plan is null)
+            {
+                walks.Add(new ResolutionStepJson($"{at}: sweep {s.Var}", null,
+                    $"{Eval(baseRes, s.Start ?? "")} to {Eval(baseRes, s.Stop ?? "")} in {s.Points ?? 1} point(s), base SI; unit {unit}, scale {G(scale)}",
+                    "linear from Start to Stop; two axes make a product"));
+                continue;
+            }
+            // brief-em3d-143 — a plan: each segment as written, then what they expand to together
+            string segments = string.Join("; ", s.Plan.Select((g, k) => $"{k + 1}: " + Segment(g)));
+            string values = axisValues[i] is { Length: > 0 } a
+                ? $"{a.Length} value(s) from {G(a[0])} to {G(a[^1])}, base SI"
+                : "does not expand (check says why)";
             walks.Add(new ResolutionStepJson($"{at}: sweep {s.Var}", null,
-                $"{Eval(baseRes, s.Start)} to {Eval(baseRes, s.Stop)} in {s.Points} point(s), base SI; unit {unit}, scale {G(scale)}",
-                "linear from Start to Stop; two axes make a product"));
+                $"{values}; unit {unit}, scale {G(scale)}; segments {segments}",
+                "the segments' values unioned, rising, without repeats; two axes make a product"));
         }
 
         // ── sources, with the power each resolves to at the first sweep point ──
@@ -212,6 +228,15 @@ internal static class ExplainThermal
         foreach (string m in t.Measures ?? [])
             walks.Add(new ResolutionStepJson($"{at}: measure", null, m, "evaluated after the solve, at every sweep point"));
     }
+
+    /// <summary>brief-em3d-143 — one plan segment as written: <c>Single 0.5 W</c>, <c>Points Linear 1 W to 2 W ×3</c>,
+    /// <c>Step Log 0.1 to 10 by 10</c>.</summary>
+    private static string Segment(CemSweepSegment g) => g.Mode switch
+    {
+        SweepSegmentMode.Single => $"Single {g.Start}",
+        SweepSegmentMode.Points => $"Points {g.Kind} {g.Start} to {g.Stop} ×{g.Points?.ToString(CultureInfo.InvariantCulture) ?? "?"}",
+        _                       => $"Step {g.Kind} {g.Start} to {g.Stop} by {g.Step}",
+    };
 
     private static string Eval(C3dResolution res, string text, ThermalQuantity quantity = ThermalQuantity.Any)
     {

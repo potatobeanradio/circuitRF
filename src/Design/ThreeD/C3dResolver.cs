@@ -205,6 +205,10 @@ public sealed class C3dResolution
     /// a name that carries its own unit — so its site unit is skipped (var-unit-wins) — the engine's own test.</summary>
     public bool SkipsSiteUnit(string expression) => Evaluator.IsUnitBearing(expression, _scope);
 
+    /// <summary>The one base unit <paramref name="expression"/>'s value is in (<c>metre</c>, <c>W</c>, <c>rad</c>, …), or null
+    /// for a bare expression or one mixing units. What a report spells the number in: a power VAR is not a length.</summary>
+    public string? CarriedUnit(string expression) => Evaluator.CarriedBaseUnits(expression, _scope) is { Count: 1 } b ? b.Single() : null;
+
     /// <summary>
     /// R-em3d51-2e — <paramref name="inst"/>'s overrides of the child's parameters, evaluated in THIS scope. A name that
     /// is not a parameter of the child is refused (naming the VAR when it is one), and a layout instance takes none.

@@ -3,7 +3,9 @@
              xmlns:vm="using:CircuitRF.Ui.ViewModels"
              x:Class="CircuitRF.Ui.Controls.FrequencyPlanEditor">
 
-    <!-- A frequency PLAN over FrequencySpecViewModel rows (R-em-11's editor, shared by brief vendorlib-11 R-vl11-4a):
+    <!-- brief-em3d-143: the rows are any ISweepSegmentRow — a frequency segment, or a 3D view's variable segment on the thermal
+         page — so the unit lists and the single value's wording come from the row.
+         A frequency PLAN over FrequencySpecViewModel rows (R-em-11's editor, shared by brief vendorlib-11 R-vl11-4a):
          the EM Setup panel, Export to Library and the S-parameter analysis all place this control, so there is one plan editor. The
          rows and the + Segment command are the host's; see FrequencyPlanEditor.axaml.cs. The text styles are carried
          here so the control looks the same in any host. -->
@@ -33,13 +35,13 @@
          moves under the pointer that clicked Single. "+ Segment" adds a single point; the run takes the
          union of every card's frequencies. -->
     <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-        <TextBlock Classes="colhdr" Text="Sweep" VerticalAlignment="Bottom"/>
+        <TextBlock Classes="colhdr" Text="Sweep" VerticalAlignment="Bottom" x:Name="HeadingText"/>
         <Button Grid.Column="1" Content="+ Segment" Classes="seg-btn" x:Name="AddButton"
                 ToolTip.Tip="Add a segment to the frequency plan: a single frequency, or a further sweep. The run solves every segment's frequencies together, each once."/>
     </Grid>
     <ItemsControl x:Name="Rows">
       <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:FrequencySpecViewModel">
+        <DataTemplate x:DataType="vm:ISweepSegmentRow">
           <Border Background="{DynamicResource CrfSubCardBrush}" CornerRadius="4" Padding="8,6" Margin="0,0,0,6">
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
@@ -51,7 +53,7 @@
                             Command="{Binding SetModePointsCommand}"/>
                     <Button Content="Single" Classes="seg-btn" Classes.active="{Binding IsSinglePoint}"
                             Command="{Binding SetModeSingleCommand}"
-                            ToolTip.Tip="One frequency rather than a sweep."/>
+                            ToolTip.Tip="{Binding SingleTip}"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="0" IsVisible="{Binding IsSweep}">
                     <Button Content="Lin" Classes="seg-btn"
@@ -69,12 +71,12 @@
                 <StackPanel Spacing="2" Width="140" Margin="0,0,8,0">
                   <Panel>
                     <TextBlock Text="Start" Classes="colhdr" IsVisible="{Binding IsSweep}"/>
-                    <TextBlock Text="Frequency" Classes="colhdr" IsVisible="{Binding IsSinglePoint}"/>
+                    <TextBlock Text="{Binding SingleLabel}" Classes="colhdr" IsVisible="{Binding IsSinglePoint}"/>
                   </Panel>
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBox Classes="cell" Text="{Binding StartCoeff, Mode=TwoWay}"/>
                     <ComboBox Grid.Column="1" Classes="cell"
-                              ItemsSource="{x:Static vm:FrequencySpecViewModel.FreqUnits}"
+                              ItemsSource="{Binding UnitChoices}"
                               SelectedItem="{Binding StartUnit, Mode=TwoWay}"/>
                   </Grid>
                   <TextBlock Text="{Binding StartPreview}" FontSize="10" Opacity="0.55"
@@ -85,7 +87,7 @@
                   <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsSweep}">
                     <TextBox Classes="cell" Text="{Binding StopCoeff, Mode=TwoWay}"/>
                     <ComboBox Grid.Column="1" Classes="cell"
-                              ItemsSource="{x:Static vm:FrequencySpecViewModel.FreqUnits}"
+                              ItemsSource="{Binding UnitChoices}"
                               SelectedItem="{Binding StopUnit, Mode=TwoWay}"/>
                   </Grid>
                   <TextBlock Text="{Binding StopPreview}" FontSize="10" Opacity="0.55"
@@ -97,7 +99,7 @@
                   <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsStepMode}">
                     <TextBox Classes="cell" Text="{Binding StepCoeff, Mode=TwoWay}"/>
                     <ComboBox Grid.Column="1" Classes="cell"
-                              ItemsSource="{x:Static vm:FrequencySpecViewModel.FreqUnits}"
+                              ItemsSource="{Binding UnitChoices}"
                               SelectedItem="{Binding StepUnit, Mode=TwoWay}"/>
                   </Grid>
                   <TextBox Classes="cell" IsVisible="{Binding IsPointsMode}"

@@ -52,8 +52,10 @@ copper–molybdenum flange, the flange on a two-layer board with a 5 × 3 field 
 interface material on a heatsink held at 85 °C. The die attach and the flange solder are contact resistances. `Pdiss` sweeps
 from 3 W to 11 W; the run takes about 1 min 17 s and 1.1 GB on an Apple M4 (the Debug build), on 543,980 tetrahedra.
 A sweep's variable is picked from the 3D view's VARs and its cell's parameters: to sweep a new name, add it in the
-**Variables** panel first (its unit can be **mW** or **W**), and it is offered at once. Start and Stop are in watts unless
-they carry a unit (`500 mW`).
+**Variables** panel first (its unit can be **mW** or **W**), and it is offered at once. Its values are set as a frequency
+sweep's are, one card per segment: **Single** for one value, **Points** or **Step** for a range, **Lin** or **Log**, and
+**+ Segment** for more. The run takes every segment's values together, rising, each once — `250 mW` and 0.5–1.5 W in 5
+points is six values. The unit pickers offer the variable's own units; a value without one is in watts for a power.
 
 | Pdiss | Die top | Rth_jc | Rth_ja |
 |---|---|---|---|

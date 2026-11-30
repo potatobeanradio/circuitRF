@@ -20,6 +20,7 @@ using CircuitRF.Engine.Em3d;
 using CircuitRF.Thermal;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SweepKind = CircuitRF.Core.Design.SweepKind;
 
 namespace CircuitRF.Ui.Layout.Em;
 
@@ -90,9 +91,16 @@ public sealed partial class ThermalSweepRow : ObservableObject
     /// <summary>What the picker offers: every name of the view's scope, and this row's own name when that is no longer one of
     /// them (kept so it is seen, and check names it, rather than the picker silently showing nothing).</summary>
     [ObservableProperty] private IReadOnlyList<string> _choices = [];
-    [ObservableProperty] private string _start = "";
-    [ObservableProperty] private string _stop = "";
-    [ObservableProperty] private string _points = "1";
+
+    /// <summary>brief-em3d-143 — the axis's values, one card per segment in the frequency plan's own editor.</summary>
+    public ObservableCollection<ViewModels.VariableSegmentViewModel> Segments { get; } = [];
+
+    /// <summary>+ Segment: a single value at the first segment's Start, as the frequency plan adds one.</summary>
+    public IRelayCommand AddSegmentCommand { get; }
+
+    internal Action? AddSegment { get; set; }
+
+    public ThermalSweepRow() => AddSegmentCommand = new RelayCommand(() => AddSegment?.Invoke());
 }
 
 public sealed partial class EmSetupEditorViewModel
@@ -297,12 +305,7 @@ public sealed partial class EmSetupEditorViewModel
             }
             ThermalSweeps.Clear();
             var names = SweepNames();
-            foreach (var s in t.Sweep ?? [])
-                ThermalSweeps.Add(new ThermalSweepRow
-                {
-                    Choices = SweepChoices(names, s.Var),      // before Var: the picker resolves its selection against its items
-                    Var = s.Var, Start = s.Start, Stop = s.Stop, Points = s.Points.ToString(CultureInfo.InvariantCulture),
-                });
+            foreach (var s in t.Sweep ?? []) ThermalSweeps.Add(NewSweepRow(s.Var, s.Segments(), names));
             ThermalCurrents.Clear();
             var link = (t.Currents ?? []).FirstOrDefault(c => c.FromCircuit is not null)?.FromCircuit;
             ThermalFromCircuit = link is not null;
@@ -405,16 +408,22 @@ public sealed partial class EmSetupEditorViewModel
             });
         t.Boundaries = boundaries.Count > 0 ? boundaries : null;
 
+        // brief-em3d-143 — each axis's segments; one linear point-count segment is written as the plain range, as before
         var sweeps = new List<CemThermalSweep>();
         foreach (var r in ThermalSweeps)
         {
             if (r.Var.Trim().Length == 0) continue;
-            if (!int.TryParse(r.Points.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n < 1)
+            var segments = new List<CemSweepSegment>();
+            foreach (var g in r.Segments)
             {
-                ThermalError = $"The sweep of '{r.Var}' needs a whole number of points, at least 1.";
-                return;
+                if (g.ToSegment(out string? why) is not { } segment)
+                {
+                    ThermalError = $"The sweep of '{r.Var}': {why}";
+                    return;
+                }
+                segments.Add(segment);
             }
-            sweeps.Add(new CemThermalSweep { Var = r.Var.Trim(), Start = r.Start.Trim(), Stop = r.Stop.Trim(), Points = n });
+            sweeps.Add(CemThermalSweep.Of(r.Var.Trim(), segments));
         }
         t.Sweep = sweeps.Count > 0 ? sweeps : null;
 
@@ -520,6 +529,9 @@ public sealed partial class EmSetupEditorViewModel
             ? new CemThermalPulse { Period = ThermalPulsePeriod.Trim(), Duty = ThermalPulseDuty.Trim(), PeakPower = Blank(ThermalPulsePeak) }
             : null;
         Working.Thermal = t;
+        // nothing changed — a picker settling on its own item as the page is built raises SelectionChanged too: no edit, and none
+        // of the work after it (the size estimate re-lowers the whole model, seconds on a board)
+        if (SnapshotJson() == before) return;
         CommitEdit(before, "Change the thermal setup");
         RefreshCircuitSurvey();
         RefreshThermalChecks();
@@ -572,8 +584,8 @@ public sealed partial class EmSetupEditorViewModel
     private static IReadOnlyList<string> SweepChoices(List<string> names, string own)
         => own.Trim().Length == 0 || names.Contains(own) ? names : [.. names, own];
 
-    /// <summary>The view's names changed (a VAR added, renamed or deleted in the Variables panel): each sweep row's picker
-    /// offers them at once. Only the lists move; nothing is committed.</summary>
+    /// <summary>The view's names changed (a VAR added, renamed or deleted in the Variables panel, or its unit changed): each
+    /// sweep row's picker offers them at once, and its segments the variable's units. Only the lists move; nothing is committed.</summary>
     public void RefreshThermalVariables()
     {
         if (!IsThermalSetup) return;
@@ -582,16 +594,74 @@ public sealed partial class EmSetupEditorViewModel
         try
         {
             foreach (var r in ThermalSweeps)
+            {
                 if (SweepChoices(names, r.Var) is var c && !c.SequenceEqual(r.Choices)) r.Choices = c;
+                var units = SweepUnits(r.Var);
+                foreach (var g in r.Segments) g.Offer(units);
+            }
         }
         finally { _syncingThermal = false; }
+    }
+
+    /// <summary>brief-em3d-143 — the units a sweep of <paramref name="variable"/> is written in (its family, D4).</summary>
+    private IReadOnlyList<string> SweepUnits(string variable)
+        => ThermalContext?.Document() is { } doc && ThermalContext.Resolution() is { } res
+            ? ViewModels.VariableSegmentViewModel.UnitsOf(C3dThermal.SweepUnitFamily(doc, res, variable.Trim()))
+            : [""];
+
+    /// <summary>One axis on the page: its picker (its choices set before its variable, so the picker finds it), then a card per
+    /// segment. A change of variable re-offers the units; + Segment adds a single value and commits.</summary>
+    private ThermalSweepRow NewSweepRow(string variable, IReadOnlyList<CemSweepSegment> segments, List<string> names)
+    {
+        var row = new ThermalSweepRow { Choices = SweepChoices(names, variable), Var = variable };
+        var units = SweepUnits(variable);
+        foreach (var g in segments) AddSweepSegment(row, ViewModels.VariableSegmentViewModel.From(g, units));
+        row.AddSegment = () =>
+        {
+            var first = row.Segments.FirstOrDefault();
+            var single = ViewModels.VariableSegmentViewModel.From(
+                new CemSweepSegment { Mode = SweepSegmentMode.Single, Start = first?.ToSegment(out _)?.Start ?? "" }, SweepUnits(row.Var));
+            AddSweepSegment(row, single);
+            CommitThermal();
+        };
+        row.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ThermalSweepRow.Var)) return;
+            var offered = SweepUnits(row.Var);
+            foreach (var g in row.Segments) g.Offer(offered);
+        };
+        return row;
+    }
+
+    /// <summary>A segment card joins its axis. Text commits on lost focus or Enter (the page's own handlers, which the card's
+    /// boxes bubble to); a mode, kind or unit commits at once; × removes it and commits.</summary>
+    private void AddSweepSegment(ThermalSweepRow row, ViewModels.VariableSegmentViewModel segment)
+    {
+        segment.SetRemoveCallback(g =>
+        {
+            row.Segments.Remove(g);
+            foreach (var x in row.Segments) x.CanRemoveSelf = row.Segments.Count > 1;
+            CommitThermal();
+        });
+        segment.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(segment.Mode) or nameof(segment.Kind)) CommitThermal();
+            // a unit picker re-pointed at its items pushes null back for a moment: that is no choice, and committing it would drop
+            // the unit from the record
+            else if (e.PropertyName is nameof(segment.StartUnit) or nameof(segment.StopUnit) or nameof(segment.StepUnit)
+                     && segment.StartUnit is not null && segment.StopUnit is not null && segment.StepUnit is not null)
+                CommitThermal();
+        };
+        row.Segments.Add(segment);
+        foreach (var x in row.Segments) x.CanRemoveSelf = row.Segments.Count > 1;
     }
 
     [RelayCommand]
     private void AddThermalSweep()
     {
         if (!CanAddThermalSweep) return;
-        ThermalSweeps.Add(new ThermalSweepRow { Choices = SweepNames() });
+        ThermalSweeps.Add(NewSweepRow("",
+            [new CemSweepSegment { Mode = SweepSegmentMode.Points, Kind = SweepKind.Linear, Start = "", Stop = "", Points = 3 }], SweepNames()));
         OnPropertyChanged(nameof(CanAddThermalSweep));
     }
 

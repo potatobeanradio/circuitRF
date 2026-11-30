@@ -1538,17 +1538,24 @@
                     <ItemsControl ItemsSource="{Binding ViewModel.ThermalSweeps}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="em:ThermalSweepRow">
-                                <Grid ColumnDefinitions="100,90,90,60,Auto" ColumnSpacing="6" Margin="0,1">
-                                    <ComboBox Grid.Column="0" FontSize="11" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}" SelectedItem="{Binding Var}"
-                                              PlaceholderText="variable" SelectionChanged="OnThermalSelection"
-                                              ToolTip.Tip="A VAR of this 3D view or a parameter of its cell. Add a VAR in the Variables panel to sweep it."/>
-                                    <TextBox Grid.Column="1" Classes="cell" Text="{Binding Start}" PlaceholderText="start" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
-                                    <TextBox Grid.Column="2" Classes="cell" Text="{Binding Stop}" PlaceholderText="stop" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
-                                    <TextBox Grid.Column="3" Classes="cell" Text="{Binding Points}" PlaceholderText="points" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
-                                    <Button Grid.Column="4" FontSize="11" Padding="4,0" Content="×" ToolTip.Tip="Remove this sweep axis"
-                                            Command="{Binding $parent[ItemsControl].((em:EmSetupDocument)DataContext).ViewModel.RemoveThermalSweepCommand, FallbackValue={x:Null}}"
-                                            CommandParameter="{Binding}"/>
-                                </Grid>
+                                <!-- brief-em3d-143 — an axis: its variable, then its values in the frequency plan's own editor (one card per
+                                     segment). Text commits on lost focus or Enter, which bubble here from the cards' boxes. -->
+                                <Border BorderThickness="0,0,0,1" Padding="0,2,0,4" Margin="0,1"
+                                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="160,*,Auto" ColumnSpacing="6">
+                                            <ComboBox Grid.Column="0" FontSize="11" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}" SelectedItem="{Binding Var}"
+                                                      PlaceholderText="variable" SelectionChanged="OnThermalSelection"
+                                                      ToolTip.Tip="A VAR of this 3D view or a parameter of its cell. Add a VAR in the Variables panel to sweep it."/>
+                                            <Button Grid.Column="2" FontSize="11" Padding="6,1" Content="Remove axis" ToolTip.Tip="Remove this sweep axis"
+                                                    Command="{Binding $parent[ItemsControl].((em:EmSetupDocument)DataContext).ViewModel.RemoveThermalSweepCommand, FallbackValue={x:Null}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                        <ctl:FrequencyPlanEditor Segments="{Binding Segments}" AddSegmentCommand="{Binding AddSegmentCommand}" Heading="Values"
+                                                                 AddSegmentTip="Add a segment: a single value, or a further range. The run takes every segment's values together, each once, rising."
+                                                                 LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

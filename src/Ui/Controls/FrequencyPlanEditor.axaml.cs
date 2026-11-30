@@ -18,6 +18,26 @@ public partial class FrequencyPlanEditor : UserControl
     public static readonly StyledProperty<ICommand?> AddSegmentCommandProperty =
         AvaloniaProperty.Register<FrequencyPlanEditor, ICommand?>(nameof(AddSegmentCommand));
 
+    /// <summary>brief-em3d-143 — the heading over the cards; unset, <c>Sweep</c>.</summary>
+    public static readonly StyledProperty<string?> HeadingProperty =
+        AvaloniaProperty.Register<FrequencyPlanEditor, string?>(nameof(Heading));
+
+    /// <summary>brief-em3d-143 — + Segment's tooltip; unset, the frequency plan's.</summary>
+    public static readonly StyledProperty<string?> AddSegmentTipProperty =
+        AvaloniaProperty.Register<FrequencyPlanEditor, string?>(nameof(AddSegmentTip));
+
+    public string? Heading
+    {
+        get => GetValue(HeadingProperty);
+        set => SetValue(HeadingProperty, value);
+    }
+
+    public string? AddSegmentTip
+    {
+        get => GetValue(AddSegmentTipProperty);
+        set => SetValue(AddSegmentTipProperty, value);
+    }
+
     /// <summary>The plan's rows.</summary>
     public IEnumerable? Segments
     {
@@ -39,5 +59,7 @@ public partial class FrequencyPlanEditor : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == SegmentsProperty) Rows.ItemsSource = Segments;
         else if (change.Property == AddSegmentCommandProperty) AddButton.Command = AddSegmentCommand;
+        else if (change.Property == HeadingProperty && Heading is { } heading) HeadingText.Text = heading;
+        else if (change.Property == AddSegmentTipProperty && AddSegmentTip is { } tip) ToolTip.SetTip(AddButton, tip);
     }
 }

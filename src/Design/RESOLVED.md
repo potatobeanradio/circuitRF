@@ -33084,3 +33084,20 @@ nothing, so `1 W` is 1 with no unit, as the power reads it. A Unit field that di
 `C3dExpressionText.Names`/`Rename` lift the same way, so `Pdiss * 2 W` still renames. Separately, `MarkDerivedUnits` marked
 every unit-bearing VAR with the base LENGTH unit, so `1W` and `500mW` were labelled metres; `Evaluator.BearsOnlyNonLengthLiterals`
 leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_TakesIt`.
+
+## A 3D view's variable sweep is a plan of segments (brief-em3d-143, 2026-11-30)
+
+- **`CemThermalSweep.Plan`**: segments `{Mode: Points|Step|Single, Kind: Linear|Log, Start, Stop, Step, Points}`, unioned
+  rising without repeats. **`CemThermalSweep.Of` writes one linear point-count segment as the plain `Start`/`Stop`/`Points`
+  range**, so a file that never used a plan keeps its shape; `Segments()` reads either shape as segments.
+- **The plain range's three keys have NO default now.** With `Start = ""`/`Points = 1` as initialisers, a plan read from a
+  file came back carrying `""`/`""`/`1` it never wrote, the page wrote them as null, and every load of the page was an edit.
+  A plain range that omits `Points` is still one value (`Points ?? 1`).
+- **One reading for check and the run: `C3dThermal.SweepAxis`.** It returns the values or the problems; `check` prefixes them
+  "sweeps 'P' [in segment n]" and `ThermalRunService.Axes` refuses with the first. The plain range's refusals keep their old
+  words. A unit outside the variable's family (`SweepUnitFamily`: its carried unit, or W for a VAR declared in W) is refused
+  rather than scaled; a bare variable takes any unit, as before.
+- **Spacing is `SweepSpacing` in `src/Core`** (moved out of `FrequencySpec`, which now calls it), so a frequency segment and
+  a variable segment can never space a range differently. A step range rises; `SweepAxis` refuses a step at or below 0 (or a
+  log ratio at or below 1) and Start above Stop before the spacing loop could run away, and caps an axis at
+  `MaxSweepPoints` (10,000) by counting first.

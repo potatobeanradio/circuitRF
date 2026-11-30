@@ -1025,14 +1025,14 @@ public sealed class FrequencySpec
         {
             int n = NumPoints!.Value;
             return Kind == SweepKind.Log
-                ? LogSpace(start, stop, n)
-                : LinSpace(start, stop, n);
+                ? SweepSpacing.LogSpace(start, stop, n)
+                : SweepSpacing.LinSpace(start, stop, n);
         }
 
         double step = ResolveFreqHz(StepExpr, StepUnit, globals, globalsWithUnit);
         return Kind == SweepKind.Log
-            ? LogStepSpace(start, stop, step)
-            : LinearStepSpace(start, stop, step);
+            ? SweepSpacing.LogStepSpace(start, stop, step)
+            : SweepSpacing.LinearStepSpace(start, stop, step);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -1068,9 +1068,17 @@ public sealed class FrequencySpec
 
         return new Evaluator().Eval(expr, scope).AsReal();
     }
+}
 
+/// <summary>
+/// The one implementation of a sweep's spacing — linear or log, by point count or by step — that a frequency segment
+/// (<see cref="FrequencySpec.Expand"/>) and a 3D view's variable sweep both expand through, so the two never space a range
+/// differently. A step sweep rises: it runs from start up to stop.
+/// </summary>
+public static class SweepSpacing
+{
     // N points linearly spaced [start, stop]
-    private static double[] LinSpace(double start, double stop, int n)
+    public static double[] LinSpace(double start, double stop, int n)
     {
         if (n == 1) return [start];
         var pts = new double[n];
@@ -1080,7 +1088,7 @@ public sealed class FrequencySpec
     }
 
     // N points log-spaced [start, stop]
-    private static double[] LogSpace(double start, double stop, int n)
+    public static double[] LogSpace(double start, double stop, int n)
     {
         if (n == 1) return [start];
         var pts = new double[n];
@@ -1091,7 +1099,7 @@ public sealed class FrequencySpec
     }
 
     // Linear additive step sweep
-    private static double[] LinearStepSpace(double start, double stop, double step)
+    public static double[] LinearStepSpace(double start, double stop, double step)
     {
         if (step <= 0) step = (stop - start) / 100.0;
         var list = new List<double>();
@@ -1101,7 +1109,7 @@ public sealed class FrequencySpec
     }
 
     // Log sweep: step = multiplicative ratio per step (> 1). If ≤ 1, falls back to 100 log-pts.
-    private static double[] LogStepSpace(double start, double stop, double step)
+    public static double[] LogStepSpace(double start, double stop, double step)
     {
         if (step <= 1.0) return LogSpace(start, stop, 100);
         var list = new List<double>();

@@ -981,14 +981,22 @@ internal static class Explain
         value = new ExplainExpressionJson(
             expression,
             v.Kind.ToString().ToLowerInvariant(),
-            v.Kind == ValueKind.Real && res.SkipsSiteUnit(expression)
-                ? $"{v} m ({C3dUnits.Spell(v.AsReal(), doc.DisplayUnit)})"
-                : v.ToString(),
+            v.Kind == ValueKind.Real && res.SkipsSiteUnit(expression) ? SpellThreeD(v, res.CarriedUnit(expression), doc.DisplayUnit) : v.ToString(),
             v.Kind == ValueKind.Real    ? v.AsReal() : null,
             v.Kind == ValueKind.Complex ? [v.AsComplex().Real, v.AsComplex().Imaginary] : null,
             v.Kind == ValueKind.Bool    ? v.AsBool() : null);
         return 0;
     }
+
+    /// <summary>A unit-bearing 3D-view value in the unit it carries: a length in metres and the display unit, an angle in radians
+    /// and degrees, any other single unit (a power VAR's W) as itself. Mixed units are a plain number — no unit is claimed.</summary>
+    private static string SpellThreeD(Value v, string? unit, LayoutUnit display) => unit switch
+    {
+        C3dResolver.BaseUnit => $"{v} m ({C3dUnits.Spell(v.AsReal(), display)})",
+        "rad"                => $"{v} rad ({(v.AsReal() * 180 / Math.PI).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}°)",
+        null                 => v.ToString(),
+        _                    => $"{v} {unit}",
+    };
 
     /// <summary>
     /// brief-em3d-49 R-em3d49-5c — per port, the conductors each edge touches and why each end was chosen: the

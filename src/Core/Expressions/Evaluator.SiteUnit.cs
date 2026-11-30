@@ -98,6 +98,25 @@ public sealed partial class Evaluator
         return units.Count > 0 && units.All(u => Units.BaseUnit(u) != "metre" && u != "metre");
     }
 
+    /// <summary>
+    /// The base units (<see cref="Units.BaseUnit"/>) <paramref name="expression"/>'s value carries: each unit literal's, each
+    /// unit-bearing name's (<see cref="BaseUnitStandIn"/>), and <c>metre</c> for <c>lambda()</c>. Empty for a bare expression
+    /// or one that does not parse. A caller SPELLING a value reads it: one member is the unit the base-SI number is in, so a
+    /// power VAR is reported in W rather than labelled metres.
+    /// </summary>
+    public static IReadOnlySet<string> CarriedBaseUnits(string expression, Scope scope)
+    {
+        var bases = new HashSet<string>(StringComparer.Ordinal);
+        Expr ast;
+        try { ast = WeightView(NominalView(Parser.Parse(expression))); }
+        catch (ExpressionException) { return bases; }
+        if (IsLength(ast)) bases.Add("metre");
+        AnyNode(ast, e => { if (e is NumberExpr { Unit: { } u }) bases.Add(Units.BaseUnit(u)); return false; });
+        foreach (var n in AstWalker.CollectRefs(ast))
+            if (BaseUnitStandIn(n, scope) is { } b) bases.Add(b);
+        return bases;
+    }
+
     private static bool NameIsUnitBearing(string name, Scope scope, HashSet<string>? visiting)
     {
         if (scope.Lookup(name) is not { } found) return false;

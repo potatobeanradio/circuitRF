@@ -43143,3 +43143,22 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   `"1 W"` already did; a dimension FIELD in W is still refused. The panel spells a power as a power (`= 500 mW`): its
   `ValueOf` had treated every unit as a length. The unit combo's template keeps mW/W's case (`UnitLabel`), where the shared
   lower-casing template would show `mw` and `w`.
+- **`explain x.c3d --expr` labelled every unit-bearing value metres** (`Pdis = 0.5 m (500000 µm)` for a VAR in mW, and a
+  Deg VAR in metres too): it asked only whether the expression bears a unit (`SkipsSiteUnit`), never which. It now asks
+  `C3dResolution.CarriedUnit` (`Evaluator.CarriedBaseUnits`: each literal's base unit and each name's stand-in) and spells
+  metres with the display unit, radians with degrees, any other single unit as itself, and a mix as a plain number. A VAR
+  declared in `W` binds unit-less, so it prints bare.
+
+## The thermal page's sweep values are the frequency plan's cards (brief-em3d-143, 2026-11-30)
+
+- **One card markup, two row types.** `FrequencyPlanEditor`'s template is compiled against `ISweepSegmentRow`;
+  `FrequencySpecViewModel` implements it unchanged (its `UnitChoices` is the static frequency list) and
+  `VariableSegmentViewModel` is the thermal row (units from the variable's family, no rescaling on a unit change). The EM
+  setup panel, a `.cem` and Export to Library snapshot byte-identical before and after.
+- **A picker settling on its own item as the page is built raises `SelectionChanged`**, and the page commits on it. Each
+  commit ran the size estimate (seconds on a whole board), and when the commit was a real edit the page rebuilt and did it
+  again: the panel never finished building. `CommitThermal` now returns before any of that when the setup did not change.
+  The real edit came from defaults on the record (see `src/Design/RESOLVED.md`): a test now loads the page and commits it,
+  and asserts nothing is written.
+- Text in a card commits on lost focus or Enter (both bubble from the card's boxes to handlers on the editor); a mode, kind
+  or unit commits at once. A unit picker re-pointed at new items can push null for a moment, which is not committed.

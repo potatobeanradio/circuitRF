@@ -967,7 +967,11 @@ internal static class DocumentSchema
             is refused: the thermal solver is circuitRF's own) and a "Thermal" section — Sources (a
             power per heat source, overriding its default), Boundaries (FixedT with TempC, or
             Convection with H and AmbientC, on a face "object/face" or on "*exposed*"; at least one),
-            Sweep (up to two axes over document variables no geometry reads), Measures ("Rth =
+            Sweep (up to two axes over document variables no geometry reads; an axis is {"Var", "Start",
+            "Stop", "Points"}, linear, or {"Var", "Plan": [segments]} where a segment is {"Mode": "Points"|"Step"|
+            "Single", "Kind": "Linear"|"Log", "Start", "Stop", "Step"|"Points"} — values may end in a spaced
+            unit of the variable's ("500 mW"), a Log Step is the ratio between values, and the segments' values
+            are unioned, rising, without repeats, at most 10,000), Measures ("Rth =
             (Tmax(die_top) - Tavg(flange_bot)) / Pdiss", over probes with Tmax, Tmin, Tavg and T — T reads a
             point, a spot, or a probe's own Stat),
             Mesh, Balance and Submodel ({"From": "<whole-model setup>", "Region": "<mesh region>"}: solve

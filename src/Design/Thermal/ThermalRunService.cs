@@ -212,7 +212,7 @@ public static partial class ThermalRunService
             // ── the sweep ──
             var baseRes = e.Resolution!;
             string? sweepError = null;
-            var axes = circuit is not null ? [.. circuit.Axes] : Axes(t, baseRes, out sweepError);
+            var axes = circuit is not null ? [.. circuit.Axes] : Axes(t, document, baseRes, out sweepError);
             if (axes is null) return Refuse(sweepError!);
 
             // ── brief-em3d-76 R-em3d76-3: a submodel's whole-model solution, and the points it carries ──
@@ -1054,17 +1054,21 @@ public static partial class ThermalRunService
     }
 
     /// <summary>The setup's sweep axes, resolved; null with the reason.</summary>
-    private static List<(string Var, double[] Values, string Unit)>? Axes(CemThermal t, C3dResolution res, out string? error)
+    /// <summary>Each sweep axis's values (brief-em3d-143: its segments, as check reads them — C3dThermal.SweepAxis) and unit.</summary>
+    private static List<(string Var, double[] Values, string Unit)>? Axes(CemThermal t, C3dDocument doc, C3dResolution res, out string? error)
     {
         error = null;
         var axes = new List<(string Var, double[] Values, string Unit)>();
         foreach (var s in t.Sweep ?? [])
         {
-            double a = C3dThermal.Evaluate(res, s.Start, out string? ea) ?? double.NaN;
-            double b = C3dThermal.Evaluate(res, s.Stop, out string? eb) ?? double.NaN;
-            if (ea is not null || eb is not null) { error = $"The sweep of '{s.Var}' does not resolve: {ea ?? eb}."; return null; }
-            int n = Math.Max(1, s.Points);
-            axes.Add((s.Var, [.. Enumerable.Range(0, n).Select(i => n == 1 ? a : a + (b - a) * i / (n - 1))], UnitOf(res, s.Var)));
+            var problems = new List<C3dThermal.SweepProblem>();
+            if (C3dThermal.SweepAxis(s, res, C3dThermal.SweepUnitFamily(doc, res, s.Var), problems) is not { } values)
+            {
+                var p = problems[0];
+                error = $"The sweep of '{s.Var}' does not resolve: it sweeps{(p.Segment is { } n ? $" in segment {n}" : "")} {p.Text}.";
+                return null;
+            }
+            axes.Add((s.Var, values, UnitOf(res, s.Var)));
         }
         return axes;
     }

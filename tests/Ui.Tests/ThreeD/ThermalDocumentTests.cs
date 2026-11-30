@@ -348,6 +348,12 @@ public sealed class ThermalDocumentTests : IDisposable
         Assert.Equal(0.25, C3dThermal.Evaluate(res, "Pm", out _, ThermalQuantity.Power)!.Value, 12);
         Assert.Null(C3dUnits.Engine("W", out string? fieldError));
         Assert.NotNull(fieldError);
+
+        // explain --expr spells a value in the unit it carries: a power VAR is W, not metres; a mix claims no unit
+        doc.Variables.Add(new C3dVariable { Name = "w", Expression = "10", Unit = "Mil" });
+        doc.Variables.Add(new C3dVariable { Name = "a", Expression = "45", Unit = "Deg" });
+        res = C3dResolver.Resolve(doc, C3dCell.None);
+        Assert.Equal(["W", C3dResolver.BaseUnit, "rad", null], new[] { "Pm * 2", "w", "a", "w + Pm" }.Select(res.CarriedUnit));
     }
 
     /// <summary>A sweep's variable is picked from the view's names, a VAR offered the moment it is added, and a name that is no
@@ -369,6 +375,122 @@ public sealed class ThermalDocumentTests : IDisposable
         vm.RefreshThermalVariables();
         Assert.Equal(["Pd", "Pdis", "Pdx"], row.Choices);
         Assert.Equal("Pdx", row.Var);
+    }
+
+    // ── brief-em3d-143 — a variable sweep is a plan of segments ─────────────────────────────────────────────────
+
+    private static (C3dDocument Doc, C3dResolution Res) PowerVar(string unit = "W")
+    {
+        var doc = new C3dDocument();
+        doc.Variables.Add(new C3dVariable { Name = "P", Expression = "1", Unit = unit });
+        return (doc, C3dResolver.Resolve(doc, C3dCell.None));
+    }
+
+    private static CemSweepSegment Seg(SweepSegmentMode mode, string start, string? stop = null, int? points = null, string? step = null,
+                                       CircuitRF.Core.Design.SweepKind kind = CircuitRF.Core.Design.SweepKind.Linear)
+        => new() { Mode = mode, Kind = kind, Start = start, Stop = stop, Points = points, Step = step };
+
+    private static (double[]? Values, List<string> Problems) Axis(params CemSweepSegment[] plan)
+    {
+        var (doc, res) = PowerVar();
+        var problems = new List<C3dThermal.SweepProblem>();
+        var v = C3dThermal.SweepAxis(new CemThermalSweep { Var = "P", Plan = [.. plan] }, res, C3dThermal.SweepUnitFamily(doc, res, "P"), problems);
+        return (v, [.. problems.Select(p => $"{p.Segment}: {p.Text}")]);
+    }
+
+    /// <summary>Gate 2 — the segments are spaced as a frequency segment is, then unioned, rising and without repeats; a
+    /// logarithmic point count is spaced by decades.</summary>
+    [Fact]
+    public void Gate2_TheSegmentsUnion_IntoOneRisingAxis()
+    {
+        var (lin, _) = Axis(Seg(SweepSegmentMode.Single, "0.5 W"), Seg(SweepSegmentMode.Points, "1 W", "2 W", points: 3),
+                            Seg(SweepSegmentMode.Step, "2 W", "3 W", step: "500 mW"));
+        Assert.Equal([0.5, 1, 1.5, 2, 2.5, 3], lin!.Select(x => Math.Round(x, 12)));
+        var (log, _) = Axis(Seg(SweepSegmentMode.Points, "0.1", "10", points: 3, kind: CircuitRF.Core.Design.SweepKind.Log));
+        Assert.Equal([0.1, 1, 10], log!.Select(x => Math.Round(x, 12)));
+    }
+
+    /// <summary>Gate 3 — each malformed segment is refused, naming its segment; nothing is expanded.</summary>
+    [Fact]
+    public void Gate3_AMalformedSegmentIsRefused_NamingIt()
+    {
+        var log = CircuitRF.Core.Design.SweepKind.Log;
+        Assert.Contains("empty Plan", Assert.Single(Axis().Problems));
+        Assert.Equal("1: over 0 points; at least 1", Assert.Single(Axis(Seg(SweepSegmentMode.Points, "1", "2", points: 0)).Problems));
+        Assert.Equal("1: states no Points", Assert.Single(Axis(Seg(SweepSegmentMode.Points, "1", "2")).Problems));
+        Assert.Contains("a step above 0", Assert.Single(Axis(Seg(SweepSegmentMode.Step, "1", "2", step: "0")).Problems));
+        Assert.Contains("swap Start and Stop", Assert.Single(Axis(Seg(SweepSegmentMode.Step, "2", "1", step: "0.5")).Problems));
+        Assert.Contains("not above 0", Assert.Single(Axis(Seg(SweepSegmentMode.Points, "0", "1", points: 3, kind: log)).Problems));
+        Assert.Contains("ratio between values", Assert.Single(Axis(Seg(SweepSegmentMode.Step, "1", "10", step: "1", kind: log)).Problems));
+        Assert.Contains("not a power", Assert.Single(Axis(Seg(SweepSegmentMode.Points, "1 mm", "2", points: 3)).Problems));
+        Assert.Contains("at most 10,000", Assert.Single(Axis(Seg(SweepSegmentMode.Step, "0", "1", step: "1e-6")).Problems));
+        var (values, problems) = Axis(Seg(SweepSegmentMode.Single, "1"), Seg(SweepSegmentMode.Step, "1", "2", step: "0"));
+        Assert.Null(values);
+        Assert.StartsWith("2: ", Assert.Single(problems));
+    }
+
+    /// <summary>Gate 1 — every shipped thermal setup's sweep (the plain range) reads and writes back unchanged, and a plan of one
+    /// linear point-count segment is written as that plain range, so a file that never used a plan never changes shape.</summary>
+    [Fact]
+    public void Gate1_TheShippedSweepsRoundTrip_AndOneLinearSegmentIsThePlainRange()
+    {
+        int sweeps = 0;
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "examples"), "*.c3d", SearchOption.AllDirectories))
+            foreach (var setup in JsonDocument.Parse(File.ReadAllText(file)).RootElement.TryGetProperty("Setups", out var all) ? all.EnumerateArray() : default)
+            {
+                if (!setup.TryGetProperty("Thermal", out var th) || !th.TryGetProperty("Sweep", out var raw)) continue;
+                var back = EmSetupPersistence.ToEmbedded(EmSetupPersistence.FromEmbedded(setup)).GetProperty("Thermal").GetProperty("Sweep");
+                Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(raw.GetRawText()),
+                                                                      System.Text.Json.Nodes.JsonNode.Parse(back.GetRawText())), file);
+                sweeps++;
+            }
+        Assert.True(sweeps > 0);
+        var plain = CemThermalSweep.Of("P", [Seg(SweepSegmentMode.Points, "1", "2", points: 5)]);
+        Assert.Equal(("1", "2", (int?)5, (List<CemSweepSegment>?)null), (plain.Start, plain.Stop, plain.Points, plain.Plan));
+        Assert.Null(CemThermalSweep.Of("P", [Seg(SweepSegmentMode.Single, "1")]).Start);
+    }
+
+    /// <summary>R-em3d143-6 — the page shows each segment as a card offering the variable's units, and a mode change writes the
+    /// plan back at once (one segment that stops being a linear point-count range is a plan).</summary>
+    [Fact]
+    public void ThePage_ShowsTheSegments_AndWritesThePlan()
+    {
+        var (doc, _) = PowerVar("mW");
+        var res = C3dResolver.Resolve(doc, C3dCell.None);
+        var setup = new EmSetup
+        {
+            Name = "T1", Problem3D = Em3dProblemType.Thermal,
+            Thermal = new CemThermal { Sweep = [new CemThermalSweep { Var = "P", Start = "500 mW", Stop = "1.5 W", Points = 3 }] },
+        };
+        var vm = new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel("x.c3d", setup, embedded: true);
+        EmSetup? written = null;
+        vm.EmbeddedCommit = (_, after, _) => written = EmSetupPersistence.Deserialize(after);
+        vm.ThermalContext = new CircuitRF.Ui.Layout.Em.EmThermalContext(() => doc, () => res, () => null);
+        var card = Assert.Single(Assert.Single(vm.ThermalSweeps).Segments);
+        Assert.Equal(["mW", "W"], card.UnitChoices);
+        Assert.Equal(("500", "mW", "1.5", "W", "3"), (card.StartCoeff, card.StartUnit, card.StopCoeff, card.StopUnit, card.NumPointsExpr));
+
+        vm.CommitThermal();
+        Assert.Null(written);                                  // the page as built is the record: committing it writes nothing
+
+        // a plan read from a file (no Start/Stop/Points keys) is also written back unchanged
+        var planned = EmSetupPersistence.Deserialize(EmSetupPersistence.Serialize(new EmSetup
+        {
+            Name = "T2", Problem3D = Em3dProblemType.Thermal,
+            Thermal = new CemThermal { Sweep = [CemThermalSweep.Of("P", [Seg(SweepSegmentMode.Single, "250 mW"), Seg(SweepSegmentMode.Points, "0.5 W", "1.5 W", points: 5)])] },
+        }));
+        var vm2 = new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel("x.c3d", planned, embedded: true);
+        EmSetup? written2 = null;
+        vm2.EmbeddedCommit = (_, after, _) => written2 = EmSetupPersistence.Deserialize(after);
+        vm2.ThermalContext = new CircuitRF.Ui.Layout.Em.EmThermalContext(() => doc, () => res, () => null);
+        Assert.Equal(2, vm2.ThermalSweeps.Single().Segments.Count);
+        vm2.CommitThermal();
+        Assert.Null(written2);
+
+        card.SetKindLogCommand.Execute(null);
+        var plan = Assert.Single(written!.Thermal!.Sweep!).Plan!;
+        Assert.Equal(CircuitRF.Core.Design.SweepKind.Log, Assert.Single(plan).Kind);
+        Assert.Equal(("500 mW", "1.5 W", (int?)3), (plan[0].Start, plan[0].Stop, plan[0].Points));
     }
 
     /// <summary>A key a thermal section does not read, at any depth, is named by check (a warning: kept and written back).</summary>

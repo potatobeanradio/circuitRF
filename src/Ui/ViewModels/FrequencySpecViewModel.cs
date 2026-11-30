@@ -15,13 +15,18 @@ namespace CircuitRF.Ui.ViewModels;
 /// automatically when the unit changes so the Hz value stays constant.
 /// Mode/Kind are toggled via Commands. CanRemoveSelf is set by the parent SpBodyViewModel.
 /// </summary>
-public sealed partial class FrequencySpecViewModel : ObservableObject
+public sealed partial class FrequencySpecViewModel : ObservableObject, ISweepSegmentRow
 {
     private readonly SchematicEditModel _model;
     private Action<FrequencySpecViewModel>? _removeCallback;
 
     // ── Frequency unit list exposed for AXAML x:Static binding ───────────────
     public static readonly string[] FreqUnits = FreqUnitHelper.Units;
+
+    // ── brief-em3d-143 — what the shared plan card reads that is not the same for every quantity ──
+    public IReadOnlyList<string> UnitChoices => FreqUnits;
+    public string SingleLabel => "Frequency";
+    public string SingleTip => "One frequency rather than a sweep.";
 
     // ── Start frequency: coefficient + unit ──────────────────────────────────
     [ObservableProperty] private string _startCoeff = "1";

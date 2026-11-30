@@ -889,21 +889,60 @@ public sealed class CemThermalBoundary
     public Dictionary<string, JsonElement>? Unread { get; set; }
 }
 
-/// <summary>One sweep axis: a document variable from <c>Start</c> to <c>Stop</c> in <c>Points</c> linear steps. A variable
-/// any geometry expression reads is refused in this version (a geometric sweep re-meshes per point).</summary>
+/// <summary>One sweep axis: a document variable over its values. The values are either the plain range <c>Start</c> to
+/// <c>Stop</c> in <c>Points</c> linear steps, or — brief-em3d-143 — a <see cref="Plan"/> of segments (single values, step or
+/// point-count ranges, linear or logarithmic) unioned into one rising list, as a frequency plan's segments are. A plan that is
+/// one linear point-count range is written as the plain range (<see cref="Of"/>), so a file that never used a plan reads and
+/// writes back byte for byte. A variable any geometry expression reads is refused in this version (a geometric sweep re-meshes
+/// per point).</summary>
 public sealed class CemThermalSweep
 {
     /// <summary>The variable, a VAR (or cell parameter) of the document.</summary>
     public string Var { get; set; } = "";
 
-    /// <summary>The first value, an expression.</summary>
+    /// <summary>The first value, an expression (the plain range; null with a <see cref="Plan"/>).</summary>
+    public string? Start { get; set; }
+
+    /// <summary>The last value, an expression (the plain range; null with a <see cref="Plan"/>).</summary>
+    public string? Stop { get; set; }
+
+    /// <summary>How many values, at least 1 (the plain range; null with a <see cref="Plan"/>). A plain range that omits it is one
+    /// value. None of the three has a default: a file that never wrote one reads it as absent and writes it back so.</summary>
+    public int? Points { get; set; }
+
+    /// <summary>brief-em3d-143 — the segments, in place of the plain range. Omitted: the plain range.</summary>
+    public List<CemSweepSegment>? Plan { get; set; }
+
+    /// <summary>Keys this build does not read — a misspelt one among them. Kept and written back; <c>check</c> names each.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Unread { get; set; }
+
+    /// <summary>The axis as segments: its <see cref="Plan"/>, or the plain range as one linear point-count segment.</summary>
+    public IReadOnlyList<CemSweepSegment> Segments()
+        => Plan ?? [new CemSweepSegment { Mode = SweepSegmentMode.Points, Kind = SweepKind.Linear, Start = Start ?? "", Stop = Stop ?? "", Points = Points ?? 1 }];
+
+    /// <summary>An axis over <paramref name="plan"/>: the plain range when the plan is one linear point-count segment (the shape
+    /// every file before brief-em3d-143 has), else the plan.</summary>
+    public static CemThermalSweep Of(string variable, IReadOnlyList<CemSweepSegment> plan)
+        => plan is [{ Mode: SweepSegmentMode.Points, Kind: SweepKind.Linear, Unread: null } one]
+            ? new CemThermalSweep { Var = variable, Start = one.Start, Stop = one.Stop ?? "", Points = one.Points ?? 1 }
+            : new CemThermalSweep { Var = variable, Start = null, Stop = null, Points = null, Plan = [.. plan] };
+}
+
+/// <summary>brief-em3d-143 — how a sweep segment says its values: one value, a range by point count, or a range by step.</summary>
+public enum SweepSegmentMode { Points, Step, Single }
+
+/// <summary>brief-em3d-143 — one segment of a variable sweep, as a frequency plan's segment: <c>Start</c>, <c>Stop</c> and
+/// <c>Step</c> are expressions that may end in a spaced unit (<c>500 mW</c>); a logarithmic <c>Step</c> is the ratio between
+/// neighbouring values, above 1. A <c>Single</c> segment is its <c>Start</c> alone.</summary>
+public sealed class CemSweepSegment
+{
+    public SweepSegmentMode Mode { get; set; } = SweepSegmentMode.Points;
+    public SweepKind Kind { get; set; } = SweepKind.Linear;
     public string Start { get; set; } = "";
-
-    /// <summary>The last value, an expression.</summary>
-    public string Stop { get; set; } = "";
-
-    /// <summary>How many values, at least 1.</summary>
-    public int Points { get; set; } = 1;
+    public string? Stop { get; set; }
+    public string? Step { get; set; }
+    public int? Points { get; set; }
 
     /// <summary>Keys this build does not read — a misspelt one among them. Kept and written back; <c>check</c> names each.</summary>
     [JsonExtensionData]

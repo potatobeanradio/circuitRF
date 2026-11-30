@@ -15,6 +15,7 @@
 // in fact outside a curved solid, never refuse one that is inside; brief 74's mesher is the exact check for those.
 
 using System.Globalization;
+using CircuitRF.Core.Design;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
@@ -55,6 +56,10 @@ public static class C3dThermal
 
     /// <summary>How many sweep axes a thermal setup may state.</summary>
     public const int MaxSweepAxes = 2;
+
+    /// <summary>brief-em3d-143 — the most values one sweep axis may expand to. A step far smaller than its range otherwise
+    /// counts towards millions of points before anything says so, and each point is a whole solve.</summary>
+    public const int MaxSweepPoints = 10_000;
 
     /// <summary>brief-em3d-76 R-em3d76-4b — the variable a measure reads for 2ⁿ, n the document's symmetry planes, so a
     /// whole-device figure is explicit: <c>Rth_full = (Tmax(ch) - Ths) / (Pdiss * SymmetryFactor)</c>. Nothing is multiplied
@@ -550,7 +555,11 @@ public static class C3dThermal
         Unread(t.Unread, at, found);
         foreach (var x in t.Sources ?? []) Unread(x.Unread, $"{at}'s source '{x.Name}'", found);
         foreach (var x in t.Boundaries ?? []) Unread(x.Unread, $"{at}'s boundary on '{x.Face}'", found);
-        foreach (var x in t.Sweep ?? []) Unread(x.Unread, $"{at}'s sweep of '{x.Var}'", found);
+        foreach (var x in t.Sweep ?? [])
+        {
+            Unread(x.Unread, $"{at}'s sweep of '{x.Var}'", found);
+            for (int i = 0; i < (x.Plan ?? []).Count; i++) Unread(x.Plan![i].Unread, $"{at}'s sweep of '{x.Var}', segment {i + 1}", found);
+        }
         foreach (var x in t.Currents ?? [])
         {
             Unread(x.More, $"{at}'s current of {x.Subject}", found);
@@ -765,10 +774,11 @@ public static class C3dThermal
                 found.Add(D.Sweep(name, $"sweeps '{s.Var}', which is no variable of this 3D view; a sweep variable is one of its VARs or its cell's parameters"));
             else if (GeometryReader(doc, resolution, s.Var) is { } reader)
                 found.Add(D.SweepGeometry(name, s.Var, reader));
-            if (s.Points < 1) found.Add(D.Sweep(name, $"sweeps '{s.Var}' over {s.Points} points; at least 1"));
-            foreach (var (key, text) in new[] { ("Start", s.Start), ("Stop", s.Stop) })
-                if (Unresolvable(text ?? "", ThermalQuantity.Any, resolution) is { } why)
-                    found.Add(D.Sweep(name, $"sweeps '{s.Var}' from a {key} '{text}' that cannot be read: {why}"));
+            // brief-em3d-143 — every segment of the axis, read as the run reads it (SweepAxis), each problem named with its segment
+            var problems = new List<SweepProblem>();
+            SweepAxis(s, resolution, SweepUnitFamily(doc, resolution, s.Var), problems);
+            foreach (var p in problems)
+                found.Add(D.Sweep(name, $"sweeps '{s.Var}'{(p.Segment is { } n ? $" in segment {n}" : "")} {p.Text}"));
         }
         foreach (var dup in sweep.GroupBy(s => s.Var, StringComparer.Ordinal).Where(g => g.Count() > 1))
             found.Add(D.Sweep(name, $"sweeps '{dup.Key}' on {dup.Count()} axes; a variable is one axis"));
@@ -943,6 +953,13 @@ public static class C3dThermal
         {
             if (w.Start is { Length: > 0 }) yield return ($"Sweep[{w.Var}].Start", w.Start, v => w.Start = v);
             if (w.Stop is { Length: > 0 }) yield return ($"Sweep[{w.Var}].Stop", w.Stop, v => w.Stop = v);
+            for (int i = 0; i < (w.Plan ?? []).Count; i++)
+            {
+                var g = w.Plan![i];
+                if (g.Start is { Length: > 0 }) yield return ($"Sweep[{w.Var}].Plan[{i + 1}].Start", g.Start, v => g.Start = v);
+                if (g.Stop is { Length: > 0 }) yield return ($"Sweep[{w.Var}].Plan[{i + 1}].Stop", g.Stop, v => g.Stop = v);
+                if (g.Step is { Length: > 0 }) yield return ($"Sweep[{w.Var}].Plan[{i + 1}].Step", g.Step, v => g.Step = v);
+            }
         }
         if (t.Measures is { } measures)
             for (int i = 0; i < measures.Count; i++)
@@ -1216,6 +1233,111 @@ public static class C3dThermal
     }
 
     private static string Num(double v) => v.ToString("G6", CultureInfo.InvariantCulture);
+
+    /// <summary>brief-em3d-143 — one thing wrong with a sweep axis: the segment it is in (null for the plain range or the axis as a
+    /// whole), and the words that follow "sweeps 'P'" (check) or "'P' sweeps" (the run).</summary>
+    public sealed record SweepProblem(int? Segment, string Text);
+
+    /// <summary>
+    /// brief-em3d-143 — the base unit a sweep of <paramref name="variable"/> is in: the one its value carries (<c>W</c>,
+    /// <c>metre</c>, <c>rad</c>), or <c>W</c> for a VAR declared in W (an identity unit, so it binds bare). Null for a plain number,
+    /// whose segments may be written in any unit.
+    /// </summary>
+    public static string? SweepUnitFamily(C3dDocument doc, C3dResolution resolution, string variable)
+    {
+        if (resolution.CarriedUnit(variable) is { } u) return u;
+        return string.Equals(doc.Variables.FirstOrDefault(v => v.Name == variable)?.Unit?.Trim(), C3dResolver.PowerUnit, StringComparison.Ordinal)
+            ? C3dResolver.PowerUnit : null;
+    }
+
+    /// <summary>The base unit a segment value is written in (<c>500 mW</c> → <c>W</c>, <c>10 mil</c> → <c>metre</c>), or null.</summary>
+    private static string? SegmentUnitBase(string text)
+        => SplitUnit(text).Unit is not { } u ? null : u is "W" or "A" ? u : Units.BaseUnit(u);
+
+    private static string FamilyName(string family) => family switch
+    {
+        "W" => "power", C3dResolver.BaseUnit => "length", "rad" => "angle", _ => family,
+    };
+
+    /// <summary>
+    /// brief-em3d-143 — the values one sweep axis takes: every segment evaluated in <paramref name="resolution"/>'s scope (base
+    /// SI, a trailing unit lifted), spaced by <see cref="SweepSpacing"/> exactly as a frequency segment is, unioned, rising and
+    /// without repeats. Null when anything is wrong, every problem added to <paramref name="problems"/> — the same reading
+    /// <c>check</c> reports and the run refuses, so the two never disagree. <paramref name="family"/>
+    /// (<see cref="SweepUnitFamily"/>) refuses a value in a unit the variable is not.
+    /// </summary>
+    public static double[]? SweepAxis(CemThermalSweep sweep, C3dResolution resolution, string? family, List<SweepProblem> problems)
+    {
+        if (sweep.Plan is { Count: 0 })
+        {
+            problems.Add(new SweepProblem(null, "with an empty Plan; give it one segment at least"));
+            return null;
+        }
+        int before = problems.Count;
+        bool numbered = sweep.Plan is not null;
+        var segments = sweep.Segments();
+        var all = new SortedSet<double>();
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var g = segments[i];
+            int? at = numbered ? i + 1 : null;
+            int here = problems.Count;
+            void Bad(string text) => problems.Add(new SweepProblem(at, text));
+            double? Read(string key, string? text)
+            {
+                if (string.IsNullOrWhiteSpace(text) && numbered) { Bad($"states no {key}"); return null; }
+                if (Unresolvable(text ?? "", ThermalQuantity.Any, resolution) is { } why) { Bad($"from a {key} '{text}' that cannot be read: {why}"); return null; }
+                if (family is not null && SegmentUnitBase(text!) is { } b && b != family)
+                {
+                    Bad($"from a {key} '{text}', which is not a {FamilyName(family)}: '{sweep.Var}' is one");
+                    return null;
+                }
+                double? v = Evaluate(resolution, text!, out string? err);
+                if (err is not null) { Bad($"from a {key} '{text}' that cannot be read: {err}"); return null; }
+                return v;
+            }
+
+            double? start = Read("Start", g.Start);
+            if (g.Mode == SweepSegmentMode.Single)
+            {
+                if (start is { } only && problems.Count == here) all.Add(only);
+                continue;
+            }
+            double? stop = Read("Stop", g.Stop);
+            bool log = g.Kind == SweepKind.Log;
+            if (log && (start is <= 0 || stop is <= 0))
+                Bad("logarithmically through a Start or Stop that is not above 0");
+            long count = 0;
+            if (g.Mode == SweepSegmentMode.Points)
+            {
+                int? n = g.Points;
+                if (n is null) { if (numbered) Bad("states no Points"); n = 1; }
+                if (n < 1) Bad($"over {n} points; at least 1");
+                count = n.Value;
+            }
+            else if (Read("Step", g.Step) is { } step && start is { } a && stop is { } b)
+            {
+                if (!log && !(step > 0)) Bad($"by a Step of {Num(step)}; a step range rises from Start to Stop by a step above 0");
+                else if (log && !(step > 1)) Bad($"logarithmically by a Step of {Num(step)}; a logarithmic step is the ratio between values, above 1");
+                else if (a > b) Bad($"from {Num(a)} down to {Num(b)}; a step range rises: swap Start and Stop");
+                else count = log ? (long)Math.Floor(Math.Log(b / a) / Math.Log(step) + 1e-9) + 1 : (long)Math.Floor((b - a) / step + 1e-9) + 1;
+            }
+            if (count > MaxSweepPoints) Bad($"over about {count:N0} values; an axis takes at most {MaxSweepPoints:N0}");
+            if (problems.Count > here || start is not { } s0 || stop is not { } s1) continue;
+            double[] values = g.Mode == SweepSegmentMode.Points
+                ? (log ? SweepSpacing.LogSpace(s0, s1, (int)count) : SweepSpacing.LinSpace(s0, s1, (int)count))
+                : (log ? SweepSpacing.LogStepSpace(s0, s1, Evaluate(resolution, g.Step!, out _)!.Value)
+                       : SweepSpacing.LinearStepSpace(s0, s1, Evaluate(resolution, g.Step!, out _)!.Value));
+            foreach (double v in values) all.Add(v);
+        }
+        if (problems.Count > before) return null;
+        if (all.Count > MaxSweepPoints)
+        {
+            problems.Add(new SweepProblem(null, $"over {all.Count:N0} values; an axis takes at most {MaxSweepPoints:N0}"));
+            return null;
+        }
+        return [.. all];
+    }
 
     // ── The diagnostics ───────────────────────────────────────────────────────────────────────────────
 
