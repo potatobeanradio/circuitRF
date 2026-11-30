@@ -695,7 +695,8 @@ for ARCH in $ARCHES; do
     # initialize and tools/list (compared with the tool CATALOGUE, not a count) and exits when stdin
     # closes.
     #
-    # The other architecture runs only through qemu's binfmt handler (qemu-user-static). NOT
+    # The other architecture runs only through qemu's binfmt handler (qemu-user-binfmt; qemu-user-static
+    # before Ubuntu 26.04) with that architecture's C libraries installed beside (BUILDING.md). NOT
     # SMOKE-TESTED IS NOT PASSED: that fails the run at the end unless CRF_ALLOW_UNSMOKED=1.
     case "$ARCH" in
         x64)   QEMU_BINFMT=/proc/sys/fs/binfmt_misc/qemu-x86_64  ;;
@@ -714,7 +715,8 @@ for ARCH in $ARCHES; do
         }
     else
         echo "WARNING: NOT SMOKE-TESTED - this ${HOST_ARCH} machine cannot execute a ${ARCH} build."
-        echo "         Install qemu-user-static (binfmt) to check it, or build on ${ARCH}."
+        echo "         Install qemu's binfmt handler and ${ARCH}'s C libraries to check it (BUILDING.md,"
+        echo "         \"The command line is run out of every build\"), or build on ${ARCH}."
         UNSMOKED="${UNSMOKED} ${ARCH}"
         # The no-Python check reads files and runs nothing, so it holds for this tree all the same.
         dotnet "$SMOKE_DLL" --no-python "${PUBLISH}/circuitRF" || {
@@ -952,7 +954,8 @@ UNSMOKED_FAIL=0
 if [ -n "$UNSMOKED" ]; then
     echo ""
     echo "NOT SMOKE-TESTED:${UNSMOKED}. Nothing has shown that their command line answers, which is"
-    echo "  exactly what shipped broken for 32 releases. Install qemu-user-static and run again, or"
+    echo "  exactly what shipped broken for 32 releases. Install qemu's binfmt handler and the other"
+    echo "  architecture's C libraries (BUILDING.md lists the commands) and run again, or"
     echo "  set CRF_ALLOW_UNSMOKED=1 to accept that knowingly."
     [ "${CRF_ALLOW_UNSMOKED:-}" = 1 ] || UNSMOKED_FAIL=1
 fi

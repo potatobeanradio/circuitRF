@@ -1714,3 +1714,17 @@ Traps found while building it:
   prints. Each such call needs `|| true`.
 - **`ThereAreExactlyThreeBuildScripts_OnePerPlatform`** counts `packaging/**/build-*`. The orchestrator
   is named `release-from-mac.sh` so that rule still means one build script per platform.
+
+## The first full run from the Mac stopped silently after the Linux build (2026-11-30)
+
+- **`build-linux.sh` builds all 8 packages, then fails at the end** when an architecture was not smoke-tested — and the
+  arm64 Linux VM could not run the x64 build: no qemu binfmt handler and no x64 C library. The VM held every package; the
+  Mac's `dist/` got none, because the guest's `dist.tar` is made only after the script succeeds. That is the gate working.
+- **What was wrong was the silence.** Under `set -e` the orchestrator ended on the VM's last line with nothing of its own,
+  and the exit trap's "VM 'Linux' is stopped" read as the run moving on. A failed leg now prints which script failed and
+  that nothing from it was copied (`leg_failed`).
+- **`qemu-user-static` does not exist on Ubuntu 26.04**; `qemu-user-binfmt` registers the handler. And the handler alone
+  is not enough for a dynamically linked build: the x64 apphost needs `/lib64/ld-linux-x86-64.so.2`, and without it the
+  smoke test FAILS (a hard stop before packaging) rather than being skipped. The x64 build needs `libc6`, `libgcc-s1`,
+  `libstdc++6`, ICU (`libicu78` on 26.04, loaded at startup) and `libfontconfig1` (SkiaSharp), all `:amd64` — read off the
+  binaries' `NEEDED` entries; OpenCASCADE ships inside the package. BUILDING.md lists the commands.

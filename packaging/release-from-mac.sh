@@ -202,6 +202,16 @@ bring_up() {
     done
 }
 
+# A platform script that fails in its VM ends the run, and says so: under set -e the run otherwise
+# stopped with the VM's last line on screen and nothing of its own, which read as a run that had
+# finished early. build-linux.sh in particular builds every package BEFORE it fails a check, so its
+# packages are in the VM and none of them is brought back: a leg that failed is not shipped.
+leg_failed() {
+    echo
+    echo "== ${1} FAILED: ${2} stopped in the VM. Its own lines above say why."
+    echo "   Nothing from the ${1} build was copied into dist/. Fix it in the VM, then run this again."
+}
+
 # Unpacks the guest's dist.tar into this checkout's dist/, refusing to overwrite a file.
 collect() {
     local tarball="$1" leg="$2" f n=0
@@ -240,7 +250,7 @@ linux_leg() {
 
     echo "  Running packaging/linux/build-linux.sh in the VM ..."
     local tty=(); [ -t 0 ] && tty=(-t)
-    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "bash -c $(printf %q "$remote")"
+    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "bash -c $(printf %q "$remote")" || { leg_failed Linux build-linux.sh; return 1; }
     scp -q "${ssh_opts[@]}" "${dest}:${LINUX_DIR}/dist.tar" "$WORK/dist-linux.tar"
     collect "$WORK/dist-linux.tar" Linux
 }
@@ -293,7 +303,7 @@ windows_leg() {
 
     echo "  Running packaging\\windows\\build-windows.ps1 in the VM ..."
     local tty=(); [ -t 0 ] && tty=(-t)
-    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "$run"
+    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "$run" || { leg_failed Windows build-windows.ps1; return 1; }
     scp -q "${ssh_opts[@]}" "${dest}:${WINDOWS_DIR}/dist.tar" "$WORK/dist-windows.tar"
     collect "$WORK/dist-windows.tar" Windows
 }

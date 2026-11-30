@@ -245,7 +245,20 @@ It can only run a build the machine can EXECUTE, and an architecture it could no
 the end as **NOT SMOKE-TESTED**:
 
 - **macOS:** the Intel image needs Rosetta on Apple Silicon — `softwareupdate --install-rosetta`.
-- **Linux:** the other architecture needs qemu's binfmt handler (`qemu-user-static`).
+- **Linux:** the other architecture needs qemu's binfmt handler AND that architecture's own C
+  libraries, since the build is dynamically linked. On an arm64 Ubuntu machine checking the x64 build:
+
+  ```bash
+  sudo apt install qemu-user-binfmt          # qemu-user-static on releases before 26.04
+  sudo dpkg --add-architecture amd64
+  sudo apt update
+  sudo apt install libc6:amd64 libgcc-s1:amd64 libstdc++6:amd64 libicu78:amd64 libfontconfig1:amd64
+  ```
+
+  (`libicu78` is 26.04's ICU; take the `libicuNN` your release lists. On an x64 machine checking
+  arm64, the same with `arm64` in place of `amd64`.) The binfmt handler alone is not enough: the x64
+  program then fails for want of `/lib64/ld-linux-x86-64.so.2`, and that is a smoke FAILURE, which
+  stops the run, not a skip.
 - **Windows:** an x64 machine cannot run arm64 at all; Windows on ARM runs all three.
 
 Set `CRF_ALLOW_UNSMOKED=1` to accept an unchecked architecture knowingly. On Windows the check goes
