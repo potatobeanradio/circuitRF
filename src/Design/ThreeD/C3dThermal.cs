@@ -774,6 +774,9 @@ public static class C3dThermal
                 found.Add(D.Sweep(name, $"sweeps '{s.Var}', which is no variable of this 3D view; a sweep variable is one of its VARs or its cell's parameters"));
             else if (GeometryReader(doc, resolution, s.Var) is { } reader)
                 found.Add(D.SweepGeometry(name, s.Var, reader));
+            // a source power that does not read is already a finding, and says what to fix; this would only repeat it
+            else if (!found.Any(d => d.Id == D.SetupSourceId) && !SolveReads(t, doc, resolution).Contains(s.Var))
+                found.Add(D.SweepUnread(name, s.Var, SourcePowers(t, doc)));
             // brief-em3d-143 — every segment of the axis, read as the run reads it (SweepAxis), each problem named with its segment
             var problems = new List<SweepProblem>();
             SweepAxis(s, resolution, SweepUnitFamily(doc, resolution, s.Var), problems);
@@ -1234,6 +1237,37 @@ public static class C3dThermal
 
     private static string Num(double v) => v.ToString("G6", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Every name the solve of <paramref name="t"/> reads: each heat source's power AS THIS SETUP GIVES IT (its Sources override,
+    /// else the source's own power — an overridden default is not read), the setup's other values (boundaries, currents, wires,
+    /// bonds, the Z_th band, the pulse), anything a document field reads, and every name those read in turn through VARs and cell
+    /// parameters. A sweep's ends and the measures are not here: they change no solve. A sweep of a name not in this set solves
+    /// the same problem at every point.
+    /// </summary>
+    public static HashSet<string> SolveReads(CemThermal t, C3dDocument doc, C3dResolution resolution)
+    {
+        var texts = new List<string>();
+        foreach (var h in doc.HeatSources)
+            if ((t.Sources?.FirstOrDefault(x => x.Name == h.Name)?.Power ?? h.Power) is { Length: > 0 } p) texts.Add(p);
+        foreach (var f in ExpressionFields(t))
+            if (!f.Path.StartsWith("Sources[", StringComparison.Ordinal) && !f.Path.StartsWith("Sweep[", StringComparison.Ordinal)
+                && !f.Path.StartsWith("Measures[", StringComparison.Ordinal))
+                texts.Add(f.Text);
+        var read = new HashSet<string>(resolution.Uses.Keys, StringComparer.Ordinal);
+        foreach (string text in texts) read.UnionWith(Refs(SplitUnit(text).Expr));
+        var stack = new Stack<string>(read);
+        while (stack.Count > 0)
+            if (resolution.Names.TryGetValue(stack.Pop(), out var n))
+                foreach (string r in Refs(n.Expression))
+                    if (read.Add(r)) stack.Push(r);
+        return read;
+    }
+
+    /// <summary>Each heat source's power as <paramref name="t"/> gives it, for a sentence: <c>'PA' has the power '1'</c>.</summary>
+    private static string SourcePowers(CemThermal t, C3dDocument doc)
+        => doc.HeatSources.Count == 0 ? "there is no heat source"
+         : string.Join(", ", doc.HeatSources.Select(h => $"'{h.Name}' has the power '{t.Sources?.FirstOrDefault(x => x.Name == h.Name)?.Power ?? h.Power ?? ""}'"));
+
     /// <summary>brief-em3d-143 — one thing wrong with a sweep axis: the segment it is in (null for the plain range or the axis as a
     /// whole), and the words that follow "sweeps 'P'" (check) or "'P' sweeps" (the run).</summary>
     public sealed record SweepProblem(int? Segment, string Text);
@@ -1362,6 +1396,7 @@ public static class C3dThermal
         public const string ManyViasId       = "c3d.thermal.many-vias";
         public const string SweepId          = "c3d.thermal.sweep";
         public const string SweepGeometryId  = "c3d.thermal.sweep-geometry";
+        public const string SweepUnreadId    = "c3d.thermal.sweep-unread";
         public const string MeasureId        = "c3d.thermal.measure";
         public const string BlockShapeId     = "c3d.thermal.effective-block";
         public const string SymmetryId       = "c3d.thermal.symmetry";
@@ -1461,6 +1496,12 @@ public static class C3dThermal
             => E(MeshId, "Thermal setup '{setup}' {what}.", ("setup", setup), ("what", what));
         public static Diagnostic Sweep(string setup, string what)
             => E(SweepId, "Thermal setup '{setup}' {what}.", ("setup", setup), ("what", what));
+        /// <summary>A sweep of a variable nothing the solve reads: every point would be the same solve.</summary>
+        public static Diagnostic SweepUnread(string setup, string variable, string powers)
+            => Diagnostic.Create(SweepUnreadId, DiagnosticSeverity.Warning,
+                "Thermal setup '{setup}' sweeps '{variable}', which nothing it solves reads ({powers}): every point would be the same " +
+                "solve. Give a heat source the power '{variable}' — in this setup's Sources, or as the source's own power.",
+                ("setup", setup), ("variable", variable), ("powers", powers));
         public static Diagnostic SweepGeometry(string setup, string variable, string reader)
             => E(SweepGeometryId, "Thermal setup '{setup}' sweeps '{variable}', which geometry reads — first {reader}. A geometric sweep " +
                  "re-meshes at every point, which this version does not do: sweep a variable only powers, temperatures and " +

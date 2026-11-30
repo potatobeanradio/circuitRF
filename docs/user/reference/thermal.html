@@ -81,7 +81,10 @@ A sweep's variable is picked from the 3D view's VARs and its cell's parameters: 
 <strong>Variables</strong> panel first (its unit can be <strong>mW</strong> or <strong>W</strong>), and it is offered at once. Its values are set as a frequency
 sweep's are, one card per segment: <strong>Single</strong> for one value, <strong>Points</strong> or <strong>Step</strong> for a range, <strong>Lin</strong> or <strong>Log</strong>, and
 <strong>+ Segment</strong> for more. The run takes every segment's values together, rising, each once — <code>250 mW</code> and 0.5–1.5 W in 5
-points is six values. The unit pickers offer the variable's own units; a value without one is in watts for a power.</p>
+points is six values. The unit pickers offer the variable's own units; a value without one is in watts for a power.
+A sweep changes only what reads its variable. A heat source follows it when its power names it — the power in the setup's
+<strong>Sources</strong> row if one is typed there, otherwise the source's own power — so with two sources, give one <code>Pdis</code> and the
+other a number to sweep one alone. <code>check</code> warns when nothing the setup solves reads the swept variable.</p>
 <table>
 <thead>
 <tr>

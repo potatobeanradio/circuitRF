@@ -34,6 +34,30 @@ public sealed class EmRunProgressTests
 
     // ── The two rows ────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>A thermal run goes through this same path and is no EM run: its rows say Thermal, its start line names what it
+    /// sweeps and never a frequency (the setup carries a frequency plan it never reads), and its sweep row has no
+    /// frequency denominator — the stage row counts its points.</summary>
+    [Fact]
+    public void AThermalRun_SaysThermal_AndCountsNoFrequencies()
+    {
+        var setup = new CircuitRF.Design.Layout.Em.EmSetup
+        {
+            Name = "fab T1", Problem3D = CircuitRF.Engine.Em3d.Em3dProblemType.Thermal,
+            Thermal = new CircuitRF.Design.Layout.Em.CemThermal { Sweep = [new() { Var = "Pdis", Start = "0.5", Stop = "1.5", Points = 3 }] },
+        };
+        string start = WorkspaceViewModel.EmRunStartText(setup, 101, CircuitRF.Engine.Mom.EmAnalysisKind.Planar);
+        Assert.Equal("Thermal analysis started: 'fab T1', sweeping 'Pdis'.", start);
+
+        var (sweep, sweepEntry) = NewLive();
+        var (stage, stageEntry) = NewLive();
+        WorkspaceViewModel.ReportEmProgress(sweep, stage, "fab T1", new RunProgress("solving point 2 of 3", 0, 0, 1, 3) { StageUnit = "point(s)" },
+                                            adaptive: false, label: "Thermal");
+        Assert.Equal("Thermal 'fab T1'", sweepEntry.Text);
+        Assert.Null(sweepEntry.ProgressText);
+        Assert.Equal("Thermal 'fab T1' — solving point 2 of 3", stageEntry.Text);
+        Assert.Equal("1 / 3 point(s)", stageEntry.ProgressText);
+    }
+
     [Fact]
     public void ASweptPoint_MovesTheSweepRow_AndTheStageRowMovesInsideIt()
     {

@@ -56,6 +56,9 @@ A sweep's variable is picked from the 3D view's VARs and its cell's parameters: 
 sweep's are, one card per segment: **Single** for one value, **Points** or **Step** for a range, **Lin** or **Log**, and
 **+ Segment** for more. The run takes every segment's values together, rising, each once — `250 mW` and 0.5–1.5 W in 5
 points is six values. The unit pickers offer the variable's own units; a value without one is in watts for a power.
+A sweep changes only what reads its variable. A heat source follows it when its power names it — the power in the setup's
+**Sources** row if one is typed there, otherwise the source's own power — so with two sources, give one `Pdis` and the
+other a number to sweep one alone. `check` warns when nothing the setup solves reads the swept variable.
 
 | Pdiss | Die top | Rth_jc | Rth_ja |
 |---|---|---|---|

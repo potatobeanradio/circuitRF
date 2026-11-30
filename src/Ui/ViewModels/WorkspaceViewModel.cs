@@ -9422,8 +9422,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var owningWorkspace = CurrentWorkspacePath;
 
         var setup  = runSetup ?? vm.Working.Clone();
+        // A thermal setup runs through this same path, and is no EM run: every label, the start line and the summary say
+        // "Thermal" and count its sweep, never a frequency plan it does not have (the setup still carries one, unread).
+        bool thermal = setup.IsThermal;
+        string label = thermal ? "Thermal" : "EM";
+        string noun  = thermal ? "thermal" : "EM";
         // brief-dfr36-1 — a pass over a run of this setup would replace the mesh in the folder that run is solving from.
-        if (meshOnly && _emWorkInFlight.Contains($"the EM run '{setup.Name}'"))
+        if (meshOnly && _emWorkInFlight.Contains($"the {noun} run '{setup.Name}'"))
         {
             Messages.Warning($"'{setup.Name}' is running, and it is using this setup's mesh. Mesh it when the run has finished.");
             return false;
@@ -9465,7 +9470,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // Designer round 28 — and never a 3D run's: AdaptiveSampling is the planar sweep's checkbox, and a Palace run carrying
         // it read "0 point(s) solved" for 49 minutes and then "every point solved (adaptive sampling did not apply)" beside
         // the solver's own "adaptive sweep built from 4 full solves". A 3D solver states its own sweep in its own notes.
-        bool adaptive  = !setup.Is3D && kernel == Engine.Mom.EmAnalysisKind.Planar && setup.AdaptiveSampling;
+        bool adaptive  = !setup.Is3D && !thermal && kernel == Engine.Mom.EmAnalysisKind.Planar && setup.AdaptiveSampling;
 
         // Owner request, 2026-08-11: say what is starting BEFORE anything long begins. A full-wave
         // point costs tens of seconds, so the first thing a user sees after pressing Simulate must
@@ -9473,11 +9478,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // facts that tell them how long to expect and how to read the result.
         Messages.Info(meshOnly ? $"Meshing '{setup.Name}', with no solve." : EmRunStartText(setup, pointCount, kernel));
 
-        var sweepLive = Messages.BeginProgress($"EM '{setup.Name}'");
-        var stageLive = Messages.BeginProgress($"EM '{setup.Name}' — starting");
+        var sweepLive = Messages.BeginProgress($"{label} '{setup.Name}'");
+        var stageLive = Messages.BeginProgress($"{label} '{setup.Name}' — starting");
         _emRunRows.AddRange([sweepLive, stageLive]);
 
-        var emWorkDescriptor = $"the EM run '{setup.Name}'";
+        var emWorkDescriptor = $"the {noun} run '{setup.Name}'";
 
         EmRunResult result;
         // brief-dfr27-5 R-dfr27-5-3 — what the run says, posted the moment it says it (a 3D run's steps take hours), and
@@ -9502,10 +9507,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // Designer feedback round 11 — nor is there for a 3D run: its solver reports stages, never a point
                 // finished (Palace's adaptive sweep solves frequencies of its own choosing), so a denominator sat at
                 // "0 / 5" for the whole run and was still there beside "solved". The stage row carries its progress.
-                Total    = adaptive || setup.Is3D ? 0 : pointCount,
+                // A thermal run counts its sweep points as stages ("solving point 2 of 5"), never a frequency.
+                Total    = adaptive || setup.Is3D || thermal ? 0 : pointCount,
                 Progress = new Progress<RunProgress>(
                     p => ReportEmProgress(sweepLive, stageLive, setup.Name, p, adaptive,
-                                          control!.StopRequested)),
+                                          control!.StopRequested, label)),
                 Notes = note =>
                 {
                     if (cts.IsCancellationRequested) return;
@@ -9524,12 +9530,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // Cancel that stopped only the half its bar was drawing would be a Cancel that stops
             // nothing — and the panel button routes through the same object so a press on either
             // greys out both.
-            var cancellation = new RunCancellation($"the EM run '{setup.Name}'", () =>
+            var cancellation = new RunCancellation($"the {noun} run '{setup.Name}'", () =>
             {
                 // Owner request: pressing Cancel says so IMMEDIATELY, and says what "cancel" means
                 // here — cancellation lands at a work boundary, so a run mid-solve does not stop the
                 // instant the button is pressed and silence would read as the button doing nothing.
-                Messages.Info("Cancelling the EM analysis. It stops at the next work boundary and " +
+                Messages.Info($"Cancelling the {noun} analysis. It stops at the next work boundary and " +
                               "writes nothing — use Stop instead to finish now and keep the points " +
                               "already solved.");
                 cancelPressed = true;
@@ -9586,8 +9592,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             }
             catch (Exception ex)
             {
-                stageLive.Complete(MessageLevel.Info, $"EM '{setup.Name}' — stopped");
-                sweepLive.Complete(MessageLevel.Error, $"The EM run failed: {ex.Message}");
+                stageLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — stopped");
+                sweepLive.Complete(MessageLevel.Error, $"The {noun} run failed: {ex.Message}");
                 return false;
             }
             finally
@@ -9630,8 +9636,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // Same split the exception path above already uses: the stage row says it stopped, the
             // sweep row points at the error. Deliberately NOT "not solved" (owner request): the
             // error below already says the run failed.
-            stageLive.Complete(MessageLevel.Info, $"EM '{setup.Name}' — stopped");
-            sweepLive.Complete(MessageLevel.Info, $"EM '{setup.Name}' — see the error below");
+            stageLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — stopped");
+            sweepLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — see the error below");
 
             foreach (var w in streamed.Unposted(result.Warnings, warning: true))
                 PostEmSentence(Messages, MessageLevel.Warning, result, w, RaiseSubsystemMemoryAsync, GiveViaItsCopperNetAsync);
@@ -9659,7 +9665,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             else if (result.Diagnostic is { } diagnostic)
                 Messages.PostDiagnostic(diagnostic);
             else
-                Messages.Error(result.Error ?? "The EM solve failed.");
+                Messages.Error(result.Error ?? $"The {noun} solve failed.");
 
             // A both-run that failed on one solver kept the other's result (brief-em3d-10 R-em3d10-4a):
             // it was rewritten, so an open display of it must show the new numbers.
@@ -9675,8 +9681,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // finished. It reads as an answer having been produced, which is the one thing a stopped run
         // must not imply.
         stageLive.Complete(MessageLevel.Info, result.Status == EmRunStatus.Cancelled
-            ? $"EM '{setup.Name}' — stopped before a solution was reached"
-            : $"EM '{setup.Name}' — solve finished");
+            ? $"{label} '{setup.Name}' — stopped before a solution was reached"
+            : $"{label} '{setup.Name}' — solve finished");
 
         // Three channels, three icons (owner report, 2026-08-09: "a lot of the Messages after the EM
         // sim have the yellow warning icon; change those to info"). The engine's descriptive output —
@@ -9714,12 +9720,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             {
                 // A both-run stopped during openEMS keeps Palace's finished result (R-em3d10-4c), and
                 // saying "no solution was written" after a long FEM run would be the one wrong answer.
-                sweepLive.Finish(MessageLevel.Warning, "EM stopped — the finished solver's result was kept", keepBar: false);
+                sweepLive.Finish(MessageLevel.Warning, $"{label} stopped — the finished solver's result was kept", keepBar: false);
                 if (result.Diagnostic is { } kept) Messages.PostDiagnostic(kept);
                 await PostKeptEmOutputsAsync(result);
                 return false;
             }
-            sweepLive.Finish(MessageLevel.Warning, "EM stopped — no solution was written", keepBar: false);
+            sweepLive.Finish(MessageLevel.Warning, $"{label} stopped — no solution was written", keepBar: false);
             if (adaptive)
                 Messages.Info(
                     "Adaptive frequency sampling was on, so the points it had solved are not a " +
@@ -9739,7 +9745,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         // Owner request, 2026-08-14: the bar glyph is dropped once the row settles (keepBar: false)
         // — only the appended summary text remains.
-        sweepLive.Finish(MessageLevel.Success, EmRunSummary(result, adaptive, pointCount), keepBar: false);
+        sweepLive.Finish(MessageLevel.Success, thermal ? ThermalRunSummary(result) : EmRunSummary(result, adaptive, pointCount), keepBar: false);
 
         if (result.MeshReport is { } meshReport) vm.AdoptMeshReport(meshReport);
         // brief-em3d-23 — an eigenmode run's modes, in the panel's table.
@@ -9808,7 +9814,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             }
             // A thermal result with no curve in it (no sweep, Z_th or line probe) holds a few single numbers: its answer is the
             // temperature field, which the 3D view draws. A Data Display opened on it had nothing to plot.
-            if (setup.IsThermal && result.Data is { } thermal && !CircuitRF.Render.DataDisplay.SeedSlice.HasCurve(thermal))
+            if (setup.IsThermal && result.Data is { } thermalData && !CircuitRF.Render.DataDisplay.SeedSlice.HasCurve(thermalData))
             {
                 Messages.Info($"{Path.GetFileName(npy)} holds no curve to plot, so no Data Display was opened: its temperature field is " +
                               "in the 3D view (View ▸ Temperature).", npy);
@@ -10097,14 +10103,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     internal static void ReportEmProgress(
         IProgressMessage sweepLive, IProgressMessage stageLive,
-        string setupName, RunProgress p, bool adaptive, bool stopping = false)
+        string setupName, RunProgress p, bool adaptive, bool stopping = false, string label = "EM")
     {
         if (p.Total > 0)
-            sweepLive.Update($"EM '{setupName}'",
+            sweepLive.Update($"{label} '{setupName}'",
                              FormatCounter(p.Completed, p.Total) + (stopping ? " — stopping" : ""),
                              100.0 * p.Completed / p.Total);
         else
-            sweepLive.Update($"EM '{setupName}'",
+            sweepLive.Update($"{label} '{setupName}'",
                              adaptive
                                  ? $"{p.Completed.ToString("N0", CultureInfo.CurrentCulture)} point(s) solved" +
                                    (stopping ? " — stopping" : "")
@@ -10117,11 +10123,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         if (!string.IsNullOrEmpty(p.StageDetail)) what += " · " + p.StageDetail;
         if (stopping) what += " (stopping)";
         if (p.StageTotal > 0)
-            stageLive.Update($"EM '{setupName}' — {what}",
+            stageLive.Update($"{label} '{setupName}' — {what}",
                              StageCounter(p),
                              100.0 * p.StageCompleted / p.StageTotal);
         else
-            stageLive.Update($"EM '{setupName}' — {what}", indeterminate: true);
+            stageLive.Update($"{label} '{setupName}' — {what}", indeterminate: true);
     }
 
     /// <summary>
@@ -10174,8 +10180,29 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         return $"{size}{estimate}" + (mesh.Reused ? ". The mesh already there is current, so it was reused." : ".");
     }
 
+    /// <summary>A thermal run's start line: what it varies, never a frequency plan (a thermal setup carries one it never reads).
+    /// The stage row then counts its points ("solving point 2 of 5").</summary>
+    internal static string ThermalRunStartText(EmSetup setup)
+    {
+        var t = setup.Thermal ?? new CemThermal();
+        string over = t.Currents?.Any(c => c.FromCircuit is not null) == true ? "at every point of its circuit's harmonic-balance sweep"
+                    : t.Submodel is { } sm ? $"as a submodel of '{sm.From}', at the points its result carries"
+                    : t.Sweep is { Count: > 0 } sweep ? "sweeping " + string.Join(" × ", sweep.Select(x => $"'{x.Var}'"))
+                    : "at one point";
+        return $"Thermal analysis started: '{setup.Name}', {over}.";
+    }
+
+    /// <summary>A thermal run's closing line: how many sweep points it solved, read off its result.</summary>
+    internal static string ThermalRunSummary(EmRunResult result)
+    {
+        long points = result.Data?.Cubes.Values.Select(c => c.Axes.Aggregate(1L, (n, a) => n * Math.Max(1, a.Length))).DefaultIfEmpty(1).Max() ?? 1;
+        return points > 1 ? $"solved — {points.ToString("N0", CultureInfo.CurrentCulture)} sweep point(s)" : "solved";
+    }
+
     internal static string EmRunStartText(EmSetup setup, int pointCount, EmAnalysisKind kernel)
     {
+        if (setup.IsThermal) return ThermalRunStartText(setup);
+
         string points = pointCount > 0
             ? $"{pointCount.ToString("N0", CultureInfo.CurrentCulture)} frequency point(s)"
             : "a frequency sweep whose point count could not be resolved";

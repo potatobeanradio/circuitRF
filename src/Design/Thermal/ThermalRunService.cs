@@ -286,7 +286,11 @@ public static partial class ThermalRunService
             for (int pi = 0; pi < points.Count; pi++)
             {
                 ct.ThrowIfCancellationRequested();
-                control?.BeginStage($"solving point {pi + 1} of {points.Count}");
+                // one stage over the whole sweep, counted in points, so the row carries a bar ("1 / 3 point(s)"); ticking it rather
+                // than beginning a stage per point keeps the bar moving forwards
+                string solving = $"solving point {pi + 1} of {points.Count}";
+                if (pi == 0) control?.BeginStage(solving, points.Count, "point(s)");
+                else control?.TickStage(1, solving);
                 // brief-em3d-79: the HB's sweep variables are the circuit's, never the document's — its scope is the base one
                 var sets = circuit is not null ? [] : points[pi].Select(p => (p.Var, p.Value.ToString("R", CultureInfo.InvariantCulture))).ToList();
                 var res = sets.Count == 0 ? baseRes : C3dResolver.Resolve(document, C3dCell.Of(path), null, sets);

@@ -450,6 +450,29 @@ public sealed class ThermalDocumentTests : IDisposable
         Assert.Null(CemThermalSweep.Of("P", [Seg(SweepSegmentMode.Single, "1")]).Start);
     }
 
+    /// <summary>A sweep reaches the solve only through a heat source's power as the SETUP gives it — its Sources override, else
+    /// the source's own power — or another value of the setup, through any VAR between. With two sources, the one whose power
+    /// reads the variable is swept and the other is not; a variable nothing reads is warned about (every point the same solve).</summary>
+    [Fact]
+    public void ASweepReachesTheSolve_OnlyThroughWhatTheSetupReads()
+    {
+        var doc = new C3dDocument();
+        doc.Variables.Add(new C3dVariable { Name = "Pdis", Expression = "1", Unit = "W" });
+        doc.Variables.Add(new C3dVariable { Name = "Q", Expression = "Pdis * 2" });
+        doc.HeatSources.Add(new C3dHeatSource { Name = "PA", Power = "1" });
+        doc.HeatSources.Add(new C3dHeatSource { Name = "Driver", Power = "0.2" });
+        var res = C3dResolver.Resolve(doc, C3dCell.None);
+        bool Reads(CemThermal t) => C3dThermal.SolveReads(t, doc, res).Contains("Pdis");
+
+        Assert.False(Reads(new CemThermal()));                                                         // no source reads it
+        Assert.True(Reads(new CemThermal { Sources = [new CemThermalSource { Name = "PA", Power = "Q" }] }));   // through Q
+        doc.HeatSources[1].Power = "Pdis";
+        Assert.True(Reads(new CemThermal()));                                                          // Driver's own power
+        Assert.False(Reads(new CemThermal { Sources = [new CemThermalSource { Name = "Driver", Power = "0.2" }] }));  // overridden
+        var warned = C3dThermal.D.SweepUnread("T1", "Pdis", "'PA' has the power '1'");
+        Assert.Equal(CircuitRF.Diagnostics.DiagnosticSeverity.Warning, warned.Severity);
+    }
+
     /// <summary>R-em3d143-6 — the page shows each segment as a card offering the variable's units, and a mode change writes the
     /// plan back at once (one segment that stops being a linear point-count range is a plan).</summary>
     [Fact]

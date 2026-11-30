@@ -702,16 +702,56 @@ public sealed partial class EmSetupEditorViewModel
     }
 
     /// <summary>What check says of this setup, and the size estimate `explain` gives — recomputed after each edit.</summary>
+    private int _thermalChecksGeneration;
+
+    /// <summary>The newest background check and estimate (<see cref="RefreshThermalChecks"/>), done when its result is on the page.
+    /// A host that pictures the page (UiSnapshot) waits on it.</summary>
+    public Task ThermalChecksDone { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// The setup's findings and its size estimate. Both lower the whole model (the effective blocks among it): seconds on a board,
+    /// and every edit on the page, or to a heat source, asks again. So they run OFF the UI thread, on a copy of the document and of
+    /// the setup taken now, and the newest request wins — a result that arrives after a later edit is dropped. The page keeps the
+    /// last answer until the new one lands. With no UI to keep live (no synchronization context: a test, a headless caller) they
+    /// run here, at once.
+    /// </summary>
     private void RefreshThermalChecks()
     {
+        int generation = ++_thermalChecksGeneration;
         if (!IsThermalSetup || ThermalContext is not { } ctx) { ThermalFindings = ""; ThermalEstimate = ""; return; }
-        var doc = ctx.Document();
-        var e = ctx.Elaboration();
-        var res = ctx.Resolution();
-        if (res is not null)
-            ThermalFindings = string.Join("\n", C3dThermal.Setup(Working.Name, Working, doc, e, res).Select(d => d.Render()));
-        ThermalEstimate = Estimate(doc, e, Working);
         OnThermalMeasuresTextChanged(ThermalMeasuresText);
+        string docText = C3dPersistence.Serialize(ctx.Document());
+        var e = ctx.Elaboration();
+        string? path = ctx.Path?.Invoke();
+        var cell = path is null ? C3dCell.None : C3dCell.Of(path);
+        bool resolves = ctx.Resolution() is not null;
+        var setup = Working.Clone();
+        (string Findings, string Estimate) Work()
+        {
+            var doc = C3dPersistence.Deserialize(docText);
+            var res = C3dResolver.Resolve(doc, cell);
+            string findings = resolves ? string.Join("\n", C3dThermal.Setup(setup.Name, setup, doc, e, res).Select(d => d.Render())) : ThermalFindings;
+            return (findings, Estimate(doc, e, setup));
+        }
+        void Show((string Findings, string Estimate) r)
+        {
+            if (generation != _thermalChecksGeneration) return;
+            ThermalFindings = r.Findings;
+            ThermalEstimate = r.Estimate;
+        }
+        if (SynchronizationContext.Current is not { } ui) { Show(Work()); return; }
+        if (ThermalEstimate.Length == 0) ThermalEstimate = "Estimating…";
+        var done = new TaskCompletionSource();
+        ThermalChecksDone = done.Task;
+        _ = Task.Run(Work).ContinueWith(t =>
+        {
+            ui.Post(_ =>
+            {
+                if (t.IsCompletedSuccessfully) Show(t.Result);
+                else if (generation == _thermalChecksGeneration) ThermalEstimate = "No estimate: " + t.Exception?.GetBaseException().Message;
+                done.TrySetResult();
+            }, null);
+        }, TaskScheduler.Default);
     }
 
     /// <summary>R-em3d75-3 — brief 74 §6's estimate, as `explain` states it; or why there is none yet.</summary>

@@ -1173,6 +1173,10 @@ else if (c3dSetupPanel is not null)
                         Content = new EmSetupEditorView { DataContext = new CircuitRF.Ui.Layout.Em.EmSetupDocument(embedded.Name, panelVm, c3dSetupPanel) } };
     host.Show();
     Pump();
+    // a thermal page's check and estimate run off the UI thread and land on it: pump until the newest has (and the page shows it)
+    for (var until = DateTime.Now.AddMinutes(2); !panelVm.ThermalChecksDone.IsCompleted && DateTime.Now < until; Thread.Sleep(5))
+        Dispatcher.UIThread.RunJobs();
+    Pump();
     if (host.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "ComponentPortsSection") is { } section)
         Console.WriteLine($"Component ports section at {section.TranslatePoint(default, host)?.Y:0} px, {section.Bounds.Height:0} px tall");
 }

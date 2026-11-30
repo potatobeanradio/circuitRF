@@ -43162,3 +43162,29 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   and asserts nothing is written.
 - Text in a card commits on lost focus or Enter (both bubble from the card's boxes to handlers on the editor); a mode, kind
   or unit commits at once. A unit picker re-pointed at new items can push null for a moment, which is not committed.
+
+## The thermal page froze on every edit (2026-11-30)
+
+- **Each edit ran the setup's check and size estimate on the UI thread, twice.** Both lower the whole model, effective
+  blocks included: on a 26-block board, 2.3 s and 1.2 s in the Debug build. A commit ran them, then the document change
+  reloaded the page and ran them again; a heat source's power edited in Properties reloads the page and paid it too.
+  `RefreshThermalChecks` now runs them off the UI thread on a copy of the document text and a clone of the setup, the newest
+  request winning (a generation counter), the page keeping its last answer until the new one lands. With no
+  synchronization context (tests, headless callers) it runs inline as before. Measured on that board with the real editor:
+  adding an axis 3 ms, picking its variable and committing 8-18 ms, the heat-source power edit 2-4 ms on the UI thread.
+- `ThermalChecksDone` is the newest pass; UiSnapshot's `--c3d-setup-panel` waits on it, or the picture shows "Estimating…".
+- **A sweep of a variable nothing reads now warns** (`c3d.thermal.sweep-unread`, `C3dThermal.SolveReads`): a heat source
+  reads a sweep only through its power AS THE SETUP GIVES IT — the setup's Sources override, else the source's own power — so
+  a sweep of `Pdis` with every source at a number solved one problem N times with nothing said. Skipped when a source power
+  already fails to read, which is its own finding.
+
+## A thermal run spoke as an EM run (2026-11-30)
+
+- **A thermal setup runs through `RunEmSetupAsync`, and every label there said "EM"** — the start line ("EM analysis started …
+  over 101 frequency point(s). adaptive frequency sampling …"), both progress rows, the cancel/stop/failure lines and the
+  summary. A thermal setup has no 3D solver, so `Is3D` is false: it fell to the PLANAR start sentence, and the sweep row took
+  the setup's frequency plan (which a thermal setup carries and never reads) as its denominator, `0 / 101`.
+- Now `label`/`noun` follow `setup.IsThermal`; `ThermalRunStartText` names what it sweeps (or its circuit link, or its
+  submodel's source); `ThermalRunSummary` counts sweep points off the result; the sweep row is indeterminate for a thermal
+  run and adaptive sampling is never in play. The stage row carries the count: the run's point loop is ONE stage of
+  `points.Count` "point(s)", ticked per point (`TickStage`, so the bar only moves forwards) rather than a new stage per point.
