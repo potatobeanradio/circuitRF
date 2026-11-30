@@ -150,6 +150,24 @@ public sealed class ThermalEditorTests : IDisposable
         Assert.Contains("stale", vm.PlotTemperatureRefusal());
     }
 
+    /// <summary>A thermal run's answer is its field: after the active setup's run the temperature is drawn on every exposed
+    /// face, unless a temperature plot is already drawn (the user's own stands); with no result it does nothing.</summary>
+    [Fact]
+    public void AfterAThermalRun_TheTemperatureIsDrawn_UnlessOneAlreadyIs()
+    {
+        var vm = Open();
+        vm.ShowTemperatureAfterRun();
+        Assert.DoesNotContain(vm.Document.FieldPlots, p => p.IsTemperature);      // no result yet: nothing to draw
+        WriteRun(vm, (x, _, _) => 30 + x);
+        vm.ShowTemperatureAfterRun();
+        var drawn = Assert.Single(vm.Document.FieldPlots, p => p.IsTemperature);
+        Assert.Equal((C3dFieldPlotOn.Surfaces, false), (drawn.On, drawn.Hidden));
+        int entries = vm.UndoEntries;
+        vm.ShowTemperatureAfterRun();                                             // one is drawn: left alone
+        Assert.Equal(entries, vm.UndoEntries);
+        Assert.Single(vm.Document.FieldPlots, p => p.IsTemperature);
+    }
+
     // ── 3 and 7. the range across the sweep; a step rebuilds nothing ─────────────────────────────
 
     /// <summary>

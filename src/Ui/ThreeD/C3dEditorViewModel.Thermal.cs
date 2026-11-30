@@ -631,6 +631,18 @@ public sealed partial class C3dEditorViewModel
         return null;
     }
 
+    /// <summary>
+    /// After the active thermal setup's run: the temperature on every exposed face, as View ▸ Temperature ▸ All Faces draws it,
+    /// unless a temperature plot is already drawn (the user's own choice stands). A thermal run's answer is its field, and the
+    /// run used to end with nothing new in the view and a Data Display with nothing to plot. One undo entry, as the menu's is.
+    /// </summary>
+    public void ShowTemperatureAfterRun()
+    {
+        if (IsViewOnly || Document.FieldPlots.Any(p => p.IsTemperature && !p.Hidden)) return;
+        if (PlotTemperatureRefusal() is not null) return;
+        ShowTemperaturePlot(C3dFieldPlotOn.Surfaces, true);
+    }
+
     /// <summary>View ▸ Temperature ▸ All Faces: a temperature plot on every exposed face drawn (made when there is none), or
     /// hidden (brief-em3d-83).</summary>
     public string? SetTemperatureAllFaces(bool on)

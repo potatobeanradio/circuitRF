@@ -41,6 +41,12 @@ public static class SeedSlice
     /// freq-swept cube), else the first non-label (node/branch/opvar) axis. Returns -1 when only label
     /// axes exist (→ no X → scalar, valid for no-sweep DC).
     /// </summary>
+    /// <summary>Whether <paramref name="data"/> holds a curve: a cube with an axis a plot can take as X (a sweep, a frequency,
+    /// arc length), not only single numbers and label rows. A run's notes are sentences, never a curve.</summary>
+    public static bool HasCurve(DataSet data)
+        => data.Groups.Any(g => data.CubesIn(g).Any(c => !c.Key.StartsWith("__", StringComparison.Ordinal) && c.Value.Rank > 0 &&
+                                                         DefaultXAxis(c.Value.Axes) >= 0));
+
     public static int DefaultXAxis(IReadOnlyList<Axis> axes)
     {
         for (int d = 0; d < axes.Count; d++)

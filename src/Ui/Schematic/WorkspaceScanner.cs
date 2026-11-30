@@ -728,7 +728,10 @@ public static class WorkspaceScanner
             || string.Equals(name, CircuitRF.Design.Workspace.WorkspaceUserPersistence.FileName, StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, CircuitRF.Design.Revision.WorkspacePolicyFiles.GitIgnoreName, StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, CircuitRF.Design.Revision.WorkspacePolicyFiles.GitAttributesName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Path.GetExtension(path), ".source", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(Path.GetExtension(path), ".source", StringComparison.OrdinalIgnoreCase)
+            // The copy a 3D run keeps of the document it solved (results/<run>/document.c3d): listed, it was a 3D View row whose
+            // references resolve from the run's folder, and opening it reported a cell named 'results' with no layout.
+            || CircuitRF.Design.ThreeD.C3dRunDocument.IsKeptCopy(path);
     }
 
     private static CwsFile TryLoadCws(string workspaceRoot)

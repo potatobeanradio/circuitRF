@@ -148,6 +148,36 @@ public static class C3dRunDocument
     /// <summary>Where <paramref name="runDirectory"/> keeps the document it solved.</summary>
     public static string PathIn(string runDirectory) => Path.Combine(runDirectory, FileName);
 
+    /// <summary>
+    /// Whether <paramref name="path"/> is the copy a run kept of the document it solved (a <c>document.c3d</c> with the run's
+    /// <c>inputs.json</c> or status beside it), not a 3D view. Its references resolve from the run's folder, not the document's:
+    /// a placed cell written <c>..</c> landed on <c>results/</c>, and opening it reported a cell named 'results' with no layout.
+    /// </summary>
+    public static bool IsKeptCopy(string path)
+    {
+        if (!string.Equals(Path.GetFileName(path), FileName, StringComparison.OrdinalIgnoreCase)) return false;
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        return dir is not null && (File.Exists(InputsPathIn(dir)) || File.Exists(C3dRunStatus.PathIn(dir)));
+    }
+
+    /// <summary>
+    /// The 3D view a kept copy (<see cref="IsKeptCopy"/>) was solved from, or null when it cannot be told: among the run's
+    /// inputs, the <c>.c3d</c> whose name the run's folder starts with (<c>fab T1.thermal</c> → <c>fab.c3d</c>), the longest
+    /// when several do. Only an existing file is named.
+    /// </summary>
+    public static string? OriginalOf(string keptCopy)
+    {
+        string full = Path.GetFullPath(keptCopy);
+        if (Path.GetDirectoryName(full) is not { } dir || ReadManifest(dir) is not { } manifest) return null;
+        string run = Path.GetFileName(dir);
+        string? root = WorkspaceRootOf(full);
+        return manifest.Files.Select(f => Resolve(f.Path, root))
+            .Where(f => f.EndsWith(C3dPersistence.Extension, StringComparison.OrdinalIgnoreCase) && File.Exists(f))
+            .Where(f => run.StartsWith(Path.GetFileNameWithoutExtension(f) + " ", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => Path.GetFileNameWithoutExtension(f).Length)
+            .FirstOrDefault();
+    }
+
     /// <summary>Where <paramref name="runDirectory"/> keeps its input manifest.</summary>
     public static string InputsPathIn(string runDirectory) => Path.Combine(runDirectory, InputsFileName);
 

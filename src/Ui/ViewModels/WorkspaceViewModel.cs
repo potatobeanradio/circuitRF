@@ -9806,6 +9806,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                               "Choose Add from file… in a trace's source list to plot it.", npy);
                 return true;
             }
+            // A thermal result with no curve in it (no sweep, Z_th or line probe) holds a few single numbers: its answer is the
+            // temperature field, which the 3D view draws. A Data Display opened on it had nothing to plot.
+            if (setup.IsThermal && result.Data is { } thermal && !CircuitRF.Render.DataDisplay.SeedSlice.HasCurve(thermal))
+            {
+                Messages.Info($"{Path.GetFileName(npy)} holds no curve to plot, so no Data Display was opened: its temperature field is " +
+                              "in the 3D view (View ▸ Temperature).", npy);
+                return true;
+            }
             await AutoOpenOrCreateDataDisplayAsync(baseDir, displayKey, npy);
         }
         return true;

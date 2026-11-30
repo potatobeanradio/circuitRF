@@ -47,6 +47,21 @@ public partial class WorkspaceViewModel
         string full = Path.GetFullPath(path);
         string key = C3dEditorDocument.KeyFor(full);
         if (ActivateIfOpen(key)) return;
+        // A run's kept copy of the document it solved is no 3D view: its references resolve from the run's folder, so opened it
+        // elaborated a cell named 'results'. Said, with the view it was solved from one click away.
+        if (C3dRunDocument.IsKeptCopy(full))
+        {
+            string sentence = $"'{Path.GetFileName(full)}' in '{Path.GetFileName(Path.GetDirectoryName(full))}' is the copy a run kept " +
+                              "to tell whether its result is out of date, not a 3D view to open.";
+            if (C3dRunDocument.OriginalOf(full) is { } original)
+                Messages.PostAction(CircuitRF.Ui.Messages.MessageLevel.Info, sentence, $"Open {Path.GetFileName(original)}", () =>
+                {
+                    OpenOrActivateC3dEditor(original);
+                    return Task.CompletedTask;
+                }, full);
+            else Messages.Info(sentence, full);
+            return;
+        }
 
         C3dDocument document;
         try { document = C3dPersistence.LoadFromFile(full); }
@@ -655,6 +670,8 @@ public partial class WorkspaceViewModel
         // brief-em3d-98 R-em3d98-6 — whichever setup ran, and however it ended (a cancelled run's status changed too).
         if (ok) c3d.RunFinished();
         else c3d.RefreshSolveStatusNow();
+        // a thermal run's answer is its temperature field, which only the 3D view draws
+        if (ok && !meshOnly && setup.IsThermal && (setupName is null || setupName == c3d.ActiveSetupName)) c3d.ShowTemperatureAfterRun();
     }
 
     /// <summary>Simulate ▸ Mesh Only: the 3D view's active setup. Refused with its reason, in Messages, on a setup with no Gmsh mesh.</summary>

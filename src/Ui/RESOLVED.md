@@ -43097,3 +43097,20 @@ the cell has a part, and its tooltip (shown when disabled) says to drop one firs
   row's) is greyed, with a tooltip saying there is no single face to select.
 
 Gate: `TreeRecordsTests.BlockLabels_TurnOffFromTheGroup_AndAnExposedBoundaryIsNotAMissingFace`.
+
+## A thermal run opened an empty Data Display; a run's kept document.c3d opened as a 3D view (2026-11-30)
+
+- Every successful 3D-editor run opened a Data Display on its .npy. A thermal result with no probes and no sweep holds only
+  the energy scalars and its notes, so there was nothing to plot, while the 3D view drew no temperature until View ▸
+  Temperature was used. Now the active thermal setup's run draws the temperature on every exposed face
+  (`C3dEditorViewModel.ShowTemperatureAfterRun`, one undo entry, nothing done when a temperature plot is already drawn or
+  there is no current result), and a thermal result with no curve (`SeedSlice.HasCurve`: no cube with an X axis) opens no
+  Data Display and says so in Messages.
+- A run keeps the document it solved as `results/<run>/document.c3d`. The project tree listed it as a 3D View row, and
+  opening it resolved the placed cell (`CellRef ".."`) from the run's folder: "Instance 'U1' places the layout of cell
+  'results', which has no layout". `C3dRunDocument.IsKeptCopy` (that name, with the run's inputs.json or status beside it)
+  hides it from the tree (`WorkspaceScanner.IsHiddenTreeFile`) and refuses it in `OpenOrActivateC3dEditor`, offering the
+  view it was solved from (`C3dRunDocument.OriginalOf`: the manifest's .c3d whose stem the run folder's name starts with).
+
+Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIsDrawn_UnlessOneAlreadyIs`,
+`AutoCreateDataDisplaySinglePlotTests`.

@@ -1556,8 +1556,10 @@ on or off), **Submodel** (above), and the three small-signal sections below — 
 **Pulse train**. Under Mesh, the size of the run is estimated before anything is meshed.
 
 **Plot Temperature.** A temperature picture is a **field plot** — a row of the tree's *Field Plots* group, saved with the
-document, edited in the Properties Inspector (see {{anchor: em-3d.html#view|the 3D view}}). After a run of the active
-thermal setup, right-click a face, *Plot Temperature*, to add that face to the temperature plot being drawn, or start one
+document, edited in the Properties Inspector (see {{anchor: em-3d.html#view|the 3D view}}). A run of the active thermal
+setup draws the temperature on every exposed face when it finishes, unless a temperature plot is already drawn. A Data
+Display opens only when the result holds a curve to plot (a sweep, Z_th or a line probe); a run with no probes and no sweep
+holds only single numbers, and the field is in the 3D view. After a run of the active thermal setup, right-click a face, *Plot Temperature*, to add that face to the temperature plot being drawn, or start one
 with it (again to take it off; several faces accumulate); *3D ▸ View ▸ Temperature ▸ All Faces* draws a plot on every
 exposed face, and *On Clip Plane* one on the clip plane's section — the way to see a channel under a field plate. The
 items are greyed, with the reason, when there is no thermal result or the model has changed since it ran. The colour

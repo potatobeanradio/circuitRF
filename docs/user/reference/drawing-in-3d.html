@@ -2114,8 +2114,10 @@ elements across a source and through the thinnest solid, grading, the solver, th
 on or off), <strong>Submodel</strong> (above), and the three small-signal sections below — <strong>Rth matrix</strong>, <strong>Thermal impedance</strong> and
 <strong>Pulse train</strong>. Under Mesh, the size of the run is estimated before anything is meshed.</p>
 <p><strong>Plot Temperature.</strong> A temperature picture is a <strong>field plot</strong> — a row of the tree's <em>Field Plots</em> group, saved with the
-document, edited in the Properties Inspector (see <a href="em-3d.html#view">the 3D view</a>). After a run of the active
-thermal setup, right-click a face, <em>Plot Temperature</em>, to add that face to the temperature plot being drawn, or start one
+document, edited in the Properties Inspector (see <a href="em-3d.html#view">the 3D view</a>). A run of the active thermal
+setup draws the temperature on every exposed face when it finishes, unless a temperature plot is already drawn. A Data
+Display opens only when the result holds a curve to plot (a sweep, Z_th or a line probe); a run with no probes and no sweep
+holds only single numbers, and the field is in the 3D view. After a run of the active thermal setup, right-click a face, <em>Plot Temperature</em>, to add that face to the temperature plot being drawn, or start one
 with it (again to take it off; several faces accumulate); <em>3D ▸ View ▸ Temperature ▸ All Faces</em> draws a plot on every
 exposed face, and <em>On Clip Plane</em> one on the clip plane's section — the way to see a channel under a field plate. The
 items are greyed, with the reason, when there is no thermal result or the model has changed since it ran. The colour
