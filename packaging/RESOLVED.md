@@ -1753,3 +1753,6 @@ Traps found while building it:
   failed; a failed clean is reported, not fatal), and checks free disk first (`CRF_LINUX_MIN_FREE_GB`,
   `CRF_WINDOWS_MIN_FREE_GB`, default 6), stopping with how to make room instead of failing mid-publish. Clearing Windows
   Update's download cache freed far less than its measured size: most of it is hard links into the component store.
+- **This Windows VM ignores `utmctl stop --request`** (minutes, every time), so after its leg it stayed up, 8 GB, through
+  the macOS build. Once the script has reached Windows over SSH, `stop_vm` also runs `shutdown /s /t 0` there - the same
+  clean shutdown; it stopped in about a minute.

@@ -146,9 +146,15 @@ vm_status() { utm status "$1" | tail -1; }
 
 # A clean shutdown, never a power-off (utmctl stop's default). The request is repeated, because a
 # guest that is still booting ignores it.
+# A Windows guest may ignore that request altogether (this one did, for minutes, every time), so when the
+# script has reached Windows over SSH it also asks Windows itself to shut down - the same clean shutdown.
+WINDOWS_REACHED=""
 stop_vm() {
     local vm="$1" i
     echo "  Shutting down VM '$vm' ..."
+    if [ "$vm" = "$WINDOWS_VM" ] && [ -n "$WINDOWS_REACHED" ]; then
+        ssh "${ssh_opts[@]}" "$WINDOWS_REACHED" "shutdown /s /t 0" >/dev/null 2>&1 || true
+    fi
     for i in $(seq 0 59); do
         [ $((i % 10)) -eq 0 ] && utm stop --request "$vm" >/dev/null
         [ "$(vm_status "$vm")" = "stopped" ] && { echo "  VM '$vm' is stopped."; return 0; }
@@ -287,6 +293,7 @@ windows_leg() {
     echo "== Windows: ${WINDOWS_VM} =="
     bring_up "$WINDOWS_VM" "${CRF_WINDOWS_SSH:-}" "${CRF_WINDOWS_USER:-$USER}" WINDOWS
     local dest="$DEST"
+    WINDOWS_REACHED="$dest"
     echo "  Reached $dest over SSH."
 
     # The command goes over as -EncodedCommand (UTF-16LE, base64), so it means the same whether the
