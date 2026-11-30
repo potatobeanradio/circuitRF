@@ -706,9 +706,17 @@ for ARCH in $ARCHES; do
     CAN_SMOKE=0
     if [ "$ARCH" = "$HOST_ARCH" ] || [ -e "$QEMU_BINFMT" ]; then CAN_SMOKE=1; fi
 
+    # Under qemu's user-mode emulation .NET's W^X double mapping of the code it generates at run time does
+    # not hold: the x64 build checked on an arm64 machine aborted in a compiled Regex ("UnhandledException"
+    # from System.Runtime.EH.DispatchEx, qemu signal 6) and passed with W^X off. That is the emulator, not
+    # the build - so only the EMULATED check turns it off, and only for the processes it runs. The package
+    # is unchanged, and a machine of the build's own architecture checks it exactly as shipped.
+    SMOKE_ENV=()
+    if [ "$ARCH" != "$HOST_ARCH" ]; then SMOKE_ENV=(DOTNET_EnableWriteXorExecute=0); fi
+
     if [ "$CAN_SMOKE" = 1 ]; then
         echo "Smoke-testing the command line in ${PUBLISH} ..."
-        dotnet "$SMOKE_DLL" "${PUBLISH}/circuitRF" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
+        env ${SMOKE_ENV[@]+"${SMOKE_ENV[@]}"} dotnet "$SMOKE_DLL" "${PUBLISH}/circuitRF" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
             echo "ERROR: the command line in ${PUBLISH} does not answer (see above)."
             echo "       This tree must not be packaged."
             exit 1
@@ -902,7 +910,7 @@ APPRUN
             # already counted as NOT SMOKE-TESTED above.
             if [ "$CAN_SMOKE" = 1 ]; then
                 echo "Smoke-testing ${OUT} ..."
-                APPIMAGE_EXTRACT_AND_RUN=1 dotnet "$SMOKE_DLL" "$OUT" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
+                env APPIMAGE_EXTRACT_AND_RUN=1 ${SMOKE_ENV[@]+"${SMOKE_ENV[@]}"} dotnet "$SMOKE_DLL" "$OUT" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
                     echo "ERROR: the command line in ${OUT} does not answer (see above)."
                     echo "       This image must not be shipped; it has been deleted."
                     rm -f "$OUT"

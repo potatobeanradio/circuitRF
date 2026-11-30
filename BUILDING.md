@@ -252,10 +252,12 @@ the end as **NOT SMOKE-TESTED**:
   sudo apt install qemu-user-binfmt          # qemu-user-static on releases before 26.04
   sudo dpkg --add-architecture amd64
   sudo apt update
-  sudo apt install libc6:amd64 libgcc-s1:amd64 libstdc++6:amd64 libicu78:amd64 libfontconfig1:amd64
+  sudo apt install libc6:amd64 libgcc-s1:amd64 libstdc++6:amd64 libicu78:amd64 libfontconfig1:amd64 libssl3t64:amd64
   ```
 
-  (`libicu78` is 26.04's ICU; take the `libicuNN` your release lists. On an x64 machine checking
+  (`libicu78` is 26.04's ICU; take the `libicuNN` your release lists. `libssl3t64` is `libssl3` before
+  24.04. ICU and OpenSSL are loaded at startup, not linked, so no binary's `NEEDED` list names them; without
+  OpenSSL the x64 command line aborts with "No usable version of libssl was found". On an x64 machine checking
   arm64, the same with `arm64` in place of `amd64`.) The binfmt handler alone is not enough: the x64
   program then fails for want of `/lib64/ld-linux-x86-64.so.2`, and that is a smoke FAILURE, which
   stops the run, not a skip.

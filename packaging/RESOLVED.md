@@ -1726,5 +1726,15 @@ Traps found while building it:
 - **`qemu-user-static` does not exist on Ubuntu 26.04**; `qemu-user-binfmt` registers the handler. And the handler alone
   is not enough for a dynamically linked build: the x64 apphost needs `/lib64/ld-linux-x86-64.so.2`, and without it the
   smoke test FAILS (a hard stop before packaging) rather than being skipped. The x64 build needs `libc6`, `libgcc-s1`,
-  `libstdc++6`, ICU (`libicu78` on 26.04, loaded at startup) and `libfontconfig1` (SkiaSharp), all `:amd64` — read off the
-  binaries' `NEEDED` entries; OpenCASCADE ships inside the package. BUILDING.md lists the commands.
+  `libstdc++6`, ICU (`libicu78` on 26.04, loaded at startup), `libfontconfig1` (SkiaSharp) and OpenSSL (`libssl3t64`), all
+  `:amd64`; OpenCASCADE ships inside the package. BUILDING.md lists the commands. **OpenSSL was missed at first** because
+  the list was read off the binaries' `NEEDED` entries, and .NET `dlopen()`s both ICU and OpenSSL at startup: no `NEEDED`
+  names either. Without it the x64 command line aborts ("No usable version of libssl was found", qemu signal 6) and the
+  smoke gate stops the run.
+- **Then the x64 smoke still failed under qemu**: `reference --json` aborted with "Process terminated. UnhandledException"
+  from `System.Runtime.EH.DispatchEx` inside a compiled Regex, qemu signal 6, while `--version` and `serve` passed. Not
+  SIMD (`DOTNET_EnableHWIntrinsic=0` still failed), not tiering, not the new exception handling
+  (`DOTNET_LegacyExceptionHandling=1` still failed): it is .NET's **W^X double mapping** of code generated at run time,
+  which qemu's user-mode emulation does not follow. With `DOTNET_EnableWriteXorExecute=0` every check passed. build-linux.sh
+  sets it for the EMULATED check only (`SMOKE_ENV`, other architecture than the host), for the processes that check runs;
+  the package is unchanged, and a machine of its own architecture checks it as shipped.
