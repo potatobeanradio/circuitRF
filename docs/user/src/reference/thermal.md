@@ -51,6 +51,9 @@ one of its faces — so a temperature is never read off a model you did not mean
 copper–molybdenum flange, the flange on a two-layer board with a 5 × 3 field of plated vias, the board on a 100 µm thermal
 interface material on a heatsink held at 85 °C. The die attach and the flange solder are contact resistances. `Pdiss` sweeps
 from 3 W to 11 W; the run takes about 1 min 17 s and 1.1 GB on an Apple M4 (the Debug build), on 543,980 tetrahedra.
+A sweep's variable is picked from the 3D view's VARs and its cell's parameters: to sweep a new name, add it in the
+**Variables** panel first (its unit can be **mW** or **W**), and it is offered at once. Start and Stop are in watts unless
+they carry a unit (`500 mW`).
 
 | Pdiss | Die top | Rth_jc | Rth_ja |
 |---|---|---|---|

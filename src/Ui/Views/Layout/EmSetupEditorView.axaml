@@ -1539,7 +1539,9 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="em:ThermalSweepRow">
                                 <Grid ColumnDefinitions="100,90,90,60,Auto" ColumnSpacing="6" Margin="0,1">
-                                    <TextBox Grid.Column="0" Classes="cell" Text="{Binding Var}" PlaceholderText="variable" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
+                                    <ComboBox Grid.Column="0" FontSize="11" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}" SelectedItem="{Binding Var}"
+                                              PlaceholderText="variable" SelectionChanged="OnThermalSelection"
+                                              ToolTip.Tip="A VAR of this 3D view or a parameter of its cell. Add a VAR in the Variables panel to sweep it."/>
                                     <TextBox Grid.Column="1" Classes="cell" Text="{Binding Start}" PlaceholderText="start" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
                                     <TextBox Grid.Column="2" Classes="cell" Text="{Binding Stop}" PlaceholderText="stop" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>
                                     <TextBox Grid.Column="3" Classes="cell" Text="{Binding Points}" PlaceholderText="points" LostFocus="OnThermalLostFocus" KeyDown="OnThermalKey"/>

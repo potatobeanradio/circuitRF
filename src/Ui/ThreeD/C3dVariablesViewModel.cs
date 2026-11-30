@@ -7,6 +7,8 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia.Data.Converters;
+using CircuitRF.Core.Expressions;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.ThreeD;
@@ -46,8 +48,16 @@ public sealed partial class C3dVariableRow : ObservableObject
 
 public sealed partial class C3dVariablesViewModel(C3dEditorViewModel editor) : ObservableObject
 {
-    /// <summary>The units a VAR may carry: none (it takes the units of what it references), a length, or degrees.</summary>
-    public static IReadOnlyList<string> UnitChoices { get; } = ["", .. Enum.GetNames<LayoutUnit>(), C3dUnits.Degrees];
+    /// <summary>The units a VAR may carry: none (it takes the units of what it references), a length, degrees, or a power (a
+    /// heat source's dissipation, which a thermal setup reads and sweeps).</summary>
+    public static IReadOnlyList<string> UnitChoices { get; } = ["", .. Enum.GetNames<LayoutUnit>(), C3dUnits.Degrees, PowerMilli, C3dResolver.PowerUnit];
+
+    private const string PowerMilli = "mW";
+
+    /// <summary>A unit as the picker shows it: a length or an angle in lower case (<c>mil</c>, <c>deg</c>), a power as written
+    /// (<c>mW</c>, <c>W</c>) — lower-casing those would read as milliwatt's "mw" and a bare "w".</summary>
+    public static FuncValueConverter<string?, string?> UnitLabel { get; } =
+        new(u => u is PowerMilli or C3dResolver.PowerUnit ? u : u?.ToLowerInvariant());
 
     public ObservableCollection<C3dVariableRow> Rows { get; } = [];
     public ObservableCollection<C3dVariableRow> Parameters { get; } = [];
@@ -81,7 +91,7 @@ public sealed partial class C3dVariablesViewModel(C3dEditorViewModel editor) : O
             var param = cell.Parameter(v.Name);
             bool linked = param is not null && v.Linked != false;
             res.Names.TryGetValue(v.Name, out var n);
-            string value = n is null ? "" : ValueOf(n);
+            string value = n is null ? "" : ValueOf(n, linked ? param!.Unit : v.Unit);
             Rows.Add(new C3dVariableRow
             {
                 Name = v.Name,
@@ -111,7 +121,7 @@ public sealed partial class C3dVariablesViewModel(C3dEditorViewModel editor) : O
                 Name = p.Name,
                 Expression = p.DefaultExpression,
                 Unit = p.Unit,
-                ValueText = n is null ? "" : ValueOf(n),
+                ValueText = n is null ? "" : ValueOf(n, p.Unit),
                 LinkText = editor.Document.Variables.Any(v => v.Name == p.Name) ? "has a VAR of its name" : "",
                 Uses = res.Uses.TryGetValue(p.Name, out var u) ? u.Count : 0,
                 IsParameter = true,
@@ -126,12 +136,16 @@ public sealed partial class C3dVariablesViewModel(C3dEditorViewModel editor) : O
     }
 
     /// <summary>A resolved name in the display unit: <c>= 0.254 mm</c>, <c>= 45°</c>, or a plain number.</summary>
-    private string ValueOf(C3dName n)
+    private string ValueOf(C3dName n, string? declared = null)
     {
         if (n.Error is { } e) return "unresolved: " + e;
         if (n.Value is not { } v) return "";
         if (n.Unit is "deg" or "rad") return "= " + (v * 180 / Math.PI).ToString("0.######", CultureInfo.InvariantCulture) + "°";
-        if (n.Unit is null) return "= " + v.ToString("G6", CultureInfo.InvariantCulture);
+        // a power, in the unit it was written in (the value is base SI: watts) — never spelled as a length
+        if (n.Unit is { } pu && Units.BaseUnit(pu) == C3dResolver.PowerUnit && Units.Scale(pu) is { } ps and not 0)
+            return "= " + (v / ps).ToString("G6", CultureInfo.InvariantCulture) + " " + pu;
+        if (n.Unit is null) return "= " + v.ToString("G6", CultureInfo.InvariantCulture)
+                                    + (declared?.Trim() == C3dResolver.PowerUnit ? " " + C3dResolver.PowerUnit : "");
         return "= " + C3dUnits.Spell(v, editor.Document.DisplayUnit);
     }
 

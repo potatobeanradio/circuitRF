@@ -1786,7 +1786,8 @@ order a pane presents them, with the rules each one follows.
   and a multiplier stays a number. A lone `m` is milli (`2mm` or `2metre`, never `2m`); `check` warns about any
   dimension over 1 m.
   The **Variables** panel (the *x* button) lists each VAR with its expression, unit, value and how many fields
-  use it, then the cell's parameters. Each row's buttons are glyphs, named by their tooltips: *Set*, *Rename*
+  use it, then the cell's parameters. A VAR's unit is a length, **deg**, or a power (**mW**, **W**) for a heat
+  source's power and a thermal sweep. Each row's buttons are glyphs, named by their tooltips: *Set*, *Rename*
   (every use is rewritten; `ww` is not touched by renaming `w`), *Inline* (writes the current numbers into the
   fields that use it, then deletes it), *Promote to Cell Parameter*, and *Delete*, last — greyed while anything
   uses the VAR, its tooltip naming what does. Drag the panel's left edge to widen it. A VAR with the same name as a cell parameter is **linked** to it:

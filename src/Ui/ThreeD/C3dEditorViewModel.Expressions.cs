@@ -44,6 +44,7 @@ public sealed partial class C3dEditorViewModel
         _resolution = C3dResolver.Resolve(Document, Cell);
         HoldWires();                                     // brief-em3d-135 — a held loop height or span, from the new numbers
         if (ShowVariables) Variables?.Reload();          // a hidden panel is brought up to date when it is shown
+        SetupEditor?.ViewModel?.RefreshThermalVariables();   // a thermal sweep's picker offers a VAR the moment it is added
         // brief-em3d-76 R-em3d76-4c — the viewer mirrors a shown temperature across the document's symmetry planes
         double m = C3dLowering.Metres(1, Document.DbuPerMicron);
         Viewer.SetSymmetryPlanes([.. Document.SymmetryPlanes.Select(p => ((int)p.Axis, p.At * m))]);

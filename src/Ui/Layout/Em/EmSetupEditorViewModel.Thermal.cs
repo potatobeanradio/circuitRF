@@ -81,10 +81,15 @@ public sealed partial class ThermalCurrentRow : ObservableObject
     [ObservableProperty] private string _dcEquivalent = "";
 }
 
-/// <summary>One sweep axis as typed.</summary>
+/// <summary>One sweep axis as typed. The variable is PICKED from the 3D view's VARs and its cell's parameters: a typed name that
+/// matched nothing was a refusal at Simulate, and a VAR typed into the Variables panel but never added looked like one.</summary>
 public sealed partial class ThermalSweepRow : ObservableObject
 {
     [ObservableProperty] private string _var = "";
+
+    /// <summary>What the picker offers: every name of the view's scope, and this row's own name when that is no longer one of
+    /// them (kept so it is seen, and check names it, rather than the picker silently showing nothing).</summary>
+    [ObservableProperty] private IReadOnlyList<string> _choices = [];
     [ObservableProperty] private string _start = "";
     [ObservableProperty] private string _stop = "";
     [ObservableProperty] private string _points = "1";
@@ -291,8 +296,13 @@ public sealed partial class EmSetupEditorViewModel
                 ThermalBoundaries.Add(new ThermalBoundaryRow { Face = b.Face, Kind = b.Kind, TempC = b.TempC ?? "", H = b.H ?? "", AmbientC = b.AmbientC ?? "" });
             }
             ThermalSweeps.Clear();
+            var names = SweepNames();
             foreach (var s in t.Sweep ?? [])
-                ThermalSweeps.Add(new ThermalSweepRow { Var = s.Var, Start = s.Start, Stop = s.Stop, Points = s.Points.ToString(CultureInfo.InvariantCulture) });
+                ThermalSweeps.Add(new ThermalSweepRow
+                {
+                    Choices = SweepChoices(names, s.Var),      // before Var: the picker resolves its selection against its items
+                    Var = s.Var, Start = s.Start, Stop = s.Stop, Points = s.Points.ToString(CultureInfo.InvariantCulture),
+                });
             ThermalCurrents.Clear();
             var link = (t.Currents ?? []).FirstOrDefault(c => c.FromCircuit is not null)?.FromCircuit;
             ThermalFromCircuit = link is not null;
@@ -555,11 +565,33 @@ public sealed partial class EmSetupEditorViewModel
         CommitThermal();
     }
 
+    /// <summary>The names a sweep may vary: the 3D view's VARs and its cell's parameters, as the resolver scopes them.</summary>
+    private List<string> SweepNames()
+        => ThermalContext?.Resolution() is { } res ? [.. res.Names.Keys.Order(StringComparer.Ordinal)] : [];
+
+    private static IReadOnlyList<string> SweepChoices(List<string> names, string own)
+        => own.Trim().Length == 0 || names.Contains(own) ? names : [.. names, own];
+
+    /// <summary>The view's names changed (a VAR added, renamed or deleted in the Variables panel): each sweep row's picker
+    /// offers them at once. Only the lists move; nothing is committed.</summary>
+    public void RefreshThermalVariables()
+    {
+        if (!IsThermalSetup) return;
+        var names = SweepNames();
+        _syncingThermal = true;
+        try
+        {
+            foreach (var r in ThermalSweeps)
+                if (SweepChoices(names, r.Var) is var c && !c.SequenceEqual(r.Choices)) r.Choices = c;
+        }
+        finally { _syncingThermal = false; }
+    }
+
     [RelayCommand]
     private void AddThermalSweep()
     {
         if (!CanAddThermalSweep) return;
-        ThermalSweeps.Add(new ThermalSweepRow());
+        ThermalSweeps.Add(new ThermalSweepRow { Choices = SweepNames() });
         OnPropertyChanged(nameof(CanAddThermalSweep));
     }
 

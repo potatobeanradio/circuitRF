@@ -2416,7 +2416,8 @@ one without that is added to a name with a unit takes the box's unit, so <code>2
 and a multiplier stays a number. A lone <code>m</code> is milli (<code>2mm</code> or <code>2metre</code>, never <code>2m</code>); <code>check</code> warns about any
 dimension over 1 m.
 The <strong>Variables</strong> panel (the <em>x</em> button) lists each VAR with its expression, unit, value and how many fields
-use it, then the cell's parameters. Each row's buttons are glyphs, named by their tooltips: <em>Set</em>, <em>Rename</em>
+use it, then the cell's parameters. A VAR's unit is a length, <strong>deg</strong>, or a power (<strong>mW</strong>, <strong>W</strong>) for a heat
+source's power and a thermal sweep. Each row's buttons are glyphs, named by their tooltips: <em>Set</em>, <em>Rename</em>
 (every use is rewritten; <code>ww</code> is not touched by renaming <code>w</code>), <em>Inline</em> (writes the current numbers into the
 fields that use it, then deletes it), <em>Promote to Cell Parameter</em>, and <em>Delete</em>, last — greyed while anything
 uses the VAR, its tooltip naming what does. Drag the panel's left edge to widen it. A VAR with the same name as a cell parameter is <strong>linked</strong> to it:

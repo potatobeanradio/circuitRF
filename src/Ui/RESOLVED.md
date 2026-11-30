@@ -43126,3 +43126,20 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   refuses a value past `C3dTransparency.Max` with the object's sentence (`c3d.transparency.range`); the box refuses the
   same with the same sentence. The tree row, `render --list-fields` (text and `--json`) and `explain` on a `.c3d` state
   a non-zero value.
+
+## A thermal sweep "of no variable" was a VAR never added (2026-11-30)
+
+- **Reported:** a thermal setup reading and sweeping `Pdis` was refused ("no variable of this 3D view") while the same setup
+  ran with `Pd`. **Not a resolver bug:** `Pd` is a cell parameter, and the cell's parameters share the VARs' one scope, so
+  sweeping a parameter already worked. The refusal is reproduced exactly by a document whose `Variables` is empty, and the
+  workspace as sent (with `Pdis` added) passes `check` and a dry run. The VAR had been typed into the Variables panel's Add
+  row and not added when Simulate was pressed.
+- **What made it invisible:** the sweep's variable was a free text box, so a name nothing defined looked the same as one that
+  existed. It is a picker now (`ThermalSweepRow.Choices`): the view's VARs and cell parameters, refreshed from
+  `ResolveDocument` on every change, so a VAR added in the panel is offered at once. A row's own name stays in its list when
+  it is no longer defined — dropped, the combo would go blank and the refusal would name something the page did not show.
+- **VAR units mW and W.** `mW` already resolved (a known unit, base W). `W` was refused by `C3dUnits.Engine`, because the unit
+  table holds identity units (W, V, A) apart from scaled ones. A VAR now accepts `W` and binds it unit-less, as an inline
+  `"1 W"` already did; a dimension FIELD in W is still refused. The panel spells a power as a power (`= 500 mW`): its
+  `ValueOf` had treated every unit as a length. The unit combo's template keeps mW/W's case (`UnitLabel`), where the shared
+  lower-casing template would show `mw` and `w`.

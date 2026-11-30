@@ -291,7 +291,11 @@ public static class C3dResolver
         {
             if (ValidateName(v.Name) is { } bad) { r.Errors.Add($"VAR '{v.Name}': {bad}"); continue; }
             if (!seen.Add(v.Name)) { r.Errors.Add($"VAR '{v.Name}' is declared more than once; a VAR's name is unique in its 3D view."); continue; }
-            string? unit = C3dUnits.Engine(v.Unit, out string? unitError);
+            // A VAR may be a power: W is an identity unit (scale 1, the value is already in it), so it binds unit-less exactly
+            // as an inline "1 W" does below. Only a VAR takes it — a dimension field in W is still refused by C3dUnits.Engine.
+            bool watts = string.Equals(v.Unit?.Trim(), PowerUnit, StringComparison.Ordinal);
+            string? unitError = null;
+            string? unit = watts ? null : C3dUnits.Engine(v.Unit, out unitError);
             if (unitError is not null) { r.Errors.Add($"VAR '{v.Name}': {unitError}"); continue; }
             // A unit written after the value ("1 W", "0.5 mW", "2 mm") is the VAR's unit, as it is in a heat source's power:
             // read as the expression it was, "1 W" was a parse error at the W while "2W" typed into the power itself ran.
@@ -370,6 +374,9 @@ public static class C3dResolver
 
     /// <summary>The base length unit: scale 1, so marking a binding with it changes no value, only var-unit-wins.</summary>
     public const string BaseUnit = "metre";
+
+    /// <summary>The base power unit a VAR may declare (a heat source's power reads it). An identity unit: it scales nothing.</summary>
+    public const string PowerUnit = "W";
 
     private static void MarkDerivedUnits(C3dResolution r, Scope scope)
     {

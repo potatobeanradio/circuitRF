@@ -25,6 +25,10 @@
         <DataTemplate x:Key="LowerUnit">
             <TextBlock Text="{Binding Converter={StaticResource ToLower}}"/>
         </DataTemplate>
+        <!-- a VAR's unit: lengths and angles lower-cased, a power (mW, W) as written -->
+        <DataTemplate x:Key="VarUnit">
+            <TextBlock Text="{Binding Converter={x:Static t3:C3dVariablesViewModel.UnitLabel}}"/>
+        </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
         <Style Selector="ToggleButton, Button">
@@ -1071,7 +1075,7 @@
                                             <Grid ColumnDefinitions="*,4,70">
                                                 <TextBox Grid.Column="0" Text="{Binding EditExpression}" KeyDown="OnVariableKey"
                                                          ToolTip.Tip="The value or expression. A linked VAR's is the cell parameter's default: editing it writes the .ccell."/>
-                                                <ComboBox Grid.Column="2" ItemsSource="{x:Static t3:C3dVariablesViewModel.UnitChoices}" SelectedItem="{Binding EditUnit}" ItemTemplate="{StaticResource LowerUnit}"/>
+                                                <ComboBox Grid.Column="2" ItemsSource="{x:Static t3:C3dVariablesViewModel.UnitChoices}" SelectedItem="{Binding EditUnit}" ItemTemplate="{StaticResource VarUnit}"/>
                                             </Grid>
                                             <TextBlock Text="{Binding Error}" Foreground="IndianRed" FontSize="11" TextWrapping="Wrap"
                                                        IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -1113,7 +1117,7 @@
                             <TextBox Grid.Column="0" Text="{Binding NewName}" PlaceholderText="name" KeyDown="OnNewVariableKey"/>
                             <TextBox Grid.Column="2" Text="{Binding NewExpression}" PlaceholderText="value or expression" KeyDown="OnNewVariableKey"
                                      ToolTip.Tip="Enter or + adds it."/>
-                            <ComboBox Grid.Column="4" ItemsSource="{x:Static t3:C3dVariablesViewModel.UnitChoices}" SelectedItem="{Binding NewUnit}" ItemTemplate="{StaticResource LowerUnit}"/>
+                            <ComboBox Grid.Column="4" ItemsSource="{x:Static t3:C3dVariablesViewModel.UnitChoices}" SelectedItem="{Binding NewUnit}" ItemTemplate="{StaticResource VarUnit}"/>
                         </Grid>
                         <Button Classes="varGlyph" Click="OnVariableAdd" ToolTip.Tip="Add">
                             <mi:MaterialIcon Kind="Plus"/>

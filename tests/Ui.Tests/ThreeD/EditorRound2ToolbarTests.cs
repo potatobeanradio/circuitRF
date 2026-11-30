@@ -3,6 +3,7 @@
 //  control shared with the layout editor, and the toolbar's lower-case VAR units and workspace Run button.
 // ================================================================
 
+using System.Globalization;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Workspace;
 using CircuitRF.Ui.Layout;
@@ -90,15 +91,18 @@ public sealed class EditorRound2ToolbarTests : IDisposable
         }
     }
 
-    /// <summary>The toolbar markup: every VAR units combobox shows its entries lower case, and Simulate is the workspace
-    /// toolbar's Run button.</summary>
+    /// <summary>The toolbar markup: every VAR units combobox shows a length or an angle lower case and a power as written (mW,
+    /// W), and Simulate is the workspace toolbar's Run button.</summary>
     [Fact]
     public void Toolbar_VarUnitsAreLowerCase_AndRunIsTheWorkspaceRunButton()
     {
         string xaml = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Ui", "Views", "ThreeD", "C3dEditorView.axaml"));
-        foreach (string items in new[] { "C3dEditorViewModel.DefineUnits", "C3dVariablesViewModel.UnitChoices" })
+        foreach (var (items, template) in new[] { ("C3dEditorViewModel.DefineUnits", "LowerUnit"), ("C3dVariablesViewModel.UnitChoices", "VarUnit") })
             foreach (var line in xaml.Split('\n').Where(l => l.Contains(items, StringComparison.Ordinal)))
-                Assert.Contains("ItemTemplate=\"{StaticResource LowerUnit}\"", line, StringComparison.Ordinal);
+                Assert.Contains($"ItemTemplate=\"{{StaticResource {template}}}\"", line, StringComparison.Ordinal);
+        var label = CircuitRF.Ui.ThreeD.C3dVariablesViewModel.UnitLabel;
+        Assert.Equal(["", "nm", "um", "mm", "mil", "inch", "deg", "mW", "W"],
+                     CircuitRF.Ui.ThreeD.C3dVariablesViewModel.UnitChoices.Select(u => (string?)label.Convert(u, typeof(string), null, CultureInfo.InvariantCulture)));
 
         int run = xaml.IndexOf("ViewModel.SimulateActiveCommand", StringComparison.Ordinal);
         Assert.True(run > 0);

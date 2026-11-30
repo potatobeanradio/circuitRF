@@ -334,6 +334,43 @@ public sealed class ThermalDocumentTests : IDisposable
         Assert.Contains("not a time", C3dThermal.UnparsableTime("1 m"));
     }
 
+    /// <summary>A VAR may be declared a power (the Variables panel offers mW and W): either resolves to watts with no error, and
+    /// a heat source reading it gets that value. W is accepted on a VAR only — a dimension field in W is still no length.</summary>
+    [Fact]
+    public void AVarDeclaredInWattsOrMilliwattsResolvesToWatts()
+    {
+        var doc = new C3dDocument();
+        doc.Variables.Add(new C3dVariable { Name = "Pw", Expression = "0.5", Unit = "W" });
+        doc.Variables.Add(new C3dVariable { Name = "Pm", Expression = "250", Unit = "mW" });
+        var res = C3dResolver.Resolve(doc, C3dCell.None);
+        Assert.Empty(res.Errors);
+        Assert.Equal(0.5, C3dThermal.Evaluate(res, "Pw", out _, ThermalQuantity.Power)!.Value, 12);
+        Assert.Equal(0.25, C3dThermal.Evaluate(res, "Pm", out _, ThermalQuantity.Power)!.Value, 12);
+        Assert.Null(C3dUnits.Engine("W", out string? fieldError));
+        Assert.NotNull(fieldError);
+    }
+
+    /// <summary>A sweep's variable is picked from the view's names, a VAR offered the moment it is added, and a name that is no
+    /// longer defined stays shown (check names it) rather than the picker going blank.</summary>
+    [Fact]
+    public void TheSweepPicker_OffersTheViewsNames_AndKeepsAnUndefinedOne()
+    {
+        var doc = new C3dDocument();
+        doc.Variables.Add(new C3dVariable { Name = "Pdis", Expression = "1" });
+        var res = C3dResolver.Resolve(doc, C3dCell.None);
+        var setup = new EmSetup { Name = "T1", Problem3D = Em3dProblemType.Thermal, Thermal = new CemThermal { Sweep = [new CemThermalSweep { Var = "Pdx", Start = "0.5", Stop = "1.5", Points = 3 }] } };
+        var vm = new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel("x.c3d", setup, embedded: true);
+        vm.ThermalContext = new CircuitRF.Ui.Layout.Em.EmThermalContext(() => doc, () => res, () => null);
+        var row = Assert.Single(vm.ThermalSweeps);
+        Assert.Equal(["Pdis", "Pdx"], row.Choices);
+
+        doc.Variables.Add(new C3dVariable { Name = "Pd", Expression = "2" });
+        res = C3dResolver.Resolve(doc, C3dCell.None);
+        vm.RefreshThermalVariables();
+        Assert.Equal(["Pd", "Pdis", "Pdx"], row.Choices);
+        Assert.Equal("Pdx", row.Var);
+    }
+
     /// <summary>A key a thermal section does not read, at any depth, is named by check (a warning: kept and written back).</summary>
     [Fact]
     public void AMisspeltNestedKey_IsNamed()
