@@ -1738,3 +1738,11 @@ Traps found while building it:
   which qemu's user-mode emulation does not follow. With `DOTNET_EnableWriteXorExecute=0` every check passed. build-linux.sh
   sets it for the EMULATED check only (`SMOKE_ENV`, other architecture than the host), for the processes that check runs;
   the package is unchanged, and a machine of its own architecture checks it as shipped.
+- **And then the x64 AppImage could not be started at all** ("Exec format error", Win32Exception 8, from CliSmoke's
+  Process.Start). qemu's binfmt pattern for x86-64 (`magic 7f454c46020101000000000000000000…`, mask `…ffffffffffffffff…`
+  over bytes 8-15) requires the ELF header's padding to be zero, and an AppImage writes its own magic there (`41 49 02`,
+  "AI" type 2). So the kernel refuses the file before qemu sees it; the publish tree's `circuitRF` (plain ELF) ran fine.
+  A machine of the image's own architecture execs it natively and never consults a pattern. The emulated AppImage check
+  now starts the SAME file through the handler's own qemu (read off its `interpreter` line) by a two-line wrapper that keeps
+  the `.AppImage` name CliSmoke keys extraction on; the runtime, extract-and-run, AppRun and argument pass-through are what
+  is tested, as before.

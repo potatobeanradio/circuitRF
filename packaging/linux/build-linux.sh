@@ -910,12 +910,31 @@ APPRUN
             # already counted as NOT SMOKE-TESTED above.
             if [ "$CAN_SMOKE" = 1 ]; then
                 echo "Smoke-testing ${OUT} ..."
-                env APPIMAGE_EXTRACT_AND_RUN=1 ${SMOKE_ENV[@]+"${SMOKE_ENV[@]}"} dotnet "$SMOKE_DLL" "$OUT" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
+                # The other architecture's image cannot be EXECUTED by name here: qemu's binfmt pattern
+                # requires ELF header bytes 8-15 to be zero, and an AppImage writes its own magic there
+                # ("AI", type 2), so the kernel refuses the file (exec format error) before qemu sees it.
+                # A machine of the image's own architecture runs it natively and never matches a pattern.
+                # So the emulated check starts the SAME file through the same qemu the handler names, by a
+                # two-line wrapper; the runtime, its extract-and-run, AppRun and the argument pass-through
+                # are still what is tested. The wrapper keeps the .AppImage name, which is how CliSmoke
+                # knows to extract it.
+                SMOKE_TARGET="$OUT"
+                WRAP_DIR=""
+                if [ "$ARCH" != "$HOST_ARCH" ]; then
+                    QEMU_BIN="$(sed -n 's/^interpreter //p' "$QEMU_BINFMT")"
+                    WRAP_DIR="$(mktemp -d)"
+                    SMOKE_TARGET="${WRAP_DIR}/$(basename "$OUT")"
+                    printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$QEMU_BIN" "$OUT" > "$SMOKE_TARGET"
+                    chmod +x "$SMOKE_TARGET"
+                fi
+                env APPIMAGE_EXTRACT_AND_RUN=1 ${SMOKE_ENV[@]+"${SMOKE_ENV[@]}"} dotnet "$SMOKE_DLL" "$SMOKE_TARGET" "$CRF_VERSION" "${KERNEL_SMOKE[@]}" "${GDSTK_SMOKE[@]}" || {
                     echo "ERROR: the command line in ${OUT} does not answer (see above)."
                     echo "       This image must not be shipped; it has been deleted."
                     rm -f "$OUT"
+                    if [ -n "$WRAP_DIR" ]; then rm -rf "$WRAP_DIR"; fi
                     exit 1
                 }
+                if [ -n "$WRAP_DIR" ]; then rm -rf "$WRAP_DIR"; fi
             fi
 
             # -- The .zsync AppImageUpdate reads (written last, from the image that ships) --------
