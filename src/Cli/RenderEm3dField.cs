@@ -69,7 +69,8 @@ internal static class RenderEm3dField
             }
             list.Add(new RenderFieldPlotJson(
                 plot.Name, setupName, request.Solver, SolutionJson(plot.Solution), plot.Solution?.Describe() ?? "the first saved solution",
-                plot.Quantity, plot.Mode, plot.On.ToString(), Target(plot, doc), plot.Hidden, why is null, why, Needs(plot)));
+                plot.Quantity, plot.Mode, plot.On.ToString(), Target(plot, doc), plot.Hidden, why is null, why, Needs(plot))
+            { Transparency = plot.Transparency });
         }
         JsonRun.FieldPlots = list;
 
@@ -78,7 +79,7 @@ internal static class RenderEm3dField
         {
             var plot = doc.FieldPlots.First(x => x.Name == p.Name);
             Console.WriteLine($"{p.Name}: {FieldPlotResolver.QuantitySymbol(plot)} · {p.Describe} · {p.Target} · setup '{p.Setup}'" +
-                              (p.Hidden ? " · hidden" : ""));
+                              (plot.Transparency is > 0 and var t ? $" · {t} % transparent" : "") + (p.Hidden ? " · hidden" : ""));
             Console.WriteLine(p.Problem is { } why ? $"  data: missing — {why}" : "  data: ready");
             if (p.Headless is { } h) Console.WriteLine($"  --field needs {h}");
         }
@@ -431,13 +432,13 @@ internal static class RenderEm3dField
                           (stale ? " (the model has changed since this run)" : "");
             var part = new RenderEm3dRealistic.FieldPart(
                 new Scene3DFieldGeometry(Scene3DFieldGeometry.Pack(q, surfaces, nudges), 1), covered, q, scale, phaseDeg * Math.PI / 180, legend,
-                item.Label, report, line);
+                item.Label, report, line) { Transparency = plot.Transparency };
             return req.FieldSink is { } sink ? sink(part) : RenderEm3dRealistic.Picture(path, req, realistic!, loaded, scene, realisticDirection, part);
         }
         var caption = Em3dSurfaceField.Caption(q.IsTemperature, q.Symbol, target, look, setupName, item.Label, mirrors.Count,
                                                wires.Select(w => w.Wire).Distinct().Count(), boundaries, refused);
         var (layer, pageScene) = Em3dSurfaceField.Build(scene, problem, look, surfaces, nudges, objects, covered, q, scale, phaseDeg * Math.PI / 180,
-            legend, caption, plot.On == C3dFieldPlotOn.Surfaces ? sets : null, hotAt);
+            legend, caption, plot.On == C3dFieldPlotOn.Surfaces ? sets : null, hotAt, plot.Transparency);
 
         RenderFieldJson Report(Em3dFieldLayer l) => new(
             plot.Name, setupName, FieldPlotResolver.Request(plot, setupName, run, null, run).Solver, SolutionJson(plot.Solution), item.Label,

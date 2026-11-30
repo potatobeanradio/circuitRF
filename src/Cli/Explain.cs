@@ -908,6 +908,7 @@ internal static class Explain
             PortWalk(doc, e, walks);
             PortDirectionWalk(doc, e, walks);
             ResultWalk(doc, full, e, walks);
+            PlotWalk(doc, walks);
         }
         SchematicCellWalk(src.Setup, full, ViewType.ThreeD, walks);
         if (objectName is not null)
@@ -1069,6 +1070,16 @@ internal static class Explain
             ".wBond, each nested 3D view, each technology and the material libraries it looks through; a run keeps their " +
             "hashes beside its result"));
         // brief-em3d-98 — whether each setup's result is still the model's is the Solved section (C3dSolveStatus), not a walk.
+    }
+
+    /// <summary>brief-em3d-142 R-em3d142-6 — the field plots drawn see-through, each with its transparency (display only: none
+    /// changes a range, a legend or a result).</summary>
+    private static void PlotWalk(C3dDocument doc, List<ResolutionStepJson> walks)
+    {
+        var see = doc.FieldPlots.Where(p => p.Transparency is > 0).Select(p => $"'{p.Name}' {p.Transparency} %").ToList();
+        if (see.Count > 0)
+            walks.Add(new ResolutionStepJson("field plot transparency", null, string.Join(", ", see),
+                "each field plot's own Transparency: what lies behind and under it shows through; its values, range and legend do not change"));
     }
 
     /// <summary>brief-em3d-93 R-em3d93-5 — what is drawn and left out of every run, as the run's own note says it

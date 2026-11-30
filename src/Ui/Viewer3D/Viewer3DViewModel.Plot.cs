@@ -100,6 +100,7 @@ public sealed partial class Viewer3DViewModel
             else if (p.Key.Length == 0 || p.Key != layer.AppliedKey) changed.Add(layer);
             layer.Request = p;
             layer.AppliedKey = p.Key;
+            layer.Transparency = p.Transparency;
             next.Add(layer);
         }
         foreach (var gone in _layers.Where(l => l.Name is not null && !next.Contains(l))) gone.Dispose();
@@ -492,7 +493,29 @@ public sealed partial class Viewer3DViewModel
             var l = _layers[k];
             if (l.Disposed || !LayerShown(l) || l.Quantity is not { } q || l.Scale is not { } s) continue;
             FieldUniforms.Write(View.Field.AsSpan(k * FieldUniforms.Floats, FieldUniforms.Floats), q, s, ColorMap3D.For(q),
-                                q.Animated ? phase : 0, unclipped: l.IsClipPlanePlot);
+                                q.Animated ? phase : 0, unclipped: l.IsClipPlanePlot, transparency: l.Transparency);
         }
+    }
+
+    /// <summary>How many times a plot's transparency alone was written into its colour block (brief-em3d-142 gate 5).</summary>
+    public long FieldTransparencyWrites { get; private set; }
+
+    /// <summary>
+    /// brief-em3d-142 D4 — plot <paramref name="name"/> drawn at <paramref name="percent"/> transparent: its colour block's one float,
+    /// and a frame. Nothing is cut, gathered, re-valued or uploaded but the uniforms; the frame plan decides from the blocks whether
+    /// the field blends and the covered surfaces are drawn (Viewer3DViewState.FieldShowsThrough). A plot not drawn keeps the value
+    /// for when it is.
+    /// </summary>
+    public void SetPlotTransparency(string name, int? percent)
+    {
+        int k = _layers.FindIndex(l => l.Name == name && name is not null && !l.Disposed);
+        if (k < 0) return;
+        var l = _layers[k];
+        if (l.Transparency == percent) return;
+        l.Transparency = percent;
+        if (k >= FieldUniforms.MaxLayers || !LayerShown(l) || l.Quantity is null || l.Scale is null) return;
+        FieldUniforms.WriteTransparency(View.Field.AsSpan(k * FieldUniforms.Floats, FieldUniforms.Floats), percent);
+        FieldTransparencyWrites++;
+        FrameRequested?.Invoke();
     }
 }

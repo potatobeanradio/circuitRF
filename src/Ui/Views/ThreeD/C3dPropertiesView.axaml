@@ -717,6 +717,16 @@
                           ToolTip.Tip="Each point of the plane shows the largest SAR on the line through it along the plane's axis, so the hottest tissue shows wherever it lies. The plane is drawn through the middle of the tissue."/>
                 <CheckBox IsChecked="{Binding PlotFixRange}" Content="Fix range across the sweep" IsVisible="{Binding PlotIsTemperature}"
                           ToolTip.Tip="The colour range is the minimum and maximum over EVERY sweep point, so stepping the sweep never rescales. Off: each point its own true minimum and maximum."/>
+                <!-- brief-em3d-142 R-em3d142-5 — the plot's own Transparency, as the face image's row: the drag previews, the release writes -->
+                <TextBlock Text="Transparency" FontSize="11" Opacity="0.7"/>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                    <Slider x:Name="PlotTransparencySlider" Grid.Column="0" Minimum="0" Maximum="{x:Static t3:C3dPropertiesViewModel.TransparencyMax}"
+                            Value="{Binding PlotTransparencySlider}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                            ToolTip.Tip="See through the plot to what lies behind and under it. Saved with the plot; the field's values and range do not change."/>
+                    <TextBox Grid.Column="1" Classes="dim" Width="44" VerticalAlignment="Center" Text="{Binding PlotTransparencyText}" PlaceholderText="0"
+                             KeyDown="OnPlotTransparencyKey" LostFocus="OnPlotTransparencyLostFocus"/>
+                    <Button Grid.Column="2" Content="Default" FontSize="11" Padding="8,3" VerticalAlignment="Center" Command="{Binding PlotDefaultTransparencyCommand}"/>
+                </Grid>
                 <!-- The view's: the phase animation — ONE clock for every drawn plot (brief-em3d-96). Not saved. -->
                 <StackPanel Spacing="4" Margin="0,6,0,0" IsVisible="{Binding PlotIsDrawn}">
                     <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !PlotIsTemperature}">

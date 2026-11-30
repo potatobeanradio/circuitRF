@@ -253,8 +253,20 @@ public sealed class Viewer3DViewState
     public bool IsDrawn(uint id) => IsVisible(id) && !(ShowField && !FieldShowsThrough && id <= FieldCovered.Length && FieldCovered[id - 1]);
 
     /// <summary>brief-em3d-109 R-em3d109-3b — the realistic view's field below full opacity: what it is painted on is drawn under it, so
-    /// the part's material shows through the colour (a covered object is drawn after all).</summary>
-    public bool FieldShowsThrough => DrawsRealistic && Look.FieldBlends;
+    /// the part's material shows through the colour (a covered object is drawn after all). brief-em3d-142 D3 — or any drawn plot
+    /// below full opacity, in either view: decided per frame from the colour blocks, so at 0 % on every plot nothing changes.</summary>
+    public bool FieldShowsThrough => DrawsRealistic && Look.FieldBlends || ShowField && AnyFieldTranslucent;
+
+    /// <summary>brief-em3d-142 — a drawn plot's block states a transparency (a block not drawn is cleared, so opaque).</summary>
+    public bool AnyFieldTranslucent
+    {
+        get
+        {
+            for (int k = 0; k < Fields.FieldUniforms.MaxLayers; k++)
+                if (Fields.FieldUniforms.IsTranslucent(Field, k)) return true;
+            return false;
+        }
+    }
 }
 
 /// <summary>One frame's uniform blocks and draw lists. Reused from frame to frame.</summary>
@@ -290,9 +302,9 @@ public sealed class Scene3DFramePlan
 
     /// <summary>Floats in the uniform block — the WGSL <c>U</c>: vp (16), eye (4), clip (4), the hovered
     /// (object, face), flags, the mode, the selection's count and three pads (128 bytes), the selection's
-    /// (object, face) pairs (512 bytes), brief 29's field blocks (<see cref="Fields.FieldUniforms"/>, 288 bytes each,
-    /// brief-em3d-96: four, 1,152 bytes), brief 45's grid block (<see cref="PlaneGrid.Floats"/>, 224 bytes), then brief 106's look
-    /// block (544 bytes since brief 107). 2,560 bytes — under Metal's 4 KB inline-bytes limit (<c>setVertexBytes</c>), which the Metal backend
+    /// (object, face) pairs (512 bytes), brief 29's field blocks (<see cref="Fields.FieldUniforms"/>, 304 bytes each since brief-em3d-142,
+    /// brief-em3d-96: four, 1,216 bytes), brief 45's grid block (<see cref="PlaneGrid.Floats"/>, 224 bytes), then brief 106's look
+    /// block (544 bytes since brief 107). 2,624 bytes — under Metal's 4 KB inline-bytes limit (<c>setVertexBytes</c>), which the Metal backend
     /// asserts.</summary>
     public const int UniformFloats = LookAt + LookFloats;
     public const int UniformBytes = UniformFloats * 4;
@@ -598,11 +610,15 @@ public sealed class Scene3DFramePlan
         // wins (its own tie), over metal, a port, and a translucent face drawn after it. brief-em3d-96 — one draw per drawn plot,
         // in the geometry's draw order (the focused plot last, so it wins where two plots coincide under LessEqual), each under
         // a transform slot holding the identity and the plot's colour block in id.y.
+        // brief-em3d-142 D3 — a plot below full opacity draws blended (FieldBlend), over the surfaces it covers, which IsDrawn
+        // then keeps; an opaque one exactly as before.
         if (view.ShowField && field is { Vertices.Length: > 0 } f)
             foreach (var r in f.Layers)
                 if (r.Count > 0 && r.First >= 0 && r.First + r.Count <= f.Vertices.Length)
-                    Add(ref Draws, ref DrawCount, Scene3DPipeline.Field, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer),
-                        Scene3DDepthTie.Field);
+                {
+                    bool blends = Fields.FieldUniforms.IsTranslucent(view.Field, r.Layer);
+                    AddField(blends ? Scene3DPipeline.FieldBlend : Scene3DPipeline.Field, blends, r);
+                }
 
         // brief-em3d-45 R-em3d45-2b — the drawing grid after everything opaque (so solids hide it) and before
         // the translucent objects (so it shows faintly through a dielectric). Uniforms only: nothing uploads.
@@ -838,13 +854,15 @@ public sealed class Scene3DFramePlan
         }
         // the field (overview rule 2 — its colour is a datum): Exact and Glow through fs_field unchanged, blended only below full
         // opacity; Lit (opt-in, and the picture says so) through fs_field_lit, which only ever lightens a colour (brief 109)
-        var fieldPipeline = look.FieldStyle == Design.ThreeD.C3dFieldStyle.Lit ? Scene3DPipeline.FieldLit
-                          : look.FieldBlends ? Scene3DPipeline.FieldBlend : Scene3DPipeline.Field;
+        // brief-em3d-142 — a plot below full opacity blends whatever the Look's Field opacity says (the two multiply in field_alpha)
         if (view.ShowField && field is { Vertices.Length: > 0 } f)
             foreach (var r in f.Layers)
                 if (r.Count > 0 && r.First >= 0 && r.First + r.Count <= f.Vertices.Length)
                 {
-                    Add(ref Draws, ref DrawCount, fieldPipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), Scene3DDepthTie.Field);
+                    bool blends = look.FieldBlends || Fields.FieldUniforms.IsTranslucent(view.Field, r.Layer);
+                    var fieldPipeline = look.FieldStyle == Design.ThreeD.C3dFieldStyle.Lit ? Scene3DPipeline.FieldLit
+                                      : blends ? Scene3DPipeline.FieldBlend : Scene3DPipeline.Field;
+                    AddField(fieldPipeline, blends, r);
                     FieldNormals |= fieldPipeline == Scene3DPipeline.FieldLit;
                 }
         // brief-em3d-107 R-em3d107-3 — the ground, after everything opaque (which hides it) and before anything translucent
@@ -1476,24 +1494,47 @@ public sealed class Scene3DFramePlan
     }
 
     /// <summary>brief-em3d-96 — the slot a field layer's draw takes: the identity, with the layer's colour block in id.y (vs_field
-    /// hands it to fs_field). Made on first asking in a frame, all <see cref="Fields.FieldUniforms.MaxLayers"/> at once.</summary>
-    private int FieldSlot(int layer)
+    /// hands it to fs_field). Made on first asking in a frame, all <see cref="Fields.FieldUniforms.MaxLayers"/> at once — and
+    /// (brief-em3d-142), only when a blended field asks, as many again for its depth prepass, whose id.y is the layer plus
+    /// <see cref="Fields.FieldUniforms.MaxLayers"/>: fs_field then returns alpha 0, so FieldBlend writes its depth and no colour.</summary>
+    private int FieldSlot(int layer, bool depthOnly = false)
     {
-        if (_fieldSlots < 0)
+        const int n = Fields.FieldUniforms.MaxLayers;
+        ref int first = ref depthOnly ? ref _fieldDepthSlots : ref _fieldSlots;
+        if (first < 0)
         {
-            _fieldSlots = _nextSlot;
-            EnsureSlots(_fieldSlots + Fields.FieldUniforms.MaxLayers);
-            for (int k = 0; k < Fields.FieldUniforms.MaxLayers; k++)
+            first = _nextSlot;
+            EnsureSlots(first + n);
+            for (int k = 0; k < n; k++)
             {
-                WriteSlot(_fieldSlots + k, Matrix4x4.Identity, 0);
-                Transforms[TransformFloats * (_fieldSlots + k) + 17] = BitConverter.UInt32BitsToSingle((uint)k);
+                WriteSlot(first + k, Matrix4x4.Identity, 0);
+                Transforms[TransformFloats * (first + k) + 17] = BitConverter.UInt32BitsToSingle((uint)(k + (depthOnly ? n : 0)));
             }
-            _nextSlot = _fieldSlots + Fields.FieldUniforms.MaxLayers;
+            _nextSlot = first + n;
         }
-        return _fieldSlots + Math.Clamp(layer, 0, Fields.FieldUniforms.MaxLayers - 1);
+        return first + Math.Clamp(layer, 0, n - 1);
     }
 
-    private int _fieldSlots = -1;
+    /// <summary>
+    /// A field layer's draw. brief-em3d-142 — a BLENDED one (below full opacity: FieldBlend, or FieldLit under a Look that blends) is
+    /// drawn twice: first its depth alone (FieldBlend at alpha 0), then its colour, which LessEqual then lets through only where the
+    /// field is nearest. Drawn once, blended and writing depth, a closed surface showed its far side through its near side wherever
+    /// the far triangle happened to come first in the buffer, and not where it came after: a speckle of triangles. Now what shows
+    /// through a plot is the scene behind it, never the plot's own far side.
+    /// </summary>
+    private void AddField(Scene3DPipeline pipeline, bool blends, in Fields.FieldLayerRange r)
+    {
+        if (blends)
+            Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true),
+                Scene3DDepthTie.Field);
+        Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), Scene3DDepthTie.Field);
+    }
+
+    /// <summary>Whether <paramref name="d"/> is a blended field's depth prepass (<see cref="AddField"/>): its colour block is
+    /// <see cref="LayerOf"/> less <see cref="Fields.FieldUniforms.MaxLayers"/>.</summary>
+    public bool IsFieldDepthPass(in Scene3DDraw d) => d.Buffer == Scene3DBuffer.Field && LayerOf(d) >= Fields.FieldUniforms.MaxLayers;
+
+    private int _fieldSlots = -1, _fieldDepthSlots = -1;
 
     /// <summary>brief-em3d-96 — the colour block draw <paramref name="d"/> reads: its slot's id.y (a field draw's layer).</summary>
     public uint LayerOf(in Scene3DDraw d) => BitConverter.SingleToUInt32Bits(Transforms[TransformFloats * d.Transform + 17]);
@@ -1501,7 +1542,7 @@ public sealed class Scene3DFramePlan
     /// <summary>Slot 0 the identity, the element slots (written with the scene), then the preview's copies.</summary>
     private void WriteTransforms(Scene3DPreview? preview)
     {
-        _fieldSlots = -1;
+        _fieldSlots = _fieldDepthSlots = -1;
         foreach (int e in _comboUsed) _comboStart[e] = -1;
         _comboUsed.Clear();
         int copies = Math.Min(preview?.Copies.Length ?? 0, MaxPreviewCopies);

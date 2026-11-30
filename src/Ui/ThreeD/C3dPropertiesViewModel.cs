@@ -497,6 +497,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         EndStrayAppearancePreview();               // brief-em3d-108 — the Appearance group's drag, the same guard
         EndStrayFaceImagePreview();
         EndStrayPlotOffsetPreview();
+        EndStrayPlotTransparencyPreview();
         OnPropertyChanged(nameof(Materials));
         OnPropertyChanged(nameof(LengthUnit));
     }

@@ -259,6 +259,12 @@ public sealed class C3dFieldPlot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShowPlane { get; set; }
 
+    /// <summary>brief-em3d-142 R-em3d142-1 — how far the plot lets what lies behind and under it show through, a whole percent
+    /// from 0 (opaque) to <see cref="C3dTransparency.Max"/>, as an object's Transparency. Null is opaque, and 0 is written as null,
+    /// so a plot that never stated one is saved exactly as before. Display only: it never makes a result stale.</summary>
+    public int? Transparency { get => _transparency; set => _transparency = value == 0 ? null : value; }
+    private int? _transparency;
+
     /// <summary>The tree's tick, as <see cref="C3dObject.Hidden"/>. One plot is drawn at a time: showing one hides the others.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Hidden { get; set; }

@@ -427,9 +427,23 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IDisposable
         RefreshSolverOverlays();
         OnPropertyChanged(nameof(Status));
         RealisticSceneAdopted();
+        _sceneAdopted = true;
         SceneAdopted?.Invoke();
+        // A field that asked to be built before any scene was adopted, and that the handlers above did not already start again
+        if (_fieldAwaitingScene)
+        {
+            _fieldAwaitingScene = false;
+            ScheduleFieldGeometry(l => !l.Building);
+        }
         FrameRequested?.Invoke();
     }
+
+    /// <summary>A scene from the source has been adopted: until then <see cref="Scene"/> is the empty placeholder, whose origin is no
+    /// model's, so no field is built on it.</summary>
+    private bool _sceneAdopted;
+
+    /// <summary>A field build was asked for before the first scene; the first scene adopted makes it.</summary>
+    private bool _fieldAwaitingScene;
 
     // ── the object tree (R-em3d28-4c) ───────────────────────────────────────────────────────
 

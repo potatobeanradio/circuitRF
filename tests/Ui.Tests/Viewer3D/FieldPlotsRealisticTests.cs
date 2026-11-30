@@ -354,7 +354,7 @@ public sealed class FieldPlotsRealisticTests : IDisposable
         var half = Metal(scene, Covered(new C3dLook { FieldOpacity = 50 }), field);
         half.Save("gate4-half");
         var nothing = Metal(scene, Covered(new C3dLook { FieldOpacity = 0 }), field);
-        Assert.Equal(Scene3DPipeline.FieldBlend, half.Plan.Draws.Take(half.Plan.DrawCount).Single(d => d.Buffer == Scene3DBuffer.Field).Pipeline);
+        Assert.Equal(Scene3DPipeline.FieldBlend, half.Plan.Draws.Take(half.Plan.DrawCount).Single(d => d.Buffer == Scene3DBuffer.Field && !half.Plan.IsFieldDepthPass(d)).Pipeline);
         int n = 0, apart = 0;
         foreach (var (x, y, _) in TopPixels(colour))
         {
@@ -370,6 +370,197 @@ public sealed class FieldPlotsRealisticTests : IDisposable
             n++;
         }
         Assert.True(n > 10_000 && apart > n / 2, $"{apart} of {n} pixels tell the field from the copper");
+    }
+
+    // ── brief-em3d-142: a field plot's own transparency ─────────────────────────────────────────────────────────────
+
+    /// <summary>The block's top plot standing in for the block (a Faces/Surfaces plot), its colour block at <paramref name="percent"/>.</summary>
+    private static Viewer3DViewState Covering(Scene3DModel scene, C3dLook? look, int? percent, bool realistic = true, bool shown = true)
+    {
+        var v = View(scene, look, realistic: realistic, field: shown);
+        v.FieldCovered = new bool[scene.Objects.Length];
+        v.FieldCovered[scene.Objects.First(o => o.Name == "block").Id - 1] = true;
+        FieldUniforms.WriteTransparency(v.Field.AsSpan(0, FieldUniforms.Floats), percent);
+        return v;
+    }
+
+    /// <summary>The scene drawn on the CPU (RealisticPicture, the picture `render --look realistic` takes), one sample a pixel.</summary>
+    private static Shot Cpu(Scene3DModel scene, Viewer3DViewState view, Scene3DFieldGeometry? field)
+    {
+        var plan = new Scene3DFramePlan();
+        var none = Scene3DOverlay.None;
+        plan.Plan(scene, view, W, H, flipY: false, pick: false, none, none, none, field, export: true);
+        return new Shot(RealisticPicture.Take(scene, view, field, W, H, supersample: 1).Rgba, view, plan, null!);
+    }
+
+    private static Scene3DPipeline FieldPipeline(Shot s, uint layer = 0)
+        => s.Plan.Draws.Take(s.Plan.DrawCount).Single(d => d.Buffer == Scene3DBuffer.Field && s.Plan.LayerOf(d) == layer).Pipeline;
+
+    /// <summary>Every top pixel of <paramref name="mixed"/> is <paramref name="alpha"/> of <paramref name="field"/>'s colour over
+    /// <paramref name="under"/>'s, within the rasteriser's rounding.</summary>
+    private static void Blended(Shot mixed, Shot field, Shot under, double alpha)
+    {
+        int n = 0, apart = 0;
+        foreach (var (x, y, _) in TopPixels(field))
+        {
+            var (f, c, got) = (field.At(x, y), under.At(x, y), mixed.At(x, y));
+            double R(int a, int b) => alpha * a + (1 - alpha) * b;
+            double off = Math.Max(Math.Abs(got.R - R(f.R, c.R)), Math.Max(Math.Abs(got.G - R(f.G, c.G)), Math.Abs(got.B - R(f.B, c.B))));
+            Assert.True(off <= 2, $"({x}, {y}): {got} against {alpha} of {f} over {c}");
+            if (Diff(f, c) > 20) apart++;
+            n++;
+        }
+        Assert.True(n > 10_000 && apart > n / 2, $"{apart} of {n} pixels tell the field from what it covers");
+    }
+
+    /// <summary>Gates 2 and 3 on the CPU picture: at 0 % the plot draws through Field and the block it covers is not drawn, as before;
+    /// at 50 % it draws through FieldBlend over the block, each pixel the even blend of the plot's colour and the block's.</summary>
+    [Fact]
+    public void Em142_Gates2And3_AtZeroNothingChanges_AtFiftyTheCpuPixelIsTheBlend()
+    {
+        var scene = Scene();
+        var field = Field(slice: false);
+        uint block = scene.Objects.First(o => o.Name == "block").Id;
+        var opaque = Cpu(scene, Covering(scene, null, null), field);
+        Assert.Equal(Scene3DPipeline.Field, FieldPipeline(opaque));
+        Assert.False(opaque.View.FieldShowsThrough);
+        Assert.False(opaque.View.IsDrawn(block));
+        var zero = Covering(scene, null, 0);
+        Assert.Equal(opaque.View.Field, zero.Field);                          // 0 is the block left cleared: the same bytes
+        var under = Cpu(scene, Covering(scene, null, null, shown: false), field);
+        var half = Cpu(scene, Covering(scene, null, 50), field);
+        Assert.Equal(Scene3DPipeline.FieldBlend, FieldPipeline(half));
+        Assert.True(half.View.FieldShowsThrough && half.View.IsDrawn(block));
+        // its depth alone first (so only the nearest field surface blends), then its colour; an opaque plot has no such pass
+        var fields = half.Plan.Draws.Take(half.Plan.DrawCount).Where(d => d.Buffer == Scene3DBuffer.Field).ToList();
+        Assert.Equal([true, false], fields.Select(d => half.Plan.IsFieldDepthPass(d)));
+        Assert.DoesNotContain(opaque.Plan.Draws.Take(opaque.Plan.DrawCount), d => opaque.Plan.IsFieldDepthPass(d));
+        Blended(half, opaque, under, 0.5);
+    }
+
+    /// <summary>Gate 6: the Look's Field opacity at 50 % and the plot at 50 % multiply — alpha 0.25.</summary>
+    [Fact]
+    public void Em142_Gate6_TheLooksOpacityMultipliesOntoThePlots()
+    {
+        var scene = Scene();
+        var field = Field(slice: false);
+        var opaque = Cpu(scene, Covering(scene, null, null), field);
+        var under = Cpu(scene, Covering(scene, null, null, shown: false), field);
+        var both = Cpu(scene, Covering(scene, new C3dLook { FieldOpacity = 50 }, 50), field);
+        Blended(both, opaque, under, 0.25);
+    }
+
+    /// <summary>Gate 4: two plots, the top at 0 % and the slice at 60 %: only the slice blends, in the default view and the realistic,
+    /// and the surfaces the top covers are drawn because one drawn plot is translucent.</summary>
+    [Fact]
+    public void Em142_Gate4_PerPlot_OnlyTheTranslucentOneBlends()
+    {
+        var scene = Scene();
+        var field = Field();
+        uint block = scene.Objects.First(o => o.Name == "block").Id;
+        foreach (bool realistic in (bool[])[false, true])
+        {
+            var v = Covering(scene, null, null, realistic);
+            FieldUniforms.WriteTransparency(v.Field.AsSpan(FieldUniforms.Floats, FieldUniforms.Floats), 60);
+            var plan = new Scene3DFramePlan();
+            plan.Plan(scene, v, W, H, false, false, Scene3DOverlay.None, Scene3DOverlay.None, Scene3DOverlay.None, field);
+            var s = new Shot([], v, plan, null!);
+            Assert.Equal(Scene3DPipeline.Field, FieldPipeline(s, 0));
+            Assert.Equal(Scene3DPipeline.FieldBlend, FieldPipeline(s, 1));
+            Assert.True(v.IsDrawn(block), realistic ? "realistic" : "default");
+        }
+    }
+
+    /// <summary>Gate 3 on the Metal back end, the default view: the shader's per-plot alpha draws the same blend.</summary>
+    [Fact]
+    public void Em142_Gate3_Metal_TheDefaultViewBlendsATranslucentPlot()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var scene = Scene();
+        var field = Field(slice: false);
+        var opaque = Metal(scene, Covering(scene, null, null, realistic: false), field);
+        var under = Metal(scene, Covering(scene, null, null, realistic: false, shown: false), field);
+        var half = Metal(scene, Covering(scene, null, 50, realistic: false), field);
+        half.Save("em142-default-half");
+        Assert.Equal(Scene3DPipeline.FieldBlend, FieldPipeline(half));
+        Blended(half, opaque, under, 0.5);
+    }
+
+    /// <summary>Gate 5: dragging a plot's Transparency through ten values builds and re-values nothing and writes nothing; the
+    /// release writes one undo entry, and undo puts the old value back, in the document and in the plot's colour block.</summary>
+    [Fact]
+    public void Em142_Gate5_ADragIsAUniform_TheReleaseIsOneEntry()
+    {
+        var vm = OpenCavity();
+        var v = vm.Viewer;
+        vm.SelectedTreeItem = vm.Tree.Single(g => g.Role == C3dTreeGroupRole.FieldPlots).Items.Single(i => i.Name == "Field1");
+        long builds = v.FieldGeometryBuilds, revalues = v.FieldRevalues, writes = v.FieldTransparencyWrites;
+        long version = v.FieldDrawn.Version;
+        int entries = vm.UndoEntries;
+        for (int k = 1; k <= 10; k++) vm.Properties.PlotTransparencySlider = 5 * k;
+        Settle(vm);
+        Assert.Equal(0.5f, v.View.Field[FieldUniforms.TransparencyAt]);
+        Assert.True(v.View.FieldShowsThrough);
+        Assert.Equal((builds, revalues, version), (v.FieldGeometryBuilds, v.FieldRevalues, v.FieldDrawn.Version));
+        Assert.Equal(writes + 10, v.FieldTransparencyWrites);
+        Assert.Null(vm.Document.FieldPlots[0].Transparency);
+        Assert.Equal(entries, vm.UndoEntries);
+
+        vm.Properties.CommitPlotTransparencySlider();
+        Settle(vm);
+        Assert.Equal(50, vm.Document.FieldPlots[0].Transparency);
+        Assert.Equal(entries + 1, vm.UndoEntries);
+        Assert.Equal((builds, revalues, version), (v.FieldGeometryBuilds, v.FieldRevalues, v.FieldDrawn.Version));
+        Assert.Contains("50 % transparent", vm.DescribePlot(vm.Document.FieldPlots[0]));
+
+        vm.UndoRedo.Undo();
+        Settle(vm);
+        Assert.Null(vm.Document.FieldPlots[0].Transparency);
+        Assert.Equal(0f, v.View.Field[FieldUniforms.TransparencyAt]);
+        Assert.False(v.View.FieldShowsThrough);
+        Assert.Equal(builds, v.FieldGeometryBuilds);
+
+        // the box: out of range is refused with the one sentence and writes nothing
+        vm.Properties.PlotTransparencyText = (C3dTransparency.Max + 1).ToString();
+        vm.Properties.CommitPlotTransparencyText();
+        Assert.Contains($"0 to {C3dTransparency.Max} %", vm.Properties.Error);
+        Assert.Null(vm.Document.FieldPlots[0].Transparency);
+    }
+
+    /// <summary>A view reopened on a run already on disk reads its fields while the model is still being elaborated. The plot is
+    /// built once, on the elaborated scene — never on the empty placeholder the view opens with, whose origin (0, 0, 0) is not
+    /// this cavity's (11.43, 5.08, 12.5) mm, which drew the plot one origin away until a rebuild replaced it.</summary>
+    [Fact]
+    public void AReopenedView_BuildsItsPlotOnce_OnTheElaboratedScene()
+    {
+        var first = OpenCavity();
+        Assert.Null(first.Save());
+        string path = first.FilePath, ws = Path.Combine(_root, "ws");
+        first.Dispose();
+        _open.Remove(first);
+
+        var fake = new PatchRecordingBackend();
+        var vm = new C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => fake, () => Path.Combine(ws, ".cws"), _posted.Enqueue)
+        {
+            ResultsRootProvider = () => Path.Combine(_root, "results"),
+        };
+        _open.Add(vm);
+        vm.RestoreActiveSetup(null);
+        vm.Viewer.Resized(400, 300);
+        // the run's fields are read before the model is elaborated at all: no field is built on the placeholder meanwhile
+        Until(() => vm.Viewer.LayerNamed("Field1") is { Item: not null, Quantity: not null }, "Field1's run was never read");
+        Settle(vm);
+        Assert.Equal(0, vm.Viewer.LayerNamed("Field1")!.Builds);
+        vm.Start();
+        Until(() => vm.Viewer.LayerNamed("Field1") is { Builds: > 0, Building: false, Item: not null }, "Field1 was never drawn");
+        Settle(vm);
+        var scene = vm.Viewer.Scene;
+        Assert.True(scene.Objects.Length > 0 && scene.Origin.X > 0.01);
+        Assert.Equal(1, vm.Viewer.LayerNamed("Field1")!.Builds);
+        float slack = 1e-6f;
+        foreach (var v in vm.Viewer.FieldDrawn.Vertices)
+            Assert.True(v.X >= scene.BoundsMin.X - slack && v.X <= scene.BoundsMax.X + slack &&
+                        v.Z >= scene.BoundsMin.Z - slack && v.Z <= scene.BoundsMax.Z + slack, $"a field vertex at ({v.X}, {v.Y}, {v.Z}) is off the model");
     }
 
     // ── 5. the indicator ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -617,6 +808,12 @@ public sealed class FieldPlotsRealisticTests : IDisposable
         vm.NewFieldPlot();
         Until(() => vm.Viewer.LayerNamed("Field1") is { Builds: > 0, Scale: not null, Building: false, Item: not null }, "Field1 was never drawn");
         return vm;
+    }
+
+    private void Settle(C3dEditorViewModel vm)
+    {
+        Thread.Sleep(100);
+        while (_posted.TryDequeue(out var a)) a();
     }
 
     private void Until(Func<bool> done, string what)

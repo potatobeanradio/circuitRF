@@ -407,3 +407,48 @@ labels covered one another in the Front and Side views.
   catch-up in `C3dEditorViewModel.OnSceneAdopted` handled only one selected OBJECT row, so an instance, a group or several
   rows stayed unselected in the scene and the row's menu (which reads `Targets()`) offered no Move until the row was
   clicked again. It now maps every selected row through `SceneObjectsOfSelectedRow`, as the paste itself does.
+
+## A field plot's own transparency (brief-em3d-142, 2026-11-30)
+
+- **Where the alpha lives.** Each plot's colour block (`FieldUniforms`, WGSL `FB`) gained one `vec4`, after the stops:
+  `falpha.x` is 1 − the plot's opacity, so a block left cleared (a layer not drawn) is opaque, exactly as the Look's
+  `lk1.w` carries 1 − its Field opacity. `field_alpha(l)` is `(1 − falpha.x)·(1 − lk1.w)`: the two multiply. The block
+  is 304 bytes, the uniform block 2,624 (under Metal's 4 KB inline limit; 164 × 16 for D3D11's constant buffer).
+- **Decided per frame from the blocks.** `Viewer3DViewState.FieldShowsThrough` is true when the realistic Look blends or
+  when any block states a transparency (`AnyFieldTranslucent`); then `IsDrawn` keeps the surfaces the field covers and
+  that layer draws through `FieldBlend`. At 0 % on every plot the draw list, the slots and the blocks' bytes are as before.
+- **A blended field needs a depth prepass.** Drawn once with blending and depth writes, a closed surface (a temperature on
+  all faces) showed a speckle of triangles: wherever a far-side triangle came first in the buffer the near side blended
+  over it, and where it came after it was rejected. Each blended field draw is now two: `FieldBlend` with alpha 0 (its
+  slot's id.y is the layer + 4, which `fs_field` reads as "depth only"), then its colour, which LessEqual passes only at
+  the nearest field surface. What shows through is the scene behind the plot, never the plot's own far side. The prepass
+  slots are made only when a blended field asks, so an opaque frame's transforms are unchanged. This also fixes the same
+  speckle under the realistic Look's Field opacity below 100 (and Lit under it), which had it from brief 109 on.
+- **A drag is one float.** `Viewer3DViewModel.SetPlotTransparency` writes the layer's block alone
+  (`FieldUniforms.WriteTransparency`, counted by `FieldTransparencyWrites`); the editor's plot key leaves Transparency out
+  (`KeyJson`), so neither a drag nor its commit re-applies, re-reads or rebuilds a plot.
+- **Headless pictures.** `RealisticPicture` mirrors `fs_field` (per-layer alpha, the depth prepass). The default-look
+  `render --field` is a different rasteriser (`Em3dSurfaceField`): a translucent plot there shades the objects it covers
+  and blends the field over the nearest opaque one. A clip-plane `render --field` picture is a section and has nothing
+  behind it to show, so it is drawn as before.
+- **Back ends.** Metal is drawn and checked here (`Em142_Gate3_Metal_…`, UiSnapshot `--c3d`). D3D11 and Vulkan compile
+  from the same WGSL (`shadergen --check` current) but are not drawn on this machine: open a `.c3d` with a plot at 50 % on
+  each VM before release and look for the wires or parts under it, and for no triangle speckle.
+
+Gates: `FieldPlotsRealisticTests.Em142_*`, `TransparencyTests.Em142_Gate1_…`, `SurfaceFieldRenderTests.Em142_…`.
+
+## A field drawn one origin away until its rebuild landed (2026-11-30)
+
+- **Seen as** a triangular opening in an all-faces temperature plot, with the lead and the port inside the mould showing
+  through it. The surface was the right shape, about 0.8 mm off in −x: exactly one scene origin.
+- **Cause.** A view opens on `Scene3DModel.Empty()`, origin (0, 0, 0). A run's fields often load before the model has been
+  elaborated, so the plot was built on that placeholder (`FieldSampling.Position` subtracts the scene's origin from every
+  point), drawn, and only replaced when the elaborated scene's arrival re-applied the plot (the origin is part of the
+  editor's plot key). The window showed the wrong placement for as long as that rebuild took.
+- **Fix.** `ScheduleFieldGeometry` builds nothing until a scene has been adopted (`_sceneAdopted`); a build asked for
+  before then is made when the first scene is adopted (`AdoptCore`), unless the `SceneAdopted` handlers already started it.
+- **Why the pictures showed it.** UiSnapshot `--c3d` waited for plot builds only with `--select`, so its picture was taken
+  between the placeholder build and the rebuild. It now waits for every drawn plot before any picture.
+
+Gate: `FieldPlotsRealisticTests.AReopenedView_BuildsItsPlotOnce_OnTheElaboratedScene` — the run's fields are read before the
+view starts its scene, so no build may happen until it does (fails without the guard: one build on the placeholder).

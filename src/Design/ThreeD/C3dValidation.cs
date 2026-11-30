@@ -113,6 +113,10 @@ public static class C3dValidation
             Unread(i.Unread, $"The instance '{i.Name}'", found);
         }
 
+        // brief-em3d-142 R-em3d142-1 — a field plot's transparency, in an object's range: refused, never clamped.
+        foreach (var plot in doc.FieldPlots)
+            if (plot.Transparency is { } t && !C3dTransparency.InRange(t)) found.Add(C3dDiagnostics.TransparencyRange($"The field plot '{plot.Name}'", t));
+
         // brief-sar-3 R-sar3-3 — a lumped element states at least one value; what its gap touches is the run's to resolve.
         foreach (var le in doc.LumpedElements)
         {

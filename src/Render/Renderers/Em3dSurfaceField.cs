@@ -66,6 +66,10 @@ public sealed class Em3dSurfaceLayer
     /// <summary>Each object's material, for <c>--labels</c>.</summary>
     public IReadOnlyDictionary<string, string> Materials { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>brief-em3d-142 — the plot's opacity (1 − its Transparency): below 1 the field is blended over the surfaces it
+    /// covers, which are then shaded too.</summary>
+    public double FieldOpacity { get; init; } = 1;
+
     public int Triangles => Fields.Sum(f => f.Xyz.Length / 9);
 }
 
@@ -90,8 +94,10 @@ public static class Em3dSurfaceField
         Scene3DModel scene, Em3dProblem problem, Em3dProjection projection,
         IReadOnlyList<FieldSurface> surfaces, IReadOnlyList<Vector3> nudges, IReadOnlyList<string> objects, IReadOnlyCollection<string> covered,
         FieldQuantity q, FieldColorScale scale, double phase, IReadOnlyList<string> legend, IReadOnlyList<string> caption,
-        IReadOnlyList<(int Axis, double AtM)[]>? mirrorEdges = null, Point3? hotSpot = null)
+        IReadOnlyList<(int Axis, double AtM)[]>? mirrorEdges = null, Point3? hotSpot = null, int? transparency = null)
     {
+        // brief-em3d-142 — a translucent plot shows what it is painted on: those objects are shaded under it, not left out
+        double opacity = transparency is > 0 ? 1 - Math.Min(transparency.Value, 100) / 100.0 : 1;
         var (ox, oy, oz) = scene.Origin;
         var fields = new List<Em3dFieldPart>();
         for (int i = 0; i < surfaces.Count; i++)
@@ -114,7 +120,7 @@ public static class Em3dSurfaceField
         foreach (var o in scene.Objects)
         {
             if (o.Kind is Scene3DKind.Air or Scene3DKind.Boundary or Scene3DKind.Port || !o.InitiallyVisible || o.Context ||
-                covered.Contains(o.Name) || (o.Rgba >> 24) == 0) continue;
+                (opacity >= 1 && covered.Contains(o.Name)) || (o.Rgba >> 24) == 0) continue;
             var (first, count, offset) = Scene3DFaces.TrianglesAt(scene, o.Id);
             if (count < 3) continue;
             var xyz = new double[3 * count];
@@ -174,7 +180,7 @@ public static class Em3dSurfaceField
         {
             Projection = projection, Shaded = shaded, Fields = fields, Edges = edges, Quantity = q, Phase = phase,
             NudgeM = FieldSurfacePlot.NudgeLength(scene), HotSpot = hotSpot, Caption = caption, Title = caption.Count > 0 ? caption[0] : "",
-            Objects = [.. drawn.OrderBy(x => x, StringComparer.Ordinal)], Materials = materials,
+            Objects = [.. drawn.OrderBy(x => x, StringComparer.Ordinal)], Materials = materials, FieldOpacity = opacity,
         };
         var layer = new Em3dFieldLayer
         {
@@ -285,6 +291,23 @@ public static class Em3dSurfaceField
             Scan(T, t, sw, sh, (idx, z) => { if (z > depth[idx]) { depth[idx] = (float)z; owner[idx] = t; } });
         }
 
+        // brief-em3d-142 — a translucent field: what lies under it, the nearest opaque shaded part (the field's own triangles left out)
+        float fa = (float)Math.Clamp(s.FieldOpacity, 0, 1);
+        int[]? under = null;
+        if (fa < 1)
+        {
+            var underDepth = new float[n];
+            Array.Fill(underDepth, float.NegativeInfinity);
+            under = new int[n];
+            Array.Fill(under, -1);
+            for (int t = 0; t < triangles; t++)
+            {
+                int p = part[t];
+                if (p >= shadedCount || s.Shaded[p].Translucent) continue;
+                Scan(T, t, sw, sh, (idx, z) => { if (z > underDepth[idx]) { underDepth[idx] = (float)z; under[idx] = t; } });
+            }
+        }
+
         // ── colour: shaded parts lit, fields read through the quantity, range and map, per sample ─────────────
         var colour = new uint[n];                                             // premultiplied RGBA8, R low
         var map = layer.Map;
@@ -310,7 +333,17 @@ public static class Em3dSurfaceField
                     channels[c] = w0 * fp.Values[v * ch + c] + w1 * fp.Values[(v + 1) * ch + c] + w2 * fp.Values[(v + 2) * ch + c];
                 double pos = scale.Position(s.Quantity.Evaluate(channels.AsSpan(0, ch), s.Phase));
                 var (r, g, b) = map.Sample((float)pos);
-                colour[idx] = Pack(r, g, b, 255);
+                if (under is null) { colour[idx] = Pack(r, g, b, 255); continue; }
+                // over what it covers (or nothing), straight alpha over premultiplied, as FieldBlend blends
+                float dr = 0, dg = 0, db = 0, da = 0;
+                if (under[idx] is int ut and >= 0)
+                {
+                    var c = s.Shaded[part[ut]].Colour;
+                    float f = shade[ut];
+                    (dr, dg, db, da) = (c.Red * f, c.Green * f, c.Blue * f, 255);
+                }
+                float k1 = 1 - fa;
+                colour[idx] = Pack(r * fa + dr * k1, g * fa + dg * k1, b * fa + db * k1, 255 * fa + da * k1);
             }
 
         // ── translucent: back to front, over what the opaque pass left in front of them ────────────────────

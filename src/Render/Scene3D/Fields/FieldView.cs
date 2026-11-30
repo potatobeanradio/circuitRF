@@ -321,16 +321,21 @@ public sealed class Scene3DFieldGeometry(FieldVertex[] vertices, long version, l
 
 /// <summary>
 /// The field uniform block (scene.wgsl <c>FB</c>): cos φ, sin φ, range lo, range hi; mode, dB, stop count,
-/// unclipped; sixteen colour-map stops (t, r, g, b). 288 bytes. Written per frame; an animation changes φ only.
+/// unclipped; sixteen colour-map stops (t, r, g, b); then (brief-em3d-142) the plot's transparency and three reserved. 304 bytes.
+/// Written per frame; an animation changes φ only.
 /// <c>unclipped</c> is a ClipPlane plot's slice: on the plot's own plane, so the view's section plane never hides it.
 /// brief-em3d-96 — the uniform block holds <see cref="MaxLayers"/> of them, one per drawn plot; a draw's transform slot names
 /// its block (<c>mx.id.y</c>).
 /// </summary>
 public static class FieldUniforms
 {
-    public const int Floats = 8 + 4 * MaxStops;
+    public const int Floats = 12 + 4 * MaxStops;
     public const int Bytes = Floats * 4;
     public const int MaxStops = 16;
+
+    /// <summary>brief-em3d-142 D2 — where the plot's transparency sits in its block (<c>FB.falpha.x</c>): 1 − its opacity, so a
+    /// block left cleared is opaque, as the Look's <c>lk1.w</c> carries 1 − its Field opacity.</summary>
+    public const int TransparencyAt = 8 + 4 * MaxStops;
 
     /// <summary>brief-em3d-96 D1 — the most plots drawn at once: one colour block each.</summary>
     public const int MaxLayers = 4;
@@ -338,7 +343,15 @@ public static class FieldUniforms
     /// <summary>Every layer's block, back to back: what <c>Viewer3DViewState.Field</c> holds.</summary>
     public const int LayersFloats = Floats * MaxLayers;
 
-    public static void Write(Span<float> u, FieldQuantity q, FieldColorScale scale, ColorMap3D map, double phase, bool unclipped = false)
+    /// <summary>brief-em3d-142 — the transparency a plot's percent puts in its block: 0 for opaque (null or 0), 0.4 for 40 %.</summary>
+    public static float Transparency(int? percent) => percent is > 0 ? Math.Clamp(percent.Value, 0, 100) / 100f : 0f;
+
+    /// <summary>Whether block <paramref name="layer"/> of <paramref name="blocks"/> is drawn below full opacity.</summary>
+    public static bool IsTranslucent(ReadOnlySpan<float> blocks, int layer)
+        => layer >= 0 && layer < MaxLayers && (layer + 1) * Floats <= blocks.Length && blocks[layer * Floats + TransparencyAt] > 0;
+
+    public static void Write(Span<float> u, FieldQuantity q, FieldColorScale scale, ColorMap3D map, double phase, bool unclipped = false,
+                             int? transparency = null)
     {
         u.Clear();
         u[0] = (float)Math.Cos(phase); u[1] = (float)Math.Sin(phase);
@@ -355,5 +368,9 @@ public static class FieldUniforms
             var (t, r, g, b) = stops[i];
             u[8 + 4 * i] = t; u[9 + 4 * i] = r / 255f; u[10 + 4 * i] = g / 255f; u[11 + 4 * i] = b / 255f;
         }
+        u[TransparencyAt] = Transparency(transparency);
     }
+
+    /// <summary>brief-em3d-142 D4 — a drag's preview: block <paramref name="u"/>'s transparency alone, nothing else rewritten.</summary>
+    public static void WriteTransparency(Span<float> u, int? transparency) => u[TransparencyAt] = Transparency(transparency);
 }

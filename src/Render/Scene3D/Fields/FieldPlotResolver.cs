@@ -69,6 +69,10 @@ public sealed record FieldPlotRequest
     public double? DrivePowerW { get; init; }
     public C3dDriveReferredTo DriveReferredTo { get; init; }
 
+    /// <summary>brief-em3d-142 — the plot's Transparency, percent (null: opaque). Not part of <see cref="Key"/>: a change rewrites the
+    /// plot's colour block and nothing else.</summary>
+    public int? Transparency { get; init; }
+
     public bool IsTemperature => Quantity == C3dFieldPlot.TemperatureQuantity;
 
     /// <summary>brief-em3d-96 — what the requester says identifies this request (the plot, its plane, its faces, its run): the 3D
@@ -118,7 +122,7 @@ public static class FieldPlotResolver
         {
             Name = p.Name, SetupName = setupName, RunSetup = run, SetupProblem = setupProblem, Solver = solver,
             Solution = p.Solution, Quantity = p.Quantity, On = p.On, Db = p.Db, Smooth = p.Smooth, Percentile = p.Percentile, FixRange = p.FixRange,
-            DrivePowerW = p.DrivePowerW, DriveReferredTo = p.DriveReferredTo,
+            DrivePowerW = p.DrivePowerW, DriveReferredTo = p.DriveReferredTo, Transparency = p.Transparency,
             Mip = p.Mip && p.On == C3dFieldPlotOn.ClipPlane && FieldNames.IsSar(p.Quantity),
             Mode = Enum.TryParse<FieldMode>(p.Mode, ignoreCase: true, out var m) ? m : null,
         };

@@ -118,6 +118,9 @@ internal static class Snapshot3D
             vm.Viewer.Session.EnsureBackend();
             vm.Start();
             Pump(() => vm.AdoptedGeneration == vm.Viewer.Source.Requested && vm.Viewer.Scene.Objects.Length > 0, "built a scene");
+            // A drawn plot's field is read and built off the UI thread after the scene: wait until each has drawn or said why not, so
+            // a picture never shows a plot half-applied (the --select wait below, for every picture).
+            Pump(() => vm.Viewer.FieldLayers.All(l => !l.Building && (l.Builds > 0 || l.Problem is not null)), "finished drawing the plots");
             var scene = vm.Viewer.Scene;
             if (list)
             {

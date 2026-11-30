@@ -670,6 +670,10 @@ public sealed partial class Viewer3DViewModel
     private void ScheduleFieldGeometry(FieldLayer layer)
     {
         if (_applyingPlot || layer.Disposed || !LayerShown(layer) || layer.Quantity is not { } q) return;
+        // Not on the placeholder a view opens with: a field is placed by the scene's origin, and a run's fields often load before
+        // the model has been elaborated, so a surface built here was drawn ~one origin away until the real scene's rebuild landed.
+        // The first scene adopted builds what waited (AdoptCore).
+        if (!_sceneAdopted) { _fieldAwaitingScene = true; return; }
         if (layer.PlaneDragging && layer.BuildingCts is { } building && ReferenceEquals(building, layer.Cts) && !building.IsCancellationRequested)
         {
             layer.BuildPending = true;

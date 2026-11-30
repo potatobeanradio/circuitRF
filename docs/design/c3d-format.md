@@ -71,7 +71,7 @@ the order below.
 | `MeshRegions` | [mesh region] | Boxes with a target mesh size, for Gmsh-meshed solves, and for an openEMS setup whose `OpenEms.MeshRegions` is true (a cap on the grid cell across each box's extent) |
 | `SymmetryPlanes`, `HeatSources`, `Probes`, `ContactResistances`, `EffectiveBlocks`, `WireGroundPlane` | | Read by circuitRF's thermal solver only; never by an EM solver |
 | `BandSweeps` | [band sweep] | Phone-SAR band tables; never read by a run |
-| `FieldPlots`, `Look` | | Drawing state: field plots and the realistic view's lighting. No solver reads them |
+| `FieldPlots`, `Look` | | Drawing state: field plots and the realistic view's lighting. No solver reads them. A plot's `Transparency` is an object's range and meaning (0 to 95 %, omitted when opaque): what lies behind and under it shows through; the realistic view's `FieldOpacity` multiplies onto it |
 
 **Unknown keys are kept.** A reader that meets a key it does not know keeps it and writes it back unchanged, so a
 document written by a newer build survives a round trip through an older one. circuitRF's `check` names each such key

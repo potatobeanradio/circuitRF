@@ -786,6 +786,9 @@ internal static class DocumentSchema
             percentage from 0 (opaque) to {TransparencyMax}; omitted, its kind's default (a dielectric translucent,
             a conductor opaque). An instance's multiplies onto each part's own. An operation carries
             it for its result, never an operand inside it; a polyline has none. No solver reads it.
+            A field plot (FieldPlots) states one of its own, in the same range: what lies behind and
+            under the plot shows through it, while its values, range and legend stay as they are;
+            omitted, it is opaque. The realistic view's FieldOpacity multiplies onto it.
           * Appearance on an object or an instance overrides its material's appearance (the .cmat
             format's Appearance keys) FIELD BY FIELD: {"Like": "Gold"} draws a copper trace gold-
             plated, {"Roughness": 0.1} polishes it, and every field it does not state is the

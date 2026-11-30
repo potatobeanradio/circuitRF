@@ -421,6 +421,8 @@ to the technology.
   is drawing only: the solver never reads it, and changing it does not make a result stale.
 - A see-through object is still picked by its surfaces, like any other. While a pushed-in cell's surroundings or a
   boolean's operands are drawn dimmed or ghosted, those looks win.
+- **A field plot** has a **Transparency** row of its own, the same slider, box and **Default**: the surfaces it is painted
+  on are then drawn under it, so what lies behind and under the plot shows through its colours.
 
 ### Appearance {#appearance}
 
@@ -1062,7 +1064,8 @@ Exposure, the tone curve, shadows and contact shading never touch it. The `Field
 | `Glow` | The field stays exact and the model and background around it are dimmed by 2.5 stops, so the field seems to glow. | exactly the legend's |
 
 `FieldOpacity` below 100 lets the material under a plot show through it: a field painted on copper then reads as copper
-under the colours. A plot that normally replaces the faces it is painted on draws them under it instead.
+under the colours. A plot that normally replaces the faces it is painted on draws them under it instead. A plot's own
+[Transparency](#transparency) applies too: the two multiply, so 50 % opacity here on a plot at 50 % shows it at a quarter.
 
 **The indicator.** When the colours are no longer exactly the legend's, the picture says so: a small **Lit Fields**
 label under the field legend with `Lit`, **Blended Fields** with an opacity below 100, and **Lit, Blended Fields** with

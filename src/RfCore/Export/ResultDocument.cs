@@ -4492,7 +4492,12 @@ namespace RfCore.Export
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? Problem,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Headless);
+        string? Headless)
+    {
+        /// <summary>brief-em3d-142 — the plot's Transparency, percent; absent when it is opaque.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Transparency { get; init; }
+    }
 
     /// <summary>
     /// What <c>render</c> decided about a <c>.cdd</c> (RND-4), which is a different set of questions

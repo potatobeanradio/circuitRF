@@ -37,6 +37,9 @@ public partial class C3dPropertiesView : UserControl
         PlotOffsetSlider.AddHandler(PointerReleasedEvent, (_, _) => _vm?.CommitPlotOffsetSlider(), RoutingStrategies.Bubble, handledEventsToo: true);
         PlotOffsetSlider.AddHandler(PointerCaptureLostEvent, (_, _) => _vm?.CommitPlotOffsetSlider(), RoutingStrategies.Bubble, handledEventsToo: true);
         PlotOffsetSlider.AddHandler(KeyUpEvent, (_, _) => _vm?.CommitPlotOffsetSlider(), RoutingStrategies.Bubble, handledEventsToo: true);
+        PlotTransparencySlider.AddHandler(PointerReleasedEvent, (_, _) => _vm?.CommitPlotTransparencySlider(), RoutingStrategies.Bubble, handledEventsToo: true);
+        PlotTransparencySlider.AddHandler(PointerCaptureLostEvent, (_, _) => _vm?.CommitPlotTransparencySlider(), RoutingStrategies.Bubble, handledEventsToo: true);
+        PlotTransparencySlider.AddHandler(KeyUpEvent, (_, _) => _vm?.CommitPlotTransparencySlider(), RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -324,6 +327,8 @@ public partial class C3dPropertiesView : UserControl
     private static bool Enter(Avalonia.Input.KeyEventArgs e) => e.Key == Avalonia.Input.Key.Enter;
     private void OnFaceImageTransparencyKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitFaceImageTransparencyText(); }
     private void OnFaceImageTransparencyLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _vm?.CommitFaceImageTransparencyText();
+    private void OnPlotTransparencyKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitPlotTransparencyText(); }
+    private void OnPlotTransparencyLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _vm?.CommitPlotTransparencyText();
     private void OnFaceImageRotationKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitFaceImageRotation(); }
     private void OnFaceImageRotationLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _vm?.CommitFaceImageRotation();
     private void OnFaceImageWidthKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitFaceImageSize(width: true); }

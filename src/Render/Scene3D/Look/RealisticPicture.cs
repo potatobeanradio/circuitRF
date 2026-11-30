@@ -174,8 +174,9 @@ public static class RealisticPicture
                                                Scene3DFramePlan.TransformFloats);
             var m = Row(slot);
             uint idOffset = BitConverter.SingleToUInt32Bits(slot[16]);
-            uint layer = Math.Min(BitConverter.SingleToUInt32Bits(slot[17]), (uint)FieldUniforms.MaxLayers - 1);
-            var g = new Geometry { Pipeline = d.Pipeline, Layer = (int)layer };
+            // vs_field: id.y 4 to 7 is a blended field's depth prepass on block id.y − 4 (brief-em3d-142)
+            uint id = Math.Min(BitConverter.SingleToUInt32Bits(slot[17]), 2u * FieldUniforms.MaxLayers - 1);
+            var g = new Geometry { Pipeline = d.Pipeline, Layer = (int)(id & 3), DepthOnly = d.Buffer == Scene3DBuffer.Field && id > 3 };
             bool fieldDraw = d.Buffer == Scene3DBuffer.Field;
             int tris = d.Count / 3;
             g.World = new Vector3[3 * tris];
@@ -690,12 +691,16 @@ public static class RealisticPicture
                     var c = FieldColour(g, prim, a);
                     var n = Vector3.Normalize(g.NormalAt(prim, a));
                     if (Vector3.Dot(n, v) < 0) n = -n;
-                    return new Vector4(Pbr.LitField(c, Pbr.FieldSheen(n, v, _env, _light)), 1 - _u.Lk1.W);
+                    return new Vector4(Pbr.LitField(c, Pbr.FieldSheen(n, v, _env, _light)), FieldAlpha(g.Layer));
                 }
                 default:
-                    return new Vector4(FieldColour(g, prim, a), 1 - _u.Lk1.W);  // fs_field: Field, FieldBlend
+                    if (g.DepthOnly) return Vector4.Zero;                           // fs_field's depth prepass
+                    return new Vector4(FieldColour(g, prim, a), FieldAlpha(g.Layer));  // fs_field: Field, FieldBlend
             }
         }
+
+        /// <summary>field_alpha: the plot's own opacity (brief-em3d-142, its block's 1 − transparency) times the Look's Field opacity.</summary>
+        private float FieldAlpha(int layer) => (1 - _u.FieldBlock(layer).Transparency) * (1 - _u.Lk1.W);
 
         /// <summary>field_colour: the value under a fragment, through its block's range, as its colour map's colour (a display value).</summary>
         private Vector3 FieldColour(Geometry g, int prim, Vector3 a)
@@ -858,6 +863,8 @@ public static class RealisticPicture
     {
         public Scene3DPipeline Pipeline;
         public int Layer;
+        /// <summary>brief-em3d-142 — a blended field's depth prepass: fs_field returns alpha 0.</summary>
+        public bool DepthOnly;
         public Prim[] Prims = [];
         /// <summary>Each prim's corners in sample space: x, y, window depth.</summary>
         public double[] Xyz = [];
@@ -980,7 +987,7 @@ public static class RealisticPicture
 
     private readonly struct FieldBlockU
     {
-        public readonly float Cos, Sin, Lo, Hi, Mode, Db, Stops, Unclipped;
+        public readonly float Cos, Sin, Lo, Hi, Mode, Db, Stops, Unclipped, Transparency;
         private readonly float[] _u;
         private readonly int _at;
 
@@ -989,6 +996,7 @@ public static class RealisticPicture
             _u = u; _at = at;
             Cos = u[at]; Sin = u[at + 1]; Lo = u[at + 2]; Hi = u[at + 3];
             Mode = u[at + 4]; Db = u[at + 5]; Stops = u[at + 6]; Unclipped = u[at + 7];
+            Transparency = u[at + FieldUniforms.TransparencyAt];
         }
 
         /// <summary>colour_map: the stops' colour at t, linear between the two around it.</summary>

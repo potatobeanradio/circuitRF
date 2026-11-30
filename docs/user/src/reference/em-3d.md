@@ -569,6 +569,9 @@ setup's refusals and notes, the mesh, the field) are always shown.
     *Referred to* chooses **Incident**, the power a source matched to the port's Z₀ makes available, or
     **Accepted**, the power that enters the port after reflection, with every other port terminated in its
     own Z₀. Neither row is shown for an eigenmode, static or thermal solution.
+  - **Transparency** — the plot's own, as an object's [Transparency](drawing-in-3d.html#transparency): drag the slider
+    to see through the plot to what lies behind and under it, or type a whole number from 0 (opaque) to 95. One undo
+    step, saved with the plot; **Default** makes it opaque again. Its values, range and legend do not change.
 
   **Up to four plots are drawn at once**: tick them in the tree, so two slices of one quantity at two
   positions, or two quantities on crossing planes, are on screen together. Ticking a fifth is refused, and

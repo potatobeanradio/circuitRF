@@ -43114,3 +43114,15 @@ Gate: `TreeRecordsTests.BlockLabels_TurnOffFromTheGroup_AndAnExposedBoundaryIsNo
 
 Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIsDrawn_UnlessOneAlreadyIs`,
 `AutoCreateDataDisplaySinglePlotTests`.
+
+## A field plot's Transparency row (brief-em3d-142, 2026-11-30)
+
+- The field plot's page has a **Transparency** row after its colour-range rows, built as the face image's: slider, box and
+  **Default**, and the same three slider events (release, capture lost, key up) commit it. The drag previews through
+  `C3dEditorViewModel.PreviewPlotTransparency`, which writes nothing to the document; the release writes one undo entry
+  through `SetFieldPlot`, and a release where the drag began writes none. A preview of a plot no longer selected ends on
+  the panel's reload without writing (`EndStrayPlotTransparencyPreview`), as the offset slider's does.
+- `C3dFieldPlot.Transparency` stores 0 as null, so a plot at 0 % is saved exactly as one that never had the key. `check`
+  refuses a value past `C3dTransparency.Max` with the object's sentence (`c3d.transparency.range`); the box refuses the
+  same with the same sentence. The tree row, `render --list-fields` (text and `--json`) and `explain` on a `.c3d` state
+  a non-zero value.

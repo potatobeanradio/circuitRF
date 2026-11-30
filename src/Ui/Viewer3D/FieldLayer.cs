@@ -26,6 +26,9 @@ public sealed class FieldLayer
     /// <summary>The plot as the editor resolved it; null for the view's own layer.</summary>
     public FieldPlotRequest? Request { get; internal set; }
 
+    /// <summary>brief-em3d-142 — the plot's Transparency as drawn (a drag's preview included), percent; null is opaque.</summary>
+    public int? Transparency { get; internal set; }
+
     // ── what it shows: a plot's settings, or (the view's own layer) the toolbar's ──────────────
 
     internal bool OnClip = true, OnSurfaces = true, Db, FixRange, TempAllFaces, TempOnClip, Smooth;

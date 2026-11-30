@@ -7,11 +7,11 @@
 // mode, the selection (brief-em3d-43 R-em3d43-5: up to 64 (object, face) pairs), then brief 29's field blocks
 // (FieldUniforms: phase, range, mode, dB, the colour map's stops — brief-em3d-96: four, one per drawn plot), then
 // brief 45's drawing grid (PlaneGrid.Fill), then brief 106's look block (Scene3DFramePlan.FillLook, with brief 107's lighting
-// after it: Scene3DFramePlan.PlanLighting) — 2,560 bytes.
+// after it: Scene3DFramePlan.PlanLighting) — 2,624 bytes.
 // A vertex is Scene3DVertex: position, object id, RGBA8 colour, face (24 bytes); a FIELD vertex is
 // FieldVertex: position, the value's real part, its imaginary part (36 bytes).
 
-// brief-em3d-96 — one drawn plot's colour block (FieldUniforms, 288 bytes).
+// brief-em3d-96 — one drawn plot's colour block (FieldUniforms, 304 bytes).
 struct FB {
     // x cos φ, y sin φ, z range lo, w range hi
     fphase: vec4f,
@@ -21,6 +21,8 @@ struct FB {
     fmode: vec4f,
     // (t, r, g, b) per stop
     stops: array<vec4f, 16>,
+    // brief-em3d-142 — x 1 − the plot's opacity (its Transparency; 0, opaque, in a cleared block), yzw reserved
+    falpha: vec4f,
 };
 
 struct U {
@@ -351,7 +353,8 @@ struct FVO {
     o.world = v.p;
     o.re = v.re;
     o.im = v.im;
-    o.layer = min(mx.id.y, 3u);
+    // brief-em3d-142 — 4 to 7: a blended field's depth prepass on block id.y − 4 (Scene3DFramePlan.AddField)
+    o.layer = min(mx.id.y, 7u);
     return o;
 }
 
@@ -393,14 +396,17 @@ fn field_colour(re: vec3f, im: vec3f, l: u32) -> vec3f {
 
 // brief-em3d-109 R-em3d109-3b — a field's coverage: the realistic view's FieldOpacity (lk1.w carries 1 − it, so it is 0 — opaque —
 // in the default view, where the look block is zero). Only the blended field pipelines (FieldBlend, FieldLit) let it show through.
-fn field_alpha() -> f32 {
-    return 1.0 - u.lk1.w;
+// brief-em3d-142 D2 — times the plot's own opacity (its block's falpha.x carries 1 − it): the Look's applies on top of the plot's.
+fn field_alpha(l: u32) -> f32 {
+    return (1.0 - u.f[l].falpha.x) * (1.0 - u.lk1.w);
 }
 
 @fragment fn fs_field(i: FVO) -> @location(0) vec4f {
-    let l = i.layer;
+    let l = i.layer & 3u;
     if (u.f[l].fmode.w < 0.5 && clipped(i.world)) { discard; }
-    return vec4f(field_colour(i.re, i.im, l), field_alpha());
+    // brief-em3d-142 — the depth prepass: alpha 0, so FieldBlend leaves the colour as it is and writes the depth alone
+    if (i.layer > 3u) { return vec4f(0.0, 0.0, 0.0, 0.0); }
+    return vec4f(field_colour(i.re, i.im, l), field_alpha(l));
 }
 
 // ── brief-em3d-45: the drawing grid ────────────────────────────────────────────────────────────────
@@ -1112,5 +1118,5 @@ fn lit_field(c: vec3f, s: f32) -> vec3f {
     var n = normalize(i.n);
     // two-sided: a field surface's winding says nothing about which side is seen
     if (dot(n, v) < 0.0) { n = -n; }
-    return vec4f(lit_field(c, field_sheen(n, v)), field_alpha());
+    return vec4f(lit_field(c, field_sheen(n, v)), field_alpha(l));
 }

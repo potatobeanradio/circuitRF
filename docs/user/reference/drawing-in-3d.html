@@ -813,6 +813,8 @@ shows that part at 75 %. Click any part of the instance to edit it.</li>
 is drawing only: the solver never reads it, and changing it does not make a result stale.</li>
 <li>A see-through object is still picked by its surfaces, like any other. While a pushed-in cell's surroundings or a
 boolean's operands are drawn dimmed or ghosted, those looks win.</li>
+<li><strong>A field plot</strong> has a <strong>Transparency</strong> row of its own, the same slider, box and <strong>Default</strong>: the surfaces it is painted
+on are then drawn under it, so what lies behind and under the plot shows through its colours.</li>
 </ul>
 <h3 id="appearance">Appearance</h3>
 <p>An <strong>appearance</strong> says how an object looks in the <a href="#realistic">realistic view</a>: how metallic, how rough, how see-through. It belongs
@@ -1529,7 +1531,8 @@ Exposure, the tone curve, shadows and contact shading never touch it. The <code>
 </tbody>
 </table>
 <p><code>FieldOpacity</code> below 100 lets the material under a plot show through it: a field painted on copper then reads as copper
-under the colours. A plot that normally replaces the faces it is painted on draws them under it instead.</p>
+under the colours. A plot that normally replaces the faces it is painted on draws them under it instead. A plot's own
+<a href="#transparency">Transparency</a> applies too: the two multiply, so 50 % opacity here on a plot at 50 % shows it at a quarter.</p>
 <p><strong>The indicator.</strong> When the colours are no longer exactly the legend's, the picture says so: a small <strong>Lit Fields</strong>
 label under the field legend with <code>Lit</code>, <strong>Blended Fields</strong> with an opacity below 100, and <strong>Lit, Blended Fields</strong> with
 both. With the legend turned off, the label sits alone in that corner. It is in the view and in every picture (<em>Copy</em>

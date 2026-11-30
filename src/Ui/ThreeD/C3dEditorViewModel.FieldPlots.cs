@@ -319,7 +319,8 @@ public sealed partial class C3dEditorViewModel
             // plot's own plane and the section never cuts it (fs_field's unclipped flag), so the plot neither moves nor opens the
             // section — it used to follow the plot's plane, which made the two one control.
             var request = PlotRequest(plot);
-            string key = string.Join("|", C3dPersistence.SerializeFieldPlots([plot]), request.Plane.Offset, request.Plane.Flip,
+            if (IsPreviewingPlotTransparency(plot.Name, out int? previewed)) request = request with { Transparency = previewed };
+            string key = string.Join("|", KeyJson(plot), request.Plane.Offset, request.Plane.Flip,
                 string.Join(",", request.Faces), FieldPlotResolver.RunDirectories(request.RunSetup, ResultsRootProvider?.Invoke(), request.Solver),
                 request.Solver, request.SetupProblem, Viewer.Scene.Origin);
             requests.Add(request with { Key = key });
@@ -332,10 +333,49 @@ public sealed partial class C3dEditorViewModel
             Viewer.SetPlots(requests, focus);
         }
         else Viewer.FocusPlot(focus);
+        // brief-em3d-142 D4 — a transparency is no part of the key: it rewrites the plot's colour block alone
+        foreach (var r in requests) Viewer.SetPlotTransparency(r.Name, r.Transparency);
         RefreshPlotFlags();
     }
 
     private string? _appliedPlotKey;
+
+    /// <summary>The plot as its key spells it: everything saved but its Transparency, which rebuilds nothing.</summary>
+    private static string KeyJson(C3dFieldPlot plot)
+    {
+        if (plot.Transparency is null) return C3dPersistence.SerializeFieldPlots([plot]);
+        var copy = C3dPersistence.DeserializeFieldPlots(C3dPersistence.SerializeFieldPlots([plot]))[0];
+        copy.Transparency = null;
+        return C3dPersistence.SerializeFieldPlots([copy]);
+    }
+
+    // brief-em3d-142 R-em3d142-5 — the Inspector's Transparency slider: the plot drawn at the dragged value (its colour block alone)
+    // while the document keeps its own, until the release writes it as one undo entry.
+    private (string Name, int? Value)? _plotTransparencyPreview;
+
+    /// <summary>Whether a drag is previewing plot <paramref name="name"/>'s transparency, and at what (null: opaque).</summary>
+    internal bool IsPreviewingPlotTransparency(string name, out int? value)
+    {
+        value = _plotTransparencyPreview is { } pv && pv.Name == name ? pv.Value : null;
+        return _plotTransparencyPreview?.Name == name;
+    }
+
+    /// <summary>Draws plot <paramref name="name"/> at <paramref name="percent"/> transparent, writing nothing.</summary>
+    public void PreviewPlotTransparency(string name, int? percent)
+    {
+        if (FieldPlot(name) is null) return;
+        _plotTransparencyPreview = (name, percent is 0 ? null : percent);
+        Viewer.SetPlotTransparency(name, percent is 0 ? null : percent);
+    }
+
+    /// <summary>Ends a drag's preview. <paramref name="redraw"/> false when a commit of the dragged value follows, so the plot is
+    /// not drawn back at the document's value for one request in between.</summary>
+    public void EndPlotTransparencyPreview(bool redraw = true)
+    {
+        if (_plotTransparencyPreview is not { } pv) return;
+        _plotTransparencyPreview = null;
+        if (redraw) Viewer.SetPlotTransparency(pv.Name, FieldPlot(pv.Name)?.Transparency);
+    }
 
     // The Inspector's offset slider: a ClipPlane plot's plane drawn (and the section moved) at the dragged offset while the
     // document keeps its own until the release commits it as one undo entry.
@@ -563,6 +603,7 @@ public sealed partial class C3dEditorViewModel
         };
         string text = $"{q} · {p.Solution?.Describe() ?? "first saved"} · {on}";
         if (!IsViewOnly && p.Setup is { } s && s != ActiveSetupDisplayName) text += $" · {s}";
+        if (p.Transparency is > 0 and var t) text += $" · {t} % transparent";      // brief-em3d-142 R-em3d142-6
         return text;
     }
 

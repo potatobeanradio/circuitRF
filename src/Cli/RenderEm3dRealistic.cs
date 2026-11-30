@@ -34,7 +34,11 @@ internal static class RenderEm3dRealistic
 
     /// <summary>A field drawn on the picture: the 3D view's field layer for it, and what the report and the picture say of it.</summary>
     internal sealed record FieldPart(Scene3DFieldGeometry Geometry, IReadOnlyCollection<string> Covered, FieldQuantity Quantity, FieldColorScale Scale,
-                                     double PhaseRad, IReadOnlyList<string> Legend, string? Caption, RenderFieldJson Report, string Line);
+                                     double PhaseRad, IReadOnlyList<string> Legend, string? Caption, RenderFieldJson Report, string Line)
+    {
+        /// <summary>brief-em3d-142 — the plot's Transparency, percent (null: opaque), written into its colour block.</summary>
+        public int? Transparency { get; init; }
+    }
 
     // ── refusals ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -211,7 +215,8 @@ internal static class RenderEm3dRealistic
         {
             view.ShowField = true;
             view.FieldCovered = [.. scene.Objects.Select(o => field.Covered.Contains(o.Name))];
-            FieldUniforms.Write(view.Field.AsSpan(0, FieldUniforms.Floats), field.Quantity, field.Scale, ColorMap3D.For(field.Quantity), field.PhaseRad);
+            FieldUniforms.Write(view.Field.AsSpan(0, FieldUniforms.Floats), field.Quantity, field.Scale, ColorMap3D.For(field.Quantity), field.PhaseRad,
+                                transparency: field.Transparency);
         }
         RunHost.Cancellation.ThrowIfCancellationRequested();
 

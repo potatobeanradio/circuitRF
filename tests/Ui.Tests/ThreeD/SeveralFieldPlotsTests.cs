@@ -152,7 +152,7 @@ public sealed class SeveralFieldPlotsTests : IDisposable
     [Fact]
     public void Gate8_TheUniformBlock_FitsMetalsInlineLimit()
     {
-        Assert.Equal(2560, Scene3DFramePlan.UniformBytes);   // brief-em3d-106 added the look block (288 bytes), brief 107 its lighting (256)
+        Assert.Equal(2624, Scene3DFramePlan.UniformBytes);   // brief-em3d-106 added the look block (288 bytes), brief 107 its lighting (256), brief 142 a plot's transparency (16 per block)
         Assert.True(Scene3DFramePlan.UniformBytes <= CircuitRF.Ui.Viewer3D.Metal.MetalViewer3DBackend.InlineBytesLimit);
         CircuitRF.Ui.Viewer3D.Metal.MetalViewer3DBackend.AssertUniformsFitInline();
     }

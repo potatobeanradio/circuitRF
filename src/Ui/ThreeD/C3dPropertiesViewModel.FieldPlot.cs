@@ -114,6 +114,12 @@ public sealed partial class C3dPropertiesViewModel
     [ObservableProperty] private bool _plotSmooth;
     [ObservableProperty] private double _plotPercentile = 99;
     [ObservableProperty] private bool _plotFixRange;
+    /// <summary>brief-em3d-142 R-em3d142-5 — the plot's Transparency: the slider previews (the colour block alone) and the release
+    /// writes one undo entry; the box takes an exact percent; Default clears it. As the face image's row.</summary>
+    [ObservableProperty] private double _plotTransparencySlider;
+    [ObservableProperty] private string _plotTransparencyText = "";
+    /// <summary>A drag's value not yet written; written on release.</summary>
+    private int? _plotTransparencyDragged;
     /// <summary>brief-sar-6 R-sar6-5 — a SAR clip plane drawn as its maximum-intensity projection; offered for SAR only.</summary>
     [ObservableProperty] private bool _plotMip;
     [ObservableProperty] private bool _plotCanMip;
@@ -223,6 +229,7 @@ public sealed partial class C3dPropertiesViewModel
         PlotSmooth = p.Smooth;
         PlotPercentile = p.Percentile;
         PlotFixRange = p.FixRange;
+        LoadPlotTransparency(p);
         PlotMip = p.Mip;
         PlotCanMip = p.On == C3dFieldPlotOn.ClipPlane && FieldNames.IsSar(p.Quantity);
         // brief-em3d-100 — the drive, for a driven solution only (eigenmode, static and thermal normalise their own way)
@@ -444,6 +451,73 @@ public sealed partial class C3dPropertiesViewModel
             return;
         }
         CommitPlot($"{_plotName}'s drive {(to == C3dDriveReferredTo.Accepted ? "accepted" : "incident")}", x => x.DriveReferredTo = to);
+    }
+
+    // ── Transparency (brief-em3d-142) ─────────────────────────────────────────────────────────
+
+    /// <summary>The row from the plot — or, while a drag of THIS plot is under way across a reload, from the drag, so the thumb does
+    /// not jump back.</summary>
+    private void LoadPlotTransparency(C3dFieldPlot p)
+    {
+        _plotTransparencyDragged = Editor.IsPreviewingPlotTransparency(p.Name, out int? dragged) ? dragged ?? 0 : null;
+        int? shown = _plotTransparencyDragged is { } d ? (d == 0 ? null : d) : p.Transparency;
+        PlotTransparencySlider = shown ?? 0;
+        PlotTransparencyText = shown?.ToString(CultureInfo.InvariantCulture) ?? "";
+    }
+
+    /// <summary>After a reload: a drag whose plot is no longer shown here ends without writing.</summary>
+    private void EndStrayPlotTransparencyPreview()
+    {
+        if (_plotTransparencyDragged is null || !IsFieldPlot) { _plotTransparencyDragged = null; Editor.EndPlotTransparencyPreview(); }
+    }
+
+    partial void OnPlotTransparencySliderChanged(double value)
+    {
+        if (_loading || !IsFieldPlot) return;
+        int v = (int)Math.Clamp(Math.Round(value), 0, C3dTransparency.Max);
+        _plotTransparencyDragged = v;
+        _loading = true;
+        try { PlotTransparencyText = v == 0 ? "" : v.ToString(CultureInfo.InvariantCulture); }
+        finally { _loading = false; }
+        Editor.PreviewPlotTransparency(_plotName, v == 0 ? null : v);
+    }
+
+    /// <summary>The slider's release (and a key on it): the dragged value written, one undo entry per drag (none when it ends where
+    /// it began).</summary>
+    public void CommitPlotTransparencySlider()
+    {
+        if (_loading || !IsFieldPlot || _plotTransparencyDragged is not { } v) return;
+        _plotTransparencyDragged = null;
+        Editor.EndPlotTransparencyPreview(redraw: false);
+        WritePlotTransparency(v == 0 ? null : v);
+    }
+
+    /// <summary>The box's Enter or lost focus: a whole percent in range (empty is opaque), or the refusal and nothing written.</summary>
+    public void CommitPlotTransparencyText()
+    {
+        if (!IsFieldPlot) return;
+        string text = PlotTransparencyText.Trim();
+        if (text.Length == 0) { WritePlotTransparency(null); return; }
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) || !C3dTransparency.InRange(v))
+        {
+            Error = C3dTransparency.OutOfRange($"The field plot '{_plotName}'", int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1);
+            return;
+        }
+        WritePlotTransparency(v == 0 ? null : v);
+    }
+
+    [RelayCommand] private void PlotDefaultTransparency() => WritePlotTransparency(null);
+
+    private void WritePlotTransparency(int? percent)
+    {
+        if (Editor.FieldPlot(_plotName) is not { } p) return;
+        if (p.Transparency == percent)
+        {
+            Editor.EndPlotTransparencyPreview();
+            LoadPlotTransparency(p);
+            return;
+        }
+        CommitPlot($"Transparency of {_plotName}", x => x.Transparency = percent);
     }
 
     partial void OnPlotDbChanged(bool value) => CommitPlot($"{_plotName} in {(value ? "dB" : "linear units")}", p => p.Db = value);

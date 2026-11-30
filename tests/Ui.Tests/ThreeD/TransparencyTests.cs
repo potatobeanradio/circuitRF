@@ -144,6 +144,26 @@ public sealed class TransparencyTests : IDisposable
         Assert.Contains($"0 to {C3dTransparency.Max} %", vm.Properties.Error);
     }
 
+    /// <summary>brief-em3d-142 gate 1: a field plot's Transparency round-trips at 40, is omitted at 0 (and unset), never reaches a
+    /// run's document, and `check` refuses 96 with the object's sentence rather than clamping it.</summary>
+    [Fact]
+    public void Em142_Gate1_APlotsTransparency_RoundTrips_IsOmittedAtZero_AndIsRefusedPastTheCap()
+    {
+        var doc = new C3dDocument { FieldPlots = [new C3dFieldPlot { Name = "F", Transparency = 40 }] };
+        string text = C3dPersistence.Serialize(doc);
+        Assert.Contains("\"Transparency\": 40", text);
+        Assert.Equal(40, C3dPersistence.Deserialize(text).FieldPlots[0].Transparency);
+        Assert.DoesNotContain("FieldPlots", C3dPersistence.SerializeForRun(doc));
+        doc.FieldPlots[0].Transparency = 0;
+        Assert.DoesNotContain("Transparency", C3dPersistence.Serialize(doc));
+        Assert.Null(C3dPersistence.Deserialize(text.Replace("\"Transparency\": 40", "\"Transparency\": 0")).FieldPlots[0].Transparency);
+        Assert.DoesNotContain(C3dValidation.Validate(doc), d => d.Id == "c3d.transparency.range");
+        doc.FieldPlots[0].Transparency = C3dTransparency.Max + 1;
+        var refused = Assert.Single(C3dValidation.Validate(doc), d => d.Id == "c3d.transparency.range");
+        Assert.Contains(C3dTransparency.OutOfRange("The field plot 'F'", C3dTransparency.Max + 1), refused.Render());
+        Assert.Equal(C3dTransparency.Max + 1, doc.FieldPlots[0].Transparency);
+    }
+
     // ── 4. the drawing, and the cap in check and the CLI ────────────────────────────────────────
 
     /// <summary>Gate 4: a see-through lid hides nothing by default — the edges of what is behind it are drawn solid — and hides

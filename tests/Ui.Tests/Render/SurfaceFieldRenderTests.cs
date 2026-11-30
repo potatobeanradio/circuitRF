@@ -95,6 +95,39 @@ public sealed class SurfaceFieldRenderTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(T(15, 20), got, (hi - lo) / 50);
     }
 
+    // ── brief-em3d-142: a translucent plot ─────────────────────────────────────────────────
+
+    /// <summary>R-em3d142-4 — `render --field` of the Faces plot at 50 %: each pixel is the even blend of the field's colour (the
+    /// 0 % picture's) and the gold block it is painted on, which is now drawn under it — so the colour the blend implies under the
+    /// field is the block's one colour at two points whose field colours differ.</summary>
+    [Fact]
+    public void Em142_AFacesPlotAtFiftyPercent_IsBlendedOverTheBlockItCovers()
+    {
+        string c3d = Workspace();
+        string opaque = Path.Combine(_root, "opaque.png"), half = Path.Combine(_root, "half.png");
+        Render(c3d, opaque, "--field", "Top", "--view-dir", "top", "--no-mirror");
+        var doc = C3dPersistence.LoadFromFile(c3d);
+        doc.FieldPlots.Single(p => p.Name == "Top").Transparency = 50;
+        C3dPersistence.SaveToFile(c3d, doc);
+        Render(c3d, half, "--field", "Top", "--view-dir", "top", "--no-mirror");
+        using var a = SKBitmap.Decode(opaque);
+        using var b = SKBitmap.Decode(half);
+        var page = Page(0, 0, 20, 20);
+        var under = new List<(double R, double G, double B)>();
+        foreach (double x in (double[])[4, 16])
+        {
+            var p = page.Map(new Uv(x * UmM, 10 * UmM));
+            SKColor f = a.GetPixel((int)p.X, (int)p.Y), g = b.GetPixel((int)p.X, (int)p.Y);
+            output.WriteLine($"x = {x} µm: field {f}, at 50 % {g}");
+            Assert.NotEqual(f, g);
+            under.Add((2.0 * g.Red - f.Red, 2.0 * g.Green - f.Green, 2.0 * g.Blue - f.Blue));
+        }
+        Assert.NotEqual(a.GetPixel((int)page.Map(new Uv(4 * UmM, 10 * UmM)).X, (int)page.Map(new Uv(4 * UmM, 10 * UmM)).Y),
+                        a.GetPixel((int)page.Map(new Uv(16 * UmM, 10 * UmM)).X, (int)page.Map(new Uv(16 * UmM, 10 * UmM)).Y));
+        Assert.True(Math.Abs(under[0].R - under[1].R) <= 3 && Math.Abs(under[0].G - under[1].G) <= 3 && Math.Abs(under[0].B - under[1].B) <= 3,
+                    $"the block under the field read {under[0]} and {under[1]}");
+    }
+
     // ── the fixture ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>The block, its thermal setup, a symmetry plane at x = 0, an All Faces plot and a Faces plot of its top — and the
