@@ -32,6 +32,13 @@ version NEEDS section only), and the run refuses to package one above a floor. `
 as 2.36. Without an engine, on a host above the floor, the script offers to `apt-get install podman`.
 `CRF_ALLOW_NEW_GLIBC=1` packages anyway.
 
+**Disk space.** The first run in the release VM failed with "no space left on device" as podman saved the
+image's one big layer. The image is ~1 GB, nearly all of it two GCC toolchains: a minimal package set saved
+only 130 MB, so the package set stays as it is. Saving the layer briefly needs about twice its size.
+`build-linux.sh` now measures the free space where the engine stores images before it starts, and refuses
+with the two commands that usually free enough. It also deletes each OCCT build tree (~0.6 GB per
+architecture) from the baseline cache after the build, since only `install/` is read again.
+
 **Verified with Docker on a Mac:** the 1.9.7 x64 worker fails on stock `ubuntu:24.04` with the reported
 message. Built in the baseline image, both architectures need at most `GLIBC_2.35`/`GLIBCXX_3.4.30` and
 start, answer `--version` and pass `selftest` on stock `ubuntu:22.04` and `ubuntu:24.04`. The floor check

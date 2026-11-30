@@ -359,7 +359,33 @@ command -v readelf >/dev/null 2>&1 || {
 find_engine || true
 USE_BASELINE=0
 if [ -n "$CONTAINER_ENGINE" ] && { [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ] || [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; }; then
-    if "$CONTAINER_ENGINE" image inspect "$BASELINE_TAG" >/dev/null 2>&1; then
+    # FREE SPACE, checked before minutes of work rather than discovered at the end of them. The image is
+    # ~1 GB, and saving its one big layer briefly needs about twice that; each architecture's OCCT build
+    # needs ~0.7 GB while it runs and keeps ~0.1 GB (the build tree is deleted after, below). The engine's
+    # storage is where the image goes (rootless podman: under $HOME), so that is the filesystem measured.
+    IMAGE_MISSING=0
+    "$CONTAINER_ENGINE" image inspect "$BASELINE_TAG" >/dev/null 2>&1 || IMAGE_MISSING=1
+    NEED_MB=0
+    [ "$IMAGE_MISSING" = 1 ] && NEED_MB=$((NEED_MB + 2500))
+    for ARCH in $ARCHES; do
+        [ -f "${BASELINE_CACHE}/occt/${OCCT_VERSION}/linux-${ARCH}/install.json" ] || NEED_MB=$((NEED_MB + 800))
+    done
+    case "$CONTAINER_ENGINE" in
+        podman) STORE="$(podman info --format '{{.Store.GraphRoot}}' 2>/dev/null || true)" ;;
+        docker) STORE="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)" ;;
+    esac
+    [ -n "$STORE" ] || STORE="$HOME"
+    while [ ! -d "$STORE" ] && [ "$STORE" != / ]; do STORE="$(dirname "$STORE")"; done
+    FREE_MB="$(df -Pk "$STORE" 2>/dev/null | awk 'NR==2 {print int($4/1024)}')"
+    if [ "$NEED_MB" -gt 0 ] && [ -n "$FREE_MB" ] && [ "$FREE_MB" -lt "$NEED_MB" ]; then
+        echo "ERROR: the baseline build needs about ${NEED_MB} MB free on the filesystem holding ${STORE}," >&2
+        echo "       and it has ${FREE_MB} MB. What usually frees it:" >&2
+        echo "         ${CONTAINER_ENGINE} system prune -af        what an earlier, failed image build left behind" >&2
+        echo "         rm -rf ~/.circuitRF-build/occt/${OCCT_VERSION}/linux-*   OCCT built on this machine's own glibc," >&2
+        echo "                                              which the baseline route never uses" >&2
+        exit 1
+    fi
+    if [ "$IMAGE_MISSING" = 0 ]; then
         echo "The baseline image ${BASELINE_TAG} (${BASELINE_IMAGE}) is already built."
     else
         echo "Building the baseline image ${BASELINE_TAG} from ${BASELINE_IMAGE} with ${CONTAINER_ENGINE} (once; a few minutes)..."
@@ -398,7 +424,11 @@ build_native_helper() {
         esac
         "$CONTAINER_ENGINE" run --rm "${ids[@]}" -e HOME=/tmp -e CRF_OCCT_CACHE -e CRF_GDSTK_CACHE \
             -v "${ROOT}:${ROOT}" -v "${BASELINE_CACHE}:${BASELINE_CACHE}" -w "$ROOT" \
-            "$BASELINE_TAG" "${ROOT}/${script}" "$@"
+            "$BASELINE_TAG" "${ROOT}/${script}" "$@" || return 1
+        # OCCT's build tree (~0.6 GB per architecture) is never read again: ensure-built compiles the worker
+        # against install/. The cache keeps install.json, so nothing is rebuilt next time.
+        [ -n "$rid" ] && rm -rf "${BASELINE_CACHE}/occt/${OCCT_VERSION}/${rid}/build"
+        return 0
     else
         "${ROOT}/${script}" "$@"
     fi
