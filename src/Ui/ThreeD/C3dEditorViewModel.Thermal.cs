@@ -1172,6 +1172,9 @@ public sealed partial class C3dEditorViewModel
         if (item.Kind == EffectiveBlockKind && Document.EffectiveBlocks.FirstOrDefault(b => b.Name == name) is { } block)
             items.Add(new Viewer3DMenuItem(block.Enabled ? "Disable" : "Enable", () => Report(SetPlaceText(name, "Enabled", block.Enabled ? "false" : "true")),
                 Tip: block.Enabled ? "Solve the geometry under it as drawn." : "Replace the board, planes and vias inside it with one anisotropic block (an approximation)."));
+        if (item.Kind == EffectiveBlockKind)
+            items.Add(new Viewer3DMenuItem("Fit Height to Vias", () => Report(FitEffectiveBlockToVias(name)),
+                Tip: "From the bottom of the lowest via under it to the top of the highest: a block replaces a via only when it holds the whole via."));
         items.Add(hideShow);
         items.Add(Viewer3DMenuItem.Separator);
         items.Add(new Viewer3DMenuItem("Delete", () => DeleteThermalPlace(name)));

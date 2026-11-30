@@ -33026,6 +33026,29 @@ Not changed: the thermal sizing's MinThroughThickness = 2 for every solid. It is
 tetrahedra, and the DC lowering's in-plane sizing is the precedent. Changing it moves every validated thermal number, so it
 is a decision for its own measured brief.
 
+## Effective blocks short of the vias: the warning's count never moved (2026-11-30)
+
+The same user drew six effective blocks over the board's via arrays and still got the many-vias warning with all 622 barrels.
+Each block started on a face part-way up the board (z = 105 or 193.9 µm), and the through vias run from 0 to 1595.2 µm. `Lower`
+removes only solids the box holds whole (`Within`, `CoverTolerance`), so no block replaced a single via, and the warning gave no
+reason. The blocks' rows said "over N via(s)", because `Lower` counts a via whose axis is in the footprint at any height, which
+made it look as if they were working.
+
+- `ThermalEffectiveBlocks.ViasReachingOut` counts the unreplaced vias under an enabled block that run past its top or bottom,
+  and the span they run over. `D.ManyVias` now names that count, a block, the z span and the command. A via held top to bottom
+  but kept because an edge cuts its barrel is not counted: height cannot fix that. On this board, 41 of them sat under
+  block edges drawn through via columns.
+- `ThermalEffectiveBlocks.ViaHeight` is the height that holds every via under the footprint whole, or the board's thickness
+  when there is none. The editor's Fit Height to Vias (block row's context menu, one undo entry) writes it and clears any
+  expression on the z corner and size. The block's Effect row counts the vias left meshed.
+- Fitting the heights alone was not enough on this board: 153 vias were left and the estimate was 35 M tetrahedra / 17 GB.
+  Blocks only over the via arrays leave most of the board explicit, and that is where the elements are, not in the vias.
+  Moving the edges off the via barrels and filling the rest of the board with blocks gave 10 M tetrahedra with the PA's 35
+  thermal vias still explicit, and 74 k with a block over them too. That run finished in 85 s (93,565 tetrahedra, 0.8 GB peak),
+  hottest point 77.8 °C at 1 W, and the convergence check moved it by 2.7 % of its rise.
+
+Gate: `ThermalInterfacesBlocksTests.ABlockShortOfTheVias_SaysSo_AndFittingItsHeightReplacesThem`.
+
 ## Thin layers: flat elements in a thermal mesh, measured, not the DC rule (2026-11-29)
 
 Every thermal solid was sized through its thinnest dimension (`MinThroughThickness`, 2) over its whole extent, so a board's

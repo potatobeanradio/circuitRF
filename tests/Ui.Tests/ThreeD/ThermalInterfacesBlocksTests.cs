@@ -216,6 +216,56 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
     }
 
     /// <summary>
+    /// A block drawn from a face part-way up the board holds none of the through vias under it whole, so it replaces none and
+    /// the many-vias count does not move. Those vias are counted and their span given; Fit Height to Vias takes the block from
+    /// the lowest via's bottom to the highest via's top, and then every via under it is replaced.
+    /// </summary>
+    [Fact]
+    public void ABlockShortOfTheVias_SaysSo_AndFittingItsHeightReplacesThem()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), z1 = Z(e, 1);
+        var block = new C3dEffectiveBlock { Name = "vias", Enabled = true, Min = new(500 * Um, 500 * Um, z0 + 70 * Um), Size = new(2000 * Um, 2000 * Um, z1 - z0 - 70 * Um) };
+        var low = ThermalEffectiveBlocks.Lower(doc, e, block, e.Technology!, 0, out string? why);
+        Assert.True(low is not null, why);
+        var partly = ThermalEffectiveBlocks.ViasReachingOut(doc, e, [block], new HashSet<string>(low!.Removed));
+        Assert.Equal(16, partly.Count);
+        Assert.Equal(z0 * 1e-9, partly.Z0, 1e-12);
+        Assert.Equal(z1 * 1e-9, partly.Z1, 1e-12);
+        Assert.Contains("Fit Height to Vias", C3dThermal.D.ManyVias("T", 120, partly.Count, partly.Z0, partly.Z1, partly.Block).Render());
+
+        var fit = ThermalEffectiveBlocks.ViaHeight(doc, e, block, out why);
+        Assert.Equal((z0, z1 - z0), fit);
+        block.Min = new(block.Min.X, block.Min.Y, fit!.Value.MinZ);
+        block.Size = new(block.Size.X, block.Size.Y, fit.Value.SizeZ);
+        low = ThermalEffectiveBlocks.Lower(doc, e, block, e.Technology!, 0, out why);
+        Assert.True(low is not null, why);
+        Assert.Equal(16, low!.Removed.Count(n => e.Origins[n].Kind == Em3dObjectKind.Via && e.Solids.First(s => s.Name == n).Role != Em3dRole.Air));
+        Assert.Equal(0, ThermalEffectiveBlocks.ViasReachingOut(doc, e, [block], new HashSet<string>(low.Removed)).Count);
+
+        // the editor's Fit Height to Vias: the same height, one undo entry, and the footprint kept
+        block.Min = new(500 * Um, 500 * Um, z0 + 70 * Um);
+        block.Size = new(2000 * Um, 2000 * Um, z1 - z0 - 70 * Um);
+        doc.EffectiveBlocks = [block];
+        string path = WriteC3d(ws, doc);
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        using var vm = new CircuitRF.Ui.ThreeD.C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => new PatchRecordingBackend(),
+                                                                  () => Path.Combine(ws, ".cws"), posted.Enqueue);
+        vm.Start();
+        Assert.True(SpinWait.SpinUntil(() => { while (posted.TryDequeue(out var a)) a(); return vm.Elaboration is { Ok: true }; },
+                                       TimeSpan.FromSeconds(30)), "the model never elaborated");
+        Assert.Contains("16 via(s) run past its top or bottom", vm.EffectiveBlockSummary(vm.Document.EffectiveBlocks[0]));
+        Assert.Null(vm.FitEffectiveBlockToVias("vias"));
+        var fitted = vm.Document.EffectiveBlocks[0];
+        Assert.Equal((z0, z1 - z0, 500 * Um, 2000 * Um), (fitted.Min.Z, fitted.Size.Z, fitted.Min.X, fitted.Size.X));
+        Assert.DoesNotContain("run past", vm.EffectiveBlockSummary(fitted));
+        vm.UndoRedo.Undo();
+        Assert.Equal(z0 + 70 * Um, vm.Document.EffectiveBlocks[0].Min.Z);
+    }
+
+    /// <summary>
     /// A stackup entry that names no material carries its own εr and tanδ and no thermal conductivity. Check skipped it as an
     /// undefined material, so a board straight from an import passed check and Simulate, and the run reached the solve after
     /// the whole mesh. It is refused, naming the entry and how to give it one.

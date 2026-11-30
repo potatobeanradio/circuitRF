@@ -1511,7 +1511,13 @@ thermal run replaces the board dielectric, copper planes and via barrels inside 
 (k_xy, k_xy, k_z) — hundreds of thin barrels stop forcing tiny elements. It is an **approximation** and is drawn
 **disabled**: enable it from its row or in Properties, which show the tensor it would carry; disabled, the geometry is
 solved as drawn, so comparing the two is one toggle. A box that cuts into anything else (a flange, a die) is refused,
-naming it. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
+naming it.
+
+A block replaces a via only when it holds the whole via, top to bottom, with no edge through its barrel. A via the block
+leaves outside stays meshed, and the block's row counts the vias that run past its top or bottom. Right-click the block ▸
+**Fit Height to Vias** sets the box to run from the bottom of the lowest via under it to the top of the highest. With no via
+under it, it takes the board's thickness. On a whole board, cover all of it, not only the via arrays: board left outside
+the blocks is meshed with its copper as drawn, and that costs far more than the vias. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
 copper, dielectric and void measured exactly over the box's footprint:
 
 - through the layer, k_z = f_Cu·k_Cu + f_d·k_d;

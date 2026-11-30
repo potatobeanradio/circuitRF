@@ -287,6 +287,72 @@ public static class ThermalEffectiveBlocks
         return new EffectiveBlockLowering(b.Name, solid, removed, mix, vias.Count);
     }
 
+    /// <summary>Whether <paramref name="s"/> is a via barrel whose axis lies in the plan-view footprint of the box
+    /// <paramref name="lo"/>–<paramref name="hi"/>: the vias a block counts, as <see cref="Lower"/> counts them.</summary>
+    private static bool ViaUnder(C3dElaboration e, Em3dSolid s, Point3 lo, Point3 hi)
+        => s.Role != Em3dRole.Air && e.Origins.TryGetValue(s.Name, out var o) && o.Kind == Em3dObjectKind.Via && s.Primitive is Em3dCylinder c &&
+           c.AxisStart.X >= lo.X && c.AxisStart.X <= hi.X && c.AxisStart.Y >= lo.Y && c.AxisStart.Y <= hi.Y;
+
+    /// <summary>
+    /// The height block <paramref name="b"/> takes to hold whole every via under its footprint: (Min z, Size z) in DBU, from the
+    /// lowest via's bottom to the highest via's top. With no via under it, the board's own thickness there (every solid a block
+    /// may replace that the footprint reaches). A block replaces a via only when it holds the via's whole height, so a block
+    /// drawn from a face part-way up the board replaced none of them, and the many-vias warning kept its count. Null with why.
+    /// </summary>
+    public static (long MinZ, long SizeZ)? ViaHeight(C3dDocument doc, C3dElaboration e, C3dEffectiveBlock b, out string? why)
+    {
+        why = null;
+        var (lo, hi) = Box(doc, b);
+        double tol = 1e-6 / doc.DbuPerMicron;
+        double z0 = double.PositiveInfinity, z1 = double.NegativeInfinity;
+        foreach (var s in e.Solids.Where(s => ViaUnder(e, s, lo, hi)))
+        {
+            var bb = Em3dProblem.Bounds(s.Primitive);
+            z0 = Math.Min(z0, bb.Z0); z1 = Math.Max(z1, bb.Z1);
+        }
+        if (z1 <= z0)
+            foreach (var s in e.Solids.Where(s => s.Role != Em3dRole.Air && Replaceable(e, s)))
+            {
+                var bb = Em3dProblem.Bounds(s.Primitive);
+                if (!(bb.X0 < hi.X - tol && bb.X1 > lo.X + tol && bb.Y0 < hi.Y - tol && bb.Y1 > lo.Y + tol)) continue;
+                z0 = Math.Min(z0, bb.Z0); z1 = Math.Max(z1, bb.Z1);
+            }
+        if (z1 <= z0) { why = $"Effective block '{b.Name}' lies over no board: there is no via, plane or board dielectric under it."; return null; }
+        double m = 1e-6 / doc.DbuPerMicron;
+        long lo64 = (long)Math.Round(z0 / m, MidpointRounding.AwayFromZero), hi64 = (long)Math.Round(z1 / m, MidpointRounding.AwayFromZero);
+        return (lo64, hi64 - lo64);
+    }
+
+    /// <summary>
+    /// The via barrels under an enabled block's footprint that no block replaces because they run past its top or bottom, and
+    /// the z span they run over (metres). What the many-vias warning and a block's row say: such a via stays meshed one by one.
+    /// </summary>
+    public static (int Count, double Z0, double Z1, string Block) ViasReachingOut(C3dDocument doc, C3dElaboration e,
+                                                                                  IReadOnlyList<C3dEffectiveBlock> blocks,
+                                                                                  IReadOnlySet<string> replaced)
+    {
+        int n = 0;
+        double z0 = double.PositiveInfinity, z1 = double.NegativeInfinity;
+        string first = "";
+        var boxes = blocks.Select(b => (b.Name, Box: Box(doc, b))).ToList();
+        foreach (var s in e.Solids)
+        {
+            if (replaced.Contains(s.Name)) continue;
+            foreach (var (name, (lo, hi)) in boxes)
+            {
+                if (!ViaUnder(e, s, lo, hi)) continue;
+                var bb = Em3dProblem.Bounds(s.Primitive);
+                if (bb.Z1 <= lo.Z || bb.Z0 >= hi.Z) continue;    // wholly above or below it: the block was never over it
+                // held top to bottom, it is kept for another reason (its barrel straddles the block's side), which height cannot fix
+                if (bb.Z0 >= lo.Z - CoverTolerance && bb.Z1 <= hi.Z + CoverTolerance) continue;
+                if (n++ == 0) first = name;
+                z0 = Math.Min(z0, bb.Z0); z1 = Math.Max(z1, bb.Z1);
+                break;
+            }
+        }
+        return (n, z0, z1, first);
+    }
+
     /// <summary>The material name an effective block's region carries (no technology record has it).</summary>
     public static string EffectiveMaterial(string block) => $"effective block {block}";
 

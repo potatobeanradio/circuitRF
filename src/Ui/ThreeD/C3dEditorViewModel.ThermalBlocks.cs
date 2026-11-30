@@ -24,9 +24,35 @@ public sealed partial class C3dEditorViewModel
     {
         if (Elaboration is not { Ok: true, Technology: { } tech } e) return "The model does not elaborate, so the block cannot be measured.";
         var low = ThermalEffectiveBlocks.Lower(Document, e, b, tech, int.MaxValue, out string? why);
-        return low is null ? why! : $"k_xy {G(low.Mixture.KXy)}, k_z {G(low.Mixture.KZ)} W/(m·K) over {low.Vias} via(s), replacing {low.Removed.Count} solid(s)" +
-                                    (b.Enabled ? "" : " — when enabled");
+        if (low is null) return why!;
+        int partly = ThermalEffectiveBlocks.ViasReachingOut(Document, e, [b], new HashSet<string>(low.Removed, StringComparer.Ordinal)).Count;
+        return $"k_xy {G(low.Mixture.KXy)}, k_z {G(low.Mixture.KZ)} W/(m·K) over {low.Vias} via(s), replacing {low.Removed.Count} solid(s)" +
+               (b.Enabled ? "" : " — when enabled") +
+               (partly > 0 ? $"; {partly} via(s) run past its top or bottom and stay meshed (Fit Height to Vias)" : "");
         static string G(double v) => v.ToString("G4", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Sets block <paramref name="name"/>'s height to hold whole every via under it (<see cref="ThermalEffectiveBlocks.ViaHeight"/>),
+    /// keeping its footprint: one undo entry. A block replaces a via only when it holds the whole via. Null, or why not.
+    /// </summary>
+    public string? FitEffectiveBlockToVias(string name)
+    {
+        if (Document.EffectiveBlocks.FirstOrDefault(x => x.Name == name) is not { } b) return $"This 3D view has no effective block named '{name}'.";
+        if (Elaboration is not { Ok: true } e) return "The model does not elaborate, so the vias under the block cannot be found.";
+        if (ThermalEffectiveBlocks.ViaHeight(Document, e, b, out string? why) is not { } fit) return why;
+        if (fit.MinZ == b.Min.Z && fit.SizeZ == b.Size.Z) { StatusMessage = $"Effective block '{name}' already holds the vias under it whole."; return null; }
+        return EditNames($"Fit {name} to its vias", (doc, _) =>
+        {
+            if (doc.EffectiveBlocks.FirstOrDefault(x => x.Name == name) is not { } copy) return $"This 3D view has no effective block named '{name}'.";
+            foreach (var (path, value) in new[] { ("Min[2]", fit.MinZ), ("Size[2]", fit.SizeZ) })
+            {
+                if (C3dBindings.Find(copy, path) is not { } f) return $"'{name}' has no {path}.";
+                C3dBindings.SetExpr(f.Owner, f.Spec, f.Component, null);     // a bound height gives way to the fitted one
+                C3dBindings.SetNumber(f.Owner, f.Spec, f.Component, value);
+            }
+            return null;
+        });
     }
 
     /// <summary>

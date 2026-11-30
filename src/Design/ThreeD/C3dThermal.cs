@@ -738,7 +738,16 @@ public static class C3dThermal
             var replacedNow = doc.EffectiveBlocks.Any(b => b.Enabled) ? ReplacedBy(doc, e) : [];
             int barrels = e.Solids.Count(x => x.Role != Em3dRole.Air && e.Origins.TryGetValue(x.Name, out var o) && o.Kind == Em3dObjectKind.Via
                                               && !replacedNow.ContainsKey(x.Name));
-            if (barrels > ManyViaBarrels) found.Add(D.ManyVias(name, barrels));
+            if (barrels > ManyViaBarrels)
+            {
+                // a block drawn from a face part-way up the board holds none of the vias under it whole, so it replaces none:
+                // the count did not move, and the warning said nothing about why
+                var partly = doc.EffectiveBlocks.Any(b => b.Enabled)
+                    ? Thermal.ThermalEffectiveBlocks.ViasReachingOut(doc, e, [.. doc.EffectiveBlocks.Where(b => b.Enabled)],
+                                                                     new HashSet<string>(replacedNow.Keys, StringComparer.Ordinal))
+                    : (0, 0, 0, "");
+                found.Add(D.ManyVias(name, barrels, partly.Count, partly.Z0, partly.Z1, partly.Block));
+            }
             // the records the run will READ, held to the materials' own rules (a table running backwards, a k of zero): a
             // .ctech's check says so too, but a .c3d's check is what stands between the record and the solver
             // (one at a time: two technologies' same-name records are not a duplicate)
@@ -1295,12 +1304,22 @@ public static class C3dThermal
                  "(ThermalK or ThermalKVsTemp). A thermal run never assumes one: add it to the material.",
                  ("setup", setup), ("material", material),
                  ("objects", List(objects.Take(4)) + (objects.Count > 4 ? $" and {objects.Count - 4} more" : "")));
-        public static Diagnostic ManyVias(string setup, int barrels)
-            => Diagnostic.Create(ManyViasId, DiagnosticSeverity.Warning,
-                 "Thermal setup '{setup}' meshes {barrels} via barrels one by one: cutting each out of every layer it passes takes a long " +
-                 "time and a lot of memory, and may not finish on a whole board. An effective block (3D ▸ Draw ▸ Effective Block, then " +
-                 "Model on) stands in for the vias, planes and dielectric under it with one anisotropic block.",
-                 ("setup", setup), ("barrels", barrels.ToString(CultureInfo.InvariantCulture)));
+        public static Diagnostic ManyVias(string setup, int barrels, int partly = 0, double z0 = 0, double z1 = 0, string block = "")
+            => partly == 0
+                ? Diagnostic.Create(ManyViasId, DiagnosticSeverity.Warning,
+                    "Thermal setup '{setup}' meshes {barrels} via barrels one by one: cutting each out of every layer it passes takes a long " +
+                    "time and a lot of memory, and may not finish on a whole board. An effective block (3D ▸ Draw ▸ Effective Block, then " +
+                    "Model on) stands in for the vias, planes and dielectric under it with one anisotropic block.",
+                    ("setup", setup), ("barrels", barrels.ToString(CultureInfo.InvariantCulture)))
+                : Diagnostic.Create(ManyViasId, DiagnosticSeverity.Warning,
+                    "Thermal setup '{setup}' meshes {barrels} via barrels one by one. {partly} of them are under an effective block " +
+                    "('{block}' among them) but run past its top or bottom, and a block replaces a via only when it holds the whole via: " +
+                    "those vias run from z = {z0} to {z1} µm. Right-click the block ▸ Fit Height to Vias, or set its corner z and z size to " +
+                    "that span.",
+                    ("setup", setup), ("barrels", barrels.ToString(CultureInfo.InvariantCulture)),
+                    ("partly", partly.ToString(CultureInfo.InvariantCulture)), ("block", block),
+                    ("z0", (z0 * 1e6).ToString("0.###", CultureInfo.InvariantCulture)),
+                    ("z1", (z1 * 1e6).ToString("0.###", CultureInfo.InvariantCulture)));
         public static Diagnostic StackupK(string setup, string entry, IReadOnlyList<string> objects)
             => E(MaterialKId, "Thermal setup '{setup}' meshes {objects}, from the stackup entry '{entry}', which names no material: its own " +
                  "numbers (εr, tanδ) state no thermal conductivity. A thermal run never assumes one: in the technology's stackup, set the " +
