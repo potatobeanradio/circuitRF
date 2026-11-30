@@ -31,8 +31,14 @@ public sealed class Pcd11AuthoringTests : IDisposable
         Assert.Contains(vm.Schematic.Components, c => c.Symbol == SymbolKind.Ground);
 
         await vm.DesignAsync(0);
+        // nothing to draw from yet: Draw MSHAPE is greyed and its tooltip says what to do, rather than taking corners on a
+        // blank canvas and refusing at the double-click
+        Assert.False(vm.CanDraw);
+        Assert.StartsWith("Drop a part", vm.DrawTip, StringComparison.Ordinal);
         Assert.True(vm.DropPartAt(vm.PartFor(SymbolKind.Mlin, 2), 0, 0), vm.Status);
         Assert.Empty(PCellAuthoring.FreePins(vm.Schematic, ports: true));   // P1 is joined
+        await vm.DesignAsync(0);
+        Assert.True(vm.CanDraw);
 
         Assert.True(vm.AddPort(), vm.Status);
         Assert.Equal([1, 2], PCellDesign.TerminalsOf(vm.Schematic).Select(t => t.Port));

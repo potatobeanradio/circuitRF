@@ -127,6 +127,19 @@ public sealed class AutoCreateDataDisplaySinglePlotTests : IDisposable
         return path;
     }
 
+    // A thermal run with no probe and no sweep: its two energy scalars, and its notes as a cube over the `note` axis (the
+    // sentences as labels, placeholder values) — the shape ThermalRunService writes.
+    private static string WriteThermalNoProbeNpy(string dir, string fileName)
+    {
+        var ds = new DataSet();
+        ds.AddToGroup("thermal", "Energy:balance", DataCube.Scalar(1.7e-11));
+        ds.AddToGroup("thermal", "Energy:in", DataCube.Scalar(1.0));
+        ds.AddToGroup("Notes", "Notes", new DataCube([new Axis("note", [0.0, 1.0], "", ["21,038 unknowns.", "Newton converged."])], new double[2]));
+        var path = Path.Combine(dir, fileName);
+        DataSetExporter.Export(ds, path, ExportFormat.Npy);
+        return path;
+    }
+
     // A fresh DisplayWindowViewModel's initial tab already seeds one empty Smith plot
     // (DataDisplayViewModel's own "starts empty; user authors it" constructor default) — the
     // premise the auto-create bug fix depends on.
@@ -211,6 +224,22 @@ public sealed class AutoCreateDataDisplaySinglePlotTests : IDisposable
 
         Assert.Single(newVm.Window.DataDisplay!.Plots);   // never two plots
         Assert.Equal(PlotType.Table, newVm.Window.DataDisplay!.Plots[0].Inspector.PlotType);
+    }
+
+    // A run's notes are sentences: a thermal run with no probe opened a Rect plot of Notes.Notes, a flat line at zero.
+    [Fact]
+    public void ThermalRunWithNoProbe_AutoCreate_IsTable_AndNeverSeedsTheNotes()
+    {
+        var dir  = MakeTempDir();
+        var path = WriteThermalNoProbeNpy(dir, "fab T1.thermal.npy");
+
+        var newVm = new DataDisplayDocumentViewModel();
+        newVm.Window.DataSourceLibrary.ResultsRootProvider = () => dir;
+        SeedDefaultPlot(newVm, path);
+
+        var plot = newVm.Window.DataDisplay!.Plots.Single();
+        Assert.Equal(PlotType.Table, plot.Inspector.PlotType);
+        Assert.DoesNotContain(plot.Inspector.Traces, t => (t.Trace.CubeName ?? "").Contains("Notes", StringComparison.Ordinal));
     }
 
     [Fact]

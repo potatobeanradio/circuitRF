@@ -48,8 +48,10 @@ public static class SeedSlice
         for (int d = 0; d < axes.Count; d++)
             // `opvar` joins node/branch as a LABEL axis, not a plottable one: its entries are
             // different quantities (a transconductance beside a capacitance beside a temperature),
-            // so plotting along it draws one line through numbers that share no unit.
-            if (axes[d].Name is not "node" and not "branch" and not "opvar") return d;
+            // so plotting along it draws one line through numbers that share no unit. `note` is a run's sentences (thermal,
+            // static, eigenmode, a solver comparison): its values are placeholders, and a thermal run with no probe opened
+            // its Data Display on Notes.Notes, a flat line at zero.
+            if (axes[d].Name is not "node" and not "branch" and not "opvar" and not "note") return d;
         return -1;
     }
 

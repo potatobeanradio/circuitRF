@@ -2910,3 +2910,12 @@ iterates it. Do not add a third box kind with its own copies of those loops.
   is, so an undo or a link animates too, and every export draws the button at rest.
 - **A marker's box card** (`Marker.InfoBoxCard`) is null in files from before and keeps the Marker Box setting;
   a marker added in the Data Display takes its plot's `Card`.
+
+## A thermal run's Data Display opened on Notes.Notes (2026-11-30)
+
+Every successful EM run, thermal included, opens a Data Display seeded on the "best" cube. A run's notes are written as a cube
+over a `note` axis: the sentences as labels, placeholder values (thermal, static, eigenmode, a solver comparison, intrinsic
+extraction). `SeedSlice.DefaultXAxis` treated `node`, `branch` and `opvar` as label axes but not `note`, so a thermal result
+with no probe and no sweep, whose other cubes are scalars, opened a Rect plot of Notes.Notes: a flat line at zero. `note` is
+now a label axis, and `FirstPlottableCubeName` never seeds a cube on one (the trace picker still lists it). Such a run now
+opens a Table. Gate: `AutoCreateDataDisplaySinglePlotTests.ThermalRunWithNoProbe_AutoCreate_IsTable_AndNeverSeedsTheNotes`.

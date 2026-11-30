@@ -908,6 +908,8 @@ public partial class PlotInspectorViewModel : ViewModelBase
                 if (bareName.EndsWith("Converged", StringComparison.Ordinal) ||
                     bareName.EndsWith("Residual",  StringComparison.Ordinal)) continue;
                 if ((bareName == "I" || bareName == "INl") && cube.Axes.Any(a => a.Name == "node")) continue;
+                // a run's notes are sentences, not data: never seeded, in a Table either (the picker still lists them)
+                if (cube.Axes.Any(a => a.Name == "note")) continue;
                 // Scalars are Table-only — and so is a cube whose every axis is a label axis (an
                 // unswept DC run's V[node]): it has no X, so a Rect plot shows it as <invalid>.
                 if (!allowScalars && (cube.Rank == 0 || TraceRowViewModel.DefaultXAxis(cube) < 0)) continue;

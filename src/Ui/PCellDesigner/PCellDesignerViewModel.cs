@@ -165,7 +165,19 @@ public sealed partial class PCellDesignerViewModel : ObservableObject
     public string Title => $"PCell Designer — {CellName}";
 
     /// <summary>The planned layout at the current values (R-pcd6-2), or null when it could not be planned.</summary>
-    [ObservableProperty] private LayoutView? _layout;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDraw))]
+    [NotifyPropertyChangedFor(nameof(DrawTip))]
+    private LayoutView? _layout;
+
+    /// <summary>Draw MSHAPE places the shape from a pin, so on a cell with no part yet it has nothing to start from: the
+    /// button is greyed until it has, rather than taking corners on a blank page and refusing at the double-click.</summary>
+    public bool CanDraw => Pins().Any();
+
+    /// <summary>The Draw MSHAPE button's tooltip: how to draw, or why it cannot yet.</summary>
+    public string DrawTip => CanDraw
+        ? "Click the corners of a drawn shape; double-click or Enter finishes, Esc cancels. Its pin 1 joins the nearest pin when you start on one"
+        : "Drop a part from the Library first (a line, say): a drawn shape is placed from a pin of the cell, and an empty canvas has no scale to draw on";
 
     /// <summary>What the plan reported: its refusal, or its warnings.</summary>
     [ObservableProperty] private string _layoutNote = "";

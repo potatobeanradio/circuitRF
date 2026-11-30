@@ -43072,3 +43072,11 @@ grounds. The step is now 900 (the Match pitch plus two grid steps) and the tank 
 - Gate: `ClipboardVectorFormatTests.EveryVectorCopy_WritesTheWindowsClipboardItselfOnWindows`. Any source
   file that puts a vector picture on the clipboard must also call `WindowsClipboard.SetClipboard`. It has
   not been pasted into PowerPoint on Windows.
+
+## PCell Designer: Draw MSHAPE on a fresh cell took corners and drew nothing (2026-11-30)
+
+A drawn shape is placed from a pin of the cell (`DrawShape` joins the nearest pin or offsets from it). A fresh cell holds only
+Port 1 and its ground, so it has no layout and no pin: the canvas has no scale, the clicked corners were not drawn, and the
+double-click ended in a status-line refusal that was easy to miss. Making Draw join Port 1 instead, as a dropped part does,
+would size the shape from a canvas with no scale, so Draw MSHAPE is greyed (`CanDraw`, any pin of the planned layout) until
+the cell has a part, and its tooltip (shown when disabled) says to drop one first. Gate: `Pcd11AuthoringTests.ANewCell_…`.
