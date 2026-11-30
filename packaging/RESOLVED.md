@@ -5,6 +5,40 @@ symptom first, because that is what the next person will have in front of them.
 
 ---
 
+## The Linux geometry kernel would not start on Ubuntu 24.04: it needed glibc 2.43 (issue 94, 2026-11-29)
+
+**Symptom:** on Ubuntu 24.04 (glibc 2.39), from both the tarball and the AppImage, the log said the
+geometry kernel "did not start", with `/lib/x86_64-linux-gnu/libm.so.6: version 'GLIBC_2.43' not found
+(required by .../libTKMath.so.8.0)`, and the same for `libTKG2d`, `libTKG3d` and `libTKService`.
+
+**Cause.** 1.9.7's Linux packages were made on a distribution with glibc 2.43 and GCC 15.2, and
+`tools/geometry-worker/build.sh` compiles OCCT and the worker with the host compiler. A native ELF needs
+the symbol versions of the C library it was LINKED against (here `acosf`, `sqrtf` and `remainder` at
+`GLIBC_2.43`, and `fmod` and the C23 `__isoc23_strtol` family at `GLIBC_2.38`), and the loader refuses it
+on anything older. Nothing at packaging time noticed, because CliSmoke runs the kernel on the packaging
+machine, which has the newer glibc. The gdstk worker needed `GLIBC_2.38` in the same way, so it worked on
+24.04 but would not start on 22.04 or Debian 12. Everything else in the publish tree (the .NET runtime,
+the NuGet native libraries, the device and OSDI workers) needed `GLIBC_2.34` at most.
+
+**What ships now.** `packaging/linux/baseline/` holds the floor and the image that meets it:
+`baseline.env` (`BASELINE_IMAGE=ubuntu:22.04`, `GLIBC_FLOOR=2.35`, `GLIBCXX_FLOOR=3.4.30`,
+`CXXABI_FLOOR=1.3.13`, and a CMake binary pinned by SHA-256, because 22.04's own CMake is 3.22 and the gdstk
+worker needs 3.26) and a `Dockerfile` with the native and cross g++. With docker or podman present,
+`build-linux.sh` compiles both kernels for both architectures in that image. It runs them as the calling
+user, with the repository and `~/.circuitRF-build/baseline/<image>/` mounted at their own paths, and the
+publish's ensure-built steps read the same caches. A cache built on the host's newer glibc is never reused.
+Then, however they were built, **every ELF in each publish tree is read back with `readelf -V`** (the
+version NEEDS section only), and the run refuses to package one above a floor. `GLIBC_ABI_DT_RELR` counts
+as 2.36. Without an engine, on a host above the floor, the script offers to `apt-get install podman`.
+`CRF_ALLOW_NEW_GLIBC=1` packages anyway.
+
+**Verified with Docker on a Mac:** the 1.9.7 x64 worker fails on stock `ubuntu:24.04` with the reported
+message. Built in the baseline image, both architectures need at most `GLIBC_2.35`/`GLIBCXX_3.4.30` and
+start, answer `--version` and pass `selftest` on stock `ubuntu:22.04` and `ubuntu:24.04`. The floor check
+run over the 1.9.7 trees lists the kernel's libraries, its worker and the gdstk worker, and nothing else.
+
+---
+
 ## The Windows installer offered no choice of folder, and an upgrade would have ignored one (R-inst, 2026-10-15)
 
 **Symptom:** a first-time Windows user could not tell where circuitRF had installed and asked to choose

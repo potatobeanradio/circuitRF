@@ -1847,6 +1847,29 @@ public class PackagingScriptTests
     }
 
     /// <summary>
+    /// <b>Linux compiles both kernels on the baseline image, and refuses to package any ELF above its glibc
+    /// floor</b> (issue 94): 1.9.7's geometry kernel was linked on a glibc 2.43 machine and would not start on
+    /// Ubuntu 24.04, while every check passed because the packaging machine itself ran it. The floor and the
+    /// image are one file; the check reads every ELF of the publish tree before any package is made.
+    /// </summary>
+    [Fact]
+    public void TheLinuxScript_BuildsTheKernelsOnTheBaseline_AndRefusesAnElfAboveTheGlibcFloor()
+    {
+        string env = File.ReadAllText(RepoFile("packaging", "linux", "baseline", "baseline.env"));
+        foreach (var key in new[] { "BASELINE_IMAGE", "GLIBC_FLOOR", "GLIBCXX_FLOOR", "CXXABI_FLOOR" })
+            Assert.Matches(@"(?m)^" + key + @"=\S+", env);
+        Assert.Matches(@"(?m)^FROM \$\{BASELINE_IMAGE\}", File.ReadAllText(RepoFile("packaging", "linux", "baseline", "Dockerfile")));
+
+        string script = Code(File.ReadAllText(RepoFile("packaging", "linux", "build-linux.sh")));
+        Assert.Contains("baseline.env", script, StringComparison.Ordinal);
+        Assert.Matches(@"build_native_helper tools/geometry-worker/build\.sh", script);
+        Assert.Matches(@"build_native_helper tools/gdstk-worker/build\.sh", script);
+        int check = script.IndexOf("floor_violations \"$PUBLISH\"", StringComparison.Ordinal);
+        int pack  = script.IndexOf("for KIND in $KINDS", StringComparison.Ordinal);
+        Assert.True(check >= 0 && pack > check, "build-linux.sh must check the publish tree against the glibc floor before packaging it");
+    }
+
+    /// <summary>
     /// <b>macOS signs the gdstk worker on its own before the re-seal</b> (R-oas-1d); harmonicaRF and wBond
     /// do not load it, so they drop it.
     /// </summary>

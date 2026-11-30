@@ -50,6 +50,9 @@ set -euo pipefail
 # Requires: .NET 10 SDK, and fpm (https://fpm.readthedocs.io) only if you are building .deb files:
 #     sudo apt-get install ruby-dev build-essential && sudo gem install fpm
 # fpm, not dotnet-deb: that tool targets .NET 9 and does not work with .NET 10.
+# docker or podman (sudo apt-get install podman), so the geometry kernel and the gdstk worker are
+# compiled against an old glibc (packaging/linux/baseline/) rather than this machine's; without one, on
+# a machine newer than that floor, the run refuses to package them. readelf (binutils) checks the floor.
 # The AppImage needs curl or wget once, to fetch the tools packaging/linux/appimage.env pins, and no
 # FUSE: the packing tool runs with APPIMAGE_EXTRACT_AND_RUN=1, so a container or a CI runner can pack.
 # It also needs zsyncmake (sudo apt-get install zsync): every AppImage carries update information for
@@ -232,6 +235,54 @@ GDSTK_VERSION=$(sed -n 's/^GDSTK_VERSION=//p' "$GDSTK_RECIPE")
 GDSTK_RIDS=$(sed -n 's/^KERNEL_RIDS=//p' "$GDSTK_RECIPE")
 NO_GDSTK=""
 
+# -- The glibc floor, and the image that meets it (issue 94) -------------------
+#
+# A native ELF needs the C library symbol versions of the machine that LINKED it, and the loader refuses
+# to start it on anything older. The .NET runtime and every NuGet native library are built for an old
+# glibc already; the geometry kernel and the gdstk worker are compiled HERE, and took whatever this
+# machine had. 1.9.7 was packaged on a glibc 2.43 distribution, and its geometry kernel would not start
+# on Ubuntu 24.04 (2.39) - "version `GLIBC_2.43' not found" - while every check here passed, because
+# this machine runs it fine.
+#
+# So, with docker or podman present, those two are compiled inside packaging/linux/baseline/'s image
+# (BASELINE_IMAGE in baseline.env), against their own caches under ~/.circuitRF-build/baseline/ so a
+# build made on this machine's newer glibc is never reused. And whatever built them, every ELF in each
+# publish tree is read back (floor_violations, below) and the run REFUSES to package one that needs a
+# GLIBC, GLIBCXX or CXXABI version above baseline.env's floors. CRF_ALLOW_NEW_GLIBC=1 packages it anyway.
+BASELINE_DIR="${HERE}/baseline"
+BASELINE_ENV="${BASELINE_DIR}/baseline.env"
+baseline_val() { sed -n "s/^$1=//p" "$BASELINE_ENV"; }
+BASELINE_IMAGE="$(baseline_val BASELINE_IMAGE)"
+GLIBC_FLOOR="$(baseline_val GLIBC_FLOOR)"
+GLIBCXX_FLOOR="$(baseline_val GLIBCXX_FLOOR)"
+CXXABI_FLOOR="$(baseline_val CXXABI_FLOOR)"
+if [ -z "$BASELINE_IMAGE" ] || [ -z "$GLIBC_FLOOR" ] || [ -z "$GLIBCXX_FLOOR" ] || [ -z "$CXXABI_FLOOR" ]; then
+    echo "ERROR: ${BASELINE_ENV} must name BASELINE_IMAGE, GLIBC_FLOOR, GLIBCXX_FLOOR and CXXABI_FLOOR." >&2
+    exit 1
+fi
+# The image's tag is the hash of what defines it, so an edit to either file builds a fresh one.
+BASELINE_TAG="crf-linux-baseline:$(cat "${BASELINE_DIR}/Dockerfile" "$BASELINE_ENV" | sha256_of /dev/stdin | cut -c1-12)"
+BASELINE_CACHE="${CRF_BASELINE_CACHE:-$HOME/.circuitRF-build/baseline}/$(echo "$BASELINE_IMAGE" | tr ':/' '--')"
+
+# true when version $1 is strictly above version $2 (sort -V orders 2.9 below 2.10).
+ver_gt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+
+# A container engine that can actually run something now: docker's client is often installed without
+# a daemon, or without this user in its group.
+CONTAINER_ENGINE=""
+find_engine() {
+    CONTAINER_ENGINE=""
+    local e
+    for e in docker podman; do
+        if command -v "$e" >/dev/null 2>&1 && "$e" info >/dev/null 2>&1; then CONTAINER_ENGINE="$e"; return 0; fi
+    done
+    return 1
+}
+find_engine || true
+HOST_GLIBC="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')"
+HOST_ABOVE_FLOOR=0
+if [ -n "$HOST_GLIBC" ] && ver_gt "$HOST_GLIBC" "$GLIBC_FLOOR"; then HOST_ABOVE_FLOOR=1; fi
+
 # -- The kernel's toolchain, checked once, and offered for install -------------
 #
 # What tools/geometry-worker/build.sh needs, as Debian/Ubuntu package names: CMake, a C++ compiler and
@@ -239,9 +290,18 @@ NO_GDSTK=""
 # and someone is at the keyboard, this offers to apt-get install exactly those, rather than letting the
 # kernel fail per architecture minutes later. Declined, or with nobody to ask, the run carries on:
 # build.sh refuses, and the summary at the end says so.
+#
+# With a container engine none of that is needed here - the baseline image carries the toolchain. With
+# none, on a machine whose glibc is above the floor, a host build could only be refused by the floor
+# check, so what is offered is podman instead. readelf (binutils) is needed either way: the floor check
+# reads every ELF with it.
 KERNEL_PKGS=""
 need_pkg() { case " $KERNEL_PKGS " in *" $1 "*) ;; *) KERNEL_PKGS="${KERNEL_PKGS:+$KERNEL_PKGS }$1" ;; esac; }
-if [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ] || [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; then
+command -v readelf >/dev/null 2>&1 || need_pkg binutils
+if [ -z "$CONTAINER_ENGINE" ] && [ "$HOST_ABOVE_FLOOR" = 1 ] \
+   && { [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ] || [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; }; then
+    need_pkg podman
+elif [ -z "$CONTAINER_ENGINE" ] && { [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ] || [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; }; then
     for ARCH in $ARCHES; do
         WANTED=0
         if [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ]; then
@@ -285,6 +345,96 @@ if [ -n "$KERNEL_PKGS" ]; then
     esac
     echo ""
 fi
+command -v readelf >/dev/null 2>&1 || {
+    echo "ERROR: readelf is not installed (sudo apt-get install binutils). Every native program in the" >&2
+    echo "       packages is checked against the glibc floor with it, and nothing is packaged unchecked." >&2
+    exit 1
+}
+
+# -- The baseline image, once ------------------------------------------------
+#
+# Re-read after the offer above, which may just have installed podman. Built only when a kernel is
+# wanted; the publish's own ensure-built steps then read the same baseline caches, find the worker the
+# container just compiled up to date, and only copy it.
+find_engine || true
+USE_BASELINE=0
+if [ -n "$CONTAINER_ENGINE" ] && { [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ] || [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; }; then
+    if "$CONTAINER_ENGINE" image inspect "$BASELINE_TAG" >/dev/null 2>&1; then
+        echo "The baseline image ${BASELINE_TAG} (${BASELINE_IMAGE}) is already built."
+    else
+        echo "Building the baseline image ${BASELINE_TAG} from ${BASELINE_IMAGE} with ${CONTAINER_ENGINE} (once; a few minutes)..."
+        "$CONTAINER_ENGINE" build -t "$BASELINE_TAG" \
+            --build-arg "BASELINE_IMAGE=${BASELINE_IMAGE}" \
+            --build-arg "CMAKE_VERSION=$(baseline_val CMAKE_VERSION)" \
+            --build-arg "CMAKE_SHA256_X64=$(baseline_val CMAKE_SHA256_X64)" \
+            --build-arg "CMAKE_SHA256_ARM64=$(baseline_val CMAKE_SHA256_ARM64)" \
+            -f "${BASELINE_DIR}/Dockerfile" "$BASELINE_DIR" \
+            || { echo "ERROR: the baseline image did not build (see above)." >&2; exit 1; }
+    fi
+    mkdir -p "${BASELINE_CACHE}/occt" "${BASELINE_CACHE}/gdstk"
+    export CRF_OCCT_CACHE="${BASELINE_CACHE}/occt"
+    export CRF_GDSTK_CACHE="${BASELINE_CACHE}/gdstk"
+    USE_BASELINE=1
+elif [ "$HOST_ABOVE_FLOOR" = 1 ]; then
+    echo "WARNING: no docker or podman, and this machine's glibc ${HOST_GLIBC} is above the floor (${GLIBC_FLOOR})."
+    echo "         The geometry kernel and the gdstk worker built here will need it, and the floor check"
+    echo "         will refuse to package them. Install podman (sudo apt-get install podman) and run this again."
+fi
+
+# Runs one of the kernels' build scripts (its arguments follow it): in the baseline image when there is
+# one, else on this machine.
+# The container runs as this user, with the repository and the baseline caches at their own paths, so
+# what it writes is this user's and lands where ensure-built looks. The worker's stage is cleared first,
+# so a worker compiled on this machine earlier is never taken for the container's.
+build_native_helper() {
+    local script="$1" rid="" ids=() a prev=""
+    shift
+    for a in "$@"; do [ "$prev" = --rid ] && rid="$a"; prev="$a"; done
+    if [ "$USE_BASELINE" = 1 ]; then
+        rm -rf "${ROOT}/$(dirname "$script")/build/${rid}"
+        case "$CONTAINER_ENGINE" in
+            docker) ids=(--user "$(id -u):$(id -g)") ;;
+            podman) ids=(--userns=keep-id) ;;
+        esac
+        "$CONTAINER_ENGINE" run --rm "${ids[@]}" -e HOME=/tmp -e CRF_OCCT_CACHE -e CRF_GDSTK_CACHE \
+            -v "${ROOT}:${ROOT}" -v "${BASELINE_CACHE}:${BASELINE_CACHE}" -w "$ROOT" \
+            "$BASELINE_TAG" "${ROOT}/${script}" "$@"
+    else
+        "${ROOT}/${script}" "$@"
+    fi
+}
+
+# Prints every ELF under $1 that needs a symbol version above the floor, one line per file, and fails
+# when there is any. Only the version NEEDS section is read: the definitions and the per-symbol table
+# name versions too, and a library defining its own would otherwise read as needing them.
+# GLIBC_ABI_DT_RELR (packed relative relocations) is a need on glibc 2.36's loader and newer.
+floor_violations() {
+    local dir="$1" bad=0 f need tag v floor over
+    while IFS= read -r -d '' f; do
+        [ "$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' ')" = 7f454c46 ] || continue
+        over=""
+        for need in $(readelf -V -W "$f" 2>/dev/null \
+                        | awk '/^Version needs section/ {n=1; next} /^Version (symbols|definition) section/ {n=0} n' \
+                        | grep -oE 'Name: (GLIBC_ABI_DT_RELR|(GLIBC|GLIBCXX|CXXABI)_[0-9][0-9.]*)' \
+                        | sed 's/^Name: //' | sort -u); do
+            case "$need" in
+                GLIBC_ABI_DT_RELR) tag=GLIBC; v=2.36 ;;
+                *) tag="${need%%_*}"; v="${need#*_}" ;;
+            esac
+            case "$tag" in
+                GLIBC)   floor="$GLIBC_FLOOR" ;;
+                GLIBCXX) floor="$GLIBCXX_FLOOR" ;;
+                CXXABI)  floor="$CXXABI_FLOOR" ;;
+            esac
+            if ver_gt "$v" "$floor"; then over="${over} ${need}"; fi
+        done
+        if [ -n "$over" ]; then
+            echo "   ${f#"$dir"/} needs${over}"
+            bad=1
+        fi
+    done < <(find "$dir" -type f -print0 | sort -z)
+    return "$bad"
+}
 
 for ARCH in $ARCHES; do
 
@@ -300,7 +450,7 @@ for ARCH in $ARCHES; do
     case " $KERNEL_RIDS " in *" $RID "*) SHIPS_KERNEL=1 ;; esac
     if [ "$SHIPS_KERNEL" = 1 ] && [ "${CRF_ALLOW_NO_KERNEL:-}" != 1 ]; then
         echo "Building the geometry kernel (${RID})..."
-        "${ROOT}/tools/geometry-worker/build.sh" --strict --rid "$RID" \
+        build_native_helper tools/geometry-worker/build.sh --strict --rid "$RID" \
             || echo "WARNING: the geometry kernel did not build for ${RID} (see above); reported again at the end."
     fi
 
@@ -308,7 +458,7 @@ for ARCH in $ARCHES; do
     case " $GDSTK_RIDS " in *" $RID "*) SHIPS_GDSTK=1 ;; esac
     if [ "$SHIPS_GDSTK" = 1 ] && [ "${CRF_ALLOW_NO_GDSTK:-}" != 1 ]; then
         echo "Building the gdstk worker (${RID})..."
-        "${ROOT}/tools/gdstk-worker/build.sh" --strict --rid "$RID" \
+        build_native_helper tools/gdstk-worker/build.sh --strict --rid "$RID" \
             || echo "WARNING: the gdstk worker did not build for ${RID} (see above); reported again at the end."
     fi
 
@@ -478,6 +628,30 @@ for ARCH in $ARCHES; do
         GDSTK_SMOKE=(--no-gdstk "built without it; reported at the end")
     else
         GDSTK_SMOKE=(--no-gdstk "not shipped on ${RID}")
+    fi
+
+    # -- The glibc floor ------------------------------------------------------
+    #
+    # Every ELF in the tree, not only the two compiled here: whatever a future helper or dependency
+    # brings in is held to the same floor, because the failure it prevents is silent on this machine.
+    echo "Checking every native program in ${PUBLISH} against the floor (glibc ${GLIBC_FLOOR}, ${BASELINE_IMAGE})..."
+    if ! FLOOR_REPORT="$(floor_violations "$PUBLISH")"; then
+        echo "$FLOOR_REPORT"
+        if [ "${CRF_ALLOW_NEW_GLIBC:-}" = 1 ]; then
+            echo "WARNING: packaging them anyway (CRF_ALLOW_NEW_GLIBC=1). They will not start on a distribution"
+            echo "         whose C library is older than they need."
+        else
+            echo "ERROR: these need a newer C library than the floor in packaging/linux/baseline/baseline.env"
+            echo "       (GLIBC_${GLIBC_FLOOR}, GLIBCXX_${GLIBCXX_FLOOR}, CXXABI_${CXXABI_FLOOR}: ${BASELINE_IMAGE})."
+            echo "       They would refuse to start on any older distribution, though they run on this one."
+            if [ "$USE_BASELINE" = 1 ]; then
+                echo "       They were built in the baseline image, so something else put them here: see above."
+            else
+                echo "       Install podman (sudo apt-get install podman) or docker, so the kernels are compiled in"
+                echo "       the baseline image, and run this again. To package them anyway: CRF_ALLOW_NEW_GLIBC=1"
+            fi
+            exit 1
+        fi
     fi
 
     # -- The command line, run out of THIS publish tree ----------------------

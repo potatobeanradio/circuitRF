@@ -188,6 +188,9 @@ Windows; `CRF_OCCT_CACHE` moves it; no space in the path).
   `CRF_ALLOW_NO_KERNEL=1` to package without it knowingly (nothing is fetched then).
 - **Windows x86 does not ship it** until brief 61's Q13 is answered; `build-windows.ps1` prints the
   sentence for that installer's release notes.
+- **On Linux, packaging builds it in a container** (`packaging/linux/baseline/`, Ubuntu 22.04), so it
+  starts on every distribution from glibc 2.35 up rather than only on the packaging machine's; see the
+  Linux section below. Its cache is then `~/.circuitRF-build/baseline/<image>/`.
 - **The other Linux architecture** is cross-built with the distribution's cross g++
   (`crossbuild-essential-amd64` on an arm64 machine, `-arm64` on an x64 one), which `build-linux.sh`
   offers to install with `apt-get` along with anything else the kernel needs. `CRF_OCCT_TOOLCHAIN_FILE`
@@ -541,6 +544,16 @@ does not work here):
 sudo apt-get install ruby-dev build-essential
 sudo gem install fpm
 ```
+
+**And docker or podman** (`sudo apt-get install podman`). The geometry kernel and the gdstk worker are
+the only programs in the package compiled on the packaging machine, and a native program needs at least
+the glibc it was linked against. So `build-linux.sh` compiles them inside the image in
+`packaging/linux/baseline/` (Ubuntu 22.04: glibc 2.35), building that image the first time. Then it reads
+every ELF in each publish tree with `readelf` and **refuses to package one that needs a newer glibc,
+libstdc++ or C++ ABI than `baseline.env`'s floors**, however it was built. A package made on a newer
+distribution without this would run on that distribution and on nothing older (issue 94: 1.9.7's kernel
+needed glibc 2.43). With no container engine, on a machine above the floor, the script offers to install
+podman. `CRF_ALLOW_NEW_GLIBC=1` packages anyway.
 
 **Build:**
 
