@@ -55,6 +55,8 @@
 #   CRF_LINUX_DIR, CRF_WINDOWS_DIR   the work folder in the VM, relative to its home (default crf-release)
 #   CRF_UTMCTL                       path to utmctl, if it is not found
 #   CRF_VM_BOOT_TIMEOUT              seconds to wait for SSH after a start (default 300)
+#   CRF_LINUX_MIN_FREE_GB,           free disk a VM must have, in GB, before the source is copied in
+#   CRF_WINDOWS_MIN_FREE_GB          (default 6 each); below it the leg stops and says how to make room
 #   CRF_ALLOW_*, CRF_VERSION         passed through to every platform script, as if set there
 #
 # Run the VMs one at a time: the Windows VM alone takes 8 GB, so this script never starts the next
@@ -70,6 +72,8 @@ WINDOWS_VM="${CRF_WINDOWS_VM:-Windows}"
 LINUX_DIR="${CRF_LINUX_DIR:-crf-release}"
 WINDOWS_DIR="${CRF_WINDOWS_DIR:-crf-release}"
 BOOT_TIMEOUT="${CRF_VM_BOOT_TIMEOUT:-300}"
+LINUX_MIN_FREE_GB="${CRF_LINUX_MIN_FREE_GB:-6}"
+WINDOWS_MIN_FREE_GB="${CRF_WINDOWS_MIN_FREE_GB:-6}"
 
 ONLY="linux,windows,macos"
 SIGN=1
@@ -212,6 +216,22 @@ leg_failed() {
     echo "   Nothing from the ${1} build was copied into dist/. Fix it in the VM, then run this again."
 }
 
+# The VM's copy of the build is removed when its leg ends, passed or failed: it is a whole build tree, kept
+# nowhere else, and left in place it was the second tree that filled a 63 GB Windows disk already holding a
+# checkout built by hand. The per-machine caches live outside it and stay. A failure to clean is reported,
+# never fatal: the next run removes the copy before it starts anyway.
+linux_clean() {
+    ssh "${ssh_opts[@]}" "$1" "cd $(printf %q "$LINUX_DIR") 2>/dev/null && rm -rf src src.tar dist.tar" \
+        || echo "  (The Linux VM's work copy was not removed; the next run removes it.)"
+}
+windows_clean() {
+    local q="'" sq="''" c
+    c="$(printf '%s' "\$d = '${WINDOWS_DIR//$q/$sq}'; if (-not [IO.Path]::IsPathRooted(\$d)) { \$d = Join-Path \$env:USERPROFILE \$d }; foreach (\$n in 'src','src.tar','dist.tar') { \$p = Join-Path \$d \$n; if (Test-Path \$p) { Remove-Item -Recurse -Force \$p } }" \
+        | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"
+    ssh "${ssh_opts[@]}" "$1" "powershell -NoProfile -EncodedCommand $c" \
+        || echo "  (The Windows VM's work copy was not removed; the next run removes it.)"
+}
+
 # Unpacks the guest's dist.tar into this checkout's dist/, refusing to overwrite a file.
 collect() {
     local tarball="$1" leg="$2" f n=0
@@ -236,7 +256,12 @@ linux_leg() {
     if [ "$CHECK" = "1" ]; then ssh "${ssh_opts[@]}" "$dest" uname -sm; return 0; fi
 
     git archive --format=tar HEAD > "$WORK/src-linux.tar"
-    ssh "${ssh_opts[@]}" "$dest" "mkdir -p $(printf %q "$LINUX_DIR")"
+    # The last run's copy goes BEFORE this one arrives, and the free space is checked with it gone: a VM
+    # that also holds a checkout someone builds in by hand has room for one build tree, not two.
+    local prep="set -e; mkdir -p $(printf %q "$LINUX_DIR"); cd $(printf %q "$LINUX_DIR"); rm -rf src src.tar dist.tar;"
+    prep="$prep free=\$(df -Pk . | awk 'NR==2 {print int(\$4/1048576)}');"
+    prep="$prep if [ \"\$free\" -lt ${LINUX_MIN_FREE_GB} ]; then echo \"The Linux VM has \$free GB free and a build needs ${LINUX_MIN_FREE_GB} GB (CRF_LINUX_MIN_FREE_GB). Free space in the VM, or grow its disk.\"; exit 3; fi"
+    ssh "${ssh_opts[@]}" "$dest" "bash -c $(printf %q "$prep")" || { leg_failed Linux "the preparation (above)"; return 1; }
     echo "  Copying the source of ${COMMIT} ..."
     scp -q "${ssh_opts[@]}" "$WORK/src-linux.tar" "${dest}:${LINUX_DIR}/src.tar"
 
@@ -244,14 +269,15 @@ linux_leg() {
     for name in $(forwarded_names); do envs="$envs $name=$(printf %q "${!name}")"; done
     local dir; dir="$(printf %q "$LINUX_DIR")"
     local remote="set -e; cd ~; mkdir -p $dir; cd $dir; base=\$(pwd); rm -rf \"\$base/src\" \"\$base/dist.tar\"; mkdir \"\$base/src\";"
-    remote="$remote tar -xf \"\$base/src.tar\" -C \"\$base/src\"; cd \"\$base/src\";"
+    remote="$remote tar -xf \"\$base/src.tar\" -C \"\$base/src\"; rm -f \"\$base/src.tar\"; cd \"\$base/src\";"
     remote="$remote env$envs bash packaging/linux/build-linux.sh;"
     remote="$remote tar -cf \"\$base/dist.tar\" -C \"\$base/src\" dist"
 
     echo "  Running packaging/linux/build-linux.sh in the VM ..."
     local tty=(); [ -t 0 ] && tty=(-t)
-    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "bash -c $(printf %q "$remote")" || { leg_failed Linux build-linux.sh; return 1; }
+    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "bash -c $(printf %q "$remote")" || { leg_failed Linux build-linux.sh; linux_clean "$dest"; return 1; }
     scp -q "${ssh_opts[@]}" "${dest}:${LINUX_DIR}/dist.tar" "$WORK/dist-linux.tar"
+    linux_clean "$dest"
     collect "$WORK/dist-linux.tar" Linux
 }
 
@@ -279,6 +305,7 @@ windows_leg() {
         ps+='New-Item -ItemType Directory -Force $src | Out-Null'$'\n'
         ps+='& $tar -xf (Join-Path $base "src.tar") -C $src'$'\n'
         ps+='if ($LASTEXITCODE -ne 0) { Write-Host "Could not unpack the source."; exit 1 }'$'\n'
+        ps+='Remove-Item -Force (Join-Path $base "src.tar") -ErrorAction SilentlyContinue'$'\n'
         for name in $(forwarded_names); do
             value="${!name}"
             ps+="\$env:${name} = '${value//$q/$sq}'"$'\n'
@@ -295,16 +322,18 @@ windows_leg() {
     if [ "$CHECK" = "1" ]; then ssh "${ssh_opts[@]}" "$dest" "$run"; return 0; fi
 
     git -c core.autocrlf=true archive --format=tar HEAD > "$WORK/src-windows.tar"
-    local mk; mk="$(printf '%s' "\$d = '${WINDOWS_DIR//$q/$sq}'; if (-not [IO.Path]::IsPathRooted(\$d)) { \$d = Join-Path \$env:USERPROFILE \$d }; New-Item -ItemType Directory -Force \$d | Out-Null" \
+    # As on Linux: the last run's copy goes first, then the free space is checked with it gone.
+    local mk; mk="$(printf '%s' "\$d = '${WINDOWS_DIR//$q/$sq}'; if (-not [IO.Path]::IsPathRooted(\$d)) { \$d = Join-Path \$env:USERPROFILE \$d }; New-Item -ItemType Directory -Force \$d | Out-Null; foreach (\$n in 'src','src.tar','dist.tar') { \$p = Join-Path \$d \$n; if (Test-Path \$p) { Remove-Item -Recurse -Force \$p } }; \$free = [math]::Floor((Get-Item \$d).PSDrive.Free / 1GB); if (\$free -lt ${WINDOWS_MIN_FREE_GB}) { Write-Host \"The Windows VM has \$free GB free and a build needs ${WINDOWS_MIN_FREE_GB} GB (CRF_WINDOWS_MIN_FREE_GB). Free space in the VM, or grow its disk: UTM, Edit, the drive, Resize, then Disk Management, Extend Volume.\"; exit 3 }" \
         | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"
-    ssh "${ssh_opts[@]}" "$dest" "powershell -NoProfile -EncodedCommand $mk"
+    ssh "${ssh_opts[@]}" "$dest" "powershell -NoProfile -EncodedCommand $mk" || { leg_failed Windows "the preparation (above)"; return 1; }
     echo "  Copying the source of ${COMMIT} ..."
     scp -q "${ssh_opts[@]}" "$WORK/src-windows.tar" "${dest}:${WINDOWS_DIR}/src.tar"
 
     echo "  Running packaging\\windows\\build-windows.ps1 in the VM ..."
     local tty=(); [ -t 0 ] && tty=(-t)
-    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "$run" || { leg_failed Windows build-windows.ps1; return 1; }
+    ssh "${ssh_opts[@]}" ${tty[@]+"${tty[@]}"} "$dest" "$run" || { leg_failed Windows build-windows.ps1; windows_clean "$dest"; return 1; }
     scp -q "${ssh_opts[@]}" "${dest}:${WINDOWS_DIR}/dist.tar" "$WORK/dist-windows.tar"
+    windows_clean "$dest"
     collect "$WORK/dist-windows.tar" Windows
 }
 

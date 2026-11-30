@@ -1746,3 +1746,10 @@ Traps found while building it:
   now starts the SAME file through the handler's own qemu (read off its `interpreter` line) by a two-line wrapper that keeps
   the `.AppImage` name CliSmoke keys extraction on; the runtime, extract-and-run, AppRun and argument pass-through are what
   is tested, as before.
+- **The Windows leg ran the VM's disk out** ("There is not enough space on the disk" in CreateAppHost) on a 63 GB disk
+  that builds fine by hand. The hand build runs in its own checkout and overwrites its own outputs; the orchestrator built
+  a SECOND fresh tree beside it and never removed it, so the VM held two build trees. Now each leg removes the previous
+  copy before the new source arrives, deletes `src.tar` once unpacked, removes the whole copy when the leg ends (passed or
+  failed; a failed clean is reported, not fatal), and checks free disk first (`CRF_LINUX_MIN_FREE_GB`,
+  `CRF_WINDOWS_MIN_FREE_GB`, default 6), stopping with how to make room instead of failing mid-publish. Clearing Windows
+  Update's download cache freed far less than its measured size: most of it is hard links into the component store.
