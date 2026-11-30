@@ -1018,8 +1018,8 @@ public static partial class ThermalRunService
             }
             // check refuses a material stating no k before any meshing; reaching here without one is a defect, said as one
             var rec = ThermalMaterials.For(e, lowering.Regions[i].Solid, lowering.Regions[i].Material)
-                      ?? throw new InvalidOperationException($"'{lowering.Regions[i].Solid}' ({lowering.Regions[i].Material}) states no thermal conductivity, " +
-                                                             "and the setup's check did not refuse it.");
+                      ?? throw new InvalidOperationException($"'{lowering.Regions[i].Solid}' ({lowering.Regions[i].Material}) states no thermal conductivity," +
+                                                             " and the setup's check did not refuse it.");
             if (rec.LookThroughNote is { } look && !notes.Contains(look)) notes.Add(look);
             records.Add(rec);
             var m = rec.Material;

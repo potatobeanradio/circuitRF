@@ -333,6 +333,7 @@ src/Design/Layout/Em/EmSetupPersistence.cs|A ComponentPorts entry's {key} '{name
 src/Design/Layout/Em/EmSetupPersistence.cs|A ComponentPorts entry's {key} is {string.Join(
 src/Design/Layout/Em/EmSetupPersistence.cs|ComponentPorts is \"*\" or a list of reference designators.
 src/Design/Thermal/ThermalFosterNetlist.cs|an empty network
+src/Design/Thermal/ThermalRunService.cs|'{lowering.Regions[i].Solid}' ({lowering.Regions[i].Material}) states no thermal conductivity,
 src/Design/Layout/Em/TraceImpedanceAcceptance.cs|An acceptance needs a reason.
 src/Design/Layout/Review/ReviewAcceptance.cs|An acceptance needs a reason.
 src/Design/Layout/Review/LayoutReview.cs|'{def.Id}' has no threshold '{thresholdId}'.
