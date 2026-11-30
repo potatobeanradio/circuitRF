@@ -66,6 +66,7 @@ the order below.
 | `Setups` | [setup] | Embedded analysis setups, in the `.cem` schema without its `LayoutRef` (§8) |
 | `ActiveSetup` | string? | The setup the editor shows; editor state |
 | `AirBox`, `AirBoxHidden` | | The air box while no setup is active; editor state. A run reads its setup's own air box |
+| `EffectiveBlockLabelsHidden` | | The effective blocks' names are not drawn (the selected block's still is); editor state, written only when true, no part of a run |
 | `AirBoxMaterial` | string? | The material filling the air box |
 | `MeshRegions` | [mesh region] | Boxes with a target mesh size, for Gmsh-meshed solves, and for an openEMS setup whose `OpenEms.MeshRegions` is true (a cap on the grid cell across each box's extent) |
 | `SymmetryPlanes`, `HeatSources`, `Probes`, `ContactResistances`, `EffectiveBlocks`, `WireGroundPlane` | | Read by circuitRF's thermal solver only; never by an EM solver |

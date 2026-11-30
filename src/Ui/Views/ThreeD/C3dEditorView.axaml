@@ -748,6 +748,7 @@
                         <TreeDataTemplate DataType="t3:C3dTreeItem" ItemsSource="{Binding Children}">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <CheckBox IsChecked="{Binding IsVisible}" MinWidth="0" Padding="0" IsVisible="{Binding !IsFeature}"
+                                          IsEnabled="{Binding CanToggleVisible}" ToolTip.ShowOnDisabled="True"
                                           ToolTip.Tip="{Binding VisibleTip}"/>
                                 <!-- brief-em3d-66 R-em3d66-3a — an operation's icon; dimmed while it is disabled. -->
                                 <mi:MaterialIcon Kind="{Binding IconKind}" Width="14" Height="14" VerticalAlignment="Center"

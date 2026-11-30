@@ -1512,6 +1512,14 @@ public sealed class C3dDocument
     public bool AirBoxHidden { get; set; }
 
     /// <summary>
+    /// The effective blocks' names are not drawn in the editor (the selected block's still is). A board tiled with two dozen
+    /// blocks was buried under their labels. Display state exactly as <see cref="AirBoxHidden"/> is: saved, so a reopened
+    /// document draws what it was saved drawing, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EffectiveBlockLabelsHidden { get; set; }
+
+    /// <summary>
     /// brief-em3d-106 R-em3d106-5 — the realistic view's look: environment, rotation, intensity, exposure, background, and which
     /// CAD chrome it shows again. Display state exactly as <see cref="AirBoxHidden"/> is (saved, undoable, and cleared by
     /// <see cref="C3dPersistence.SerializeForRun"/>). Null, or any key omitted, is the default. Whether the realistic view is ON is

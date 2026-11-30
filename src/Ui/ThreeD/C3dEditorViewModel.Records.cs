@@ -82,6 +82,8 @@ public sealed partial class C3dEditorViewModel
     /// </summary>
     public string? SelectBoundaryFace(string spelled)
     {
+        // *exposed* is every face no other solid touches, not one face: there is nothing single to select
+        if (spelled == C3dThermal.ExposedFaces) return null;
         int slash = spelled.LastIndexOf('/');
         if (slash <= 0 || SceneObject(spelled[..slash]) is not { } o) return $"The face '{spelled}' is not in the model as it is drawn now.";
         string name = spelled[(slash + 1)..];

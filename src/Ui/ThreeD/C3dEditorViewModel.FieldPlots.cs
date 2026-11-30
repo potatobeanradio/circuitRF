@@ -614,10 +614,11 @@ public sealed partial class C3dEditorViewModel
         ];
     }
 
-    /// <summary>A group header's menu: the Field Plots group adds a plot; a material's header (by material) edits the material
-    /// (brief-em3d-94).</summary>
+    /// <summary>A group header's menu: the Field Plots group adds a plot; the Effective blocks group turns their labels on or
+    /// off; a material's header (by material) edits the material (brief-em3d-94).</summary>
     public IReadOnlyList<Viewer3DMenuItem> TreeGroupMenuItems(C3dTreeGroup group)
         => group.Role == C3dTreeGroupRole.FieldPlots ? [new Viewer3DMenuItem("New Field Plot…", NewFieldPlot), SectionThroughItem()]
+         : group.Role == C3dTreeGroupRole.EffectiveBlocks ? [EffectiveBlockLabelsItem()]
          : !IsViewOnly && EditMaterialItem(group) is { } edit ? [edit] : [];
 
     /// <summary>

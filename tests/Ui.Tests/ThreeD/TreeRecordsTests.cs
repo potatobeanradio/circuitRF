@@ -207,6 +207,51 @@ public sealed class TreeRecordsTests : IDisposable
         Assert.Equal("40", vm.ThermalBoundaryOn("cap/zmax")!.TempC);          // the fixed temperature came back from memory
     }
 
+    /// <summary>
+    /// A board tiled with two dozen effective blocks drew a long label at each one's corner, which buried the view. The label
+    /// is the name only, and the Effective blocks group's menu turns the labels off (the selected block keeps its own). A
+    /// boundary on every exposed face read as a face named '*exposed*', and Select face said it was not in the model: it
+    /// reads as all exposed faces, and Select face is greyed, since there is no single face to select.
+    /// </summary>
+    [Fact]
+    public void BlockLabels_TurnOffFromTheGroup_AndAnExposedBoundaryIsNotAMissingFace()
+    {
+        var vm = Open();
+        IReadOnlyList<string> Labels() { var o = new Viewer3DDrawOverlay(); vm.FillDrawOverlay(o); return [.. o.Labels.Select(l => l.Text)]; }
+        Assert.Contains("via (disabled)", Labels());
+        var group = vm.Tree.Single(g => g.Role == C3dTreeGroupRole.EffectiveBlocks);
+        vm.TreeGroupMenuItems(group).Single(i => i.Header == "✓ Labels").Run!();
+        Assert.False(vm.ShowEffectiveBlockLabels);
+        Assert.DoesNotContain(Labels(), l => l.StartsWith("via", StringComparison.Ordinal));
+        vm.SelectedTreeItem = Row(vm, "via");
+        Assert.Contains("via (disabled)", Labels());                 // the selected block keeps its label
+        // saved with the document, so a reopened view keeps them off; one undo entry; no part of what a run is keyed on
+        Assert.True(vm.Document.EffectiveBlockLabelsHidden);
+        var reopened = C3dPersistence.Deserialize(C3dPersistence.Serialize(vm.Document));
+        Assert.True(reopened.EffectiveBlockLabelsHidden);
+        Assert.Equal(C3dPersistence.SerializeForRun(reopened), C3dPersistence.SerializeForRun(new Func<C3dDocument>(() =>
+            { var d = C3dPersistence.Deserialize(C3dPersistence.Serialize(vm.Document)); d.EffectiveBlockLabelsHidden = false; return d; })()));
+        vm.UndoRedo.Undo();
+        Assert.True(vm.ShowEffectiveBlockLabels);
+        vm.UndoRedo.Redo();
+        Assert.False(vm.ShowEffectiveBlockLabels);
+
+        Assert.Null(vm.SetThermalBoundary(C3dThermal.ExposedFaces, ThermalBoundaryKind.Convection, h: "10", ambientC: "25"));
+        Settle(vm);
+        vm.SelectedTreeItem = Row(vm, C3dEditorViewModel.ThermalTintPrefix + C3dThermal.ExposedFaces);
+        Assert.True(vm.Properties.IsThermalBoundary);
+        Assert.False(vm.Properties.BoundaryOnOneFace);
+        Assert.StartsWith("All exposed faces", vm.Properties.BoundaryFaceText, StringComparison.Ordinal);
+        Assert.Contains("all exposed faces", vm.Properties.Heading, StringComparison.Ordinal);
+        Assert.Null(vm.SelectBoundaryFace(C3dThermal.ExposedFaces));
+        // it draws no tint, so its tick had nothing to show or hide: greyed, saying why; a face's boundary keeps its tick
+        var exposed = Row(vm, C3dEditorViewModel.ThermalTintPrefix + C3dThermal.ExposedFaces);
+        Assert.False(exposed.CanToggleVisible);
+        Assert.Contains("nothing to show or hide", exposed.VisibleTip, StringComparison.Ordinal);
+        Assert.DoesNotContain(vm.TreeMenuItems(exposed), i => i.Header is "Hide" or "Show" && i.Enabled);
+        Assert.True(Row(vm, Tint).CanToggleVisible);
+    }
+
     // ── 6. check ─────────────────────────────────────────────────────────────────────────────
 
     [Fact]

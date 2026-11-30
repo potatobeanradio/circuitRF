@@ -198,6 +198,7 @@ public static class C3dPersistence
     public static string SerializeForRun(C3dDocument doc)
     {
         var (plots, unit, snap, airBoxHidden, active, look) = (doc.FieldPlots, doc.DisplayUnit, doc.SnapDbu, doc.AirBoxHidden, doc.ActiveSetup, doc.Look);
+        bool blockLabelsHidden = doc.EffectiveBlockLabelsHidden;
         var docBox = doc.AirBox;
         var bands = doc.BandSweeps;
         var setups = doc.Setups;
@@ -216,6 +217,7 @@ public static class C3dPersistence
         doc.DisplayUnit = LayoutUnit.Um;
         doc.SnapDbu = 0;
         doc.AirBoxHidden = false;
+        doc.EffectiveBlockLabelsHidden = false;
         doc.AirBox = null;
         doc.ActiveSetup = null;
         doc.Look = null;
@@ -239,6 +241,7 @@ public static class C3dPersistence
             (doc.Objects, doc.Instances) = (allObjects, allInstances);
             (doc.FieldPlots, doc.DisplayUnit, doc.SnapDbu, doc.AirBoxHidden, doc.ActiveSetup, doc.Look) = (plots, unit, snap, airBoxHidden, active, look);
             doc.AirBox = docBox;
+            doc.EffectiveBlockLabelsHidden = blockLabelsHidden;
             doc.BandSweeps = bands;
             doc.Setups = setups;
             foreach (var x in objects) { x.Object.Hidden = x.Hidden; x.Object.Transparency = x.Transparency; x.Object.Appearance = x.Appearance; x.Object.Group = x.Group; x.Object.DrawingLayer = x.DrawingLayer; x.Object.FlattenedFrom = x.FlattenedFrom; }
@@ -312,7 +315,7 @@ public static class C3dPersistence
     /// in-memory spelling (each bound component keeps its number): what an undo entry of a thermal edit holds.</summary>
     public static string SerializeThermalPlaces(C3dDocument doc)
         => JsonSerializer.Serialize(new ThermalPlaces(doc.HeatSources, doc.Probes, doc.MeshRegions, doc.ContactResistances,
-                                                      doc.EffectiveBlocks, doc.SymmetryPlanes), ItemOpts);
+                                                      doc.EffectiveBlocks, doc.SymmetryPlanes, doc.EffectiveBlockLabelsHidden), ItemOpts);
 
     /// <summary>Writes <see cref="SerializeThermalPlaces"/>' text back into <paramref name="doc"/>.</summary>
     public static void ApplyThermalPlaces(C3dDocument doc, string json)
@@ -324,11 +327,12 @@ public static class C3dPersistence
         doc.ContactResistances = t?.ContactResistances ?? [];
         doc.EffectiveBlocks = t?.EffectiveBlocks ?? [];
         doc.SymmetryPlanes = t?.SymmetryPlanes ?? [];
+        doc.EffectiveBlockLabelsHidden = t?.EffectiveBlockLabelsHidden ?? false;
     }
 
     private sealed record ThermalPlaces(List<C3dHeatSource> HeatSources, List<C3dProbe> Probes, List<C3dMeshRegion> MeshRegions,
                                         List<C3dContactResistance> ContactResistances, List<C3dEffectiveBlock>? EffectiveBlocks = null,
-                                        List<C3dSymmetryPlane>? SymmetryPlanes = null);
+                                        List<C3dSymmetryPlane>? SymmetryPlanes = null, bool EffectiveBlockLabelsHidden = false);
 
     /// <summary>brief-em3d-86 R-em3d86-4 — every list that names a face by name, as one text: the EM FaceBoundaries, the embedded
     /// setups (whose thermal boundaries name faces), the probes and the field plots. What a face edit's undo entry holds before

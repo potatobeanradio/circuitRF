@@ -1742,10 +1742,17 @@ public sealed partial class C3dTreeItem(C3dEditorViewModel owner, string name, s
     public int ObjectIndex { get; } = objectIndex;
     public int InstanceIndex { get; } = instanceIndex;
 
+    /// <summary>A row whose tick has nothing to show or hide: the all-exposed-faces boundary, which draws no tint. Its tick
+    /// is greyed, never hidden, so the rows do not shift; <see cref="NoTickTip"/> says why.</summary>
+    public bool CanToggleVisible => NoTickTip is null;
+
+    /// <summary>Why this row's tick does nothing, or null.</summary>
+    public string? NoTickTip { get; init; }
+
     /// <summary>The tick's tooltip: in a setup's view (3D editor round 5) a tick is the view's alone, never saved.</summary>
-    public string VisibleTip => owner.IsViewOnly || IsViewState
+    public string VisibleTip => NoTickTip ?? (owner.IsViewOnly || IsViewState
         ? "Visible — in this view only; nothing is saved"
-        : "Visible — a drawn object's visibility is saved with the document and undoable";
+        : "Visible — a drawn object's visibility is saved with the document and undoable");
 
     /// <summary>brief-em3d-90 — a row whose tick is the view's alone (a thermal place, a thermal boundary, a symmetry plane, an
     /// instance's part, an EM face boundary's tint): nothing is saved, and nothing is undoable.</summary>

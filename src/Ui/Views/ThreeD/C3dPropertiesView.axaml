@@ -602,9 +602,10 @@
                 </StackPanel>
                 <TextBlock Text="Face" FontSize="11" Opacity="0.7"/>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                    <SelectableTextBlock Text="{Binding BoundaryFace}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <SelectableTextBlock Text="{Binding BoundaryFaceText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     <Button Grid.Column="1" Content="Select face" FontSize="11" Padding="8,3" Command="{Binding SelectBoundaryFaceCommand}"
-                            ToolTip.Tip="Select the face this boundary lies on, in Face mode (B from the boundary in the view reaches it too)."/>
+                            IsEnabled="{Binding BoundaryOnOneFace}" ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Select the face this boundary lies on, in Face mode (B from the boundary in the view reaches it too). A boundary on every exposed face has no single face to select."/>
                 </Grid>
             </StackPanel>
 

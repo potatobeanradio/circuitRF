@@ -61,7 +61,16 @@ public sealed partial class C3dPropertiesViewModel
     [ObservableProperty] private string _boundaryT = "";
     [ObservableProperty] private string _boundaryH = "";
     [ObservableProperty] private string _boundaryAmbient = "";
-    [ObservableProperty] private string _boundaryFace = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BoundaryFaceText))]
+    [NotifyPropertyChangedFor(nameof(BoundaryOnOneFace))]
+    private string _boundaryFace = "";
+
+    /// <summary>The Face line: the face's name, or what <c>*exposed*</c> stands for.</summary>
+    public string BoundaryFaceText => BoundaryOnOneFace ? BoundaryFace : "All exposed faces: every outer face of the model that no other solid touches";
+
+    /// <summary>Whether the boundary is on one named face, which Select face can select. <c>*exposed*</c> is many.</summary>
+    public bool BoundaryOnOneFace => BoundaryFace != C3dThermal.ExposedFaces;
 
     public bool BoundaryIsFixed => BoundaryKind == ThermalBoundaryKinds[0];
 
@@ -74,7 +83,7 @@ public sealed partial class C3dPropertiesViewModel
         if (editor.ThermalBoundaryOn(face) is not { } b) { Heading = "Nothing selected"; return; }
         IsThermalBoundary = true;
         BoundaryEditable = !editor.IsViewOnly;
-        Heading = $"Thermal boundary on {face} · {editor.ActiveSetupName}";
+        Heading = $"Thermal boundary on {(face == C3dThermal.ExposedFaces ? "all exposed faces" : face)} · {editor.ActiveSetupName}";
         BoundaryFace = face;
         var memory = _boundaryMemory is { } m && m.Face == face ? m : (face, "25", "10", "25");
         bool fixedT = b.Kind == ThermalBoundaryKind.FixedT;

@@ -43080,3 +43080,20 @@ Port 1 and its ground, so it has no layout and no pin: the canvas has no scale, 
 double-click ended in a status-line refusal that was easy to miss. Making Draw join Port 1 instead, as a dropped part does,
 would size the shape from a canvas with no scale, so Draw MSHAPE is greyed (`CanDraw`, any pin of the planned layout) until
 the cell has a part, and its tooltip (shown when disabled) says to drop one first. Gate: `Pcd11AuthoringTests.ANewCell_…`.
+
+## 3D view: effective-block labels buried the board; an *exposed* boundary read as a missing face (2026-11-30)
+
+- A board tiled with 26 effective blocks drew "<name>: effective block, enabled" at every block's corner, and the labels hid
+  the board. A label is now the name only ("(disabled)" added when it is off), and the Effective blocks group's menu (and each
+  block's) has a Labels toggle, `ShowEffectiveBlockLabels`: off, only the selected block is labelled. It is the document's
+  `EffectiveBlockLabelsHidden`, saved and undoable as `AirBoxHidden` is (a view-only switch had to be turned off again on
+  every reopen), carried in the thermal-places part of the records entry, and cleared by `SerializeForRun`.
+- The all-exposed-faces boundary draws no tint, and a boundary row's tick shows or hides its tint, so ticking that row
+  changed nothing. Its tick is greyed (`C3dTreeItem.NoTickTip`, kept in place so rows do not shift) and its Hide is
+  disabled, both saying the boundary applies to the run either way.
+- The thermal setup's `*exposed*` boundary is every outer face of the model, not a face. The Inspector showed `*exposed*` as
+  its face, and Select face looked it up as `object/face` and said "The face '*exposed*' is not in the model as it is drawn
+  now". The heading, the face line and the tree row now say "all exposed faces", and Select face (the Inspector's and the
+  row's) is greyed, with a tooltip saying there is no single face to select.
+
+Gate: `TreeRecordsTests.BlockLabels_TurnOffFromTheGroup_AndAnExposedBoundaryIsNotAMissingFace`.

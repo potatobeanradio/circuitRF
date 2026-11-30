@@ -72,6 +72,42 @@ public sealed partial class C3dEditorViewModel
     partial void OnShowProbesChanged(bool value) => Viewer.RequestFrame();
     partial void OnShowMeshRegionsChanged(bool value) => Viewer.RequestFrame();
 
+    /// <summary>Each effective block's name drawn at its corner. A board tiled with two dozen blocks buried the view under
+    /// their labels, so it can be turned off from the Effective blocks group's menu (or a block's); the selected block keeps
+    /// its label. The document's <see cref="C3dDocument.EffectiveBlockLabelsHidden"/>, one undoable records entry, as the air
+    /// box's tick is: saved, so a reopened document draws what it was saved drawing.</summary>
+    public bool ShowEffectiveBlockLabels
+    {
+        get => !Document.EffectiveBlockLabelsHidden;
+        set
+        {
+            if (value == ShowEffectiveBlockLabels) return;
+            // drawing state: one records entry that writes the flag alone and rebuilds nothing
+            string before = C3dRecordsEdit.Of(Document);
+            Document.EffectiveBlockLabelsHidden = !value;
+            Push(new C3dRecordsEdit($"{(value ? "Show" : "Hide")} effective block labels", before, C3dRecordsEdit.Of(Document),
+                                    ApplyBlockLabels, alreadyApplied: true));
+            OnPropertyChanged();
+            Viewer.RequestFrame();
+        }
+    }
+
+    /// <summary>The labels' switch, undone or redone: its records entry differs from the document in the flag alone.</summary>
+    private void ApplyBlockLabels(string text)
+    {
+        DocumentWrites++;
+        var probe = new C3dDocument();
+        C3dRecordsEdit.Apply(probe, text);
+        Document.EffectiveBlockLabelsHidden = probe.EffectiveBlockLabelsHidden;
+        OnPropertyChanged(nameof(ShowEffectiveBlockLabels));
+        Viewer.RequestFrame();
+    }
+
+    /// <summary>The menu item that turns the effective blocks' labels on or off.</summary>
+    internal Viewer3DMenuItem EffectiveBlockLabelsItem()
+        => new(ShowEffectiveBlockLabels ? "✓ Labels" : "Labels", () => ShowEffectiveBlockLabels = !ShowEffectiveBlockLabels,
+               Tip: "Each block's name at its corner. Off, only the selected block is labelled.");
+
     /// <summary>Whether the place <paramref name="name"/> is drawn: its kind's switch, and its own row's tick.</summary>
     public bool IsPlaceShown(string name) => !_hiddenPlaces.Contains(name);
 
@@ -961,7 +997,9 @@ public sealed partial class C3dEditorViewModel
                 var lo = M(b.Min);
                 var hi = M(b.Min + b.Size);
                 AddBox(b.Name == selected ? overlay.Selected : overlay.MeshRegions, lo, hi);
-                overlay.Labels.Add((hi, $"{b.Name}: effective block, {(b.Enabled ? "enabled" : "disabled")}"));
+                // the name only: the tree says what it is and whether it is on, and two dozen long labels hid the board
+                if (ShowEffectiveBlockLabels || b.Name == selected)
+                    overlay.Labels.Add((hi, b.Enabled ? b.Name : $"{b.Name} (disabled)"));
             }
         FillSymmetryPlanes(overlay);
         FillSelectedTint(overlay);
@@ -1116,14 +1154,24 @@ public sealed partial class C3dEditorViewModel
         RebuildFieldPlotTree();                    // brief-em3d-83 — after Probes, before the regions
         if (ActiveThermalSetup()?.Setup.Thermal?.Boundaries is { Count: > 0 } bs)
             Tree.Add(new C3dTreeGroup($"Thermal boundaries (blue fixed, green convection) · {ActiveSetupName}", [.. bs.Select(b => new C3dTreeItem(this,
-                ThermalTintPrefix + b.Face, ThermalBoundaryKindName, b.Kind == ThermalBoundaryKind.FixedT ? $"{b.Face}: {b.TempC} °C"
-                    : $"{b.Face}: h {b.H} W/(m²·K) to {b.AmbientC} °C", -1, -1, IsBoundaryShown(ThermalTintPrefix + b.Face)) { IsReadOnly = true })],
+                ThermalTintPrefix + b.Face, ThermalBoundaryKindName, b.Kind == ThermalBoundaryKind.FixedT ? $"{FaceWords(b.Face)}: {b.TempC} °C"
+                    : $"{FaceWords(b.Face)}: h {b.H} W/(m²·K) to {b.AmbientC} °C", -1, -1, IsBoundaryShown(ThermalTintPrefix + b.Face))
+                {
+                    IsReadOnly = true,
+                    // a tick shows or hides a boundary's tint, and every outer face is drawn with none: the tick had nothing to do
+                    NoTickTip = b.Face == C3dThermal.ExposedFaces
+                        ? "All exposed faces are not tinted, so there is nothing to show or hide. The boundary applies to the run either way."
+                        : null,
+                })],
                 C3dTreeGroupRole.ThermalBoundaries));
         RestoreExpansion();
     }
 
     /// <summary>A thermal boundary's tint is named this, then its face (<c>thermal:flange/zmin</c>).</summary>
     public const string ThermalTintPrefix = Scene3DBuilder.ThermalTintPrefix;
+
+    /// <summary>A boundary's face as a row reads it: <c>*exposed*</c> as the menu names it.</summary>
+    private static string FaceWords(string face) => face == C3dThermal.ExposedFaces ? "all exposed faces" : face;
 
     /// <summary>The tree's thermal row's menu: rename, hide, delete, and a line probe's plot.</summary>
     private List<Viewer3DMenuItem> ThermalTreeItems(C3dTreeItem item)
@@ -1134,8 +1182,10 @@ public sealed partial class C3dEditorViewModel
         if (item.Kind == ThermalBoundaryKindName)
         {
             string face = item.Name[ThermalTintPrefix.Length..];
-            items.Add(new Viewer3DMenuItem("Select Face", () => Report(SelectBoundaryFace(face)), Tip: "The face this boundary conditions, in Face mode."));
-            items.Add(hideShow);
+            items.Add(face == C3dThermal.ExposedFaces
+                ? new Viewer3DMenuItem("Select Face", Enabled: false, Tip: "This boundary is on every exposed face: there is no single face to select.")
+                : new Viewer3DMenuItem("Select Face", () => Report(SelectBoundaryFace(face)), Tip: "The face this boundary conditions, in Face mode."));
+            items.Add(item.CanToggleVisible ? hideShow : hideShow with { Run = null, Enabled = false, Tip = item.NoTickTip });
             items.Add(Viewer3DMenuItem.Separator);
             items.Add(new Viewer3DMenuItem("Delete", () => Report(SetThermalBoundary(face, null))));
             return items;
@@ -1172,6 +1222,7 @@ public sealed partial class C3dEditorViewModel
         if (item.Kind == EffectiveBlockKind && Document.EffectiveBlocks.FirstOrDefault(b => b.Name == name) is { } block)
             items.Add(new Viewer3DMenuItem(block.Enabled ? "Disable" : "Enable", () => Report(SetPlaceText(name, "Enabled", block.Enabled ? "false" : "true")),
                 Tip: block.Enabled ? "Solve the geometry under it as drawn." : "Replace the board, planes and vias inside it with one anisotropic block (an approximation)."));
+        if (item.Kind == EffectiveBlockKind) items.Add(EffectiveBlockLabelsItem());
         if (item.Kind == EffectiveBlockKind)
             items.Add(new Viewer3DMenuItem("Fit Height to Vias", () => Report(FitEffectiveBlockToVias(name)),
                 Tip: "From the bottom of the lowest via under it to the top of the highest: a block replaces a via only when it holds the whole via."));
