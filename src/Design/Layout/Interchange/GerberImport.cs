@@ -604,8 +604,17 @@ public static class GerberImport
             // settles the suppression. Defaulted to leading-suppressed, its 751 holes land in a strip
             // 1/400th the size of the board and 175 of them fall outside it entirely; read
             // trailing-suppressed, every one lands on the board.
+            //
+            // The digit count is one of the things a file may leave unsaid while stating its unit and its LZ/TZ word, and
+            // under leading-zero suppression it is the SCALE: 2:4 and 2:5 differ by exactly ten. A set that said INCH,TZ
+            // and nothing more was read at 2:4, ten times too large, and only the unit and the zeros were ever retried.
+            // Every alternative is tried now, and of those under which every hole lands on the board, the one whose holes
+            // spread widest is taken: the scales differ by factors of ten, so at the true one the holes fill the board,
+            // and one step smaller they huddle in a tenth of it (a file of two mounting holes fits inside at both).
+            string? undecided = null;
             if (read.Format.RequiredAGuess && !crossCheck.Agrees)
             {
+                var fits = new List<(ExcellonReadResult Read, DrillExtentsCheck Check)>();
                 foreach (var candidate in GuessAlternatives(read.Format))
                 {
                     ExcellonReadResult retry;
@@ -617,21 +626,46 @@ public static class GerberImport
 
                     if (retry.Refusal is not null || (retry.Hits.Count == 0 && retry.Slots.Count == 0)) continue;
                     var retryCheck = ExcellonReader.CrossCheckExtents(retry, artworkExtent);
-                    if (!retryCheck.Agrees) continue;
-
+                    // readings that land the holes in the same places are one answer: the first spelling of it is kept
+                    if (retryCheck.Agrees && !fits.Any(f => f.Read.Extents == retry.Extents)) fits.Add((retry, retryCheck));
+                }
+                fits.Sort((a, b) => Spread(b.Check).CompareTo(Spread(a.Check)));
+                // Decisive: one answer, or the widest spreads the holes at least twice as wide as the next. A few holes
+                // fit inside the artwork at several scales, and only one of them fills it; a single hole fits at all of
+                // them equally, and then nothing is chosen for the user.
+                if (fits.Count == 1 || (fits.Count > 1 && Spread(fits[0].Check) >= 2 * Spread(fits[1].Check) && Spread(fits[0].Check) > 0))
+                {
+                    var b = fits[0];
                     messages.Add(
                         $"{file.FileName}: read as {read.Format}, {crossCheck.HitsOutside:N0} of " +
-                        $"{crossCheck.HitCount:N0} hole(s) fell outside the artwork. The file declares " +
-                        $"neither, so it was settled against the artwork instead, as {retry.Format} — " +
-                        "under which every hole lands on the board.");
-                    read = retry;
-                    crossCheck = retryCheck;
-                    break;
+                        $"{crossCheck.HitCount:N0} hole(s) fell outside the artwork. The file does not state that, " +
+                        $"so it was settled against the artwork instead, as {b.Read.Format} — under which every " +
+                        $"hole lands on the board. {b.Check.Spans(destDbuPerMicron)}");
+                    read = SettledByArtwork(b.Read);
+                    crossCheck = b.Check;
                 }
+                else if (fits.Count > 1)
+                    undecided = $"Every hole lands on the artwork under each of {string.Join(", ", fits.Select(f => f.Read.Format.ToString()))}, " +
+                                "and the artwork cannot choose between them.";
             }
 
             if (read.Format.RequiredAGuess && (resolveDrillFormat is not null || standingFormat is not null))
             {
+                // the prompt shows where the holes land under each setting it is given, before anything is imported
+                crossCheck = crossCheck with
+                {
+                    Report = undecided is null ? crossCheck.Report : $"{crossCheck.Report} {undecided}",
+                    DbuPerMicron = destDbuPerMicron,
+                    Recheck = o =>
+                    {
+                        ExcellonReadResult again;
+                        try { again = ReadDrill(o); }
+                        catch (IOException ex) { return new DrillExtentsCheck(false, 0, 0, 0, 0, $"The file could not be read again: {ex.Message}"); }
+                        return again.Refusal is { } why
+                            ? new DrillExtentsCheck(false, 0, 0, 0, 0, why)
+                            : ExcellonReader.CrossCheckExtents(again, artworkExtent) with { DbuPerMicron = destDbuPerMicron };
+                    },
+                };
                 var choice = standingFormat
                              ?? resolveDrillFormat!(file.FileName, read.Format, crossCheck,
                                                     drillFiles.Count - drillIndex - 1);
@@ -1453,6 +1487,20 @@ public static class GerberImport
             .Select(d => GerberLayerCascade.IdentifyDrill(d.File.Path, d.Read.FileFunction, tech, d.LayerName))
             .ToList();
 
+        // An artwork file named for drill holes, in a set whose plated (or unstated) holes come from drill files: a drill
+        // map, read as the drawing it is. See GerberLayerCascade.AsDrillMap.
+        var holeFiles = drillReads.Where(d => (d.Read.Plated ?? ExcellonReader.PlatingFromFileName(d.File.Path)) != false)
+                                  .Select(d => d.File.FileName).ToList();
+        if (holeFiles.Count > 0)
+            for (int k = 0; k < identities.Count; k++)
+                if (GerberLayerCascade.AsDrillMap(identities[k], tech) is { } map)
+                {
+                    identities[k] = map;
+                    messages.Add($"{map.FileName}: its name says drill, but this set's holes come from its drill file(s) " +
+                                 $"({string.Join(", ", holeFiles)}), so it was read as a drill map — a drawing on 'Drill Map' " +
+                                 "that drills nothing. Map it to the via layer in the table if it really is the holes.");
+                }
+
         // ── 6. Layer order (R-L4g-10) ───────────────────────────────────────────────────────────
         var conductors = identities.Where(i => i.IsConductor).ToList();
         // GI1 R-gi1-4. A numeric prefix in the file names, when EVERY conductor has one and they are
@@ -2046,22 +2094,59 @@ public static class GerberImport
     /// override per thing that was GUESSED, and their combination. Ordered cheapest-mistake first:
     /// zero suppression is the unknown a headerless file most often leaves open and the one that moves
     /// a coordinate by orders of magnitude, so it is tried before the unit.</summary>
+    /// <summary>Every reading of the file that changes only what it did not state: its unit, its zero convention and
+    /// its digit count, each tried only when guessed. The inference itself is not among them.</summary>
     private static IEnumerable<DrillFormatOverride> GuessAlternatives(DrillFormatInference inferred)
     {
         bool unitGuessed = inferred.UnitEvidence
             is DrillFormatEvidence.ToolDiameters or DrillFormatEvidence.Defaulted;
         bool zeroGuessed = !inferred.DecimalCoordinates
             && inferred.ZeroOmissionEvidence == DrillFormatEvidence.Defaulted;
+        bool digitsGuessed = !inferred.DecimalCoordinates
+            && inferred.DigitsEvidence == DrillFormatEvidence.Defaulted;
 
-        var otherZero = inferred.ZeroOmission == GerberZeroOmission.Leading
-            ? GerberZeroOmission.Trailing : GerberZeroOmission.Leading;
-        var otherUnit = inferred.Unit == GerberUnit.Inches
-            ? GerberUnit.Millimetres : GerberUnit.Inches;
-
-        if (zeroGuessed) yield return new DrillFormatOverride(ZeroOmission: otherZero);
-        if (unitGuessed) yield return new DrillFormatOverride(Unit: otherUnit);
-        if (unitGuessed && zeroGuessed) yield return new DrillFormatOverride(Unit: otherUnit, ZeroOmission: otherZero);
+        GerberUnit[] units = unitGuessed
+            ? [inferred.Unit, inferred.Unit == GerberUnit.Inches ? GerberUnit.Millimetres : GerberUnit.Inches] : [inferred.Unit];
+        GerberZeroOmission[] zeros = zeroGuessed
+            ? [inferred.ZeroOmission, inferred.ZeroOmission == GerberZeroOmission.Leading ? GerberZeroOmission.Trailing : GerberZeroOmission.Leading]
+            : [inferred.ZeroOmission];
+        foreach (var unit in units)
+            foreach (var zero in zeros)
+                foreach (var (i, d) in digitsGuessed ? DigitCandidates(unit) : [(inferred.IntegerDigits, inferred.DecimalDigits)])
+                {
+                    if (unit == inferred.Unit && zero == inferred.ZeroOmission && i == inferred.IntegerDigits && d == inferred.DecimalDigits)
+                        continue;
+                    yield return new DrillFormatOverride(
+                        Unit: unitGuessed ? unit : null,
+                        IntegerDigits: digitsGuessed ? i : null, DecimalDigits: digitsGuessed ? d : null,
+                        ZeroOmission: zeroGuessed ? zero : null);
+                }
     }
+
+    /// <summary>A read whose format the artwork settled, saying so: its retry was read as an override, and "set by the
+    /// caller" would name someone who was never asked — in the format's evidence and in the reader's own lines.</summary>
+    private static ExcellonReadResult SettledByArtwork(ExcellonReadResult read)
+        => read with { Format = SettledByArtwork(read.Format), Diagnostics = [.. read.Diagnostics.Select(ByArtwork)] };
+
+    private static string ByArtwork(string line) => line.Replace("— set by the caller, overriding the file.",
+        "— settled against the artwork: the file does not state it, and under it every hole lands on the board.", StringComparison.Ordinal);
+
+    private static DrillFormatInference SettledByArtwork(DrillFormatInference f) => new()
+    {
+        Unit = f.Unit, UnitEvidence = f.UnitEvidence,
+        IntegerDigits = f.IntegerDigits, DecimalDigits = f.DecimalDigits, DigitsEvidence = f.DigitsEvidence,
+        ZeroOmission = f.ZeroOmission, ZeroOmissionEvidence = f.ZeroOmissionEvidence,
+        DecimalCoordinates = f.DecimalCoordinates, ZeroSuppressionApplies = f.ZeroSuppressionApplies,
+        Evidence = [.. f.Evidence.Select(ByArtwork)],
+    };
+
+    /// <summary>The digit formats drill files are written in, for one unit — the classic default first.</summary>
+    private static (int Integers, int Decimals)[] DigitCandidates(GerberUnit unit) => unit == GerberUnit.Inches
+        ? [(2, 4), (2, 5), (2, 3), (2, 6), (3, 4), (3, 5)]
+        : [(3, 3), (3, 4), (3, 2), (4, 3), (4, 4), (3, 5)];
+
+    /// <summary>How much of the artwork the holes span: the larger of the two ratios.</summary>
+    private static double Spread(DrillExtentsCheck check) => Math.Max(check.WidthRatio, check.HeightRatio);
 
     /// <summary>Above this, a layer's strokes are a vector-filled pour rather than a handful of traces
     /// — the point at which R-L4g-16's Merge advice is worth giving rather than noise. A real pour is

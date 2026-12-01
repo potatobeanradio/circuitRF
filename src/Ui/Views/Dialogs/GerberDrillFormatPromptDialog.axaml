@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="20,16,20,16">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="20,16,20,16">
 
         <TextBlock Grid.Row="0" x:Name="MessageText" FontSize="12" TextWrapping="Wrap"/>
 
@@ -47,14 +47,24 @@
             </StackPanel>
         </StackPanel>
 
+        <!-- What the settings above do to the board, read again on every change: the settings alone say nothing about
+             the size they produce. Always present, so the buttons below never move. -->
+        <Border Grid.Row="5" Margin="0,12,0,0" Padding="8" BorderThickness="1" MinHeight="52"
+                BorderBrush="{DynamicResource ThemeBorderMidBrush}">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Read this way" FontSize="11" FontWeight="Bold"/>
+                <TextBlock x:Name="PreviewText" FontSize="11" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
         <!-- One exporter writes a set's drill files in one format, so the second and third dialogs ask
              a question the user has already answered. -->
-        <CheckBox Grid.Row="5" x:Name="ApplyToAllBox" Margin="0,12,0,0" FontSize="11"
+        <CheckBox Grid.Row="6" x:Name="ApplyToAllBox" Margin="0,12,0,0" FontSize="11"
                   IsVisible="False"
                   Content="Apply this answer to the other drill files in this set"
                   ToolTip.Tip="Do not ask again for the remaining drill files."/>
 
-        <StackPanel Grid.Row="6"
+        <StackPanel Grid.Row="7"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Spacing="8"

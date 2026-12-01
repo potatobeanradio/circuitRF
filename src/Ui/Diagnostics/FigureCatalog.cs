@@ -461,7 +461,7 @@ public static class FigureCatalog
           + "artwork, or copper at a position in the copper order.",
             MustContainPopup: true),
 
-        new("an02-drill-format", DocAppNoteGerberFixtures.DrillFormat, 520, 394,
+        new("an02-drill-format", DocAppNoteGerberFixtures.DrillFormat, 520, 470,
             WindowFrame.Titled("Import Gerber — Drill Format"),
             "The drill-format prompt on a made-up drill file that states neither its units nor its zero "
           + "suppression: the inference, the evidence for it, and where the hits land against the artwork."),

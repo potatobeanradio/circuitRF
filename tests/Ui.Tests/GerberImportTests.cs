@@ -729,6 +729,66 @@ public class GerberImportTests : IDisposable
         Assert.Equal(127_000_000, via.Y);
     }
 
+    /// <summary>
+    /// A drill file that states INCH and TZ but no digit count is read at the 2:4 default, and under leading-zero
+    /// suppression the digit count IS the scale: 2:4 put every hole ten times too far out. The alternatives include the
+    /// digit count now, and of those that land every hole on the artwork the widest wins — 2:6 lands these two holes on
+    /// this artwork too, huddled in a corner of it.
+    /// </summary>
+    [Fact]
+    public void AnUnstatedDigitCount_IsSettledAgainstTheArtwork_AtTheWidestFit()
+    {
+        var dir = Folder("digits-by-artwork");
+        Write(dir, "board.gtl", MmHeader + "%TF.FileFunction,Copper,L1,Top,Signal*%\n%ADD10C,0.800*%\nD10*\n" +
+            "X500000Y250000D03*\nX10160000Y5080000D03*\nX20320000Y10160000D03*\nX25000000Y15000000D03*\nM02*\n");
+        // 0.4 in = 10.16 mm and 0.8 in = 20.32 mm at 2:5
+        Write(dir, "board.drl", "M48\nINCH,TZ\nT1C0.012\n%\nT1\nX40000Y20000\nX80000Y40000\nM30\n");
+
+        var result = Import(dir, _root, "digits_by_artwork_import");
+
+        Assert.Contains(result.Messages, m => m.Contains("settled against the artwork instead, as inch 2:5", StringComparison.Ordinal));
+        var vias = LoadCell(result).Shapes.OfType<ViaShape>().OrderBy(v => v.X).ToList();
+        Assert.Equal([(10_160_000L, 5_080_000L), (20_320_000L, 10_160_000L)], vias.Select(v => (v.X, v.Y)));
+    }
+
+    /// <summary>
+    /// A Gerber NAMED for drill holes beside real drill files is the drill drawing's figures and legend: it lands on Drill
+    /// Map, a drawing, and the holes come from the drill file alone.
+    /// </summary>
+    [Fact]
+    public void AGerberNamedDrill_BesideADrillFile_IsADrillMap()
+    {
+        var dir = Folder("drill-map");
+        Write(dir, "board.gtl", Artwork("Copper,L1,Top,Signal"));
+        Write(dir, "07-DRILL.art", Artwork(xMm: 2.0));
+        Write(dir, "board.drl", "M48\nMETRIC,LZ,000.000\nT1C0.300\n%\nT1\nX001000Y001000\nM30\n");
+
+        var result = Import(dir, _root, "drill_map_import");
+
+        var map = result.Layers.Single(l => l.FileName == "07-DRILL.art");
+        Assert.Equal("Drill Map", map.LayerName);
+        Assert.Single(LoadCell(result).Shapes.OfType<ViaShape>());     // the drill file's one hole, and nothing of the map's
+        Assert.Contains(result.Messages, m => m.StartsWith("07-DRILL.art: its name says drill", StringComparison.Ordinal));
+    }
+
+    /// <summary>The prompt reads the file again under each setting it is given and says where the holes land, so a user
+    /// choosing a digit count sees the size it produces before importing.</summary>
+    [Fact]
+    public void TheDrillPrompt_ShowsWhereTheHolesLand_UnderEachSetting()
+    {
+        var dir = Folder("drill-preview");
+        // artwork no reading of the file lands on, so the import cannot settle it and asks
+        Write(dir, "board.gtl", MmHeader + "%TF.FileFunction,Copper,L1,Top,Signal*%\n%ADD10C,0.800*%\nD10*\n" +
+            "X300000000Y300000000D03*\nX310000000Y310000000D03*\nM02*\n");
+        Write(dir, "board.drl", "M48\nINCH,TZ\nT1C0.012\n%\nT1\nX40000Y20000\nX80000Y40000\nM30\n");
+        DrillExtentsCheck? seen = null;
+        Import(dir, _root, "drill_preview_import", drillFormat: (_, _, check, _) => { seen = check; return null; });
+
+        Assert.NotNull(seen);
+        Assert.StartsWith("2 of 2 hole(s) fall OUTSIDE the artwork. The holes span 101.6 × 50.8 mm", seen!.Outcome());
+        Assert.Contains("The holes span 10.16 × 5.08 mm", seen.Recheck!(new DrillFormatOverride(DecimalDigits: 5)).Outcome());
+    }
+
     // -- Gate 9: the source extension is recorded as GerberSuffix ----------------------------------
 
     [Fact]
@@ -1218,8 +1278,9 @@ public class GerberImportTests : IDisposable
     {
         var dir = Folder("drillformat-guess");
         Write(dir, "board.gtl", Artwork("Copper,L1,Top,Signal"));
-        // No units keyword and no suppression word: the inference has to guess (L4f's own section 2).
-        Write(dir, "board.drl", "M48\nT1C0.300\n%\nG90\nT1\nX0010000Y0010000\nM30\n");
+        // No units keyword and no suppression word: the inference has to guess (L4f's own section 2), and the hit lands
+        // on the artwork under no reading at all, so the artwork cannot settle it either.
+        Write(dir, "board.drl", "M48\nT1C0.300\n%\nG90\nT1\nX9990000Y9990000\nM30\n");
 
         var before = Directory.GetDirectories(_root);
         var result = Import(dir, _root, "drillformat_guess_import", drillFormat: (_, _, _, _) => null);

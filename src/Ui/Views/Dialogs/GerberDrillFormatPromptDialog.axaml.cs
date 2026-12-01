@@ -29,6 +29,7 @@ namespace CircuitRF.Ui.Views.Dialogs;
 public partial class GerberDrillFormatPromptDialog : Window
 {
     private DrillFormatInference? _inferred;
+    private DrillExtentsCheck? _check;
 
     public GerberDrillFormatPromptDialog() => InitializeComponent();
 
@@ -67,15 +68,21 @@ public partial class GerberDrillFormatPromptDialog : Window
             LeadingRadio.IsEnabled = TrailingRadio.IsEnabled = false;
             DigitsPanel.IsEnabled = false;
         }
+
+        _check = crossCheck;
+        PreviewText.Text = crossCheck.Outcome();
+        MmRadio.IsCheckedChanged += (_, _) => Preview();
+        InchRadio.IsCheckedChanged += (_, _) => Preview();
+        LeadingRadio.IsCheckedChanged += (_, _) => Preview();
+        TrailingRadio.IsCheckedChanged += (_, _) => Preview();
+        IntegerDigitsBox.ValueChanged += (_, _) => Preview();
+        DecimalDigitsBox.ValueChanged += (_, _) => Preview();
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(null);
-
-    private void OnImportClick(object? sender, RoutedEventArgs e)
+    /// <summary>The settings as they stand: what the user changed, as the import will take it.</summary>
+    private DrillFormatOverride? Chosen()
     {
-        bool applyToAll = ApplyToAllBox.IsChecked == true;
-        if (_inferred is not { } inferred) { Close(new GerberImport.DrillFormatChoice(null, applyToAll)); return; }
-
+        if (_inferred is not { } inferred) return null;
         var unit = InchRadio.IsChecked == true ? GerberUnit.Inches : GerberUnit.Millimetres;
         var zeros = TrailingRadio.IsChecked == true ? GerberZeroOmission.Trailing : GerberZeroOmission.Leading;
         int integerDigits = (int)(IntegerDigitsBox.Value ?? inferred.IntegerDigits);
@@ -89,8 +96,22 @@ public partial class GerberDrillFormatPromptDialog : Window
             integerDigits == inferred.IntegerDigits ? null : integerDigits,
             decimalDigits == inferred.DecimalDigits ? null : decimalDigits,
             zeros == inferred.ZeroOmission ? null : zeros);
+        return overrides == new DrillFormatOverride() ? null : overrides;
+    }
 
-        bool changed = overrides != new DrillFormatOverride();
-        Close(new GerberImport.DrillFormatChoice(changed ? overrides : null, applyToAll));
+    /// <summary>Where the holes land under the settings as they stand (the file is small; it is read again).</summary>
+    private void Preview()
+    {
+        if (_check is not { } check) return;
+        if (Chosen() is not { } o) { PreviewText.Text = check.Outcome(); return; }
+        PreviewText.Text = check.Recheck?.Invoke(o).Outcome() ?? "";
+    }
+
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(null);
+
+    private void OnImportClick(object? sender, RoutedEventArgs e)
+    {
+        bool applyToAll = ApplyToAllBox.IsChecked == true;
+        Close(new GerberImport.DrillFormatChoice(Chosen(), applyToAll));
     }
 }

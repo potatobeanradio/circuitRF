@@ -795,6 +795,19 @@ public static class GerberLayerCascade
         return null;
     }
 
+    /// <summary>
+    /// An artwork file called a drill layer by its NAME alone, read instead as a drill map — a drawing that drills
+    /// nothing — or null when it stays what it was. Only when the set brings real drill data of its own: then the holes
+    /// come from those files, and a Gerber named "DRILL" beside them is the fabrication drawing's drill figures and
+    /// legend. Imported as the drill layer, its symbols became 372 hole-shaped polygons on a layer the real drill files
+    /// were not on, and the board's own holes were left to a layer nothing named. A file DECLARED as drill data (its
+    /// %TF.FileFunction, or the job file) is never second-guessed.
+    /// </summary>
+    public static GerberLayerIdentity? AsDrillMap(GerberLayerIdentity identity, Technology? destTech)
+        => identity.Rung == GerberLayerRung.Heuristic && string.Equals(identity.Purpose, DrillPurpose, StringComparison.Ordinal)
+            ? identity with { LayerName = "Drill Map", Purpose = UnidentifiedPurpose, DestLayer = NameOwner(destTech, "Drill Map")?.Key }
+            : null;
+
     private static LayerDef? NameOwner(Technology? tech, string name) =>
         tech?.Layers.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
 

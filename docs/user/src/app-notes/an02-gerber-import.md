@@ -77,8 +77,10 @@ Each artwork file's identity comes from the strongest source the set offers, in 
 4. a **name heuristic** — copper top, bottom, inner or numbered from the top (`MET-1` … `MET-4`,
    `Signal_01` … `Signal_03`), mask, silk, paste, outline, drill, including the short spellings (`TOP-COP`,
    `BTM-COP`, `TOP-SLD`, `SLK`, `SM`, `SP_Top`, `HOLE`, `PCB FRAME`). A Gerber file of the vias (`Via_1_2_3`)
-   is a drill layer, and the numbers after "via" are the copper layers it joins. A silkscreen or mask whose
-   name gives no side is taken as the top one;
+   is a drill layer, and the numbers after "via" are the copper layers it joins — unless the set has drill files
+   of its own: then a Gerber named for drill holes (`07-DRILL`) is the fabrication drawing's drill figures and
+   legend, and it lands on *Drill Map*, a drawing that drills nothing. A silkscreen or mask whose name gives no
+   side is taken as the top one;
 5. the **layer-mapping dialog**, for anything still unnamed. Mapping an unnamed file onto a copper layer of the
    technology makes it that conductor in the stackup.
 
@@ -155,10 +157,13 @@ attribute and an extension no rung knows.
 
 ## Drill data and vias {#drill}
 
-An Excellon file often does not say what its numbers mean. Units and zero suppression are inferred from the format
-comment, the `INCH`/`METRIC` line, `M71`/`M72`, the tool diameters, and a cross-check of where the hits land
-against the artwork's own extent. **You are asked only when that inference had to guess, or when the cross-check
-disagrees**, and the question shows the evidence.
+An Excellon file often does not say what its numbers mean. Units, digits and zero suppression are inferred from the
+format comment, the `INCH`/`METRIC` line, `M71`/`M72`, the tool diameters, and a cross-check of where the hits land
+against the artwork's own extent. When a guess puts holes outside the artwork, every other reading of what the file
+left unsaid is tried — its unit, its zero convention and its digit count — and the one that puts every hole on the
+board, spread widest, is taken; the summary says so and gives both spans in millimetres. A file that says
+`INCH,TZ` and no digit count is the usual case: 2:4 and 2:5 differ by exactly ten. **You are asked only when that
+cannot settle it**, and the question shows the evidence.
 
 This board's drill file declares `METRIC` and writes every coordinate with a decimal point, so nothing is guessed
 and nothing is asked:
@@ -175,7 +180,9 @@ A drill file that states none of that gets this, pre-filled with the inference:
 
 The made-up file behind that figure has one tool of 0.0118 and two hits, the first written `X394Y591`. The
 inference reads the tool size as inches, defaults the digits to 2:4 with leading zeros suppressed, and then checks
-the result against the artwork: both hits fall inside it. Correct whatever is wrong and press **Import**.
+the result against the artwork: both hits fall inside it. **Read this way**, under the settings, says where the holes
+land and how far they spread against the artwork, in millimetres, and changes as you change a setting — so a wrong
+scale shows before anything is imported. Correct whatever is wrong and press **Import**.
 **Cancel cancels the whole import** — a board read at the wrong scale is worse than no board.
 
 **Vias are rebuilt** wherever a drill hit and a copper flash share a coordinate: pad diameter, drill diameter,

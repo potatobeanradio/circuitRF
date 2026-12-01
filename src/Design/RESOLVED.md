@@ -33154,3 +33154,24 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   running beside it. `ThePlaneCuts_SolveAsGmshsCuts` agrees within 0.3 % of the rise.
 - What remains slow on a board with strips between blocks is the MESH: those strips force millions of second-order nodes
   and Gmsh's high-order optimisation. `c3d.thermal.block-gaps` says so before the run.
+
+## A drill file's unstated digit count, and a drill map named DRILL (2026-12-01)
+
+- **The artwork retry flipped the unit and the zero convention, never the digit count.** A set whose drill files say
+  `INCH,TZ` and no digits was read at the 2:4 default — and under leading-zero suppression the digit count IS the scale,
+  so every hole landed ten times too far out (1,534 of 1,572 outside the artwork). `GuessAlternatives` now varies every
+  part the file left unsaid, digits included (`DigitCandidates`), and the fits are ranked by how widely their holes
+  spread over the artwork. It settles only when that is DECISIVE — one fit, or the widest spreading the holes at least
+  twice as wide as the next distinct fit (readings that land the holes identically are one fit). The scales differ by
+  factors of ten, so on a real file the true one wins by ten; a single hole fits several readings equally, and then
+  nothing is chosen: the prompt (or the CLI's refusal) lists the readings that fit.
+- **A settled format said "set by the caller".** The retry is read as an override; `SettledByArtwork` rewrites those
+  lines, in the format's evidence and in the reader's own diagnostics, to say the artwork settled it.
+- **The prompt could not show what a setting does.** `DrillExtentsCheck.Recheck` reads the file again under any setting
+  and `Outcome()` says whether every hole lands on the artwork and gives both spans in mm; the dialog's "Read this way"
+  box follows every control.
+- **A Gerber named for drill holes beside real drill files is a drill map.** The name rows read `07-DRILL` as the drill
+  layer; that file was the fabrication drawing's drill figures and legend, its 372 symbols became hole polygons, and the
+  real holes went to layers nothing named. `GerberLayerCascade.AsDrillMap` demotes a NAME-only (rung 3) drill identity
+  to *Drill Map* when the set has drill files that are plated or say nothing; a file declared as drill data (X2, job
+  file) is never second-guessed.

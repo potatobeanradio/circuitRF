@@ -78,7 +78,44 @@ public readonly record struct DrillExtents(bool HasAny, long MinX, long MinY, lo
 /// hits at all, and counting only hits made the check agree with itself on exactly those files.</para>
 /// </summary>
 public sealed record DrillExtentsCheck(
-    bool Agrees, int HitsOutside, int HitCount, double WidthRatio, double HeightRatio, string Report);
+    bool Agrees, int HitsOutside, int HitCount, double WidthRatio, double HeightRatio, string Report)
+{
+    /// <summary>The drilled points' extent and the artwork's, DBU — what <see cref="Spans"/> states.</summary>
+    public DrillExtents Drill { get; init; } = DrillExtents.Empty;
+    public DrillExtents Artwork { get; init; } = DrillExtents.Empty;
+
+    /// <summary>
+    /// The same check under another format: the file read again with <c>overrides</c> and checked against the same
+    /// artwork. Null where the caller cannot read the file again. The drill-format prompt shows the answer as each
+    /// control changes, so a user choosing between 2:4 and 2:5 sees where the holes land before importing — the
+    /// settings alone say nothing about the size they produce.
+    /// </summary>
+    public Func<DrillFormatOverride, DrillExtentsCheck>? Recheck { get; init; }
+
+    /// <summary>The database units per micrometre the extents are in, where the caller said; 0 when it did not.</summary>
+    public int DbuPerMicron { get; init; }
+
+    /// <summary>
+    /// What this reading does to the board, in one or two sentences: whether every hole lands on the artwork, and the two
+    /// spans in millimetres. The prompt shows it for each setting.
+    /// </summary>
+    public string Outcome()
+    {
+        string head = Agrees ? $"All {HitCount:N0} hole(s) land on the artwork."
+                    : HitCount == 0 ? Report
+                    : $"{HitsOutside:N0} of {HitCount:N0} hole(s) fall OUTSIDE the artwork.";
+        return DbuPerMicron > 0 && Spans(DbuPerMicron) is { Length: > 0 } spans ? $"{head} {spans}" : head;
+    }
+
+    /// <summary>The two extents in millimetres, one sentence; empty when either is empty.</summary>
+    public string Spans(int dbuPerMicron)
+    {
+        if (!Drill.HasAny || !Artwork.HasAny) return "";
+        string Mm(long dbu) => (dbu / (1000.0 * dbuPerMicron)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return $"The holes span {Mm(Drill.Width)} × {Mm(Drill.Height)} mm from ({Mm(Drill.MinX)}, {Mm(Drill.MinY)}); " +
+               $"the artwork spans {Mm(Artwork.Width)} × {Mm(Artwork.Height)} mm from ({Mm(Artwork.MinX)}, {Mm(Artwork.MinY)}).";
+    }
+}
 
 /// <summary>Everything one drill file turned out to be. <see cref="Refusal"/> non-null means nothing
 /// was read and nothing must be created.
@@ -365,7 +402,7 @@ public sealed partial class ExcellonReader
               $"{outside} of {points} {what} fall outside the artwork extent, and the drill span " +
               $"is {wr:0.###}× the artwork's in X and {hr:0.###}× in Y. The format inference is wrong.";
 
-        return new DrillExtentsCheck(agrees, outside, points, wr, hr, report);
+        return new DrillExtentsCheck(agrees, outside, points, wr, hr, report) { Drill = drill.Extents, Artwork = artwork };
     }
 
     // ── Refusals ──────────────────────────────────────────────────────────────
