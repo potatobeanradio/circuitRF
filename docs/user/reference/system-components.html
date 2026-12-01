@@ -367,6 +367,10 @@ path: the mixer stays out of its noise exactly as it stays out of its S, and <co
 mixer is a noiseless multiplier with an equivalent noise source at its RF port, sized so its own DSB noise figure is <code>NF</code> (an SSB figure is taken as 3 dB above the DSB one, since
 the multiplier converts both sidebands equally). An SSB figure below 3 dB is below what a noiseless mixer reaches; the run
 says so and adds no noise.</p>
+<p><strong>Spurs.</strong> The block makes the products a multiplier makes (both 1×1 sidebands, and with an intercept the RF path's
+odd harmonics mixed), not a measured spur table. A mixer's m×RF ± n×LO spurs are a
+<a href="chain-budget.html#spurs">chain budget</a> quantity: a chain's Mixer stage takes a spur table, and the budget lists and
+charts every product; the table is not put on the block or into a simulation.</p>
 <p>They are documented in full, with the conversion-gain arithmetic and the non-ideality table, under
 <a href="components.html#mixer">Components › Ideal Mixer</a> and
 <a href="components.html#mixerd">Differential Mixer</a>. This entry is a pointer, not a second copy.</p>
@@ -391,6 +395,60 @@ the 1 dB compression point follows from the intercept and lands at <strong>IIP3 
 input-referred. That is the soft limiter's own value, and it is not the textbook cubic's
 −9.64 dB — the two differ by two-thirds of a decibel, which matters if you are checking
 against a hand calculation.</p>
+<p><strong>Other compression laws.</strong> <code>Model</code> picks the law the amplifier compresses by; blank or <code>IP3</code> is the intercept's
+soft limiter above, unchanged. The other three state the single-tone curve directly, and the block reproduces that
+curve as its fundamental in harmonic balance, envelope and transient alike: its odd waveshaper is the inverse of the
+describing function of the stated AM-AM, so a run's 1 dB compression point and saturation are the law's own, not the
+law applied to the instantaneous voltage (a hard clip at V has a fundamental 2.1 dB above V).</p>
+<table>
+<thead>
+<tr>
+<th><code>Model</code></th>
+<th>Keys</th>
+<th>AM-AM, gain compression ΔG at available input power Pin</th>
+<th>IP1dB</th>
+<th>IIP3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Rapp</code> (solid state)</td>
+<td><code>Psat</code> (output, dBm), <code>Smooth</code> p (blank: 2)</td>
+<td>−(10/p)·log10(1 + 10^(p·(Pin − Ps)/10)), Ps = <code>Psat</code> − <code>Gain</code></td>
+<td>Ps + (10/p)·log10(10^(p/10) − 1)</td>
+<td>Ps + 3.01 dB at p = 1; not defined otherwise</td>
+</tr>
+<tr>
+<td><code>Saleh</code> (travelling-wave tube)</td>
+<td><code>Psat</code> (output, dBm): the peak</td>
+<td>−20·log10(1 + 10^((Pin − Pr)/10)), Pr = <code>Psat</code> − <code>Gain</code> + 6.02 dB</td>
+<td>Pr − 9.14 dB</td>
+<td>Pr</td>
+</tr>
+<tr>
+<td><code>Table</code></td>
+<td><code>File</code></td>
+<td>read from the file, below</td>
+<td>where the table is 1 dB below its first row's gain</td>
+<td>not defined</td>
+</tr>
+</tbody>
+</table>
+<p>Rapp's law is from C. Rapp, &quot;Effects of HPA-nonlinearity on a 4-DPSK/OFDM-signal for a digital sound broadcasting
+system&quot;, Proc. 2nd European Conference on Satellite Communications, ESA SP-332, pp. 179–184, 1991 (no DOI;
+<a href="https://elib.dlr.de/33776/">elib.dlr.de/33776</a>). Saleh's AM-AM is A. A. M. Saleh, &quot;Frequency-independent and
+frequency-dependent nonlinear models of TWT amplifiers&quot;, IEEE Trans. Commun., vol. 29, no. 11, pp. 1715–1720, 1981
+(<a href="https://doi.org/10.1109/TCOM.1981.1094911">doi:10.1109/TCOM.1981.1094911</a>), with its α the block's <code>Gain</code> and its β
+set by <code>Psat</code>. Saleh's law peaks and then falls, as a tube overdriven does; Rapp's approaches <code>Psat</code>.</p>
+<p>A <code>Table</code> file is plain text, one row a line, commas or spaces between, <code>#</code> starting a comment. Its first row names
+the two columns: <code>Pin</code> and either <code>Pout</code> or <code>Gain</code>, a unit in brackets allowed (<code>Pin [dBm], Gain [dB]</code>). Pin is in
+dBm and strictly increasing; Pout in dBm or Gain in dB at each. Between rows the curve is a monotone cubic
+(Fritsch–Carlson) in Pout; below the first row the amplifier is linear at that row's gain, and above the last its
+output is held at the last row's Pout. The first row's gain is the small-signal gain, so under <code>Table</code> the <code>Gain</code> key is
+not read; under any of the three <code>IP3</code> and <code>IP3Ref</code> are not read, as a Filter's keys its form does not use are not.
+A missing <code>Psat</code> or <code>File</code>, an unknown <code>Model</code>, or a table that cannot be read is refused by name.</p>
+<p><strong>AM-PM is not modelled.</strong> The block is a memoryless real current law of its input voltage, which can compress but
+cannot turn a phase with drive; a table with a phase column is refused rather than half-read.</p>
 <p>The amplifier is <strong>unilateral</strong> unless you turn <code>S12</code> on. With no reverse path there is no feedback
 loop, which is what makes an ideal amplifier unconditionally stable at every frequency and every
 termination; setting <code>S12</code> is what makes stability a question at all.</p>
