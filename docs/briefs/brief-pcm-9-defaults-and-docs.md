@@ -1,6 +1,8 @@
 # PCM-9 — the default, the panel, the reference and the user page
 
-Series overview: `brief-pcm-0-overview.md`. After PCM-6 (and PCM-7, PCM-8 if built). Follow
+Series overview: `brief-pcm-0-overview.md`. After PCM-5b and PCM-6 (and PCM-7, PCM-8 if built). PCM-5b is a
+prerequisite, not an option: PCM-5's every-example table (`RESOLVED.md` §PCM-5) has the band too slow and too costly on
+drawn boards for any default decision to rest on it. Follow
 `brief-pms-7-defaults-and-docs.md` and `RESOLVED.md` §PMS-7. The shape is the same.
 
 ## Owner decisions this brief carries out (asked before starting)

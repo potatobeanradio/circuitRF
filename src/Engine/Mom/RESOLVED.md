@@ -15385,10 +15385,10 @@ the whole Band preflight, Debug build, the machine shared with another session.
   index for the encroachment test instead of full rescans.
 - **Test cost**: G4 solves three small meshes (2 s in Debug), the rest are ≤ 0.2 s.
 
-### `src/Engine/Mom/CLAUDE.md` lines now stale (for the owner)
+### `src/Engine/Mom/CLAUDE.md`
 
-- §4, the boundary-cells row: "no mesher produces it until PCM-5, so `SurfaceMesher` staircases under it and says so"
-  (the mesher builds it now; "`OfferedBoundaryCells` … leaves it out" still holds, until PCM-9).
-- §3.3, the PCM-4 bullet's "…as do the multi-level/via, local-grid, merged and accelerated paths until PCM-5/6": the
-  mesher now builds the band on every level and on the local grid; the FILL still refuses those.
-- §3.2 has no line for the band in the mesher.
+Updated on the owner's instruction: §3.2 gains the band in the mesher (where it runs, the strip read-off, curved rows,
+the µm frame, the veto and why its port window is not the local grid's, and the known cost); §3.3's refusal line now says
+only the FILL paths refuse until PCM-6 and the kernel refuses right after meshing; §4's Band row says it is built,
+reachable from the `.cem`, and out of the panel until PCM-9. The speed, cost and quality work is
+`docs/briefs/brief-pcm-5b-band-speed-and-cost.md`, a prerequisite of PCM-9.

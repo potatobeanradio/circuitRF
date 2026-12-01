@@ -109,6 +109,7 @@ reference integral-equation code does:
 | `brief-pcm-3-spike-rotation-oracle.md` | End to end on a prototype: γ, Z₀ and α of an oblique line against the same line at 0°, staircase and cut cells alongside. **Go/no-go for the series** | Spike | 1, 2 |
 | `brief-pcm-4-edge-basis-and-fill.md` | The production basis and fill: half-support kinds, outer rules, touching pairs, ordering contract, translation classes, Manhattan bit-identity | Build | 3 (go) |
 | `brief-pcm-5-rim-band-mesher.md` | The band in `SurfaceMesher`: edge rows, transition triangles, local-grid interface, narrow curved lines, report counters | Build | 3 (go), 4 |
+| `brief-pcm-5b-band-speed-and-cost.md` | The band on drawn boards: an incremental, indexed triangulator; a local size field; arcs matched over their common range; chained near-collinear chords (spike first); sliver and end-column quality; MRadial and MKlopf measured | Build + spike | 5 |
 | `brief-pcm-6-consumers.md` | Current density, mesh view, far field, DC point, AIM, multi-level and stacked regions, ports and standards, refusals | Build | 4, 5 |
 | `brief-pcm-7-via-walls.md` | Part A spike: a wall basis on the footprint outline against today's via and a 3D reference. Part B build, if A says go | Spike + build | 5 |
 | `brief-pcm-8-adaptive-refinement.md` | Part A spike: a target-weighted indicator from the solved current. Part B build: an opt-in refine-until-S-converges loop | Spike + build | 6 |
