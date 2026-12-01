@@ -14986,3 +14986,91 @@ charge forms. Drawn on the same two curves (`proposed-curved-rows-*.png`, the sp
 - **PCM-4** gains a fourth half-support kind: the concurrent-cut trapezoid, along-curve only.
 - **PCM-5** builds stacks wall to wall where the opposite edge is parallel, curved rows on concentric arcs, triangles
   elsewhere, and the three rules from the defects above.
+
+## PCM-3 — the rotation oracle and the bend, on a prototype solver (spike, 2026-12-01)
+
+`docs/briefs/brief-pcm-3-spike-rotation-oracle.md`. **Go for PCM-4–6.** On a 72 µm GaAs line, the band holds β and R′
+within 0.1 % of the 0° line at 15°, 30° and 45°, where the staircase is 4–8 % off. Curved rows match a reference that
+carries current in every direction to within 0.5 % in β, at one ninth of its unknowns. All in
+`tools/PcmBandSpike` (`Solve.cs`, `Experiments.cs`; `--pcm3 check,cutfit,bend`), each run seconds to a minute.
+
+### The prototype, and its check against production
+
+A dense MoM over any mix of convex cells with affine currents: grid rectangles, rotated rectangles, triangles and the
+curved-row trapezoids. It uses the production formulation (Galerkin MPIE, `PlanarKernelPair.Fit`, order Constant,
+closed-form inner integrals by `PolygonIntegrals.CoresXY`, PCM-1's outer rules, a product-rule remainder from
+`RadialRemainderTable`, `PlanarSurfaceImpedance.Sheet` for loss). Each element pair contributes one 3×3 moment matrix
+over (1, x, y), from which any two affine halves' entry is a trace. **On the staircase mesh of the GaAs 72 µm line at
+10 GHz, its Z agrees with `PlanarFill.Fill` (same rooftops, same order) to 5.1e-6 of max |Z|, and to 4.3e-5 on the
+diagonal**, where PCM-1's self rule differs from the shipped one.
+
+### What did not work first, and why it matters beyond this spike
+
+- **Line-length differencing on the shipped tensor grid is not valid.** Its premise is that the ports, feeds and bends
+  are meshed identically at both lengths. The tensor grid's lines depend on the whole layout: lengthening the oblique
+  section moved the feed's gridlines and even lowered N (45°: 1,277 → 1,119), and no port position was common to both
+  meshes. Collinear vertices added to force a gridline did not produce one. The γ that came out drifted with frequency
+  in ways no uniform line does. **Differencing on self-built meshes, identical outside the middle by construction, is
+  exact**: on a straight line it reproduces the standing-wave fit below to 0.07 %.
+- **A gap port behind a short open stub is badly conditioned**: the stub's series reactance makes the ports nearly
+  open, Y₂₁ is ~1e-4 of Y₁₁, and the extraction drowns. Long feeds, with the gap at mid-feed, fix it.
+
+### G1 / G2 — angle independence (standing-wave fit, one mesh per angle)
+
+Gap 200 µm into the left feed, far feed open. The total current across each cut on the oblique section, more than 2W
+from either bend, is fitted to A e^{−γs} + B e^{γs}. Cuts are vertical gridlines for the staircase (every x-rooftop on
+the line crosses one) and the stack's own cuts for the band. R′ = Re Zs·∫|J|² dA / ∫|I|² ds over the same stretch: the
+resistance per unit length, which is where edge crowding shows.
+
+| θ | mesh | N | β/k₀ @10 / 20 / 30 GHz | R′ Ω/mm @10 / 20 / 30 | max \|Δβ\|/β vs 0° | max \|ΔR′\|/R′ vs 0° |
+|---|---|---|---|---|---|---|
+| 0° | staircase (= band) | 484 | 2.9000 / 2.9053 / 2.9156 | 0.255 / 0.367 / 0.449 | — | — |
+| 15° | staircase | 426 | 3.0340 / 3.0519 / 3.0044 | 0.242 / 0.341 / 0.415 | 5.05 % | 7.6 % |
+| 15° | **band** | 770 | 2.8987 / 2.9052 / 2.9154 | 0.255 / 0.367 / 0.450 | **0.04 %** | **0.1 %** |
+| 30° | staircase | 717 | 3.0098 / 3.0176 / 3.0314 | 0.245 / 0.346 / 0.424 | 3.97 % | 5.6 % |
+| 30° | **band** | 926 | 2.8985 / 2.9052 / 2.9154 | 0.255 / 0.367 / 0.450 | **0.05 %** | **0.1 %** |
+| 45° | staircase | 1,007 | 3.0108 / 3.0179 / 3.0298 | 0.244 / 0.346 / 0.424 | 3.92 % | 5.7 % |
+| 45° | **band** | 1,156 | 2.8977 / 2.9052 / 2.9154 | 0.255 / 0.367 / 0.450 | **0.08 %** | **0.1 %** |
+
+The 0° β/k₀ of 2.90 sits beside a quasi-static estimate of 2.89. Fit residuals are ≤ 2.3e-3 for the band and up to
+2.0e-2 for the staircase. **G1 (|Δβ|/β ≤ 0.5 %) and G2 (|Δα|/α ≤ 2 %, read through R′) pass for the band and fail for the
+staircase.** The staircase reads the line about 4 % "slower" and about 6 % less lossy at every angle: its stepped edge is
+a wider, rougher strip. **G1's Z₀ VSWR was not measured.** The standing-wave fit gives γ only, and the differencing that
+would give a ratio of impedances is the method found invalid on the shipped grid above. Z₀ waits for production ports
+(PCM-4/6). **G3** holds by PCM-2: at 0° the band is the staircase, bit for bit.
+
+**G4 — cost.** For one structure the band uses 1.1–1.8× the staircase's unknowns (770 / 926 / 1,156 against 426 / 717 /
+1,007), at roughly 50× lower β error. How many unknowns the staircase needs to reach 0.1 % was not measured: its error
+is a stepped edge, which does not shrink monotonically with cell size (`CLAUDE.md` §5).
+
+### The bend — curved rows against a reference with current in every direction
+
+Self-built meshes: feeds of rectangles on the 0° line's 9 rows (400 µm, gap at mid-feed), arcs of 90° and 180°, ΔL =
+R·π/2 on the centre line. The reference fills the same arc with quality triangles of edge ≲ 10 µm (the PCM-2
+triangulator), which carry current across as well as along. β/k₀ and α (dB/mm) at 10 / 20 / 30 GHz:
+
+| middle | N (90° / 180°) | β/k₀ | α |
+|---|---|---|---|
+| straight (differencing check) | 331 / 450 | 2.9002 / 2.9061 / 2.9175 | 0.0271 / 0.0431 / 0.0552 |
+| **curved rows**, R = 216 µm (MCurve) | **276 / 357** | **2.7406 / 2.6808 / 2.7451** | 0.0275 / 0.0452 / 0.0640 |
+| triangles ≤ 10 µm, R = 216 µm | 1,641 / 3,075 | 2.7409 / 2.6767 / 2.7307 | 0.0250 / 0.0404 / 0.0557 |
+| curved rows, R = 1,000 µm | 357 / 519 | 2.8887 / 2.8854 / 2.9173 | 0.0288 / 0.0469 / 0.0657 |
+
+- **The open question from PCM-2 is answered: carrying no current between rows inside a curved row does not cost β.**
+  Curved rows and the triangle reference agree to 0.01 / 0.15 / 0.5 %, with 357 unknowns against 3,075. The dip at
+  20 GHz is in both, so it belongs to the structure, not the mesh.
+- **α is 10–15 % higher with curved rows, and that is the reference's limit, not theirs.** 10 µm triangles do not resolve
+  the 2.1 µm edge row, so they under-count crowding. The straight line with its rows reads 0.055 dB/mm at 30 GHz, and
+  the bend with curved rows 0.064 dB/mm, which is the extra crowding a tight bend should add.
+- **A tight bend's β per centre-line length is 5–8 % below the straight line's** (R/W = 3), and both meshes agree on it;
+  current crowding toward the inner edge shortens its path. At R = 1,000 µm the difference is 0.0–0.7 %, as it should be.
+- The feed-to-arc joint (a rectangle half against a trapezoid half, whose normal currents differ by a linear factor) is
+  the same in both arcs and cancels in the differencing; the arc's own cells conform exactly. **PCM-4 must make that
+  joint conforming** (R-pcm4-2b: a triangle layer, or a basis of the same family on both sides).
+
+### For the next briefs
+
+- PCM-4 builds the basis and fill as prototyped: the 3×3 element-pair moment form is a compact way to carry every
+  half-support kind, and the check above is the gate shape (same rooftops, same order, against `PlanarFill.Fill`).
+- PCM-4/6 measure Z₀ through production ports, not by differencing on the tensor grid.
+- PCM-5's curved rows need no transverse escape cells (k = ∞ measured to match the reference).

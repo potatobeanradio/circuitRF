@@ -24,6 +24,12 @@ internal static class Spike
         bool noSweep = args.Contains("--no-sweep");
         Directory.CreateDirectory(outDir);
         if (args.Contains("--illustrate")) { Illustrate.Run(outDir); return 0; }
+        if (args.SkipWhile(a => a != "--pcm3").Skip(1).FirstOrDefault() is { } which) { Experiments.Run(outDir, which); return 0; }
+        if (!args.Contains("--table"))
+        {
+            Console.Error.WriteLine("usage: --out <dir> (--table [--only a,b] [--no-sweep] | --illustrate | --pcm3 check,lines,bend)");
+            return 2;
+        }
 
         Say("## PCM-2 spike output");
         Say("");

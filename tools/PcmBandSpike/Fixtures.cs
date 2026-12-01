@@ -127,11 +127,14 @@ internal static class Fixtures
 
     /// <summary>Feed along +x, an oblique section at θ, feed along +x: the outline of the centre line offset by w/2,
     /// mitred at the two joints.</summary>
-    public static Pt[] ZLine(double w, double deg, double feed, double len)
+    public static Pt[] ZLine(double w, double deg, double feed, double len, double portAt = 0)
     {
         double th = deg * Math.PI / 180;
         Pt c0 = new(0, 0), c1 = new(feed, 0), c2 = c1 + len * new Pt(Math.Cos(th), Math.Sin(th)), c3 = c2 + new Pt(feed, 0);
-        var c = new[] { c0, c1, c2, c3 };
+        // optional collinear vertices on each feed, portAt from its open end: a hard gridline exactly there in every mesh
+        var c = portAt > 0
+            ? new[] { c0, new Pt(portAt, 0), c1, c2, c3 - new Pt(portAt, 0), c3 }
+            : new[] { c0, c1, c2, c3 };
         var left = new List<Pt>(); var right = new List<Pt>();
         for (int i = 0; i < c.Length; i++)
         {
