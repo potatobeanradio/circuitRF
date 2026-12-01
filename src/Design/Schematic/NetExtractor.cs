@@ -115,6 +115,10 @@ public static class NetExtractor
         /// </summary>
         public IReadOnlyList<string> UnbuiltDevices { get; init; } = [];
 
+        /// <summary>The net every top-level component pin landed on, with the pin's world point — what the canvas
+        /// hangs a run's DC operating point on (<c>DcOperatingPoint</c>). Ground is <c>"0"</c>.</summary>
+        public IReadOnlyList<PinNet> PinNets { get; init; } = [];
+
         /// <summary>Why a run must not go ahead with this extraction, or null. <see cref="DroppedInstances"/>,
         /// then <see cref="UnbuiltDevices"/>.</summary>
         public string? RunRefusal => RefusalFor(DroppedInstances)
@@ -139,6 +143,9 @@ public static class NetExtractor
     /// <summary>One <see cref="ExtractionResult.HostCellChoices"/> entry. <see cref="IsWarning"/>
     /// for two candidate cells (the stored path's and the host's, or two in the host); an
     /// information line when the host's one cell was used because the stored path named nothing.</summary>
+    /// <summary>One component pin: its instance, port index, world point and the net it was bound to.</summary>
+    public sealed record PinNet(string Instance, int PortIndex, double X, double Y, string Net);
+
     public sealed record HostCellChoice(string InstanceName, string Text, bool IsWarning);
 
     /// <param name="cornerVariables">
@@ -180,7 +187,8 @@ public static class NetExtractor
         var scope      = new CellScope { RunBase = SchematicCircuit.ReferenceBaseOfDirectory(model.SchematicDirectory, model.HostWorkspaceRoot) };
         var labeled    = new HashSet<string>(StringComparer.Ordinal);
 
-        var (instances, cellPorts, topVars, topMeas) = ExtractModel(model, cells, lib, imports, scope, conflicts, labeled);
+        var pinNets    = new List<PinNet>();
+        var (instances, cellPorts, topVars, topMeas) = ExtractModel(model, cells, lib, imports, scope, conflicts, labeled, pinNets);
 
         var tb = new TestBench(testBenchName);
         // The schematic's own technology, as the netlist's `technology` statement (R-as6-1) — RELATIVE to the
@@ -249,6 +257,7 @@ public static class NetExtractor
             DroppedInstances = imports.DroppedInstances,
             UnbuiltDevices = ReachedUnbuilt(tb, lib, imports.UnbuiltCards),
             PartTunables = PartTunablesOf(model, tb.Tuning, imports, lib, conflicts),
+            PinNets = pinNets,
         };
     }
 
@@ -468,7 +477,8 @@ public static class NetExtractor
         NetlistImports      imports,
         CellScope           scope,
         List<string>        conflicts,
-        HashSet<string>?    labeledNetsOut = null)
+        HashSet<string>?    labeledNetsOut = null,
+        List<PinNet>?       pinNetsOut = null)
     {
         double gs = model.GridSize;
         (long, long) QK(double x, double y) =>
@@ -603,6 +613,15 @@ public static class NetExtractor
         // ── Layer 2: assign stable net names ────────────────────────────────
 
         var netNames = AssignNetNames(uf, QK, gs, model, labelNetKeys, conflicts, detachedKeys.Values, pinNetNameMap, cellRefResolutions, labeledNetsOut);
+
+        if (pinNetsOut is not null)
+            foreach (var comp in model.Components)
+                foreach (var def in GetEffectivePortDefs(model, comp, cellRefResolutions))
+                {
+                    var (px, py) = model.PortWorldOf(comp, def);
+                    pinNetsOut.Add(new PinNet(comp.InstanceName, def.PortIndex, px, py,
+                        NetForPort(comp, def.PortIndex, px, py, uf, QK, netNames, detachedKeys)));
+                }
 
         // ── Compute CellPorts + conformance warnings ─────────────────────────
         var cellPorts = BuildCellPorts(pinInfos, conflicts);

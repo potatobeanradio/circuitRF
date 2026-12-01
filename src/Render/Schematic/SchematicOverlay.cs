@@ -40,6 +40,15 @@ public sealed record class SchematicOverlay
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>? TunedLabels { get; init; }
 
+    // ── DC operating point (View ▸ Show DC Operating Point) ───────────────────
+
+    /// <summary>The last DC run's values as world-placed text — node voltages at a pin of each net, probe
+    /// currents and compact-model operating-point variables beside their parts. Null when not shown.</summary>
+    public IReadOnlyList<DcOpLabel>? DcOpLabels { get; init; }
+
+    /// <summary>The schematic changed after that run: the values are drawn greyed.</summary>
+    public bool DcOpStale { get; init; }
+
     // ── Rubber-band select ────────────────────────────────────────────────────
 
     /// <summary>World-space rubber-band rect, or null when not dragging.</summary>
@@ -175,6 +184,9 @@ public sealed record class SchematicOverlay
     // it as it stood; a canvas with no edit session does.
     public static readonly SchematicOverlay Empty = new();
 }
+
+/// <summary>One line of DC operating-point text, its left baseline at a world point.</summary>
+public sealed record DcOpLabel(double X, double Y, string Text);
 
 /// <summary>A component "ghost" shown during drag-placement.</summary>
 public sealed record PlacementGhost(

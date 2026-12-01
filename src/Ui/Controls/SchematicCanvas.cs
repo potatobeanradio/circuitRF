@@ -131,7 +131,10 @@ public sealed class SchematicCanvas : Control
         if (e.PropertyName is nameof(SchematicViewModel.RenderModel)
                            or nameof(SchematicViewModel.SpatialIndex)
                            or nameof(SchematicViewModel.Overlay)
-                           or nameof(SchematicViewModel.TunedLabels))
+                           or nameof(SchematicViewModel.TunedLabels)
+                           or nameof(SchematicViewModel.DcOpLabels)
+                           or nameof(SchematicViewModel.DcOpStale)
+                           or nameof(SchematicViewModel.ShowDcOp))
             SyncFromVm();
         else if (e.PropertyName is nameof(SchematicViewModel.ActiveTool)
                                 or nameof(SchematicViewModel.DuplicateDragArmed))
@@ -206,6 +209,8 @@ public sealed class SchematicCanvas : Control
         _overlay = _editContext.TunedLabels is { } tuned
             ? _editContext.Overlay with { TunedLabels = tuned }
             : _editContext.Overlay;
+        if (_editContext is { ShowDcOp: true, DcOpLabels: { } dcOp })
+            _overlay = _overlay with { DcOpLabels = dcOp, DcOpStale = _editContext.DcOpStale };
         _needsInitialFit = _model is not null && _needsInitialFit;
         if (_fitOnRetarget && _model is not null && Bounds.Width > 1 && Bounds.Height > 1)
         {

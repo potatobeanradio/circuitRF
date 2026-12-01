@@ -487,6 +487,24 @@ what <a href="measurements.html">Measurements</a> are for.</p>
 <code>.cnl</code>. See {{anchor: cli|The Command Line}}.</p>
 </div>
 
+### The DC operating point on the schematic {#dc-operating-point}
+
+**View ▸ Show DC Operating Point** writes the last run's DC result on the schematic itself. It is off
+by default, and set per schematic.
+
+- **Node voltages:** each net's voltage, beside one pin on that net. Ground has no label.
+- **Probe currents:** each [IProbe](components.html#iprobe)'s current, beside the probe.
+- **Device values:** a compact-model device's main operating-point values, beside the device: its
+  currents, junction voltages, `gm`, `gds` and `region`. All of its values are in the Data Display,
+  under the `OP` cube.
+
+Values use engineering prefixes (`4 V`, `40 mA`, `gm = 40 mS`). They come from the run's single-point
+{{anchor: simulations#dc|DC}} analysis, so a run with no DC analysis, or one whose DC is swept, leaves
+the labels as they were.
+
+Any edit to the schematic after the run greys the labels: they describe the circuit as it was
+simulated. The next run that has a DC analysis refreshes them.
+
 ## Finding a component {#find}
 
 **Design ▸ Find Instance…** — <kbd>⌘F</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd> — opens the **Instances**

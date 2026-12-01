@@ -394,6 +394,7 @@ for (int i = 0; i < args.Length; i++)
         case "--inspector": layoutInspector = true; break;
         case "--editor": c3dEditor = true; break;
         case "--edit-text": break;
+        case "--dc-op": break;   // with --schematic: View ▸ Show DC Operating Point on, from a DC solve
         case "--mesh-plane-panel": break;   // with --c3d-setups --editor: the mesh plane's drop-down, opened as a click does
         case "--untick" when i + 1 < args.Length: c3dUntick.Add(args[++i]); break;
         case "--fc" when i + 1 < args.Length: fc = args[++i]; break;
@@ -2190,6 +2191,14 @@ Window VendorView()
     {
         var (model, _, _) = SchematicPersistence.LoadFromFile(schematic);
         var vm = new SchematicViewModel(model, messageSink: new ConsoleSink());
+        if (args.Contains("--dc-op"))
+        {
+            var ext = NetExtractor.Extract(model, "tb", DiskCellResolver.Instance);
+            var nl  = new CircuitRF.Core.Elaboration.Elaborator(ext.Library).Elaborate(ext.TestBench);
+            var dc  = CircuitRF.Engine.DcResultPacker.Pack(CircuitRF.Engine.NonlinearDcEngine.Run(nl), nl);
+            vm.SetDcOperatingPoint(CircuitRF.Ui.Schematic.DcOperatingPoint.Build(ext.PinNets, [new CircuitRF.Design.Circuit.AnalysisResult("DC1", dc)]));
+            vm.ShowDcOp = true;
+        }
         // The surfaces the shell gives every session (WorkspaceViewModel): the Tuning, Yield and Optimizer panels
         // following this schematic, so the Inspector shows the Tune, Tolerance and Optimize toggles it shows there.
         var tuningPanel = new CircuitRF.Ui.Tuning.TuningPanelViewModel();

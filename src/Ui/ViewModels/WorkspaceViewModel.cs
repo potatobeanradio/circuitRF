@@ -4063,11 +4063,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // Step 1: extract + write netlist.cnl (synchronous — fast).
         string netlistPath;
         string baseDir;
+        IReadOnlyList<NetExtractor.PinNet> runPinNets;
         try
         {
             IReadOnlyList<string> conflicts;
             string? refusal;
             (netlistPath, conflicts, refusal) = WriteNetlist(activeDoc.ViewModel.EditModel, testBenchName);
+            runPinNets = _lastNetlistPinNets;
             baseDir = Path.GetDirectoryName(netlistPath)!;
             foreach (var conflict in conflicts)
                 Messages.Warning($"Extraction: {conflict}");
@@ -4256,6 +4258,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case RunStatus.Success:
                 live.Finish(RunMessages.OutcomeLevel(result), result.Summary, keepBar: false);
                 Messages.Info($"Finished '{runLabel}'.");
+                activeDoc.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
 
                 // Loadpull / Loadpull-Pursuit outcome counts. Reported per analysis and only for the
                 // ones that actually swept a termination grid — Describe returns null for every other
@@ -4546,6 +4549,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         return _recovery.SessionDir;
     }
 
+    /// <summary>The pins' nets of the last netlist written, for View ▸ Show DC Operating Point.</summary>
+    private IReadOnlyList<NetExtractor.PinNet> _lastNetlistPinNets = [];
+
     /// <summary>
     /// Extracts <paramref name="model"/> and writes one netlist.cnl (overwritten each
     /// run) to the workspace root when a workspace is open, or to the RecoveryManager
@@ -4570,6 +4576,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var result = NetExtractor.Extract(model, testBenchName, cells: this, cornerVariables: corners.Variables,
             cornerBinder: (selections, problems) => WorkspaceCorners.BindingsFor(AvailableCornerAxes, selections, problems),
             cornerSections: corners.Sections);
+        _lastNetlistPinNets = result.PinNets;
         var conflicts = cornerProblems.Count == 0
             ? result.Conflicts
             : (IReadOnlyList<string>)[.. cornerProblems, .. result.Conflicts];
@@ -17785,6 +17792,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
+        ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsDcOperatingPointShown));
         // Edit ▸ Paste Image as Schematic / Layout paste into the document in focus.
         PasteImageAsSchematicCommand.NotifyCanExecuteChanged();
         PasteImageAsLayoutCommand.NotifyCanExecuteChanged();
@@ -18120,6 +18129,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
+        ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsDcOperatingPointShown));
         // Edit ▸ Paste Image as Schematic / Layout paste into the document in focus.
         PasteImageAsSchematicCommand.NotifyCanExecuteChanged();
         PasteImageAsLayoutCommand.NotifyCanExecuteChanged();

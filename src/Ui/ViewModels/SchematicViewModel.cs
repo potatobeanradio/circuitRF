@@ -149,6 +149,24 @@ public sealed partial class SchematicViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>? _tunedLabels;
 
+    /// <summary>The last DC run's operating point as canvas text (<see cref="DcOperatingPoint"/>); null before one.
+    /// Kept apart from <see cref="Overlay"/> for the reason <see cref="TunedLabels"/> is.</summary>
+    [ObservableProperty] private IReadOnlyList<DcOpLabel>? _dcOpLabels;
+
+    /// <summary>The drawing changed after the run behind <see cref="DcOpLabels"/>: drawn greyed until the next run.</summary>
+    [ObservableProperty] private bool _dcOpStale;
+
+    /// <summary>View ▸ Show DC Operating Point, per document; off by default.</summary>
+    [ObservableProperty] private bool _showDcOp;
+
+    /// <summary>A finished run's DC operating point, fresh (null leaves the previous one as it is).</summary>
+    public void SetDcOperatingPoint(IReadOnlyList<DcOpLabel>? labels)
+    {
+        if (labels is null) return;
+        DcOpLabels = labels;
+        DcOpStale  = false;
+    }
+
     /// <summary>
     /// The Tuning panel's half of the Inspector's tune toggle and the canvas's right-click ▸ Tune
     /// (brief-tuneopt-4 R-to4-3). Installed by the workspace on every session; null where there is no
@@ -405,6 +423,7 @@ public sealed partial class SchematicViewModel : ObservableObject
         if (!editModel.GridSnap) _snapMode = SnapMode.None;
 
         EditModel.Changed += (_, _) => RebuildRenderModel();
+        EditModel.Changed += (_, _) => DcOpStale = DcOpLabels is not null;
         Selection.Changed += (_, _) => RebuildOverlay();
 
         RebuildRenderModel();
