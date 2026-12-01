@@ -33,7 +33,32 @@ public sealed partial class C3dEditorViewModel
     private C3dResolution? _resolution;
 
     /// <summary>The live document's names and fields, resolved.</summary>
-    public C3dResolution Resolution => _resolution ??= C3dResolver.Resolve(Document, Cell);
+    public C3dResolution Resolution => _resolution ??= ResolveWith(Cell);
+
+    /// <summary>The cell's parameters the resolution was made from (<see cref="CellKey"/>), so a .ccell saved elsewhere is noticed.</summary>
+    private string? _resolvedCellKey;
+
+    private C3dResolution ResolveWith(C3dCell cell)
+    {
+        _resolvedCellKey = CellKey(cell);
+        return C3dResolver.Resolve(Document, cell);
+    }
+
+    private static string CellKey(C3dCell cell)
+        => string.Join("\u0001", cell.Parameters.Select(p => $"{p.Name}\u0002{p.DefaultExpression}\u0002{p.Unit}"));
+
+    /// <summary>
+    /// The cell's parameters changed on disk (edited in the cell's own editor, or by another program): the names resolve again.
+    /// The cell is read afresh each time it is asked for, but the resolution was kept until the 3D view itself was edited, so
+    /// the Variables panel showed a parameter's new default beside the error its old one had made.
+    /// </summary>
+    private bool ResolveIfCellChanged()
+    {
+        var cell = Cell;
+        if (_resolution is null || CellKey(cell) == _resolvedCellKey) return false;
+        ResolveDocument();
+        return true;
+    }
 
     /// <summary>The active frame's cell: its <c>.ccell</c> parameters, or none for a loose 3D view.</summary>
     public C3dCell Cell => C3dCell.Of(FilePath);
@@ -41,7 +66,7 @@ public sealed partial class C3dEditorViewModel
     /// <summary>Resolves the live document in place. Called on every change, before anything reads a number.</summary>
     private void ResolveDocument()
     {
-        _resolution = C3dResolver.Resolve(Document, Cell);
+        _resolution = ResolveWith(Cell);
         HoldWires();                                     // brief-em3d-135 — a held loop height or span, from the new numbers
         if (ShowVariables) Variables?.Reload();          // a hidden panel is brought up to date when it is shown
         SetupEditor?.ViewModel?.RefreshThermalVariables();   // a thermal sweep's picker offers a VAR the moment it is added

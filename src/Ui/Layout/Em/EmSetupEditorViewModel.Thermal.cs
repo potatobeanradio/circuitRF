@@ -722,6 +722,7 @@ public sealed partial class EmSetupEditorViewModel
         OnThermalMeasuresTextChanged(ThermalMeasuresText);
         string docText = C3dPersistence.Serialize(ctx.Document());
         var e = ctx.Elaboration();
+        _thermalChecksElaboration = e;
         string? path = ctx.Path?.Invoke();
         var cell = path is null ? C3dCell.None : C3dCell.Of(path);
         bool resolves = ctx.Resolution() is not null;
@@ -752,6 +753,15 @@ public sealed partial class EmSetupEditorViewModel
                 done.TrySetResult();
             }, null);
         }, TaskScheduler.Default);
+    }
+
+    /// <summary>The elaboration the page's findings and estimate were last made from.</summary>
+    private C3dElaboration? _thermalChecksElaboration;
+
+    /// <summary>The view adopted elaboration <paramref name="e"/>: the findings and the estimate again, unless they were made from it.</summary>
+    public void RefreshThermalChecksFor(C3dElaboration e)
+    {
+        if (IsThermalSetup && !ReferenceEquals(e, _thermalChecksElaboration)) RefreshThermalChecks();
     }
 
     /// <summary>R-em3d75-3 — brief 74 §6's estimate, as `explain` states it; or why there is none yet.</summary>

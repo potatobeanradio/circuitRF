@@ -223,12 +223,36 @@ public static partial class GmshGeoWriter
         L($"e = {Num(Eps)};");
         L();
 
+        // whether two share volume is asked of their footprints, not only of their boxes; solids first, then voids
+        var overlap = new Em3dFootprintOverlap([.. input.Solids.Select(s => s.Primitive), .. input.Voids.Select(v => v.Primitive)]);
+        int voidAt = input.Solids.Count;
+        var precedence = Em3dPrecedence.Of([.. input.Solids, .. input.Voids], []);
+        bool Outranks(int j, int i)
+        {
+            int pi = precedence.Of(input.Solids[i]), pj = precedence.Of(input.Solids[j]);
+            return pj > pi || (pj == pi && j > i);
+        }
+        IReadOnlyList<int> ToolsOf(int i)
+            => [.. Enumerable.Range(0, input.Solids.Count).Where(j => j != i && Outranks(j, i) && overlap.MayShare(i, j))];
+        // the cuts a prism can state, made as polygons (GmshPrismCuts); Gmsh is left the rest
+        var prismCuts = GmshPrismCuts.Make(input.Solids, ToolsOf, (a, b) => a == b ? 0 : Outranks(a, b) ? 1 : -1);
+
         L("// ---- solids, in construction order: conductors and dielectrics alike are meshed volumes ----");
         for (int i = 0; i < input.Solids.Count; i++)
         {
             var s = input.Solids[i];
             L($"// {Comment(s.Name)}: {s.Role}, {Comment(s.Material)}, order {s.Order}");
-            EmitPrimitive(g, $"s{i}", s.Primitive);
+            if (prismCuts[i] is { Cut: true } plan)
+            {
+                L($"// cut in the plane by {plan.Handled.Count} solid(s) that outrank it: {plan.Bands.Count} band(s) in z");
+                L($"s{i}[] = {{}};");
+                foreach (var piece in plan.Bands.SelectMany(GmshPrismCuts.Pieces))
+                {
+                    EmitPrimitive(g, "t", piece);
+                    L($"s{i}[] += t[];");
+                }
+            }
+            else EmitPrimitive(g, $"s{i}", s.Primitive);
         }
         L();
         var kernelFiles = input.Solids.Select(x => x.Primitive).OfType<Em3dShapeSolid>()
@@ -236,10 +260,6 @@ public static partial class GmshGeoWriter
                                .DistinctBy(x => x.FileName).ToList();
 
         L("// ---- disjoint by construction order: each solid loses what a higher-order solid takes -----");
-        // solids first, then voids: whether two share volume is asked of their footprints, not only of their boxes
-        var overlap = new Em3dFootprintOverlap([.. input.Solids.Select(s => s.Primitive), .. input.Voids.Select(v => v.Primitive)]);
-        int voidAt = input.Solids.Count;
-        var precedence = Em3dPrecedence.Of([.. input.Solids, .. input.Voids], []);
         if (precedence.Shift > 0) L("// metal takes precedence over dielectric: every metal is ranked above every dielectric (em-3d.md §6.3a)");
         // brief-em3d-76 — an air solid that outranks a meshed one it overlaps cuts it, as in EM, and is then deleted
         var voidCuts = new List<(int Void, List<int> Of)>();
@@ -257,14 +277,9 @@ public static partial class GmshGeoWriter
         }
         for (int i = 0; i < input.Solids.Count; i++)
         {
-            int pi = precedence.Of(input.Solids[i]);
-            var solidTools = Enumerable.Range(0, input.Solids.Count).Where(j =>
-            {
-                if (j == i) return false;
-                int pj = precedence.Of(input.Solids[j]);
-                return (pj > pi || (pj == pi && j > i)) && overlap.MayShare(i, j);
-            }).ToList();
-            var tools = solidTools.Select(j => $"s{j}[]").ToList();
+            var solidTools = ToolsOf(i);
+            var handled = prismCuts[i]?.Handled;
+            var tools = solidTools.Where(j => handled is null || !handled.Contains(j)).Select(j => $"s{j}[]").ToList();
             // a void wholly inside a solid this cut already takes is taken with it: a via's bore inside its barrel cut a pour a
             // second time, half of every pour's and dielectric's tools
             tools.AddRange(voidCuts.Where(c => c.Of.Contains(i) && !solidTools.Any(j => overlap.Inside(voidAt + c.Void, j)))

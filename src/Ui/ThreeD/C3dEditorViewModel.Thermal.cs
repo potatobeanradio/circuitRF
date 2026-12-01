@@ -205,8 +205,8 @@ public sealed partial class C3dEditorViewModel
                 AskHeatSource(h.Name);
                 break;
             case C3dEffectiveBlock b:
-                StatusMessage = $"Drew effective block '{b.Name}', DISABLED: the geometry is solved as drawn until you enable it (its row's menu, " +
-                                "or Properties). It replaces board dielectric, planes and via barrels only.";
+                StatusMessage = $"Drew effective block '{b.Name}', enabled: a thermal run replaces the board dielectric, planes and via barrels " +
+                                "inside it. Disable it (its row's menu, or Properties) to solve the geometry as drawn.";
                 break;
             case C3dMeshRegion m:
                 TextRequested?.Invoke($"Mesh region {m.Name}", $"Target element size inside the box ({LayoutUnits.Suffix(Document.DisplayUnit)}, or an expression):",

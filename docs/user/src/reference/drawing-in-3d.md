@@ -1486,8 +1486,10 @@ rename, hide and delete, and a switch under *3D ▸ View*. Selecting a row shows
 included, each a number or an expression.
 
 - **Heat source** (**Shift+A H**, or *3D ▸ Draw ▸ Heat Source ▸ Rectangle / Polygon*): drawn as a port's sheet is — put the
-  drawing plane on the face first (**Ctrl/Cmd**-click it) — then named and given a default power in W. Right-click a solid,
-  *Heat Source from Solid*, spreads the heat through its whole volume instead. Drawn hatched in orange.
+  drawing plane on the face first (**Ctrl/Cmd**-click it) — then named and given a default power in W. A sheet may lie across
+  several solids and effective blocks, as a part's footprint lies over pads and laminate: its power is spread evenly over
+  its area. A part of it over air takes none, and check warns how much; one on no solid at all is refused. Right-click a
+  solid, *Heat Source from Solid*, spreads the heat through its whole volume instead. Drawn hatched in orange.
 - **Probe** (**Shift+A T**, or *3D ▸ Draw ▸ Probe ▸ Point / Spot / Line*): a point on a face; a spot (its centre, then its
   diameter — what an IR microscope averages); or a line (two points: temperature along it). Right-click a face (Face mode)
   or a solid or a wire (Object mode), *Add Probe*, for a probe over the whole face, solid or wire. A probe may state a limit
@@ -1512,7 +1514,7 @@ force, where its value came from and the area it covers.
 **Effective blocks** (*3D ▸ Draw ▸ Effective Block*): a box drawn over a via field, as a mesh region is. **Enabled**, a
 thermal run replaces the board dielectric, copper planes and via barrels inside it with one block conducting
 (k_xy, k_xy, k_z) — hundreds of thin barrels stop forcing tiny elements. It is an **approximation** and is drawn
-**disabled**: enable it from its row or in Properties, which show the tensor it would carry; disabled, the geometry is
+**enabled**: disable it from its row or in Properties, which show the tensor it carries; disabled, the geometry is
 solved as drawn, so comparing the two is one toggle. A box that cuts into anything else (a flange, a die) is refused,
 naming it.
 
@@ -1520,7 +1522,10 @@ A block replaces a via only when it holds the whole via, top to bottom, with no 
 leaves outside stays meshed, and the block's row counts the vias that run past its top or bottom. Right-click the block ▸
 **Fit Height to Vias** sets the box to run from the bottom of the lowest via under it to the top of the highest. With no via
 under it, it takes the board's thickness. On a whole board, cover all of it, not only the via arrays: board left outside
-the blocks is meshed with its copper as drawn, and that costs far more than the vias. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
+the blocks is meshed with its copper as drawn, and that costs far more than the vias. The thermal page (and a run's
+messages) says how many vias the model has, how many the blocks replace and how much of the board they cover. Blocks that
+nearly cover the board but leave strips between them are warned of: every slab and pour crossing a strip is meshed as
+drawn and cut by each block it touches, which can take minutes where blocks drawn edge to edge take seconds. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
 copper, dielectric and void measured exactly over the box's footprint:
 
 - through the layer, k_z = f_Cu·k_Cu + f_d·k_d;

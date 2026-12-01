@@ -221,7 +221,8 @@ public sealed class ProbeTool(IC3dDrawHost host, C3dProbeShape shape) : C3dDrawT
 }
 
 /// <summary>R-em3d75-1a — a mesh region: a box drawn as the Box tool draws one. brief-em3d-76 R-em3d76-2a — with
-/// <paramref name="block"/>, an effective block over a via field, drawn the same way and made DISABLED.</summary>
+/// <paramref name="block"/>, an effective block over a via field, drawn the same way and made ENABLED: a block is drawn to be used. The file's
+/// default stays off, so a block a file omits Enabled for keeps its meaning.</summary>
 public sealed class MeshRegionTool(IC3dDrawHost host, bool block = false) : C3dRectangleTool(host), IC3dRecordTool
 {
     private static readonly string[] HeightOnly = ["height"];
@@ -278,7 +279,7 @@ public sealed class MeshRegionTool(IC3dDrawHost host, bool block = false) : C3dR
         // A starting element size: a tenth of the box's smallest side, in µm; the editor asks for the real one.
         double um = Math.Max(1e-3, Math.Round(Math.Min(size.X, Math.Min(size.Y, size.Z)) / 10.0 / Host.DbuPerMicron, 3));
         Step = 0;
-        _made = block ? new C3dEffectiveBlock { Name = Host.NextName("block"), Min = min, Size = size }
+        _made = block ? new C3dEffectiveBlock { Name = Host.NextName("block"), Min = min, Size = size, Enabled = true }
                       : new C3dMeshRegion { Name = Host.NextName("region"), Min = min, Size = size, SizeUm = um };
         return C3dToolStep.Finish;
     }

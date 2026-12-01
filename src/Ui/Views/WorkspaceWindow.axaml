@@ -381,7 +381,7 @@
                                         </NativeMenuItem.Menu>
                                     </NativeMenuItem>
                                     <NativeMenuItem Header="Mesh Region" ToolTip="A box drawn as a Box is; then its element size. Refines the Gmsh mesh that Palace and thermal runs use; openEMS ignores it. Requires an active 3D editor." Command="{Binding ThreeDDrawCommand}" CommandParameter="MeshRegion"/>
-                                    <NativeMenuItem Header="Effective Block" ToolTip="A box over a via field, drawn as a Box is and made disabled: enabled, a thermal run replaces the board, planes and vias inside it with one anisotropic block. Requires an active 3D editor." Command="{Binding ThreeDDrawCommand}" CommandParameter="EffectiveBlock"/>
+                                    <NativeMenuItem Header="Effective Block" ToolTip="A box over a via field, drawn as a Box is and enabled: a thermal run replaces the board, planes and vias inside it with one anisotropic block. Disable it to solve the geometry as drawn. Requires an active 3D editor." Command="{Binding ThreeDDrawCommand}" CommandParameter="EffectiveBlock"/>
                                 </NativeMenu>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
@@ -1564,7 +1564,7 @@
                         <MenuItem.Icon><mi:MaterialIcon Kind="CubeScan" Width="16" Height="16"/></MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="_Effective Block" Command="{Binding ThreeDDrawCommand}" CommandParameter="EffectiveBlock"
-                              ToolTip.Tip="A box over a via field, drawn as a Box is and made disabled: enabled, a thermal run replaces the board, planes and vias inside it with one anisotropic block. Requires an active 3D editor."/>
+                              ToolTip.Tip="A box over a via field, drawn as a Box is and enabled: a thermal run replaces the board, planes and vias inside it with one anisotropic block. Disable it to solve the geometry as drawn. Requires an active 3D editor."/>
                 </MenuItem>
                 <MenuItem Header="Drawing _Plane" ToolTip.Tip="Requires an active 3D editor.">
                     <MenuItem Header="_XY" Command="{Binding ThreeDDrawingPlaneCommand}" CommandParameter="XY" ToolTip.Tip="Draw on the XY plane. Requires an active 3D editor."/>

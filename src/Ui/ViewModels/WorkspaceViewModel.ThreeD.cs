@@ -37,7 +37,7 @@ public partial class WorkspaceViewModel
     private readonly HashSet<C3dEditorDocument> _c3dReloadAsked = [];
 
     /// <summary>Extensions whose change on disk re-elaborates an open 3D editor (a placed cell, a technology).</summary>
-    private static readonly string[] C3dInputs = [".c3d", ".clay", ".ctech", ".wbond", ".cmat"];
+    private static readonly string[] C3dInputs = [".c3d", ".clay", ".ctech", ".wbond", ".cmat", ".ccell"];
 
     /// <summary>Opens (or focuses) the 3D editor on <paramref name="path"/>. It starts orthographic, as a setup's
     /// 3D view does: a view is drawn on a plane, and perspective foreshortens the grid being drawn on. A camera

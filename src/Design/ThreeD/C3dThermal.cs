@@ -207,13 +207,20 @@ public static class C3dThermal
                 found.Add(D.NotModelled(C3dModelled.Reference($"Heat source '{h.Name}' lies in", drawnHolders[0].Name, $"turn '{h.Name}' off too")));
                 continue;
             }
-            var meshed = Meshed(e).ToList();
-            var holders = meshed.Where(s => pts.All(q => Inside(s.Primitive, q, tol))).ToList();
-            if (holders.Count > 0) continue;
-            var touched = meshed.Where(s => pts.Any(q => Inside(s.Primitive, q, tol))).Select(s => s.Name).Distinct().ToList();
-            found.Add(touched.Count >= 1 && pts.All(q => meshed.Any(s => Inside(s.Primitive, q, tol)))
-                ? D.SourceStraddles(h.Name, touched)
-                : D.SourceOutside(h.Name, touched));
+            // A sheet puts its power into whatever it lies in or on, at one density over its area: a part's footprint on a board
+            // spans pads, laminate and the effective blocks under it, and the split between them is the area each takes. What
+            // the run meshes is what holds it — an enabled block's box, not the solids it replaces. A sheet on nothing is refused;
+            // one partly over air is warned of, since the run spreads its power over the part that lies on a solid.
+            if (SheetGrid(sheet, m) is not { Count: > 0 } grid) continue;
+            var lo = new Point3(grid.Min(q => q.X) - tol, grid.Min(q => q.Y) - tol, grid.Min(q => q.Z) - tol);
+            var hi = new Point3(grid.Max(q => q.X) + tol, grid.Max(q => q.Y) + tol, grid.Max(q => q.Z) + tol);
+            var holders = Meshed(e).Where(s => !replaced.ContainsKey(s.Name)).Select(s => s.Primitive)
+                                   .Concat(doc.EffectiveBlocks.Where(b => b.Enabled).Select(b => Thermal.ThermalEffectiveBlocks.Box(doc, b))
+                                                              .Select(x => (Em3dPrimitive)new Em3dBox(x.Min, x.Max)))
+                                   .Where(p => Touch(Em3dProblem.Bounds(p), (lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z), 0)).ToList();
+            int off = grid.Count(q => !holders.Any(p => Inside(p, q, tol)));
+            if (off == grid.Count) found.Add(D.SourceOutside(h.Name));
+            else if (off > 0) found.Add(D.SourcePartlyOutside(h.Name, 100.0 * off / grid.Count));
         }
 
         foreach (var p in doc.Probes)
@@ -450,6 +457,33 @@ public static class C3dThermal
             C3dPlane.XY => new Point3(p.U * m, p.V * m, w * m),
             C3dPlane.YZ => new Point3(w * m, p.U * m, p.V * m),
             _           => new Point3(p.U * m, w * m, p.V * m),
+        })];
+    }
+
+    /// <summary>The points a sheet's coverage is judged at, world metres: a 24 × 24 grid of cell centres over its box in its
+    /// own plane, those inside its outline and outside its holes, plus its outline's vertices. Null for a sheet with no shape.</summary>
+    private static List<Point3>? SheetGrid(C3dHeatSheet s, double m)
+    {
+        List<Point2> outline = s.Rect is { } r
+            ? [new(r.Min.U, r.Min.V), new(r.Min.U + r.Size.U, r.Min.V), new(r.Min.U + r.Size.U, r.Min.V + r.Size.V), new(r.Min.U, r.Min.V + r.Size.V)]
+            : [.. s.Outline.Select(p => new Point2(p.U, p.V))];
+        if (outline.Count < 3) return null;
+        var holes = s.Rect is null ? s.Holes.Select(h => (IReadOnlyList<Point2>)[.. h.Select(p => new Point2(p.U, p.V))]).ToList() : [];
+        double u0 = outline.Min(p => p.X), u1 = outline.Max(p => p.X), v0 = outline.Min(p => p.Y), v1 = outline.Max(p => p.Y);
+        const int n = 24;
+        var uv = new List<Point2>(outline);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                double u = u0 + (i + 0.5) * (u1 - u0) / n, v = v0 + (j + 0.5) * (v1 - v0) / n;
+                if (InPolygon(outline, u, v, 0) && !holes.Any(h => InPolygon(h, u, v, 0))) uv.Add(new Point2(u, v));
+            }
+        double w = s.Offset;
+        return [.. uv.Select(p => s.Plane switch
+        {
+            C3dPlane.XY => new Point3(p.X * m, p.Y * m, w * m),
+            C3dPlane.YZ => new Point3(w * m, p.X * m, p.Y * m),
+            _           => new Point3(p.X * m, w * m, p.Y * m),
         })];
     }
 
@@ -757,6 +791,14 @@ public static class C3dThermal
                     : (0, 0, 0, "");
                 found.Add(D.ManyVias(name, barrels, partly.Count, partly.Z0, partly.Z1, partly.Block));
             }
+            var replacedSet = new HashSet<string>(replacedNow.Keys, StringComparer.Ordinal);
+            if (Thermal.ThermalEffectiveBlocks.ViaSummary(doc, e, replacedSet) is { } vias)
+                found.Add(D.ViaSummary(name, vias));
+            // blocks drawn to tile a board, with strips left between them: every slab and pour crossing a strip stays, cut by each
+            // block it touches — on a real board, minutes of geometry where the tiled board takes seconds
+            if (Thermal.ThermalEffectiveBlocks.Coverage(doc, e, replacedSet) is { } cov && cov.Kept > 0 && cov.Covered < 1
+                && 1 - cov.Covered < Thermal.ThermalEffectiveBlocks.NearlyTiled)
+                found.Add(D.BlockGaps(name, 1 - cov.Covered, cov.UncoveredM2, cov.Kept));
             // the records the run will READ, held to the materials' own rules (a table running backwards, a k of zero): a
             // .ctech's check says so too, but a .c3d's check is what stands between the record and the solver
             // (one at a time: two technologies' same-name records are not a duplicate)
@@ -1420,12 +1462,15 @@ public static class C3dThermal
 
         public static Diagnostic SourceShape(string name, string what)
             => E(SourceShapeId, "Heat source '{name}' {what}.", ("name", name), ("what", what));
-        public static Diagnostic SourceOutside(string name, IReadOnlyList<string> touched)
-            => E(SourceOutsideId, "Heat source '{name}' is not inside or on a solid{where}: a sheet source lies within one solid, which " +
-                 "is what takes its heat.", ("name", name), ("where", touched.Count == 0 ? "" : $" (it only partly overlaps {List(touched)})"));
-        public static Diagnostic SourceStraddles(string name, IReadOnlyList<string> solids)
-            => E(SourceOutsideId, "Heat source '{name}' straddles {solids}: how its power would split between them is a guess, so it " +
-                 "is refused. Split it into one source per solid.", ("name", name), ("solids", List(solids)));
+        public static Diagnostic SourceOutside(string name)
+            => E(SourceOutsideId, "Heat source '{name}' lies on no solid: a sheet source puts its heat into the solids (or effective " +
+                 "blocks) it lies in or on. Put the drawing plane on a face and draw it there.", ("name", name));
+        /// <summary>Part of a sheet lies over air: the run spreads its power over the rest, at a higher density.</summary>
+        public static Diagnostic SourcePartlyOutside(string name, double percentOff)
+            => Diagnostic.Create(SourceOutsideId, DiagnosticSeverity.Warning,
+                 "{share} of heat source '{name}' lies on no solid: no heat goes there, and its power is spread over the part " +
+                 "that lies on a solid or an effective block.",
+                 ("share", percentOff < 1 ? "Under 1 %" : $"About {Math.Round(percentOff):0} %"), ("name", name));
         public static Diagnostic SourceSolid(string name, string solid, IReadOnlyList<string> some)
             => E(SourceSolidId, "Heat source '{name}' is spread through '{solid}', which is no solid of this 3D view (it has {some}).",
                  ("name", name), ("solid", solid), ("some", some.Count == 0 ? "none" : List(some)));
@@ -1461,6 +1506,19 @@ public static class C3dThermal
                  "(ThermalK or ThermalKVsTemp). A thermal run never assumes one: add it to the material.",
                  ("setup", setup), ("material", material),
                  ("objects", List(objects.Take(4)) + (objects.Count > 4 ? $" and {objects.Count - 4} more" : "")));
+        public const string BlockGapsId = "c3d.thermal.block-gaps";
+        /// <summary>The blocks nearly tile the board but leave strips: the solids crossing them stay, cut by every block.</summary>
+        public static Diagnostic BlockGaps(string setup, double open, double openM2, int kept)
+            => Diagnostic.Create(BlockGapsId, DiagnosticSeverity.Warning,
+                 "Thermal setup '{setup}': the effective blocks leave {pct} of the board ({mm2} mm²) uncovered, in strips between or beside " +
+                 "them. The {kept} board solid(s) crossing those strips are meshed as drawn and cut by every block they touch, which " +
+                 "takes most of the run's meshing time. Draw the blocks edge to edge and out to the board's edge.",
+                 ("setup", setup), ("pct", open < 0.001 ? "under 0.1 %" : (100 * open).ToString("0.#", CultureInfo.InvariantCulture) + " %"),
+                 ("mm2", (openM2 * 1e6).ToString("G3", CultureInfo.InvariantCulture)), ("kept", kept.ToString(CultureInfo.InvariantCulture)));
+        public const string ViaSummaryId = "c3d.thermal.via-summary";
+        /// <summary>With an enabled effective block: the model's vias, how many the blocks replace, how many stay meshed.</summary>
+        public static Diagnostic ViaSummary(string setup, string summary)
+            => Diagnostic.Create(ViaSummaryId, DiagnosticSeverity.Info, "Thermal setup '{setup}': {summary}", ("setup", setup), ("summary", summary));
         public static Diagnostic ManyVias(string setup, int barrels, int partly = 0, double z0 = 0, double z1 = 0, string block = "")
             => partly == 0
                 ? Diagnostic.Create(ManyViasId, DiagnosticSeverity.Warning,

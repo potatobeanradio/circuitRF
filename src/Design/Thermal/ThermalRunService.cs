@@ -133,9 +133,11 @@ public static partial class ThermalRunService
             if (!drawn.Ok) { notes.AddRange(drawn.Notes); return Refuse(string.Join(" ", drawn.Refusals)); }
             // brief-em3d-93 — the places and the setup checked against what is DRAWN, so a reference to what is not modelled is
             // refused naming it; then the run solves the filtered elaboration, and nothing downstream filters again.
-            var findings = C3dThermal.Places(document).Concat(C3dThermal.Places(document, drawn))
-                                     .Concat(C3dThermal.Setup(setup.Name, setup, document, drawn, drawn.Resolution!))
-                                     .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Render()).ToList();
+            var checks = C3dThermal.Places(document).Concat(C3dThermal.Places(document, drawn))
+                                   .Concat(C3dThermal.Setup(setup.Name, setup, document, drawn, drawn.Resolution!)).ToList();
+            var findings = checks.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Render()).ToList();
+            // a heat sheet partly over air runs, its power spread over the rest — said where the run's own warnings are
+            warnings.AddRange(checks.Where(d => d.Id == C3dThermal.D.SourceOutsideId && d.Severity == DiagnosticSeverity.Warning).Select(d => d.Render()));
             var e = C3dModelled.Filter(document, drawn);
             notes.AddRange(e.Notes);
             if (!e.Ok) return Refuse(string.Join(" ", e.Refusals));

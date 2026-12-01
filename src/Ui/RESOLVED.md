@@ -43188,3 +43188,23 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   submodel's source); `ThermalRunSummary` counts sweep points off the result; the sweep row is indeterminate for a thermal
   run and adaptive sampling is never in play. The stage row carries the count: the run's point loop is ONE stage of
   `points.Count` "point(s)", ticked per point (`TickStage`, so the bar only moves forwards) rather than a new stage per point.
+
+## An open 3D view stayed on an old cell parameter or technology until reopened (2026-12-01)
+
+- **A `.ccell` saved elsewhere never reached an open 3D view.** `C3dEditorViewModel.Cell` reads the `.ccell` afresh on every
+  call, but `Resolution` was kept until the 3D document itself changed, and the workspace's 3D watcher did not follow
+  `.ccell` at all. The Variables panel then showed a parameter's NEW default beside the error its OLD (empty) default had made
+  (`unresolved: Parse error at position 0: Unexpected token ''`). `.ccell` is now in `C3dInputs`; the resolution keeps the
+  parameters it was made from (`_resolvedCellKey`), and `OnChildChanged`/`RecheckInputs` resolve again when they differ.
+- **The thermal page's findings and estimate were made only when the page was loaded or edited.** A material given its
+  `ThermalK` in the technology editor re-elaborated the view (the cache's cue reaches it), but the page kept the refusal
+  until something on it changed. `OnSceneAdopted` now calls `RefreshThermalChecksFor(e)`, which re-checks when the page's
+  last pass was made from another elaboration (reference compare, so an unchanged elaboration costs nothing).
+- Test trap: `Viewer.Invalidate` is DEBOUNCED (a timer), so `Settle` straight after `OnTechnologyChanged` returns before
+  anything was requested. Wait for `Viewer.Source.Requested` to move first.
+
+## Effective blocks are drawn enabled (2026-12-01)
+
+- The draw tool makes a block `Enabled = true`: a block is drawn to be used. The FILE's default is unchanged (absent = off),
+  so a `.c3d` that omits `Enabled` keeps its meaning; only the tool, its status line, the two menu tooltips and the user doc
+  changed.

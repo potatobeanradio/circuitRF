@@ -168,6 +168,22 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
     public static IReadOnlyList<FilterBand> Bands { get; } = Enum.GetValues<FilterBand>();
     public static IReadOnlyList<string> Families { get; } = [AnyFamily, "MLAD", "MCRC", "MCLA"];
 
+    /// <summary>Each Family item's tooltip: what the part family is.</summary>
+    public static string? FamilyTip(string? family) => family switch
+    {
+        AnyFamily => "Every family: realisations from all three are listed.",
+        "MLAD"    => "MLAD, microstrip ladder: series lines, gaps and shunt stubs in a row. Stepped-impedance and stub filters, " +
+                     "lowpass to bandstop.",
+        "MCRC"    => "MCRC, coupled-resonator filter: half-wave resonators coupled edge to edge. Edge-coupled, hairpin, " +
+                     "open-loop and stepped-impedance-resonator bandpass filters.",
+        "MCLA"    => "MCLA, coupled array: parallel strips coupled along their length, ends shorted or loaded by capacitors. " +
+                     "Interdigital and combline bandpass filters.",
+        _         => null,
+    };
+
+    /// <summary><see cref="FamilyTip"/> for the Family combobox's items.</summary>
+    public static Avalonia.Data.Converters.FuncValueConverter<string?, string?> FamilyTipConverter { get; } = new(FamilyTip);
+
     [ObservableProperty] private FilterResponse _response = FilterResponse.Chebyshev;
     [ObservableProperty] private FilterBand _band = FilterBand.Bandpass;
     [ObservableProperty] private string _order = "3";

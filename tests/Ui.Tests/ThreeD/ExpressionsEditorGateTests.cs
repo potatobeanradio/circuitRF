@@ -8,6 +8,7 @@ using System.Numerics;
 using Avalonia.Input;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Workspace;
 using CircuitRF.Engine.Em3d;
@@ -36,6 +37,59 @@ public sealed class ExpressionsEditorGateTests : IDisposable
     {
         foreach (var vm in _open) vm.Dispose();
         try { Directory.Delete(_root, true); } catch { /* best effort */ }
+    }
+
+    /// <summary>A cell parameter's default fixed in its .ccell (the cell's own editor, another program) reaches the open view:
+    /// the cue that a file it reads changed resolves its names again, and the Variables panel shows the new value, not the
+    /// error the old default made beside the new text.</summary>
+    [Fact]
+    public void ACcellSavedElsewhere_ResolvesTheViewsNamesAgain()
+    {
+        var (vm, ccell) = Open(new C3dDocument { Objects = [Box("pad", 0, 0, 0, 40, 30, 5)] });
+        var file = CellPersistence.LoadFromFile(ccell);
+        file.Parameters.Add(new CcellParameter { Name = "Pdis", DefaultExpression = "", Unit = "" });
+        CellPersistence.SaveToFile(ccell, file);
+        vm.RecheckInputs();
+        vm.ShowVariables = true;
+        Assert.StartsWith("unresolved", vm.Variables!.Parameters.Single(r => r.Name == "Pdis").ValueText);
+
+        file.Parameters[0].DefaultExpression = "1";
+        CellPersistence.SaveToFile(ccell, file);
+        vm.OnChildChanged();                      // what the workspace's watcher posts for a .ccell now
+        Assert.Equal(("1", "= 1"), (vm.Variables.Parameters.Single(r => r.Name == "Pdis").Expression,
+                                    vm.Variables.Parameters.Single(r => r.Name == "Pdis").ValueText));
+    }
+
+    /// <summary>A material given its thermal conductivity in the technology, saved: the view elaborates again, and the thermal
+    /// page's finding that it had none goes with it — it stayed until the view was closed and opened again.</summary>
+    [Fact]
+    public void ATechnologyFixedElsewhere_ClearsTheThermalPagesFinding()
+    {
+        var setup = new EmSetup
+        {
+            Name = "T", Problem3D = Em3dProblemType.Thermal,
+            Thermal = new CemThermal { Boundaries = [new CemThermalBoundary { Face = "pad/zmin", Kind = ThermalBoundaryKind.FixedT, TempC = "25" }] },
+        };
+        var technologies = new TechnologyCache();
+        var pad = Box("pad", 0, 0, 0, 40, 30, 5);
+        pad.Material = "Resin";
+        var (vm, _) = Open(new C3dDocument { Objects = [pad], Setups = [EmSetupPersistence.ToEmbedded(setup)] }, technologies,
+                           [new TechMaterial { Name = "Gold", Sigma20 = 4.1e7 }, new TechMaterial { Name = "Resin", Epsr = 3 }]);
+        vm.RestoreActiveSetup(null);                  // as the shell does on open
+        vm.SelectedSetupItem = vm.SetupItems.Single(s => s.Name == "T");
+        var panel = vm.SetupEditor!.ViewModel;
+        Assert.True(panel.ThermalChecksDone.Wait(TimeSpan.FromSeconds(60)));
+        Assert.Contains("'Resin'", panel.ThermalFindings);
+
+        string tech = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(vm.FilePath)))!, "tech.ctech");
+        TechPersistence.SaveToFile(tech, new Technology { Name = "tech", Materials = [new TechMaterial { Name = "Gold", Sigma20 = 4.1e7 }, new TechMaterial { Name = "Resin", Epsr = 3, ThermalK = 0.2 }] });
+        technologies.Invalidate(tech);                // what the technology editor's save does
+        vm.OnTechnologyChanged(tech);                 // and the workspace's cue to the open view
+        long before = vm.AdoptedGeneration;
+        Assert.True(SpinWait.SpinUntil(() => vm.Viewer.Source.Requested > before, TimeSpan.FromSeconds(10)), "nothing was elaborated again");   // debounced
+        Settle(vm);
+        Assert.True(panel.ThermalChecksDone.Wait(TimeSpan.FromSeconds(60)));
+        Assert.Equal("", panel.ThermalFindings);
     }
 
     // ── gate 4 ────────────────────────────────────────────────────────────────────────────────
@@ -221,11 +275,11 @@ public sealed class ExpressionsEditorGateTests : IDisposable
     private static void Bind(IC3dBindable owner, string property, int k, string expr, string? unit)
         => C3dBindings.SetExpr(owner, C3dBindings.SpecOf(owner.GetType(), property)!, k, new C3dExpr(expr, unit));
 
-    private (C3dEditorViewModel Vm, string Ccell) Open(C3dDocument doc)
+    private (C3dEditorViewModel Vm, string Ccell) Open(C3dDocument doc, TechnologyCache? technologies = null, List<TechMaterial>? materials = null)
     {
         string ws = Path.Combine(_root, "ws" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(ws);
-        TechPersistence.SaveToFile(Path.Combine(ws, "tech.ctech"), new Technology { Name = "tech", Materials = [new TechMaterial { Name = "Gold", Sigma20 = 4.1e7 }] });
+        TechPersistence.SaveToFile(Path.Combine(ws, "tech.ctech"), new Technology { Name = "tech", Materials = materials ?? [new TechMaterial { Name = "Gold", Sigma20 = 4.1e7 }] });
         WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), new CwsFile { DefaultTechRef = "tech.ctech" });
         string cell = CellFolder.CreateCellFolder(ws, "Cell");
         string ccell = Path.Combine(cell, CellFolder.CcellFileName);
@@ -240,7 +294,7 @@ public sealed class ExpressionsEditorGateTests : IDisposable
         string path = Path.Combine(dir, "Cell.c3d");
         C3dPersistence.SaveToFile(path, doc);
         var fake = new PatchRecordingBackend();
-        var vm = new C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => fake, () => Path.Combine(ws, ".cws"), a => a());
+        var vm = new C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => fake, () => Path.Combine(ws, ".cws"), a => a(), technologies);
         _open.Add(vm);
         vm.Viewer.Resized(W, H);
         vm.Start();

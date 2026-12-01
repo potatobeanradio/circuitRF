@@ -185,7 +185,6 @@ public sealed class ThermalDocumentTests : IDisposable
 
     [Theory]
     [InlineData(C3dThermal.D.SourceOutsideId, "outside")]
-    [InlineData(C3dThermal.D.SourceOutsideId, "straddle")]
     [InlineData(C3dThermal.D.ContactApartId, "")]
     [InlineData(C3dThermal.D.ProbeFaceId, "")]
     [InlineData(C3dThermal.D.ProbeWireId, "")]
@@ -210,9 +209,6 @@ public sealed class ThermalDocumentTests : IDisposable
         switch (id, variant)
         {
             case (C3dThermal.D.SourceOutsideId, "outside"):  doc.HeatSources[0].Sheet!.Offset = 400 * Um; break;
-            case (C3dThermal.D.SourceOutsideId, "straddle"): doc.HeatSources[0].Sheet!.Plane = C3dPlane.XZ;          // a vertical sheet
-                                                             doc.HeatSources[0].Sheet!.Offset = 500 * Um;
-                                                             doc.HeatSources[0].Sheet!.Rect = Rect(450, 150, 100, 100); break;  // z 150..250
             case (C3dThermal.D.ContactApartId, _):  doc.Objects.Add(Box("lid", "Copper", 3000, 3000, 0, 100, 100, 100));
                                                     doc.ContactResistances.Add(new C3dContactResistance { Between = ["die", "lid"], ResistanceM2KW = 1e-6 }); break;
             case (C3dThermal.D.ProbeFaceId, _):     doc.Probes[0].Face = ["die/top"]; break;
@@ -241,6 +237,22 @@ public sealed class ThermalDocumentTests : IDisposable
         var hit = Assert.Single(found, d => d.Id == id);
         Assert.Equal(CircuitRF.Diagnostics.DiagnosticSeverity.Error, hit.Severity);
         Assert.Single(found);   // and nothing else: the clean fixture is clean
+    }
+
+    /// <summary>A sheet spanning two solids is clean (its power goes into each by the area it covers there); one partly over
+    /// air is a warning, not a refusal (the run spreads its power over the part on a solid).</summary>
+    [Fact]
+    public void Gate4_ASheetOverTwoSolidsIsClean_AndOnePartlyOverAirIsAWarning()
+    {
+        var doc = Clean(withSetup: true);
+        var sheet = doc.HeatSources[0].Sheet!;
+        (sheet.Plane, sheet.Offset, sheet.Rect) = (C3dPlane.XZ, 500 * Um, Rect(450, 150, 100, 100));    // vertical, z 150..250: flange and die
+        Assert.Empty(Findings(doc, WriteC3d(Workspace(), "Cell", doc)));
+
+        (sheet.Plane, sheet.Offset, sheet.Rect) = (C3dPlane.XY, 300 * Um, Rect(650, 450, 100, 100));   // on the die's top, half past its edge
+        var hit = Assert.Single(Findings(doc, WriteC3d(Workspace(), "Cell", doc)));
+        Assert.Equal((C3dThermal.D.SourceOutsideId, CircuitRF.Diagnostics.DiagnosticSeverity.Warning), (hit.Id, hit.Severity));
+        Assert.Contains("About 50 %", hit.Render());
     }
 
     /// <summary>The thermal series review: a zero override is perfect contact (brief 76), which an override may state where the

@@ -33101,3 +33101,56 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   a variable segment can never space a range differently. A step range rises; `SweepAxis` refuses a step at or below 0 (or a
   log ratio at or below 1) and Start above Stop before the spacing loop could run away, and caps an axis at
   `MaxSweepPoints` (10,000) by counting first.
+
+## A heat sheet across several solids, or on an effective block (2026-12-01)
+
+- **`C3dThermal.Places` refused a heat sheet unless ONE solid held every corner and its centroid**, and it never counted an
+  enabled effective block as material. A part's footprint drawn on a board top (the top copper's z) lies on pads, on the
+  block over the via field, and over etched gaps: it was refused as "only partly overlaps" a pour, though the run would have
+  meshed the block's top face under it.
+- The run never needed the one-solid rule: the sheet is fragmented into every volume it touches, its flux is P / (meshed
+  area) over its own triangles, and `ThermalMesh.Compact` drops the triangles no tetrahedron uses (the part over air), so
+  the area — and the density — is that of the part on material. A test runs a sheet half off a die against the same sheet
+  cut to the die's edge: the die's mean rise agrees to 0.1 %.
+- Now: holders are the meshed solids an enabled block does NOT replace, plus each enabled block's box; coverage is judged on
+  a 24 × 24 grid of the sheet (plus its outline's vertices). On nothing: error. Partly over air: a warning naming the share
+  (the run copies it into its own warnings). Across several solids: clean. `SourceStraddles` is gone.
+
+## Effective blocks: the via count, and strips left between blocks (2026-12-01)
+
+- **`ThermalEffectiveBlocks.ViaSummary`** — with an enabled block, one sentence: the model's via barrels, how many the blocks
+  replace, how many stay meshed (and how many of those run past a block's top or bottom), and the share of the board the
+  blocks cover. Check and the thermal page show it as an Info (`c3d.thermal.via-summary`); the lowering adds it to a run's
+  notes, which the Messages panel shows.
+- **Blocks drawn to tile a board with strips between them were the slow case.** A real 6-layer board with nine hand-drawn
+  blocks left 2 % of it uncovered, in strips 0.2-0.5 mm wide: the five laminate slabs and ~190 pours crossing them stayed in
+  the run, each one an OCC `BooleanDifference` against every block it touched (and the slabs against the inner copper
+  embedded in them), and the geometry had not finished after more than ten minutes. The same board with five blocks drawn
+  edge to edge: 5 solids, 36,240 tetrahedra, all three sweep points in 31 s. `Coverage` (board = the laminate's footprint, less
+  the blocks' union inflated by `CoverTolerance`) drives `c3d.thermal.block-gaps`, a warning when under `NearlyTiled` (5 %) of
+  the board is left and some board solid is kept.
+- That board's 372 drill holes sat on a layer no via stackup entry names (its via entries name three empty layers), so its
+  model had no vias at all; the summary's "0 in the model" is how that shows.
+
+## Drill holes no via entry names (2026-12-01)
+
+- `PlanarExtractor.UnboundDrillNote` — shapes on a drill-purpose layer that no Via stackup entry draws on, and via objects
+  on a layer no stackup entry draws on, are in neither model, as barrel or hole, and nothing said so. It is a WARNING in
+  both the planar extraction (`EmFinding.Warn`) and the 3D layout solids (`WarningList`), so `check`, a planar run and a 3D
+  or thermal run all report it. No shipped or test technology has such a layer; the board that showed it was an import
+  whose three via entries named empty layers while its 372 drills sat on a fourth.
+
+## The thermal writer's prism cuts are polygons (2026-12-01)
+
+- `GmshPrismCuts` makes, before Gmsh, every precedence cut where both solids are upright prisms (a box or a z-extruded
+  polygon): the target is split into z-bands at its tools' heights and each band's footprint is a Clipper difference.
+  Gmsh keeps only the cuts a prism cannot state (cylinders, voids, kernel solids). On the 6-layer board above, the
+  geometry stage went from more than ten minutes (five of 199 OCC differences done) to under two (3 differences left).
+- **Consistency is by construction, not by tolerance.** Targets are processed after everything that outranks them, and a
+  tool subtracts the PIECES it was itself cut to, so two cut solids that meet are written from the same integer (nm)
+  vertices. `A − (B − C) − C = A − B − C` when C outranks B and B outranks A (rank is transitive), so cutting with the
+  pieces gives the same solid. A target cut to nothing falls back to Gmsh's path, which says what it always said.
+- Test seam `GmshPrismCuts.Off` is an `AsyncLocal`, so a test that solves one model both ways does not touch the tests
+  running beside it. `ThePlaneCuts_SolveAsGmshsCuts` agrees within 0.3 % of the rise.
+- What remains slow on a board with strips between blocks is the MESH: those strips force millions of second-order nodes
+  and Gmsh's high-order optimisation. `c3d.thermal.block-gaps` says so before the run.

@@ -429,6 +429,10 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
             // The setup panel's Component ports list reads the parts from the elaboration: one opened before the view was built
             // listed nothing until an edit refreshed it. Its key is this elaboration, so an unchanged one lists nothing again.
             SetupEditor?.ViewModel.RefreshComponentParts();
+            // A thermal page's findings and estimate are made from an elaboration: one made again (a technology, a material
+            // library or a placed layout saved) re-checks them, or a fixed material kept its old refusal on the page until the
+            // view was closed and opened again.
+            SetupEditor?.ViewModel.RefreshThermalChecksFor(e);
         }
         CheckLayoutPorts();
         if (_readStamps.TryGetValue(gen, out var read)) _adoptedReadStamp = read;
@@ -1208,6 +1212,7 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     /// by the file's stamp, so only that instance is rebuilt, and nothing is asked.</summary>
     public void OnChildChanged()
     {
+        ResolveIfCellChanged();     // the .ccell beside it: its parameters are this view's names too
         Viewer.Invalidate();
         ScheduleSolveStatus();      // brief-em3d-98 R-em3d98-6 — a placed layout, technology or library saved: re-check
     }
@@ -1221,6 +1226,7 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     /// </summary>
     public void RecheckInputs()
     {
+        if (ResolveIfCellChanged()) { OnChildChanged(); return; }
         if (Elaboration is not { } e || _adoptedReadStamp is not { } then) return;
         if (ReadStamp(e.FilesRead, then.Own) != then.Stamp) OnChildChanged();
     }

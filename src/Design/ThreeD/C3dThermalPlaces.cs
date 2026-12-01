@@ -40,9 +40,9 @@ public sealed class C3dHeatSheet : IC3dBindable
 }
 
 /// <summary>
-/// R-em3d73-4a — a named place heat is put: a <see cref="Sheet"/> (which must lie inside or on ONE solid — a sheet
-/// straddling two is refused, since the power split between them would be a guess) or a <see cref="Solid"/> (an object,
-/// <c>U1/channel</c> allowed: a volumetric source over it). Exactly one of the two.
+/// R-em3d73-4a — a named place heat is put: a <see cref="Sheet"/> (in or on solids or enabled effective blocks — one or
+/// several, its power spread over its area at one density; part of it over air takes none) or a <see cref="Solid"/> (an
+/// object, <c>U1/channel</c> allowed: a volumetric source over it). Exactly one of the two.
 /// </summary>
 public sealed class C3dHeatSource
 {
@@ -206,8 +206,9 @@ public sealed class C3dContactResistance
 /// <summary>
 /// brief-em3d-76 R-em3d76-2a — a box over a via field whose board dielectric, copper planes and via barrels a thermal run
 /// replaces, when <see cref="Enabled"/>, with ONE block of anisotropic effective conductivity (k_xy, k_xy, k_z) computed
-/// from what it replaced (<see cref="Thermal.ThermalEffectiveBlocks"/> states the mixture). An approximation, so it is
-/// never enabled by default: disabled, the geometry is solved as drawn, and the A/B comparison is one toggle.
+/// from what it replaced (<see cref="Thermal.ThermalEffectiveBlocks"/> states the mixture). An approximation: disabled, the
+/// geometry is solved as drawn, and the A/B comparison is one toggle. The file's default is off; the draw tool makes a block
+/// enabled, since a block is drawn to be used.
 /// </summary>
 public sealed class C3dEffectiveBlock : IC3dBindable
 {

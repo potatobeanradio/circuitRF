@@ -171,6 +171,22 @@ public class GroundViaThroughPlaneTests(ITestOutputHelper output)
     // GATE 1 — an entry whose span resolves TODAY is untouched
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
+    /// <summary>Drill holes on a layer no via entry names are in no model: the extraction says so, naming the layer and the
+    /// count, and says nothing once an entry names it.</summary>
+    [Fact]
+    public void DrillsOnALayerNoViaEntryNames_AreWarnedOf()
+    {
+        var shapes = Board();
+        shapes.Add(Via(2, 3));
+        shapes.Add(Via(7, 3));
+        var tech = FourLayer();
+        tech.Stackup.Layers.Single(l => l.Kind == StackupKind.Via).DrawingLayers = [new LayerKey(99, 0)];
+        var r = Extract(shapes, tech);
+        Assert.Contains(r.Warnings, w => w.StartsWith("2 drill hole(s) on 'Drill' (7/0) are named by no via stackup entry", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(Extract(shapes, FourLayer()).Notes, n => n.Contains("drill hole(s)", StringComparison.Ordinal));
+    }
+
     /// <summary>The per-shape rule may only reach a span that used to be dropped outright. A via
     /// entry naming the return plane itself already resolved before GVIA-1 and must still resolve
     /// for EVERY shape on it, with no artwork consulted — a plane-layer void is a clearance for a

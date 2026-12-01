@@ -218,6 +218,7 @@ public static class PlanarExtractor
             notes.Add($"{nonPlatedViaEntries} via stackup entr(y/ies) are marked NON-PLATED and were " +
                       "not extracted as conductors — a non-plated hole is a hole, not metal. Their " +
                       "artwork is unchanged; only the vertical conductor is absent.");
+        if (UnboundDrillNote(tech, shapes) is { } unboundDrills) notes.Add(EmFinding.Warn(unboundDrills));
         var conductorShapes = new List<(LayoutShape Shape, Band Band)>();
         int ignoredAnnotation = 0, ignoredOther = 0;
 
@@ -3286,6 +3287,33 @@ public static class PlanarExtractor
     /// a designer's notch filter put its inductor's ground pad 4 pF off the plane and the notch did not move. A pad no
     /// wider than its drill adds nothing the barrel does not already cover.
     /// </summary>
+    /// <summary>
+    /// The drill holes no via stackup entry names, as one sentence, or null: shapes on a drill-purpose layer that no Via entry
+    /// draws on, and via objects on a layer no stackup entry draws on. They are in neither the planar nor the 3D model, as a
+    /// barrel or as a hole, and nothing else says so — an imported board whose via entries named empty layers while its drills
+    /// sat on another had no vias in either, and a thermal run through it conducted through the laminate alone.
+    /// </summary>
+    public static string? UnboundDrillNote(Technology tech, IEnumerable<LayoutShape> shapes)
+    {
+        if (tech.Stackup is not { } stackup) return null;
+        var viaBound = new HashSet<LayerKey>(stackup.Layers.Where(l => l.Kind == StackupKind.Via).SelectMany(l => l.DrawingLayers));
+        var anyBound = new HashSet<LayerKey>(stackup.Layers.SelectMany(l => l.DrawingLayers));
+        var drill = new HashSet<LayerKey>((tech.Layers ?? []).Where(l => string.Equals(l.Purpose, Interchange.GerberLayerCascade.DrillPurpose,
+                                                                                         StringComparison.Ordinal)).Select(l => l.Key));
+        var counts = new SortedDictionary<LayerKey, int>(Comparer<LayerKey>.Create((a, b) => (a.Layer, a.Datatype).CompareTo((b.Layer, b.Datatype))));
+        foreach (var s in shapes)
+            if (drill.Contains(s.Layer) ? !viaBound.Contains(s.Layer) : s is ViaShape && !anyBound.Contains(s.Layer))
+                counts[s.Layer] = counts.GetValueOrDefault(s.Layer) + 1;
+        if (counts.Count == 0) return null;
+        string Name(LayerKey k) => (tech.Layers ?? []).FirstOrDefault(l => l.Key == k)?.Name is { } n ? $"'{n}' ({k.Layer}/{k.Datatype})" : $"{k.Layer}/{k.Datatype}";
+        int total = counts.Values.Sum();
+        string where = counts.Count == 1 ? $"on {Name(counts.Keys.Single())}"
+                                         : $"({string.Join(", ", counts.Select(c => $"{c.Value} on {Name(c.Key)}"))})";
+        return $"{total} drill hole(s) {where} are named by no via stackup " +
+               "entry, so they are not in the model: no barrel and no hole. Add the layer to a via entry's drawing layers on the " +
+               "technology's Stackup tab.";
+    }
+
     internal static IEnumerable<LayoutShape> WithViaPads(IEnumerable<LayoutShape> shapes, Func<LayerKey, bool> isConductor)
     {
         foreach (var s in shapes)

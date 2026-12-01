@@ -200,6 +200,7 @@ public static class ThermalLowerings
             voids.RemoveAll(s => replacedBy.ContainsKey(s.Name));
             solids.AddRange(blocks.Select(bl => bl.Solid));
             notes.AddRange(blocks.Select(bl => bl.Note()));
+            if (ThermalEffectiveBlocks.ViaSummary(doc, e, new HashSet<string>(replacedBy.Keys, StringComparer.Ordinal)) is { } vias) notes.Add(vias);
         }
         int disabled = doc.EffectiveBlocks.Count(b => !b.Enabled);
         if (disabled > 0)

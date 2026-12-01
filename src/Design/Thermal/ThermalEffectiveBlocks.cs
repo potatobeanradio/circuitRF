@@ -324,6 +324,56 @@ public static class ThermalEffectiveBlocks
     }
 
     /// <summary>
+    /// With an enabled block: how many via barrels the model has, how many the blocks replace and how many stay meshed one by
+    /// one (and of those, how many lie under a block but run past its top or bottom) — one sentence, the same on the thermal
+    /// page, in check and in a run's messages. Null with no enabled block. <paramref name="replaced"/> is what the blocks replace.
+    /// </summary>
+    public static string? ViaSummary(C3dDocument doc, C3dElaboration e, IReadOnlySet<string> replaced)
+    {
+        var enabled = doc.EffectiveBlocks.Where(b => b.Enabled).ToList();
+        if (enabled.Count == 0) return null;
+        var barrels = e.Solids.Where(s => s.Role != Em3dRole.Air && e.Origins.TryGetValue(s.Name, out var o) && o.Kind == Em3dObjectKind.Via)
+                              .Select(s => s.Name).ToList();
+        int removed = barrels.Count(replaced.Contains), left = barrels.Count - removed;
+        int partly = left > 0 ? ViasReachingOut(doc, e, enabled, replaced).Count : 0;
+        string cover = Coverage(doc, e, replaced) is { } c ? $" The blocks cover {Pct(c.Covered)} of the board." : "";
+        return $"Vias: {barrels.Count} in the model, {removed} replaced by the effective block(s), {left} meshed one by one" +
+               (partly > 0 ? $" ({partly} of them under a block but running past its top or bottom)" : "") + "." + cover;
+    }
+
+    /// <summary>
+    /// With an enabled block: the share of the board's plan area (its laminate's footprint) the blocks cover, and the board
+    /// solids they reach into without replacing — each is kept, cut by every block it touches, and those cuts are most of a
+    /// run's geometry time on a board. Null with no enabled block or no laminate.
+    /// </summary>
+    public static (double Covered, double UncoveredM2, int Kept)? Coverage(C3dDocument doc, C3dElaboration e, IReadOnlySet<string> replaced)
+    {
+        var boxes = doc.EffectiveBlocks.Where(b => b.Enabled).Select(b => Box(doc, b)).ToList();
+        if (boxes.Count == 0) return null;
+        var laminate = new Paths64();
+        foreach (var s in e.Solids)
+            if (s.Role != Em3dRole.Air && e.Origins.TryGetValue(s.Name, out var o) && o.StackupEntry is not null && o.Kind == Em3dObjectKind.Dielectric
+                && Footprint(s.Primitive) is { } fp)
+                laminate.AddRange(fp);
+        if (laminate.Count == 0) return null;
+        var board = Clipper.Union(laminate, FillRule.NonZero);
+        double area = board.Sum(p => Clipper.Area(p));
+        if (!(area > 0)) return null;
+        var cover = Clipper.Union(new Paths64(boxes.SelectMany(x => Rect(x.Min, x.Max))), FillRule.NonZero);
+        double open = Clipper.Difference(board, Clipper.InflatePaths(cover, CoverTolerance * Nm, JoinType.Miter, EndType.Polygon), FillRule.NonZero)
+                             .Sum(p => Clipper.Area(p));
+        double tol = 1e-6 / doc.DbuPerMicron;
+        int kept = e.Solids.Count(s => s.Role != Em3dRole.Air && Replaceable(e, s) && !replaced.Contains(s.Name)
+                                       && boxes.Any(x => Cuts(Em3dProblem.Bounds(s.Primitive), x.Min, x.Max, tol)));
+        return (Math.Clamp(1 - open / area, 0, 1), open / (Nm * Nm), kept);
+    }
+
+    /// <summary>The blocks leave less than this share of the board uncovered: a gap left by hand between blocks meant to tile it.</summary>
+    public const double NearlyTiled = 0.05;
+
+    private static string Pct(double f) => (100 * f).ToString(f is > 0.999 and < 1 ? "0.###" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + " %";
+
+    /// <summary>
     /// The via barrels under an enabled block's footprint that no block replaces because they run past its top or bottom, and
     /// the z span they run over (metres). What the many-vias warning and a block's row say: such a via stays meshed one by one.
     /// </summary>

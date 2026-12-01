@@ -11,10 +11,12 @@ using CircuitRF.Ui.Views.Filters;
 /// capture; <c>--size</c>, <c>--fd-left</c> and <c>--fd-bottom</c> show how the panes clip when small. <c>--fd-busy</c> captures it as it looks while a realisation computes:
 /// the bar beside "Realisers" shown (the headless platform never fires the bar's delay timer, so it is elapsed here by hand).
 /// <c>--fd-em</c> captures the five-pole tapped hairpin after Run Planar EM: the EM overlay and the metrics read from it.
+/// <c>--fd-tips</c> opens the Family list, prints each item's tooltip, and shows the selected family's (or MCRC's) open.
 /// </summary>
 static class FilterDesignerSnapshot
 {
-    public static int Run(string family, bool busy, bool em, double? left, double? bottom, string output, double width, double height)
+    public static int Run(string family, bool busy, bool em, double? left, double? bottom, string output, double width, double height,
+                          bool tips = false)
     {
         SymbolKind? kind = family switch { "mlad" => SymbolKind.Mlad, "mcrc" => SymbolKind.Mcrc, "mcla" => SymbolKind.Mcla, _ => null };
         // the shipped board's stack, as Tools ▸ Filter Designer… in a workspace on it gives the substrate
@@ -62,6 +64,16 @@ static class FilterDesignerSnapshot
             var bar = typeof(FilterDesignerWindow).GetField("_realiseBar", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
             bar.GetType().GetMethod("Elapsed")!.Invoke(bar, null);
             Settle();
+        }
+        if (tips && window.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>()
+                          .FirstOrDefault(c => ReferenceEquals(c.ItemsSource, FilterDesignerViewModel.Families)) is { } families)
+        {
+            families.IsDropDownOpen = true;
+            Settle();
+            var items = families.GetRealizedContainers().OfType<Avalonia.Controls.ComboBoxItem>().ToList();
+            foreach (var item in items) Console.WriteLine($"{item.Content}: {Avalonia.Controls.ToolTip.GetTip(item)}");
+            string shown = vm.Family == FilterDesignerViewModel.AnyFamily ? "MCRC" : vm.Family;
+            if (items.FirstOrDefault(i => Equals(i.Content, shown)) is { } open) { Avalonia.Controls.ToolTip.SetIsOpen(open, true); Settle(); }
         }
         Console.WriteLine(vm.Status);
         SnapshotSave.Save(window, output);

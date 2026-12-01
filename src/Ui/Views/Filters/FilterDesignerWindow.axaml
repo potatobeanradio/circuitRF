@@ -90,7 +90,13 @@
                             <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding Z0}"/>
                             <TextBlock Classes="lbl" Grid.Row="8" Text="Family"/>
                             <ComboBox Grid.Row="8" Grid.Column="1" HorizontalAlignment="Stretch"
-                                      ItemsSource="{x:Static vm:FilterDesignerViewModel.Families}" SelectedItem="{Binding Family}"/>
+                                      ItemsSource="{x:Static vm:FilterDesignerViewModel.Families}" SelectedItem="{Binding Family}">
+                                <ComboBox.Styles>
+                                    <Style Selector="ComboBoxItem" x:DataType="x:String">
+                                        <Setter Property="ToolTip.Tip" Value="{Binding Converter={x:Static vm:FilterDesignerViewModel.FamilyTipConverter}}"/>
+                                    </Style>
+                                </ComboBox.Styles>
+                            </ComboBox>
                         </Grid>
                         <TextBlock Classes="note" Text="{Binding SubstrateText}"/>
                     </StackPanel>

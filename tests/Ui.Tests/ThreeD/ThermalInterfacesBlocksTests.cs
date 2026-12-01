@@ -83,6 +83,29 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         Assert.InRange(dT, 0.9 * expected, 1.1 * expected);
     }
 
+    /// <summary>A sheet hanging half off its die runs, saying so, and puts its whole power into the half on the die: the die
+    /// heats as it does under the sheet cut to the die's edge.</summary>
+    [GmshFact]
+    public void ASheetPartlyOverAir_PutsItsWholePowerIntoThePartOnTheDie()
+    {
+        string ws = Workspace();
+        var setup = Thermal("Hot", new CemThermal { Boundaries = [Fixed("flange/zmin")], Measures = ["T = Tavg(d)"] });
+        var doc = new C3dDocument
+        {
+            Objects = [Box("flange", "Copper", 0, 0, 0, 2000, 2000, 300), Box("die", "Die", 200, 200, 300, 600, 600, 100)],
+            HeatSources = [Sheet("h", 400, 500, 200, 600, 600, "1")],                // x 500..1100: the die ends at 800
+            Probes = [new C3dProbe { Name = "d", Solid = "die" }],
+            Setups = [EmSetupPersistence.ToEmbedded(setup)],
+        };
+        var overhung = Run(ws, doc, "Hot");
+        Assert.Contains(overhung.Warnings ?? [], w => w.Contains("About 50 % of heat source 'h' lies on no solid"));
+        doc.HeatSources = [Sheet("h", 400, 500, 200, 300, 600, "1")];             // cut to the die's edge
+        var cut = Run(ws, doc, "Hot");
+        double a = overhung.Data!["T"].RealValues[0], b = cut.Data!["T"].RealValues[0];
+        output.WriteLine($"die: {a:F4} °C overhung, {b:F4} °C cut to the edge");
+        Assert.Equal(b - 25, a - 25, 0.01 * (b - 25));
+    }
+
     // ── gate 4: the effective block ──────────────────────────────────────────────────────────────────────
 
     /// <summary>R-em3d76-2b by hand: a 200 µm dielectric layer (5 % copper barrels, 5 % bores, k_d 0.3) under a 35 µm plane
@@ -216,6 +239,68 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
     }
 
     /// <summary>
+    /// The precedence cuts a prism can state are made as polygons before Gmsh (GmshPrismCuts): a block over most of a board cuts its
+    /// planes (holed by the vias) and its laminate band by band. Solved both ways — the cuts as polygons, and every cut left to
+    /// Gmsh — the same board reads the same temperature, and Gmsh is left fewer cuts.
+    /// </summary>
+    [GmshFact]
+    public void ThePlaneCuts_SolveAsGmshsCuts()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), z1 = Z(e, 1);
+        doc.Objects = [BoxDbu("sink", "Copper", 0, 0, z0 - 300 * Um, 3000 * Um, 3000 * Um, 300 * Um)];
+        doc.HeatSources = [Sheet("fet", 0, 2100, 1200, 600, 600, "1", offsetDbu: z1)];
+        doc.Probes = [new C3dProbe { Name = "p", Point = new(2400 * Um, 1500 * Um, z1) }];
+        doc.EffectiveBlocks = [new C3dEffectiveBlock { Name = "most", Min = new(0, 0, z0), Size = new(2000 * Um, 3000 * Um, z1 - z0), Enabled = true }];
+        doc.Setups = [EmSetupPersistence.ToEmbedded(Thermal("Hot", new CemThermal
+        {
+            Boundaries = [Fixed("sink/zmin")], Measures = ["T = Tavg(p)"],
+            Mesh = new CemThermalMesh { MinThroughThickness = 1, Order = 1 },
+        }))];
+        string geo = Path.Combine(ws, "results", "Cell Hot.thermal", GmshGeoWriter.GeoFile);
+        // the operands Gmsh cuts with: every solid named in a BooleanDifference's tool list
+        int Cuts() => File.ReadLines(geo).Where(l => l.Contains("BooleanDifference", StringComparison.Ordinal))
+                                         .Sum(l => Regex.Count(l[l.IndexOf("}{", StringComparison.Ordinal)..], @"[sv]\d+\[\]"));
+
+        double planar = Run(ws, doc, "Hot").Data!["T"].RealValues[0];
+        int planarCuts = Cuts();
+        GmshPrismCuts.Off.Value = true;
+        double gmsh;
+        try { gmsh = Run(ws, doc, "Hot").Data!["T"].RealValues[0]; }
+        finally { GmshPrismCuts.Off.Value = false; }
+        output.WriteLine($"T: {planar:F4} °C with the cuts as polygons ({planarCuts} cutting operands left to Gmsh), {gmsh:F4} °C with Gmsh's ({Cuts()})");
+        Assert.True(planarCuts < Cuts());
+        Assert.Equal(gmsh - 25, planar - 25, 0.01 * (gmsh - 25));
+    }
+
+    /// <summary>
+    /// Blocks meant to tile a board with a strip left between them: everything crossing the strip stays in the run, cut by both
+    /// blocks — minutes of geometry on a real board where the tiled one takes seconds. Check warns, giving the share left; tiled,
+    /// it says nothing.
+    /// </summary>
+    [Fact]
+    public void BlocksLeavingAStripOfBoard_AreWarnedOf()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), dz = Z(e, 1) - z0;
+        doc.EffectiveBlocks =
+        [
+            new() { Name = "west", Min = new(0, 0, z0), Size = new(1450 * Um, 3000 * Um, dz), Enabled = true },
+            new() { Name = "east", Min = new(1500 * Um, 0, z0), Size = new(1500 * Um, 3000 * Um, dz), Enabled = true },
+        ];
+        var setup = Thermal("T", new CemThermal { Boundaries = [new CemThermalBoundary { Face = C3dThermal.ExposedFaces, Kind = ThermalBoundaryKind.Convection, H = "10", AmbientC = "25" }] });
+        var gap = Assert.Single(C3dThermal.Setup("T", setup, doc, e, e.Resolution!), d => d.Id == C3dThermal.D.BlockGapsId);
+        Assert.Contains("leave 1.6 % of the board (0.144 mm²) uncovered", gap.Render());   // 50 µm less the 1 µm a block may fall short each side
+
+        doc.EffectiveBlocks[0].Size = new(1500 * Um, 3000 * Um, dz);
+        Assert.DoesNotContain(C3dThermal.Setup("T", setup, doc, e, e.Resolution!), d => d.Id == C3dThermal.D.BlockGapsId);
+    }
+
+    /// <summary>
     /// A block drawn from a face part-way up the board holds none of the through vias under it whole, so it replaces none and
     /// the many-vias count does not move. Those vias are counted and their span given; Fit Height to Vias takes the block from
     /// the lowest via's bottom to the highest via's top, and then every via under it is replaced.
@@ -235,6 +320,10 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         Assert.Equal(z0 * 1e-9, partly.Z0, 1e-12);
         Assert.Equal(z1 * 1e-9, partly.Z1, 1e-12);
         Assert.Contains("Fit Height to Vias", C3dThermal.D.ManyVias("T", 120, partly.Count, partly.Z0, partly.Z1, partly.Block).Render());
+        doc.EffectiveBlocks = [block];
+        Assert.Equal("Vias: 16 in the model, 0 replaced by the effective block(s), 16 meshed one by one (16 of them under a block but " +
+                     "running past its top or bottom). The blocks cover 44.5 % of the board.",
+                     ThermalEffectiveBlocks.ViaSummary(doc, e, new HashSet<string>(low.Removed)));
 
         var fit = ThermalEffectiveBlocks.ViaHeight(doc, e, block, out why);
         Assert.Equal((z0, z1 - z0), fit);
@@ -244,6 +333,8 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         Assert.True(low is not null, why);
         Assert.Equal(16, low!.Removed.Count(n => e.Origins[n].Kind == Em3dObjectKind.Via && e.Solids.First(s => s.Name == n).Role != Em3dRole.Air));
         Assert.Equal(0, ThermalEffectiveBlocks.ViasReachingOut(doc, e, [block], new HashSet<string>(low.Removed)).Count);
+        Assert.Equal("Vias: 16 in the model, 16 replaced by the effective block(s), 0 meshed one by one. The blocks cover 44.5 % of the board.",
+                     ThermalEffectiveBlocks.ViaSummary(doc, e, new HashSet<string>(low.Removed)));
 
         // the editor's Fit Height to Vias: the same height, one undo entry, and the footprint kept
         block.Min = new(500 * Um, 500 * Um, z0 + 70 * Um);
@@ -349,6 +440,29 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         var e = C3dElaborator.ElaborateOnce(doc, path, null);
         Assert.True(e.Ok, string.Join(" ", e.Refusals));
         return (doc, e, path);
+    }
+
+    /// <summary>
+    /// A heat sheet on the board's top where the top copper is etched away lies on the top of an enabled block's box and on no
+    /// solid of the layout but the via pads: the block is what the run meshes there, so it holds the sheet. Disabled, most of the
+    /// sheet floats over the laminate, and check says so.
+    /// </summary>
+    [Fact]
+    public void ASheetOnAnEnabledBlocksTop_LiesOnTheBlock()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        string clay = Path.Combine(ws, "Board", "layout", "Board.clay");
+        const string topCopper = "\"Layer\": {\"Layer\": 1, \"Datatype\": 0}, \"X1\": 0, \"Y1\": 0, \"X2\": 3000000";
+        File.WriteAllText(clay, File.ReadAllText(clay).Replace(topCopper, topCopper[..^7] + "1000000"));   // top copper: x 0..1 mm
+        var (doc, e, path) = BoardDocument(ws);
+        doc.EffectiveBlocks = [new C3dEffectiveBlock { Name = "vias", Min = new(500 * Um, 500 * Um, Z(e, 0)), Size = new(2000 * Um, 2000 * Um, Z(e, 1) - Z(e, 0)), Enabled = true }];
+        doc.HeatSources = [Sheet("fet", 0, 1200, 1200, 600, 600, "1", offsetDbu: Z(e, 1))];
+        Assert.Empty(C3dThermal.Places(doc, e));
+
+        doc.EffectiveBlocks[0].Enabled = false;
+        var hit = Assert.Single(C3dThermal.Places(doc, e));
+        Assert.Equal((C3dThermal.D.SourceOutsideId, CircuitRF.Diagnostics.DiagnosticSeverity.Warning), (hit.Id, hit.Severity));
     }
 
     /// <summary>The board's bottom (0) or top (1) height, DBU.</summary>
