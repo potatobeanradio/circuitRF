@@ -21,6 +21,17 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!--
+    PCM-4 — until brief PCM-5 builds the conforming band into SurfaceMesher, the only band producer is PCM-2's scratch
+    mesher, compiled here from the spike's own files rather than copied (brief-pcm-4-edge-basis-and-fill.md R-pcm4-8).
+    They depend on src/Engine alone. Mom/Support/PcmBandMeshes.cs turns their output into a production PlanarMesh.
+  -->
+  <ItemGroup>
+    <Compile Include="../../tools/PcmBandSpike/Band.cs" Link="Mom/Support/PcmBandSpike/Band.cs" />
+    <Compile Include="../../tools/PcmBandSpike/Cdt.cs" Link="Mom/Support/PcmBandSpike/Cdt.cs" />
+    <Compile Include="../../tools/PcmBandSpike/Predicates.cs" Link="Mom/Support/PcmBandSpike/Predicates.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
     <ProjectReference Include="../../src/Core/CircuitRF.Core.csproj" />

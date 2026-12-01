@@ -127,6 +127,11 @@ public class ConformalBoundaryCellsUiTests
 
         Assert.NotEqual(hStair, hCut);
 
+        // PCM-4 R-pcm4-8 — the band is hashed when chosen, exactly as Conformal is.
+        string hBand = EmSnpProvenance.MeshHash(stair with { BoundaryCells = PlanarBoundaryCells.Band });
+        Assert.NotEqual(hStair, hBand);
+        Assert.NotEqual(hCut, hBand);
+
         // …and every OTHER control still moves it, so the new term did not displace one.
         Assert.NotEqual(hStair, EmSnpProvenance.MeshHash(stair with { CellsPerWavelength = 40 }));
         Assert.NotEqual(hStair, EmSnpProvenance.MeshHash(stair with { EdgeMesh = !stair.EdgeMesh }));
@@ -295,14 +300,16 @@ public class ConformalBoundaryCellsUiTests
     }
 
     /// <summary>
-    /// The combo is sourced from the ENUM rather than hand-listed, so a third boundary model cannot
-    /// silently fail to appear in the panel — the one way this control could quietly stop offering
-    /// something the engine supports.
+    /// The combo is sourced from the ENGINE's list of what the mesher can produce rather than
+    /// hand-listed in the panel, so a boundary model the mesher builds cannot silently fail to appear
+    /// — the one way this control could quietly stop offering something the engine supports. PCM-4:
+    /// the enum's third value (Band) is not in it until brief PCM-5 builds it into the mesher.
     /// </summary>
     [Fact]
-    public void TheChoiceList_ComesFromTheEnum_NotAHandWrittenList()
+    public void TheChoiceList_ComesFromTheEngine_NotAHandWrittenList()
     {
-        Assert.Equal(Enum.GetValues<PlanarBoundaryCells>(),
+        Assert.Same(PlanarMeshSettings.OfferedBoundaryCells, EmSetupEditorViewModel.BoundaryCellsChoices);
+        Assert.Equal([PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal],
                      EmSetupEditorViewModel.BoundaryCellsChoices);
     }
 

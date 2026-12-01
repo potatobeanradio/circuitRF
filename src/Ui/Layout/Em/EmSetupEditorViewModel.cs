@@ -928,7 +928,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// <summary>The two boundary models, for the panel's combo. Sourced from the enum rather than
     /// hand-listed so a third member cannot silently fail to appear.</summary>
     public static IReadOnlyList<PlanarBoundaryCells> BoundaryCellsChoices { get; } =
-        Enum.GetValues<PlanarBoundaryCells>();
+        PlanarMeshSettings.OfferedBoundaryCells;
 
     /// <summary>The three current models, for the panel's combo. Sourced from the enum rather than
     /// hand-listed so a fourth member cannot silently fail to appear — the same rule

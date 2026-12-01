@@ -1681,6 +1681,10 @@ public static class SurfaceMesher
             notes.Add($"{staircased} polygon(s) are not axis-aligned and are STAIRCASED — a bend, " +
                       "taper or curve carries a quantisation error that scales with the cell size. " +
                       "Boundary cells = \"Conformal\" cuts the cells to the metal instead.");
+        else if (staircased > 0 && s.BoundaryCells == PlanarBoundaryCells.Band)
+            // PCM-4 — the value exists and is hashed; the band itself is built by brief PCM-5.
+            notes.Add($"{staircased} polygon(s) are not axis-aligned. Boundary cells = \"Band\" is not built by " +
+                      "the mesher yet, so they are STAIRCASED here, exactly as under \"Staircase\".");
         else if (s.BoundaryCells == PlanarBoundaryCells.Conformal)
         {
             notes.Add(staircased > 0

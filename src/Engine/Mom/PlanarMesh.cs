@@ -61,6 +61,30 @@ public sealed record PlanarCell(
     /// </summary>
     public int Stack { get; init; } = -1;
 
+    /// <summary>
+    /// <b>PCM-4 — the element's own shape when it is a BAND element</b> (a rectangle rotated to an oblique edge, a
+    /// triangle, or a curved-row trapezoid), or null on every grid cell. A band element is not a grid position:
+    /// <see cref="IX"/>/<see cref="IY"/> are −1, the four coordinates are its bounding box, and <see cref="Area"/> and the
+    /// centroid are the shape's own. A property rather than a positional field, so every existing construction of a cell
+    /// still compiles and still compares equal (R-pcm4-1). A band element is never also a cut cell.
+    /// </summary>
+    public PlanarElementShape? Shape
+    {
+        get => _shape;
+        init
+        {
+            if (value is not null && Region is not null)
+                throw new ArgumentException(
+                    "A band element is never also a cut cell: a cut cell is a grid rectangle intersected with the metal, " +
+                    "and a band element already follows the metal by its own shape.", nameof(Shape));
+            _shape = value;
+        }
+    }
+    private readonly PlanarElementShape? _shape;
+
+    /// <summary>PCM-4 — true when this cell is a band element rather than a grid cell.</summary>
+    public bool IsBand => _shape is not null;
+
     // PMS-4 — the block's high corner. Null on every cell a tensor grid makes, so a 1 × 1 cell is the record it always was
     // (value equality, bit-identity gates) and only a coarsened block carries the two numbers.
     private readonly int? _ix1, _iy1;
@@ -87,7 +111,7 @@ public sealed record PlanarCell(
     /// <summary><b>The METAL's area</b> — the region's when there is one, the rectangle's otherwise.
     /// This is what the basis is normalised by (1/Area), so it is the one place a cut has to be
     /// honoured or the divergence pulse stops integrating to ±1.</summary>
-    public double Area    => Region?.Area ?? Width * Height;
+    public double Area    => _shape is not null ? _shape.Area : Region?.Area ?? Width * Height;
 
     /// <summary>The grid rectangle's centre — the frame the tensor quadrature rule is written in.
     /// Equal to <see cref="CentroidX"/> for an uncut cell, and deliberately NOT the metal's centroid
@@ -98,9 +122,9 @@ public sealed record PlanarCell(
 
     /// <summary>The METAL's centroid — what "how far apart are these two cells" means once a cell is
     /// not its own rectangle, and therefore what the fill's rule selection keys off.</summary>
-    public double CentroidX => Region?.CentroidX ?? CenterX;
+    public double CentroidX => _shape is not null ? _shape.CentroidX : Region?.CentroidX ?? CenterX;
     /// <inheritdoc cref="CentroidX"/>
-    public double CentroidY => Region?.CentroidY ?? CenterY;
+    public double CentroidY => _shape is not null ? _shape.CentroidY : Region?.CentroidY ?? CenterY;
 
     /// <summary>True when the cell follows the metal rather than the grid.</summary>
     public bool IsCut => Region is not null;
@@ -122,6 +146,13 @@ public enum PlanarBasisDirection
     /// dimension over rather than a second basis family.
     /// </summary>
     Z,
+    /// <summary>
+    /// <b>PCM-4 — a band basis: current flows across one shared EDGE</b> (<see cref="PlanarBasis.EdgeStart"/> →
+    /// <see cref="PlanarBasis.EdgeEnd"/>) from <see cref="PlanarBasis.CellA"/> into <see cref="PlanarBasis.CellB"/>, in
+    /// whatever direction that edge faces. At least one of the two cells is a band element; the other may be a grid
+    /// cell, whose half is then the strip of it the edge spans. Horizontal, like X and Y.
+    /// </summary>
+    Edge,
 }
 
 /// <summary>
@@ -162,6 +193,20 @@ public sealed record PlanarBasis(int LayerIndex, int CellA, int CellB, PlanarBas
 
     /// <summary>PMS-4 — true when this rooftop spans part of a coarse cell's face rather than the whole of it.</summary>
     public bool IsSegment => SegmentLo >= 0;
+
+    /// <summary>
+    /// <b>PCM-4 — the shared edge of an <see cref="PlanarBasisDirection.Edge"/> basis</b>, in metres; null on every other
+    /// basis. Where a band element meets a grid cell the edge is a SEGMENT of the cell's face, and the grid cell's half is
+    /// the strip of it that segment spans — PMS-4's segment construction, held as two points rather than as gridline
+    /// indices because a band's split points are not gridlines.
+    /// </summary>
+    public EmPoint? EdgeStart { get; init; }
+
+    /// <inheritdoc cref="EdgeStart"/>
+    public EmPoint? EdgeEnd { get; init; }
+
+    /// <summary>PCM-4 — true for a band basis.</summary>
+    public bool IsEdge => Direction == PlanarBasisDirection.Edge;
 }
 
 /// <summary>

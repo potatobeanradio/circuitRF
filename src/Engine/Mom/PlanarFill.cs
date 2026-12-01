@@ -1096,6 +1096,7 @@ public static partial class PlanarFill
     /// </summary>
     public static PlanarFillCores BuildCores(PlanarMesh mesh, PlanarFillSettings? settings = null)
     {
+        PlanarBandMesh.EnsureNoBand(mesh, "the grid fill (PlanarFill.BuildCores)");   // PCM-4 — a band mesh is PlanarBandFill's
         ArgumentNullException.ThrowIfNull(mesh);
         // PMS-5 — a block mesh is filled on its support mesh: one cell per support rectangle, the same bases.
         mesh = PlanarLocalGridFill.ForFill(mesh);
@@ -1270,6 +1271,7 @@ public static partial class PlanarFill
     /// </summary>
     public static PlanarFillCores BuildCoresByPairs(PlanarMesh mesh, PlanarFillSettings? settings = null)
     {
+        PlanarBandMesh.EnsureNoBand(mesh, "the reference fill");   // PCM-4 — a band mesh is PlanarBandFill's
         ArgumentNullException.ThrowIfNull(mesh);
         mesh = PlanarLocalGridFill.ForFill(mesh);   // PMS-5 — the reference reads the same support mesh
         (settings ?? PlanarFillSettings.Default).Validate();
@@ -1382,6 +1384,7 @@ public static partial class PlanarFill
     /// </summary>
     public static PlanarFillCores BuildGeometryOnlyCores(PlanarMesh mesh, PlanarFillSettings? settings = null)
     {
+        PlanarBandMesh.EnsureNoBand(mesh, "the accelerated solve");   // PCM-4 — a band mesh is PlanarBandFill's
         ArgumentNullException.ThrowIfNull(mesh);
         mesh = PlanarLocalGridFill.ForFill(mesh);   // PMS-6 — a block mesh's accelerator projects its supports
         (settings ?? PlanarFillSettings.Default).Validate();
@@ -1464,6 +1467,7 @@ public static partial class PlanarFill
     /// </summary>
     public static PlanarFillCores BuildCoresByHalves(PlanarMesh mesh, PlanarFillSettings? settings = null)
     {
+        PlanarBandMesh.EnsureNoBand(mesh, "the reference fill");   // PCM-4 — a band mesh is PlanarBandFill's
         mesh.EnsureNoBlocks("L8c's reference core build");   // PMS-5 — P4's own reference stays tensor-only
         (settings ?? PlanarFillSettings.Default).Validate();
         ArgumentNullException.ThrowIfNull(mesh);

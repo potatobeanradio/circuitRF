@@ -356,6 +356,18 @@ public sealed class PlanarSystem : IPlanarOperator
     }
 
     /// <summary>
+    /// <b>PCM-4 — the same thing for a mesh carrying a conforming band.</b> The grid block is today's fill and the band
+    /// rows are <see cref="PlanarBandFill.FillLower"/>'s; the factorisation and solve are this class's own.
+    /// </summary>
+    public static PlanarSystem Build(PlanarBandCores cores, PlanarKernelTerms termsA,
+                                     PlanarKernelTerms termsQ, double omega)
+    {
+        ArgumentNullException.ThrowIfNull(cores);
+        GuardCeiling(cores.UnknownCount, cores.Mesh.Cells.Count, cores.Settings.MemoryLimitBytes);
+        return new PlanarSystem(PlanarBandFill.FillLower(cores, termsA, termsQ, omega), cores.Settings);
+    }
+
+    /// <summary>
     /// <b>L9d/M1 — the same thing for a MULTI-LEVEL mesh.</b> A separate entry point rather than a
     /// widened <see cref="Build(PlanarFillCores, PlanarKernelTerms, PlanarKernelTerms, double)"/>,
     /// because the two take genuinely different objects: L8's pair is one fit per component for the

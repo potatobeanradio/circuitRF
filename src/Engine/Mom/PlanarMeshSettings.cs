@@ -27,6 +27,14 @@ public enum PlanarBoundaryCells
     /// cells is the drawn polygon to round-off (R-cut-1). The interior of the mesh is unchanged and
     /// a Manhattan mesh is bit-identical (R-cut-2).</summary>
     Conformal,
+
+    /// <summary><b>PCM-4 — the conforming rim band</b> (<c>brief-pcm-0-overview.md</c>): the interior stays the grid and
+    /// metal near an oblique or curved edge is re-meshed as rotated rows, curved rows and triangles. Hashed into the mesh
+    /// provenance like <see cref="Conformal"/>. <b>No mesher produces it yet</b> — brief PCM-5 builds it into
+    /// <see cref="SurfaceMesher"/> — so until then a mesh asked for with it is the staircase and says so, and it is not
+    /// offered in the panel (<see cref="PlanarMeshSettings.OfferedBoundaryCells"/>). A Manhattan mesh is bit-identical
+    /// under all three values (D3).</summary>
+    Band,
 }
 
 /// <summary>
@@ -359,6 +367,13 @@ public sealed record PlanarMeshSettings(
     public const bool DefaultEdgeMesh           = true;
     public const int  DefaultEdgeCells          = 3;
     public const PlanarBoundaryCells DefaultBoundaryCells = PlanarBoundaryCells.Staircase;
+
+    /// <summary>
+    /// <b>PCM-4 — the boundary models a user is offered.</b> Every value the MESHER can produce: <see cref="PlanarBoundaryCells.Band"/>
+    /// joins the list when brief PCM-5 builds it, and brief PCM-9 decides what the panel shows from there.
+    /// </summary>
+    public static IReadOnlyList<PlanarBoundaryCells> OfferedBoundaryCells { get; } =
+        [PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal];
 
     /// <summary>
     /// R-msh-4 — §10.5's "at least 3–5 cells across any conductor width". 4 sits in the middle of

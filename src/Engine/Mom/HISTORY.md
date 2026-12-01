@@ -9217,3 +9217,20 @@ The invariants the series leaves, for the owner to promote or not:
   chip's.
 - **A stacked region keeps a rim.** Only the interior beyond a one-cell rim is merged onto the lowest joined level;
   the rim keeps every level and every vertical basis, so current transfers between levels as it does in the metal.
+
+
+---
+
+## PCM-4 — the edge basis and its fill (2026-12-01)
+
+A band element is a `PlanarCell` with a shape (rotated rectangle, triangle, curved-row trapezoid) and a band basis is an
+`Edge` basis with its shared edge as two points; `PlanarBasisFunctions.HalfSupports` describes every horizontal half as a
+polygon with an affine current, by two constructions (a quad half κ·ŝ·d(r, F), a triangle half M·(r − p)). The fill
+splits the mesh at the band: the grid block is today's fill, copied, and the band rows are support-pair 3×3 moment
+matrices with PCM-1's rules. A triangle facing a curved row takes the row's linear normal-current profile, which is what
+makes the triangle layer conform. Gates: Manhattan bit-identity, 58 PCM-1 rows, flux and conformity on every band half,
+reciprocity both ways round, and PCM-3's 45° line through the production fill and factorisation (β/k₀ 2.8977 against
+the grid's 2.8999 at 0°). The band takes 58–92 % of fill time on PCM-3's lines; run classes were added and bought
+nothing measurable, the triangles' touching pairs being the cost. Multi-level, local grid and ports stay refused for
+PCM-5/6. `RESOLVED.md` §PCM-4.
+

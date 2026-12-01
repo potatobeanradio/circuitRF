@@ -188,6 +188,8 @@ public sealed class PlanarSolveContext
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(ports);
+        // PCM-4 — ports, standards and the sweep read a band mesh from brief PCM-6 on; until then it is refused by name.
+        PlanarBandMesh.EnsureNoBand(mesh, "the sweep (ports, calibration standards and de-embedding)");
         // PMS-5 — a block mesh is solved on its support mesh: the same bases in the same order, so the ports' basis
         // indices are unchanged, and every cell index this context hands the fill is a support's. PMS-6 — the
         // accelerator reads it too: its projection, near set and near-pair cores are all taken on the supports.

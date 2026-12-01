@@ -354,6 +354,27 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - Rooftop basis (`PlanarBasisFunctions`), normalised to **unit total current across the shared
   edge**; divergence is ±1/Area pulses. **A via is a rooftop in z** — same divergence pulse, uniform
   current over the footprint.
+- **PCM-4 — the band's EDGE basis** (`PlanarBasisDirection.Edge`, `PlanarBandElements.cs`,
+  `PlanarBasisFunctions.HalfSupports`). A band element is a `PlanarCell` with a `Shape` (rotated rectangle, triangle,
+  curved-row trapezoid; IX = IY = −1); its basis names its shared edge as two points, and a grid cell's half is the
+  STRIP of it that edge spans. Every half is a polygon with an affine current of unit flux and a ±1/A pulse, by two
+  constructions: a quad half κ·ŝ·d(r, F) (ŝ along the side edges — the axis rooftop, the rotated rectangle, the
+  trapezoid and any strip, no case logic) and a triangle half M·(r − p). **A triangle facing a curved row is NOT the
+  standard RWG half**: the row's normal current rises linearly along its cut, so the triangle takes the row's two end
+  values — the second member of its one-parameter family — and only then does the triangle layer conform. A rectangle
+  against a trapezoid cannot conform and `PlanarBandMesh.Validate` refuses it. Band elements and bases follow the grid's
+  of their level (D4).
+- **`PlanarBandFill` fills a band mesh by SPLITTING it**: the grid block is today's `PlanarFill.FillLower` on the grid
+  sub-mesh, copied (bit-identity is structural), and the band rows are per support-pair 3×3 moment matrices — closed-form
+  inner (`CoresXY`), PCM-1's geo2×n6 outer for self/touching pairs with a triangle collapsed at the vertex farthest from
+  the partner, MidNodes/FarNodes beyond. Each unordered support pair is integrated once and scattered serially; **a
+  diagonal's cross term P(h₀,h₁) + P(h₁,h₀) is two terms** (missing it read 4–52 % off every such diagonal and showed only
+  as a worse fit residual). Overlapping supports (a strip and its own cell) are cut along the inner's edge lines first.
+  The near remainder takes 8 nodes only for pairs that TOUCH; a separated near pair takes MidNodes. **Z is symmetric by
+  storage, so reciprocity is measured with `PlanarBandFill.EntryAt` both ways round, never off Z.** Today's core builders
+  and `PlanarSolveContext` REFUSE a band mesh by name (`PlanarBandRefusedException`), as do the multi-level/via, local-grid,
+  merged and accelerated paths until PCM-5/6. The band is 58–92 % of fill time on PCM-3's lines and run classes do not
+  change that — the triangles' touching pairs are the cost. `RESOLVED.md` §PCM-4.
 - `RectangleIntegrals` — six closed-form inner integrals over a rectangle for an in-plane point
   (`∫∫dS/R`, `∫∫ln r dS`, `∫∫r dS` and their three first moments), built from a **corner primitive**
   so interior/edge/corner are one case. `PolygonIntegrals.CoresXY` generalises the same six onto a
@@ -990,7 +1011,7 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 | `PlanarMeshSettings.MinCellsAcrossConductor` | 4 | sets transverse pitch; **does not respond to λ**. Since EFAN it caps the edge cell too (below), so it acts on an edge-meshed mesh rather than 13× less. |
 | **`PlanarMeshSettings.CurrentModel`** | **`None` = the per-axis rule** | The seventh control and, since ANT-3, the ninth too, because the same question has a second answer. It asks **what this metal IS**, not what the mesher should do about it, and the panel's labels say so. At `None` the pitch is the SAME `min` in both axes and both λ controls are INERT wherever the metal is narrower than a λ cell — owner report, 2026-09-09, three times. **`TransmissionLine`**: the two become ORTHOGONAL — λ_g/CellsPerWavelength ALONG the current with no narrowness floor, `narrowest/MinCellsAcrossConductor` ACROSS it — with the direction a per-point field measured from the metal's own longest local chord, so **a bend is followed rather than averaged**; the ports only CHECK it (two ports of an L-bend both say 45°, which is the direction of neither arm), and it **DECLINES** where the metal states no usable direction. **`Sheet`** (ANT-3, 2026-09-10): the case that decline is right about and the direction question is meaningless for — a patch's current varies on the scale of a wavelength in BOTH axes. λ_g/CellsPerWavelength in both, floored locally by the metal's own width only where the metal is genuinely narrower; **it never declines**, and the aspect cap cannot bind (1:1 by construction). **Both may only COARSEN the PITCH** — every value is floored at the per-axis rule's own — but the cell COUNT can still rise a few per cent on rim-dominated artwork, because a coarser bulk gives the graded edge fan further to climb (measured on an 8-segment taper: 702 per-axis / 810 Sheet / 824 TransmissionLine, and **679 for all three with the edge mesh off**); the mesher says so. **One enum, not two booleans** — the intents are mutually exclusive. In the `.cem` the legacy `TransmissionLineMesh: true` is **read and never written**, and a file carrying BOTH keys and disagreeing is a **REFUSAL naming both** rather than a precedence rule. `RESOLVED.md` §M2, §ANT-3. |
 | `PlanarMeshSettings.EdgeCells` | — | reference length = **the metal at each edge** (`PlanarEdgeReference.LocalConductorWidth`, default since 2026-09-09; was the narrowest conductor anywhere). May only coarsen — every per-edge `c₀` is floored at the global one — so the cell count is bounded above by the old rule's, structurally. **EFAN caps it as well: never finer than `MinCellsAcross × MaxEdgeRefinement` (10) under the pitch that control asks for** — measured against kernel A, flat above ~8.5 and WORSE above ~34 (the port cell sets `a₂₁`). `RESOLVED.md` §M4, §EFAN. |
-| **`PlanarMeshSettings.PlanarBoundaryCells`** | **`Staircase` — conformal SHIPS OFF** | the fourth control, added on explicit instruction. All four flip gates now pass; it stays off only so every accuracy figure recorded in `HISTORY.md` stays reproducible. **Flipping the default is a separate deliberate act.** |
+| **`PlanarMeshSettings.PlanarBoundaryCells`** | **`Staircase` — conformal SHIPS OFF** | the fourth control, added on explicit instruction. All four flip gates now pass; it stays off only so every accuracy figure recorded in `HISTORY.md` stays reproducible. **Flipping the default is a separate deliberate act.** **`Band`** (PCM-4) is the third value, hashed like `Conformal`; no mesher produces it until PCM-5, so `SurfaceMesher` staircases under it and says so, and `PlanarMeshSettings.OfferedBoundaryCells` (what the panel lists) leaves it out until then. |
 | **`PlanarMeshSettings.DetailFloorDivisor`** | **200 — i.e. λ_g/200, and it is ON by default** | ANT-2's eighth control. **Metal narrower than λ_g ÷ this does not set the cell pitch, and an edge shorter than it raises no graded fan** — the hard gridlines stay, so the feature is still meshed exactly and R-msh-1 is untouched; what changes is only what the geometry is allowed to ASK for. It exists because an imported board's narrowest metal is routinely a connector via land or an aperture-rounded corner: on the measured patch board that was 310 µm (λ_g/265, ~9 mm from anything electrically interesting) and deleting only those features was worth **14×** the unknown count. **λ-relative, never absolute** — an absolute µm figure is a different decision at 1.7 GHz and 40 GHz — taken at the same λ_g the cell-size cap uses; with no sweep frequency there is no floor at all. **It may only COARSEN**, so the cell count is bounded above by the floor-off count structurally. **It SURVIVES `Auto`** (Auto chooses a resolution; which geometry is electrically real is not one) and it is hashed by `EmSnpProvenance.MeshHash` **unconditionally**, breaking the omit-at-default rule on purpose — this is the first control whose default is not the pre-existing behaviour, so a `.snp` stamped before it describes a mesh built with no floor. **200 is measured**: de-embedded |S₁₁| at the patch's resonance moves 1.7e-3 across the whole off → λ_g/100 ladder, inside the kernel's own de-embedding residual, while λ_g/500 produces a mesh identical to the floor being off on the board it was written for. `RESOLVED.md` §ANT-2. |
 | **`PlanarMeshSettings.MeshFrequencyHz`** | **`null` = the sweep's top** | bit-identical to prior behaviour. No refusal — the measurement supports a note, not a floor. |
 | **`PlanarSolveSettings.MaxDegreeOfParallelism`** | **`null` = automatic** | M1. ONE number for both levels of parallelism; enters **no** provenance hash (R-emp-7) because it can change no answer (R-emp-8). `1` means strictly in order. |
@@ -1195,7 +1216,8 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - **Rim / edge grading on curved geometry.** A graded fan on a **staircased** rim cannot help:
   quantisation error depends on how the grid *aligns* with an oblique edge, not only on fineness, and
   that artifact (0.669% band) is larger than anything the fan changes. `PerRunSampled` is measurably
-  worse. Asserted as a negative in `E3`. The real fix is conformal cells.
+  worse. Asserted as a negative in `E3`. The real fix is conformal cells — and since PCM, the conforming BAND, whose
+  rows follow an oblique edge (PCM-3: β and R′ within 0.1 % of the 0° line at 15–45°, where the staircase is 4–8 % off).
 - **DCIM knob tuning for `G_A^zz`.** `BranchPointOrders`, `BranchSamples`, `BranchExtent`,
   `FitTolerance` are **structurally inert** — `Dcim.FitAtHeights` re-references to the source
   region's own k_m and never reads them, and the interior kernel is finite at its own branch point so
@@ -1346,8 +1368,9 @@ s-parameter measurement.
 **Out of scope, deliberately:** stripline (needs an infinite image series, not one image);
 frequency-dependent modal matrices; inhomogeneous-medium modal theory beyond quasi-TEM; surface
 roughness (absent from the model rather than accepted and ignored); a sloped or vertical dielectric
-boundary (outside the 2.5D premise — "layered" means N **horizontal** layers); triangles/RWG and a
-Delaunay triangulator; coplanar or differential ground reference;
+boundary (outside the 2.5D premise — "layered" means N **horizontal** layers); triangles and rotated cells EVERYWHERE
+(the band is O(perimeter) by design — PCM's D1 — so the interior keeps the grid's classes and consumers) and a
+general-purpose quality mesher; coplanar or differential ground reference;
 differential/multi-mode ports; a via with more than one degree of freedom in z (subdivide across
 intermediate levels instead).
 

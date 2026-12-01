@@ -159,6 +159,10 @@ public static class PlanarBasisFunctions
                 (new RooftopHalf(basis.CellA, +1.0, a.XMin), new RooftopHalf(basis.CellB, -1.0, b.XMax)),
             PlanarBasisDirection.Y =>
                 (new RooftopHalf(basis.CellA, +1.0, a.YMin), new RooftopHalf(basis.CellB, -1.0, b.YMax)),
+            // PCM-4: a band basis's halves are not described by one outer coordinate — HalfSupports carries them. The
+            // signs are what every caller of this method reads, and they follow the same A → B convention.
+            PlanarBasisDirection.Edge =>
+                (new RooftopHalf(basis.CellA, +1.0, double.NaN), new RooftopHalf(basis.CellB, -1.0, double.NaN)),
             // Z: the two halves are the two FOOT CELLS, on consecutive levels. There is no outer edge
             // to ramp from — the weight is uniform over the footprint — so OuterEdge is NaN rather
             // than a plausible-looking coordinate that a caller could quietly use.
@@ -191,6 +195,10 @@ public static class PlanarBasisFunctions
                 "A vertical (via) basis has no in-plane ramp: its current crosses the shared FOOTPRINT " +
                 "with a uniform 1/Area density, so there is no outer edge for a weight to vanish on. " +
                 "Use VerticalWeight.", nameof(basis));
+        if (basis.IsEdge)
+            throw new ArgumentException(
+                "A band (Edge) basis's current is affine in both coordinates on a polygon that is not a grid " +
+                "rectangle, so it has no strip ramp. Use HalfSupports.", nameof(basis));
 
         var a = mesh.Cells[basis.CellA];
         var b = mesh.Cells[basis.CellB];
@@ -244,6 +252,13 @@ public static class PlanarBasisFunctions
         // A vertical basis has NO in-plane current at all, so this is genuinely (0, 0) rather than
         // unimplemented — the whole of its current is ẑ and is read through VerticalWeight.
         if (basis.Direction == PlanarBasisDirection.Z) return (0.0, 0.0);
+        if (basis.IsEdge)
+        {
+            var (ea, eb) = HalfSupports(mesh, basis);
+            if (InRing(ea.Ring, x, y)) return ea.Current.At(x, y);
+            if (InRing(eb.Ring, x, y)) return eb.Current.At(x, y);
+            return (0.0, 0.0);
+        }
         var (ha, hb) = Halves(mesh, basis);
 
         var ca = mesh.Cells[ha.CellIndex];
@@ -286,6 +301,15 @@ public static class PlanarBasisFunctions
     public static double Divergence(PlanarMesh mesh, PlanarBasis basis, double x, double y,
                                     int layerIndex = -1)
     {
+        if (basis.IsEdge)
+        {
+            // PCM-4: the pulse lives on the half's SUPPORT, which for a grid cell is the strip the edge spans.
+            if (layerIndex >= 0 && layerIndex != basis.LayerIndex) return 0.0;
+            var (ea, eb) = HalfSupports(mesh, basis);
+            if (InRing(ea.Ring, x, y)) return ea.Divergence;
+            if (InRing(eb.Ring, x, y)) return eb.Divergence;
+            return 0.0;
+        }
         var (ha, hb) = Halves(mesh, basis);
         var ca = mesh.Cells[ha.CellIndex];
         var cb = mesh.Cells[hb.CellIndex];
@@ -335,6 +359,8 @@ public static class PlanarBasisFunctions
         {
             PlanarBasisDirection.X => a.Height,
             PlanarBasisDirection.Y => a.Width,
+            PlanarBasisDirection.Edge => PlanarElementShape.Len(
+                PlanarElementShape.Sub(basis.EdgeEnd!.Value, basis.EdgeStart!.Value)),
             _ => throw new ArgumentException(
                 "A vertical (via) basis has no shared EDGE — its unit current crosses the shared " +
                 "FOOTPRINT of the two foot cells, an area rather than a length. Use " +
@@ -365,6 +391,231 @@ public static class PlanarBasisFunctions
     private static bool Inside(PlanarCell c, double x, double y) =>
         c.Region is { } r ? r.Contains(x, y)
                           : x >= c.XMin && x <= c.XMax && y >= c.YMin && y <= c.YMax;
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+    // PCM-4 — R-pcm4-3: the half of ANY horizontal basis as a support polygon and an affine current
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>PCM-4 — both halves of a horizontal basis as polygons with affine currents</b>, in the order (CellA, CellB),
+    /// signs +1 then −1, each carrying unit total current across the shared edge. One function for every kind: a grid
+    /// rooftop's half is its whole cell with today's ramp (<c>x̂·(x − XMin)/Area</c> on A, <c>x̂·(XMax − x)/Area</c> on B, the
+    /// same <see cref="Halves"/> describes); a band basis's half is a triangle, a rotated rectangle, a curved-row trapezoid,
+    /// or the strip of a grid cell its edge spans. See PlanarBandElements.cs for the two constructions.
+    ///
+    /// <para>Refuses a vertical basis, a cut cell's half (its ramp is piecewise — <see cref="Supports"/>) and a local-grid
+    /// segment rooftop (its coarse half is <see cref="PlanarLocalGrid.Supports"/>'s), each by name.</para>
+    /// </summary>
+    public static (PlanarBasisHalf A, PlanarBasisHalf B) HalfSupports(PlanarMesh mesh, PlanarBasis basis)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(basis);
+        if (basis.Direction == PlanarBasisDirection.Z || basis.AttachesToGround)
+            throw new ArgumentException("A vertical (via) basis has no in-plane half.", nameof(basis));
+        var a = mesh.Cells[basis.CellA];
+        var b = mesh.Cells[basis.CellB];
+
+        if (!basis.IsEdge)
+        {
+            if (a.IsCut || b.IsCut)
+                throw new ArgumentException("A cut cell's ramp is piecewise affine; use Supports.", nameof(basis));
+            if (basis.IsSegment || a.IsBlock || b.IsBlock)
+                throw new ArgumentException(
+                    "A local-grid rooftop's coarse half is a strip of a block; use PlanarLocalGrid.Supports.", nameof(basis));
+            var (p0, p1) = PlanarBandMesh.SharedEdge(mesh, basis);
+            return (QuadHalf(basis.CellA, RectRing(a), p0, p1, +1.0, whole: true),
+                    QuadHalf(basis.CellB, RectRing(b), p0, p1, -1.0, whole: true));
+        }
+
+        if (basis.EdgeStart is not { } e0 || basis.EdgeEnd is not { } e1)
+            throw new ArgumentException("A band basis names its shared edge.", nameof(basis));
+
+        // R-pcm4-2b — a triangle facing a curved-row trapezoid takes the TRAPEZOID's normal-current profile: see
+        // TriangleHalf. Every other pairing carries the plain profile on both sides.
+        bool trapA = a.Shape?.Kind == PlanarElementKind.CurvedRowTrapezoid;
+        bool trapB = b.Shape?.Kind == PlanarElementKind.CurvedRowTrapezoid;
+        bool triA = a.Shape?.Kind == PlanarElementKind.Triangle;
+        bool triB = b.Shape?.Kind == PlanarElementKind.Triangle;
+        if (trapA && triB)
+        {
+            var ha = BandHalf(basis.CellA, a, e0, e1, +1.0, null);
+            return (ha, BandHalf(basis.CellB, b, e0, e1, -1.0, ha));
+        }
+        if (trapB && triA)
+        {
+            var hb = BandHalf(basis.CellB, b, e0, e1, -1.0, null);
+            return (BandHalf(basis.CellA, a, e0, e1, +1.0, hb), hb);
+        }
+        return (BandHalf(basis.CellA, a, e0, e1, +1.0, null), BandHalf(basis.CellB, b, e0, e1, -1.0, null));
+    }
+
+    private static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
+                                            PlanarBasisHalf? profileOf)
+    {
+        if (cell.IsCut)
+            throw new ArgumentException($"Cell {index} is a cut cell; a band basis never joins one.");
+        if (cell.Shape is not { } shape)
+            return QuadHalf(index, RectRing(cell), e0, e1, sign, whole: false);
+        return shape.Kind == PlanarElementKind.Triangle
+            ? TriangleHalf(index, shape, e0, e1, sign, profileOf)
+            : QuadHalf(index, shape.Ring, e0, e1, sign, whole: false);
+    }
+
+    private static EmPoint[] RectRing(PlanarCell c) =>
+        [new(c.XMin, c.YMin), new(c.XMax, c.YMin), new(c.XMax, c.YMax), new(c.XMin, c.YMax)];
+
+    /// <summary>
+    /// A triangle half: <c>f = M·(r − p)</c>, p the vertex opposite the shared edge, with <c>M·t_k = λ_k·t_k</c> along the
+    /// two edges <c>t_k = e_k − p</c> that meet at p. Those two eigen-directions are what keep the normal current zero on
+    /// both of them, so the family is exactly two-parametric; unit flux fixes one parameter and the normal current at
+    /// the shared edge's two ends, <c>v_k = λ_k·(n̂·t_k)</c>, is the other. Equal ends (<c>λ₁ = λ₂ = ±1/(2A)</c>) is the
+    /// standard <c>f = ±(r − p)/(2A)</c>, which is what every pairing except one uses.
+    ///
+    /// <para><b>The exception is a triangle facing a curved-row trapezoid</b> (<paramref name="profileOf"/>): the
+    /// trapezoid's normal current rises linearly along its cut, so no constant-profile half conforms to it, and the
+    /// triangle takes the trapezoid's two end values instead. That is what makes R-pcm4-2b's triangle layer between a
+    /// curved row and a straight cell conforming: the layer's other edges carry the standard profile. The divergence is
+    /// still <c>λ₁ + λ₂ = ±1/A</c>, because the end values integrate to one ampere.</para>
+    /// </summary>
+    private static PlanarBasisHalf TriangleHalf(int index, PlanarElementShape t, EmPoint e0, EmPoint e1, double sign,
+                                                PlanarBasisHalf? profileOf = null)
+    {
+        var r = t.Ring;
+        double scale = t.Diameter, tol = 1e-9 * scale;
+        int free = -1;
+        for (int i = 0; i < 3; i++)
+        {
+            var u = r[(i + 1) % 3]; var v = r[(i + 2) % 3];
+            bool match = (Close(u, e0, tol) && Close(v, e1, tol)) || (Close(u, e1, tol) && Close(v, e0, tol));
+            if (match) { free = i; break; }
+        }
+        if (free < 0)
+            throw new ArgumentException($"Band element {index}: the shared edge is not one of the triangle's edges.");
+        var p = r[free];
+        double ox = t.CentroidX, oy = t.CentroidY;
+        if (profileOf is null)
+        {
+            double k = sign / (2.0 * t.Area);
+            var cur = new PlanarAffineCurrent(ox, oy, k * (ox - p.X), k, 0.0, k * (oy - p.Y), 0.0, k);
+            return new PlanarBasisHalf(index, sign, r, cur, t.Area, IsWholeCell: true);
+        }
+
+        // n̂: the edge normal pointing away from p, so n̂·t_k = h > 0 for both k.
+        var d = PlanarElementShape.Sub(e1, e0);
+        double len = PlanarElementShape.Len(d);
+        var n = new EmPoint(d.Y / len, -d.X / len);
+        var t0 = PlanarElementShape.Sub(e0, p);
+        var t1 = PlanarElementShape.Sub(e1, p);
+        if (PlanarElementShape.Dot(n, t0) < 0) n = new EmPoint(-n.X, -n.Y);
+        // the partner's normal current along n̂ at the two ends; the triangle must carry the same
+        var f0 = profileOf.Current.At(e0.X, e0.Y);
+        var f1 = profileOf.Current.At(e1.X, e1.Y);
+        double v0 = f0.X * n.X + f0.Y * n.Y, v1 = f1.X * n.X + f1.Y * n.Y;
+        double l0 = v0 / PlanarElementShape.Dot(n, t0), l1 = v1 / PlanarElementShape.Dot(n, t1);
+        // M = [l0·t0, l1·t1]·[t0, t1]⁻¹
+        double det = t0.X * t1.Y - t1.X * t0.Y;
+        double i00 = t1.Y / det, i01 = -t1.X / det, i10 = -t0.Y / det, i11 = t0.X / det;
+        double mxx = l0 * t0.X * i00 + l1 * t1.X * i10, mxy = l0 * t0.X * i01 + l1 * t1.X * i11;
+        double myx = l0 * t0.Y * i00 + l1 * t1.Y * i10, myy = l0 * t0.Y * i01 + l1 * t1.Y * i11;
+        double ux = ox - p.X, uy = oy - p.Y;
+        var c = new PlanarAffineCurrent(ox, oy, mxx * ux + mxy * uy, mxx, mxy, myx * ux + myy * uy, myx, myy);
+        if (Math.Abs(c.Divergence * t.Area - sign) > 1e-9)
+            throw new ArgumentException(
+                $"Band element {index}: the triangle facing a curved row carries {c.Divergence * t.Area:G6} A, not {sign}.");
+        return new PlanarBasisHalf(index, sign, r, c, t.Area, IsWholeCell: true);
+    }
+
+    /// <summary>
+    /// f = κ·ŝ_flow·d(r, F) on the strip of a quadrilateral whose two side edges are parallel; see the file header of
+    /// PlanarBandElements.cs. <paramref name="whole"/> asserts the segment is a whole face (a grid rooftop), which keeps
+    /// the cell's own ring and area so a grid half is described by the cell's own numbers.
+    /// </summary>
+    private static PlanarBasisHalf QuadHalf(int index, IReadOnlyList<EmPoint> q, EmPoint e0, EmPoint e1, double sign,
+                                            bool whole)
+    {
+        double scale = 0;
+        foreach (var u in q) foreach (var v in q) scale = Math.Max(scale, Math.Abs(u.X - v.X) + Math.Abs(u.Y - v.Y));
+        double tol = 1e-9 * scale;
+
+        int face = -1;
+        for (int i = 0; i < 4; i++)
+            if (OnSegment(q[i], q[(i + 1) % 4], e0, tol) && OnSegment(q[i], q[(i + 1) % 4], e1, tol)) { face = i; break; }
+        if (face < 0)
+            throw new ArgumentException($"Cell {index}: the shared edge lies on none of its faces.");
+
+        var s0 = q[face]; var s1 = q[(face + 1) % 4];
+        var f0 = q[(face + 2) % 4]; var f1 = q[(face + 3) % 4];        // the far face, running f0 → f1
+        var side1 = PlanarElementShape.Sub(s1, f0);                       // far → shared, at the face's second end
+        var side0 = PlanarElementShape.Sub(s0, f1);                       // far → shared, at its first end
+        if (Math.Abs(PlanarElementShape.Cross(side0, side1)) > 1e-9 * (PlanarElementShape.Len(side0) * PlanarElementShape.Len(side1))
+            || PlanarElementShape.Dot(side0, side1) <= 0)
+            throw new ArgumentException(
+                $"Cell {index}: the edges joining the shared face to the opposite one are not parallel, so no affine " +
+                "current with zero normal flux on them exists. A curved-row trapezoid is joined across its cuts, never its chords.");
+        double sl = PlanarElementShape.Len(side1);
+        var sIn = new EmPoint(side1.X / sl, side1.Y / sl);               // ŝ, from the far face toward the shared one
+
+        var fd = PlanarElementShape.Sub(f1, f0);
+        double fl = PlanarElementShape.Len(fd);
+        var nF = new EmPoint(-fd.Y / fl, fd.X / fl);
+        if (PlanarElementShape.Dot(nF, PlanarElementShape.Sub(s0, f0)) < 0) nF = new EmPoint(-nF.X, -nF.Y);
+        double sn = PlanarElementShape.Dot(sIn, nF);                     // > 0
+
+        IReadOnlyList<EmPoint> ring;
+        if (whole || (Close(e0, s0, tol) && Close(e1, s1, tol)) || (Close(e0, s1, tol) && Close(e1, s0, tol)))
+            ring = q;
+        else
+        {
+            EmPoint Sweep(EmPoint p)
+            {
+                double t = PlanarElementShape.Dot(nF, PlanarElementShape.Sub(p, f0)) / sn;
+                return new EmPoint(p.X - t * sIn.X, p.Y - t * sIn.Y);
+            }
+            // keep the face's own running direction so the strip is counter-clockwise like its quad
+            bool forward = PlanarElementShape.Dot(PlanarElementShape.Sub(e1, e0), PlanarElementShape.Sub(s1, s0)) > 0;
+            var a0 = forward ? e0 : e1; var a1 = forward ? e1 : e0;
+            ring = [a0, a1, Sweep(a1), Sweep(a0)];
+        }
+
+        double area = PolygonIntegrals.Area(ring, ring[0].X, ring[0].Y);
+        double ox = ring[0].X + PolygonIntegrals.AreaMoment(ring, ring[0].X, ring[0].Y, alongX: true) / area;
+        double oy = ring[0].Y + PolygonIntegrals.AreaMoment(ring, ring[0].X, ring[0].Y, alongX: false) / area;
+
+        double kappa = sign / (area * sn);                                // sign·κ, ŝ_flow = sign·ŝ_in
+        double d0 = nF.X * (ox - f0.X) + nF.Y * (oy - f0.Y);              // d at the origin
+        var cur = new PlanarAffineCurrent(ox, oy,
+            kappa * sIn.X * d0, kappa * sIn.X * nF.X, kappa * sIn.X * nF.Y,
+            kappa * sIn.Y * d0, kappa * sIn.Y * nF.X, kappa * sIn.Y * nF.Y);
+        bool isWhole = ReferenceEquals(ring, q);
+        return new PlanarBasisHalf(index, sign, ring, cur, area, isWhole);
+    }
+
+    private static bool Close(EmPoint a, EmPoint b, double tol) => Math.Abs(a.X - b.X) <= tol && Math.Abs(a.Y - b.Y) <= tol;
+
+    private static bool OnSegment(EmPoint a, EmPoint b, EmPoint p, double tol)
+    {
+        var d = PlanarElementShape.Sub(b, a);
+        var ap = PlanarElementShape.Sub(p, a);
+        double len = PlanarElementShape.Len(d);
+        if (Math.Abs(PlanarElementShape.Cross(d, ap)) > tol * len) return false;
+        double t = PlanarElementShape.Dot(d, ap);
+        return t >= -tol * len && t <= len * len + tol * len;
+    }
+
+    /// <summary>Counter-clockwise convex containment, edges included.</summary>
+    private static bool InRing(IReadOnlyList<EmPoint> ring, double x, double y)
+    {
+        double scale = 0;
+        for (int i = 0, n = ring.Count, j = n - 1; i < n; j = i++)
+            scale = Math.Max(scale, Math.Abs(ring[i].X - ring[j].X) + Math.Abs(ring[i].Y - ring[j].Y));
+        double tol = 1e-9 * scale * scale;
+        for (int i = 0, n = ring.Count, j = n - 1; i < n; j = i++)
+        {
+            double cross = (ring[i].X - ring[j].X) * (y - ring[j].Y) - (ring[i].Y - ring[j].Y) * (x - ring[j].X);
+            if (cross < -tol) return false;
+        }
+        return true;
+    }
 
     /// <summary>Convex, counter-clockwise containment for one weight strip.</summary>
     private static bool InStrip(WeightStrip strip, double x, double y)

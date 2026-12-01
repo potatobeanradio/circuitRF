@@ -163,6 +163,23 @@ public static class PlanarDeembed
     }
 
     /// <summary>
+    /// <b>The dense static P over cells</b>, the one expression both dense routes below factor. The mesh identity is
+    /// checked rather than assumed: the cores carry their own Mesh, and a core built for a DIFFERENT mesh would index a
+    /// packed triangle of the wrong length and give a plausible wrong capacitance rather than an exception. PCM-4 — a
+    /// mesh carrying a band takes the band fill's P, whose grid block is this same expression's.
+    /// </summary>
+    private static Mat<Complex> DensePotential(PlanarMesh mesh, PlanarFillSettings st, PlanarFillCores? cores,
+                                               PlanarKernelTerms staticScalar)
+    {
+        if (PlanarBandMesh.HasBand(mesh))
+            return PlanarBandFill.ScalarPotentialMatrix(PlanarBandFill.BuildCores(mesh, st), staticScalar);
+        var c = cores is { HasPairCores: true } && ReferenceEquals(cores.Mesh, mesh)
+              ? cores
+              : PlanarFill.BuildCores(mesh, st);
+        return PlanarFill.ScalarPotentialMatrix(c, staticScalar.With(st.Order, c.RhoFloorM));
+    }
+
+    /// <summary>
     /// <b>CL3 — the solved charge vector itself, which is the body
     /// <see cref="StaticCapacitanceComplex"/> is the weighted SUM of.</b>
     ///
@@ -218,14 +235,7 @@ public static class PlanarDeembed
 
         GuardCapacitanceCeiling(mesh, accelerated: false, st.MemoryLimitBytes);
 
-        // The mesh identity is checked rather than assumed: the cores carry their own Mesh, and a
-        // core built for a DIFFERENT mesh would index a packed triangle of the wrong length and give
-        // a plausible wrong capacitance rather than an exception.
-        var c = cores is { HasPairCores: true } && ReferenceEquals(cores.Mesh, mesh)
-              ? cores
-              : PlanarFill.BuildCores(mesh, st);
-
-        var p = PlanarFill.ScalarPotentialMatrix(c, staticScalar.With(st.Order, c.RhoFloorM));
+        var p = DensePotential(mesh, st, cores, staticScalar);
 
         // ── P2/M2 — SOLVE P q = ε₀·1, rather than copying P into an m×m scaled by 1/ε₀ ──────────
         //
@@ -336,10 +346,7 @@ public static class PlanarDeembed
 
         GuardCapacitanceCeiling(mesh, accelerated: false, st.MemoryLimitBytes);
 
-        var c = cores is { HasPairCores: true } && ReferenceEquals(cores.Mesh, mesh)
-              ? cores
-              : PlanarFill.BuildCores(mesh, st);
-        var p = PlanarFill.ScalarPotentialMatrix(c, staticScalar.With(st.Order, c.RhoFloorM));
+        var p = DensePotential(mesh, st, cores, staticScalar);
         var lu = p.Lu();
 
         for (int k = 0; k < conductorCount; k++)

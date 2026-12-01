@@ -15074,3 +15074,122 @@ triangulator), which carry current across as well as along. β/k₀ and α (dB/m
   half-support kind, and the check above is the gate shape (same rooftops, same order, against `PlanarFill.Fill`).
 - PCM-4/6 measure Z₀ through production ports, not by differencing on the tensor grid.
 - PCM-5's curved rows need no transverse escape cells (k = ∞ measured to match the reference).
+
+## PCM-4 — the edge basis over grid, rotated-rectangle, triangle and curved-row halves, and its fill (2026-12-01)
+
+`docs/briefs/brief-pcm-4-edge-basis-and-fill.md`. Production code: `PlanarBandElements.cs` (shapes, halves, the band
+mesh contract), `PlanarBasisFunctions.HalfSupports`, `PlanarBandFill.cs` (cores, the per-frequency fill, the static P,
+the conductor-loss Gram), `PlanarSystem.Build(PlanarBandCores, …)`, `PlanarBoundaryCells.Band`. Gates:
+`tests/Engine.Tests/Mom/Pcm4EdgeBasisAndFillTests.cs` and `Pcm4FillAccuracyTests.cs`. The band meshes are PCM-2's
+scratch mesher compiled into Engine.Tests from `tools/PcmBandSpike` (Band.cs, Cdt.cs, Predicates.cs) and converted by
+`Mom/Support/PcmBandMeshes.cs`; until PCM-5 that is the only producer, and the product mesher treats `Band` as
+`Staircase` and says so in its notes.
+
+### What was built
+
+- **A band element is a `PlanarCell` with a `Shape`** (kind, CCW ring, and for a curved row the centre its cuts meet at),
+  IX = IY = −1, the four coordinates its bounding box. An init property, so every existing construction compiles and
+  compares equal. `Area` and the centroid read the shape. A shape that is not what its kind says is refused where it is
+  made (a rectangle's right angles, a trapezoid's parallel chords and concurrent cuts).
+- **A band basis is `PlanarBasisDirection.Edge`** with its shared edge as two points (`EdgeStart`/`EdgeEnd`). PMS-4's
+  `SegmentLo/Hi` are gridline indices and a band's split points are not gridlines, so the segment is held as geometry;
+  the grid half is still PMS-4's strip of the cell the segment spans.
+- **`HalfSupports` serves every horizontal kind with two constructions** (`PlanarBandElements.cs` header). A quad half,
+  f = κ·ŝ·d(r, F) with ŝ along the two side edges, is the axis-aligned rooftop, the rotated rectangle, the curved-row
+  trapezoid and any strip of one of them, with no case logic; a grid rooftop's half reproduces today's ramp. A triangle
+  half is f = M·(r − p) with the two edges at p as M's eigen-directions.
+- **The fill splits the mesh at the band.** Band elements and bases follow the grid's (R-pcm4-6), so the grid block is
+  today's `PlanarFill.FillLower` on the grid sub-mesh, copied, and only the band rows are new — the bit-identity
+  argument is structural. Every band entry is integrated over support POLYGONS (a grid cell, a band element, or a strip)
+  as one 3×3 moment matrix per support pair and kernel, PCM-3's prototype form: closed-form inner (`CoresXY`), PCM-1's
+  geo2×n6 outer for self and touching pairs with a triangle collapsed at the vertex farthest from the partner, MidNodes /
+  FarNodes beyond.
+- **Refused by name** (`PlanarBandRefusedException`): today's core builders, `PlanarSolveContext` (ports and standards are
+  PCM-6), a multi-level or via-bearing band mesh (PCM-6), the local grid (PCM-5 joins it), rooftop merging, cut cells
+  beside a band, the accelerated solve, and the static P with shallow images.
+
+### Findings
+
+1. **No standard triangle conforms with a curved-row trapezoid — but the triangle has a second current that does.** The
+   trapezoid's normal current on its cut is 2ρ/(ρ₂² − ρ₁²), linear in the distance from the centre and vanishing there;
+   a rectangle's and a standard triangle's are flat. R-pcm4-2b's "triangle layer" therefore does NOT conform as written
+   if its triangles carry the standard current. The affine currents on a triangle with zero flux through two edges are a
+   one-parameter family (M with eigen-directions along the two edges at p, eigenvalues λ₁, λ₂; unit flux fixes their
+   sum), and the free parameter is the slope of the normal current on the third edge. So the triangle facing a
+   trapezoid takes the trapezoid's two end values and the rest of the layer is standard: every edge of the layer
+   conforms (G3, residual < 1e-9 on the arc fixture). A rectangle facing a trapezoid directly cannot conform and
+   `Validate` refuses it (mismatch O(1) of 1/L). Brief 0's D2 calls a triangle half "the standard edge-to-opposite-vertex
+   half"; that is true except on a curved row's joint.
+2. **Overlapping supports exist and need their own outer cut.** A strip overlaps its own grid cell (that cell's grid
+   rooftop half) and can overlap another strip of the same cell. The inner integral's kinks then cross the outer polygon's
+   interior where no panel clusters, so the outer polygon is cut along every edge line of the inner one first — PMS-5's
+   remedy, on polygons. 10–42 pairs per fixture.
+3. **G4 cannot be read off Z.** The fill stores each entry once, so Z is symmetric by storage. The instrument is
+   `PlanarBandFill.EntryAt` both ways round: band 1.3e-8 to 1.8e-7 of max|Z_ii| against 5.4e-8 to 7.0e-8 for grid–grid
+   pairs under the same instrument, inside the fill's 1.1e-5 bar. The stored entry agrees with the row-outer integral to
+   4e-7 (the orientation it was stored in is whichever support is the row).
+4. **A diagonal entry's cross term is two terms.** Z_ii holds P(h₀,h₁) and P(h₁,h₀); a fill that visits each unordered
+   support pair once must count that one twice. Missing it read 4–52 % off on every diagonal whose two halves sit on two
+   band supports, and the first symptom downstream was G5's standing-wave fit residual rising to 6.6e-3 (from ≤ 2.3e-3),
+   not any entry check: `G4`'s stored-against-fresh comparison is what named it.
+
+### The gates
+
+| Gate | Result |
+|---|---|
+| G1 bit-identity | 202 existing tests in 22 classes on every touched path pass unchanged; a Manhattan problem meshed with `Band` is the `Staircase` mesh and Z bit for bit; on a band mesh the grid block of Z and of the static P is today's bit for bit |
+| G2 fill accuracy | 58 PCM-1 rows (every certified row) against PCM-1's independent reference, fixed data in `Pcm1ReferenceValues.cs`: self ≤ 1.15e-6 (bar 2.0e-6), edge ≤ 3.1e-6 (1.1e-5), vertex ≤ 1.2e-9, near ≤ 5.1e-10, mid ≤ 6.3e-9, far ≤ 1.5e-7 — PCM-1's own figures, triangle self better (4.8e-7) for the collapse rule |
+| G3 divergence | every band half of the 45° and 30° lines, the chamfered pad and the curved-row arc (with its triangle layer): flux 1 across its own edge and 0 across every other to 1e-9, charge cancels to 1e-12, conformity < 1e-9 |
+| G4 reciprocity | finding 3 |
+| G5 PCM-3 reproduced | 72 µm GaAs, product defaults at 30 GHz, 10 GHz: 0° grid N 484 β/k₀ 2.8999 R′ 0.2552 Ω/mm; 45° band N 1,156 β/k₀ 2.8977 R′ 0.2551 Ω/mm; Δβ 0.075 %, ΔR′ 0.05 % (PCM-3: 2.9000 / 2.8977, 0.255) |
+
+**The static half of the rotation oracle**, measured with a scratch harness rather than a test (it costs 25 s in Debug):
+a straight 1,200 × 72 µm GaAs line at 0° on the grid, and the same line turned through 45°: C = 0.23967 pF (0°),
+0.23976 pF on the band (0.035 %, 1,249 cells, all band), 0.24683 pF on the staircase (2.99 %). The static charge solve
+on a band mesh factors `PlanarBandFill.ScalarPotentialMatrix` through `PlanarDeembed`'s one dense potential.
+
+### R-pcm4-5 — the band's share of fill time, and translation classes
+
+Release, 10 cores, 10 GHz, per frequency, on PCM-3's lines (the machine was shared with another session; repeated runs
+of one configuration varied by up to 1.6×):
+
+| Fixture | N (grid) | band fill, first build | band fill, as shipped | band share | staircase fill |
+|---|---|---|---|---|---|
+| 15° | 770 (207) | 1,136 ms | 193 ms | 58 % | 59 ms |
+| 30° | 926 (318) | 1,048 ms | 230 ms | 83 % | 48 ms |
+| 45° | 1,156 (426) | 1,441 ms | 355–520 ms | 92 % | 100 ms |
+
+The share is far above the brief's 20 %, so the class was added: rotated rectangles of one run, keyed on integers
+(run, Δalong, row, row) carried on the shape. It serves 3,990 of ~50,000 cached pairs on the 45° line and **made no
+measurable difference** (505/821 ms with, 512/494 ms without, interleaved). What the share is made of is the TRIANGLES:
+the near remainder's 8×8 product rule on both supports of every touching pair was 60 % of the first build's fill (4 nodes
+took it from 1.54 s to 0.62 s), and a run class cannot reach a triangle. What brought the fill down instead:
+
+- each unordered support pair integrated once, scattered serially in row order (deterministic, and no row recomputed
+  across chunks);
+- each support's quadrature nodes built once per mesh;
+- **the near remainder rule by contact, not by τ alone**: 8 nodes for a self, touching or overlapping pair, where the
+  remainder's conical kink lies on the diagonal or the shared edge; MidNodes for a pair with τ < NearRatio that does not
+  touch — PCM-1's remainder table read a separated triangle pair at half a size to 1.4e-9 at 4 nodes. G5's β did not
+  move under the restructure and its R′ moved 0.2548 → 0.2551 Ω/mm, toward the 0° line's 0.2552.
+
+The core build is 0.6–1.5 s on these fixtures, dominated by the touching pairs' 1,296-point singular rule; on a narrow
+line meshed entirely as band with the edge mesh on, the end caps alone are ~1,000 triangles graded from the 2 µm edge
+cell (PCM-2's size field), and that is where the cost of a band mesh lives. **For PCM-5/9, not acted on:** the
+triangles' share is a property of the mesher's size field and of the touching rule's point count, not of the basis.
+
+### Not done here, and why
+
+- **Multi-level and cross-level band pairs** (R-pcm4-4's last sentence): refused by name. The multi-level fill picks its
+  scalar terms per (level, level) through `MultiLevelPairings`, with shallow-image and near/far splits per pairing, and
+  the band × via mixed block has no construction yet; both belong with brief 6's multi-level consumers and brief 7's vias.
+- **The accelerated solve and the local grid**: refused (PCM-6, PCM-5).
+- **Test cost.** G5 runs 5.6 s alone in Debug (18 s beside 270 other tests), G4 4–7 s, the Manhattan G1 4.7 s. The root
+  rule tags a test past ~5 s as Benchmark and the series' rule forbids a new Benchmark test; they are untagged, and which
+  rule wins is the owner's call.
+
+### `src/Engine/Mom/CLAUDE.md`
+
+Updated on the owner's instruction: §3.3 (the edge basis and the band fill), §4's boundary-cells row (`Band`), §6's
+curved-edge negative (the band as the fix) and §7's out-of-scope line (triangles everywhere and a general-purpose mesher,
+rather than triangles at all).

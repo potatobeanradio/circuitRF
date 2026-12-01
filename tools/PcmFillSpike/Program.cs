@@ -409,6 +409,22 @@ internal static class Spike
             File.WriteAllText(Path.Combine(od, "pcm1-remainder.md"), Md.ToString());
             return 0;
         }
+        if (args.Contains("dump"))
+        {
+            // PCM-4 G2 — the reference values of every certified row (the 10° slivers are not: T0), written as fixed
+            // data for the engine's own test. Nothing here calls the engine.
+            var all = BuildRows();
+            var outRows = new string[all.Count];
+            Parallel.For(0, all.Count, i =>
+            {
+                var r = all[i];
+                if (r.Name.Contains("10°")) return;
+                var q = Quad.Reference(r.A, r.C, 4, 10, 16, 16);
+                outRows[i] = $"[\"{r.Name}\"] = ({q.SInv:R}, {q.VInv:R}, {q.SLog:R}, {q.VLog:R}),";
+            });
+            foreach (var line in outRows) if (line is not null) Console.WriteLine(line);
+            return 0;
+        }
         string outDir = args.SkipWhile(a => a != "--out").Skip(1).FirstOrDefault() ?? ".";
         Directory.CreateDirectory(outDir);
 
