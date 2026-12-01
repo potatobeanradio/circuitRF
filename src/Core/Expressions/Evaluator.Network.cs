@@ -28,7 +28,7 @@ public sealed partial class Evaluator
 {
     internal static bool IsNetworkBuiltin(string name) => name is
         "mu" or "mu_prime" or "K" or "delta_mag" or "max_gain" or "max_gain_lin" or "passivity" or
-        "group_delay" or "vswr" or "nf" or "te" or "rn" or "ns_circle";
+        "group_delay" or "vswr" or "nf" or "te" or "rn" or "ns_circle" or "sdd" or "scc" or "sdc" or "scd";
 
     private Value EvalNetworkCall(CallExpr cl, Scope scope) => cl.Name switch
     {
@@ -45,6 +45,7 @@ public sealed partial class Evaluator
         "te"           => EvalNoiseFactor(cl, scope, kelvin: true),
         "rn"           => EvalRn(cl, scope),
         "ns_circle"    => EvalNsCircle(cl, scope),
+        "sdd" or "scc" or "sdc" or "scd" => EvalMixedMode(cl, scope),
         _              => throw new UnknownFunctionException(cl.Name),
     };
 
@@ -260,6 +261,45 @@ public sealed partial class Evaluator
             default:
                 throw new TypeErrorException("vswr(): the argument must be a reflection coefficient.");
         }
+    }
+
+    // ── Mixed mode ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>sdd(S, p1, n1[, p2, n2, …])</c>, and <c>scc</c>, <c>sdc</c>, <c>scd</c> — one block of the mixed-mode
+    /// S-matrix of the differential pairs (p, n), n the reference port of its pair, through
+    /// <see cref="MixedMode.ToMixedMode"/> after renormalising to Re Z0 of port 1 as every metric here does
+    /// (so each pair's differential mode is on twice that and its common mode on half). A matrix cube
+    /// <c>{…, freq, i, j}</c> whose i and j number the pairs: <c>sdd(SP1.S, 1, 3, 2, 4)[:, 2, 1]</c> is Sdd21.
+    /// </summary>
+    private Value EvalMixedMode(CallExpr cl, Scope scope)
+    {
+        if (cl.Args.Length < 3 || cl.Args.Length % 2 == 0)
+            throw new ExpressionException(MixedModeFunctionDiagnostics.Pairs(cl.Name, cl.Args.Length));
+        var s = ReadSNetwork(cl, scope);
+        var pairs = new (int Plus, int Minus)[(cl.Args.Length - 1) / 2];
+        for (int k = 0; k < pairs.Length; k++)
+            pairs[k] = (PortArg(cl, scope, 1 + 2 * k, s.N), PortArg(cl, scope, 2 + 2 * k, s.N));
+        IReadOnlyList<MixedModePort> order;
+        try { order = MixedMode.FromPairs(s.N, pairs); }
+        catch (FormatException e) { throw new ExpressionException(MixedModeFunctionDiagnostics.Ports(cl.Name, e.Message)); }
+
+        int np = pairs.Length;
+        int r0 = cl.Name[1] == 'd' ? 0 : np, c0 = cl.Name[2] == 'd' ? 0 : np;
+        var outv = new Complex[s.Mats.Length * np * np];
+        for (int slice = 0, o = 0; o < s.Mats.Length; slice++, o += s.FreqCount)
+        {
+            var uniform = NetworkMetrics.FullUniformReal(s.Mats[o..(o + s.FreqCount)], s.Z0PerSlice[slice]);
+            for (int f = 0; f < uniform.Length; f++)
+            {
+                var mm = MixedMode.ToMixedMode(uniform[f], order);
+                for (int r = 0; r < np; r++)
+                    for (int c = 0; c < np; c++)
+                        outv[((o + f) * np + r) * np + c] = mm[r0 + r, c0 + c];
+            }
+        }
+        double[] numbers = [.. Enumerable.Range(1, np).Select(x => (double)x)];
+        return new Value(new DataCube([.. s.Leading, new Axis("i", numbers), new Axis("j", numbers)], outv));
     }
 
     // ── Noise ────────────────────────────────────────────────────────────────
@@ -478,4 +518,20 @@ public sealed partial class Evaluator
         for (int b = 0; b < count; b++) p[b] = new TwoPortNoise(Math.Pow(10, nfMin[b].Real / 10), sOpt[b], rn[b].Real, 1.0);
         return (shape is null ? [] : [.. shape.Axes], p);
     }
+}
+
+/// <summary>The refusals of the mixed-mode functions <c>sdd</c>, <c>scc</c>, <c>sdc</c> and <c>scd</c>, as coded
+/// diagnostics.</summary>
+public static class MixedModeFunctionDiagnostics
+{
+    public static CircuitRF.Diagnostics.Diagnostic Pairs(string name, int args) => CircuitRF.Diagnostics.Diagnostic.Create(
+        "measure.mixed-mode.pairs", CircuitRF.Diagnostics.DiagnosticSeverity.Error,
+        "{name}(): give the S cube and then each differential pair as its plus port and its reference port, " +
+        "as in {name}(SP1.S, 1, 3, 2, 4); got {args} argument(s).",
+        ("name", name), ("args", args));
+
+    public static CircuitRF.Diagnostics.Diagnostic Ports(string name, string why) => CircuitRF.Diagnostics.Diagnostic.Create(
+        "measure.mixed-mode.ports", CircuitRF.Diagnostics.DiagnosticSeverity.Error,
+        "{name}(): the pairs do not fit the network: {why}.",
+        ("name", name), ("why", why));
 }

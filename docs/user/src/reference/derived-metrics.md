@@ -4,7 +4,7 @@ slug: reference/derived-metrics.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Derived Metrics
 lede: Stability, passivity, group delay, noise figure and the two-terminal passive readouts — every equation, written out.
-keywords: noise figure, NF, NFmin, noise temperature, Te, Sopt, rn, noise circle, ns_circle, ga_circle, gp_circle, stab_circle, stab_side, available gain circle, operating gain circle, ESR, ESL, Q factor, self-resonance, SRF, Ceff, Leff, capacitance, inductance, stability, mu, Rollett, K factor, MAG, MSG, passivity, group delay, sigma max, decoupling, MLCC, fixture, shunt-through
+keywords: mixed-mode, Sdd, Scc, Sdc, Scd, CMRR, differential, common mode, noise figure, NF, NFmin, noise temperature, Te, Sopt, rn, noise circle, ns_circle, ga_circle, gp_circle, stab_circle, stab_side, available gain circle, operating gain circle, ESR, ESL, Q factor, self-resonance, SRF, Ceff, Leff, capacitance, inductance, stability, mu, Rollett, K factor, MAG, MSG, passivity, group delay, sigma max, decoupling, MLCC, fixture, shunt-through
 ---
 
 A **derived metric** is a quantity the Data Display computes from an S-matrix rather than reading out
@@ -26,6 +26,7 @@ with can be traced to an assumption rather than to a mystery.
 <li><a href="#circles">Stability circles</a></li>
 <li><a href="#passivity">Passivity, σ<sub>max</sub></a></li>
 <li><a href="#groupdelay">Group delay</a></li>
+<li><a href="#mixed-mode">Mixed-mode S-parameters</a></li>
 <li><a href="#noise">Noise figure from any source, and noise circles</a></li>
 <li><a href="#passive">The two-terminal passive readouts</a></li>
 <li><a href="#fixture">The fixture: the one thing you must tell it</a></li>
@@ -197,6 +198,41 @@ Plotted in **nanoseconds**. Three details that decide whether the number is mean
 - **The sweep must resolve the phase to better than half a cycle per step.** That is the one real limit:
   a sweep too coarse for that cannot have its group delay measured by any method, and unwrapping will
   quietly guess wrong rather than fail.
+
+## Mixed-mode S-parameters {#mixed-mode}
+
+A differential pair is two single-ended ports, p and n, with n as the pair's reference. Its
+differential and common modes are taken from the incident and reflected waves as
+
+<p><code>a<sub>d</sub> = (a<sub>p</sub> − a<sub>n</sub>)/√2&emsp;a<sub>c</sub> = (a<sub>p</sub> + a<sub>n</sub>)/√2</code></p>
+
+and the same for b. With M the matrix of those rows, one row per mode, in the order
+[every pair's D, every pair's C, the remaining ports single-ended],
+
+<p><code>S<sub>mm</sub> = M · S · M<sup>T</sup> = [[S<sub>dd</sub>, S<sub>dc</sub>], [S<sub>cd</sub>, S<sub>cc</sub>]]</code></p>
+
+M is orthogonal, so the inverse is <code>S = M<sup>T</sup> · S<sub>mm</sub> · M</code>. Both ports of a pair
+must share one reference R; the differential mode is then referenced to 2R and the common mode to R/2.
+The expression functions renormalise to Re Z<sub>0</sub> of port 1 first, as every metric on this page
+does ([what they assume](#common)), so R is that value.
+
+`sdd`, `scc`, `sdc` and `scd` return the four blocks ([Expressions](expressions.html)). S<sub>dc</sub>
+is the differential response to a common-mode drive, S<sub>cd</sub> the common-mode response to a
+differential drive. A common-mode rejection ratio is one expression away, for example for a balanced
+two-port with pairs (1, 3) in and (2, 4) out:
+
+```
+dB(sdd(SP1.S, 1, 3, 2, 4)[:, 2, 1]) - dB(scc(SP1.S, 1, 3, 2, 4)[:, 2, 1])
+```
+
+Z and Y use the voltage and current forms of the same transform: V<sub>d</sub> = V<sub>p</sub> − V<sub>n</sub>,
+V<sub>c</sub> = (V<sub>p</sub> + V<sub>n</sub>)/2, I<sub>d</sub> = (I<sub>p</sub> − I<sub>n</sub>)/2,
+I<sub>c</sub> = I<sub>p</sub> + I<sub>n</sub>. That is how a [Touchstone 2](file-formats.html) file with
+a `[Mixed-Mode Order]` is read: it is converted back to its single-ended matrix.
+
+> D. E. Bockelman and W. R. Eisenstadt, "Combined differential and common-mode scattering parameters:
+> theory and simulation," *IEEE Trans. Microwave Theory Tech.*, vol. 43, no. 7, pp. 1530–1539, 1995,
+> [doi:10.1109/22.392911](https://doi.org/10.1109/22.392911).
 
 ## Noise figure from any source, and noise circles {#noise}
 

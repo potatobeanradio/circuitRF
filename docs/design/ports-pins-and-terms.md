@@ -93,8 +93,9 @@ So the substrate (engine `TermModel`, netlist `Port:` object, per-port complex `
 - **Single-ended:** wire `−` to ground → port `Num` referenced to ground with impedance `Z`.
 - **Differential:** wire `+` and `−` across the DUT's two differential nodes → port `Num` is a
   differential port with differential reference `Z`. (Mixed-mode Sdd/Scc/Sdc/Scd decomposition is
-  a post-processing concern layered on the port set — v2; the Term primitive already expresses the
-  differential port.)
+  a post-processing concern layered on the port set: `RfCore.MixedMode` and the expression functions
+  `sdd`/`scc`/`sdc`/`scd` over single-ended Terms, pairs named in the call. The Term primitive already
+  expresses the differential port.)
 - **Netlist:** emits the `Port:` object (`Port:Term1 + − Num=k Z=...`), matching `hero1.cnl`.
 - A Term is **never** part of a reusable cell's interface. Reusable cells use Pins.
 
@@ -116,7 +117,8 @@ So the substrate (engine `TermModel`, netlist `Port:` object, per-port complex `
 3. **Differential ports** → a **Term** straddling the `+`/`−` pair defines a differential S-param
    port with differential reference `Z`. Differential *interface* ports are supported in v1 as a
    grouped `+`/`−` Pin pair on the symbol (two single-ended Pins tagged as a pair). A dedicated
-   differential Pin primitive and mixed-mode UI are deferred to v2.
+   differential Pin primitive and a mixed-mode view are deferred to v2; mixed-mode S-parameters
+   themselves are the `sdd`/`scc`/`sdc`/`scd` expression functions.
 
 ---
 
@@ -182,8 +184,9 @@ either a **Pin** (connectivity) or a **Term** (excitation).
 4. **Numbering:** 1-based for display and `Num` (S-param convention); 0-based internal arrays.
    Auto-assign the next free `Num` on placement; validate uniqueness within a schematic.
 5. **Differential interface ports ship in v1** as a grouped `+`/`−` Pin pair (two single-ended Pins
-   tagged as a pair, two symbol pins). Deferred to v2: a dedicated differential Pin primitive and
-   mixed-mode S-parameters (Sdd/Scc/Sdc/Scd) as a post-processor over differential Terms.
+   tagged as a pair, two symbol pins). Deferred to v2: a dedicated differential Pin primitive. Mixed-mode
+   S-parameters (Sdd/Scc/Sdc/Scd) ship as a post-processor over single-ended Terms
+   (`RfCore.MixedMode`, the `sdd`/`scc`/`sdc`/`scd` expression functions).
 6. **Elaboration/flattening:** Pins become subckt terminals; Terms become `Port:` objects only at
    the analysis top; sub-cell Terms → warning + inert (scoping rule above).
 7. **Engine (separate brief):** stamp Term/Port branches only in driven-port analyses; inert

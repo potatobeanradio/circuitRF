@@ -193,7 +193,7 @@ internal static class DocumentKinds
         // Touchstone is `.sNp` for any N, so it cannot be a row in the table above. The port count
         // in the extension IS the classification — a file named `.s2p` claims to be a 2-port and is
         // checked against that claim, which is one of the findings.
-        if (TouchstoneIO.ParsePortsFromExtension(path) is > 0) return DocumentKind.Touchstone;
+        if (TouchstoneIO.ParsePortsFromExtension(path) is > 0 || TouchstoneIO.IsVersion2Path(path)) return DocumentKind.Touchstone;
 
         // Not one of ours by name. Ask the verb that owns the foreign formats, rather than repeating
         // its table here — including its content sniff, which is the only thing that can name a

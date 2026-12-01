@@ -95,6 +95,10 @@ public partial class DataExporterDialog : Window
         RiBtn.Click += (_, _) => vm.MatrixFormat = MatrixFormat.RI;
         DbBtn.Click += (_, _) => vm.MatrixFormat = MatrixFormat.DB;
 
+        Ts1Btn.Click += (_, _) => { vm.Touchstone2 = false; SyncVersionButtons(vm.Touchstone2); };
+        Ts2Btn.Click += (_, _) => { vm.Touchstone2 = true;  SyncVersionButtons(vm.Touchstone2); };
+        SyncVersionButtons(vm.Touchstone2);
+
         UpdatePanelVisibility(vm.ExportMode);
         UpdateNoticePanel();
         ExportBtn.IsEnabled = vm.CanExport;
@@ -146,6 +150,12 @@ public partial class DataExporterDialog : Window
                 SyncMatrixFormatButtons(vm.MatrixFormat);
                 break;
         }
+    }
+
+    private void SyncVersionButtons(bool version2)
+    {
+        Ts1Btn.IsChecked = !version2;
+        Ts2Btn.IsChecked = version2;
     }
 
     private void SyncFormatButtons(ExportMode mode)

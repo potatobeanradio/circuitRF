@@ -96,6 +96,10 @@ public partial class DataExporterViewModel : ObservableObject
     [ObservableProperty] private int    _digits = 12;
     [ObservableProperty] private char   _digitFormat = 'f';
     [ObservableProperty] private MatrixFormat _matrixFormat = MatrixFormat.MA;
+    /// <summary>Touchstone 2.1 to a <c>.ts</c> file rather than 1.x to <c>.sNp</c>.</summary>
+    [ObservableProperty] private bool _touchstone2;
+
+    partial void OnTouchstone2Changed(bool value) => UpdateSuggestedFileName();
 
     // ── Touchstone slicing ───────────────────────────────────────────────────
 
@@ -375,6 +379,7 @@ public partial class DataExporterViewModel : ObservableObject
 
     private string TouchstoneExt()
     {
+        if (Touchstone2) return ".ts";
         var group = SelectedTouchstoneGroup?.GroupName;
         if (group is null || _loadedDataSet is null) return ".s2p";
         if (!_loadedDataSet.CubesIn(group).TryGetValue("S", out var sCube)) return ".s2p";
@@ -421,7 +426,7 @@ public partial class DataExporterViewModel : ObservableObject
         var group = SelectedTouchstoneGroup?.GroupName
             ?? throw new InvalidOperationException("No analysis group selected.");
 
-        var opts = new TouchstoneExportOptions(Z0Ohms, Digits, DigitFormat, MatrixFormat);
+        var opts = new TouchstoneExportOptions(Z0Ohms, Digits, DigitFormat, MatrixFormat, Version2: Touchstone2);
 
         var pinnedByAxis = new Dictionary<string, int>();
         foreach (var row in SweepSliceRows)

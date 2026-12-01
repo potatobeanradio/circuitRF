@@ -4,7 +4,7 @@ slug: reference/sparameter-viewer.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > S-Parameter Viewer
 lede: A Touchstone file at a glance - what it states, its reflections on a Smith chart, its transmissions on a polar chart, and every term in dB and phase over the file's own frequency range.
-keywords: S-Parameter Viewer, Touchstone, s2p, sNp, SNP, SnP, S-parameters, Smith chart, polar chart, magnitude, phase, S11, S21
+keywords: S-Parameter Viewer, Touchstone, Touchstone 2, ts, s2p, sNp, SNP, SnP, S-parameters, Smith chart, polar chart, magnitude, phase, S11, S21
 ---
 
 <nav class="toc">
@@ -25,7 +25,7 @@ keywords: S-Parameter Viewer, Touchstone, s2p, sNp, SNP, SnP, S-parameters, Smit
 ## Opening the viewer {#opening}
 
 **Tools &rsaquo; S-Parameter Viewer** opens an empty viewer, with or without a workspace, and its
-**Open Touchstone file&hellip;** button reads a `.s1p`, `.s2p`, &hellip; `.sNp`. It is a window of its
+**Open Touchstone file&hellip;** button reads a `.s1p`, `.s2p`, &hellip; `.sNp`, or a Touchstone 2 `.ts`. It is a window of its
 own, like the Match Designer and the Signal Designer, and it opens centred on the screen that holds
 the window you opened it from. Several may be open; asking for a file that is already on show brings
 that window forward.
@@ -173,8 +173,9 @@ same Data Display the button does.
 
 It does not check passivity, reciprocity or causality.
 
-It reads the Touchstone files the rest of circuitRF reads. A Touchstone 2 file written with keyword
-blocks (`[Version] 2.0`, `[Number of Ports]`, `[Network Data]`) is refused with the reader's own
-reason, the same as everywhere else.
+It reads the Touchstone files the rest of circuitRF reads, version 1 and version 2
+([File Formats](file-formats.html)). A Touchstone 2 file's `[Reference]` shows under **Reference**, per
+port. A mixed-mode file is shown as its single-ended matrix, S11 … SNN, because that is how it is read;
+[`sdd` and its siblings](derived-metrics.html#mixed-mode) give the mixed-mode terms in a Data Display.
 
 It edits nothing. To change a file, change the file; **Reload** picks the change up.
