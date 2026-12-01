@@ -218,7 +218,8 @@ public static class PlanarExtractor
             notes.Add($"{nonPlatedViaEntries} via stackup entr(y/ies) are marked NON-PLATED and were " +
                       "not extracted as conductors — a non-plated hole is a hole, not metal. Their " +
                       "artwork is unchanged; only the vertical conductor is absent.");
-        if (UnboundDrillNote(tech, shapes) is { } unboundDrills) notes.Add(EmFinding.Warn(unboundDrills));
+        if (UnboundDrillNote(tech, shapes) is { } unboundDrills)
+            notes.Add(unboundDrills.Warning ? EmFinding.Warn(unboundDrills.Text) : EmFinding.Note(unboundDrills.Text));
         var conductorShapes = new List<(LayoutShape Shape, Band Band)>();
         int ignoredAnnotation = 0, ignoredOther = 0;
 
@@ -3288,12 +3289,17 @@ public static class PlanarExtractor
     /// wider than its drill adds nothing the barrel does not already cover.
     /// </summary>
     /// <summary>
-    /// The drill holes no via stackup entry names, as one sentence, or null: shapes on a drill-purpose layer that no Via entry
-    /// draws on, and via objects on a layer no stackup entry draws on. They are in neither the planar nor the 3D model, as a
-    /// barrel or as a hole, and nothing else says so — an imported board whose via entries named empty layers while its drills
-    /// sat on another had no vias in either, and a thermal run through it conducted through the laminate alone.
+    /// The drill holes no via stackup entry names, as one sentence and whether it is a warning, or null: shapes on a
+    /// drill-purpose layer that no Via entry draws on, and via objects on a layer no stackup entry draws on. They are in
+    /// neither the planar nor the 3D model, as a barrel or as a hole, and nothing else said so — an imported board whose
+    /// via entries named empty layers while its drills sat on another had no vias in either.
+    ///
+    /// <para><b>Unless they sit on holes the model already has.</b> A drill DRAWING imported as a drill layer carries a
+    /// symbol at every hole plus a legend beside the board; read as missing holes, the advice to name its layer in a via
+    /// entry would have doubled every via. When most of the shapes sit on a hole a via entry already draws, they are said
+    /// to be that drawing, as a note.</para>
     /// </summary>
-    public static string? UnboundDrillNote(Technology tech, IEnumerable<LayoutShape> shapes)
+    public static (string Text, bool Warning)? UnboundDrillNote(Technology tech, IEnumerable<LayoutShape> shapes)
     {
         if (tech.Stackup is not { } stackup) return null;
         var viaBound = new HashSet<LayerKey>(stackup.Layers.Where(l => l.Kind == StackupKind.Via).SelectMany(l => l.DrawingLayers));
@@ -3301,17 +3307,52 @@ public static class PlanarExtractor
         var drill = new HashSet<LayerKey>((tech.Layers ?? []).Where(l => string.Equals(l.Purpose, Interchange.GerberLayerCascade.DrillPurpose,
                                                                                          StringComparison.Ordinal)).Select(l => l.Key));
         var counts = new SortedDictionary<LayerKey, int>(Comparer<LayerKey>.Create((a, b) => (a.Layer, a.Datatype).CompareTo((b.Layer, b.Datatype))));
+        var unbound = new List<LayoutShape>();
+        var holes = new List<(long X, long Y)>();
         foreach (var s in shapes)
-            if (drill.Contains(s.Layer) ? !viaBound.Contains(s.Layer) : s is ViaShape && !anyBound.Contains(s.Layer))
-                counts[s.Layer] = counts.GetValueOrDefault(s.Layer) + 1;
+        {
+            if (viaBound.Contains(s.Layer))
+            {
+                if (s is ViaShape v) holes.Add((v.X, v.Y));
+                else if (s is not (LabelShape or BitmapShape) && LayoutGeometry.BboxOf(s) is { IsEmpty: false } hb)
+                    holes.Add(((hb.MinX + hb.MaxX) / 2, (hb.MinY + hb.MaxY) / 2));
+                continue;
+            }
+            if (drill.Contains(s.Layer) ? s is LabelShape or BitmapShape : s is not ViaShape || anyBound.Contains(s.Layer)) continue;
+            counts[s.Layer] = counts.GetValueOrDefault(s.Layer) + 1;
+            unbound.Add(s);
+        }
         if (counts.Count == 0) return null;
         string Name(LayerKey k) => (tech.Layers ?? []).FirstOrDefault(l => l.Key == k)?.Name is { } n ? $"'{n}' ({k.Layer}/{k.Datatype})" : $"{k.Layer}/{k.Datatype}";
         int total = counts.Values.Sum();
         string where = counts.Count == 1 ? $"on {Name(counts.Keys.Single())}"
                                          : $"({string.Join(", ", counts.Select(c => $"{c.Value} on {Name(c.Key)}"))})";
-        return $"{total} drill hole(s) {where} are named by no via stackup " +
-               "entry, so they are not in the model: no barrel and no hole. Add the layer to a via entry's drawing layers on the " +
-               "technology's Stackup tab.";
+
+        // a symbol sits on its hole: its centre within its own half-size of a hole a via entry draws
+        int onHoles = 0;
+        if (holes.Count > 0)
+        {
+            var byCell = holes.GroupBy(h => (h.X >> 16, h.Y >> 16)).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var s in unbound)
+            {
+                var bb = LayoutGeometry.BboxOf(s);
+                if (bb.IsEmpty) continue;
+                long cx = (bb.MinX + bb.MaxX) / 2, cy = (bb.MinY + bb.MaxY) / 2, r = Math.Max(1, Math.Max(bb.MaxX - bb.MinX, bb.MaxY - bb.MinY) / 2);
+                bool on = false;
+                for (long gx = (cx - r) >> 16; gx <= (cx + r) >> 16 && !on; gx++)
+                    for (long gy = (cy - r) >> 16; gy <= (cy + r) >> 16 && !on; gy++)
+                        if (byCell.TryGetValue((gx, gy), out var near)) on = near.Any(h => Math.Abs(h.X - cx) <= r && Math.Abs(h.Y - cy) <= r);
+                if (on) onHoles++;
+            }
+        }
+        if (onHoles >= 0.8 * total)
+            return ($"{total} shape(s) {where} sit on holes the via layers already have ({onHoles} of them; the rest beside " +
+                    "them): a drill drawing's symbols, not holes, and not in the model. Do not add this layer to a via entry — " +
+                    "that would drill every hole twice. Give it a drawing purpose in the technology to say what it is.", false);
+        return ($"{total} drill hole(s) {where} are named by no via stackup " +
+                "entry, so they are not in the model: no barrel and no hole. Add the layer to a via entry's drawing layers on the " +
+                "technology's Stackup tab — or, if they are a drill drawing's symbols rather than the holes, import the drill " +
+                "files themselves.", true);
     }
 
     internal static IEnumerable<LayoutShape> WithViaPads(IEnumerable<LayoutShape> shapes, Func<LayerKey, bool> isConductor)

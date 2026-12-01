@@ -187,6 +187,25 @@ public class GroundViaThroughPlaneTests(ITestOutputHelper output)
         Assert.DoesNotContain(Extract(shapes, FourLayer()).Notes, n => n.Contains("drill hole(s)", StringComparison.Ordinal));
     }
 
+    /// <summary>A drill DRAWING imported as a drill layer: its symbols sit on the holes the via layer already has. That is
+    /// said as a note — telling the user to add its layer to a via entry would drill every hole twice.</summary>
+    [Fact]
+    public void ADrillDrawingsSymbolsOnTheHoles_AreANote_NotMissingHoles()
+    {
+        var map = new LayerKey(70, 0);
+        var shapes = Board();
+        shapes.Add(Via(2, 3));
+        shapes.Add(Via(7, 3));
+        foreach (var (x, y) in new[] { (2.0, 3.0), (7.0, 3.0) })
+            shapes.Add(new RectShape { Layer = map, X1 = Mm(x - 0.2), Y1 = Mm(y - 0.2), X2 = Mm(x + 0.2), Y2 = Mm(y + 0.2) });
+        var tech = FourLayer();
+        tech.Layers.Add(new LayerDef { Key = map, Name = "Drill Map", ZOrder = 0, Purpose = "drill" });
+
+        var r = Extract(shapes, tech);
+        Assert.Contains(r.Notes, n => n.StartsWith("2 shape(s) on 'Drill Map' (70/0) sit on holes the via layers already have", StringComparison.Ordinal));
+        Assert.DoesNotContain(r.Warnings, w => w.Contains("drill hole(s)", StringComparison.Ordinal));
+    }
+
     /// <summary>The per-shape rule may only reach a span that used to be dropped outright. A via
     /// entry naming the return plane itself already resolved before GVIA-1 and must still resolve
     /// for EVERY shape on it, with no artwork consulted — a plane-layer void is a clearance for a

@@ -33139,6 +33139,11 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   both the planar extraction (`EmFinding.Warn`) and the 3D layout solids (`WarningList`), so `check`, a planar run and a 3D
   or thermal run all report it. No shipped or test technology has such a layer; the board that showed it was an import
   whose three via entries named empty layers while its 372 drills sat on a fourth.
+- **A drill DRAWING imported as a drill layer is not missing holes.** The same board re-imported with its drill files
+  read correctly had 403 vias, and its drill map's 405 symbols still sat on an unnamed drill-purpose layer: the warning
+  told the user to name that layer in a via entry, which would have drilled every hole twice. When 80 % or more of the
+  shapes sit on a hole a via entry already draws (centre within the shape's own half-size), it is a NOTE naming them as a
+  drawing's symbols instead.
 
 ## The thermal writer's prism cuts are polygons (2026-12-01)
 

@@ -384,7 +384,8 @@ public static class Em3dLayoutSolids
             if (nonPlated > 0)
                 Notes.Add($"{nonPlated} via stackup entr(y/ies) are marked NON-PLATED: their holes are drilled through " +
                           "their span as air, never metal. Their artwork is unchanged.");
-            if (PlanarExtractor.UnboundDrillNote(tech, geometry.Shapes) is { } unboundDrills) WarningList.Add(unboundDrills);
+            if (PlanarExtractor.UnboundDrillNote(tech, geometry.Shapes) is { } unboundDrills)
+                (unboundDrills.Warning ? WarningList : Notes).Add(unboundDrills.Text);
             if (zeroWidthPaths > 0)
                 Notes.Add($"{zeroWidthPaths} zero-width path(s) are centrelines, not artwork, and are not " +
                           "in the 3D problem.");
