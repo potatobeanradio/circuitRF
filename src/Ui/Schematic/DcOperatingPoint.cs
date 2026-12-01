@@ -60,7 +60,8 @@ public static class DcOperatingPoint
         foreach (var part in pins.GroupBy(p => p.Instance))
         {
             if (!lines.TryGetValue(part.Key, out var text)) continue;
-            double x = part.Max(p => p.X) + Gap, y = part.Average(p => p.Y);
+            // A line below the pins: the net voltage written up and right of a pin then never shares its row.
+            double x = part.Max(p => p.X) + Gap, y = part.Average(p => p.Y) + Step;
             for (int k = 0; k < text.Count; k++)
                 labels.Add(new DcOpLabel(x, y + k * Step, text[k]));
         }
