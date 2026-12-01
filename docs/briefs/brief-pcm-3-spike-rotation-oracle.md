@@ -24,6 +24,12 @@ via-free** problems only. Prototype quality is enough: it may be slow, it may sk
 classes for band pairs, and it may refuse anything outside the fixtures. It lives behind an engine-only
 setting that no `.cem` can reach, and is deleted or absorbed by brief 4.
 
+**After PCM-2, the prototype also carries CURVED ROWS** (`RESOLVED.md` §PCM-2), and the measurement gains a bend: the
+default `MCurvePCell` and the narrow arc, solved with curved rows, with the band's triangles where they are affordable,
+and with the staircase. The open question curved rows leave is whether carrying no transverse current inside a curved
+row costs accuracy on a bend. Answer it by adding one triangle-pair cell every k cuts (k = 1, 2, 4, ∞) and reading
+the change.
+
 ## The measurement
 
 **Line-length differencing removes the bends.** Each fixture is a Manhattan feed, a bend into an

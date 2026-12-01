@@ -54,6 +54,10 @@ oblique or curved edge is removed from the grid and re-meshed as a **conforming 
   that segment**, graded exactly as the Manhattan edge fan grades (same `c₀`, same `EdgeCells`, same
   derived growth ratio). A rotated rectangle is a rectangle in its own frame, so its rooftop half is
   the familiar one: constant divergence, affine current.
+- **Curved rows** on a circular arc (decided after PCM-2, `RESOLVED.md` §PCM-2): both edges flattened at one angular
+  step, the straight line's own rows across, every cross-cut radial through the arc's centre. Each cell is a trapezoid
+  whose cuts meet at the centre, which carries an affine, conforming current along the curve. The band's triangles cost
+  13–315× the staircase on curves, and curved rows bring that back below the staircase.
 - **Triangles** where segments meet (a curve, a chamfer corner, a mitre), and in the transition from
   the edge rows to the interior grid. They follow a size field taken from the interior pitch, with a
   neighbour-size ratio of at most 2, as the local grid's balance already enforces.

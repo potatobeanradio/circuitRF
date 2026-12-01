@@ -14865,3 +14865,124 @@ at 1.4× the rectangle's own figure. It is the same known limit, not a new one.
 - **Not acted on, for the owner:** geometric outer panels would also improve today's RECTANGLE self pair (6.5e-7 against
   2.0e-6, at 0.81× the points) and edge pair (1.2e-6 against 1.1e-5, at 1.44×). Changing that moves every rectangle
   number in the repository, so it is a separate decision and not part of this series.
+
+## PCM-2 — a conforming rim band, meshed standalone (spike, 2026-12-01)
+
+`docs/briefs/brief-pcm-2-spike-rim-band-mesh.md`. Harness `tools/PcmBandSpike` (not in `circuitRF.slnx`; references
+`src/Engine` for the mesher the band builds on and `src/Design` for the PCell generators and the flattener). Nothing
+solves. **Result: go for straight oblique edges, and no-go for curves as the brief specified the band. Curves take a
+different construction, CURVED ROWS (below), which the owner chose after seeing it.**
+
+### What was built
+
+1. **Oblique** = not axis-parallel to within 1e-9 of the edge's own length. Every such edge is meshed as drawn. No
+   looser tolerance was needed: an arc flattened near 0° yields near-axis edges, and leaving them to the staircase
+   would make the area check inexact.
+2. **The rows an oblique edge gets are read from the shipped mesher.** An axis-aligned strip as long as the edge and as
+   wide as the metal across it (a ray along the inward normal) is meshed by `SurfaceMesher`, with the run's own
+   settings and `LocalConductorWidth`. Its gridlines give c₀, the graded fan, its depth D and the pitch along the
+   edge. **An oblique edge therefore gets exactly the fan a Manhattan edge in its place would get, with no rule
+   restated.**
+3. **The band** is every grid cell within D + ¼ bulk pitch of an oblique edge, and every cell a stack overlaps, with
+   the same margin. The first version used D + one full pitch and took in much of a pad. The second version used the
+   fan depth alone, which left grid cells in the middle of a rotated line, overlapping its stack.
+4. **Stacks** of rectangles rotated to the edge. A stack spans **wall to wall** whenever the edge across the metal is an
+   anti-parallel oblique edge: it then carries the strip's full set of transverse lines, so a rotated line is the 0°
+   line's own mesh at its angle. Otherwise it is one-sided, D deep. Next to a Manhattan edge a stack runs to the corner
+   when the wedge it leaves (interior angle − 90°) is at least 30°. Otherwise it stops max(D, D·cot(α/2)) short.
+5. **The rest is triangulated in this repository** (D7): exact orientation and in-circle tests (float with an error
+   bound, BigInteger fallback), incremental constrained Delaunay insertion, segment recovery by midpoint splitting,
+   then refinement to a 20.7° smallest angle and a size growing from c₀ at OBLIQUE edges (0.6 per unit distance) to the
+   grid's larger cell side. Grid faces, outline pieces and stack faces are constraints, so the band meets the grid and
+   the stacks exactly: a face split by refinement is PMS-4's segment form on the coarse side.
+
+Three defects found on the way, each a rule for PCM-5:
+
+- **A split point is placed on its segment, never located.** Interpolation can leave it 1e-14 off the line. Located,
+  it lands beside the edge, and the original edge survives as a 0° triangle.
+- **Vertex merging is a distance test across neighbouring rounding bins**, at 1e-9 of the fixture's extent (at least
+  1 pm). Rounding alone split two points 5e-7 µm apart into different bins.
+- **Every grid cell under a stack must leave the grid.** Otherwise grid faces cross stack faces, and segment recovery
+  halves a crossed segment until it is a picometre long.
+
+### The table
+
+Tensor grid, product defaults otherwise. N is the horizontal basis count. "Shape err." is the length of the
+symmetric difference between mesh and metal along the inward normal, divided by the local width, worst over five
+stations per oblique edge. Staircase N with the local grid is given for context; the band was built on the tensor
+grid only (PCM-5 joins it to the local grid).
+
+| Fixture | Stack | N staircase | N staircase, local grid | N band | rotated rects / triangles | smallest angle | shape err. staircase / cut / band |
+|---|---|---|---|---|---|---|---|
+| MBend, optimal mitre | FR-4 / GaAs | 190 / 382 | 190 / 223 | 262 / 442 | 12/67 · 12/151 | 21.9° / 21.1° | 7.1 / 0 / 0 % · 6.0 / 0 / 0 % |
+| MMiter | FR-4 / GaAs | 6,714 / 4,842 | 713 / 696 | 7,638 / 5,200 | 15/2,260 · 9/907 | 16.4° / 26.2° | 1.5 / 1.3 / 0 % · 0.2 / 0 / 0 % |
+| chamfered pad | GaAs | 154 | 154 | 242 | 12 / 67 | 21.9° | 5.4 / 0 / 0 % |
+| line 15° / 30° / 45°, 72 µm | GaAs | 241 / 355 / 611 | 241 / 353 / 504 | 511 / 605 / 870 | 36 / 214–334 | ≥ 20.7° | 13.7–20.2 / 0–1.3 / 0 % |
+| line 15° / 30° / 45°, 3.0 mm | FR-4 | 975 / 829 / 778 | 825 / 771 / 746 | 1,148 / 1,232 / 1,352 | 216–225 / 196–342 | ≥ 21.1° | 9.8–22.5 / 0–2.8 / 0 % |
+| OctSpiral | GaAs | 10,302 | 3,974 | 10,572 | 351 / 3,627 | 20.9° | 27.2 / 33.6 / 0 % |
+| MTaper | FR-4 / GaAs | 1,079 / 2,810 | 362 / 449 | 2,825 / 9,087 | 39/1,616 · 0/5,479 | 20.9° / 24.2° | 15.9 / 0.2 / 0 % · 9.9 / 0.8 / 0 % |
+| MCurve | FR-4 / GaAs | 224 / 170 | 224 / 151 | **42,787 / 53,605** | 0 / 29,985 · 0 / 37,504 | 21.2° / 21.0° | 22.3 / 6.2 / 0 % · 24.9 / 4.1 / 0 % |
+| MKlopf | FR-4 | 644 | 408 | **67,473** | 0 / 46,921 | 22.4° | 27.0 / 0.9 / 0 % |
+| MRadial | FR-4 / GaAs | 3,078 / 1,738 | 3,078 / 359 | **29,851 / 100,663** | 82/18,863 · 0/70,097 | 21.0° / 21.7° | 48.8 / 2.3 / 0 % · 45.7 / 1.7 / 0 % |
+| narrow arc, 10 µm, 16 segments | GaAs | 296 | 238 | **12,209** | 0 / 8,579 | 21.1° | 22.9 / 4.5 / 0 % |
+| line 0°, 72 µm | GaAs | 229 | 206 | 229 | 0 / 0 | — | 0 / 0 / 0 % |
+
+GaAs MKlopf was not measured: the run's 25-minute cap stopped it partway, and it was not repeated (long whole-shape runs
+are not repeated to confirm a result already in hand).
+
+### Gates
+
+- **G1 — coverage and conformity: pass.** Area error ≤ 1e-13 on every fixture that triangulated. Shape error 0 on every
+  oblique edge of every fixture, against 6–49 % (staircase) and up to 34 % (cut cells). Every band–grid face is
+  shared exactly.
+- **G2 — quality: pass, with one exception.** Smallest angle ≥ 20.7° everywhere except FR-4 MMiter: five triangles
+  down to 16.4°, which refinement declined below its quarter-c₀ length floor. The largest neighbour-size ratio is
+  1.7–22 (p99 1.6–19). The high ratios are triangles against a long rotated rectangle or a thin fan cell, where the
+  ratio of square roots of area overstates the mismatch along the shared edge.
+- **G3 — never severed: pass.** No band severed a conductor on any fixture or density. The staircase severs the narrow
+  arc at one cell across (N = 8). MMiter is never severed by either, at cells/λ 10/20/40 and 1/2/4 cells across. Cut
+  cells report "severed" on most fixtures because their declined slivers are isolated one-cell conductors
+  (`CLAUDE.md` §4 already records this); this is not a new defect.
+- **G4 — robust: pass**, once the three defects above were fixed: no failure on any fixture. Deterministic: the same
+  band bit for bit on a second build in the same process, on every fixture.
+- **G5 — cost: reported.** Straight oblique edges cost 1.0–1.9× the tensor staircase (lines, mitres, bends, pads, the
+  spiral). The 45° GaAs line costs 870 against the staircase's 611. **Curves cost 13–315×**, below.
+
+### Why curves fail, and what replaces them
+
+A rotated rectangle needs a straight edge longer than its stack is deep. A flattened arc is many short chords, each
+shorter than the fan's depth, so the band falls back to triangles. A triangle cannot be long and thin, so the
+triangles are c₀-sized along the whole curve, where the grid uses cells c₀ wide and a pitch long. The cost is then
+the curve's length over c₀, times the rows, times two. The triangulator's O(n²) passes made the largest fixtures slow
+as well (MRadial GaAs 183 s), but that is incidental: the count is the problem.
+
+**CURVED ROWS — the owner's choice for a circular arc.** Both edges of an arc are flattened at ONE angular step, so the
+chords at every offset are parallel. The rows across are the straight line's own rows (the same strip read-off as
+above). Every cross-cut is a radial line through the arc's centre. Each cell is then a trapezoid whose two cuts meet
+at the centre. An along-the-curve current on it is affine, f = ŝ·c·d(r, far cut) with ŝ along the chords, so it is
+L8c-compatible. It has zero normal current on both chords and on the far cut. On the shared cut its normal current is
+linear in the distance from the centre, and the neighbour's is too, so the two halves agree pointwise and no line
+charge forms. Drawn on the same two curves (`proposed-curved-rows-*.png`, the spike's output folder):
+
+| Curve | N staircase | N band (triangles) | Curved rows |
+|---|---|---|---|
+| narrow arc, 10 µm, r = 60 µm | 296 | 12,209 | 144 cells, 135 along-curve unknowns |
+| MCurve, GaAs defaults (W 72 µm, R 216 µm) | 170 | 53,605 | 81 cells, 72 along-curve unknowns |
+
+**Open, and for PCM-3 to measure before anything is built:**
+
+- **No transverse current inside a trapezoid.** No affine field with constant divergence has zero normal current on
+  three sides of a general trapezoid, so a curved row carries current only along the curve. Rows exchange current
+  only where the curve meets straight cells. PCM-3's rotation oracle has to say whether that costs accuracy on a
+  bend, and whether an occasional triangle-pair cell, which does carry transverse current, is needed every few cuts.
+- **Tapers and other non-circular curves** (MTaper, MKlopf): their cross-cuts cannot all meet at one point, so the
+  construction does not apply. They stay triangles here (MTaper 2.6–3.2×, MKlopf 105×) and need their own answer.
+- **Flattening at one angular step** is a change to how the extractor flattens an arc whose two edges are concentric
+  (MCurve, MRadial's arc, a curved spiral turn). Shipped flattening treats each edge separately.
+
+### For the next briefs
+
+- **PCM-3** prototypes curved rows beside the band and adds a bend to the rotation oracle.
+- **PCM-4** gains a fourth half-support kind: the concurrent-cut trapezoid, along-curve only.
+- **PCM-5** builds stacks wall to wall where the opposite edge is parallel, curved rows on concentric arcs, triangles
+  elsewhere, and the three rules from the defects above.

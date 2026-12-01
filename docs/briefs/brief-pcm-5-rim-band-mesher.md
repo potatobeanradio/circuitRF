@@ -28,6 +28,12 @@ edges earn rows (length ≥ 0.2 × extent across it, or both corners convex), so
 rows exactly when a Manhattan edge in its place would earn a fan. `EdgeMesh = false` gives one row
 whose width is the along-edge pitch.
 
+**R-pcm5-3b — What PCM-2 settled.** Stacks span wall to wall wherever the edge across the metal is an anti-parallel
+oblique edge. A concentric circular arc pair (MCurve, MRadial's arc, a curved spiral turn) is flattened at one angular
+step and meshed as CURVED ROWS. Everything else is triangles. Also: a split point is placed on its segment, never
+located; vertices merge by distance across neighbouring bins at 1e-9 of the extent; and every grid cell under a stack
+leaves the grid. `RESOLVED.md` §PCM-2.
+
 **R-pcm5-4 — Narrow lines.** PCM-2's wall-to-wall ribbon. The PCAL5 severance refusal becomes
 unreachable on a band mesh, and that is tested. It stays in force for `Staircase` and `Conformal`.
 

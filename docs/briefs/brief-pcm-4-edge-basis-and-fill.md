@@ -25,6 +25,12 @@ a band element uses PMS-4's segment form (`SegmentLo/Hi`), so the grid half is t
 the segment spans. A ground-attachment band basis is out of scope (no via on band elements until
 PCM-7).
 
+**R-pcm4-2b — The curved-row trapezoid (after PCM-2).** A fourth half-support kind: a trapezoid whose two cross-cuts
+meet at the arc's centre, carrying an along-the-curve current only, f = ŝ·c·d(r, far cut). Its normal current on the
+shared cut is linear in the distance from the centre, so it pairs only with another such trapezoid across a cut
+through the same centre. Where a curved row meets a straight cell, the transition is a triangle layer. PCM-1's ladder
+is re-run on this kind (self, shared cut, separated) before it is used.
+
 **R-pcm4-3 — Halves.** `PlanarBasisFunctions.Halves` returns, for every basis kind, the half's support
 polygon, its sign, its affine current (unit total current across the shared edge) and its divergence
 pulse (sign / area). One function serves all three kinds. The grid rectangle's half is today's
