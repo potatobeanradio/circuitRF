@@ -24,7 +24,7 @@ public sealed partial class ChainParamViewModel(ChainParam param, string value, 
 
     /// <summary>A budget-only value left blank is not written into the stage, so a chain that does not use one saves as
     /// it always did.</summary>
-    public bool OmitWhenBlank => param.BudgetOnly && string.IsNullOrWhiteSpace(Value);
+    public bool OmitWhenBlank => (param.BudgetOnly || param.OmitBlank) && string.IsNullOrWhiteSpace(Value);
     public string Tip => param.Help.Length > 0 ? $"{param.Name}: {param.Help}" : param.Name;
     public IReadOnlyList<string>? Options => param.Options;
     public bool HasOptions => param.Options is { Count: > 0 };

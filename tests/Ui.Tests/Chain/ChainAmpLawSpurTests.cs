@@ -61,6 +61,15 @@ public sealed class ChainAmpLawSpurTests : IDisposable
         Assert.Contains(bad.Refusals, r => r.Contains("Psat"));
     }
 
+    [Fact]
+    public void AChainThatSetsNoLaw_SavesNoLawKeys()
+    {
+        var d = new ChainDesign { Stages = [S("A", "Amp", ("Gain", "20")), S("M", "Mixer")] };
+        var saved = new CircuitRF.Ui.Chain.ChainBudgetViewModel(d).ToDesign().Stages;
+        Assert.DoesNotContain(saved[0].Parameters.Keys, k => k is "Model" or "Psat" or "Smooth" or "File");
+        Assert.DoesNotContain("Spurs", saved[1].Parameters.Keys);
+    }
+
     /// <summary>
     /// RF 1.05 GHz, LO 0.7 GHz: the IF is 350 MHz, and the 1×2 difference |1.05 − 1.4| GHz lands on it. The mixer's RF
     /// drive is −20 dBm against the table's −10, so a 3×0 product falls 2·10 dB further below the wanted one.

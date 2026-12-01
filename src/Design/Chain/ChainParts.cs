@@ -38,9 +38,11 @@ namespace CircuitRF.Design.Chain;
 /// <param name="Placeholder">What a blank field shows (a propagation parameter's registry default); null: the
 /// default, or "blank".</param>
 /// <param name="ShowUnit">The unit is always shown beside the field (a propagation parameter's SI unit).</param>
+/// <param name="OmitBlank">Left blank, it is not written into the stage, so a chain that does not use it saves as it
+/// always did (an Amp's compression-law keys).</param>
 public sealed record ChainParam(string Name, string Default, string Unit, bool Numeric = true, bool BlankAllowed = false,
                                 IReadOnlyList<string>? Options = null, string Help = "", bool IsFile = false,
-                                bool BudgetOnly = false, string? Placeholder = null, bool ShowUnit = false);
+                                bool BudgetOnly = false, string? Placeholder = null, bool ShowUnit = false, bool OmitBlank = false);
 
 /// <summary>Where a stage sits in its chain: the frequency at its INPUT (the chain's, or a mixer's output after one),
 /// Hz, and the directory a relative file reference resolves against (null for a chain that has none).</summary>
@@ -152,10 +154,10 @@ public static class ChainParts
             [Reg(SymbolKind.Amp, "Gain"), Reg(SymbolKind.Amp, "NF", blank: true, help: "blank: noiseless"),
              Reg(SymbolKind.Amp, "IP3"), Reg(SymbolKind.Amp, "IP3Ref", numeric: false, options: ["Output", "Input"]),
              Reg(SymbolKind.Amp, "Model", numeric: false, blank: true, options: ["IP3", "Rapp", "Saleh", "Table"],
-                 help: "the compression law: IP3 (blank), Rapp or Saleh at Psat, or Table from File") with { Placeholder = "IP3" },
-             Reg(SymbolKind.Amp, "Psat", blank: true, help: "output saturation, dBm, for Rapp and Saleh"),
-             Reg(SymbolKind.Amp, "Smooth", blank: true, help: "Rapp's smoothness p; blank: 2") with { Placeholder = "2" },
-             new("File", "", "", Numeric: false, BlankAllowed: true, IsFile: true,
+                 help: "the compression law: IP3 (blank), Rapp or Saleh at Psat, or Table from File") with { Placeholder = "IP3", OmitBlank = true },
+             Reg(SymbolKind.Amp, "Psat", blank: true, help: "output saturation, dBm, for Rapp and Saleh") with { OmitBlank = true },
+             Reg(SymbolKind.Amp, "Smooth", blank: true, help: "Rapp's smoothness p; blank: 2") with { Placeholder = "2", OmitBlank = true },
+             new("File", "", "", Numeric: false, BlankAllowed: true, IsFile: true, OmitBlank: true,
                  Help: "the AM-AM table for Model=Table: Pin and Pout (dBm) or Gain (dB); a relative path is from the workspace"),
              GainPerStage],
             "An ideal gain block. With Model IP3, P1dB follows from IP3: IIP3 − 8.96 dB; with Rapp, Saleh or Table it is " +
