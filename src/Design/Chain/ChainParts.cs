@@ -18,11 +18,13 @@
 //
 // The budget of each is closed form. A matched passive part at T0 has NF = its loss. An ideal Amp's and Mixer's
 // 1 dB compression point is its tanh limiter's own, IIP3 − 8.9625 dB (src/Core/Devices/ThirdOrderLimiter.cs), which is
-// what the transfer's simulation then measures. The combiner adds 10·log10(N) of COHERENT signal gain and none of noise
+// what the transfer's simulation then measures; an Amp with another Model (Rapp, Saleh, Table) takes that law's own
+// P1dB and small-signal IIP3 (AmAmCurve), which the block reproduces as its fundamental. The combiner adds 10·log10(N) of COHERENT signal gain and none of noise
 // gain: N element signals in phase add in amplitude, their uncorrelated noise in power. Each variant of the combiner is
 // budgeted as the cascade of its own levels (CombinerSpec.Budget), so a tree's losses, gains, noise and intercepts
 // accumulate level by level exactly as a chain's do.
 
+using CircuitRF.Core.Devices;
 using CircuitRF.Design.Schematic;
 
 namespace CircuitRF.Design.Chain;
@@ -101,6 +103,27 @@ public static class ChainParts
 
     private static double P1(double iip3) => double.IsPositiveInfinity(iip3) ? iip3 : iip3 - TanhP1dbBelowIip3;
 
+    /// <summary>
+    /// An Amp stage's compression law (<see cref="AmAmCurve.Of"/>, the block's own reading), null for IP3. What cannot be
+    /// read is added to <paramref name="refusals"/> and gives null.
+    /// </summary>
+    public static AmAmCurve? AmpLaw(ChainStage s, string? baseDirectory, List<string>? refusals)
+    {
+        try
+        {
+            string file = ChainSnp.FileText(s);
+            return AmAmCurve.Of(s.Get("Model"), Num(s, "Gain"),
+                                ChainValue.TryParse(s.Get("Psat"), out double ps) ? ps : null,
+                                ChainValue.TryParse(s.Get("Smooth"), out double p) ? p : null,
+                                file.Length == 0 ? null : ChainSnp.Resolve(file, baseDirectory) ?? file);
+        }
+        catch (ParameterRefusalException e)
+        {
+            refusals?.Add($"Stage '{s.Name}': {e.Message}");
+            return null;
+        }
+    }
+
     /// <summary>Every part's DC power, which only the budget's power readout reads.</summary>
     public static readonly ChainParam Pdc = new("Pdc", "", "W", BlankAllowed: true, BudgetOnly: true,
         Help: "DC power, W or with its unit (5 mW); with GainPerStage, per amplifier stage; blank: none");
@@ -127,23 +150,42 @@ public static class ChainParts
     [
         new(Amp, "Amplifier", true,
             [Reg(SymbolKind.Amp, "Gain"), Reg(SymbolKind.Amp, "NF", blank: true, help: "blank: noiseless"),
-             Reg(SymbolKind.Amp, "IP3"), Reg(SymbolKind.Amp, "IP3Ref", numeric: false, options: ["Output", "Input"]), GainPerStage],
-            "An ideal gain block. P1dB follows from IP3: IIP3 − 8.96 dB. Any gain, negative included, so it is also the " +
-            "stage for any other block that has a gain, a noise figure and an intercept.",
-            (s, _) =>
+             Reg(SymbolKind.Amp, "IP3"), Reg(SymbolKind.Amp, "IP3Ref", numeric: false, options: ["Output", "Input"]),
+             Reg(SymbolKind.Amp, "Model", numeric: false, blank: true, options: ["IP3", "Rapp", "Saleh", "Table"],
+                 help: "the compression law: IP3 (blank), Rapp or Saleh at Psat, or Table from File") with { Placeholder = "IP3" },
+             Reg(SymbolKind.Amp, "Psat", blank: true, help: "output saturation, dBm, for Rapp and Saleh"),
+             Reg(SymbolKind.Amp, "Smooth", blank: true, help: "Rapp's smoothness p; blank: 2") with { Placeholder = "2" },
+             new("File", "", "", Numeric: false, BlankAllowed: true, IsFile: true,
+                 Help: "the AM-AM table for Model=Table: Pin and Pout (dBm) or Gain (dB); a relative path is from the workspace"),
+             GainPerStage],
+            "An ideal gain block. With Model IP3, P1dB follows from IP3: IIP3 − 8.96 dB; with Rapp, Saleh or Table it is " +
+            "the law's own, and IIP3 is the law's small-signal one where it has a third-order term. Any gain, negative " +
+            "included, so it is also the stage for any other block that has a gain, a noise figure and an intercept.",
+            (s, c) =>
             {
                 double g = Num(s, "Gain"), ip = Num(s, "IP3", 40);
                 bool blankNf = s.Get("NF").Trim().Length == 0;
+                var notes = new List<string>();
+                if (blankNf) notes.Add($"{s.Name}: NF is blank, so the amplifier is noiseless.");
+                if (AmpLaw(s, c.BaseDirectory, null) is { } law)
+                {
+                    g = law.TableGainDb ?? g;
+                    if (!double.IsFinite(law.Iip3Dbm))
+                        notes.Add($"{s.Name}: a {law.Model} amplifier has no third-order term at small signal, so its IIP3 is " +
+                                  "not defined and the cascade's intercept leaves it out; its P1dB is in the cascade.");
+                    return new(g, g, blankNf ? 0 : Num(s, "NF"), law.Iip3Dbm, law.Ip1dbDbm, 1, notes);
+                }
                 double iip3 = ip >= AmpLinearDbm ? double.PositiveInfinity
                             : s.Get("IP3Ref").Trim().Equals("Input", StringComparison.OrdinalIgnoreCase) ? ip : ip - g;
-                return new(g, g, blankNf ? 0 : Num(s, "NF"), iip3, P1(iip3), 1,
-                           blankNf ? [$"{s.Name}: NF is blank, so the amplifier is noiseless."] : []);
+                return new(g, g, blankNf ? 0 : Num(s, "NF"), iip3, P1(iip3), 1, notes);
             }),
         new(Mixer, "Mixer", true,
             [Reg(SymbolKind.Mixer, "ConvGain"), Reg(SymbolKind.Mixer, "NF", blank: true, help: "SSB or DSB, as NFType says"),
              Reg(SymbolKind.Mixer, "NFType", numeric: false, options: ["ssb", "dsb"]), Reg(SymbolKind.Mixer, "IIP3"),
              Reg(SymbolKind.Mixer, "Plo"),
-             new("Flo", "2.1 GHz", "Hz", Help: "the LO frequency; the output is the difference |f − Flo|")],
+             new("Flo", "2.1 GHz", "Hz", Help: "the LO frequency; the output is the difference |f − Flo|"),
+             new("Spurs", "", "", Numeric: false, BlankAllowed: true, IsFile: true, BudgetOnly: true,
+                 Help: "a spur table (m, n, dBc at Prf and Plo): the budget lists every m×RF ± n×LO product; blank: none")],
             "An ideal multiplier, down-converting to |f − Flo|. Its noise is its single-sideband figure: the image is " +
             "taken as terminated at T0 and filtered of every earlier stage's noise.",
             (s, _) =>

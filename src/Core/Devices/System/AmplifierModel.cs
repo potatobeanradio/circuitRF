@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using CircuitRF.Diagnostics;
 using RfCore.Data;
 
 namespace CircuitRF.Core.Devices;
@@ -52,7 +53,9 @@ public enum Ip3Reference
 /// <c>IIP3 − 8.9625 dB</c>, input-referred. (brief-sys-5 says 9.6 dB; 9.6357 dB is the textbook
 /// CUBIC's value, and tanh's is 0.67 dB away from it — see <see cref="ThirdOrderLimiter"/>, where
 /// both are derived.) A separate <c>P1dB</c> or <c>Psat</c> knob would be a second control over one
-/// curve, which is how a model stops being falsifiable.</description></item>
+/// curve, which is how a model stops being falsifiable. A user who has the curve itself states it instead, with
+/// <c>Model</c> (Rapp, Saleh or a table, <see cref="AmAmCurve"/>), and then the intercept is not read at all: still one
+/// nonlinearity, one control.</description></item>
 /// <item><description><b>There is gain at DC.</b> A memoryless block with a flat gain has it at
 /// every frequency, ω = 0 included, and that is what makes the HB DC harmonic well behaved rather
 /// than a special case. A design that needs the DC path broken should place a series capacitor,
@@ -109,6 +112,7 @@ public sealed class AmplifierModel : IdealSBlockModel
 
     private readonly Complex _s11, _s12, _s21, _s22;
     private readonly double  _vsat;              // forward soft-limit scale, volts (0 = exactly linear)
+    private readonly AmAmShaper? _shape;         // the forward law of a Model other than IP3, or null
     private readonly double[,] _y = new double[2, 2];
     private bool _degenerate;   // set once, by the BuildAdmittance the constructor calls
 
@@ -127,10 +131,12 @@ public sealed class AmplifierModel : IdealSBlockModel
     /// <param name="s12Db">Reverse isolation; ≥ 150 dB means unilateral, and no entry is stamped.</param>
     /// <param name="noise">The noise specification (<c>NF</c>, <c>NFopt</c>, <c>Rn</c>, <c>Gopt</c>), or null: a noiseless
     /// amplifier, as one with no <c>NF=</c> has always been. See <see cref="AmplifierNoiseSpec"/>.</param>
+    /// <param name="compression">The compression law of a <c>Model</c> other than IP3 (<see cref="AmAmCurve"/>), which
+    /// then replaces the intercept's tanh; null: the IP3 law, exactly as before.</param>
     public AmplifierModel(double gainDb, double ip3Dbm, Ip3Reference ip3Ref,
                           Complex zIn, Complex zOut,
                           double rlInDb, double rlOutDb, double s12Db,
-                          AmplifierNoiseSpec? noise = null)
+                          AmplifierNoiseSpec? noise = null, AmAmCurve? compression = null)
         // CONJUGATED, exactly as FilterModel's are and for the same reason: Zin/Zout name what the
         // port PRESENTS, and the stamp works in the reference impedance. A real pair is unchanged.
         : base([Complex.Conjugate(zIn), Complex.Conjugate(zOut)])
@@ -142,7 +148,13 @@ public sealed class AmplifierModel : IdealSBlockModel
         _s22 = new Complex(SuppressedAmplitude(rlOutDb),  0);
         _s12 = new Complex(SuppressedAmplitude(s12Db),    0);
 
-        if (ip3Dbm < InterceptOffDbm)
+        if (compression is not null)
+        {
+            RefuseComplexZ0($"compression (Model={compression.Model})");
+            // Volts at the input port for 0 dBm available, with the same (1 + S11) the intercept's Vsat carries.
+            _shape = new AmAmShaper(compression, Math.Sqrt(2.0 * 1e-3 * Z0Of(0).Real) * (1.0 + _s11.Real));
+        }
+        else if (ip3Dbm < InterceptOffDbm)
         {
             // The compression below is a real i = f(v) built from a real admittance matrix, which a
             // complex reference impedance would make complex. Refused by name, here, where the
@@ -194,7 +206,9 @@ public sealed class AmplifierModel : IdealSBlockModel
     protected override bool PortParameterIsPresentedImpedance => true;
 
     /// <inheritdoc/>
-    protected override bool HasOwnNonlinearity => _vsat > 0.0;
+    protected override bool HasOwnNonlinearity => Compresses;
+
+    private bool Compresses => _vsat > 0.0 || _shape is not null;
 
     /// <summary>Unilateral, so the two ports are NOT interchangeable and are named rather than numbered.</summary>
     public override string[] TerminalNames => ["in+", "in-", "out+", "out-"];
@@ -251,7 +265,7 @@ public sealed class AmplifierModel : IdealSBlockModel
         if (Math.Abs(det) <= 1e-12 * scale)
         {
             _degenerate = true;
-            if (_vsat > 0.0) RefuseNoAdmittanceForm();
+            if (Compresses) RefuseNoAdmittanceForm();
             return;                                  // linear: the wave stamp needs no Y at all
         }
 
@@ -280,10 +294,10 @@ public sealed class AmplifierModel : IdealSBlockModel
     }
 
     /// <inheritdoc/>
-    public override bool PrefersGridEvaluate => _vsat > 0.0;
+    public override bool PrefersGridEvaluate => Compresses;
 
     /// <inheritdoc/>
-    protected override bool HasEvaluateInto => _vsat > 0.0;
+    protected override bool HasEvaluateInto => Compresses;
 
     /// <summary>
     /// The refusal, in one place because it is raised from two: at construction when a nonlinearity
@@ -306,7 +320,9 @@ public sealed class AmplifierModel : IdealSBlockModel
         if (_degenerate) RefuseNoAdmittanceForm();
 
         double vin = v[0], vout = v[1];
-        ThirdOrderLimiter.Apply(_vsat, vin, out double u, out double du);
+        double u, du;
+        if (_shape is null) ThirdOrderLimiter.Apply(_vsat, vin, out u, out du);
+        else _shape.Apply(vin, out u, out du);
 
         i[0] = _y[0, 0] * vin + _y[0, 1] * vout;
         i[1] = _y[1, 0] * u   + _y[1, 1] * vout;
@@ -386,4 +402,284 @@ public sealed record AmplifierNoiseSpec(double? NfDb, double? NfOptDb, double? R
     }
 
     private static double Sq(Complex z) => z.Real * z.Real + z.Imaginary * z.Imaginary;
+}
+
+/// <summary>The Amp's compression law, its <c>Model</c> key. IP3 is the default and the tanh limiter it has always been.</summary>
+public enum AmplifierCompressionModel { IP3, Rapp, Saleh, Table }
+
+/// <summary>
+/// An amplifier's AM-AM law for a <c>Model</c> other than IP3: the gain compression ΔG, dB (0 at small signal), against
+/// the AVAILABLE input power, dBm — the single-tone curve a datasheet or a power sweep states. The block reproduces it
+/// as its fundamental in every engine (<see cref="AmAmShaper"/>), so its P1dB and its saturation here are what a run
+/// measures.
+/// <code>
+///   Rapp   ΔG = −(10/p)·log10(1 + 10^(p·(Pin − Psat_in)/10))     Psat_in = Psat − Gain (output saturation, input-referred)
+///   Saleh  ΔG = −20·log10(1 + 10^((Pin − Ps)/10)),  Ps = Psat − Gain + 6.02 dB   (peak output Psat at Pin = Ps)
+///   Table  ΔG = Pout(Pin) − Pin − G0, monotone cubic (Fritsch–Carlson) between rows; G0 the first row's gain,
+///          linear below the first row and Pout held at the last row's above it
+/// </code>
+/// <para>Rapp is the solid-state law (C. Rapp, 1991), Saleh's the travelling-wave tube's (A. A. M. Saleh, 1981), both
+/// written for the envelope. AM-PM is not modelled: the block is a memoryless real <c>i = f(v)</c>, which cannot turn
+/// a phase with drive, so neither the keys nor a table's phase column exist.</para>
+/// </summary>
+public sealed class AmAmCurve
+{
+    private readonly Func<double, double> _dg;
+
+    private AmAmCurve(AmplifierCompressionModel model, Func<double, double> dg, double topDbm, double iip3Dbm, double? tableGainDb)
+    {
+        Model = model; _dg = dg; TopDbm = topDbm; Iip3Dbm = iip3Dbm; TableGainDb = tableGainDb;
+        Ip1dbDbm = OneDb();
+    }
+
+    public AmplifierCompressionModel Model { get; }
+
+    /// <summary>The input power at which the law is saturated, dBm: its grid reaches 30 dB above it.</summary>
+    internal double TopDbm { get; }
+
+    /// <summary>The input-referred 1 dB compression point, dBm.</summary>
+    public double Ip1dbDbm { get; }
+
+    /// <summary>The small-signal input intercept, dBm, from the law's own third-order term; +∞ where it has none (Rapp
+    /// with p ≠ 1, a table), so a cascade's intercept leaves it out.</summary>
+    public double Iip3Dbm { get; }
+
+    /// <summary>A table's small-signal gain (its first row's), dB, which the block's S21 then is; null for a closed form.</summary>
+    public double? TableGainDb { get; }
+
+    /// <summary>
+    /// The law an Amp's keys name, or null for IP3 (blank included): Rapp and Saleh at <paramref name="psatDbm"/>
+    /// (output) with Rapp's <paramref name="smooth"/> (default 2), Table from <paramref name="file"/> (resolved). Throws a
+    /// coded <see cref="ParameterRefusalException"/> naming what is missing or wrong. One reading for the block and the
+    /// chain budget.
+    /// </summary>
+    public static AmAmCurve? Of(string model, double gainDb, double? psatDbm, double? smooth, string? file)
+    {
+        model = model.Trim();
+        if (model.Length == 0) return null;
+        if (!Enum.TryParse<AmplifierCompressionModel>(model, ignoreCase: true, out var law) || !char.IsLetter(model[0]))
+            throw new ParameterRefusalException(AmplifierCompressionDiagnostics.UnknownModel(model));
+        switch (law)
+        {
+            case AmplifierCompressionModel.IP3: return null;
+            case AmplifierCompressionModel.Table:
+                return string.IsNullOrWhiteSpace(file)
+                    ? throw new ParameterRefusalException(AmplifierCompressionDiagnostics.NoFile())
+                    : AmplifierTable.Read(file.Trim());
+        }
+        if (psatDbm is not { } psat || !double.IsFinite(psat))
+            throw new ParameterRefusalException(AmplifierCompressionDiagnostics.NoPsat(law.ToString()));
+        if (law == AmplifierCompressionModel.Saleh) return Saleh(psat - gainDb);
+        double p = smooth ?? 2.0;
+        return p > 0 && double.IsFinite(p) ? Rapp(psat - gainDb, p) : throw new ParameterRefusalException(AmplifierCompressionDiagnostics.BadSmooth(p));
+    }
+
+    /// <summary>ΔG at an available input power, dB.</summary>
+    public double CompressionDb(double pinDbm) => _dg(pinDbm);
+
+    /// <summary>log10(1 + 10^z) without overflow.</summary>
+    private static double Log1p10(double z) => z > 0 ? z + Math.Log10(1 + Math.Pow(10, -z)) : Math.Log10(1 + Math.Pow(10, z));
+
+    /// <summary>Rapp: <paramref name="psatInDbm"/> the output saturation referred to the input (Psat − Gain), p the
+    /// smoothness. IIP3 is Psat_in + 3.01 dB at p = 1 and none otherwise.</summary>
+    public static AmAmCurve Rapp(double psatInDbm, double p)
+        => new(AmplifierCompressionModel.Rapp, pin => -10 / p * Log1p10(p * (pin - psatInDbm) / 10), psatInDbm,
+               p == 1 ? psatInDbm + 10 * Math.Log10(2) : double.PositiveInfinity, null);
+
+    /// <summary>Saleh with its peak output at Psat: <paramref name="psatInDbm"/> = Psat − Gain. A(r) = r/(1 + r²/rs²),
+    /// rs at Psat_in + 6.02 dB, which is also its IIP3.</summary>
+    public static AmAmCurve Saleh(double psatInDbm)
+    {
+        double ps = psatInDbm + 20 * Math.Log10(2);
+        return new(AmplifierCompressionModel.Saleh, pin => -20 * Log1p10((pin - ps) / 10), ps, ps, null);
+    }
+
+    /// <summary>A table: Pin in dBm, strictly increasing, and Pout in dBm at each.</summary>
+    public static AmAmCurve Table(double[] pinDbm, double[] poutDbm)
+    {
+        double g0 = poutDbm[0] - pinDbm[0], lo = pinDbm[0], hi = pinDbm[^1];
+        // Sampled once on a fine grid, so the curve is read in O(1) as the shaper's grid is built.
+        const double step = 0.005;
+        int n = (int)Math.Ceiling((hi - lo) / step) + 1;
+        var dg = new double[n];
+        for (int k = 0; k < n; k++)
+        {
+            double p = Math.Min(lo + k * step, hi);
+            dg[k] = Microstrip.MicrostripMiterBend.Pchip(pinDbm, poutDbm, p) - p - g0;
+        }
+        double last = poutDbm[^1] - g0;
+        double Dg(double p)
+        {
+            if (!(p > lo)) return 0;
+            if (p >= hi) return last - p;
+            double t = (p - lo) / step;
+            int k = Math.Min((int)t, n - 2);
+            return dg[k] + (t - k) * (dg[k + 1] - dg[k]);
+        }
+        return new(AmplifierCompressionModel.Table, Dg, hi, double.PositiveInfinity, g0);
+    }
+
+    /// <summary>The first input power, from small signal up, at which ΔG reaches −1 dB.</summary>
+    private double OneDb()
+    {
+        double a = TopDbm - 200, b = a;
+        while (_dg(b) > -1)
+        {
+            a = b; b += 0.25;
+            if (b > TopDbm + 200) return double.PositiveInfinity;
+        }
+        for (int i = 0; i < 60; i++)
+        {
+            double m = 0.5 * (a + b);
+            if (_dg(m) > -1) a = m; else b = m;
+        }
+        return 0.5 * (a + b);
+    }
+}
+
+/// <summary>
+/// The memoryless odd waveshaper f whose single-tone fundamental is an <see cref="AmAmCurve"/>'s, so that harmonic
+/// balance, envelope and transient all see the law's own AM-AM rather than the law applied to the instantaneous voltage
+/// (a hard clip at V, for one, has a fundamental 4/π·V, 2.1 dB above it).
+/// <para>The fundamental of f at amplitude r is <c>A(r) = (4/(π·r))·∫₀ʳ f(x)·x/√(r² − x²) dx</c>, an Abel equation, whose
+/// inverse is <c>f(x) = ∫₀^(π/2) sin²φ · B(x·sinφ) dφ</c> with <c>B(u) = A(u) + u·A′(u)/2</c> (it returns x for A = r and
+/// (4/3)·k·x³ for A = k·r³). It is tabulated with its slope on a grid uniform in log x, from 100 dB below saturation
+/// (where every law is linear to well inside a part in 10⁹) to 30 dB above it, 0.064 dB apart, and read between nodes as
+/// a cubic Hermite in log x, so u and du/dx are consistent; below the grid f is its own small-signal slope, above it f
+/// is held.</para>
+/// </summary>
+internal sealed class AmAmShaper
+{
+    private const int N = 2048, M = 64;
+    private readonly double _xLo, _xHi, _t0, _dt, _slope0;
+    private readonly double[] _f = new double[N], _g = new double[N];   // f and df/d(ln x) at each node
+
+    /// <param name="v0">Port volts at 0 dBm available input power.</param>
+    public AmAmShaper(AmAmCurve law, double v0)
+    {
+        _xLo = v0 * Math.Pow(10, (law.TopDbm - 100) / 20);
+        _xHi = v0 * Math.Pow(10, (law.TopDbm + 30) / 20);
+        _t0 = Math.Log(_xLo);
+        _dt = (Math.Log(_xHi) - _t0) / (N - 1);
+        // A(u) = u·10^(ΔG/20) and A′ = 10^(ΔG/20)·(1 + ΔG′), ΔG′ in dB per dB, so B = A·(3 + ΔG′)/2.
+        double B(double u)
+        {
+            if (!(u > 0)) return 0;
+            double p = 20 * Math.Log10(u / v0), e = 1e-4;
+            double slope = (law.CompressionDb(p + e) - law.CompressionDb(p - e)) / (2 * e);
+            return u * Math.Pow(10, law.CompressionDb(p) / 20) * (3 + slope) / 2;
+        }
+        // The midpoint rule in φ: the integrand's odd derivatives vanish at π/2 and its first at 0, so it is O(h⁴).
+        double F(double x)
+        {
+            double sum = 0;
+            for (int k = 0; k < M; k++)
+            {
+                double s = Math.Sin((k + 0.5) * Math.PI / (2 * M));
+                sum += s * s * B(x * s);
+            }
+            return sum * Math.PI / (2 * M);
+        }
+        const double eta = 1e-5;
+        for (int j = 0; j < N; j++)
+        {
+            double x = Math.Exp(_t0 + j * _dt);
+            _f[j] = F(x);
+            _g[j] = (F(x * (1 + eta)) - F(x * (1 - eta))) / (2 * eta);
+        }
+        _slope0 = _f[0] / _xLo;
+    }
+
+    public void Apply(double x, out double u, out double du)
+    {
+        double a = Math.Abs(x);
+        if (a < _xLo) { u = _slope0 * x; du = _slope0; return; }
+        if (a >= _xHi) { u = Math.Sign(x) * _f[N - 1]; du = 0; return; }
+        double t = (Math.Log(a) - _t0) / _dt;
+        int j = Math.Min((int)t, N - 2);
+        double s = t - j, f0 = _f[j], f1 = _f[j + 1], g0 = _g[j] * _dt, g1 = _g[j + 1] * _dt;
+        double v = (1 + 2 * s) * (1 - s) * (1 - s) * f0 + s * (1 - s) * (1 - s) * g0 + s * s * (3 - 2 * s) * f1 + s * s * (s - 1) * g1;
+        double dv = (6 * s * s - 6 * s) * (f0 - f1) + (3 * s * s - 4 * s + 1) * g0 + (3 * s * s - 2 * s) * g1;   // per unit of s
+        du = dv / _dt / a;
+        u = x < 0 ? -v : v;
+    }
+}
+
+/// <summary>
+/// An Amp's <c>File</c> for <c>Model=Table</c>: a text table, one row a line, comma- or white-space-separated, '#'
+/// starting a comment. The first row names the columns: <c>Pin</c> and one of <c>Pout</c> or <c>Gain</c>, a unit in
+/// brackets or parentheses allowed (<c>Pin [dBm], Gain [dB]</c>). Pin in dBm, strictly increasing, two rows at least.
+/// </summary>
+public static class AmplifierTable
+{
+    public static AmAmCurve Read(string path)
+    {
+        Diagnostic Bad(string why) => AmplifierCompressionDiagnostics.BadTable(path, why);
+        if (!File.Exists(path)) throw new ParameterRefusalException(Bad("there is no such file"));
+        string[]? head = null;
+        var pin = new List<double>();
+        var pout = new List<double>();
+        int line = 0, cIn = -1, cOut = -1;
+        bool gain = false;
+        foreach (string raw in File.ReadLines(path))
+        {
+            line++;
+            int hash = raw.IndexOf('#');
+            string text = hash >= 0 ? raw[..hash] : raw;
+            // A header's units, "[dBm]" or "(dB)", are dropped before it is split.
+            if (head is null) text = System.Text.RegularExpressions.Regex.Replace(text, @"[\[(][^\])]*[\])]", " ");
+            var f = text.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (f.Length == 0) continue;
+            if (head is null)
+            {
+                head = [.. f.Select(c => c.ToLowerInvariant())];
+                for (int i = 0; i < head.Length; i++)
+                    switch (head[i])
+                    {
+                        case "pin": cIn = i; break;
+                        case "pout": cOut = i; break;
+                        case "gain": cOut = i; gain = true; break;
+                        default: throw new ParameterRefusalException(Bad($"its column '{head[i]}' is not Pin, Pout or Gain (AM-PM is not modelled)"));
+                    }
+                if (cIn < 0 || cOut < 0 || head.Length != 2)
+                    throw new ParameterRefusalException(Bad("its first row names two columns, Pin and one of Pout or Gain"));
+                continue;
+            }
+            var nums = f.Select(c => double.TryParse(c, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : double.NaN).ToArray();
+            if (nums.Length != 2 || nums.Any(double.IsNaN))
+                throw new ParameterRefusalException(Bad($"line {line} is not two numbers"));
+            if (pin.Count > 0 && !(nums[cIn] > pin[^1]))
+                throw new ParameterRefusalException(Bad($"Pin does not increase at line {line}"));
+            pin.Add(nums[cIn]);
+            pout.Add(gain ? nums[cIn] + nums[cOut] : nums[cOut]);
+        }
+        if (pin.Count < 2) throw new ParameterRefusalException(Bad("it has fewer than two rows"));
+        return AmAmCurve.Table([.. pin], [.. pout]);
+    }
+}
+
+/// <summary>The Amp's compression-law refusals, coded (tests/Firewall.Tests/user-facing-text-allowlist.txt says why).</summary>
+public static class AmplifierCompressionDiagnostics
+{
+    public static Diagnostic UnknownModel(string model) => Diagnostic.Create(
+        "amp.model.unknown", DiagnosticSeverity.Error,
+        "Amp: Model={model} is not a compression law; it is IP3, Rapp, Saleh or Table.", ("model", model));
+
+    public static Diagnostic NoPsat(string model) => Diagnostic.Create(
+        "amp.model.no-psat", DiagnosticSeverity.Error,
+        "Amp: Model={model} saturates at Psat, the output power it approaches, and this amplifier states none. Add Psat (dBm).",
+        ("model", model));
+
+    public static Diagnostic BadSmooth(double p) => Diagnostic.Create(
+        "amp.model.smooth", DiagnosticSeverity.Error,
+        "Amp: Smooth={p} is the Rapp law's smoothness, a number above 0.",
+        ("p", p.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)));
+
+    public static Diagnostic NoFile() => Diagnostic.Create(
+        "amp.model.no-file", DiagnosticSeverity.Error,
+        "Amp: Model=Table reads its AM-AM curve from File, and this amplifier names none.");
+
+    public static Diagnostic BadTable(string file, string why) => Diagnostic.Create(
+        "amp.model.table", DiagnosticSeverity.Error,
+        "Amp: the AM-AM table {file} cannot be read: {why}.", ("file", file), ("why", why));
 }

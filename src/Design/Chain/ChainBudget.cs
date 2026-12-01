@@ -111,7 +111,9 @@ public static class ChainBudget
             double.IsPositiveInfinity(last.Iip3Dbm) ? double.PositiveInfinity : 2.0 / 3.0 * (last.Iip3Dbm - mdsT),
             Db(a), f);
         notes.AddRange(ChainCapacity.Notes(d, rows, totals));
-        return new(rows, totals, [], notes) { Design = d };
+        var result = new ChainBudgetResult(rows, totals, [], notes) { Design = d };
+        ChainSpurs.Evaluate(result, notes);
+        return result;
     }
 
     /// <summary>Each blocker that reaches an SnP stage outside its file's range: carried at the file's edge value, as the
@@ -186,6 +188,13 @@ public static class ChainBudget
         One("SFDR_dB", "dB", t.SfdrDb);
         One("ArrayGain_dB", "dB", t.ArrayGainDb);
         One("Fout_Hz", "Hz", t.OutputFrequencyHz);
+        // Each mixer's spurs (ChainSpurs), and its spur chart a group of its own.
+        ChainSpurs.AddTo(ds, ChainSpurs.Evaluate(r));
+        if (r.Design is { } dd)
+            for (int i = 0; i < dd.Stages.Count; i++)
+                if (ChainSpurs.Table(dd.Stages[i], dd.BaseDirectory, null) is not null)
+                    foreach (var (name, cube) in ChainSpurs.Chart(r, i).Data.CubesIn(DataSet.DefaultGroup))
+                        ds.AddToGroup($"{dd.Stages[i].Name}_spurs", name, cube);
         ChainCapacity.AddTo(ds, r, stage);
         ChainLink.AddTo(ds, r);
         return ds;
@@ -282,16 +291,18 @@ public static class ChainBudget
         var hz = d.StageInputFrequencies();
         for (int i = 0; i < d.Stages.Count; i++)
         {
-            var s = d.Stages[i];
-            if (s.Part != ChainParts.Filter) continue;
-            double f = hz[i];
-            string form = s.Get("Form").Trim();
-            bool inside = form.Equals("Lowpass", StringComparison.OrdinalIgnoreCase) ? f <= ChainValue.Or(s.Get("Fc"), double.PositiveInfinity)
-                        : form.Equals("Highpass", StringComparison.OrdinalIgnoreCase) ? f >= ChainValue.Or(s.Get("Fc"), 0)
-                        : f >= ChainValue.Or(s.Get("F1"), 0) && f <= ChainValue.Or(s.Get("F2"), double.PositiveInfinity);
-            if (!inside) return true;
+            if (d.Stages[i].Part == ChainParts.Filter && !InPassband(d.Stages[i], hz[i])) return true;
         }
         return false;
+    }
+
+    /// <summary>True when a Filter stage's passband holds <paramref name="f"/>, Hz.</summary>
+    internal static bool InPassband(ChainStage s, double f)
+    {
+        string form = s.Get("Form").Trim();
+        return form.Equals("Lowpass", StringComparison.OrdinalIgnoreCase) ? f <= ChainValue.Or(s.Get("Fc"), double.PositiveInfinity)
+             : form.Equals("Highpass", StringComparison.OrdinalIgnoreCase) ? f >= ChainValue.Or(s.Get("Fc"), 0)
+             : f >= ChainValue.Or(s.Get("F1"), 0) && f <= ChainValue.Or(s.Get("F2"), double.PositiveInfinity);
     }
 }
 

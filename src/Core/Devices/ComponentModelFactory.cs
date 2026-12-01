@@ -2248,8 +2248,9 @@ public static class ComponentModelFactory
             Enum.TryParse<Ip3Reference>(r.AsString(), ignoreCase: true, out var parsed))
             ip3Ref = parsed;
 
+        var law = AmplifierLawOf(parameters, P("Gain", 20.0));
         return new AmplifierModel(
-            gainDb:   P("Gain",   20.0),
+            gainDb:   law?.TableGainDb ?? P("Gain", 20.0),
             ip3Dbm:   P("IP3",    40.0),
             ip3Ref:   ip3Ref,
             zIn:      ImpedanceParam(parameters, "Zin",  50.0),
@@ -2257,7 +2258,20 @@ public static class ComponentModelFactory
             rlInDb:   P("RLin",  200.0),
             rlOutDb:  P("RLout", 200.0),
             s12Db:    P("S12",   200.0),
-            noise:    AmplifierNoiseOf(parameters));
+            noise:    AmplifierNoiseOf(parameters),
+            compression: law);
+    }
+
+    /// <summary>
+    /// The amplifier's <c>Model</c>: blank or IP3 is null, the intercept's own tanh. Rapp and Saleh take <c>Psat</c> (dBm,
+    /// output) and Rapp <c>Smooth</c> (default 2); Table takes <c>File</c> and its gain from it. A key the law does not
+    /// read (IP3 and IP3Ref under any of the three, Gain under Table) is passed and ignored, as the Filter's are.
+    /// </summary>
+    private static AmAmCurve? AmplifierLawOf(IReadOnlyDictionary<string, Value> parameters, double gainDb)
+    {
+        string? S(string name) => parameters.TryGetValue(name, out var v) && v.Kind == ValueKind.String ? v.AsString() : null;
+        double? R(string name) => parameters.TryGetValue(name, out var v) && v.Kind == ValueKind.Real ? v.AsReal() : null;
+        return AmAmCurve.Of(S("Model") ?? "", gainDb, R("Psat"), R("Smooth"), S("File"));
     }
 
     /// <summary>

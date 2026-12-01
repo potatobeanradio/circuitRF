@@ -1610,8 +1610,13 @@ public sealed partial class Elaborator
             return ResolveEnumNamedParameters(inst, parentScope, "OffState");
         if (inst.Reference.Equals("Circulator", StringComparison.OrdinalIgnoreCase))
             return ResolveEnumNamedParameters(inst, parentScope, "Direction");
+        // Its Model is a word too, and its File (Model=Table) a path, resolved as an SnP's is.
         if (inst.Reference.Equals("Amp", StringComparison.OrdinalIgnoreCase))
-            return ResolveEnumNamedParameters(inst, parentScope, "IP3Ref");
+        {
+            var amp = new Dictionary<string, Value>(ResolveEnumNamedParameters(inst, parentScope, "IP3Ref", "Model", "File"), StringComparer.Ordinal);
+            if (amp.TryGetValue("File", out var file)) amp["File"] = new Value(ResolveFileReference(file.AsString(), BaseDirectory));
+            return amp;
+        }
         // The OscProbe's Mode is series or shunt (brief NZ-9) — a word, as IP3Ref is.
         if (inst.Reference.Equals("OscProbe", StringComparison.OrdinalIgnoreCase))
             return ResolveEnumNamedParameters(inst, parentScope, "Mode");
