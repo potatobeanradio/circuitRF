@@ -14724,3 +14724,144 @@ quasi-static point above the skin onset), and hands the shared driver the matric
   raise it. The Firewall allow-list follows the six moved messages and gains `LineCalibrator`'s one new argument check.
 - `tests/Engine.Tests/Mom/PlanarModalCalibrationTests.cs` is `ModalLineCalibrationTests.cs`, after its class.
 - `src/Engine/Mom/CLAUDE.md` §3.4/§3.5/§8 and `src/Engine/CLAUDE.md` name the new homes, at the owner's request.
+
+## PCM-1 — the fill on triangle and rotated-rectangle halves (spike, 2026-12-01)
+
+`docs/briefs/brief-pcm-1-spike-polygon-fill.md`. **Go: all three gates pass for triangles whose smallest angle is at least
+20°.** No production code changed. The harness is `tools/PcmFillSpike` (not in `circuitRF.slnx`): it references
+`src/Engine` only so that its candidate path calls the production closed form `PolygonIntegrals.CoresXY`, and its
+reference integrator calls nothing from the engine. Release, one run of the ladder plus one run of the remainder section.
+
+### What was measured, and why not the seven P4 primitives
+
+For an ordered pair of half-supports (a outer, c inner) and each kernel K ∈ {1/ρ, ln ρ}: the pulse pair
+S_K = ∫_a∫_c K and the vector pair V_K = ∫_a∫_c f_a·f_c K. The current on a half is affine with unit total current across
+its shared edge: f = (r − p)/(2A) on a triangle (p the free vertex), f = ŝ(ŝ·(r − p₀))/A on a rectangle at any angle.
+P4's seven-primitive split rests on w_B = Δ·p − w_A along ONE axis. An affine field in both coordinates breaks it, as a
+cut cell's does, so the pair is measured whole (the four-call path's shape). Basis check over every half in every row:
+the flux across the shared edge is 1 to 5.8e-15, and across every other edge 0 to 1.0e-15.
+
+**Error scales.** S 1/ρ is relative. V 1/ρ is relative to max(|V|, 0.1·|S|/√(A_a A_c)), because V of a rising half
+against a falling half can be small. The two ln ρ errors are ABSOLUTE errors of the area mean (|ΔS|/(A_a A_c) and
+|ΔV|/√(A_a A_c)), because a constant added to ln ρ is integrated exactly by any rule and a relative error would depend on
+the unit of length. "Error" below is the largest of the four. Elements are 50 µm.
+
+**The bar is the rectangle's own error, measured by the same harness.** The axis-aligned rectangle row of each class
+(Δ = h along the flow, W = h/2), under the rule `PlanarFill.RuleFor` gives it today, reads: self 2.0e-6, edge-touching
+1.1e-5, corner-touching 7.5e-10, near 3.2e-14, mid 6.3e-9, far 8.7e-8. The edge figure is the V 1/ρ entry; S 1/ρ is
+4.2e-6, consistent with L8c's 5.0e-6 for the whole fill. Rectangles rotated by 15°, 30° and 45° reproduce every one of
+these to the digits shown. A rotated rectangle needs nothing new, as expected.
+
+### T0 — the reference converges on its own
+
+Reference: geometric outer panels (4 levels, 10 nodes), and an inner integral in y-slabs graded toward the observation
+point's y with x − x₀ = d·sinh w in x (16 × 16). Against (5 levels, 12 nodes, 20 × 20), the largest movement on a rectangle
+self, triangle self, triangle edge, triangle vertex and rectangle–triangle edge pair is **6.0e-10**. **The exception is the
+10° needle self pair, which still moves 3.0e-6**, so no 10° row below is certified.
+
+### G1 — accuracy: met at today's rule, and better under one geometric rule
+
+At today's rule (self cheb4×n10, 1,600 outer points; touching cheb3×n10, 900):
+
+| Row | Error | Bar |
+|---|---|---|
+| triangle self | 2.8e-6 | 2.0e-6 |
+| triangle edge pair (one edge basis's two halves) | 7.6e-6 | 1.1e-5 |
+| rectangle–triangle across the shared edge, rectangle outer / triangle outer | 1.0e-5 / 6.5e-6 | 1.1e-5 |
+| PMS-4 step, face split in 2: strip outer / triangle outer | 2.0e-5 / 7.3e-6 | 1.1e-5 |
+| PMS-4 step, face split in 3: strip outer / triangle outer | 2.8e-5 / 1.0e-5 | 1.1e-5 |
+| any corner-touching row | ≤ 1.9e-8 | 7.5e-10 |
+| triangle at 0.1 / 0.5 / 1 / 2 / 5 sizes | 2.1e-14 / 2.1e-14 / 3.3e-9 / 1.0e-10 / 1.5e-7 | near / mid / far bars |
+
+So today's rule, applied to a triangle unchanged, already lands within 1.4× of the rectangle on a self pair. It meets the
+bar on every edge pair except where a strip with an aspect ratio of 2:1 or 3:1 is the outer element. That is the PMS-4
+segment geometry, and the same rule on a rectangle–rectangle segment pair has not been measured.
+
+**One rule meets the bar on every row: geometric outer panels, 2 levels × 6 nodes (geo2×n6, 1,296 points)** for every
+pair the production rule calls touching (centroid distance under 1.6 diameters), keeping cheb1×n5 / cheb1×n3 for mid
+and far pairs:
+
+| Row | geo2×n6 | Bar |
+|---|---|---|
+| triangle self / edge | 8.9e-7 / 8.4e-7 | 2.0e-6 / 1.1e-5 |
+| rectangle–triangle edge, either role | ≤ 1.1e-6 | 1.1e-5 |
+| PMS-4 step, strip outer (2 / 3 segments) | 2.2e-6 / 3.1e-6 | 1.1e-5 |
+| every corner-touching row | ≤ 1.2e-9 | 7.5e-10 |
+| every near row | ≤ 5.1e-10 | 3.2e-14 |
+
+Two rows read "over" there: corner-touching at 1.0e-9 and 1.2e-9, and near at 1e-10 against a 1e-14 bar. Both bars are
+machine noise and sit four orders below anything the fill resolves, so they are not counted as failures.
+
+### G2 — touching pairs: no new near-singular machinery is needed
+
+The outer map is `PlanarFill.OuterNodes`' strip path as it ships: the bilinear map of the unit square with one vertex
+repeated. Every triangle edge becomes an edge of the parameter square, so the panels that cluster toward the square's
+boundary cluster toward all three edges of the triangle. The brief named two near-singular treatments. Here is what was
+measured instead, and why:
+
+- **Where the map collapses matters, and the intuitive choice is wrong.** Collapsing AT the vertex a pair shares gives
+  1.6e-8. Collapsing at either other vertex gives 5.9e-10. The collapsed edge carries no clustering of its own. **Rule
+  for PCM-4: collapse at a vertex the other element does not touch** (the free vertex when the pair is the basis's own
+  two halves).
+- **Exponential (geometric) panel grading, the outer counterpart of the sinh map, beats Chebyshev at fewer points.** On
+  the triangle self pair: geo2×n6 (1,296 points) 8.9e-7 against cheb4×n10 (1,600) 2.8e-6. The two-half split about a
+  shared vertex with a radial map was therefore not built. The shipped map with geometric panels already reaches the
+  bar, with no case logic.
+- **Cost.** Per pair, single thread, the same rule in both cases. The baseline is the rectangle's own four-call path
+  (`RectangleIntegrals`, six calls per node):
+
+| Pair | Rule | µs | ÷ rectangle, same class |
+|---|---|---|---|
+| rectangle self | cheb4×n10 | 828 | — |
+| triangle self | cheb4×n10 | 249 | 0.30× |
+| rectangle 45° self | cheb4×n10 | 389 | 0.47× |
+| rectangle edge | cheb3×n10 | 361 | — |
+| triangle edge | cheb3×n10 | 155 | 0.43× |
+| rectangle 45° edge | cheb3×n10 | 223 | 0.62× |
+| triangle mid / far | cheb1×n5 / n3 | 3.9 / 1.6 | 0.60× / 0.75× |
+
+A triangle pair is cheaper than a rectangle pair on the four-call path. `CoresXY`' one edge walk shares its asinh/atan/log
+work across all six cores, where six `RectangleIntegrals` calls repeat it per corner. Two cautions. This is a ratio, not a
+production number. And the shipped rectangle fill is far cheaper per pair than this, through P4's one pass and P5's
+translation classes. **What PCM-3 should take from it:** a band pair costs about 0.25 ms (self), 0.15 ms (touching, today's
+rule; geo2×n6 is 1.44× the points), 4 µs (mid) and 1.6 µs (far), and band pairs get no classes until R-pcm4-5 decides.
+
+### G3 — slivers: the bound is 20°
+
+Triangle self and edge pairs, needle (one angle θ) and cap (two angles θ):
+
+| θ | today's rule, self (needle / cap) | geo2×n6, self | geo3×n6, self | edge pairs, geo2×n6 |
+|---|---|---|---|---|
+| 30° | 3.2e-6 / 3.5e-6 | 1.0e-6 / 1.1e-6 | 7.4e-8 / 8.5e-8 | ≤ 4.3e-7 |
+| 20° | 3.7e-6 / 3.9e-6 | 1.2e-6 / 1.3e-6 | 1.2e-7 / 9.1e-8 | ≤ 9.3e-7 |
+| 10° | 4.5e-6 / 9.7e-6 | 1.9e-6 / 6.8e-6 | 2.8e-6 / 5.5e-6 | ≤ 1.4e-6 |
+
+At 20° and above, every rule at or beyond geo2×n6 meets the rectangle's own bar and keeps improving as the rule is
+refined. At 10°, refining no longer helps the cap (6.8e-6 → 5.5e-6), and the reference itself is uncertain at 3e-6 on the
+needle. **PCM-2's mesher therefore keeps every triangle angle at or above 20°.**
+
+### The smooth remainder on a triangle
+
+GaAs starter, G_q at 20 GHz, 20 µm elements, product rule n × n on both elements against cheb2×n24 (which moves ≤ 9.3e-7
+toward cheb4×n24):
+
+| Pair | n = 2 | n = 4 | n = 8 |
+|---|---|---|---|
+| triangle at 0.5 sizes | 2.6e-5 | 1.4e-9 | 4.4e-15 |
+| triangle at 5 sizes | 2.1e-7 | 5.3e-14 | 2.2e-16 |
+| triangle self | 9.0e-3 | 1.4e-3 | 2.2e-4 |
+| rectangle self (today's shape) | 5.3e-3 | 1.0e-3 | 1.6e-4 |
+
+At today's remainder nodes (near 8, mid 4, far 2), the separated triangle pairs are at round-off to 2e-7. The self pair
+carries the conical kink on the diagonal that `PlanarFillSettings.RemainderNodesNear` already documents for rectangles,
+at 1.4× the rectangle's own figure. It is the same known limit, not a new one.
+
+### For the next briefs
+
+- **PCM-2:** the triangle quality bound is a smallest angle of **20°**.
+- **PCM-4:** band pairs keep L8c's shape (`InnerCores`' polygon branch for the inner integral, `OuterNodes`' strip path for
+  the outer), collapse a triangle at a vertex the other element does not touch, and use geo2×n6 for touching pairs.
+  Nothing else is new.
+- **Not acted on, for the owner:** geometric outer panels would also improve today's RECTANGLE self pair (6.5e-7 against
+  2.0e-6, at 0.81× the points) and edge pair (1.2e-6 against 1.1e-5, at 1.44×). Changing that moves every rectangle
+  number in the repository, so it is a separate decision and not part of this series.

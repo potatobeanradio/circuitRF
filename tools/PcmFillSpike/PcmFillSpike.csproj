@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    PCM-1 spike (docs/briefs/brief-pcm-1-spike-polygon-fill.md): the planar fill on triangle and rotated-rectangle
+    half-supports, measured against an independent four-dimensional quadrature. Not part of the application and not a
+    test. NOT in circuitRF.slnx. It references src/Engine for one reason only: the candidate path calls the production
+    closed form (PolygonIntegrals.CoresXY), which is the thing being measured. The reference integrator in Program.cs
+    calls nothing from the engine.
+
+    Run it from the repo root with dotnet run in Release, naming this project; the argument quick uses a cheaper reference.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
+  </ItemGroup>
+
+</Project>
