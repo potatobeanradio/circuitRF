@@ -56,6 +56,7 @@ with can be traced to an assumption rather than to a mystery.</p>
 <li><a href="#circles">Stability circles</a></li>
 <li><a href="#passivity">Passivity, σ<sub>max</sub></a></li>
 <li><a href="#groupdelay">Group delay</a></li>
+<li><a href="#mixed-mode">Mixed-mode S-parameters</a></li>
 <li><a href="#noise">Noise figure from any source, and noise circles</a></li>
 <li><a href="#passive">The two-terminal passive readouts</a></li>
 <li><a href="#fixture">The fixture: the one thing you must tell it</a></li>
@@ -276,6 +277,38 @@ result has exactly as many points as the sweep. The grid need not be uniform.</l
 a sweep too coarse for that cannot have its group delay measured by any method, and unwrapping will
 quietly guess wrong rather than fail.</li>
 </ul>
+<h2 id="mixed-mode">Mixed-mode S-parameters</h2>
+<p>A differential pair is two single-ended ports, p and n, with n as the pair's reference. Its
+differential and common modes are taken from the incident and reflected waves as</p>
+<p><code>a<sub>d</sub> = (a<sub>p</sub> − a<sub>n</sub>)/√2&emsp;a<sub>c</sub> = (a<sub>p</sub> + a<sub>n</sub>)/√2</code></p>
+<p>and the same for b. With M the matrix of those rows, one row per mode, in the order
+[every pair's D, every pair's C, the remaining ports single-ended],</p>
+<p><code>S<sub>mm</sub> = M · S · M<sup>T</sup> = [[S<sub>dd</sub>, S<sub>dc</sub>], [S<sub>cd</sub>, S<sub>cc</sub>]]</code></p>
+<p>M is orthogonal, so the inverse is <code>S = M<sup>T</sup> · S<sub>mm</sub> · M</code>. Both ports of a pair
+must share one reference R; the differential mode is then referenced to 2R and the common mode to R/2.
+The expression functions renormalise to Re Z<sub>0</sub> of port 1 first, as every metric on this page
+does (<a href="#common">what they assume</a>), so R is that value.</p>
+<p><code>sdd</code>, <code>scc</code>, <code>sdc</code> and <code>scd</code> return the four blocks (<a href="expressions.html">Expressions</a>). S<sub>dc</sub>
+is the differential response to a common-mode drive, S<sub>cd</sub> the common-mode response to a
+differential drive. A common-mode rejection ratio is one expression away, for example for a balanced
+two-port with pairs (1, 3) in and (2, 4) out:</p>
+<pre><code>dB(sdd(SP1.S, 1, 3, 2, 4)[:, 2, 1]) - dB(scc(SP1.S, 1, 3, 2, 4)[:, 2, 1])
+</code></pre>
+<p>Z and Y use the voltage and current forms of the same transform: V<sub>d</sub> = V<sub>p</sub> − V<sub>n</sub>,
+V<sub>c</sub> = (V<sub>p</sub> + V<sub>n</sub>)/2, I<sub>d</sub> = (I<sub>p</sub> − I<sub>n</sub>)/2,
+I<sub>c</sub> = I<sub>p</sub> + I<sub>n</sub>. That is how a <a href="file-formats.html">Touchstone 2</a> file with
+a <code>[Mixed-Mode Order]</code> is read: it is converted back to its single-ended matrix.</p>
+<blockquote>
+<ol type="A" start="4">
+<li>
+<ol type="A" start="5">
+<li>Bockelman and W. R. Eisenstadt, &quot;Combined differential and common-mode scattering parameters:
+theory and simulation,&quot; <em>IEEE Trans. Microwave Theory Tech.</em>, vol. 43, no. 7, pp. 1530–1539, 1995,
+<a href="https://doi.org/10.1109/22.392911">doi:10.1109/22.392911</a>.</li>
+</ol>
+</li>
+</ol>
+</blockquote>
 <h2 id="noise">Noise figure from any source, and noise circles</h2>
 <p>An S-parameter run with <a href="simulations.html#sp-noise"><code>Noise=yes</code></a> reports the noise waves <code>Cs</code>, and for a
 two-port its noise figure and noise parameters. Four measurement functions read them for any source and,
