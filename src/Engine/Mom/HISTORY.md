@@ -9234,3 +9234,16 @@ the grid's 2.8999 at 0°). The band takes 58–92 % of fill time on PCM-3's line
 nothing measurable, the triangles' touching pairs being the cost. Multi-level, local grid and ports stay refused for
 PCM-5/6. `RESOLVED.md` §PCM-4.
 
+
+## PCM-5 — the rim band in SurfaceMesher (2026-12-01)
+
+`PlanarBoundaryCells.Band` is built by the mesher every run goes through. After the grid (and any stacked region) and
+before the local grid coarsens it, each level's band is built by `PlanarBandMesher` — PCM-2's scratch band moved into
+the engine with its triangulator (`PlanarBandTriangulation.cs`) — plus curved rows on concentric circular arc pairs
+(re-flattened at one angular step), a veto that keeps the band off ports' calibrated end runs, via footprints, stacked
+regions and films (cut-backs counted), and one constrained triangulation per connected removed region. The local grid
+keeps the band and the ring around it elementary. Band elements and bases follow each level's grid ones (D4). The
+preflight now meshes the feed-extended problem the run meshes, and a run on a band mesh refuses right after meshing,
+carrying the mesh, until PCM-6. PCM-2's straight-edge rows reproduce through the mesher; concentric arcs come in
+below the staircase. On the shipped examples the triangles cost 1.4–2× on six setups and the triangulation did not finish
+in 150 s on six more, so Band stays out of the panel until PCM-9. `RESOLVED.md` §PCM-5.

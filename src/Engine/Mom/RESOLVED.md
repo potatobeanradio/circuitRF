@@ -15193,3 +15193,202 @@ triangles' share is a property of the mesher's size field and of the touching ru
 Updated on the owner's instruction: §3.3 (the edge basis and the band fill), §4's boundary-cells row (`Band`), §6's
 curved-edge negative (the band as the fix) and §7's out-of-scope line (triangles everywhere and a general-purpose mesher,
 rather than triangles at all).
+
+## PCM-5 — the rim band in SurfaceMesher (2026-12-01)
+
+`docs/briefs/brief-pcm-5-rim-band-mesher.md`. Production code: `PlanarBandMesher.cs` (the band of one level),
+`PlanarBandTriangulation.cs` (exact predicates and the constrained Delaunay triangulation, PCM-2's moved into the engine),
+`SurfaceMesher.BuildBand` / `BandStats` / `BandNotes`, `PlanarLocalGrid.Inputs.KeepElementary`, the report's
+`BandLevels`, `BandSmallestAngleDeg`, `BandLargestNeighbourRatio` and `BandCutBacks`. Gates:
+`tests/Engine.Tests/Mom/Pcm5RimBandMesherTests.cs` (12 tests) and `tests/Ui.Tests/Em/Pcm5BandPreflightTests.cs` (G5).
+Measurements: `tools/PcmBandSpike --pcm5 fixtures|examples|hash`.
+
+### What was built
+
+1. **Where it runs (R-pcm5-1).** With `Band` selected and an oblique edge on some level, the band is built after the grid
+   and any stacked region and before the local grid, once per level. The cut-cell pass never runs beside it. With no
+   oblique edge nothing runs, so a Manhattan mesh is Staircase's by construction (G1).
+2. **The rows are the strip's (R-pcm5-3).** Each oblique edge's rows and along pitch are read off an axis-aligned strip
+   of its length and local width meshed by `SurfaceMesher.Mesh` itself, with the run's own settings — PCM-2's read-off,
+   now with the edge-attractor rule: an edge shorter than 0.2 × its polygon's extent across it whose corners are not both
+   convex gets the strip meshed with no fan. `EdgeMesh = false` gives the strip's single bulk row; that is the across
+   pitch of the strip, which under the per-axis rule equals the along pitch the brief names except where the two axes'
+   narrowest runs differ.
+3. **Curved rows (R-pcm5-3b).** A concentric circular arc pair is found from the flattened polygon itself: two runs of a
+   ring, each three or more equal chords turning by equal angles with every vertex on one circle, one on each side of
+   the metal, about one centre and spanning the same two radial lines. Both are re-flattened at ONE angular step and
+   meshed as trapezoids whose cuts meet at the centre, with a column of triangles at each end (R-pcm4-2b). The step: the
+   along pitch a straight line of the arc's length gets, never coarser than a chord sagging by half the first row or 5 %
+   of the width, never finer than drawn. Doing it in the mesher rather than the extractor covers an imported arc as well
+   as a PCell's, and keeps every other consumer of the flattener unchanged.
+4. **What stays on the grid (R-pcm5-5, R-pcm5-6).** A VETO mask: each port's feed window — the chord across it and the
+   calibrated end run along it, i.e. the lead the run grows plus the uniform metal the drawing already has, EndRunHeights
+   in all from the lead's far end; every via footprint and the cell around it on every level; a stacked region's
+   interior; a film. An oblique edge, a stack or a run of curved-row columns that would take a vetoed position is cut back
+   (the longest clean run of columns is kept), and the report counts every cut-back.
+5. **Per region.** The removed positions fall into 4-connected regions and each is triangulated on its own, which keeps
+   PCM-2's O(n²) refinement passes local; a region whose triangulation fails goes back to the grid whole and is reported
+   as a warning (none failed on any fixture or example).
+6. **The local grid (R-pcm5-2).** The band is built on the elementary grid and every position it removes, plus the ring
+   around them, is handed to `PlanarLocalGrid` as must-stay-elementary — so the band's inner boundary is made of the
+   elementary faces it was built against, and 2:1 balance is decided on what remains. PCM-2 did not measure
+   "remove a block whole" against "split it", so the split was taken: it is the one that needs no second band build.
+7. **Order (D4).** Each level's band elements follow its grid cells and its band bases follow its grid bases; grid cell
+   indices of higher levels move by the elements below them and nothing else.
+8. **Preflight = run (R-pcm5-7, G5).** `EmRunService.Preflight` meshed the ground-path-extended problem but NOT the feed
+   leads `PlanarKernel.Solve` grows before meshing, so on any port whose feed is not uniform (a curve, a taper, a pad)
+   `check`, `em --dry-run` and the panel counted fewer unknowns than the run built, band or not. It now grows the same
+   leads with the run's calibration settings and passes them to the mesher.
+9. **The run refuses after meshing (PCM-6).** `PlanarKernel.Solve` refuses a band mesh right after meshing with
+   `PlanarBandRefusedException`, which now carries the mesh report; `EmRunService` files it as Refused (it was about to
+   fall into the generic engine-error catch from deep in the solve context) with the mesh attached, so the run still says
+   what it built. Port resolution skips band elements (`PlanarPorts.PositionMap`, and two walks over grid positions) so a
+   band mesh resolves ports on its grid cells.
+10. **Cancellation and progress (R-pcm5-8).** A stage of its own, "building the conforming band", ticked per level, with
+    cancellation checked per edge, per arc pair, per region and per refinement pass.
+
+### Findings
+
+1. **The production frame moves near-tie triangulation choices.** The band works in micrometres about the artwork's low
+   corner (PCM-2's absolute tolerances to the digit, and translation-invariant like the grid). The spike worked about the
+   fixture's own origin. 15° and 30° lines and the pads reproduce bit for bit; the 45° line has 864 unknowns against the
+   spike's 870, MMiter FR-4 7,635 against 7,638, MTaper 2,813 / 9,081 against 2,825 / 9,087, OctSpiral 10,566 against
+   10,572. Same rows, a few triangles fewer.
+2. **The port window has to sit where the reference plane is.** A port keeps its drawn location while the run grows a
+   lead outward from it, so the local grid's window (±3h about the port) reaches 300 µm INTO the artwork on 100 µm GaAs —
+   the whole of MCurve (R = 216 µm), 152 cut-backs and no curved row. The calibrated end run lives in the lead; the band's
+   window is the lead plus `EndRun − lead` of drawn metal. On MCurve through the preflight that leaves 5 cut-backs, at
+   the pins.
+3. **A drawn arc is far finer than its mesh needs.** The shipped flattener's tolerance gave GaAs MCurve 87 steps; one
+   column per drawn step was 826 unknowns against the staircase's 170. With the step rule above it is 106.
+4. **"No chord sags past the first row" is no bound at one row across**: with the edge mesh off the first row is the whole
+   width, two 45° columns resulted, and the port windows then took both — the narrow arc severed. Half the first row and
+   5 % of the width.
+5. **The smallest angle is the curved rows' end triangles**, not the triangulation: a column of triangles cut along the
+   diagonal of a thin fan row (2.0–7.1° on the curve fixtures). The triangulated regions keep PCM-2's ≥ 20.7° except
+   FR-4 MMiter's 16.4° (PCM-2's own exception).
+6. **On drawn boards the band is expensive, and slow.** Of the 39 planar setups shipped, 27 have no oblique edge and mesh
+   identically. Of the 12 that do, two get cheaper (Bagley 3,598 → 3,395 and Gysel 3,991 → 3,263, whose arcs become curved
+   rows), PatchBench and Balun cost 1.0–1.25×, and six cost 1.4–2.0× in unknowns, all of it triangles: Wilkinson
+   5,290 → 10,600, Unequal 13,552 → 23,151, Broadband 14,626 → 23,109, Rat-Race 8,340 → 11,964, Hairpin 356 → 634,
+   Interdigital 512 → 925. Six did not finish the band inside 150 s (Compact Rat-Race, Coupler, Delay, Schiffman,
+   Sections, Klopfenstein Taper) where the same preflight as drawn takes 0.6–2.4 s, and Wilkinson's took 31 s,
+   Unequal's 80 s. The time is the triangulator's refinement — PCM-2's, which rescans every triangle and every constraint
+   on every pass — over one large region per long curved line; per-region triangulation does not help when the region is
+   the whole line. Slivers to 0.2–0.3° remain where refinement declines a triangle under its quarter-c₀ length floor.
+7. **Arcs are found only as whole matched pairs.** A ring whose outer edge is broken by stubs (Rat-Race, the Wilkinson
+   arms) has no outer run spanning the inner run's angles, so neither is curved rows and both are triangles. Matching the
+   common angular range of two runs (cutting the longer at a computed radial) is the extension that would reach them.
+8. **Two shapes still cost what PCM-2 measured**: a curve with no concentric partner (MRadial's single arc, MKlopf's
+   taper) is all triangles. MRadial FR-4 did not finish inside a 5-minute cap and was not repeated; MKlopf and MRadial are
+   left out of the table, as PCM-2 left GaAs MKlopf out.
+
+### G1–G5
+
+| Gate | Result |
+|---|---|
+| G1 bit-identity on Manhattan | an L, a holed pad and a two-level via problem, tensor and local grid: cells and bases equal to Staircase's; every shipped example with no oblique edge meshes identically (table below) |
+| G2 PCM-2 reproduced | through `SurfaceMesher.Mesh`, tensor and local grid (table below; four rows as tests) — N, rows, triangles, smallest angle, area error ≤ 1e-12 on straight-edge fixtures, one conductor |
+| G3 determinism | the 45° line and the arc with leads hash identically twice in one process; the 45° line's hash, `B7BD…9503`, is the same from two fresh harness processes |
+| G4 never severed | the narrow arc between two leads, one cell across, no edge mesh: the staircase severs it, the band does not, and a source in one lead drives 0.142 of its current into the other through the band's arc against 0.152 on a conducting 3-across staircase (0.009 severed) |
+| G5 preflight matches | MCurvePCell at its defaults on the shipped MMIC technology, ports on both pins: preflight N 1,082 = the run's N 1,082 (45 curved-row cells, 228 triangles, 5 cut-backs) |
+
+### PCM-2's fixtures through the mesher
+
+Tensor grid unless stated, product mesh defaults, edge reference = the metal at each edge, no ports (PCM-2's terms).
+"pieces" is the connected pieces of the basis graph (OctSpiral's fixture is two polygons). MRadial and MKlopf are left
+out: their curves have no concentric partner, so the band is all triangles, and MRadial FR-4 did not finish in 5 minutes.
+
+| Fixture | Stack | N staircase (tensor / local) | N band (tensor / local) | rects / curved-row / triangles | arcs | smallest angle | largest ratio | area err | pieces | ms (band, tensor) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MCurve | FR-4 | 224 / 224 | 232 / 232 | 0 / 189 / 36 | 1 | 7.1° | 1.4 | 7.1E-004 | 1 | 59 |
+| MMiter | FR-4 | 6,714 / 713 | 7,635 / 4,306 | 15 / 0 / 2,258 | 0 | 16.4° | 21.2 | 3.0E-015 | 1 | 519 |
+| MBend (optimal mitre) | FR-4 | 190 / 190 | 262 / 262 | 12 / 0 / 67 | 0 | 21.9° | 5.5 | 1.8E-016 | 1 | 3 |
+| MTaper | FR-4 | 1,079 / 362 | 2,813 / 2,715 | 39 / 0 / 1,608 | 0 | 21.5° | 7.7 | 6.6E-016 | 1 | 273 |
+| MCurve | GaAs | 170 / 151 | 106 / 106 | 0 / 63 / 36 | 1 | 2.8° | 1.4 | 5.0E-003 | 1 | 1 |
+| MMiter | GaAs | 4,842 / 696 | 5,200 / 2,456 | 9 / 0 / 907 | 0 | 26.2° | 22.3 | 9.6E-015 | 1 | 192 |
+| MBend (optimal mitre) | GaAs | 382 / 223 | 442 / 398 | 12 / 0 / 151 | 0 | 21.1° | 6.3 | 4.5E-016 | 1 | 8 |
+| MTaper | GaAs | 2,810 / 449 | 9,081 / 8,337 | 0 / 0 / 5,475 | 0 | 24.0° | 2.2 | 0.0E+000 | 1 | 2,895 |
+| OctSpiral | GaAs | 10,302 / 3,974 | 10,566 / 7,685 | 351 / 0 / 3,623 | 0 | 20.9° | 16.7 | 3.8E-015 | 2 | 4,711 |
+| line 15° (72 µm) | GaAs | 241 / 241 | 511 / 511 | 36 / 0 / 214 | 0 | 20.7° | 20.7 | 4.8E-016 | 1 | 10 |
+| line 15° (3.0 mm) | FR-4 | 975 / 825 | 1,148 / 1,148 | 225 / 0 / 196 | 0 | 21.1° | 5.6 | 2.5E-016 | 1 | 14 |
+| line 30° (72 µm) | GaAs | 355 / 353 | 605 / 605 | 36 / 0 / 238 | 0 | 20.7° | 13.2 | 8.0E-016 | 1 | 15 |
+| line 30° (3.0 mm) | FR-4 | 829 / 771 | 1,232 / 1,232 | 216 / 0 / 258 | 0 | 22.4° | 4.7 | 7.5E-016 | 1 | 17 |
+| line 45° (72 µm) | GaAs | 611 / 504 | 864 / 846 | 36 / 0 / 330 | 0 | 22.6° | 15.3 | 1.1E-015 | 1 | 22 |
+| line 45° (3.0 mm) | FR-4 | 778 / 746 | 1,352 / 1,352 | 216 / 0 / 342 | 0 | 21.1° | 4.7 | 2.5E-016 | 1 | 22 |
+| line 0° (72 µm) | GaAs | 229 / 206 | 229 / 206 | 0 / 0 / 0 | 0 | NaN° | NaN | 4.8E-016 | 1 | 0 |
+| narrow arc (10 µm, 16 segments) | GaAs | 296 / 238 | 133 / 133 | 0 / 90 / 36 | 1 | 2.0° | 1.4 | 1.2E-003 | 1 | 2 |
+| chamfered pad | GaAs | 154 / 154 | 242 / 242 | 12 / 0 / 67 | 0 | 21.9° | 6.3 | 0.0E+000 | 1 | 2 |
+
+### Every planar example
+
+Every `.cem` under `examples/`, through `EmRunService.Preflight` (ports, feed leads and machine ceiling as the run
+has them) as drawn and with Boundary cells = Band; 3D and thermal setups are not planar and are left out. "ms band" is
+the whole Band preflight, Debug build, the machine shared with another session.
+
+| Example | Setup | N as drawn | N band | band elements (rects / curved-row / triangles) | arcs | cut-backs | smallest angle | ms band |
+|---|---|---|---|---|---|---|---|---|
+| 3D EM/Via through a plane/em/Via planar.cem | Via planar | Planar (not planar): This EM setup names 'Ground Plane' as its return plane, but its top surface is at 270 µm, which is NOT below the lowest … |
+| Dividers and Couplers/Bagley/em/Bagley Planar.cem | Bagley Planar | 3,598 | 3,395 | 0 / 192 / 204 | 2 | 0 | 2.8° | 910 |
+| Dividers and Couplers/Balun/em/Balun Planar.cem | Balun Planar | 5,302 | 5,358 | 8 / 0 / 74 | 0 | 0 | 22.1° | 355 |
+| Dividers and Couplers/Branch-Line/em/Branch-Line Planar.cem | Branch-Line Planar | 4,110 | 4,110 | none: no oblique edge, mesh identical | | | | 492 |
+| Dividers and Couplers/Broadband/em/Broadband Planar.cem | Broadband Planar | 14,626 | 23,109 | 12 / 0 / 8,706 | 0 | 2 | 0.3° | 56,955 |
+| Dividers and Couplers/Compact Rat-Race/em/Compact Rat-Race Planar.cem | — | 5,744 | band not finished in 150 s (as drawn: 870 ms) | | | | | |
+| Dividers and Couplers/Coupler/em/Coupler Planar.cem | — | 5,874 | band not finished in 150 s (as drawn: 627 ms) | | | | | |
+| Dividers and Couplers/Delay/em/Delay Planar.cem | — | 1,596 | band not finished in 150 s (as drawn: 2,437 ms) | | | | | |
+| Dividers and Couplers/Gysel/em/Gysel Planar.cem | Gysel Planar | 3,991 | 3,263 | 0 / 40 / 50 | 2 | 0 | 18.6° | 633 |
+| Dividers and Couplers/Pad/em/Pad Planar.cem | Pad Planar | 2,891 | 2,891 | none: no oblique edge, mesh identical | | | | 133 |
+| Dividers and Couplers/Rat-Race/em/Rat-Race Planar.cem | Rat-Race Planar | 8,340 | 11,964 | 0 / 0 / 3,758 | 0 | 0 | 25.0° | 16,066 |
+| Dividers and Couplers/Schiffman/em/Schiffman Planar.cem | — | 3,731 | band not finished in 150 s (as drawn: 826 ms) | | | | | |
+| Dividers and Couplers/Sections/em/Sections Planar.cem | — | 4,564 | band not finished in 150 s (as drawn: 1,031 ms) | | | | | |
+| Dividers and Couplers/Tee/em/Tee Planar.cem | Tee Planar | 3,367 | 3,367 | none: no oblique edge, mesh identical | | | | 961 |
+| Dividers and Couplers/Unequal/em/Unequal Planar.cem | Unequal Planar | 13,552 | 23,151 | 0 / 0 / 10,207 | 0 | 4 | 5.3° | 79,696 |
+| Dividers and Couplers/Wilkinson/em/Wilkinson Planar.cem | Wilkinson Planar | 5,290 | 10,600 | 0 / 0 / 5,581 | 0 | 2 | 0.2° | 31,396 |
+| Klopfenstein Taper/Taper/em/Taper-MoM.cem | — | 760 | band not finished in 150 s (as drawn: 1,187 ms) | | | | | |
+| MMIC Component Ports/Stage/em/Stage EM.cem | Stage EM | 1,821 | 1,821 | none: no oblique edge, mesh identical | | | | 290 |
+| PCB Component Ports/Filter Board/em/Filter Board Planar.cem | Filter Board Planar | 925 | 925 | none: no oblique edge, mesh identical | | | | 89 |
+| PCell Designer/PatchBench/em/PatchBench.cem | PatchBench | 2,120 | 2,647 | 12 / 0 / 274 | 0 | 0 | 26.2° | 222 |
+| PCell Designer/SpurlineBench/em/SpurlineBench.cem | SpurlineBench | 967 | 967 | none: no oblique edge, mesh identical | | | | 93 |
+| PDK PCells/SpiralInductor/em/SpiralInductor.cem | SpiralInductor | 879 | 879 | none: no oblique edge, mesh identical | | | | 73 |
+| PDK PCells/SpiralResonator/em/SpiralResonator.cem | SpiralResonator | 2,203 | 2,203 | none: no oblique edge, mesh identical | | | | 219 |
+| PDK PCells/ThinFilmResistor/em/ThinFilmResistor.cem | ThinFilmResistor | Planar (not planar): This EM setup is pointed at geometry with nothing on a layer bound to a signal conductor entry in technology 'MMIC GaAs … |
+| Passivated Pad/1a Bare Line/em/Bare Line.cem | Bare Line | 263 | 263 | none: no oblique edge, mesh identical | | | | 20 |
+| Passivated Pad/1b Covered Line/em/Covered Line.cem | Covered Line | 263 | 263 | none: no oblique edge, mesh identical | | | | 14 |
+| Passivated Pad/2 Probe Pad/em/Probe Pad Planar.cem | Probe Pad Planar | 818 | 818 | none: no oblique edge, mesh identical | | | | 26 |
+| Passivated Pad/3 Through-Silicon Via/em/Through-Silicon Via.cem | Through-Silicon Via | 239 | 239 | none: no oblique edge, mesh identical | | | | 14 |
+| Patch Antenna/patch/em/patch-5p8GHz.cem | patch-5p8GHz | 1,473 | 1,473 | none: no oblique edge, mesh identical | | | | 60 |
+| Phased Array/Patch 1x4/em/Patch 1x4.cem | Patch 1x4 | 2,128 | 2,128 | none: no oblique edge, mesh identical | | | | 166 |
+| Phased Array/Patch 5x5/em/Patch 5x5.cem | Patch 5x5 | 13,300 | 13,300 | none: no oblique edge, mesh identical | | | | 1,475 |
+| Phased Array/Patch Element/em/Patch Element.cem | Patch Element | 532 | 532 | none: no oblique edge, mesh identical | | | | 26 |
+| Planar Filters/Edge-Coupled/em/Edge-Coupled Planar.cem | Edge-Coupled Planar | 212 | 212 | none: no oblique edge, mesh identical | | | | 89 |
+| Planar Filters/Hairpin/em/Hairpin Planar.cem | Hairpin Planar | 356 | 634 | 0 / 0 / 204 | 0 | 0 | 5.3° | 139 |
+| Planar Filters/Interdigital/em/Interdigital Planar.cem | Interdigital Planar | 512 | 925 | 0 / 0 / 310 | 0 | 18 | 9.1° | 254 |
+| Planar Filters/Lumped LC/em/Lumped LC Planar.cem | Lumped LC Planar | 315 | 315 | none: no oblique edge, mesh identical | | | | 100 |
+| Planar Filters/Stepped-Z/em/Stepped-Z Planar.cem | Stepped-Z Planar | 499 | 499 | none: no oblique edge, mesh identical | | | | 101 |
+| Planar Filters/Stub Lowpass/em/Stub Lowpass Planar.cem | Stub Lowpass Planar | 730 | 730 | none: no oblique edge, mesh identical | | | | 126 |
+| Port Types/Coupled Pair/em/Edge · Planar.cem | Edge · Planar | 832 | 832 | none: no oblique edge, mesh identical | | | | 14 |
+| Port Types/Microstrip Internal/em/Internal · Planar.cem | Internal · Planar | 519 | 519 | none: no oblique edge, mesh identical | | | | 5 |
+| Port Types/Microstrip/em/Edge · Planar.cem | Edge · Planar | 416 | 416 | none: no oblique edge, mesh identical | | | | 13 |
+| Via Contact Resistor/ViaResistor/em/ViaResistor.cem | ViaResistor | 4,613 | 4,613 | none: no oblique edge, mesh identical | | | | 232 |
+| mmWave Array Link/Patch Element/em/Patch Element.cem | Patch Element | 532 | 532 | none: no oblique edge, mesh identical | | | | 26 |
+
+### Not done here
+
+- **Ports, standards, the solve context, the far field, current density, the DC point, AIM and the multi-level fill on a
+  band mesh** are PCM-6. The fill still refuses a local-grid band mesh (`PlanarBandFill.Refuse`: blocks and segment
+  bases); every band basis names an elementary cell (R2's test), so lifting it is the grid block's fill alone.
+- **The panel does not list Band yet.** PCM-4's note had it join `OfferedBoundaryCells` on this brief; it was added and
+  taken out again on finding 6 — a run on it refuses until PCM-6, and its mesh step took minutes on six shipped examples.
+  The `.cem` key and `circuitrf check` / `em` reach it. PCM-9 decides, and on this evidence the triangulator's speed and
+  finding 7's matching come before any default.
+- **The triangulator's refinement is the cost to fix before PCM-9** (finding 6): a queue of bad triangles and a spatial
+  index for the encroachment test instead of full rescans.
+- **Test cost**: G4 solves three small meshes (2 s in Debug), the rest are ≤ 0.2 s.
+
+### `src/Engine/Mom/CLAUDE.md` lines now stale (for the owner)
+
+- §4, the boundary-cells row: "no mesher produces it until PCM-5, so `SurfaceMesher` staircases under it and says so"
+  (the mesher builds it now; "`OfferedBoundaryCells` … leaves it out" still holds, until PCM-9).
+- §3.3, the PCM-4 bullet's "…as do the multi-level/via, local-grid, merged and accelerated paths until PCM-5/6": the
+  mesher now builds the band on every level and on the local grid; the FILL still refuses those.
+- §3.2 has no line for the band in the mesher.

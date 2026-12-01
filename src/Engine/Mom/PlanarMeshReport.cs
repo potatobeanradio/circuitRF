@@ -245,8 +245,28 @@ public sealed record PlanarMeshReport(
     /// <see cref="StandardResidentBytes"/>: one frequency point of the whole run.</summary>
     /// <remarks>CAP-3 — the structure's cores are this mesh's own, counted (<see cref="PlanarCoreFootprint.For"/>).</remarks>
     public long RunResidentBytes =>
-        PlanarSystem.ResidentBytes(UnknownCount, PlanarCoreFootprint.For(Mesh, UnknownCount, CellCount))
+        PlanarSystem.ResidentBytes(UnknownCount,
+            PlanarCoreFootprint.For(PlanarBandMesh.HasBand(Mesh) ? null : Mesh, UnknownCount, CellCount))
         + StandardResidentBytes;
+
+    /// <summary>
+    /// <b>PCM-5 R-pcm5-7 — the conforming band, per level</b>: what <see cref="PlanarBoundaryCells.Band"/> built on each
+    /// level that has an oblique edge. Empty when the band did not run (another boundary model, or no oblique edge).
+    /// The unknowns it counts are already in <see cref="UnknownCount"/> and <see cref="UnknownsPerLayer"/>.
+    /// </summary>
+    public IReadOnlyList<PlanarBandLevelCounts> BandLevels { get; init; } = [];
+
+    /// <summary>PCM-5 — the smallest interior angle of any band element, degrees; NaN with no band.</summary>
+    public double BandSmallestAngleDeg { get; init; } = double.NaN;
+
+    /// <summary>PCM-5 — the largest size ratio across any band basis (the square root of the larger half's cell area
+    /// over the smaller's, PCM-2's measure); NaN with no band.</summary>
+    public double BandLargestNeighbourRatio { get; init; } = double.NaN;
+
+    /// <summary>PCM-5 R-pcm5-5 — the band regions cut back to the grid: an oblique edge, a stack or a run of curved-row
+    /// columns that would have entered a port's feed window, a via footprint (or the cell around it), a stacked region or
+    /// a film, plus any region whose triangulation failed.</summary>
+    public int BandCutBacks { get; init; }
 
     /// <summary>
     /// <see cref="Findings"/>, or every note at <see cref="EmSeverity.Note"/> when a producer
@@ -255,6 +275,18 @@ public sealed record PlanarMeshReport(
     /// </summary>
     public IReadOnlyList<EmFinding> AllFindings
         => Findings ?? [.. EmFindings.AsNotes(Notes)];
+}
+
+/// <summary>
+/// <b>PCM-5 — what the band built on one level.</b> Rotated rectangles are the edge rows along straight oblique edges,
+/// curved-row cells the trapezoids on concentric circular arcs, triangles everything else (transitions, joints, and the
+/// end columns of each curved row); <see cref="Bases"/> counts the level's band (Edge) bases.
+/// </summary>
+public sealed record PlanarBandLevelCounts(int LayerIndex, int RotatedRectangles, int CurvedRowCells, int Triangles,
+                                           int Bases, int ArcPairs, int CutBacks)
+{
+    /// <summary>All band elements of the level.</summary>
+    public int Elements => RotatedRectangles + CurvedRowCells + Triangles;
 }
 
 /// <summary>

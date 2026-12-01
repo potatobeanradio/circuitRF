@@ -369,8 +369,9 @@ public sealed record PlanarMeshSettings(
     public const PlanarBoundaryCells DefaultBoundaryCells = PlanarBoundaryCells.Staircase;
 
     /// <summary>
-    /// <b>PCM-4 — the boundary models a user is offered.</b> Every value the MESHER can produce: <see cref="PlanarBoundaryCells.Band"/>
-    /// joins the list when brief PCM-5 builds it, and brief PCM-9 decides what the panel shows from there.
+    /// <b>PCM-4 — the boundary models a user is offered.</b> <see cref="PlanarBoundaryCells.Band"/> is built by the mesher
+    /// since PCM-5 and reachable from the <c>.cem</c>, but it is not offered here yet: a run on it refuses until brief
+    /// PCM-6, and its triangulation took minutes on six shipped examples (RESOLVED.md §PCM-5). Brief PCM-9 decides.
     /// </summary>
     public static IReadOnlyList<PlanarBoundaryCells> OfferedBoundaryCells { get; } =
         [PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal];

@@ -327,6 +327,11 @@ public sealed class PlanarKernel
                           lengthFormat: lengthFormat, ports: ports, leads: leads,
                           aimOn: st.Fill?.Aim is not null);
         if (!report.CanSolve) throw new PlanarMeshRefusedException(report);
+        // PCM-5 — the mesher builds the conforming band; ports, calibration standards and the solve context read it from
+        // brief PCM-6. Refused here, carrying the mesh, so the run says what it built rather than failing further down.
+        if (PlanarBandMesh.HasBand(report.Mesh))
+            throw new PlanarBandRefusedException("a port-driven solve (ports, calibration standards and de-embedding)")
+                { Report = report };
 
         ct.ThrowIfCancellationRequested();
 

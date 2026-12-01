@@ -366,4 +366,8 @@ public sealed class PlanarBandRefusedException(string consumer)
 {
     /// <summary>What refused.</summary>
     public string Consumer { get; } = consumer;
+
+    /// <summary>PCM-5 — the mesh that was refused, when the refusal comes after meshing: its count is the run's own, so
+    /// a caller can still say what the run built (null where the refusal is not about one mesh).</summary>
+    public PlanarMeshReport? Report { get; init; }
 }

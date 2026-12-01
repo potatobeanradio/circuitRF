@@ -1543,7 +1543,7 @@ public static class PlanarPorts
         void Push(int cellIndex)
         {
             var c = mesh.Cells[cellIndex];
-            if (c.LayerIndex != layerIndex) return;
+            if (c.LayerIndex != layerIndex || c.IsBand) return;     // PCM-5: the walk is over grid positions (PCM-6 reads the band)
             int k = c.IY * nx + c.IX;
             if (seen[k]) return;
             seen[k] = true;
@@ -2367,7 +2367,7 @@ public static class PlanarPorts
             // profile and is still not a neighbour. Only on the port's own level: a band is a run of
             // metal, and metal on another level is not continuous with this one whatever it looks
             // like from above.
-            if (c.LayerIndex == port.LayerIndex && bands is not null &&
+            if (c.LayerIndex == port.LayerIndex && bands is not null && !c.IsBand &&
                 BandOf(bands, alongX ? c.IX : c.IY, alongX ? c.IX1 : c.IY1, alongX ? c.IY : c.IX,
                        alongX ? c.IY1 : c.IX1) is { } band)
             {
@@ -3142,7 +3142,8 @@ public static class PlanarPorts
         for (int c = 0; c < mesh.Cells.Count; c++)
         {
             var cell = mesh.Cells[c];
-            if (cell.LayerIndex != layerIndex) continue;
+            // PCM-5 — a band element is no grid position (a port's feed window stays on the grid, R-pcm5-5)
+            if (cell.LayerIndex != layerIndex || cell.IsBand) continue;
             for (int iy = cell.IY; iy < cell.IY1; iy++)
                 for (int ix = cell.IX; ix < cell.IX1; ix++) at[iy * nx + ix] = c;
         }

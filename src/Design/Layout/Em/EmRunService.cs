@@ -441,6 +441,17 @@ public static class EmRunService
         var meshed = ports.Ports.Count > 0
             ? PlanarGroundPath.Extend(problem, ports.Ports).Problem
             : problem;
+        // PCM-5 R-pcm5-7 — and the feed leads the run grows before it meshes (PlanarKernel.Solve, R-fed-1), with the
+        // run's own calibration settings, so the count this reports is the count the run builds. Without them a port on
+        // a non-uniform feed (a curve, a taper, a pad) was previewed without the lead the run adds to it.
+        IReadOnlyList<PlanarFeedLead>? leads = null;
+        if (ports.Ports.Count > 0)
+        {
+            var feed = PlanarFeedExtension.ExtendDetailed(meshed, ports.Ports, PlanarSolveSettings.Default.Calibration,
+                                                          previewFmt);
+            meshed = feed.Problem;
+            leads  = feed.Leads;
+        }
 
         PlanarMeshReport report;
         var preMesh = PlanarMemoryCheck.WithMachineCeiling(setup.PlanarMesh, memoryCeilingBytes,
@@ -455,6 +466,7 @@ public static class EmRunService
                     setup.AcceleratedSolve, meshed.RequiresGeneralKernel),
                 lengthFormat: EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron),
                 ports: ports.Ports,
+                leads: leads,
                 aimOn: setup.AcceleratedSolve);
         }
         catch (OperationCanceledException) { throw; }
@@ -1499,6 +1511,16 @@ public static class EmRunService
             return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
                 ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
                 KernelName: choice.KernelName, Diagnostic: d);
+        }
+        catch (PlanarBandRefusedException ex)
+        {
+            // PCM-5 — Boundary cells = Band built a mesh the solve cannot read yet (brief PCM-6). The user's setting, so a
+            // refusal naming it, carrying the mesh the run built so its count is still reported.
+            if (ex.Report is { } r) notes.AddRange(r.Notes);
+            var d = EmDiagnostics.Forwarded("mesh", ex.Message);
+            return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
+                ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
+                KernelName: choice.KernelName, PlanarMesh: ex.Report, Diagnostic: d);
         }
         catch (PlanarLocalGridRefusedException ex)
         {

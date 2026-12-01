@@ -130,7 +130,8 @@ public static class PlanarLocalGrid
         int Balance,
         bool ForceElementary,
         IReadOnlyList<PlanarPort>? Ports,
-        ViaFootprintPlan Footprints);
+        ViaFootprintPlan Footprints,
+        bool[]? KeepElementary = null);
 
     /// <summary>
     /// Decides the partition and rewrites <paramref name="cells"/> and <paramref name="cellAtPerLayer"/> in place: a
@@ -268,6 +269,11 @@ public static class PlanarLocalGrid
                 foreach (var port in inp.Ports)
                     foreach (var loc in port.NegativeLocation is { } neg ? new[] { port.Location, neg } : new[] { port.Location })
                         ForcePortWindow(inp.Problem, port, loc);
+            // PCM-5 R-pcm5-2 — the conforming band and the positions around it stay elementary, so the band's inner
+            // boundary is the elementary faces it was built against and 2:1 balance is decided on what remains.
+            if (inp.KeepElementary is { } keep)
+                for (int i = 0; i < forced.Length && i < keep.Length; i++)
+                    if (keep[i]) forced[i] = true;
             _forcedSum = Prefix(forced);
 
             // The narrowest metal run through each position, per axis, over every level — measured on the cells.

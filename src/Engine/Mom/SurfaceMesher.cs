@@ -1079,6 +1079,60 @@ public static class SurfaceMesher
             cells.AddRange(kept);
         }
 
+        // ── PCM-5 — THE CONFORMING BAND: metal near an oblique or curved edge leaves the grid ─────────────────────
+        //
+        // Built on the elementary grid every level shares, after any stacked region and before the local grid coarsens
+        // it, so the band's inner boundary is made of elementary faces; the positions around it are kept elementary
+        // below (R-pcm5-2). With no oblique edge on any level nothing here runs and the mesh is Staircase's, bit for bit.
+        PlanarBandLevel?[]? band = null;
+        int bandCutBacks = 0, bandFailedRegions = 0;
+        bool[]? bandKeepElementary = null;
+        if (s.BoundaryCells == PlanarBoundaryCells.Band &&
+            problem.Layers.Any(l => PlanarBandMesher.HasOblique(l.Polygons)))
+        {
+            band = BuildBand(problem, s, gx, gy, x0, y0, cells, cellAtPerLayer, footprints,
+                             stackApplied ? stacked : null, ports, leads, edgeReference, edgeCap, control);
+            var drop = new bool[cells.Count];
+            bandKeepElementary = new bool[nx * ny];
+            for (int li = 0; li < band.Length; li++)
+            {
+                if (band[li] is not { } bl) continue;
+                bandCutBacks += bl.CutBacks;
+                bandFailedRegions += bl.FailedRegions;
+                var at = cellAtPerLayer[li];
+                for (int p = 0; p < bl.Removed.Length; p++)
+                {
+                    if (!bl.Removed[p]) continue;
+                    if (at[p] >= 0) { drop[at[p]] = true; at[p] = -1; }
+                    int ix = p % nx, iy = p / nx;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int jx = ix + dx, jy = iy + dy;
+                            if (jx >= 0 && jx < nx && jy >= 0 && jy < ny) bandKeepElementary[jy * nx + jx] = true;
+                        }
+                }
+            }
+            if (drop.Any(d => d))
+            {
+                var oldToNew = new int[cells.Count];
+                var keptCells = new List<PlanarCell>(cells.Count);
+                for (int ci = 0; ci < cells.Count; ci++)
+                {
+                    if (drop[ci]) { oldToNew[ci] = -1; continue; }
+                    oldToNew[ci] = keptCells.Count;
+                    keptCells.Add(cells[ci]);
+                }
+                foreach (var at in cellAtPerLayer)
+                    for (int k = 0; k < at.Length; k++)
+                        if (at[k] >= 0) at[k] = oldToNew[at[k]];
+                cells.Clear();
+                cells.AddRange(keptCells);
+            }
+            Array.Clear(perLayerCells);
+            foreach (var c in cells) perLayerCells[c.LayerIndex]++;
+        }
+
         // ── PMS-4 — THE LOCAL GRID: today's cells, coarsened into blocks where no line inside is needed ────────────
         //
         // Decided on the cells the tensor grid just built (after any stacked region), so a block is a union of whole
@@ -1100,10 +1154,49 @@ public static class SurfaceMesher
                     Balance: s.LocalGridBalance,
                     ForceElementary: s.LocalGridForceElementary,
                     Ports: ports,
-                    Footprints: footprints),
+                    Footprints: footprints,
+                    KeepElementary: bandKeepElementary),
                 cells, cellAtPerLayer, control);
             Array.Clear(perLayerCells);
             foreach (var c in cells) perLayerCells[c.LayerIndex]++;
+        }
+
+        // PCM-5 / D4 — each level's band elements follow that level's grid cells, so every grid cell index is
+        // renumbered by the elements of the levels below it and nothing else moves.
+        var bandFirstElement = new int[problem.Layers.Count];
+        if (band is not null)
+        {
+            var withBand = new List<PlanarCell>(cells.Count + band.Sum(b => b?.Elements.Count ?? 0));
+            var oldToNew = new int[cells.Count];
+            int ci = 0;
+            for (int li = 0; li < problem.Layers.Count; li++)
+            {
+                while (ci < cells.Count && cells[ci].LayerIndex == li) { oldToNew[ci] = withBand.Count; withBand.Add(cells[ci]); ci++; }
+                bandFirstElement[li] = withBand.Count;
+                if (band[li] is { } bl) withBand.AddRange(bl.Elements);
+            }
+            foreach (var at in cellAtPerLayer)
+                for (int k = 0; k < at.Length; k++)
+                    if (at[k] >= 0) at[k] = oldToNew[at[k]];
+            cells.Clear();
+            cells.AddRange(withBand);
+            Array.Clear(perLayerCells);
+            foreach (var c in cells) perLayerCells[c.LayerIndex]++;
+        }
+
+        // The band's bases of level li, after the level's grid bases (D4).
+        void AddBandBases(int li)
+        {
+            if (band?[li] is not { } bl) return;
+            int first = bandFirstElement[li];
+            var at = cellAtPerLayer[li];
+            foreach (var spec in bl.Bases)
+            {
+                int a = spec.ElementA >= 0 ? first + spec.ElementA : at[spec.GridPositionA];
+                if (a < 0) continue;
+                bases.Add(new PlanarBasis(li, a, first + spec.ElementB, PlanarBasisDirection.Edge)
+                    { EdgeStart = spec.Start, EdgeEnd = spec.End });
+            }
         }
 
         for (int li = 0; li < problem.Layers.Count; li++)
@@ -1114,6 +1207,7 @@ public static class SurfaceMesher
             {
                 int first = bases.Count;
                 LocalGridRooftops(li, cellAt, cells, gx, gy, nx, ny, mergedAfterLayer[li] > 0, conformal, bases);
+                AddBandBases(li);
                 perLayerUnknowns[li] = bases.Count - first;
                 continue;
             }
@@ -1148,6 +1242,7 @@ public static class SurfaceMesher
                             bases.Add(new PlanarBasis(li, a, by, PlanarBasisDirection.Y));
                     }
                 }
+            AddBandBases(li);
             perLayerUnknowns[li] = bases.Count - firstBasis;
         }
 
@@ -1277,6 +1372,7 @@ public static class SurfaceMesher
             Films  = MeshFilms(problem),
             Stacks = stackApplied && s.StackedRegionParallelSheet ? stacked!.Stacks : [],
         };
+        var bandCounts = band is null ? null : BandStats(mesh, band, bandFirstElement);
         if (stackApplied)
             notes.Add($"Stacked regions: {stacked!.Regions:N0} via-joined region(s), {stacked.AreaM2 * 1e12:N0} µm² in " +
                       $"all, are meshed as one conductor inside a {s.StackedRegionRimCells}-cell rim. Not created: " +
@@ -1306,9 +1402,13 @@ public static class SurfaceMesher
         // gridline are the ones it off produces; only the unknown count the verdict is asked of
         // changes. Dense and single-level only — see PlanarRooftopMerge's header.
         bool hasBlocks = local is not null && mesh.HasBlocks;
+        bool bandBuilt = band is not null && band.Any(b => b is { Any: true });
         if (s.RooftopMerging)
         {
-            if (hasBlocks)
+            if (bandBuilt)
+                notes.Add("Rooftop merging is on but was not applied: this mesh carries a conforming band " +
+                          "(Boundary cells = Band), and merging is written for grid rooftops only.");
+            else if (hasBlocks)
                 notes.Add("Rooftop merging is on but was not applied: this mesh is on the local grid, which already " +
                           "coarsens where the size field allows.");
             else if (accel)
@@ -1681,10 +1781,8 @@ public static class SurfaceMesher
             notes.Add($"{staircased} polygon(s) are not axis-aligned and are STAIRCASED — a bend, " +
                       "taper or curve carries a quantisation error that scales with the cell size. " +
                       "Boundary cells = \"Conformal\" cuts the cells to the metal instead.");
-        else if (staircased > 0 && s.BoundaryCells == PlanarBoundaryCells.Band)
-            // PCM-4 — the value exists and is hashed; the band itself is built by brief PCM-5.
-            notes.Add($"{staircased} polygon(s) are not axis-aligned. Boundary cells = \"Band\" is not built by " +
-                      "the mesher yet, so they are STAIRCASED here, exactly as under \"Staircase\".");
+        else if (s.BoundaryCells == PlanarBoundaryCells.Band)
+            notes.AddRange(BandNotes(band, bandCounts, staircased, bandCutBacks, bandFailedRegions, fmt));
         else if (s.BoundaryCells == PlanarBoundaryCells.Conformal)
         {
             notes.Add(staircased > 0
@@ -1767,7 +1865,7 @@ public static class SurfaceMesher
         // PMS-5 — a block mesh's cores are its support mesh's, and PlanarCoreFootprint counts those (R-pms5-3).
         var coreFootprint = new Lazy<PlanarCoreFootprint>(() => limit is null || pastWithNoCores
             ? PlanarCoreFootprint.Estimate(n, cells.Count)
-            : PlanarCoreFootprint.For(accel ? null : mesh, n, cells.Count));
+            : PlanarCoreFootprint.For(accel || bandBuilt ? null : mesh, n, cells.Count));
         if (limit is not null) ceiling = CeilingFor(accel, limit, coreFootprint.Value);
         bool pastMachine = n > ceiling && limit is not null;
         // A sweep with no frequency above 0 Hz is solved as a CONDUCTION network on these rooftops (PlanarDcSolve,
@@ -1781,7 +1879,7 @@ public static class SurfaceMesher
         // the dense bytes, so they also say what the accelerated operator this run actually builds holds — its own
         // estimate, from the near set it will factor (PlanarNearFieldEstimate) — or a run the accelerator holds in
         // well under a gigabyte reads as needing tens.
-        PlanarNearFieldEstimate? aimEstimate = aimOn && !accel && problem.Slab.HeightM > 0
+        PlanarNearFieldEstimate? aimEstimate = aimOn && !accel && !bandBuilt && problem.Slab.HeightM > 0
             ? PlanarNearFieldEstimate.For(mesh, problem.Slab.HeightM, null, control?.Token ?? default)
             : null;
         var verdict = conductionOnly ? PlanarBudgetVerdict.Ok
@@ -1930,7 +2028,256 @@ public static class SurfaceMesher
             ActiveLineFractionY = local?.ActiveFractionY ?? 1.0,
             AcceleratedEstimate = aimEstimate,
             CoreBytes           = limit is null ? 0 : coreFootprint.Value.Bytes,
+            BandLevels          = bandCounts?.Levels ?? [],
+            BandSmallestAngleDeg = bandCounts?.SmallestAngleDeg ?? double.NaN,
+            BandLargestNeighbourRatio = bandCounts?.LargestRatio ?? double.NaN,
+            BandCutBacks        = bandCutBacks + bandFailedRegions,
         };
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+    // PCM-5 — the conforming band
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>PCM-5 — every level's band</b>, built on the elementary grid. Each oblique edge's rows are read off a strip
+    /// meshed by this mesher with the run's own settings (RESOLVED.md §PCM-2), so an oblique edge gets the fan a
+    /// Manhattan edge in its place would get. The VETO is what the band may not take (R-pcm5-5, R-pcm5-6): each port's
+    /// feed window (the chord across the port, and the calibrated end run along it — the grown lead and the drawn uniform
+    /// metal behind it), every via footprint and the cell around it, a stacked region's interior, and a film.
+    /// </summary>
+    private static PlanarBandLevel?[] BuildBand(
+        PlanarProblem problem, PlanarMeshSettings s, double[] gx, double[] gy, double x0, double y0,
+        List<PlanarCell> cells, int[][] cellAtPerLayer, ViaFootprintPlan footprints, PlanarStackedPlan? stacked,
+        IReadOnlyList<PlanarPort>? ports, IReadOnlyList<PlanarFeedLead>? leads, PlanarEdgeReference edgeReference,
+        double edgeCap, RunControl? control)
+    {
+        int nx = gx.Length - 1, ny = gy.Length - 1, L = problem.Layers.Count;
+        var veto = new bool[nx * ny];
+
+        // ports: the feed window — the chord across the port, and along it the calibrated END RUN: the lead the run grew
+        // (outward from the drawn edge) and whatever uniform metal the drawing already had there, EndRunHeights in all,
+        // inward from the lead's far end. With no lead the end run is the drawn metal's own, inward from the port.
+        double endRun = PlanarCalibrationSettings.Default.EndRunHeights * Math.Max(0, problem.Slab.HeightM);
+        double tol = 1e-9 * Math.Max(gx[^1] - gx[0], gy[^1] - gy[0]);
+        if (ports is not null)
+            foreach (var port in ports)
+                foreach (var loc in port.NegativeLocation is { } neg ? new[] { port.Location, neg } : new[] { port.Location })
+                {
+                    bool alongX = port.Side is PlanarPortSide.MinX or PlanarPortSide.MaxX;
+                    var levels = port.LayerIndex is { } pl ? new[] { pl } : Enumerable.Range(0, L).ToArray();
+                    foreach (int li in levels)
+                    {
+                        if (li < 0 || li >= L) continue;
+                        foreach (var poly in problem.Layers[li].Polygons)
+                        {
+                            var (bx0, by0, bx1, by1) = poly.Bounds();
+                            if (loc.X < bx0 - tol || loc.X > bx1 + tol || loc.Y < by0 - tol || loc.Y > by1 + tol) continue;
+                            double inward = port.Side is PlanarPortSide.MinX or PlanarPortSide.MinY ? 1 : -1;
+                            double step = Math.Max(tol, 1e-3 * (alongX ? bx1 - bx0 : by1 - by0));
+                            double at = (alongX ? loc.X : loc.Y) + inward * step;
+                            var (c0, c1) = PortChord(poly, at, alongX, alongX ? loc.Y : loc.X);
+                            if (!(c1 > c0)) (c0, c1) = alongX ? (by0, by1) : (bx0, bx1);
+                            double a = alongX ? loc.X : loc.Y;
+                            double grown = leads?.FirstOrDefault(l => l.PortNumber == port.Number)?.LengthM ?? 0;
+                            double outer = a - inward * grown, inner = a + inward * Math.Max(0, endRun - grown);
+                            double lo = Math.Min(outer, inner), hi = Math.Max(outer, inner);
+                            if (!(hi > lo)) continue;
+                            var (w0, w1, v0, v1) = alongX ? (lo, hi, c0, c1) : (c0, c1, lo, hi);
+                            MarkBox(veto, gx, gy, Math.Max(w0, bx0), Math.Min(w1, bx1), Math.Max(v0, by0), Math.Min(v1, by1));
+                        }
+                    }
+                }
+
+        // via footprints and the cell around each
+        var viaPos = new bool[nx * ny];
+        foreach (var group in footprints.Vias)
+            foreach (var box in group.Boxes)
+                for (int iy = box.Y0; iy <= box.Y1; iy++)
+                    for (int ix = box.X0; ix <= box.X1; ix++)
+                        viaPos[iy * nx + ix] = true;
+        for (int p = 0; p < viaPos.Length; p++)
+        {
+            if (!viaPos[p]) continue;
+            int ix = p % nx, iy = p / nx;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int jx = ix + dx, jy = iy + dy;
+                    if (jx >= 0 && jx < nx && jy >= 0 && jy < ny) veto[jy * nx + jx] = true;
+                }
+        }
+
+        // a stacked region's interior, and a film
+        if (stacked is not null)
+            for (int p = 0; p < veto.Length && p < stacked.InteriorChainAt.Length; p++)
+                if (stacked.InteriorChainAt[p] >= 0) veto[p] = true;
+        for (int li = 0; li < L; li++)
+        {
+            var at = cellAtPerLayer[li];
+            for (int p = 0; p < at.Length; p++)
+                if (at[p] >= 0 && (cells[at[p]].Film >= 0 || cells[at[p]].Stack >= 0)) veto[p] = true;
+        }
+
+        // the strip a straight edge of length L and width W would be meshed as, on this run's settings
+        var stripSettings = s with
+        {
+            Auto = false, BoundaryCells = PlanarBoundaryCells.Staircase, LocalGrid = false, RooftopMerging = false,
+            StackedRegions = false, MemoryLimitBytes = null,
+        };
+        var stripCache = new Dictionary<(long, long, bool, int), (double[] Ys, double[] Xs)>();
+
+        var result = new PlanarBandLevel?[L];
+        control?.BeginStage("building the conforming band", L, "level");
+        for (int li = 0; li < L; li++)
+        {
+            var layer = problem.Layers[li];
+            if (!PlanarBandMesher.HasOblique(layer.Polygons)) { control?.TickStage(); continue; }
+            int level = li;
+            (double[] Ys, double[] Xs) Strip(double lenUm, double wUm, bool fan)
+            {
+                var key = ((long)Math.Round(lenUm * 1e3), (long)Math.Round(wUm * 1e3), fan, level);
+                if (stripCache.TryGetValue(key, out var hit)) return hit;
+                double lm = lenUm * 1e-6, wm = wUm * 1e-6;
+                var rect = new PlanarPolygon([new EmPoint(0, 0), new EmPoint(lm, 0), new EmPoint(lm, wm), new EmPoint(0, wm)]);
+                var strip = problem with
+                {
+                    Layers = [layer with { Polygons = [rect], Films = [] }],
+                    Vias = null, GroundOutline = null, AnalyticAlternatives = null,
+                };
+                PlanarMesh m;
+                try
+                {
+                    m = Mesh(strip, fan ? stripSettings : stripSettings with { EdgeMesh = false }, edgeReference,
+                             edgeRefinementCap: edgeCap).Mesh;
+                }
+                catch (PlanarMeshRefusedException ex) { m = ex.Report.Mesh; }
+                double sy0 = m.GridY[0], sx0 = m.GridX[0];
+                var ys = m.GridY.Select(v => (v - sy0) * 1e6).Where(v => v <= wUm + 1e-6).ToList();
+                if (ys.Count < 2) ys = [0, wUm]; else ys[^1] = wUm;     // the strip's top edge is the metal's own width
+                var xs = m.GridX.Select(v => (v - sx0) * 1e6).ToArray();
+                return stripCache[key] = ([.. ys], xs);
+            }
+            result[li] = PlanarBandMesher.Build(new PlanarBandLevelInputs(
+                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control));
+            control?.TickStage();
+        }
+        return result;
+    }
+
+    private static void MarkBox(bool[] mark, double[] gx, double[] gy, double x0, double x1, double y0, double y1)
+    {
+        if (!(x1 > x0) || !(y1 > y0)) return;
+        int nx = gx.Length - 1;
+        for (int iy = 0; iy < gy.Length - 1; iy++)
+        {
+            if (gy[iy + 1] <= y0 || gy[iy] >= y1) continue;
+            for (int ix = 0; ix < nx; ix++)
+                if (gx[ix + 1] > x0 && gx[ix] < x1) mark[iy * nx + ix] = true;
+        }
+    }
+
+    /// <summary>The interval of a polygon's metal on the line across a port (x = at, transverse y, or y = at, transverse
+    /// x) containing <paramref name="near"/>, or the nearest one; (0, 0) when the line misses it.</summary>
+    private static (double Lo, double Hi) PortChord(PlanarPolygon poly, double at, bool transverseIsY, double near)
+    {
+        var xs = new List<double>();
+        foreach (var ring in new[] { poly.Outer }.Concat(poly.HoleRings))
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                var (pa, pb) = (ring[j], ring[i]);
+                double ua = transverseIsY ? pa.X : pa.Y, ub = transverseIsY ? pb.X : pb.Y;
+                if ((ua > at) == (ub > at)) continue;
+                double va = transverseIsY ? pa.Y : pa.X, vb = transverseIsY ? pb.Y : pb.X;
+                xs.Add(va + (at - ua) * (vb - va) / (ub - ua));
+            }
+        xs.Sort();
+        (double, double) best = (0, 0);
+        double bestD = double.PositiveInfinity;
+        for (int k = 0; k + 1 < xs.Count; k += 2)
+        {
+            double d = near < xs[k] ? xs[k] - near : near > xs[k + 1] ? near - xs[k + 1] : 0;
+            if (d < bestD) { bestD = d; best = (xs[k], xs[k + 1]); }
+        }
+        return best;
+    }
+
+    private sealed record BandSummary(IReadOnlyList<PlanarBandLevelCounts> Levels, double SmallestAngleDeg, double LargestRatio);
+
+    /// <summary>PCM-5 R-pcm5-7 — the band's counts per level, its smallest angle and its largest neighbour ratio, read off
+    /// the finished mesh.</summary>
+    private static BandSummary BandStats(PlanarMesh mesh, PlanarBandLevel?[] band, int[] firstElement)
+    {
+        var levels = new List<PlanarBandLevelCounts>();
+        var basesPerLevel = new int[band.Length];
+        double worstRatio = double.NaN;
+        foreach (var b in mesh.Bases)
+        {
+            if (!b.IsEdge) continue;
+            basesPerLevel[b.LayerIndex]++;
+            double r = Math.Sqrt(mesh.Cells[b.CellA].Area / mesh.Cells[b.CellB].Area);
+            if (r < 1) r = 1 / r;
+            if (double.IsNaN(worstRatio) || r > worstRatio) worstRatio = r;
+        }
+        double minAngle = double.NaN;
+        foreach (var c in mesh.Cells)
+        {
+            if (c.Shape is not { } sh) continue;
+            var ring = sh.Ring;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var p = ring[(i + ring.Count - 1) % ring.Count]; var v = ring[i]; var q = ring[(i + 1) % ring.Count];
+                double ux = p.X - v.X, uy = p.Y - v.Y, wx = q.X - v.X, wy = q.Y - v.Y;
+                double ang = Math.Abs(Math.Atan2(ux * wy - uy * wx, ux * wx + uy * wy)) * 180 / Math.PI;
+                if (double.IsNaN(minAngle) || ang < minAngle) minAngle = ang;
+            }
+        }
+        for (int li = 0; li < band.Length; li++)
+        {
+            if (band[li] is not { } bl || !bl.Any) continue;
+            levels.Add(new PlanarBandLevelCounts(li, bl.RotatedRectangles, bl.Trapezoids, bl.Triangles, basesPerLevel[li],
+                                                 bl.ArcPairs, bl.CutBacks + bl.FailedRegions));
+        }
+        _ = firstElement;
+        return new BandSummary(levels, minAngle, worstRatio);
+    }
+
+    /// <summary>PCM-5 — what the band did, said in the mesh notes.</summary>
+    private static IEnumerable<EmFinding> BandNotes(PlanarBandLevel?[]? band, BandSummary? counts, int staircased,
+                                                    int cutBacks, int failedRegions, PlanarLengthFormat fmt)
+    {
+        _ = fmt;
+        if (band is null || counts is null || counts.Levels.Count == 0)
+        {
+            yield return staircased > 0
+                ? $"Boundary cells = \"Band\": {staircased} polygon(s) are not axis-aligned, but every place the band " +
+                  "would have gone is a port's feed window, a via footprint, a stacked region or a film, so they are " +
+                  "STAIRCASED there, as under \"Staircase\"."
+                : "Boundary cells = \"Band\", but this artwork is entirely axis-aligned, so no band was needed — the mesh " +
+                  "is identical to the staircased one.";
+            yield break;
+        }
+        int rects = counts.Levels.Sum(l => l.RotatedRectangles), traps = counts.Levels.Sum(l => l.CurvedRowCells);
+        int tris = counts.Levels.Sum(l => l.Triangles), bases = counts.Levels.Sum(l => l.Bases);
+        int arcs = counts.Levels.Sum(l => l.ArcPairs);
+        yield return $"Boundary cells = \"Band\": the metal near every oblique or curved edge is meshed as drawn — " +
+                     $"{rects:N0} rectangle(s) in rows along straight oblique edges, " +
+                     (traps > 0 ? $"{traps:N0} curved-row cell(s) on {arcs:N0} circular arc pair(s), " : "") +
+                     $"{tris:N0} triangle(s), {bases:N0} unknown(s); the interior stays on the grid. Smallest angle " +
+                     $"{counts.SmallestAngleDeg:0.#}°, largest neighbour size ratio {counts.LargestRatio:0.#}.";
+        if (arcs > 0)
+            yield return $"{arcs:N0} circular arc pair(s) were re-flattened at one angular step, so both edges' chords are " +
+                         "parallel and the rows across follow the curve. The step gives the arc the columns a straight line of " +
+                         "its length gets, and no chord sags by more than half the first row or 5 % of the width, which bounds how " +
+                         "far the outline moves.";
+        if (cutBacks > 0)
+            yield return $"{cutBacks:N0} band region(s) were cut back to the grid because they would have entered a port's " +
+                         "feed window, a via footprint (or the cell around it), a stacked region or a film; the oblique metal " +
+                         "there is staircased.";
+        if (failedRegions > 0)
+            yield return EmFinding.Warn($"{failedRegions:N0} band region(s) could not be triangulated and were left on the grid " +
+                                        "(staircased): " + string.Join("; ", band.Where(b => b is not null)
+                                            .SelectMany(b => b!.Failures).Distinct().Take(3)) + ".");
     }
 
     /// <summary>
@@ -4093,7 +4440,7 @@ public static class SurfaceMesher
         {
             var present = new bool[nx * ny];
             foreach (var c in mesh.Cells)
-                if (c.LayerIndex == li) present[c.IY * nx + c.IX] = true;
+                if (c.LayerIndex == li && !c.IsBand) present[c.IY * nx + c.IX] = true;
 
             for (int iy = 0; iy < ny; iy++)
             {

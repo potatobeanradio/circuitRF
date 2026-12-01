@@ -303,7 +303,7 @@ public class ConformalBoundaryCellsUiTests
     /// The combo is sourced from the ENGINE's list of what the mesher can produce rather than
     /// hand-listed in the panel, so a boundary model the mesher builds cannot silently fail to appear
     /// — the one way this control could quietly stop offering something the engine supports. PCM-4:
-    /// the enum's third value (Band) is not in it until brief PCM-5 builds it into the mesher.
+    /// the enum's third value (Band) is not in it; PCM-5 built it into the mesher and left the panel to PCM-9.
     /// </summary>
     [Fact]
     public void TheChoiceList_ComesFromTheEngine_NotAHandWrittenList()
