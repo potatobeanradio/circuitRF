@@ -622,6 +622,8 @@
                                         ToolTip="Open or close the Layers list of the active layout (L in the layout). Requires an active layout."/>
                         <NativeMenuItem Header="Show Ratsnest" Command="{Binding ToggleRatsnestCommand}" ToggleType="CheckBox" IsChecked="{Binding IsRatsnestShown, Mode=OneWay}"
                                         ToolTip="Thin lines between pins that share a net and are not yet joined by copper — a guide, never drawn into the layout. On after Update Layout from Schematic. Requires an active layout."/>
+                        <NativeMenuItem Header="Show DC Operating Point" Command="{Binding ToggleDcOperatingPointCommand}" ToggleType="CheckBox" IsChecked="{Binding IsDcOperatingPointShown, Mode=OneWay}"
+                                        ToolTip="The last DC run's node voltages, probe currents and device operating-point values, written on the schematic. Greyed once the schematic changes, until the next run. Requires an active schematic."/>
                         <NativeMenuItemSeparator/>
                         <NativeMenuItem Header="Panels">
                             <NativeMenuItem.Menu>
@@ -1844,6 +1846,11 @@
                           ToggleType="CheckBox"
                           IsChecked="{Binding IsRatsnestShown, Mode=OneWay}"
                           ToolTip.Tip="Thin lines between pins that share a net and are not yet joined by copper — a guide, never drawn into the layout. On after Update Layout from Schematic. Requires an active layout."/>
+                <MenuItem Header="Show _DC Operating Point"
+                          Command="{Binding ToggleDcOperatingPointCommand}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding IsDcOperatingPointShown, Mode=OneWay}"
+                          ToolTip.Tip="The last DC run's node voltages, probe currents and device operating-point values, written on the schematic. Greyed once the schematic changes, until the next run. Requires an active schematic."/>
                 <Separator/>
                 <!-- Reopen a closed tool panel. Without these, closing one strands it until
                      Reset Layout, which also discards every other panel placement. -->

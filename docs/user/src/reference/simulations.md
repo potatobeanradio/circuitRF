@@ -58,6 +58,11 @@ and source stepping for convergence robustness.
 
 <p class="small">Read currents directly with an <a href="components.html#iprobe">IProbe</a> in series, and name a voltage with a <a href="components.html#vprobe">VProbe</a> on the wire.</p>
 
+**View ▸ Show DC Operating Point** writes the result on the schematic: every net's voltage, every
+IProbe's current and a compact-model device's main operating-point values. Labels are greyed once the
+schematic changes, until the next run. See
+[The DC operating point on the schematic](schematic-editor.html#dc-operating-point).
+
 ## S-Parameters {#s-parameters}
 
 **Computes:** the linear, small-signal multiport network parameters over a frequency sweep — the

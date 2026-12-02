@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CircuitRF.Design.Plugins;
+using RfCore.Data;
+
+namespace CircuitRF.Ui.Schematic;
+
+/// <summary>
+/// View ▸ Show DC Operating Point: a finished run's DC result as text on the schematic. Framework-free.
+///
+/// <para>Reads only what the run already stored (<c>DcResultPacker</c>'s cubes): <c>V</c> on the <c>node</c> axis —
+/// written at one pin of each net — <c>I</c> on the <c>branch</c> axis beside each current probe, and <c>OP</c> on the
+/// <c>opvar</c> axis beside each compact-model device, keyed <c>&lt;instance&gt;.&lt;variable&gt;</c>. A swept DC,
+/// HB and transient keep no single operating point of this shape, so they give none. The nets come from the
+/// extraction the run used (<see cref="NetExtractor.PinNet"/>), so a label sits where the run bound that net.</para>
+/// </summary>
+public static class DcOperatingPoint
+{
+    private const double Gap  = 30;   // world units off the pin, so the text clears the pin dot
+    private const double Step = 80;   // one text line
+
+    // ponytail: a fixed list of the variables worth a glance; a model declaring tens more keeps them in the Data Display.
+    private static readonly HashSet<string> Shown = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ic", "ib", "ie", "id", "ids", "ig", "vbe", "vce", "vbc", "vgs", "vds", "vbs", "vth",
+        "gm", "gds", "go", "region", "p", "pd", "pdiss",
+    };
+
+    /// <summary>The labels for the first single-point DC result among <paramref name="results"/>, or null when the
+    /// run produced none.</summary>
+    public static IReadOnlyList<DcOpLabel>? Build(IReadOnlyList<NetExtractor.PinNet> pins, IEnumerable<AnalysisResult> results)
+    {
+        var dc = results.Select(r => r.Data).FirstOrDefault(d =>
+            d.Contains("V") && d["V"] is { Rank: 1 } v && v.Axes[0].Name == "node" && v.Axes[0].Labels is not null);
+        if (dc is null) return null;
+
+        var labels = new List<DcOpLabel>();
+
+        // Node voltages, one per net, at the first pin on it. Ground needs no label.
+        var volts = Values(dc["V"]);
+        foreach (var pin in pins.GroupBy(p => p.Net).Select(g => g.First()))
+            if (pin.Net != "0" && volts.TryGetValue(pin.Net, out double v))
+                labels.Add(new DcOpLabel(pin.X + Gap, pin.Y - Gap, PluginValueFormat.Number(v, "V")));
+
+        // Per part: a probe's current, then its operating-point variables, stacked beside the part's pins.
+        var lines = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (dc.Contains("I") && dc["I"] is { Rank: 1 } ic && ic.Axes[0].Name == "branch")
+            foreach (var (name, i) in Values(ic))
+                Line(name, PluginValueFormat.Number(i, "A"));
+        if (dc.Contains("OP") && dc["OP"] is { Rank: 1 } op)
+            foreach (var (key, x) in Values(op))
+            {
+                int dot = key.LastIndexOf('.');
+                if (dot <= 0 || !Shown.Contains(key[(dot + 1)..])) continue;
+                string name = key[(dot + 1)..];
+                Line(key[..dot], $"{name} = {PluginValueFormat.Number(x, UnitOf(name))}");
+            }
+
+        foreach (var part in pins.GroupBy(p => p.Instance))
+        {
+            if (!lines.TryGetValue(part.Key, out var text)) continue;
+            // A line below the pins: the net voltage written up and right of a pin then never shares its row.
+            double x = part.Max(p => p.X) + Gap, y = part.Average(p => p.Y) + Step;
+            for (int k = 0; k < text.Count; k++)
+                labels.Add(new DcOpLabel(x, y + k * Step, text[k]));
+        }
+        return labels;
+
+        void Line(string instance, string text)
+        {
+            if (!lines.TryGetValue(instance, out var l)) lines[instance] = l = [];
+            l.Add(text);
+        }
+    }
+
+    private static Dictionary<string, double> Values(DataCube cube)
+    {
+        var d = new Dictionary<string, double>(StringComparer.Ordinal);
+        var names = cube.Axes[0].Labels!;
+        var vals  = cube.RealValues;
+        for (int k = 0; k < names.Length; k++) d.TryAdd(names[k], vals[k]);
+        return d;
+    }
+
+    // ponytail: the run stores no unit per operating-point variable; the first letter's convention covers the shown list.
+    private static string? UnitOf(string name) => char.ToLowerInvariant(name[0]) switch
+    {
+        'i' => "A", 'v' => "V", 'g' => "S", 'p' => "W", _ => null,
+    };
+}

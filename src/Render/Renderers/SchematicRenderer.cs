@@ -421,6 +421,17 @@ public static class SchematicRenderer
             }
         }
 
+        // ── DC operating point (View ▸ Show DC Operating Point) ───────────────
+        if (!isLod && !isSimplified && overlay?.DcOpLabels is { Count: > 0 } dcOp)
+        {
+            using var dcPaint = new SKPaint { IsAntialias = true, Color = overlay.DcOpStale ? theme.TunedText.WithAlpha(90) : theme.TunedText };
+            foreach (var l in dcOp)
+            {
+                var (lx, ly) = ToPixel(l.X, l.Y, panX, panY, zoom);
+                canvas.DrawText(l.Text, lx, ly, SKTextAlign.Left, textFont, dcPaint);
+            }
+        }
+
         // ── Free lines, rectangles and circles (canvas objects) ───────────────
         // An imported drawing's own graphics — a box drawn round a filter, a divider. Drawn like the free text below.
         if (!isLod)

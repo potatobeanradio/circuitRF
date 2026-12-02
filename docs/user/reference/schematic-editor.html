@@ -1522,6 +1522,21 @@ what <a href="measurements.html">Measurements</a> are for.</p>
 <a href="netlist.html">netlist</a>, with <strong>Simulate ▸ Generate Netlist</strong> producing the
 <code>.cnl</code>. See <a href="cli.html">The Command Line</a>.</p>
 </div>
+<h3 id="dc-operating-point">The DC operating point on the schematic</h3>
+<p><strong>View ▸ Show DC Operating Point</strong> writes the last run's DC result on the schematic itself. It is off
+by default, and set per schematic.</p>
+<ul>
+<li><strong>Node voltages:</strong> each net's voltage, beside one pin on that net. Ground has no label.</li>
+<li><strong>Probe currents:</strong> each <a href="components.html#iprobe">IProbe</a>'s current, beside the probe.</li>
+<li><strong>Device values:</strong> a compact-model device's main operating-point values, beside the device: its
+currents, junction voltages, <code>gm</code>, <code>gds</code> and <code>region</code>. All of its values are in the Data Display,
+under the <code>OP</code> cube.</li>
+</ul>
+<p>Values use engineering prefixes (<code>4 V</code>, <code>40 mA</code>, <code>gm = 40 mS</code>). They come from the run's single-point
+<a href="simulations.html#dc">DC</a> analysis, so a run with no DC analysis, or one whose DC is swept, leaves
+the labels as they were.</p>
+<p>Any edit to the schematic after the run greys the labels: they describe the circuit as it was
+simulated. The next run that has a DC analysis refreshes them.</p>
 <h2 id="find">Finding a component</h2>
 <p><strong>Design ▸ Find Instance…</strong> — <kbd>⌘F</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd> — opens the <strong>Instances</strong>
 panel for the schematic you are working in and puts the cursor in its search box, so you can type a
