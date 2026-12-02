@@ -354,16 +354,8 @@ public sealed class PlanarKernel
                           lengthFormat: lengthFormat, ports: ports, leads: leads,
                           aimOn: st.Fill?.Aim is not null);
         if (!report.CanSolve) throw new PlanarMeshRefusedException(report);
-        // PCM-6 — a band mesh solves through PlanarBandFill (dense, single-level). What it cannot yet do is refused here,
-        // carrying the mesh, so the run says what it built rather than failing further down: the accelerated solve
-        // (R-pcm6-5) and a band on more than one level or beside a via (R-pcm6-6 — the band fill is single-level).
-        if (PlanarBandMesh.HasBand(report.Mesh))
-        {
-            if (st.Fill?.Aim is not null)
-                throw PlanarBandMesh.AcceleratedRefusal(report);
-            if (meshed.RequiresGeneralKernel)
-                throw PlanarBandMesh.MultiLevelRefusal(report);
-        }
+        // PCM-6b — a band mesh solves through PlanarBandFill on every kernel and in the accelerated solve; nothing about the
+        // band is refused after meshing any more (an edge port on an oblique edge still is, before it).
 
         ct.ThrowIfCancellationRequested();
 

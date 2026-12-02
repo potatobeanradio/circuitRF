@@ -146,7 +146,10 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
 {
     private readonly PlanarAimGeometry _g;
     private readonly PlanarAimSettings _st;
-    private readonly PlanarMesh _mesh;
+    private readonly PlanarMesh _mesh;      // the mesh solved for: the band mesh when there is one
+    private readonly PlanarMesh _gmesh;     // the grid part the grid's own arithmetic indexes (the same mesh with no band)
+    private readonly int[]? _gridOf;        // PCM-6b — mesh basis → grid basis, null with no band
+    private readonly PlanarBandFill.ViaBand? _viaBand;
 
     private readonly int _nh, _nz, _n;
     private readonly int _side, _nx, _ny, _px, _py;
@@ -229,7 +232,12 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         var fillSt = cores.Settings;
         _g    = g;
         _st   = g.Settings;
-        _mesh = cores.Mesh;
+        _mesh = g.Mesh;
+        _gmesh = cores.Mesh;
+        var band = g.Band;
+        _gridOf = band?.GridBasisOf;
+        var bandFill = band is null ? null : PlanarBandFill.BandEntryFill.General(band, set, levels, omega);
+        _viaBand = band is null ? null : new PlanarBandFill.ViaBand(band, set, levels, bandFill!.Pairings, omega);
         _nh   = g.HorizontalCount;
         _nz   = g.VerticalCount;
         _n    = _nh + _nz;
@@ -250,7 +258,12 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // table — which is what makes its border the dense fill's arithmetic rather than a copy of it.
         var pr = PlanarFill.MultiLevelPairings.Resolve(cores, set, levels, fillSt);
 
-        int layers = pr.TermsQ.GetLength(0);
+        // PCM-6b — the grid's pairings are sized from the GRID mesh; a band mesh can name a level its grid part does not
+        // (a level that is all band), so the level arrays are sized from the mesh solved for and the grid's loops stay
+        // within the grid's own.
+        int prLayers = pr.TermsQ.GetLength(0);
+        int layers = prLayers;
+        foreach (var c in _mesh.Cells) layers = Math.Max(layers, c.LayerIndex + 1);
 
         // ── which levels the HORIZONTAL bases live on ─────────────────────────────────────────
         _layerSheet = new int[layers];
@@ -287,8 +300,15 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                 // decomposition is both correct and already accurate here. The near set's own
                 // correction (nearExact − AimEntry) cancels this table exactly, so the treated near
                 // entries below are consistent with it.
-                var tq = pr.TermsQFar[la, lb];
-                var ta = pr.TermsA[la, lb];
+                PlanarKernelTerms? tq, ta;
+                if (bandFill is not null)
+                {
+                    // PCM-6b — on a band mesh the band's own pairings name every level with a support, band-only ones
+                    // included; the untreated view, for the reason above
+                    var bp = bandFill.Pairings.At(la, lb);
+                    (tq, ta) = (bp.QFar, bp.A);
+                }
+                else (tq, ta) = (pr.TermsQFar[la, lb], pr.TermsA[la, lb]);
                 if (tq is null) continue;                      // no cell pairing across these levels
 
                 var ka = new Complex[(long)_nx * _ny];
@@ -331,8 +351,8 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // One PlanarPulsePotential per (layer, layer) — shared by the horizontal near field and by
         // the border, so the two halves cannot hold separate remainder memos of the same function.
         var pulse = new PlanarPulsePotential?[layers, layers];
-        for (int la = 0; la < layers; la++)
-            for (int lb = la; lb < layers; lb++)
+        for (int la = 0; la < prLayers; la++)
+            for (int lb = la; lb < prLayers; lb++)
                 if (pr.TermsQ[la, lb] is { } t)
                     // MIM-8 — the near field and the border get the dense fill's own tier: the
                     // treated view plus the closed-form images for a pair whose ρ range reaches the
@@ -344,8 +364,8 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                                                  pr.RemQFar[la, lb]);
 
         var hFill = new PlanarEntryFill?[layers, layers];
-        for (int la = 0; la < layers; la++)
-            for (int lb = la; lb < layers; lb++)
+        for (int la = 0; la < prLayers; la++)
+            for (int lb = la; lb < prLayers; lb++)
                 if (pr.TermsA[la, lb] is { } t && pulse[la, lb] is { } p)
                     hFill[la, lb] = hFill[lb, la] = new PlanarEntryFill(g.EntryCores, t, p, omega);
 
@@ -363,6 +383,15 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                 int j = _colIdx[k];
                 if (j < i) continue;
                 int lj = _mesh.Bases[j].LayerIndex;
+                // PCM-6b R-6b-7 — a pair with a band half is the band fill's; a grid pair is the grid's by grid index
+                if (_gridOf is { } go)
+                {
+                    if (go[i] < 0 || go[j] < 0) { nearExact[k] = bandFill!.At(i, j); continue; }
+                    nearExact[k] = hFill[li, lj] is { } fg
+                        ? fg.At(go[i], go[j])
+                        : _scalarScale * ScalarSum(g.EntryCores.DivHalves, pulse, go[i], go[j]);
+                    continue;
+                }
                 // hFill is null only for a (level, level) pairing that no SAME-DIRECTION horizontal
                 // pair spans — x̂ on one level and ŷ on the other, say. D5 makes the vector block
                 // identically zero there, so the entry is the scalar half alone, which is exactly
@@ -455,18 +484,27 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                     zzPulse[si, sj] = new PlanarPulsePotential(_g.EntryCores, z.T, z.R);
 
         // ── Z_hz: one horizontal row, every via column ────────────────────────────────────────
+        //    PCM-6b — a band row is ViaBand's (the via × band arithmetic the dense band fill uses); a grid row is the
+        //    grid's own, by grid index (G is the identity with no band).
+        int G(int b) => _gridOf?[b] ?? b;
         PlanarFill.ForRowsOf(st, _nh, i =>
         {
-            var bi = _mesh.Bases[i];
+            if (_gridOf is { } go && go[i] < 0)
+            {
+                for (int k = 0; k < _nz; k++) _hz[(long)i * _nz + k] = _viaBand!.Entry(_nh + k, i);
+                return;
+            }
+            int gi = G(i);
+            var bi = _gmesh.Bases[gi];
             for (int k = 0; k < _nz; k++)
             {
-                int j = _nh + k;
-                var bj = _mesh.Bases[j];
-                Complex s = ScalarSum(div, pulse, i, j);
+                int gj = G(_nh + k);
+                var bj = _gmesh.Bases[gj];
+                Complex s = ScalarSum(div, pulse, gi, gj);
 
-                int sv = pr.SpanOfBasis[j];
+                int sv = pr.SpanOfBasis[gj];
                 Complex v = pr.Spans[sv].Length
-                          * PlanarFill.MixedEntryOf(_mesh, bj, bi, pr.Halves[i],
+                          * PlanarFill.MixedEntryOf(_gmesh, bj, bi, pr.Halves[gi],
                                                     pr.Mixed[sv, bi.LayerIndex]!, rhoFloor, st);
 
                 _hz[(long)i * _nz + k] = _scalarScale * s + _vectorScale * v;
@@ -476,30 +514,30 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // ── Z_zz: the via block, upper triangle then mirrored ─────────────────────────────────
         PlanarFill.ForRowsOf(st, _nz, k =>
         {
-            int i = _nh + k;
-            var bi = _mesh.Bases[i];
+            int i = G(_nh + k);
+            var bi = _gmesh.Bases[i];
             int si = pr.SpanOfBasis[i];
             for (int l = k; l < _nz; l++)
             {
-                int j = _nh + l;
-                var bj = _mesh.Bases[j];
+                int j = G(_nh + l);
+                var bj = _gmesh.Bases[j];
 
                 Complex s = ScalarSum(div, pulse, i, j);
 
                 // R-zz-1's Tier 1 instrument, on the accelerated path too: the widest LATERAL
                 // separation this arm — the only consumer of G_A^zz anywhere — actually asks about.
                 diagnostics?.ObserveVerticalPair(
-                    PlanarFill.CellPairSpanOf(_mesh.Cells[bi.CellA], _mesh.Cells[bj.CellA]));
+                    PlanarFill.CellPairSpanOf(_gmesh.Cells[bi.CellA], _gmesh.Cells[bj.CellA]));
 
                 int sj = pr.SpanOfBasis[j];
                 var spanI = pr.Spans[si];
                 var spanJ = pr.Spans[sj];
                 var zz = pr.Zz[si, sj]!.Value;
                 Complex core = zzPulse[si, sj]!.At(bi.CellA, bj.CellA);
-                core += PlanarFill.SingularPrismPartOf(_mesh, zz.Asym, bi.CellA, bj.CellA,
+                core += PlanarFill.SingularPrismPartOf(_gmesh, zz.Asym, bi.CellA, bj.CellA,
                                                        spanI, spanJ, st);
                 if (pr.ZzPrisms[si, sj] is { } prisms)
-                    core += ViaZIntegral.SplitPrismPart(_mesh, prisms, bi.CellA, bj.CellA, st);
+                    core += ViaZIntegral.SplitPrismPart(_gmesh, prisms, bi.CellA, bj.CellA, st);
 
                 Complex v = _scalarScale * s
                           + _vectorScale * spanI.Length * spanJ.Length * core;
@@ -509,7 +547,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                 // no barrel. The dense multi-level fill adds exactly this, in exactly this place
                 // (PlanarFill.AddSurfaceImpedance).
                 if (k == l && st.ConductorLoss is { } loss)
-                    v += loss.BarrelAt(_mesh, levels, bi, omega);
+                    v += loss.BarrelAt(_gmesh, levels, bi, omega);
 
                 _zz[(long)k * _nz + l] = v;
                 _zz[(long)l * _nz + k] = v;
@@ -520,7 +558,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
 
     /// <summary>D4's cell-pulse potential at the pairing the two cells' own LEVELS name.</summary>
     private Complex P(PlanarPulsePotential?[,] pulse, int cellA, int cellB)
-        => pulse[_mesh.Cells[cellA].LayerIndex, _mesh.Cells[cellB].LayerIndex]!.At(cellA, cellB);
+        => pulse[_gmesh.Cells[cellA].LayerIndex, _gmesh.Cells[cellB].LayerIndex]!.At(cellA, cellB);
 
     /// <summary>D4's signed sum of four cell-pair potentials — the scalar half of any entry,
     /// whichever families the two bases belong to.</summary>
@@ -550,6 +588,8 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         int sa = _sheetOfBasis[i], sb = _sheetOfBasis[j];
         var gq = _gq[sa, sb]!;
         var ga = _ga[sa, sb];
+        if (a.Direction == PlanarBasisDirection.Edge || b.Direction == PlanarBasisDirection.Edge)
+            return AimProjection.EntryOfComponents(a, b, s, _ny, gq, ga, _scalarScale, _vectorScale);
         bool sameDir = a.Direction == b.Direction && ga is not null;
 
         Complex q = Complex.Zero, v = Complex.Zero;
@@ -597,6 +637,11 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
             if (xi == Complex.Zero) continue;
             var st = _stencils[i];
             int sh = _sheetOfBasis[i];
+            if (st.Direction == PlanarBasisDirection.Edge)
+            {
+                AimProjection.ScatterEdge(st, s, _py, xi, _srcX[sh], _srcY[sh], _srcQ[sh]);
+                continue;
+            }
             var cur = st.Direction == PlanarBasisDirection.X ? _srcX[sh] : _srcY[sh];
             var chg = _srcQ[sh];
             for (int k = 0; k < s; k++)
@@ -649,6 +694,12 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
             {
                 if (_sheetOfBasis[i] != a) continue;
                 var st = _stencils[i];
+                if (st.Direction == PlanarBasisDirection.Edge)
+                {
+                    var (ev, es) = AimProjection.GatherEdge(st, s, _py, _accX, _accY, _accQ);
+                    y[i] = _vectorScale * ev + _scalarScale * es;
+                    continue;
+                }
                 var cur = st.Direction == PlanarBasisDirection.X ? _accX : _accY;
                 Complex vec = Complex.Zero, sca = Complex.Zero;
                 for (int k = 0; k < s; k++)

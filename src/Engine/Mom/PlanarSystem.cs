@@ -368,6 +368,19 @@ public sealed class PlanarSystem : IPlanarOperator
     }
 
     /// <summary>
+    /// <b>PCM-6b — a band mesh on the general kernel</b>: several levels, a layered stack, vias on their grid footprints.
+    /// The grid block is <see cref="PlanarFill.FillMultiLevelLower"/>'s and the band rows are
+    /// <see cref="PlanarBandFill.FillMultiLevelLower"/>'s.
+    /// </summary>
+    public static PlanarSystem BuildMultiLevel(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels,
+                                               double omega)
+    {
+        ArgumentNullException.ThrowIfNull(cores);
+        GuardCeiling(cores.UnknownCount, cores.Mesh.Cells.Count, cores.Settings.MemoryLimitBytes);
+        return new PlanarSystem(PlanarBandFill.FillMultiLevelLower(cores, set, levels, omega), cores.Settings);
+    }
+
+    /// <summary>
     /// <b>L9d/M1 — the same thing for a MULTI-LEVEL mesh.</b> A separate entry point rather than a
     /// widened <see cref="Build(PlanarFillCores, PlanarKernelTerms, PlanarKernelTerms, double)"/>,
     /// because the two take genuinely different objects: L8's pair is one fit per component for the

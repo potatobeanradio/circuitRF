@@ -27,7 +27,7 @@ internal static class Pcm6
     // feed on a PCB technology, each a .clay beside a Band .cem (and a Staircase one)
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
-    private static void SnapInputs(string dir)
+    internal static void SnapInputs(string dir)
     {
         Directory.CreateDirectory(dir);
         const int U = CircuitRF.Design.Layout.LayoutUnits.DefaultDbuPerMicron;
@@ -107,7 +107,13 @@ internal static class Pcm6
             var drawn = setup.PlanarMesh;
             setup.PlanarMesh = drawn with { BoundaryCells = PlanarBoundaryCells.Band };
             var pre = CircuitRF.Design.Layout.Em.EmRunService.Preflight(setup, source, null, 16_000_000_000L);
-            if (pre.PlanarMesh is not { BandLevels.Count: > 0 }) { setup.PlanarMesh = drawn; continue; }
+            if (pre.PlanarMesh is not { BandLevels.Count: > 0 })
+            {
+                if (Environment.GetEnvironmentVariable("PCM6_PRINTS") is not null)
+                    Console.Error.WriteLine($"{ex}: no band on the preflight mesh ({pre.Refusal ?? "not refused"}; " +
+                                            $"N {pre.PlanarMesh?.UnknownCount})");
+                setup.PlanarMesh = drawn; continue;
+            }
 
             var f = setup.Frequency;
             setup.Frequency = new CircuitRF.Core.Design.FrequencySpec(f.StartExpr, f.StopExpr, 3, f.Kind, f.StartUnit, f.StopUnit);
@@ -155,6 +161,17 @@ internal static class Pcm6
                 continue;
             }
             int n = ss.Axes[1].Length, nf = ss.Axes[0].Length;
+            if (Environment.GetEnvironmentVariable("PCM6_PRINTS") is not null)
+                for (int fi = 0; fi < nf; fi++)
+                    for (int i = 0; i < n; i++)
+                        Console.Error.WriteLine($"  {ss.Axes[0].Values[fi] / 1e9:G4} GHz S{i + 1}1 staircase {ss.ComplexValues[(fi * n + i) * n]:F4} band {sb.ComplexValues[(fi * n + i) * n]:F4}");
+            if (Environment.GetEnvironmentVariable("PCM6_PRINTS") is not null)
+            {
+                var bandMesh = bd.PlanarMesh!.Mesh;
+                Console.Error.WriteLine($"  band mesh: {bandMesh.Bases.Count(b => b.Direction == PlanarBasisDirection.Z)} vias " +
+                    $"({bandMesh.Bases.Count(b => b.AttachesToGround)} ground attachments), levels {string.Join(",", bandMesh.Cells.Select(c => c.LayerIndex).Distinct())}, " +
+                    $"band levels {string.Join(",", bandMesh.Cells.Where(c => c.IsBand).Select(c => c.LayerIndex).Distinct())}");
+            }
             double vswr = 1, dS = 0; string vAt = "", dAt = "";
             for (int fi = 0; fi < nf; fi++)
                 for (int i = 0; i < n; i++)

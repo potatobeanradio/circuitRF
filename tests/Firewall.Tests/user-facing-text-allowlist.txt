@@ -2085,8 +2085,8 @@ src/Design/Layout/PCells/DrawnMetal.cs|{shape.InstanceName} has no {name}.
 # ── The conforming band (PCM-4…6, 2026-12-01) ────────────────────────────────────────────────
 # Internal invariants of the band's elements, bases, triangulation and fill (a ring that is not what its kind says, a
 # triangulation step that did not converge, an ordering contract broken), and the consumer names a band refusal splices
-# into PlanarBandMesh.Refusal. The refusals a user actually meets on a run — the accelerated solve, a multi-level or
-# layered layout, a port on an oblique edge — are whole sentences built by PlanarBandMesh's factories.
+# into PlanarBandMesh.Refusal. The one refusal a user actually meets on a run — a port on an oblique edge — is a whole
+# sentence built by PlanarBandMesh's factory; since PCM-6b a band solves on every kernel and in the accelerated solve.
 src/Engine/Mom/PlanarBandElements.cs|A band element's ring must be counter-clockwise with a positive area; this {kind} has area {a:G6} m².
 src/Engine/Mom/PlanarBandElements.cs|A curved-row trapezoid names the centre its two cuts meet at.
 src/Engine/Mom/PlanarBandElements.cs|A curved-row trapezoid's chords (ring edges 1→2 and 3→0) must be parallel.
@@ -2095,12 +2095,14 @@ src/Engine/Mom/PlanarBandElements.cs|A rotated rectangle's corners must be right
 src/Engine/Mom/PlanarBandElements.cs|A vertical basis has no shared edge.
 src/Engine/Mom/PlanarBandElements.cs|A {kind} has {want} vertices, not {ring.Count}.
 src/Engine/Mom/PlanarBandElements.cs|Only a curved-row trapezoid names a centre.
+src/Engine/Mom/PlanarAim.cs|Basis {i} is horizontal but follows the vertical basis at {nh} (R-via-5).
+src/Engine/Mom/PlanarBandFill.cs|A grid basis of this band mesh names a band element; the band 
+src/Engine/Mom/PlanarBandFill.cs|Support {g} of the band mesh's grid part is not the band mesh's grid support {cellOfGrid[g]}; the two 
+src/Engine/Mom/PlanarBandFillLevels.cs|The band fill met a support pair on levels {la} and {lb}, whose pairing was not resolved.
 src/Engine/Mom/PlanarBandFill.cs|The support mesh of the band mesh's grid part has {grid.Cells.Count} cells and {grid.Bases.Count} 
 src/Engine/Mom/PlanarBandFill.cs|This band mesh is not well formed: 
 src/Engine/Mom/PlanarBandFill.cs|a cut cell beside a band
 src/Engine/Mom/PlanarBandFill.cs|the local grid
-src/Engine/Mom/PlanarBandFill.cs|the multi-level (via-bearing) fill
-src/Engine/Mom/PlanarBandFill.cs|the multi-level fill
 src/Engine/Mom/PlanarBandFill.cs|the static potential with shallow images
 src/Engine/Mom/PlanarBandTriangulation.cs|a point landed on a constrained edge it was not splitting
 src/Engine/Mom/PlanarBandTriangulation.cs|a protected band face is not an edge of the triangulation

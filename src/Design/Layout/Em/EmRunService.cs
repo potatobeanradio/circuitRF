@@ -494,17 +494,6 @@ public static class EmRunService
         // now, and flattening them here is what put a warning at the weight of the core count.
         findings.AddRange(report.AllFindings);
 
-        // PCM-6 R-pcm6-5/6 — and what it refuses right after meshing a band: the accelerated solve, a multi-level or
-        // layered layout. With the mesh, as the run's refusal carries it.
-        if (PlanarBandMesh.HasBand(report.Mesh))
-        {
-            if (setup.AcceleratedSolve)
-                return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
-                                             PlanarBandMesh.AcceleratedRefusal().Message, report);
-            if (meshed.RequiresGeneralKernel)
-                return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
-                                             PlanarBandMesh.MultiLevelRefusal().Message, report);
-        }
 
         // The memory check a run makes before it fills anything, said here as a warning (a check
         // asks no one). The run's own mesh also carries any feed it grows, so it can be a little larger.

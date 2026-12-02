@@ -96,6 +96,8 @@
 // Nothing here knows about frequency, a Green's function, or a mesh. Pure geometry, exactly as
 // RectangleIntegrals is, which is why D6's frequency-independent core survives a cut cell.
 
+using System.Numerics;
+
 namespace CircuitRF.Engine.Mom;
 
 /// <summary>
@@ -335,6 +337,62 @@ public static class PolygonIntegrals
 
         return new PolygonCoresXY(inv, invU, invV, lg, lgU, lgV, rad, radU, radV);
     }
+
+    /// <summary>
+    /// <b>PCM-6b — <c>∫∫ dS′/√(ρ² + c²)</c> over the polygon at a COMPLEX offset <paramref name="c"/></b>: MIM-8's
+    /// shallow-image core (<see cref="RectangleIntegrals.InverseAtComplexOffset"/>) on any polygon, which is what a band
+    /// support needs. The same edge walk as <see cref="CoresXY"/>: per edge, with p the signed distance of the observation
+    /// point from the edge's line (positive on the inner side of a counter-clockwise ring), t the coordinate along it and
+    /// R₀ = √(p² + c²),
+    ///
+    /// <code>  p·[asinh(t/R₀)]  −  c·[atan(p·t / (R₀² + c·R))],   R = √(t² + R₀²)</code>
+    ///
+    /// from t_A to t_B. The first bracket is the planar <c>∫dt/ρ</c> with |d| replaced by R₀ and the second is the solid
+    /// angle the offset removes; at c = 0 it is <see cref="Inverse"/>. Every root is taken on the branch with positive real
+    /// part, and the arctangent is evaluated at whichever of z and 1/z has modulus ≤ 1, as
+    /// <see cref="RectangleIntegrals.Corner0AtComplexOffset"/> does it.
+    /// </summary>
+    public static Complex InverseAtComplexOffset(IReadOnlyList<EmPoint> ring, double ox, double oy, Complex c)
+    {
+        Complex sum = Complex.Zero, c2 = c * c;
+        int n = ring.Count;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            double ax = ring[j].X - ox, ay = ring[j].Y - oy;
+            double bx = ring[i].X - ox, by = ring[i].Y - oy;
+            double ex = bx - ax, ey = by - ay;
+            double len = double.Hypot(ex, ey);
+            if (!(len > 0)) continue;
+            double sx = ex / len, sy = ey / len;
+            double p = -(ax * -sy + ay * sx);              // −d of CoresXY: positive on the inner side
+            if (p == 0) continue;                          // the whole contribution carries the factor p
+            double tA = ax * sx + ay * sy, tB = bx * sx + by * sy;
+            Complex r02 = p * p + c2;
+            Complex r0 = PositiveRoot(r02);
+            Complex rA = PositiveRoot(tA * tA + r02), rB = PositiveRoot(tB * tB + r02);
+            sum += p * (Asinh(tB / r0) - Asinh(tA / r0));
+            if (c != Complex.Zero)
+                sum -= c * (SafeAtan(p * tB / (r02 + c * rB)) - SafeAtan(p * tA / (r02 + c * rA)));
+        }
+        return sum;
+    }
+
+    private static Complex PositiveRoot(Complex z)
+    {
+        var r = Complex.Sqrt(z);
+        return r.Real < 0 ? -r : r;
+    }
+
+    private static Complex Asinh(Complex z) => Complex.Log(z + PositiveRoot(z * z + 1.0));
+
+    private static Complex SafeAtan(Complex z)
+    {
+        if (z.Magnitude <= 1.0) return AtanC(z);
+        return (z.Real >= 0 ? Math.PI / 2 : -Math.PI / 2) - AtanC(1.0 / z);
+    }
+
+    private static Complex AtanC(Complex z) =>
+        0.5 * Complex.ImaginaryOne * (Complex.Log(1.0 - Complex.ImaginaryOne * z) - Complex.Log(1.0 + Complex.ImaginaryOne * z));
 
     /// <summary>
     /// <c>ln(1 + x) − x = −x²/2 + x³/3 − …</c>, <b>for |x| ≤ ¼ only</b> — the caller picks this or the

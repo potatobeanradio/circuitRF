@@ -15804,3 +15804,189 @@ The largest disagreements sit at the top of the sweep on the four-port dividers'
   `UncalibratedPortTests.WhereTheCheckSaysUncalibrated_TheRunAgrees_RatherThanRefusingTheFeeds` (the preflight no longer
   carries "will be solved as Uncalibrated Ports") and `MimResonatorCompositionTests.MIM14_…` ("cell/separation = 60"
   not in the level-separation note).
+
+## PCM-6b — the band on layered stacks, on several levels, and in the accelerated solve (2026-12-01)
+
+`docs/briefs/brief-pcm-6b-band-on-layered-stacks-and-aim.md`. Production code: `PlanarBandFillLevels.cs` (new: the
+per-(level, level) pairings, MIM-8's shallow images over polygons, the via × band block, the multi-level fill, the
+accelerated solve's band moments and near entries), `PlanarBandFill.cs` (grid ↔ mesh maps, `FillBandRows` reading a
+pairing per support pair, `BandPulseAt`), `PolygonIntegrals.InverseAtComplexOffset`, `PlanarSystem.BuildMultiLevel(PlanarBandCores…)`,
+`PlanarSolveContext` (band on the general kernel and under `Aim`), `PlanarAim.cs` (two-component stencils, `SupportBox`),
+`PlanarAimBordered.cs`, `PlanarGram.Build(PlanarBandCores)` (mapped), `PlanarNearFieldEstimate` (reads `SupportBox`).
+Both refusals are gone — `PlanarBandMesh.MultiLevelRefusal` and `AcceleratedRefusal`, from `PlanarKernel`,
+`PlanarSolveContext` and `EmRunService.Preflight` — and with them PCM-6's R5/R6 refusal tests. Gates:
+`tests/Engine.Tests/Mom/Pcm6bBandGeneralKernelTests.cs`, `Pcm6bBandAimTests.cs`; PCM-5's G5 now asserts a solve.
+Measurements: `tools/PcmBandSpike --pcm6b r6|rotation|mcurve|examples|aim|board:…` (Release, watchdog, one solve at a time).
+
+### Part A — what was built
+
+- **The grid part is reached through maps, not a prefix.** On several levels D4 puts each level's band between its grid
+  and the next level's grid, so `PlanarBandFill.GridPart` builds the grid mesh with its bases' cells renumbered, and the
+  cores carry `GridCellOf`/`GridBasisOf`/`CellOfGrid`/`BasisOfGrid`. On one level the part IS a prefix, the grid mesh holds
+  the very same objects and the grid block is copied column by column as PCM-4 shipped it, so every single-level number
+  is unchanged (PCM-4/5/6's 92 tests pass as they were). A via has no in-plane half (`Half.Support = −1`).
+- **Every support pair reads its own pairing** (`BandPairings`): vector terms, the scalar terms with MIM-8's shallow
+  images subtracted (`Q`), the untreated view (`QFar`) and the subtracted images, resolved with the kernel-set calls and
+  threshold `MultiLevelPairings.Resolve` uses (largest grid cell on either level), remainders on the band's own smallest
+  edge as PCM-4's. One level over one slab is `BandPairings.Single`, the same terms for every pair and nothing shallow,
+  i.e. PCM-4's arithmetic. A cross-level pair takes the same closed-form inner moments (they are functions of ρ at fixed
+  heights): its extracted 1/ρ is zero but its surface-wave logarithms are still extracted in closed form and only the
+  smooth remainder goes on the rule — the trap `Mom/CLAUDE.md` names. Translation classes now also require the same
+  level (a run id is per level).
+- **Shallow images on polygons.** `PolygonIntegrals.InverseAtComplexOffset` is ∫∫dS′/√(ρ²+c²) by the same edge walk as
+  `CoresXY`: p·[asinh(t/R₀)] − c·[atan(pt/(R₀²+cR))] per edge, roots on the positive-real-part branch, the arctangent
+  taken at whichever of z, 1/z is inside the unit disc. On a rectangle it is MIM-8's closed form to 1.2e-14. The band
+  puts each image back for the pairs its ρ range reaches (τ < FarRatio), the outer rule being `SingularMoments`' own for
+  that pair, memoised per (cached slot, depth).
+- **R-6b-3 — the via × band block** (`ViaBand`): the vector term is the z-averaged ∂G/∂ρ the grid's mixed block reads,
+  dotted with the half's affine current over its polygon; **and a scalar term** — the via's foot pulses (±1/A, a ground
+  attachment's grounded foot none) against the half's pulse through the band's support-pair scalar moment. Geometric
+  panels only for touching supports (never in the fill: PCM-5's veto keeps the band a cell away from a via), NearNodes /
+  MidNodes / FarNodes by τ otherwise; ∂G/∂ρ tabulated on the GRID's spacing, as the grid's mixed block does.
+- **Readers.** The grounded edge port's pulse per pairing (`PulsePotential(cores, pairings, grid)` with the grid's own
+  multi-level pulse for grid pairs, by grid index); the Gram mapped (a cross-level pair shares no cell); the DC mixed
+  branches needed nothing (they already skip vias and were never per level); current density and far field read the
+  basis's level already and are confirmed on two levels.
+
+### Part A — findings
+
+1. **The via × band block has a SCALAR half, and the first build left it out.** A via's charge sits at its two feet and
+   couples to a band half's charge through G_q exactly as it does to a rooftop's (the grid fills it in its cell-pulse
+   block, not in its mixed block). Nothing in reciprocity, conformity or conduction sees its absence. What caught it was
+   reading the bordered operator's border (`ScalarSum` beside `MixedEntryOf`); the gate that now holds it applies
+   `ViaBand` to every GRID rooftop of a via-bearing mesh and compares with the grid fill's own via × rooftop entry:
+   1.86e-5 of the largest entry (296 entries, interior via) and 3.19e-6 (84, ground attachment).
+2. **The R6 fixture's |S11| = 1.0002 is the fixture, not the band.** PCM-6's R6 layout (port 1 on Metal2 stacked over
+   the Metal1 line it is via'd to) de-embeds to 1.0002∠3.7° on BOTH meshes (band S21 0.0167∠−148.5°, staircase
+   0.0168∠−149.2°). The test therefore solves it raw, at 0 Hz and 10 GHz.
+
+### Part A — gates
+
+| Gate | Test / measurement | Result |
+|---|---|---|
+| 1 Manhattan untouched | `G1_…`: two levels and a via, no oblique edge | Band mesh = Staircase mesh (cells and bases equal), no band |
+| 2 grid block is today's | `G2_…`: the 45° Metal2 line crossing Metal1 with a via, coarse | N 192 (grid 150, 2 vias), maps exercised, 0 grid entries differ from `FillMultiLevelLower` |
+| 3 rotation oracle, MMIC | `--pcm6b rotation`, table below | β 0.097 % (bar 0.1 %); R′ 0.84 %, identical on the one-slab path |
+| 4 shallow images | `G4_…`: 0.2 µm cover (εr 7) over the level, 45° line | 7 shallow images on the level's pairing; the band's arithmetic on grid cell pairs against the grid's MIM-8 P: treated 1.66e-5, untreated 9.66e-2 |
+| 5 cross-level | `G5_…`: the crossing with a via, product mesh | N 2,178; cross-level \|Z_ij − Z_ji\| ≤ 5.6e-14 of max\|Z_ii\|; conformity 2.0e-11; the line conducts feed to feed and Metal1 reaches its pad through the via |
+| R-6b-3 | `ViaBand_OnGridRooftops_…` (two cases) | finding 1 |
+| R-6b-4 | `R6_…` (solve, 0 Hz and 10 GHz, current density), `FarField_OnATwoLevelBand_…` | DC S21 0.9986; raw 10 GHz passive; band pieces in the map; a finite pattern on two levels |
+| 6 MCurve | `--pcm6b mcurve`, table below; `Pcm5BandPreflightTests.G5` | solves on the band, worst VSWR 1.0147 |
+| 7 every example | `--pcm6b examples`, table below | Interdigital solves; Balun reaches its staircase's own calibration refusal |
+
+Gate 3 — 72 µm line (400 µm feeds, 2,160 µm oblique), product mesh at 30 GHz, delta gap 200 µm into the left feed, β by a
+standing-wave fit of straight cuts every 0.2 W across the oblique section (`PlanarCurrentDensity.CutCurrent`, exact),
+R′ = Re Z_s·∫|J|²dA/∫|I|²ds with every cell clipped to the section the cuts span:
+
+| stack | θ | mesh | N | β/k₀ @10 / 20 / 30 GHz | R′ Ω/mm @10 / 20 / 30 | max \|Δβ\|/β | max \|ΔR′\|/R′ | s |
+|---|---|---|---|---|---|---|---|---|
+| MMIC Metal2 (general kernel) | 0° | Staircase | 484 | 1.9407 / 1.9470 / 1.9517 | 0.2817 / 0.4327 / 0.5388 | — | — | 3 |
+| | 45° | Band | 1,702 | 1.9388 / 1.9467 / 1.9524 | 0.2840 / 0.4363 / 0.5433 | 0.097 % | 0.84 % | 20 |
+| | 45° | Staircase | 1,007 | 2.0138 / 2.0218 / 2.0274 | 0.2708 / 0.4091 / 0.5047 | 3.880 % | 6.33 % | 3 |
+| one slab, same metal | 0° | Staircase | 484 | 2.9003 / 2.9075 / 2.9179 | 0.2813 / 0.4320 / 0.5378 | — | — | 2 |
+| | 45° | Band | 1,702 | 2.9001 / 2.9078 / 2.9187 | 0.2836 / 0.4356 / 0.5423 | 0.027 % | 0.84 % | 5 |
+| | 45° | Staircase | 1,007 | 3.0122 / 3.0203 / 3.0309 | 0.2708 / 0.4092 / 0.5026 | 3.880 % | 6.55 % | 1 |
+
+β holds PCM-3's 0.1 % on the MMIC stack. **R′ does not show 0.1 % here, and the layered fill is not why**: the same
+instrument reads 0.84 % on the one-slab path, where PCM-5b's G6 read 0.046 % with a different instrument (cuts along the
+stack's own along-cuts, whole elements). That instrument does not transfer to this production mesh — its rotated-rectangle
+stack does not span the line wall to wall, so stack-aligned cuts miss current (R′ read 10× high) — and the first R′ here,
+taken over whole elements by centroid, read 2.9 % at 10 GHz falling to 0.3 % at 30 GHz, i.e. it was measuring its own
+region boundary against an |I|² that varies strongly along this open-ended line. Whether the remaining 0.84 % is the
+straight-cut instrument or the mesh's edge rows was not separated. The layered band fill costs 4× the one-slab one here
+(20 s against 5 s for three frequencies).
+
+Gate 6 — MCurvePCell at its defaults on the shipped MMIC technology, through `EmRunService` (a port on each pin), 10–30 GHz:
+
+| f | S11 staircase | S11 band | S21 staircase | S21 band | VSWR S11 | VSWR S22 | max \|ΔS\| | σmax staircase | σmax band |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 GHz | 0.0545∠80.9° | 0.0520∠81.0° | 0.9977∠−8.3° | 0.9978∠−8.0° | 1.0050 | 1.0050 | 0.0040 | 1.0000 | 1.0000 |
+| 20 GHz | 0.1076∠72.8° | 0.1029∠73.2° | 0.9930∠−16.5° | 0.9935∠−16.1° | 1.0098 | 1.0098 | 0.0079 | 1.0002 | 1.0002 |
+| 30 GHz | 0.1622∠64.4° | 0.1554∠65.0° | 0.9847∠−25.0° | 0.9857∠−24.3° | 1.0147 | 1.0146 | 0.0116 | 0.9999 | 0.9999 |
+
+N 958 staircase (9 s) / 1,099 band (291 band elements, 1 arc pair; 8 s). σmax 1.0002 at 20 GHz is on both meshes alike,
+inside the run's own 1e-3 passivity tolerance.
+
+Gate 7 — PCM-6 §4's table shape, three points (start, centre, stop):
+
+| Example | N staircase | s staircase | N band | s band | band elements | worst VSWR (reflection) | at | worst ΔS | at |
+|---|---|---|---|---|---|---|---|---|---|
+| Dividers and Couplers/Balun | refused (coupled modes inseparable at 1.2 GHz) | 104 | refused, the same sentence | 210 | — | — | | — | |
+| Planar Filters/Interdigital | 512 | 73 | 654 | 84 | 108 | 616.64 | S11 @ 3 GHz | 1.4505 | S11 @ 3 GHz |
+
+**Balun** is no longer refused on the band: it reaches the staircase's own calibration refusal at the cut sweep's 1.2 GHz
+start. **Interdigital** (one level, six ground-attachment vias, meshed two cells across) disagrees as PCM-6's Hairpin did,
+and for the same reason: against a 6-across, edge-meshed reference of each model (N 4,667 staircase / 4,910 band, which
+agree with each other — 2.4 GHz S11 0.510 / 0.500, S21 0.698 / 0.704), the coarse band is the closer answer (2.4 GHz S11
+0.649 / S21 0.597 against the coarse staircase's 0.862 / 0.383; 3 GHz S11 0.967 against 0.889 for a reference 0.961). The
+VSWR of 617 is two near-unity stopband reflections at different phases. **No shipped MMIC example has an oblique edge on a
+planar setup** — the preflight builds no band on Stage EM, SpiralInductor, SpiralResonator, the four Passivated Pad setups
+(ThinFilmResistor's setup refuses on its own account), and MMIC Wilkinson has no `.cem` — so MCurve (gate 6) is the MMIC
+oblique case.
+
+### Part B — the band in the accelerated solve
+
+- **R-6b-5 — projection.** A band stencil carries BOTH current components (`AimStencil.CurrentY`), projected from the
+  basis's own moments over its two halves' polygons (`PlanarBandFill.ProjectionMoments`: a Gauss rule of 2M + 6 per axis on
+  each polygon's bilinear map, exact for these polynomial integrands). Scatter and gather put the x̂ and ŷ moments on the
+  two current grids and the charge on the third; the AIM entry of a pair with a band stencil is the dot product of the two
+  stencils' component sets through G_A (`AimProjection.EntryOfComponents`). A grid stencil's arithmetic is untouched.
+- **The sizing span reads the halves** (`PlanarAimGeometry.SupportBox`): a band basis's box is the box of its two half
+  POLYGONS, not of its two cells, because a half can be a strip of a grid cell; `PlanarNearFieldEstimate` reads the same
+  function, so the estimate and the operator size one near set. It moved nothing on gate 1's structures, where the band's
+  largest support is a genuine rotated element (the band meshes the 45° section coarser along the line than the
+  staircase, so its pitch is 128 µm against the staircase's 25 µm).
+- **R-6b-6 — near field.** A near pair with a band half takes `PlanarBandFill.BandEntryFill` — the band fill's own
+  per-ordered-support-pair kernel from the cores' cached singular moments (transposed block by block when cached the other
+  way round), memoised per support pair, conductor loss included; a grid pair takes today's `PlanarEntryFill` by GRID
+  index. The band's grid cores are geometry-only (`BuildCores(…, geometryOnlyGrid: true)`).
+- **R-6b-7 — bordered.** The band rows join the horizontal prefix (R-via-5 holds: every horizontal basis, grid or band,
+  precedes every via); the grid's own arithmetic indexes the grid mesh (`_gmesh`, by grid index) and a band row's border
+  entries are `ViaBand`'s; on a band mesh the grid kernel tables come from the band's pairings, which name a level that is
+  all band.
+
+| Gate | Test / measurement | Result |
+|---|---|---|
+| 1 accelerated = dense | `B1_…`: 45° line, 12 mm section (so 60 % of Z is far), shipped AIM settings | band N 185, near 40 %: 6.0e-7 in 2 iterations (its staircase, N 607: 7.5e-5) |
+| | `--pcm6b aim`, table below | see the table |
+| 2 grid near entries | `B2_…` | 870 grid near entries compared on a band mesh against the grid-only operator: 0 differ |
+| | `--pcm6b aim` with every near entry against dense Z | grid–grid 0 (bit for bit), with a band half ≤ 8.3e-9 of max\|Z_ii\| |
+| R-6b-7 | `B3_…`: the crossing with a via, 12 mm section | N 272 (127 band, 2 vias), near 52 %: 1.6e-5 in 3 iterations |
+| 3 one large board | `--pcm6b board:…`, below | the band run converges; the staircase does not |
+
+Gate 1 at product settings (`--pcm6b aim`, Release; the 45° line is PCM-6's on GaAs at 10 GHz, the patch PCM-6's corner-chamfered
+FR-4 patch at 2.45 GHz, Sheet, 20 cells/λ; GMRES to 1e-8 — tightening it to 1e-12 moved no figure):
+
+| structure | mesh | N | band elements | pitch µm | near radius µm | near entries / row | \|ΔI\|/max\|I\| | GMRES | dense s | accelerated s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 45° line | Band | 1,058 | 249 | 128 | 1,539 | 1,050 | 9.4e-5 | 1 | 2.0 | 2.1 |
+| 45° line | Staircase | 985 | 0 | 25 | 305 | 317 | 1.5e-3 | 115 | 0.5 | 0.6 |
+| chamfered patch | Band | 1,624 | 322 | 2,904 | 34,851 | 1,551 | 3.2e-6 | 3 | 2.2 | 4.0 |
+| chamfered patch | Staircase | 1,238 | 0 | 2,904 | 34,851 | 1,178 | 3.1e-7 | 3 | 1.2 | 2.0 |
+
+The near entries are exact (above), so every figure here is the projected far field. **On the line today's grid
+operator is itself far from R-emp-17's 8.7e-7** (1.5e-3, 115 iterations — an edge-meshed 72 µm GaAs line, not anything a
+band adds) and the band is 16× closer. **On the patch the band is 10× further than the grid** (3.2e-6 against 3.1e-7) at the
+same pitch and radius: inside L8c's own 5.0e-6 fill accuracy, 3.7× over R-emp-17's bar. Not traced; the moments are exact
+and the near entries are, so it is the far field of the two-component stencils or of the band's small supports.
+
+Gate 3 — Unequal (Dividers and Couplers), `EmRunService` with Accelerated solve on, one frequency (3 GHz, the sweep's
+centre), each boundary model in its own process under the watchdog:
+
+| mesh | status | N | near entries / row (preflight estimate) | peak RSS | wall |
+|---|---|---|---|---|---|
+| Band | Ok | 8,879 (808 band elements) | 2,958 — the run's own note counts 6,411 over the first 4,096 rows (72 % dense) | 3.46 GB | 315 s |
+| Staircase | did not converge: 400 GMRES iterations, residual 8.2e-4 | ≈ 13,552 (PCM-6) | — | 1.12 GB | — |
+
+Six of this board's largest supports (113 mil) make the near field most of the matrix on the band too; the band's smaller N is
+what lets it converge where the staircase does not, at today's settings. Neither number moves the accelerated ceiling,
+which is the owner's (P12).
+
+### Not done, and for the owner
+
+- `src/Engine/Mom/CLAUDE.md` §3.3, §4, §7 and §8 updated to PCM-6b (owner, 2026-12-01).
+- The patch's 10× (Part B gate 1) and R′'s 0.84 % (gate 3) are measured and not traced.
+- Today's grid accelerated operator on two of these structures: 1.5e-3 on the 45° GaAs line and no convergence on Unequal —
+  both pre-existing, both on the staircase.
+- Test cost (Debug, alone): `G2` 10 s, `ViaBand` 9 s + 3 s, `G5` 6 s, `B3` 15 s, `G4` 3 s, `R6` 3 s, the rest ≤ 2 s; PCM-5's
+  G5 is 18 s now that MCurve solves (one frequency). None is tagged `Benchmark`.

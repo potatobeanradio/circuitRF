@@ -261,9 +261,9 @@ public sealed class PlanarGram
 
     /// <summary>
     /// <b>PCM-6 — the Gram of a mesh carrying a conforming band</b>: the grid sub-mesh's own (<see cref="Build(PlanarMesh)"/>
-    /// on <see cref="PlanarBandCores.GridMesh"/>, whose bases are the band mesh's first ones in the same order) and every
+    /// on <see cref="PlanarBandCores.GridMesh"/>, renumbered into the band mesh's own basis order) and every
     /// entry with a band basis in it, which is the band fill's own conductor-loss Gram (<c>PlanarBandFill.GramEntries</c>),
-    /// so a power budget books exactly the loss the matrix carried. Single-level, as the band fill is.
+    /// so a power budget books exactly the loss the matrix carried. A cross-level pair shares no cell, so its entry is zero (PCM-6b).
     /// </summary>
     public static PlanarGram Build(PlanarBandCores cores)
     {
@@ -273,10 +273,11 @@ public sealed class PlanarGram
         var acc = new Dictionary<(int I, int J), (double V, int Layer, double V2, int Layer2)>();
         bool anySecond = false;
         var grid = Build(cores.GridMesh);
+        var map = cores.BasisOfGrid;      // PCM-6b — grid basis → mesh basis (the identity on one level)
         for (int i = 0; i < grid.UnknownCount; i++)
             for (int k = grid.RowPtr[i]; k < grid.RowPtr[i + 1]; k++)
             {
-                acc[(i, grid.ColIdx[k])] = (grid.Value[k], grid.Layer[k], grid.Value2?[k] ?? 0.0,
+                acc[(map[i], map[grid.ColIdx[k]])] = (grid.Value[k], grid.Layer[k], grid.Value2?[k] ?? 0.0,
                                             grid.Value2 is null ? -1 : grid.Layer2![k]);
                 if (grid.Value2 is not null) anySecond = true;
             }

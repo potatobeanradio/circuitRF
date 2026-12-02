@@ -285,37 +285,9 @@ public sealed class Pcm6ConsumerTests(ITestOutputHelper output)
     // R-pcm6-5, -6, -7 — what a band run refuses, by name, before anything is solved on the wrong operator
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>The accelerated solve does not project a band element: a band run with it on is refused after meshing,
-    /// carrying the mesh, and the sentence names both remedies (dense, or Staircase).</summary>
-    [Fact]
-    public void R5_AnAcceleratedRunOnTheBand_IsRefusedByName_WithTheMesh()
-    {
-        var st = new PlanarSolveSettings(Fill: PlanarFillSettings.Default with { Aim = new PlanarAimSettings() });
-        var ex = Assert.Throws<PlanarBandRefusedException>(() =>
-            new PlanarKernel().Solve(ZLineProblem(45, 10e9), Band(), ZLinePorts(45), [10e9], st));
-        Assert.NotNull(ex.Report);
-        Assert.Contains(ex.Report!.Mesh.Cells, c => c.IsBand);
-        Assert.Contains("Accelerated solve off", ex.Message);
-        Assert.Contains("Staircase", ex.Message);
-    }
+    // R5 (the accelerated solve on the band) is a SOLVE since PCM-6b: Pcm6bBandAimTests.
 
-    /// <summary>The band's fill is single-level: two levels joined by a via, one with an oblique edge, are refused by
-    /// name with the remedy.</summary>
-    [Fact]
-    public void R6_ABandOnAMultiLevelLayout_IsRefusedByName()
-    {
-        static EmPoint P(double x, double y) => new(x * 1e-6, y * 1e-6);
-        var lower = new PlanarConductorLayer("Metal1", [new PlanarPolygon(
-            PcmBandMeshes.ZLine(72, 45, Feed, Len).Select(p => P(p.X, p.Y)).ToList())], 4.1e7, 3e-6, 100e-6);
-        var upper = new PlanarConductorLayer("Metal2", [new PlanarPolygon([P(0, -36), P(300, -36), P(300, 36), P(0, 36)])],
-                                             4.1e7, 3e-6, 103e-6);
-        var problem = new PlanarProblem([lower, upper], GaAs, 10e9,
-            Vias: [new PlanarVia(0, 1, [new PlanarPolygon([P(200, -20), P(240, -20), P(240, 20), P(200, 20)])], 4.1e7)]);
-        PlanarPort[] ports = [new(1, P(0, 0), PlanarPortSide.MinX, 50.0, 1), ZLinePorts(45)[1] with { LayerIndex = 0 }];
-        var ex = Assert.Throws<PlanarBandRefusedException>(() => new PlanarKernel().Solve(problem, Band(), ports, [10e9]));
-        Assert.Contains("one conductor level", ex.Message);
-        Assert.Contains("Staircase", ex.Message);
-    }
+    // R6 (a band on a multi-level layout) is a SOLVE since PCM-6b: Pcm6bBandGeneralKernelTests.R6_ABandOnAMultiLevelLayout_Solves.
 
     /// <summary>An edge port drawn on an oblique edge has no grid feed to stand on: refused before meshing, naming the
     /// port, the edge and the remedy. A square end on the same line is not.</summary>

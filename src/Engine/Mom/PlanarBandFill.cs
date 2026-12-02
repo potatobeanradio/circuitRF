@@ -38,8 +38,12 @@
 // cores O(band × neighbourhood) rather than O(band × mesh). R-pcm4-5's translation classes are not built: band pairs are
 // filled directly, and the share of fill time they take is recorded in RESOLVED.md §PCM-4.
 //
-// NOT HERE, AND REFUSED BY NAME: a multi-level or via-bearing band mesh (brief PCM-6), a band on the local grid (PCM-5
-// joins it), a merged rooftop set, cut cells beside a band, and the accelerated solve (PCM-6).
+// PCM-6b: the GENERAL kernel (several levels, a layered stack with MIM-8's shallow images, vias beside the band) is
+// PlanarBandFillLevels.cs, and the accelerated solve's band projection and near entries are there too. A multi-level
+// band mesh interleaves (a level's band sits between its grid and the next level's), so the grid part is reached through
+// the grid ↔ mesh maps (GridPart); on one level it is a prefix and the copy is column by column, as PCM-4 shipped it.
+//
+// REFUSED BY NAME: a merged rooftop set and cut cells beside a band.
 
 using System.Diagnostics;
 using System.Numerics;
@@ -117,6 +121,22 @@ public sealed class PlanarBandCores
     internal readonly double[] NearQ;                // 9·Kernels per slot: [kernel][i][j], the row support outer
     internal readonly int[] ClassA, ClassC;          // each class's representative pair
 
+    /// <summary>PCM-6b — mesh cell → its index in <see cref="GridMesh"/>, or −1 for a band element.</summary>
+    internal int[] GridCellOf { get; init; } = [];
+    /// <summary>PCM-6b — mesh basis → its index in <see cref="GridMesh"/>, or −1 for a band basis.</summary>
+    internal int[] GridBasisOf { get; init; } = [];
+    /// <summary>PCM-6b — <see cref="GridMesh"/> cell → its mesh cell.</summary>
+    internal int[] CellOfGrid { get; init; } = [];
+    /// <summary>PCM-6b — <see cref="GridMesh"/> basis → its mesh basis.</summary>
+    internal int[] BasisOfGrid { get; init; } = [];
+
+    /// <summary>True when the basis is a grid basis (a rooftop or a via) rather than a band basis.</summary>
+    internal bool IsGridBasis(int basis) => GridBasisOf[basis] >= 0;
+
+    /// <summary>PCM-6b — MIM-8's shallow-image pulse moment of a cached support pair, per (slot, depth): geometry only,
+    /// so it is integrated once per mesh and image depth whatever the frequency.</summary>
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<(int Slot, Complex Depth), Complex> ShallowMemo = new();
+
     internal PlanarBandCores(PlanarMesh mesh, PlanarMesh grid, PlanarFillCores gridCores, PlanarFillSettings settings,
                              int gridCells, int gridBases, Support[] supports, Half[] halves, int[] supportOfCell,
                              int[] halfStart, int[] halfOf, int kernels, int[] rows, int[] rowOf,
@@ -139,6 +159,7 @@ public sealed class PlanarBandCores
     {
         public required EmPoint[] Ring;
         public required int Cell;
+        public int Layer;                                // PCM-6b — the level the support lies on
         public int Run = -1, Along = -1, Row = -1;      // R-pcm4-5, for a whole rotated rectangle
         public double Ox, Oy, Area, Diam, MinEdge;
         public double X0, Y0, X1, Y1;
@@ -175,7 +196,7 @@ public sealed class PlanarBandCores
         /// <summary>Builds every node set the fill will ask for, so the parallel passes only read.</summary>
         public void Prepare(PlanarFillSettings st)
         {
-            foreach (int n in new[] { st.RemainderNodesNear, st.RemainderNodesMid, st.RemainderNodesFar, st.MidNodes, st.FarNodes })
+            foreach (int n in new[] { st.RemainderNodesNear, st.RemainderNodesMid, st.RemainderNodesFar, st.MidNodes, st.FarNodes, st.NearNodes })
                 Nodes(n);
         }
     }
@@ -200,7 +221,7 @@ public sealed class PlanarBandCores
 /// <b>PCM-4 — the band fill.</b> <see cref="BuildCores"/> once per mesh, <see cref="FillLower"/> per frequency; see the file
 /// header for the construction.
 /// </summary>
-public static class PlanarBandFill
+public static partial class PlanarBandFill
 {
     /// <summary>PCM-1's rule for a self or touching band pair: geometric outer panels, this many levels toward each end…</summary>
     public const int TouchingLevels = 2;
@@ -235,7 +256,11 @@ public static class PlanarBandFill
     /// The frequency-independent half. Validates the mesh (<see cref="PlanarBandMesh.Validate"/>) and refuses by name
     /// what this brief does not build.
     /// </summary>
-    public static PlanarBandCores BuildCores(PlanarMesh mesh, PlanarFillSettings? settings = null)
+    /// <param name="geometryOnlyGrid">PCM-6b — the accelerated solve's form: the grid part's cores are
+    /// <see cref="PlanarFill.BuildGeometryOnlyCores"/>' O(N) shape, as the accelerator's are on a grid mesh; the dense
+    /// fills refuse such cores by name.</param>
+    public static PlanarBandCores BuildCores(PlanarMesh mesh, PlanarFillSettings? settings = null,
+                                             bool geometryOnlyGrid = false)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var st = settings ?? PlanarFillSettings.Default;
@@ -243,31 +268,33 @@ public static class PlanarBandFill
         if (PlanarBandMesh.Validate(mesh) is { } why)
             throw new ArgumentException("This band mesh is not well formed: " + why + ".", nameof(mesh));
 
-        int gridCells = 0;
-        while (gridCells < mesh.Cells.Count && !mesh.Cells[gridCells].IsBand) gridCells++;
-        int gridBases = 0;
-        while (gridBases < mesh.Bases.Count && !mesh.Bases[gridBases].IsEdge) gridBases++;
-
-        var grid = new PlanarMesh(mesh.Cells.Take(gridCells).ToArray(), mesh.Bases.Take(gridBases).ToArray(),
-                                  mesh.LayerNames, mesh.GridX, mesh.GridY)
-        { Films = mesh.Films, Stacks = mesh.Stacks };
+        // PCM-6b — the grid part is every grid cell and every grid basis (vias included), in the mesh's own order. On one
+        // level they are PREFIXES (D4: a level's band follows its grid) and the grid mesh is the same objects; on several
+        // levels each level's band sits between its grid and the next level's, so the grid mesh renumbers its cells and its
+        // bases name them by the new numbers. Either way the grid block is FillLower's / FillMultiLevelLower's on it.
+        var (grid, gridCellOf, gridBasisOf, cellOfGrid, basisOfGrid) = GridPart(mesh);
+        int gridCells = cellOfGrid.Length, gridBases = basisOfGrid.Length;
         if (mesh.BlockSource is { } source)
         {
             // PCM-6 — on a local-grid mesh the grid block is the support mesh of the SOURCE's grid part: the same supports
             // in the same order (band elements sort after a level's grid cells, band bases after its grid bases), and a
             // BlockSource of its own, so the grid fill and its Gram read the block mesh exactly as a mesh with no band does.
-            int sc = 0; while (sc < source.Cells.Count && !source.Cells[sc].IsBand) sc++;
-            int sb = 0; while (sb < source.Bases.Count && !source.Bases[sb].IsEdge) sb++;
-            var gridSource = new PlanarMesh(source.Cells.Take(sc).ToArray(), source.Bases.Take(sb).ToArray(),
-                                            source.LayerNames, source.GridX, source.GridY)
-            { Films = source.Films, Stacks = source.Stacks };
+            var gridSource = GridPart(source).Grid;
             grid = PlanarLocalGridFill.SupportMesh(gridSource);
             if (grid.Cells.Count != gridCells || grid.Bases.Count != gridBases)
                 throw new InvalidOperationException(
                     $"The support mesh of the band mesh's grid part has {grid.Cells.Count} cells and {grid.Bases.Count} " +
                     $"bases where the band mesh's grid part has {gridCells} and {gridBases}; the two orders disagree.");
+            for (int g = 0; g < gridCells; g++)
+            {
+                var a = grid.Cells[g]; var b = mesh.Cells[cellOfGrid[g]];
+                if (a.LayerIndex != b.LayerIndex || a.XMin != b.XMin || a.XMax != b.XMax || a.YMin != b.YMin || a.YMax != b.YMax)
+                    throw new InvalidOperationException(
+                        $"Support {g} of the band mesh's grid part is not the band mesh's grid support {cellOfGrid[g]}; the two " +
+                        "orders disagree.");
+            }
         }
-        var gridCores = PlanarFill.BuildCores(grid, st);
+        var gridCores = geometryOnlyGrid ? PlanarFill.BuildGeometryOnlyCores(grid, st) : PlanarFill.BuildCores(grid, st);
 
         var sw = Stopwatch.StartNew();
         int m = mesh.Cells.Count, n = mesh.Bases.Count;
@@ -281,7 +308,7 @@ public static class PlanarBandFill
             EmPoint[] ring = cell.Shape is { } sh
                 ? sh.Ring.ToArray()
                 : [new(cell.XMin, cell.YMin), new(cell.XMax, cell.YMin), new(cell.XMax, cell.YMax), new(cell.XMin, cell.YMax)];
-            var s = new PlanarBandCores.Support { Ring = ring, Cell = c };
+            var s = new PlanarBandCores.Support { Ring = ring, Cell = c, Layer = cell.LayerIndex };
             if (cell.Shape is { Kind: PlanarElementKind.RotatedRectangle, Run: >= 0 } rr)
             { s.Run = rr.Run; s.Along = rr.Along; s.Row = rr.Row; }
             s.Init();
@@ -294,6 +321,12 @@ public static class PlanarBandFill
         var halves = new PlanarBandCores.Half[2 * n];
         for (int i = 0; i < n; i++)
         {
+            // PCM-6b — a via has no in-plane half; its block with the band is the mixed block's (FillMultiLevelLower).
+            if (mesh.Bases[i].Direction == PlanarBasisDirection.Z)
+            {
+                halves[2 * i] = halves[2 * i + 1] = new PlanarBandCores.Half(-1, i, 0, default);
+                continue;
+            }
             var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[i]);
             halves[2 * i]     = new PlanarBandCores.Half(SupportFor(ha), i, ha.Divergence, ha.Current);
             halves[2 * i + 1] = new PlanarBandCores.Half(SupportFor(hb), i, hb.Divergence, hb.Current);
@@ -305,7 +338,7 @@ public static class PlanarBandFill
             var r = h.Ring;
             var key = (h.CellIndex, r[0].X, r[0].Y, r[1].X, r[1].Y);
             if (stripIds.TryGetValue(key, out int id)) return id;
-            var s = new PlanarBandCores.Support { Ring = r.ToArray(), Cell = h.CellIndex };
+            var s = new PlanarBandCores.Support { Ring = r.ToArray(), Cell = h.CellIndex, Layer = mesh.Cells[h.CellIndex].LayerIndex };
             s.Init();
             stripIds[key] = supports.Count;
             supports.Add(s);
@@ -327,19 +360,22 @@ public static class PlanarBandFill
 
         // ── halves per support (CSR), and the band-touched supports ─────────────────────────────────────────────
         var halfCount = new int[ns + 1];
-        for (int h = 0; h < 2 * n; h++) halfCount[halves[h].Support + 1]++;
+        int placed = 0;
+        for (int h = 0; h < 2 * n; h++)
+            if (halves[h].Support >= 0) { halfCount[halves[h].Support + 1]++; placed++; }
         for (int i = 0; i < ns; i++) halfCount[i + 1] += halfCount[i];
         var halfStart = (int[])halfCount.Clone();
         var fill = (int[])halfCount.Clone();
-        var halfOf = new int[2 * n];
-        for (int h = 0; h < 2 * n; h++) halfOf[fill[halves[h].Support]++] = h;
+        var halfOf = new int[placed];
+        for (int h = 0; h < 2 * n; h++)
+            if (halves[h].Support >= 0) halfOf[fill[halves[h].Support]++] = h;
 
         var rowOf = new int[ns];
         Array.Fill(rowOf, -1);
         var rows = new List<int>();
         for (int i = 0; i < ns; i++)
             for (int k = halfStart[i]; k < halfStart[i + 1]; k++)
-                if (halves[halfOf[k]].Basis >= gridBases) { rowOf[i] = rows.Count; rows.Add(i); break; }
+                if (gridBasisOf[halves[halfOf[k]].Basis] < 0) { rowOf[i] = rows.Count; rows.Add(i); break; }
 
         // ── the near and mid pairs, once per unordered pair; a translation class once per class ───────────────
         bool wantRad = st.Order >= PlanarExtractionOrder.Linear;
@@ -379,7 +415,7 @@ public static class PlanarBandFill
                 partner[p] = c;
                 cls[p] = -1;
                 var sa = sup[a]; var sc = sup[c];
-                if (a != c && sa.Run >= 0 && sa.Run == sc.Run)
+                if (a != c && sa.Run >= 0 && sa.Run == sc.Run && sa.Layer == sc.Layer)
                 {
                     var key = (sa.Run, sc.Along - sa.Along, sa.Row, sc.Row);
                     if (!classOf.TryGetValue(key, out int id))
@@ -410,7 +446,55 @@ public static class PlanarBandFill
         return new PlanarBandCores(mesh, grid, gridCores, st, gridCells, gridBases, sup, halves, supportOfCell,
                                    halfStart, halfOf, kernels, rowArr, rowOf, start, partner, slot, cls, nearQ,
                                    [.. classA], [.. classC], classPairs, overlapping, minEdge, extent, rhoFloor,
-                                   sw.Elapsed.TotalMilliseconds);
+                                   sw.Elapsed.TotalMilliseconds)
+        {
+            GridCellOf = gridCellOf, GridBasisOf = gridBasisOf, CellOfGrid = cellOfGrid, BasisOfGrid = basisOfGrid,
+        };
+    }
+
+    /// <summary>
+    /// <b>PCM-6b — the grid part of a band mesh</b>: its grid cells and grid bases (vias included) in the mesh's own order,
+    /// as a mesh of their own, and the maps between the two numberings. On one level the grid part is a prefix of both
+    /// lists and the grid mesh holds the very same objects; otherwise every grid basis's cells are renumbered.
+    /// </summary>
+    internal static (PlanarMesh Grid, int[] GridCellOf, int[] GridBasisOf, int[] CellOfGrid, int[] BasisOfGrid)
+        GridPart(PlanarMesh mesh)
+    {
+        int m = mesh.Cells.Count, n = mesh.Bases.Count;
+        var gridCellOf = new int[m];
+        var cellOfGrid = new List<int>(m);
+        for (int c = 0; c < m; c++)
+        {
+            gridCellOf[c] = mesh.Cells[c].IsBand ? -1 : cellOfGrid.Count;
+            if (gridCellOf[c] >= 0) cellOfGrid.Add(c);
+        }
+        var gridBasisOf = new int[n];
+        var basisOfGrid = new List<int>(n);
+        for (int b = 0; b < n; b++)
+        {
+            gridBasisOf[b] = mesh.Bases[b].IsEdge ? -1 : basisOfGrid.Count;
+            if (gridBasisOf[b] >= 0) basisOfGrid.Add(b);
+        }
+        bool prefix = true;
+        for (int g = 0; g < cellOfGrid.Count && prefix; g++) prefix = cellOfGrid[g] == g;
+        for (int g = 0; g < basisOfGrid.Count && prefix; g++) prefix = basisOfGrid[g] == g;
+
+        var cells = cellOfGrid.Select(c => mesh.Cells[c]).ToArray();
+        var bases = prefix
+            ? basisOfGrid.Select(b => mesh.Bases[b]).ToArray()
+            : basisOfGrid.Select(b => mesh.Bases[b] with
+              {
+                  CellA = gridCellOf[mesh.Bases[b].CellA],
+                  CellB = gridCellOf[mesh.Bases[b].CellB],
+              }).ToArray();
+        if (!prefix)
+            foreach (var b in bases)
+                if (b.CellA < 0 || b.CellB < 0)
+                    throw new InvalidOperationException("A grid basis of this band mesh names a band element; the band " +
+                                                        "mesh's grid and band parts are not separable.");
+        var grid = new PlanarMesh(cells, bases, mesh.LayerNames, mesh.GridX, mesh.GridY)
+        { Films = mesh.Films, Stacks = mesh.Stacks };
+        return (grid, gridCellOf, gridBasisOf, [.. cellOfGrid], [.. basisOfGrid]);
     }
 
     /// <summary>The mesh shapes this brief does not fill, refused by name.</summary>
@@ -418,15 +502,8 @@ public static class PlanarBandFill
     {
         if (mesh.Merge is not null)
             throw new PlanarBandRefusedException("rooftop merging");
-        foreach (var b in mesh.Bases)
-            if (b.Direction == PlanarBasisDirection.Z)
-                throw new PlanarBandRefusedException("the multi-level (via-bearing) fill");
-        int level = -1;
         foreach (var c in mesh.Cells)
         {
-            if (level >= 0 && c.LayerIndex != level)
-                throw new PlanarBandRefusedException("the multi-level fill");
-            level = c.LayerIndex;
             if (c.IsCut) throw new PlanarBandRefusedException("a cut cell beside a band");
             // PCM-6 — a local-grid mesh is filled on its SUPPORT mesh (PlanarLocalGridFill.SupportMesh), whose blocks are
             // supports of their own; the band ring is kept elementary, so no band half lies on one. A block mesh handed
@@ -457,22 +534,41 @@ public static class PlanarBandFill
         ArgumentNullException.ThrowIfNull(cores);
         ArgumentNullException.ThrowIfNull(termsA);
         ArgumentNullException.ThrowIfNull(termsQ);
-        var mesh = cores.Mesh;
-        var st = cores.Settings;
-        int n = mesh.Bases.Count, ng = cores.GridBasisCount;
+        var z = new BlockLowerMatrix(cores.Mesh.Bases.Count);
+        if (cores.GridBasisCount > 0)
+            CopyGridBlock(z, cores, PlanarFill.FillLower(cores.GridCores, termsA, termsQ, omega));
+        FillBandRows(z, cores, BandPairings.Single(cores, termsA, termsQ), omega);
+        AddBandSurfaceImpedance(z, cores, omega);
+        return z;
+    }
 
-        var z = new BlockLowerMatrix(n);
-        if (ng > 0)
+    /// <summary>The grid block, filled on the grid mesh, copied into its own rows and columns of the band mesh's matrix:
+    /// column by column on one level (the grid part is a prefix), entry by entry through the map otherwise.</summary>
+    private static void CopyGridBlock(BlockLowerMatrix z, PlanarBandCores cores, BlockLowerMatrix g)
+    {
+        int ng = cores.GridBasisCount;
+        var map = cores.BasisOfGrid;
+        if (map[ng - 1] == ng - 1)
         {
-            var g = PlanarFill.FillLower(cores.GridCores, termsA, termsQ, omega);
             for (int j = 0; j < ng; j++)
                 g.Column(j).CopyTo(z.Column(j));
+            return;
         }
+        for (int j = 0; j < ng; j++)
+        {
+            var col = g.Column(j);
+            int mj = map[j];
+            for (int i = j; i < ng; i++) z.Lower(map[i], mj) = col[i - j];
+        }
+    }
 
-        var ta = termsA.With(st.Order, cores.RhoFloorM);
-        var tq = termsQ.With(st.Order, cores.RhoFloorM);
-        var remA = RemainderOf(ta, cores);
-        var remQ = RemainderOf(tq, cores);
+    /// <summary>
+    /// <b>The band rows</b>: every support pair with a band half on either side, each taking the kernel of its own
+    /// (level, level) pairing from <paramref name="pr"/>. See <see cref="FillLower"/>.
+    /// </summary>
+    private static void FillBandRows(BlockLowerMatrix z, PlanarBandCores cores, BandPairings pr, double omega)
+    {
+        var st = cores.Settings;
         Complex sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
         Complex ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
         var sup = cores.Supports;
@@ -486,7 +582,7 @@ public static class PlanarBandFill
         {
             int a = cores.ClassA[c], b = cores.ClassC[c];
             int r = cores.RowOf[a], p = Array.BinarySearch(cores.NearPartner, cores.NearStart[r], cores.NearStart[r + 1] - cores.NearStart[r], b);
-            classKq[c] = PairKernel(cores, a, b, ta, tq, remA, remQ, cores.NearQ.AsSpan(cores.NearSlot[p] * q9, q9),
+            classKq[c] = PairKernel(cores, a, b, pr, cores.NearSlot[p], cores.NearQ.AsSpan(cores.NearSlot[p] * q9, q9),
                                     classKa.AsSpan(9 * c, 9));
         });
 
@@ -517,14 +613,14 @@ public static class PlanarBandFill
                             rowQ[c] = classKq[cl];
                         }
                         else
-                            rowQ[c] = PairKernel(cores, a, c, ta, tq, remA, remQ,
+                            rowQ[c] = PairKernel(cores, a, c, pr, cores.NearSlot[p],
                                                  cores.NearQ.AsSpan(cores.NearSlot[p] * q9, q9), rowA.AsSpan(9 * c, 9));
                         p++;
                         continue;
                     }
                     Array.Clear(scratch);
                     SingularMoments(sup[a], sup[c], false, st, cores.Kernels > 2, scratch);
-                    rowQ[c] = PairKernel(cores, a, c, ta, tq, remA, remQ, scratch, rowA.AsSpan(9 * c, 9));
+                    rowQ[c] = PairKernel(cores, a, c, pr, -1, scratch, rowA.AsSpan(9 * c, 9));
                 }
                 ka[rr] = rowA; kq[rr] = rowQ;
             });
@@ -543,7 +639,7 @@ public static class PlanarBandFill
                         for (int y = cores.HalfStart[c]; y < cores.HalfStart[c + 1]; y++)
                         {
                             var k = cores.Halves[cores.HalfOf[y]];
-                            if (h.Basis < ng && k.Basis < ng) continue;          // the grid block's
+                            if (cores.IsGridBasis(h.Basis) && cores.IsGridBasis(k.Basis)) continue;   // the grid block's
                             if (a == c && h.Basis < k.Basis) continue;          // the same support: each pair once
                             var v = Pair(h, k, rowA, rowQ, c, sv, ss);
                             // a basis's own two halves on two supports: Z_ii holds P(h₀,h₁) AND P(h₁,h₀), and this
@@ -555,9 +651,6 @@ public static class PlanarBandFill
                 }
             }
         }
-
-        AddBandSurfaceImpedance(z, cores, omega);
-        return z;
     }
 
     /// <summary>One half pair's whole contribution, h on the row (outer) support and k on support <paramref name="c"/>.</summary>
@@ -579,16 +672,23 @@ public static class PlanarBandFill
     /// kernel's 3×3 into <paramref name="ka"/> and the scalar kernel's pulse entry returned, each the extracted terms plus
     /// the remainder.
     /// </summary>
-    private static Complex PairKernel(PlanarBandCores cores, int s, int c, PlanarKernelTerms ta, PlanarKernelTerms tq,
-                                      Func<double, Complex> remA, Func<double, Complex> remQ,
+    private static Complex PairKernel(PlanarBandCores cores, int s, int c, BandPairings pr, int slot,
                                       ReadOnlySpan<double> Q, Span<Complex> ka)
     {
         var st = cores.Settings;
         var a = cores.Supports[s];
         var sc = cores.Supports[c];
+        var p = pr.At(a.Layer, sc.Layer);
+        var ta = p.A;
+        var rule = RuleOf(a, sc, s == c, st);
+        // MIM-8 — a pairing with shallow images takes the treated view for the pairs whose ρ range reaches the peak (the
+        // near and mid tiers, τ < FarRatio, as LevelPotentialEntry's) and the untreated one beyond; one level over one
+        // slab has no shallow image and the two views are one object.
+        bool near = p.Shallow.Count > 0 && rule <= PairRule.Mid;
+        var tq = near ? p.Q : p.QFar;
         bool wantRad = cores.Kernels > 2;
         Span<Complex> ra = stackalloc Complex[9];
-        Complex rq = RemainderMoments(a, sc, RemainderNodes(RuleOf(a, sc, s == c, st), st), remA, remQ, ra);
+        Complex rq = RemainderMoments(a, sc, RemainderNodes(rule, st), p.RemA, near ? p.RemQ : p.RemQFar, ra);
 
         double aa = a.Area * sc.Area;
         for (int k = 0; k < 9; k++)
@@ -602,6 +702,7 @@ public static class PlanarBandFill
         Complex w = tq.Inverse * Q[0] + tq.Log * Q[9] + rq;
         if (wantRad && tq.ExtractsLinear) w += tq.Linear * Q[18];
         if (tq.ExtractsConstant) w += tq.Constant * aa;
+        if (near) w += ShallowPulse(cores, s, c, slot, p.Shallow);
         return w;
     }
 
@@ -613,12 +714,14 @@ public static class PlanarBandFill
     /// </summary>
     internal static Complex EntryAt(PlanarBandCores cores, int i, int j, PlanarKernelTerms termsA,
                                     PlanarKernelTerms termsQ, double omega)
+        => EntryAt(cores, i, j, BandPairings.Single(cores, termsA, termsQ), omega);
+
+    /// <summary>PCM-6b — <see cref="EntryAt(PlanarBandCores, int, int, PlanarKernelTerms, PlanarKernelTerms, double)"/>
+    /// with every support pair taking its own (level, level) pairing, shallow images included: the cross-level
+    /// reciprocity instrument. Horizontal bases only.</summary>
+    internal static Complex EntryAt(PlanarBandCores cores, int i, int j, BandPairings pr, double omega)
     {
         var st = cores.Settings;
-        var ta = termsA.With(st.Order, cores.RhoFloorM);
-        var tq = termsQ.With(st.Order, cores.RhoFloorM);
-        var remA = RemainderOf(ta, cores);
-        var remQ = RemainderOf(tq, cores);
         Complex sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
         Complex ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
         var q = new double[9 * cores.Kernels];
@@ -634,7 +737,7 @@ public static class PlanarBandFill
                 Array.Clear(q);
                 SingularMoments(cores.Supports[h.Support], cores.Supports[k.Support], h.Support == k.Support, st,
                                 cores.Kernels > 2, q);
-                kq[k.Support] = PairKernel(cores, h.Support, k.Support, ta, tq, remA, remQ, q, ka.AsSpan(9 * k.Support, 9));
+                kq[k.Support] = PairKernel(cores, h.Support, k.Support, pr, -1, q, ka.AsSpan(9 * k.Support, 9));
                 z += Pair(h, k, ka, kq, k.Support, sv, ss);
             }
         }
@@ -675,25 +778,28 @@ public static class PlanarBandFill
             throw new PlanarBandRefusedException("the static potential with shallow images");
 
         var p = new Mat<Complex>(m, m);
+        var cellOf = cores.CellOfGrid;
         if (mg > 0)
         {
             var g = PlanarFill.ScalarPotentialMatrix(cores.GridCores, termsQ);
             for (int j = 0; j < mg; j++)
-                for (int i = 0; i < mg; i++) p[i, j] = g[i, j];
+                for (int i = 0; i < mg; i++) p[cellOf[i], cellOf[j]] = g[i, j];
         }
 
         var rem = RemainderOf(t, cores);
         var sup = cores.Supports;
         bool wantRad = cores.Kernels > 2;
         int q9 = 9 * cores.Kernels;
-        PlanarFill.ForRowsOf(st, m - mg, ii =>
+        var bandCells = Enumerable.Range(0, m).Where(c => cores.GridCellOf[c] < 0).ToArray();
+        PlanarFill.ForRowsOf(st, bandCells.Length, ii =>
         {
-            int a = mg + ii;
+            int a = bandCells[ii];
             int s = cores.SupportOfCell[a];
             var sa = sup[s];
             var q = new double[q9];
-            for (int c = 0; c <= a; c++)
+            for (int c = 0; c < m; c++)
             {
+                if (cores.GridCellOf[c] < 0 && c > a) continue;     // that band pair is row c's
                 int sc = cores.SupportOfCell[c];
                 var sb = sup[sc];
                 // the pulse moments are the same either way round; a near or mid pair's are cached by the cores
@@ -731,38 +837,64 @@ public static class PlanarBandFill
         ArgumentNullException.ThrowIfNull(cores);
         ArgumentNullException.ThrowIfNull(termsQ);
         ArgumentNullException.ThrowIfNull(grid);
-        var st = cores.Settings;
-        int mg = cores.GridCellCount;
-        var t = termsQ.With(st.Order, cores.RhoFloorM);
-        var rem = RemainderOf(t, cores);
-        var sup = cores.Supports;
-        bool wantRad = cores.Kernels > 2;
-        int q9 = 9 * cores.Kernels;
+        return PulsePotential(cores, BandPairings.Single(cores, null, termsQ), grid);
+    }
+
+    /// <summary>
+    /// <b>PCM-6b — the same on-demand P on several levels</b>: a pair of grid cells is <paramref name="grid"/>'s value
+    /// (called with GRID-mesh cell indices — the multi-level grid fill's own pulse), and a pair with a band element takes
+    /// its own (level, level) pairing, MIM-8's shallow images included, exactly as the band rows do.
+    /// </summary>
+    internal static Func<int, int, Complex> PulsePotential(PlanarBandCores cores, BandPairings pr,
+                                                           Func<int, int, Complex> grid)
+    {
+        var gridOf = cores.GridCellOf;
         var memo = new System.Collections.Concurrent.ConcurrentDictionary<long, Complex>();
         return (i, j) =>
         {
-            if (i < mg && j < mg) return grid(i, j);
+            if (gridOf[i] >= 0 && gridOf[j] >= 0) return grid(gridOf[i], gridOf[j]);
             int a = Math.Max(i, j), c = Math.Min(i, j);
             long key = (long)a << 32 | (uint)c;
             if (memo.TryGetValue(key, out var hit)) return hit;
-            int s = cores.SupportOfCell[a], sc = cores.SupportOfCell[c];
-            var sa = sup[s]; var sb = sup[sc];
-            var q = new double[q9];
-            ReadOnlySpan<double> Q;
-            if (CachedSlot(cores, s, sc) is { } slot) Q = cores.NearQ.AsSpan(slot * q9, q9);
-            else
-            {
-                SingularMoments(sa, sb, a == c, st, wantRad, q);
-                Q = q;
-            }
-            Complex r = RemainderPulse(sa, sb, RemainderNodes(RuleOf(sa, sb, a == c, st), st), rem);
-            double aa = sa.Area * sb.Area;
-            Complex v = (t.Inverse * Q[0] + t.Log * Q[9] + r) / aa;
-            if (wantRad && t.ExtractsLinear) v += t.Linear * Q[18] / aa;
-            if (t.ExtractsConstant) v += t.Constant;
+            var v = BandPulseAt(cores, pr, a, c, treat: true);
             memo[key] = v;
             return v;
         };
+    }
+
+    /// <summary>
+    /// The band's own arithmetic for the cell-pulse potential of any two cells (a ≥ c) — what <see cref="PulsePotential"/>
+    /// reads for a pair with a band element. <paramref name="treat"/> = false takes the UNTREATED terms for a pair the
+    /// shallow images reach, which is what reusing a plain decomposition would do; PCM-6b's gate 4 measures the difference.
+    /// </summary>
+    internal static Complex BandPulseAt(PlanarBandCores cores, BandPairings pr, int a, int c, bool treat)
+    {
+        var st = cores.Settings;
+        var sup = cores.Supports;
+        bool wantRad = cores.Kernels > 2;
+        int q9 = 9 * cores.Kernels;
+        int s = cores.SupportOfCell[a], sc = cores.SupportOfCell[c];
+        var sa = sup[s]; var sb = sup[sc];
+        var q = new double[q9];
+        ReadOnlySpan<double> Q;
+        int? slot = CachedSlot(cores, s, sc);
+        if (slot is { } sl) Q = cores.NearQ.AsSpan(sl * q9, q9);
+        else
+        {
+            SingularMoments(sa, sb, a == c, st, wantRad, q);
+            Q = q;
+        }
+        var p = pr.At(sa.Layer, sb.Layer);
+        var rule = RuleOf(sa, sb, a == c, st);
+        bool near = treat && p.Shallow.Count > 0 && rule <= PairRule.Mid;
+        var t = near ? p.Q : p.QFar;
+        Complex r = RemainderPulse(sa, sb, RemainderNodes(rule, st), near ? p.RemQ : p.RemQFar);
+        double aa = sa.Area * sb.Area;
+        Complex v = (t.Inverse * Q[0] + t.Log * Q[9] + r) / aa;
+        if (wantRad && t.ExtractsLinear) v += t.Linear * Q[18] / aa;
+        if (t.ExtractsConstant) v += t.Constant;
+        if (near) v += ShallowPulse(cores, s, sc, slot ?? -1, p.Shallow) / aa;
+        return v;
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -794,12 +926,15 @@ public static class PlanarBandFill
         for (int b = 0; b < n; b++)
             for (int h = 0; h < 2; h++)
             {
-                int cell = cores.Supports[cores.Halves[2 * b + h].Support].Cell;
+                int sp = cores.Halves[2 * b + h].Support;
+                if (sp < 0) continue;                        // a via: no in-plane half
+                int cell = cores.Supports[sp].Cell;
                 (byCell[cell] ??= []).Add((b, h));
             }
 
-        for (int i = cores.GridBasisCount; i < n; i++)
+        for (int i = 0; i < n; i++)
         {
+            if (cores.IsGridBasis(i)) continue;
             // accumulate per j in ascending order of first touch, deterministically
             var acc = new SortedDictionary<int, (double V, int Cell)>();
             for (int hi = 0; hi < 2; hi++)
@@ -808,14 +943,14 @@ public static class PlanarBandFill
                 var sh = cores.Supports[h.Support];
                 foreach (var (j, hj) in byCell[sh.Cell]!)
                 {
-                    if (j > i) continue;
+                    if (j > i && !cores.IsGridBasis(j)) continue;     // that band pair is row j's
                     var k = cores.Halves[2 * j + hj];
                     double v = Overlap(cores, h, k);
                     if (v == 0) continue;
                     acc[j] = acc.TryGetValue(j, out var e) ? (e.V + v, e.Cell) : (v, sh.Cell);
                 }
             }
-            foreach (var (j, e) in acc) yield return (i, j, e.V, e.Cell);
+            foreach (var (j, e) in acc) yield return (Math.Max(i, j), Math.Min(i, j), e.V, e.Cell);
         }
     }
 
@@ -828,6 +963,7 @@ public static class PlanarBandFill
             for (int hj = 0; hj < 2; hj++)
             {
                 var h = cores.Halves[2 * i + hi]; var k = cores.Halves[2 * j + hj];
+                if (h.Support < 0 || k.Support < 0) continue;
                 if (cores.Supports[h.Support].Cell != cores.Supports[k.Support].Cell) continue;
                 v += Overlap(cores, h, k);
             }

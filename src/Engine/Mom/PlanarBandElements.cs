@@ -229,18 +229,6 @@ public static class PlanarBandMesh
         return false;
     }
 
-    /// <summary>PCM-6 R-pcm6-5 — the accelerated solve does not project a band element onto its auxiliary grid.</summary>
-    public static PlanarBandRefusedException AcceleratedRefusal(PlanarMeshReport? report = null) => new("the accelerated solve",
-        "Boundary cells = Band: the accelerated solve projects rectangles and their rooftops onto its auxiliary grid, not " +
-        "the band's polygons, so this mesh is not solved accelerated. Turn Accelerated solve off to solve it dense, or set " +
-        "Boundary cells to Staircase.") { Report = report };
-
-    /// <summary>PCM-6 R-pcm6-6 — the band's fill is single-level, on one slab.</summary>
-    public static PlanarBandRefusedException MultiLevelRefusal(PlanarMeshReport? report = null) => new("the multi-level fill",
-        "Boundary cells = Band: the band's fill is written for one conductor level over one dielectric, and this layout " +
-        "has more than one level, a via, or a stack of several dielectrics. Set Boundary cells to Staircase for it.")
-        { Report = report };
-
     /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
     public static PlanarBandRefusedException ObliquePortRefusal(int port, EmPoint a, EmPoint b,
                                                                 SurfaceMesher.PlanarLengthFormat? format = null)

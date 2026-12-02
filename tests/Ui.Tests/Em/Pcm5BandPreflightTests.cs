@@ -16,8 +16,8 @@ public class Pcm5BandPreflightTests(ITestOutputHelper output)
 
     /// <summary>
     /// MCurvePCell at its defaults on the shipped MMIC technology, a port on each pin, Boundary cells = Band: the preflight
-    /// meshes what the run meshes — the feed leads the run grows included — so its count is the run's, band and all. The
-    /// run refuses after meshing (ports read the band from brief PCM-6) and carries the mesh it built.
+    /// meshes what the run meshes — the feed leads the run grows included — so its count is the run's, band and all. Since
+    /// PCM-6b the run SOLVES on the band, on the technology's layered stack (one frequency).
     /// </summary>
     [Fact]
     public void G5_ThePreflightOnMCurve_ReportsTheUnknownsTheRunBuilds()
@@ -44,14 +44,13 @@ public class Pcm5BandPreflightTests(ITestOutputHelper output)
             var setup = new EmSetup
             {
                 Name = "mcurve", LayoutRef = "mcurve.clay", AnalysisKind = EmAnalysisKind.Planar,
-                Frequency = new Core.Design.FrequencySpec("10", "20", 2, Core.Design.SweepKind.Linear, "GHz", "GHz"),
+                Frequency = new Core.Design.FrequencySpec("10", "10", 1, Core.Design.SweepKind.Linear, "GHz", "GHz"),
                 PlanarMesh = EmSetup.DefaultPlanarMesh with { BoundaryCells = PlanarBoundaryCells.Band },
             };
 
             var pre = EmRunService.Preflight(setup, source, null, memoryCeilingBytes: 16_000_000_000L);
-            // PCM-6 — the MMIC technology's stack is layered, which the band's fill does not take yet: the preflight refuses
-            // exactly as the run does, by name, and still carries the mesh it built.
-            Assert.Equal(PlanarBandMesh.MultiLevelRefusal().Message, pre.Refusal);
+            // PCM-6b — the MMIC technology's stack is layered, and the band's fill takes it: nothing is refused.
+            Assert.Null(pre.Refusal);
             var preMesh = Assert.IsType<PlanarMeshReport>(pre.PlanarMesh);
             // the arc is curved rows: the grown feed leads keep the ports' calibrated end runs off it
             Assert.Equal(1, preMesh.BandLevels.Sum(l => l.ArcPairs));
@@ -60,8 +59,8 @@ public class Pcm5BandPreflightTests(ITestOutputHelper output)
             output.WriteLine($"preflight N {preMesh.UnknownCount} ({preMesh.BandLevels.Sum(l => l.Elements)} band elements, " +
                              $"{preMesh.BandLevels.Sum(l => l.ArcPairs)} arc pair(s)); run {run.Status}: N {run.PlanarMesh?.UnknownCount}");
             foreach (var n2 in preMesh.Notes.Where(t => t.StartsWith("Boundary cells") || t.Contains("cut back"))) output.WriteLine("  " + n2);
-            Assert.Equal(EmRunStatus.Refused, run.Status);
-            Assert.Equal(pre.Refusal, run.Error);
+            Assert.Equal(EmRunStatus.Ok, run.Status);
+            Assert.Contains(run.PlanarMesh!.Mesh.Cells, c => c.IsBand);      // solved on the band, not stepped aside
             var runMesh = Assert.IsType<PlanarMeshReport>(run.PlanarMesh);
             Assert.Equal(runMesh.UnknownCount, preMesh.UnknownCount);
             Assert.Equal(runMesh.CellCount, preMesh.CellCount);

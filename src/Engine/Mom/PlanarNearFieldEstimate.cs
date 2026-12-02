@@ -229,11 +229,7 @@ public sealed record PlanarNearFieldEstimate(
         double maxSpan = 0;
         for (int i = 0; i < nh; i++)
         {
-            var b = bases[i];
-            var ca = mesh.Cells[b.CellA];
-            var cb = mesh.Cells[b.CellB];
-            double xa = Math.Min(ca.XMin, cb.XMin), xb = Math.Max(ca.XMax, cb.XMax);
-            double ya = Math.Min(ca.YMin, cb.YMin), yb = Math.Max(ca.YMax, cb.YMax);
+            var (xa, ya, xb, yb) = PlanarAimGeometry.SupportBox(mesh, bases[i]);   // PCM-6b — a band basis's halves
             centres[i] = (0.5 * (xa + xb), 0.5 * (ya + yb));
             spans[i] = Math.Max(xb - xa, yb - ya);
         }

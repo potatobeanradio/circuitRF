@@ -203,11 +203,9 @@ public sealed class PlanarSolveContext
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(ports);
-        // PCM-6 — a mesh carrying a conforming band is filled by PlanarBandFill (dense, single-level). The accelerated
-        // solve does not project a band element (R-pcm6-5): refused by name, never solved on the wrong operator.
+        // PCM-6 — a mesh carrying a conforming band is filled by PlanarBandFill; since PCM-6b on any number of levels, and
+        // accelerated too (R-6b-5…8: a band basis projects from its own moments and its near entries are the band fill's).
         bool band = PlanarBandMesh.HasBand(mesh);
-        if (band && (settings ?? PlanarFillSettings.Default).Aim is not null)
-            throw PlanarBandMesh.AcceleratedRefusal();
         // PMS-5 — a block mesh is solved on its support mesh: the same bases in the same order, so the ports' basis
         // indices are unchanged, and every cell index this context hands the fill is a support's. PMS-6 — the
         // accelerator reads it too: its projection, near set and near-pair cores are all taken on the supports.
@@ -243,7 +241,7 @@ public sealed class PlanarSolveContext
             _band = new Lazy<PlanarBandCores>(() =>
             {
                 var sw = Stopwatch.StartNew();
-                var built = PlanarBandFill.BuildCores(mesh, Settings);
+                var built = PlanarBandFill.BuildCores(mesh, Settings, geometryOnlyGrid: Settings.Aim is not null);
                 CoreBuildMs = sw.Elapsed.TotalMilliseconds;
                 return built;
             });
@@ -269,7 +267,9 @@ public sealed class PlanarSolveContext
             _aimGeometry = new Lazy<PlanarAimGeometry>(() =>
             {
                 var sw = Stopwatch.StartNew();
-                var built = PlanarAimGeometry.Build(Cores, slabHeightM, aim);
+                var built = _band is { } bc
+                    ? PlanarAimGeometry.Build(bc.Value, slabHeightM, aim)
+                    : PlanarAimGeometry.Build(Cores, slabHeightM, aim);
                 AimGeometryBuildMs = sw.Elapsed.TotalMilliseconds;
                 return built;
             });
@@ -312,7 +312,11 @@ public sealed class PlanarSolveContext
             LastAccelerator = null;
             LastAccelerator = PlanarAimOperator.Build(_aimGeometry.Value, k.VectorPotential, k.Scalar, omega,
                                                       FactorProgress);
-            return Excite(LastAccelerator, () => SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar), omega);
+            return Excite(LastAccelerator,
+                          () => _band is { } ab
+                              ? PlanarBandFill.PulsePotential(ab.Value, k.Scalar, SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
+                              : SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar),
+                          omega);
         }
 
         if (_band is { } bandCores)
@@ -372,7 +376,7 @@ public sealed class PlanarSolveContext
                     pulse[la, lb] = pulse[lb, la] =
                         new PlanarPulsePotential(g, t, pr.RemQ[la, lb], pr.ShallowQ[la, lb],
                                                  pr.TermsQFar[la, lb], pr.RemQFar[la, lb]);
-        var cells = Mesh.Cells;
+        var cells = g.Cores.Mesh.Cells;      // PCM-6b — the cores' own mesh: on a band mesh, the grid mesh
         return (a, b) => pulse[cells[a].LayerIndex, cells[b].LayerIndex]!.At(a, b);
     }
 
@@ -414,11 +418,27 @@ public sealed class PlanarSolveContext
             LastBorderedAccelerator = null;     // as SolveAt: never two operators live through a build
             LastBorderedAccelerator = PlanarBorderedAimOperator.Build(
                 _aimGeometry.Value, bset, Levels, 2.0 * Math.PI * fHz, factorProgress: FactorProgress);
-            return Excite(LastBorderedAccelerator, () => MultiLevelPulse(_aimGeometry.Value.EntryCores, bset),
+            return Excite(LastBorderedAccelerator,
+                          () => _band is { } ab
+                              ? PlanarBandFill.PulsePotential(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
+                                                              MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
+                              : MultiLevelPulse(_aimGeometry.Value.EntryCores, bset),
                           2.0 * Math.PI * fHz);
         }
 
         var mset = kernel.Set!.For(Cores);
+        if (_band is { } bandCores)
+        {
+            // PCM-6b — the band on the general kernel: the grid block is FillMultiLevelLower's on the grid mesh, the band
+            // rows take each support pair's own (level, level) pairing, and the grounded edge port's pulse is the band
+            // fill's own per pairing, the grid pairs' the grid fill's.
+            double w = 2.0 * Math.PI * fHz;
+            var bandSystem = PlanarSystem.BuildMultiLevel(bandCores.Value, mset, Levels, w);
+            return Excite(bandSystem,
+                          () => PlanarBandFill.PulsePotential(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
+                                                              MultiLevelPulse(EntryCores, mset)),
+                          w);
+        }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
         return Excite(system, () => MultiLevelPulse(EntryCores, mset), 2.0 * Math.PI * fHz);
     }

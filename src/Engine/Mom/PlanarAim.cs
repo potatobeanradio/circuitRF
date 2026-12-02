@@ -402,6 +402,18 @@ internal sealed class AimStencil
     public required double[] Charge { get; init; }
 
     public required PlanarBasisDirection Direction { get; init; }
+
+    /// <summary>PCM-6b — a band (edge) basis's current has BOTH components: <see cref="Current"/> holds the x̂ moments and
+    /// this the ŷ ones. Null on a grid rooftop, whose one direction <see cref="Direction"/> names.</summary>
+    public double[]? CurrentY { get; init; }
+
+    /// <summary>The x̂ and ŷ coefficient sets of the current, either of them null where the basis carries none.</summary>
+    public (double[]? X, double[]? Y) Components => Direction switch
+    {
+        PlanarBasisDirection.X => (Current, null),
+        PlanarBasisDirection.Y => (null, Current),
+        _ => (Current, CurrentY),
+    };
 }
 
 /// <summary>
@@ -431,6 +443,17 @@ public sealed class PlanarAimGeometry
 
     public PlanarFillCores   Cores      { get; }
     public PlanarAimSettings Settings   { get; }
+
+    /// <summary>
+    /// <b>PCM-6b — the band, when the mesh carries one</b>, or null. Then <see cref="Mesh"/> is the band mesh (whose
+    /// horizontal bases — grid and band — are what is projected), <see cref="Cores"/> are its GRID part's geometry-only
+    /// cores and <see cref="EntryCores"/> serves the grid's near pairs by GRID index; a near pair with a band half takes
+    /// its exact entry from the band fill (<see cref="PlanarBandFill.BandEntryFill"/>).
+    /// </summary>
+    public PlanarBandCores? Band { get; }
+
+    /// <summary>The mesh whose unknowns the operator solves for — <see cref="Cores"/>' own, or the band mesh.</summary>
+    public PlanarMesh Mesh { get; }
 
     /// <summary>The slab height this geometry's near-radius floor was derived from (P8).</summary>
     public double SlabHeightM { get; }
@@ -546,14 +569,42 @@ public sealed class PlanarAimGeometry
                     "onto the wrong bases and would produce a smooth, plausible, wrong answer.");
 
         cores.Settings.CoreBuilds?.ObserveAimGeometry(cores.Mesh);
-        return new PlanarAimGeometry(cores, st, slabHeightM, nh);
+        return new PlanarAimGeometry(cores, null, st, slabHeightM, nh);
     }
 
-    private PlanarAimGeometry(PlanarFillCores cores, PlanarAimSettings st, double slabHeightM,
+    /// <summary>
+    /// <b>PCM-6b R-6b-5 — the geometry of a mesh carrying a conforming band.</b> Every horizontal basis is projected — a
+    /// grid rooftop as today, a band basis from its own moments over its two halves' polygons (both current components
+    /// and the charge pulse, up to <see cref="PlanarAimSettings.ProjectionOrder"/>) — onto one auxiliary grid sized from
+    /// every basis's support box, P8's floor and PMS-6's percentile rule unchanged. <paramref name="band"/>'s grid cores
+    /// should be geometry-only (<c>PlanarBandFill.BuildCores(…, geometryOnlyGrid: true)</c>).
+    /// </summary>
+    public static PlanarAimGeometry Build(PlanarBandCores band, double slabHeightM, PlanarAimSettings? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(band);
+        var st = settings ?? PlanarAimSettings.Default;
+        st.Validate();
+        if (!(slabHeightM > 0))
+            throw new ArgumentOutOfRangeException(nameof(slabHeightM), slabHeightM,
+                "The near radius has a floor of 2h (PlanarAimSettings.NearRadiusMinM) and h is the slab height, so it has " +
+                "to be handed in. Pass the problem's own Slab.HeightM.");
+        var bases = band.Mesh.Bases;
+        int nh = 0;
+        while (nh < bases.Count && bases[nh].Direction != PlanarBasisDirection.Z) nh++;
+        for (int i = nh; i < bases.Count; i++)
+            if (bases[i].Direction != PlanarBasisDirection.Z)
+                throw new NotSupportedException($"Basis {i} is horizontal but follows the vertical basis at {nh} (R-via-5).");
+        band.Settings.CoreBuilds?.ObserveAimGeometry(band.Mesh);
+        return new PlanarAimGeometry(band.GridCores, band, st, slabHeightM, nh);
+    }
+
+    private PlanarAimGeometry(PlanarFillCores cores, PlanarBandCores? band, PlanarAimSettings st, double slabHeightM,
                               int horizontalCount)
     {
-        var mesh = cores.Mesh;
+        var mesh = band?.Mesh ?? cores.Mesh;
         Cores    = cores;
+        Band     = band;
+        Mesh     = mesh;
         Settings = st;
         N    = horizontalCount;
         Nz   = mesh.Bases.Count - horizontalCount;
@@ -620,12 +671,16 @@ public sealed class PlanarAimGeometry
         sw.Restart();
         EntryCores = new PlanarEntryCores(cores);
         var entry = EntryCores;
+        var gridOf = band?.GridBasisOf;
         PlanarFill.ForRowsOf(cores.Settings, N, i =>
         {
             for (int k = RowPtr[i]; k < RowPtr[i + 1]; k++)
             {
                 int j = ColIdx[k];
-                if (j >= i) entry.Prepare(i, j);
+                if (j < i) continue;
+                if (gridOf is null) entry.Prepare(i, j);
+                // PCM-6b — the grid's own near pairs, by grid index; a pair with a band half is the band fill's
+                else if (gridOf[i] >= 0 && gridOf[j] >= 0) entry.Prepare(gridOf[i], gridOf[j]);
             }
         });
         NearCoreMs = sw.Elapsed.TotalMilliseconds;
@@ -667,15 +722,35 @@ public sealed class PlanarAimGeometry
         var s = new double[n];
         for (int i = 0; i < n; i++)
         {
-            var b  = mesh.Bases[i];
-            var ca = mesh.Cells[b.CellA];
-            var cb = mesh.Cells[b.CellB];
-            double xa = Math.Min(ca.XMin, cb.XMin), xb = Math.Max(ca.XMax, cb.XMax);
-            double ya = Math.Min(ca.YMin, cb.YMin), yb = Math.Max(ca.YMax, cb.YMax);
+            var (xa, ya, xb, yb) = SupportBox(mesh, mesh.Bases[i]);
             c[i] = (0.5 * (xa + xb), 0.5 * (ya + yb));
             s[i] = Math.Max(xb - xa, yb - ya);
         }
         return (c, s);
+    }
+
+    /// <summary>
+    /// <b>One basis's support box</b> — what the stencil is placed on and the pitch and near radius are sized from: the
+    /// two cells' rectangles for a grid rooftop, and <b>PCM-6b — the box of the two HALVES' polygons for a band basis</b>.
+    /// A band half can be a strip of a grid cell, and the cell's rectangle overstates it: on PCM-6's 45° line it put the
+    /// largest support at 5× the grid's, and with it the pitch and the near radius (RESOLVED.md §PCM-6b). Shared with
+    /// <see cref="PlanarNearFieldEstimate"/>, so the estimate and the operator size one near set.
+    /// </summary>
+    internal static (double X0, double Y0, double X1, double Y1) SupportBox(PlanarMesh mesh, PlanarBasis b)
+    {
+        if (b.IsEdge)
+        {
+            var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, b);
+            double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+            foreach (var p in ha.Ring.Concat(hb.Ring))
+            {
+                x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y);
+            }
+            return (x0, y0, x1, y1);
+        }
+        var ca = mesh.Cells[b.CellA];
+        var cb = mesh.Cells[b.CellB];
+        return (Math.Min(ca.XMin, cb.XMin), Math.Min(ca.YMin, cb.YMin), Math.Max(ca.XMax, cb.XMax), Math.Max(ca.YMax, cb.YMax));
     }
 
     private AimStencil Project(PlanarMesh mesh, int i, (double X, double Y) centre,
@@ -690,6 +765,19 @@ public sealed class PlanarAimGeometry
 
         double xs = gx0 + (p0 + 0.5 * M) * h;
         double ys = gy0 + (q0 + 0.5 * M) * h;
+
+        if (basis.IsEdge)
+        {
+            var (bx, by, bq) = PlanarBandFill.ProjectionMoments(Band!, i, Side, xs, ys);
+            return new AimStencil
+            {
+                P0 = p0, Q0 = q0,
+                Current   = AimProjection.Coefficients(Side, bx, vInv),
+                CurrentY  = AimProjection.Coefficients(Side, by, vInv),
+                Charge    = AimProjection.Coefficients(Side, bq, vInv),
+                Direction = PlanarBasisDirection.Edge,
+            };
+        }
 
         var (mJ, mQ) = Moments(mesh, basis, xs, ys);
 
@@ -930,6 +1018,11 @@ public sealed class PlanarAimOperator : IPlanarOperator
         // amount that has nothing to do with either.
         sw.Restart();
         var entry = new PlanarEntryFill(g.EntryCores, termsA, termsQ, omega);
+        // PCM-6b R-6b-6 — on a band mesh a near pair with a band half takes the band fill's own entry; a grid pair is the
+        // grid's, by grid index, so the grid's near entries are today's bit for bit.
+        var band = g.Band;
+        var bandEntry = band is null ? null : PlanarBandFill.BandEntryFill.Single(band, termsA, termsQ, omega);
+        var gridOf = band?.GridBasisOf;
         double tableMs = sw.Elapsed.TotalMilliseconds;
 
         // ── the near set's exact entries: remainders + assembly over the geometry's cores ─────
@@ -949,7 +1042,9 @@ public sealed class PlanarAimOperator : IPlanarOperator
             {
                 int j = _colIdx[k];
                 if (j < i) continue;
-                nearExact[k] = entry.At(i, j);
+                nearExact[k] = gridOf is null ? entry.At(i, j)
+                             : gridOf[i] >= 0 && gridOf[j] >= 0 ? entry.At(gridOf[i], gridOf[j])
+                             : bandEntry!.At(i, j);
             }
         });
         double remainderMs = sw.Elapsed.TotalMilliseconds;
@@ -1021,6 +1116,8 @@ public sealed class PlanarAimOperator : IPlanarOperator
         var a = _stencils[i];
         var b = _stencils[j];
         int s = _side;
+        if (a.Direction == PlanarBasisDirection.Edge || b.Direction == PlanarBasisDirection.Edge)
+            return AimProjection.EntryOfComponents(a, b, s, _ny, _gq, _ga, scalarScale, vectorScale);
 
         Complex q = Complex.Zero, v = Complex.Zero;
         bool sameDir = a.Direction == b.Direction;
@@ -1086,6 +1183,11 @@ public sealed class PlanarAimOperator : IPlanarOperator
             Complex xi = x[i];
             if (xi == Complex.Zero) continue;
             var st = _stencils[i];
+            if (st.Direction == PlanarBasisDirection.Edge)
+            {
+                AimProjection.ScatterEdge(st, s, _py, xi, _bufX, _bufY, _bufQ);
+                continue;
+            }
             var cur = st.Direction == PlanarBasisDirection.X ? _bufX : _bufY;
             for (int k = 0; k < s; k++)
             {
@@ -1108,6 +1210,12 @@ public sealed class PlanarAimOperator : IPlanarOperator
         for (int i = 0; i < _n; i++)
         {
             var st = _stencils[i];
+            if (st.Direction == PlanarBasisDirection.Edge)
+            {
+                var (ev, es) = AimProjection.GatherEdge(st, s, _py, _bufX, _bufY, _bufQ);
+                y[i] = _vectorScale * ev + _scalarScale * es;
+                continue;
+            }
             var cur = st.Direction == PlanarBasisDirection.X ? _bufX : _bufY;
             Complex vec = Complex.Zero, sca = Complex.Zero;
             for (int k = 0; k < s; k++)
@@ -1231,6 +1339,70 @@ public sealed class PlanarAimOperator : IPlanarOperator
 /// </summary>
 internal static class AimProjection
 {
+    /// <summary>
+    /// PCM-6b — what the grid product claims for a pair at least one of which is a band (two-component) stencil: the
+    /// charge through <paramref name="gq"/> and the current as the dot product of the two stencils' x̂ and ŷ sets through
+    /// <paramref name="ga"/> (null when no same-direction pair spans the pairing, which a band basis never meets).
+    /// </summary>
+    internal static Complex EntryOfComponents(AimStencil a, AimStencil b, int s, int ny, Complex[] gq, Complex[]? ga,
+                                              Complex scalarScale, Complex vectorScale)
+    {
+        var (ax, ay) = a.Components;
+        var (bx, by) = b.Components;
+        Complex q = Complex.Zero, v = Complex.Zero;
+        for (int k = 0; k < s; k++)
+            for (int l = 0; l < s; l++)
+            {
+                int p = a.P0 + k, qq = a.Q0 + l, ia = k * s + l;
+                double ca = a.Charge[ia], jx = ax?[ia] ?? 0, jy = ay?[ia] ?? 0;
+                for (int mm = 0; mm < s; mm++)
+                    for (int nn = 0; nn < s; nn++)
+                    {
+                        int ib = mm * s + nn;
+                        long idx = (long)Math.Abs(p - (b.P0 + mm)) * ny + Math.Abs(qq - (b.Q0 + nn));
+                        q += ca * gq[idx] * b.Charge[ib];
+                        if (ga is not null)
+                            v += (jx * (bx?[ib] ?? 0) + jy * (by?[ib] ?? 0)) * ga[idx];
+                    }
+            }
+        return scalarScale * q + vectorScale * v;
+    }
+
+    /// <summary>PCM-6b — a band stencil's scatter: both current components and the charge.</summary>
+    internal static void ScatterEdge(AimStencil st, int s, int py, Complex xi, Complex[] bx, Complex[] by, Complex[] bq)
+    {
+        var cy = st.CurrentY!;
+        for (int k = 0; k < s; k++)
+        {
+            long row = (long)(st.P0 + k) * py + st.Q0;
+            for (int l = 0; l < s; l++)
+            {
+                int c = k * s + l;
+                bx[row + l] += xi * st.Current[c];
+                by[row + l] += xi * cy[c];
+                bq[row + l] += xi * st.Charge[c];
+            }
+        }
+    }
+
+    /// <summary>PCM-6b — a band stencil's gather: the vector reaction (both components) and the scalar one.</summary>
+    internal static (Complex Vec, Complex Sca) GatherEdge(AimStencil st, int s, int py, Complex[] fx, Complex[] fy, Complex[] fq)
+    {
+        var cy = st.CurrentY!;
+        Complex vec = Complex.Zero, sca = Complex.Zero;
+        for (int k = 0; k < s; k++)
+        {
+            long row = (long)(st.P0 + k) * py + st.Q0;
+            for (int l = 0; l < s; l++)
+            {
+                int c = k * s + l;
+                vec += st.Current[c] * fx[row + l] + cy[c] * fy[row + l];
+                sca += st.Charge[c] * fq[row + l];
+            }
+        }
+        return (vec, sca);
+    }
+
     /// <summary>
     /// <c>V⁻¹</c> where <c>V[a,k] = ξ_k^a</c> and <c>ξ_k = (k − M/2)·h</c> — the stencil's own
     /// coordinates about its centre. Uniform grid ⇒ one inverse serves every basis, which is what makes
