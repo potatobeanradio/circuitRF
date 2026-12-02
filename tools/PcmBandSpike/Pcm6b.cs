@@ -178,7 +178,13 @@ internal static class Pcm6b
             {
                 var p0 = r[0]; var p1 = r[t]; var p2 = r[t + 1];
                 double area = Math.Abs(0.5 * ((p1.X - p0.X) * (p2.Y - p0.Y) - (p2.X - p0.X) * (p1.Y - p0.Y)));
-                foreach (var (x, y) in new[] { (0.5 * (p0.X + p1.X), 0.5 * (p0.Y + p1.Y)), (0.5 * (p1.X + p2.X), 0.5 * (p1.Y + p2.Y)), (0.5 * (p2.X + p0.X), 0.5 * (p2.Y + p0.Y)) })
+                // PCM10_INTERIOR (R-pcm10-6 item 4): the same degree-2-exact integral from points strictly INSIDE each of the
+                // triangle's four sub-triangles, (2/3, 1/6, 1/6) barycentric, so no point lies on a half's edge
+                var pts = Environment.GetEnvironmentVariable("PCM10_INTERIOR") is null
+                    ? new[] { (0.5 * (p0.X + p1.X), 0.5 * (p0.Y + p1.Y)), (0.5 * (p1.X + p2.X), 0.5 * (p1.Y + p2.Y)), (0.5 * (p2.X + p0.X), 0.5 * (p2.Y + p0.Y)) }
+                    : Interior(p0, p1, p2);
+                double wPt = area / pts.Length;
+                foreach (var (x, y) in pts)
                 {
                     Complex jx = 0, jy = 0;
                     foreach (var (h, cI) in l)
@@ -186,7 +192,7 @@ internal static class Pcm6b
                         if (!InRing(h.Ring, x, y)) continue;
                         var (fx, fy) = h.Current.At(x, y); jx += cI * fx; jy += cI * fy;
                     }
-                    j2 += area / 3 * (jx.Magnitude * jx.Magnitude + jy.Magnitude * jy.Magnitude);
+                    j2 += wPt * (jx.Magnitude * jx.Magnitude + jy.Magnitude * jy.Magnitude);
                 }
             }
         }
@@ -196,6 +202,19 @@ internal static class Pcm6b
         var layer = problem.Layers[0];
         double rPrime = PlanarSurfaceImpedance.Sheet(layer.SigmaSm, layer.ThicknessM, omega).Real * j2 / i2 / 1000;
         return (gamma.Imaginary / k0, rPrime, resid);
+    }
+
+    /// <summary>Twelve points, three strictly inside each of the triangle's four midpoint sub-triangles, (2/3, 1/6, 1/6)
+    /// barycentric: equal weights, exact for a quadratic, and never on an edge of the triangle or of a sub-triangle.</summary>
+    private static (double, double)[] Interior(EmPoint a, EmPoint b, EmPoint c)
+    {
+        EmPoint Mid(EmPoint u, EmPoint v) => new(0.5 * (u.X + v.X), 0.5 * (u.Y + v.Y));
+        var (ab, bc, ca) = (Mid(a, b), Mid(b, c), Mid(c, a));
+        var res = new List<(double, double)>();
+        foreach (var (u, v, w) in new[] { (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca) })
+            foreach (var (l0, l1, l2) in new[] { (2.0 / 3, 1.0 / 6, 1.0 / 6), (1.0 / 6, 2.0 / 3, 1.0 / 6), (1.0 / 6, 1.0 / 6, 2.0 / 3) })
+                res.Add((l0 * u.X + l1 * v.X + l2 * w.X, l0 * u.Y + l1 * v.Y + l2 * w.Y));
+        return [.. res];
     }
 
     /// <summary>Sutherland–Hodgman against the line (p − o)·d = v, keeping the side above or below.</summary>

@@ -605,6 +605,13 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   edge sum's terms are of size L/|k| and cancel to the area, so it is useless exactly where production lives. `Of` refuses
   an edge basis by name rather than reading it as a y-rooftop; a grid rooftop keeps the product form, so a Manhattan
   pattern is bit-identical. Beamwidth's current moment and the surface-wave power read `RooftopSpectrum.Vector`.
+- **PCM-10 R-pcm10-5 — a VERTICAL current radiates as a SERIES source on the TM line**:
+  `f_z = −2 sinθ·V_v^e(z_obs|z′)e^{jk_z0z_obs}/ε*_r(z′)` (`FarFieldElementFactors.Vertical`), integrated in z′ per region
+  (`PlanarVerticalSpans`, 12 Gauss nodes per region a via crosses), times the footprint's lateral transform
+  (`RooftopSpectrum.OfVertical`: a foot cell, or a wall's edge segment). Zero at grazing over any dielectric; −2ℓ only in
+  bare air. The surface-wave launch gains the series source's hv, vh and vv residue terms (`PlanarPowerBudget`). Gated
+  against a short vertical dipole in a grounded slab (pattern to 1e-10 of peak) and by R-ant-3 on a probe-fed patch
+  (`Pcm10VerticalFarFieldTests`). A mesh with no vertical basis takes exactly the old arithmetic.
 - **Cost, measured (Release, 10 cores, 1°×1° hemisphere = 32,760 directions): N = 3,017 → 1.69 s
   (9.51 s on one core), exactly linear in N and in direction count.** The direct sum is exact and
   nothing is optimised.
@@ -767,10 +774,10 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - **The UTD EDGE-DIFFRACTION ESTIMATE WAS MEASURED AND REFUSED, and `PlanarFiniteGround.CanCorrect` is
   the one predicate a future phase flips.** R-fg-4: the estimate's input is the pattern AT GRAZING,
   which is identically zero (§3.6), so it would be zero at every ground size and would pass its own
-  converge-to-the-infinite-limit self-test **vacuously**. The one current direction whose grazing field
-  does not vanish is the VERTICAL one, which `PlanarFarField.VerticalBasisRefusal` refuses by name — so
-  the structures this kernel will pattern and the structures with a non-zero rim illumination **do not
-  intersect**.
+  converge-to-the-infinite-limit self-test **vacuously**. **A VERTICAL current does not rescue it** (PCM-10
+  R-pcm10-5): the pattern now carries it, and over any dielectric its grazing factor is zero too, because
+  the same vanishing TM impedance terminates its line. Only a via in bare air over the plane would
+  illuminate the rim, and the refusal says so.
 - **R-fg-5. UTD IS EXACT FOR A HALF-PLANE — DO NOT WRITE A k·ρ VALIDITY REFUSAL FOR THE COEFFICIENT.**
   The Kouyoumjian-Pathak coefficient with its transition function reproduces Sommerfeld's exact solution
   to **1.6e-14 at every k·ρ from 0.2 to 120**, both polarizations
@@ -871,6 +878,14 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - **Cross-level entries have no 1/ρ but still carry logarithms** (surface wave, plus the mixed
   kernel's 1/k_ρ² tail when Σ_b = 0). "Different levels ⇒ smooth ⇒ plain quadrature" pushes a log
   through Gauss-Legendre.
+- **The MIXED kernel is not symmetric in its heights, so its cache key must not sort them** (PCM-10 R-pcm10-5).
+  `PlanarKernelSet.Key` sorted (Lo, Hi) for every kernel, and `ViaZIntegral.AveragedMixedDerivative` asks for
+  G_A^zu(z_via, z_level) with the via BELOW its level — so every via on a dielectric (grid via block, `ViaBand`, the walls'
+  `WallBandHalf`) read the kernel with the via as SOURCE. Nothing looked wrong: Z stays symmetric by construction, the
+  εᵣ = 1 reduction makes the mixed kernel zero, and the fit tests called `FitAtHeights(high, low)` directly. It showed only
+  as a probe-fed patch's lossless balance of 2.4e-2 (9.3e-5 fixed), a planar loop 8 % below the 3D reference, and a
+  probe-fed input impedance 8–23 % off. Observer first: `Model(MixedVectorPotential, z_obs, z_src)`; the fit's Hi is its
+  observer. Gate: `Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver`.
 - **`PlanarKernelSet.For()` must share the fit cache**; a copied cache refits every pairing *per
   mesh* and no answer anywhere looks wrong.
 - **`FillMultiLevel` must look cores up through `DirPos`**; re-integrating `PairCores` per entry is
@@ -1269,8 +1284,8 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - **THE UTD EDGE-DIFFRACTION ESTIMATE FOR A FINITE GROUND PLANE** (ANT-11). Refused on a measurement,
   not deferred on cost. Its input is the primary pattern at grazing, which is **identically zero** —
   measured at −281.66 dB below the peak where θ = 85° is 2.24 dB down, on both kernels and four stacks —
-  and the one current direction whose grazing field survives (vertical) is separately refused, so the
-  two sets do not intersect. An estimate built on it would be zero at every ground size and would pass
+  and a vertical current, which the pattern now carries (R-pcm10-5), is zero at grazing over any
+  dielectric too; only a via in bare air is not. An estimate built on it would be zero at every ground size and would pass
   its own converge-to-the-infinite-limit gate vacuously. **Two further things that would have to be true
   and are not**: UTD's coefficient is not where the accuracy is lost (it is exact for a half-plane, to
   1.6e-14), and the mechanism that actually carries back radiation on a thin substrate — the surface wave
@@ -1410,16 +1425,16 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   reference, are published regardless, and are the numbers that actually describe a circularly
   polarized antenna.
 - **A BAND run refuses by name**: an edge port drawn on an oblique edge (before meshing, naming the edge —
-  `PlanarBandMesh.ObliquePortRefusal`), and, with via WALLS, the accelerated solve (`WallAcceleratedRefusal`; preflight
-  says the same) and the far field (it refuses every vertical basis). The accelerated-solve and general-kernel refusals PCM-6 shipped were removed at
+  `PlanarBandMesh.ObliquePortRefusal`). Walls run in the accelerated solve (R-pcm10-3: the bordered operator carries them in
+  its dense border) and radiate in the far field (R-pcm10-5); a stacked region's rim via stays a solid plate joint
+  (R-pcm10-4, measured, not built). The accelerated-solve and general-kernel refusals PCM-6 shipped were removed at
   PCM-6b. Rooftop merging beside a band is declined, not built; a cut cell beside a band is refused by the fill.
 - **The FAR FIELD refuses four things by name, and each leaves the sweep intact** (an
   `EmSuitability`, reported as a note — present and refused). A **CUT cell** (its metal is not its
   rectangle, so the rectangle's transform would be a smooth plausible wrong pattern; `Staircase`
-  meshes what it can transform). A **VERTICAL basis** — a z-directed current excites the TM line as a
-  SERIES voltage source, so it has its own element factor, its own transform and its own oracle;
-  **this is the refusal with a real cost, because it rules out a PROBE-FED patch** (an internal port
-  grows a via) while edge- and inset-fed are unaffected. A stack that is **not a CONDUCTOR below** —
+  meshes what it can transform). A **VERTICAL basis on a problem that declares no via**
+  (`VerticalBasisRefusal`) — the mesh and the problem disagree about the structure; a via, a probe
+  (an internal port's via) and a wall all RADIATE since R-pcm10-5 (§3.6). A stack that is **not a CONDUCTOR below** —
   PEC or CL4's conducting plane; the θ range rests on the floor being OPAQUE rather than perfect, and
   a PMC or an open half-space genuinely radiates downward. The ground-attachment refusal
   (`PlanarProblem.CanSolve`) narrowed the same way, to `Termination.IsConductor`. A top half-space

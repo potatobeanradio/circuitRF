@@ -536,6 +536,35 @@ internal static class Pcm10
             Console.WriteLine($"  {key,-28} δI {m:E2}   worst |ΔZ_ij|/max|Z_ii| {worstEntry[key]:E2}");
         }
         Console.WriteLine($"  linearised total {Enumerable.Range(0, n).Max(i => total[i].Magnitude) / mx:E2}");
+        // a near entry = NearExact + (the grid product's entry − its projected correction); split which half differs
+        double exBB = 0, opBB = 0, exGG = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j <= i; j++)
+            {
+                if (!op.IsNear(i, j)) continue;
+                double ex = (op.NearExactAt(i, j) - zd[i, j]).Magnitude / zScale, o = (za[i, j] - zd[i, j]).Magnitude / zScale;
+                if (cats[i] != "grid" && cats[j] != "grid") { exBB = Math.Max(exBB, ex); opBB = Math.Max(opBB, o); }
+                else if (cats[i] == "grid" && cats[j] == "grid") exGG = Math.Max(exGG, ex);
+            }
+        Console.WriteLine($"  near band×band: |NearExact − dense| {exBB:E2}, |operator − dense| {opBB:E2}; grid×grid |NearExact − dense| {exGG:E2}");
+        if (band)
+        {
+            var bcd2 = PlanarBandFill.BuildCores(mesh, st);
+            var k2 = pair.For(bcd2.GridCores, st.Order);
+            var be = PlanarBandFill.BandEntryFill.Single(bcd2, k2.VectorPotential, k2.Scalar, omega);
+            double asym = 0, dLo = 0, dHi = 0; int cnt = 0;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < i; j++)
+                {
+                    if (!op.IsNear(i, j) || cats[i] == "grid" || cats[j] == "grid") continue;
+                    Complex ea = be.At(i, j), eb = be.At(j, i), d = zd[i, j];
+                    asym = Math.Max(asym, (ea - eb).Magnitude / zScale);
+                    dLo = Math.Max(dLo, (ea - d).Magnitude / zScale);      // row i ≥ j: the dense fill's own lower entry
+                    dHi = Math.Max(dHi, (eb - d).Magnitude / zScale);
+                    cnt++;
+                }
+            Console.WriteLine($"  band entry filler on {cnt} near band pairs: |At(i,j) − At(j,i)| {asym:E2}; At(row ≥ col) vs dense {dLo:E2}; At(row < col) vs dense {dHi:E2}");
+        }
     }
 
     private static (double[] X, double[] W) GaussLeg(int n)

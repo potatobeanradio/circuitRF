@@ -17190,3 +17190,94 @@ factor is zero over a substrate too). User pages: `mom-engine.md` (band limits),
 (`PlanarVerticalSpans.For` returns null and every new branch is behind it). Checked by building one program against a
 worktree at the previous commit and against this tree: a Manhattan edge-fed patch (N 161) and a chamfered patch on the
 band (N 196, 67 band bases) hash identically over E_θ, E_φ, P_rad, P_sw and P_accepted.
+
+### R-pcm10-6 — four untraced differences
+
+All four are traced. One was the mixed-kernel defect R-pcm10-5 fixed, one is the band-mesh strip R-pcm10-1 removed, and
+two are discretisation terms that move as their own mesh is refined. Nothing new is fixed here. Harnesses:
+`--pcm7 oracle:<fx>` and `--pcm7 solve:<fx>` (Release, 1 GHz unless stated), `--pcm10 aimpatch` and `--pcm6b rotation`.
+
+**1. The control loop's 5–8 % against the 3D reference was the mixed kernel.** The control fixture has no via in its
+loop. But its port strip and its closing gold sheet are both ground vias, so every one of its horizontal × vertical
+entries read the swapped G_A^zu (R-pcm10-5 Part B).
+
+| control L (pH) | 1 GHz | 10 GHz | 40 GHz |
+|---|---|---|---|
+| planar before R-pcm10-5, 20 across | 80.98 | 80.69 | 86.84 |
+| planar now, 20 across / 40 across | 86.42 / 86.35 | 86.06 / 85.96 | 93.36 / 93.26 |
+| Palace, full-height lumped port | 87.98 | 87.76 | 96.10 |
+| Palace, 5 µm short-gap port (the planar port's construction) | 85.69 | 87.19 | (unusable) |
+
+The planar loop now reads −1.8 / −1.9 / −2.9 % against the full-height port and +0.85 % / −1.3 % against the short-gap
+one. It is converged in the mesh (20 → 40 across moves it 0.1 %). The 2.6 % between Palace's own two port definitions
+covers what is left, so it is not traced further. The ground return was not the cause: CL7's plane term is unchanged by
+the fix, and the fix alone moved the loop by 6.6–7.5 %.
+
+**2. The production wall's L above Part A's was the wall's foot depth.** A wall basis puts its level-end pulse on its
+footprint triangle, which is refined to the local pitch. Part A puts the pulse on a 0.5 µm rim sliver. So production's
+horizontal current has to run a few µm into the footprint before it turns down, and Part A's does not.
+
+- Ruled out: the mixed kernel. R-pcm10-5's fix moved both models by the same amount (fence 1 / 10 / 40 GHz: Part A
+  43.74 / 43.15 / 44.01 → 45.42 / 44.91 / 45.95 pH; production 46.57 / 45.92 / 46.94 → 48.37 / 47.90 / 49.13), so the gap
+  stayed at 2.95 / 2.99 / 3.18 pH.
+- Part A's L follows its sliver width: on the fence at 1 GHz, a 0.5 µm sliver gives 45.42 pH and a 5 µm sliver gives
+  47.24 pH. That is +1.8 pH from moving the pulse a few µm inward. The solid model in the same runs moved only by the mesh.
+- Production's L falls as the foot triangles shrink:
+
+| production wall, 1 GHz | 10 across | 20 across | 40 across | Part A wall (0.5 µm) | Palace |
+|---|---|---|---|---|---|
+| fence | 48.37 | 47.95 | 47.12 | 45.42 (10 across) | 46.21 |
+| backside | — | 46.93 | 46.74 | 46.02 (20 across) | 46.79 |
+
+Complex VSWR and |ΔS₁₁| (50 Ω) against Part A's wall at 1 GHz:
+- fence: 3.91 / 7.4e-4 at 10 across, falling to 2.27 / 4.3e-4 at 40 across;
+- fence, Part A's 5 µm sliver against production at 10 across: 1.73 / 2.9e-4;
+- backside: 1.56 / 2.3e-4 at 20 across and 1.44 / 1.9e-4 at 40 across.
+
+These loops are near shorts, so the VSWR is |ΔX| over the sum of two small R's (§PCM-7 §4). |ΔS| is the readable column.
+
+The gap is a discretisation term, and it closes with refinement. Production at 40 across sits within 2 % of Palace on both
+fixtures, which is no further than Part A's rim-limit wall. Grading the footprint interior toward its outline would make
+the foot thinner at fixed N. That was not built, because nothing here shows it is worth the unknowns.
+
+**3. The band's 3.2e-6 in the accelerated solve is two band quadratures meeting, not the accelerator.** `--pcm10
+aimpatch` (PCM-6b's chamfered patch, Band, N 1,613) forms the accelerated operator's columns. It splits δI ≈ −Z⁻¹ΔZ·I by
+which entries carry ΔZ, relative to max |I|. The linearised total is 3.18e-6, equal to the measured |ΔI|. By entry class:
+
+| entries | δI | worst \|ΔZ_ij\|/max\|Z_ii\| |
+|---|---|---|
+| band × band, near | **3.18e-6** | 8.25e-9 |
+| band × band, far | 3.3e-9 | 1.1e-12 |
+| band × grid, near / far | 5.4e-8 / 2.7e-7 | 1.2e-9 / 6.0e-10 |
+| grid × grid, near / far | 2.0e-14 / **3.1e-7** | 2.6e-17 / 7.2e-11 |
+
+The accelerator's own error is its far-field projection, and it is the same size on band pairs as on grid pairs (the
+grid's 3.1e-7 is the whole Staircase figure). A near entry should be exact. For a grid pair it is bit-identical to the dense
+fill, because both read `PlanarEntryFill`. For a band pair the accelerator reads `PlanarBandFill.BandEntryFill.At`, which
+integrates each entry with the row's support as the outer quadrature. The dense band fill integrates each support pair once
+and scatters it. On 101,259 near band pairs these routes differ by these amounts of max |Z_ii|:
+- At(i, j) against At(j, i): 8.25e-9;
+- At(i, j) against the dense entry: 9.7e-9 one way round and 8.25e-9 the other.
+
+That is the band quadrature's own outer-rule level, three decades below the fill's 5e-6 accuracy against the kernel. The
+patch's conditioning turns it into 3.2e-6 of current. Both routes are equally valid, so nothing is changed. A gate that
+compares accelerated against dense on a band mesh should expect this floor.
+
+**4. R′'s 0.84 % on the rotation was the strip halves R-pcm10-1 removed.** The instrument is ruled out: replacing its
+edge-midpoint rule with twelve strictly interior points per clip triangle (`PCM10_INTERIOR`, exact for a quadratic and on
+no half's edge) changes no printed digit, because |J|² is quadratic on every half either way. The mesh is the term. The
+same spike built at R-pcm10-1's parent reads R′ 0.84 % at N 1,702, as PCM-6b did. On this tree it reads:
+
+| 45° Band, R′ against the 0° line | N | β | R′ |
+|---|---|---|---|
+| one slab, before R-pcm10-1 | 1,702 | 0.026 % | 0.84 % |
+| one slab, now | 1,671 | 0.027 % | **0.24 %** |
+| MMIC general kernel, now | 1,671 | 0.091 % | **0.24 %** |
+
+A strip half on a grid cell carried a non-conforming current beside the band, and R′ integrates |J|² over exactly that
+rim. The remaining 0.24 % is still above PCM-3's 0.1 % bar for β. Where it sits (edge rows, or the 0° reference's own
+staircase) is not separated.
+
+**Gates:** this entry has no test of its own. Items 1 and 2 moved because of R-pcm10-5's fix, whose gate is
+`Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver`. Item 4 moved because of R-pcm10-1's, gated there. Items
+2 and 3 are measurements of the mesh and of two quadratures, and a test of either would pin a number, not a claim.

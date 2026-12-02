@@ -535,7 +535,7 @@ internal static class Pcm7
                 double fillS = sw.Elapsed.TotalSeconds;
                 // The via's outer face per unit (ℓ/e): CL1.2's barrel with the WHOLE footprint's A and P, η_c·coth(γ·A/P), so a
                 // wall set's DC limit is ℓ/(σA) exactly and a thick via's is the one-sided η_c.
-                double side = fx.Vias[0].Side * Um;
+                double side = fx.Vias.Count == 0 ? 0 : fx.Vias[0].Side * Um;
                 Complex eta = fx.Vias.Count == 0 ? 0
                     : PlanarSurfaceImpedance.Barrel(Gold, 1.0, side * side, 4 * side, w) * (4 * side);
                 foreach (var model in wUm > 0 && fx.Vias.Count > 0 ? new[] { Model.Solid, Model.Wall, Model.FreeRim } : new[] { Model.Solid })
