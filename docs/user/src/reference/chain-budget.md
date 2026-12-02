@@ -121,8 +121,8 @@ an [S-parameter data](#snp) stage is a Touchstone file.
 
 | Part | What it is | Budget |
 |---|---|---|
-| Amplifier (`Amp`) | The System Amplifier. Any gain, negative included: a block with a gain, an NF and an intercept is one. `GainPerStage` makes it ⌈`Gain`/`GainPerStage`⌉ amplifier stages, for its [DC power](#readouts). | G = `Gain`, NF = `NF` (blank: noiseless), IIP3 from `IP3` and `IP3Ref`, IP1dB = IIP3 − 8.96 dB |
-| Mixer | The System Mixer, down-converting to \|f − `Flo`\|. `Flo` is the LO the bench drives it with, at `Plo`. | G = `ConvGain`, NF = `NF` single-sideband (a DSB figure + 3.01 dB), IIP3 = `IIP3`, IP1dB = IIP3 − 8.96 dB |
+| Amplifier (`Amp`) | The System Amplifier. Any gain, negative included: a block with a gain, an NF and an intercept is one. `GainPerStage` makes it ⌈`Gain`/`GainPerStage`⌉ amplifier stages, for its [DC power](#readouts). `Model` picks its [compression law](system-components.html#amp): IP3 (blank), `Rapp` or `Saleh` at `Psat`, or `Table` from `File`. | G = `Gain` (a table's first-row gain); NF = `NF` (blank: noiseless). IP3: IIP3 from `IP3` and `IP3Ref`, IP1dB = IIP3 − 8.96 dB. Rapp, Saleh, Table: the law's own IP1dB, and its small-signal IIP3 where it has a third-order term (Rapp at p = 1, Saleh); not defined otherwise, which a note says and the cascade's intercept leaves out |
+| Mixer | The System Mixer, down-converting to \|f − `Flo`\|. `Flo` is the LO the bench drives it with, at `Plo`. `Spurs` names a [spur table](#spurs). | G = `ConvGain`, NF = `NF` single-sideband (a DSB figure + 3.01 dB), IIP3 = `IIP3`, IP1dB = IIP3 − 8.96 dB |
 | Attenuator (`Atten`) | A matched pad. | G = −`Loss`, NF = `Loss` |
 | Filter | The synthesised Filter, in its passband. | G = −`IL`, NF = `IL`; a Chebyshev's ripple is not in the budget |
 | Switch | A closed SPST switch. | G = −`IL`, NF = `IL` |
@@ -139,8 +139,9 @@ Every part also takes a `Pdc`, its DC power (W, or with its unit: `5 mW`), which
 reads; on an Amplifier with `GainPerStage` it is each amplifier stage's. Neither is written onto a bench.
 
 **P1dB follows from the intercept** for every part that compresses, because an ideal Amplifier and Mixer have one
-nonlinearity, a tanh limiter, whose 1 dB compression point is IIP3 − 8.9625 dB. The budget uses the part's own law, so
-the simulation it is checked against compresses where the budget says.
+nonlinearity, a tanh limiter, whose 1 dB compression point is IIP3 − 8.9625 dB. An Amplifier with another `Model`
+compresses by that law instead. The budget uses the part's own law, so the simulation it is checked against compresses
+where the budget says.
 
 ### S-parameter data {#snp}
 
@@ -631,6 +632,43 @@ cumulative NF, from the noise run's own shares, and the noise floor that NF give
 noise gain). In the window they appear once those benches have been simulated beside the `.cchain`; in the display
 they are its points, the budget its lines. The displays plot against a variable `nodeix` that each bench sweeps
 around a trivial DC solve, which is how one number per node becomes one curve.
+
+## Mixer spurs {#spurs}
+
+A Mixer stage's `Spurs` names a spur table: the m×RF ± n×LO products the mixer makes, each at a level relative to the
+wanted 1×1 product. The file is plain text, `#` starting a comment:
+
+```
+# a spur table
+Prf = -10 dBm      # the RF drive the levels were measured at
+Plo = 7 dBm        # the LO drive
+m, n, dBc          # an optional header
+2, 2, -62
+1, 2, -45
+3, 0, -55
+0, 1, -30
+```
+
+`m` and `n` are whole numbers from 0, not both 0, and not 1, 1 (the wanted product, the 0 dBc the others are stated
+against). Each row is two products, the sum m·fRF + n·fLO and the difference |m·fRF − n·fLO|, or one when m or n is 0.
+The budget reads every product at the mixer's own RF drive P_RF, the signal reaching it:
+
+| Quantity | Budget |
+|---|---|
+| Frequency | \|m·fRF ± n·fLO\|, fRF the stage's input frequency |
+| Level, dBc | the table's, plus (\|m\| − 1)·(P_RF − `Prf`): an m-th order product grows m dB per dB of RF drive, the wanted one 1 |
+| At the mixer, dBm | the wanted product's level there plus the dBc |
+| At the output, dBm | carried through every later stage at its own frequency, as a [blocker](#levels) is: a filter's own response there, a later mixer moving it |
+| In the IF band | within half the bandwidth of the wanted product: no later filter can take it out, and a note names it |
+| In later passbands | every later Filter's passband holds it |
+
+The LO drive is taken as the table's; a stage whose `Plo` differs by more than 0.5 dB gets a note. The **Spurs** tab
+shows the list as a table and the **spur chart** of the first mixer with a table: every product's output frequency
+against the RF frequency, over the stage's RF ± half its IF (five bandwidths at least), with the wanted 1×1 and the
+IF band's two edges marked; a product line crossing the band is a spur in band at that RF. In the `chain` verb's
+result the list is the `Spur_*` cubes over a labelled `spur` axis, and each mixer's chart the group `<stage>_spurs`.
+
+The spur table is the budget's alone: it is not written onto the Mixer's line, and no simulation makes these products.
 
 ## The canceller {#canceller}
 

@@ -149,6 +149,8 @@ public sealed class ChainDesign
                       "clear GainPerStage, or give the Gain above 0 dB."
                     : $"Stage '{s.Name}': GainPerStage is {ChainValue.Format(gps)} dB at {ChainSnp.Hz(inputHz[si])}: no number of stages " +
                       "reaches the gain at this frequency.");
+            if (part.Token == ChainParts.Amp && r.Count == before) ChainParts.AmpLaw(s, BaseDirectory, r);
+            if (part.Token == ChainParts.Mixer && r.Count == before) ChainSpurs.Table(s, BaseDirectory, r);
             if (part.Token == ChainParts.Combiner)
             {
                 combiners++;

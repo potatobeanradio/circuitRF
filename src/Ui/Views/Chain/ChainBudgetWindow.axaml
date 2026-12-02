@@ -600,6 +600,16 @@
                                              CanDeletePlot="False" CanEditPlotProperties="False" CanAddMarkers="False"/>
                         </Grid>
                     </TabItem>
+                    <TabItem Header="Spurs" FontSize="13" IsVisible="{Binding HasSpurs}">
+                        <Grid ColumnDefinitions="*,4,*">
+                            <ddc:PlotControl Grid.Column="0" Name="SpurTablePlotControl" ClipToBounds="True"
+                                             Plot="{Binding SpurTablePlot}" Library="{Binding PlotHost.Library}"
+                                             CanDeletePlot="False" CanEditPlotProperties="False" CanAddMarkers="False"/>
+                            <ddc:PlotControl Grid.Column="2" Name="SpurChartPlotControl" ClipToBounds="True"
+                                             Plot="{Binding SpurChartPlot}" Library="{Binding PlotHost.Library}"
+                                             CanDeletePlot="False" CanEditPlotProperties="False" CanAddMarkers="False"/>
+                        </Grid>
+                    </TabItem>
                     <TabItem Header="Canceller" FontSize="13" IsVisible="{Binding HasCanceller}">
                         <Grid ColumnDefinitions="*,4,*">
                             <ddc:PlotControl Grid.Column="0" Name="DepthPhasePlotControl" ClipToBounds="True"

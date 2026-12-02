@@ -1300,9 +1300,14 @@ public static class ChainBenches
             switch (s.Part)
             {
                 case ChainParts.Amp:
-                    Line($"Amp:{name}  {a}  0  {b}  0{Params(s)}"); Inline(name, 300);
+                {
+                    // A table's File is written from where the bench is, as an SnP stage's is.
+                    string file = ChainSnp.FileText(s);
+                    string table = file.Length == 0 ? "" : $"  File=\"{ChainSnp.Reference(ChainSnp.Resolve(file, d.BaseDirectory) ?? file, benchBase)}\"";
+                    Line($"Amp:{name}  {a}  0  {b}  0{Params(s, "File")}{table}"); Inline(name, 300);
                     if (ChainValue.Or(s.Get("NF"), 0) > 0) placed.Add(name);
                     break;
+                }
                 case ChainParts.Atten:
                     Line($"Atten:{name}  {a}  0  {b}  0{Params(s)}  Z0=50 Ohm"); Inline(name, 300);
                     if (ChainValue.Or(s.Get("Loss"), 0) > 0) placed.Add(name);

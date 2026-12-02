@@ -2842,6 +2842,17 @@ public static class ComponentTypeRegistry
         (SymbolKind.Amp, "Gopt") =>
             "The source reflection coefficient that gives NFopt, referenced to the real part of Zin; complex, e.g. "
           + "0.2+j0.25. Blank means Zin itself.",
+        (SymbolKind.Amp, "Model") =>
+            "The compression law. IP3 (blank) is the intercept's own soft limiter. Rapp is the solid-state law, saturating "
+          + "at Psat with Smooth setting the knee; Saleh is the travelling-wave tube's, peaking at Psat and falling past it; "
+          + "Table reads the single-tone curve from File. Under Rapp, Saleh and Table IP3 is not read, and under Table "
+          + "neither is Gain: the table's first row is the small-signal gain.",
+        (SymbolKind.Amp, "Psat") =>
+            "Output saturation power for Model=Rapp (the power approached) or Model=Saleh (the peak).",
+        (SymbolKind.Amp, "Smooth") =>
+            "The Rapp law's smoothness p: 1 is a soft knee, large values a hard clip. Blank means 2.",
+        (SymbolKind.Amp, "File") =>
+            "The AM-AM table for Model=Table: columns Pin and Pout (dBm) or Pin and Gain (dB), Pin increasing.",
         (SymbolKind.Amp, "S12") =>
             "Reverse isolation. The 200 dB default means the amplifier is unilateral - the reverse "
           + "path is absent, not small, which is what makes an ideal amplifier unconditionally "
@@ -3619,7 +3630,12 @@ public static class ComponentTypeRegistry
                         new("NF",     "",       "dB",  false, UnitDimension.None),
                         new("NFopt",  "",       "dB",  false, UnitDimension.None),
                         new("Rn",     "",       "Ω",   false, UnitDimension.Resistance),
-                        new("Gopt",   "",       "",    false, UnitDimension.None)];
+                        new("Gopt",   "",       "",    false, UnitDimension.None),
+                        // The compression law: blank is IP3, the intercept's tanh. Blank rows are not extracted.
+                        new("Model",  "",       "",    false, UnitDimension.None),
+                        new("Psat",   "",       "dBm", false, UnitDimension.Power),
+                        new("Smooth", "",       "",    false, UnitDimension.None),
+                        new("File",   "",       "",    false, UnitDimension.None)];
             // 10 dB, which is brief-sys-2's stated default for the MODEL — SYS-1 had seeded 3 here
             // as a label placeholder before there was a model to disagree with, and a tile whose
             // placed value differs from what the same component takes when the parameter is absent
@@ -5547,6 +5563,9 @@ public static class ComponentTypeRegistry
     private static readonly string[] Ip3ReferenceOptions =
         [nameof(Ip3Reference.Input), nameof(Ip3Reference.Output)];
 
+    /// <summary>The amplifier's <c>Model</c>: its compression law.</summary>
+    private static readonly string[] AmplifierModelOptions = Enum.GetNames<AmplifierCompressionModel>();
+
     /// <summary>The mixer's <c>NFType</c>: the two noise figures a datasheet quotes. Lower case, as the key is written.</summary>
     private static readonly string[] MixerNfTypeOptions =
         [nameof(MixerNoiseFigureType.Ssb).ToLowerInvariant(), nameof(MixerNoiseFigureType.Dsb).ToLowerInvariant()];
@@ -5628,6 +5647,7 @@ public static class ComponentTypeRegistry
         (SymbolKind.Duplexer, "TxResponse" or "RxResponse")       => FilterResponseOptions,
         (SymbolKind.Duplexer, "TxForm" or "RxForm")               => NetworkFormOptions,
         (SymbolKind.Amp, "IP3Ref")                                => Ip3ReferenceOptions,
+        (SymbolKind.Amp, "Model")                                 => AmplifierModelOptions,
         (SymbolKind.Mixer or SymbolKind.MixerD, "NFType")         => MixerNfTypeOptions,
         // The Tuner family (owner request, 2026-09-01). Both parameters accept a closed set of two
         // spellings and neither is a number, so a free-text box could only ever be got wrong — a

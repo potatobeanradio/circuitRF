@@ -461,6 +461,43 @@ public static class ChainBudgetDisplay
                           "bandwidth, MHz", "depth, dB", 0, 0, 520, 240, t2, (0, 60), (0, 100))]);
     }
 
+    /// <summary>
+    /// The window's Spurs tab: every mixer's products as a table over the <c>spur</c> axis (<see cref="ChainSpurs"/>),
+    /// and the first mixer's spur chart — each product's output frequency against the RF frequency, the IF band marked.
+    /// </summary>
+    public static (RfCore.Data.DataSet Data, IReadOnlyList<PlotContainerConfig> Plots) WindowSpurs(ChainBudgetResult r, int stage)
+    {
+        const string src = "budget";
+        var spurs = ChainSpurs.Evaluate(r);
+        var (ds, lines, unit, lo, hi, top) = ChainSpurs.Chart(r, stage);
+        ChainSpurs.AddTo(ds, spurs);
+        ds.Add("Spur_f_MHz", new RfCore.Data.DataCube([.. ds["Spur_f_Hz"].Axes], [.. spurs.Select(x => x.FrequencyHz / 1e6)]));
+        (string Cube, string Header)[] cols =
+        [
+            ("Spur_f_MHz", "f, MHz"), ("Spur_dBc", "dBc"), ("Spur_dBm", "at the mixer, dBm"), ("Spur_out_dBm", "at the output, dBm"),
+            ("Spur_inIF", "in the IF band"), ("Spur_passes", "in later passbands"),
+        ];
+        var table = new PlotContainerConfig
+        {
+            PlotType = PlotType.Table, Width = 160 + cols.Length * 120, Height = 240,
+            CustomTitle = "Mixer spurs", CustomTitleOn = true, FreqColumnWidth = 160,
+            Traces =
+            [
+                .. cols.Select((c, i) => new TraceConfig
+                {
+                    SourcePath = src, CubeName = c.Cube, Label = c.Header,
+                    CubeSlice = [new AxisSliceConfig { AxisName = "spur", Role = AxisRole.KeepAsX }],
+                    FormatString = PrecisionFormat.F, MaximumFractionDigits = 2, ColumnWidth = 120,
+                    Properties = new TracePropertiesConfig { LineColorIndex = C(i), MarkerColorIndex = C(i) },
+                }),
+            ],
+        };
+        var traces = lines.Select((l, i) => Over(src, l.Cube, "rf", l.Label, l.Cube.StartsWith("IF", System.StringComparison.Ordinal) ? C(0) : C(1 + i), false)).ToList();
+        var chart = Rect($"Spur chart, {r.Design!.Stages[stage].Name}", $"RF frequency, {unit}", $"output frequency, {unit}", 0, 0, 560, 320,
+                         traces, (0, top), (lo, hi));
+        return (ds, [table, chart]);
+    }
+
     private static double Depth(double ampErrDb, double phaseErrDeg, double delayErrS, double bwHz)
         => -10 * System.Math.Log10(System.Math.Max(CancellerSpec.Residual(ampErrDb, phaseErrDeg, delayErrS, bwHz), 1e-12));
 

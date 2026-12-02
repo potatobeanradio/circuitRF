@@ -272,6 +272,11 @@ mixer is a noiseless multiplier with an equivalent noise source at its RF port, 
 the multiplier converts both sidebands equally). An SSB figure below 3 dB is below what a noiseless mixer reaches; the run
 says so and adds no noise.
 
+**Spurs.** The block makes the products a multiplier makes (both 1×1 sidebands, and with an intercept the RF path's
+odd harmonics mixed), not a measured spur table. A mixer's m×RF ± n×LO spurs are a
+[chain budget](chain-budget.html#spurs) quantity: a chain's Mixer stage takes a spur table, and the budget lists and
+charts every product; the table is not put on the block or into a simulation.
+
 They are documented in full, with the conversion-gain arithmetic and the non-ideality table, under
 {{anchor: components#mixer|Components › Ideal Mixer}} and
 {{anchor: components#mixerd|Differential Mixer}}. This entry is a pointer, not a second copy.
@@ -294,6 +299,36 @@ the 1 dB compression point follows from the intercept and lands at **IIP3 &minus
 input-referred. That is the soft limiter's own value, and it is not the textbook cubic's
 &minus;9.64 dB — the two differ by two-thirds of a decibel, which matters if you are checking
 against a hand calculation.
+
+**Other compression laws.** `Model` picks the law the amplifier compresses by; blank or `IP3` is the intercept's
+soft limiter above, unchanged. The other three state the single-tone curve directly, and the block reproduces that
+curve as its fundamental in harmonic balance, envelope and transient alike: its odd waveshaper is the inverse of the
+describing function of the stated AM-AM, so a run's 1 dB compression point and saturation are the law's own, not the
+law applied to the instantaneous voltage (a hard clip at V has a fundamental 2.1 dB above V).
+
+| `Model` | Keys | AM-AM, gain compression ΔG at available input power Pin | IP1dB | IIP3 |
+|---|---|---|---|---|
+| `Rapp` (solid state) | `Psat` (output, dBm), `Smooth` p (blank: 2) | −(10/p)·log10(1 + 10^(p·(Pin − Ps)/10)), Ps = `Psat` − `Gain` | Ps + (10/p)·log10(10^(p/10) − 1) | Ps + 3.01 dB at p = 1; not defined otherwise |
+| `Saleh` (travelling-wave tube) | `Psat` (output, dBm): the peak | −20·log10(1 + 10^((Pin − Pr)/10)), Pr = `Psat` − `Gain` + 6.02 dB | Pr − 9.14 dB | Pr |
+| `Table` | `File` | read from the file, below | where the table is 1 dB below its first row's gain | not defined |
+
+Rapp's law is from C. Rapp, "Effects of HPA-nonlinearity on a 4-DPSK/OFDM-signal for a digital sound broadcasting
+system", Proc. 2nd European Conference on Satellite Communications, ESA SP-332, pp. 179–184, 1991 (no DOI;
+[elib.dlr.de/33776](https://elib.dlr.de/33776/)). Saleh's AM-AM is A. A. M. Saleh, "Frequency-independent and
+frequency-dependent nonlinear models of TWT amplifiers", IEEE Trans. Commun., vol. 29, no. 11, pp. 1715–1720, 1981
+([doi:10.1109/TCOM.1981.1094911](https://doi.org/10.1109/TCOM.1981.1094911)), with its α the block's `Gain` and its β
+set by `Psat`. Saleh's law peaks and then falls, as a tube overdriven does; Rapp's approaches `Psat`.
+
+A `Table` file is plain text, one row a line, commas or spaces between, `#` starting a comment. Its first row names
+the two columns: `Pin` and either `Pout` or `Gain`, a unit in brackets allowed (`Pin [dBm], Gain [dB]`). Pin is in
+dBm and strictly increasing; Pout in dBm or Gain in dB at each. Between rows the curve is a monotone cubic
+(Fritsch–Carlson) in Pout; below the first row the amplifier is linear at that row's gain, and above the last its
+output is held at the last row's Pout. The first row's gain is the small-signal gain, so under `Table` the `Gain` key is
+not read; under any of the three `IP3` and `IP3Ref` are not read, as a Filter's keys its form does not use are not.
+A missing `Psat` or `File`, an unknown `Model`, or a table that cannot be read is refused by name.
+
+**AM-PM is not modelled.** The block is a memoryless real current law of its input voltage, which can compress but
+cannot turn a phase with drive; a table with a phase column is refused rather than half-read.
 
 The amplifier is **unilateral** unless you turn `S12` on. With no reverse path there is no feedback
 loop, which is what makes an ideal amplifier unconditionally stable at every frequency and every

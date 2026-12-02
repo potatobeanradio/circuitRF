@@ -24,7 +24,7 @@ public sealed partial class ChainParamViewModel(ChainParam param, string value, 
 
     /// <summary>A budget-only value left blank is not written into the stage, so a chain that does not use one saves as
     /// it always did.</summary>
-    public bool OmitWhenBlank => param.BudgetOnly && string.IsNullOrWhiteSpace(Value);
+    public bool OmitWhenBlank => (param.BudgetOnly || param.OmitBlank) && string.IsNullOrWhiteSpace(Value);
     public string Tip => param.Help.Length > 0 ? $"{param.Name}: {param.Help}" : param.Name;
     public IReadOnlyList<string>? Options => param.Options;
     public bool HasOptions => param.Options is { Count: > 0 };
@@ -362,6 +362,24 @@ public sealed partial class ChainBudgetViewModel : ObservableObject
         var cfg = CircuitRF.Render.DataDisplay.ChainBudgetDisplay.WindowLevels(d, lv);
         Refill(ref _levels, nameof(LevelsPlot), cfg[0], BudgetSource, data);
         Refill(ref _levelsDb, nameof(LevelsDbPlot), cfg[1], BudgetSource, data);
+    }
+
+    /// <summary>True when a mixer stage names a spur table: its tab lists the products and draws the spur chart.</summary>
+    [ObservableProperty] private bool _hasSpurs;
+    private CircuitRF.Ui.DataDisplay.ViewModels.PlotContainerViewModel? _spurTable, _spurChart;
+    public CircuitRF.Render.DataDisplay.Plot? SpurTablePlot => _spurTable?.PlotVM.Plot;
+    public CircuitRF.Render.DataDisplay.Plot? SpurChartPlot => _spurChart?.PlotVM.Plot;
+
+    /// <summary>Every mixer's spurs (<see cref="ChainSpurs"/>) and the first such mixer's spur chart.</summary>
+    private void RefillSpurs(ChainBudgetResult r)
+    {
+        var d = r.Design;
+        int at = d is null || r.Totals is null ? -1 : d.Stages.FindIndex(s => ChainSpurs.Table(s, d.BaseDirectory, null) is not null);
+        HasSpurs = at >= 0;
+        if (at < 0) return;
+        var (data, cfg) = CircuitRF.Render.DataDisplay.ChainBudgetDisplay.WindowSpurs(r, at);
+        Refill(ref _spurTable, nameof(SpurTablePlot), cfg[0], BudgetSource, data);
+        Refill(ref _spurChart, nameof(SpurChartPlot), cfg[1], BudgetSource, data);
     }
 
     /// <summary>The canceller's depth in closed form: against the phase error for a few amplitude errors, and against
@@ -861,6 +879,7 @@ public sealed partial class ChainBudgetViewModel : ObservableObject
         RefillCascade(r);
         RefillLevels(d, r);
         RefillCanceller(r.Design ?? d);
+        RefillSpurs(r);
         RefillLink(r);
         var sweepNotes = new List<string>();
         if (r.Totals is not null) RefillSweeps(d, sweepNotes);
