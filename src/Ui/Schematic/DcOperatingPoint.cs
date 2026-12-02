@@ -19,6 +19,7 @@ public static class DcOperatingPoint
 {
     private const double Gap  = 30;   // world units off the pin, so the text clears the pin dot
     private const double Step = 80;   // one text line
+    private const double Repeat = 300; // a label's width, about: a repeat of it nearer than this is left out
 
     // ponytail: a fixed list of the variables worth a glance; a model declaring tens more keeps them in the Data Display.
     private static readonly HashSet<string> Shown = new(StringComparer.OrdinalIgnoreCase)
@@ -39,9 +40,15 @@ public static class DcOperatingPoint
 
         // Node voltages, one per net, at the first pin on it. Ground needs no label.
         var volts = Values(dc["V"]);
+        // Two nets at one voltage whose first pins are close (the two sides of a current probe) would print the same text
+        // over itself, so the second is left out: the reading is the same.
         foreach (var pin in pins.GroupBy(p => p.Net).Select(g => g.First()))
             if (pin.Net != "0" && volts.TryGetValue(pin.Net, out double v))
-                labels.Add(new DcOpLabel(pin.X + Gap, pin.Y - Gap, PluginValueFormat.Number(v, "V")));
+            {
+                var label = new DcOpLabel(pin.X + Gap, pin.Y - Gap, PluginValueFormat.Number(v, "V"));
+                if (!labels.Any(l => l.Text == label.Text && Math.Abs(l.X - label.X) < Repeat && Math.Abs(l.Y - label.Y) < Step))
+                    labels.Add(label);
+            }
 
         // Per part: a probe's current, then its operating-point variables, stacked beside the part's pins.
         var lines = new Dictionary<string, List<string>>(StringComparer.Ordinal);

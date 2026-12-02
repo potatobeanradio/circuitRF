@@ -140,12 +140,12 @@ public static class NetExtractor
         public IReadOnlyList<VendorLibraries.VendorPartTunable> PartTunables { get; init; } = [];
     }
 
-    /// <summary>One <see cref="ExtractionResult.HostCellChoices"/> entry. <see cref="IsWarning"/>
-    /// for two candidate cells (the stored path's and the host's, or two in the host); an
-    /// information line when the host's one cell was used because the stored path named nothing.</summary>
     /// <summary>One component pin: its instance, port index, world point and the net it was bound to.</summary>
     public sealed record PinNet(string Instance, int PortIndex, double X, double Y, string Net);
 
+    /// <summary>One <see cref="ExtractionResult.HostCellChoices"/> entry. <see cref="IsWarning"/>
+    /// for two candidate cells (the stored path's and the host's, or two in the host); an
+    /// information line when the host's one cell was used because the stored path named nothing.</summary>
     public sealed record HostCellChoice(string InstanceName, string Text, bool IsWarning);
 
     /// <param name="cornerVariables">

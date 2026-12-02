@@ -73,6 +73,18 @@ public sealed class DcOperatingPointTests
         Assert.True(labels[2].Y > labels[1].Y);
     }
 
+    /// <summary>The two sides of a current probe sit at one voltage with their pins a probe's length apart: one label, not
+    /// the same text printed over itself.</summary>
+    [Fact]
+    public void TwoNearbyNetsAtOneVoltage_GetOneLabel()
+    {
+        var ds = new DataSet();
+        ds.Add("V", new DataCube([new Axis("node", [0.0, 1], "V", ["a", "b"])], [10.0, 10.0]));
+        NetExtractor.PinNet[] pins = [new("IP1", 0, 0, 0, "a"), new("IP1", 1, 100, 0, "b")];
+        var labels = DcOperatingPoint.Build(pins, [new AnalysisResult("DC1", ds)])!;
+        Assert.Single(labels, l => l.Text == "10 V");
+    }
+
     [Fact]
     public void ARunWithNoSinglePointDc_GivesNoLabels()
     {

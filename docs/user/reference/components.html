@@ -7927,6 +7927,10 @@ compression together.</p>
 <tr><td>NFopt</td><td>&mdash;</td><td>dB</td><td>&mdash;</td><td>Minimum noise figure, for an amplifier whose noise match is not its power match. Blank takes NF. With NF also stated and Gopt away from Zin, Rn follows from the two.</td></tr>
 <tr><td>Rn</td><td>&mdash;</td><td>Ω</td><td>&mdash;</td><td>Equivalent noise resistance: how fast the noise figure rises away from the noise match. Blank derives it - from NF and NFopt when both are stated, otherwise the value one input noise wave has.</td></tr>
 <tr><td>Gopt</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The source reflection coefficient that gives NFopt, referenced to the real part of Zin; complex, e.g. 0.2+j0.25. Blank means Zin itself.</td></tr>
+<tr><td>Model</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The compression law. IP3 (blank) is the intercept&#39;s own soft limiter. Rapp is the solid-state law, saturating at Psat with Smooth setting the knee; Saleh is the travelling-wave tube&#39;s, peaking at Psat and falling past it; Table reads the single-tone curve from File. Under Rapp, Saleh and Table IP3 is not read, and under Table neither is Gain: the table&#39;s first row is the small-signal gain.</td></tr>
+<tr><td>Psat</td><td>&mdash;</td><td>dBm</td><td>&mdash;</td><td>Output saturation power for Model=Rapp (the power approached) or Model=Saleh (the peak).</td></tr>
+<tr><td>Smooth</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The Rapp law&#39;s smoothness p: 1 is a soft knee, large values a hard clip. Blank means 2.</td></tr>
+<tr><td>File</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The AM-AM table for Model=Table: columns Pin and Pout (dBm) or Pin and Gain (dB), Pin increasing.</td></tr>
 </tbody></table>
 <h3 id="coupler">Directional Coupler</h3>
 <figure class="symbol"><span class="frame">
