@@ -67,7 +67,7 @@ internal static class ReadBack
         string ext = Path.GetExtension(path).ToLowerInvariant();
 
         if (ext == ".npy")                                    return ReadNpy(path);
-        if (TouchstoneIO.ParsePortsFromExtension(path) is not null) return ReadTouchstone(path);
+        if (TouchstoneIO.ParsePortsFromExtension(path) is not null || TouchstoneIO.IsVersion2Path(path)) return ReadTouchstone(path);
         if (CircuitRF.Render.DataDisplay.PlotSourceFile.IsBinaryDataset(path)) return ReadBinaryDataset(path);
 
         var kind = DocumentKinds.Classify(path);

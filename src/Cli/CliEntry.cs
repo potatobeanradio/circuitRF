@@ -2721,7 +2721,7 @@ internal static ExportFormat FormatFromExtension(string path) => Path.GetExtensi
 /// <summary>Whether this path names a Touchstone file — <c>.s1p</c>, <c>.s2p</c>, … <c>.s99p</c> —
 /// read through <see cref="TouchstoneIO.ParsePortsFromExtension"/> so the CLI and the reader agree
 /// about what one is called.</summary>
-static bool IsTouchstonePath(string path) => TouchstoneIO.ParsePortsFromExtension(path) is not null;
+static bool IsTouchstonePath(string path) => TouchstoneIO.ParsePortsFromExtension(path) is not null || TouchstoneIO.IsVersion2Path(path);
 
 /// <summary>
 /// The cube-file format <c>sparam</c>'s <c>-o</c> names, or null for an extension it cannot write.

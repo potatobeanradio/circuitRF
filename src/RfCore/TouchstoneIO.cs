@@ -1,5 +1,5 @@
 // ================================================================
-//  TouchstoneIO.cs  —  Touchstone 1.1 file reader and writer
+//  TouchstoneIO.cs  —  Touchstone 1.x and 2.x file reader and writer
 //
 //  Public API:
 //    TouchstoneIO.ReadFile(path)                  → SNP
@@ -15,7 +15,12 @@
 //    • 2-port noise block: after the network data, starting on a frequency ≤ the last one
 //      (or after [Noise Data]); read into SNP.NoiseParameters and written back after the data.
 //      Rows: freq NFmin(dB) |Γopt| ∠Γopt(deg) rn, Γopt and rn = Rn/R referenced to the option
-//      line's R. The reader is 1.x-only, so rn is always taken as normalised.
+//      line's R. In a 1.x file rn is taken as normalised.
+//
+//  Touchstone 2.0 / 2.1 (https://ibis.org/touchstone_ver2.1/): a file whose first non-comment
+//  line is [Version] is read by ReadVersion2 — every keyword, [Reference] carried as
+//  SNP.Z0PerPort, Lower/Upper matrices, [Mixed-Mode Order] converted to single-ended. A .ts path
+//  is written as 2.1; every other path as 1.x, unchanged.
 //
 //  Touchstone 1.1 compatibility mode (WriteFile/Write):
 //    • Renormalizes data to a single uniform real Z0
@@ -34,7 +39,7 @@ using NumFlat;
 namespace RfCore
 {
     /// <summary>
-    /// Static reader and writer for Touchstone 1.1 network parameter files.
+    /// Static reader and writer for Touchstone 1.x and 2.x network parameter files.
     /// </summary>
     public static class TouchstoneIO
     {
@@ -119,6 +124,11 @@ namespace RfCore
                     }
                     continue;
                 }
+
+                // ---- Touchstone 2: [Version] precedes every other non-comment line ----
+                if (freqs.Count == 0 && blockTokens.Count == 0 &&
+                    trimmed.StartsWith("[Version]", StringComparison.OrdinalIgnoreCase))
+                    return ReadVersion2(reader, readComments, comments, noteZ0, perPortNote);
 
                 // ---- Touchstone 2's explicit noise keyword ----
                 if (trimmed.StartsWith("[Noise Data]", StringComparison.OrdinalIgnoreCase))
@@ -298,6 +308,236 @@ namespace RfCore
             return snp;
         }
 
+        // ── Touchstone 2.0 / 2.1 ────────────────────────────────────────────
+
+        /// <summary>
+        /// The rest of a Touchstone 2 file, after its <c>[Version]</c> line. Keywords before
+        /// <c>[Network Data]</c> collect their arguments, which may run over several lines; the first
+        /// option line counts and later ones are ignored, as the specification says.
+        ///
+        /// <para><b>[Reference] is carried, not renormalised</b>, exactly as <see cref="SNP.Z0PerPort"/>
+        /// carries a simulator's per-port references: <see cref="SNP.Z0"/> is port 1's and
+        /// <see cref="SNP.Z0PerPort"/> is set when the ports differ. Z and Y data are not normalised
+        /// in version 2, which is how an SNP holds them. Noise rows are converted to the SNP's own
+        /// convention: rn = Rn/Re(Z0), and Γopt re-referenced from the option line's R to Re(Z0) when
+        /// the two differ. A <c>[Mixed-Mode Order]</c> file is converted to its single-ended matrix
+        /// (<see cref="MixedMode.FromMixedMode"/>), the form every reader of an SNP expects.</para>
+        /// </summary>
+        private static SNP ReadVersion2(TextReader reader, bool readComments, List<CommentEntry> comments,
+                                        Complex? noteZ0, SortedDictionary<int, Complex> perPortNote)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            double        freqScale = 1e9;
+            MatrixType    type      = MatrixType.S;
+            MatrixFormat  format    = MatrixFormat.MA;
+            double        z0Real    = 50.0;
+            FrequencyUnit freqUnit  = FrequencyUnit.GHz;
+            bool          optionSeen = false;
+
+            var args = new Dictionary<string, List<string>>();
+            string? keyword = null;
+            string  section = "header", beforeInfo = "header";
+
+            var freqs    = new List<double>();
+            var matrices = new List<Mat<Complex>>();
+            var net      = new List<double>();
+            var noiseTok = new List<double>();
+            V2Layout? layout = null;
+
+            string? line;
+            while (section != "end" && (line = reader.ReadLine()) != null)
+            {
+                string t = line.Trim();
+                if (t.Length == 0) continue;
+
+                int bang = t.IndexOf('!');
+                if (bang >= 0)
+                {
+                    string text = t[(bang + 1)..].TrimStart();
+                    if (bang == 0 && freqs.Count == 0) ReadZ0Note(t, ref noteZ0, perPortNote);
+                    if (readComments && (bang == 0 || text.Length > 0))
+                        comments.Add(new CommentEntry(freqs.Count - 1, text));
+                    t = t[..bang].Trim();
+                    if (t.Length == 0) continue;
+                }
+
+                if (section == "info")
+                {
+                    if (t.StartsWith('[') && KeywordName(t) == "endinformation") section = beforeInfo;
+                    continue;
+                }
+
+                if (t[0] == '#')
+                {
+                    if (optionSeen) continue;
+                    optionSeen = true;
+                    if (t[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                              .FirstOrDefault(p => p.ToUpperInvariant() is "G" or "H") is { } gh)
+                        throw Refusal("touchstone.v2.hybrid",
+                            "Touchstone 2: {parameter}-parameters are not read; S, Y and Z are", ("parameter", gh));
+                    ParseOptionLine(t, ref freqScale, ref type, ref format, ref z0Real, ref freqUnit);
+                    continue;
+                }
+
+                if (t[0] == '[')
+                {
+                    string name = KeywordName(t);
+                    t = t[(t.IndexOf(']') + 1)..].Trim();
+                    switch (name)
+                    {
+                        case "networkdata":
+                            layout = V2Layout.From(args, type);
+                            section = "network";
+                            break;
+                        case "noisedata":        section = "noise"; break;
+                        case "end":              section = "end";   break;
+                        case "begininformation": beforeInfo = section; section = "info"; break;
+                        default:
+                            if (section != "header")
+                                throw Refusal("touchstone.v2.keyword-order",
+                                    "Touchstone 2: [{keyword}] comes after the network data begins", ("keyword", name));
+                            keyword = name;
+                            args[name] = [];
+                            break;
+                    }
+                    if (t.Length == 0 || section is "end" or "info") continue;
+                }
+
+                var tokens = t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (section == "header")
+                {
+                    if (keyword is null)
+                        throw Refusal("touchstone.v2.stray", "Touchstone 2: '{text}' belongs to no keyword", ("text", t));
+                    args[keyword].AddRange(tokens);
+                    continue;
+                }
+
+                var target = section == "network" ? net : noiseTok;
+                foreach (var tok in tokens)
+                {
+                    if (!double.TryParse(tok, System.Globalization.NumberStyles.Float, inv, out double v))
+                        throw Refusal("touchstone.v2.number", "Touchstone 2: '{token}' in the {section} data is not a number",
+                            ("token", tok), ("section", section));
+                    target.Add(v);
+                }
+                if (section == "network")
+                    while (net.Count >= layout!.BlockSize)
+                    {
+                        freqs.Add(net[0] * freqScale);
+                        matrices.Add(layout.Matrix(net, format));
+                        net.RemoveRange(0, layout.BlockSize);
+                    }
+            }
+
+            if (layout is null)
+                throw Refusal("touchstone.v2.no-data", "Touchstone 2: the file has no [Network Data]");
+            if (net.Count > 0 || freqs.Count == 0)
+                throw Refusal("touchstone.v2.partial",
+                    "Touchstone 2: the network data ends part-way through a frequency point ({left} numbers left over)",
+                    ("left", net.Count));
+            CheckCount(args, "numberoffrequencies", "Number of Frequencies", freqs.Count);
+
+            // ---- References: carried as stated ----
+            double[]? refs = null;
+            if (args.TryGetValue("reference", out var refArgs))
+            {
+                refs = [.. refArgs.Select(a => double.TryParse(a, System.Globalization.NumberStyles.Float, inv, out double r) ? r : double.NaN)];
+                if (refs.Length != layout.Ports || refs.Any(r => !(r > 0)))
+                    throw Refusal("touchstone.v2.reference",
+                        "Touchstone 2: [Reference] needs one positive resistance per port ({ports}); it has '{text}'",
+                        ("ports", layout.Ports), ("text", string.Join(" ", refArgs)));
+            }
+            double r1 = refs?[0] ?? z0Real;
+            var z0 = noteZ0 is { } n && Math.Abs(n.Real - r1) < 1e-9 ? n : new Complex(r1, 0);
+
+            var snp = new SNP(freqs.ToArray(), matrices.ToArray(), type, format, z0) { FreqUnit = freqUnit };
+            if (refs is not null && refs.Any(r => r != refs[0]))
+                snp.Z0PerPort = [.. refs.Select(r => new Complex(r, 0))];
+            if (perPortNote.Count == layout.Ports && perPortNote.Keys.First() == 1 && perPortNote.Keys.Last() == layout.Ports)
+                snp.Z0PerPort = perPortNote.Values.ToArray();
+
+            // ---- Noise: rn in ohms, Γopt on the option line's R ----
+            if (noiseTok.Count % 5 != 0)
+                throw Refusal("touchstone.v2.noise-partial",
+                    "Touchstone 2: the noise data ends part-way through a row ({left} numbers left over)", ("left", noiseTok.Count % 5));
+            for (int k = 0; k < noiseTok.Count; k += 5)
+            {
+                var g = Complex.FromPolarCoordinates(noiseTok[k + 2], noiseTok[k + 3] * Math.PI / 180.0);
+                if (r1 != z0Real)
+                {
+                    var z = z0Real * (1 + g) / (1 - g);
+                    g = (z - r1) / (z + r1);
+                }
+                snp.NoiseParameters.Add(new NoiseParameterPoint(noiseTok[k] * freqScale, noiseTok[k + 1], g, noiseTok[k + 4] / r1));
+            }
+            CheckCount(args, "numberofnoisefrequencies", "Number of Noise Frequencies", snp.NoiseParameters.Count);
+
+            if (readComments) snp.Comments.AddRange(comments);
+            return snp;
+        }
+
+        /// <summary>A keyword's name without brackets, spaces or hyphens, lower case: <c>[Two-Port Data Order]</c>
+        /// → <c>twoportdataorder</c>.</summary>
+        private static string KeywordName(string line)
+        {
+            int close = line.IndexOf(']');
+            if (close < 0)
+                throw Refusal("touchstone.v2.bracket", "Touchstone 2: '{text}' opens a keyword and does not close it", ("text", line));
+            return string.Concat(line[1..close].Where(c => !char.IsWhiteSpace(c) && c != '-' && c != '_')).ToLowerInvariant();
+        }
+
+        private static void CheckCount(Dictionary<string, List<string>> args, string key, string spelled, int found)
+        {
+            if (args.TryGetValue(key, out var a) && !(a.Count == 1 && int.TryParse(a[0], out int n) && n == found))
+                throw Refusal("touchstone.v2.count",
+                    "Touchstone 2: [{keyword}] says {stated} and the file holds {found}",
+                    ("keyword", spelled), ("stated", string.Join(" ", a)), ("found", found));
+        }
+
+        /// <summary>How one frequency point of a Touchstone 2 file's network data is laid out.</summary>
+        private sealed record V2Layout(int Ports, string Shape, bool Order12, IReadOnlyList<MixedModePort>? MixedOrder, MatrixType Type)
+        {
+            /// <summary>The frequency and the stated elements' number pairs.</summary>
+            public int BlockSize => 1 + (Shape == "full" ? 2 * Ports * Ports : Ports * (Ports + 1));
+
+            public static V2Layout From(Dictionary<string, List<string>> args, MatrixType type)
+            {
+                string One(string key) => args.TryGetValue(key, out var a) && a.Count == 1 ? a[0].ToLowerInvariant() : "";
+                if (!int.TryParse(One("numberofports"), out int ports) || ports < 1)
+                    throw Refusal("touchstone.v2.ports", "Touchstone 2: [Number of Ports] must state a positive whole number before [Network Data]");
+
+                string matrix = args.ContainsKey("matrixformat") ? One("matrixformat") : "full";
+                if (matrix is not ("full" or "lower" or "upper"))
+                    throw Refusal("touchstone.v2.matrix-format", "Touchstone 2: [Matrix Format] is Full, Lower or Upper");
+
+                string order = One("twoportdataorder");
+                if (ports == 2 && order is not ("12_21" or "21_12"))
+                    throw Refusal("touchstone.v2.two-port-order", "Touchstone 2: a two-port states [Two-Port Data Order] as 12_21 or 21_12");
+
+                var mixed = args.TryGetValue("mixedmodeorder", out var mm) ? MixedMode.Parse(mm, ports) : null;
+                return new V2Layout(ports, matrix, order == "12_21", mixed, type);
+            }
+
+            /// <summary>The single-ended matrix of the point at the head of <paramref name="tok"/>.</summary>
+            public Mat<Complex> Matrix(List<double> tok, MatrixFormat format)
+            {
+                var mat = new Mat<Complex>(Ports, Ports);
+                int k = 1;
+                for (int r = 0; r < Ports; r++)
+                    for (int c = Shape == "upper" ? r : 0; c < (Shape == "lower" ? r + 1 : Ports); c++, k += 2)
+                    {
+                        var v = ParseComplex(tok[k], tok[k + 1], format);
+                        if (Ports == 2 && Shape == "full" && !Order12 && r != c) mat[c, r] = v;   // N11 N21 N12 N22
+                        else mat[r, c] = v;
+                        if (Shape != "full") mat[c, r] = v;
+                    }
+                return MixedOrder is null ? mat : MixedMode.FromMixedMode(mat, MixedOrder, Type);
+            }
+        }
+
+        private static FormatException Refusal(string id, string template, params (string Name, object? Value)[] args)
+            => new(CircuitRF.Diagnostics.Diagnostic.Create(id, CircuitRF.Diagnostics.DiagnosticSeverity.Error, template, args).Render());
+
         // ── circuitRF's own Z0 header notes ─────────────────────────────────
 
         /// <summary>
@@ -367,6 +607,8 @@ namespace RfCore
         /// </param>
         /// <param name="precision">Numeric format string for data values (default "G10").</param>
         /// <param name="includeDateComment">Prepend a Created/Modified timestamp comment.</param>
+        /// <remarks>A <c>.ts</c> path is written as Touchstone 2.1 (see <see cref="Write"/>'s
+        /// <c>version2</c>); every other path as Touchstone 1.x, byte for byte as before.</remarks>
         public static void WriteFile(SNP snp, string path,
                                      MatrixFormat? formatOverride      = null,
                                      bool          writeComments       = true,
@@ -376,19 +618,31 @@ namespace RfCore
         {
             using var writer = new StreamWriter(path, false, Encoding.ASCII);
             Write(snp, writer, formatOverride, writeComments,
-                  touchstone11Compatible, precision, includeDateComment);
+                  touchstone11Compatible, precision, includeDateComment,
+                  version2: IsVersion2Path(path));
         }
+
+        /// <summary>The extension Touchstone 2 recommends for its files, and the one that makes
+        /// <see cref="WriteFile"/> write version 2.</summary>
+        public static bool IsVersion2Path(string path)
+            => string.Equals(Path.GetExtension(path), ".ts", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Write Touchstone data to any <see cref="TextWriter"/>.
         /// </summary>
+        /// <param name="version2">Write Touchstone 2.1: the same header notes and option line, then
+        /// [Number of Ports], [Two-Port Data Order] 12_21 for a two-port, [Number of Frequencies],
+        /// [Number of Noise Frequencies] when there is noise, [Reference] when the ports' references
+        /// differ, [Network Data], the full matrix row by row, [Noise Data] with Rn in ohms, and [End].</param>
         public static void Write(SNP snp, TextWriter writer,
                                  MatrixFormat? formatOverride      = null,
                                  bool          writeComments       = true,
                                  bool          touchstone11Compatible = false,
                                  string        precision           = "G10",
-                                 bool          includeDateComment  = false)
+                                 bool          includeDateComment  = false,
+                                 bool          version2            = false)
         {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             MatrixFormat fmt = formatOverride ?? snp.Format;
 
             // Resolve the SNP that will actually be serialized.
@@ -492,7 +746,19 @@ namespace RfCore
                 ? MatrixType.S
                 : writeSnp.Type).ToString();
 
+            bool noise = snp.Ports == 2 && snp.NoiseParameters.Count > 0;
+            if (version2) writer.WriteLine("[Version] 2.1");
             writer.WriteLine($"# {freqUnitStr} {typeStr} {fmt} R {z0Option:G}");
+            if (version2)
+            {
+                writer.WriteLine($"[Number of Ports] {snp.Ports}");
+                if (snp.Ports == 2) writer.WriteLine("[Two-Port Data Order] 12_21");
+                writer.WriteLine($"[Number of Frequencies] {snp.FrequencyCount}");
+                if (noise) writer.WriteLine($"[Number of Noise Frequencies] {snp.NoiseParameters.Count}");
+                if (!touchstone11Compatible && snp.Z0PerPort is { Length: > 0 } refs)
+                    writer.WriteLine("[Reference] " + string.Join(" ", refs.Select(z => z.Real.ToString("R", inv))));
+                writer.WriteLine("[Network Data]");
+            }
 
             // ---- Data ----
             for (int fi = 0; fi < snp.FrequencyCount; fi++)
@@ -506,9 +772,10 @@ namespace RfCore
                     var sb = new StringBuilder();
                     sb.Append(freqVal.ToString(precision,
                         System.Globalization.CultureInfo.InvariantCulture));
+                    // Version 2 says 12_21: S11 S12 S21 S22
                     AppendFormatted(sb, mat[0, 0], fmt, precision);
-                    AppendFormatted(sb, mat[1, 0], fmt, precision);
-                    AppendFormatted(sb, mat[0, 1], fmt, precision);
+                    AppendFormatted(sb, version2 ? mat[0, 1] : mat[1, 0], fmt, precision);
+                    AppendFormatted(sb, version2 ? mat[1, 0] : mat[0, 1], fmt, precision);
                     AppendFormatted(sb, mat[1, 1], fmt, precision);
                     writer.WriteLine(sb.ToString());
                 }
@@ -543,14 +810,17 @@ namespace RfCore
             // SNP.NoiseParameters are referenced to Re(snp.Z0), which is the option line's R in both
             // write modes (compatibility mode renormalises the S data to exactly that R), so the rows
             // are written as stored and nothing is re-referenced.
+            // Version 2 states Rn in ohms rather than normalised.
+            if (noise && version2) writer.WriteLine("[Noise Data]");
             if (snp.Ports == 2)
             {
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
                 foreach (var n in snp.NoiseParameters)
                     writer.WriteLine((n.FrequencyHz / freqDiv).ToString(precision, inv) + string.Concat(
-                        new[] { n.NFminDb, n.GammaOpt.Magnitude, n.GammaOpt.Phase * 180.0 / Math.PI, n.RnNormalized }
+                        new[] { n.NFminDb, n.GammaOpt.Magnitude, n.GammaOpt.Phase * 180.0 / Math.PI,
+                                version2 ? n.RnNormalized * z0Option : n.RnNormalized }
                             .Select(v => $"  {v.ToString(precision, inv),18}")));
             }
+            if (version2) writer.WriteLine("[End]");
         }
 
         // ============================================================
@@ -579,6 +849,14 @@ namespace RfCore
                     if (t.Length == 0 || t[0] == '!' || t[0] == '#') continue;
                     int bang = t.IndexOf('!');
                     if (bang >= 0) t = t[..bang];
+                    // Touchstone 2 states it; [Number of Ports] is the first keyword after the option line.
+                    if (t[0] == '[')
+                    {
+                        if (KeywordName(t) == "numberofports" &&
+                            int.TryParse(t[(t.IndexOf(']') + 1)..].Trim(), out int stated) && stated > 0)
+                        { ports = stated; return true; }
+                        continue;
+                    }
                     foreach (var tok in t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
                         if (double.TryParse(tok, System.Globalization.NumberStyles.Float,
                                 System.Globalization.CultureInfo.InvariantCulture, out var v))

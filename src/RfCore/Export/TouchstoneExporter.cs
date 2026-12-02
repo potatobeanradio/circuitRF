@@ -27,12 +27,14 @@ namespace RfCore.Export;
 /// sitting next to an edited layout is detectable rather than silently believed
 /// (docs/design/layout-view.md §10.8, brief-L6-L7-em-ui.md R-em-19/20).
 /// </param>
+/// <param name="Version2">Write Touchstone 2.1 to <c>.ts</c> files instead of 1.x to <c>.sNp</c>.</param>
 public sealed record TouchstoneExportOptions(
     double       Z0Ohms,
     int          Digits,
     char         DigitFormat,   // 'f' | 'g' | 'e'
     MatrixFormat MatrixFormat,
-    IReadOnlyList<string>? HeaderComments = null);
+    IReadOnlyList<string>? HeaderComments = null,
+    bool         Version2 = false);
 
 /// <summary><see cref="GappedPorts"/>: the S cube's ports are not 1…N (Terms 1, 2, 9, 10), which
 /// Touchstone cannot say — it numbers ports by position — so nothing is written (DFR27-2 R-dfr27-2-3).
@@ -149,7 +151,7 @@ public static class TouchstoneExporter
             ? CartesianProduct(sweepAxes)
             : new List<int[]> { BuildSingleCombo(sweepAxes, pinnedIndexByAxis) };
 
-        string ext = $".s{nPorts}p";
+        string ext = opts.Version2 ? ".ts" : $".s{nPorts}p";
 
         // Build target paths and collision-check before writing anything
         var targetPaths = new List<string>(combos.Count);

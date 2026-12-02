@@ -135,6 +135,7 @@ was written: a picture of a broken file is still the picture the window shows. D
 
 ## Out of scope, on purpose
 
-Touchstone 2 keyword files (`[Version] 2.0`, `[Matrix Format]`, `[Number of Ports]`) — the reader does
-not read them yet, and the viewer refuses a file the reader refuses. Passivity, reciprocity and
+A mixed-mode view: a Touchstone 2 `[Mixed-Mode Order]` file is read as its single-ended matrix and
+shown as one; the traces address the file's S(i,j), and **Save as Data Display** references the file,
+so a mixed-mode toggle would need mixed-mode network traces first. Passivity, reciprocity and
 causality, which `circuitrf check` already reports.

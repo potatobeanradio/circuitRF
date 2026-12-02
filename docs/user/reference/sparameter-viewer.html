@@ -55,7 +55,7 @@
 </nav>
 <h2 id="opening">Opening the viewer</h2>
 <p><strong>Tools › S-Parameter Viewer</strong> opens an empty viewer, with or without a workspace, and its
-<strong>Open Touchstone file…</strong> button reads a <code>.s1p</code>, <code>.s2p</code>, … <code>.sNp</code>. It is a window of its
+<strong>Open Touchstone file…</strong> button reads a <code>.s1p</code>, <code>.s2p</code>, … <code>.sNp</code>, or a Touchstone 2 <code>.ts</code>. It is a window of its
 own, like the Match Designer and the Signal Designer, and it opens centred on the screen that holds
 the window you opened it from. Several may be open; asking for a file that is already on show brings
 that window forward.</p>
@@ -243,9 +243,10 @@ same Data Display the button does.</p>
 <span class="prompt">$ </span>circuitrf snp coupler.s4p --params reflections,S21 -o coupler.svg</code></pre>
 <h2 id="limits">What it will not do</h2>
 <p>It does not check passivity, reciprocity or causality.</p>
-<p>It reads the Touchstone files the rest of circuitRF reads. A Touchstone 2 file written with keyword
-blocks (<code>[Version] 2.0</code>, <code>[Number of Ports]</code>, <code>[Network Data]</code>) is refused with the reader's own
-reason, the same as everywhere else.</p>
+<p>It reads the Touchstone files the rest of circuitRF reads, version 1 and version 2
+(<a href="file-formats.html">File Formats</a>). A Touchstone 2 file's <code>[Reference]</code> shows under <strong>Reference</strong>, per
+port. A mixed-mode file is shown as its single-ended matrix, S11 … SNN, because that is how it is read;
+<a href="derived-metrics.html#mixed-mode"><code>sdd</code> and its siblings</a> give the mixed-mode terms in a Data Display.</p>
 <p>It edits nothing. To change a file, change the file; <strong>Reload</strong> picks the change up.</p>
 
 <nav class="page-nav">

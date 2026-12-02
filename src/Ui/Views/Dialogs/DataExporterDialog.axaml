@@ -129,6 +129,12 @@
                     <ToggleButton Classes="seg-btn" x:Name="RiBtn" Content="RI"/>
                     <ToggleButton Classes="seg-btn" x:Name="DbBtn" Content="dB"/>
                 </StackPanel>
+
+                <TextBlock Classes="label" Text="VERSION"/>
+                <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,0,4">
+                    <ToggleButton Classes="seg-btn" x:Name="Ts1Btn" Content="1.x .sNp"/>
+                    <ToggleButton Classes="seg-btn" x:Name="Ts2Btn" Content="2.1 .ts"/>
+                </StackPanel>
             </StackPanel>
 
             <!-- ── Touchstone slicing (Touchstone mode + sweep axes) ── -->

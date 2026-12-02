@@ -120,9 +120,22 @@ format: its parts are imported into a 3D view, and a 3D view or a layout is expo
 (<code>.ds</code>): blocks of nested sweeps, read as one group per block named after its analysis
 (<code>SP1</code>), each variable a cube on the block's sweep axes. Only a full grid is read. Export Data
 and a run verb's <code>-o out.ds</code> write one. Try <code>circuitrf read sweep.ds</code>.</p>
-<p class="small"><strong>Touchstone</strong> is read and written in its 1.x form; a Touchstone 2 file with
-keyword blocks is refused with the reader's reason. A two-port's noise block (frequency, NFmin in dB,
-|Γopt|, ∠Γopt, rn normalised to the option line's R) is read, and an
+<p class="small"><strong>Touchstone</strong> is read in its 1.x and 2.x forms, and written as 1.x to a
+<code>.sNp</code> and as 2.1 to a <code>.ts</code> (<code>circuitrf sparam -o amp.ts</code>, or
+<strong>Version 2.1 .ts</strong> in Export Data's Touchstone options). A Touchstone 2 file's keywords are all read:
+<code>[Version]</code>, <code>[Number of Ports]</code>, <code>[Two-Port Data Order]</code>
+(<code>12_21</code> or <code>21_12</code>), <code>[Number of Frequencies]</code> and
+<code>[Number of Noise Frequencies]</code> (checked against the data), <code>[Reference]</code>,
+<code>[Matrix Format]</code> (<code>Full</code>, <code>Lower</code>, <code>Upper</code>),
+<code>[Mixed-Mode Order]</code>, <code>[Network Data]</code>, <code>[Noise Data]</code>,
+<code>[Begin Information]</code> … <code>[End Information]</code> (skipped) and <code>[End]</code>.
+<code>[Reference]</code> is carried, not renormalised: the data keeps the per-port references it was
+written in, exactly as a simulated result does, and the file pane and every metric see them. A
+<code>[Mixed-Mode Order]</code> file is converted to its single-ended matrix
+(<a href="derived-metrics.html#mixed-mode">the transform</a>). H- and G-parameter files are refused.
+Specification: <a href="https://ibis.org/touchstone_ver2.1/">Touchstone 2.1</a> (IBIS Open Forum, no
+DOI). A two-port's noise block (frequency, NFmin in dB,
+|Γopt|, ∠Γopt, rn normalised to the option line's R; in version 2, Rn in ohms) is read, and an
 <a href="simulations.html#sp-noise">S-parameter block uses it</a>. It is also written: a two-port
 S-parameter run with <code>Noise=yes</code> writes its noise parameters as that block after the data.</p>
 <div class="callout note">
