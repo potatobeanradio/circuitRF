@@ -270,8 +270,18 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         int n = mesh.Bases.Count;
         // a GRID rooftop into a cell that carries band halves: the loop through it closes through the band, so a grid cell
         // carries both a grid half and a band half — the pairs whose potential the grid block and the band rows share
+        // (a band edge that spans only PART of a grid cell's face puts its half on a STRIP of that cell — a different support
+        // from the cell the grid rooftop's pulse covers, so such a loop is not charge-free inside the cell; those are left
+        // out here: RESOLVED.md §PCM-7b)
+        bool Whole(PlanarBasis b)
+        {
+            var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, b);
+            return ha.IsWholeCell && hb.IsWholeCell;
+        }
+        var usable = mesh.Bases.Select(b => !b.IsEdge || Whole(b)).ToArray();
         var touched = new HashSet<int>();
-        foreach (var b in mesh.Bases) if (b.IsEdge) { touched.Add(b.CellA); touched.Add(b.CellB); }
+        for (int b = 0; b < n; b++)
+            if (mesh.Bases[b].IsEdge && usable[b]) { touched.Add(mesh.Bases[b].CellA); touched.Add(mesh.Bases[b].CellB); }
         var grid = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction is PlanarBasisDirection.X or PlanarBasisDirection.Y).ToList();
         int first = grid.Where(i => touched.Contains(mesh.Bases[i].CellA) && touched.Contains(mesh.Bases[i].CellB))
                         .Concat(grid.Where(i => touched.Contains(mesh.Bases[i].CellB))).First();
@@ -288,7 +298,7 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
             for (int b = 0; b < n; b++)
             {
                 var bb = mesh.Bases[b];
-                if (b == first || bb.Direction == PlanarBasisDirection.Z || (bb.CellA != u && bb.CellB != u)) continue;
+                if (b == first || !usable[b] || bb.Direction == PlanarBasisDirection.Z || (bb.CellA != u && bb.CellB != u)) continue;
                 int v = bb.CellA == u ? bb.CellB : bb.CellA;
                 if (prev[v].B == -1) { prev[v] = (b, u); queue.Enqueue(v); }
             }
@@ -296,9 +306,6 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         for (int v = goal; v != start; v = prev[v].From) { var (b, u) = prev[v]; x[b] += mesh.Bases[b].CellA == u ? 1 : -1; }
         var loop = Enumerable.Range(0, n).Where(b => x[b] != 0).ToArray();
         Assert.Contains(loop, b => mesh.Bases[b].IsEdge);                  // it does cross into the band
-        // and one of its band halves is a STRIP of a grid cell (a band edge over part of the cell's face)
-        Assert.Contains(loop, b => mesh.Bases[b].IsEdge && PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[b]) is var (ha, hb)
-                                                          && !(ha.IsWholeCell && hb.IsWholeCell));
         output.WriteLine($"N {n}");
 
         var cores = PlanarBandFill.BuildCores(mesh);

@@ -338,7 +338,7 @@ public static partial class PlanarBandFill
                 {
                     if (p.Sign == 0) continue;
                     int sc = cores.SupportOfCell[p.CellIndex];
-                    sca += h.Div * (p.Sign / cores.Supports[sc].Area) * ScalarMoment(cores, _pr, h.ChargeSupport, sc);
+                    sca += h.Div * (p.Sign / cores.Supports[sc].Area) * ScalarMoment(cores, _pr, h.Support, sc);
                 }
             return (_sv * sp.Length * vec, _ss * sca);
         }

@@ -389,7 +389,7 @@ public static partial class PlanarBandFill
                 {
                     if (p.Sign == 0) continue;                    // a ground attachment's grounded foot
                     int sc = cores.SupportOfCell[p.CellIndex];
-                    sca += h.Div * (p.Sign / cores.Supports[sc].Area) * ScalarMoment(cores, _pr, h.ChargeSupport, sc);
+                    sca += h.Div * (p.Sign / cores.Supports[sc].Area) * ScalarMoment(cores, _pr, h.Support, sc);
                 }
             return _sv * sp.Length * vec + _ss * sca;
         }
@@ -400,10 +400,6 @@ public static partial class PlanarBandFill
     internal static Complex ScalarMoment(PlanarBandCores cores, BandPairings pr, int s, int c)
     {
         if (pr.GridMoment(cores, s, c) is { } g) return g;          // PCM-7b — two whole grid cells: the grid's own P
-        // PCM-7b — in the order the band rows integrate the pair (the row support outer, the lower-indexed of two rows), so a
-        // charge this reads cancels the band halves' own on the same support to rounding: the outer rule is not the inner one
-        bool rs = cores.RowOf[s] >= 0, rc = cores.RowOf[c] >= 0;
-        if (rc && (!rs || c < s)) (s, c) = (c, s);
         var st = cores.Settings;
         var sa = cores.Supports[s]; var sb = cores.Supports[c];
         int q9 = 9 * cores.Kernels;
@@ -508,22 +504,9 @@ public static partial class PlanarBandFill
                     for (int b = 0; b < side; b++)
                     {
                         double m = w * px * py;
-                        mx[a, b] += fx * m; my[a, b] += fy * m;
-                        if (h.ChargeOnSupport) mq[a, b] += h.Div * m;
+                        mx[a, b] += fx * m; my[a, b] += fy * m; mq[a, b] += h.Div * m;
                         py *= dy;
                     }
-                    px *= dx;
-                }
-            }
-            if (h.ChargeOnSupport) continue;
-            // PCM-7b — a strip's charge, over its whole cell
-            foreach (var (x, y, w) in MapNodesOf(cores.Supports[h.ChargeSupport].Ring, nodes))
-            {
-                double dx = x - xs, dy = y - ys, px = 1.0;
-                for (int a = 0; a < side; a++)
-                {
-                    double py = 1.0;
-                    for (int b = 0; b < side; b++) { mq[a, b] += h.Div * w * px * py; py *= dy; }
                     px *= dx;
                 }
             }
@@ -610,8 +593,6 @@ public static partial class PlanarBandFill
                     var k = cores.Halves[2 * j + hj];
                     var (ka, kq) = Kernel(h.Support, k.Support);
                     Complex t = Row(h.F0, h.F1, h.F2, k.F0, k.F1, k.F2, ka, 0) + Row(h.F3, h.F4, h.F5, k.F3, k.F4, k.F5, ka, 0);
-                    // PCM-7b — a strip's charge sits on its whole cell
-                    if (!h.ChargeOnSupport || !k.ChargeOnSupport) kq = Kernel(h.ChargeSupport, k.ChargeSupport).Kq;
                     z += _sv * t + _ss * (h.Div * k.Div) * kq;
                 }
             }
