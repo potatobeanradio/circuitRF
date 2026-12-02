@@ -370,8 +370,13 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   flanks (the staircase has none there), Hairpin 2.1× (mitres on a grid two cells across — triangles are isotropic). Every triangle under 20° is counted by cause in
   `PlanarBandLevelCounts`. **Two traps**: the edge-attractor rule's "both corners convex" must mean real corners (≥ 30°
   turn) or every second chord of a flattened convex curve earns the full fan; and anything that lengthens an edge must
-  ask the VETO the per-edge pass asks, because a cut-back takes the whole edge back to the staircase. `OfferedBoundaryCells`
-  leaves Band out of the panel until PCM-9.
+  ask the VETO the per-edge pass asks, because a cut-back takes the whole edge back to the staircase. **A third, found by
+  PCM-6: `PlanarBandMesh.Validate` cannot see a MISSING basis** — every basis it checks conforms — so a band mesh can pass
+  it and still sever a conductor. `BlockColumnAt` wrapped angles into [0, 2π) from θ₀, a curved row's non-radial first end
+  face put part of its end column just below θ₀, and one end of every arc on the shipped dividers had no basis to the
+  region beside it; the solve's severed-conductor guard then quietly re-meshed those runs as the staircase. Ask a band
+  mesh to CONDUCT (`PlanarConductors`), not only to validate. `OfferedBoundaryCells` leaves Band out of the panel until
+  PCM-9.
 
 ### 3.3 The fill (`PlanarFill`, `RectangleIntegrals`, `SingularExtraction`, `PolygonIntegrals`)
 
@@ -395,12 +400,14 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   diagonal's cross term P(h₀,h₁) + P(h₁,h₀) is two terms** (missing it read 4–52 % off every such diagonal and showed only
   as a worse fit residual). Overlapping supports (a strip and its own cell) are cut along the inner's edge lines first.
   The near remainder takes 8 nodes only for pairs that TOUCH; a separated near pair takes MidNodes. **Z is symmetric by
-  storage, so reciprocity is measured with `PlanarBandFill.EntryAt` both ways round, never off Z.** Today's core builders
-  and `PlanarSolveContext` REFUSE a band mesh by name (`PlanarBandRefusedException`), as do the multi-level/via, local-grid,
-  merged and accelerated FILL paths until PCM-6 — the mesher builds the band on every level and on the local grid since
-  PCM-5, and `PlanarKernel.Solve` refuses a band mesh right after meshing, the exception carrying the mesh report so a
-  refused run still says what it built. The band is 58–92 % of fill time on PCM-3's lines and run classes do not
-  change that — the triangles' touching pairs are the cost. `RESOLVED.md` §PCM-4.
+  storage, so reciprocity is measured with `PlanarBandFill.EntryAt` both ways round, never off Z.** The grid core builders
+  (`PlanarFill.BuildCores` and the reference fills) still REFUSE a band mesh by name; since PCM-6 `PlanarSolveContext`
+  fills one through `PlanarBandFill` — dense, ONE level over ONE dielectric (one `PlanarKernelPair`), on the tensor grid or
+  on the local grid's support mesh, whose band elements sort after their level's grid cells. Its `Cores` is then the grid
+  sub-mesh's, `BandCores` the band's, and `Gram` the band fill's own (`PlanarGram.Build(PlanarBandCores)`), which the
+  power budget reads so it books the loss the matrix carried. What it cannot fill is refused by name (§7). The band is
+  58–92 % of fill time on PCM-3's lines and run classes do not change that — the triangles' touching pairs are the cost.
+  `RESOLVED.md` §PCM-4, §PCM-6.
 - `RectangleIntegrals` — six closed-form inner integrals over a rectangle for an in-plane point
   (`∫∫dS/R`, `∫∫ln r dS`, `∫∫r dS` and their three first moments), built from a **corner primitive**
   so interior/edge/corner are one case. `PolygonIntegrals.CoresXY` generalises the same six onto a
@@ -522,10 +529,22 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   never the other way round — and `PlanarSolveResult.AdaptiveConverged` carries the same verdict as a
   `bool?` so a caller need not parse prose. Above 80 % solved it says the adaptive path saved little;
   at 100 % that it saved nothing. A non-converged run names the remedy in the same sentence.
+- **PCM-6 — a band run's ports and calibration.** A port's feed is on the grid (the band's veto), so ports, error boxes
+  and standards are the grid's; a standard carries no band. An edge port DRAWN on an oblique edge is refused before
+  meshing (`PlanarFeedExtension.ObliqueEndFace`). PCAL3's profile and PCAL4's group read the metal beside a feed
+  gridline by gridline, and a band element is invisible to that walk; `PlanarKernel.Solve` therefore answers ANY
+  feed-clearance refusal of a band run on the staircase, leading with `BandSteppedAsideNote` (a genuine breach is
+  refused there too). The grounded edge port's outer pulse on a band mesh is `PlanarBandFill.PulsePotential`. The DC
+  point makes band bases and their neighbours MIXED branches with R = Rs·⟨f_m, f_n⟩ (`PlanarHalfGram`), because a
+  two-point flux between triangle centroids is not consistent; a Manhattan mesh never reaches it.
 - `PlanarCurrentDensity` — `I_x(cell) = ½·Σ I_b` over covering x-rooftops; `J = I / transverse
   extent` (**`Area / Width`**, not `Height`); `Iz` is a CURRENT in amperes with its own normalisation
   and caption, and `Magnitude` is Jx/Jy only. One excitation, one frequency: no superposition, no sweep.
 
+- **PCM-6 — current density on a band** maps each band half exactly (f at the half's centroid × its area over the
+  cell's), draws every band element as a polygon PIECE (`PlanarCurrentPiece.Ring`, never its bounding box), and
+  `PlanarCurrentDensity.CutCurrent` integrates J·n̂ along any straight cut exactly on a tensor grid or a band — the check
+  the column identity above cannot make where there are no columns.
 ### 3.6 The far field (`PlanarFarField`, ANT-4)
 
 - **`F_θ = −(jk₀η₀/4π)·f_TM(θ)·(J̃_x cosφ + J̃_y sinφ)`, `F_φ = −(jk₀η₀/4π)·f_TE(θ)·(−J̃_x sinφ +
@@ -567,6 +586,12 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   `w/|k|` and `1/k²` differencing to `w²/2`, so it has lost half its digits by |kw| = 1e-3 and a
   rooftop is always electrically small. At k = 0 the transform is the rooftop's dipole moment
   `(w_A+w_B)/2` A·m, which is what pins the LEVEL.
+- **PCM-6 — a band basis transforms as a VECTOR** (`RooftopSpectrum.OfEdge`, `PlanarPolygonSpectrum.Affine`): an affine
+  current on a polygon, e^{jk·o}[c′F₀ + M·F₁] about the centroid. F₀ and F₁ are an EDGE SUM (the divergence theorem) for
+  |k|R > 1 and a SERIES over the signed triangle fan for |k|R ≤ 1, which is every mesh element at any sane density — the
+  edge sum's terms are of size L/|k| and cancel to the area, so it is useless exactly where production lives. `Of` refuses
+  an edge basis by name rather than reading it as a y-rooftop; a grid rooftop keeps the product form, so a Manhattan
+  pattern is bit-identical. Beamwidth's current moment and the surface-wave power read `RooftopSpectrum.Vector`.
 - **Cost, measured (Release, 10 cores, 1°×1° hemisphere = 32,760 directions): N = 3,017 → 1.69 s
   (9.51 s on one core), exactly linear in N and in direction count.** The direct sum is exact and
   nothing is optimised.
@@ -1037,7 +1062,7 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 | `PlanarMeshSettings.MinCellsAcrossConductor` | 4 | sets transverse pitch; **does not respond to λ**. Since EFAN it caps the edge cell too (below), so it acts on an edge-meshed mesh rather than 13× less. |
 | **`PlanarMeshSettings.CurrentModel`** | **`None` = the per-axis rule** | The seventh control and, since ANT-3, the ninth too, because the same question has a second answer. It asks **what this metal IS**, not what the mesher should do about it, and the panel's labels say so. At `None` the pitch is the SAME `min` in both axes and both λ controls are INERT wherever the metal is narrower than a λ cell — owner report, 2026-09-09, three times. **`TransmissionLine`**: the two become ORTHOGONAL — λ_g/CellsPerWavelength ALONG the current with no narrowness floor, `narrowest/MinCellsAcrossConductor` ACROSS it — with the direction a per-point field measured from the metal's own longest local chord, so **a bend is followed rather than averaged**; the ports only CHECK it (two ports of an L-bend both say 45°, which is the direction of neither arm), and it **DECLINES** where the metal states no usable direction. **`Sheet`** (ANT-3, 2026-09-10): the case that decline is right about and the direction question is meaningless for — a patch's current varies on the scale of a wavelength in BOTH axes. λ_g/CellsPerWavelength in both, floored locally by the metal's own width only where the metal is genuinely narrower; **it never declines**, and the aspect cap cannot bind (1:1 by construction). **Both may only COARSEN the PITCH** — every value is floored at the per-axis rule's own — but the cell COUNT can still rise a few per cent on rim-dominated artwork, because a coarser bulk gives the graded edge fan further to climb (measured on an 8-segment taper: 702 per-axis / 810 Sheet / 824 TransmissionLine, and **679 for all three with the edge mesh off**); the mesher says so. **One enum, not two booleans** — the intents are mutually exclusive. In the `.cem` the legacy `TransmissionLineMesh: true` is **read and never written**, and a file carrying BOTH keys and disagreeing is a **REFUSAL naming both** rather than a precedence rule. `RESOLVED.md` §M2, §ANT-3. |
 | `PlanarMeshSettings.EdgeCells` | — | reference length = **the metal at each edge** (`PlanarEdgeReference.LocalConductorWidth`, default since 2026-09-09; was the narrowest conductor anywhere). May only coarsen — every per-edge `c₀` is floored at the global one — so the cell count is bounded above by the old rule's, structurally. **EFAN caps it as well: never finer than `MinCellsAcross × MaxEdgeRefinement` (10) under the pitch that control asks for** — measured against kernel A, flat above ~8.5 and WORSE above ~34 (the port cell sets `a₂₁`). `RESOLVED.md` §M4, §EFAN. |
-| **`PlanarMeshSettings.PlanarBoundaryCells`** | **`Staircase` — conformal SHIPS OFF** | the fourth control, added on explicit instruction. All four flip gates now pass; it stays off only so every accuracy figure recorded in `HISTORY.md` stays reproducible. **Flipping the default is a separate deliberate act.** **`Band`** (PCM-4) is the third value, hashed like `Conformal`, and BUILT by `SurfaceMesher` since PCM-5 (§3.2); reachable from the `.cem`, but `PlanarMeshSettings.OfferedBoundaryCells` (what the panel lists) leaves it out until PCM-9 — a run on it refuses until PCM-6. Its mesh step is fast on drawn boards since PCM-5b (§3.2). |
+| **`PlanarMeshSettings.PlanarBoundaryCells`** | **`Staircase` — conformal SHIPS OFF** | the fourth control, added on explicit instruction. All four flip gates now pass; it stays off only so every accuracy figure recorded in `HISTORY.md` stays reproducible. **Flipping the default is a separate deliberate act.** **`Band`** (PCM-4) is the third value, hashed like `Conformal`, and BUILT by `SurfaceMesher` since PCM-5 (§3.2); reachable from the `.cem`, but `PlanarMeshSettings.OfferedBoundaryCells` (what the panel lists) leaves it out until PCM-9. Since PCM-6 a run on it SOLVES on one level over one dielectric, dense, and refuses by name what it cannot (§7); `circuitrf em --mesh BoundaryCells=Band` sets it for one run without editing the `.cem`. Its mesh step is fast on drawn boards since PCM-5b (§3.2). |
 | **`PlanarMeshSettings.DetailFloorDivisor`** | **200 — i.e. λ_g/200, and it is ON by default** | ANT-2's eighth control. **Metal narrower than λ_g ÷ this does not set the cell pitch, and an edge shorter than it raises no graded fan** — the hard gridlines stay, so the feature is still meshed exactly and R-msh-1 is untouched; what changes is only what the geometry is allowed to ASK for. It exists because an imported board's narrowest metal is routinely a connector via land or an aperture-rounded corner: on the measured patch board that was 310 µm (λ_g/265, ~9 mm from anything electrically interesting) and deleting only those features was worth **14×** the unknown count. **λ-relative, never absolute** — an absolute µm figure is a different decision at 1.7 GHz and 40 GHz — taken at the same λ_g the cell-size cap uses; with no sweep frequency there is no floor at all. **It may only COARSEN**, so the cell count is bounded above by the floor-off count structurally. **It SURVIVES `Auto`** (Auto chooses a resolution; which geometry is electrically real is not one) and it is hashed by `EmSnpProvenance.MeshHash` **unconditionally**, breaking the omit-at-default rule on purpose — this is the first control whose default is not the pre-existing behaviour, so a `.snp` stamped before it describes a mesh built with no floor. **200 is measured**: de-embedded |S₁₁| at the patch's resonance moves 1.7e-3 across the whole off → λ_g/100 ladder, inside the kernel's own de-embedding residual, while λ_g/500 produces a mesh identical to the floor being off on the board it was written for. `RESOLVED.md` §ANT-2. |
 | **`PlanarMeshSettings.MeshFrequencyHz`** | **`null` = the sweep's top** | bit-identical to prior behaviour. No refusal — the measurement supports a note, not a floor. |
 | **`PlanarSolveSettings.MaxDegreeOfParallelism`** | **`null` = automatic** | M1. ONE number for both levels of parallelism; enters **no** provenance hash (R-emp-7) because it can change no answer (R-emp-8). `1` means strictly in order. |
@@ -1370,6 +1395,12 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   defaulted to φ₀ = 0**, and the refusal points at `AxialRatioDb`/`PolarizationSense`, which need no
   reference, are published regardless, and are the numbers that actually describe a circularly
   polarized antenna.
+- **A BAND run refuses three things by name** (PCM-6, `PlanarBandMesh`'s factories, in `PlanarKernel` and in
+  `EmRunService.Preflight` alike): the ACCELERATED solve (its grid projects rectangles, not polygons); a problem that needs
+  the GENERAL kernel — more than one level, a via, or a layered stack, which is every layout on the shipped MMIC
+  technology (the band fill takes one `PlanarKernelPair`, and MIM-8's shallow images have no polygon form yet); and an edge
+  port drawn on an oblique edge (before meshing, naming the edge). `brief-pcm-6b` is the first two; rooftop merging beside
+  a band is declined, not built.
 - **The FAR FIELD refuses four things by name, and each leaves the sweep intact** (an
   `EmSuitability`, reported as a note — present and refused). A **CUT cell** (its metal is not its
   rectangle, so the rectangle's transform would be a smooth plausible wrong pattern; `Staircase`

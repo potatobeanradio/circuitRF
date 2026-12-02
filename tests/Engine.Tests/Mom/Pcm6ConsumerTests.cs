@@ -113,6 +113,7 @@ public sealed class Pcm6ConsumerTests(ITestOutputHelper output)
     /// triangles) as a fraction of the current crossing a cut through the grid feed beside port 1, at 1 GHz where the line
     /// is electrically short and that fraction is set by the centre-line distance alone. The band line's fraction is the
     /// straight 0° grid line's. And the map samples every band element as its own polygon.</summary>
+    [Trait("Category", "Benchmark")]   // two full solves, ~12 s in Debug
     [Fact]
     public void R1_TheCurrentAcrossACutThroughTheBand_MatchesTheFeedCurrent_AsTheGridDoes()
     {

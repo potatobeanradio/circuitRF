@@ -15798,8 +15798,8 @@ The largest disagreements sit at the top of the sweep on the four-port dividers'
   owner's).
 - Firewall: PCM-4/5's 35 band invariant sentences and PCM-6's two are in `user-facing-text-allowlist.txt` under their
   own header; the gate passes again.
-- Test cost: R1 solves two meshes (~8 s Debug), the Schiffman step-aside solves one frequency twice (~20 s), the Delay
-  connectivity check meshes once (~2 s), the rest under 1 s; untagged by the series' rule.
+- Test cost: R1 solves two meshes (~12 s Debug) and the Schiffman step-aside one frequency twice (~20 s); both are tagged
+  `Category=Benchmark` (owner, 2026-12-01). The Delay connectivity check meshes once (~2 s); the rest are under 1 s.
 - Two `Ui.Tests` failures predate this brief — they fail identically on a clean HEAD worktree:
   `UncalibratedPortTests.WhereTheCheckSaysUncalibrated_TheRunAgrees_RatherThanRefusingTheFeeds` (the preflight no longer
   carries "will be solved as Uncalibrated Ports") and `MimResonatorCompositionTests.MIM14_…` ("cell/separation = 60"

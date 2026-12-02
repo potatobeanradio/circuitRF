@@ -97,6 +97,7 @@ public class Pcm5BandPreflightTests(ITestOutputHelper output)
     /// reads gridline by gridline and the band's elements are not; the band run is answered on the staircase, and says so
     /// first, rather than refused by the clearance rule the staircase run passes. One frequency, on a copy.
     /// </summary>
+    [Trait("Category", "Benchmark")]   // a refused band setup, then a staircase solve, ~20 s in Debug
     [Fact]
     public void TheSchiffman_OnTheBand_StepsAsideToTheStaircase_AndSaysSo()
     {

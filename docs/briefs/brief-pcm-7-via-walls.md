@@ -1,7 +1,7 @@
 # PCM-7 — vias on their outline (Part A spike, Part B build)
 
-Series overview: `brief-pcm-0-overview.md`. Depends on PCM-5 (the band) and PCM-6 (multi-level on a
-band). Read `src/Engine/Mom/CLAUDE.md` §3.2–3.3 on vias, `ViaZIntegral.cs`, `ViaFootprintPlan.cs`,
+Series overview: `brief-pcm-0-overview.md`. Depends on PCM-5 (the band), PCM-6, and PCM-6b Part A (the band on
+several levels; PCM-6 shipped one level only). Read `src/Engine/Mom/CLAUDE.md` §3.2–3.3 on vias, `ViaZIntegral.cs`, `ViaFootprintPlan.cs`,
 `HISTORY.md` §L9c and "Ground vias — the attachment basis" and "The via z-integral", and
 `RESOLVED.md` §PMS-3 and §PMS-4 (what via footprints cost the grid).
 

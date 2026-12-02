@@ -111,6 +111,7 @@ reference integral-equation code does:
 | `brief-pcm-5-rim-band-mesher.md` | The band in `SurfaceMesher`: edge rows, transition triangles, local-grid interface, narrow curved lines, report counters | Build | 3 (go), 4 |
 | `brief-pcm-5b-band-speed-and-cost.md` | The band on drawn boards: an incremental, indexed triangulator; a local size field; arcs matched over their common range; chained near-collinear chords (spike first); sliver and end-column quality; MRadial and MKlopf measured | Build + spike | 5 |
 | `brief-pcm-6-consumers.md` | Current density, mesh view, far field, DC point, AIM, multi-level and stacked regions, ports and standards, refusals | Build | 4, 5 |
+| `brief-pcm-6b-band-on-layered-stacks-and-aim.md` | Part A: the band fill on the general kernel (layered stacks with MIM-8's shallow images, several levels, vias beside a band). Part B: the band in the accelerated solve (projection from polygon moments, the near correction, the bordered operator) | Build | 6 |
 | `brief-pcm-7-via-walls.md` | Part A spike: a wall basis on the footprint outline against today's via and a 3D reference. Part B build, if A says go | Spike + build | 5 |
 | `brief-pcm-8-adaptive-refinement.md` | Part A spike: a target-weighted indicator from the solved current. Part B build: an opt-in refine-until-S-converges loop | Spike + build | 6 |
 | `brief-pcm-9-defaults-and-docs.md` | Default, panel, `.cem` key, CLI/MCP reference, user page, the every-example table, and what happens to cut cells | Build | 6 (7, 8 if built) |
