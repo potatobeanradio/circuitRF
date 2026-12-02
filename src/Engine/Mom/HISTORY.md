@@ -9257,3 +9257,7 @@ snapped onto the grid, and each curved row's end columns became narrow fanned tr
 went to 0.53–1.06× the staircase's unknowns with every unexplained sliver gone; the taper, Hairpin and Interdigital
 remain over, for the reasons `RESOLVED.md` §PCM-5b gives. A spike showed triangle columns between differently centred
 row blocks conform, which is the construction a non-circular curve needs next.
+
+A follow-up the same day re-flattened gently turning chains of oblique chords into chords long enough for stacks and
+required a real corner for the edge-attractor rule's "both corners convex": the Klopfenstein example went from 11.5× to
+1.58× the staircase's unknowns, MKlopf from 10.7–15.8× to 1.55–1.59×, MRadial from 3.9–7.7× to 1.19–1.30×.

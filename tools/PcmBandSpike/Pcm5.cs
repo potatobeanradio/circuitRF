@@ -37,6 +37,12 @@ internal static class Pcm5
             var sw = Stopwatch.StartNew();
             var band = SurfaceMesher.Mesh(problem, new PlanarMeshSettings { BoundaryCells = PlanarBoundaryCells.Band }, PlanarEdgeReference.LocalConductorWidth);
             double ms = sw.Elapsed.TotalMilliseconds;
+            if (Environment.GetEnvironmentVariable("PCM5_SLIVERS") is not null)
+            {
+                Slivers(band.Mesh);
+                var L = band.BandLevels;
+                Console.Error.WriteLine($"{fx.Name} {fx.Stack} under 20°: protected {L.Sum(l => l.SliversAtProtectedFace)}, input angle {L.Sum(l => l.SliversAtInputAngle)}, floor {L.Sum(l => l.SliversAtFloor)}, other {L.Sum(l => l.SliversOther)}");
+            }
             if (Environment.GetEnvironmentVariable("PCM5_AREAS") is not null)
             {
                 double drawnA = problem.Layers.Sum(l => l.Polygons.Sum(p => p.Area()));

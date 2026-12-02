@@ -12,6 +12,8 @@
 //    row or 5 % of the width, never finer than drawn) and meshed as CURVED ROWS: trapezoids whose cuts meet at the centre,
 //    with a column of triangles at each end, half a bulk row wide and fanned to the quality floor (R-pcm5b-10), so the
 //    rows couple and conform with whatever lies beyond (R-pcm4-2b). Every other edge keeps its drawn vertices.
+//    A finely flattened non-circular curve (a run of oblique chords turning gently) is RE-FLATTENED (R-pcm5b-7) within
+//    1 % of the width and 1e-3 of its radius of curvature, so its chords are long enough for the stacks of step 5.
 // 3. Each oblique edge is given what a Manhattan edge in its place would get, read off the shipped mesher itself: an
 //    axis-aligned strip as long as the edge and as wide as the metal across it is meshed by SurfaceMesher, and its
 //    gridlines give the rows (c₀, the graded fan, its depth D) and the pitch along the edge. The edge-attractor rule
@@ -149,6 +151,7 @@ internal sealed class PlanarBandMesher
     private List<BandPt[]> _stackHulls = [];
     private readonly List<int> _q = [];
     private readonly List<int> _q2 = [];
+    private readonly Dictionary<BandPt, double> _drawnLength = [];   // lookups only: a merged chord's start → its longest drawn chord
 
     // PCM-5b R-pcm5b-5 — the size field each oblique edge sets alone: its own first row c₀ and its own strip's growth
     private double[] _fieldC0 = [], _fieldG = [];
@@ -218,6 +221,7 @@ internal sealed class PlanarBandMesher
             foreach (var h in poly.HoleRings) AddRing(h, outer: false);
         }
         FindArcPairs();
+        ReflattenChains();
         foreach (var r in _rings) _ringBox.Add((new BandPt(r.Min(p => p.X), r.Min(p => p.Y)), new BandPt(r.Max(p => p.X), r.Max(p => p.Y))));
         for (int r = 0; r < _rings.Count; r++)
             for (int i = 0; i < _rings[r].Length; i++)
@@ -321,16 +325,11 @@ internal sealed class PlanarBandMesher
             BandPt n = (b - a).Unit.Left;
             var (w, opp) = RayWidth(0.5 * (a + b), n, e);
             if (double.IsInfinity(w)) continue;
-            bool earns = len >= AttractorFractionOfExtent * ExtentAcross(e) || (Convex(e, true) && Convex(e, false));
+            double ruleLen = _drawnLength.TryGetValue(a, out double drawn) ? drawn : len;
+            bool earns = ruleLen >= AttractorFractionOfExtent * ExtentAcross(e) || (Convex(e, true) && Convex(e, false));
             var (ys, xs) = _in.Strip(len, w, earns);
             if (ys.Length < 2 || xs.Length < 2) continue;
-            var spacing = new List<double>();
-            for (int k = 1; k < ys.Length; k++) spacing.Add(ys[k] - ys[k - 1]);
-            double bulk = spacing.Max();
-            int k0 = 0;
-            while (k0 < spacing.Count && spacing[k0] < 0.99 * bulk && ys[k0 + 1] <= 0.5 * w + 1e-9) k0++;
-            if (k0 == 0) k0 = 1;
-            double d = ys[k0];
+            var (d, bulk) = RowsDepth(ys, w);
             double pitch = MaxStep(xs);
             double rr = d + 0.25 * bulk;
             (_fieldC0[e], _fieldG[e]) = FieldOf(ys);
@@ -729,6 +728,199 @@ internal sealed class PlanarBandMesher
         // metal on the left: an outer ring counter-clockwise, a hole clockwise
         if ((s < 0) == outer) pts.Reverse();
         _rings.Add([.. pts]);
+    }
+
+    /// <summary>The depth of an edge's fan rows read off its strip (the last fan line inside half the width, or the
+    /// first row when there is no fan) and the strip's bulk row.</summary>
+    private static (double Depth, double Bulk) RowsDepth(double[] ys, double w)
+    {
+        double bulk = 0;
+        for (int k = 1; k < ys.Length; k++) bulk = Math.Max(bulk, ys[k] - ys[k - 1]);
+        int k0 = 0;
+        while (k0 + 1 < ys.Length && ys[k0 + 1] - ys[k0] < 0.99 * bulk && ys[k0 + 1] <= 0.5 * w + 1e-9) k0++;
+        if (k0 == 0) k0 = 1;
+        return (ys[k0], bulk);
+    }
+
+    /// <summary>A ring's extent across the line a → b (the attractor rule's "extent across it").</summary>
+    private double RingExtentAcross(int ring, BandPt a, BandPt b)
+    {
+        BandPt n = (b - a).Unit.Left;
+        double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+        foreach (var p in _rings[ring]) { double d = (p - a).Dot(n); lo = Math.Min(lo, d); hi = Math.Max(hi, d); }
+        return hi - lo;
+    }
+
+    /// <summary>R-pcm5b-7 — how sharply a chain's vertex may turn and still be re-flattened.</summary>
+    public const double ChainMaxTurnDeg = 20;
+
+    /// <summary>R-pcm5b-7 — how far a re-flattened chain may sag from the drawn one, as a fraction of the metal's local
+    /// width. 5 % (a curved row's own bound) moved 4.5 % of a radial stub's area; 1 % moves 0.08–0.3 % on the tapers.</summary>
+    public const double ChainSagOverWidth = 0.01;
+
+    /// <summary>R-pcm5b-7 — and as a fraction of the chain's own smallest radius of curvature, so a tight arc with no
+    /// concentric partner (a radial stub's, whose "width" is its whole radius) keeps its drawn chords while a nearly
+    /// straight flank merges freely.</summary>
+    public const double ChainSagOverRadius = 1e-3;
+
+    /// <summary>
+    /// R-pcm5b-7 — a non-circular curve flattened finely (a taper's flank) is a chain of oblique chords, each shorter than
+    /// the trims a stack needs at its two joints, so none earns rows and the whole flank is triangles at its fan's first
+    /// row. Each maximal run of oblique chords turning by less than <see cref="ChainMaxTurnDeg"/> at every vertex is
+    /// re-flattened (Douglas–Peucker) so no drawn vertex lies further than <see cref="ChainSagOverWidth"/> of the local
+    /// width from the new chords; the chords that come out are long enough for stacks, with triangles at their joints.
+    /// Circular arc runs (curved rows' business), real corners and every vertex of an axis-parallel edge are kept, and
+    /// so is every vertex of a ring with no corner at all. The vertices kept are drawn ones, so their exact metres stay.
+    /// </summary>
+    private void ReflattenChains()
+    {
+        _edges.Clear();
+        for (int r = 0; r < _rings.Count; r++)
+            for (int i = 0; i < _rings[r].Length; i++)
+                _edges.Add((_rings[r][i], _rings[r][(i + 1) % _rings[r].Length], r, i));
+        if (_edges.Count == 0) return;
+        _interior = new bool[_edges.Count];      // only ever shortens a width, which only tightens the bound
+        _edgeBins = EdgeBins(Enumerable.Range(0, _edges.Count));
+        double sinMax = Math.Sin(ChainMaxTurnDeg * Math.PI / 180);
+        int eBase = 0;
+        for (int r = 0; r < _rings.Count; r++)
+        {
+            var ring = _rings[r];
+            int m = ring.Length;
+            var width = new double[m];
+            for (int i = 0; i < m; i++)
+            {
+                var (a, b, _, _) = _edges[eBase + i];
+                width[i] = IsOblique(a, b) ? RayWidth(0.5 * (a + b), (b - a).Unit.Left, eBase + i).W : double.NaN;
+            }
+            var keep = new bool[m];
+            // a curved row's runs are re-flattened already, and their indices are the blocks'
+            foreach (var blk in _blocks)
+            {
+                if (blk.OuterRing == r) for (int k = 0; k <= blk.N; k++) keep[(blk.OuterStart + k) % m] = true;
+                if (blk.InnerRing == r) for (int k = 0; k <= blk.N; k++) keep[(blk.InnerStart + k) % m] = true;
+            }
+            for (int v = 0; v < m; v++)
+            {
+                int ip = (v - 1 + m) % m;
+                BandPt u = ring[v] - ring[ip], w = ring[(v + 1) % m] - ring[v];
+                bool gentle = Math.Abs(u.Cross(w)) < sinMax * u.Len * w.Len && u.Dot(w) > 0;
+                if (!gentle || !double.IsFinite(width[ip]) || !double.IsFinite(width[v])) keep[v] = true;
+            }
+            int first = Array.IndexOf(keep, true);
+            if (first < 0) { eBase += m; continue; }
+            var outPts = new List<BandPt>();
+            int at = first;
+            do
+            {
+                int next = (at + 1) % m;
+                while (!keep[next]) next = (next + 1) % m;
+                outPts.Add(ring[at]);
+                // the span at … next, its inner vertices removable: Douglas–Peucker to the span's own bound
+                int len = (next - at + m) % m;
+                if (len == 0) len = m;
+                if (len > 1)
+                {
+                    double wMin = double.PositiveInfinity, rMin = double.PositiveInfinity;
+                    for (int k = 0; k < len; k++) wMin = Math.Min(wMin, width[(at + k) % m]);
+                    for (int k = 1; k < len; k++)
+                    {
+                        BandPt p0 = ring[(at + k - 1) % m], p1 = ring[(at + k) % m], p2 = ring[(at + k + 1) % m];
+                        BandPt u = p1 - p0, w = p2 - p1;
+                        double turn = Math.Abs(Math.Atan2(u.Cross(w), u.Dot(w)));
+                        if (turn > 0) rMin = Math.Min(rMin, 0.5 * (u.Len + w.Len) / turn);
+                    }
+                    double eps = Math.Min(ChainSagOverWidth * wMin, ChainSagOverRadius * rMin);
+                    var take = new bool[len + 1];
+                    take[0] = take[len] = true;
+                    var stack = new Stack<(int Lo, int Hi)>();
+                    stack.Push((0, len));
+                    while (stack.Count > 0)
+                    {
+                        var (lo, hi) = stack.Pop();
+                        if (hi - lo < 2) continue;
+                        BandPt pa = ring[(at + lo) % m], pb = ring[(at + hi) % m];
+                        int far = -1; double dFar = eps;
+                        for (int k = lo + 1; k < hi; k++)
+                        {
+                            double d = SegPointDist(pa, pb, ring[(at + k) % m]);
+                            if (d > dFar) { dFar = d; far = k; }
+                        }
+                        if (far < 0) continue;
+                        take[far] = true;
+                        stack.Push((lo, far)); stack.Push((far, hi));
+                    }
+                    // a merged chord the veto would cut back is split — the veto cuts back a whole edge, and a long one
+                    // would take much more of the curve with it than the drawn chords did. The question is the per-edge
+                    // pass's own: any vetoed cell within the chord's rows' depth and a quarter bulk pitch.
+                    var pieces = new Stack<(int K0, int K1)>();
+                    for (int k0 = 0; k0 < len;)
+                    {
+                        int k1 = k0 + 1;
+                        while (!take[k1]) k1++;
+                        pieces.Push((k0, k1));
+                        k0 = k1;
+                    }
+                    while (pieces.Count > 0)
+                    {
+                        var (k0, k1) = pieces.Pop();
+                        if (k1 - k0 > 1)
+                        {
+                            BandPt pa = ring[(at + k0) % m], pb = ring[(at + k1) % m];
+                            double longest = 0;
+                            for (int k = k0; k < k1; k++) longest = Math.Max(longest, (ring[(at + k + 1) % m] - ring[(at + k) % m]).Len);
+                            double wk = double.PositiveInfinity;
+                            for (int k = k0; k < k1; k++) wk = Math.Min(wk, width[(at + k) % m]);
+                            var (ys, _) = _in.Strip((pb - pa).Len, wk, longest >= AttractorFractionOfExtent * RingExtentAcross(r, pa, pb));
+                            if (ys.Length >= 2)
+                            {
+                                var (dep, bulk) = RowsDepth(ys, wk);
+                                // split it where the drawn chain is halved and ask each half again, so only the part
+                                // next to the veto keeps its drawn vertices
+                                if (PositionsNear(pa, pb, dep + 0.25 * bulk).Any(q => _in.Veto[q]))
+                                {
+                                    int mid = (k0 + k1) / 2;
+                                    take[mid] = true;
+                                    pieces.Push((mid, k1)); pieces.Push((k0, mid));
+                                }
+                            }
+                        }
+                    }
+                    // a merged chord earns the edge fan as its drawn chords would have (the attractor rule reads length):
+                    // re-flattening is a meshing device, not a different conductor
+                    for (int k0 = 0; k0 < len;)
+                    {
+                        int k1 = k0 + 1;
+                        while (!take[k1]) k1++;
+                        if (k1 - k0 > 1)
+                        {
+                            double longest = 0;
+                            for (int k = k0; k < k1; k++) longest = Math.Max(longest, (ring[(at + k + 1) % m] - ring[(at + k) % m]).Len);
+                            _drawnLength[ring[(at + k0) % m]] = longest;
+                        }
+                        k0 = k1;
+                    }
+                    for (int k = 1; k < len; k++) if (take[k]) outPts.Add(ring[(at + k) % m]);
+                }
+                at = next;
+            } while (at != first);
+            // the blocks on this ring start where their first vertex now is
+            if (outPts.Count != m)
+            {
+                var newIndex = new Dictionary<BandPt, int>();   // lookups only
+                for (int i = 0; i < outPts.Count; i++) newIndex.TryAdd(outPts[i], i);
+                foreach (var blk in _blocks)
+                {
+                    if (blk.OuterRing == r) blk.OuterStart = newIndex[ring[blk.OuterStart]];
+                    if (blk.InnerRing == r) blk.InnerStart = newIndex[ring[blk.InnerStart]];
+                }
+            }
+            _rings[r] = [.. outPts];
+            eBase += m;
+        }
+        _edges.Clear();
+        _edgeBins = null;
+        _interior = [];
     }
 
     private int EdgeIndex(int ring, int index)
@@ -1299,7 +1491,9 @@ internal sealed class PlanarBandMesher
         bool neighbourOblique = IsOblique(nb0, nb1);
         double alpha = InteriorAngle(e, atStart);
         if (!neighbourOblique && alpha - 0.5 * Math.PI >= Math.PI / 6) return 0;
-        double t = depth;
+        // a joint the chain re-flattening left (the two chords turn by under ChainMaxTurnDeg) needs only half a row
+        // depth each side: the stacks there neither overlap nor leave a wedge wider than the turn
+        double t = neighbourOblique && Math.Abs(alpha - Math.PI) < ChainMaxTurnDeg * Math.PI / 180 ? 0.5 * depth : depth;
         if (alpha < Math.PI) t = Math.Max(t, depth / Math.Tan(0.5 * alpha));
         return t;
     }
@@ -1317,7 +1511,14 @@ internal sealed class PlanarBandMesher
         return interior;
     }
 
-    private bool Convex(int e, bool atStart) => InteriorAngle(e, atStart) < Math.PI;
+    /// <summary>A convex CORNER for the edge-attractor rule: the metal turns by at least 30° there. The rule's "both corners
+    /// convex" means the edge ends the conductor, which is true of a Manhattan or chamfered end and false of a vertex where
+    /// a finely flattened convex curve turns by a fraction of a degree — counting those gave every second chord of a
+    /// tapered flank the full edge fan (c₀ 4.7 µm beside 300 µm), in clusters (R-pcm5b-7).</summary>
+    private bool Convex(int e, bool atStart) => InteriorAngle(e, atStart) <= CornerMaxInteriorDeg * Math.PI / 180;
+
+    /// <summary>The largest interior angle that still counts as a convex corner for the edge-attractor rule.</summary>
+    public const double CornerMaxInteriorDeg = 150;
 
     /// <summary>The extent of the edge's own ring across the edge — the attractor rule's "extent across it".</summary>
     private double ExtentAcross(int e)

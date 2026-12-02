@@ -15453,17 +15453,18 @@ a fixture's area by element kind. **Every wall time below is Release; PCM-5's ta
    blocks of one width sharing a radial cut. Same centre, joined directly: conforms. Centres differing (R₂/R₁ = 1.5),
    joined directly: **refused, normal-current mismatch 1.2 % of 1/L** — PCM-4's finding. R₂/R₁ = 1.5 and 3 with ONE
    triangle column at the joint: **conforms**. Cost: 2 × rows triangles per joint (+14 % N with a joint every 5 columns
-   on a 4-row strip). **Go on conformity; not built here.** A chained row still needs its chords fitted piecewise by
-   circular arcs (moving the outline by the fit error) and rows that are parallel offsets; on the shipped taper the two
-   flanks are not offsets of each other, so the construction would be one-sided rows along each flank with the middle
-   triangulated. That build is what the taper's remaining cost needs (below).
+   on a 4-row strip). **Go on conformity.** What was built for the taper instead is cheaper and reuses what conforms
+   already — see "Chains" below.
 4. **The target** (R-pcm5b-8) — final table below. Met on every divider and coupler but three, which are within 2–6 %
-   of the staircase where the brief asks for below it: Delay 1.05×, Schiffman 1.03×, Sections 1.06×. Each is two thin
-   end-column fans and the triangulated piece between a curved row and its straight feed. **Missed**: the Klopfenstein
-   taper 11.5× (no concentric partner: cause 3, the chained rows above), Hairpin 2.1× (four mitred corners on a grid two
-   cells across and three long — a triangle is isotropic, so a mitre costs elements at the ACROSS pitch where the grid
-   spends one long cell; +390 unknowns), Interdigital 1.27× (+138 over 88 triangles and 20 curved-row cells on two short
-   arcs; not analysed further).
+   of the staircase where the brief asks for below it: Delay 1.05×, Schiffman 1.03×, Sections 1.06×, and Interdigital
+   1.27×. **All four are one cause**: at each curved-row end, a TRANSITION ZONE about one grid cell wide between the
+   fanned end column and the straight feed's grid, where the fan's thin rows (a protected face) force triangles graded
+   down to c₀ (Interdigital: four zones of ~25 triangles ≈ its +138). Removing it needs the end column to reach the
+   nearest grid face and meet the feed's cells row for row — a construction, not a setting, left for a later brief.
+   **Missed**: the Klopfenstein taper 1.58× (11.5× before the chains below; the rest is thin triangle strips between each
+   flank's stack and the axis-aligned grid core, which a rotated stack face and a grid face can never close), Hairpin
+   2.1× (four mitred corners on a grid two cells across and three long — a triangle is isotropic, so a mitre costs
+   elements at the ACROSS pitch where the grid spends one long cell; +390 unknowns).
 
 ### Part C — quality
 
@@ -15502,7 +15503,7 @@ a fixture's area by element kind. **Every wall time below is Release; PCM-5's ta
 |---|---|---|---|---|---|---|---|---|---|---|
 | Bagley | 3,598 | 3,395 | 3,446 | 0.96 | 0 / 216 / 225 | 2 | 0 | 15.2° | 6 / 0 / 0 / 0 | 325 |
 | Balun | 5,302 | 5,358 | 5,370 | 1.01 | 8 / 0 / 80 | 0 | 0 | 22.6° | 0 / 0 / 0 / 0 | 218 |
-| Broadband | 14,626 | 23,109 | 10,486 | 0.72 | 0 / 192 / 244 | 4 | 2 | 12.7° | 12 / 0 / 0 / 0 | 897 |
+| Broadband | 14,626 | 23,109 | 10,492 | 0.72 | 6 / 192 / 240 | 4 | 2 | 12.7° | 12 / 0 / 0 / 0 | 939 |
 | Compact Rat-Race | 5,744 | not in 150 s | 5,675 | 0.99 | 0 / 390 / 481 | 4 | 0 | 14.1° | 7 / 0 / 0 / 0 | 526 |
 | Coupler | 5,874 | not in 150 s | 5,295 | 0.90 | 0 / 360 / 478 | 4 | 0 | 21.2° | 0 / 0 / 0 / 0 | 267 |
 | Delay | 1,596 | not in 150 s | 1,682 | 1.05 | 0 / 156 / 164 | 2 | 0 | 18.7° | 2 / 0 / 0 / 0 | 158 |
@@ -15512,7 +15513,7 @@ a fixture's area by element kind. **Every wall time below is Release; PCM-5's ta
 | Sections | 4,564 | not in 150 s | 4,820 | 1.06 | 0 / 168 / 360 | 4 | 0 | 17.8° | 3 / 0 / 0 / 0 | 532 |
 | Unequal | 13,552 | 23,151 | 9,823 | 0.72 | 0 / 96 / 777 | 4 | 2 | 8.9° | 40 / 0 / 0 / 0 | 838 |
 | Wilkinson | 5,290 | 10,600 | 2,802 | 0.53 | 0 / 168 / 232 | 4 | 2 | 1.3° | 19 / 0 / 0 / 0 | 331 |
-| Klopfenstein Taper | 760 | not in 150 s | 8,710 | 11.46 | 0 / 0 / 5,936 | 0 | 20 | 20.8° | 0 / 0 / 0 / 0 | 1,748 |
+| Klopfenstein Taper | 760 | not in 150 s | 1,197 | 1.58 | 54 / 0 / 443 | 0 | 18 | 21.4° | 0 / 0 / 0 / 0 | 639 |
 | PatchBench | 2,120 | 2,647 | 2,644 | 1.25 | 12 / 0 / 272 | 0 | 0 | 26.2° | 0 / 0 / 0 / 0 | 157 |
 | Hairpin | 356 | 634 | 746 | 2.10 | 0 / 0 / 282 | 0 | 0 | 21.3° | 0 / 0 / 0 / 0 | 74 |
 | Interdigital | 512 | 925 | 650 | 1.27 | 0 / 20 / 88 | 2 | 0 | 16.3° | 2 / 0 / 4 / 0 | 204 |
@@ -15528,19 +15529,45 @@ MCurve FR-4 266 (PCM-5 232), GaAs 146 (106), narrow arc 173 (133), all ≥ 22.5�
 6.2e-4 / 4.3e-3 / 1.0e-3. Lines 15° / 30° / 45° (72 µm) 393 / 487 / 682, chamfered pad 208, MTaper FR-4 2,273 / GaAs
 6,406, OctSpiral 8,711, MMiter FR-4 7,648 / GaAs 5,148 — all ≥ 20.7° except MMiter's 22–24°.
 
+### Chains — the taper, MKlopf and MRadial (R-pcm5b-7, built after the spike)
+
+1. **Half the taper's cost was the edge-attractor rule, not the triangles.** "Both corners convex" earns a chord the full
+   edge fan, and on a finely flattened convex flank every vertex turns convex by a fraction of a degree — so scattered
+   chords got c₀ = 4.7 µm beside neighbours at 300 µm, in clusters. A convex CORNER now has to turn the metal by at least
+   30° (`CornerMaxInteriorDeg` = 150°). Taper 8,710 → 1,632 on that line alone; no other example moved.
+2. **Chains are re-flattened** (`ReflattenChains`, after the arc pairing): every maximal run of oblique chords turning by
+   under 20° at each vertex is simplified (Douglas–Peucker) so no drawn vertex is further than min(1 % of the local
+   width, 1e-3 of the chain's own smallest radius of curvature) from the new chords, which are then long enough for
+   rotated-rectangle stacks, joints triangulated. Kept: paired arc runs (their indices are the blocks', remapped
+   after), real corners, every vertex of an axis-parallel edge. Three things it needed: **(a)** protect only PAIRED arc
+   runs — the taper's flank chords are equal enough to pass the arc-run test and never pair; **(b)** a merged chord the
+   veto would cut back (asked with its own strip's depth and a quarter bulk, as the per-edge pass asks) is split in half
+   and each half asked again, or a chord passing a port's window took half the taper back to the staircase; **(c)** a
+   merged chord earns the edge fan as its longest DRAWN chord would have — length is what the attractor rule reads, and
+   the merge is a meshing device, not a longer conductor edge. **The sag bound matters**: 5 % of the width (a curved
+   row's bound) moved 4.5 % of a radial stub's area, whose "width" across its arc is its whole radius; 1 % of the width
+   capped at 1e-3 of the radius moves 0.07–0.13 %.
+3. **Joints between gently turning stacks** (under 20°) trim half a row depth each side instead of a whole one.
+4. Results: the Klopfenstein example 8,710 → 1,197 (1.58×, area error 0.3 %); MKlopf FR-4 10,149 → 996 (1.55×) and GaAs
+   23,498 → 3,513 (1.59×, 0.08–0.13 %); MRadial FR-4 12,047 → 3,649 (1.19×) and GaAs 13,347 → 2,259 (1.30×), area
+   error 7e-4, MRadial GaAs's `Validate` miss gone with its 0.36 µm triangles. MRadial FR-4 has 6 triangles at the
+   length floor (3.4°, a 20.8 µm edge beside a stack corner); every other count, angle and hash in this section is
+   unchanged, and Broadband gains one 6-rectangle stack (10,486 → 10,492).
+
 ### Part D — the shapes left out (R-pcm5b-11)
 
 Through the mesher (tensor grid, product defaults; the fixtures are not shipped `.cem`s, so there is no preflight of
-them beyond the feed leads a port would add): **MRadial** FR-4 12,047 against 3,078 staircase (3.9×), GaAs 13,347
-against 1,738 (7.7×), 21.0° / 20.7°, 0.5 s / 0.25 s. **MKlopf** FR-4 10,149 against 644 (15.8×), GaAs 23,498 against
-2,203 (10.7×), 21.0° / 20.7°, 0.3–0.4 s. Both are all triangles. **MRadial GaAs fails `Validate` at 1.04e-9 on two
-well-shaped (44°/46°) 0.36 µm triangles near the stub's apex**: at that size, a millimetre from the origin, the absolute
-1e-9 conformity tolerance is under the round-off of evaluating the halves in absolute metres — a tolerance question for
-`Validate`, not a non-conforming mesh. **A sector deserves its own construction, not curved rows**: its current runs
+them beyond the feed leads a port would add). Before the chains above, both were all triangles: **MRadial** FR-4 12,047
+against 3,078 staircase (3.9×), GaAs 13,347 against 1,738 (7.7×); **MKlopf** FR-4 10,149 against 644 (15.8×), GaAs
+23,498 against 2,203 (10.7×), 0.3–0.5 s each. With them, the numbers in "Chains" item 4. **Before the chains MRadial
+GaAs failed `Validate` at 1.04e-9 on two well-shaped (44°/46°) 0.36 µm triangles near the stub's apex**: at that size, a
+millimetre from the origin, the absolute 1e-9 conformity tolerance is under the round-off of evaluating the halves in
+absolute metres — a tolerance question for `Validate`, not a non-conforming mesh, and one the chains no longer reach.
+**A sector still deserves its own construction, not curved rows**: its current runs
 RADIALLY, along the cuts, which a curved-row trapezoid (side edges are the cuts, current along the rows) cannot carry;
 the natural element is the same trapezoid with the current turned 90° — rows along radii, cuts along arcs — whose side
 edges are then the arcs, not parallel, so it is a different half (non-constant divergence) and a brief of its own.
-MKlopf is cause 3 (chained rows along each flank).
+MKlopf took the chains above.
 
 ### G1–G6
 
@@ -15555,10 +15582,10 @@ MKlopf is cause 3 (chained rows along each flank).
 
 ### Not done here, and for the owner
 
-- **The chained-row build** (Part B1 is a go on conformity) is what the taper (11.5×) and MKlopf need; a sector (MRadial)
-  needs its own element. Both are later briefs.
-- **`src/Engine/Mom/CLAUDE.md` is now stale in two places**: §3.2's "Known cost" sentence (the 150 s refinement and the
-  1.4–2× triangles) and §4's Band row ("its mesh step is too slow on drawn boards until `brief-pcm-5b`").
+- **The curved-row transition zone** (Delay, Schiffman, Sections, Interdigital above) and **a sector's own element**
+  (MRadial's radial current) are later briefs; the chained rows with triangle-pair columns (Part B1's go) are not needed
+  by any shipped shape now.
+- `src/Engine/Mom/CLAUDE.md` §3.2 and §4 were brought up to date on the owner's instruction.
 - **`tests/Firewall.Tests` `NoNewUserFacingTextIsAddedBelowTheUiFirewall` fails on PCM-4/5's band files**
   (`PlanarBandElements.cs`, `PlanarBandFill.cs`, `PlanarBandTriangulation.cs` — 35 internal-invariant messages that were
   never added to `user-facing-text-allowlist.txt`); it failed the same way before this brief, and nothing here adds a line.
