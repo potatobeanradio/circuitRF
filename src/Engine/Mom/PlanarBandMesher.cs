@@ -113,7 +113,32 @@ internal sealed class PlanarBandMesher
 
     private const double MaxInsertionsPerRegion = 400_000;
 
-    private sealed record Stack(BandPt[][] Rects, int Along, int Rows, int Segment, int Opposite, BandPt[] Hull, int Run);
+    private sealed record Stack(BandPt[][] Rects, int Along, int Rows, int Segment, int Opposite, BandPt[] Hull, int Run)
+    {
+        /// <summary>R-pcm5b-7 — an end that meets a chain joint rather than the triangulated region.</summary>
+        public bool OpenStart { get; init; }
+        public bool OpenEnd { get; init; }
+
+        /// <summary>The chain this stack belongs to, or −1.</summary>
+        public int Chain { get; init; } = -1;
+    }
+
+    /// <summary>
+    /// R-pcm5b-7 — the joint between two stacks of one chain: a column whose row lines run from the last cut of the stack
+    /// before the joint, through the mitre point of the joint vertex at that row's depth, to the first cut of the stack
+    /// after it. Its rows are fanned to the quality floor (<see cref="FanLines"/>); its two cuts are whole stack faces and
+    /// its innermost row line, divided as the fan divides it, faces the triangulated region as protected segments.
+    /// </summary>
+    private sealed class Joint
+    {
+        public required BandPt[][] Lines;      // the subdivided row lines, j = 0 (the outline) … rows
+        public required Stack Before, After;
+        public required List<BandPt[]> Hulls;   // one quad per segment of its row lines, for the domain test
+        public required int Chain;
+        public int Component = -1;
+        public int[] FaceLo = [], FaceHi = [];
+        public List<(BandPt[] Pts, int Id)> Tris = [];
+    }
 
     private sealed class Block
     {
@@ -151,7 +176,9 @@ internal sealed class PlanarBandMesher
     private List<BandPt[]> _stackHulls = [];
     private readonly List<int> _q = [];
     private readonly List<int> _q2 = [];
-    private readonly Dictionary<BandPt, double> _drawnLength = [];   // lookups only: a merged chord's start → its longest drawn chord
+    private readonly List<Joint> _joints = [];
+    private int[] _hullJoint = [];    // a joint hull's index in _stackHulls, past the stacks → its joint
+    private readonly Dictionary<BandPt, double> _chainLength = [];   // lookups only: a chain chord's start → its chain's drawn length
 
     // PCM-5b R-pcm5b-5 — the size field each oblique edge sets alone: its own first row c₀ and its own strip's growth
     private double[] _fieldC0 = [], _fieldG = [];
@@ -325,9 +352,12 @@ internal sealed class PlanarBandMesher
             BandPt n = (b - a).Unit.Left;
             var (w, opp) = RayWidth(0.5 * (a + b), n, e);
             if (double.IsInfinity(w)) continue;
-            double ruleLen = _drawnLength.TryGetValue(a, out double drawn) ? drawn : len;
+            double ruleLen = _chainLength.TryGetValue(a, out double chain) ? chain : len;
             bool earns = ruleLen >= AttractorFractionOfExtent * ExtentAcross(e) || (Convex(e, true) && Convex(e, false));
-            var (ys, xs) = _in.Strip(len, w, earns);
+            // a chord of a chain is part of one long edge, and its strip is as long as the chain: meshed at its own short
+            // length the strip's narrow dimension is the chord, and its edge cell 3 % of THAT (4.7 µm on a 1.6 mm flank,
+            // whose fan then took 565 µm to reach the bulk)
+            var (ys, xs) = _in.Strip(Math.Max(len, ruleLen), w, earns);
             if (ys.Length < 2 || xs.Length < 2) continue;
             var (d, bulk) = RowsDepth(ys, w);
             double pitch = MaxStep(xs);
@@ -350,6 +380,10 @@ internal sealed class PlanarBandMesher
         var stacks = new List<Stack>();
         var used = new HashSet<int>();
         int wallToWall = 0;
+        // chains first (R-pcm5b-7): a gently turning run of chords carries ONE row set through its joints
+        _joints.Clear();
+        var chainCover = new Dictionary<int, (double T0, double T1)>();   // lookups only: a chain edge → the span it covers
+        BuildChains(info, blockEdge, used, stacks, removed, chainCover);
         foreach (int e in banded)
         {
             if (used.Contains(e) || blockEdge.Contains(e)) continue;
@@ -425,6 +459,7 @@ internal sealed class PlanarBandMesher
         }
         int CompAt(BandPt p) { int ix = Cell(_gx, p.X), iy = Cell(_gy, p.Y); return ix >= 0 && iy >= 0 ? comp[iy * _nx + ix] : -1; }
         var stackComp = stacks.Select(st => CompAt(0.25 * (st.Hull[0] + st.Hull[1] + st.Hull[2] + st.Hull[3]))).ToArray();
+        foreach (var jt in _joints) jt.Component = CompAt(0.25 * (jt.Hulls[0][0] + jt.Hulls[0][1] + jt.Hulls[0][2] + jt.Hulls[0][3]));
         foreach (var blk in _blocks)
         {
             var q = ColumnQuad(blk, blk.Lo);
@@ -453,9 +488,11 @@ internal sealed class PlanarBandMesher
             var covered = new List<(double, double)>();
             foreach (var st in stacks)
             {
+                if (st.Chain >= 0) continue;
                 if (st.Segment == e) covered.Add(Span(e, st.Hull[0], st.Hull[1]));
                 if (st.Opposite == e) covered.Add(Span(e, st.Hull[2], st.Hull[3]));
             }
+            if (chainCover.TryGetValue(e, out var cc)) covered.Add(cc);
             foreach (var (pa, pb, c) in OutlinePieces(e, removed, comp, covered)) outlineSegs[c].Add((pa, pb));
         }
         // (c) stack faces that border the triangulated region
@@ -465,9 +502,20 @@ internal sealed class PlanarBandMesher
             int c = stackComp[si];
             if (c < 0) continue;
             int nA = st.Along, nR = st.Rows;
-            for (int j = 0; j < nR; j++) { segs[c].Add((SP(st, 0, j), SP(st, 0, j + 1), false)); segs[c].Add((SP(st, nA, j), SP(st, nA, j + 1), false)); }
+            for (int j = 0; j < nR; j++)
+            {
+                if (!st.OpenStart) segs[c].Add((SP(st, 0, j), SP(st, 0, j + 1), false));
+                if (!st.OpenEnd) segs[c].Add((SP(st, nA, j), SP(st, nA, j + 1), false));
+            }
             if (st.Opposite < 0)
                 for (int i = 0; i < nA; i++) segs[c].Add((SP(st, i, nR), SP(st, i + 1, nR), false));
+        }
+        // (c') a chain joint's innermost row line, as its fan divides it: protected, because its far side is triangles
+        foreach (var jt in _joints)
+        {
+            if (jt.Component < 0) continue;
+            var inner = jt.Lines[^1];
+            for (int i = 0; i + 1 < inner.Length; i++) segs[jt.Component].Add((inner[i], inner[i + 1], true));
         }
         // (d) curved-row end faces that border the triangulated region: protected, because a triangle has no strip
         foreach (var blk in _blocks)
@@ -542,11 +590,18 @@ internal sealed class PlanarBandMesher
         {
             // a region that failed goes back to the grid whole, with whatever stacks and curved rows were in it
             for (int p = 0; p < removed.Length; p++) if (removed[p] && failed[comp[p]]) removed[p] = false;
+            // a chain goes back whole when any of its stacks or joints is in a failed region
+            var dropChains = new HashSet<int>();   // membership only
+            for (int si = 0; si < stacks.Count; si++)
+                if (stacks[si].Chain >= 0 && stackComp[si] >= 0 && failed[stackComp[si]]) dropChains.Add(stacks[si].Chain);
+            foreach (var jt in _joints) if (jt.Component >= 0 && failed[jt.Component]) dropChains.Add(jt.Chain);
             var keep = new List<Stack>();
             var keepComp = new List<int>();
             for (int si = 0; si < stacks.Count; si++)
-                if (stackComp[si] < 0 || !failed[stackComp[si]]) { keep.Add(stacks[si]); keepComp.Add(stackComp[si]); }
+                if ((stackComp[si] < 0 || !failed[stackComp[si]]) && !dropChains.Contains(stacks[si].Chain))
+                { keep.Add(stacks[si]); keepComp.Add(stackComp[si]); }
             stacks = keep; stackComp = [.. keepComp];
+            _joints.RemoveAll(jt => dropChains.Contains(jt.Chain));
             IndexStacks(stacks);
             _blocks.RemoveAll(b => b.Component >= 0 && failed[b.Component]);
         }
@@ -584,6 +639,21 @@ internal sealed class PlanarBandMesher
                     if (i + 1 < st.Along) bases.Add(new(id, -1, stackIds[si][(i + 1) * nR + j], r[1], r[2]));
                     if (j + 1 < nR) bases.Add(new(id, -1, stackIds[si][i * nR + j + 1], r[3], r[2]));
                 }
+        }
+
+        foreach (var jt in _joints)
+        {
+            int ia = stacks.IndexOf(jt.Before), ib = stacks.IndexOf(jt.After);
+            if (ia < 0 || ib < 0) continue;
+            var (fan, lo, hi) = FanLines(jt.Lines, layer, elements, bases);
+            jt.Tris = fan; jt.FaceLo = lo; jt.FaceHi = hi;
+            tris += fan.Count;
+            var A = stacks[ia]; var B = stacks[ib];
+            for (int j = 0; j < A.Rows; j++)
+            {
+                bases.Add(new(stackIds[ia][(A.Along - 1) * A.Rows + j], -1, lo[j], ToM(SP(A, A.Along, j)), ToM(SP(A, A.Along, j + 1))));
+                bases.Add(new(hi[j], -1, stackIds[ib][j], ToM(SP(B, 0, j)), ToM(SP(B, 0, j + 1))));
+            }
         }
 
         foreach (var blk in _blocks)
@@ -689,7 +759,9 @@ internal sealed class PlanarBandMesher
 
     private void IndexStacks(List<Stack> stacks)
     {
-        _stackHulls = stacks.Select(st => st.Hull).ToList();
+        // the stacks' hulls, then both halves of every chain joint: the domain test excludes them all
+        _stackHulls = stacks.Select(st => st.Hull).Concat(_joints.SelectMany(jt => jt.Hulls)).ToList();
+        _hullJoint = [.. _joints.SelectMany((jt, k) => jt.Hulls.Select(_ => k))];
         _stackBins = null;
         if (_stackHulls.Count == 0) return;
         double x0 = _stackHulls.Min(h => h.Min(p => p.X)), y0 = _stackHulls.Min(h => h.Min(p => p.Y));
@@ -749,6 +821,190 @@ internal sealed class PlanarBandMesher
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
         foreach (var p in _rings[ring]) { double d = (p - a).Dot(n); lo = Math.Min(lo, d); hi = Math.Max(hi, d); }
         return hi - lo;
+    }
+
+    /// <summary>
+    /// R-pcm5b-7 — chain stacks. A maximal run of two or more consecutive banded oblique edges of one ring, turning by under
+    /// <see cref="ChainMaxTurnDeg"/> at every joint (none of them wall to wall or a curved row's), takes ONE row set — its
+    /// narrowest edge's fan rows, cut to what fits half that width — and gets a stack of rotated rectangles along each
+    /// chord and a fanned <see cref="Joint"/> column at each joint, so the edge's rows run unbroken along a flattened
+    /// curve instead of stopping a row depth short of every vertex. A chain any part of which a veto would take, or that
+    /// collides with anything, is left to the per-edge stacks.
+    /// </summary>
+    private void BuildChains(Dictionary<int, (double W, int Opp, double[] Ys, double D, double Bulk, double Pitch, double C0)> info,
+                             HashSet<int> blockEdge, HashSet<int> used, List<Stack> stacks, bool[] removed,
+                             Dictionary<int, (double T0, double T1)> chainCover)
+    {
+        double sinMax = Math.Sin(ChainMaxTurnDeg * Math.PI / 180);
+        bool Candidate(int e) => info.TryGetValue(e, out var inf) && !blockEdge.Contains(e) && !used.Contains(e)
+                                 && !(inf.Opp >= 0 && info.ContainsKey(inf.Opp) && AntiParallel(e, inf.Opp));
+        int chainId = 0;
+        for (int r = 0; r < _rings.Count; r++)
+        {
+            int m = _rings[r].Length, e0 = EdgeIndex(r, 0);
+            bool Linked(int i)    // edge i and edge i + 1 of this ring form a gentle joint
+            {
+                int a = e0 + i, b = e0 + (i + 1) % m;
+                if (!Candidate(a) || !Candidate(b)) return false;
+                BandPt u = _edges[a].B - _edges[a].A, w = _edges[b].B - _edges[b].A;
+                return Math.Abs(u.Cross(w)) < sinMax * u.Len * w.Len && u.Dot(w) > 0;
+            }
+            var link = new bool[m];
+            for (int i = 0; i < m; i++) link[i] = Linked(i);
+            int start = Array.IndexOf(link, false);
+            if (start < 0) continue;                       // a closed loop of gentle chords: left to the per-edge stacks
+            for (int step = 1; step <= m;)
+            {
+                int i = (start + step) % m;
+                if (!link[i]) { step++; continue; }
+                var run = new List<int> { e0 + i };
+                int k = i;
+                while (link[k % m]) { run.Add(e0 + (k + 1) % m); k++; step++; }
+                step++;
+                // a chain that does not fit is the per-edge pass's again; nothing was taken
+                if (TryChain(run, chainId, info, stacks, removed, chainCover, out int from, out int to))
+                {
+                    for (int q = from; q <= to; q++) used.Add(run[q]);
+                    chainId++;
+                }
+            }
+        }
+    }
+
+    private bool TryChain(List<int> run, int chainId,
+                          Dictionary<int, (double W, int Opp, double[] Ys, double D, double Bulk, double Pitch, double C0)> info,
+                          List<Stack> stacks, bool[] removed, Dictionary<int, (double T0, double T1)> chainCover,
+                          out int from, out int to)
+    {
+        from = to = -1;
+        // one row SET: the narrowest edge's fan rows, no deeper than half that width less a quarter bulk, and each chord
+        // takes them scaled by its own width over the narrowest — an edge row is a fixed fraction of the metal, so a
+        // taper's wide end does not carry its narrow end's edge row (0.14 µm along a 72 µm flank otherwise)
+        int narrow = run.OrderBy(e => info[e].W).ThenBy(e => e).First();
+        var ni = info[narrow];
+        var baseRows = ni.Ys.Where(y => y <= ni.D + 1e-9 && y <= 0.5 * ni.W - 0.25 * ni.Bulk).ToArray();
+        if (baseRows.Length < 2) return false;
+        int n = run.Count, nR = baseRows.Length - 1;
+        var rowsOf = run.Select(e => baseRows.Select(y => y * info[e].W / ni.W).ToArray()).ToArray();
+        double Depth(int i) => rowsOf[i][^1];
+        double Thickest(int i) { double t = 0; for (int j = 1; j <= nR; j++) t = Math.Max(t, rowsOf[i][j] - rowsOf[i][j - 1]); return t; }
+        BandPt Dir(int i) => (_edges[run[i]].B - _edges[run[i]].A).Unit;
+        double Len(int i) => (_edges[run[i]].B - _edges[run[i]].A).Len;
+        double Turn(int v) { BandPt u = Dir(v - 1), w = Dir(v); return Math.Abs(Math.Atan2(u.Cross(w), u.Dot(w))); }
+
+        // a chord carries a stack when what its joints leave of it is long enough; the rest are crossed by joint columns
+        double Gap(int v, int side) =>   // how far a stack on chord (v − 1 + side) keeps from the joint vertex v
+            Math.Max(0.5 * Thickest(v - 1 + side), 2 * Math.Max(Depth(v - 1), Depth(v)) * Math.Tan(0.5 * Turn(v)) + 1e-3 * Depth(v - 1 + side));
+        var stacked = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            double us = i == 0 ? TrimAt(run[i], atStart: true, Depth(i)) : Gap(i, 1);
+            double ue = Len(i) - (i == n - 1 ? TrimAt(run[i], atStart: false, Depth(i)) : Gap(i + 1, 0));
+            stacked[i] = ue - us > 0.1 * Thickest(i);
+        }
+        int first = Array.IndexOf(stacked, true), last = Array.LastIndexOf(stacked, true);
+        if (first < 0 || first == last) return false;   // the chords outside first … last stay the per-edge pass's
+
+        var parts = new List<(int I, double Us, double Ue, BandPt[,] Pts, int Along, BandPt[] Hull)>();
+        var take = new List<int>();
+        for (int i = first; i <= last; i++)
+        {
+            if (!stacked[i]) continue;
+            int e = run[i];
+            double len = Len(i);
+            double us = i == first ? TrimAt(e, atStart: true, Depth(i)) : Gap(i, 1);
+            double ue = len - (i == last ? TrimAt(e, atStart: false, Depth(i)) : Gap(i + 1, 0));
+            int along = Math.Max(1, (int)Math.Round((ue - us) / info[e].Pitch));
+            var rows = rowsOf[i];
+            var pts = new BandPt[along + 1, nR + 1];
+            for (int a2 = 0; a2 <= along; a2++)
+            {
+                double u = us + (ue - us) * a2 / along;
+                for (int j = 0; j <= nR; j++) pts[a2, j] = OnEdge(e, u / len, rows[j]);
+            }
+            var hull = new[] { pts[0, 0], pts[along, 0], pts[along, nR], pts[0, nR] };
+            if (StackCollides(hull, e, -1, stacks)) return false;
+            var under = PositionsUnder(hull, 0.25 * info[e].Bulk);
+            if (under.Any(p => _in.Veto[p])) return false;
+            take.AddRange(under);
+            parts.Add((i, us, ue, pts, along, hull));
+        }
+
+        // a joint column between consecutive stacked chords A and B: row line j from A's last cut through the mitre point
+        // of every vertex between them (at the mean of the two chords' row-j depths) to B's first cut
+        var joints = new List<(BandPt[][] Raw, List<BandPt[]> Hulls, double[] Thick)>();
+        for (int k = 1; k < parts.Count; k++)
+        {
+            var A = parts[k - 1]; var B = parts[k];
+            var raw = new BandPt[nR + 1][];
+            for (int j = 0; j <= nR; j++)
+            {
+                var line = new List<BandPt> { A.Pts[A.Along, j] };
+                for (int v = A.I + 1; v <= B.I; v++)
+                {
+                    BandPt V = _edges[run[v]].A;
+                    if (j == 0) { line.Add(V); continue; }
+                    BandPt nA = Dir(v - 1).Left, nB = Dir(v).Left, bis = (nA + nB).Unit;
+                    line.Add(V + (0.5 * (rowsOf[v - 1][j] + rowsOf[v][j]) / bis.Dot(nA)) * bis);
+                }
+                line.Add(B.Pts[0, j]);
+                raw[j] = [.. line];
+            }
+            // every segment of every row line runs forward, or the mitres crossed on a short, turning chord
+            for (int j = 0; j <= nR; j++)
+                for (int q = 0; q + 1 < raw[j].Length; q++)
+                {
+                    int chord = Math.Min(B.I, A.I + q);
+                    if (!((raw[j][q + 1] - raw[j][q]).Dot(Dir(chord)) > 0)) return false;
+                }
+            var hulls = new List<BandPt[]>();
+            for (int q = 0; q + 1 < raw[0].Length; q++)
+                hulls.Add(OrientCcw([raw[0][q], raw[0][q + 1], raw[nR][q + 1], raw[nR][q]]));
+            foreach (var h in hulls)
+            {
+                var near = PositionsNear(h, 0.25 * info[run[B.I]].Bulk);
+                if (near.Any(p => _in.Veto[p])) return false;
+                take.AddRange(near);
+            }
+            var thick = new double[nR];
+            for (int j = 0; j < nR; j++)
+            {
+                thick[j] = double.PositiveInfinity;
+                for (int c = A.I; c <= B.I; c++) thick[j] = Math.Min(thick[j], rowsOf[c][j + 1] - rowsOf[c][j]);
+            }
+            joints.Add((raw, hulls, thick));
+        }
+
+        // it fits: the stacks, the joints, the cover and the grid positions it takes
+        var made = new List<Stack>();
+        for (int k = 0; k < parts.Count; k++)
+        {
+            var (i, us, ue, pts, along, hull) = parts[k];
+            int e = run[i];
+            var rects = new List<BandPt[]>();
+            for (int a2 = 0; a2 < along; a2++)
+                for (int j = 0; j < nR; j++)
+                    rects.Add([pts[a2, j], pts[a2 + 1, j], pts[a2 + 1, j + 1], pts[a2, j + 1]]);
+            var st = new Stack([.. rects], along, nR, e, -1, hull, stacks.Count)
+                { OpenStart = k > 0, OpenEnd = k < parts.Count - 1, Chain = chainId };
+            stacks.Add(st);
+            made.Add(st);
+        }
+        for (int i = first; i <= last; i++)
+        {
+            double len = Len(i);
+            var part = parts.FirstOrDefault(pp => pp.I == i);
+            chainCover[run[i]] = (i == first ? part.Us / len : 0, i == last ? part.Ue / len : 1);
+        }
+        for (int k = 0; k < joints.Count; k++)
+            _joints.Add(new Joint
+            {
+                Lines = DivideLines(joints[k].Raw, joints[k].Thick), Before = made[k], After = made[k + 1],
+                Hulls = joints[k].Hulls, Chain = chainId,
+            });
+        foreach (int p in take) removed[p] = true;
+        (from, to) = (first, last);
+        return true;
     }
 
     /// <summary>R-pcm5b-7 — how sharply a chain's vertex may turn and still be re-flattened.</summary>
@@ -853,6 +1109,11 @@ internal sealed class PlanarBandMesher
                     // a merged chord the veto would cut back is split — the veto cuts back a whole edge, and a long one
                     // would take much more of the curve with it than the drawn chords did. The question is the per-edge
                     // pass's own: any vetoed cell within the chord's rows' depth and a quarter bulk pitch.
+                    // a flattened curve is ONE conductor edge to the edge-attractor rule, which reads length: every chord of
+                    // the chain is judged by the chain's whole drawn length, so a taper's flank earns the fan a long
+                    // Manhattan edge in its place would (its own chords, 3 % of the width apart in angle, never would)
+                    double chainLen = 0;
+                    for (int k = 0; k < len; k++) chainLen += (ring[(at + k + 1) % m] - ring[(at + k) % m]).Len;
                     var pieces = new Stack<(int K0, int K1)>();
                     for (int k0 = 0; k0 < len;)
                     {
@@ -867,11 +1128,9 @@ internal sealed class PlanarBandMesher
                         if (k1 - k0 > 1)
                         {
                             BandPt pa = ring[(at + k0) % m], pb = ring[(at + k1) % m];
-                            double longest = 0;
-                            for (int k = k0; k < k1; k++) longest = Math.Max(longest, (ring[(at + k + 1) % m] - ring[(at + k) % m]).Len);
                             double wk = double.PositiveInfinity;
                             for (int k = k0; k < k1; k++) wk = Math.Min(wk, width[(at + k) % m]);
-                            var (ys, _) = _in.Strip((pb - pa).Len, wk, longest >= AttractorFractionOfExtent * RingExtentAcross(r, pa, pb));
+                            var (ys, _) = _in.Strip(Math.Max((pb - pa).Len, chainLen), wk, chainLen >= AttractorFractionOfExtent * RingExtentAcross(r, pa, pb));
                             if (ys.Length >= 2)
                             {
                                 var (dep, bulk) = RowsDepth(ys, wk);
@@ -886,20 +1145,7 @@ internal sealed class PlanarBandMesher
                             }
                         }
                     }
-                    // a merged chord earns the edge fan as its drawn chords would have (the attractor rule reads length):
-                    // re-flattening is a meshing device, not a different conductor
-                    for (int k0 = 0; k0 < len;)
-                    {
-                        int k1 = k0 + 1;
-                        while (!take[k1]) k1++;
-                        if (k1 - k0 > 1)
-                        {
-                            double longest = 0;
-                            for (int k = k0; k < k1; k++) longest = Math.Max(longest, (ring[(at + k + 1) % m] - ring[(at + k) % m]).Len);
-                            _drawnLength[ring[(at + k0) % m]] = longest;
-                        }
-                        k0 = k1;
-                    }
+                    for (int k = 0; k < len; k++) if (take[k]) _chainLength[ring[(at + k) % m]] = chainLen;
                     for (int k = 1; k < len; k++) if (take[k]) outPts.Add(ring[(at + k) % m]);
                 }
                 at = next;
@@ -1565,6 +1811,7 @@ internal sealed class PlanarBandMesher
         BandPt c = 0.25 * (hull[0] + hull[1] + hull[2] + hull[3]);
         var h = hull.Select(p => p + 1e-6 * (c - p)).ToArray();
         foreach (var st in stacks) if (ConvexOverlap(h, st.Hull)) return true;
+        foreach (var jt in _joints) foreach (var jh in jt.Hulls) if (ConvexOverlap(h, jh)) return true;
         foreach (var blk in _blocks)
             for (int k = blk.Lo; k <= blk.Hi; k++)
                 if (ConvexOverlap(h, OrientCcw(ColumnQuad(blk, k)))) return true;
@@ -1912,6 +2159,11 @@ internal sealed class PlanarBandMesher
         if (_stackBins is not null) _stackBins.Collect(q.X, q.Y, q.X, q.Y, _q2); else _q2.Clear();
         foreach (int si in _q2)
         {
+            if (si >= stacks.Count)
+            {
+                foreach (var (pts, id) in _joints[_hullJoint[si - stacks.Count]].Tris) if (InPolygon(pts, q)) return id;
+                continue;
+            }
             if (!InConvex(stacks[si].Hull, q)) continue;
             for (int k = 0; k < stacks[si].Rects.Length; k++)
                 if (InConvex(stacks[si].Rects[k], q)) return stackIds[si][k];
@@ -1936,73 +2188,99 @@ internal sealed class PlanarBandMesher
     }
 
     /// <summary>
-    /// R-pcm5b-10 — one end column of a curved row as triangles that reach the quality floor. Each row line inside the
-    /// column (a chord from cut k to cut k + 1) is divided into pieces no longer than 1.5 × the thinner of the two rows it
-    /// separates, and each row's cell is zipped between its two divided lines, always taking the shorter diagonal. The
-    /// two cuts stay single edges, so the column meets the trapezoids beside it and the region beyond on whole faces; the
-    /// row lines are shared by the rows on either side, so the triangles conform among themselves. A thin fan row is
-    /// split into as many pieces as it needs; a thick row into one or two. Returns the triangles made.
+    /// R-pcm5b-10 — one end column of a curved row as triangles that reach the quality floor: its row lines (chords from
+    /// cut k to cut k + 1) divided by <see cref="DivideLines"/> and zipped by <see cref="FanLines"/>. The two cuts stay
+    /// single edges, so the column meets the trapezoids beside it and the region beyond on whole faces. Returns the
+    /// triangles made.
     /// </summary>
     private int FanColumn(Block blk, int k, int layer, List<PlanarCell> elements, List<PlanarBandBasisSpec> bases)
     {
         int rows = blk.Radii.Length - 1;
-        var line = new BandPt[rows + 1][];
+        var raw = new BandPt[rows + 1][];
+        for (int j = 0; j <= rows; j++) raw[j] = [blk.P(k, j), blk.P(k + 1, j)];
+        var thick = new double[rows];
+        for (int j = 0; j < rows; j++) thick[j] = blk.Radii[j + 1] - blk.Radii[j];
+        var (fan, lo, hi) = FanLines(DivideLines(raw, thick), layer, elements, bases);
+        for (int j = 0; j < rows; j++) { blk.FaceLo[k, j] = lo[j]; blk.FaceHi[k, j] = hi[j]; }
+        blk.Tris[k] = fan;
+        return fan.Count;
+    }
+
+    /// <summary>
+    /// Divides each row line (a polyline whose vertices stay) into pieces no longer than <see cref="FanPieceOverRow"/> ×
+    /// the thinner of the two rows it separates; the pieces' points are exact metres, interpolated in metres.
+    /// </summary>
+    private BandPt[][] DivideLines(BandPt[][] raw, double[] thickness)
+    {
+        int rows = raw.Length - 1;
+        var lines = new BandPt[rows + 1][];
         for (int j = 0; j <= rows; j++)
         {
             double tMin = double.PositiveInfinity;
-            if (j > 0) tMin = Math.Min(tMin, blk.Radii[j] - blk.Radii[j - 1]);
-            if (j < rows) tMin = Math.Min(tMin, blk.Radii[j + 1] - blk.Radii[j]);
-            BandPt a = blk.P(k, j), b = blk.P(k + 1, j);
-            int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / (FanPieceOverRow * tMin)));
-            line[j] = new BandPt[m + 1];
-            EmPoint am = ToM(a), bm = ToM(b);
-            for (int i = 0; i <= m; i++)
+            if (j > 0) tMin = Math.Min(tMin, thickness[j - 1]);
+            if (j < rows) tMin = Math.Min(tMin, thickness[j]);
+            var line = new List<BandPt> { raw[j][0] };
+            for (int s = 0; s + 1 < raw[j].Length; s++)
             {
-                if (i == 0) { line[j][i] = a; continue; }
-                if (i == m) { line[j][i] = b; continue; }
-                double f = (double)i / m;
-                var pm = new EmPoint(am.X + f * (bm.X - am.X), am.Y + f * (bm.Y - am.Y));
-                var q = ToU(pm);
-                _exact[q] = pm;
-                line[j][i] = q;
+                BandPt a = raw[j][s], b = raw[j][s + 1];
+                int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / (FanPieceOverRow * tMin)));
+                EmPoint am = ToM(a), bm = ToM(b);
+                for (int i = 1; i < m; i++)
+                {
+                    double f = (double)i / m;
+                    var pm = new EmPoint(am.X + f * (bm.X - am.X), am.Y + f * (bm.Y - am.Y));
+                    var q = ToU(pm);
+                    _exact[q] = pm;
+                    line.Add(q);
+                }
+                line.Add(b);
             }
+            lines[j] = [.. line];
         }
+        return lines;
+    }
+
+    /// <summary>
+    /// Zips each row between its two divided lines, always taking the shorter diagonal, so the row lines are shared by the
+    /// rows on either side and every triangle edge inside is a basis. Returns the triangles and, per row, the triangle on
+    /// the first cut (lines[j][0]–lines[j+1][0]) and the one on the last.
+    /// </summary>
+    private (List<(BandPt[] Pts, int Id)> Fan, int[] Lo, int[] Hi) FanLines(BandPt[][] line, int layer, List<PlanarCell> elements,
+                                                                           List<PlanarBandBasisSpec> bases)
+    {
+        int rows = line.Length - 1;
         var fan = new List<(BandPt[] Pts, int Id)>();
+        var lo = new int[rows]; var hi = new int[rows];
         var byEdge = new Dictionary<(BandPt, BandPt), int>();   // lookups only: an edge → the first triangle on it
-        var edgeOrder = new List<((BandPt, BandPt) Key, int A)>();
         void Edge(BandPt u, BandPt w, int id)
         {
             var key = u.X < w.X || (u.X == w.X && u.Y < w.Y) ? (u, w) : (w, u);
-            if (byEdge.TryGetValue(key, out int other))
-                bases.Add(new(other, -1, id, ToM(key.Item1), ToM(key.Item2)));
-            else { byEdge[key] = id; edgeOrder.Add((key, id)); }
+            if (byEdge.TryGetValue(key, out int other)) bases.Add(new(other, -1, id, ToM(key.Item1), ToM(key.Item2)));
+            else byEdge[key] = id;
         }
         int Tri(BandPt p0, BandPt p1, BandPt p2)
         {
             int id = elements.Count;
-            elements.Add(Element(_in.LayerIndex, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(p0), ToM(p1), ToM(p2)]))));
+            elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(p0), ToM(p1), ToM(p2)]))));
             fan.Add(([p0, p1, p2], id));
             Edge(p0, p1, id); Edge(p1, p2, id); Edge(p2, p0, id);
             return id;
         }
         for (int j = 0; j < rows; j++)
         {
-            BandPt[] lo = line[j], hi = line[j + 1];
-            int i = 0, h = 0, pL = lo.Length - 1, pH = hi.Length - 1;
+            BandPt[] a = line[j], b = line[j + 1];
+            int i = 0, h = 0, pA = a.Length - 1, pB = b.Length - 1;
             int first = -1, lastTri = -1;
-            while (i < pL || h < pH)
+            while (i < pA || h < pB)
             {
-                bool advanceLo = i == pL ? false : h == pH || (lo[i + 1] - hi[h]).Len <= (lo[i] - hi[h + 1]).Len;
-                lastTri = advanceLo ? Tri(lo[i], lo[i + 1], hi[h]) : Tri(lo[i], hi[h + 1], hi[h]);
+                bool advanceA = i == pA ? false : h == pB || (a[i + 1] - b[h]).Len <= (a[i] - b[h + 1]).Len;
+                lastTri = advanceA ? Tri(a[i], a[i + 1], b[h]) : Tri(a[i], b[h + 1], b[h]);
                 if (first < 0) first = lastTri;
-                if (advanceLo) i++; else h++;
+                if (advanceA) i++; else h++;
             }
-            // the triangle on cut k is the first one made (it holds lo[0]–hi[0]); the one on cut k + 1 is the last
-            blk.FaceLo[k, j] = first; blk.FaceHi[k, j] = lastTri;
+            lo[j] = first; hi[j] = lastTri;
         }
-        _ = layer;
-        blk.Tris[k] = fan;
-        return fan.Count;
+        return (fan, lo, hi);
     }
 
     /// <summary>R-pcm5b-10 — the longest piece a fanned end column cuts a row line into, as a multiple of the thinner row

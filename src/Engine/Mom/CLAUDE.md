@@ -356,16 +356,18 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   rectangles along straight edges (wall to wall between anti-parallel ones); CURVED ROWS on concentric circular arc pairs
   found from the flattened outline, matched over the range both runs cover and re-flattened at one angular step, each
   ending in a narrow FANNED triangle column (the only place a curved row's rows couple); a finely flattened non-circular
-  curve (a taper's flank) RE-FLATTENED into chords long enough for stacks, within 1 % of the width and 1e-3 of its own
-  radius of curvature; triangles for the rest, one constrained triangulation per connected removed region, refined from
+  curve (a taper's flank) RE-FLATTENED within 1 % of the width and 1e-3 of its own radius of curvature and carried by a
+  CHAIN STACK — one row set (the edge mesh's rows, scaled to each chord's width) along the whole flank, rectangles on each
+  chord and fanned joint columns through the bends; a flattened curve is ONE edge to the attractor rule and its strips
+  are as long as the chain; triangles for the rest, one constrained triangulation per connected removed region, refined from
   a queue over spatial bins with a size field that is each oblique edge's own c₀ and growth. **The band works in µm about the artwork's low corner** (PCM-2's absolute
   tolerances) and hands back exact metres for ring vertices, grid nodes and curved-row points. **A VETO keeps it off**
   each port's calibrated end run — the grown lead plus `EndRun − lead` of drawn metal, NOT the local grid's ±3h window,
   which reaches 300 µm into the artwork on 100 µm GaAs and swallowed all of MCurve — via footprints and the cell around
   them, stacked interiors and films; what it would have taken is cut back and counted (`PlanarMeshReport.BandCutBacks`).
   **Cost, since PCM-5b** (`RESOLVED.md` §PCM-5b): every shipped example's band meshes in under 2 s (Release); curved-row
-  examples are 0.53–1.06× the staircase's N, Interdigital 1.27× and the Klopfenstein taper 1.58×, Hairpin 2.1× (mitres on
-  a grid two cells across — triangles are isotropic). Every triangle under 20° is counted by cause in
+  examples are 0.53–1.06× the staircase's N, Interdigital 1.27×, the Klopfenstein taper 2.18× WITH edge rows along its
+  flanks (the staircase has none there), Hairpin 2.1× (mitres on a grid two cells across — triangles are isotropic). Every triangle under 20° is counted by cause in
   `PlanarBandLevelCounts`. **Two traps**: the edge-attractor rule's "both corners convex" must mean real corners (≥ 30°
   turn) or every second chord of a flattened convex curve earns the full fan; and anything that lengthens an edge must
   ask the VETO the per-edge pass asks, because a cut-back takes the whole edge back to the staircase. `OfferedBoundaryCells`

@@ -55,6 +55,44 @@ public sealed class Pcm5bBandSpeedAndCostTests(ITestOutputHelper output)
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
+    // R-pcm5b-7 — a smooth tapered flank carries the edge mesh's rows along its whole length
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// An exponential taper 72 → 24 µm over 2.4 mm, each flank drawn as 48 short chords, edge mesh on: the flank is ONE
+    /// conductor edge to the edge-attractor rule, so it earns the fan; its chords are chained, so one row set runs along
+    /// the whole flank as rotated rectangles with fanned joint columns, and the rectangles' first row is the fan's edge
+    /// row — a small fraction of the width, as along a Manhattan edge — rather than triangles at the bulk size.
+    /// </summary>
+    [Fact]
+    public void ChainedFlank_CarriesTheEdgeRowsAlongTheTaper()
+    {
+        const int Chords = 48;
+        double L = 2400, w0 = 72, w1 = 24, k = Math.Log(w0 / w1) / L;
+        var top = new List<Pt>(); var bottom = new List<Pt>();
+        for (int i = 0; i <= Chords; i++)
+        {
+            double x = L * i / Chords, h = 0.5 * w0 * Math.Exp(-k * x);
+            top.Add(new Pt(x, Math.Round(h, 3))); bottom.Add(new Pt(x, -Math.Round(h, 3)));
+        }
+        bottom.Reverse();
+        var problem = PcmBandMeshes.Problem([PcmBandMeshes.Ccw([.. top, .. bottom])], GaAs, 20e9);
+        var rep = Mesh(problem, Band());
+        Assert.Null(PlanarBandMesh.Validate(rep.Mesh));
+        var rects = rep.Mesh.Cells.Where(c => c.Shape is { Kind: PlanarElementKind.RotatedRectangle }).Select(c => c.Shape!).ToList();
+        output.WriteLine($"N {rep.UnknownCount}, rectangles {rects.Count} in {rects.Select(r => r.Run).Distinct().Count()} stacks, " +
+                         $"rows {rects.Max(r => r.Row) + 1}, triangles {rep.BandLevels.Sum(l => l.Triangles)}");
+        Assert.True(rects.Count > 0, "no rows along the flank");
+        Assert.True(rects.Max(r => r.Row) >= 1, "one row only: the fan is missing");
+        // the rows cover most of each flank: the stacks' along extent, summed, against the two flanks' length
+        double covered = rects.Where(r => r.Row == 0).Sum(r => Math.Sqrt(Math.Pow(r.Ring[1].X - r.Ring[0].X, 2) + Math.Pow(r.Ring[1].Y - r.Ring[0].Y, 2)));
+        Assert.True(covered >= 0.6 * 2 * L * 1e-6, $"rows cover {covered * 1e6:F0} µm of {2 * L:F0} µm of flank");
+        // and the first row is an edge row: thinner than a tenth of the narrowest width
+        double firstRow = rects.Where(r => r.Row == 0).Min(r => Math.Sqrt(Math.Pow(r.Ring[3].X - r.Ring[0].X, 2) + Math.Pow(r.Ring[3].Y - r.Ring[0].Y, 2)));
+        Assert.True(firstRow < 0.1 * w1 * 1e-6, $"first row {firstRow * 1e6:F2} µm");
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════
     // G6 — accuracy is not given away: PCM-3's rotation rows through the production mesher and fill
     // ══════════════════════════════════════════════════════════════════════════════════════════
 

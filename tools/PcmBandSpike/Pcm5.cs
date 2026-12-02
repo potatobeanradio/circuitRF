@@ -123,6 +123,11 @@ internal static class Pcm5
             var v = win.Split(',').Select(t => double.Parse(t, System.Globalization.CultureInfo.InvariantCulture) * 1e-6).ToArray();
             (x0, y0, x1, y1) = (v[0], v[1], v[2], v[3]);
         }
+        if (Environment.GetEnvironmentVariable("PCM5_DRAW_FRAC") is { } frac)
+        {
+            var f = frac.Split(',').Select(t => double.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            (x0, y0, x1, y1) = (x0 + f[0] * (x1 - x0), y0 + f[1] * (y1 - y0), x0 + f[2] * (x1 - x0), y0 + f[3] * (y1 - y0));
+        }
         int W = 3000; double sc = W / (x1 - x0); int H = (int)Math.Ceiling((y1 - y0) * sc);
         H = Math.Clamp(H, 50, 6000);
         using var bmp = new SkiaSharp.SKBitmap(W, H);

@@ -15461,8 +15461,9 @@ a fixture's area by element kind. **Every wall time below is Release; PCM-5's ta
    fanned end column and the straight feed's grid, where the fan's thin rows (a protected face) force triangles graded
    down to c₀ (Interdigital: four zones of ~25 triangles ≈ its +138). Removing it needs the end column to reach the
    nearest grid face and meet the feed's cells row for row — a construction, not a setting, left for a later brief.
-   **Missed**: the Klopfenstein taper 1.58× (11.5× before the chains below; the rest is thin triangle strips between each
-   flank's stack and the axis-aligned grid core, which a rotated stack face and a grid face can never close), Hairpin
+   **Missed**: the Klopfenstein taper 2.18× — WITH its edge mesh's rows along both flanks, which the staircase's 760 does
+   not have at all (its flank is short steps, none of which earns a fan); 11.5× before the chains below, 1.58× when the
+   chains carried one bulk row and no edge rows — Hairpin
    2.1× (four mitred corners on a grid two cells across and three long — a triangle is isotropic, so a mitre costs
    elements at the ACROSS pitch where the grid spends one long cell; +390 unknowns).
 
@@ -15513,7 +15514,7 @@ a fixture's area by element kind. **Every wall time below is Release; PCM-5's ta
 | Sections | 4,564 | not in 150 s | 4,820 | 1.06 | 0 / 168 / 360 | 4 | 0 | 17.8° | 3 / 0 / 0 / 0 | 532 |
 | Unequal | 13,552 | 23,151 | 9,823 | 0.72 | 0 / 96 / 777 | 4 | 2 | 8.9° | 40 / 0 / 0 / 0 | 838 |
 | Wilkinson | 5,290 | 10,600 | 2,802 | 0.53 | 0 / 168 / 232 | 4 | 2 | 1.3° | 19 / 0 / 0 / 0 | 331 |
-| Klopfenstein Taper | 760 | not in 150 s | 1,197 | 1.58 | 54 / 0 / 443 | 0 | 18 | 21.4° | 0 / 0 / 0 / 0 | 639 |
+| Klopfenstein Taper | 760 | not in 150 s | 1,657 | 2.18 | 48 / 0 / 866 | 0 | 20 | 16.2° | 0 / 0 / 2 / 0 | 935 |
 | PatchBench | 2,120 | 2,647 | 2,644 | 1.25 | 12 / 0 / 272 | 0 | 0 | 26.2° | 0 / 0 / 0 / 0 | 157 |
 | Hairpin | 356 | 634 | 746 | 2.10 | 0 / 0 / 282 | 0 | 0 | 21.3° | 0 / 0 / 0 / 0 | 74 |
 | Interdigital | 512 | 925 | 650 | 1.27 | 0 / 20 / 88 | 2 | 0 | 16.3° | 2 / 0 / 4 / 0 | 204 |
@@ -15548,11 +15549,31 @@ MCurve FR-4 266 (PCM-5 232), GaAs 146 (106), narrow arc 173 (133), all ≥ 22.5�
    row's bound) moved 4.5 % of a radial stub's area, whose "width" across its arc is its whole radius; 1 % of the width
    capped at 1e-3 of the radius moves 0.07–0.13 %.
 3. **Joints between gently turning stacks** (under 20°) trim half a row depth each side instead of a whole one.
-4. Results: the Klopfenstein example 8,710 → 1,197 (1.58×, area error 0.3 %); MKlopf FR-4 10,149 → 996 (1.55×) and GaAs
-   23,498 → 3,513 (1.59×, 0.08–0.13 %); MRadial FR-4 12,047 → 3,649 (1.19×) and GaAs 13,347 → 2,259 (1.30×), area
-   error 7e-4, MRadial GaAs's `Validate` miss gone with its 0.36 µm triangles. MRadial FR-4 has 6 triangles at the
-   length floor (3.4°, a 20.8 µm edge beside a stack corner); every other count, angle and hash in this section is
-   unchanged, and Broadband gains one 6-rectangle stack (10,486 → 10,492).
+4. **A flattened curve is one conductor EDGE to the edge-attractor rule** (owner request: the edge mesh's rows along a
+   taper's flank). Every chord of a chain is judged by the chain's whole drawn length, so a taper's flank earns the fan
+   a long Manhattan edge would; and **a chain chord's strip is as long as the chain** — meshed at its own 156 µm the
+   strip's narrow dimension was the chord, its edge cell 3 % of THAT (4.7 µm on a 1.6 mm flank) and its fan 565 µm deep,
+   which took the whole middle of the taper out of the grid.
+5. **Chain stacks** (`BuildChains`, `TryChain`, `Joint`): a maximal run of banded oblique edges turning by under 20° at
+   each joint carries ONE row set — the narrowest edge's fan rows, cut to what fits half its width, SCALED on each chord
+   by its own width over the narrowest (an edge row is a fixed fraction of the metal; unscaled, a 72 → 4.6 µm taper
+   carried its narrow end's 0.14 µm edge row along its whole length: 9,800 unknowns and a 7.9° triangle). Each chord
+   long enough gets a stack of rotated rectangles; every chord too short for one (shorter than its joints need) is
+   crossed by a JOINT COLUMN whose row lines run from the last cut of one stack through the mitre point of each vertex
+   (at the mean of the two chords' row depths) to the first cut of the next, divided and zipped as a curved row's end
+   column is (`DivideLines`, `FanLines`, shared now). Its cuts are whole stack faces and its innermost row line, as divided,
+   faces the region as protected segments. A chain any part of which a veto would take, that collides, or whose mitres
+   cross on a short turning chord is left to the per-edge stacks; chords before its first and after its last stack stay
+   the per-edge pass's. Splitting chains where the width changes 1.5–3× was tried instead of scaling and was worse on
+   the shipped taper (one chain per flank 1,864 → 2,224–3,277: every split adds two closed stack ends).
+6. Results: the Klopfenstein example 8,710 → **1,657** with three edge rows along each flank (first row 48 µm on the
+   1.6 mm end; 1,197 with one bulk row and no edge rows); MKlopf FR-4 10,149 → 1,734 and GaAs 23,498 → 4,623, every angle
+   ≥ 20.9°; MRadial FR-4 12,047 → 3,604 (1.17×) and GaAs 13,347 → 2,270 (1.31×), area error 7e-4, MRadial GaAs's
+   `Validate` miss gone with its 0.36 µm triangles. MRadial FR-4 has 6 triangles at the length floor (3.4°, a 20.8 µm edge
+   beside a stack corner). Gate: `Pcm5bBandSpeedAndCostTests.ChainedFlank_CarriesTheEdgeRowsAlongTheTaper` (a 72 → 24 µm
+   exponential taper drawn as 48 chords a side: 10 stacks, 3 rows, first row under a tenth of the narrowest width).
+   Every other count, angle and hash in this section is unchanged, and Broadband gains one 6-rectangle stack (10,486 →
+   10,492).
 
 ### Part D — the shapes left out (R-pcm5b-11)
 
