@@ -560,6 +560,22 @@ public static class RooftopSpectrum
         return h;
     }
 
+    /// <summary>PCM-10 R-pcm10-5 — every WALL basis's foot fans (<see cref="PlanarBasisFunctions.WallFeet"/>), by basis
+    /// index (null for every other basis), or null on a mesh with no wall: a wall's horizontal current, which transforms on
+    /// its foot's level like a band half.</summary>
+    public static PlanarBasisHalf[]?[]? WallFeet(PlanarMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        PlanarBasisHalf[]?[]? f = null;
+        for (int b = 0; b < mesh.Bases.Count; b++)
+            if (mesh.Bases[b].IsWall)
+            {
+                f ??= new PlanarBasisHalf[]?[mesh.Bases.Count];
+                f[b] = PlanarBasisFunctions.WallFeet(mesh, mesh.Bases[b]);
+            }
+        return f;
+    }
+
     private static void RequireSharedSpan(double aLo, double aHi, double bLo, double bHi,
                                           PlanarBasis basis)
     {
@@ -1045,6 +1061,7 @@ public static class PlanarFarField
         // PCM-10 R-pcm10-5 — the vertical bases' spans. Null on a mesh with none, which then takes exactly the arithmetic it
         // always did.
         var spans = PlanarVerticalSpans.For(problem, mesh);
+        var wallFeet = RooftopSpectrum.WallFeet(mesh);
 
         // R-ant-2 — the far field and the fill must agree on which kernel this problem is. They are
         // asked of the SAME predicate, so this can only fail if someone widens one of them.
@@ -1111,6 +1128,18 @@ public static class PlanarFarField
                             // PCM-10 — a vertical basis: its lateral transform times its span's element factor. TM only.
                             Complex t = RooftopSpectrum.OfVertical(mesh, basis, kx, ky) * fZ![spans.SpanOfBasis[b]];
                             for (int q = 0; q < nPorts; q++) jz![q] += basisCurrents[q][b] * t;
+                            // a wall's foot fans are horizontal current on their own levels
+                            if (wallFeet?[b] is { } feet)
+                                foreach (var f in feet)
+                                {
+                                    var (fx, fy) = PlanarPolygonSpectrum.Affine(f.Ring, f.Current, kx, ky);
+                                    int lf = mesh.Cells[f.CellIndex].LayerIndex;
+                                    for (int q = 0; q < nPorts; q++)
+                                    {
+                                        jx[q * nLevels + lf] += basisCurrents[q][b] * fx;
+                                        jy[q * nLevels + lf] += basisCurrents[q][b] * fy;
+                                    }
+                                }
                             continue;
                         }
                         if (edgeHalves?[b] is { } eh)

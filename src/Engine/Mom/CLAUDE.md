@@ -350,7 +350,10 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - SOLID via footprints are emitted as **hard gridlines** and get **no** conductor-rim edge grading. On Band (PCM-7) an
   eligible via (`PlanarViaWallPlan.Eligible`: convex, 3–16 vertices, extent ≤ 4 × length) is a **WALL** instead: its outline is
   meshed conforming, its barrel carries `PlanarBasis.IsWall` bases, and it adds no gridline. `PlanarMeshSettings.ViaWalls`
-  (engine seam, default true, no `.cem` key) turns walls off.
+  (engine seam, default true, no `.cem` key) turns walls off. **A wall's current is its panel AND its foot fans**
+  (`PlanarBasisFunctions.WallFeet`: the triangle half on each foot triangle whose edge is the wall's segment), because its
+  end charge is the ±1/A pulse on that triangle; every consumer of a wall's current — the fill's vector terms
+  (`WallEntries`), the far field, the surface-wave launch, the current moment — takes both (R-pcm10-5).
 - **PCM-5 — the conforming BAND** (`PlanarBandMesher`, `PlanarBandTriangulation`; `PlanarBoundaryCells.Band`). Built per
   level after the grid and any stacked region and BEFORE the local grid, which keeps the band and the ring around it
   elementary (`PlanarLocalGrid.Inputs.KeepElementary`). With no oblique edge on any level nothing runs, so a Manhattan
@@ -608,7 +611,8 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
 - **PCM-10 R-pcm10-5 — a VERTICAL current radiates as a SERIES source on the TM line**:
   `f_z = −2 sinθ·V_v^e(z_obs|z′)e^{jk_z0z_obs}/ε*_r(z′)` (`FarFieldElementFactors.Vertical`), integrated in z′ per region
   (`PlanarVerticalSpans`, 12 Gauss nodes per region a via crosses), times the footprint's lateral transform
-  (`RooftopSpectrum.OfVertical`: a foot cell, or a wall's edge segment). Zero at grazing over any dielectric; −2ℓ only in
+  (`RooftopSpectrum.OfVertical`: a foot cell, or a wall's edge segment; a wall's foot fans transform as horizontal
+  current on their level, `RooftopSpectrum.WallFeet`). Zero at grazing over any dielectric; −2ℓ only in
   bare air. The surface-wave launch gains the series source's hv, vh and vv residue terms (`PlanarPowerBudget`). Gated
   against a short vertical dipole in a grounded slab (pattern to 1e-10 of peak) and by R-ant-3 on a probe-fed patch
   (`Pcm10VerticalFarFieldTests`). A mesh with no vertical basis takes exactly the old arithmetic.
@@ -886,6 +890,12 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   as a probe-fed patch's lossless balance of 2.4e-2 (9.3e-5 fixed), a planar loop 8 % below the 3D reference, and a
   probe-fed input impedance 8–23 % off. Observer first: `Model(MixedVectorPotential, z_obs, z_src)`; the fit's Hi is its
   observer. Gate: `Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver`.
+- **The mixed fit is not to be read near the axis** (PCM-10 R-pcm10-5). Its images cannot follow the surface-wave poles'
+  small-ρ tail, so the fit spawns µm-deep images and its radial derivative is 10–2,000× off at ρ ≤ 0.03 d (d = the
+  node's height from the level) while the true one is smooth. `AveragedMixedDerivative` continues each node below
+  `NearAxisAnchor`·d (0.6) in the shape a·ρ/(R(R + d)) + b·ρ matched to the fit there (≤ 6e-3 of the direct integral).
+  Nothing showed it until a wall's touching pairs integrated to ρ = 0. Gate:
+  `Pcm10VerticalFarFieldTests.TheMixedDerivative_NearTheAxis_IsTheDirectIntegral`.
 - **`PlanarKernelSet.For()` must share the fit cache**; a copied cache refits every pairing *per
   mesh* and no answer anywhere looks wrong.
 - **`FillMultiLevel` must look cores up through `DirPos`**; re-integrating `PairCores` per entry is

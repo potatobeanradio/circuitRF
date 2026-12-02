@@ -358,6 +358,7 @@ public static class PlanarSurfaceWaveLaunch
         // PCM-10 R-pcm10-5 — a vertical current is a SERIES voltage source on the TM line, v = k_ρĴ_z/(ωε(z′)), beside the
         // horizontal shunt current i = −Ĵ_u. Null on a mesh with no vertical basis, whose arithmetic does not move.
         var spans = PlanarVerticalSpans.For(problem, mesh);
+        var wallFeet = RooftopSpectrum.WallFeet(mesh);       // a wall's foot fans: horizontal current on their levels
         List<(double Z, double W, Complex Eps)>[]? rules = null;
         if (spans is not null)
         {
@@ -443,6 +444,14 @@ public static class PlanarSurfaceWaveLaunch
                         if (spans is not null && spans.SpanOfBasis[bi] >= 0)
                         {
                             vs![spans.SpanOfBasis[bi]] += basisCurrents[bi] * RooftopSpectrum.OfVertical(mesh, basis, kx, ky);
+                            if (wallFeet?[bi] is { } feet)
+                                foreach (var f in feet)
+                                {
+                                    var (fx, fy) = PlanarPolygonSpectrum.Affine(f.Ring, f.Current, kx, ky);
+                                    int lf = mesh.Cells[f.CellIndex].LayerIndex;
+                                    jx[lf] += basisCurrents[bi] * fx;
+                                    jy[lf] += basisCurrents[bi] * fy;
+                                }
                             continue;
                         }
                         if (edgeHalves?[bi] is { } eh)

@@ -77,6 +77,16 @@ public static class PlanarBeamwidth
         for (int b = 0; b < mesh.Bases.Count; b++)
         {
             var basis = mesh.Bases[b];
+            if (basis.IsWall)
+            {
+                // PCM-10 R-pcm10-5 — a wall's foot fans are horizontal current
+                foreach (var f in PlanarBasisFunctions.WallFeet(mesh, basis))
+                {
+                    var (fx, fy) = PlanarPolygonSpectrum.Affine(f.Ring, f.Current, kx, ky);
+                    mx += basisCurrents[b] * fx; my += basisCurrents[b] * fy;
+                }
+                continue;
+            }
             if (basis.Direction == PlanarBasisDirection.Z || basis.AttachesToGround) continue;
             var (tx, ty) = RooftopSpectrum.Vector(mesh, basis, kx, ky);   // PCM-6: a band basis is a vector
             mx += basisCurrents[b] * tx; my += basisCurrents[b] * ty;

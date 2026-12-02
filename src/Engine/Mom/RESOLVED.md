@@ -17163,21 +17163,74 @@ around it is through the mixed block (most on a tall via in a thick substrate). 
 
 **The gate, after the fix** (lossless, the same meshes):
 
-| slab | edge-fed | probe-fed (solid via) | + a wall shorting pin (Band) | + the same pin solid (Staircase) |
-|---|---|---|---|---|
-| εᵣ 2.2, 1.575 mm | 7.2e-5 | 9.3e-5 | 4.2e-6 | 9.4e-5 |
-| εᵣ 4.4, 1.575 mm | 5.3e-5 | 9.6e-5 | −3.5e-4 | 9.8e-5 |
-| εᵣ 10.2, 1.575 mm | 4.7e-5 | 1.5e-4 | 1.6e-4 | 1.5e-4 |
+| slab | edge-fed | probe-fed (solid via) | + a wall shorting pin (Band) | + the same pin solid (Staircase) | + the wall pin after Part C |
+|---|---|---|---|---|---|
+| εᵣ 2.2, 1.575 mm | 7.2e-5 | 9.3e-5 | 4.2e-6 | 9.4e-5 | 8.3e-5 |
+| εᵣ 4.4, 1.575 mm | 5.3e-5 | 9.6e-5 | −3.5e-4 | 9.8e-5 | 5.6e-5 |
+| εᵣ 10.2, 1.575 mm | 4.7e-5 | 1.5e-4 | 1.6e-4 | 1.5e-4 | −5.4e-5 |
 
 The probe-fed patch balances to the edge-fed one's order: 1.3× / 1.8× / 3.2× its residual. What it adds is the fill's
 own interior-fit accuracy, not the far field's: on εᵣ 10.2 the vertical part alone reads −1.3e-2 of its own (small)
 power, which is Part A's ẑẑ floor, and the cross term 1.4e-5 W, about 1.6e-4 of the total — the size of the mixed fit's
 own error against the direct integral at the via's foot (−1.2 % at ρ = 0.2 mm on εᵣ 2.2, `--pcm10 mixedk`). Before the
-fix the cross term alone was 2.4e-2. **The wall on εᵣ 4.4 is the one figure outside that**: split, the in-plane part (5.6e-5) and the wall part
-(1.3e-3 of its own 8.7e-6 W) each close and the wall × in-plane cross term misses by 1.6e-5 W, unchanged with the radial
-table off; on εᵣ 2.2 and 10.2 the same cross term closes (−3.9e-6, 6.9e-5). It does not scale with εᵣ, so it reads as a
-quadrature case of that one mesh (`ViaBand.WallBandHalf`'s near tier) rather than a convention; it is recorded open and
-the refusal is lifted for walls with solid vias, as the brief has it.
+fix the cross term alone was 2.4e-2. **The wall on εᵣ 4.4 was the one figure outside that**: split, the in-plane part
+(5.6e-5) and the wall part (1.3e-3 of its own 8.7e-6 W) each closed and the wall × in-plane cross term missed by 1.6e-5 W,
+unchanged with the radial table off; on εᵣ 2.2 and 10.2 the same cross term closed (−3.9e-6, 6.9e-5) by cancellation.
+It was not a quadrature case: Part C traces it to two defects and fixes both.
+
+**Part C — a wall's current, and the mixed fit near the axis.** The wall pin's cross term was taken apart pair by pair
+(`--pcm10 vpatch` with `PCM10_PAIRS=one`): for unit currents on one wall and one horizontal basis, R-ant-3 holds per pair,
+`Re Z_vh = P(e_v + e_h) − P(e_v) − P(e_h)`. The solid probe via read 0.999–1.0025 of that everywhere. The wall read
+1.12 / 1.026 / 0.934 / 0.933 / 0.985 at 2.7–10.6 mm and −46.6 / 1.80 / 2.15 / −2.57 / 0.56 near it.
+
+1. **The fill and the far field described two different currents.** A wall's level-end charge was the ±1/A pulse on its
+   foot triangle (`Halves`), but its current was the panel alone, whose divergence ends on the segment as a LINE charge
+   −1/e. The far field reads the current only, so it implied the line charge; the fill's scalar term used the triangle.
+   Recomputing the far pairs' scalar term with the line charge took them to 0.9991–1.0019. A line charge cannot be the
+   fix — its self term is logarithmically infinite — so the current is made to match the charge instead: **a wall's
+   current is the panel AND, on each foot triangle, the triangle half whose shared edge is the segment**
+   (`PlanarBasisFunctions.WallFeet`), the current spreading over the triangle whose divergence is the pulse the fill always
+   had. It adds the fans' vector terms to the wall rows (`WallEntries`: against a horizontal half through the band's own
+   half-pair kernel, `BandEntryFill.Vector`; against a vertical basis through the via × half mixed term both ways round,
+   `ViaBand.VerticalAgainstHalf`; fan against fan), and the fans' horizontal transform on their level to the far field,
+   the surface-wave launch and the current moment. Far pairs then read 0.9989–1.0016. The fans' sheet loss is not booked
+   — neither in the matrix nor in the Gram, so the power budget still sees what the matrix carries.
+2. **The mixed fit is wrong near the axis.** With (1) the near pairs still missed (−5.2 on the wall's own foot basis, the
+   self term 1.18), and a brute-force integral of the wall's mixed term disagreed with the fill even where the fill
+   matched the spectrum — because both read `ViaBand`'s z-averaged derivative, whose real part ran −0.30 at 0.1 mm and
+   −65 at 10 µm on a function that is 0.1 at 1 mm and linear in ρ. `--pcm10 mixedk0` compares each z node's fitted
+   radial derivative with the direct Sommerfeld one (a 1e-3 loss tangent, which the direct integrator needs) as a
+   function of ρ/d, d the node's height from the level:
+
+   | ρ/d | 0.01 | 0.03 | 0.1 | 0.3 | 0.6 | 0.9 | 3 |
+   |---|---|---|---|---|---|---|---|
+   | worst \|Δ\|/\|G′\|, five cases | 2.2e3 | 3.0e2 | 9.9 | 9.6e-2 | 6.6e-3 | 3.4e-3 | 1.4e-4 |
+
+   The five cases are 5 GHz εᵣ 4.4 and 1 GHz εᵣ 4.4 / 10.2 on 1.575 mm, and 10 GHz / 1 GHz εᵣ 12.9 on 100 µm, both nodes
+   of the two-node rule: **the error scales with ρ/d and with nothing else tried**. The fit carries images 8 µm – 0.5 mm
+   deep with amplitudes 1e-7–3e-5 (a pole's spectral term decays as 1/k_ρ², which no complex image follows, so the fit
+   spawns shallow ones). Every via reads this function; only a wall's touching pairs integrate it to ρ = 0. Below
+   `ViaZIntegral.NearAxisAnchor`·d (0.6) each node's bounded part is now continued as `a·ρ/(R(R + d)) + b·ρ`,
+   R = √(ρ² + d²) — ∂_ρ ln(R + d), the reflected near field's shape — with a and b matching the fit's value and slope at
+   the anchor. Worst error against the direct integral, all five cases, ρ/d 0.01–0.6:
+
+   | anchor | 0.5 d | 0.6 d | 0.9 d | odd cubic at 0.9 d |
+   |---|---|---|---|---|
+   | worst \|Δ\|/\|G′\| | 4.6e-2 | **6.2e-3** | 1.7e-2 | 1.5e-1 |
+
+   The wall pin's pairs then read 0.998–1.007 wall against wall, and the near wall × horizontal entries close to an
+   absolute 7e-5 on entries of 1e-2. The balance column "after Part C" above is the result.
+
+**Open, not chased:** on an interior via in air over the slab, the level ON the interface (`PCM10_TWO`), the fitted
+mixed kernel differs from the direct integral by 15 % at ρ/d = 3, in G itself, not only near the axis (the direct
+integral converged; a tighter tolerance agrees to 1e-8). Which side of the interface each takes the level on was not
+separated. The continuation does not change that case above 0.6 d.
+
+It also closes R-pcm10-6 item 2: the production wall's inductance now sits on Part A's and is mesh-independent.
+
+Gates: `Pcm10VerticalFarFieldTests.TheMixedDerivative_NearTheAxis_IsTheDirectIntegral` and
+`AWallsEntries_AreItsRadiatedAndSurfaceWavePower` (the far pairs miss by ≤ 3.4e-4 of 2√(P_a P_j) with the fans and by
+1.6–3.3e-2 without).
 
 **The refusal.** `PlanarFarField.CanCompute` no longer refuses a vertical basis; it refuses one only on a problem that
 declares no via (a mesh of another structure, since a via is what selects the general kernel that carries it).
@@ -17213,32 +17266,34 @@ one. It is converged in the mesh (20 → 40 across moves it 0.1 %). The 2.6 % be
 covers what is left, so it is not traced further. The ground return was not the cause: CL7's plane term is unchanged by
 the fix, and the fix alone moved the loop by 6.6–7.5 %.
 
-**2. The production wall's L above Part A's was the wall's foot depth.** A wall basis puts its level-end pulse on its
-footprint triangle, which is refined to the local pitch. Part A puts the pulse on a 0.5 µm rim sliver. So production's
-horizontal current has to run a few µm into the footprint before it turns down, and Part A's does not.
+**2. The production wall's L above Part A's was the wall's missing foot current** (R-pcm10-5 Part C). A wall basis puts
+its level-end pulse on its footprint triangle, which is refined to the local pitch; Part A puts it on a 0.5 µm rim
+sliver. The production wall's current was its panel alone, so the current that spreads the charge over the triangle
+was in its scalar term and absent from its vector terms. It read 2.95–3.18 pH above Part A and fell as the foot
+triangles shrank, which first read as the foot's depth:
 
-- Ruled out: the mixed kernel. R-pcm10-5's fix moved both models by the same amount (fence 1 / 10 / 40 GHz: Part A
-  43.74 / 43.15 / 44.01 → 45.42 / 44.91 / 45.95 pH; production 46.57 / 45.92 / 46.94 → 48.37 / 47.90 / 49.13), so the gap
-  stayed at 2.95 / 2.99 / 3.18 pH.
-- Part A's L follows its sliver width: on the fence at 1 GHz, a 0.5 µm sliver gives 45.42 pH and a 5 µm sliver gives
-  47.24 pH. That is +1.8 pH from moving the pulse a few µm inward. The solid model in the same runs moved only by the mesh.
-- Production's L falls as the foot triangles shrink:
+- Ruled out: the mixed kernel's height order. R-pcm10-5's fix moved both models by the same amount (fence 1 / 10 / 40
+  GHz: Part A 43.74 / 43.15 / 44.01 → 45.42 / 44.91 / 45.95 pH; production 46.57 / 45.92 / 46.94 → 48.37 / 47.90 /
+  49.13), so the gap stayed at 2.95 / 2.99 / 3.18 pH.
+- Part A's L follows its sliver width: on the fence at 1 GHz, a 0.5 µm sliver gives 45.42 pH and a 5 µm sliver 47.24 pH.
+- With the foot fans (`PlanarBasisFunctions.WallFeet`) the production wall sits on Part A's and no longer moves with the
+  mesh. The near-axis continuation alone moves it by 0.07 pH (fence, 10 across, fans off: 48.30 pH):
 
-| production wall, 1 GHz | 10 across | 20 across | 40 across | Part A wall (0.5 µm) | Palace |
+| wall, 1 GHz, L (pH) | 10 across | 20 across | 40 across | Part A wall | Palace |
 |---|---|---|---|---|---|
-| fence | 48.37 | 47.95 | 47.12 | 45.42 (10 across) | 46.21 |
-| backside | — | 46.93 | 46.74 | 46.02 (20 across) | 46.79 |
+| fence, panel only | 48.37 | 47.95 | 47.12 | 45.42 | 46.21 |
+| fence, panel and fans | 45.35 | 45.36 | — | 45.56 | 46.21 |
+| backside, panel only | — | 46.93 | 46.74 | 46.02 | 46.79 |
+| backside, panel and fans | — | 45.85 | 45.85 | 46.15 | 46.79 |
 
-Complex VSWR and |ΔS₁₁| (50 Ω) against Part A's wall at 1 GHz:
-- fence: 3.91 / 7.4e-4 at 10 across, falling to 2.27 / 4.3e-4 at 40 across;
-- fence, Part A's 5 µm sliver against production at 10 across: 1.73 / 2.9e-4;
-- backside: 1.56 / 2.3e-4 at 20 across and 1.44 / 1.9e-4 at 40 across.
+Part A's wall moved by +0.14 pH with the continuation (it reads the same mixed derivative). Complex VSWR and |ΔS₁₁|
+(50 Ω) against Part A's wall at 1 GHz:
+- fence: 1.16 / 7.2e-5 at 10 across and 1.14 / 6.3e-5 at 20 (panel only: 3.91 / 7.4e-4 and 3.84 / 6.9e-4 with the
+  continuation);
+- backside: 1.20 / 8.8e-5 at 20 across and 1.24 / 1.1e-4 at 40 (panel only: 1.56 / 2.3e-4).
 
 These loops are near shorts, so the VSWR is |ΔX| over the sum of two small R's (§PCM-7 §4). |ΔS| is the readable column.
-
-The gap is a discretisation term, and it closes with refinement. Production at 40 across sits within 2 % of Palace on both
-fixtures, which is no further than Part A's rim-limit wall. Grading the footprint interior toward its outline would make
-the foot thinner at fixed N. That was not built, because nothing here shows it is worth the unknowns.
+Production now reads 1.9 % below Palace on both fixtures, Part A's own distance from it.
 
 **3. The band's 3.2e-6 in the accelerated solve is two band quadratures meeting, not the accelerator.** `--pcm10
 aimpatch` (PCM-6b's chamfered patch, Band, N 1,613) forms the accelerated operator's columns. It splits δI ≈ −Z⁻¹ΔZ·I by
@@ -17278,6 +17333,7 @@ A strip half on a grid cell carried a non-conforming current beside the band, an
 rim. The remaining 0.24 % is still above PCM-3's 0.1 % bar for β. Where it sits (edge rows, or the 0° reference's own
 staircase) is not separated.
 
-**Gates:** this entry has no test of its own. Items 1 and 2 moved because of R-pcm10-5's fix, whose gate is
-`Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver`. Item 4 moved because of R-pcm10-1's, gated there. Items
+**Gates:** this entry has no test of its own. Items 1 and 2 moved because of R-pcm10-5's fixes, whose gates are
+`Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver` and, for item 2's foot current,
+`AWallsEntries_AreItsRadiatedAndSurfaceWavePower`. Item 4 moved because of R-pcm10-1's, gated there. Items
 2 and 3 are measurements of the mesh and of two quadratures, and a test of either would pin a number, not a claim.

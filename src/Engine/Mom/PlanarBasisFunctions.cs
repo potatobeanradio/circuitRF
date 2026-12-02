@@ -451,6 +451,31 @@ public static class PlanarBasisFunctions
         return (BandHalf(basis.CellA, a, e0, e1, +1.0, null), BandHalf(basis.CellB, b, e0, e1, -1.0, null));
     }
 
+    /// <summary>
+    /// <b>PCM-10 R-pcm10-5 — a WALL basis's horizontal current on its foot triangles</b>: the triangle half whose shared edge
+    /// is the wall's segment, one per meshed foot, sign as <see cref="Halves"/> gives it (+1 on the lower level, the
+    /// current leaving the triangle through the segment and rising; −1 on the upper level and on a ground wall's one foot).
+    /// Its divergence is the ±1/A pulse the fill's scalar term has always put on that triangle, so the wall's current is the
+    /// panel AND this fan: a panel current alone would end on the segment as a line charge, which no fill term carries.
+    /// </summary>
+    public static PlanarBasisHalf[] WallFeet(PlanarMesh mesh, PlanarBasis basis)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(basis);
+        if (!basis.IsWall) throw new ArgumentException("Not a wall basis.", nameof(basis));
+        var (a, b) = Halves(mesh, basis);
+        var e0 = basis.EdgeStart!.Value; var e1 = basis.EdgeEnd!.Value;
+        var r = new List<PlanarBasisHalf>(2);
+        foreach (var p in new[] { a, b })
+        {
+            if (p.Sign == 0) continue;
+            var shape = mesh.Cells[p.CellIndex].Shape
+                ?? throw new ArgumentException($"Wall foot {p.CellIndex} is not a band element.", nameof(basis));
+            r.Add(TriangleHalf(p.CellIndex, shape, e0, e1, p.Sign));
+        }
+        return [.. r];
+    }
+
     private static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
                                             PlanarBasisHalf? profileOf)
     {

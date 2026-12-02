@@ -5,6 +5,12 @@
 // on its foot triangles (band elements, so the band's support-pair scalar moment carries them), its current flows +z, it
 // follows every horizontal basis (R-via-5), and a ground wall has the one meshed foot and its image as the return.
 //
+// PCM-10 R-pcm10-5 — a pulse over the foot triangle is the divergence of a current that SPREADS over it, so the wall's
+// current is the panel and, on each foot, the triangle half whose edge is the segment (PlanarBasisFunctions.WallFeet). A
+// panel alone ends on the segment as a line charge, which no term here carries: the fill and the far field then described
+// two different currents, and the lossless balance of a wall pin missed by 3.5e-4. The fans' vector terms are below
+// (WallEntries); their scalar terms are the foot pulses that were always there.
+//
 // THE FOUR TERMS of a wall's row, all written here (a wall is neither grid nor band, so neither block fills it):
 //
 //   • × a horizontal basis (grid rooftop or band edge basis): the via × band entry (ViaBand) with the footprint a SEGMENT —
@@ -19,6 +25,9 @@
 //     1/√(ρ² + t²), inner closed form along a segment or over a rectangle) — and the scalar term, foot pulse against foot
 //     pulse. A pair either of whose spans crosses a dielectric interface is PSV-3's split pair, the prism terms put back
 //     with the panel core.
+//   • the foot fans: against a horizontal basis, the band's own half-pair vector term (BandEntryFill.Vector); against a
+//     vertical basis, the via × half mixed term (ViaBand.VerticalAgainstHalf) both ways round; fan against fan, the
+//     half-pair vector term again. Their sheet loss is not booked (the barrel's is), here or in the Gram.
 //   • the barrel: (ℓ/e)·η_c·coth(γ·A/P) with A and P the WHOLE footprint's, so a wall set's DC limit is ℓ/(σA).
 
 using System.Numerics;
@@ -129,16 +138,19 @@ public static partial class PlanarBandFill
         private readonly PlanarLevels _levels;
         private readonly BandPairings _pr;
         private readonly ViaBand _vb;
+        private readonly BandEntryFill _bf;
+        private readonly Dictionary<int, PlanarBandCores.Half[]> _feet = [];
         private readonly double _omega;
         private readonly Complex _sv, _ss;
         private readonly Dictionary<(ViaZIntegral.Span, ViaZIntegral.Span),
                                     (PlanarKernelTerms T, Func<double, Complex> Rem, ViaZIntegral.PrismTerm[] Prisms)> _zz = [];
 
         public WallEntries(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels, BandPairings pr, double omega,
-                           ViaBand? viaBand = null)
+                           ViaBand? viaBand = null, BandEntryFill? bandFill = null)
         {
             _cores = cores; _levels = levels; _pr = pr; _omega = omega;
             _vb = viaBand ?? new ViaBand(cores, set, levels, pr, omega);
+            _bf = bandFill ?? new BandEntryFill(cores, pr, omega);
             _sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
             _ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
             var mesh = cores.Mesh;
@@ -152,6 +164,7 @@ public static partial class PlanarBandFill
             var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
             var verticals = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z).ToArray();
             const GreensKernel kzz = GreensKernel.VerticalVectorPotential;
+            foreach (int w in walls) _feet[w] = FeetOf(cores, w);
             foreach (int w in walls)
                 foreach (int v in verticals)
                 {
@@ -186,8 +199,14 @@ public static partial class PlanarBandFill
             var bw = mesh.Bases[w];
             var bj = mesh.Bases[j];
             Complex e;
+            var feet = _feet[w];
             if (bj.Direction != PlanarBasisDirection.Z)
+            {
                 e = _vb.WallEntry(w, j);
+                // PCM-10 R-pcm10-5 — the foot fan's vector term against both halves (its scalar term is WallEntry's)
+                foreach (var f in feet)
+                    e += _bf.Vector(f, _cores.Halves[2 * j]) + _bf.Vector(f, _cores.Halves[2 * j + 1]);
+            }
             else
             {
                 var spw = SpanOf(bw);
@@ -197,10 +216,38 @@ public static partial class PlanarBandFill
                 var fj = ViaFoot.Of(mesh, bj);
                 Complex core = BoundedMean(fw, fj, t, rem, _cores.RhoFloorM) + SingularPanel(fw, fj, prisms);
                 e = _sv * spw.Length * spj.Length * core + _ss * FootScalar(_cores, _pr, mesh, bw, bj);
+                // PCM-10 R-pcm10-5 — the foot fans: w's against j's vertical current, j's (a wall's) against w's, and the
+                // two fans against each other. On the diagonal the two mixed terms are the one value twice, as they must be.
+                foreach (var f in feet) e += _vb.VerticalAgainstHalf(j, f);
+                if (bj.IsWall)
+                    foreach (var g in _feet[j])
+                    {
+                        e += _vb.VerticalAgainstHalf(w, g);
+                        foreach (var f in feet) e += _bf.Vector(f, g);
+                    }
             }
             if (j == w && _cores.Settings.ConductorLoss is { } loss) e += loss.BarrelAt(mesh, _levels, bw, _omega);
             return e;
         }
+    }
+
+    /// <summary>PCM-10 R-pcm10-5 — a wall's foot fans (<see cref="PlanarBasisFunctions.WallFeet"/>) as band halves on their
+    /// triangles' supports, the affine current re-centred on the support's own origin.</summary>
+    internal static PlanarBandCores.Half[] FeetOf(PlanarBandCores cores, int w)
+    {
+        var feet = PlanarBasisFunctions.WallFeet(cores.Mesh, cores.Mesh.Bases[w]);
+        var r = new PlanarBandCores.Half[feet.Length];
+        for (int k = 0; k < feet.Length; k++)
+        {
+            int s = cores.SupportOfCell[feet[k].CellIndex];
+            var sup = cores.Supports[s];
+            var c = feet[k].Current;
+            double u = sup.Ox - c.OriginX, v = sup.Oy - c.OriginY;
+            var at = new PlanarAffineCurrent(sup.Ox, sup.Oy, c.C0x + c.Mxx * u + c.Mxy * v, c.Mxx, c.Mxy,
+                                             c.C0y + c.Myx * u + c.Myy * v, c.Myx, c.Myy);
+            r[k] = new PlanarBandCores.Half(s, w, feet[k].Divergence, at);
+        }
+        return r;
     }
 
     /// <summary>The foot pulses of two vertical bases against each other, through the band's support-pair scalar moment.</summary>
@@ -332,6 +379,26 @@ public static partial class PlanarBandFill
         {
             var (v, s) = WallEntryParts(w, b);
             return v + s;
+        }
+
+        /// <summary>
+        /// PCM-10 R-pcm10-5 — <c>Z[v, h]</c>'s vector term for a vertical basis v (wall or solid) and one horizontal half h:
+        /// v's current against h's through the z-averaged mixed derivative, as <see cref="Entry"/> and
+        /// <see cref="WallEntryParts"/> form it per half. A wall's foot fan meets every vertical basis this way.
+        /// </summary>
+        public Complex VerticalAgainstHalf(int v, in PlanarBandCores.Half h)
+        {
+            var cores = _cores;
+            var vb = cores.Mesh.Bases[v];
+            var sp = SpanOfBasis(vb);
+            int level = cores.Supports[h.Support].Layer;
+            var key = (_spanIndex[sp], level);
+            if (!_dG.TryGetValue(key, out var dG))
+                throw new InvalidOperationException($"No mixed derivative for a vertical span against level {level}.");
+            Complex vec = vb.IsWall
+                ? WallBandHalf(ViaFoot.Of(cores.Mesh, vb), cores, h, dG, _dGExact[key], _floor)
+                : ViaBandHalf(SolidFoot(vb), cores, h, dG, _floor, cores.Settings);
+            return _sv * sp.Length * vec;
         }
 
         /// <summary><see cref="WallEntry"/>'s vector and scalar terms apart.</summary>

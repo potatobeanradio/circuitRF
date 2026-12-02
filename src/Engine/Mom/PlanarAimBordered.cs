@@ -242,7 +242,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // PCM-10 R-pcm10-3 — a wall is a vertical basis like a grid via, so it sits in the dense border; its entries are the
         // dense band fill's own (PlanarBandFill.WallEntries), never the grid's, which has no form for a segment footprint
         _walls = band is not null && band.Mesh.Bases.Any(b => b.IsWall)
-            ? new PlanarBandFill.WallEntries(band, set, levels, bandFill!.Pairings, omega, _viaBand) : null;
+            ? new PlanarBandFill.WallEntries(band, set, levels, bandFill!.Pairings, omega, _viaBand, bandFill) : null;
         _nh   = g.HorizontalCount;
         _nz   = g.VerticalCount;
         _n    = _nh + _nz;

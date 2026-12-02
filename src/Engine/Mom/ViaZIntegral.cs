@@ -406,6 +406,15 @@ internal static class ViaZIntegral
     ///
     /// <para>The result is one radial function, so <c>MixedEntry</c> is called exactly as many times
     /// as it is today: the z rule costs n_z fits and one table, not n_z quadratures per entry.</para>
+    ///
+    /// <para><b>PCM-10 R-pcm10-5 — below <see cref="NearAxisAnchor"/>·d each node's bounded part is CONTINUED, not
+    /// evaluated</b> (d = |z − z_h|, the node's height from the level). The fitted images cannot follow the surface-wave
+    /// poles' small-ρ tail, so the fit spawns images a few µm deep that leave the derivative wrong by 10–2,000× at
+    /// ρ/d ≤ 0.03 (|Δ|/|G′| up to 0.1 at ρ/d = 0.3, ≤ 6.6e-3 at 0.6 on every slab, frequency and thickness tried) while
+    /// the true one is smooth and odd in ρ on the scale d. Below the anchor it is <c>a·ρ/(R(R + d)) + b·ρ</c>, R = √(ρ² + d²)
+    /// — the reflected near field's own shape, ∂_ρ ln(R + d) — with a and b matching the fit's value and slope at the
+    /// anchor: within 6e-3 of the direct Sommerfeld integral down to ρ/d = 0.01 (RESOLVED §PCM-10 R-pcm10-5). A wall's foot
+    /// fans and touching halves sample ρ → 0, which is where this matters.</para>
     /// </summary>
     public static Func<double, Complex> AveragedMixedDerivative(
         PlanarKernelSet set, Span sv, double zh, int nz)
@@ -435,11 +444,17 @@ internal static class ViaZIntegral
         double pLo = Math.Max(0.0, models[0].MixedLogNearDepth - (z[0] - sv.Lo));
         double pHi = pLo + sv.Length;
 
+        var near = new (double R0, double D, Complex A, Complex B)[nz];
+        for (int i = 0; i < nz; i++) near[i] = NearAxis(models[i], Math.Abs(z[i] - zh));
+
         return rho =>
         {
             Complex v = Complex.Zero;
             for (int i = 0; i < nz; i++)
-                v += w[i] * norm * MixedRest(models[i], rho);
+            {
+                var (r0, d, a, b) = near[i];
+                v += w[i] * norm * (rho < r0 ? a * NearAxisShape(rho, d) + b * rho : MixedRest(models[i], rho));
+            }
 
             if (logCoefficient != Complex.Zero)
             {
@@ -452,6 +467,31 @@ internal static class ViaZIntegral
 
         // −ρ/(p + √(p²+ρ²)) — the p-antiderivative of ρ/(r_p(p+r_p)).
         static double Antiderivative(double p, double rho) => -rho / (p + Math.Sqrt(p * p + rho * rho));
+    }
+
+    /// <summary>R-pcm10-5 — where a node's bounded part stops being read from the fit, as a fraction of its height d from
+    /// the level: the fit is within 6.6e-3 at 0.6 d and up to 0.1 off at 0.3 d; anchored at 0.5 d the continuation reads
+    /// 4.6e-2, at 0.9 d 1.7e-2, at 0.6 d 6e-3.</summary>
+    internal const double NearAxisAnchor = 0.6;
+
+    /// <summary>The near-axis continuation of one node (<see cref="AveragedMixedDerivative"/>): the anchor radius, the
+    /// shape's depth and the two coefficients matching <see cref="MixedRest"/>'s value and slope there.</summary>
+    private static (double R0, double D, Complex A, Complex B) NearAxis(DcimModel m, double d)
+    {
+        double r0 = NearAxisAnchor * d, e = 1e-3;
+        Complex v0 = MixedRest(m, r0);
+        Complex s0 = (MixedRest(m, r0 * (1 + e)) - MixedRest(m, r0 * (1 - e))) / (2 * r0 * e);
+        double g0 = NearAxisShape(r0, d);
+        double gp = (NearAxisShape(r0 * (1 + e), d) - NearAxisShape(r0 * (1 - e), d)) / (2 * r0 * e);
+        double det = g0 - r0 * gp;                 // [g0 r0; g′ 1]·[a; b] = [v0; s0]
+        return (r0, d, (v0 - r0 * s0) / det, (g0 * s0 - gp * v0) / det);
+    }
+
+    /// <summary><c>ρ/(R(R + d))</c>, R = √(ρ² + d²) — ∂_ρ ln(R + d).</summary>
+    private static double NearAxisShape(double rho, double d)
+    {
+        double r = Math.Sqrt(rho * rho + d * d);
+        return rho / (r * (r + d));
     }
 
     /// <summary>The mixed component's radial derivative WITHOUT its log asymptote — the part that is

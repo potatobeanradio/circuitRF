@@ -77,6 +77,103 @@ public class Pcm10VerticalFarFieldTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The via's z-averaged mixed derivative NEAR THE AXIS (ρ well below a node's height d from the level) is the direct
+    /// integral's: the fitted images cannot follow the poles' small-ρ tail and read 10–2,000× off there, so below 0.6 d each
+    /// node is continued in the reflected near field's own shape. A wall's touching pairs sample exactly this range.
+    /// </summary>
+    [Fact]
+    public void TheMixedDerivative_NearTheAxis_IsTheDirectIntegral()
+    {
+        double f = 5e9, h = 1.575e-3;
+        var p = new PlanarProblem([new PlanarConductorLayer("M", [Rect(0, 0, 10, 10)], 5.8e7, 1e-6, h)],
+                                  new GroundedSlab(h, new EmMaterial(4.4, 1e-3)), f,
+                                  Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(4, 4, 5, 5)], 5.8e7)]);
+        var set = PlanarFrequencyKernel.Fit(p, f).Set!;
+        var g = new LayeredSpectralGreens(p.EffectiveStack, f);
+        var lv = PlanarLevels.From(p);
+        double zh = lv.Of(0);
+        var span = new ViaZIntegral.Span(lv.GroundZ, zh);
+        var dG = ViaZIntegral.AveragedMixedDerivative(set, span, zh, 2);
+        var (z, w) = ViaZIntegral.Nodes(span, 2);
+        double dMin = zh - z[1];
+        double worst = 0;
+        foreach (double frac in new[] { 0.01, 0.1, 0.3 })
+        {
+            double rho = frac * dMin, e = 1e-3 * rho;
+            Complex direct = Complex.Zero;
+            for (int i = 0; i < 2; i++)
+                direct += w[i] / span.Length
+                        * (SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho + e, z[i], zh).Value
+                         - SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho - e, z[i], zh).Value) / (2 * e);
+            double err = (dG(rho) - direct).Magnitude / direct.Magnitude;
+            output.WriteLine($"ρ/d {frac}: fill {dG(rho)}  direct {direct}  |Δ|/|direct| {err:E2}");
+            worst = Math.Max(worst, err);
+        }
+        Assert.True(worst < 1e-2, $"{worst:E2}");
+    }
+
+    /// <summary>
+    /// A WALL's current is its panel AND its foot fans (the triangle half whose edge is its segment): the fill has always put
+    /// the wall's end charge on that triangle, and a panel alone would end on the segment as a line charge, which is what
+    /// the far field then read. On a lossless slab every wall entry — itself, a neighbour, and the horizontal bases farthest
+    /// from it, where the two charges differ most — is what the far field and the surface-wave launch read for the same
+    /// unit currents (R-ant-3 pair by pair): ≤ 2.6e-3 of 2√(P_a P_j) on this mesh, the far pairs ≤ 3.4e-4. Without the fans
+    /// the far pairs miss by 1.6–3.3e-2.
+    /// </summary>
+    [Fact]
+    public void AWallsEntries_AreItsRadiatedAndSurfaceWavePower()
+    {
+        // a 0.6 mm pin through 1.575 mm of lossless εᵣ 4.4 at 5 GHz: electrically long enough that its radiation is a
+        // readable part of its impedance (a 100 µm via at 10 GHz radiates ~1e-6 of its reactance, below any fill's digits)
+        double f = 5e9, h = 1.575e-3;
+        var p = new PlanarProblem([new PlanarConductorLayer("M", [Rect(0, 0, 4, 4)], 5.8e7, 1e-6, h)],
+                                  new GroundedSlab(h, new EmMaterial(4.4, 0)), f,
+                                  Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(1.7, 1.7, 2.3, 2.3)], 5.8e7)]);
+        var mesh = SurfaceMesher.Mesh(p, new PlanarMeshSettings(Auto: false, CellsPerWavelength: 10, MinCellsAcrossConductor: 4)
+                                         { BoundaryCells = PlanarBoundaryCells.Band }, PlanarEdgeReference.LocalConductorWidth).Mesh;
+        int n = mesh.Bases.Count;
+        var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
+        Assert.NotEmpty(walls);
+        // the wall's entries, from the function both the dense fill and the accelerated solve's border take its row from
+        var cores = PlanarBandFill.BuildCores(mesh);
+        var set = PlanarFrequencyKernel.Fit(p, f).Set!.For(cores.GridCores);
+        var levels = PlanarLevels.From(p);
+        double omega = 2 * Math.PI * f;
+        var band = PlanarBandFill.BandEntryFill.General(cores, set, levels, omega);
+        var rows = new PlanarBandFill.WallEntries(cores, set, levels, band.Pairings, omega, bandFill: band);
+        double Power(params int[] bases)
+        {
+            var c = new NumFlat.Vec<Complex>(n);
+            foreach (int b in bases) c[b] = 1;
+            return PlanarFarField.Compute(p, mesh, c, 1, f, PlanarFarFieldGrid.Hemisphere(3, 6)).RadiatedPowerW
+                 + PlanarSurfaceWaveLaunch.Compute(p, mesh, c, f).TotalW;
+        }
+        output.WriteLine($"N {n}, {walls.Length} walls");
+        int a = walls[0], b = walls[1];
+        double pa = Power(a);
+        // each pair's miss on the Cauchy–Schwarz scale 2√(P_a P_j), the most |Re Z_aj| can be: a plain ratio would read a
+        // small cross term's absolute error as a large relative one
+        var misses = new List<(string What, double Fill, double Spec, double Miss)>();
+        void Pair(string what, int j)
+        {
+            double pj = j == a ? pa : Power(j);
+            double fill = j == a ? 0.5 * rows.Entry(a, a).Real : rows.Entry(Math.Max(a, j), Math.Min(a, j)).Real;
+            double spec = j == a ? pa : Power(a, j) - pa - pj;
+            misses.Add((what, fill, spec, Math.Abs(fill - spec) / (2 * Math.Sqrt(pa * pj))));
+        }
+        Pair("self", a);
+        Pair($"× wall {b}", b);
+        // the horizontal bases farthest from the pin: where a panel-only current missed most (its charge was elsewhere)
+        double Dist(int j) { var s0 = cores.Supports[cores.Halves[2 * j].Support]; return Math.Sqrt(Math.Pow(s0.Ox - 2e-3, 2) + Math.Pow(s0.Oy - 2e-3, 2)); }
+        foreach (int j in Enumerable.Range(0, n).Where(j => mesh.Bases[j].Direction != PlanarBasisDirection.Z).OrderByDescending(Dist).Take(3))
+            Pair($"× horizontal {j}, {Dist(j) * 1e3:F2} mm away", j);
+        foreach (var (what, fill, spec, miss) in misses)
+            output.WriteLine($"wall {a} {what}: Re Z {fill:E4}, far field + surface wave {spec:E4}, miss / 2√(P_a P_j) {miss:E2}");
+        double worst = misses.Max(t => t.Miss);
+        Assert.True(worst < 5e-3, $"worst miss {worst:E2} of 2√(P_a P_j)");
+    }
+
+    /// <summary>
     /// R-ant-3 with vertical current: on a lossless slab ½Re(Y) of a probe-fed patch (an internal port on a ground via) is
     /// radiated plus surface-wave power to the same residual as the same patch fed at its edge. The via's own power is a
     /// few per cent of the total; the cross term between it and the patch is what the far field, the surface-wave residues

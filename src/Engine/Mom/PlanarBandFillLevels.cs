@@ -358,6 +358,19 @@ public static partial class PlanarBandFill
 
         internal ViaZIntegral.Span SpanOfBasis(PlanarBasis b) => SpanOf(b);
 
+        /// <summary>A solid via's footprint cell as a support.</summary>
+        private PlanarBandCores.Support SolidFoot(PlanarBasis vb)
+        {
+            var foot = _cores.Mesh.Cells[vb.AttachesToGround ? vb.CellB : vb.CellA];
+            var vs = new PlanarBandCores.Support
+            {
+                Ring = [new(foot.XMin, foot.YMin), new(foot.XMax, foot.YMin), new(foot.XMax, foot.YMax), new(foot.XMin, foot.YMax)],
+                Cell = vb.CellA, Layer = foot.LayerIndex,
+            };
+            vs.Init();
+            return vs;
+        }
+
         private ViaZIntegral.Span SpanOf(PlanarBasis b) => b.AttachesToGround
             ? new ViaZIntegral.Span(_levels.GroundZ, _levels.Of(b.LayerIndex))
             : new ViaZIntegral.Span(_levels.Of(b.LayerIndex), _levels.Of(b.LayerIndex + 1));
@@ -371,13 +384,7 @@ public static partial class PlanarBandFill
             var vb = mesh.Bases[v];
             var sp = SpanOf(vb);
             int si = _spanIndex[sp];
-            var foot = mesh.Cells[vb.AttachesToGround ? vb.CellB : vb.CellA];
-            var vs = new PlanarBandCores.Support
-            {
-                Ring = [new(foot.XMin, foot.YMin), new(foot.XMax, foot.YMin), new(foot.XMax, foot.YMax), new(foot.XMin, foot.YMax)],
-                Cell = vb.CellA, Layer = foot.LayerIndex,
-            };
-            vs.Init();
+            var vs = SolidFoot(vb);
             var dG = _dG[(si, mesh.Bases[b].LayerIndex)];
             var h0 = cores.Halves[2 * b]; var h1 = cores.Halves[2 * b + 1];
             Complex vec = ViaBandHalf(vs, cores, h0, dG, _floor, st) + ViaBandHalf(vs, cores, h1, dG, _floor, st);
@@ -548,6 +555,14 @@ public static partial class PlanarBandFill
 
         /// <summary>The supports' pairings this fill reads — shared with the via border.</summary>
         internal BandPairings Pairings => _pr;
+
+        /// <summary>PCM-10 R-pcm10-5 — the VECTOR term of two halves alone, <c>jωµ₀∫_h∫_k f_h·G_A·f_k</c>, h outer: what a
+        /// wall's foot current adds to its row (the scalar term of the same pair the row already carries).</summary>
+        internal Complex Vector(in PlanarBandCores.Half h, in PlanarBandCores.Half k)
+        {
+            var (ka, _) = Kernel(h.Support, k.Support);
+            return _sv * (Row(h.F0, h.F1, h.F2, k.F0, k.F1, k.F2, ka, 0) + Row(h.F3, h.F4, h.F5, k.F3, k.F4, k.F5, ka, 0));
+        }
 
         private (Complex[] Ka, Complex Kq) Kernel(int s, int c)
         {

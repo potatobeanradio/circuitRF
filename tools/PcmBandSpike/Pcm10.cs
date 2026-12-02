@@ -27,6 +27,7 @@ internal static class Pcm10
         else if (which == "vdipole") VDipole();
         else if (which == "vpatch") VPatch();
         else if (which == "mixedk") MixedK();
+        else if (which == "mixedk0") MixedK0();
         else if (which == "aimpatch") AimPatch();
         else Console.Error.WriteLine("--pcm10 census | taper");
     }
@@ -384,6 +385,143 @@ internal static class Pcm10
                     Console.WriteLine($"   {part}: ½Re(IᴴZI) {acc:E5}  rad {pt.RadiatedPowerW:E5}  sw {swp.TotalW:E5}  residual {(acc - pt.RadiatedPowerW - swp.TotalW) / acc:E3}  (W {acc - pt.RadiatedPowerW - swp.TotalW:E3})");
                 }
             }
+            if (nz > 0 && wall && Environment.GetEnvironmentVariable("PCM10_PAIRS") is not null)
+            {
+                // R-pcm10-5 open item: the wall × horizontal cross power, fill against spectrum, by the horizontal bases'
+                // distance from the pin. Lossless, so ½Re(cᴴZc) = P_rad + P_sw for ANY c, pair by pair.
+                var set = PlanarFrequencyKernel.Fit(prob, f).Set!;
+                var bc = PlanarBandFill.BuildCores(mesh, PlanarFillSettings.Default);
+                var zl = PlanarBandFill.FillMultiLevelLower(bc, set.For(bc.GridCores), PlanarLevels.From(prob), 2 * Math.PI * f);
+                int n = mesh.Bases.Count;
+                var I = sol.Currents[0];
+                (double X, double Y) Loc(int b)
+                {
+                    var bs = mesh.Bases[b];
+                    if (bs.EdgeStart is { } a && bs.EdgeEnd is { } e) return (0.5 * (a.X + e.X), 0.5 * (a.Y + e.Y));
+                    var c = mesh.Cells[bs.CellA]; return (c.CentroidX, c.CentroidY);
+                }
+                double Acc(Func<int, bool> keep)
+                {
+                    Complex q = 0;
+                    for (int i = 0; i < n; i++) { if (!keep(i)) continue; for (int j = 0; j < n; j++) if (keep(j)) q += Complex.Conjugate(I[i]) * zl[i, j] * I[j]; }
+                    return 0.5 * q.Real;
+                }
+                double Spec(Func<int, bool> keep)
+                {
+                    var cv = new NumFlat.Vec<Complex>(n); for (int i = 0; i < n; i++) cv[i] = keep(i) ? I[i] : 0;
+                    return PlanarFarField.Compute(prob, mesh, cv, 1, f, PlanarFarFieldGrid.Hemisphere(1, 2)).RadiatedPowerW
+                         + PlanarSurfaceWaveLaunch.Compute(prob, mesh, cv, f).TotalW;
+                }
+                double cx = L / 2 * 1e-3, cy = W / 2 * 1e-3;
+                if (Environment.GetEnvironmentVariable("PCM10_PAIRS") == "one")
+                {
+                    // single pairs, unit currents: Re Z_vh (fill) against P(e_v + e_h) − P(e_v) − P(e_h) (spectrum)
+                    double P1(params (int B, Complex C)[] cs)
+                    {
+                        var cv = new NumFlat.Vec<Complex>(n); foreach (var (b, c) in cs) cv[b] = c;
+                        return PlanarFarField.Compute(prob, mesh, cv, 1, f, PlanarFarFieldGrid.Hemisphere(1, 2)).RadiatedPowerW
+                             + PlanarSurfaceWaveLaunch.Compute(prob, mesh, cv, f).TotalW;
+                    }
+                    int wv = Enumerable.Range(0, n).First(b => mesh.Bases[b].IsWall);
+                    int sv = Enumerable.Range(0, n).First(b => mesh.Bases[b].Direction == PlanarBasisDirection.Z && !mesh.Bases[b].IsWall);
+                    var hs = Enumerable.Range(0, n).Where(b => mesh.Bases[b].Direction != PlanarBasisDirection.Z)
+                                       .Select(b => (B: b, R: Math.Sqrt(Math.Pow(Loc(b).X - cx, 2) + Math.Pow(Loc(b).Y - cy, 2))))
+                                       .OrderBy(t => t.R).ToList();
+                    var pick = new[] { 0, 3, 10, 30, 60, 100, 150, 200, 250, hs.Count - 1 }.Select(k => hs[Math.Min(k, hs.Count - 1)]).ToList();
+                    foreach (var (vert, vname) in new[] { (wv, "wall"), (sv, "solid probe via") })
+                    {
+                        double pv = P1((vert, 1));
+                        Console.WriteLine($"   {vname} {vert}: Re Z_vv fill {zl[vert, vert].Real:E4} spectrum {pv:E4}");
+                        // the wall entry's two terms apart, by reflection (ViaBand is internal)
+                        var fillT = typeof(PlanarBandFill);
+                        var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+                        var lv = PlanarLevels.From(prob);
+                        var pr = fillT.GetMethod("Pairings", bf, [typeof(PlanarBandCores), typeof(PlanarKernelSet), typeof(PlanarLevels)])!.Invoke(null, [bc, set, lv])!;
+                        var vbT = fillT.GetNestedType("ViaBand", bf)!;
+                        var vbI = vbT.GetConstructors(bf)[0].Invoke([bc, set, lv, pr, 2 * Math.PI * f]);
+                        var parts = vbT.GetMethod("WallEntryParts", bf)!;
+                        foreach (var (hb, r) in pick)
+                        {
+                            double ph = P1((hb, 1)), pvh = P1((vert, 1), (hb, 1));
+                            double sp = pvh - pv - ph, fl = zl[vert, hb].Real;
+                            string split = "";
+                            if (mesh.Bases[vert].IsWall)
+                            {
+                                var t = ((Complex, Complex))parts.Invoke(vbI, [vert, hb])!;
+                                split = $"  vertical {t.Item1.Real,11:E3} sca {t.Item2.Real,11:E3}  foot vec {(fl - t.Item1.Real - t.Item2.Real),11:E3}";
+                                if (r < 3e-3)
+                                {
+                                    // the vertical (mixed) term by brute force: the exact z-averaged derivative, a finely graded
+                                    // segment rule and a Duffy fan over each half from every outer point
+                                    var dgx = (System.Collections.IDictionary)vbT.GetField("_dGExact", bf)!.GetValue(vbI)!;
+                                    Func<double, Complex>? dG = null;
+                                    var spanIdx = (System.Collections.IDictionary)vbT.GetField("_spanIndex", bf)!.GetValue(vbI)!;
+                                    var wsp = vbT.GetMethod("SpanOfBasis", bf)!.Invoke(vbI, [mesh.Bases[vert]]);
+                                    int wsi = (int)spanIdx[wsp!]!;
+                                    var dgt = (System.Collections.IDictionary)vbT.GetField("_dG", bf)!.GetValue(vbI)!;
+                                    dG = (Func<double, Complex>)dgx[(wsi, mesh.Bases[hb].LayerIndex)]!;
+                                    var dGt = (Func<double, Complex>)dgt[(wsi, mesh.Bases[hb].LayerIndex)]!;
+                                    if (hb == pick[0].B)
+                                    {
+                                        Console.WriteLine($"         spans {spanIdx.Count}, wall span {wsi}");
+                                        foreach (double rr in new[] { 1e-5, 1e-4, 3e-4, 1e-3, 3e-3 }) Console.WriteLine($"         dG({rr:E0}) exact {dG(rr)}  table {dGt(rr)}");
+                                    }
+                                    var wb = mesh.Bases[vert];
+                                    var s0 = wb.EdgeStart!.Value; var s1 = wb.EdgeEnd!.Value;
+                                    double e = Math.Sqrt((s1.X - s0.X) * (s1.X - s0.X) + (s1.Y - s0.Y) * (s1.Y - s0.Y));
+                                    var (ha, hb2) = PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[hb]);
+                                    Complex bfSum = 0;
+                                    foreach (var (sv0, wsv) in GradedSeg(e, 12, 16))
+                                    {
+                                        double ox = s0.X + sv0 / e * (s1.X - s0.X), oy = s0.Y + sv0 / e * (s1.Y - s0.Y);
+                                        foreach (var half in new[] { ha, hb2 })
+                                            foreach (var (px, py, pw) in Fan(half.Ring, ox, oy, 24))
+                                            {
+                                                double dx = ox - px, dy = oy - py, rho = Math.Sqrt(dx * dx + dy * dy);
+                                                if (rho < 1e-15) continue;
+                                                var (fx, fy) = half.Current.At(px, py);
+                                                bfSum += wsv * pw * dG!(rho) * ((dx * fx + dy * fy) / rho);
+                                            }
+                                    }
+                                    double ell = lv.Of(wb.LayerIndex) - lv.GroundZ;
+                                    Complex bfVec = Complex.ImaginaryOne * Complex.ImaginaryOne * 2 * Math.PI * f * EmConstants.Mu0 * ell * bfSum / e;
+                                    split += $"\n         vertical by brute force {bfVec.Real,11:E4} (fill {t.Item1.Real:E4}, Δ {(t.Item1.Real - bfVec.Real):E3}); fill − spectrum {fl - sp:E3}";
+                                }
+                            }
+                            Console.WriteLine($"     h {hb,4} ({(mesh.Bases[hb].IsEdge ? "band" : "grid")}, {r * 1e3,6:F2} mm): Re Z fill {fl,12:E4}  spectrum {sp,12:E4}  ratio {fl / sp,8:F4}{split}");
+                        }
+                    }
+                    // wall × wall: every wall against the first, and the first against itself
+                    var ws = Enumerable.Range(0, n).Where(b => mesh.Bases[b].IsWall).ToArray();
+                    double p0 = P1((ws[0], 1));
+                    foreach (int wk in ws)
+                    {
+                        double sp = wk == ws[0] ? p0 : P1((ws[0], 1), (wk, 1)) - p0 - P1((wk, 1));
+                        // a cross pair's P(a + b) − P(a) − P(b) is Re Z_ab; a self pair's P(e) is ½Re Z_ee
+                        double fl = wk == ws[0] ? 0.5 * zl[wk, wk].Real : zl[Math.Max(wk, ws[0]), Math.Min(wk, ws[0])].Real;
+                        Console.WriteLine($"     wall {ws[0]} × wall {wk}: fill {fl,12:E4}  spectrum {sp,12:E4}  ratio {fl / sp,8:F4}");
+                    }
+                    return;
+                }
+                Func<int, bool> isWall = b => mesh.Bases[b].IsWall;
+                double aw = Acc(isWall), sw0 = Spec(isWall);
+                double[] edges = [0, 0.5e-3, 1.5e-3, 4e-3, 1];
+                for (int g = 0; g + 1 < edges.Length; g++)
+                {
+                    double lo = edges[g], hi = edges[g + 1];
+                    Func<int, bool> grp = b =>
+                    {
+                        if (mesh.Bases[b].Direction == PlanarBasisDirection.Z) return false;
+                        var (x, y) = Loc(b); double r = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                        return r >= lo && r < hi;
+                    };
+                    int cnt = Enumerable.Range(0, n).Count(grp);
+                    double ag = Acc(grp), sg = Spec(grp);
+                    Func<int, bool> both = b => isWall(b) || grp(b);
+                    double crossFill = Acc(both) - aw - ag, crossSpec = Spec(both) - sw0 - sg;
+                    Console.WriteLine($"   wall × horizontal at {lo * 1e3:F1}–{hi * 1e3:F1} mm ({cnt} bases): cross fill {crossFill:E4}  spectrum {crossSpec:E4}  miss {crossFill - crossSpec:E3} W");
+                }
+            }
             if (nz > 0 && !wall)
             {
                 // the identity ½Re(IᴴZI) = P_rad + P_sw holds for ANY current on a lossless medium: split the solution
@@ -434,6 +572,77 @@ internal static class Pcm10
                 Console.WriteLine($"z′/h {zv / h:F2} ρ {rho * 1e3,5:F1} mm: G DCIM {m.EvaluateAtHeights(rho),36} Sommerfeld {full.Value,36} (tail {full.TailConverged}, tight Δ {(tight.Value - full.Value).Magnitude / full.Value.Magnitude:E1});  G′ ratio {(df / ds).Real:F4}");
                 var swapped = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho, zh, zv);
                 Console.WriteLine($"      Sommerfeld with the heights swapped (observer on the level) {swapped.Value,36}; DCIM/swapped {(m.EvaluateAtHeights(rho) / swapped.Value).Real:F6}");
+            }
+        }
+    }
+
+    /// <summary>The fill's mixed derivative at SMALL ρ on a lossless slab: per z node of the fill's rule, the DCIM model's
+    /// radial derivative against the Sommerfeld one, with the model's log-asymptote parameters.</summary>
+    private static void MixedK0()
+    {
+        double f = double.Parse(Environment.GetEnvironmentVariable("PCM10_F") ?? "5e9", CultureInfo.InvariantCulture);
+        double h = double.Parse(Environment.GetEnvironmentVariable("PCM10_H") ?? "1.575e-3", CultureInfo.InvariantCulture);
+        double er = double.Parse(Environment.GetEnvironmentVariable("PCM10_ER") ?? "4.4", CultureInfo.InvariantCulture);
+        bool quiet = Environment.GetEnvironmentVariable("PCM10_IMAGES") is null;
+        static EmPoint P(double x, double y) => new(x * 1e-3, y * 1e-3);
+        var layer = new PlanarConductorLayer("M", [new PlanarPolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])], 5.8e7, 1e-6, h);
+        // PCM10_TWO=<gap>: a second level <gap> metres above the slab, an interior via between them, the horizontal level the
+        // via's LOWER one (the mixed-form asymptote)
+        double gap = double.Parse(Environment.GetEnvironmentVariable("PCM10_TWO") ?? "0", CultureInfo.InvariantCulture);
+        var prob = gap > 0
+            ? new PlanarProblem([layer, new PlanarConductorLayer("U", [new PlanarPolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])], 5.8e7, 1e-6, h + gap)],
+                                new GroundedSlab(h, new EmMaterial(er, 1e-3)), f,
+                                Vias: [new PlanarVia(0, 1, [new PlanarPolygon([P(4, 4), P(5, 4), P(5, 5), P(4, 5)])], 5.8e7)])
+            : new PlanarProblem([layer], new GroundedSlab(h, new EmMaterial(er, 1e-3)), f,
+                                Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [new PlanarPolygon([P(4, 4), P(5, 4), P(5, 5), P(4, 5)])], 5.8e7)]);
+        var set = PlanarFrequencyKernel.Fit(prob, f).Set!;
+        var g = new LayeredSpectralGreens(prob.EffectiveStack, f);
+        var lvls = PlanarLevels.From(prob);
+        double zh = lvls.Of(0);
+        double spLo = gap > 0 ? lvls.Of(0) : lvls.GroundZ, spHi = gap > 0 ? lvls.Of(1) : lvls.Of(0);
+        double[] gz = [0.5 - 0.5 / Math.Sqrt(3), 0.5 + 0.5 / Math.Sqrt(3)];
+        foreach (double zf in gz)
+        {
+            double zv = spLo + zf * (spHi - spLo);
+            var m = set.Model(GreensKernel.MixedVectorPotential, zv, zh);
+            Console.WriteLine($"z frac {zf:F3}, d {Math.Abs(zh - zv):E2}: log coefficient {m.MixedLogCoefficient}, near depth {m.MixedLogNearDepth:E3}, far depth {m.MixedLogFarDepth:E3}");
+            if (!quiet) foreach (var im in m.Images) Console.WriteLine($"      image depth {im.Depth,40}  amplitude {im.Amplitude}");
+            if (!quiet) foreach (var pw in m.SurfaceWaves) Console.WriteLine($"      pole kρ {pw.KRho,40}  residue {pw.Residue}");
+            double dz = Math.Abs(zh - zv);
+            Complex Asym(double r)
+            {
+                if (m.MixedLogCoefficient == Complex.Zero) return 0;
+                double pp = m.MixedLogNearDepth, qq = m.MixedLogFarDepth, rp = Math.Sqrt(pp * pp + r * r), rq = Math.Sqrt(qq * qq + r * r);
+                return m.MixedLogCoefficient / (4 * Math.PI * Complex.ImaginaryOne) * (r / (rq * (qq + rq)) - r / (rp * (pp + rp)));
+            }
+            Complex Rest(double r) => m.DerivativeAtHeights(r) - Asym(r);
+            double kap = double.Parse(Environment.GetEnvironmentVariable("PCM10_KAPPA") ?? "0.9", CultureInfo.InvariantCulture);
+            double r0 = kap * dz, eps = 1e-3;
+            Complex v0 = Rest(r0);
+            Complex s0 = (Rest(r0 * (1 + eps)) - Rest(r0 * (1 - eps))) / (2 * r0 * eps);
+            // a·g(ρ) + b·ρ, g = ρ/(R(R + d)) = ∂ρ ln(R + d), R = √(ρ² + d²): value and slope at r0
+            static double Gs(double r, double dd) { double R = Math.Sqrt(r * r + dd * dd); return r / (R * (R + dd)); }
+            double g0 = Gs(r0, dz), gp = (Gs(r0 * (1 + eps), dz) - Gs(r0 * (1 - eps), dz)) / (2 * r0 * eps);
+            // [g0 r0; gp 1]·[a; b] = [v0; s0]
+            double det = g0 * 1 - r0 * gp;
+            Complex A = (v0 * 1 - r0 * s0) / det, B = (g0 * s0 - gp * v0) / det;
+            foreach (double fr in new[] { 0.01, 0.03, 0.1, 0.3, 0.6, 0.9, 1.5, 3 })
+            {
+                double rho = fr * dz, d = rho * 1e-3;
+                Complex sp = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho + d, zv, zh).Value;
+                Complex sm = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho - d, zv, zh).Value;
+                Complex ds = (sp - sm) / (2 * d);
+                Complex df = m.DerivativeAtHeights(rho);
+                Complex dc = rho < r0 ? A * Gs(rho, dz) + B * rho + Asym(rho) : df;
+                if (fr == 3 && Environment.GetEnvironmentVariable("PCM10_TIGHT") is not null)
+                {
+                    var ts = new SommerfeldSettings(RelativeTolerance: 1e-13, MaxTailPanels: 20000);
+                    Complex tp = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho + d, zv, zh, ts).Value;
+                    Complex tm = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho - d, zv, zh, ts).Value;
+                    var full = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho, zv, zh);
+                    Console.WriteLine($"      tight Sommerfeld G′ {(tp - tm) / (2 * d)}, tail converged {full.TailConverged}; G DCIM {m.EvaluateAtHeights(rho)} Sommerfeld {full.Value}");
+                }
+                Console.WriteLine($"   ρ/d {fr,4:F2} (ρ {rho:E2}): G′ DCIM {df,44}  Sommerfeld {ds,44}  |Δ|/|S| {(df - ds).Magnitude / ds.Magnitude:E2}  continued {(dc - ds).Magnitude / ds.Magnitude:E2}");
             }
         }
     }
@@ -565,6 +774,81 @@ internal static class Pcm10
                 }
             Console.WriteLine($"  band entry filler on {cnt} near band pairs: |At(i,j) − At(j,i)| {asym:E2}; At(row ≥ col) vs dense {dLo:E2}; At(row < col) vs dense {dHi:E2}");
         }
+    }
+
+    /// <summary>Gauss nodes over a polygon (fanned from its first vertex, each triangle in collapsed coordinates).</summary>
+    private static List<(double X, double Y, double W)> PolyNodes(IReadOnlyList<EmPoint> ring, int n)
+    {
+        var (gx, gw) = GaussLeg(n);
+        var r = new List<(double, double, double)>();
+        var a = ring[0];
+        for (int k = 1; k + 1 < ring.Count; k++)
+        {
+            var b = ring[k]; var c = ring[k + 1];
+            double cr = Math.Abs((b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y));
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    double u = 0.5 * (gx[i] + 1), v = 0.5 * (gx[j] + 1);
+                    double px = a.X + u * ((1 - v) * (b.X - a.X) + v * (c.X - a.X)), py = a.Y + u * ((1 - v) * (b.Y - a.Y) + v * (c.Y - a.Y));
+                    r.Add((px, py, 0.25 * gw[i] * gw[j] * u * cr));
+                }
+        }
+        return r;
+    }
+
+    /// <summary>Composite Gauss on [0, e], cut geometrically (ratio 0.3) toward both ends.</summary>
+    private static List<(double S, double W)> GradedSeg(double e, int levels, int n)
+    {
+        var cuts = new List<double> { 0, e, 0.5 * e };
+        for (int k = 1; k <= levels; k++) { double d = 0.5 * e * Math.Pow(0.3, k); cuts.Add(d); cuts.Add(e - d); }
+        cuts = cuts.Distinct().OrderBy(c => c).ToList();
+        var (gx, gw) = GaussLeg(n);
+        var r = new List<(double, double)>();
+        for (int p = 0; p + 1 < cuts.Count; p++)
+        {
+            double lo = cuts[p], hi = cuts[p + 1], h = 0.5 * (hi - lo);
+            for (int i = 0; i < n; i++) r.Add((0.5 * (lo + hi) + h * gx[i], h * gw[i]));
+        }
+        return r;
+    }
+
+    /// <summary>∫_polygon as signed Duffy triangles (p, v_k, v_{k+1}) collapsed at p, each v range cut into 8 panels graded
+    /// toward the foot of the perpendicular — exact for any p, the 1/|r − p| cancelled.</summary>
+    private static List<(double X, double Y, double W)> Fan(IReadOnlyList<EmPoint> ring, double px, double py, int n)
+    {
+        var (gx, gw) = GaussLeg(n);
+        var r = new List<(double, double, double)>();
+        double sgn = 0;
+        for (int k = 0; k < ring.Count; k++) sgn += ring[k].X * ring[(k + 1) % ring.Count].Y - ring[(k + 1) % ring.Count].X * ring[k].Y;
+        sgn = Math.Sign(sgn);
+        for (int k = 0; k < ring.Count; k++)
+        {
+            double ax = ring[k].X - px, ay = ring[k].Y - py, bx = ring[(k + 1) % ring.Count].X - px, by = ring[(k + 1) % ring.Count].Y - py;
+            double cr = ax * by - ay * bx;
+            if (Math.Abs(cr) < 1e-30) continue;
+            double ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+            double vf = Math.Clamp(-(ax * ex + ay * ey) / l2, 0, 1);
+            var cuts = new List<double> { 0, 1, vf };
+            for (int g = 1; g <= 10; g++) { double d = Math.Pow(0.3, g); if (vf - d > 0) cuts.Add(vf - d); if (vf + d < 1) cuts.Add(vf + d); }
+            cuts = cuts.Distinct().OrderBy(c => c).ToList();
+            for (int c = 0; c + 1 < cuts.Count; c++)
+            {
+                double v0 = cuts[c], v1 = cuts[c + 1];
+                if (v1 <= v0) continue;
+                for (int j = 0; j < n; j++)
+                {
+                    double v = 0.5 * (v0 + v1) + 0.5 * (v1 - v0) * gx[j], wv = 0.5 * (v1 - v0) * gw[j];
+                    double qx = (1 - v) * ax + v * bx, qy = (1 - v) * ay + v * by;
+                    for (int i = 0; i < n; i++)
+                    {
+                        double u = 0.5 * (gx[i] + 1), wu = 0.5 * gw[i];
+                        r.Add((px + u * qx, py + u * qy, sgn * wu * wv * u * cr));
+                    }
+                }
+            }
+        }
+        return r;
     }
 
     private static (double[] X, double[] W) GaussLeg(int n)
