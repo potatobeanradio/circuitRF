@@ -17069,3 +17069,26 @@ and it asserts the step aside from the stage list (the band mesh with its wall v
 
 **Tests.** `Engine.Tests` `Pcm7ViaWallTests|Pcm6bBand|AimAccelerator|AimCeiling|PlanarAim|Bordered` 39/39; `Ui.Tests`
 `Pcm10StepAsideTests|Pcm9BandDefaultTests|Pcm5BandPreflightTests|EmCliVerbTests|ConformalBoundaryCellsUiTests` 37/37.
+
+### R-pcm10-4 — walls on a stacked region's rim: measured, not built
+
+`--pcm10 rim` meshes each fixture twice: with its via-joined region joints solid (today), and with every joint REMOVED
+(both plates kept, unjoined). The second is a bound on what rim walls could save: walls would add their outline and ring
+back, and nothing could save more than removing the joint outright.
+
+| fixture | mesh | N (joints solid) | vertical bases | region joints | N joints removed | bound on the saving |
+|---|---|---|---|---|---|---|
+| PMS fixture S | product default (Band, local grid, stacked regions) | 93,518 | 2,844 (none in its 11,009 stacked-region cells) | 1, perimeter 2,500 µm | 113,951 | −21.8 % |
+| PMS fixture S | engine default (Staircase, local grid, no stacked regions) | 134,442 | 16,345 | 1 | 122,070 | 9.2 % |
+| MMIC Stage | its own setup (Band, local grid) | 1,558 | 16 | none | 1,558 | 0 |
+
+- **At the product's defaults the joint has no vertical unknowns to replace.** `StackedRegions` (PMS-3, on in
+  `EmSetup.DefaultPlanarMesh`) meshes a via-joined region as one plate, so its interior carries no vertical basis.
+  Unjoining it makes N larger, because the two plates then mesh separately. PCM-7's 12,372 interior vertical bases
+  (§PCM-7 §5) exist only with stacked regions off, where the bound is 9.2 %, under the 10 % threshold even before walls
+  add anything back.
+- **No via-R error to fix.** A stacked region is one conductor of the two levels' summed thickness, not a via with a
+  barrel, so there is no barrel resistance to misread (PCM-7 Part A's error was a solid FOOTPRINT's).
+- The MMIC Stage example has no via-joined region: its 16 vertical bases are small vias.
+
+Neither of the brief's triggers holds (N down ≥ 10 %, a via-R error). The item is closed.

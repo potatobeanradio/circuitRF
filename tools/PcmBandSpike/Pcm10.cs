@@ -12,6 +12,7 @@ using CircuitRF.Design.Layout.Em;
 using CircuitRF.Engine.Mom;
 using RfCore;
 using NumFlat;
+using CircuitRF.Engine.Tests.Mom.Support;
 
 internal static class Pcm10
 {
@@ -22,6 +23,7 @@ internal static class Pcm10
         else if (which == "censusall") CensusAll();
         else if (which == "ladder") Ladder();
         else if (which == "aimwall") AimWall();
+        else if (which == "rim") Rim();
         else Console.Error.WriteLine("--pcm10 census | taper");
     }
 
@@ -129,6 +131,40 @@ internal static class Pcm10
                 Console.WriteLine($"     basis {b} {kind} at ({0.5e6 * (ca.XMin + ca.XMax):F1}, {0.5e6 * (ca.YMin + ca.YMax):F1}) µm: |ΔI| {(iDense[b] - iAim[b]).Magnitude:E2}, |I| {iDense[b].Magnitude:E2}");
             }
         }
+    }
+
+    /// <summary>R-pcm10-4 — what walls on a stacked region's rim could save: N with the region joints solid (today) against N
+    /// with every via-joined region's footprint REMOVED (both plates kept, unjoined) — an upper bound, since rim walls would
+    /// add their outline and ring back. PMS fixture S and the MMIC Stage example, at the product's default mesh settings.</summary>
+    private static void Rim()
+    {
+        var ms = CircuitRF.Design.Layout.Em.EmSetup.DefaultPlanarMesh;
+        void One(string name, PlanarProblem p, IReadOnlyList<PlanarPort> ports, PlanarMeshSettings st)
+        {
+            PlanarMeshReport M(PlanarProblem q) => SurfaceMesher.Mesh(q, st, PlanarEdgeReference.LocalConductorWidth, ports: ports);
+            var sw = Stopwatch.StartNew();
+            var solid = M(p);
+            var mesh = solid.Mesh;
+            int zAll = mesh.Bases.Count(b => b.Direction == PlanarBasisDirection.Z);
+            int zStack = mesh.Bases.Count(b => b.Direction == PlanarBasisDirection.Z && !b.IsWall && mesh.Cells[b.CellA].Stack >= 0);
+            int stackCells = mesh.Cells.Count(c => c.Stack >= 0);
+            // the via polygons that join a region: those the wall rule rejects (not to ground, wider than 4 × the via's length
+            // is the rule; here simply the non-ground polygons over 100 µm, which on both fixtures are the region joints)
+            static double Side(PlanarPolygon q) => Math.Max(q.Outer.Max(v => v.X) - q.Outer.Min(v => v.X), q.Outer.Max(v => v.Y) - q.Outer.Min(v => v.Y));
+            var region = p.Vias!.SelectMany(v => v.ToGround ? [] : v.Polygons.Where(q => Side(q) >= 100e-6)).ToList();
+            double perim = region.Sum(q => q.Outer.Select((v, i) => { var w = q.Outer[(i + 1) % q.Outer.Count]; return Math.Sqrt((w.X - v.X) * (w.X - v.X) + (w.Y - v.Y) * (w.Y - v.Y)); }).Sum());
+            var noRegion = p with { Vias = p.Vias!.Select(v => v.ToGround ? v : v with { Polygons = v.Polygons.Where(q => Side(q) < 100e-6).ToList() }).Where(v => v.Polygons.Count > 0).ToList() };
+            var nr = M(noRegion);
+            Console.WriteLine($"| {name} | {st.BoundaryCells}{(st.LocalGrid ? ", local grid" : "")} | {solid.UnknownCount:N0} | {zAll:N0} ({zStack:N0} in {stackCells:N0} stacked-region cells) | " +
+                              $"{region.Count} joint(s), perimeter {perim * 1e6:F0} µm | {nr.UnknownCount:N0} | {100.0 * (solid.UnknownCount - nr.UnknownCount) / solid.UnknownCount:F1} % | {sw.Elapsed.TotalSeconds:F1} |");
+        }
+        Console.WriteLine("| fixture | mesh | N (joints solid) | vertical bases | region joints | N joints removed | bound on the saving | s |");
+        Console.WriteLine("|---|---|---|---|---|---|---|---|");
+        var chip = SyntheticMmicChip.Build(SyntheticMmicChipSpec.S);
+        foreach (var st in new[] { ms, new PlanarMeshSettings { LocalGrid = true } })
+            One("PMS fixture S", chip.ToProblem(10e9), chip.Ports(), st);
+        var (problem, ports, _, setup) = Meshed("Stage EM");
+        One("MMIC Stage", problem, ports, setup.PlanarMesh);
     }
 
     private static string Only => Environment.GetEnvironmentVariable("PCM10_ONLY") ?? "Taper-MoM";
