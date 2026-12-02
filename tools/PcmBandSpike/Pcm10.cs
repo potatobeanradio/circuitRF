@@ -28,6 +28,7 @@ internal static class Pcm10
         else if (which == "vpatch") VPatch();
         else if (which == "mixedk") MixedK();
         else if (which == "mixedk0") MixedK0();
+        else if (which == "mixedside") MixedSide();
         else if (which == "aimpatch") AimPatch();
         else Console.Error.WriteLine("--pcm10 census | taper");
     }
@@ -644,6 +645,57 @@ internal static class Pcm10
                 }
                 Console.WriteLine($"   ρ/d {fr,4:F2} (ρ {rho:E2}): G′ DCIM {df,44}  Sommerfeld {ds,44}  |Δ|/|S| {(df - ds).Magnitude / ds.Magnitude:E2}  continued {(dc - ds).Magnitude / ds.Magnitude:E2}");
             }
+        }
+    }
+
+    /// <summary>The interior via's open item: the mixed kernel with the horizontal level a hair below, on and a hair above
+    /// the slab's top interface, by the direct integral and by a fit at that exact pair.</summary>
+    private static void MixedSide()
+    {
+        double f = double.Parse(Environment.GetEnvironmentVariable("PCM10_F") ?? "5e9", CultureInfo.InvariantCulture);
+        double h = double.Parse(Environment.GetEnvironmentVariable("PCM10_H") ?? "1.575e-3", CultureInfo.InvariantCulture);
+        double er = double.Parse(Environment.GetEnvironmentVariable("PCM10_ER") ?? "4.4", CultureInfo.InvariantCulture);
+        double gap = double.Parse(Environment.GetEnvironmentVariable("PCM10_TWO") ?? "1e-3", CultureInfo.InvariantCulture);
+        var stack = new GroundedSlab(h, new EmMaterial(er, 1e-3));
+        var prob = new PlanarProblem([new PlanarConductorLayer("M", [], 5.8e7, 1e-6, h)], stack, f);
+        var g = new LayeredSpectralGreens(prob.EffectiveStack, f);
+        double zv = h + 0.211 * gap;
+        foreach (double sh in new[] { -1e-9, 0.0, 1e-9 })
+        {
+            double zh = h * (1 + sh);
+            var m = Dcim.FitAtHeights(g, GreensKernel.MixedVectorPotential, zv, zh);
+            Console.WriteLine($"zh = h·(1{sh:+0e0;-0e0;+0}): region {prob.EffectiveStack.RegionOf(zh)}, log coeff {m.MixedLogCoefficient}, fit residual {m.FitResidual:E2}, images {m.Images.Count}");
+            foreach (double fr in new[] { 0.6, 1.0, 3.0, 10.0 })
+            {
+                double rho = fr * (zv - h), e = rho * 1e-3;
+                Complex s1 = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho, zv, zh).Value;
+                Complex d1 = m.EvaluateAtHeights(rho);
+                Complex sd = (SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho + e, zv, zh).Value
+                            - SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho - e, zv, zh).Value) / (2 * e);
+                Complex dd = m.DerivativeAtHeights(rho);
+                Console.WriteLine($"   ρ/d {fr,4}: G |Δ|/|S| {(d1 - s1).Magnitude / s1.Magnitude:E2}   G′ |Δ|/|S| {(dd - sd).Magnitude / sd.Magnitude:E2}");
+            }
+        }
+        // the kernel and the k_ρ-form log pair (the subtraction before Part D) along the fit's near path, the level on the interface
+        {
+            var a = g.AsymptoticAtHeights(GreensKernel.MixedVectorPotential, zv, h);
+            Complex km = a.ReferenceWavenumber; double reg = 1.0 / km.Magnitude;
+            var ds = DcimSettings.Default;
+            foreach (int i in new[] { 0, 1, 2, 5, 20, ds.Samples - 1 })
+            {
+                double t = i * ds.PathExtent / (ds.Samples - 1);
+                Complex kz = km * new Complex(1.0 - t / ds.PathExtent, -t), w = km * km - kz * kz;
+                Complex k = g.KernelAtHeights(GreensKernel.MixedVectorPotential, Complex.Sqrt(w), zv, h);
+                Complex sub = a.ImageCoefficient * (Complex.Exp(-Complex.Sqrt(w) * a.ImageDepth) - Complex.Exp(-Complex.Sqrt(w) * (a.ImageDepth + reg))) / (2.0 * Complex.ImaginaryOne * w);
+                Console.WriteLine($"   sample {i,3}: w {w,40}  2jkz·K {2.0 * Complex.ImaginaryOne * kz * k,44}  2jkz·sub {2.0 * Complex.ImaginaryOne * kz * sub,44}");
+            }
+        }
+        // the spectral kernel itself along real kρ, both sides
+        foreach (double kr in new[] { 10.0, 100.0, 1e3, 1e4, 1e5 })
+        {
+            Complex a = g.KernelAtHeights(GreensKernel.MixedVectorPotential, kr, zv, h * (1 - 1e-9));
+            Complex b = g.KernelAtHeights(GreensKernel.MixedVectorPotential, kr, zv, h);
+            Console.WriteLine($"   kρ {kr,8}: below {a,44}  on {b,44}");
         }
     }
 

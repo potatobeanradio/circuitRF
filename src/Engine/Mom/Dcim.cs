@@ -737,12 +737,18 @@ public static class Dcim
             Complex k = g.KernelAtHeights(kernel, Complex.Sqrt(w), z, zp);
             if (a.IsMixedForm)
             {
+                // PCM-10 — the log pair in k_zm, not in k_ρ: C(e^{−jk_zm p} − e^{−jk_zm q})/(2j(w − k_m²)), times the
+                // 2jk_zm every numerator carries. It is the static pair C(e^{−k_ρp} − e^{−k_ρq})/(2j k_ρ²) wherever that one
+                // matters (k_ρ ≫ k_m, where k_zm → −jk_ρ), and it is ENTIRE in k_zm. The static pair is not: it is a function
+                // of k_ρ = √w, with a branch point at w = 0 — the first sample of every path — where it is 0/0 and grows
+                // like 1/k_ρ around it. That made every candidate's residual NaN, so a level on the floor of its via's own
+                // region kept no images at all (15–50 % off the direct integral at ρ/d = 1–10).
+                Complex mixed = 2.0 * Complex.ImaginaryOne * kzm * k - PoleSum(poles, kmSq, kzm);
                 if (a.ImageCoefficient != Complex.Zero)
-                    k -= a.ImageCoefficient
-                       * (Complex.Exp(-Complex.Sqrt(w) * a.ImageDepth)
-                        - Complex.Exp(-Complex.Sqrt(w) * (a.ImageDepth + regulator)))
-                       / (2.0 * Complex.ImaginaryOne * w);
-                return 2.0 * Complex.ImaginaryOne * kzm * k - PoleSum(poles, kmSq, kzm);
+                    mixed += a.ImageCoefficient
+                           * (Complex.Exp(-Complex.ImaginaryOne * kzm * a.ImageDepth)
+                            - Complex.Exp(-Complex.ImaginaryOne * kzm * (a.ImageDepth + regulator))) / kzm;
+                return mixed;
             }
             Complex v = 2.0 * Complex.ImaginaryOne * kzm * k
                       - a.DirectCoefficient * Complex.Exp(-Complex.ImaginaryOne * kzm * a.DirectDepth)
@@ -801,7 +807,11 @@ public static class Dcim
         // that is a theorem rather than a knob). N(0) = M(0) − C_dir − C_img − PoleSum(0), and both
         // M(0) and PoleSum(0) are zero, so the constraint is ΣA_i = −(C_dir + C_img) — or ΣA_i = 0
         // for the mixed component, whose two extracted pieces are the same closed form.
-        Complex nAtZero = a.IsMixedForm ? Complex.Zero : -(a.DirectCoefficient + a.ImageCoefficient);
+        // For the mixed component the extracted pair's numerator, −C(e^{−jk_zm p} − e^{−jk_zm q})/k_zm, is −jC(q − p) at
+        // k_zm = 0, so N(0) is its negative.
+        Complex nAtZero = a.IsMixedForm
+            ? Complex.ImaginaryOne * a.ImageCoefficient * regulator
+            : -(a.DirectCoefficient + a.ImageCoefficient);
         // MIM-12a — and the peeled images are extracted pieces like any other, so they belong in the
         // constraint for the same reason: at k_zm = 0 every e^{−jk_zm b} is 1, so N(0) is minus the
         // SUM of everything extracted. Leaving them out would pin ΣA_i to the wrong value and put
@@ -1626,7 +1636,7 @@ public sealed class DcimModel
             double p = _asym.ImageDepth, q = _asym.ImageDepth + _regulator;
             double rp = Math.Sqrt(p * p + rhoM * rhoM), rq = Math.Sqrt(q * q + rhoM * rhoM);
             value = _asym.ImageCoefficient / (4.0 * Math.PI * Complex.ImaginaryOne)
-                  * (rhoM / (rq * (q + rq)) - rhoM / (rp * (p + rp)));
+                  * (rhoM / (rq * (q + rq)) - rhoM / (rp * (p + rp)) + MixedDynamicPart(rhoM, derivative: true));
         }
         else
         {
@@ -1657,6 +1667,43 @@ public sealed class DcimModel
         return value;
     }
 
+    /// <summary>
+    /// <b>PCM-10 — what the mixed component's extracted pair adds to its static logarithm.</b> The fit subtracts the pair
+    /// in k_zm (see <see cref="Dcim.FitAtHeights"/>), whose spatial form is <c>C/(4πj)·∫_p^q e^{−jk_m R_s}/R_s ds</c>,
+    /// R_s = √(ρ² + s²): the static <c>ln[(q + R_q)/(p + R_p)]</c> that <see cref="MixedLogCoefficient"/> hands the fill,
+    /// plus <c>∫_p^q (e^{−jk_m R_s} − 1)/R_s ds</c> — or, for the derivative, <c>∫_p^q ρ[1 − (1 + jk_m R_s)e^{−jk_m R_s}]/R_s³ ds</c>.
+    /// Both are bounded and smooth in ρ (the first is −jk_m(q − p) at ρ = 0, the second O(k_m²ρ ln)), and the phase k_m R_s
+    /// moves by at most |k_m|(q − p) = 1 over the range, so a 12-point rule in u (s = ρ sinh u, ds = R du) is exact to
+    /// round-off. Without the C/(4πj) — the caller applies it with the logarithm's.
+    /// </summary>
+    private Complex MixedDynamicPart(double rhoM, bool derivative)
+    {
+        double p = _asym.ImageDepth, q = p + _regulator;
+        Complex jk = Complex.ImaginaryOne * ReferenceK;
+        var (x, w) = SommerfeldIntegral.LegendreNodes(12);
+        Complex sum = Complex.Zero;
+        if (rhoM <= 0)
+        {
+            if (derivative) return Complex.Zero;               // odd in ρ
+            double half = 0.5 * (q - p), mid = 0.5 * (p + q);
+            for (int i = 0; i < x.Length; i++)
+            {
+                double sv = mid + half * x[i];
+                sum += w[i] * (sv > 0 ? (Complex.Exp(-jk * sv) - 1.0) / sv : -jk);
+            }
+            return sum * half;
+        }
+        double u0 = Math.Asinh(p / rhoM), u1 = Math.Asinh(q / rhoM);
+        double hu = 0.5 * (u1 - u0), mu = 0.5 * (u0 + u1);
+        for (int i = 0; i < x.Length; i++)
+        {
+            double r = rhoM * Math.Cosh(mu + hu * x[i]);
+            Complex e = Complex.Exp(-jk * r);
+            sum += w[i] * (derivative ? rhoM * (1.0 - (1.0 + jk * r) * e) / (r * r) : e - 1.0);
+        }
+        return sum * hu;
+    }
+
     /// <summary>d/dρ of <c>e^{−jkR}/4πR</c> with <c>R = √(ρ² + b²)</c>, i.e. <c>dR/dρ = ρ/R</c>.</summary>
     private static Complex RadialDerivative(Complex k, Complex r, double rho) =>
         -(Complex.One + Complex.ImaginaryOne * k * r) * Complex.Exp(-Complex.ImaginaryOne * k * r)
@@ -1667,8 +1714,8 @@ public sealed class DcimModel
     /// term is closed form and every one is referenced to <see cref="ReferenceK"/> rather than k₀:
     /// <list type="bullet">
     ///   <item>the two extracted asymptotes → <c>C e^{−jk_m R}/4πR</c> at <c>R = √(ρ² + Δ²)</c> and
-    ///     <c>√(ρ² + Σ²)</c> — or, for the mixed component, the single LOGARITHM its <c>1/k_ρ²</c>
-    ///     tail inverts to;</item>
+    ///     <c>√(ρ² + Σ²)</c> — or, for the mixed component, <c>C/(4πj)∫_p^q e^{−jk_m R_s}/R_s ds</c>: the
+    ///     LOGARITHM its <c>1/k_ρ²</c> tail inverts to, plus <see cref="MixedDynamicPart"/>;</item>
     ///   <item>each pole → the same <c>H₀⁽²⁾(k_pρ)</c> as always, because a pole's inverse transform
     ///     is in k_ρ and does not care which region the fit is referenced in;</item>
     ///   <item>each fitted image → <c>A_i e^{−jk_m R_i}/4πR_i</c>.</item>
@@ -1688,8 +1735,9 @@ public sealed class DcimModel
         {
             double p = _asym.ImageDepth, q = _asym.ImageDepth + _regulator;
             value = _asym.ImageCoefficient / (4.0 * Math.PI * Complex.ImaginaryOne)
-                  * Complex.Log((q + Math.Sqrt(q * q + rhoM * rhoM)) /
-                                (p + Math.Sqrt(p * p + rhoM * rhoM)));
+                  * (Complex.Log((q + Math.Sqrt(q * q + rhoM * rhoM)) /
+                                 (p + Math.Sqrt(p * p + rhoM * rhoM)))
+                     + MixedDynamicPart(rhoM, derivative: false));
         }
         else
         {

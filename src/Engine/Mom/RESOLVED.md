@@ -17221,16 +17221,66 @@ It was not a quadrature case: Part C traces it to two defects and fixes both.
    The wall pin's pairs then read 0.998–1.007 wall against wall, and the near wall × horizontal entries close to an
    absolute 7e-5 on entries of 1e-2. The balance column "after Part C" above is the result.
 
-**Open, not chased:** on an interior via in air over the slab, the level ON the interface (`PCM10_TWO`), the fitted
-mixed kernel differs from the direct integral by 15 % at ρ/d = 3, in G itself, not only near the axis (the direct
-integral converged; a tighter tolerance agrees to 1e-8). Which side of the interface each takes the level on was not
-separated. The continuation does not change that case above 0.6 d.
+An interior via in air over the slab, the level on the interface (`PCM10_TWO`), read 15 % off at ρ/d = 3 in G itself,
+not only near the axis. Part D traces and fixes it.
 
 It also closes R-pcm10-6 item 2: the production wall's inductance now sits on Part A's and is mesh-independent.
 
 Gates: `Pcm10VerticalFarFieldTests.TheMixedDerivative_NearTheAxis_IsTheDirectIntegral` and
 `AWallsEntries_AreItsRadiatedAndSurfaceWavePower` (the far pairs miss by ≤ 3.4e-4 of 2√(P_a P_j) with the fans and by
 1.6–3.3e-2 without).
+
+**Part D — the mixed fit with the level in the via's own region.** The 15 % above was not a question of which side of
+the interface the level is on. The direct integral is continuous across it (level on, and 1e-9·h above and below, agree to
+1e-9), and so is the spectral kernel. The fit is not. A level on an interface belongs to the region above it
+(`LayerStack.RegionOf`), so a via in air and a level on the slab's top are a same-region pair, and a same-region mixed pair
+takes the log-form asymptote; a level a hair below is a cross-region pair and takes none. With the level below, the fit read
+the direct integral to 2e-6–1.7e-5 at ρ/d = 1–10. With it on or above, it kept no images at all (residual ∞) and read 47–77 %
+off.
+
+The cause was the subtraction. The fit removed the log pair as C(e^{−k_ρp} − e^{−k_ρq})/(2jk_ρ²), a function of k_ρ = √w.
+The DCIM path starts at w = 0, where that is 0/0, and grows like (q − p)/k_ρ around it while the kernel stays finite (sample 1:
+2.3e-3 for the kernel, 4.0e-3 for the subtraction). The first sample's NaN made every candidate's residual NaN, so none was
+kept. The model was the poles and the log alone. Even without the NaN, a √w branch point at the start of the path is not
+a sum of exponentials in k_z.
+
+The fit now subtracts the same pair in k_z: C(e^{−jk_z p} − e^{−jk_z q})/(2j(w − k_m²)). Where it matters (k_ρ ≫ k_m, where
+k_z → −jk_ρ) it equals the static pair, and it is entire in k_z: the zero of w − k_m² = −k_z² at k_z = 0 is cancelled by its
+numerator's, and the 2jk_z every numerator carries leaves it finite. The sum rule's N(0) becomes jC(q − p). Its spatial form
+is C/(4πj)∫_p^q e^{−jk_m R_s}/R_s ds, i.e. the static logarithm the fill extracts (unchanged: `MixedLogCoefficient`, the
+singular extraction, the z-integral's antiderivative) plus ∫_p^q (e^{−jk_m R_s} − 1)/R_s ds. That second integral is bounded
+and smooth, and its phase moves by at most |k_m|(q − p) = 1 over the range. `DcimModel.MixedDynamicPart` takes it, and its ρ-derivative,
+with a 12-point rule in u (s = ρ sinh u).
+
+Fit against the direct integral, εr 4.4 tanδ 1e-3, h 1.575 mm, 5 GHz, z node 0.211 mm above the level:
+
+| ρ/d | 0.6 | 1 | 3 | 10 |
+|---|---|---|---|---|
+| G, k_ρ subtraction | — | 0.47 | 0.52 | 0.77 |
+| G, k_z subtraction | 1.5e-4 | 6.1e-5 | 1.5e-6 | 3.0e-6 |
+| G, level a hair below (no subtraction) | 3.1e-5 | 1.7e-5 | 2.3e-6 | 1.1e-5 |
+| G′, k_z subtraction | 1.1e-2 | 4.2e-4 | 2.3e-4 | 2.8e-5 |
+
+With the continuation below 0.6 d, G′ is within 1.2e-2 down to ρ/d = 0.01 on both nodes of a 1 mm post. Before, it was 16 % off
+at ρ/d = 3 and 69 % near the axis.
+
+**It is not only the interface.** Any level inside the via's region is the same kind of pair, so a post's UPPER pad (in air at
+h + 1 mm) was broken the same way. On a lossless slab (εr 4.4, 1.575 mm, 5 GHz, 3 mm pads, a 0.6 mm wall post 1 mm tall), the
+post's wall entries against each pad's farthest bases missed R-ant-3 by 2.1–3.6e-2 of 2√(P_a P_j). They now miss by
+≤ 3.1e-4, and the self term by 5.6e-4.
+
+**Where it does not show: loop inductance.** PCM-7's post (an interior wall on the synthetic MMIC chip) moves 0.15 pH at 1 GHz
+in both models: production at 10 across 168.40 → 168.25 pH, Part A's wall at the coarse pitch 168.29 → 168.14 pH. At 10 GHz
+production reads 167.99 → 167.84 pH. The mixed block carries a pad's charge against the via's current, and a short post's L is
+its vector term.
+
+**Remaining, and not this defect:** at a node only 42 µm from its level (a 0.2 mm post), G′ at ρ/d = 0.6–1 is 3–11 % off. The
+cross-region form, which every ground via takes, reads 21 % at 0.6 d there. That is the DCIM path's reach: it ends at
+k_ρ ≈ 300 k₀ ≈ 3e4 m⁻¹, about 33 µm, so structure on a shallower scale is extrapolated. G itself stays within 1.3e-3.
+
+Gates: `Pcm10VerticalFarFieldTests.TheMixedFit_WithTheLevelInTheViasRegion_IsTheDirectIntegral` (G < 1e-3, G′ < 2e-2 at
+ρ/d ≥ 0.6, 0.3 s) and `AnInteriorPostsEntries_AreItsRadiatedAndSurfaceWavePower` (≤ 5e-3 of 2√(P_a P_j), 3 s; 3.6e-2 with
+the k_ρ subtraction).
 
 **The refusal.** `PlanarFarField.CanCompute` no longer refuses a vertical basis; it refuses one only on a problem that
 declares no via (a mesh of another structure, since a via is what selects the general kernel that carries it).

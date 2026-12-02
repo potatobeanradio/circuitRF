@@ -113,6 +113,37 @@ public class Pcm10VerticalFarFieldTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The mixed kernel's fit for a via and a level in the SAME region — a post in air over the slab, its level on the
+    /// slab's top, which a level on an interface belongs to — is the direct integral, both for G and its radial derivative.
+    /// The log pair the fit subtracts was taken in k_ρ, 0/0 at the path's first sample: the fit kept no images and read
+    /// 47–77 % off. It is now taken in k_z: G within 1.5e-4, G′ within 1.2e-2 at ρ/d ≥ 0.6.
+    /// </summary>
+    [Fact]
+    public void TheMixedFit_WithTheLevelInTheViasRegion_IsTheDirectIntegral()
+    {
+        double f = 5e9, h = 1.575e-3, zv = h + 0.211e-3, d = zv - h;
+        var stack = new GroundedSlab(h, new EmMaterial(4.4, 1e-3));
+        var g = new LayeredSpectralGreens(new PlanarProblem([new PlanarConductorLayer("M", [], 5.8e7, 1e-6, h)], stack, f).EffectiveStack, f);
+        var m = Dcim.FitAtHeights(g, GreensKernel.MixedVectorPotential, zv, h);
+        Assert.NotEqual(Complex.Zero, m.MixedLogCoefficient);       // the same-region (log-form) pair
+        Assert.True(double.IsFinite(m.FitResidual) && m.Images.Count > 0, $"residual {m.FitResidual}, {m.Images.Count} images");
+        double worstG = 0, worstD = 0;
+        foreach (double frac in new[] { 0.6, 1.0, 3.0, 10.0 })
+        {
+            double rho = frac * d, e = 1e-3 * rho;
+            Complex direct = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho, zv, h).Value;
+            Complex slope = (SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho + e, zv, h).Value
+                           - SommerfeldIntegral.EvaluateInterior(g, GreensKernel.MixedVectorPotential, rho - e, zv, h).Value) / (2 * e);
+            double eg = (m.EvaluateAtHeights(rho) - direct).Magnitude / direct.Magnitude;
+            double ed = (m.DerivativeAtHeights(rho) - slope).Magnitude / slope.Magnitude;
+            output.WriteLine($"ρ/d {frac}: G {eg:E2}, G′ {ed:E2}");
+            worstG = Math.Max(worstG, eg); worstD = Math.Max(worstD, ed);
+        }
+        Assert.True(worstG < 1e-3, $"G {worstG:E2}");
+        Assert.True(worstD < 2e-2, $"G′ {worstD:E2}");
+    }
+
+    /// <summary>
     /// A WALL's current is its panel AND its foot fans (the triangle half whose edge is its segment): the fill has always put
     /// the wall's end charge on that triangle, and a panel alone would end on the segment as a line charge, which is what
     /// the far field then read. On a lossless slab every wall entry — itself, a neighbour, and the horizontal bases farthest
@@ -169,6 +200,62 @@ public class Pcm10VerticalFarFieldTests(ITestOutputHelper output)
             Pair($"× horizontal {j}, {Dist(j) * 1e3:F2} mm away", j);
         foreach (var (what, fill, spec, miss) in misses)
             output.WriteLine($"wall {a} {what}: Re Z {fill:E4}, far field + surface wave {spec:E4}, miss / 2√(P_a P_j) {miss:E2}");
+        double worst = misses.Max(t => t.Miss);
+        Assert.True(worst < 5e-3, $"worst miss {worst:E2} of 2√(P_a P_j)");
+    }
+
+    /// <summary>
+    /// An INTERIOR via whose levels are both in its own region (a post in air from a pad on the slab to a pad 1 mm above
+    /// it): the mixed kernel's fit for such a pair subtracts a logarithm, and while that subtraction was taken in k_ρ it was
+    /// 0/0 at the first sample of the fit's path, so the model kept no images and read 15–77 % off the direct integral. On
+    /// a lossless slab the post's wall entries against both pads' farthest bases are what the far field and the surface-wave
+    /// launch read for the same unit currents: ≤ 5.6e-4 of 2√(P_a P_j); with the k_ρ subtraction 2.1–3.6e-2.
+    /// </summary>
+    [Fact]
+    public void AnInteriorPostsEntries_AreItsRadiatedAndSurfaceWavePower()
+    {
+        double f = 5e9, h = 1.575e-3, gap = 1e-3;
+        var p = new PlanarProblem([new PlanarConductorLayer("M", [Rect(0, 0, 3, 3)], 5.8e7, 1e-6, h),
+                                   new PlanarConductorLayer("U", [Rect(0, 0, 3, 3)], 5.8e7, 1e-6, h + gap)],
+                                  new GroundedSlab(h, new EmMaterial(4.4, 0)), f,
+                                  Vias: [new PlanarVia(0, 1, [Rect(1.2, 1.2, 1.8, 1.8)], 5.8e7)]);
+        var mesh = SurfaceMesher.Mesh(p, new PlanarMeshSettings(Auto: false, CellsPerWavelength: 10, MinCellsAcrossConductor: 4)
+                                         { BoundaryCells = PlanarBoundaryCells.Band }, PlanarEdgeReference.LocalConductorWidth).Mesh;
+        int n = mesh.Bases.Count;
+        var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
+        Assert.NotEmpty(walls);
+        var cores = PlanarBandFill.BuildCores(mesh);
+        var set = PlanarFrequencyKernel.Fit(p, f).Set!.For(cores.GridCores);
+        var levels = PlanarLevels.From(p);
+        double omega = 2 * Math.PI * f;
+        var band = PlanarBandFill.BandEntryFill.General(cores, set, levels, omega);
+        var rows = new PlanarBandFill.WallEntries(cores, set, levels, band.Pairings, omega, bandFill: band);
+        double Power(params int[] bases)
+        {
+            var c = new NumFlat.Vec<Complex>(n);
+            foreach (int b in bases) c[b] = 1;
+            return PlanarFarField.Compute(p, mesh, c, 1, f, PlanarFarFieldGrid.Hemisphere(6, 12)).RadiatedPowerW
+                 + PlanarSurfaceWaveLaunch.Compute(p, mesh, c, f).TotalW;
+        }
+        int a = walls[0];
+        double pa = Power(a);
+        var misses = new List<(string What, double Miss)>();
+        void Pair(string what, int j)
+        {
+            double pj = j == a ? pa : Power(j);
+            double fill = j == a ? 0.5 * rows.Entry(a, a).Real : rows.Entry(Math.Max(a, j), Math.Min(a, j)).Real;
+            double spec = j == a ? pa : Power(a, j) - pa - pj;
+            misses.Add((what, Math.Abs(fill - spec) / (2 * Math.Sqrt(pa * pj))));
+            output.WriteLine($"wall {a} {what}: Re Z {fill:E4}, far field + surface wave {spec:E4}");
+        }
+        Pair("self", a);
+        double Dist(int j) { var s0 = cores.Supports[cores.Halves[2 * j].Support]; return Math.Sqrt(Math.Pow(s0.Ox - 1.5e-3, 2) + Math.Pow(s0.Oy - 1.5e-3, 2)); }
+        foreach (int level in new[] { 0, 1 })
+            foreach (int j in Enumerable.Range(0, n).Where(j => mesh.Bases[j].Direction != PlanarBasisDirection.Z
+                                                              && mesh.Cells[mesh.Bases[j].CellA].LayerIndex == level)
+                                                    .OrderByDescending(Dist).Take(2))
+                Pair($"× level {level} horizontal {j}, {Dist(j) * 1e3:F2} mm away", j);
+        foreach (var (what, miss) in misses) output.WriteLine($"   {what}: miss / 2√(P_a P_j) {miss:E2}");
         double worst = misses.Max(t => t.Miss);
         Assert.True(worst < 5e-3, $"worst miss {worst:E2} of 2√(P_a P_j)");
     }

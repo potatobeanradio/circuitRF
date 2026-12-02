@@ -896,6 +896,14 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   `NearAxisAnchor`·d (0.6) in the shape a·ρ/(R(R + d)) + b·ρ matched to the fit there (≤ 6e-3 of the direct integral).
   Nothing showed it until a wall's touching pairs integrated to ρ = 0. Gate:
   `Pcm10VerticalFarFieldTests.TheMixedDerivative_NearTheAxis_IsTheDirectIntegral`.
+- **The mixed fit's log pair is subtracted in k_z, never in k_ρ** (PCM-10). A via and a level in the SAME region (a level
+  on an interface belongs to the region above it, so every interior via's lower level, and any level inside the via's
+  region) take the log-form asymptote. Taken as C(e^{−k_ρp} − e^{−k_ρq})/(2jk_ρ²) it is a function of √w, 0/0 at the
+  first sample of every DCIM path and ~1/k_ρ around it: every candidate's residual was NaN and the model kept no images
+  (47–77 % off the direct integral). `Dcim.FitAtHeights` subtracts C(e^{−jk_z p} − e^{−jk_z q})/(2j(w − k_m²)), entire in
+  k_z; the model adds back its spatial form, the static log the fill extracts plus a bounded dynamic part
+  (`DcimModel.MixedDynamicPart`). Gates: `Pcm10VerticalFarFieldTests.TheMixedFit_WithTheLevelInTheViasRegion_IsTheDirectIntegral`
+  and `AnInteriorPostsEntries_AreItsRadiatedAndSurfaceWavePower`.
 - **`PlanarKernelSet.For()` must share the fit cache**; a copied cache refits every pairing *per
   mesh* and no answer anywhere looks wrong.
 - **`FillMultiLevel` must look cores up through `DirPos`**; re-integrating `PairCores` per entry is

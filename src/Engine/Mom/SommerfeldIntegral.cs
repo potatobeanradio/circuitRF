@@ -314,7 +314,7 @@ public static class SommerfeldIntegral
     /// recurrence rather than tabulated. Tables of quadrature constants are exactly the kind of
     /// thing D4 forbids taking from memory, and the recurrence is three lines.
     /// </summary>
-    private static (double[] X, double[] W) LegendreNodes(int n)
+    internal static (double[] X, double[] W) LegendreNodes(int n)
     {
         lock (NodeCache)
         {
