@@ -16414,3 +16414,169 @@ frequency, and Band now agrees with its own refinement there.
 Tests: the band, mesher, PCM-4/5/6/6b/7, via, accelerator, DC and port classes 360/360; Firewall 81/81; the Ui preflight
 classes 14/15, the one failure MIM14, pre-existing on HEAD. Staircase meshes never reach a band half: bit-identical (PCM-6b B2's
 grid near entries still 0 differ).
+
+## PCM-8 — refinement driven by the solved current: Part A, the spike (2026-12-02)
+
+**Go/no-go: NO-GO for Part B as the brief specifies it.** Gate 1 passes: the adjoint-weighted residual (ii) captures
+87.9–96.6 % of the true change from refining its top 20 % on all three fixtures (the charge-jump indicator (i) 61–73 %).
+Gate 2 does not: on the chamfered pad no refinement reaches VSWR ≤ 1.005 (|S11| = 0.991, where a |ΔS| of 8e-4 still reads
+VSWR 1.09), and once refining an element also splits the flux through its outer faces — which any refinement through the
+mesher does — the loop's answer and uniform refinement's part: on the pad the adaptive S drifts to 3.6e-3 from the uniform
+one, and on MCurve the loop (and uniform refinement) pass the stopping test after one level while the next level moves S by
+2.2e-3. The default meshes are already within ~1e-3 of one more level on the stub and MCurve. Part B was not built.
+
+`docs/briefs/brief-pcm-8-adaptive-refinement.md`. Harness: `tools/PcmBandSpike --pcm8 census|check|rank|loop|prod[:<fx>]`
+(`Pcm8.cs`, `Pcm8Modes.cs`, `Pcm8Proto.cs`; Release, one run at a time under a memory watchdog, every run under 5 minutes).
+
+### 1. The instrument
+
+**Fixtures**, all at 20 GHz (also the mesh frequency) on `GroundedSlab.GaAsStarter`, gold 4 µm, the product mesh with
+Boundary cells = Band and the local grid on:
+
+| fixture | what | N | cells | refinable (outside the port windows) |
+|---|---|---|---|---|
+| stub | a 70 µm line 1.2 mm long with a 600 µm open stub at its middle | 1,239 | 657 grid (145 blocks) | 306 |
+| mcurve | `MCurvePCell` at the registry's defaults on the GaAs technology, two leads grown | 1,049 | 361 grid, 235 triangles, 45 curved-row cells | 299 |
+| pad | PCM-2's chamfered pad (300 × 240 µm, one corner cut 80 µm) with a 70 µm feed | 623 | 251 grid (21 blocks), 86 triangles, 12 rotated rectangles | 268 |
+
+A port window (3 substrate heights inward from the port's outer edge, across its cross-section) is never refined (D5).
+
+**The model** (`Pcm8Proto.cs`): the production default mesh's own bases, read through `PlanarLocalGrid.Supports` and
+`PlanarBasisFunctions.HalfSupports` (strips, PMS-4 segments and PCM-7b's whole-cell charge included), on a tiling of the metal
+by every half-support's edges, filled by PCM-3's prototype formulation with moments about each tile's centroid. Refining an
+element adds the bases between its children — a rectangle or block 2 × 2, a triangle 4, a rotated rectangle 2 along its
+long side, a curved-row cell 2 along the curve — so the refined space contains the coarse one, and "refine this element
+alone" is the Schur complement of its new bases against the coarse factorisation: exact, with no re-mesh. Two variants:
+**E**, those bases only (each outer face's flux held uniform), and **E+F**, which also adds one basis per point where the
+children meet an outer face, letting the flux through that face differ on the two sides of the point (the far side a strip
+of the neighbour; skipped where the neighbour is a triangle or a curved-row cell, which carry no strip). E+F is the closer
+model of a refinement the mesher would make. Ports are LFE's grounded edge ports (the product's `EdgePortReturn`); the target
+is the raw port S, which a fixed error box maps to the de-embedded S because the port windows never change.
+
+**Check against production** (`--pcm8 check`, the coarse mesh): the prototype's raw S against `PlanarSolveContext.SolveAt`
+with the same kernel, loss and grounded port.
+
+| fixture | tiles | worst \|ΔS\| | worst VSWR | production s / prototype s |
+|---|---|---|---|---|
+| stub | 674 | 3.6e-7 | 1.000001 | 2.2 / 1.7 |
+| mcurve | 646 | 1.6e-7 | 1.000000 | 1.1 / 1.2 |
+| pad | 372 | 8.7e-7 | 1.000094 | 1.1 / 0.8 |
+
+### 2. A.1 / A.2 — does the indicator point at the right place? (`--pcm8 rank`)
+
+(i) is the jump of the solved charge density to the worst neighbour, over both port excitations, times the element's
+diameter. (ii) is δY_ij ≈ r_iᵀ D⁻¹ r_j with r_j = Z_{children, coarse} I_j (the adjoint of S_ij is port i's own forward
+solution, Z being complex-symmetric) and D the element's own child block, mapped to δS. "True" is the Schur-exact change of
+refining that element alone, max over S entries. "Sum" is the share of Σ true carried by the top fraction; "together" is the
+change of refining the top fraction at once, over the change of refining every element.
+
+| fixture, model | indicator | Spearman vs true | top 10 % / 20 % (sum) | top 10 % / 20 % together |
+|---|---|---|---|---|
+| stub, E | (i) | 0.736 | 46.8 / 68.7 % | 53.4 / 78.0 % |
+| | (ii) | 1.000 | 66.2 / **89.1 %** | 74.6 / 90.8 % |
+| stub, E+F | (i) | 0.729 | 44.9 / 69.1 % | 69.1 / 84.9 % |
+| | (ii) | 0.989 | 66.3 / **90.7 %** | 81.6 / 92.8 % |
+| | oracle | 1 | 69.0 / 91.5 % | 83.7 / 92.8 % |
+| mcurve, E | (i) | 0.658 | 48.8 / 61.5 % | 53.3 / 64.5 % |
+| | (ii) | 1.000 | 76.4 / **91.1 %** | 84.0 / 97.0 % |
+| mcurve, E+F | (i) | 0.615 | 52.8 / 63.1 % | 40.2 / 45.8 % |
+| | (ii) | 0.982 | 74.2 / **87.9 %** | 72.6 / 79.4 % |
+| | oracle | 1 | 78.3 / 91.3 % | 72.4 / 96.6 % |
+| pad, E | (i) | 0.737 | 37.1 / 61.0 % | 43.7 / 70.0 % |
+| | (ii) | 1.000 | 83.3 / **96.3 %** | 87.2 / 96.6 % |
+| pad, E+F | (i) | 0.768 | 40.4 / 72.9 % | 60.8 / 86.5 % |
+| | (ii) | 0.986 | 85.3 / **96.6 %** | 98.6 / 113.0 % |
+| | oracle | 1 | 86.1 / 96.7 % | 100.9 / 112.7 % |
+
+- **(ii) ranks almost exactly as the true change does** (Spearman 0.98–1.00; in model E its value is 0.45–1.27× the true one on
+  the pad, median 0.95). That is partly by construction: it is the exact change with the coarse system's coupling dropped from the
+  Schur complement. (i) points at the rim and at block edges, not at what moves S.
+- **What (ii)'s top 20 % is made of:** stub 42 blocks and 20 elementary grid cells; mcurve 49 triangles and 11 grid cells;
+  pad 30–31 grid cells, 20–22 triangles, 1–2 rotated rectangles, 1 block. **A third (stub) to a half (pad) of what it picks is
+  an elementary grid cell** — the long rim cells of the edge fan — which R-pcm8-2 can only refine by splitting below the grid.
+- **Cost of (ii):** the child–coarse block is 0.79–2.60× N² entries (E: stub 0.99×, mcurve 0.79×, pad 1.52×; E+F: 1.92×,
+  0.86×, 2.60×) — comparable to the coarse matrix itself, not a small fraction of it.
+
+### 3. A.3 — the loop (`--pcm8 loop`): solve → (ii) → refine the top 20 % with 2:1 kept → re-solve
+
+Stop at VSWR ≤ 1.005 on every reflection and |ΔS| ≤ 1e-3 on every entry between successive passes. "Next level" is the change
+one more uniform level of the CURRENT mesh would make (the fill already holds it).
+
+| fixture, model | pass: N (Δ vs previous: VSWR / \|ΔS\|) | stops at | next level from there |
+|---|---|---|---|
+| stub, E | 1,239 → 1,487 (1.0023 / 9.99e-4) | pass 1, N 1,487 | 6.1e-4 |
+| stub, E+F | 1,239 → 1,626 (1.0024 / 1.04e-3) → 2,234 (1.0012 / 5.3e-4) | pass 2, N 2,234 | 3.5e-4 |
+| mcurve, E | 1,049 → 1,240 (1.0004 / 2.1e-4) | pass 1, N 1,240 | 8.0e-5 |
+| mcurve, E+F | 1,049 → 1,265 (1.0008 / 3.8e-4) | pass 1, N 1,265 | **2.3e-3** |
+| pad, E | 623 → 814 (1.40 / 3.1e-3) → 1,135 (1.19 / 1.6e-3) → 1,685 (1.09 / 8.0e-4) | never (VSWR); \|ΔS\| at pass 3 | 4.9e-4 |
+| pad, E+F | 623 → 882 (1.42 / 3.3e-3) → 1,334 (1.19 / 1.6e-3) → 2,099 (1.09 / 8.3e-4) | never (VSWR); \|ΔS\| at pass 3 | **2.3e-3** |
+
+Uniform refinement in the same models (every element each level):
+
+| fixture, model | U0 → U1 (N, VSWR / \|ΔS\|) | U1 → U2 (N, VSWR / \|ΔS\|) | first level meeting the tolerance |
+|---|---|---|---|
+| stub, E | 2,463, 1.0026 / 1.10e-3 | 7,359, 1.0013 / 5.4e-4 | U2 (N 7,359) |
+| stub, E+F | 3,073, 1.0026 / 1.12e-3 | over the 9,000 cap | — |
+| mcurve, E | 1,875, 1.0004 / 2.2e-4 | 5,089, 1.0002 / 7.7e-5 | U1 (N 1,875) |
+| mcurve, E+F | 1,930, 1.0010 / 4.8e-4 | 5,330, 1.0044 / **2.2e-3** | U1 by the test, but U2 then moves 2.2e-3 |
+| pad, E | 1,573, 1.41 / 3.2e-3 | 5,349, 1.19 / 1.6e-3 | none within the cap |
+| pad, E+F | 1,958, 1.37 / 2.9e-3 | 7,191, 1.09 / 8.4e-4 | \|ΔS\| at U2; VSWR none |
+
+What the numbers say:
+
+1. **In model E the loop does what the brief hoped**: fewer unknowns than uniform for the same S on every fixture — stub
+   1,487 against U1's 2,463 for the same S (1e-4 apart) and against U2's 7,359 to meet the tolerance; mcurve 1,240 against
+   1,875; pad pass 2 (1,135) within 1.5e-4 of U2 (5,349).
+2. **In model E+F it does not.** On the pad the adaptive S goes −0.54885 → −0.55154 → −0.55288 → −0.55355 (real part)
+   while uniform goes −0.54885 → −0.55121 → −0.55050: after three passes the two are 3.6e-3 apart and moving apart, and the
+   next uniform level from each adaptive pass pulls back toward the uniform answer (1.1e-3, 1.9e-3, 2.3e-3). On MCurve both
+   the loop and uniform pass the stopping test after one level (3.8e-4, 4.8e-4) and the second level then moves S by 2.2e-3
+   — the stopping test on successive passes is not an error estimate at the 1e-3 level here.
+3. **The pad's reflection can never meet VSWR ≤ 1.005** within reach. |S11| = 0.991, so the two impedances are almost pure
+   reactance and the complex VSWR between them reads their small resistances: |ΔS| 8e-4 is VSWR 1.09. The production
+   de-embedded S11 is the same (|S11| = 0.989). A stopping rule in VSWR needs |ΔS| ~5e-5 on such a port.
+4. **The default meshes are already close.** One more uniform level moves S by 1.1e-3 (stub), 4.8e-4 (mcurve) and 2.9e-3
+   (pad); production's own density doubling moves the de-embedded S by 1.8e-4, 1.8e-3 and 2.9e-4 (table below).
+
+**Today's way** (`--pcm8 prod`): uniform density through the production mesher and the production solve, de-embedded, the
+grounded port, one frequency.
+
+| fixture | mesh | N | s | VSWR / \|ΔS\| vs the previous row |
+|---|---|---|---|---|
+| stub | default | 1,239 | 2.9 | — |
+| | ×2 (40 cells/λ, 6 edge cells, 8 across) | 4,037 | 20.8 | 1.00035 / 1.8e-4 |
+| mcurve | default | 1,049 | 3.8 | — |
+| | ×2 | 2,983 | 18.0 | 1.0031 / 1.77e-3 |
+| pad | default | 623 | 2.9 | — |
+| | ×2 | 1,722 | 5.0 | 1.027 / 2.9e-4 |
+| | ×4 (80 cells/λ, 12 edge cells, 16 across) | 3,675 | 14.0 | 1.369 / 3.55e-3 |
+
+The stub's ×4 mesh was stopped by the watchdog (swap); MCurve's ×4 (N 5,983) was not run. The production series is not
+monotone either (the pad's ×2 barely moves, ×4 moves 3.55e-3), so on these fixtures the error at the 1e-3 level is set by
+which family of meshes is refined, not by how many unknowns are spent.
+
+**Time.** The loop costs, in the prototype, 8× (stub), 9× (mcurve) and ~70× (pad, four passes) a single default fill and
+solve in model E; 37×, 10× and ~140× in E+F. The prototype has no translation classes and fills every candidate's child
+rows with the full matrix, so these over-state a production loop; the floor is set by the indicator's child block (0.8–2.6×
+N² per pass, §2) plus each pass's own fill and factorisation, against a production default run of 2.9–3.8 s here.
+
+### 4. What Part B would have needed, had it gone
+
+- **A stopping rule that is an error estimate.** "Next level from the current mesh" (the column above) is one: the fill the
+  indicator needs already holds it, so it costs one more solve. It exposed both failures in §3 that the successive-pass test
+  missed.
+- **A tolerance for high-reflection ports in |ΔS|**, or in VSWR only where |S_ii| is well below 1; the brief's VSWR ≤ 1.005 is
+  unattainable on the pad.
+- **Splitting elementary grid cells below the grid** (R-pcm8-2's separate decision): a third to a half of what (ii) picks.
+- **Interfaces between refined and unrefined elements that do not bias S.** Model E+F's drift on the pad is the open
+  question; model E (faces held uniform) does not show it. Whether it comes from the face splits' far-side strips (a strip of
+  an unrefined neighbour, full depth, its charge on the strip) or from refining 20 % of a resonant structure's rim was not
+  isolated.
+
+### 5. Open, for the owner
+
+1. Whether adaptive refinement is offered at all (brief-pcm-0's open item), given §3.4: on two of three fixtures the default
+   mesh is within ~1e-3 of one more level, and production's own density doubling moves S by 1.8e-4 to 1.8e-3.
+2. If it is: the stopping rule and the tolerance (§4), and whether elementary grid cells may split below the grid.
+3. Indicator (ii) is the part that holds: it ranks elements as the exact change does and costs one child block per pass. If a
+   later design wants a refinement map without a loop (one pass, refine what (ii) points at, solve once), §2 is its evidence.
