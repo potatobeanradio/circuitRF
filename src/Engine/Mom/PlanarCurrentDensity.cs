@@ -154,7 +154,20 @@ public sealed record PlanarCurrentPiece(
     int Cell, int LayerIndex, double XMin, double YMin, double XMax, double YMax,
     Complex Jx, Complex Jy, double Magnitude)
 {
-    public double Area => (XMax - XMin) * (YMax - YMin);
+    public double Area
+    {
+        get
+        {
+            if (Ring is not { } r) return (XMax - XMin) * (YMax - YMin);
+            double a = 0;
+            for (int i = 0, j = r.Count - 1; i < r.Count; j = i++) a += r[j].X * r[i].Y - r[i].X * r[j].Y;
+            return 0.5 * Math.Abs(a);
+        }
+    }
+
+    /// <summary>PCM-6 — a band element's own polygon (its XMin…YMax are the ring's bounding box), or null for a
+    /// rectangle. An overlay draws the ring when it has one, never the box.</summary>
+    public IReadOnlyList<EmPoint>? Ring { get; init; }
 }
 
 public static class PlanarCurrentDensity
@@ -223,6 +236,28 @@ public static class PlanarCurrentDensity
         // below, unchanged.
         List<PlanarCurrentPiece>? pieces = mesh.HasBlocks ? Pieces(mesh, basisCurrents, jx, jy, mag, out max) : null;
 
+        // PCM-6 R-pcm6-1 — a band basis's halves are affine currents on polygons, so its contribution to a cell is exact:
+        // ∫f over the half is f at the half's centroid times its area, and the cell's mean J is that over the cell's area.
+        // A band element's whole current is this; a grid cell carrying a strip of one gets it added to its grid rooftops'.
+        Complex[]? bx = null, by = null;
+        if (PlanarBandMesh.HasBand(mesh))
+        {
+            bx = new Complex[n]; by = new Complex[n];
+            for (int b = 0; b < mesh.Bases.Count; b++)
+            {
+                if (!mesh.Bases[b].IsEdge) continue;
+                var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[b]);
+                foreach (var h in (PlanarBasisHalf[])[ha, hb])
+                {
+                    var (cx, cy) = PlanarPolygonSpectrum.Centroid(h.Ring);
+                    var (fx, fy) = h.Current.At(cx, cy);
+                    double w = h.Area / mesh.Cells[h.CellIndex].Area;
+                    bx[h.CellIndex] += basisCurrents[b] * (fx * w);
+                    by[h.CellIndex] += basisCurrents[b] * (fy * w);
+                }
+            }
+        }
+
         for (int c = 0; c < n && pieces is null; c++)
         {
             var cell = mesh.Cells[c];
@@ -239,10 +274,63 @@ public static class PlanarCurrentDensity
             double tranX = cell.Height > 0 ? cell.Area / cell.Height : 0.0;   // extent across y-flow
             jx[c] = tranY > 0 ? ix[c] / tranY : Complex.Zero;
             jy[c] = tranX > 0 ? iy[c] / tranX : Complex.Zero;
+            if (bx is not null)
+            {
+                if (cell.IsBand) { jx[c] = 0; jy[c] = 0; }      // a band element carries band halves only
+                jx[c] += bx[c]; jy[c] += by![c];
+            }
 
             double m = Math.Sqrt(jx[c].Magnitude * jx[c].Magnitude + jy[c].Magnitude * jy[c].Magnitude);
             mag[c] = m;
             if (m > max) max = m;
+        }
+
+        // PCM-6 — on a band mesh the map is always drawn by pieces, so a band element is coloured as its polygon. A
+        // block mesh's pieces gain the band elements (its grid pieces already carry the strips' share through the cells
+        // the band ring keeps elementary, which are whole pieces).
+        if (bx is not null)
+        {
+            if (pieces is null)
+            {
+                pieces = new List<PlanarCurrentPiece>(n);
+                for (int c = 0; c < n; c++)
+                {
+                    var cell = mesh.Cells[c];
+                    if (cell.IsBand) continue;
+                    pieces.Add(new PlanarCurrentPiece(c, cell.LayerIndex, cell.XMin, cell.YMin, cell.XMax, cell.YMax,
+                                                      jx[c], jy[c], mag[c]));
+                }
+            }
+            else
+                for (int k = 0; k < pieces.Count; k++)
+                {
+                    var pc = pieces[k];
+                    if (bx[pc.Cell] == Complex.Zero && by![pc.Cell] == Complex.Zero) continue;
+                    var pjx = pc.Jx + bx[pc.Cell]; var pjy = pc.Jy + by![pc.Cell];
+                    double pm = Math.Sqrt(pjx.Magnitude * pjx.Magnitude + pjy.Magnitude * pjy.Magnitude);
+                    pieces[k] = pc with { Jx = pjx, Jy = pjy, Magnitude = pm };
+                    max = Math.Max(max, pm);
+                }
+            if (pieces is not null && mesh.HasBlocks)
+                for (int c = 0; c < n; c++)
+                {
+                    if (mesh.Cells[c].IsBand || (bx[c] == Complex.Zero && by![c] == Complex.Zero)) continue;
+                    jx[c] += bx[c]; jy[c] += by![c];        // a strip's cell is elementary: one piece, so its mean is the piece
+                    mag[c] = Math.Sqrt(jx[c].Magnitude * jx[c].Magnitude + jy[c].Magnitude * jy[c].Magnitude);
+                }
+            for (int c = 0; c < n; c++)
+            {
+                var cell = mesh.Cells[c];
+                if (!cell.IsBand) continue;
+                if (mesh.HasBlocks)
+                {
+                    jx[c] = bx[c]; jy[c] = by![c];
+                    mag[c] = Math.Sqrt(jx[c].Magnitude * jx[c].Magnitude + jy[c].Magnitude * jy[c].Magnitude);
+                }
+                pieces!.Add(new PlanarCurrentPiece(c, cell.LayerIndex, cell.XMin, cell.YMin, cell.XMax, cell.YMax,
+                                                  jx[c], jy[c], mag[c]) { Ring = cell.Shape!.Ring });
+                max = Math.Max(max, mag[c]);
+            }
         }
 
         double maxVia = 0;
@@ -274,7 +362,7 @@ public static class PlanarCurrentDensity
         for (int b = 0; b < mesh.Bases.Count; b++)
         {
             var bs = mesh.Bases[b];
-            if (bs.Direction == PlanarBasisDirection.Z) continue;
+            if (bs.Direction == PlanarBasisDirection.Z || bs.IsEdge) continue;   // PCM-6: a band basis is mapped apart
             var (ha, hb) = PlanarLocalGrid.SupportsAnyCell(mesh, bs);
             bool x = bs.Direction == PlanarBasisDirection.X;
             (halves[ha.CellIndex] ??= []).Add((ha, currents[b], x));
@@ -286,6 +374,7 @@ public static class PlanarCurrentDensity
         for (int c = 0; c < n; c++)
         {
             var cell = mesh.Cells[c];
+            if (cell.IsBand) continue;                      // PCM-6: a band element is its own polygon piece
             var hs = halves[c];
             bool whole = true;
             if (hs is not null)
@@ -392,6 +481,59 @@ public static class PlanarCurrentDensity
                 : map.Jy[c] * (cell.Height > 0 ? cell.Area / cell.Height : 0.0);
         }
         return sum;
+    }
+
+    /// <summary>
+    /// <b>PCM-6 R-pcm6-1 — the current crossing a straight cut</b>, <c>∫ J·n̂ dℓ</c> along the segment from
+    /// <paramref name="p0"/> to <paramref name="p1"/> on level <paramref name="layerIndex"/>, n̂ the cut's right-hand normal
+    /// (its direction turned −90°). Exact on any mesh whose halves are affine on convex polygons — a tensor grid or a band —
+    /// because each half's share is its own clipped piece of the cut times the current at that piece's midpoint. A cut
+    /// that runs along a cell edge counts that edge from both sides; choose one through cell interiors.
+    /// </summary>
+    public static Complex CutCurrent(PlanarMesh mesh, Vec<Complex> basisCurrents, EmPoint p0, EmPoint p1,
+                                     int layerIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        double dx = p1.X - p0.X, dy = p1.Y - p0.Y, len = Math.Sqrt(dx * dx + dy * dy);
+        double nx = dy / len, ny = -dx / len;
+        Complex sum = 0;
+        for (int b = 0; b < mesh.Bases.Count; b++)
+        {
+            var bs = mesh.Bases[b];
+            if (bs.Direction == PlanarBasisDirection.Z || bs.AttachesToGround || bs.LayerIndex != layerIndex) continue;
+            var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, bs);
+            foreach (var h in (PlanarBasisHalf[])[ha, hb])
+            {
+                if (Clip(h.Ring, p0, dx, dy) is not var (t0, t1) || !(t1 > t0)) continue;
+                double tm = 0.5 * (t0 + t1);
+                var (fx, fy) = h.Current.At(p0.X + tm * dx, p0.Y + tm * dy);
+                sum += basisCurrents[b] * ((fx * nx + fy * ny) * (t1 - t0) * len);
+            }
+        }
+        return sum;
+    }
+
+    /// <summary>The parameter interval [t0, t1] ⊂ [0, 1] of the segment p0 + t·d inside the convex polygon, or null.</summary>
+    private static (double, double)? Clip(IReadOnlyList<EmPoint> ring, EmPoint p0, double dx, double dy)
+    {
+        int n = ring.Count;
+        double area = 0;
+        for (int i = 0, j = n - 1; i < n; j = i++) area += ring[j].X * ring[i].Y - ring[i].X * ring[j].Y;
+        double s = area >= 0 ? 1 : -1;
+        double t0 = 0, t1 = 1;
+        for (int i = 0; i < n; i++)
+        {
+            var a = ring[i]; var c = ring[(i + 1) % n];
+            double ex = c.X - a.X, ey = c.Y - a.Y;
+            // inside: s·cross(e, p − a) ≥ 0
+            double f0 = s * (ex * (p0.Y - a.Y) - ey * (p0.X - a.X));
+            double fd = s * (ex * dy - ey * dx);
+            if (fd == 0) { if (f0 < 0) return null; continue; }
+            double t = -f0 / fd;
+            if (fd > 0) t0 = Math.Max(t0, t); else t1 = Math.Min(t1, t);
+            if (t0 >= t1) return null;
+        }
+        return (t0, t1);
     }
 
     /// <summary>

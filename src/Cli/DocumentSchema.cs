@@ -369,6 +369,11 @@ internal static class DocumentSchema
         <Name>_em.npy and <Name>.cemr (`-o` moves the Touchstone only). SnpOutputPathOverride is the
         Output name: every one of those files takes it, relative to results/ or absolute.
 
+        Any key of a planar setup's PlanarMesh block can be set for ONE run without writing the file:
+        `circuitrf em <file.cem> --mesh BoundaryCells=Band --mesh Auto=false` (MCP: run analysis=em
+        mesh=[...]); `default` clears a key, and with --dry-run the estimate is of that mesh. An unknown
+        key or value is refused with every key and the values it takes.
+
         This solves the layout topic's microstrip through-line, 1 to 10 GHz at 4 points, in about
         5 seconds on a laptop; |S11| comes back below -35 dB. It is a whole file:
 

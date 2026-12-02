@@ -253,14 +253,34 @@ public sealed class PlanarKernel
         catch (PlanarFeedClearanceRefusedException ex)
             when (meshSettings.LocalGrid && ex.Message.Contains(PlanarPorts.LocalGridDeclineMarker, StringComparison.Ordinal))
         {
-            var shared = SolveOnce(problem, meshSettings with { LocalGrid = false }, ports, freqsHz, settings, ct, control,
-                                   lengthFormat);
+            // Through Solve, not SolveOnce: on the shared grid the band may still meet the window (PCM-6, below).
+            var shared = Solve(problem, meshSettings with { LocalGrid = false }, ports, freqsHz, settings, ct, control,
+                               lengthFormat);
             return shared with
             {
                 Findings = [EmFinding.Note(LocalGridSteppedAsideNote), .. shared.Findings],
             };
         }
+        // PCM-6 R-pcm6-7 — the same step aside for the conforming band: a profile or group read gridline by gridline beside
+        // a feed cannot read the band's elements, so the run is meshed with the staircase and says so, first.
+        // Any feed-clearance refusal of a band run, not only one carrying the band's decline: the profile probe reads the
+        // metal beside a feed gridline by gridline, so band metal along a neighbour's end run reads as the neighbour ENDING,
+        // which declines the profile without the band's words (Schiffman, PCM-6). A genuine clearance breach is refused by
+        // the staircase run too, with its own sentence.
+        catch (PlanarFeedClearanceRefusedException)
+            when (meshSettings.BoundaryCells == PlanarBoundaryCells.Band)
+        {
+            var stair = Solve(problem, meshSettings with { BoundaryCells = PlanarBoundaryCells.Staircase }, ports, freqsHz,
+                              settings, ct, control, lengthFormat);
+            return stair with { Findings = [EmFinding.Note(BandSteppedAsideNote), .. stair.Findings] };
+        }
     }
+
+    /// <summary>PCM-6 — the note a run carries when the band stepped aside for a port's calibration.</summary>
+    public const string BandSteppedAsideNote =
+        "This run is meshed with the staircase rather than the conforming band: a port's calibration takes in a " +
+        "neighbouring conductor or a coupled port, which reads the metal beside the feed gridline by gridline, and the " +
+        "band reaches that window.";
 
     /// <summary>PMS-7 — the note a run carries when the local grid stepped aside for a port's calibration.</summary>
     public const string LocalGridSteppedAsideNote =
@@ -313,6 +333,13 @@ public sealed class PlanarKernel
         // A port to ground needs a conductor to ground; where the artwork has none, one cell of via
         // is built for it and reported. A board that draws its own vias reaches the mesher by
         // reference, exactly as an already-uniform feed does. See PlanarGroundPath's header.
+        // PCM-6 R-pcm6-7 — under Band a port's feed is on the grid (D5), and an edge port drawn on an OBLIQUE edge has no
+        // grid feed to stand on: refused by name, with the edge and the remedy.
+        if (meshSettings.BoundaryCells == PlanarBoundaryCells.Band)
+            foreach (var port in ports)
+                if (PlanarFeedExtension.ObliqueEndFace(problem, port) is var (ea, eb))
+                    throw PlanarBandMesh.ObliquePortRefusal(port.Number, ea, eb, lengthFormat);
+
         var (grounded, _, groundNotes) = PlanarGroundPath.Extend(problem, ports);
 
         var feed = PlanarFeedExtension.ExtendDetailed(grounded, ports, st.Calibration, lengthFormat);
@@ -327,11 +354,16 @@ public sealed class PlanarKernel
                           lengthFormat: lengthFormat, ports: ports, leads: leads,
                           aimOn: st.Fill?.Aim is not null);
         if (!report.CanSolve) throw new PlanarMeshRefusedException(report);
-        // PCM-5 — the mesher builds the conforming band; ports, calibration standards and the solve context read it from
-        // brief PCM-6. Refused here, carrying the mesh, so the run says what it built rather than failing further down.
+        // PCM-6 — a band mesh solves through PlanarBandFill (dense, single-level). What it cannot yet do is refused here,
+        // carrying the mesh, so the run says what it built rather than failing further down: the accelerated solve
+        // (R-pcm6-5) and a band on more than one level or beside a via (R-pcm6-6 — the band fill is single-level).
         if (PlanarBandMesh.HasBand(report.Mesh))
-            throw new PlanarBandRefusedException("a port-driven solve (ports, calibration standards and de-embedding)")
-                { Report = report };
+        {
+            if (st.Fill?.Aim is not null)
+                throw PlanarBandMesh.AcceleratedRefusal(report);
+            if (meshed.RequiresGeneralKernel)
+                throw PlanarBandMesh.MultiLevelRefusal(report);
+        }
 
         ct.ThrowIfCancellationRequested();
 

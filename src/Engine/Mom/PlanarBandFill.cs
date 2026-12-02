@@ -251,6 +251,22 @@ public static class PlanarBandFill
         var grid = new PlanarMesh(mesh.Cells.Take(gridCells).ToArray(), mesh.Bases.Take(gridBases).ToArray(),
                                   mesh.LayerNames, mesh.GridX, mesh.GridY)
         { Films = mesh.Films, Stacks = mesh.Stacks };
+        if (mesh.BlockSource is { } source)
+        {
+            // PCM-6 — on a local-grid mesh the grid block is the support mesh of the SOURCE's grid part: the same supports
+            // in the same order (band elements sort after a level's grid cells, band bases after its grid bases), and a
+            // BlockSource of its own, so the grid fill and its Gram read the block mesh exactly as a mesh with no band does.
+            int sc = 0; while (sc < source.Cells.Count && !source.Cells[sc].IsBand) sc++;
+            int sb = 0; while (sb < source.Bases.Count && !source.Bases[sb].IsEdge) sb++;
+            var gridSource = new PlanarMesh(source.Cells.Take(sc).ToArray(), source.Bases.Take(sb).ToArray(),
+                                            source.LayerNames, source.GridX, source.GridY)
+            { Films = source.Films, Stacks = source.Stacks };
+            grid = PlanarLocalGridFill.SupportMesh(gridSource);
+            if (grid.Cells.Count != gridCells || grid.Bases.Count != gridBases)
+                throw new InvalidOperationException(
+                    $"The support mesh of the band mesh's grid part has {grid.Cells.Count} cells and {grid.Bases.Count} " +
+                    $"bases where the band mesh's grid part has {gridCells} and {gridBases}; the two orders disagree.");
+        }
         var gridCores = PlanarFill.BuildCores(grid, st);
 
         var sw = Stopwatch.StartNew();
@@ -412,7 +428,10 @@ public static class PlanarBandFill
                 throw new PlanarBandRefusedException("the multi-level fill");
             level = c.LayerIndex;
             if (c.IsCut) throw new PlanarBandRefusedException("a cut cell beside a band");
-            if (c.IsBlock) throw new PlanarBandRefusedException("the local grid");
+            // PCM-6 — a local-grid mesh is filled on its SUPPORT mesh (PlanarLocalGridFill.SupportMesh), whose blocks are
+            // supports of their own; the band ring is kept elementary, so no band half lies on one. A block mesh handed
+            // here directly is still refused: its segment rooftops are the support mesh's to resolve.
+            if (c.IsBlock && mesh.BlockSource is null) throw new PlanarBandRefusedException("the local grid");
         }
         foreach (var b in mesh.Bases)
             if (b.IsSegment) throw new PlanarBandRefusedException("the local grid");
@@ -696,6 +715,54 @@ public static class PlanarBandFill
             }
         });
         return p;
+    }
+
+    /// <summary>
+    /// <b>PCM-6 — D4's cell-pulse potential <c>P[cellA, cellB]</c> at one frequency, on demand</b>, over every cell of a
+    /// band mesh: what the grounded edge port (<see cref="PlanarGroundedEdgePort"/>) reads to remove a port rooftop's
+    /// outer pulse. A pair of grid cells is <paramref name="grid"/>'s own value — the grid fill's on-demand P, so the
+    /// pulse removed there is the pulse the grid block assembled — and a pair with a band element is
+    /// <see cref="ScalarPotentialMatrix(PlanarBandCores, PlanarKernelTerms)"/>'s band-row arithmetic with the frequency's
+    /// terms, memoised. Single-level only, as the band fill is.
+    /// </summary>
+    public static Func<int, int, Complex> PulsePotential(PlanarBandCores cores, PlanarKernelTerms termsQ,
+                                                         Func<int, int, Complex> grid)
+    {
+        ArgumentNullException.ThrowIfNull(cores);
+        ArgumentNullException.ThrowIfNull(termsQ);
+        ArgumentNullException.ThrowIfNull(grid);
+        var st = cores.Settings;
+        int mg = cores.GridCellCount;
+        var t = termsQ.With(st.Order, cores.RhoFloorM);
+        var rem = RemainderOf(t, cores);
+        var sup = cores.Supports;
+        bool wantRad = cores.Kernels > 2;
+        int q9 = 9 * cores.Kernels;
+        var memo = new System.Collections.Concurrent.ConcurrentDictionary<long, Complex>();
+        return (i, j) =>
+        {
+            if (i < mg && j < mg) return grid(i, j);
+            int a = Math.Max(i, j), c = Math.Min(i, j);
+            long key = (long)a << 32 | (uint)c;
+            if (memo.TryGetValue(key, out var hit)) return hit;
+            int s = cores.SupportOfCell[a], sc = cores.SupportOfCell[c];
+            var sa = sup[s]; var sb = sup[sc];
+            var q = new double[q9];
+            ReadOnlySpan<double> Q;
+            if (CachedSlot(cores, s, sc) is { } slot) Q = cores.NearQ.AsSpan(slot * q9, q9);
+            else
+            {
+                SingularMoments(sa, sb, a == c, st, wantRad, q);
+                Q = q;
+            }
+            Complex r = RemainderPulse(sa, sb, RemainderNodes(RuleOf(sa, sb, a == c, st), st), rem);
+            double aa = sa.Area * sb.Area;
+            Complex v = (t.Inverse * Q[0] + t.Log * Q[9] + r) / aa;
+            if (wantRad && t.ExtractsLinear) v += t.Linear * Q[18] / aa;
+            if (t.ExtractsConstant) v += t.Constant;
+            memo[key] = v;
+            return v;
+        };
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

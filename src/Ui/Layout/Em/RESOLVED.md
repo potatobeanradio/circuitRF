@@ -1303,3 +1303,33 @@ align with the column above, Merged shapes greyed with its multi-level reason, a
   box, a face port at each face, a refused instance's cross) with a stale build discarded, and the preview equal to ForSetup
   shape for shape. PNGs looked at: the section (three instances, one refused, children disabled; one instance's options open),
   the layout with a Pin-mode and a Cell-mode cut and their arrows, and the preview.
+
+## PCM-6 — the mesh overlay and the current map on a band (2026-12-01)
+
+The engine half is `src/Engine/Mom/RESOLVED.md` §PCM-6.
+
+- **A band element is drawn as its polygon** (`LayoutRenderer.AddCell` reads `PlanarCell.Shape`); its `XMin…YMax` are
+  only the ring's bounding box, and drawing those painted a rectangle over the triangles and rotated rows the band
+  exists to show. The heat map fills the same polygon: on a band mesh the map always comes as pieces
+  (`PlanarCurrentDensityMap.Pieces`), a band element being one piece with its `Ring`.
+- **Zoomed out**, the decimated grid draws the grid's own lines only; a band element has none, so it is skipped there
+  (the same rule that already draws a cut cell's grid rectangle at that zoom).
+- **`em --mesh Key=Value`** (`docs/design/cli.md` §8.2b) sets a planar setup's `PlanarMesh` keys for one run, through
+  `EmSetupPersistence.ApplyPlanarMeshOverrides`, which round-trips the block through the `.cem` reader so an override is
+  the file's own line. MCP `run mesh`; `reference em-setup` says so. The preflight refuses what the run refuses on a band
+  (an oblique-edge port before meshing; the accelerated solve or a layered stack after it, with the mesh).
+
+PNGs (UiSnapshot `--clay … --planar-mesh` / `--planar-run`), looked at:
+
+- `pad-band-mesh.png` — a 2 mm pad with one corner chamfered by 0.8 mm, fed by a 1.1 mm line, on 20 mil RO4350B: rotated
+  rows along the chamfer, triangles between them and the grid, each drawn as its polygon.
+- `pad-band-current.png` — the same run at 5 GHz: the chamfer's triangles and rows filled by the heat map (where the
+  mesh-only picture shows the layout's own fill), the feed's edge peak setting the scale.
+- `mcurve-band-mesh.png` — MCurvePCell on the shipped MMIC technology: the arc as curved-row trapezoids with a fanned
+  triangle column at each end; the preflight's refusal (a layered stack) printed beside it, as the run would refuse.
+- `klopf-band-mesh.png` / `klopf-band-current.png` — the shipped Klopfenstein taper, one frequency (6 GHz): chained
+  rows along both flanks and triangles through the middle, coloured along the whole taper; the grown feed leads are left
+  uncoloured, as on any mesh.
+
+The chamfered-pad and MCurve inputs are `tools/PcmBandSpike --pcm6 snapinputs`, placed in workspaces made with
+`circuitrf new workspace` / `new cell`.

@@ -453,6 +453,14 @@ public static class EmRunService
             leads  = feed.Leads;
         }
 
+        // PCM-6 R-pcm6-7 — what PlanarKernel.Solve refuses before it meshes, refused here too: an edge port drawn on an
+        // oblique edge under Band.
+        if (setup.PlanarMesh.BoundaryCells == PlanarBoundaryCells.Band)
+            foreach (var port in ports.Ports)
+                if (PlanarFeedExtension.ObliqueEndFace(problem, port) is var (ea, eb))
+                    return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
+                        PlanarBandMesh.ObliquePortRefusal(port.Number, ea, eb, previewFmt).Message);
+
         PlanarMeshReport report;
         var preMesh = PlanarMemoryCheck.WithMachineCeiling(setup.PlanarMesh, memoryCeilingBytes,
                                                            CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes);
@@ -485,6 +493,18 @@ public static class EmRunService
         // MIM-13 item 3 — AllFindings, not AsNotes(Notes): the mesher classes its own sentences
         // now, and flattening them here is what put a warning at the weight of the core count.
         findings.AddRange(report.AllFindings);
+
+        // PCM-6 R-pcm6-5/6 — and what it refuses right after meshing a band: the accelerated solve, a multi-level or
+        // layered layout. With the mesh, as the run's refusal carries it.
+        if (PlanarBandMesh.HasBand(report.Mesh))
+        {
+            if (setup.AcceleratedSolve)
+                return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
+                                             PlanarBandMesh.AcceleratedRefusal().Message, report);
+            if (meshed.RequiresGeneralKernel)
+                return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
+                                             PlanarBandMesh.MultiLevelRefusal().Message, report);
+        }
 
         // The memory check a run makes before it fills anything, said here as a warning (a check
         // asks no one). The run's own mesh also carries any feed it grows, so it can be a little larger.
@@ -1514,8 +1534,9 @@ public static class EmRunService
         }
         catch (PlanarBandRefusedException ex)
         {
-            // PCM-5 — Boundary cells = Band built a mesh the solve cannot read yet (brief PCM-6). The user's setting, so a
-            // refusal naming it, carrying the mesh the run built so its count is still reported.
+            // PCM-6 — Boundary cells = Band on a run the band cannot serve (the accelerated solve, a multi-level or layered
+            // layout, a port on an oblique edge). The user's setting, so a refusal naming it, carrying the mesh when one was
+            // built so its count is still reported.
             if (ex.Report is { } r) notes.AddRange(r.Notes);
             var d = EmDiagnostics.Forwarded("mesh", ex.Message);
             return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,

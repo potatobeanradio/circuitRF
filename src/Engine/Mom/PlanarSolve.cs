@@ -155,11 +155,26 @@ public sealed class PlanarSolveContext
     /// <para>The R17 ceiling is still checked in the constructor, eagerly: a refusal has to happen at
     /// setup (R-dcl-1), which is a decision about N and needs no cores to make.</para>
     /// </summary>
-    public PlanarFillCores Cores => _cores.Value;
+    public PlanarFillCores Cores => _band is { } band ? band.Value.GridCores : _cores.Value;
+
+    /// <summary>
+    /// <b>PCM-6 — the band fill's cores, on a mesh carrying a conforming band</b>, or null on every other mesh. Built on
+    /// first use like <see cref="Cores"/>, which on such a mesh is their grid sub-mesh's (what a kernel is re-floored
+    /// for and what the grid block of the matrix is).
+    /// </summary>
+    public PlanarBandCores? BandCores => _band?.Value;
+    private readonly Lazy<PlanarBandCores>? _band;
+
+    /// <summary>
+    /// <b>CL1's Gram ⟨f_m, f_n⟩ of THIS mesh</b> — the grid cores' own, or on a band mesh the band fill's
+    /// (<see cref="PlanarGram.Build(PlanarBandCores)"/>), so a power budget books exactly the loss the matrix carried.
+    /// </summary>
+    public PlanarGram Gram => _band is { } band ? _bandGram ??= PlanarGram.Build(band.Value) : _cores.Value.Gram;
+    private PlanarGram? _bandGram;
 
     /// <summary>Whether <see cref="Cores"/> has actually been built yet — M4's own counter, per
     /// context, beside the per-mesh one on <see cref="PlanarCoreBuildCounter"/>.</summary>
-    public bool CoresBuilt => _cores.IsValueCreated;
+    public bool CoresBuilt => _band?.IsValueCreated ?? _cores.IsValueCreated;
 
     /// <summary>How long this mesh's core build took, or 0 while it has not happened. Summed into a
     /// run's reported <c>CoreBuildMs</c>, which before M4 was measured around the constructor.</summary>
@@ -188,8 +203,11 @@ public sealed class PlanarSolveContext
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(ports);
-        // PCM-4 — ports, standards and the sweep read a band mesh from brief PCM-6 on; until then it is refused by name.
-        PlanarBandMesh.EnsureNoBand(mesh, "the sweep (ports, calibration standards and de-embedding)");
+        // PCM-6 — a mesh carrying a conforming band is filled by PlanarBandFill (dense, single-level). The accelerated
+        // solve does not project a band element (R-pcm6-5): refused by name, never solved on the wrong operator.
+        bool band = PlanarBandMesh.HasBand(mesh);
+        if (band && (settings ?? PlanarFillSettings.Default).Aim is not null)
+            throw PlanarBandMesh.AcceleratedRefusal();
         // PMS-5 — a block mesh is solved on its support mesh: the same bases in the same order, so the ports' basis
         // indices are unchanged, and every cell index this context hands the fill is a support's. PMS-6 — the
         // accelerator reads it too: its projection, near set and near-pair cores are all taken on the supports.
@@ -221,6 +239,14 @@ public sealed class PlanarSolveContext
         // P2/M4 — LazyThreadSafetyMode.ExecutionAndPublication (the default): a de-embedded run fans
         // the standards out across workers, so two of them can reach the same context at once and the
         // core must be built exactly once whichever wins.
+        if (band)
+            _band = new Lazy<PlanarBandCores>(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                var built = PlanarBandFill.BuildCores(mesh, Settings);
+                CoreBuildMs = sw.Elapsed.TotalMilliseconds;
+                return built;
+            });
         _cores = new Lazy<PlanarFillCores>(() =>
         {
             var sw = Stopwatch.StartNew();
@@ -287,6 +313,17 @@ public sealed class PlanarSolveContext
             LastAccelerator = PlanarAimOperator.Build(_aimGeometry.Value, k.VectorPotential, k.Scalar, omega,
                                                       FactorProgress);
             return Excite(LastAccelerator, () => SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar), omega);
+        }
+
+        if (_band is { } bandCores)
+        {
+            // PCM-6 — the band fill: the grid block is today's on the grid sub-mesh and the band rows are PlanarBandFill's.
+            // The grounded edge port's pulse on a band mesh is the band fill's own P (a port's feed is on the grid, D5, but
+            // its rooftops see every cell's pulse).
+            var bandSystem = PlanarSystem.Build(bandCores.Value, k.VectorPotential, k.Scalar, omega);
+            return Excite(bandSystem,
+                          () => PlanarBandFill.PulsePotential(bandCores.Value, k.Scalar, SingleLevelPulse(EntryCores, k.Scalar)),
+                          omega);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
@@ -2406,7 +2443,7 @@ public static class PlanarSolve
         // too; a null Loss on them says the metal's share is the hard zero.
         PlanarConductorLossInputs? ConductorLoss() =>
             fillSt.ConductorLoss is not null || dut.Mesh.Films.Count > 0
-                ? conductorInputs ??= new PlanarConductorLossInputs(fillSt.ConductorLoss, dut.Cores.Gram, dut.Levels)
+                ? conductorInputs ??= new PlanarConductorLossInputs(fillSt.ConductorLoss, dut.Gram, dut.Levels)
                 : null;
 
         // ── R-prt-2/3 + PCAL2: what the ports resolved to, and whether their feeds are clear ─────

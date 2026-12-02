@@ -745,6 +745,24 @@ per mode: its number, f in GHz, Q, Q unloaded (when there are ports) and the reg
 electric energy. A driven setup with wave ports writes its `.sNp` renormalised from each wave port's mode
 impedance to its Z0, and the header's port line says so.
 
+### 8.2b A planar setup's mesh for one run: `--mesh Key=Value` (PCM-6)
+
+```
+circuitrf em line.cem --mesh BoundaryCells=Band                          # oblique and curved edges meshed as drawn
+circuitrf em line.cem --mesh Auto=false --mesh CellsPerWavelength=40     # one rung of a convergence ladder
+circuitrf em line.cem --mesh BoundaryCells=Band --dry-run                # the estimate of that mesh
+```
+
+`--mesh` sets keys of the `.cem`'s `PlanarMesh` block **for this run only**, `--solver`'s terms: nothing is written back,
+the run's notes and `--json` carry `cli.em.mesh-overridden` naming every key set, so a result is never taken for the saved
+setup's, and the `.sNp`'s provenance hash already covers what changed. **The keys and values are the file's own** —
+`EmSetupPersistence.ApplyPlanarMeshOverrides` writes the block as the file would, sets the keys and reads it back
+through the `.cem` reader, so an override means exactly what the same line in the file means and is refused for the same
+reasons; `default` clears a key that has one. An unknown key or value is refused (`cli.em.mesh-override`) with every key
+and the values it takes, which is how a caller with no other documentation finds them (`reference em-setup` lists them
+too). It is refused on a 3D or thermal setup and with `--component`. With `--dry-run` the `check` and `explain` behind the
+estimate read the overridden setup. MCP: `run analysis=em mesh=["BoundaryCells=Band"]`.
+
 ### 8.3 What goes where, and the three lists
 
 §3.1's split, applied: the summary and the written file paths are **stdout**; progress, the resolved

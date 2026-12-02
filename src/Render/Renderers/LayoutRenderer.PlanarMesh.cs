@@ -150,6 +150,14 @@ public static partial class LayoutRenderer
             {
                 if (cellShown is not null && !cellShown(pc.Cell)) continue;
                 fill.Color = HeatColor(piecesMax > 0 ? pc.Magnitude / piecesMax : 0, theme);
+                if (pc.Ring is { } ring)
+                {
+                    // PCM-6 — a band element is coloured as its own polygon, never its bounding box.
+                    using var piecePath = new SKPath();
+                    AddRing(piecePath, ring, ps, toDbu);
+                    canvas.DrawPath(piecePath, fill);
+                    continue;
+                }
                 float x0 = ps.X(pc.XMin * toDbu), x1 = ps.X(pc.XMax * toDbu);
                 float y0 = ps.Y(pc.YMax * toDbu), y1 = ps.Y(pc.YMin * toDbu);
                 canvas.DrawRect(SKRect.Create(x0, y0, x1 - x0, y1 - y0), fill);
@@ -164,7 +172,7 @@ public static partial class LayoutRenderer
             if (cellShown is not null && !cellShown(i)) continue;
             var c = cells[i];
             fill.Color = HeatColor(cellScalar(i), theme);
-            if (c.Region is null)
+            if (c.Region is null && c.Shape is null)
             {
                 float x0 = ps.X(c.XMin * toDbu), x1 = ps.X(c.XMax * toDbu);
                 float y0 = ps.Y(c.YMax * toDbu), y1 = ps.Y(c.YMin * toDbu);
@@ -225,6 +233,13 @@ public static partial class LayoutRenderer
     /// </summary>
     private static void AddCell(SKPath path, PlanarCell c, PathSpace ps, double toDbu)
     {
+        // PCM-6 R-pcm6-2 — a band element (a triangle, a rotated rectangle, a curved-row trapezoid) is drawn as its own
+        // polygon; its XMin…YMax are only the ring's bounding box.
+        if (c.Shape is { } shape)
+        {
+            AddRing(path, shape.Ring, ps, toDbu);
+            return;
+        }
         if (c.Region is null)
         {
             float x0 = ps.X(c.XMin * toDbu), x1 = ps.X(c.XMax * toDbu);
@@ -241,6 +256,14 @@ public static partial class LayoutRenderer
                 path.LineTo(ps.X(piece[k].X * toDbu), ps.Y(piece[k].Y * toDbu));
             path.Close();
         }
+    }
+
+    private static void AddRing(SKPath path, IReadOnlyList<EmPoint> ring, PathSpace ps, double toDbu)
+    {
+        if (ring.Count < 3) return;
+        path.MoveTo(ps.X(ring[0].X * toDbu), ps.Y(ring[0].Y * toDbu));
+        for (int k = 1; k < ring.Count; k++) path.LineTo(ps.X(ring[k].X * toDbu), ps.Y(ring[k].Y * toDbu));
+        path.Close();
     }
 
     /// <summary>
@@ -391,6 +414,7 @@ public static partial class LayoutRenderer
         var ys = new SortedSet<double>();
         foreach (var c in cells)
         {
+            if (c.IsBand) continue;   // PCM-6 — a band element has no grid lines; zoomed out, the grid's are what is drawn
             xs.Add(c.XMin); xs.Add(c.XMax);
             ys.Add(c.YMin); ys.Add(c.YMax);
         }
@@ -409,6 +433,7 @@ public static partial class LayoutRenderer
         using var path = new SKPath();
         foreach (var c in cells)
         {
+            if (c.IsBand) continue;
             float cx0 = ps.X(c.XMin * toDbu), cx1 = ps.X(c.XMax * toDbu);
             float cy0 = ps.Y(c.YMin * toDbu), cy1 = ps.Y(c.YMax * toDbu);
 

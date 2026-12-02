@@ -78,8 +78,8 @@ public static class PlanarBeamwidth
         {
             var basis = mesh.Bases[b];
             if (basis.Direction == PlanarBasisDirection.Z || basis.AttachesToGround) continue;
-            Complex t = basisCurrents[b] * RooftopSpectrum.Of(mesh, basis, kx, ky);
-            if (basis.Direction == PlanarBasisDirection.X) mx += t; else my += t;
+            var (tx, ty) = RooftopSpectrum.Vector(mesh, basis, kx, ky);   // PCM-6: a band basis is a vector
+            mx += basisCurrents[b] * tx; my += basisCurrents[b] * ty;
         }
         return (mx, my);
     }

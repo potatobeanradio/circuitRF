@@ -256,6 +256,53 @@ public sealed class PlanarGram
                     "support the two-contribution Gram slot does not cover.");
         }
 
+        return Pack(n, acc, anySecond);
+    }
+
+    /// <summary>
+    /// <b>PCM-6 — the Gram of a mesh carrying a conforming band</b>: the grid sub-mesh's own (<see cref="Build(PlanarMesh)"/>
+    /// on <see cref="PlanarBandCores.GridMesh"/>, whose bases are the band mesh's first ones in the same order) and every
+    /// entry with a band basis in it, which is the band fill's own conductor-loss Gram (<c>PlanarBandFill.GramEntries</c>),
+    /// so a power budget books exactly the loss the matrix carried. Single-level, as the band fill is.
+    /// </summary>
+    public static PlanarGram Build(PlanarBandCores cores)
+    {
+        ArgumentNullException.ThrowIfNull(cores);
+        var mesh = cores.Mesh;
+        int n = mesh.Bases.Count;
+        var acc = new Dictionary<(int I, int J), (double V, int Layer, double V2, int Layer2)>();
+        bool anySecond = false;
+        var grid = Build(cores.GridMesh);
+        for (int i = 0; i < grid.UnknownCount; i++)
+            for (int k = grid.RowPtr[i]; k < grid.RowPtr[i + 1]; k++)
+            {
+                acc[(i, grid.ColIdx[k])] = (grid.Value[k], grid.Layer[k], grid.Value2?[k] ?? 0.0,
+                                            grid.Value2 is null ? -1 : grid.Layer2![k]);
+                if (grid.Value2 is not null) anySecond = true;
+            }
+        foreach (var (bi, bj, g, cell) in PlanarBandFill.GramEntries(cores))
+        {
+            if (g == 0) continue;
+            var key = (Math.Min(bi, bj), Math.Max(bi, bj));
+            int sheetClass = mesh.SheetClassOf(mesh.Cells[cell]);
+            if (!acc.TryGetValue(key, out var prev)) acc[key] = (g, sheetClass, 0.0, -1);
+            else if (prev.Layer == sheetClass) acc[key] = (prev.V + g, prev.Layer, prev.V2, prev.Layer2);
+            else if (prev.Layer2 < 0 || prev.Layer2 == sheetClass)
+            {
+                acc[key] = (prev.V, prev.Layer, prev.V2 + g, sheetClass);
+                anySecond = true;
+            }
+            else
+                throw new InvalidOperationException(
+                    $"Bases {bi} and {bj} share cells of three different sheet classes, which the two-contribution Gram " +
+                    "slot does not cover.");
+        }
+        return Pack(n, acc, anySecond);
+    }
+
+    private static PlanarGram Pack(int n, Dictionary<(int I, int J), (double V, int Layer, double V2, int Layer2)> acc,
+                                   bool anySecond)
+    {
         // ── pack to CSR, rows ascending, columns ascending within a row ───────────────────────
         var counts = new int[n];
         foreach (var k in acc.Keys) counts[k.I]++;

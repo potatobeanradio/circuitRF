@@ -518,4 +518,52 @@ public sealed class EmCliVerbTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, forced);
         Assert.True(File.Exists(snp));
     }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+    // PCM-6 — `em --mesh Key=Value`: a planar setup's mesh for one run, in the .cem's own keys
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>An override means what the same line in the file means: setting BoundaryCells on the default mesh gives
+    /// the default mesh with that one value, <c>default</c> clears it again, and an unknown key or value is refused with
+    /// the keys and what they take.</summary>
+    [Fact]
+    public void MeshOverride_MeansTheFilesOwnLine_AndRefusesWithTheKeys()
+    {
+        var setup = new EmSetup { AnalysisKind = CircuitRF.Engine.Mom.EmAnalysisKind.Planar };
+        Assert.Null(EmSetupPersistence.ApplyPlanarMeshOverrides(setup, [("boundarycells", "band"), ("CellsPerWavelength", "40")]));
+        Assert.Equal(EmSetup.DefaultPlanarMesh with { BoundaryCells = CircuitRF.Engine.Mom.PlanarBoundaryCells.Band, CellsPerWavelength = 40 },
+                     setup.PlanarMesh);
+        Assert.Null(EmSetupPersistence.ApplyPlanarMeshOverrides(setup, [("BoundaryCells", "default"), ("CellsPerWavelength", "20")]));
+        Assert.Equal(EmSetup.DefaultPlanarMesh, setup.PlanarMesh);
+
+        var bad = EmSetupPersistence.ApplyPlanarMeshOverrides(setup, [("Boundary", "Band")]);
+        Assert.Contains("BoundaryCells (Staircase|Conformal|Band|default)", bad, StringComparison.Ordinal);
+        Assert.Contains("is not a value of BoundaryCells",
+                        EmSetupPersistence.ApplyPlanarMeshOverrides(setup, [("BoundaryCells", "Triangles")]), StringComparison.Ordinal);
+        Assert.Equal(EmSetup.DefaultPlanarMesh, setup.PlanarMesh);
+    }
+
+    /// <summary>Through the CLI, on the shipped Hairpin (a dry run writes nothing): --mesh BoundaryCells=Band estimates
+    /// the band's mesh and says it was set for this run only, the .cem is not touched, and a bad key exits 1 naming the
+    /// keys.</summary>
+    [Fact]
+    public void MeshOverride_OnTheCli_EstimatesThatMesh_SavesNothing_AndRefusesABadKey()
+    {
+        string cem = Path.Combine(RepoRoot(), "examples", "Planar Filters", "Hairpin", "em", "Hairpin Planar.cem");
+        string before = File.ReadAllText(cem);
+        var (plainExit, plainOut, _) = RunCli(RepoRoot(), "em", cem, "--dry-run");
+        var (meshExit, meshOut, meshErr) = RunCli(RepoRoot(), "em", cem, "--dry-run", "--mesh", "BoundaryCells=Band");
+        output.WriteLine(plainOut + "\n---\n" + meshOut + meshErr);
+        Assert.Equal(0, plainExit);
+        Assert.Equal(0, meshExit);
+        Assert.Contains("mesh for this run only", meshErr, StringComparison.Ordinal);
+        string Unknowns(string text) => System.Text.RegularExpressions.Regex.Match(text, @"Estimate:\s+\S.*?([\d,]+) unknowns").Groups[1].Value;
+        Assert.NotEqual("", Unknowns(plainOut));
+        Assert.NotEqual(Unknowns(plainOut), Unknowns(meshOut));
+        Assert.Equal(before, File.ReadAllText(cem));
+
+        var (badExit, _, badErr) = RunCli(RepoRoot(), "em", cem, "--mesh", "Cells=40");
+        Assert.Equal(1, badExit);
+        Assert.Contains("CellsPerWavelength (a whole number)", badErr, StringComparison.Ordinal);
+    }
 }

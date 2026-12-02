@@ -836,6 +836,13 @@ internal static class ToolCatalog
                        + "Simulate Anyway."),
                      // A thermal setup driven from a circuit: one of the CIRCUIT's globals (brief-em3d-79).
                      Set,
+                     // PCM-6 — a planar setup's mesh for this run only, in the .cem's own PlanarMesh keys.
+                     new("mesh", "--mesh", OptKind.StrRepeat,
+                         "A planar .cem's mesh for this run only, as Key=Value in the .cem's own PlanarMesh keys "
+                       + "(reference em-setup lists them): [\"BoundaryCells=Band\"] meshes oblique and curved edges as drawn, "
+                       + "[\"Auto=false\", \"CellsPerWavelength=40\"] refines, LocalGrid=false, EdgeMesh=true, CurrentModel=Sheet, "
+                       + "default clears a key. Nothing is saved; the run's notes and the result say it was overridden. An unknown "
+                       + "key or value is refused with every key and its values. With dryRun the estimate is of the overridden mesh."),
                      new("workspace", "--workspace", OptKind.Path,
                          "The workspace this run is on behalf of. For em, the .cws paths resolve against "
                        + "(default: the nearest one above the .cem). For a loose .csch kept outside any "

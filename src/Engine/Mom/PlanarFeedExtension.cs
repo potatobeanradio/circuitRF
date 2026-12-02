@@ -862,6 +862,57 @@ public static class PlanarFeedExtension
     }
 
     /// <summary>
+    /// <b>PCM-6 R-pcm6-7 — the drawn edge an edge port sits on, when it is OBLIQUE</b> (not square to the port's side),
+    /// or null. The first metal met marching in from the named side along the port's transverse line is on one outline
+    /// edge; a square end face is the ordinary case and returns null, as does a port this cannot place (another
+    /// refusal names that).
+    /// </summary>
+    public static (EmPoint A, EmPoint B)? ObliqueEndFace(PlanarProblem problem, PlanarPort port)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        ArgumentNullException.ThrowIfNull(port);
+        if (port.Kind != PlanarPortKind.Edge || !TryLevelOf(problem, port, out int layer)) return null;
+        var polys = problem.Layers[layer].Polygons;
+        bool alongX = port.Direction == PlanarBasisDirection.X;
+        bool fromLow = port.Side is PlanarPortSide.MinX or PlanarPortSide.MinY;
+        double t = alongX ? port.Location.Y : port.Location.X;
+        double best = fromLow ? double.PositiveInfinity : double.NegativeInfinity;
+        int bestPoly = -1;
+        for (int p = 0; p < polys.Count; p++)
+        {
+            var (x0, y0, x1, y1) = polys[p].Bounds();
+            double tol = 1e-9 * Math.Max(Math.Max(x1 - x0, y1 - y0), 1e-12);
+            foreach (var (a, b) in RunsAlong(polys[p], alongX, t, tol))
+            {
+                double outer = fromLow ? a : b;
+                if (fromLow ? outer < best : outer > best) { best = outer; bestPoly = p; }
+            }
+        }
+        if (bestPoly < 0 || double.IsInfinity(best)) return null;
+        var ring = polys[bestPoly].Outer;
+        var (bx0, by0, bx1, by1) = polys[bestPoly].Bounds();
+        double scale = Math.Max(bx1 - bx0, by1 - by0), on = 1e-9 * Math.Max(scale, 1e-12);
+        var hit = alongX ? new EmPoint(best, t) : new EmPoint(t, best);
+        (EmPoint, EmPoint)? atVertex = null;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var a = ring[i]; var b = ring[(i + 1) % ring.Count];
+            double dx = b.X - a.X, dy = b.Y - a.Y, len = Math.Sqrt(dx * dx + dy * dy);
+            if (!(len > 0)) continue;
+            double dist = Math.Abs(dx * (hit.Y - a.Y) - dy * (hit.X - a.X)) / len;
+            double along = (dx * (hit.X - a.X) + dy * (hit.Y - a.Y)) / (len * len);
+            if (dist > on || along < -1e-9 || along > 1 + 1e-9) continue;
+            // square to the port's side: an x-directed port's face runs along y, and vice versa
+            double across = alongX ? Math.Abs(dx) : Math.Abs(dy);
+            if (across <= 1e-9 * len) return null;
+            // a vertex hit on a square face's corner: keep looking for the square edge through it
+            if (along is < 1e-9 or > 1 - 1e-9) { atVertex ??= (a, b); continue; }
+            return (a, b);
+        }
+        return atVertex;
+    }
+
+    /// <summary>
     /// The polygon the port drives and its END FACE: the first metal met marching in from the named
     /// side along the port's own transverse line, required to be a SINGLE straight segment of the
     /// outline lying on that face.

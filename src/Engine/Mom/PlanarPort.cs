@@ -2577,6 +2577,40 @@ public static class PlanarPorts
     /// to the shared grid. One spelling, so the decline and the fallback cannot drift apart.</summary>
     internal const string LocalGridDeclineMarker = "the mesh is on the local grid";
 
+    /// <summary>PCM-6 R-pcm6-7 — the phrase every band decline carries, which <c>PlanarKernel.Solve</c> reads to fall back
+    /// to the staircase.</summary>
+    internal const string BandDeclineMarker = "the conforming band reaches the feed's window";
+
+    internal static string BandProfileDecline(string who, string what) =>
+        $"{who} was not widened to take {what}: {BandDeclineMarker}, and the band's triangles and rotated rows are not " +
+        "read gridline by gridline, so a profile read that way would not be a cross-section of the mesh being solved. " +
+        "Set Boundary cells to Staircase for this run, or separate the feeds.";
+
+    /// <summary>
+    /// <b>PCM-6 R-pcm6-7 — whether a band element lies where a passive-neighbour profile (PCAL3) or a calibration group
+    /// (PCAL4) reads the metal beside a feed</b>: the feed's OUTERMOST column (between its drawn edge and its reference
+    /// plane — the cross-section the probe walks outward along, gridline by gridline), on the port's level, within
+    /// <paramref name="lateralM"/> of its profile. A band element is invisible to that walk, so it would read as a gap. What
+    /// the probe then checks along the end run (each neighbour's uniformity) already declines where metal goes missing,
+    /// so the run itself is not part of the window: widening it to the whole end run sent eight shipped examples whose
+    /// bands curve nowhere near a reference plane back to the staircase.
+    /// </summary>
+    internal static bool BandInFeedWindow(PlanarMesh mesh, PlanarPortResolution port, int endRunCells, double lateralM)
+    {
+        if (!PlanarBandMesh.HasBand(mesh)) return false;
+        bool alongX = port.Direction == PlanarBasisDirection.X;
+        double a0 = Math.Min(port.OuterEdgeM, port.ReferencePlaneM), a1 = Math.Max(port.OuterEdgeM, port.ReferencePlaneM);
+        double t0 = port.TransverseLines[0] - lateralM, t1 = port.TransverseLines[^1] + lateralM;
+        foreach (var c in mesh.Cells)
+        {
+            if (!c.IsBand || c.LayerIndex != port.LayerIndex) continue;
+            double l0 = alongX ? c.XMin : c.YMin, l1 = alongX ? c.XMax : c.YMax;
+            double u0 = alongX ? c.YMin : c.XMin, u1 = alongX ? c.YMax : c.XMax;
+            if (l1 > a0 && l0 < a1 && u1 > t0 && u0 < t1) return true;
+        }
+        return false;
+    }
+
     internal static string LocalGridProfileDecline(string who, string what) =>
         $"{who} was not widened to take {what}: {LocalGridDeclineMarker}, and the metal beside a port's feed " +
         "window is meshed in blocks that span several gridlines, so a profile read gridline by gridline would not be a " +
@@ -2655,6 +2689,12 @@ public static class PlanarPorts
         if (mesh.HasBlocks)
         {
             declined = LocalGridProfileDecline(Who(), "a passive neighbour into its calibration standard");
+            return null;
+        }
+
+        if (BandInFeedWindow(mesh, port, endRunCells, passiveRequiredM))
+        {
+            declined = BandProfileDecline(Who(), "a passive neighbour into its calibration standard");
             return null;
         }
 
@@ -2948,6 +2988,12 @@ public static class PlanarPorts
         if (mesh.HasBlocks)
         {
             declined = LocalGridProfileDecline(Who(), "its driven neighbours into one calibration group");
+            return null;
+        }
+
+        if (BandInFeedWindow(mesh, port, endRunCells, drivenRequiredM))
+        {
+            declined = BandProfileDecline(Who(), "its driven neighbours into one calibration group");
             return null;
         }
 

@@ -22,12 +22,39 @@ internal static class EmDryRun
     /// setup's own, walked by <c>explain --component-ports</c> (built and verified, nothing meshed for them, nothing written).
     /// <c>check</c>'s half reads a <c>.cem</c> with the same list, so the estimate is of the problem the run would solve.</param>
     public static int Run(string input, string? setupName, string? device, string? memoryLimit, int? maxCores = null,
-                          string? componentPorts = null, string? portAt = null)
+                          string? componentPorts = null, string? portAt = null,
+                          IReadOnlyList<(string Key, string Value)>? mesh = null)
     {
         // The estimate is the run's: check meshes the problem with the list the run would build, not the file's own.
         List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries = null;
         if (componentPorts is not null && (entries = ComponentPortSpellings.Parse(componentPorts, portAt, out string? why)) is null)
             return JsonRun.Fail(CliDiagnostics.EmComponentPorts(why!));
+        // PCM-6 — `--mesh` is refused here as the run would refuse it, before check and explain read the setup with it.
+        if (mesh is { Count: > 0 })
+        {
+            if (DocumentKinds.Classify(input) != DocumentKind.EmSetup)
+                return JsonRun.Fail(CliDiagnostics.EmMeshOverride("--mesh sets a .cem's planar mesh, and this is not a .cem."));
+            CircuitRF.Design.Layout.Em.EmSetup trial;
+            try { trial = CircuitRF.Design.Layout.Em.EmSetupPersistence.LoadFromFile(input); }
+            catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.EmMeshOverride(ex.Message)); }
+            if (trial.Is3D || trial.IsThermal)
+                return JsonRun.Fail(CliDiagnostics.EmMeshOverride(
+                    $"--mesh sets a planar setup's mesh, and '{trial.Name}' is a {(trial.IsThermal ? "thermal" : "3D")} setup."));
+            if (CircuitRF.Design.Layout.Em.EmSetupPersistence.ApplyPlanarMeshOverrides(trial, mesh) is { } meshWhy)
+                return JsonRun.Fail(CliDiagnostics.EmMeshOverride(meshWhy));
+            string said = string.Join(", ", mesh.Select(m => $"{m.Key}={m.Value}"));
+            Console.Error.WriteLine($"[circuitRF] mesh for this run only (the .cem is not saved): {said}");
+            JsonRun.Note(CliDiagnostics.EmMeshOverridden(said));
+        }
+        Check.PlanarMeshOverride.Value = mesh is { Count: > 0 } ? mesh : null;
+        try { return Estimate(input, setupName, device, memoryLimit, maxCores, componentPorts, portAt, entries); }
+        finally { Check.PlanarMeshOverride.Value = null; }
+    }
+
+    private static int Estimate(string input, string? setupName, string? device, string? memoryLimit, int? maxCores,
+                                string? componentPorts, string? portAt,
+                                List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries)
+    {
         Check.ComponentPortsOverride.Value = entries;
         int checkExit;
         try { checkExit = Check.Run([input]); }

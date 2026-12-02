@@ -803,6 +803,9 @@ internal static class Explain
         EmSetup setup;
         try { setup = EmSetupPersistence.LoadFromFile(full); }
         catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.ExplainUnreadable(path, ex.Message)); }
+        // PCM-6 — em --dry-run --mesh: explained as the run would build it.
+        if (Check.PlanarMeshOverride.Value is { Count: > 0 } meshKeys && !setup.Is3D && !setup.IsThermal)
+            EmSetupPersistence.ApplyPlanarMeshOverrides(setup, meshKeys);
 
         // brief-em3d-42 R-em3d42-5b — LayoutRef names the geometry document, a .clay or a .c3d.
         if (C3dSetups.IsThreeDView(EmSetupResolver.ResolveLayoutPath(full, setup.LayoutRef, cws)))

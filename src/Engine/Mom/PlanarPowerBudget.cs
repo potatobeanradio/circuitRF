@@ -350,6 +350,7 @@ public static class PlanarSurfaceWaveLaunch
 
         var terms = new List<PlanarGuidedModePower>(report.Modes.Count);
         double total = 0;
+        var edgeHalves = RooftopSpectrum.EdgeHalves(mesh);   // PCM-6 — null on a mesh with no band
 
         foreach (var mode in report.Modes)
         {
@@ -387,6 +388,14 @@ public static class PlanarSurfaceWaveLaunch
                     for (int bi = 0; bi < mesh.Bases.Count; bi++)
                     {
                         var basis = mesh.Bases[bi];
+                        if (edgeHalves?[bi] is { } eh)
+                        {
+                            // PCM-6 — a band basis transforms as a vector over its two polygons.
+                            var (tx, ty) = RooftopSpectrum.OfEdge(eh.A, eh.B, kx, ky);
+                            jx[basis.LayerIndex] += basisCurrents[bi] * tx;
+                            jy[basis.LayerIndex] += basisCurrents[bi] * ty;
+                            continue;
+                        }
                         Complex t = basisCurrents[bi] * RooftopSpectrum.Of(mesh, basis, kx, ky);
                         if (basis.Direction == PlanarBasisDirection.X) jx[basis.LayerIndex] += t;
                         else                                          jy[basis.LayerIndex] += t;

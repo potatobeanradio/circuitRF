@@ -229,10 +229,36 @@ public static class PlanarBandMesh
         return false;
     }
 
+    /// <summary>PCM-6 R-pcm6-5 — the accelerated solve does not project a band element onto its auxiliary grid.</summary>
+    public static PlanarBandRefusedException AcceleratedRefusal(PlanarMeshReport? report = null) => new("the accelerated solve",
+        "Boundary cells = Band: the accelerated solve projects rectangles and their rooftops onto its auxiliary grid, not " +
+        "the band's polygons, so this mesh is not solved accelerated. Turn Accelerated solve off to solve it dense, or set " +
+        "Boundary cells to Staircase.") { Report = report };
+
+    /// <summary>PCM-6 R-pcm6-6 — the band's fill is single-level, on one slab.</summary>
+    public static PlanarBandRefusedException MultiLevelRefusal(PlanarMeshReport? report = null) => new("the multi-level fill",
+        "Boundary cells = Band: the band's fill is written for one conductor level over one dielectric, and this layout " +
+        "has more than one level, a via, or a stack of several dielectrics. Set Boundary cells to Staircase for it.")
+        { Report = report };
+
+    /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
+    public static PlanarBandRefusedException ObliquePortRefusal(int port, EmPoint a, EmPoint b,
+                                                                SurfaceMesher.PlanarLengthFormat? format = null)
+    {
+        string P(EmPoint p) => $"({Len(p.X, format)}, {Len(p.Y, format)})";
+        return new("a port on an oblique edge",
+            $"Boundary cells = Band: port {port} sits on an oblique edge, from {P(a)} to {P(b)}. A port's feed is meshed on " +
+            "the grid and needs a square end: draw a short feed square to the port's side at that end (the solver's own " +
+            "calibration lead then grows from it), or set Boundary cells to Staircase.");
+    }
+
+    private static string Len(double m, SurfaceMesher.PlanarLengthFormat? format)
+        => format is { } f ? f(m) : SurfaceMesher.Eng(m) + "m";
+
     /// <summary>The one refusal sentence for a consumer that cannot yet read a band mesh.</summary>
     public static string Refusal(string consumer)
         => $"This mesh carries a conforming band (Boundary cells = Band), and {consumer} cannot yet use one. " +
-           "The band's own fill is PlanarBandFill; every other consumer reads it from brief PCM-6 on.";
+           "Mesh it with Boundary cells = Staircase for that.";
 
     /// <summary>Throws <see cref="PlanarBandRefusedException"/> naming <paramref name="consumer"/> when the mesh has a band.</summary>
     public static void EnsureNoBand(PlanarMesh mesh, string consumer)
@@ -361,11 +387,15 @@ public static class PlanarBandMesh
 /// <summary>
 /// <b>PCM-4 — a consumer was handed a band mesh it cannot yet read.</b> A refusal, not an engine error: the mesh is sound.
 /// </summary>
-public sealed class PlanarBandRefusedException(string consumer)
-    : NotSupportedException(PlanarBandMesh.Refusal(consumer))
+public sealed class PlanarBandRefusedException : NotSupportedException
 {
+    public PlanarBandRefusedException(string consumer) : base(PlanarBandMesh.Refusal(consumer)) => Consumer = consumer;
+
+    /// <summary>PCM-6 — a refusal whose whole sentence, reason and remedy included, is its own.</summary>
+    public PlanarBandRefusedException(string consumer, string message) : base(message) => Consumer = consumer;
+
     /// <summary>What refused.</summary>
-    public string Consumer { get; } = consumer;
+    public string Consumer { get; }
 
     /// <summary>PCM-5 — the mesh that was refused, when the refusal comes after meshing: its count is the run's own, so
     /// a caller can still say what the run built (null where the refusal is not about one mesh).</summary>

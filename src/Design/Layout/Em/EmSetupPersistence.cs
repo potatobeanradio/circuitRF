@@ -1855,6 +1855,74 @@ public static class EmSetupPersistence
         return FromFileModel(file);
     }
 
+    // ── `em --mesh Key=Value` — a planar setup's mesh for one run, in the file's own words ─────────────────────────────
+
+    /// <summary>
+    /// <b>The keys <see cref="ApplyPlanarMeshOverrides"/> takes</b> — the <c>.cem</c>'s own <c>PlanarMesh</c> keys, each with
+    /// the values it accepts. The legacy <c>TransmissionLineMesh</c> key is read from old files and never written, so it is
+    /// not offered here (<c>CurrentModel</c> says the same thing).
+    /// </summary>
+    public static IReadOnlyList<(string Key, string Values)> PlanarMeshKeys { get; } =
+        [.. PlanarMeshProperties().Select(p => (p.Name, Values(p.PropertyType)))];
+
+    private static IEnumerable<System.Reflection.PropertyInfo> PlanarMeshProperties()
+        => typeof(CemPlanarMesh).GetProperties().Where(p => p.CanWrite && p.Name != nameof(CemPlanarMesh.TransmissionLineMesh));
+
+    private static string Values(Type t)
+    {
+        var u = Nullable.GetUnderlyingType(t) ?? t;
+        string v = u == typeof(bool) ? "true|false"
+                 : u.IsEnum ? string.Join("|", Enum.GetNames(u))
+                 : u == typeof(int) ? "a whole number"
+                 : "a number";
+        return Nullable.GetUnderlyingType(t) is null ? v : v + "|default";
+    }
+
+    /// <summary>
+    /// <b>Sets <paramref name="overrides"/> on <paramref name="setup"/>'s planar mesh, in memory</b>: each key is a key of
+    /// the <c>.cem</c>'s <c>PlanarMesh</c> block (case-insensitive) and each value is what the file would hold — a word for
+    /// an enum, true/false, a number, or <c>default</c> to clear a key that has one. The block is written as the file would
+    /// write it, the keys are set, and it is read back through <see cref="Deserialize"/>, so an override means exactly what
+    /// the same line in the file means and is refused for the same reasons. Nothing is saved. Returns null, or why not.
+    /// </summary>
+    public static string? ApplyPlanarMeshOverrides(EmSetup setup, IReadOnlyList<(string Key, string Value)> overrides)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(overrides);
+        if (overrides.Count == 0) return null;
+        var root = System.Text.Json.Nodes.JsonNode.Parse(Serialize(setup))!.AsObject();
+        var block = root["PlanarMesh"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+        var props = PlanarMeshProperties().ToList();
+        foreach (var (key, value) in overrides)
+        {
+            var prop = props.FirstOrDefault(p => p.Name.Equals(key.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (prop is null)
+                return $"'{key}' is not a planar mesh key. The keys are " +
+                       string.Join(", ", PlanarMeshKeys.Select(k => $"{k.Key} ({k.Values})")) + ".";
+            string v = value.Trim();
+            var type = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+            bool nullable = Nullable.GetUnderlyingType(prop.PropertyType) is not null;
+            System.Text.Json.Nodes.JsonNode? node;
+            if (v.Equals("default", StringComparison.OrdinalIgnoreCase) && nullable) node = null;
+            else if (type == typeof(bool) && bool.TryParse(v, out bool b)) node = b;
+            else if (type == typeof(int) && int.TryParse(v, System.Globalization.NumberStyles.Integer,
+                                                         System.Globalization.CultureInfo.InvariantCulture, out int i)) node = i;
+            else if (type == typeof(double) && double.TryParse(v, System.Globalization.NumberStyles.Float,
+                                                               System.Globalization.CultureInfo.InvariantCulture, out double d)
+                     && double.IsFinite(d)) node = d;
+            else if (type.IsEnum && Enum.GetNames(type).FirstOrDefault(n => n.Equals(v, StringComparison.OrdinalIgnoreCase)) is { } name)
+                node = name;
+            else
+                return $"{prop.Name}={value} is not a value of {prop.Name}; it takes {Values(prop.PropertyType)}.";
+            block[prop.Name] = node;
+        }
+        root["PlanarMesh"] = block;
+        try { setup.PlanarMesh = Deserialize(root.ToJsonString()).PlanarMesh; }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or ArgumentException)
+        { return ex.Message; }
+        return null;
+    }
+
     public static EmSetup LoadFromFile(string path)
     {
         var setup = Deserialize(GzipTextFile.ReadAllTextAutoGzip(path));

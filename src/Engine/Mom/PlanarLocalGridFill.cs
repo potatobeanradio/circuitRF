@@ -113,6 +113,11 @@ public static class PlanarLocalGridFill
             var (sp, sq) = (spans[p], spans[q]);
             int lp = src.Cells[sp.Cell].LayerIndex, lq = src.Cells[sq.Cell].LayerIndex;
             if (lp != lq) return lp.CompareTo(lq);
+            // PCM-6 — a band element follows its level's grid cells (R-pcm4-6 / D4), in its own order. It has no grid
+            // position, and the local grid keeps every cell a band basis touches elementary, so its span is itself.
+            bool bp = src.Cells[sp.Cell].IsBand, bq = src.Cells[sq.Cell].IsBand;
+            if (bp != bq) return bp ? 1 : -1;
+            if (bp) return sp.Cell.CompareTo(sq.Cell);
             if (sp.Y0 != sq.Y0) return sp.Y0.CompareTo(sq.Y0);
             if (sp.X0 != sq.X0) return sp.X0.CompareTo(sq.X0);
             if (sp.Y1 != sq.Y1) return sp.Y1.CompareTo(sq.Y1);

@@ -272,6 +272,11 @@ public static class PlanarDcSolve
         private int        _nodeCount;
         private int        _groundNode = NoNode;
         private readonly List<(int A, int B, double G)> _branches = [];
+        // PCM-6 R-pcm6-4 — on a band mesh the bases on and beside the band are MIXED branches: their currents are unknowns
+        // tied by R = Rs·⟨f_m, f_n⟩ (the Gram, which a two-point flux on a triangle is not consistent with). Per branch its
+        // two nodes; the R entries as (k, l, R) with k ≤ l over branch indices.
+        private readonly List<(int A, int B)> _mixed = [];
+        private readonly List<(int K, int L, double R)> _mixedR = [];
         private int[]      _plus  = [];                // per port: super-node of its + terminal
         private int[]      _minus = [];
         private int[]      _numbers = [];               // per port: the number the design gave it
@@ -325,9 +330,12 @@ public static class PlanarDcSolve
             bool anyPec = false;
             if (net._x is { } x)
                 x.AddInternal(problem, mesh, nodeOf, net._branches, ref anyPec);
+            var mixed = PlanarBandMesh.HasBand(mesh)
+                ? net.AddMixed(problem, mesh, nodeOf, cut, ref anyPec)
+                : null;
             for (int bi = 0; bi < mesh.Bases.Count; bi++)
             {
-                if (cut[bi]) continue;
+                if (cut[bi] || (mixed is not null && mixed[bi])) continue;
                 var b = mesh.Bases[bi];
                 if (net._x is { } xb && xb.Touches(b))
                 {
@@ -393,6 +401,90 @@ public static class PlanarDcSolve
                 }
             }
             return net;
+        }
+
+        /// <summary>
+        /// <b>PCM-6 R-pcm6-4 — the band's conduction, in the basis's own algebra.</b> Every band basis, and every grid
+        /// rooftop with a half on a cell a band half also lies on, is a MIXED branch: its current is an unknown, its node
+        /// equation is the same ±1 incidence a resistor's is, and its own equation is <c>Σ_n R_mn I_n = φ_A − φ_B</c> with
+        /// <c>R_mn = Σ_cells Rs·⟨f_m, f_n⟩</c> — the Galerkin form of E = Rs·J whose lumped diagonal IS the two-point
+        /// resistor on a rectangle. The consistent Gram is what a triangle needs: a two-point flux between centroids is
+        /// exact only where the line joining them is normal to the shared edge. A mixed branch's Gram coupling to a basis
+        /// that stays a resistor is added to its diagonal (row-sum lumping, exact for a current uniform along the run), so
+        /// the seam between the two is consistent. A local-grid block's bases stay the expansion's.
+        /// </summary>
+        public bool[] AddMixed(PlanarProblem problem, PlanarMesh mesh, int[] nodeOf, bool[] cut, ref bool anyPec)
+        {
+            int n = mesh.Bases.Count;
+            var halves = new (PlanarBasisHalf A, PlanarBasisHalf B)?[n];
+            var bandCell = new bool[mesh.Cells.Count];
+            for (int b = 0; b < n; b++)
+            {
+                var bs = mesh.Bases[b];
+                if (!bs.IsEdge) continue;
+                halves[b] = PlanarBasisFunctions.HalfSupports(mesh, bs);
+                bandCell[bs.CellA] = bandCell[bs.CellB] = true;
+            }
+            var mixed = new bool[n];
+            for (int b = 0; b < n; b++)
+            {
+                var bs = mesh.Bases[b];
+                if (cut[b] || bs.Direction == PlanarBasisDirection.Z || bs.AttachesToGround) continue;
+                if (_x is { } x && x.Touches(bs)) continue;
+                if (!bs.IsEdge && !bandCell[bs.CellA] && !bandCell[bs.CellB]) continue;
+                halves[b] ??= PlanarBasisFunctions.HalfSupports(mesh, bs);
+                mixed[b] = true;
+            }
+
+            // every half on every cell that carries a mixed branch's half, mixed or not
+            var mixedCell = new bool[mesh.Cells.Count];
+            for (int b = 0; b < n; b++)
+                if (mixed[b]) mixedCell[mesh.Bases[b].CellA] = mixedCell[mesh.Bases[b].CellB] = true;
+            var onCell = new Dictionary<int, List<(int Basis, PlanarBasisHalf H)>>();
+            for (int b = 0; b < n; b++)
+            {
+                var bs = mesh.Bases[b];
+                if (cut[b] || bs.Direction == PlanarBasisDirection.Z || bs.AttachesToGround) continue;
+                if (!mixedCell[bs.CellA] && !mixedCell[bs.CellB]) continue;
+                if (_x is { } x && x.Touches(bs)) continue;
+                var (ha, hb) = halves[b] ??= PlanarBasisFunctions.HalfSupports(mesh, bs);
+                foreach (var h in (PlanarBasisHalf[])[ha, hb])
+                    if (mixedCell[h.CellIndex])
+                        (onCell.TryGetValue(h.CellIndex, out var l) ? l : onCell[h.CellIndex] = []).Add((b, h));
+            }
+
+            var index = new int[n];
+            Array.Fill(index, -1);
+            for (int b = 0; b < n; b++)
+            {
+                if (!mixed[b]) continue;
+                var bs = mesh.Bases[b];
+                index[b] = _mixed.Count;
+                _mixed.Add((nodeOf[bs.CellA], nodeOf[bs.CellB]));
+            }
+
+            var acc = new Dictionary<(int, int), double>();
+            foreach (var (cell, list) in onCell)
+            {
+                double rs = CellSheetResistance(problem, mesh, mesh.Cells[cell], ref anyPec);
+                if (!(rs > 0)) rs = PecSheetResistance;
+                foreach (var (bm, hm) in list)
+                {
+                    if (!mixed[bm]) continue;
+                    foreach (var (bn, hn) in list)
+                    {
+                        double g = rs * PlanarHalfGram.Overlap(hm, hn);
+                        if (g == 0) continue;
+                        // a resistor partner's coupling goes on the diagonal (row-sum lumping)
+                        var key = mixed[bn] ? (index[bm], index[bn]) : (index[bm], index[bm]);
+                        if (key.Item1 > key.Item2) continue;            // the symmetric pair is visited from the other side
+                        acc[key] = acc.GetValueOrDefault(key) + g;
+                    }
+                }
+            }
+            foreach (var ((k, l), r) in acc.OrderBy(e => e.Key.Item1).ThenBy(e => e.Key.Item2))
+                _mixedR.Add((k, l, r));
+            return mixed;
         }
 
         /// <summary>Tie one terminal's cells into a single node and return it. A port terminal is an
@@ -697,6 +789,9 @@ public static class PlanarDcSolve
                 int ra = rep[a], rb = rep[b];
                 if (ra != rb) br.Add((ra, rb, g));
             }
+            // PCM-6 — the mixed branches, in super-node terms. Kept even inside one terminal: their currents are coupled.
+            var mb = new (int A, int B)[_mixed.Count];
+            for (int k = 0; k < mb.Length; k++) mb[k] = (rep[_mixed[k].A], rep[_mixed[k].B]);
 
             // The terminals, THROUGH rep — for the same reason the branches are. Build wrote a
             // Find() result into _plus/_minus, and a LATER port's Tie can union that root under a
@@ -721,6 +816,11 @@ public static class PlanarDcSolve
             for (int i = 0; i < _nodeCount; i++) comp[i] = i;
             int CompOf(int i) { while (comp[i] != i) i = comp[i] = comp[comp[i]]; return i; }
             foreach (var (a, b, _) in br)
+            {
+                int ra = CompOf(a), rb = CompOf(b);
+                if (ra != rb) comp[rb] = ra;
+            }
+            foreach (var (a, b) in mb)
             {
                 int ra = CompOf(a), rb = CompOf(b);
                 if (ra != rb) comp[rb] = ra;
@@ -786,6 +886,7 @@ public static class PlanarDcSolve
             int IsleOf(int i) { while (isle[i] != i) i = isle[i] = isle[isle[i]]; return i; }
             void JoinIsle(int a, int b) { a = IsleOf(a); b = IsleOf(b); if (a != b) isle[b] = a; }
             foreach (var (a, b, _) in br) JoinIsle(a, b);
+            foreach (var (a, b) in mb) JoinIsle(a, b);
             for (int i = 0; i < p; i++) if (active[i]) JoinIsle(plus[i], minus[i]);
 
             var live = new HashSet<int>();
@@ -800,6 +901,7 @@ public static class PlanarDcSolve
             // null vector and the factorisation is singular.
             var touched = new bool[_nodeCount];
             foreach (var (a, b, _) in br) { touched[a] = true; touched[b] = true; }
+            foreach (var (a, b) in mb) { touched[a] = true; touched[b] = true; }
             for (int i = 0; i < p; i++)
                 if (active[i]) { touched[plus[i]] = true; touched[minus[i]] = true; }
 
@@ -823,10 +925,16 @@ public static class PlanarDcSolve
                 nodeIndex[i] = nNode++;
             }
 
+            // PCM-6 — one current unknown per mixed branch whose island is live, between the nodes and the sources.
+            var mixedIndex = new int[mb.Length];
+            int nMixed = 0;
+            for (int k = 0; k < mb.Length; k++)
+                mixedIndex[k] = live.Contains(IsleOf(mb[k].A)) ? nNode + nMixed++ : -1;
+
             var portIndex = new int[p];
             Array.Fill(portIndex, -1);
             int nSrc = 0;
-            for (int i = 0; i < p; i++) if (active[i]) portIndex[i] = nNode + nSrc++;
+            for (int i = 0; i < p; i++) if (active[i]) portIndex[i] = nNode + nMixed + nSrc++;
 
             if (nSrc == 0) return y;
 
@@ -836,16 +944,36 @@ public static class PlanarDcSolve
             // is a change of variable, so the answer is unchanged.
             double scale = 0;
             foreach (var (_, _, g) in br) scale += g;
-            scale = br.Count > 0 && scale > 0 ? scale / br.Count : 1.0;
+            int scaleCount = br.Count;
+            foreach (var (k, l, r) in _mixedR) if (k == l && r > 0) { scale += 1.0 / r; scaleCount++; }
+            scale = scaleCount > 0 && scale > 0 ? scale / scaleCount : 1.0;
 
-            int n = nNode + nSrc;
-            var tri = new CoordinateStorage<double>(n, n, br.Count * 4 + nSrc * 4 + n);
+            int n = nNode + nMixed + nSrc;
+            var tri = new CoordinateStorage<double>(n, n, br.Count * 4 + nSrc * 4 + n + mb.Length * 4 + _mixedR.Count * 2);
             foreach (var (a, b, g) in br)
             {
                 int ia = nodeIndex[a], ib = nodeIndex[b];
                 if (ia >= 0) tri.At(ia, ia, g);
                 if (ib >= 0) tri.At(ib, ib, g);
                 if (ia >= 0 && ib >= 0) { tri.At(ia, ib, -g); tri.At(ib, ia, -g); }
+            }
+            // PCM-6 — a mixed branch k, its unknown x_k = I_k/scale: +I_k leaves node A and arrives at node B (the basis's
+            // A → B current), and its own row is scale·(Σ_l R_kl·I_l − φ_A + φ_B) = 0, symmetric with the node rows.
+            for (int k = 0; k < mb.Length; k++)
+            {
+                int c = mixedIndex[k];
+                if (c < 0) continue;
+                int ia = nodeIndex[mb[k].A], ib = nodeIndex[mb[k].B];
+                if (ia >= 0) { tri.At(ia, c,  scale); tri.At(c, ia,  scale); }
+                if (ib >= 0) { tri.At(ib, c, -scale); tri.At(c, ib, -scale); }
+            }
+            foreach (var (k, l, r) in _mixedR)
+            {
+                int ck = mixedIndex[k], cl = mixedIndex[l];
+                if (ck < 0 || cl < 0) continue;
+                double v = -scale * scale * r;
+                tri.At(ck, cl, v);
+                if (k != l) tri.At(cl, ck, v);
             }
             for (int k = 0; k < p; k++)
             {

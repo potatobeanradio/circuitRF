@@ -15611,3 +15611,196 @@ MKlopf took the chains above.
   (`PlanarBandElements.cs`, `PlanarBandFill.cs`, `PlanarBandTriangulation.cs` — 35 internal-invariant messages that were
   never added to `user-facing-text-allowlist.txt`); it failed the same way before this brief, and nothing here adds a line.
 - **Test cost**: G6 solves four 484–948-unknown meshes (2–3 s each in Debug); G4 is 64 ms.
+
+## PCM-6 — everything that reads the mesh, on a band (2026-12-01)
+
+`docs/briefs/brief-pcm-6-consumers.md`. A band mesh now SOLVES: `PlanarKernel.Solve` → `PlanarSolve` →
+`PlanarSolveContext` fills it with `PlanarBandFill` (dense, one level, one slab), the ports and the calibration standards
+stay on the grid (D5), and every reader below either reads a band element as the polygon it is or refuses by name.
+Production code: `PlanarSolveContext` (band cores, the band Gram, the band pulse potential), `PlanarBandFill.PulsePotential`,
+`PlanarGram.Build(PlanarBandCores)`, `PlanarPolygonSpectrum.cs` (new), `RooftopSpectrum.OfEdge`/`Vector`/`EdgeHalves`,
+`PlanarCurrentDensity` (band pieces, `CutCurrent`), `PlanarHalfGram.cs` (new), `PlanarDcSolve`'s mixed branches,
+`PlanarFeedExtension.ObliqueEndFace`, `PlanarPorts.BandInFeedWindow`, `PlanarKernel`'s band refusals and Staircase
+fallback, `PlanarLocalGridFill` (band elements in the support mesh), `PlanarBandMesh`'s refusal factories, and
+`LayoutRenderer.PlanarMesh` (polygons). Gates: `tests/Engine.Tests/Mom/Pcm6ConsumerTests.cs`. Measurements:
+`tools/PcmBandSpike --pcm6 farfield|local|examples` (Release, under a memory watchdog, one solve at a time).
+
+### 1. Reader by reader
+
+- **The solve itself.** `PlanarSolveContext` builds `PlanarBandCores` lazily (as it builds `PlanarFillCores`), and
+  `Cores` on a band mesh is their grid sub-mesh's — what a kernel is re-floored against and what the grid block of Z is.
+  `Gram` is new: the grid cores' own, or on a band mesh `PlanarGram.Build(PlanarBandCores)` (the grid sub-mesh's Gram plus
+  the band fill's own `GramEntries`), so the conductor-loss power term books exactly the loss the matrix carried; the
+  power budget reads `dut.Gram` now rather than `dut.Cores.Gram`. **The grounded edge port** (LFE) removes a port
+  rooftop's outer pulse through the fill's own cell-pulse potential; on a band mesh that is `PlanarBandFill.PulsePotential`
+  — the grid fill's on-demand P for a pair of grid cells, the band fill's static-P arithmetic with the frequency's terms
+  for a pair with a band element. The port's rooftops are on the grid (D5) but see every cell's pulse.
+- **R-pcm6-1 — current density.** A band half is an affine current on a polygon, so its share of a cell is exact:
+  f at the half's centroid times its area, over the cell's area. A band element's J is that sum; a grid cell carrying a
+  strip of a band edge gets it added to its grid rooftops' ½·I rule. On a band mesh the map is always drawn by pieces,
+  each band element a piece with its own `Ring` (never its bounding box). `PlanarCurrentDensity.CutCurrent` integrates
+  J·n̂ along any straight cut exactly (each half's clipped piece times the current at its midpoint) on a tensor grid or a
+  band.
+- **R-pcm6-2 — the overlay.** `AddCell` draws a band element's ring; the heat map fills it (`PlanarCurrentPiece.Ring`);
+  the decimated zoomed-out grid skips band elements, which have no grid lines. `src/Ui/Layout/Em/RESOLVED.md` §PCM-6.
+- **R-pcm6-3 — far field.** `PlanarPolygonSpectrum.Affine`: ∫ f e^{jk·r} dS for an affine f on any simple polygon, as
+  e^{jk·o}[c′F₀ + M·F₁] with F₀ = ∫e^{jk·u}, F₁ = ∫u e^{jk·u} about the centroid. For |k|R > 1 both are an EDGE SUM
+  (divergence theorem: F₀ = Σ_e (−j c_e/|k|²) e^{jk·m_e} sinc(k·d_e/2), F₁ = −j∇_k F₀ term by term); for |k|R ≤ 1 — which
+  is every mesh element at any sane density, and where the edge sum cancels to nothing — a series over the fan of signed
+  triangles from the centroid, ∫_T e^{s·u} = 2A Σ h_n(β,γ)/(n+2)! and its gradient in s, 30 terms. A band basis's transform
+  is a VECTOR (`RooftopSpectrum.OfEdge`); a grid rooftop keeps `Of`, so a Manhattan pattern is bit-identical. The beamwidth
+  moment and the surface-wave power read the vector too (`RooftopSpectrum.Vector`). `Of` now refuses an edge basis by name
+  rather than reading it as a y-rooftop. The CUT-cell refusal stays for `Conformal`.
+- **R-pcm6-4 — the DC point.** A two-point flux between centroids is consistent only where the line joining them is
+  normal to the shared edge, which a triangle does not give. So every band basis, and every grid rooftop with a half on a
+  cell a band half also lies on, is a MIXED branch: its current is an MNA unknown, its node rows the same ±1 incidence a
+  resistor's are, and its own row Σ_n R_mn I_n = φ_A − φ_B with R_mn = Σ_cells Rs·⟨f_m, f_n⟩ (`PlanarHalfGram.Overlap`:
+  the intersection of two convex supports, the product of two affines integrated exactly by the edge-midpoint rule). A
+  mixed branch's Gram coupling to a basis that stays a resistor is lumped onto its diagonal — exact for a current uniform
+  along the run, so the seam is consistent. A Manhattan mesh never reaches it.
+- **R-pcm6-5 — AIM.** Refused by name (`PlanarBandMesh.AcceleratedRefusal`), after meshing in `PlanarKernel` (with the
+  mesh) and again in `PlanarSolveContext`; the sentence names both remedies — the dense solve, or Staircase. Projecting
+  band supports onto the auxiliary grid from their own moments was not built.
+- **R-pcm6-6 — multi-level.** NOT BUILT; refused by name (`MultiLevelRefusal`) whenever the problem needs the general
+  kernel — more than one level, a via, or a layered stack — because `PlanarBandFill` takes one `PlanarKernelPair`.
+  **The local grid is built**: a band on the local grid (the product default) is filled on the support mesh, whose band
+  elements sort after their level's grid cells (`PlanarLocalGridFill`), with the grid block the support mesh of the
+  source's grid part; `HalfSupports` accepts a support mesh's block cells (whole-support ramps). The 45° line, band on the
+  tensor grid against band on the local grid (N 1,058 / 956): S11 0.00558∠35.47° / 0.00557∠35.48°, S21 equal to five
+  digits.
+- **R-pcm6-7 — ports.** A port's feed is on the grid (the band's PCM-5 veto). An edge port DRAWN on an oblique edge is
+  refused before meshing, naming the port, the edge's two ends and the remedy (`PlanarFeedExtension.ObliqueEndFace`,
+  `ObliquePortRefusal`). PCAL3's passive neighbour and PCAL4's group decline when a band element lies in the window they
+  read (`BandInFeedWindow`: the port's level, the feed's OUTERMOST column — the cross-section the probe walks outward
+  along — and the clearance across), and `PlanarKernel.Solve` answers ANY feed-clearance refusal of a band run (finding
+  2) by re-solving with `Staircase` and leading with a note (`BandSteppedAsideNote`) — PMS-7's shared-grid fallback, one level
+  out (the local-grid step-aside now re-enters `Solve`, so a run that needs both gets both). Standards carry no band.
+- **R-pcm6-8 — rooftop merging.** Declined on a band mesh as a whole, as PCM-5 left it (the mesher's note), not "on grid
+  bases only": the band fill takes no merged grid block. It is reachable only with the local grid off, so in the product
+  it is moot.
+- **R-pcm6-9 — every other reader of `XMin…YMax` and of `RooftopHalf`.** Handled: the solve's extents
+  (`PlanarSolve`, a band element's box is inside its metal's), the feed clearance (a band element's box is its ring's
+  bounding box, which is the extent the measure asks for), port excitation and the grounded port's `Centre` (port cells
+  are grid cells), `PlanarGroundedEdgePort`'s `Halves` (an edge basis's two pulses are its two cells, correct for the
+  pulses it reads). Refused before they can see a band: `PlanarFill`, `PlanarPairClasses`, `RooftopSupport`, `ViaZIntegral`,
+  `ShallowImageCore` (the static fill with shallow images — `ScalarPotentialMatrix(PlanarBandCores)` refuses), `PlanarAim`,
+  `PlanarStaticAim`, `PlanarAimBordered`, `PlanarNearFieldEstimate`, `PlanarPotentialPanels`, `PlanarFillMerged`,
+  `PlanarRooftopMerge` (merging, above). Not applicable: the adaptive frequency sweep and the resonance search read only
+  S; no thermal reader reads a planar mesh; `PlanarCoreFootprint` prices a band mesh by count, not by its cores (as PCM-5
+  left it).
+
+### 2. Findings
+
+1. **A curved row's first end column lost its link to the region beside it, and the line was SEVERED there.** The
+   every-example run's first pass put eight examples' band runs back on the staircase with no band element in the
+   result: LF3's severed-conductor guard (PCAL5) found the band mesh of the Delay line in three pieces and re-meshed it.
+   Cut 0 of a curved row is the drawn end face, which need not be radial, so part of the first end column lies at an
+   angle just below θ₀; `PlanarBandMesher.BlockColumnAt` wrapped that angle into [0, 2π) from θ₀, read it as nearly 2π,
+   searched only the last columns, and the region triangles beside that column found no partner — no basis across the
+   face. Exactly one end of every arc. The angle is now wrapped with the gap outside the arc split half to each side.
+   Delay, Rat-Race, Compact Rat-Race, Wilkinson, Broadband and Unequal are one conductor each again (Coupler,
+   Schiffman and Sections are two by drawing). Gate: `Pcm5BandPreflightTests.TheDelayLine_OnTheBand_IsOneConductor`, on
+   the shipped example itself — it fails without the fix; a synthetic U-shaped line with radial end faces did not
+   reproduce it. **`PlanarBandMesh.Validate` cannot see this** (every basis it checks conforms; it is a basis that is
+   missing), and nothing before PCM-6 asked a band mesh to conduct.
+2. **A band run the feed-clearance rule refuses steps aside to the staircase, whatever declined.** The profile probe
+   reads the metal beside a feed gridline by gridline, so band metal is invisible to it in two places: at the feed's
+   outermost column, where it would read as a gap (`BandInFeedWindow` declines that, with the band's own words), and
+   along a found neighbour's end run, where it reads as the neighbour ENDING and the profile declines on uniformity. The
+   second carries no band words and came back as a clearance REFUSAL on the shipped Schiffman, whose staircase run
+   calibrates. So `PlanarKernel.Solve` answers any clearance refusal of a band run on the staircase, leading with
+   `BandSteppedAsideNote`; a genuine breach is refused there too, in its own words. Gate:
+   `Pcm5BandPreflightTests.TheSchiffman_OnTheBand_StepsAsideToTheStaircase_AndSaysSo`.
+3. **`Auto` pins cells per wavelength.** A ladder in cells/λ with Auto on measures one mesh three times; the far-field
+   ladder had to turn it off, and `em --mesh Auto=false` is how a caller does the same.
+4. **The preflight now refuses what the run refuses on a band** (an oblique-edge port before meshing; the accelerated
+   solve and a layered stack after it, with the mesh), so `check`, `em --dry-run` and the panel agree with Simulate.
+   PCM-5's G5 (MCurve on the MMIC technology) now asserts that named refusal from both — the MMIC stack is layered.
+5. **`em --mesh Key=Value`** (`docs/design/cli.md` §8.2b; MCP `run mesh`): a planar setup's `PlanarMesh` keys for one
+   run, through `EmSetupPersistence.ApplyPlanarMeshOverrides`, which writes the block as the file would, sets the keys
+   and reads it back, so an override is the file's own line. Band is accepted (owner, 2026-12-01). Gates:
+   `EmCliVerbTests.MeshOverride_*`.
+
+### 3. Gates
+
+| Claim | Test / measurement | Result |
+|---|---|---|
+| R-pcm6-1 | `R1_…`: I(mid)/I(feed) at 1 GHz, the cut through the 45° section's band against a cut through the grid feed, against the straight 0° line on the grid | 0.59309 against 0.59302, 1.2e-4 (the 45° staircase 0.59299); every band element is one polygon piece |
+| R-pcm6-3 transform | `R3_…`: closed form against a 64-point collapsed-Gauss quadrature, triangle / turned rectangle / non-convex pentagon, \|k\|R 1e-4 … 30 | 5.0e-15 relative |
+| R-pcm6-3 (a) | `R3a_…`: J = x̂′cos(πx′/L) prescribed on a 30 × 22 mm patch turned 30° (fluxes, no solve), the transform against the turned patch's exact one over 25 directions | band 1.8e-4 of peak, staircase 1.6e-2 |
+| R-pcm6-3 (b) | `--pcm6 farfield`: corner-chamfered patch, Manhattan edge feed, FR-4 starter, 2.45 GHz, Sheet model, Auto off | table below |
+| R-pcm6-4 | `R4_…`: DC R between the ports, 72 µm × (2 × 500 + 3,000) µm, 45° band against 0° grid | 238.74 / 239.33 mΩ, 0.25 % (45° staircase 294.63 mΩ, 23 %) |
+| R-pcm6-5/6/7 | `R5_…`, `R6_…`, `R7_…` | refused by name; R7 before meshing, R5 with the mesh |
+
+R-pcm6-3 (b):
+
+| Boundary | cells/λ | N | band elements | S11 | D peak (dBi) | broadside AR (dB) | max ΔU/U_peak against the rung before |
+|---|---|---|---|---|---|---|---|
+| Band | 10 | 1,410 | 523 | −9.72 dB | 6.207 | 4.49 | — |
+| Band | 20 | 1,624 | 322 | −9.87 dB | 6.205 | 4.19 | 8.0e-3 |
+| Band | 40 | 2,615 | 343 | −9.88 dB | 6.204 | 4.17 | 1.2e-3 |
+| Staircase | 10 | 858 | 0 | −9.24 dB | 6.209 | 3.27 | — |
+| Staircase | 20 | 1,238 | 0 | −10.05 dB | 6.204 | 3.97 | 1.7e-2 |
+| Staircase | 40 | 2,195 | 0 | −10.07 dB | 6.205 | 3.98 | 2.2e-3 |
+
+28.6 mm square patch with two opposite corners cut by 4 mm, fed by a 3 mm × 18 mm line at the middle of its lower edge, on
+the 1.6 mm FR-4 starter, 2.45 GHz, Sheet current model, **Auto off** (with Auto on, cells/λ moves nothing: the first
+attempt measured three identical rungs), hemisphere at 2° × 5°, 2–5 s a rung.
+
+D peak converges to 6.204 dBi on both; the broadside axial ratio does not agree between the two (4.17 dB band, 3.98 dB
+staircase at 40 cells/λ) — the staircase chamfer is a different corner cut, and the axial ratio of a corner-chamfered
+patch is set by exactly that.
+
+### 4. The every-example run
+
+Every shipped planar setup whose band changes the mesh, through `EmRunService.Run` (what `circuitrf em` calls) on a copy of
+`examples/`, Staircase then Band, each at the setup's own mesh settings. **The sweep is cut to three points — the setup's
+start, centre and stop — so no example runs long; that is the setting traded away**, and the worst-case columns are over
+those three. No pass mark; brief 9 decides the default from it. VSWR is between the two answers' reflections
+(`RfHelpers.VswrFromGamma`), |ΔS| over every entry.
+
+| Example | N staircase | s staircase | N band | s band | band elements | worst VSWR (reflection) | at | worst ΔS | at |
+|---|---|---|---|---|---|---|---|---|---|
+| Dividers and Couplers/Bagley · Bagley | 3,598 | 10 | 3,446 | 10 | 441 | 1.4366 | S44 @ 2.4 GHz | 0.1127 | S24 @ 2.4 GHz |
+| Dividers and Couplers/Balun · Balun | refused (coupled modes inseparable at 1.2 GHz) | 105 | refused by name (layered / multi-level) | 0 | 88 in the preflight | — | | — | |
+| Dividers and Couplers/Broadband · Broadband | 14,626 | 225 | 10,504 | 92 | 438 | 1.5209 | S44 @ 4.8 GHz | 0.1130 | S44 @ 4.8 GHz |
+| Dividers and Couplers/Compact Rat-Race · Compact Rat-Race | 5,744 | 19 | 5,693 | 24 | 871 | 1.1467 | S11 @ 1.2 GHz | 0.0712 | S24 @ 4.8 GHz |
+| Dividers and Couplers/Coupler · Coupler | 5,874 | 21 | 5,331 | 22 | 838 | 1.0558 | S33 @ 4.8 GHz | 0.0442 | S43 @ 4.8 GHz |
+| Dividers and Couplers/Delay · Delay | 1,596 | 1 | 1,694 | 2 | 320 | 1.1335 | S22 @ 2.4 GHz | 0.1890 | S21 @ 4.8 GHz |
+| Dividers and Couplers/Gysel · Gysel | 3,991 | 8 | 3,273 | 6 | 100 | 1.0696 | S11 @ 2.4 GHz | 0.0333 | S11 @ 2.4 GHz |
+| Dividers and Couplers/Rat-Race · Rat-Race | 8,340 | 48 | 6,975 | 33 | 304 | 1.1060 | S33 @ 1.2 GHz | 0.0355 | S44 @ 4.8 GHz |
+| Dividers and Couplers/Schiffman | 3,731 | 8 | 3,731 (staircase) | 8 | 0 | stepped aside: the coupled feeds' profile | | | |
+| Dividers and Couplers/Sections · Sections | 4,564 | 13 | 4,844 | 17 | 528 | 1.0538 | S22 @ 4.8 GHz | 0.0755 | S12 @ 4.8 GHz |
+| Dividers and Couplers/Unequal · Unequal | 13,552 | 174 | 9,829 | 81 | 873 | 2.5158 | S44 @ 4.8 GHz | 0.1946 | S44 @ 4.8 GHz |
+| Dividers and Couplers/Wilkinson · Wilkinson | 5,290 | 15 | 2,814 | 6 | 400 | 1.9679 | S44 @ 4.8 GHz | 0.1318 | S44 @ 4.8 GHz |
+| Klopfenstein Taper/Taper · Taper-MoM | 760 | 2 | 1,657 | 7 | 914 | 1.0294 | S22 @ 12 GHz | 0.0353 | S21 @ 12 GHz |
+| PCell Designer/PatchBench · PatchBench | 2,120 | 4 | 2,644 | 7 | 284 | 1.2402 | S22 @ 5.5 GHz | 0.0320 | S12 @ 5.2 GHz |
+| Planar Filters/Hairpin · Hairpin | 356 | 0 | 746 | 1 | 282 | 10.4151 | S22 @ 1.8 GHz | 0.5467 | S21 @ 2.4 GHz |
+| Planar Filters/Interdigital · Interdigital | 512 | 73 | Refused: Boundary cells = Band: the band's fill is written for one conductor level over one dielect… | 0 | 108 | — | | — | |
+
+Thirteen of the sixteen solve on the band. **Schiffman** steps aside to the staircase (finding 2). **Balun** and
+**Interdigital** are refused by name on the band (R-pcm6-6: a layered stack or more than one level) — and the Balun's
+staircase run is itself refused at the cut sweep's 1.2 GHz start (its coupled ports' two modes are not separable there),
+so it has no staircase answer either. **Hairpin**'s VSWR of 10 is between two near-unity stopband reflections at 1.8 GHz,
+and its |ΔS| is passband phase: it is meshed two cells across with no edge mesh, and against a 6-across edge-meshed
+reference (S11 ≈ 0.19–0.22 at 2.4 GHz, both boundary models) the band's 0.11 is closer than the staircase's 0.02. The
+band is CHEAPER on every divider with arcs (Wilkinson 5,290 → 2,814, Unequal 13,552 → 9,829, Broadband 14,626 → 10,504,
+and 2.4–2.7× faster on the two big ones) and dearer on the taper (2.2×), the patch bench (1.25×) and the filters (2.1×).
+The largest disagreements sit at the top of the sweep on the four-port dividers' isolated ports (S44 at 4.8 GHz: Unequal
+2.52, Wilkinson 1.97, Broadband 1.52) — where the staircase's error on the arcs' electrical length is largest.
+
+### 5. Not done, and for the owner
+
+- **R-pcm6-6's multi-level band fill** (refused by name above), and with it every layered-stack example.
+- **AIM on a band** (refused by name).
+- **Merging beside a band** (declined).
+- `src/Engine/Mom/CLAUDE.md` §3.2, §3.3 and §4 still say a band run refuses until PCM-6; not edited here (CLAUDE.md is the
+  owner's).
+- Firewall: PCM-4/5's 35 band invariant sentences and PCM-6's two are in `user-facing-text-allowlist.txt` under their
+  own header; the gate passes again.
+- Test cost: R1 solves two meshes (~8 s Debug), the Schiffman step-aside solves one frequency twice (~20 s), the Delay
+  connectivity check meshes once (~2 s), the rest under 1 s; untagged by the series' rule.
+- Two `Ui.Tests` failures predate this brief — they fail identically on a clean HEAD worktree:
+  `UncalibratedPortTests.WhereTheCheckSaysUncalibrated_TheRunAgrees_RatherThanRefusingTheFeeds` (the preflight no longer
+  carries "will be solved as Uncalibrated Ports") and `MimResonatorCompositionTests.MIM14_…` ("cell/separation = 60"
+  not in the level-separation note).

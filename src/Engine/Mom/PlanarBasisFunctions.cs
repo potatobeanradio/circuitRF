@@ -419,7 +419,9 @@ public static class PlanarBasisFunctions
         {
             if (a.IsCut || b.IsCut)
                 throw new ArgumentException("A cut cell's ramp is piecewise affine; use Supports.", nameof(basis));
-            if (basis.IsSegment || a.IsBlock || b.IsBlock)
+            // PCM-6 — on a SUPPORT mesh (PlanarLocalGridFill.SupportMesh) a block cell is a support rectangle of its own and
+            // its rooftop half is the whole of it, exactly as on a tensor grid; only the block mesh itself refuses.
+            if (basis.IsSegment || ((a.IsBlock || b.IsBlock) && mesh.BlockSource is null))
                 throw new ArgumentException(
                     "A local-grid rooftop's coarse half is a strip of a block; use PlanarLocalGrid.Supports.", nameof(basis));
             var (p0, p1) = PlanarBandMesh.SharedEdge(mesh, basis);

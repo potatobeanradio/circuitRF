@@ -448,6 +448,11 @@ public static class RooftopSpectrum
         if (basis.Direction == PlanarBasisDirection.Z || basis.AttachesToGround)
             throw new ArgumentException(PlanarFarField.VerticalBasisRefusal, nameof(basis));
 
+        // PCM-6 — a band basis is a vector over two polygons, not a triangle times a rectangle: OfEdge.
+        if (basis.IsEdge)
+            throw new ArgumentException("A band (edge) basis carries current in two directions; use RooftopSpectrum.OfEdge.",
+                                        nameof(basis));
+
         var a = mesh.Cells[basis.CellA];
         var b = mesh.Cells[basis.CellB];
         if (a.IsCut || b.IsCut)
@@ -482,6 +487,52 @@ public static class RooftopSpectrum
         Complex crossX = Pulse(kx, a.XMin, a.XMax);
         return crossX * (Cis(ky * a.YMin) * Ramp(ky, a.Height) / a.Area
                        + Cis(ky * b.YMax) * Ramp(-ky, b.Height) / b.Area);
+    }
+
+    /// <summary>
+    /// <b>PCM-6 R-pcm6-3 — the transform of one band (edge) basis</b>, per ampere: both halves are affine currents on
+    /// polygons (<see cref="PlanarBasisFunctions.HalfSupports"/>), so the transform is a VECTOR, each half's
+    /// <see cref="PlanarPolygonSpectrum.Affine"/>. A grid rooftop is a special case of the same thing and keeps
+    /// <see cref="Of"/>, so a Manhattan mesh's pattern is bit-identical.
+    /// </summary>
+    public static (Complex X, Complex Y) OfEdge(PlanarBasisHalf a, PlanarBasisHalf b, double kx, double ky)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        var (ax, ay) = PlanarPolygonSpectrum.Affine(a.Ring, a.Current, kx, ky);
+        var (bx, by) = PlanarPolygonSpectrum.Affine(b.Ring, b.Current, kx, ky);
+        return (ax + bx, ay + by);
+    }
+
+    /// <summary>
+    /// <b>PCM-6 — any horizontal basis's transform as a vector</b>: a grid rooftop's <see cref="Of"/> along its own axis,
+    /// a band basis's <see cref="OfEdge"/>. <paramref name="halves"/> is the band basis's
+    /// <see cref="PlanarBasisFunctions.HalfSupports"/>, when the caller has it cached.
+    /// </summary>
+    public static (Complex X, Complex Y) Vector(PlanarMesh mesh, PlanarBasis basis, double kx, double ky,
+                                                (PlanarBasisHalf A, PlanarBasisHalf B)? halves = null)
+    {
+        if (basis.IsEdge)
+        {
+            var (a, b) = halves ?? PlanarBasisFunctions.HalfSupports(mesh, basis);
+            return OfEdge(a, b, kx, ky);
+        }
+        var s = Of(mesh, basis, kx, ky);
+        return basis.Direction == PlanarBasisDirection.X ? (s, Complex.Zero) : (Complex.Zero, s);
+    }
+
+    /// <summary>Every band basis's two halves, by basis index (null entries for grid bases), or null on a mesh with no
+    /// band — what a transform over many directions caches once.</summary>
+    public static (PlanarBasisHalf A, PlanarBasisHalf B)?[]? EdgeHalves(PlanarMesh mesh)
+    {
+        (PlanarBasisHalf A, PlanarBasisHalf B)?[]? h = null;
+        for (int b = 0; b < mesh.Bases.Count; b++)
+            if (mesh.Bases[b].IsEdge)
+            {
+                h ??= new (PlanarBasisHalf, PlanarBasisHalf)?[mesh.Bases.Count];
+                h[b] = PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[b]);
+            }
+        return h;
     }
 
     private static void RequireSharedSpan(double aLo, double aHi, double bLo, double bHi,
@@ -857,6 +908,9 @@ public static class PlanarFarField
 
         var factors = FarFieldElementFactors.For(problem, fHz);
 
+        // PCM-6 — each band basis's two halves, once per mesh rather than once per direction. Null on a mesh with no band.
+        var edgeHalves = RooftopSpectrum.EdgeHalves(mesh);
+
         // R-ant-2 — the far field and the fill must agree on which kernel this problem is. They are
         // asked of the SAME predicate, so this can only fail if someone widens one of them.
         if (factors.IsGeneral != problem.RequiresGeneralKernel)
@@ -908,6 +962,17 @@ public static class PlanarFarField
                     for (int b = 0; b < mesh.Bases.Count; b++)
                     {
                         var basis = mesh.Bases[b];
+                        if (edgeHalves?[b] is { } eh)
+                        {
+                            // PCM-6 — a band basis transforms as a vector over its two polygons.
+                            var (sx, sy) = RooftopSpectrum.OfEdge(eh.A, eh.B, kx, ky);
+                            for (int q = 0; q < nPorts; q++)
+                            {
+                                jx[q * nLevels + basis.LayerIndex] += basisCurrents[q][b] * sx;
+                                jy[q * nLevels + basis.LayerIndex] += basisCurrents[q][b] * sy;
+                            }
+                            continue;
+                        }
                         Complex spectrum = RooftopSpectrum.Of(mesh, basis, kx, ky);
                         var sums = basis.Direction == PlanarBasisDirection.X ? jx : jy;
                         for (int q = 0; q < nPorts; q++)

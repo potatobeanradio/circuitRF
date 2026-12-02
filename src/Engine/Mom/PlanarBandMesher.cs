@@ -1622,7 +1622,13 @@ internal sealed class PlanarBandMesher
         BandPt d = p - blk.C;
         double r = d.Len;
         if (r < blk.Radii[0] * 0.5 || r > blk.Radii[^1] * 1.5) return -1;
-        double t = Wrap(Math.Atan2(d.Y, d.X) - blk.Theta0);
+        // PCM-6 — the angle from θ₀, wrapped with the gap OUTSIDE the arc split half to each side. Wrapped into [0, 2π)
+        // from θ₀ itself, a point of the FIRST end column lying at an angle just below θ₀ (cut 0 is the drawn end face,
+        // which need not be radial) read as nearly 2π, so only the last columns were searched and the region triangle beside
+        // that end found no partner: no basis across the face, and the conductor severed there (one end of every arc of the
+        // shipped Delay, Coupler and Rat-Race examples).
+        double margin = 0.5 * (2 * Math.PI - (blk.Cut[^1] - blk.Cut[0]));
+        double t = Wrap(Math.Atan2(d.Y, d.X) - blk.Theta0 + margin) - margin;
         int k = Array.BinarySearch(blk.Cut, blk.Theta0 + t);
         k = k >= 0 ? k : ~k - 1;
         for (int kk = Math.Max(blk.Lo, k - 1); kk <= Math.Min(blk.Hi, k + 1); kk++)

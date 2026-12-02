@@ -376,6 +376,30 @@ internal static class CliDiagnostics
         ".cem or the panel's Solver picker.",
         ("value", value), ("setup", setup));
 
+    /// <summary>PCM-6 — <c>em --mesh</c> that is not Key=Value.</summary>
+    public static Diagnostic EmMeshMalformed(string text) => Diagnostic.Create(
+        "cli.em.mesh-malformed",
+        DiagnosticSeverity.Error,
+        "em: --mesh expects Key=Value, a key of the .cem's PlanarMesh block (BoundaryCells=Band, CellsPerWavelength=40, " +
+        "Auto=false), got '{text}'.",
+        ("text", text));
+
+    /// <summary>PCM-6 — <c>em --mesh</c> that cannot be applied: an unknown key or value (the reason lists the keys and
+    /// their values), or a setup that has no planar mesh.</summary>
+    public static Diagnostic EmMeshOverride(string why) => Diagnostic.Create(
+        "cli.em.mesh-override",
+        DiagnosticSeverity.Error,
+        "em: --mesh: {why}",
+        ("why", why));
+
+    /// <summary>PCM-6 — the overrides a run carried, said on every run that has any, so a result is never taken for the
+    /// saved setup's.</summary>
+    public static Diagnostic EmMeshOverridden(string list) => Diagnostic.Create(
+        "cli.em.mesh-overridden",
+        DiagnosticSeverity.Info,
+        "The planar mesh was set for this run only (the .cem is not saved): {list}.",
+        ("list", list));
+
     /// <summary>brief-emb-1 R-emb1-8 — <c>em --component-ports</c> that cannot be applied.</summary>
     public static Diagnostic EmComponentPorts(string why) => Diagnostic.Create(
         "em.component-ports.refused", DiagnosticSeverity.Error, "{why}", ("why", why));

@@ -1761,6 +1761,7 @@ static int RunEm(string[] args)
     // The Cores setting's headless spelling: the GUI passes its preference, and a refusal's advice to use fewer processes needs a way to do it here.
     int? maxCores = null;
     var emSets = new List<(string Name, string Expr)>();
+    var meshSets = new List<(string Key, string Value)>();   // `--mesh Key=Value`: a planar setup's mesh, this run only
     // AA-1 — `em --component "SPIRAL N=3 W=10 um"`: one built-in component's drawn part, extracted.
     string? component = null, componentFreq = null;
     // EMB-5 R-emb5-2 — `em --dry-run`: what the run would cost and every refusal check would raise, meshing nothing a run
@@ -1882,6 +1883,17 @@ static int RunEm(string[] args)
                 emSets.Add((kvText[..eq].Trim(), kvText[(eq + 1)..].Trim()));
                 break;
             }
+            // PCM-6 — a planar setup's mesh for THIS run, in the .cem's own PlanarMesh keys (BoundaryCells=Band,
+            // CellsPerWavelength=40, Auto=false …), applied in memory only: the .cem is not saved.
+            case "--mesh" when i + 1 < args.Length:
+            {
+                var kvText = args[++i];
+                int eq = kvText.IndexOf('=');
+                if (eq <= 0)
+                    return JsonRun.Fail(CliDiagnostics.EmMeshMalformed(kvText));
+                meshSets.Add((kvText[..eq].Trim(), kvText[(eq + 1)..].Trim()));
+                break;
+            }
             default:
                 if (args[i].StartsWith('-'))
                     return JsonRun.Fail(CliDiagnostics.RunUnknownOption("em", args[i]));
@@ -1918,7 +1930,7 @@ static int RunEm(string[] args)
             return JsonRun.Fail(CliDiagnostics.EmThreeDSetup(input, "--dry-run is not offered for a Hertzon design; explain names the setup that would run."));
         if (portAt is not null && componentPorts is null)
             return JsonRun.Fail(CliDiagnostics.EmComponentPorts("--port-at applies to the entries --component-ports names, and none were given."));
-        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt);
+        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt, meshSets);
     }
 
     // The scratch folder Settings ▸ Solvers names, read now so a change there reaches the next run (an MCP server runs many
@@ -1936,6 +1948,8 @@ static int RunEm(string[] args)
     // used a GPU that nothing was ever going to use.
     if (component is not null && device == CircuitRF.Design.Em3d.PalaceDevice.Gpu)
         return JsonRun.Fail(CliDiagnostics.EmDeviceWithoutPalace("a component's drawn part, extracted by circuitRF's own planar solver"));
+    if (component is not null && meshSets.Count > 0)
+        return JsonRun.Fail(CliDiagnostics.EmMeshOverride("--mesh sets a .cem's planar mesh; a --component run makes its own setup."));
     if (component is not null)
         return EmComponent.Run(component, input, output, componentFreq,
                                (result, setup, path) => ReportEmRun(result, setup, path), EmProgressToStderr(),
@@ -1946,7 +1960,7 @@ static int RunEm(string[] args)
     if (input is null)
     {
         int code = JsonRun.Fail(CliDiagnostics.InputRequired("em", ".cem or .c3d"));
-        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--force] [--set var=expr]");
+        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--force] [--set var=expr] [--mesh Key=Value ...]");
         Console.Error.WriteLine("       circuitrf em --adopt <file.sNp>");
         Console.Error.WriteLine("       circuitrf em [<workspace dir | .cws | .ctech>] --component \"SPIRAL N=3 W=10 um ...\" -o out.sNp [--freq start:stop:step]");
         return code;
@@ -2046,6 +2060,18 @@ static int RunEm(string[] args)
     if (solver is not null && !setup.Is3D)
         return JsonRun.Fail(CliDiagnostics.EmSolverOnPlanar(solverName!, Path.GetFileName(cemPath)));
     if (solver is { } chosen) setup.Solver3D = chosen;
+    // PCM-6 — `--mesh`, after the setup is read and before anything is resolved from it.
+    if (meshSets.Count > 0)
+    {
+        if (setup.Is3D || setup.IsThermal)
+            return JsonRun.Fail(CliDiagnostics.EmMeshOverride(
+                $"--mesh sets a planar setup's mesh, and '{setup.Name}' is a {(setup.IsThermal ? "thermal" : "3D")} setup."));
+        if (EmSetupPersistence.ApplyPlanarMeshOverrides(setup, meshSets) is { } meshWhy)
+            return JsonRun.Fail(CliDiagnostics.EmMeshOverride(meshWhy));
+        string said = string.Join(", ", meshSets.Select(m => $"{m.Key}={m.Value}"));
+        Console.Error.WriteLine($"[circuitRF] mesh for this run only (the .cem is not saved): {said}");
+        JsonRun.Note(CliDiagnostics.EmMeshOverridden(said));
+    }
     // brief-emb-1 R-emb1-8 — the setup's component ports for this run, in memory only: nothing is written back.
     // brief-lcp-2 R-lcp2-1 — on a .c3d, a .cem naming one, a planar .cem on a layout (a strip and a delta gap, LCP-1), or a 3D
     // .cem on a layout (an in-memory 3D view of it, LCP-5); the kept id refuses what cannot take them: a thermal or electrostatic setup.

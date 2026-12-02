@@ -2081,3 +2081,46 @@ src/Design/Layout/PCells/DrawnMetal.cs|{shape.InstanceName} is not drawn metal (
 src/Design/Layout/PCells/DrawnMetal.cs|Stretch moves no vertex.
 src/Design/Layout/PCells/DrawnMetal.cs|Vertex {binding.Anchor} is the anchor and cannot also move.
 src/Design/Layout/PCells/DrawnMetal.cs|{shape.InstanceName} has no {name}.
+
+# ── The conforming band (PCM-4…6, 2026-12-01) ────────────────────────────────────────────────
+# Internal invariants of the band's elements, bases, triangulation and fill (a ring that is not what its kind says, a
+# triangulation step that did not converge, an ordering contract broken), and the consumer names a band refusal splices
+# into PlanarBandMesh.Refusal. The refusals a user actually meets on a run — the accelerated solve, a multi-level or
+# layered layout, a port on an oblique edge — are whole sentences built by PlanarBandMesh's factories.
+src/Engine/Mom/PlanarBandElements.cs|A band element's ring must be counter-clockwise with a positive area; this {kind} has area {a:G6} m².
+src/Engine/Mom/PlanarBandElements.cs|A curved-row trapezoid names the centre its two cuts meet at.
+src/Engine/Mom/PlanarBandElements.cs|A curved-row trapezoid's chords (ring edges 1→2 and 3→0) must be parallel.
+src/Engine/Mom/PlanarBandElements.cs|A curved-row trapezoid's cuts (ring edges 0→1 and 2→3) must both pass through its centre.
+src/Engine/Mom/PlanarBandElements.cs|A rotated rectangle's corners must be right angles.
+src/Engine/Mom/PlanarBandElements.cs|A vertical basis has no shared edge.
+src/Engine/Mom/PlanarBandElements.cs|A {kind} has {want} vertices, not {ring.Count}.
+src/Engine/Mom/PlanarBandElements.cs|Only a curved-row trapezoid names a centre.
+src/Engine/Mom/PlanarBandFill.cs|The support mesh of the band mesh's grid part has {grid.Cells.Count} cells and {grid.Bases.Count} 
+src/Engine/Mom/PlanarBandFill.cs|This band mesh is not well formed: 
+src/Engine/Mom/PlanarBandFill.cs|a cut cell beside a band
+src/Engine/Mom/PlanarBandFill.cs|the local grid
+src/Engine/Mom/PlanarBandFill.cs|the multi-level (via-bearing) fill
+src/Engine/Mom/PlanarBandFill.cs|the multi-level fill
+src/Engine/Mom/PlanarBandFill.cs|the static potential with shallow images
+src/Engine/Mom/PlanarBandTriangulation.cs|a point landed on a constrained edge it was not splitting
+src/Engine/Mom/PlanarBandTriangulation.cs|a protected band face is not an edge of the triangulation
+src/Engine/Mom/PlanarBandTriangulation.cs|cavity is not star-shaped from the new point
+src/Engine/Mom/PlanarBandTriangulation.cs|no live triangle
+src/Engine/Mom/PlanarBandTriangulation.cs|point location did not terminate
+src/Engine/Mom/PlanarBandTriangulation.cs|point on a vertex but not snapped
+src/Engine/Mom/PlanarBandTriangulation.cs|point outside the super triangle
+src/Engine/Mom/PlanarBandTriangulation.cs|segment recovery did not converge: ({pa.X:R},{pa.Y:R})–({pb.X:R},{pb.Y:R})
+src/Engine/Mom/PlanarBandTriangulation.cs|vertex in no triangle
+src/Engine/Mom/PlanarBasisFunctions.cs|A band (Edge) basis's current is affine in both coordinates on a polygon that is not a grid 
+src/Engine/Mom/PlanarBasisFunctions.cs|A band basis names its shared edge.
+src/Engine/Mom/PlanarBasisFunctions.cs|A cut cell's ramp is piecewise affine; use Supports.
+src/Engine/Mom/PlanarBasisFunctions.cs|A local-grid rooftop's coarse half is a strip of a block; use PlanarLocalGrid.Supports.
+src/Engine/Mom/PlanarBasisFunctions.cs|A vertical (via) basis has no in-plane half.
+src/Engine/Mom/PlanarBasisFunctions.cs|Band element {index}: the shared edge is not one of the triangle's edges.
+src/Engine/Mom/PlanarBasisFunctions.cs|Band element {index}: the triangle facing a curved row carries {c.Divergence * t.Area:G6} A, not {sign}.
+src/Engine/Mom/PlanarBasisFunctions.cs|Cell {index} is a cut cell; a band basis never joins one.
+src/Engine/Mom/PlanarBasisFunctions.cs|Cell {index}: the edges joining the shared face to the opposite one are not parallel, so no affine 
+src/Engine/Mom/PlanarBasisFunctions.cs|Cell {index}: the shared edge lies on none of its faces.
+src/Engine/Mom/PlanarFarField.cs|A band (edge) basis carries current in two directions; use RooftopSpectrum.OfEdge.
+src/Engine/Mom/PlanarGram.cs|Bases {bi} and {bj} share cells of three different sheet classes, which the two-contribution Gram 
+src/Engine/Mom/PlanarMesh.cs|A band element is never also a cut cell: a cut cell is a grid rectangle intersected with the metal, 

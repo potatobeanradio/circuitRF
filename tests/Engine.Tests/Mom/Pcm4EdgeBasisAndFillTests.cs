@@ -137,8 +137,11 @@ public sealed class Pcm4EdgeBasisAndFillTests(Xunit.Abstractions.ITestOutputHelp
     {
         var mesh = Pad.Value.Mesh;
         var ex = Assert.Throws<PlanarBandRefusedException>(() => PlanarFill.BuildCores(mesh));
-        Assert.Contains("PlanarBandFill", ex.Message);
-        Assert.Throws<PlanarBandRefusedException>(() => new PlanarSolveContext(mesh, []));
+        Assert.Contains("Staircase", ex.Message);
+        // PCM-6 — the sweep's context fills a band mesh with PlanarBandFill; what it still refuses is the accelerated solve.
+        Assert.NotNull(new PlanarSolveContext(mesh, []).Mesh);
+        Assert.Throws<PlanarBandRefusedException>(() => new PlanarSolveContext(mesh, [],
+            PlanarFillSettings.Default with { Aim = new PlanarAimSettings() }, slabHeightM: 100e-6));
     }
 
     private static void AssertBitIdentical(Mat<Complex> a, Mat<Complex> b)

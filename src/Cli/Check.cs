@@ -1250,6 +1250,10 @@ internal static class Check
     /// side by side; null everywhere else.</summary>
     internal static readonly AsyncLocal<IReadOnlyList<EmComponentPort>?> ComponentPortsOverride = new();
 
+    /// <summary>PCM-6 — <c>em --dry-run --mesh</c>'s planar mesh keys, for the <c>.cem</c> this check (and the explain beside
+    /// it) reads: the estimate is of the mesh the run would build. Async-local for <c>serve</c>; null everywhere else.</summary>
+    internal static readonly AsyncLocal<IReadOnlyList<(string Key, string Value)>?> PlanarMeshOverride = new();
+
     private static void CheckEmSetup(string path, Findings f, TechnologyCache cache)
     {
         EmSetup setup;
@@ -1257,6 +1261,8 @@ internal static class Check
         catch (Exception ex) { f.Add(CliDiagnostics.CheckUnreadable(path, ex.Message)); return; }
         if (ComponentPortsOverride.Value is { Count: > 0 } wanted && EmComponentPorts.Inapplicable(setup) is null)
             setup.ComponentPorts = [.. wanted];
+        if (PlanarMeshOverride.Value is { Count: > 0 } meshKeys && !setup.Is3D && !setup.IsThermal)
+            EmSetupPersistence.ApplyPlanarMeshOverrides(setup, meshKeys);   // validated by em --dry-run before check runs
 
         // brief-em3d-73 D1 — a thermal setup lives in its .c3d; the run refuses a .cem holding one, and so does check.
         if (setup.IsThermal) { f.Add(CliDiagnostics.CheckEmRefused(path, C3dThermal.CemRefusal)); return; }
