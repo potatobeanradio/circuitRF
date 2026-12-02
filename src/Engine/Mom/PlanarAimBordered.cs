@@ -363,6 +363,13 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                                                  pr.ShallowQ[la, lb], pr.TermsQFar[la, lb],
                                                  pr.RemQFar[la, lb]);
 
+        // PCM-7b — the band's pairs of whole grid cells read the grid's own pulse potential, here these
+        if (bandFill is not null && bandFill.Pairings.GridP is null)
+        {
+            var gridCells = g.EntryCores.Cores.Mesh.Cells;
+            bandFill.Pairings.GridP = (a, b) => pulse[gridCells[a].LayerIndex, gridCells[b].LayerIndex]!.At(a, b);
+        }
+
         var hFill = new PlanarEntryFill?[layers, layers];
         for (int la = 0; la < prLayers; la++)
             for (int lb = la; lb < prLayers; lb++)

@@ -106,6 +106,41 @@ public static partial class PlanarFill
         }
     }
 
+    /// <summary>
+    /// <b>PCM-7b — the grid fill's own cell-pulse potential P(a, b)</b> (area-averaged, either order), the very expression
+    /// <see cref="ScalarBlock"/> reads on one level, for the band fill to read on a pair of whole grid cells: the band rows
+    /// integrate a band half on a grid cell against a grid half, and if they took that cell pair's P from their own polygon
+    /// moments it would differ from the grid block's at quadrature level, which a divergence-free current crossing the band
+    /// rim turns into a spurious scalar term ∝ 1/ω (RESOLVED.md §PCM-7b). Null for geometry-only cores (the accelerator's).
+    /// </summary>
+    internal static Func<int, int, Complex>? GridPotential(PlanarFillCores cores, PlanarKernelTerms termsQ)
+    {
+        if (!cores.HasPairCores) return null;
+        var st = cores.Settings;
+        if (cores.Layout == PlanarCoreLayout.Triangles)
+        {
+            var p = ScalarPotentialMatrix(cores, termsQ);
+            return (a, b) => p[Math.Max(a, b), Math.Min(a, b)];
+        }
+        var terms = termsQ.With(st.Order, cores.RhoFloorM);
+        var rem = Remainder(terms, cores);
+        var pot = new ClassPotential(cores, terms, rem, ClassPulseRemainders(cores, rem));
+        return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+    }
+
+    /// <summary>PCM-7b — <see cref="GridPotential(PlanarFillCores, PlanarKernelTerms)"/> on several levels:
+    /// <see cref="FillMultiLevelLower"/>'s own <see cref="LevelPotential"/>.</summary>
+    internal static Func<int, int, Complex>? GridPotential(PlanarFillCores cores, PlanarKernelSet set, PlanarLevels levels)
+    {
+        if (!cores.HasPairCores) return null;
+        var pr = MultiLevelPairings.Resolve(cores, set, levels, cores.Settings);
+        var mesh = cores.Mesh;
+        var cellLayer = new int[mesh.Cells.Count];
+        for (int a = 0; a < cellLayer.Length; a++) cellLayer[a] = mesh.Cells[a].LayerIndex;
+        var pot = new LevelPotential(cores, pr, cellLayer);
+        return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+    }
+
     /// <summary>A P already held whole — the reference builders' triangle-layout path only.</summary>
     internal readonly struct MatrixPotential(NumFlat.Mat<Complex> p) : IPotentialEntry
     {

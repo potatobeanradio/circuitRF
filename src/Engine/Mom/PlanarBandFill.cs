@@ -710,6 +710,9 @@ public static partial class PlanarBandFill
         }
         if (ta.ExtractsConstant) ka[0] += ta.Constant * aa;
 
+        // PCM-7b — a pair of whole grid cells takes the grid fill's own P, so a band half on a grid cell and a grid half
+        // see that cell pair's potential bit for bit as the grid block does (RESOLVED.md §PCM-7b)
+        if (pr.GridMoment(cores, s, c) is { } g) return g;
         Complex w = tq.Inverse * Q[0] + tq.Log * Q[9] + rq;
         if (wantRad && tq.ExtractsLinear) w += tq.Linear * Q[18];
         if (tq.ExtractsConstant) w += tq.Constant * aa;

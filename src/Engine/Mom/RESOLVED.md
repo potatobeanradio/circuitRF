@@ -16332,3 +16332,47 @@ Also open: the 5–8 % planar-vs-Palace loop inductance (Part A's control, no vi
 A's projection on the backside and 6 % on the fence; R-pcm7-5 (stacked-region rim vias as walls) not built — the region via is
 a plate joint and stays solid by the rule; the far field refuses every vertical basis, walls included; the accelerated solve
 refuses walls; walls need Boundary cells = Band, so PCM-9's default decides whether anyone gets them.
+
+## PCM-7b — the band's rim at low frequency (2026-12-02)
+
+**Go/no-go: the whole-cell half of §PCM-7 §6 is fixed — the post reads 161.99 pH at 1 GHz (staircase 161.79; it read 208.38).
+A second, separate rim defect remains and is NOT contained: a band edge that spans only PART of a grid cell's face puts its
+half on a STRIP of that cell, and a loop through such a cell is not charge-free inside it (§3). That needs a design decision.**
+
+### 1. Cause and fix
+
+The grid block takes a pair of grid cells' pulse potential P from the grid fill (rectangle closed forms, translation classes);
+the band rows took the SAME pair — a band half on a grid cell against a grid half — from their own polygon moments. The two
+agreed to ≈ 2.7e-6, and a divergence-free current that crosses the rim leaves exactly that residue of the scalar block, which
+at 1 GHz on µm cells is ~10⁵ the vector one. Now every band reader takes a pair of WHOLE grid cells of the grid part from the
+grid's own arithmetic: `PlanarFill.GridPotential` hands out the expression the grid's scalar block reads (`ClassPotential` on
+one level, `LevelPotential` on several), `BandPairings.GridP` / `GridMoment` carry it, and `PairKernel` (the band rows,
+`EntryAt`) and `ScalarMoment` (via × band, wall × band, wall × via) return P·A·A for such a pair. The accelerated solves hand in
+their own grid pulse potential (`PlanarPulsePotential` over the entry cores), which is what their grid near field reads. A pair
+with a band element or a strip is unchanged; a staircase mesh never reaches any of it.
+
+### 2. Before → after
+
+| check | before | after |
+|---|---|---|
+| post, 10 across, 1 GHz, L (staircase 161.79 pH) | 208.38 pH | **161.99 pH** |
+| backside, 20 across, 1 GHz, L / via R | 45.60 pH / 5.91 mΩ | 45.30 pH / 5.93 mΩ |
+| fence, 10 across, 1 GHz, L / via R | 46.57 pH / 5.05 mΩ | 46.50 pH / 5.07 mΩ |
+| 10-basis loop across a 45° line's rim, whole cells only (test), L at 1 / 10 GHz | 51.79 / 55.55 pH | 55.58 / 55.59 pH |
+| Interdigital, walls on vs off, worst \|ΔS\| | 0.2000 | 0.2006 |
+| PCM-6b accelerated vs dense, \|ΔI\|/max\|I\|: one level / bordered two-level | (gated at 1e-5 / 1e-4) | 6.0e-7 / 1.6e-5 |
+
+Backside and fence move by 0.3 and 0.07 pH at 1 GHz, the direction the removed term pushed; the backside's 1 → 10 GHz rise is
+now +0.6 pH, Part A's wall's. **The Interdigital filter's 0.20 is not this defect** — it is the walls' own (its five grounded
+fingers), or the strip defect below, which this does not touch. Test: `Pcm7ViaWallTests.ALoopAcrossTheBandsRim_HasTheSameInductanceAt1And10GHz`
+(0.5 s; fails without the fix at 51.79 against 55.55 pH).
+
+### 3. Open — a band half on a STRIP of a grid cell
+
+On the same 45° line (MinCellsAcross 2), the first band edge into the grid covers half of cell 1's face (913.65 of 1,827.30 µm²),
+so its half's pulse is +1/A on that strip while the grid rooftop's is −1/A over the whole cell: a loop through the cell carries a
+charge dipole inside it. That 4-basis loop reads **−938,718 pH at 1 GHz and −9,326 pH at 10 GHz**, with this fix and without
+it — a real stiffness of the discrete space, not a quadrature mismatch, so no choice of P removes it. It is PCM-4's strip-half
+design meeting PCM-5's band faces that do not land on grid lines. Mending it means either keeping every band face whole on its
+grid cell (the mesher) or a half whose charge sits on the whole cell (the basis) — a design decision before PCM-9 makes Band
+the default. The wall regions do not hit it measurably (the post lands on 162 pH with walls).

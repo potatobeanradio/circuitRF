@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using CircuitRF.Engine.Mom;
+using CircuitRF.Engine.Tests.Mom.Support;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -251,6 +252,74 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
             }
         }
         Assert.True(worst < 1e-6, $"{worst:E2}");
+    }
+
+    // ── PCM-7b — the band's rim at low frequency ─────────────────────────────────────────────────────────────────
+
+    /// <summary>A divergence-free current carries no charge, so its xᵀZx is the vector term alone and its loop inductance is
+    /// the same at 1 GHz as at 10. A small HORIZONTAL loop across the band's rim (grid cells and band elements) read −197 pH
+    /// at 1 GHz on the post's mesh while the band rows took a grid cell pair's potential from their own polygon moments; the
+    /// grid block's and theirs differed at quadrature level, and at 1 GHz the scalar block is ~10⁵ the vector one.</summary>
+    [Fact]
+    public void ALoopAcrossTheBandsRim_HasTheSameInductanceAt1And10GHz()
+    {
+        // a 45° line on one level: a band along its oblique run, the grid elsewhere
+        var line = new PlanarPolygon(PcmBandMeshes.ZLine(72, 45, 150, 150).Select(q => P(q.X, q.Y)).ToList());
+        var p = new PlanarProblem([new PlanarConductorLayer("Metal1", [line], 4.1e7, 3e-6, 100e-6)], GroundedSlab.GaAsStarter, F);
+        var mesh = MeshOf(p, Band with { EdgeMesh = false, MinCellsAcrossConductor = 2 });
+        int n = mesh.Bases.Count;
+        // a GRID rooftop into a cell that carries band halves: the loop through it closes through the band, so a grid cell
+        // carries both a grid half and a band half — the pairs whose potential the grid block and the band rows share
+        // (a band edge that spans only PART of a grid cell's face puts its half on a STRIP of that cell — a different support
+        // from the cell the grid rooftop's pulse covers, so such a loop is not charge-free inside the cell; those are left
+        // out here: RESOLVED.md §PCM-7b)
+        bool Whole(PlanarBasis b)
+        {
+            var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, b);
+            return ha.IsWholeCell && hb.IsWholeCell;
+        }
+        var usable = mesh.Bases.Select(b => !b.IsEdge || Whole(b)).ToArray();
+        var touched = new HashSet<int>();
+        for (int b = 0; b < n; b++)
+            if (mesh.Bases[b].IsEdge && usable[b]) { touched.Add(mesh.Bases[b].CellA); touched.Add(mesh.Bases[b].CellB); }
+        var grid = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction is PlanarBasisDirection.X or PlanarBasisDirection.Y).ToList();
+        int first = grid.Where(i => touched.Contains(mesh.Bases[i].CellA) && touched.Contains(mesh.Bases[i].CellB))
+                        .Concat(grid.Where(i => touched.Contains(mesh.Bases[i].CellB))).First();
+        // the shortest loop through it: back from its B cell to its A cell over horizontal bases
+        var x = new double[n]; x[first] = 1;
+        int start = mesh.Bases[first].CellB, goal = mesh.Bases[first].CellA;
+        var prev = new (int B, int From)[mesh.Cells.Count];
+        Array.Fill(prev, (-1, -1));
+        prev[start] = (-2, -2);
+        var queue = new Queue<int>([start]);
+        while (queue.Count > 0 && prev[goal].B == -1)
+        {
+            int u = queue.Dequeue();
+            for (int b = 0; b < n; b++)
+            {
+                var bb = mesh.Bases[b];
+                if (b == first || !usable[b] || bb.Direction == PlanarBasisDirection.Z || (bb.CellA != u && bb.CellB != u)) continue;
+                int v = bb.CellA == u ? bb.CellB : bb.CellA;
+                if (prev[v].B == -1) { prev[v] = (b, u); queue.Enqueue(v); }
+            }
+        }
+        for (int v = goal; v != start; v = prev[v].From) { var (b, u) = prev[v]; x[b] += mesh.Bases[b].CellA == u ? 1 : -1; }
+        var loop = Enumerable.Range(0, n).Where(b => x[b] != 0).ToArray();
+        Assert.Contains(loop, b => mesh.Bases[b].IsEdge);                  // it does cross into the band
+        output.WriteLine($"N {n}");
+
+        var cores = PlanarBandFill.BuildCores(mesh);
+        double L(double f)
+        {
+            var pair = PlanarKernelPair.Fit(GroundedSlab.GaAsStarter, f);
+            var z = PlanarBandFill.FillLower(cores, pair.VectorPotential, pair.Scalar, 2 * Math.PI * f).ToDense();
+            Complex v = 0;
+            foreach (int i in loop) foreach (int j in loop) v += x[i] * z[i, j] * x[j];
+            return v.Imaginary / (2 * Math.PI * f);
+        }
+        double l1 = L(1e9), l10 = L(10e9);
+        output.WriteLine($"loop of {loop.Length} bases: L {l1 * 1e12:F4} pH at 1 GHz, {l10 * 1e12:F4} pH at 10 GHz");
+        Assert.True(l10 > 0 && Math.Abs(l1 - l10) < 0.02 * l10, $"{l1 * 1e12:F4} pH against {l10 * 1e12:F4} pH");
     }
 
     // ── the barrel and the DC resistor ────────────────────────────────────────────────────────────────────────────

@@ -1022,6 +1022,8 @@ public sealed class PlanarAimOperator : IPlanarOperator
         // grid's, by grid index, so the grid's near entries are today's bit for bit.
         var band = g.Band;
         var bandEntry = band is null ? null : PlanarBandFill.BandEntryFill.Single(band, termsA, termsQ, omega);
+        // PCM-7b — the band's pairs of whole grid cells read the grid's own pulse potential, here the accelerator's
+        if (bandEntry is not null) bandEntry.Pairings.GridP ??= new PlanarPulsePotential(g.EntryCores, termsQ).At;
         var gridOf = band?.GridBasisOf;
         double tableMs = sw.Elapsed.TotalMilliseconds;
 

@@ -53,6 +53,23 @@ public static partial class PlanarBandFill
 
         private BandPairings(int layers) => _p = new BandPairing?[layers, layers];
 
+        /// <summary>PCM-7b — the grid fill's own P over grid-mesh cell indices (area-averaged), which a pair of WHOLE grid
+        /// cells takes in the band rows instead of the band's polygon moments; null when there is no grid part or its cores
+        /// are geometry-only, until the accelerator hands its own grid pulse potential in (the near field's grid pairs read it).</summary>
+        public Func<int, int, Complex>? GridP { get; internal set; }
+
+        /// <summary>The unnormalised pulse moment ∫∫G of two supports from the grid fill's own P, when both are whole grid
+        /// cells of the grid part; otherwise null.</summary>
+        public Complex? GridMoment(PlanarBandCores cores, int s, int c)
+        {
+            if (GridP is not { } gp) return null;
+            var sa = cores.Supports[s]; var sc = cores.Supports[c];
+            if (sa.Cell < 0 || sc.Cell < 0 || cores.SupportOfCell[sa.Cell] != s || cores.SupportOfCell[sc.Cell] != c) return null;
+            int ga = cores.GridCellOf[sa.Cell], gc = cores.GridCellOf[sc.Cell];
+            if (ga < 0 || gc < 0) return null;
+            return gp(ga, gc) * (sa.Area * sc.Area);
+        }
+
         /// <summary>The pairing of two levels.</summary>
         public BandPairing At(int la, int lb) => _p[la, lb] ?? throw new InvalidOperationException(
             $"The band fill met a support pair on levels {la} and {lb}, whose pairing was not resolved.");
@@ -78,7 +95,10 @@ public static partial class PlanarBandFill
                 A = ta!, RemA = remA!, Q = tq, RemQ = remQ, QFar = tq, RemQFar = remQ, Shallow = [],
             };
             int layers = LayersOf(cores);
-            var r = new BandPairings(layers);
+            var r = new BandPairings(layers)
+            {
+                GridP = cores.GridCellCount > 0 ? PlanarFill.GridPotential(cores.GridCores, termsQ) : null,
+            };
             for (int a = 0; a < layers; a++)
                 for (int b = 0; b < layers; b++) r._p[a, b] = one;
             return r;
@@ -107,7 +127,10 @@ public static partial class PlanarBandFill
                     layerCell[cell.LayerIndex] = Math.Max(layerCell[cell.LayerIndex], Math.Max(cell.Width, cell.Height));
             }
 
-            var r = new BandPairings(layers);
+            var r = new BandPairings(layers)
+            {
+                GridP = cores.GridCellCount > 0 ? PlanarFill.GridPotential(cores.GridCores, set, levels) : null,
+            };
             double rhoMaxQ = Math.Max(cores.ExtentM, cores.MinEdgeM * 8);
             for (int la = 0; la < layers; la++)
             {
@@ -376,6 +399,7 @@ public static partial class PlanarBandFill
     /// levels name, shallow images treated as the band rows treat them — the scalar half of PairKernel, alone.</summary>
     internal static Complex ScalarMoment(PlanarBandCores cores, BandPairings pr, int s, int c)
     {
+        if (pr.GridMoment(cores, s, c) is { } g) return g;          // PCM-7b — two whole grid cells: the grid's own P
         var st = cores.Settings;
         var sa = cores.Supports[s]; var sb = cores.Supports[c];
         int q9 = 9 * cores.Kernels;
