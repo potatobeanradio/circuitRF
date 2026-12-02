@@ -689,6 +689,14 @@ public static class PlanarDcSolve
                 : levels.LengthOf(b.LayerIndex);
             double sigma = ViaSigma(problem, b, cell);
             if (!(sigma > 0)) { anyPec = true; return 0; }
+            if (b.IsWall)
+            {
+                // PCM-7 — a wall carries its edge's share of the footprint: ℓ·P/(σ·A·e), so a via's walls in parallel are
+                // ℓ/(σA), the solid footprint's resistance
+                var (fa, fp) = PlanarViaWalls.FootprintOf(mesh, b);
+                double e = PlanarViaWalls.EdgeLengthOf(b);
+                return fa > 0 && e > 0 && length > 0 ? length * fp / (sigma * fa * e) : 0;
+            }
             double area = cell.Area;
             return area > 0 && length > 0 ? length / (sigma * area) : 0;
         }

@@ -272,7 +272,10 @@ public static partial class PlanarBandFill
         // level they are PREFIXES (D4: a level's band follows its grid) and the grid mesh is the same objects; on several
         // levels each level's band sits between its grid and the next level's, so the grid mesh renumbers its cells and its
         // bases name them by the new numbers. Either way the grid block is FillLower's / FillMultiLevelLower's on it.
-        var (grid, gridCellOf, gridBasisOf, cellOfGrid, basisOfGrid) = GridPart(mesh);
+        // PCM-7 — on a local-grid mesh a wall region can meet a BLOCK whose grid rooftops all cross refinement steps (strips),
+        // so its whole rectangle is a support only because a wall region's edge basis names it: the grid fill never sees it
+        // (the support mesh below is built from grid bases), and it is filled as the band's
+        var (grid, gridCellOf, gridBasisOf, cellOfGrid, basisOfGrid) = GridPart(mesh, referencedOnly: mesh.BlockSource is not null);
         int gridCells = cellOfGrid.Length, gridBases = basisOfGrid.Length;
         if (mesh.BlockSource is { } source)
         {
@@ -458,21 +461,29 @@ public static partial class PlanarBandFill
     /// lists and the grid mesh holds the very same objects; otherwise every grid basis's cells are renumbered.
     /// </summary>
     internal static (PlanarMesh Grid, int[] GridCellOf, int[] GridBasisOf, int[] CellOfGrid, int[] BasisOfGrid)
-        GridPart(PlanarMesh mesh)
+        GridPart(PlanarMesh mesh, bool referencedOnly = false)
     {
         int m = mesh.Cells.Count, n = mesh.Bases.Count;
+        bool[]? named = null;
+        if (referencedOnly)
+        {
+            named = new bool[m];
+            foreach (var b in mesh.Bases)
+                if (!b.IsEdge && !b.IsWall) { named[b.CellA] = true; named[b.CellB] = true; }
+        }
         var gridCellOf = new int[m];
         var cellOfGrid = new List<int>(m);
         for (int c = 0; c < m; c++)
         {
-            gridCellOf[c] = mesh.Cells[c].IsBand ? -1 : cellOfGrid.Count;
+            gridCellOf[c] = mesh.Cells[c].IsBand || named?[c] == false ? -1 : cellOfGrid.Count;
             if (gridCellOf[c] >= 0) cellOfGrid.Add(c);
         }
         var gridBasisOf = new int[n];
         var basisOfGrid = new List<int>(n);
         for (int b = 0; b < n; b++)
         {
-            gridBasisOf[b] = mesh.Bases[b].IsEdge ? -1 : basisOfGrid.Count;
+            // PCM-7 — a wall names band elements and is filled by AddWallBlock, so it is not the grid's
+            gridBasisOf[b] = mesh.Bases[b].IsEdge || mesh.Bases[b].IsWall ? -1 : basisOfGrid.Count;
             if (gridBasisOf[b] >= 0) basisOfGrid.Add(b);
         }
         bool prefix = true;
@@ -934,7 +945,7 @@ public static partial class PlanarBandFill
 
         for (int i = 0; i < n; i++)
         {
-            if (cores.IsGridBasis(i)) continue;
+            if (cores.IsGridBasis(i) || cores.Halves[2 * i].Support < 0) continue;   // PCM-7: a wall has no in-plane half
             // accumulate per j in ascending order of first touch, deterministically
             var acc = new SortedDictionary<int, (double V, int Cell)>();
             for (int hi = 0; hi < 2; hi++)

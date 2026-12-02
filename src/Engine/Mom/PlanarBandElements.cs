@@ -230,6 +230,16 @@ public static class PlanarBandMesh
     }
 
     /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
+    /// <summary>PCM-7 — a mesh carrying a WALL via is refused by the accelerated solve: its bordered operator projects grid
+    /// vias' footprint cells and has no wall form (R-pcm7-4).</summary>
+    public static PlanarBandRefusedException WallAcceleratedRefusal(PlanarMeshReport? report = null) => new("the accelerated solve",
+        "This mesh carries wall vias (Boundary cells = Band puts a via's current on its outline), and the accelerated solve " +
+        "has no form for a wall basis, so it is not solved accelerated. Turn Accelerated solve off to solve it dense, or set " +
+        "Boundary cells to Staircase.") { Report = report };
+
+    /// <summary>PCM-7 — whether a mesh carries a wall basis.</summary>
+    public static bool HasWalls(PlanarMesh mesh) => mesh.Bases.Any(b => b.IsWall);
+
     public static PlanarBandRefusedException ObliquePortRefusal(int port, EmPoint a, EmPoint b,
                                                                 SurfaceMesher.PlanarLengthFormat? format = null)
     {
@@ -346,8 +356,19 @@ public static class PlanarBandMesh
             var b = mesh.Bases[i];
             if (b.Direction == PlanarBasisDirection.Z)
             {
+                // PCM-7 — a WALL stands on its footprint triangles; every other via stands on grid cells
+                if (b.IsWall)
+                {
+                    var fa = mesh.Cells[b.CellA]; var fb = mesh.Cells[b.CellB];
+                    if (fa.Shape?.Kind != PlanarElementKind.Triangle || fb.Shape?.Kind != PlanarElementKind.Triangle)
+                        return $"wall basis {i} does not stand on footprint triangles";
+                    if (b.AttachesToGround ? b.CellA != b.CellB || fb.LayerIndex != b.LayerIndex
+                                           : fa.LayerIndex != b.LayerIndex || fb.LayerIndex != b.LayerIndex + 1)
+                        return $"wall basis {i}'s footprint triangles are not on the levels it joins";
+                    continue;
+                }
                 if (mesh.Cells[b.CellA].IsBand || mesh.Cells[b.CellB].IsBand)
-                    return $"vertical basis {i} lands on a band element; vias on band elements are brief PCM-7";
+                    return $"vertical basis {i} lands on a band element; only a wall via (PCM-7) stands on band elements";
                 continue;
             }
             if (!b.IsEdge)

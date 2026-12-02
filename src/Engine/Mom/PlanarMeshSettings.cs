@@ -315,6 +315,13 @@ public sealed record PlanarMeshSettings(
     /// </summary>
     public bool LocalGridForceElementary { get; init; }
 
+    /// <summary>
+    /// <b>PCM-7 — wall vias on a Band mesh</b> (R-pcm7-3 picks which via; it is not a user setting). An engine seam with no
+    /// <c>.cem</c> key: false keeps every via solid on a Band mesh, which is how the walls' own effect is measured
+    /// (RESOLVED.md §PCM-7). Read only when <see cref="BoundaryCells"/> is Band.
+    /// </summary>
+    public bool ViaWalls { get; init; } = true;
+
     /// <summary>PMS-4 — <see cref="LocalReachCells"/>' default.</summary>
     public const int DefaultLocalReachCells = 2;
 
@@ -576,6 +583,7 @@ public sealed record PlanarMeshSettings(
               LocalReachCells       = LocalReachCells,
               LocalGridBalance      = LocalGridBalance,
               LocalGridForceElementary = LocalGridForceElementary,
+              ViaWalls              = ViaWalls,
               StackedRegionMinCells = StackedRegionMinCells,
               StackedRegionRimCells = StackedRegionRimCells,
               StackedRegionMinSideM = StackedRegionMinSideM,

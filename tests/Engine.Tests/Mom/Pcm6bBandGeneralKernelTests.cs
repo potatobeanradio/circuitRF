@@ -225,7 +225,8 @@ public sealed class Pcm6bBandGeneralKernelTests(ITestOutputHelper output)
     public void ViaBand_OnGridRooftops_IsTheGridFillsViaEntry(bool groundVia)
     {
         var p = groundVia ? GroundedLine() : Crossing();
-        var mesh = MeshOf(p, Band with { Auto = false, EdgeMesh = false, MinCellsAcrossConductor = 2 });
+        // grid vias, so walls off (PCM-7): the grounded line's via would be walls, which the grid fill does not carry
+        var mesh = MeshOf(p, Band with { Auto = false, EdgeMesh = false, MinCellsAcrossConductor = 2, ViaWalls = false });
         var (cores, set, levels) = Cores(p, mesh);
         double w = 2 * Math.PI * F;
         var g = PlanarFill.FillMultiLevelLower(cores.GridCores, set, levels, w);

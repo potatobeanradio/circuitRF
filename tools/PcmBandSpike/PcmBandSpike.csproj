@@ -22,6 +22,7 @@
     <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
     <ProjectReference Include="../../src/Design/CircuitRF.Design.csproj" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <Compile Include="../../tests/Engine.Tests/Mom/Support/SyntheticMmicChip.cs" Link="SyntheticMmicChip.cs" />
   </ItemGroup>
 
 </Project>

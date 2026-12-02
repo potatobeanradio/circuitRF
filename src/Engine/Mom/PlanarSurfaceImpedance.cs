@@ -460,6 +460,12 @@ public sealed class PlanarConductorLoss
         ArgumentNullException.ThrowIfNull(levels);
         ArgumentNullException.ThrowIfNull(basis);
         if (basis.Direction != PlanarBasisDirection.Z) return Complex.Zero;
+        if (basis.IsWall)
+        {
+            // PCM-7 — a wall's share of its footprint's barrel (WallBarrelAt), never a footprint triangle's own
+            var (fa, fp) = PlanarViaWalls.FootprintOf(mesh, basis);
+            return WallBarrelAt(mesh, levels, basis, fa, fp, PlanarViaWalls.EdgeLengthOf(basis), omegaRadS);
+        }
 
         var cell = mesh.Cells[basis.CellA];
         double length = basis.AttachesToGround
@@ -468,6 +474,26 @@ public sealed class PlanarConductorLoss
         double sigma = PlanarDcSolve.ViaSigmaFor(_problem, basis, cell);
         return PlanarSurfaceImpedance.Barrel(sigma, length, cell.Area, FootprintPerimeter(cell),
                                              omegaRadS);
+    }
+
+    /// <summary>
+    /// <b>PCM-7 — one WALL's share of its via's barrel</b>, ohms: CL1.2 with the WHOLE footprint's area and perimeter, per
+    /// unit ℓ/e of this wall's edge — <c>(ℓ/e)·η_c·coth(γ·A/P)</c> — so the via's walls in parallel are the footprint's
+    /// barrel and their DC limit is ℓ/(σA), <see cref="PlanarDcSolve"/>'s via resistance. σ as <see cref="BarrelAt"/>.
+    /// </summary>
+    public Complex WallBarrelAt(PlanarMesh mesh, PlanarLevels levels, PlanarBasis basis, double footprintArea,
+                                double footprintPerimeter, double edgeLength, double omegaRadS)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(levels);
+        ArgumentNullException.ThrowIfNull(basis);
+        if (!basis.IsWall || !(edgeLength > 0)) return Complex.Zero;
+        double length = basis.AttachesToGround
+            ? levels.AttachmentLengthOf(basis.LayerIndex)
+            : levels.LengthOf(basis.LayerIndex);
+        double sigma = PlanarDcSolve.ViaSigmaFor(_problem, basis, mesh.Cells[basis.CellB]);
+        return PlanarSurfaceImpedance.Barrel(sigma, length, footprintArea, footprintPerimeter, omegaRadS)
+             * (footprintPerimeter / edgeLength);
     }
 
     /// <summary>

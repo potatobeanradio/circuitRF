@@ -511,6 +511,11 @@ public static class SurfaceMesher
     {
         ArgumentNullException.ThrowIfNull(problem);
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        // PCM-7 — with the band on, a via footprint that qualifies (R-pcm7-3) is a WALL via: it draws no gridline and
+        // gets no grid vertical basis, so everything that builds the grid reads the problem without it.
+        var wallPlan = s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls
+            ? PlanarViaWallPlan.For(problem, t_wallForceSolid) : PlanarViaWallPlan.None;
+        var gridProblem = wallPlan.SolidProblem ?? problem;
         // PMS-4 — the local grid is decided from the lines' own provenance, so it needs the instrument PMS-2 built; it
         // is filled and never read by the grid itself, so the lines are identical whoever supplies it.
         var gridDiag = gridDiagnostics ?? (s.LocalGrid ? new PlanarGridDiagnostics() : null);
@@ -734,7 +739,7 @@ public static class SurfaceMesher
         // ── The grid (D8: one tensor-product grid, shared by every layer) ─────────────────────
         control?.BeginStage("building the grid");
         var (hardX, hardY, attractX, attractY, staircased, reentrantCorners) =
-            CollectBoundaryLines(problem, x0, y0, x1, y1, rimGrading, detailFloor,
+            CollectBoundaryLines(gridProblem, x0, y0, x1, y1, rimGrading, detailFloor,
                                  reentrantFans: s.EdgeMesh && s.EdgeCells > 0,
                                  diag: gridDiag, ports: ports);
 
@@ -986,7 +991,7 @@ public static class SurfaceMesher
         // PMS-1 R-pms1-5 — each via footprint polygon is tested only over the cells its bounding box spans, so the
         // scan is the footprints' own area rather than (via groups × the whole grid × every polygon of the group).
         // Planned here, before the stage opens, so the stage can declare the rows it will really scan.
-        var footprints = ViaFootprintPlan.For(problem.ViaList, gx, gy);
+        var footprints = ViaFootprintPlan.For(gridProblem.ViaList, gx, gy);
 
         // One continuous stage bar across the whole scan: every conductor layer's rows, then every
         // via's. Declared up front so the bar is honest from the first row rather than restarting
@@ -1054,7 +1059,7 @@ public static class SurfaceMesher
         // on the cell lists, and the kept level's cell names the stack — so R-msh-2's (LayerIndex, IY, IX) order and
         // R-via-5's horizontal-then-vertical order hold unchanged on what remains.
         control?.SetStageLabel("finding via-joined stacked regions");
-        var stacked = PlanarStackedRegions.Find(problem, gx, gy, cells, cellAtPerLayer, footprints,
+        var stacked = PlanarStackedRegions.Find(gridProblem, gx, gy, cells, cellAtPerLayer, footprints,
                                                 s.StackedRegionMinCells, s.StackedRegionRimCells, ports,
                                                 s.StackedRegionMinSideM);
         bool stackApplied = s.StackedRegions && stacked is { Any: true };
@@ -1079,6 +1084,24 @@ public static class SurfaceMesher
             cells.AddRange(kept);
         }
 
+        // ── PCM-7 — WALL VIAS: what the oblique band must leave alone ───────────────────────────────────────────
+        //
+        // The walls are built after the local grid (below), on whatever cells it leaves, so their regions are made of the
+        // coarse blocks a footprint touches rather than of the elementary grid every other feature's lines cut fine. The
+        // band, which runs first, is kept off each footprint's positions and two rings round them.
+        bool[]? wallKeep = null;
+        if (wallPlan.Any)
+        {
+            wallKeep = new bool[nx * ny];
+            foreach (var wv in wallPlan.Walls)
+            {
+                double bx0 = wv.Ring.Min(p => p.X), bx1 = wv.Ring.Max(p => p.X), by0 = wv.Ring.Min(p => p.Y), by1 = wv.Ring.Max(p => p.Y);
+                int ix0 = Math.Max(0, LowerCell(gx, bx0) - 2), ix1 = Math.Min(nx - 1, LowerCell(gx, bx1) + 2);
+                int iy0 = Math.Max(0, LowerCell(gy, by0) - 2), iy1 = Math.Min(ny - 1, LowerCell(gy, by1) + 2);
+                for (int iy = iy0; iy <= iy1; iy++) for (int ix = ix0; ix <= ix1; ix++) wallKeep[iy * nx + ix] = true;
+            }
+        }
+
         // ── PCM-5 — THE CONFORMING BAND: metal near an oblique or curved edge leaves the grid ─────────────────────
         //
         // Built on the elementary grid every level shares, after any stacked region and before the local grid coarsens
@@ -1090,8 +1113,8 @@ public static class SurfaceMesher
         if (s.BoundaryCells == PlanarBoundaryCells.Band &&
             problem.Layers.Any(l => PlanarBandMesher.HasOblique(l.Polygons)))
         {
-            band = BuildBand(problem, s, gx, gy, x0, y0, cells, cellAtPerLayer, footprints,
-                             stackApplied ? stacked : null, ports, leads, edgeReference, edgeCap, control);
+            band = BuildBand(gridProblem, s, gx, gy, x0, y0, cells, cellAtPerLayer, footprints,
+                             stackApplied ? stacked : null, ports, leads, edgeReference, edgeCap, control, wallKeep);
             var drop = new bool[cells.Count];
             bandKeepElementary = new bool[nx * ny];
             for (int li = 0; li < band.Length; li++)
@@ -1143,7 +1166,7 @@ public static class SurfaceMesher
         {
             control?.SetStageLabel("coarsening the grid away from the features");
             local = PlanarLocalGrid.Coarsen(new PlanarLocalGrid.Inputs(
-                    problem, gx, gy, gridDiag!,
+                    gridProblem, gx, gy, gridDiag!,
                     CapX: v => pitch is null ? hWave : pitch.AtX(v),
                     CapY: v => pitch is null ? hWave : pitch.AtY(v),
                     BaseStepX: pitch is null ? hWave : pitch.MaxPitchX,
@@ -1161,19 +1184,96 @@ public static class SurfaceMesher
             foreach (var c in cells) perLayerCells[c.LayerIndex]++;
         }
 
+        // ── PCM-7 — WALL VIAS: each qualifying footprint is a small band region of its own on every level it joins ─────
+        //
+        // Built after the local grid, on the cells it leaves (whole blocks where it coarsened), and after the oblique band,
+        // which was kept off them. A region that cannot be built sends its via back to the solid model: the mesh is built
+        // again with it solid, so it gets its gridlines.
+        PlanarWallLevel?[]? wallLevels = null;
+        if (wallPlan.Any)
+        {
+            control?.SetStageLabel("meshing the wall vias");
+            wallLevels = new PlanarWallLevel?[problem.Layers.Count];
+            // the positions a solid footprint's vertical bases stand on: a wall region may not take one
+            var solidViaPos = new bool[nx * ny];
+            foreach (var group in footprints.Vias)
+                foreach (var box in group.Boxes)
+                    for (int iy = box.Y0; iy <= box.Y1; iy++)
+                        for (int ix = box.X0; ix <= box.X1; ix++) solidViaPos[iy * nx + ix] = true;
+            var failedWalls = new HashSet<(int Via, int Polygon)>();
+            var failedWhy = new Dictionary<string, int>(t_wallReasons ?? []);
+            for (int li = 0; li < problem.Layers.Count; li++)
+            {
+                var on = Enumerable.Range(0, wallPlan.Walls.Count)
+                    .Where(w => wallPlan.Walls[w].Upper == li || (!wallPlan.Walls[w].ToGround && wallPlan.Walls[w].Lower == li))
+                    .ToList();
+                if (on.Count == 0) continue;
+                var wl = PlanarViaWalls.BuildLevel(li, wallPlan, on, gx, gy, cellAtPerLayer[li], cells, x0, y0, control, solidViaPos);
+                foreach (int f in wl.Failed) failedWalls.Add((wallPlan.Walls[f].ViaIndex, wallPlan.Walls[f].PolygonIndex));
+                foreach (var (why, cnt) in wl.Reasons) failedWhy[why] = failedWhy.GetValueOrDefault(why) + cnt;
+                wallLevels[li] = wl;
+            }
+            if (failedWalls.Count > 0)
+            {
+                var prev = t_wallForceSolid;
+                var prevWhy = t_wallReasons;
+                var union = new HashSet<(int, int)>(failedWalls);
+                if (prev is not null) union.UnionWith(prev);
+                t_wallForceSolid = union;
+                t_wallReasons = failedWhy;
+                try
+                {
+                    return Mesh(problem, settings, edgeReference, control, rimGrading, sliverAreaFraction, diagnostics,
+                                accelerated, lengthFormat, ports, edgeRefinementCap, leads, aimOn, gridDiagnostics);
+                }
+                finally { t_wallForceSolid = prev; t_wallReasons = prevWhy; }
+            }
+            var dropW = new bool[cells.Count];
+            for (int li = 0; li < wallLevels.Length; li++)
+            {
+                if (wallLevels[li] is not { } wl) continue;
+                var at = cellAtPerLayer[li];
+                for (int p = 0; p < wl.Removed.Length; p++)
+                {
+                    if (!wl.Removed[p]) continue;
+                    if (at[p] >= 0) { dropW[at[p]] = true; at[p] = -1; }
+                }
+            }
+            var oldToNewW = new int[cells.Count];
+            var keptW = new List<PlanarCell>(cells.Count);
+            for (int ci = 0; ci < cells.Count; ci++)
+            {
+                if (dropW[ci]) { oldToNewW[ci] = -1; continue; }
+                oldToNewW[ci] = keptW.Count;
+                keptW.Add(cells[ci]);
+            }
+            foreach (var at in cellAtPerLayer)
+                for (int k = 0; k < at.Length; k++)
+                    if (at[k] >= 0) at[k] = oldToNewW[at[k]];
+            cells.Clear();
+            cells.AddRange(keptW);
+            Array.Clear(perLayerCells);
+            foreach (var c in cells) perLayerCells[c.LayerIndex]++;
+        }
+
         // PCM-5 / D4 — each level's band elements follow that level's grid cells, so every grid cell index is
         // renumbered by the elements of the levels below it and nothing else moves.
         var bandFirstElement = new int[problem.Layers.Count];
-        if (band is not null)
+        var wallFirstElement = new int[problem.Layers.Count];
+        if (band is not null || wallLevels is not null)
         {
-            var withBand = new List<PlanarCell>(cells.Count + band.Sum(b => b?.Elements.Count ?? 0));
+            var withBand = new List<PlanarCell>(cells.Count + (band?.Sum(b => b?.Elements.Count ?? 0) ?? 0)
+                                                + (wallLevels?.Sum(w => w?.Elements.Count ?? 0) ?? 0));
             var oldToNew = new int[cells.Count];
             int ci = 0;
             for (int li = 0; li < problem.Layers.Count; li++)
             {
                 while (ci < cells.Count && cells[ci].LayerIndex == li) { oldToNew[ci] = withBand.Count; withBand.Add(cells[ci]); ci++; }
                 bandFirstElement[li] = withBand.Count;
-                if (band[li] is { } bl) withBand.AddRange(bl.Elements);
+                if (band?[li] is { } bl) withBand.AddRange(bl.Elements);
+                // PCM-7 — a level's wall elements follow its band elements
+                wallFirstElement[li] = withBand.Count;
+                if (wallLevels?[li] is { } wl) withBand.AddRange(wl.Elements);
             }
             foreach (var at in cellAtPerLayer)
                 for (int k = 0; k < at.Length; k++)
@@ -1182,6 +1282,21 @@ public static class SurfaceMesher
             cells.AddRange(withBand);
             Array.Clear(perLayerCells);
             foreach (var c in cells) perLayerCells[c.LayerIndex]++;
+        }
+
+        // PCM-7 — the wall regions' horizontal bases of level li, after its band's.
+        void AddWallBases(int li)
+        {
+            if (wallLevels?[li] is not { } wl) return;
+            int first = wallFirstElement[li];
+            var at = cellAtPerLayer[li];
+            foreach (var spec in wl.Bases)
+            {
+                int a = spec.ElementA >= 0 ? first + spec.ElementA : at[spec.GridPositionA];
+                if (a < 0) continue;
+                bases.Add(new PlanarBasis(li, a, first + spec.ElementB, PlanarBasisDirection.Edge)
+                    { EdgeStart = spec.Start, EdgeEnd = spec.End });
+            }
         }
 
         // The band's bases of level li, after the level's grid bases (D4).
@@ -1208,6 +1323,7 @@ public static class SurfaceMesher
                 int first = bases.Count;
                 LocalGridRooftops(li, cellAt, cells, gx, gy, nx, ny, mergedAfterLayer[li] > 0, conformal, bases);
                 AddBandBases(li);
+                AddWallBases(li);
                 perLayerUnknowns[li] = bases.Count - first;
                 continue;
             }
@@ -1243,6 +1359,7 @@ public static class SurfaceMesher
                     }
                 }
             AddBandBases(li);
+            AddWallBases(li);
             perLayerUnknowns[li] = bases.Count - firstBasis;
         }
 
@@ -1263,10 +1380,10 @@ public static class SurfaceMesher
         int groundUnknowns = 0;
         var rowMark = new int[Math.Max(nx, 0)];
         int rowStamp = 0;
-        for (int vi = 0; vi < problem.ViaList.Count; vi++)
+        for (int vi = 0; vi < gridProblem.ViaList.Count; vi++)
         {
-            var via = problem.ViaList[vi];
-            control?.SetStageLabel($"scanning via footprints ({vi + 1} of {problem.ViaList.Count})");
+            var via = gridProblem.ViaList[vi];
+            control?.SetStageLabel($"scanning via footprints ({vi + 1} of {gridProblem.ViaList.Count})");
             // ── The GROUND-ATTACHMENT path (R-gv-5) ───────────────────────────────────────────
             //
             // A via to the plane has only ONE meshed foot, so the three-way coincidence above
@@ -1343,9 +1460,39 @@ public static class SurfaceMesher
             }
         }
         int viaUnknowns = bases.Count - firstVia;
-        if (problem.ViaList.Count > 0)
+
+        // ── PCM-7 — WALL bases, after every grid vertical basis (R-via-5 holds: every horizontal basis comes first). One per
+        // outline edge, in ring order from the polygon's own first vertex, walls in (via, polygon) order (R-pcm7-2). Its two
+        // cells are the footprint triangles on that edge on the two levels; a ground via's are its one meshed foot, as every
+        // ground attachment names it.
+        int wallBases = 0;
+        if (wallLevels is not null)
+            for (int w = 0; w < wallPlan.Walls.Count; w++)
+            {
+                var wv = wallPlan.Walls[w];
+                var up = wallLevels[wv.Upper]!.Foot[w];
+                int[]? lo = wv.ToGround ? null : wallLevels[wv.Lower]!.Foot[w];
+                for (int k = 0; k < wv.Ring.Length; k++)
+                {
+                    int b = wallFirstElement[wv.Upper] + up[k];
+                    int a = wv.ToGround ? b : wallFirstElement[wv.Lower] + lo![k];
+                    bases.Add(new PlanarBasis(wv.ToGround ? wv.Upper : wv.Lower, a, b, PlanarBasisDirection.Z,
+                                              AttachesToGround: wv.ToGround)
+                        { EdgeStart = wv.Ring[k], EdgeEnd = wv.Ring[(k + 1) % wv.Ring.Length] });
+                    wallBases++;
+                }
+            }
+        if (wallPlan.Any)
+            notes.Add($"Wall vias: {wallPlan.Walls.Count:N0} via footprint(s) carry their vertical current on their outline — " +
+                      $"{wallBases:N0} wall basis function(s), one per outline edge, and no gridline of their own" +
+                      (wallPlan.Declined > 0
+                          ? $"; {wallPlan.Declined:N0} that qualified are meshed solid (" +
+                            string.Join(", ", (t_wallReasons ?? []).OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value:N0}: {kv.Key}")) + ")"
+                          : "") +
+                      ".");
+        if (gridProblem.ViaList.Count > 0)
         {
-            notes.Add($"{problem.ViaList.Count} via(s) resolve onto {viaFootprintCells} cell(s) of the " +
+            notes.Add($"{gridProblem.ViaList.Count} via(s) resolve onto {viaFootprintCells} cell(s) of the " +
                       $"shared grid and contribute {viaUnknowns} vertical unknown(s) — one per cell " +
                       "that carries metal on BOTH levels. The via mesh is not a separate mesh: L8b's " +
                       "D8 put every level on one tensor grid so that a vertical basis is a cell PAIR " +
@@ -2046,14 +2193,38 @@ public static class SurfaceMesher
     /// feed window (the chord across the port, and the calibrated end run along it — the grown lead and the drawn uniform
     /// metal behind it), every via footprint and the cell around it, a stacked region's interior, and a film.
     /// </summary>
+    /// <summary>PCM-7 — (via, polygon) pairs the mesh being built again keeps solid; set only around that recursive call.</summary>
+    [ThreadStatic] private static HashSet<(int Via, int Polygon)>? t_wallForceSolid;
+
+    /// <summary>PCM-7 — why those were sent back, by reason, for the mesher's note.</summary>
+    [ThreadStatic] private static Dictionary<string, int>? t_wallReasons;
+
+    private static int LowerCell(double[] g, double v)
+    {
+        int k = Array.BinarySearch(g, v);
+        k = k >= 0 ? k : ~k - 1;
+        return Math.Clamp(k, 0, g.Length - 2);
+    }
+
+    private static bool[]? KeepBoth(bool[]? a, bool[]? b)
+    {
+        if (a is null) return b;
+        if (b is null) return a;
+        var r = new bool[a.Length];
+        for (int i = 0; i < r.Length; i++) r[i] = a[i] || b[i];
+        return r;
+    }
+
     private static PlanarBandLevel?[] BuildBand(
         PlanarProblem problem, PlanarMeshSettings s, double[] gx, double[] gy, double x0, double y0,
         List<PlanarCell> cells, int[][] cellAtPerLayer, ViaFootprintPlan footprints, PlanarStackedPlan? stacked,
         IReadOnlyList<PlanarPort>? ports, IReadOnlyList<PlanarFeedLead>? leads, PlanarEdgeReference edgeReference,
-        double edgeCap, RunControl? control)
+        double edgeCap, RunControl? control, bool[]? wallVeto = null)
     {
         int nx = gx.Length - 1, ny = gy.Length - 1, L = problem.Layers.Count;
         var veto = new bool[nx * ny];
+        // PCM-7 — a wall via's region and the ring around it are the walls', exactly as a solid footprint's cell and ring
+        if (wallVeto is not null) for (int p = 0; p < veto.Length; p++) veto[p] = wallVeto[p];
 
         // ports: the feed window — the chord across the port, and along it the calibrated END RUN: the lead the run grew
         // (outward from the drawn edge) and whatever uniform metal the drawing already had there, EndRunHeights in all,

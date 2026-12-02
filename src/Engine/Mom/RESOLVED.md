@@ -15990,3 +15990,345 @@ which is the owner's (P12).
   both pre-existing, both on the staircase.
 - Test cost (Debug, alone): `G2` 10 s, `ViaBand` 9 s + 3 s, `G5` 6 s, `B3` 15 s, `G4` 3 s, `R6` 3 s, the rest ≤ 2 s; PCM-5's
   G5 is 18 s now that MCurve solves (one frequency). None is tagged `Benchmark`.
+
+## PCM-7 — vias on their outline: Part A, the spike (2026-12-01)
+
+`docs/briefs/brief-pcm-7-via-walls.md`. Harness: `tools/PcmBandSpike --pcm7 kernel|oracle:<fixture>|count` (`Pcm7.cs`) and
+`tools/PcmBandSpike/pcm7/reference_c3d.py` for the 3D models; Release, one solve at a time, each planar run under a memory
+watchdog. No production code changed. **Part B was not started: see "For the owner" at the end.**
+
+**Go/no-go: gates (a) and (b) pass, (c) is 8.9 % on the backside vias alone and ≈ 27.6 % (1.38×) with the 6 µm posts as walls
+too. (a) passes on the via's own RESISTANCE. Its INDUCTANCE cannot decide it: every planar model, solid and wall alike, reads
+5–8 % below Palace on the same loop, and the control fixture shows that offset with no via in the loop at all.**
+
+### 1. What "today's solid via" is — the brief's premise, corrected
+
+A footprint is not one uniform-current basis: **every footprint CELL is its own vertical basis** (`SurfaceMesher`'s via scan),
+so a finely meshed footprint already lets the current crowd to the rim, and its inductance converges as the footprint mesh
+refines. What it cannot do is the loss. `PlanarConductorLoss.BarrelAt` gives each cell CL1.2's barrel with that cell's OWN
+area and perimeter, as if every cell were an isolated post with its own skin. The sum over a footprint counts every internal
+cell edge as surface, so at RF the via's resistance comes out low and depends on how the footprint happens to be cut: the same
+backside via read 22.5 mΩ at 10 GHz with a 1 µm rim row and 36.7 mΩ with a 0.5 µm one, against Palace's 23.0, and 8.6 / 10.9 mΩ
+meshed as the plain square at 20 / 40 cells across.
+
+### 2. How the wall model was solved without building it
+
+A wall basis (uniform vertical current on the panel above one outline edge) is the limit of today's vertical basis on a SLIVER
+cell along that edge. So the footprint was drawn as a ring of slivers (width w) plus an interior, meshed and filled by the
+shipped code, and the reduced bases were formed as Z_r = PᵀZP: the wall model's column for an edge is Σ (len_c/e)·f_c over
+that edge's slivers (corner cells go with the x-directed walls), the interior dropped; "free rim" keeps every sliver free;
+the solid keeps everything. All models of one fixture are solved on ONE mesh, so only the via differs. The wall's loss is not
+the slivers' (two-sided): it is added in closed form, CL1.2 with the WHOLE footprint's A and P per unit (ℓ/e) —
+(ℓ/e)·η_c·coth(γ·A/P) — onto a fill with the via perfect, which makes a wall set's DC limit ℓ/(σA) exactly. (The first post
+run used the thick η_c and read 1.34 mΩ at 1 GHz against Palace's 3.25; with the coth, 2.25. A 60 µm via has γ·A/P ≥ 6 at
+1 GHz and is unaffected.)
+
+Every fixture is a LOOP with no de-embedding on either side: a port sheet from the ground plane to a pad edge (planar: a 2 µm
+perfect ground-via strip across the whole edge, driven as one gap, b = 1 on each of its bases and Z_in = 1/(bᵀZ_r⁻¹b); 3D: a
+Palace lumped port on the same 100 µm-tall sheet at x = 1 µm, the strip's centre), the pad, the via(s), the ground. Metal1 is a
+3 µm gold sheet at z = 100 µm on 100 µm GaAs (εr 12.9; the planar stack is the synthetic chip's, whose 3 µm εr 2.7 cover the 3D
+model does not carry — it moves the pad capacitance, not the loop), vias gold at 4.1e7. **The via's own resistance is read
+DIFFERENTIALLY in each solver — the run with a gold via minus the run with a perfect one, everything else equal — so the pad's
+and port's losses, which the two solvers model differently, cancel.** Palace at the Accurate preset (Standard moved L by 0.25 %
+and via R by 1–3 %).
+
+### 3. A.1 — the kernel
+
+The panel pair's ẑẑ static core, (1/(e_i e_j ℓ_i ℓ_j)) ∫∫∫∫ 1/R, by ViaZIntegral's reduction: the z double integral is
+∫W(t)·S(|t|)dt with W the trapezoidal density of t (cut at its knots and at t = 0, graded toward 0) and S the segment-pair mean,
+whose inner integral along a segment is closed form, asinh((e − a)/q) + asinh(a/q), q = √(d² + t²).
+
+- **The self panel is closed form**: a rectangle a × b with itself, I = ⅔(a³ + b³) − ⅔(a² + b²)^{3/2} + 2ab²·asinh(a/b) +
+  2a²b·asinh(b/a). **Its PEC image is closed form too**: the image of a panel 0 → ℓ is the panel −ℓ → 0, abutting it along the
+  ground line, so self × image = (I(e, 2ℓ) − 2I(e, ℓ))/2.
+
+| check | e × ℓ (µm) | reduced route vs closed form | brute force (32 panels/axis) vs closed form | Richardson 2·b32 − b16 |
+|---|---|---|---|---|
+| self | 23 × 100 / 60 × 100 / 6 × 3 / 2 × 3 | −1.1e-8 / −6.0e-9 / −3.3e-9 / −5.6e-9 | −7.8e-3 / −5.0e-3 / −5.3e-3 / −4.8e-3 (O(h), halving) | −9.4e-5 / −2.6e-5 / −3.2e-5 / −2.3e-5 |
+| self × image | 23 × 100 / 60 × 100 | −3.5e-15 / −4.4e-15 | −1.3e-5 / −6.0e-6 | |
+
+- **Pairs on a 60 µm octagon**, reduced route against brute force at 32 panels per axis: touching neighbours (135°) 4.0e-5
+  direct, 1.2e-10 image; one apart (90°) and opposite ≤ 7e-13 both families. The touching pair's direct term is the only
+  singular one off the self panel (its inner integral has a log at the shared vertex); geometric grading of the outer rule
+  toward both ends carries it.
+- **The sliver limit** the oracle relies on — the in-plane factor S(τ) of two slivers w wide, the fill's own inner closed form
+  (`RectangleIntegrals.InverseAtOffset`), against the panel's: O(w), set by the sliver's centre sitting w/2 inside the
+  outline. At w = 1 µm on a 60 µm square: self −4.6e-2 at τ = 0.5 µm, −1.3e-3 at 5 µm; opposite +1.5e-2; a 90° corner +4.5e-2
+  at τ = 0.5 µm. In the solved loop, w 1 → 0.5 µm moved the wall's L by −0.5 % and its via R by nothing measurable, so the
+  tables use w = 0.5 µm.
+- **ρ/λ.** A wall panel's outer endpoints ARE the footprint's vertices, so the farthest panel pair spans the footprint's
+  extent exactly and no footprint cell pair spans more. The separation G_A^zz's ρ/λ ≤ 0.1 limit is checked against is the same
+  in both models: the chip's 60 µm octagon (60 µm vertex to vertex) is refused at 139 GHz on GaAs either way.
+- Not built for the spike and needed by Part B: the mixed block's panel × in-plane-half term (`AveragedMixedDerivative`, the
+  radial function the grid already reads, integrated over a segment × polygon instead of a cell × polygon) and the wall's
+  pulses on its fan triangle on each level (the scalar block's existing polygon pulses).
+
+### 4. A.2 — the physics oracle
+
+**(a) Backside via** — a 60 µm SQUARE (not the octagon: on the tensor grid only axis-parallel slivers exist, and a square's
+90° corners are the harder case for one uniform current per edge) in a 130 × 100 µm pad, 23 µm of pad between port sheet and
+via. Solid "today" is the footprint meshed as the plain square; wall and free rim at 20 across, w = 0.5 µm.
+
+| model | N | L (pH) 1 / 10 / 40 GHz | via R (mΩ) 1 / 10 / 40 GHz |
+|---|---|---|---|
+| Palace, Accurate (117k unknowns) | — | 46.79 / 45.98 / 47.17 | 6.79 / 22.97 / 52.35 |
+| Palace, Standard (50k) | — | 46.71 / 45.85 / 47.03 | 6.85 / 23.52 / 54.00 |
+| solid, today, 20 across | 1,195 | 44.57 / 44.42 / 45.48 | 4.76 / 8.61 / 21.22 |
+| solid, today, 40 across (converged reference) | 3,774 | 44.11 / 43.67 / 44.73 | 6.42 / 10.90 / 19.17 |
+| wall | 1,273 | 44.44 / 43.83 / 44.76 | 6.21 / 19.89 / 43.07 |
+| free rim | 1,317 | 43.92 / 43.28 / 44.15 | 6.19 / 21.08 / 48.43 |
+
+Complex VSWR of the input impedance (= of the reflection at any reference) between each model and Palace; |ΔS| of the 50 Ω
+reflection beside it:
+
+| model vs Palace | 1 GHz | 10 GHz | 40 GHz |
+|---|---|---|---|
+| solid 40 across | 3.35 / 6.8e-4 | 28.8 / 5.8e-3 | 82.7 / 2.3e-2 |
+| solid 20 across | 3.00 / 5.7e-4 | 16.0 / 4.0e-3 | 39.0 / 1.6e-2 |
+| wall | 2.94 / 5.9e-4 | 18.1 / 5.4e-3 | 52.2 / 2.3e-2 |
+| free rim | 3.64 / 7.2e-4 | 26.7 / 6.8e-3 | 75.3 / 2.9e-2 |
+
+and between the planar models: wall–solid 40 1.18 / 1.70 / 1.59; wall–free rim 1.30 / 2.97 / 6.87; solid 20–solid 40 1.33 /
+7.43 / 20.8. **These VSWRs are large for one reason: the loop is a near short (R ≈ 10–100 mΩ against X ≈ 0.3–12 Ω), so the
+VSWR between two impedances is |ΔX| over the sum of their R's, and a 1 % change in L reads as a VSWR of several.** |ΔS| is the
+readable column.
+
+- **Gate (a): the wall is closer to Palace than today's converged solid at every frequency**, by VSWR and by via R. The
+  margin in L is inside the common offset (§4, control): the wall's L sits 0.03–0.33 pH above the converged solid's, i.e. it
+  is "closer" only because every planar loop reads low. The margin that is physics is the resistance: wall −9 / −13 / −18 %,
+  solid −5 / −53 / −63 %. The solid at 20 across is closer than the wall at 10 and 40 GHz for the same reason the wall is
+  closer than the converged solid — a coarser mesh is stiffer, its L is higher, and the offset rewards it — and its L is still
+  falling with refinement (−1.7 % from 20 to 40 across at 10 GHz), away from Palace.
+- The uniform-per-edge constraint costs L: wall vs free rim +0.5 pH (+1.2 %) on the square. On the octagon (135° corners, a
+  more uniform edge current) it can only be smaller.
+
+**The control — the same loop closed by a 2 µm gold sheet across the whole far edge instead of a via** (a shape on which a
+solid and a wall are the same thing):
+
+| | L (pH) 1 / 10 / 40 GHz |
+|---|---|
+| planar, 20 / 40 across | 80.98 / 80.69 / 86.84 — 80.91 / 80.60 / 86.74 |
+| Palace, full-height lumped port (as every fixture) | 87.98 / 87.76 / 96.10 |
+| Palace, a perfect strip with a 5 µm lumped gap at its foot | 85.69 / 87.19 / 144.7 |
+
+**The planar loop reads 8 % below Palace with no via in it**, so the via fixtures' 5 % is the loop's, not the via model's.
+Where it comes from is not traced. The lumped port's own definition is worth 2.6 % of it (the short-gap port, which is the
+planar port's construction, moved 1 GHz from 87.98 to 85.69 pH) and that port is unusable above 10 GHz here (a spurious rise to
+145 pH at 40 GHz), so every fixture uses the full-height port. The planar ground via's inductance is held to 0.08 % against a
+closed form at εr = 1 (HISTORY, the ground via); a vertical sheet over a dielectric against a 3D lumped port is not, and that
+is the open question this spike leaves, not one PCM-7 can settle.
+
+**(b) Metal1–Metal2 post** — 6 µm square, 3 µm long; a 20 µm Metal1 strip from the port sheet to a 14 µm pad, the post, and a
+Metal2 strip on to a perfect ground strip at its far end. 10 across, w = 0.5 µm.
+
+| model | L (pH) 1 / 10 / 40 GHz | via R (mΩ) 1 / 10 / 40 GHz |
+|---|---|---|
+| Palace, Accurate (251k unknowns) | 173.82 / 173.29 / 186.71 | 3.25 / 4.22 / 11.16 |
+| solid, today | 161.79 / 161.53 / 170.07 | 2.20 / 2.92 / 4.75 |
+| wall | 161.74 / 161.48 / 169.99 | 2.25 / 4.01 / 9.83 |
+| free rim | 161.72 / 161.46 / 169.97 | 2.08 / 3.77 / 9.43 |
+
+ℓ/(σA) = 2.03 mΩ. **Gate (b) passes**: wall vs solid VSWR 1.008 / 1.028 / 1.072 (|ΔS| 2.1e-5 / 1.2e-4 / 4.7e-4), against Palace's
+own distance from either of 3.0 / 39 / 130 (|ΔS| 3.0e-3 / 2.8e-2 / 9.3e-2). The wall costs nothing in L where the uniform model
+was already right, and its resistance is the closer one at every frequency.
+
+**Fence** — five 60 µm squares at a 100 µm pitch under a 520 × 100 µm pad, w = 0.5 µm, 10 across:
+
+| model | L (pH) 1 / 10 / 40 GHz | via R (mΩ) 1 / 10 / 40 GHz | VSWR vs Palace 1 / 10 / 40 GHz |
+|---|---|---|---|
+| Palace, Accurate | 46.21 / 45.43 / 46.54 | 6.33 / 21.43 / 48.47 | — |
+| solid, today, 10 across | 47.51 / 47.32 / 48.57 | 1.95 / 7.19 / 16.03 | 2.31 / 22.3 / 54.5 |
+| solid, today, 20 across | 45.70 / 45.60 / 46.71 | 2.42 / 6.57 / 15.13 | 1.60 / 2.24 / 3.16 |
+| wall | 43.74 / 43.15 / 44.01 | 5.75 / 18.40 / 39.71 | 3.17 / 21.3 / 57.5 |
+| free rim | 43.30 / 42.66 / 43.45 | 5.69 / 20.72 / 49.87 | 3.80 / 28.4 / 73.6 |
+
+The solid at 20 across lands on Palace's L to 0.4 % — by coincidence: it is 6 × 6 cells a via, its L fell 1.8 pH from 10 to
+20 across and is still falling toward the wall's (on the backside the solid and the wall agree to 0.3 pH once converged), and
+the common offset is what it is filling. Its via R is 3× low. The fence was not run at 40 across (the solid's via block grows
+as the square of its bases); its row is reported, not gated.
+
+### 5. A.3 — unknowns on fixture S
+
+`SyntheticMmicChipSpec.S` at 1.4 mm, 10 GHz, local grid on, every other setting the shipped default:
+
+| mesh | N | vertical bases |
+|---|---|---|
+| today (solid vias) | 134,442 | 16,345 (3,375 backside) |
+| the 20 backside octagons' footprints removed, pads kept | 121,480 | 12,536 |
+| the 80 posts' footprints removed, pads kept | 107,328 | 13,743 |
+| the region's footprint removed, both levels kept | 122,070 | 3,973 |
+| every footprint removed | 86,722 | 0 |
+
+A wall via adds back, per octagon, 8 walls, 8 fan spokes, 8 outline edges and a ring joining the outline to the grid (≈ 2
+triangles per outline edge each side, ≈ 24 edges) = 48, and removes the grid rooftops the ring and footprint replace (not
+subtracted, so the estimate is high); a square post ≈ 24. **Backside walls: 134,442 → ≈ 122,440 (−8.9 %). Backside and post
+walls: ≈ 97,400 (−27.6 %, 1.38×).**
+
+**The posts are the larger cost, and the brief's guess for R-pcm7-3 has the sign wrong.** A 6 µm post on a 14 µm pad costs only
+~33 vertical bases, but its four hard footprint lines and the local grid's refinement around them cost 339 unknowns each on
+this chip. "A footprint smaller than a stated fraction of the pitch keeps today's solid model, where it is cheapest" holds for
+the BASES and not for the mesh: the lines, not the bases, are what a footprint costs, and a wall footprint draws none. The
+region (625 µm, R-pcm7-5) is 12,372 unknowns, almost all of it its own interior vertical bases; a wall there would disconnect
+the plates' interior, which is a physics question the spike did not measure.
+
+### 6. For the owner
+
+- **Part B is not started.** Its gates pass as the brief states them, but the decision rests on the resistance, and the
+  resistance has a cheaper fix that needs no wall: give a solid footprint's barrel to its OUTLINE (each rim cell's outer face
+  length as its perimeter, the interior cells a share of the footprint's CL1.2 at its own A/P) rather than every cell its own
+  skin. That is a change to `PlanarConductorLoss.BarrelAt` and the DC solve's twin, not a mesher, a basis kind and every reader.
+- What walls buy beyond that is the unknowns: 8.9 % on fixture S from the backside vias, 27.6 % with the posts as walls — the
+  posts being where the walls earn their keep.
+- The 5–8 % planar-vs-Palace loop inductance (the control) is common to both via models and was not traced.
+- No test was written: Part A is a spike and every number above is the harness's.
+
+## PCM-7 — Part B, the build (2026-12-02)
+
+**Go/no-go: walls are built and fill, solve and conduct on every via example that qualifies, and they reproduce Part A's
+backside via and fence to within the planar model's own spread. NOT ready to ship as a default: a loop that crosses a band's
+rim carries a spurious term ∝ 1/ω, so the post (an interior wall) reads 208 pH at 1 GHz for 162 — a defect of the band fill
+(PCM-4…6) that walls expose, open below (§6). Fixture S falls 7.5 %, not Part A's 27.6 %.**
+
+Owner decisions after Part A, recorded: **posts are walls too** (R-pcm7-3 takes them), and **via current need not be drawn**
+— R-pcm7-4's overlay item is waived. A wall's current is in `PlanarCurrentDensityMap.Iz` on its foot triangles; nothing in the
+GUI draws `Iz` for any via, solid or wall.
+
+### 1. What was built
+
+- `PlanarViaWalls.cs` — R-pcm7-3 (`PlanarViaWallPlan.Eligible`) and the per-level region builder. **The rule, with its
+  numbers:** a footprint polygon is a wall when it is strictly convex with 3–16 vertices (`MaxWallVertices`) and its largest
+  extent is at most 4 × the via's length (`MaxExtentOverLength`). Part A measured the two cases on either side of it as
+  accurate as the solid model: the backside via (60 µm across, 100 µm long: 0.6) and the post (6 µm, 3 µm: 2.0; its diagonal
+  2.8). A MIM via window (≈ 14) and a via-joined region (≈ 200) are plate joints and stay solid. On every level it joins it
+  must lie inside metal with clearance; a region that leaves the metal, meets a solid via, overlaps another wall, meets a film,
+  stacked or cut cell, or does not triangulate goes back to the solid model, the mesh is rebuilt, and the note counts why.
+- `SurfaceMesher.cs` — walls only with `PlanarBoundaryCells.Band` and `PlanarMeshSettings.ViaWalls` (an engine seam, no
+  `.cem` key, default true). Wall polygons are taken out of the problem the grid is built from; walls are built after the
+  local grid, on its blocks; elements follow a level's band elements, wall bases follow every grid via (R-via-5, R-pcm7-2: one
+  per outline edge, ring order from the polygon's own first vertex).
+- `PlanarWallFill.cs` — the wall block: wall × horizontal (vector term over the segment, scalar term the foot pulses), wall ×
+  vertical (z-averaged bounded terms + Part A's panel core for the static asymptotes), the barrel.
+- `PlanarSurfaceImpedance` / `PlanarDcSolve` — a wall's barrel (ℓ/e)·η_c·coth(γA/P) and DC resistor ℓ·P/(σ·A·e), A and P the
+  WHOLE footprint's, so a wall set in parallel is ℓ/(σA) exactly (gated to 1e-12).
+- The accelerated solve refuses walls by name, in the solve context and the preflight (`EmRunService`), one sentence.
+
+### 2. Defects found and fixed in Part B
+
+1. **The wall's mixed term lacked `ViaBandHalf`'s factor j** — a lossless backside loop read 0.259 Ω; with it 0.021 mΩ. Found by
+   splitting xᴴRe(Z)x by block (`PCM7_POWER`). The radial table at small ρ was suspected first and was not the cause.
+2. **One fan triangle per outline edge left the via's top too coarse**: loop L 46.1 pH; with the footprint interior refined at
+   the local cell pitch, 44.2 (Part A's wall 43.8–44.1, solid 44.4).
+3. **A post stacked inside a backside octagon left no annulus** — overlapping walls go solid.
+4. **Walls built on the elementary tensor grid kept everything round them fine** — moved after the local grid (fixture S
+   124,545 → 107,527 at that time).
+5. **A wall region may not take a position a solid via stands on** — the via would be dropped as unattached, silently.
+6. **The triangle ACROSS a wall's outline was integrated 60 % off.** `FanFrom`'s Duffy fan from a point on a flat triangle's
+   long edge leaves one fan triangle with an angle near 180° at that point; its v integrand peaks over a width h/ℓ (a few per
+   cent) at the foot of the perpendicular, and an 8-node plain rule missed it (on the backside via at 8 across: 889 against 561,
+   and one entry of the wrong sign). The v range is now split at the foot and graded toward it. The handoff's thin-footprint
+   gate hid this: its reference (a thin strip through `ViaBandHalf`) is itself unconverged for a strip touching a triangle,
+   and passed at 0.44 % on a coarser mesh by luck. **The gate is now a brute-force line integral written independently** (polar
+   about the outer point, angle split at every vertex direction, both rules graded): worst 1.0e-5 of the largest entry, 1 s.
+7. **A wall beside any via whose span crosses a dielectric interface threw in the fill** (the post fixture's far ground sheet
+   runs 0 → 103 µm through the Metal1 interface). It is now PSV-3's split pair, as the grid fills it: `ViaZIntegral.SplitTerms`'
+   bounded terms and prism list, each prism put back with the wall's panel core (weighted ℓ_aℓ_b/(ℓ_iℓ_j)). Checked end to end
+   once: the backside via's wall rows on a stack split at 50 µm with GaAs on both sides read 1.8e-5 of the largest entry from
+   the unsplit stack's (that fill is ~100 s in Debug, so the gate kept is the prism additivity, 1e-6).
+8. **A wall region on a local-grid mesh can meet a BLOCK whose grid rooftops all cross refinement steps**, so its whole
+   rectangle is a support only because a wall edge basis names it, and `PlanarBandFill.BuildCores` refused the mesh ("the two
+   orders disagree"; the MMIC Component Ports stage). `GridPart` on a block mesh now leaves such a cell to the band side.
+
+Tests (`Pcm7ViaWallTests`, 11, all ≤ 1 s in Debug): the mixed term against its brute-force line integral; four walls, ring
+order, no footprint gridline, conducts; walls off on Manhattan artwork = Staircase (bit for bit); the rule (Theory); a split
+pair's prisms sum to the whole pair's; DC barrels in parallel = σA/ℓ; the accelerated solve's refusal. `Pcm6bBandGeneralKernel
+Tests.ViaBand_OnGridRooftops…` now meshes with walls off (it compares grid vias, and its grounded line's via is a wall now).
+
+### 3. Part A's fixtures through the production path (Release, `--pcm7 solve:<fx>`)
+
+Same loops and differential via R as Part A §4; "Staircase" is today's solid via on the same settings.
+
+**Backside**, 20 across (Band only; 40 GHz from the handoff run, not re-measured): N 1,047 with walls (1,195 solid). L 45.60 /
+44.70 / 45.63 pH, via R 5.91 / 19.15 / 41.75 mΩ at 1 / 10 / 40 GHz — Part A's wall 44.44 / 43.83 / 44.76 and 6.21 / 19.89 /
+43.07, Palace 46.79 / 45.98 / 47.17 and 6.79 / 22.97 / 52.35. At 10 across: Staircase L 45.93 / 45.74, via R 2.94 / 10.01;
+walls 46.28 / 45.39 and 5.95 / 19.20; VSWR wall–staircase 1.52 / 2.52, |ΔS| 1.9e-4 / 9.6e-4 (1 / 10 GHz).
+
+**Post**, 10 across: N 1,266 with walls (1,400 solid).
+
+| f GHz | Staircase L / via R | walls L / via R | Part A wall | Palace | VSWR walls–staircase / \|ΔS\| |
+|---|---|---|---|---|---|
+| 1 | 161.79 / 2.20 | **208.38** / 2.82 | 161.74 / 2.25 | 173.82 / 3.25 | 12.5 / 1.2e-2 |
+| 10 | 161.53 / 2.92 | 161.73 / 3.69 | 161.48 / 4.01 | 173.29 / 4.22 | 1.13 / 5.3e-4 |
+| 40 | 170.07 / 4.75 | 170.26 / 9.02 | 169.99 / 9.83 | 186.71 / 11.16 | 1.18 / 1.1e-3 |
+
+At 10 and 40 GHz the walls reproduce Part A (L +0.25 pH, via R within 8 %); 1 GHz is §6. Lossless it is the same (1.296 Ω for
+1.017), so it is reactive; it is not the split ground sheet alone (with that sheet as two stacked strips, so nothing splits,
+1 GHz reads 170.0 against the staircase's 161.2, and 10 GHz 161.23 against 160.88).
+
+**Fence**, 10 across: N 428 with walls (600 solid).
+
+| f GHz | Staircase L / via R | walls L / via R | Part A wall | Palace |
+|---|---|---|---|---|
+| 1 | 47.51 / 1.95 | 46.57 / 5.05 | 43.74 / 5.75 | 46.21 / 6.33 |
+| 10 | 47.32 / 7.19 | 45.92 / 16.28 | 43.15 / 18.40 | 45.43 / 21.43 |
+| 40 | 48.57 / 16.03 | 46.94 / 35.51 | 44.01 / 39.71 | 46.54 / 48.47 |
+
+VSWR walls–staircase 2.0 / 16.2 / 60.2, |ΔS| 3.2e-4 / 3.5e-3 / 1.6e-2. The production walls read 2.8 pH above Part A's emulated
+wall here (and land on Palace's L) — not explained; Part A's wall was slivers on a 10-across grid, the production foot is a
+triangulated region, so the meshes differ, but a 6 % move is more than that should buy. The via R is the wall's at every
+frequency (2.6–2.2× the solid's).
+
+### 4. Unknowns (`--pcm7 mesh`)
+
+| mesh | Staircase N | walls N |
+|---|---|---|
+| backside, 10 across | 435 | 410 |
+| post, 10 across | 1,400 | 1,266 |
+| fence, 10 across | 600 | 428 |
+| fixture S 1.4 mm, local grid | 134,442 | **124,338 (−7.5 %)** |
+
+Fixture S: 87 footprints are walls (396 wall bases), 13 that qualified are solid (6 meet a solid via, 6 overlap another wall,
+1 region did not triangulate); 15,544 band elements. **Part A projected ≈ 97,400 (−27.6 %)** assuming an 8-triangle fan per
+footprint; the footprint interior refined at the local cell pitch (defect 2, which bought the via-top accuracy) is what the
+projection did not count, and the regions grown for clearance add their ring.
+
+### 5. Every via example (`--pcm7 examples`, on a copy of `examples/`)
+
+Band with walls against Band with walls off (= today's solid vias), through `EmRunService.Run`, the sweep cut to start, centre
+and stop; worst complex VSWR over the reflections and worst |ΔS| over all entries.
+
+| Example | walls | N walls off | N walls | VSWR | at | \|ΔS\| | at |
+|---|---|---|---|---|---|---|---|
+| Dividers and Couplers / Pad | 8 | 2,891 | 2,803 | 1.021 | S55 4.8 GHz | 0.0092 | S55 4.8 GHz |
+| MMIC Component Ports / Stage | 16 | 1,821 | 1,558 | 32.6 | S55 16 GHz | 0.0094 | S55 16 GHz |
+| PCB Component Ports / Filter Board | 8 | 925 | 907 | 1.016 | S33 6 GHz | 0.0067 | S33 6 GHz |
+| Passivated Pad / Through-Silicon Via | 4 | 239 | 228 | 28.4 | S11 14 GHz | 0.0163 | S11 14 GHz |
+| Planar Filters / Interdigital | 20 | 654 | 714 | 5.60 | S22 3 GHz | **0.200** | S22 2.4 GHz |
+| Planar Filters / Lumped LC | 4 | 315 | 302 | 1.005 | S44 5 GHz | 0.0027 | S44 5 GHz |
+| Dividers and Couplers / Balun | 8 | refused | refused | — | | — | |
+
+The Balun is refused identically with walls off and on, by PCAL4's mode-separation floor at 1.2 GHz (0.112° against 0.50°):
+the harness's three-point cut moves the calibration separation, so it says nothing about walls; its full sweep was not run.
+
+The large VSWRs on the TSV and the MMIC stage are reflections near |S| = 1 (a short), where a small |ΔS| is a large VSWR. The
+Interdigital filter's 0.20 is at the passband edge: its five grounded fingers' inductance moves the resonances, and on this
+evidence alone the band-rim term of §6 cannot be told from the wall's own physics. No wall on: **Via Contact Resistor** (its via
+windows do not qualify), **the PDK spirals** (their underpass vias do not qualify), **ThinFilmResistor** (its preflight
+refuses on its own account), **Via through a plane** (refused by its return plane); the other planar setups have no via.
+
+### 6. Open — the band's rim at low frequency (found here, not fixed)
+
+**A divergence-free current that crosses from grid cells into band elements carries a spurious scalar term ∝ 1/ω.** Measured on
+the post's mesh with no port: a four-basis loop up a wall, across the band and down another reads 1.59 pH at 1 GHz and 1.60 at
+10 — consistent; a four-basis HORIZONTAL loop across the band's rim (two grid cells, two band elements) reads −197 pH at 1 GHz
+and −0.9 at 10 GHz on Metal1, −834 / −7.3 on Metal2. Split by block, the scalar parts cancel to 2.7e-6 of themselves and not
+further: the grid block takes a grid cell's pulse potential from the rectangle closed forms, while the band rows take the SAME
+cell pair's (a band half on a grid cell against a grid half) from the polygon moments, and the two agree only to quadrature.
+At 1 GHz on µm cells the scalar block is ~10⁵ the vector one, so that residue is the whole loop's reactance. It is a property
+of every band mesh (PCM-4…6), not of walls; walls make every via's current cross the rim, four times for a post. The fix is to
+make the band rows read a grid–grid cell pair's scalar moment from the grid's own arithmetic (and the via × band and wall ×
+grid terms likewise); it changes every band number and is the owner's to schedule before PCM-9 decides the defaults.
+
+Also open: the 5–8 % planar-vs-Palace loop inductance (Part A's control, no via needed); production wall L 1–2 % above Part
+A's projection on the backside and 6 % on the fence; R-pcm7-5 (stacked-region rim vias as walls) not built — the region via is
+a plate joint and stays solid by the rule; the far field refuses every vertical basis, walls included; the accelerated solve
+refuses walls; walls need Boundary cells = Band, so PCM-9's default decides whether anyone gets them.

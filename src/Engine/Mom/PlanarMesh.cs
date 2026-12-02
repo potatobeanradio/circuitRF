@@ -207,6 +207,14 @@ public sealed record PlanarBasis(int LayerIndex, int CellA, int CellB, PlanarBas
 
     /// <summary>PCM-4 — true for a band basis.</summary>
     public bool IsEdge => Direction == PlanarBasisDirection.Edge;
+
+    /// <summary>
+    /// <b>PCM-7 — true for a WALL basis</b>: a vertical basis whose current is uniform on the PANEL above one via outline
+    /// edge (<see cref="EdgeStart"/> → <see cref="EdgeEnd"/>, the via's length tall) rather than over a footprint cell.
+    /// Its two cells are the footprint triangles touching that edge on the two levels it joins (a ground via's one meshed
+    /// foot, twice, as every ground attachment names it); its pulses are ±1/area on them, as any vertical basis's are.
+    /// </summary>
+    public bool IsWall => Direction == PlanarBasisDirection.Z && EdgeStart is not null;
 }
 
 /// <summary>

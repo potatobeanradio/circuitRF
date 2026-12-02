@@ -193,6 +193,7 @@ public static partial class PlanarBandFill
         var pr = BandPairings.Resolve(cores, set, levels);
         FillBandRows(z, cores, pr, omega);
         AddViaBandBlock(z, cores, set, levels, pr, omega);
+        AddWallBlock(z, cores, set, levels, pr, omega);
         AddBandSurfaceImpedance(z, cores, omega);
         return z;
     }
@@ -261,7 +262,8 @@ public static partial class PlanarBandFill
     {
         var mesh = cores.Mesh;
         int n = mesh.Bases.Count;
-        var vias = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z).ToArray();
+        // PCM-7 — a wall is not a grid via: its row is AddWallBlock's
+        var vias = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z && !mesh.Bases[i].IsWall).ToArray();
         var band = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsEdge).ToArray();
         if (vias.Length == 0 || band.Length == 0) return;
         var vb = new ViaBand(cores, set, levels, pr, omega);
@@ -280,7 +282,7 @@ public static partial class PlanarBandFill
     /// z-averaged radial derivative the grid's mixed block reads per (span, level). The fill applies it to band bases;
     /// applied to a grid rooftop it reproduces the grid fill's own entry, which is its gate.
     /// </summary>
-    internal sealed class ViaBand
+    internal sealed partial class ViaBand
     {
         private readonly PlanarBandCores _cores;
         private readonly BandPairings _pr;
@@ -289,6 +291,9 @@ public static partial class PlanarBandFill
         private readonly Dictionary<ViaZIntegral.Span, int> _spanIndex = [];
         private readonly List<ViaZIntegral.Span> _spans = [];
         private readonly Dictionary<(int Span, int Level), Func<double, Complex>> _dG = [];
+        /// <summary>PCM-7 — the same derivative untabulated: a wall's own foot triangles touch its segment, so ρ reaches 0
+        /// there, where a table spaced at a fraction of a grid cell cannot follow a 1/ρ.</summary>
+        private readonly Dictionary<(int Span, int Level), Func<double, Complex>> _dGExact = [];
         private readonly PlanarLevels _levels;
 
         public ViaBand(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels, BandPairings pr, double omega)
@@ -313,6 +318,7 @@ public static partial class PlanarBandFill
                     var raw = subs.Length == 1
                         ? ViaZIntegral.AveragedMixedDerivative(set, sp, levels.Of(l), st.ViaZNodes)
                         : ViaZIntegral.AveragedMixedDerivativeSplit(set, sp, subs, levels.Of(l), st.ViaZNodes);
+                    _dGExact[(si, l)] = raw;
                     // Tabulated on the GRID's spacing, as the grid's mixed block tabulates it: the band never comes within
                     // a cell of a via (PCM-5's veto), and the band's own smallest edge — a µm-scale triangle — would sample
                     // this z-averaged derivative, a costly function, thousands of times for nothing.
@@ -326,6 +332,8 @@ public static partial class PlanarBandFill
                 }
             }
         }
+
+        internal ViaZIntegral.Span SpanOfBasis(PlanarBasis b) => SpanOf(b);
 
         private ViaZIntegral.Span SpanOf(PlanarBasis b) => b.AttachesToGround
             ? new ViaZIntegral.Span(_levels.GroundZ, _levels.Of(b.LayerIndex))

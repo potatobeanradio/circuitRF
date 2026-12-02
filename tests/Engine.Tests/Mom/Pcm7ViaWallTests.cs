@@ -1,0 +1,281 @@
+// PCM-7 — vias on their outline (brief-pcm-7-via-walls.md, Part B). One test per claim, no solve longer than one frequency.
+// Part A's measurements and the every-example table are tools/PcmBandSpike --pcm7, recorded in src/Engine/Mom/RESOLVED.md §PCM-7.
+
+using System.Numerics;
+using CircuitRF.Engine.Mom;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace CircuitRF.Engine.Tests.Mom;
+
+public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
+{
+    private const double F = 10e9;
+    private static EmPoint P(double x, double y) => new(x * 1e-6, y * 1e-6);
+    private static PlanarPolygon Rect(double x0, double y0, double x1, double y1) => new([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)]);
+
+    private static readonly PlanarMeshSettings Band = new(Auto: false, CellsPerWavelength: 20, MinCellsAcrossConductor: 20)
+    { BoundaryCells = PlanarBoundaryCells.Band };
+
+    /// <summary>A 60 µm square backside via in a 130 × 100 µm Metal1 pad on 100 µm GaAs (Part A's backside fixture, no port).</summary>
+    private static PlanarProblem Backside(double sigma = 4.1e7) => new(
+        [new PlanarConductorLayer("Metal1", [Rect(0, -50, 130, 50)], 4.1e7, 3e-6, 100e-6)],
+        GroundedSlab.GaAsStarter, F, Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(50, -30, 110, 30)], sigma)]);
+
+    private static PlanarMesh MeshOf(PlanarProblem p, PlanarMeshSettings? st = null) =>
+        SurfaceMesher.Mesh(p, st ?? Band, PlanarEdgeReference.LocalConductorWidth).Mesh;
+
+    /// <summary>The z-average of ∂/∂ρ (1/R) over a via of length ℓ touching the level, −1/(ρ√(ρ² + ℓ²)): the static core of
+    /// the wall's mixed term, with its 1/ρ singularity. The claim is about the integration of a given radial derivative, so a
+    /// closed form stands in for the fitted kernel, whose every evaluation is a DCIM sum.</summary>
+    private static Complex StaticDG(double rho) => -1.0 / (rho * Math.Sqrt(rho * rho + 100e-6 * 100e-6));
+
+    /// <summary>The wall × half term from its definition, <c>j·(1/e)∫_e ∫_h dG(ρ)·f(r′)·(r − r′)/ρ</c>, by brute force and
+    /// written independently of the fill: the outer integral composite Gauss, graded toward the segment's ends and toward
+    /// every support vertex on its line; the inner one in POLAR coordinates about the outer point (dA = ρ dρ dθ cancels the
+    /// 1/ρ), the angle split at every vertex direction, the radius from where the ray enters the convex support to where it
+    /// leaves.</summary>
+    private static Complex BruteForceWallHalf(EmPoint a, EmPoint b, EmPoint[] ring, in PlanarBandCores.Half h, double ox, double oy)
+    {
+        double e = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+        double tx = (b.X - a.X) / e, ty = (b.Y - a.Y) / e;
+        var breaks = new List<double> { 0, e };
+        foreach (var v in ring)
+        {
+            double s = (v.X - a.X) * tx + (v.Y - a.Y) * ty, off = Math.Abs(-(v.X - a.X) * ty + (v.Y - a.Y) * tx);
+            if (off < 1e-9 * e && s > 1e-9 * e && s < e * (1 - 1e-9)) breaks.Add(s);
+        }
+        breaks.Sort();
+        var (gx, gw) = (new double[16], new double[16]);
+        { var r = GaussLegendre(16); gx = r.X; gw = r.W; }
+        var hh = h;
+        Complex total = Complex.Zero;
+        for (int k = 0; k + 1 < breaks.Count; k++)
+            foreach (var (s0, s1) in Graded(breaks[k], breaks[k + 1]))
+                for (int i = 0; i < gx.Length; i++)
+                {
+                    double sv = 0.5 * (s0 + s1) + 0.5 * (s1 - s0) * gx[i], ws = 0.5 * (s1 - s0) * gw[i];
+                    double x = a.X + sv * tx, y = a.Y + sv * ty;
+                    total += ws * Inner(x, y);
+                }
+        return Complex.ImaginaryOne * total / e;
+
+        Complex Inner(double x, double y)
+        {
+            double cx = ring.Average(v => v.X) - x, cy = ring.Average(v => v.Y) - y, c0 = Math.Atan2(cy, cx);
+            var th = new List<double>();
+            foreach (var v in ring)
+            {
+                double dx = v.X - x, dy = v.Y - y;
+                if (Math.Sqrt(dx * dx + dy * dy) < 1e-12) continue;
+                th.Add(Math.IEEERemainder(Math.Atan2(dy, dx) - c0, 2 * Math.PI));
+            }
+            th.Sort();
+            Complex sum = Complex.Zero;
+            for (int k = 0; k + 1 < th.Count; k++)
+                foreach (var (t0, t1) in Graded(th[k], th[k + 1]))
+                    for (int i = 0; i < gx.Length; i++)
+                    {
+                        double t = c0 + 0.5 * (t0 + t1) + 0.5 * (t1 - t0) * gx[i], wt = 0.5 * (t1 - t0) * gw[i];
+                        double ux = Math.Cos(t), uy = Math.Sin(t);
+                        double r0 = double.PositiveInfinity, r1 = 0;
+                        for (int m = 0; m < ring.Length; m++)
+                        {
+                            var p = ring[m]; var q = ring[(m + 1) % ring.Length];
+                            double ex = q.X - p.X, ey = q.Y - p.Y, den = ux * ey - uy * ex;
+                            if (Math.Abs(den) < 1e-30) continue;
+                            double wx = p.X - x, wy = p.Y - y;
+                            double rr = (wx * ey - wy * ex) / den, sp = (wx * uy - wy * ux) / den;
+                            if (sp < -1e-12 || sp > 1 + 1e-12 || rr < -1e-15) continue;
+                            r0 = Math.Min(r0, Math.Max(rr, 0)); r1 = Math.Max(r1, rr);
+                        }
+                        if (!(r1 > r0)) continue;
+                        if (r0 < 1e-9 * (r1 - r0)) r0 = 0;
+                        for (int j = 0; j < gx.Length; j++)
+                        {
+                            double rho = 0.5 * (r0 + r1) + 0.5 * (r1 - r0) * gx[j], wr = 0.5 * (r1 - r0) * gw[j];
+                            double px = x + rho * ux, py = y + rho * uy, u = px - ox, w = py - oy;
+                            double fx = hh.F0 + hh.F1 * u + hh.F2 * w, fy = hh.F3 + hh.F4 * u + hh.F5 * w;
+                            // dG(ρ)·f·(r − r′)/ρ · ρ dρ dθ, with r − r′ = −ρ û
+                            sum += wt * wr * StaticDG(rho) * rho * (-(ux * fx + uy * fy));
+                        }
+                    }
+            return sum;
+        }
+    }
+
+    /// <summary>[lo, hi] cut into panels graded geometrically (ratio 0.2, 10 levels) toward both ends.</summary>
+    private static IEnumerable<(double, double)> Graded(double lo, double hi)
+    {
+        double mid = 0.5 * (lo + hi);
+        var cuts = new List<double> { lo, mid, hi };
+        for (int k = 1; k <= 10; k++) { double f = 0.5 * Math.Pow(0.2, k); cuts.Add(lo + f * (hi - lo)); cuts.Add(hi - f * (hi - lo)); }
+        cuts.Sort();
+        for (int k = 0; k + 1 < cuts.Count; k++) yield return (cuts[k], cuts[k + 1]);
+    }
+
+    private static (double[] X, double[] W) GaussLegendre(int n)
+    {
+        var x = new double[n]; var w = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double z = Math.Cos(Math.PI * (i + 0.75) / (n + 0.5)), dp;
+            for (;;)
+            {
+                double p0 = 1, p1 = z;
+                for (int k = 2; k <= n; k++) { double p2 = ((2 * k - 1) * z * p1 - (k - 1) * p0) / k; p0 = p1; p1 = p2; }
+                dp = n * (z * p1 - p0) / (z * z - 1);
+                double dz = p1 / dp; z -= dz;
+                if (Math.Abs(dz) < 1e-15) break;
+            }
+            x[i] = z; w[i] = 2 / ((1 - z * z) * dp * dp);
+        }
+        return (x, w);
+    }
+
+    [Fact]
+    public void TheWallsMixedTerm_IsItsLineIntegral()
+    {
+        var p = Backside();
+        var mesh = MeshOf(p, Band with { MinCellsAcrossConductor = 8 });
+        var cores = PlanarBandFill.BuildCores(mesh);
+        int w = Enumerable.Range(0, mesh.Bases.Count).First(i => mesh.Bases[i].IsWall);
+        var seg = PlanarBandFill.ViaFoot.Of(mesh, mesh.Bases[w]);
+        double floor = Math.Max(cores.RhoFloorM, 1e-30);
+        var (cx, cy) = seg.Centre;
+        // the halves nearest the wall: its own foot triangle's, the one across its edge, and their neighbours
+        var near = Enumerable.Range(0, mesh.Bases.Count)
+            .Where(b => mesh.Bases[b].Direction != PlanarBasisDirection.Z)
+            .SelectMany(b => new[] { 2 * b, 2 * b + 1 })
+            .Where(hx => cores.Halves[hx].Support >= 0)
+            .OrderBy(hx => { var s = cores.Supports[cores.Halves[hx].Support]; return Math.Abs(s.Ox - cx) + Math.Abs(s.Oy - cy); })
+            .Take(8).ToList();
+        double worst = 0, scale = 0;
+        foreach (int hx in near)
+        {
+            var h = cores.Halves[hx];
+            var s = cores.Supports[h.Support];
+            Complex wall = PlanarBandFill.WallBandHalf(seg, cores, h, StaticDG, StaticDG, floor);
+            Complex brute = BruteForceWallHalf(seg.A, seg.B, s.Ring, h, s.Ox, s.Oy);
+            output.WriteLine($"half {hx} (centroid {s.Ox * 1e6:F1},{s.Oy * 1e6:F1}): wall {wall.Imaginary:E6}, brute force {brute.Imaginary:E6}");
+            worst = Math.Max(worst, (wall - brute).Magnitude);
+            scale = Math.Max(scale, brute.Magnitude);
+        }
+        worst /= scale;
+        output.WriteLine($"worst difference from the brute-force line integral, of the largest entry: {worst:E2}");
+        Assert.True(worst < 1e-3, $"the wall's mixed term is {worst:P3} of the largest entry from its brute-force line integral");
+    }
+
+    // ── R-pcm7-1/2 — the mesher ──────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void ABacksideVia_OnBand_IsFourWalls_DrawsNoGridline_AndConducts()
+    {
+        var p = Backside();
+        var band = MeshOf(p);
+        var stair = MeshOf(p, Band with { BoundaryCells = PlanarBoundaryCells.Staircase });
+        var walls = band.Bases.Where(b => b.IsWall).ToList();
+        Assert.Equal(4, walls.Count);
+        Assert.All(walls, b => Assert.True(b.AttachesToGround && b.CellA == b.CellB));
+        // ring order from the polygon's first vertex, end to start
+        for (int k = 0; k < 4; k++) Assert.Equal(walls[k].EdgeEnd, walls[(k + 1) % 4].EdgeStart);
+        Assert.Equal(P(50, -30), walls[0].EdgeStart);
+        // walls follow every other basis
+        int first = band.Bases.ToList().FindIndex(b => b.IsWall);
+        Assert.All(band.Bases.Skip(first), b => Assert.True(b.IsWall));
+        // the footprint's own lines are gone: x = 50 µm and x = 110 µm are lines of the solid mesh only
+        Assert.Contains(stair.GridX, x => Math.Abs(x - 50e-6) < 1e-12);
+        Assert.DoesNotContain(band.GridX, x => Math.Abs(x - 50e-6) < 1e-12);
+        Assert.True(band.Bases.Count < stair.Bases.Count, $"band {band.Bases.Count}, staircase {stair.Bases.Count}");
+        Assert.Null(PlanarBandMesh.Validate(band));
+        Assert.Empty(PlanarConductors.FindSeveredConductors(p, band, []));
+        output.WriteLine($"N staircase {stair.Bases.Count}, walls {band.Bases.Count}");
+    }
+
+    [Fact]
+    public void WithWallsOff_ABandMesh_OfManhattanArtwork_IsTheStaircase()
+    {
+        var p = Backside();
+        var off = MeshOf(p, Band with { ViaWalls = false });
+        var stair = MeshOf(p, Band with { BoundaryCells = PlanarBoundaryCells.Staircase });
+        Assert.Equal(stair.Cells, off.Cells);
+        Assert.Equal(stair.Bases, off.Bases);
+    }
+
+    // ── R-pcm7-3 — which via ──────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(60, 100, true)]     // backside via: extent/ℓ 0.6, measured
+    [InlineData(6, 3, true)]        // Metal1–Metal2 post: 2.0, measured
+    [InlineData(40, 2.8, false)]    // a MIM via window: 14, a plate joint
+    [InlineData(625, 3, false)]     // a via-joined region: ≈ 200
+    public void TheRule_IsExtentOverLength(double sideUm, double lengthUm, bool wall)
+    {
+        var sq = Rect(0, 0, sideUm, sideUm).Outer;
+        Assert.Equal(wall, PlanarViaWallPlan.Eligible(sq, lengthUm * 1e-6) is not null);
+    }
+
+    [Fact]
+    public void TheRule_WantsAConvexRingOfAtMostSixteenVertices()
+    {
+        Assert.Null(PlanarViaWallPlan.Eligible([P(0, 0), P(10, 0), P(5, 2), P(10, 10), P(0, 10)], 100e-6));   // re-entrant
+        var circle = Enumerable.Range(0, 32).Select(k => P(10 * Math.Cos(k * Math.PI / 16), 10 * Math.Sin(k * Math.PI / 16))).ToList();
+        Assert.Null(PlanarViaWallPlan.Eligible(circle, 100e-6));
+        Assert.NotNull(PlanarViaWallPlan.Eligible(circle.Where((_, k) => k % 4 == 0).ToList(), 100e-6));   // its octagon
+    }
+
+    /// <summary>A wall whose span crosses a dielectric interface takes PSV-3's split pair: prism terms per sub-span pair,
+    /// weighted ℓ_aℓ_b/(ℓ_iℓ_j), each put back with the wall's panel core. The static 1/R integral is additive over z, so
+    /// with one coefficient on every sub-span pair the split singular part must be the whole one — both families, for a
+    /// wall with itself and with its neighbour. (End to end, the wall rows of the backside via on a stack split at 50 µm
+    /// with GaAs on both sides read 1.8e-5 of the largest entry from the unsplit stack's; that fill is ~100 s in Debug.)</summary>
+    [Fact]
+    public void ASplitWallPairsPrisms_SumToTheWholePairs()
+    {
+        var mesh = MeshOf(Backside(), Band with { MinCellsAcrossConductor = 4 });
+        var walls = mesh.Bases.Where(b => b.IsWall).Select(b => PlanarBandFill.ViaFoot.Of(mesh, b)).ToArray();
+        var whole = new ViaZIntegral.Span(0, 100e-6);
+        ViaZIntegral.Span[] subs = [new(0, 30e-6), new(30e-6, 100e-6)];
+        Complex c = new(1.0, 0.25);
+        double worst = 0;
+        foreach (bool image in new[] { false, true })
+        {
+            ViaZIntegral.PrismTerm[] one = [new(whole, whole, image, 0.0, c, 1.0)];
+            var split = (from a in subs from b in subs
+                         select new ViaZIntegral.PrismTerm(a, b, image, 0.0, c, a.Length * b.Length / (whole.Length * whole.Length))).ToArray();
+            foreach (var other in new[] { walls[0], walls[1] })
+            {
+                Complex w = PlanarBandFill.SingularPanel(walls[0], other, one), s = PlanarBandFill.SingularPanel(walls[0], other, split);
+                output.WriteLine($"{(image ? "image" : "direct")}, {(other == walls[0] ? "self" : "neighbour")}: whole {w:E8}, split {s:E8}");
+                worst = Math.Max(worst, (w - s).Magnitude / w.Magnitude);
+            }
+        }
+        Assert.True(worst < 1e-6, $"{worst:E2}");
+    }
+
+    // ── the barrel and the DC resistor ────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void TheWallsDcBarrels_InParallel_AreTheFootprints()
+    {
+        var p = Backside();
+        var mesh = MeshOf(p);
+        var loss = PlanarConductorLoss.For(p);
+        var levels = PlanarLevels.From(p);
+        double g = mesh.Bases.Where(b => b.IsWall).Sum(b => 1.0 / loss.BarrelAt(mesh, levels, b, 0).Real);
+        double expected = 4.1e7 * 60e-6 * 60e-6 / 100e-6;          // σA/ℓ
+        Assert.Equal(expected, g, expected * 1e-12);
+    }
+
+    // ── R-pcm7-4 — refused by name ────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void TheAcceleratedSolve_RefusesWallsByName()
+    {
+        var mesh = MeshOf(Backside());
+        var ex = Assert.Throws<PlanarBandRefusedException>(() =>
+            new PlanarSolveContext(mesh, [], PlanarFillSettings.Default with { Aim = PlanarAimSettings.Default },
+                                   PlanarLevels.From(Backside()), 100e-6));
+        Assert.Contains("wall vias", ex.Message);
+    }
+}

@@ -2126,3 +2126,11 @@ src/Engine/Mom/PlanarBasisFunctions.cs|Cell {index}: the shared edge lies on non
 src/Engine/Mom/PlanarFarField.cs|A band (edge) basis carries current in two directions; use RooftopSpectrum.OfEdge.
 src/Engine/Mom/PlanarGram.cs|Bases {bi} and {bj} share cells of three different sheet classes, which the two-contribution Gram 
 src/Engine/Mom/PlanarMesh.cs|A band element is never also a cut cell: a cut cell is a grid rectangle intersected with the metal, 
+
+# ── Via walls (PCM-7, 2026-12-02) ───────────────────────────────────────────────────────────────
+# Internal invariants of the wall regions' triangulation (a failed region is re-meshed with that via solid, so a user
+# never reads them) and of the wall fill.
+src/Engine/Mom/PlanarViaWalls.cs|A wall region triangulated to nothing.
+src/Engine/Mom/PlanarViaWalls.cs|A wall region's triangulation has an edge three triangles share.
+src/Engine/Mom/PlanarViaWalls.cs|A wall's outline edge has no footprint triangle.
+src/Engine/Mom/PlanarWallFill.cs|A wall pair's bounded ẑẑ terms carry a 1/ρ on a shared segment.

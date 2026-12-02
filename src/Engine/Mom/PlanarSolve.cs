@@ -260,6 +260,7 @@ public sealed class PlanarSolveContext
         // never selects must not pay for a projection and a near-field core pass either).
         if (Settings.Aim is { } aim)
         {
+            if (PlanarBandMesh.HasWalls(mesh)) throw PlanarBandMesh.WallAcceleratedRefusal();
             if (!(slabHeightM > 0))
                 throw new ArgumentOutOfRangeException(nameof(slabHeightM), slabHeightM,
                     "An ACCELERATED context needs the slab height: P8 floors the near radius at 2h " +
