@@ -494,10 +494,10 @@ public static class EmRunService
         // now, and flattening them here is what put a warning at the weight of the core count.
         findings.AddRange(report.AllFindings);
 
-        // PCM-7 — what the run refuses right after meshing: walls under the accelerated solve, with the mesh as the run carries it
-        if (setup.AcceleratedSolve && PlanarBandMesh.HasWalls(report.Mesh))
-            return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
-                                         PlanarBandMesh.WallAcceleratedRefusal().Message, report);
+        // PCM-7 — what the run refuses right after meshing, with the mesh as the run carries it; PCM-10 R-pcm10-2 — through
+        // the one function the run's context asks
+        if (setup.AcceleratedSolve && PlanarBandMesh.AcceleratedRefusal(report.Mesh) is { } refused)
+            return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, refused.Message, report);
 
 
         // The memory check a run makes before it fills anything, said here as a warning (a check

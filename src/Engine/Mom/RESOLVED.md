@@ -16985,3 +16985,26 @@ declined. The subsegments one test reads stay flat (21.9 / 25.2 / 23.1), and tha
   passing after;
 - `Ui.Tests` `Pcm9BandDefaultTests`, `EmCliVerbTests`, `MeshAsMergedShapesUiTests`, `Pcm5BandPreflightTests`,
   `ConformalBoundaryCellsUiTests`: 44/44.
+
+### R-pcm10-2 — the pre-run check and the run agree when a band run steps aside
+
+**The trace.** `PlanarKernel.Solve` runs `SolveOnce`, and a `PlanarFeedClearanceRefusedException` from a band run is
+answered on the staircase. Inside, `PlanarSolve.Run` builds the structure's `PlanarSolveContext` (where the accelerated
+solve's wall refusal was raised) BEFORE the feed-clearance check that throws the exception the step-aside catches. So an
+accelerated band run with walls is refused with the wall sentence and never reaches the step-aside, and the pre-run
+check, which refuses the same mesh right after meshing, says the same. They agreed, but only through two copies of one
+condition and the order of two statements.
+
+**The change.** One function, `PlanarBandMesh.AcceleratedRefusal(mesh)`: what the accelerated solve refuses about a
+mesh, or null. `PlanarSolveContext` throws it and `EmRunService.Preflight` returns its message, as
+`SurfaceMesher.UsesAcceleratedCeiling` is one function for the ceiling. The verdict is "refused" on purpose. The check
+cannot know a run will step aside without resolving the ports and measuring their feeds' clearance, which happens only
+inside the run's own `PlanarSolve.Run`. Refusing in both places is the one answer both can give.
+
+**Gate.** `Pcm10StepAsideTests.AcceleratedWallsAndABandStepAside_TheCheckAndTheRunGiveOneVerdict`, 1 s:
+- the fixture is the shipped Schiffman on a copy with a 3 mm isolated pad in its empty corner and the workspace's ground
+  via at the pad's centre (a wall under Band), Band, accelerated, one frequency;
+- the check and the run refuse with the same sentence.
+
+The fixture is the case: solved dense, the same copy's band run steps aside (`BandSteppedAsideNote`) and solves on the
+staircase (N 4,292, 52 s in Debug; measured once, not a test).

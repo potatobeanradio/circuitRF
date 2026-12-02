@@ -239,6 +239,16 @@ public static class PlanarBandMesh
     /// <summary>PCM-7 — whether a mesh carries a wall basis.</summary>
     public static bool HasWalls(PlanarMesh mesh) => mesh.Bases.Any(b => b.IsWall);
 
+    /// <summary>
+    /// PCM-10 R-pcm10-2 — what the accelerated solve refuses about a MESH, or null: the one answer the pre-run check
+    /// (<c>EmRunService.Preflight</c>, right after meshing) and the run (<see cref="PlanarSolveContext"/>) both give.
+    /// <para>The run asks it when it builds the structure's context, which is BEFORE the feed-clearance check that would
+    /// step a band run aside to the staircase (<see cref="PlanarKernel.Solve"/>), so a refused band mesh is refused by the
+    /// run as by the check, whatever its ports' calibration would have done.</para>
+    /// </summary>
+    public static PlanarBandRefusedException? AcceleratedRefusal(PlanarMesh mesh, PlanarMeshReport? report = null)
+        => HasWalls(mesh) ? WallAcceleratedRefusal(report) : null;
+
     /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
     public static PlanarBandRefusedException ObliquePortRefusal(int port, EmPoint a, EmPoint b,
                                                                 SurfaceMesher.PlanarLengthFormat? format = null)
