@@ -229,7 +229,6 @@ public static class PlanarBandMesh
         return false;
     }
 
-    /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
     /// <summary>PCM-7 — a mesh carrying a WALL via is refused by the accelerated solve: its bordered operator projects grid
     /// vias' footprint cells and has no wall form (R-pcm7-4).</summary>
     public static PlanarBandRefusedException WallAcceleratedRefusal(PlanarMeshReport? report = null) => new("the accelerated solve",
@@ -240,6 +239,7 @@ public static class PlanarBandMesh
     /// <summary>PCM-7 — whether a mesh carries a wall basis.</summary>
     public static bool HasWalls(PlanarMesh mesh) => mesh.Bases.Any(b => b.IsWall);
 
+    /// <summary>PCM-6 R-pcm6-7 — an edge port drawn on an oblique edge, naming the edge.</summary>
     public static PlanarBandRefusedException ObliquePortRefusal(int port, EmPoint a, EmPoint b,
                                                                 SurfaceMesher.PlanarLengthFormat? format = null)
     {

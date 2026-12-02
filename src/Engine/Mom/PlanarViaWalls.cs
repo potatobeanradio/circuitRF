@@ -87,6 +87,37 @@ internal sealed class PlanarViaWallPlan
         return any ? new PlanarViaWallPlan(walls, problem with { Vias = solidVias }, forceSolid?.Count ?? 0) : None;
     }
 
+    /// <summary>
+    /// <b>The ground-via footprints an INTERNAL port stands on that would otherwise be walls</b> (§PCM review). An internal
+    /// port is the gap at the foot of the via it stands on and is resolved over that footprint's grid positions
+    /// (<c>PlanarPorts</c>' attachment walk); a wall footprint has none, so such a via is kept SOLID — the port then drives
+    /// exactly what it drives on the staircase. Only footprints that qualify (<see cref="Eligible"/>) are named, so the
+    /// mesher's "meshed solid" count stays a count of walls it declined.
+    /// </summary>
+    internal static HashSet<(int Via, int Polygon)> UnderInternalPorts(PlanarProblem problem, IReadOnlyList<PlanarPort>? ports)
+    {
+        var set = new HashSet<(int Via, int Polygon)>();
+        if (ports is null || problem.ViaList.Count == 0 || !ports.Any(p => p.Kind == PlanarPortKind.Internal)) return set;
+        var levels = PlanarLevels.From(problem);
+        foreach (var port in ports)
+        {
+            if (port.Kind != PlanarPortKind.Internal) continue;
+            for (int vi = 0; vi < problem.ViaList.Count; vi++)
+            {
+                var via = problem.ViaList[vi];
+                if (!via.ToGround || (port.LayerIndex is int l && l != via.UpperLayerIndex)) continue;
+                double len = levels.AttachmentLengthOf(via.UpperLayerIndex);
+                for (int pi = 0; pi < via.Polygons.Count; pi++)
+                {
+                    var poly = via.Polygons[pi];
+                    if (poly.HoleRings.Any() || !Polygon2D.ContainsOrOn(poly.Outer, port.Location, 1e-12)) continue;
+                    if (Eligible(poly.Outer, len) is not null) set.Add((vi, pi));
+                }
+            }
+        }
+        return set;
+    }
+
     /// <summary>R-pcm7-3 — the footprint's ring, counter-clockwise and without repeated or collinear vertices, when it is
     /// a wall; null when it stays solid.</summary>
     internal static EmPoint[]? Eligible(IReadOnlyList<EmPoint> outer, double lengthM)
@@ -148,37 +179,42 @@ internal sealed class PlanarWallLevel
 internal static class PlanarViaWalls
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlanarMesh,
-        Dictionary<(int Layer, bool Ground, EmPoint Start), (double Area, double Perimeter)>> FootprintCache = new();
+        Dictionary<PlanarBasis, (double Area, double Perimeter)>> FootprintCache = new();
 
     /// <summary>
     /// The footprint a WALL basis belongs to — its via's whole outline, found by chaining the via's walls edge to edge
     /// (they are emitted one per outline edge, end to start) — as area and perimeter, for the barrel and the DC resistor,
     /// which are the footprint's shared among its walls by edge length.
+    ///
+    /// <para>§PCM review — a footprint's walls are CONSECUTIVE bases (the mesher emits them per polygon in ring order), so
+    /// the chain follows the basis order and closes on its own first edge. It used to look the next edge up by its start
+    /// POINT across the whole level, and two wall footprints that touch (touching is not an overlap, so both stay walls)
+    /// share vertices: the lookup jumped from one footprint to the other and both took a wrong area and perimeter.</para>
     /// </summary>
     public static (double Area, double Perimeter) FootprintOf(PlanarMesh mesh, PlanarBasis wall)
     {
         var cache = FootprintCache.GetValue(mesh, Build);
-        return cache[(wall.LayerIndex, wall.AttachesToGround, wall.EdgeStart!.Value)];
+        return cache[wall];
 
-        static Dictionary<(int, bool, EmPoint), (double, double)> Build(PlanarMesh m)
+        static Dictionary<PlanarBasis, (double, double)> Build(PlanarMesh m)
         {
-            var r = new Dictionary<(int, bool, EmPoint), (double, double)>();
-            var done = new HashSet<int>();
-            var byStart = new Dictionary<(int Layer, bool Ground, EmPoint Start), int>();
-            for (int b = 0; b < m.Bases.Count; b++)
-                if (m.Bases[b].IsWall) byStart[(m.Bases[b].LayerIndex, m.Bases[b].AttachesToGround, m.Bases[b].EdgeStart!.Value)] = b;
-            for (int b = 0; b < m.Bases.Count; b++)
+            var r = new Dictionary<PlanarBasis, (double, double)>();
+            int n = m.Bases.Count;
+            for (int b = 0; b < n; )
             {
-                if (!m.Bases[b].IsWall || done.Contains(b)) continue;
+                if (!m.Bases[b].IsWall) { b++; continue; }
+                var first = m.Bases[b];
                 var ring = new List<EmPoint>();
-                var members = new List<int>();
                 int cur = b;
-                while (members.Count <= PlanarViaWallPlan.MaxWallVertices)
+                while (true)
                 {
                     var cb = m.Bases[cur];
-                    members.Add(cur); ring.Add(cb.EdgeStart!.Value);
-                    if (!byStart.TryGetValue((cb.LayerIndex, cb.AttachesToGround, cb.EdgeEnd!.Value), out int next) || next == b) break;
-                    cur = next;
+                    ring.Add(cb.EdgeStart!.Value);
+                    cur++;
+                    if (cb.EdgeEnd!.Value == first.EdgeStart!.Value || cur >= n) break;
+                    var nb = m.Bases[cur];
+                    if (!nb.IsWall || nb.LayerIndex != first.LayerIndex || nb.AttachesToGround != first.AttachesToGround ||
+                        nb.EdgeStart!.Value != cb.EdgeEnd!.Value) break;
                 }
                 double area = 0, per = 0;
                 for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
@@ -186,11 +222,8 @@ internal static class PlanarViaWalls
                     area += ring[j].X * ring[i].Y - ring[i].X * ring[j].Y;
                     per += Math.Sqrt((ring[i].X - ring[j].X) * (ring[i].X - ring[j].X) + (ring[i].Y - ring[j].Y) * (ring[i].Y - ring[j].Y));
                 }
-                foreach (int k in members)
-                {
-                    done.Add(k);
-                    r[(m.Bases[k].LayerIndex, m.Bases[k].AttachesToGround, m.Bases[k].EdgeStart!.Value)] = (0.5 * Math.Abs(area), per);
-                }
+                for (int k = b; k < cur; k++) r[m.Bases[k]] = (0.5 * Math.Abs(area), per);
+                b = cur;
             }
             return r;
         }

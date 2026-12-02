@@ -467,9 +467,9 @@ internal static class DocumentSchema
             grid instead and says so. Write false to mesh on the shared grid everywhere. BoundaryCells
             (default Band): the metal near an oblique or curved edge is meshed as drawn, with rows of
             cells along each straight edge, curved rows around each arc and triangles where they meet,
-            and a small convex via footprint carries its current on its outline (a wall); on artwork
-            with no oblique edge and no such via the mesh is the staircase's. Staircase follows the
-            grid; Conformal cuts the grid's boundary cells along the edge. Under Band a port must sit on
+            and a small convex via footprint carries its current on its outline (a wall; a ground via an
+            internal port stands on stays solid); on artwork with no oblique edge and no such via the
+            mesh is the staircase's. Staircase follows the grid; Conformal cuts the grid's boundary cells along the edge. Under Band a port must sit on
             a square end of its feed, and the accelerated solve refuses a mesh with wall vias.
 
         Every field the reader understands follows, with its default.

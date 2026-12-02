@@ -347,4 +347,66 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
                                    PlanarLevels.From(Backside()), 100e-6));
         Assert.Contains("wall vias", ex.Message);
     }
+
+    // ── §PCM review — readers of a wall mesh ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>An internal port stands on a ground via that qualifies as a wall: the mesher keeps THAT via solid (the
+    /// port is resolved over its footprint's grid positions), the other via on the level is still a wall, and the port
+    /// resolves. Before, the attachment walk indexed the wall's foot triangles at grid position (−1, −1).</summary>
+    [Fact]
+    public void AnInternalPort_OnAQualifyingGroundVia_KeepsItSolid_AndResolves()
+    {
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", [Rect(0, -50, 260, 50)], 4.1e7, 3e-6, 100e-6)],
+            GroundedSlab.GaAsStarter, F,
+            Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(20, -30, 80, 30)], 4.1e7),
+                   new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(160, -30, 220, 30)], 4.1e7)]);
+        var port = new PlanarPort(1, P(50, 0), PlanarPortSide.MinX, 50.0, LayerIndex: 0, Kind: PlanarPortKind.Internal);
+        var mesh = SurfaceMesher.Mesh(p, Band, PlanarEdgeReference.LocalConductorWidth, ports: [port]).Mesh;
+
+        Assert.Equal(4, mesh.Bases.Count(b => b.IsWall));                                  // the other via only
+        Assert.Equal(1, SurfaceMesher.WallViaCount(p, Band, [port]));
+        var r = PlanarPorts.Resolve(mesh, port);
+        Assert.NotEmpty(r.BasisIndices);
+        Assert.All(r.BasisIndices, b => Assert.True(mesh.Bases[b].AttachesToGround && !mesh.Bases[b].IsWall));
+    }
+
+    /// <summary>A band basis is an in-plane current: the current-density map reports no via current on a band mesh with
+    /// no via. Before, an Edge basis fell into the vertical arm and every band element read as a via foot.</summary>
+    [Fact]
+    public void ABandMesh_WithNoVia_ReportsNoViaCurrent()
+    {
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", [new([P(0, -50), P(200, -50), P(260, 10), P(260, 50), P(0, 50)])],
+                                      4.1e7, 3e-6, 100e-6)],
+            GroundedSlab.GaAsStarter, F);
+        var mesh = MeshOf(p);
+        Assert.Contains(mesh.Bases, b => b.IsEdge);
+        var x = new NumFlat.Vec<Complex>(mesh.Bases.Count);
+        for (int i = 0; i < x.Count; i++) x[i] = Complex.One;
+        var map = PlanarCurrentDensity.Compute(mesh, x, 1, F);
+        Assert.False(map.HasVerticalCurrent);
+    }
+
+    /// <summary>Two wall footprints that TOUCH (touching is not an overlap, so both stay walls) share two vertices; each
+    /// wall still takes its own footprint's area and perimeter for its barrel and DC resistor. Before, the chain looked the
+    /// next edge up by its start point across the level and crossed into the other footprint.</summary>
+    [Fact]
+    public void TouchingWallFootprints_EachKeepTheirOwnAreaAndPerimeter()
+    {
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", [Rect(0, -50, 220, 50)], 4.1e7, 3e-6, 100e-6)],
+            GroundedSlab.GaAsStarter, F,
+            Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(50, -30, 110, 30)], 4.1e7),
+                   new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(110, -30, 170, 30)], 4.1e7)]);
+        var mesh = MeshOf(p);
+        var walls = mesh.Bases.Where(b => b.IsWall).ToList();
+        Assert.Equal(8, walls.Count);
+        foreach (var w in walls)
+        {
+            var (area, per) = PlanarViaWalls.FootprintOf(mesh, w);
+            Assert.Equal(60e-6 * 60e-6, area, 1e-18);
+            Assert.Equal(240e-6, per, 1e-15);
+        }
+    }
 }

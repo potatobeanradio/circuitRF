@@ -16789,3 +16789,68 @@ cells; the conformal figure kept, the band's figures waiting for the series-end 
 Staircase as the default or as required (`em-setup.md`'s table row, `antennas.md` step 4, the taper's "staircased flare" in
 `examples/index.md` and the example's README), each regenerated with `DocGen --page` (plus the taper example page it drives).
 `docs/design/mom-engine.md` §10.5 gains the PCM supersession note.
+
+## §PCM review — the series' production code read for misses (2026-12-02)
+
+A review of PCM-4 … PCM-9's production code (the band and wall readers, the preflight against the run, the `.cem` and
+provenance hash, the CLI and the panel) for correctness defects. Items already recorded as open above (the partial-face
+strip residue, AIM on walls, merging beside a band) are not repeated.
+
+### Found and fixed
+
+1. **An internal port on a level that carries a ground WALL via crashed the port resolution** (`PlanarPort.cs`, the
+   internal port's attachment walk). The walk maps every ground attachment of the port's level by its foot cell's grid
+   position, and a wall's foot is a band triangle with IX = IY = −1, so `attachAt[(−1)·nx − 1]` was indexed — an
+   engine error for any internal port beside a qualifying ground via, and for one standing ON a qualifying via the
+   port had no grid footprint to resolve over at all. Fixed twice over: the walk skips band feet, and the mesher keeps
+   a qualifying ground via that an INTERNAL port stands on SOLID (`PlanarViaWallPlan.UnderInternalPorts`, through the
+   same force-solid recursion a failed wall region takes, counted in the walls note as "an internal port stands on
+   it"), so the port drives exactly what it drives on the staircase. `SurfaceMesher.BandActsOn`/`WallViaCount` take the
+   ports too, and `EmSnpProvenance.MeshHash` passes them, so a run whose only qualifying via is under an internal port
+   keeps the staircase's hash. A port-less engine call still meshes that via as a wall and the port is refused (no via
+   under it) rather than crashing. Gate: `Pcm7ViaWallTests.AnInternalPort_OnAQualifyingGroundVia_KeepsItSolid_AndResolves`.
+   The shipped Microstrip Internal example (Port Types) puts both internal ports on a drawn 0.6 mm square ground via that
+   qualifies; on HEAD its wall region failed to build and the mesh was re-meshed solid, which is the only reason that run
+   did not crash. Its S is unchanged by this fix (below); its hash term moves from `Band` to the staircase's spelling, so
+   a result stamped on HEAD reads stale once and one stamped before PCM-9 reads current again — the mesh IS the
+   staircase's.
+2. **Every band mesh reported via current** (`PlanarCurrentDensity.Compute`). The direction switch had arms for X and Y
+   and a `default` for the via; an `Edge` basis fell into the via arm, so its current was added to `Iz` on both of its
+   elements and `HasVerticalCurrent` / `VerticalScaleCaption` described vias on a mesh with none. An Edge basis is
+   in-plane and is mapped exactly by the PCM-6 band loop; it now has its own (empty) arm. No S or |J| moves. Gate:
+   `Pcm7ViaWallTests.ABandMesh_WithNoVia_ReportsNoViaCurrent`.
+3. **Two wall footprints that touch took each other's area and perimeter** (`PlanarViaWalls.FootprintOf`, read by the
+   wall barrel `WallBarrelAt` and the DC resistor). The footprint was rebuilt by looking each next edge up by its START
+   POINT across the level; touching footprints are not an overlap (`ConvexOverlap`: touching = apart), so both stay walls
+   and share two vertices, and the lookup crossed from one footprint into the other. A footprint's walls are consecutive
+   bases in ring order, so the chain now follows the basis order and closes on its own first edge; with no shared vertex
+   the ring, its order and the arithmetic are the old ones, so every other wall's value is bit-identical. Gate:
+   `Pcm7ViaWallTests.TouchingWallFootprints_EachKeepTheirOwnAreaAndPerimeter`.
+4. Doc comments the series had attached to the wrong member (`Explain.ExplainBoundaryCells` above
+   `ExplainReturnPlane`'s, `PlanarBandMesh.ObliquePortRefusal`'s above `WallAcceleratedRefusal`, `SurfaceMesher.BuildBand`'s
+   above a thread-static field, `MeshHash`'s PCM-9 paragraph outside its summary) are back on their members; the
+   `reference em-setup` BoundaryCells bullet says a ground via under an internal port stays solid.
+
+### Left, with why
+
+- **Accelerated solve + walls + a band step-aside.** The preflight refuses walls under the accelerated solve right after
+  meshing; the run raises the same refusal from `PlanarSolveContext`, but a run whose port calibration first refuses on
+  feed clearance steps aside to the staircase (no walls) and could then solve accelerated. Which comes first depends on
+  where the clearance check sits against the context; not traced, no shipped setup reaches it (no wall example runs
+  accelerated).
+- **`explain`'s boundary-cells walk asks the extracted problem without the ports' ground paths**, so it can differ from
+  the hash's answer when a grown ground-path via would qualify as a wall. Since fix 1 such a via is solid in the run and
+  in the hash, so the two now agree; `explain` still says "the default" when the value came from `--mesh
+  BoundaryCells=Band` rather than from the `.cem`. Wording only.
+
+### Verification
+
+- None of the three fixes can move fill values, the mesh or S on the six-example check's setups: none of them has an
+  internal port, the `Iz` arm moves no S, and every wall example (Pad, Through-Silicon Via, Lumped LC) was checked once,
+  at the preflight, to carry no two wall bases with the same (level, ground, edge start) — the only case where the old
+  footprint chain differs. So the six-example harness was not re-run.
+- Microstrip Internal, end to end through `circuitrf em` on a copy of `examples/` (Debug, under the memory watchdog): the
+  `.s2p` data lines are byte-identical between HEAD and this change; only the mesh-settings hash line differs (above).
+- Targeted classes, each project rebuilt first: `Engine.Tests` `~Pcm|~SurfaceMesher|~PlanarDcSolve|~Via|~PlanarCurrentDensity`
+  230/230; `Ui.Tests` `~Pcm9|~EmRunService|~Preflight|~LocalGridCem|~ConformalBoundaryCells` plus
+  `EmCliVerbTests.TheBand…`/`MeshOverride…` 41/42, the one failure the known HEAD `MIM14_…`; `Firewall.Tests` 81/81.

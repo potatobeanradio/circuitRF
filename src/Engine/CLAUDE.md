@@ -350,7 +350,7 @@ findings live there; do not re-derive or duplicate that detail here. Ordered rou
   aren't many wavelengths apart, so the achievable rank is too high to pay for itself.
 - **Edge mesh on curved geometry** — a **negative result**: a graded fan on a *staircased* rim buys
   nothing, because a staircase's own discretization error dominates whatever the fan resolves.
-  Curved geometry needs conformal cells instead (its own later phase). `PlanarRimGrading` ships with
+  Curved and oblique geometry now get the conforming rim band (PCM, `Mom/CLAUDE.md` §3.2), the product default. `PlanarRimGrading` ships with
   `None` as the default; a Manhattan mesh is bit-identical with it enabled.
 - **`G_A^zz`'s accuracy ceiling.** M0 scoped the ρ/λ ≤ 0.1 refusal to the actual via-footprint
   separation rather than the mesh diagonal, which is what let an ordinary via-bearing board run at

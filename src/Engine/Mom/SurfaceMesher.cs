@@ -270,12 +270,13 @@ public static class SurfaceMesher
     /// wall-free result stamped on the staircase does not read stale when the product default moved to the band.
     /// Conservative: a band whose every edge is cut back to the grid still answers true.
     /// </summary>
-    public static bool BandActsOn(PlanarProblem problem, PlanarMeshSettings? settings)
+    public static bool BandActsOn(PlanarProblem problem, PlanarMeshSettings? settings,
+                                  IReadOnlyList<PlanarPort>? ports = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
         if (s.BoundaryCells != PlanarBoundaryCells.Band) return false;
-        return ObliqueLevelCount(problem) > 0 || WallViaCount(problem, s) > 0;
+        return ObliqueLevelCount(problem) > 0 || WallViaCount(problem, s, ports) > 0;
     }
 
     /// <summary>PCM-9 — the levels of <paramref name="problem"/> that carry an oblique or curved edge (the band's gate).</summary>
@@ -283,11 +284,15 @@ public static class SurfaceMesher
         => problem.Layers.Count(l => PlanarBandMesher.HasOblique(l.Polygons));
 
     /// <summary>PCM-9 — the via footprints that qualify as walls under <paramref name="settings"/> (R-pcm7-3); 0 unless the
-    /// settings ask for the band with <see cref="PlanarMeshSettings.ViaWalls"/> on.</summary>
-    public static int WallViaCount(PlanarProblem problem, PlanarMeshSettings? settings)
+    /// settings ask for the band with <see cref="PlanarMeshSettings.ViaWalls"/> on. With <paramref name="ports"/>, a via an
+    /// internal port stands on is not counted: the mesher keeps it solid.</summary>
+    public static int WallViaCount(PlanarProblem problem, PlanarMeshSettings? settings,
+                                   IReadOnlyList<PlanarPort>? ports = null)
     {
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
-        return s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls ? PlanarViaWallPlan.For(problem).Walls.Count : 0;
+        if (s.BoundaryCells != PlanarBoundaryCells.Band || !s.ViaWalls) return 0;
+        var solid = PlanarViaWallPlan.UnderInternalPorts(problem, ports);
+        return PlanarViaWallPlan.For(problem, solid.Count > 0 ? solid : null).Walls.Count;
     }
 
     /// <summary>
@@ -539,6 +544,28 @@ public static class SurfaceMesher
     {
         ArgumentNullException.ThrowIfNull(problem);
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        // §PCM review — a ground via an INTERNAL port stands on stays solid: the port is resolved over its footprint's grid
+        // positions, which a wall does not have. Through the same recursion a failed wall region takes, so the note counts it.
+        if (s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls &&
+            PlanarViaWallPlan.UnderInternalPorts(problem, ports) is { Count: > 0 } portVias &&
+            (t_wallForceSolid is not { } forced || !portVias.IsSubsetOf(forced)))
+        {
+            var prev = t_wallForceSolid;
+            var prevWhy = t_wallReasons;
+            var union = new HashSet<(int Via, int Polygon)>(portVias);
+            if (prev is not null) union.UnionWith(prev);
+            var why = new Dictionary<string, int>(prevWhy ?? []);
+            int added = portVias.Count(p => prev?.Contains(p) != true);
+            why[InternalPortWallReason] = why.GetValueOrDefault(InternalPortWallReason) + added;
+            t_wallForceSolid = union;
+            t_wallReasons = why;
+            try
+            {
+                return Mesh(problem, settings, edgeReference, control, rimGrading, sliverAreaFraction, diagnostics,
+                            accelerated, lengthFormat, ports, edgeRefinementCap, leads, aimOn, gridDiagnostics);
+            }
+            finally { t_wallForceSolid = prev; t_wallReasons = prevWhy; }
+        }
         // PCM-7 — with the band on, a via footprint that qualifies (R-pcm7-3) is a WALL via: it draws no gridline and
         // gets no grid vertical basis, so everything that builds the grid reads the problem without it.
         var wallPlan = s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls
@@ -2216,18 +2243,14 @@ public static class SurfaceMesher
     // PCM-5 — the conforming band
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>
-    /// <b>PCM-5 — every level's band</b>, built on the elementary grid. Each oblique edge's rows are read off a strip
-    /// meshed by this mesher with the run's own settings (RESOLVED.md §PCM-2), so an oblique edge gets the fan a
-    /// Manhattan edge in its place would get. The VETO is what the band may not take (R-pcm5-5, R-pcm5-6): each port's
-    /// feed window (the chord across the port, and the calibrated end run along it — the grown lead and the drawn uniform
-    /// metal behind it), every via footprint and the cell around it, a stacked region's interior, and a film.
-    /// </summary>
     /// <summary>PCM-7 — (via, polygon) pairs the mesh being built again keeps solid; set only around that recursive call.</summary>
     [ThreadStatic] private static HashSet<(int Via, int Polygon)>? t_wallForceSolid;
 
     /// <summary>PCM-7 — why those were sent back, by reason, for the mesher's note.</summary>
     [ThreadStatic] private static Dictionary<string, int>? t_wallReasons;
+
+    /// <summary>§PCM review — the reason a qualifying ground via under an internal port is meshed solid.</summary>
+    internal const string InternalPortWallReason = "an internal port stands on it";
 
     private static int LowerCell(double[] g, double v)
     {
@@ -2245,6 +2268,13 @@ public static class SurfaceMesher
         return r;
     }
 
+    /// <summary>
+    /// <b>PCM-5 — every level's band</b>, built on the elementary grid. Each oblique edge's rows are read off a strip
+    /// meshed by this mesher with the run's own settings (RESOLVED.md §PCM-2), so an oblique edge gets the fan a
+    /// Manhattan edge in its place would get. The VETO is what the band may not take (R-pcm5-5, R-pcm5-6): each port's
+    /// feed window (the chord across the port, and the calibrated end run along it — the grown lead and the drawn uniform
+    /// metal behind it), every via footprint and the cell around it, a stacked region's interior, and a film.
+    /// </summary>
     private static PlanarBandLevel?[] BuildBand(
         PlanarProblem problem, PlanarMeshSettings s, double[] gx, double[] gy, double x0, double y0,
         List<PlanarCell> cells, int[][] cellAtPerLayer, ViaFootprintPlan footprints, PlanarStackedPlan? stacked,

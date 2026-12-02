@@ -1636,6 +1636,9 @@ public static class PlanarPorts
             var bs = mesh.Bases[b];
             if (!bs.AttachesToGround || bs.LayerIndex != layerIndex) continue;
             var cell = mesh.Cells[bs.CellB];
+            // §PCM review — a WALL stands on footprint triangles, which are no grid position (IX = IY = −1). The mesher keeps
+            // the via a port stands on solid, so a wall here is another via, and it has nothing to put in this map.
+            if (cell.IsBand) continue;
             // PMS-6 — a block foot fills every position it spans (one position on a tensor grid).
             for (int fy = cell.IY; fy < cell.IY1; fy++)
                 for (int fx = cell.IX; fx < cell.IX1; fx++) attachAt[fy * nx + fx] = b;

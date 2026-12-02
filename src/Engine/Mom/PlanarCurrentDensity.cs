@@ -213,6 +213,10 @@ public static class PlanarCurrentDensity
                     iy[bs.CellA] += half;
                     iy[bs.CellB] += half;
                     break;
+                case PlanarBasisDirection.Edge:
+                    // §PCM review — a band basis is in-plane and is mapped exactly below (R-pcm6-1); in the default arm
+                    // it read as a via current on its two elements, and every band mesh reported vertical current.
+                    break;
                 default:
                     // A via's current does not ramp: it is the SAME current at both feet, so both
                     // carry the whole of it rather than half. That is not the rooftop's ½ with a
