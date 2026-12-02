@@ -839,7 +839,7 @@ internal static class ToolCatalog
                      // PCM-6 — a planar setup's mesh for this run only, in the .cem's own PlanarMesh keys.
                      new("mesh", "--mesh", OptKind.StrRepeat,
                          "A planar .cem's mesh for this run only, as Key=Value in the .cem's own PlanarMesh keys "
-                       + "(reference em-setup lists them): [\"BoundaryCells=Band\"] meshes oblique and curved edges as drawn, "
+                       + "(reference em-setup lists them): [\"BoundaryCells=Staircase\"] meshes oblique and curved edges on the grid instead of as drawn, "
                        + "[\"Auto=false\", \"CellsPerWavelength=40\"] refines, LocalGrid=false, EdgeMesh=true, CurrentModel=Sheet, "
                        + "default clears a key. Nothing is saved; the run's notes and the result say it was overridden. An unknown "
                        + "key or value is refused with every key and its values. With dryRun the estimate is of the overridden mesh."),

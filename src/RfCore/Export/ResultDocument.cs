@@ -601,6 +601,27 @@ namespace RfCore.Export
         /// a run past it asks, or takes <c>--force</c>).</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Memory { get; init; }
+
+        /// <summary>PCM-9 — the boundary-cell model the mesh was built with (<c>Band</c>, <c>Staircase</c>,
+        /// <c>Conformal</c>).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BoundaryCells { get; init; }
+
+        /// <summary>PCM-9 — the band elements the mesh carries (0 omitted).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int BandElements { get; init; }
+
+        /// <summary>PCM-9 — the band's edge bases, already counted in <see cref="Unknowns"/> (0 omitted).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int BandBases { get; init; }
+
+        /// <summary>PCM-9 — the via footprints meshed as walls (0 omitted).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int WallVias { get; init; }
+
+        /// <summary>PCM-9 — the wall bases, one per outline edge, already counted in <see cref="Unknowns"/> (0 omitted).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int WallBases { get; init; }
     }
 
     /// <param name="Severity">

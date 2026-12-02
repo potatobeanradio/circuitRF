@@ -88,18 +88,18 @@ public sealed class AntennaExampleTests(ITestOutputHelper output)
     /// <b>The three settings that make this an antenna run</b>, each of which the user page tells a
     /// reader to make and each of which silently changes the answer if it goes missing. The radiation
     /// pattern is the whole point; the radiating-sheet intent is what stops the mesher looking for a
-    /// current direction on a wide patch; and staircase boundary cells are a REQUIREMENT, not a
-    /// preference — the far field does not transform a conformal cell and refuses by name.
+    /// current direction on a wide patch; and its boundary cells must not be conformal — the far field
+    /// does not transform a cut cell and refuses by name (Band, the default since PCM-9, it transforms).
     /// </summary>
     [Fact]
-    public void TheExampleAsksForThePattern_OnASheetMesh_WithStaircaseCells()
+    public void TheExampleAsksForThePattern_OnASheetMesh_WithCellsTheFarFieldReads()
     {
         var setup = EmSetupPersistence.LoadFromFile(CemPath());
 
         Assert.True(setup.RadiationPattern);
         Assert.Equal(EmAnalysisKind.Planar, setup.AnalysisKind);
         Assert.Equal(PlanarCurrentModel.Sheet, setup.PlanarMesh.CurrentModel);
-        Assert.Equal(PlanarBoundaryCells.Staircase, setup.PlanarMesh.BoundaryCells);
+        Assert.NotEqual(PlanarBoundaryCells.Conformal, setup.PlanarMesh.BoundaryCells);
         Assert.True(setup.AdaptiveSampling);
         Assert.True(setup.ResonanceSearch);
     }

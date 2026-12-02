@@ -633,7 +633,7 @@ internal static class Pcm7
         return p with { Vias = vias };
     }
 
-    private static Complex ZinProd(PlanarProblem problem, PlanarMesh mesh, double f, List<int> port)
+    internal static Complex ZinProd(PlanarProblem problem, PlanarMesh mesh, double f, List<int> port)
     {
         var st = PlanarFillSettings.Default with
         {

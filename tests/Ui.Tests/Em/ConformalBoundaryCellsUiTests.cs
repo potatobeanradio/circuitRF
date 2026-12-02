@@ -84,7 +84,7 @@ public class ConformalBoundaryCellsUiTests
         Assert.DoesNotContain("BoundaryCells", before, StringComparison.Ordinal);
 
         var reloaded = EmSetupPersistence.Deserialize(before);
-        Assert.Equal(PlanarMeshSettings.DefaultBoundaryCells, reloaded.PlanarMesh.BoundaryCells);
+        Assert.Equal(EmSetup.DefaultPlanarMesh.BoundaryCells, reloaded.PlanarMesh.BoundaryCells);   // PCM-9: Band
         Assert.Equal(before, EmSetupPersistence.Serialize(reloaded));
     }
 
@@ -177,7 +177,7 @@ public class ConformalBoundaryCellsUiTests
         int undosAfter = 0;
         while (vm.UndoRedo.CanUndo) { vm.UndoRedo.Undo(); undosAfter++; }
         Assert.Equal(undosBefore + 1, undosAfter);
-        Assert.Equal(PlanarBoundaryCells.Staircase, vm.PlanarBoundaryCells);
+        Assert.Equal(EmSetup.DefaultPlanarMesh.BoundaryCells, vm.PlanarBoundaryCells);
 
         Directory.Delete(dir, true);
     }
@@ -302,14 +302,14 @@ public class ConformalBoundaryCellsUiTests
     /// <summary>
     /// The combo is sourced from the ENGINE's list of what the mesher can produce rather than
     /// hand-listed in the panel, so a boundary model the mesher builds cannot silently fail to appear
-    /// — the one way this control could quietly stop offering something the engine supports. PCM-4:
-    /// the enum's third value (Band) is not in it; PCM-5 built it into the mesher and left the panel to PCM-9.
+    /// — the one way this control could quietly stop offering something the engine supports. PCM-9 put Band in it,
+    /// first, as the product default.
     /// </summary>
     [Fact]
     public void TheChoiceList_ComesFromTheEngine_NotAHandWrittenList()
     {
         Assert.Same(PlanarMeshSettings.OfferedBoundaryCells, EmSetupEditorViewModel.BoundaryCellsChoices);
-        Assert.Equal([PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal],
+        Assert.Equal([PlanarBoundaryCells.Band, PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal],
                      EmSetupEditorViewModel.BoundaryCellsChoices);
     }
 

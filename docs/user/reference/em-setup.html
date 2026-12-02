@@ -1410,8 +1410,8 @@ knobs are about wavelength and edges.</p>
 </tr>
 <tr>
 <td><strong>Boundary cells</strong></td>
-<td><strong>Staircase</strong></td>
-<td>How curved and oblique edges are treated. <strong>Staircase</strong> approximates them on the rectangular grid. <strong>Conformal</strong> cuts the boundary cells to follow the metal, which is more accurate on tapers, bends and curves — and is <strong>not</strong> a free win. Read <a href="mom-engine.html#conformal">conformal boundary cells</a> before turning it on; it ships off because it regresses on one class of board.</td>
+<td><strong>Band</strong></td>
+<td>How curved and oblique edges are treated. <strong>Band</strong> meshes the metal near them as drawn, with rows of cells along each edge and around each curve, and carries a small via's current on its outline. <strong>Staircase</strong> approximates them on the rectangular grid. <strong>Conformal</strong> cuts the grid's boundary cells along the edge. On artwork with only horizontal and vertical edges and no vias all three give the same mesh. See <a href="mom-engine.html#boundary-cells">boundary cells</a> for what each costs and what the band refuses.</td>
 </tr>
 <tr>
 <td><strong>Mesh frequency</strong></td>

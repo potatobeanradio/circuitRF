@@ -146,9 +146,9 @@ it is refused for the *pattern* only, and the run says so.
    varies on the scale of a wavelength in *both* directions and there is no "along". With
    *Transmission line* selected instead, the mesher looks for a current direction, fails to find one on
    a wide sheet, and declines — leaving the cell size set by the narrowest metal on the board.
-4. **Boundary cells must be Staircase.** The far field does not transform a conformal (cut) cell — a
-   cut cell's metal is not its rectangle — so a conformal mesh refuses the pattern by name. The
-   checkbox disables itself and says so.
+4. **Boundary cells must not be Conformal.** The far field does not transform a conformal (cut) cell —
+   a cut cell's metal is not its rectangle — so a conformal mesh refuses the pattern by name, and the
+   checkbox disables itself and says so. Band, the default, and Staircase both give a pattern.
 
 {{ui: antenna-patch-em-setup}}
 

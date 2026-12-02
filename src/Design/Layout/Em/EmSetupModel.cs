@@ -406,8 +406,18 @@ public sealed class EmSetup
     /// the same reason it keeps merging off. Merging is not applied on a local-grid mesh, so with these defaults it acts
     /// only where a user turns the local grid off; a run whose port calibration needs the shared grid is solved on it
     /// (<c>PlanarKernel.Solve</c>).</para>
+    ///
+    /// <para><b>PCM-9 — <see cref="PlanarMeshSettings.BoundaryCells"/> is <see cref="PlanarBoundaryCells.Band"/> here</b>
+    /// (owner decision): oblique and curved edges are meshed as drawn by the conforming band, and a via footprint that
+    /// qualifies carries its current on its outline (<see cref="PlanarMeshSettings.ViaWalls"/>, on with the band). The engine
+    /// keeps <see cref="PlanarBoundaryCells.Staircase"/>. On artwork with no oblique edge and no qualifying via the band
+    /// builds nothing and the mesh is the staircase's bit for bit, which is what the provenance hash reads
+    /// (<c>EmSnpProvenance.MeshHash(settings, problem, ports)</c>).</para>
     public static readonly PlanarMeshSettings DefaultPlanarMesh =
-        PlanarMeshSettings.Default with { RooftopMerging = true, StackedRegions = true, LocalGrid = true };
+        PlanarMeshSettings.Default with
+        {
+            RooftopMerging = true, StackedRegions = true, LocalGrid = true, BoundaryCells = PlanarBoundaryCells.Band,
+        };
 
     /// <summary>Display name — the file stem by default.</summary>
     public string Name { get; set; } = "";

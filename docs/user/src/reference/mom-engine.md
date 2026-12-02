@@ -20,7 +20,10 @@ keywords: EM, electromagnetic, method of moments, MoM, planar solver, full wave,
   <ul><li><a href="#validity">The validity condition: an isolated feed</a></li></ul></li>
 <li><a href="#adaptive">Adaptive frequency sampling</a></li>
 <li><a href="#resonance-search">The resonance search</a></li>
-<li><a href="#conformal">Conformal boundary cells</a></li>
+<li><a href="#boundary-cells">Boundary cells: meshing the outline as drawn</a>
+  <ul><li><a href="#band">The band</a></li>
+  <li><a href="#via-walls">Vias on their outline</a></li>
+  <li><a href="#conformal">Conformal cut cells</a></li></ul></li>
 <li><a href="#mesh-scale">Stacked regions and the local grid</a></li>
 <li><a href="#mesh-convergence">Mesh convergence, and how to check it</a></li>
 <li><a href="#budget">What makes a run infeasible</a></li>
@@ -276,8 +279,8 @@ experiences, the error is **≤ 6 × 10<sup>-3</sup> across that span**; strict 
 ≤ 10<sup>-2</sup> out to ρ/λ ≈ 1, beyond which the fit **refuses** rather than extrapolating.
 
 **Basis functions and mesh.** Rectangular **rooftop** basis functions on a **tensor-product grid**.
-Diagonals and curves are staircased by default, or cut conformally — see
-[Conformal boundary cells](#conformal). The unknown count is basis functions, not cells: a rooftop spans
+Near a diagonal or curved edge the metal leaves the grid and is meshed as drawn, by a band of rotated
+rows, curved rows and triangles — see [Boundary cells](#boundary-cells). The unknown count is basis functions, not cells: a rooftop spans
 a pair of adjacent cells. Two settings change what the grid's cells are: a via-joined region can be one
 sheet, and the grid can be local rather than shared — see
 [Stacked regions and the local grid](#mesh-scale).
@@ -294,8 +297,9 @@ of its conductor's extent across it), an edge that ends the conductor (both of i
 end cap or a line's open end), and both edges at every **re-entrant corner** where a horizontal edge
 meets a vertical one: an inset feed's notch, a step in width, a T-junction. The current is most strongly
 singular at a re-entrant corner, so that is where the fan matters most. An edge shorter than the
-detail floor gets none, and a diagonal or curved rim gets none, since a fan on a staircased edge does not
-help. The mesh report says how many re-entrant corners were graded. Copper drawn as several shapes
+detail floor gets none. A diagonal or curved edge gets the same graded rows a horizontal or vertical
+edge of the same metal would get, built along it by the band; on the staircase it gets none, since a fan
+on a staircased edge does not help. The mesh report says how many re-entrant corners were graded. Copper drawn as several shapes
 that overlap or share an edge is merged into one conductor before any of this is decided, so how the
 artwork was drawn — one polygon, or abutting pieces from an import — does not change which fans it gets.
 
@@ -1162,63 +1166,106 @@ feature, the search pins it, and adaptive sampling keeps you from paying for the
 It needs adaptive sampling on, because it seeds itself from the model refinement builds. With adaptive
 sampling off, the control is disabled and says why.
 
-## Conformal boundary cells {#conformal}
+## Boundary cells: meshing the outline as drawn {#boundary-cells}
 
-### What it is
+The mesh is a rectangular grid, and a grid fits horizontal and vertical edges exactly. **Boundary
+cells** in the EM Setup panel's Surface mesh group decides what happens where an edge is oblique or
+curved. Three choices:
 
-The mesh is a rectangular tensor-product grid. Where a conductor's edge is oblique or curved, the grid
-has to decide what to do with the cells the edge passes through. Two options:
+- **Band** *(the default)* — the metal near an oblique or curved edge leaves the grid and is meshed as
+  drawn. Small vias carry their current on their outline.
+- **Staircase** — a cell is either in the metal or not, so a diagonal becomes a staircase. Vias are
+  meshed solid.
+- **Conformal** — the grid's boundary cells are cut along the edge, one straight cut per cell. Vias
+  are meshed solid.
 
-- **Staircase** *(the default)* — a cell is either in the metal or not, so a diagonal becomes a
-  staircase.
-- **Conformal** — the boundary cells are **cut** to follow the metal: one straight cut through an
-  otherwise rectangular cell.
+On artwork whose edges are all horizontal and vertical, and which has no via, the three give the same
+mesh and the same answer. In a `.cem` the key is `PlanarMesh.BoundaryCells`; it is left out at the
+default and written as `"Staircase"` or `"Conformal"` otherwise.
+
+### The band {#band}
+
+The interior of the metal stays on the grid. Along each straight oblique edge the band lays **rows of
+rectangles turned to that edge**, graded exactly as a horizontal edge of the same metal would be: the
+same narrow outer row, the same number of rows, the same growth. Around a circular arc it lays **curved
+rows** that follow the arc, each cell a narrow trapezoid whose sides point at the arc's centre.
+**Triangles** fill the joints where edges meet and the gap between the rows and the grid. In the mesh
+view a curved line shows as rings of thin cells along each of its edges, a chamfered pad as rows along
+the chamfer with a fan of triangles at each end, and the rest of the metal as the usual rectangles.
+
+What it does to accuracy, measured on a microstrip line turned to an angle and compared with the same
+line at 0°, which the grid meshes exactly:
+
+| Turned 45° | Band | Staircase |
+|---|---|---|
+| Propagation constant β | within **0.1 %** of the 0° line | 3.9 % off |
+| Conductor loss per metre | within **0.84 %** | 6.3 % off |
+| DC resistance end to end | within **0.25 %** | 23 % off |
+
+β holds within 0.1 % at every angle from 15° to 45°. The staircase's error comes from the line being
+narrower and wider than drawn at every step, which refinement does not remove: it changes which shape is
+simulated. A narrow curved line is not cut through by its own mesh on the band, because its rows follow
+it; on a coarse staircase it can be.
+
+What it does to the unknown count depends on the artwork. On arcs it usually costs less than the
+staircase, because one curved row replaces many small staircase cells: a Wilkinson divider meshes at
+2,814 unknowns against 5,290, an unequal-split divider at 9,829 against 13,552. A long smooth taper
+costs more, because the band puts graded rows along its flanks where the staircase puts none: 1,657
+against 760 for the shipped Klopfenstein taper. A coarse mesh of mitred bends (two cells across a line)
+roughly doubles, because a mitre's triangles are no longer than they are wide.
+
+### Vias on their outline {#via-walls}
+
+At microwave frequencies a via's current flows on its barrel, not through its middle. Under **Band**, a
+via footprint that is convex, has at most 16 corners and is no wider than four times the via's length
+carries its current on its **outline**: one vertical current per edge of the footprint, and no gridline
+of its own across the metal around it. A larger or irregular footprint — a capacitor's via window, a
+region two metal levels are joined across — stays solid, as it is on the other two models.
+
+Against a 3D solve of a 60 µm via through 100 µm of GaAs at 10 GHz, the outline model puts the via's
+resistance at about twice the solid model's and within 20 % of the 3D answer, which the solid model
+reads less than half of; the loop inductance is within 1.5 % of the 3D answer on both models. It also
+takes out the gridlines a solid footprint forces across the metal around it: a chip with about a
+hundred vias meshed 7.5 % smaller.
+
+### What the band does not do {#band-limits}
+
+- **A port must sit on a square end.** A port's feed is meshed on the grid. A port drawn on an oblique
+  edge is refused with the edge named; draw a short feed square to the port's side at that end, or set
+  Boundary cells to Staircase.
+- **The accelerated solve refuses a mesh with vias on their outline.** Turn Accelerated solve off to
+  solve it dense, or set Boundary cells to Staircase, which meshes the vias solid.
+- **The radiation pattern refuses any vertical current**, a via on its outline as much as a solid one.
+  This is a limit of the far field, not of the band: a patch fed at its edge has a pattern on the band;
+  one fed from below through a via has none on any model.
+- **Vias on their outline need the band.** On Staircase and Conformal every via is solid.
+
+Where a port's calibration reads the metal beside its feed (a passive neighbour, or a coupled port) and
+the band lies in that window, the run solves on the staircase instead and says so in its notes.
+
+`circuitrf check` and `circuitrf em --dry-run` report the band elements and the vias on their outline,
+and how many of the unknowns they are; `circuitrf explain` says which model a setup uses and where that
+came from.
+
+### Conformal cut cells {#conformal}
+
+Conformal keeps the grid and cuts each boundary cell along the edge: one straight cut through an
+otherwise rectangular cell.
 
 {{ui: mom-conformal-vs-staircase}}
 
-The setting is **Boundary cells** in the EM Setup panel's Surface mesh group, and it is the only thing
-that differs between those two pictures. Look at the flank rather than at the interior: the two meshes
-are the same grid, and what changes is what happens to the cells the outline passes through.
+Measured on a 96-sided disc refined from 316 to 3,964 unknowns, the meshed
+outline matches the drawing exactly at every refinement, where the staircase's area is between 0.2 %
+and 0.8 % wrong and changes at every step; the spread of the answer over the last three refinements is
+0.279 % against the staircase's 0.669 %. It costs no more unknowns than the staircase.
 
-### What it buys, measured
+It keeps the grid's pitch along an oblique edge, so it gives no graded rows there and cannot stop a
+narrow curved line from being cut through. Where a shallow oblique rim crosses a cell, a whole basis
+function can be dropped. Two further limits: **a Klopfenstein taper comes out slightly worse** at coarse
+PCB settings (0.593 % area error becomes 0.766 %), and **the radiation pattern refuses a cut cell**
+(choose Band or Staircase for an antenna).
 
-On a 96-sided disc refined from 316 to 3,964 unknowns:
-
-| | Staircase | Conformal |
-|---|---|---|
-| Does the simulated shape match what you drew? | No — between 0.2% and 0.8% of the area is wrong, and **the amount changes every time you refine** | **Yes, exactly** — to round-off, at every refinement |
-| Does refining converge? | **No — the value wanders up and down** | **Yes — it steps steadily toward a limit** |
-| Spread over the last three refinements | 0.669% | **0.279%** |
-
-The first row is the real result. Under a staircase, refining the mesh quietly changes *which shape* is
-being simulated, which is why the second row is possible at all.
-
-### What it costs
-
-**Essentially nothing.** At matched settings the conformal mesh was *slightly smaller* than the
-staircased one (316 unknowns vs 324 coarse; 3,964 vs 3,972 fine), and solve time is set by the unknown
-count. Building the mesh does a little more geometry work, but meshing is milliseconds against a solve
-measured in seconds to minutes.
-
-### It ships OFF, and that is not an oversight
-
-<div class="callout warn">
-<span class="label">Do not read this as a free win</span>
-<p>Two reasons it is opt-in. The bookkeeping one: <strong>every accuracy figure recorded for this engine
-was taken with the staircase</strong>, and anyone reproducing one has to be able to. The real one:
-<strong>a Klopfenstein taper comes out slightly worse under conformal cells at coarse PCB settings</strong>
-— 0.593% area error becomes 0.766%. Making something worse by default is not defensible even when it is
-better in most cases.</p>
-</div>
-
-**Turn it on** when you are simulating a bend, a linear taper, a disc, or any curved outline, and you
-want an answer you can refine toward with confidence. On a bend or a linear taper the area error goes
-from 0.10–0.47% to **exact**.
-
-**Leave it off** for all-Manhattan artwork, where it has nothing to do, and for a Klopfenstein taper at
-coarse settings.
-
-### Convex decomposition — the reflex-vertex fallback
+#### Convex decomposition — the reflex-vertex fallback
 
 The cut works by clipping a rectangular cell against the metal outline, and the result has to be a
 region the fill's integrals can evaluate exactly. Where the clipped region fails that test — most often
@@ -1403,8 +1450,8 @@ What to look for:
 
 - **A monotone, decreasing step.** Each refinement should move the answer less than the last, in the
   same direction. That is convergence.
-- **A wandering value is not converging**, and on curved or oblique artwork it usually means the
-  staircase is changing the shape at each refinement — see [Conformal boundary cells](#conformal).
+- **A wandering value is not converging**, and on curved or oblique artwork meshed as a staircase it
+  usually means the staircase is changing the shape at each refinement — see [Boundary cells](#boundary-cells).
 - **Edge mesh matters more than cell size.** If loss or Z₀ is off, refine the edge cells before refining
   the whole grid; the edge singularity is where the error lives.
 
@@ -1860,7 +1907,8 @@ port sides.
 
 Raise cells per wavelength by 1.4× and re-run. If |S₁₁| at the top of the band moves by less than you
 care about, you are converged. If it moves a lot, refine again — and if it moves *differently* each
-time on a mitred bend, turn on [conformal boundary cells](#conformal).
+time on a mitred bend, check that **Boundary cells** is **Band**, the default — see
+[Boundary cells](#boundary-cells).
 
 ### 9. Run it again without the GUI
 

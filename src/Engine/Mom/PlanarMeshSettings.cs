@@ -29,11 +29,11 @@ public enum PlanarBoundaryCells
     Conformal,
 
     /// <summary><b>PCM-4 — the conforming rim band</b> (<c>brief-pcm-0-overview.md</c>): the interior stays the grid and
-    /// metal near an oblique or curved edge is re-meshed as rotated rows, curved rows and triangles. Hashed into the mesh
-    /// provenance like <see cref="Conformal"/>. <b>No mesher produces it yet</b> — brief PCM-5 builds it into
-    /// <see cref="SurfaceMesher"/> — so until then a mesh asked for with it is the staircase and says so, and it is not
-    /// offered in the panel (<see cref="PlanarMeshSettings.OfferedBoundaryCells"/>). A Manhattan mesh is bit-identical
-    /// under all three values (D3).</summary>
+    /// metal near an oblique or curved edge is re-meshed as rotated rows, curved rows and triangles (PCM-5), and a via
+    /// footprint that qualifies carries its current on its outline (PCM-7, <see cref="PlanarMeshSettings.ViaWalls"/>).
+    /// Hashed into the mesh provenance where it changes the mesh. <b>The PRODUCT default since PCM-9</b>
+    /// (<c>EmSetup.DefaultPlanarMesh</c>); the engine keeps <see cref="Staircase"/>. A Manhattan mesh with no wall is
+    /// bit-identical under all three values (D3).</summary>
     Band,
 }
 
@@ -376,12 +376,13 @@ public sealed record PlanarMeshSettings(
     public const PlanarBoundaryCells DefaultBoundaryCells = PlanarBoundaryCells.Staircase;
 
     /// <summary>
-    /// <b>PCM-4 — the boundary models a user is offered.</b> <see cref="PlanarBoundaryCells.Band"/> is built by the mesher
-    /// since PCM-5 and reachable from the <c>.cem</c>, but it is not offered here yet: a run on it refuses until brief
-    /// PCM-6, and its triangulation took minutes on six shipped examples (RESOLVED.md §PCM-5). Brief PCM-9 decides.
+    /// <b>The boundary models a user is offered</b>, the product default first. PCM-9 put
+    /// <see cref="PlanarBoundaryCells.Band"/> in the list and made it the product's default (<c>EmSetup.DefaultPlanarMesh</c>);
+    /// <see cref="PlanarBoundaryCells.Conformal"/> stays a choice (owner decision). The engine's own default is still
+    /// <see cref="DefaultBoundaryCells"/>.
     /// </summary>
     public static IReadOnlyList<PlanarBoundaryCells> OfferedBoundaryCells { get; } =
-        [PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal];
+        [PlanarBoundaryCells.Band, PlanarBoundaryCells.Staircase, PlanarBoundaryCells.Conformal];
 
     /// <summary>
     /// R-msh-4 — §10.5's "at least 3–5 cells across any conductor width". 4 sits in the middle of

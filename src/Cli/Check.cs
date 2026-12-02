@@ -1428,6 +1428,11 @@ internal static class Check
                 FactorSecondsTotal    = perPoint is { } s && points > 0 ? s * points : null,
                 Memory                = mesh.PastMachineLimit || memory > CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes
                                             ? "past-limit" : "fits",
+                BoundaryCells         = mesh.BoundaryCells.ToString(),
+                BandElements          = mesh.BandElements,
+                BandBases             = mesh.BandBases,
+                WallVias              = mesh.WallVias,
+                WallBases             = mesh.WallBases,
             });
         }
 

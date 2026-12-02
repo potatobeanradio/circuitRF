@@ -326,6 +326,8 @@ grading logic written here is the same logic B and C will use. A few hundred seg
 
 Leaning rectangular rooftop for B, with triangles added for spirals and tapers: the planar-EM class of
 tool has demonstrated for decades that a rectangular mesher is a production choice, not a toy. Left open until L8.
+(Decided at L8b for the grid alone; the PCM series added triangles and rotated rows at the rim only —
+see the note after the L8b decision below.)
 
 > **Decided and measured at L8b (2026-08-05): rectangular rooftop on a TENSOR-PRODUCT grid, with
 > diagonals and curves STAIRCASED.** Triangles are not built — RWG needs a robust constrained Delaunay
@@ -346,6 +348,28 @@ tool has demonstrated for decades that a rectangular mesher is a production choi
 > **conformal/diagonal boundary cells — one straight cut through an otherwise rectangular cell — are
 > the proportionate next step, not a triangulator.** The cell type and the report were deliberately
 > shaped not to forbid that.
+
+> **Superseded by the PCM series (2026-12): the rim is meshed as drawn, and that is the product
+> default.** The reason triangles were kept out — the inner integral of every Galerkin pair is closed
+> form only on a rectangle — expired when the cut cells' polygon integrals (`PolygonIntegrals.CoresXY`)
+> gave the same six closed forms over any simple polygon. The interior stays the tensor grid (its
+> translation classes, the accelerated solve's projection, the ports and their standards, the stacked
+> regions and the local grid all stay as built); only the metal near an oblique or curved edge leaves
+> it, as a **conforming band**: rows of rectangles rotated to each straight oblique edge and graded as
+> a Manhattan edge is, curved rows (trapezoids whose cuts meet at the arc's centre) on circular arcs,
+> and triangles where they meet and toward the grid, triangulated by code written in this repository.
+> One edge basis serves all four half kinds (axis rectangle, rotated rectangle, trapezoid, triangle),
+> and a Manhattan mesh is bit-identical. Measured: a 45° line's β is within 0.1 % of the 0° line's on
+> the band and 3.9 % off on the staircase, R′ within 0.84 % against 6.3 %, and the DC resistance of a
+> 45° run within 0.25 % against 23 %. Under the band a small convex via footprint carries its vertical
+> current on its OUTLINE (one wall basis per outline edge) and draws no gridline of its own; a large or
+> non-convex footprint (a MIM window, a via-joined region) stays a solid rooftop in z with its hard
+> gridlines. **Band is the product default since PCM-9** (`EmSetup.DefaultPlanarMesh`); the engine
+> default stays `Staircase` so every engine-side number stays reproducible, and `Conformal` remains a
+> choice. Still refused under the band: a port drawn on an oblique edge (a port's feed stays on the
+> grid), the accelerated solve on a mesh with wall vias, and the far field on any vertical current
+> (walls included). Refinement driven by the solved current was measured (PCM-8) and not built.
+> `src/Engine/Mom/RESOLVED.md` §PCM-1 … §PCM-9.
 >
 > **Sizing rules, as built.** λ_g is taken in the local dielectric at the sweep's HIGHEST frequency
 > (εᵣ, i.e. the shortest wavelength the structure can see — conservative, and the only value available

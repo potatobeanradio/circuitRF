@@ -263,6 +263,34 @@ public static class SurfaceMesher
     }
 
     /// <summary>
+    /// PCM-9 — whether <see cref="PlanarBoundaryCells.Band"/> can make <paramref name="problem"/>'s mesh differ from the
+    /// staircase's: an oblique edge on some level (the band's own gate below), or a via footprint that qualifies as a wall
+    /// (<see cref="PlanarViaWallPlan"/>, with <see cref="PlanarMeshSettings.ViaWalls"/> on). False means the two meshes are
+    /// the same, bit for bit (D3, PCM-7's walls-off identity), which is what the provenance hash reads so that a Manhattan,
+    /// wall-free result stamped on the staircase does not read stale when the product default moved to the band.
+    /// Conservative: a band whose every edge is cut back to the grid still answers true.
+    /// </summary>
+    public static bool BandActsOn(PlanarProblem problem, PlanarMeshSettings? settings)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        if (s.BoundaryCells != PlanarBoundaryCells.Band) return false;
+        return ObliqueLevelCount(problem) > 0 || WallViaCount(problem, s) > 0;
+    }
+
+    /// <summary>PCM-9 — the levels of <paramref name="problem"/> that carry an oblique or curved edge (the band's gate).</summary>
+    public static int ObliqueLevelCount(PlanarProblem problem)
+        => problem.Layers.Count(l => PlanarBandMesher.HasOblique(l.Polygons));
+
+    /// <summary>PCM-9 — the via footprints that qualify as walls under <paramref name="settings"/> (R-pcm7-3); 0 unless the
+    /// settings ask for the band with <see cref="PlanarMeshSettings.ViaWalls"/> on.</summary>
+    public static int WallViaCount(PlanarProblem problem, PlanarMeshSettings? settings)
+    {
+        var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        return s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls ? PlanarViaWallPlan.For(problem).Walls.Count : 0;
+    }
+
+    /// <summary>
     /// <b>The unknown ceiling a mesh is judged against, in ONE place.</b> With no memory limit it is
     /// the shipped ceiling of the path <paramref name="accelerated"/> names. With one, it is the
     /// largest count whose dense peak (<see cref="PlanarSystem.ResidentBytes"/>, for
@@ -2179,6 +2207,8 @@ public static class SurfaceMesher
             BandSmallestAngleDeg = bandCounts?.SmallestAngleDeg ?? double.NaN,
             BandLargestNeighbourRatio = bandCounts?.LargestRatio ?? double.NaN,
             BandCutBacks        = bandCutBacks + bandFailedRegions,
+            WallVias            = wallPlan.Walls.Count,
+            WallBases           = wallBases,
         };
     }
 

@@ -573,6 +573,8 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
           $"at {r.FrequencyHz / 1e9:G4} GHz) · " +
           $"{r.CellsAcrossNarrowestConductor} across the narrowest conductor ({r.NarrowestConductorWidthM * 1e6:G4} µm) · " +
           (r.LocalGrid ? $"{r.RefinementSteps:N0} refinement steps · " : "") +
+          (r.BandElements > 0 ? $"{r.BandElements:N0} band elements · " : "") +
+          (r.WallVias > 0 ? $"{r.WallVias:N0} wall vias · " : "") +
           r.Verdict;
 
     /// <summary>The planar problem, when the planar extractor last succeeded.</summary>
@@ -905,7 +907,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private string _planarMeshFrequencyText = "";
     [ObservableProperty] private PlanarBoundaryCells _planarBoundaryCells =
-        PlanarMeshSettings.DefaultBoundaryCells;
+        EmSetup.DefaultPlanarMesh.BoundaryCells;
 
     /// <summary>PM-3 — "Mesh as Merged Shapes" (<see cref="PlanarMeshSettings.RooftopMerging"/>),
     /// ON by default in the product (<see cref="EmSetup.DefaultPlanarMesh"/>) while the engine's own
@@ -925,8 +927,8 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// groups are never both visible at once (<c>IsPlanarAnalysis</c> toggles which one shows).</summary>
     [ObservableProperty] private string? _planarMeshFieldError;
 
-    /// <summary>The two boundary models, for the panel's combo. Sourced from the enum rather than
-    /// hand-listed so a third member cannot silently fail to appear.</summary>
+    /// <summary>The boundary models the engine offers, for the panel's combo — the engine's list rather than a
+    /// hand-written one, so a model the mesher builds cannot silently fail to appear.</summary>
     public static IReadOnlyList<PlanarBoundaryCells> BoundaryCellsChoices { get; } =
         PlanarMeshSettings.OfferedBoundaryCells;
 

@@ -268,6 +268,18 @@ public sealed record PlanarMeshReport(
     /// a film, plus any region whose triangulation failed.</summary>
     public int BandCutBacks { get; init; }
 
+    /// <summary>PCM-9 — every band element on every level (rotated rectangles, curved-row cells, triangles); 0 with no band.</summary>
+    public int BandElements => BandLevels.Sum(l => l.Elements);
+
+    /// <summary>PCM-9 — the band's edge bases on every level; already in <see cref="UnknownCount"/>.</summary>
+    public int BandBases => BandLevels.Sum(l => l.Bases);
+
+    /// <summary>PCM-7 / PCM-9 — via footprints meshed as WALLS (their current on the outline); 0 with no wall.</summary>
+    public int WallVias { get; init; }
+
+    /// <summary>PCM-7 / PCM-9 — the wall bases, one per outline edge of every wall; already in <see cref="UnknownCount"/>.</summary>
+    public int WallBases { get; init; }
+
     /// <summary>
     /// <see cref="Findings"/>, or every note at <see cref="EmSeverity.Note"/> when a producer
     /// predates the class. <b>Read this, never <see cref="Notes"/>, when the class matters</b> — the

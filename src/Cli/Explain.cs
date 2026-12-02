@@ -1214,6 +1214,37 @@ internal static class Explain
     /// <para>Silent when the extraction refuses: the refusal is a <c>check</c> answer, and repeating
     /// it here as a resolution step would report a plane the run does not have.</para>
     /// </summary>
+    /// <summary>
+    /// PCM-9 — the boundary-cell model and what the band takes on this layout: the levels with an oblique or curved edge
+    /// and the via footprints that qualify as walls, asked of the extracted problem (<c>check</c> and <c>em --dry-run</c>
+    /// mesh it and count the band elements and wall bases).
+    /// </summary>
+    private static void ExplainBoundaryCells(EmSetup setup, PlanarProblem problem, List<ResolutionStepJson> walks)
+    {
+        var bc = setup.PlanarMesh.BoundaryCells;
+        string from = bc == EmSetup.DefaultPlanarMesh.BoundaryCells
+            ? "the default (this .cem states no BoundaryCells)"
+            : "this .cem's PlanarMesh.BoundaryCells";
+        if (bc != PlanarBoundaryCells.Band)
+        {
+            walks.Add(new ResolutionStepJson("boundary cells", from, bc.ToString(),
+                bc == PlanarBoundaryCells.Staircase
+                    ? "oblique and curved edges follow the grid as a staircase; vias are meshed solid"
+                    : "boundary cells are cut to follow oblique and curved edges; vias are meshed solid"));
+            return;
+        }
+        int oblique = SurfaceMesher.ObliqueLevelCount(problem);
+        int walls = SurfaceMesher.WallViaCount(problem, setup.PlanarMesh);
+        walks.Add(new ResolutionStepJson("boundary cells", from, "Band",
+            oblique == 0 && walls == 0
+                ? "no oblique or curved edge and no via that qualifies as a wall: the mesh is the staircase's"
+                : string.Join(" and ", new[]
+                  {
+                      oblique > 0 ? $"the band meshes the oblique and curved edges on {oblique} level(s) as drawn" : null,
+                      walls > 0 ? $"{walls} via footprint(s) carry their current on their outline (wall vias)" : null,
+                  }.OfType<string>()) + "; check and em --dry-run count the band elements and wall bases"));
+    }
+
     private static void ExplainReturnPlane(
         EmSetup setup, EmSetupResolution resolution, List<ResolutionStepJson> walks)
     {
@@ -1228,6 +1259,8 @@ internal static class Explain
         var planar   = PlanarExtractor.Extract(
             geometry.Shapes, tech, source.DbuPerMicron, 0,
             setup.ToExtractionSettings(setup.LayoutRef), geometry.GeneratorIds);
+
+        if (planar.Problem is { } extracted) ExplainBoundaryCells(setup, extracted, walks);
 
         if (planar.ReturnPlane is not { } rp) return;
 

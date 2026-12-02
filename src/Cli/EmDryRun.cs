@@ -92,6 +92,11 @@ internal static class EmDryRun
         if (check?.Documents.FirstOrDefault(d => d.Em is not null)?.Em is { } em)
         {
             string s = $"{em.Kernel}, {em.Unknowns:N0} unknowns";
+            // PCM-9 — what of N the band and the wall vias are, when the mesh carries either.
+            var within = new List<string>();
+            if (em.BandBases > 0) within.Add($"{em.BandBases:N0} on {em.BandElements:N0} band elements");
+            if (em.WallBases > 0) within.Add($"{em.WallBases:N0} on {em.WallVias:N0} wall vias");
+            if (within.Count > 0) s += $" (of them {string.Join(", ", within)})";
             if (em.Ceiling is { } ceiling)
                 s += $" against the {em.CeilingKind} ceiling of {ceiling:N0} ({em.Verdict})";
             if (em.MemoryBytes is { } b)

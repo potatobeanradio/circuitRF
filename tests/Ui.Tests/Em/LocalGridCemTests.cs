@@ -42,7 +42,9 @@ public class LocalGridCemTests
         static PlanarProblem Rect(double w, double l) =>
             new([new PlanarConductorLayer("Metal1", [new PlanarPolygon([new EmPoint(0, 0), new EmPoint(l, 0), new EmPoint(l, w), new EmPoint(0, w)])],
                                           4.1e7, 3e-6)], GroundedSlab.GaAsStarter, 40e9);
-        var on = EmSetup.DefaultPlanarMesh;
+        // the staircase, so the band's own term (PCM-9: spelled as the staircase where the band builds nothing) is not
+        // what is measured here
+        var on = EmSetup.DefaultPlanarMesh with { BoundaryCells = PlanarBoundaryCells.Staircase };
         var pad = Rect(100e-6, 100e-6);
         var board = Rect(500e-6, 20e-3);
         Assert.NotEqual(EmSnpProvenance.MeshHash(on), EmSnpProvenance.MeshHash(on, pad));

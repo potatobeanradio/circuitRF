@@ -552,7 +552,7 @@ public sealed class EmCliVerbTests(ITestOutputHelper output) : IDisposable
         string cem = Path.Combine(RepoRoot(), "examples", "Planar Filters", "Hairpin", "em", "Hairpin Planar.cem");
         string before = File.ReadAllText(cem);
         var (plainExit, plainOut, _) = RunCli(RepoRoot(), "em", cem, "--dry-run");
-        var (meshExit, meshOut, meshErr) = RunCli(RepoRoot(), "em", cem, "--dry-run", "--mesh", "BoundaryCells=Band");
+        var (meshExit, meshOut, meshErr) = RunCli(RepoRoot(), "em", cem, "--dry-run", "--mesh", "BoundaryCells=Staircase");
         output.WriteLine(plainOut + "\n---\n" + meshOut + meshErr);
         Assert.Equal(0, plainExit);
         Assert.Equal(0, meshExit);
@@ -565,5 +565,22 @@ public sealed class EmCliVerbTests(ITestOutputHelper output) : IDisposable
         var (badExit, _, badErr) = RunCli(RepoRoot(), "em", cem, "--mesh", "Cells=40");
         Assert.Equal(1, badExit);
         Assert.Contains("CellsPerWavelength (a whole number)", badErr, StringComparison.Ordinal);
+    }
+
+    /// <summary>PCM-9 R-pcm9-3 — on a curved example the dry run says what of N the band is, explain names the boundary-cell
+    /// model and where it came from, and the reference lists the key with its default.</summary>
+    [Fact]
+    public void TheBand_IsCountedByTheDryRun_NamedByExplain_AndListedByTheReference()
+    {
+        string cem = Path.Combine(RepoRoot(), "examples", "Dividers and Couplers", "Wilkinson", "em", "Wilkinson Planar.cem");
+        var (exit, stdout, _) = RunCli(RepoRoot(), "em", cem, "--dry-run");
+        output.WriteLine(stdout);
+        Assert.Equal(0, exit);
+        Assert.Matches(@"Estimate:\s+\S.*?[\d,]+ unknowns \(of them [\d,]+ on [\d,]+ band elements\)", stdout);
+        Assert.Matches(@"boundary cells\s+Band", stdout);
+
+        var (refExit, refOut, _) = RunCli(RepoRoot(), "reference", "em-setup");
+        Assert.Equal(0, refExit);
+        Assert.Matches(@"BoundaryCells\s+\(default Band\)", refOut);
     }
 }

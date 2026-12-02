@@ -100,6 +100,7 @@ using CircuitRF.Design.Layout;
 //
 // --cem opens the EM Setup editor on a .cem, as the workspace opens one: the file's setup, its own view model, the real
 // EmSetupEditorView. Every named CheckBox's state and tooltip is printed, so a setting is read as well as seen.
+// --build-mesh (with --cem) builds the planar mesh first, as the panel's Mesh button does, and prints the summary line.
 //
 // --cmc opens the Model Composer window on a .cmc (OpenFile + BeginLoad, as File ▸ Open does) or on a new document of
 // the named kind, chosen. --step selects a step and --run runs one of its tasks (propose, analyse, fit, ...) to the end;
@@ -184,6 +185,7 @@ double chainScroll = 0;
 string? c3dSetups = null, c3dDeleteFields = null, c3dRow = null;
 string? c3dSetupPanel = null;      // brief-emb-1 — a .c3d's embedded setup in the EM Setup panel, Component ports listed
 bool componentPortsCheck = false;
+bool buildPlanarMesh = false;   // PCM-9 — --build-mesh (with --cem): the planar mesh built before the panel is drawn
 // --c3d-pick <object>: the 3D view's click on that object (hovered at a pixel the CPU picker says shows it).
 CircuitRF.Ui.ThreeD.C3dEditorViewModel? c3dShown = null;
 string? optimizer = null;
@@ -402,6 +404,7 @@ for (int i = 0; i < args.Length; i++)
         case "--c3d-setups" when i + 1 < args.Length: c3dSetups = Path.GetFullPath(args[++i]); break;
         case "--c3d-setup-panel" when i + 1 < args.Length: c3dSetupPanel = Path.GetFullPath(args[++i]); break;
         case "--check-component-ports": componentPortsCheck = true; break;
+        case "--build-mesh": buildPlanarMesh = true; break;
         case "--delete-fields" when i + 1 < args.Length: c3dDeleteFields = args[++i]; break;
         case "--c3d-row" when i + 1 < args.Length: c3dRow = args[++i]; break;
         case "--palette" when i + 1 < args.Length: palette = Path.GetFullPath(args[++i]); break;
@@ -1218,6 +1221,12 @@ else if (cem is not null)
     foreach (var row in setupVm.PortRows)
         Console.WriteLine($"port row: {row.Label} Z0 '{row.Text}' ({row.Z0Placeholder}){(row.IsComponent ? $" width '{row.WidthText}' ({row.WidthPlaceholder}) ref {row.ReferenceChoice?.Display}" : "")}");
     if (setupVm.ShowComponentPorts) Console.WriteLine($"status: {setupVm.ComponentPortsStatus}");
+    if (buildPlanarMesh)
+    {
+        setupVm.BuildPlanarMesh();
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"boundary cells: {setupVm.PlanarBoundaryCells}; summary: {setupVm.PlanarMeshSummary}");
+    }
     host = new Window { Width = sizeGiven ? width : 900, Height = sizeGiven ? height : 1200,
                         Content = new EmSetupEditorView { DataContext = new CircuitRF.Ui.Layout.Em.EmSetupDocument(Path.GetFileName(cem), setupVm, cem) } };
     host.Show();
@@ -1228,6 +1237,12 @@ else if (cem is not null)
     {
         var at = box.TranslatePoint(default, host);
         Console.WriteLine($"{box.Name}: {(box.IsChecked == true ? "on" : "off")} at {at?.X:0},{at?.Y:0} — {ToolTip.GetTip(box)}");
+    }
+    // PCM-9 — where the planar mesh group's combos sit, so two snapshots can be compared for a shifted control.
+    foreach (var combo in host.GetVisualDescendants().OfType<ComboBox>().Where(b => b.Name is "PlanarBoundaryCellsCombo" or "PlanarCurrentModelCombo" && b.IsEffectivelyVisible))
+    {
+        var at = combo.TranslatePoint(default, host);
+        Console.WriteLine($"{combo.Name}: '{combo.SelectedItem}' of [{string.Join(", ", combo.Items.Cast<object>())}] at {at?.X:0},{at?.Y:0}, {combo.Bounds.Width:0} wide");
     }
 }
 else if (cmc is not null)

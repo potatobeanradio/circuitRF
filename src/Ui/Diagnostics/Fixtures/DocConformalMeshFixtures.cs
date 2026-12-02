@@ -46,7 +46,7 @@ public static class DocConformalMeshFixtures
     /// </summary>
     public static FigureScene StaircaseVersusConformal()
     {
-        var (left,  applyL) = Panel("Staircase — the default", PlanarBoundaryCells.Staircase);
+        var (left,  applyL) = Panel("Staircase", PlanarBoundaryCells.Staircase);
         var (right, applyR) = Panel("Conformal", PlanarBoundaryCells.Conformal);
 
         var row = new StackPanel

@@ -2115,7 +2115,7 @@
                                Width="110" HorizontalAlignment="Left"
                                ItemsSource="{Binding ViewModel.BoundaryCellsChoices}"
                                SelectedItem="{Binding ViewModel.PlanarBoundaryCells}"
-                               ToolTip.Tip="How the mesh treats curved and oblique conductor edges. Staircase approximates them with the rectangular grid. Conformal cuts the boundary cells to follow the metal, which is more accurate on tapers, bends and curves."/>
+                               ToolTip.Tip="How the mesh treats curved and oblique conductor edges. Band meshes the metal near them as drawn, with rows of cells along each edge and around each curve, and carries a via's current on its outline. Staircase approximates them with the rectangular grid. Conformal cuts the boundary cells to follow the metal. On artwork with only horizontal and vertical edges and no vias, all three give the same mesh."/>
                     <!-- M0's fifth control, and the only one that is a PERFORMANCE knob. Edited in
                          the sweep's own frequency unit through the same staged-text committer every
                          other dimensioned field here uses; blank means "max sweep". -->

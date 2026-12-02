@@ -47,9 +47,11 @@ public sealed class CemPlanarMesh
     public int  EdgeCells          { get; set; } = PlanarMeshSettings.DefaultEdgeCells;
 
     /// <summary>
-    /// Conformal (cut) boundary cells. <b>Nullable, and omitted at the default</b>, so a <c>.cem</c>
-    /// written before this phase round-trips byte-identically — the same omit-at-default rule
-    /// <see cref="CemFile.DirectVerticalKernel"/> follows, and for the same reason.
+    /// The boundary-cell model. <b>Nullable, and omitted at the PRODUCT default</b>
+    /// (<see cref="PlanarBoundaryCells.Band"/> since PCM-9, <see cref="EmSetup.DefaultPlanarMesh"/>); <c>Staircase</c> and
+    /// <c>Conformal</c> are written. A file written before PCM-9 that omitted it meant Staircase and now reads Band — PMS-7's
+    /// rule. On artwork with no oblique edge and no via that qualifies as a wall the two meshes are identical, and the
+    /// provenance hash reads them as one, so only a result whose mesh the band actually changes reads as stale, once.
     /// </summary>
     public PlanarBoundaryCells? BoundaryCells { get; set; }
 
@@ -2006,7 +2008,8 @@ public static class EmSetupPersistence
             CellsPerWavelength = s.PlanarMesh.CellsPerWavelength,
             EdgeMesh           = s.PlanarMesh.EdgeMesh,
             EdgeCells          = s.PlanarMesh.EdgeCells,
-            BoundaryCells      = s.PlanarMesh.BoundaryCells == PlanarMeshSettings.DefaultBoundaryCells
+            // PCM-9 — omitted at the PRODUCT default (Band); Staircase and Conformal are written.
+            BoundaryCells      = s.PlanarMesh.BoundaryCells == EmSetup.DefaultPlanarMesh.BoundaryCells
                                      ? null : s.PlanarMesh.BoundaryCells,
             MeshFrequencyHz    = s.PlanarMesh.MeshFrequencyHz,
             MinCellsAcrossConductor =
@@ -2141,7 +2144,7 @@ public static class EmSetupPersistence
             : null,
         PlanarMesh            = f.PlanarMesh is { } pm
             ? new PlanarMeshSettings(pm.Auto, pm.CellsPerWavelength, pm.EdgeMesh, pm.EdgeCells,
-                                     pm.BoundaryCells ?? PlanarMeshSettings.DefaultBoundaryCells,
+                                     pm.BoundaryCells ?? EmSetup.DefaultPlanarMesh.BoundaryCells,
                                      pm.MeshFrequencyHz,
                                      pm.MinCellsAcrossConductor
                                          ?? PlanarMeshSettings.DefaultMinCellsAcrossConductor,

@@ -36,5 +36,5 @@ termination and makes it look far worse than it is.
 
 Expect close agreement through the rolloff (about −10 dB at 1 GHz, −20 dB by 5 GHz) and a visible
 difference in exactly where the deep nulls land above 8 GHz — the closed form is a cascade of ideal
-uniform sections, while the EM sees the real staircased flare, the substrate's dispersion and the
+uniform sections, while the EM sees the flare as drawn, the substrate's dispersion and the
 de-embedding reference planes.

@@ -16335,11 +16335,13 @@ refuses walls; walls need Boundary cells = Band, so PCM-9's default decides whet
 
 ## PCM-7b — the band's rim at low frequency (2026-12-02)
 
-**Go/no-go: both halves of §PCM-7 §6 are fixed. The whole-cell half: the post reads 161.99 pH at 1 GHz (staircase 161.79;
-it read 208.38). The strip half (§3): a band half on part of a grid cell now puts its charge on the whole cell, and a loop
-through such a cell is frequency-flat (24.80 pH at 1 and 10 GHz; it read −938,718 / −9,326). On a transparent 45° line the
-strip defect moved S by ≤ 6e-4; on the Hairpin's stopband at 1.8 GHz by ~0.03, and Band now agrees with its own 8-across mesh
-there to 1.4e-3.**
+**Go/no-go: the whole-cell half of §PCM-7 §6 is fixed — the post reads 161.99 pH at 1 GHz (staircase 161.79; it read
+208.38). The strip half is OPEN: §3's fix (commit 3482903e2) was REVERTED during PCM-9 (§PCM-9), because it moved the
+shipped Klopfenstein taper's band |S11| from 0.04 to 0.6 above its cut-off and took the wall loop past its internal-inductance
+bound (a 270 µm, 508 µm via lost 45 pH with walls against a physical limit of μ₀ℓ/8π = 25.4 pH). The partial-face strip
+residue remains in the band fill: a loop through a strip cell is not frequency-flat (−938,718 / −9,326 pH at 1 / 10 GHz on the
+2-across 45° line), and its measured effect on S is ≤ 6e-4 on a transparent 45° line and ~0.03 on the Hairpin's stopband at
+1.8 GHz.**
 
 ### 1. Cause and fix
 
@@ -16369,7 +16371,10 @@ now +0.6 pH, Part A's wall's. **The Interdigital filter's 0.20 is not this defec
 fingers), or the strip defect below, which this does not touch. Test: `Pcm7ViaWallTests.ALoopAcrossTheBandsRim_HasTheSameInductanceAt1And10GHz`
 (0.5 s; fails without the fix at 51.79 against 55.55 pH).
 
-### 3. A band half on a STRIP of a grid cell — fixed by moving its charge to the whole cell
+### 3. A band half on a STRIP of a grid cell — fixed by moving its charge to the whole cell (REVERTED, see the go/no-go above)
+
+*Kept as the record of what was tried. The code below was reverted in PCM-9: on the shipped examples it moved the taper,
+PatchBench, the Hairpin's passband and every wall example by a factor with no physical explanation (§PCM-9 §3).*
 
 A band edge that spans only PART of a grid cell's face puts its half on a STRIP of that cell. Its charge was +1/A on the
 strip while the grid rooftop's is −1/A over the whole cell, so every loop through that cell carried a charge dipole inside
@@ -16580,3 +16585,207 @@ N² per pass, §2) plus each pass's own fill and factorisation, against a produc
 2. If it is: the stopping rule and the tolerance (§4), and whether elementary grid cells may split below the grid.
 3. Indicator (ii) is the part that holds: it ranks elements as the exact change does and costs one child block per pass. If a
    later design wants a refinement map without a loop (one pass, refine what (ii) points at, solve once), §2 is its evidence.
+
+## PCM-9 — Band as the product default; the panel, the reference and the user page (2026-12-02)
+
+`docs/briefs/brief-pcm-9-defaults-and-docs.md`. Owner decisions carried out: **Band is the product's boundary-cell model**
+(`EmSetup.DefaultPlanarMesh`), the engine keeps `Staircase`; **Conformal stays a choice**, in the panel and in the `.cem`;
+PCM-8 built nothing, so nothing is exposed; **via walls stay on under Band** (`PlanarMeshSettings.ViaWalls`, engine seam, no
+`.cem` key). Measurements: `tools/PcmBandSpike --pcm9 census|examples|stale|idvias|idloop|idsweep` (Release, under the RSS/swap
+watchdog, one solve at a time, every run under 10 minutes, on a copy of `examples/`).
+
+**Resolved — the every-example gate first failed, and the cause was PCM-7b §3 (commit 3482903e2, "a band half on part of
+a grid cell carries its charge over the whole cell"), not this brief.** On the shipped Klopfenstein taper the band answer
+with it was unphysical (|S11| 0.61 at 6.25 GHz and 0.59 at 12 GHz, where the staircase gives 0.04 / 0.02); on its parent
+598f1f54b the band agreed with the staircase to VSWR 1.029, as PCM-6 measured. It also moved PatchBench, the Hairpin's passband
+and every wall example by a factor (§3), and put the wall loop of §4 past its internal-inductance bound. **That code was
+reverted** (`PlanarBandFill.cs`, `PlanarBandFillLevels.cs`, `PlanarWallFill.cs` and `Pcm7ViaWallTests.cs` byte-identical to
+598f1f54b; §PCM-7b's go/no-go now says so and leaves the strip residue OPEN). Re-run on the reverted build, all six reproduce the
+parent's numbers exactly (§3) and the loop is back inside the bound (§4). **Band stays the product default.**
+
+### 1. What changed
+
+- `EmSetup.DefaultPlanarMesh` gains `BoundaryCells = Band`. `PlanarMeshSettings.DefaultBoundaryCells` stays `Staircase`.
+- `.cem` (`EmSetupPersistence`): `PlanarMesh.BoundaryCells` is omitted at the PRODUCT default (Band) and written as
+  `"Staircase"` / `"Conformal"`; an omitted key reads Band — PMS-7's rule, so a file written before PCM-9 that omitted it (it
+  meant Staircase) now reads Band. A `.cem` that never touched the mesh still has no `PlanarMesh` block at all.
+- **The hash — `EmSnpProvenance.MeshHash(settings, problem, ports)` spells Band as Staircase where the band builds nothing**:
+  `SurfaceMesher.BandActsOn` (an oblique edge on some level — the band's own gate — or a via footprint that qualifies as a
+  wall under `ViaWalls`, asked of the problem with the ground paths its ports grow). There the two meshes are identical bit
+  for bit (D3; PCM-7's walls-off identity), so a result stamped on the staircase stays current: never mark an unchanged mesh
+  stale (PMS-7 §2). Where the band acts the term reads `Band` and a staircase-stamped result reads stale once. Conservative
+  in one direction only: a band whose every edge is cut back to the grid still reads as acting. The settings-only overload is
+  unchanged (it spells the model as set). A result stamped DURING the series with an explicit `Band` on Manhattan, wall-free
+  artwork now reads stale once — no shipped result is one.
+- Panel: `PlanarMeshSettings.OfferedBoundaryCells` = [Band, Staircase, Conformal] (default first); the combo's tooltip names
+  all three; the summary line adds "N band elements · " and "N wall vias · " when there are any (inline in the one text line,
+  so no control moves). `PlanarMeshReport` gains `BandElements`, `BandBases`, `WallVias`, `WallBases`.
+- CLI/MCP: `check`'s JSON `em` block carries `boundaryCells`, `bandElements`, `bandBases`, `wallVias`, `wallBases`;
+  `em --dry-run`'s estimate line says "N unknowns (of them B on E band elements, W on V wall vias)"; `explain` adds a
+  "boundary cells" walk (the model, where it came from — the default or the `.cem` — and what the band takes on this layout:
+  the levels with an oblique edge, the footprints that qualify as walls); `reference em-setup` gains a BoundaryCells bullet
+  (default Band, the three values, the two refusals); the `--mesh` examples now show `BoundaryCells=Staircase`.
+
+### 2. What the default moves (`--pcm9 census`, preflight, no solve)
+
+21 of the 43 planar setups move; 20 are Manhattan and via-free (or their vias do not qualify) and keep their mesh, and two are refused on their own account either way (Via through a plane, ThinFilmResistor). No setup is
+newly refused: no shipped port sits on an oblique edge and none of the wall examples runs accelerated.
+
+| Setup | N staircase | N band | band elements | wall vias |
+|---|---|---|---|---|
+| Bagley | 3,598 | 3,446 | 441 | 0 |
+| Balun | 5,302 | 4,631 | 90 | 2 |
+| Broadband | 14,626 | 10,504 | 438 | 0 |
+| Compact Rat-Race | 5,744 | 5,693 | 871 | 0 |
+| Coupler | 5,874 | 5,331 | 838 | 0 |
+| Delay | 1,596 | 1,694 | 320 | 0 |
+| Gysel | 3,991 | 3,273 | 100 | 0 |
+| Pad (dividers) | 2,891 | 2,803 | 0 | 2 |
+| Rat-Race | 8,340 | 6,975 | 304 | 0 |
+| Schiffman | 3,731 | 3,846 (the run steps aside to 3,731) | 295 | 0 |
+| Sections | 4,564 | 4,844 | 528 | 0 |
+| Unequal | 13,552 | 9,829 | 873 | 0 |
+| Wilkinson | 5,290 | 2,814 | 400 | 0 |
+| Klopfenstein Taper | 760 | 1,657 | 914 | 0 |
+| MMIC Component Ports, Stage EM | 1,821 | 1,558 | 0 | 4 |
+| PCB Component Ports, Filter Board | 925 | 907 | 0 | 2 |
+| PCell Designer, PatchBench | 2,120 | 2,644 | 284 | 0 |
+| Passivated Pad, Through-Silicon Via | 239 | 228 | 0 | 1 |
+| Hairpin | 356 | 746 | 282 | 0 |
+| Interdigital | 512 | 714 | 140 | 5 |
+| Lumped LC | 315 | 302 | 0 | 1 |
+
+**Stored results** (`--pcm9 stale`): the three shipped planar results — Phased Array Patch 1x4 and Patch 5x5, mmWave Array
+Link Patch Element — are Manhattan with no via; the band does not act, their stamp's mesh hash (0bbae7c1192826ed) is the
+default's and the staircase's alike, and none reads stale.
+
+### 3. The every-example table at the new default (`--pcm9 examples`; the six flagged rows re-run after the revert)
+
+Staircase against the product default, through `EmRunService.Run`, sweep cut to start, centre and stop; complex VSWR between
+the two reflections (`RfHelpers.VswrFromGamma`), |ΔS| over every entry.
+
+| Example | N staircase | s | N band | s | band elements / wall vias | worst VSWR (reflection) | at | worst \|ΔS\| | at |
+|---|---|---|---|---|---|---|---|---|---|
+| Bagley/em/Bagley Planar.cem | 3,598 | 9 | 3,446 | 10 | 441 / 0 | 1.4513 | S44 @ 2.4 GHz | 0.1146 | S24 @ 2.4 GHz |
+| Balun/em/Balun Planar.cem | Refused: Ports 2, 3 are calibrated together as one group, and at 1.2 GHz their 2 modes ar… | 104 | Refused: Ports 2, 3 are calibrated together as one group, and at 1.2 GHz their 2 modes ar… | 193 | — | — | | — | |
+| Broadband/em/Broadband Planar.cem | 14,626 | 223 | 10,504 | 96 | 438 / 0 | 1.5631 | S44 @ 4.8 GHz | 0.1201 | S44 @ 4.8 GHz |
+| Compact Rat-Race/em/Compact Rat-Race Planar.cem | 5,744 | 21 | 5,693 | 26 | 871 / 0 | 1.1467 | S11 @ 1.2 GHz | 0.0712 | S24 @ 4.8 GHz |
+| Coupler/em/Coupler Planar.cem | 5,874 | 21 | 5,331 | 23 | 838 / 0 | 1.0559 | S33 @ 4.8 GHz | 0.0444 | S43 @ 4.8 GHz |
+| Delay/em/Delay Planar.cem | 1,596 | 3 | 1,694 | 3 | 320 / 0 | 1.1336 | S22 @ 2.4 GHz | 0.1891 | S12 @ 4.8 GHz |
+| Gysel/em/Gysel Planar.cem | 3,991 | 9 | 3,273 | 6 | 100 / 0 | 1.0733 | S33 @ 4.8 GHz | 0.0325 | S11 @ 2.4 GHz |
+| Pad/em/Pad Planar.cem | 2,891 | 20 | 2,803 | 97 | 0 / 2 | 1.0205 | S55 @ 4.8 GHz | 0.0092 | S55 @ 4.8 GHz |
+| Rat-Race/em/Rat-Race Planar.cem | 8,340 | 49 | 6,975 | 35 | 304 / 0 | 1.1148 | S33 @ 1.2 GHz | 0.0399 | S44 @ 4.8 GHz |
+| Schiffman/em/Schiffman Planar.cem | 3,731 | 9 | 3,731 | 8 | 0 / 0 | 1.0000 |  | 0.0000 |  |
+| Sections/em/Sections Planar.cem | 4,564 | 14 | 4,844 | 18 | 528 / 0 | 1.0538 | S22 @ 4.8 GHz | 0.0755 | S12 @ 4.8 GHz |
+| Unequal/em/Unequal Planar.cem | 13,552 | 174 | 9,829 | 83 | 873 / 0 | 2.5427 | S44 @ 4.8 GHz | 0.1970 | S44 @ 4.8 GHz |
+| Wilkinson/em/Wilkinson Planar.cem | 5,290 | 16 | 2,814 | 7 | 400 / 0 | 2.0310 | S44 @ 4.8 GHz | 0.1374 | S44 @ 4.8 GHz |
+| Klopfenstein Taper/Taper/em/Taper-MoM.cem | 760 | 4 | 1,657 | 8 | 914 / 0 | 1.0294 | S22 @ 12 GHz | 0.0353 | S21 @ 12 GHz |
+| MMIC Component Ports/Stage/em/Stage EM.cem | 1,821 | 44 | 1,558 | 60 | 0 / 4 | 26.7525 | S55 @ 16 GHz | 0.0086 | S55 @ 16 GHz |
+| PCB Component Ports/Filter Board/em/Filter Board Planar.cem | 925 | 7 | 907 | 76 | 0 / 2 | 1.0162 | S33 @ 6 GHz | 0.0067 | S33 @ 6 GHz |
+| PCell Designer/PatchBench/em/PatchBench.cem | 2,120 | 5 | 2,644 | 8 | 284 / 0 | 1.2402 | S22 @ 5.5 GHz | 0.0320 | S12 @ 5.2 GHz |
+| Passivated Pad/3 Through-Silicon Via/em/Through-Silicon Via.cem | 239 | 36 | 228 | 83 | 0 / 1 | 28.4210 | S11 @ 14 GHz | 0.0162 | S11 @ 14 GHz |
+| Hairpin/em/Hairpin Planar.cem | 356 | 1 | 746 | 2 | 282 / 0 | 10.3967 | S22 @ 1.8 GHz | 0.5465 | S21 @ 2.4 GHz |
+| Interdigital/em/Interdigital Planar.cem | 512 | 74 | 714 | 75 | 140 / 5 | 650.4921 | S11 @ 3 GHz | 1.4730 | S11 @ 3 GHz |
+| Lumped LC/em/Lumped LC Planar.cem | 315 | 5 | 302 | 34 | 0 / 1 | 1.0054 | S44 @ 5 GHz | 0.0027 | S44 @ 5 GHz |
+
+The Balun is refused alike on both (PCAL4's mode-separation floor at the cut sweep's 1.2 GHz start, as at PCM-6). Peak RSS
+7.2 GB (Broadband); every run under 6 minutes.
+
+Against PCM-6 §4 (the same harness on 7df7ed76a) and PCM-7 §5 (walls on vs off at 1a2614030; on Manhattan artwork walls off
+IS the staircase): the dividers with arcs agree to the third digit (Bagley 1.4366/0.1127 → 1.4513/0.1146, Wilkinson
+1.968/0.132 → 2.031/0.137, Unequal 2.516/0.195 → 2.543/0.197, Coupler, Gysel, Rat-Race, Sections, Delay, Compact Rat-Race
+alike); the Schiffman now has a band at preflight and its run still steps aside to the staircase (bit-identical). **Six moved
+by a factor with 3482903e2 in place, all traced to it** by re-running them on 598f1f54b, its parent; the table above has the
+six rows re-run on the reverted build, and they are the parent's numbers to the last digit:
+
+| Example | 598f1f54b = reverted (VSWR / \|ΔS\|) | with 3482903e2 | |
+|---|---|---|---|
+| Klopfenstein Taper | 1.029 / 0.035 | **4.44 / 1.68** | band \|S11\| 0.61∠155° at 6.25 GHz, 0.59 at 12 GHz; staircase 0.040, 0.020; S21 0.78 / 0.70 against 0.98 |
+| PatchBench | 1.24 / 0.032 | **4.02 / 0.342** | S21 at 5.2 GHz |
+| Hairpin | 10.4 / 0.547 | 36.1 / **0.925** | S21 at 2.4 GHz (passband) |
+| Pad (walls) | 1.021 / 0.0092 | 1.116 / **0.050** | S55 at 4.8 GHz |
+| Through-Silicon Via (walls) | 28.4 / 0.0162 | 2208 / **0.183** | S22 at 14 GHz, a near-short |
+| Lumped LC (walls) | 1.005 / 0.0027 | 1.027 / 0.0131 | S44 at 5 GHz |
+
+The taper is the decisive one: a Klopfenstein taper's reflection above its cut-off is a few per cent by design, the staircase
+gives that, the parent commit's band gives that, and the band with 3482903e2 gave 0.6. **No physical explanation**, so it was
+reverted (above). The remaining moves are PCM-6's and PCM-7's, explained there: the Hairpin and the Interdigital are meshed two
+cells across with no edge mesh (the band is the closer answer against a 6-across reference), the TSV's VSWR is two near-shorts,
+and the walls' moves are the via's internal inductance (§4). PCM-7b's own gates
+(the 45° line at 0.5 GHz, the Hairpin at 1.8 GHz in its stopband) did not reach a taper's flank or a passband.
+
+### 4. The Interdigital filter: walls against solid vias
+
+The PCM-7 table had the filter moving |ΔS| 0.20 at 2.4 GHz with walls against solid vias. A bounded check (about 40
+minutes, one solve at a time), on 598f1f54b — the build the revert restored:
+
+- **The vias** (`--pcm9 idvias`): five 270 µm square ground vias through the example's 508 µm PCB laminate (εᵣ 3.66), one at
+  each finger's shorted end.
+- **The via's own inductance** (`--pcm9 idloop`): a loop through one of them — 732 µm × 2 mm of the finger's copper on the
+  filter's stack, a dented 20 µm port sheet at one end, the via at the other, 8 across, Band:
+
+  | build | solid L (pH) 0.5 / 2.4 GHz | walls L | walls − solid | R solid / walls (mΩ, 2.4 GHz) |
+  |---|---|---|---|---|
+  | 598f1f54b | 707.04 / 711.29 | 692.31 / 696.59 | **−14.7 pH** | 33.8 / 35.7 |
+  | with 3482903e2 | 707.04 / 711.29 | 661.98 / 664.55 | **−45.1 pH** | 33.8 / 39.9 |
+  | reverted | 707.04 / 711.29 | 692.31 / 696.59 | −14.7 pH | 33.8 / 35.7 |
+
+  The most a via can lose by moving its current from uniform over the footprint to its barrel is its internal inductance,
+  μ₀ℓ/8π = **25.4 pH** for ℓ = 508 µm (and less where the solid model's several footprint cells already let the current
+  spread toward the rim). The parent (and reverted) build's −14.7 pH is inside that bound; with 3482903e2 it was −45.1 pH, 1.8× past
+  it — a second, independent sign that §3's moves were not physics.
+- **The filter** (`--pcm9 idsweep`, 2.0–2.8 GHz at 50 MHz, the setup's own mesh, Band, walls off and on, 598f1f54b, N 640 /
+  730, 7.6 / 5.8 minutes): the upper skirt moves UP by 15.5 MHz at −3 dB (2.3967 → 2.4122 GHz), 14.1 MHz at −10 dB and 9.7 MHz
+  at −20 dB; ∠S21 across the passband rises by 2–12°; |S21| in the lower passband falls 0.3–0.8 dB (the ripple
+  redistributes). The largest |ΔS| is 0.211 (S21) and 0.249 (S11) at 2.40 GHz, on the skirt, where |S21| falls 1.3 dB per
+  10 MHz.
+
+**Finding: plausible physics, not a defect.** Lower via inductance shortens each shorted finger electrically, so the
+resonances and the skirt move up — the direction measured. A 0.6 % shift at 2.4 GHz on a λ/4 shorted finger is
+Δθ ≈ 0.006 × π/2 ≈ 0.0094 rad ≈ ω·ΔL/Z₀, so ΔL ≈ 25–30 pH for a finger impedance of 40–50 Ω: the via's whole internal
+inductance, which is what the setup's own mesh should lose (2 cells across, so each 270 µm footprint is about one cell carrying
+uniform current in the solid model, where the 8-across loop above lets it spread and loses 15 pH). The 0.20 is that shift read
+on the skirt's slope. Walls stay on.
+
+### 5. For the owner
+
+1. **The partial-face strip residue is OPEN** (§PCM-7b): a loop through a grid cell a band edge covers only in part is not
+   frequency-flat, and its measured effect on S is ≤ 6e-4 on a transparent 45° line and ~0.03 on the Hairpin's stopband at
+   1.8 GHz. Moving the strip's charge onto its whole cell cured the loop and broke the taper; a fix has to pass the taper,
+   PatchBench, the Hairpin's passband and the wall loop's 25.4 pH bound as well as the loop.
+2. Walls stay on (§4).
+
+### 6. Tests
+
+Targeted classes only (`--filter`, TRX read), each project rebuilt before `--no-build`:
+
+- New `tests/Ui.Tests/Em/Pcm9BandDefaultTests.cs` (6 tests, one per claim): Band is the product default, omitted from the
+  `.cem`, and the engine keeps Staircase; an explicit Staircase / Conformal is written and reads back as it was (Theory, 2);
+  where the band builds nothing the hash is the staircase's; where it acts (an oblique edge, a wall-qualifying via) a staircase
+  stamp reads stale; the panel offers Band first and a new setup shows it; the dry-run estimate says what of N the band and the
+  walls are. `EmCliVerbTests.TheBand_IsCountedByTheDryRun_NamedByExplain_AndListedByTheReference` (as a process: the Wilkinson's
+  dry run, explain's walk, `reference em-setup`).
+- Updated for the moved default: `ConformalBoundaryCellsUiTests` (the round trip at the default, the choice list, the undo
+  test's restored value), `AntennaExampleTests` (the patch's cells must not be Conformal — Band transforms), `LocalGridCemTests`
+  (its base-term claim isolated on Staircase), `MeshAsMergedShapesUiTests` (the off hash carries the band term),
+  `EmCliVerbTests.MeshOverride_…` (overrides to Staircase, since the plain run is Band now).
+- Runs: Ui batch 1 (33 classes — `.cem`, hash, panel, preflight, CLI, provenance) 386/389, the 3 then updated pass; batch 2
+  (22 classes) 274/276, the two failures the known HEAD ones (`UncalibratedPortTests.WhereTheCheck…`, `MIM14_…`); the final set
+  (15 classes) 250/250; `Firewall.Tests` 81/81; `Engine.Tests` `Pcm7ViaWallTests` 12/12.
+- After the revert (each project rebuilt): `Engine.Tests` PCM-4…7 band classes (`Pcm4EdgeBasisAndFillTests`,
+  `Pcm4FillAccuracyTests`, `Pcm5RimBandMesherTests`, `Pcm5bBandSpeedAndCostTests`, `Pcm6ConsumerTests`,
+  `Pcm6bBandGeneralKernelTests`, `Pcm6bBandAimTests`, `Pcm7ViaWallTests`) 115/115; `Ui.Tests` `Pcm9BandDefaultTests`,
+  `Pcm5BandPreflightTests` and the five updated classes 53/53; `Firewall.Tests` 81/81.
+
+Panel (`tools/UiSnapshot --cem … --build-mesh`, a new flag: it builds the mesh and prints the summary line and the combos'
+positions): the Boundary cells combo lists Band, Staircase, Conformal; the Wilkinson on Band reads "2,814 unknowns · … ·
+400 band elements · Ok", on Staircase "5,290 unknowns · … · Ok", the dividers' Pad "… · 2 wall vias · Ok". Every control in
+the Surface mesh grid sits at the same pixel on both (the combo at 207,1935, Local grid at 207,2097). Controls in the groups
+BELOW the mesh notes move with the notes' length (61 px between the two Wilkinson meshes) — the band's own notes since PCM-5,
+not this brief's summary fragment, which stays on its one line.
+
+Docs: `docs/user/src/reference/mom-engine.md` §boundary-cells (the band, vias on their outline, the limits, conformal cut
+cells; the conformal figure kept, the band's figures waiting for the series-end DocGen) and the three places that stated
+Staircase as the default or as required (`em-setup.md`'s table row, `antennas.md` step 4, the taper's "staircased flare" in
+`examples/index.md` and the example's README), each regenerated with `DocGen --page` (plus the taper example page it drives).
+`docs/design/mom-engine.md` §10.5 gains the PCM supersession note.

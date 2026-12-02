@@ -370,7 +370,7 @@ internal static class DocumentSchema
         Output name: every one of those files takes it, relative to results/ or absolute.
 
         Any key of a planar setup's PlanarMesh block can be set for ONE run without writing the file:
-        `circuitrf em <file.cem> --mesh BoundaryCells=Band --mesh Auto=false` (MCP: run analysis=em
+        `circuitrf em <file.cem> --mesh BoundaryCells=Staircase --mesh Auto=false` (MCP: run analysis=em
         mesh=[...]); `default` clears a key, and with --dry-run the estimate is of that mesh. An unknown
         key or value is refused with every key and the values it takes.
 
@@ -457,14 +457,20 @@ internal static class DocumentSchema
             each instance and pin; `--component-ports "X1/Q3,cell:Seg" --port-at cell` applies a list for
             one run, explain or check, and a finished run's <setup>_cosim.cnl puts each instance's own
             model back on its pins by name.
-          * PlanarMesh's two mesh representations are named here because their defaults differ from
+          * PlanarMesh's mesh representations are named here because their defaults differ from
             what the field list prints (null means the GUI's default). StackedRegions (default true): a
             region where a via joins two metal levels across its whole area, at least 30 um and 18 cells
             on each side, is meshed as one sheet on the lower level inside a one-cell rim; write false to
             mesh every level. LocalGrid (default true): each gridline is kept only near the feature that
             asked for it, so a chip or crowded board meshes at several times fewer unknowns; a run whose
             port calibration takes in a neighbouring conductor or a coupled port is meshed on the shared
-            grid instead and says so. Write false to mesh on the shared grid everywhere.
+            grid instead and says so. Write false to mesh on the shared grid everywhere. BoundaryCells
+            (default Band): the metal near an oblique or curved edge is meshed as drawn, with rows of
+            cells along each straight edge, curved rows around each arc and triangles where they meet,
+            and a small convex via footprint carries its current on its outline (a wall); on artwork
+            with no oblique edge and no such via the mesh is the staircase's. Staircase follows the
+            grid; Conformal cuts the grid's boundary cells along the edge. Under Band a port must sit on
+            a square end of its feed, and the accelerated solve refuses a mesh with wall vias.
 
         Every field the reader understands follows, with its default.
         """;

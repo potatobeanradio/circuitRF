@@ -93,7 +93,7 @@ public static class EmSnpProvenance
         IReadOnlyList<string>? caveats = null,
         IReadOnlyList<string>? portMap = null, string? stamp = null, int? unknowns = null)
         => BuildHeader(PlanarKernel.KernelName,
-                       GeometryHash(problem), MeshHash(mesh, problem), PortHash(ports),
+                       GeometryHash(problem), MeshHash(mesh, problem, ports), PortHash(ports),
                        setupName, layoutRef, when, caveats, PlanarKernel.ModelRevision, portMap, stamp, unknowns);
 
     /// <summary>
@@ -576,10 +576,25 @@ public static class EmSnpProvenance
     /// <c>|base=artwork</c> marks a result meshed before that rule stale, once. Asked of the problem rather than added to every
     /// local-grid hash, because the rule moves only artwork within two base blocks: a board's partition is the one it had.
     /// </summary>
-    public static string MeshHash(PlanarMeshSettings m, PlanarProblem? problem)
-        => problem is not null && SurfaceMesher.LocalGridStartsFromArtwork(problem, m)
-            ? Sha($"{MeshHashText(m)}|base=artwork")
-            : MeshHash(m);
+    ///
+    /// <para><b>PCM-9 — the band is hashed as the staircase where it builds nothing.</b> The product default moved to
+    /// <see cref="PlanarBoundaryCells.Band"/>, and on artwork with no oblique edge and no via that qualifies as a wall
+    /// (<see cref="SurfaceMesher.BandActsOn"/>, asked of the problem with the ground paths <paramref name="ports"/> grow) the
+    /// two meshes are identical — so the term keeps the staircase's spelling there and a result stamped before the default
+    /// moved stays current (PMS-7 §2: never mark an unchanged mesh stale). Where the band does act the term reads
+    /// <c>Band</c>, and a result stamped on the staircase reads stale, once.</para>
+    public static string MeshHash(PlanarMeshSettings m, PlanarProblem? problem, IReadOnlyList<PlanarPort>? ports = null)
+    {
+        var hashed = m;
+        if (problem is not null && m.BoundaryCells == PlanarBoundaryCells.Band)
+        {
+            var meshed = ports is { Count: > 0 } ? PlanarGroundPath.Extend(problem, ports).Problem : problem;
+            if (!SurfaceMesher.BandActsOn(meshed, m)) hashed = m with { BoundaryCells = PlanarBoundaryCells.Staircase };
+        }
+        return problem is not null && SurfaceMesher.LocalGridStartsFromArtwork(problem, m)
+            ? Sha($"{MeshHashText(hashed)}|base=artwork")
+            : Sha(MeshHashText(hashed));
+    }
 
     /// <summary>
     /// A port's identity for staleness purposes is its number, its POSITION, its inferred side and
@@ -663,7 +678,7 @@ public static class EmSnpProvenance
     /// <summary>D9 — the planar counterpart, so a planar run's stamp can go stale at all.</summary>
     public static string? DescribeStaleness(
         string snpPath, PlanarProblem problem, PlanarMeshSettings mesh, IReadOnlyList<PlanarPort> ports)
-        => Compare(snpPath, GeometryHash(problem), MeshHash(mesh, problem), PortHash(ports),
+        => Compare(snpPath, GeometryHash(problem), MeshHash(mesh, problem, ports), PortHash(ports),
                    "the layout geometry", "the ports", PlanarKernel.ModelRevision);
 
     /// <param name="modelRevision">
