@@ -260,9 +260,9 @@ efficiency with that in mind.</p>
 <td>same reason</td>
 </tr>
 <tr>
-<td>Coaxial probe (an <code>Internal</code> port)</td>
-<td>no — refused by name</td>
-<td>the probe's current is z-directed, and this kernel does not radiate vertical current yet. The s-parameters are still right.</td>
+<td><strong>Coaxial probe</strong> (an <code>Internal</code> port)</td>
+<td><strong>yes</strong></td>
+<td>the probe's z-directed current radiates with the patch's: at grazing over a substrate it adds nothing, as no current does</td>
 </tr>
 <tr>
 <td>Slot, CPW-fed slot, aperture-coupled patch</td>
@@ -271,8 +271,7 @@ efficiency with that in mind.</p>
 </tr>
 </tbody>
 </table>
-<p>So: <strong>feed a patch from the edge.</strong> A probe feed still gives you Z<sub>in</sub> and the resonance —
-it is refused for the <em>pattern</em> only, and the run says so.</p>
+<p>So: <strong>feed a patch from the edge or from below.</strong> Only an aperture is out.</p>
 <h2 id="setup">Setting a patch up</h2>
 <figure class="figure"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="760" height="660" viewBox="0 0 760 660"><rect fill="white" width="760" height="660" /><rect fill="#F6F8FA" width="760" height="660" /><rect fill="none" stroke="gray" stroke-width="1" stroke-miterlimit="10" stroke-opacity="0.2353" x="0.5" y="0.5" width="759" height="659" /><rect fill="#F6F6F4" width="760" height="660" /><path fill="none" stroke="#787878" stroke-width="1.5" stroke-linecap="round" stroke-miterlimit="4" stroke-opacity="0.2353" d="" /><path fill="none" stroke="#5A5A5A" stroke-width="2.5" stroke-linecap="round" stroke-miterlimit="4" stroke-opacity="0.4314" d="" /><path fill="#8A5028" fill-opacity="0.349" transform="matrix(0.01473 0 0 0.01473 85.36 624.64)" d="M0 -40000L40000 -40000L40000 0L0 0L0 -40000Z" /><path fill="none" stroke="#8A5028" stroke-width="135.76" stroke-miterlimit="4" transform="matrix(0.01473 0 0 0.01473 255.22 427.97)" d="M-11530 -26650L28470 -26650L28470 13350L-11530 13350L-11530 -26650Z" /><path fill="#C87A3E" fill-opacity="0.349" transform="matrix(0.01473 0 0 0.01473 255.22 427.97)" d="M0 -13300L16940 -13300L16940 0L10310 0L10310 -4000L6630 -4000L6630 0L0 0L0 -13300Z" /><path fill="#C87A3E" fill-opacity="0.349" transform="matrix(0.01473 0 0 0.01473 367.63 501.63)" d="M0 -9000L1680 -9000L1680 0L0 0L0 -9000Z" /><path fill="none" stroke="#C87A3E" stroke-width="135.76" stroke-miterlimit="4" transform="matrix(0.01473 0 0 0.01473 255.22 427.97)" d="M0 -13300L16940 -13300L16940 0L10310 0L10310 -4000L6630 -4000L6630 0L0 0L0 -13300ZM7630 -4000L9310 -4000L9310 5000L7630 5000L7630 -4000Z" /><clipPath id="antenna-patch-layout_cl_0"><path d="M-1.01 -1.01L761.02 -1.01L761.02 661.02L-1.01 661.02L-1.01 -1.01ZM376.03 514.86L377.43 514.17L378.6 516.52L376.75 514.66L378.84 512.56Q378.93 512.47 379.03 512.39Q379.13 512.31 379.24 512.24Q379.35 512.16 379.46 512.1Q379.57 512.04 379.69 511.99Q379.81 511.94 379.94 511.91Q380.06 511.87 380.19 511.84Q380.31 511.82 380.44 511.81Q380.57 511.79 380.7 511.79Q380.83 511.79 380.96 511.81Q381.08 511.82 381.21 511.84Q381.34 511.87 381.46 511.91Q381.59 511.94 381.7 511.99Q381.82 512.04 381.94 512.1Q382.05 512.16 382.16 512.24Q382.27 512.31 382.37 512.39Q382.47 512.47 382.56 512.56Q382.74 512.75 382.88 512.96Q383.03 513.17 383.13 513.41Q383.23 513.65 383.28 513.91Q383.33 514.16 383.33 514.42L383.33 529.09Q383.33 529.22 383.31 529.34Q383.3 529.47 383.28 529.6Q383.25 529.73 383.21 529.85Q383.18 529.97 383.13 530.09Q383.08 530.21 383.02 530.33Q382.96 530.44 382.88 530.55Q382.81 530.65 382.73 530.75Q382.65 530.85 382.56 530.95Q382.47 531.04 382.37 531.12Q382.27 531.2 382.16 531.27Q382.05 531.34 381.94 531.41Q381.82 531.47 381.7 531.52Q381.59 531.56 381.46 531.6Q381.34 531.64 381.21 531.67Q381.09 531.69 380.96 531.7Q380.83 531.72 380.7 531.72Q380.57 531.72 380.44 531.7Q380.31 531.69 380.19 531.67Q380.06 531.64 379.94 531.6Q379.81 531.56 379.69 531.52Q379.57 531.47 379.46 531.41Q379.35 531.34 379.24 531.27Q379.13 531.2 379.03 531.12Q378.93 531.04 378.84 530.95Q378.75 530.85 378.67 530.75Q378.59 530.65 378.51 530.55Q378.44 530.44 378.38 530.33Q378.32 530.21 378.27 530.09Q378.22 529.97 378.18 529.85Q378.15 529.73 378.12 529.6Q378.1 529.47 378.08 529.34Q378.07 529.22 378.07 529.09L378.07 514.42L380.7 514.42L382.56 516.28L380.46 518.37Q380.16 518.67 379.78 518.87L378.38 519.57Q378.27 519.62 378.15 519.67Q378.03 519.72 377.9 519.75Q377.78 519.78 377.65 519.8Q377.52 519.83 377.39 519.84Q377.26 519.84 377.14 519.84Q377.01 519.84 376.88 519.82Q376.75 519.8 376.62 519.78Q376.5 519.75 376.38 519.71Q376.25 519.67 376.14 519.61Q376.02 519.56 375.91 519.5Q375.79 519.43 375.69 519.36Q375.58 519.28 375.48 519.2Q375.39 519.12 375.3 519.02Q375.21 518.93 375.13 518.83Q375.05 518.72 374.98 518.61Q374.91 518.51 374.86 518.39Q374.8 518.27 374.75 518.15Q374.71 518.03 374.67 517.91Q374.64 517.78 374.62 517.66Q374.59 517.53 374.59 517.4Q374.58 517.27 374.58 517.14Q374.58 517.01 374.6 516.89Q374.62 516.76 374.64 516.63Q374.67 516.51 374.71 516.38Q374.75 516.26 374.81 516.14Q374.86 516.02 374.92 515.91Q374.99 515.8 375.06 515.7Q375.14 515.59 375.22 515.49Q375.31 515.39 375.4 515.31Q375.49 515.22 375.6 515.14Q375.7 515.06 375.81 514.99Q375.92 514.92 376.03 514.86Z" clip-rule="evenodd" /></clipPath><g clip-path="url(#antenna-patch-layout_cl_0)"><path fill="none" stroke="#6E4322" stroke-width="135.76" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.01473 0 0 0.01473 255.22 427.97)" d="M7630 5000L9310 5000M7630 5000L7630 5201.6M9310 5000L9310 5201.6M8470 5588L8470 5000M8470 5000L8346.52 5205.8M8470 5000L8593.48 5205.8" /></g><path fill="none" stroke="#6E4322" stroke-width="153.16" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.01473 0 0 0.01473 255.22 427.97)" d="M8280.37 6057.85L8375.19 6010.44L8517.41 5868.22L8517.41 6863.77" /></svg></span>
@@ -825,7 +824,7 @@ Tick the parts and turn on <strong>Create SnP schematic when the run finishes</s
 <a href="cosimulation.html#pattern">Co-simulation</a> has the steps, what can be placed across a gap, and how closely each solver agrees.</p>
 <p>A planar run's pattern recombines the same way, for a matching network on an edge-fed patch or a part on an internal delta gap. With
 <a href="em-setup.html#component-ports">component ports</a> the planar run makes the schematic as a 3D one does; without them, draw the circuit around an EM Field Data block.
-A via anywhere in the planar problem stops its pattern. <a href="cosimulation.html#planar">A planar result</a> has what differs.</p>
+<a href="cosimulation.html#planar">A planar result</a> has what differs.</p>
 <h2 id="pattern">Reading the pattern</h2>
 <p><strong>θ spans 0…90° only, and the axis stops there rather than being padded.</strong> With an infinite ground plane
 the field below the plane is not small — it is identically zero — so half a sphere of structural zeros
@@ -1274,8 +1273,6 @@ wavelengths at both ends of the sweep. There is deliberately no &quot;your groun
 verdict, because no measurement here yields a threshold.</li>
 <li><strong>No apertures in the ground plane.</strong> Slot antennas, CPW-fed slots and aperture-coupled patches are
 out entirely. <a href="#feeds">Feed from the edge</a> instead.</li>
-<li><strong>No vertical current in the pattern.</strong> A probe feed, a monopole, an IFA, a via-fenced patch: the
-s-parameters are computed, the pattern is refused by name. Edge- and inset-fed structures are in.</li>
 <li><strong>The signal metal's loss is modelled and the GROUND PLANE's is not</strong>, so radiation efficiency reads
 high by the plane's share of the conductor term — 21% of it on FR-4, about 11% on the MMIC
 technology. The signal metal's own term is a sheet and under-reads a thick strip's crowding by a

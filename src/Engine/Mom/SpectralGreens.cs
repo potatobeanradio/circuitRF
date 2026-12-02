@@ -916,6 +916,10 @@ public sealed class LayeredSpectralGreens
     /// therefore the one that turns a k_z0 into a k_ρ: <c>k_ρ² = k_top² − k_z0²</c>.</summary>
     public Complex TopWavenumberSquared => _kSq[Stack.RegionCount - 1];
 
+    /// <summary>PCM-10 R-pcm10-5 — the complex relative permittivity ε*_r of one region, the ε a vertical current's series
+    /// source on the TM line is divided by (<c>v^e = k_ρ Ĵ_z/(ωε)</c>, the line equations below).</summary>
+    public Complex RegionEpsR(int region) => _eps[region];
+
     private Complex Zc(SurfaceWavePolarization p, int region, Complex kz) =>
         p == SurfaceWavePolarization.Tm
             ? kz / (Omega * EmConstants.Eps0 * _eps[region])

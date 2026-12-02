@@ -123,6 +123,10 @@ public sealed class PlanarSpectralVoltages
     public double K0          { get; }
     public double FrequencyHz { get; }
     public bool   IsGeneral   => _general is not null;
+
+    /// <summary>PCM-10 R-pcm10-5 — the general kernel, which alone carries a vertical current's series-source line
+    /// responses. Null on the one-slab kernel, which no via-bearing problem takes.</summary>
+    internal LayeredSpectralGreens? General => _general;
     public IReadOnlyList<double> LevelZ => _levelZ;
 
     /// <summary>ω, radians/second — carried because both characteristic impedances are written in it.</summary>
@@ -351,6 +355,17 @@ public static class PlanarSurfaceWaveLaunch
         var terms = new List<PlanarGuidedModePower>(report.Modes.Count);
         double total = 0;
         var edgeHalves = RooftopSpectrum.EdgeHalves(mesh);   // PCM-6 — null on a mesh with no band
+        // PCM-10 R-pcm10-5 — a vertical current is a SERIES voltage source on the TM line, v = k_ρĴ_z/(ωε(z′)), beside the
+        // horizontal shunt current i = −Ĵ_u. Null on a mesh with no vertical basis, whose arithmetic does not move.
+        var spans = PlanarVerticalSpans.For(problem, mesh);
+        List<(double Z, double W, Complex Eps)>[]? rules = null;
+        if (spans is not null)
+        {
+            var g = v.General ?? throw new InvalidOperationException(
+                "A vertical current needs the general kernel, and a via is what selects it (PlanarProblem.RequiresGeneralKernel).");
+            rules = spans.Spans.Select(sp => PlanarVerticalSpans.Rule(g, sp.Lo, sp.Hi)).ToArray();
+        }
+        int nS = spans?.Spans.Count ?? 0;
 
         foreach (var mode in report.Modes)
         {
@@ -372,6 +387,42 @@ public static class PlanarSurfaceWaveLaunch
             bool tm = mode.Polarization == SurfaceWavePolarization.Tm;
             var  partial = new double[azimuthSamples];
 
+            // PCM-10 R-pcm10-5 — the series-source residues, TM only (a vertical current drives no TE line). With i the
+            // shunt and v the series sources, the complex power density is V(z_a)·i_a* + I(z′)·v(z′)*, so beside R^{LL′}
+            // there are three more: V_v(z_a|z′) against i_a*, I_i(z′|z_b) against v*, and I_v(z′|z″) against v*·v, each
+            // integrated over the spans with the series source's 1/ε(z′). κ = β/(ωε₀) and each span's lateral sum stay
+            // outside, evaluated at Re(k_p) as Ĵ is.
+            Complex[]? hv = null, vh = null, vv = null;
+            if (tm && rules is not null)
+            {
+                var g = v.General!;
+                hv = new Complex[nL * nS]; vh = new Complex[nS * nL]; vv = new Complex[nS * nS];
+                Complex W(Complex k) => k * k;
+                for (int a = 0; a < nL; a++)
+                    for (int sp = 0; sp < nS; sp++)
+                    {
+                        double za = v.LevelZ[a]; var r = rules[sp];
+                        hv[a * nS + sp] = Residue(k => { Complex t = 0; foreach (var (z, w, e) in r) t += w * g.SeriesVoltage(SurfaceWavePolarization.Tm, W(k), za, z) / e; return t; },
+                                                  mode.KRho, radius);
+                        vh[sp * nL + a] = Residue(k => { Complex t = 0; foreach (var (z, w, e) in r) t += w * g.Current(SurfaceWavePolarization.Tm, W(k), z, za) / Complex.Conjugate(e); return t; },
+                                                  mode.KRho, radius);
+                    }
+                for (int sa = 0; sa < nS; sa++)
+                    for (int sb = 0; sb < nS; sb++)
+                    {
+                        var ra = rules[sa]; var rb = rules[sb];
+                        vv[sa * nS + sb] = Residue(k =>
+                        {
+                            Complex t = 0, w2 = W(k);
+                            foreach (var (z1, w1, e1) in ra)
+                                foreach (var (z2, ww2, e2) in rb)
+                                    t += w1 * ww2 * g.SeriesCurrent(SurfaceWavePolarization.Tm, w2, z1, z2) / (Complex.Conjugate(e1) * e2);
+                            return t;
+                        }, mode.KRho, radius);
+                    }
+            }
+            double kappa = beta / (2.0 * Math.PI * fHz * EmConstants.Eps0);
+
             var work = new List<Action>(azimuthSamples);
             for (int jOuter = 0; jOuter < azimuthSamples; jOuter++)
             {
@@ -385,9 +436,15 @@ public static class PlanarSurfaceWaveLaunch
 
                     var jx = new Complex[nL];
                     var jy = new Complex[nL];
+                    var vs = nS > 0 ? new Complex[nS] : null;
                     for (int bi = 0; bi < mesh.Bases.Count; bi++)
                     {
                         var basis = mesh.Bases[bi];
+                        if (spans is not null && spans.SpanOfBasis[bi] >= 0)
+                        {
+                            vs![spans.SpanOfBasis[bi]] += basisCurrents[bi] * RooftopSpectrum.OfVertical(mesh, basis, kx, ky);
+                            continue;
+                        }
                         if (edgeHalves?[bi] is { } eh)
                         {
                             // PCM-6 — a band basis transforms as a vector over its two polygons.
@@ -411,6 +468,20 @@ public static class PlanarSurfaceWaveLaunch
                     for (int a = 0; a < nL; a++)
                         for (int b = 0; b < nL; b++)
                             q += Complex.Conjugate(comp[a]) * residue[a * nL + b] * comp[b];
+
+                    if (hv is not null)
+                    {
+                        // i = −comp; v_s = κ·vs_s, its 1/ε inside the residues.
+                        for (int a = 0; a < nL; a++)
+                            for (int sp = 0; sp < nS; sp++)
+                            {
+                                q -= Complex.Conjugate(comp[a]) * hv[a * nS + sp] * kappa * vs![sp];
+                                q -= Complex.Conjugate(kappa * vs![sp]) * vh![sp * nL + a] * comp[a];
+                            }
+                        for (int sa = 0; sa < nS; sa++)
+                            for (int sb = 0; sb < nS; sb++)
+                                q += Complex.Conjugate(kappa * vs![sa]) * vv![sa * nS + sb] * kappa * vs[sb];
+                    }
 
                     partial[j] = q.Imaginary;
                 });

@@ -17092,3 +17092,101 @@ back, and nothing could save more than removing the joint outright.
 - The MMIC Stage example has no via-joined region: its 16 vertical bases are small vias.
 
 Neither of the brief's triggers holds (N down ≥ 10 %, a via-R error). The item is closed.
+
+### R-pcm10-5 — the radiation pattern with vertical current
+
+**Part A — the element factor and transform (pass).** A z-directed current enters the TM line as a SERIES voltage source
+`v^e = k_ρĴ_z/(ωε(z′))` (the line equations in `SpectralGreens.cs`'s L9c header), so above the stack
+`Ẽ_u = v^e·V_v^e(z|z′)` and stationary phase gives, per metre of current,
+
+    f_z(θ, z′) = −2 sinθ · V_v^e(z_obs|z′) · e^{+jk_z0 z_obs} / ε*_r(z′),     F_θ = −(jk₀η₀/4π) Ĩ_z ∫f_z dz′,  F_φ = 0
+
+(`FarFieldElementFactors.Vertical`; in free space it reduces to `−sinθ e^{+jk_z0 z′}`, the short dipole, sign included).
+The span is split at every interface it crosses, each piece with its own ε (`PlanarVerticalSpans.Rule`, 12 Gauss nodes
+per region). The lateral half is `RooftopSpectrum.OfVertical`: a via basis is uniform over its footprint cell, a wall
+basis uniform along its outline edge. **At grazing the factor is zero over any dielectric** — the top region's TM
+impedance vanishes, as for a horizontal current (R-fg-4) — and `−2·ℓ` only when every region is free space.
+
+The oracle is a closed form sharing no algebra with the line response: by reciprocity, the E_z of a unit θ̂ plane wave
+inside a grounded slab, `−2 sinθ e^{jk_z0h} k_z0 cos(k_z1z)/[εᵣk_z0 cos(k_z1h) + jk_z1 sin(k_z1h)]`, integrated over
+the via. `--pcm10 vdipole`, a ground via in a pad, 5 GHz:
+
+| slab | pattern \|Δ\|/peak | P_rad, production vs closed form | P_sw, production vs closed form | lossless balance with the fill | sw share |
+|---|---|---|---|---|---|
+| air, 1.575 mm | 2.3e-15 | ≤ 1.5e-16 | — | −1.0e-2 (−2.2e-4 with `DirectVerticalKernel`) | 0 |
+| εᵣ 2.2, 1.575 mm | 3.3e-14 | ≤ 1.5e-16 | 9.7e-15 | 6.7e-5 | 0.35 |
+| εᵣ 10.2, 0.635 mm | 4.5e-14 | ≤ 1.5e-16 | −7.3e-14 | −1.6e-2 | 0.25 |
+| εᵣ 4.4, 3.2 mm | 1.3e-14 | ≤ 1.5e-16 | −3.4e-14 | 8.6e-3 | 0.73 |
+
+The surface-wave launch (`PlanarSurfaceWaveLaunch`) gains the series source's three residue terms beside the shunt one:
+the complex power density is `V(z_a)i_a* + I(z′)v(z′)*`, so Q takes `Res ∫V_v/ε`, `Res ∫I_i/ε*` and `Res ∫∫I_v/(ε*ε)`
+at each TM pole; its closed form is the residue of `I_v(0|0)` with mode profile `cos(k_z1z)`. **The balance column is the
+FILL's G_A^zz accuracy, not the far field's**: on air the direct Sommerfeld ẑẑ kernel takes it from 1.0e-2 to 2.2e-4
+while the pattern and both powers are unchanged (the direct kernel refuses a lossless dielectric, so air is the only
+slab it can be asked on). `ViaZNodes` 2 / 4 / 8 / 16 moves the vertical-only residual of the patch below between 1.3e-4
+and −6.6e-6 and nothing else.
+
+**Part B — the probe-fed patch, and the fill defect it found.** A patch on 1.575 mm εᵣ 2.2 at 5 GHz (L = 19.62 mm,
+W = 1.2 L, cells/λ 10), fed at its edge and through a 0.6 mm ground via at 0.3 L (`--pcm10 vpatch`). The edge-fed
+balance was 7.2e-5; the probe-fed one **2.4e-2**. Splitting the solved current: the horizontal part alone closed
+(7.6e-5) and the vertical part alone closed (1.3e-4); **the cross term did not**, by 8.2e-4 W. On air over the plane
+(where the mixed kernel is identically zero) it did, at 1.5 mm and 0.5 mm alike, so the defect needed a dielectric.
+Scaling the fill's ẑx̂ block by a constant closed it near ×2.03 on εᵣ 2.2 but not at εᵣ, and ×2 did not close εᵣ 4.4 or
+10.2 — not a constant, so not a convention.
+
+**The cause: `PlanarKernelSet`'s fit cache SORTED the two heights of every kernel** (`Key`: `(min, max)`, then
+`Dcim.FitAtHeights(hi, lo)`, observer high). Three of the four kernels are symmetric in the pair; the mixed one is
+not — `G_A^zu(z, z′)` is A_z at z from a horizontal current at z′. `ViaZIntegral.AveragedMixedDerivative` asks
+`Model(Mixed, z_via, z_level)`, and a via is always BELOW the level it meets, so every via was given the kernel with the
+via as SOURCE. Measured on a lossy 1.575 mm εᵣ 2.2 slab against `SommerfeldIntegral.EvaluateInterior`: the fit agreed
+with the SWAPPED-height integral to 1e-5 at every (z′, ρ) tried, and its radial derivative was 0.24–0.99 of the right
+one (0.24–0.52 at a quarter height, 0.86–0.99 at 0.9 h). `Key` now keeps the caller's order for the mixed kernel
+(observer, source); the derivative ratio is 1.000 ± 2e-3 at ρ ≥ 1 mm. The wall's mixed block reads the same function, so
+it is fixed with it; the asymptote is swap-symmetric (Δ and Σ are) and did not move.
+
+Why no gate saw it: the fit gates (`ViaBasisTests`, `VerticalCurrentTests`) call `Dcim.FitAtHeights(g, k, high, low)`
+directly, observer above, which is the order the sort produced; the εᵣ = 1 reduction makes the mixed kernel zero; Z's
+symmetry is structural and holds for either order. Only a quantity that weighs the cross term against an independent
+route — the lossless balance — could see it.
+
+**What it moves**, a probe-fed patch's input impedance before and after (`Zin`, the same mesh):
+
+| slab | f | before | after | complex VSWR between them | \|ΔS₁₁\| (50 Ω) |
+|---|---|---|---|---|---|
+| εᵣ 2.2, 1.575 mm | 4.5 GHz | 7.45 + j44.75 Ω | 8.57 + j49.12 Ω | 1.75 | 0.081 |
+| εᵣ 2.2, 1.575 mm | 5 GHz | 11.71 + j6.71 Ω | 12.67 + j7.25 Ω | 1.09 | 0.028 |
+| εᵣ 10.2, 0.635 mm | 5 GHz | 38.31 + j65.54 Ω | 43.87 + j75.71 Ω | 1.33 | 0.087 |
+
+Every via-bearing run on a dielectric moves with it; how much depends on how much of the via's coupling to the metal
+around it is through the mixed block (most on a tall via in a thick substrate). Kernel-level gate:
+`Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver`.
+
+**The gate, after the fix** (lossless, the same meshes):
+
+| slab | edge-fed | probe-fed (solid via) | + a wall shorting pin (Band) | + the same pin solid (Staircase) |
+|---|---|---|---|---|
+| εᵣ 2.2, 1.575 mm | 7.2e-5 | 9.3e-5 | 4.2e-6 | 9.4e-5 |
+| εᵣ 4.4, 1.575 mm | 5.3e-5 | 9.6e-5 | −3.5e-4 | 9.8e-5 |
+| εᵣ 10.2, 1.575 mm | 4.7e-5 | 1.5e-4 | 1.6e-4 | 1.5e-4 |
+
+The probe-fed patch balances to the edge-fed one's order: 1.3× / 1.8× / 3.2× its residual. What it adds is the fill's
+own interior-fit accuracy, not the far field's: on εᵣ 10.2 the vertical part alone reads −1.3e-2 of its own (small)
+power, which is Part A's ẑẑ floor, and the cross term 1.4e-5 W, about 1.6e-4 of the total — the size of the mixed fit's
+own error against the direct integral at the via's foot (−1.2 % at ρ = 0.2 mm on εᵣ 2.2, `--pcm10 mixedk`). Before the
+fix the cross term alone was 2.4e-2. **The wall on εᵣ 4.4 is the one figure outside that**: split, the in-plane part (5.6e-5) and the wall part
+(1.3e-3 of its own 8.7e-6 W) each close and the wall × in-plane cross term misses by 1.6e-5 W, unchanged with the radial
+table off; on εᵣ 2.2 and 10.2 the same cross term closes (−3.9e-6, 6.9e-5). It does not scale with εᵣ, so it reads as a
+quadrature case of that one mesh (`ViaBand.WallBandHalf`'s near tier) rather than a convention; it is recorded open and
+the refusal is lifted for walls with solid vias, as the brief has it.
+
+**The refusal.** `PlanarFarField.CanCompute` no longer refuses a vertical basis; it refuses one only on a problem that
+declares no via (a mesh of another structure, since a via is what selects the general kernel that carries it).
+`RooftopSpectrum.Of` still refuses a vertical basis, now naming `OfVertical`. The finite-ground refusal's sentence
+named the old refusal as why the UTD input stays zero; it now gives the measured reason (a vertical current's grazing
+factor is zero over a substrate too). User pages: `mom-engine.md` (band limits), `antennas.md` (feeds table and limits),
+`cosimulation.md` and `em-setup.md`.
+
+**Via-free patterns are bit-identical.** A mesh with no vertical basis takes exactly the old arithmetic
+(`PlanarVerticalSpans.For` returns null and every new branch is behind it). Checked by building one program against a
+worktree at the previous commit and against this tree: a Manhattan edge-fed patch (N 161) and a chamfered patch on the
+band (N 196, 67 band bases) hash identically over E_θ, E_φ, P_rad, P_sw and P_accepted.

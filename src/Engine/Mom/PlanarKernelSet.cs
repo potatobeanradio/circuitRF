@@ -831,8 +831,20 @@ public sealed class PlanarKernelSet
     public Complex TransmittedDirect(GreensKernel kernel, double z, double zp)
         => _greens.TransmittedDirectCoefficient(kernel, z, zp);
 
+    /// <summary>
+    /// The cache key, whose <c>Hi</c> is the fit's OBSERVER and <c>Lo</c> its SOURCE — every caller fits
+    /// <c>(key.Hi, key.Lo)</c>. Three of the four kernels are symmetric in the pair, so the pair is sorted
+    /// and one fit serves both orders. <b>The mixed kernel is not</b>: <c>G_A^zu(z, z′)</c> is A_z at z from
+    /// a horizontal current at z′, and swapping the heights gives a different function (PCM-10
+    /// R-pcm10-5: on 1.575 mm εᵣ 2.2 its radial derivative at a via's quarter height is 2–4× the swapped
+    /// one). Sorting it handed the fill the kernel with the via as SOURCE whenever the via sits below the
+    /// level — every via — so its pair keeps the caller's order: observer <paramref name="zA"/>, source
+    /// <paramref name="zB"/>.
+    /// </summary>
     private static (GreensKernel Kernel, double Lo, double Hi) Key(GreensKernel k, double zA, double zB)
-        => (k, Math.Min(zA, zB), Math.Max(zA, zB));
+        => k == GreensKernel.MixedVectorPotential
+            ? (k, zB, zA)
+            : (k, Math.Min(zA, zB), Math.Max(zA, zB));
 
     /// <summary>R-via-4's refusal, asked once for a mesh rather than per entry: is the widest
     /// separation this mesh will ask about inside the interior fit's validated range?</summary>

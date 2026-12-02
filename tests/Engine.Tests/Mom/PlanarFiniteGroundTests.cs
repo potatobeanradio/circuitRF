@@ -413,7 +413,7 @@ public class PlanarFiniteGroundTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("IS present", with.Reason!);
         Assert.Contains("0.406", with.Reason!);                       // the outline's own size, quoted
         Assert.Contains("zero exactly", with.Reason!);                // the measured reason
-        Assert.Contains("vertical basis is separately", with.Reason!); // why the two sets cannot meet
+        Assert.Contains("its grazing factor is zero too", with.Reason!); // why a vertical current does not change it
         Assert.Contains("laterally infinite", with.Reason!);           // and the mechanism that is absent
     }
 

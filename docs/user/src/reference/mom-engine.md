@@ -1233,9 +1233,6 @@ hundred vias meshed 7.5 % smaller.
 - **A port must sit on a square end.** A port's feed is meshed on the grid. A port drawn on an oblique
   edge is refused with the edge named; draw a short feed square to the port's side at that end, or set
   Boundary cells to Staircase.
-- **The radiation pattern refuses any vertical current**, a via on its outline as much as a solid one.
-  This is a limit of the far field, not of the band: a patch fed at its edge has a pattern on the band;
-  one fed from below through a via has none on any model.
 - **Vias on their outline need the band.** On Staircase and Conformal every via is solid.
 
 Where a port's calibration reads the metal beside its feed (a passive neighbour, or a coupled port) and

@@ -122,11 +122,11 @@
 //     smooth, plausible, WRONG far field — the exact failure mode this directory's CLAUDE.md warns
 //     about for a neighbouring pole. PlanarBoundaryCells.Staircase (the default) produces a mesh
 //     this can transform.
-//   • A VERTICAL (via or ground-attachment) BASIS. A z-directed current radiates — TM only, and
-//     through a SERIES voltage source on the TM line rather than a shunt current one, so it is a
-//     different element factor and a different transform, with its own oracle. Dropping it silently
-//     would be a pattern that is right in shape and wrong in level on exactly the structures where
-//     it matters (a probe-fed patch, a via-fenced board). Refused, not approximated.
+//   • (Until PCM-10, a VERTICAL basis. It radiates now — TM only, through a SERIES voltage source on
+//     the TM line, with its own element factor (FarFieldElementFactors.Vertical), its own transform
+//     (RooftopSpectrum.OfVertical) and its own oracle, a short vertical dipole in a grounded slab. What
+//     is still refused is a vertical basis on a problem that declares no via: only a via selects the
+//     general kernel that carries one, so such a mesh belongs to another structure.)
 //   • A STACK THAT IS NOT PEC BELOW, or whose top termination is not an open AIR half-space. The
 //     first is what §4's θ range rests on; the second is what makes η₀ and k₀ the right constants.
 //
@@ -446,7 +446,8 @@ public static class RooftopSpectrum
         ArgumentNullException.ThrowIfNull(basis);
 
         if (basis.Direction == PlanarBasisDirection.Z || basis.AttachesToGround)
-            throw new ArgumentException(PlanarFarField.VerticalBasisRefusal, nameof(basis));
+            throw new ArgumentException("A vertical basis has no in-plane transform; it radiates through " +
+                                        "RooftopSpectrum.OfVertical and FarFieldElementFactors.Vertical.", nameof(basis));
 
         // PCM-6 — a band basis is a vector over two polygons, not a triangle times a rectangle: OfEdge.
         if (basis.IsEdge)
@@ -487,6 +488,30 @@ public static class RooftopSpectrum
         Complex crossX = Pulse(kx, a.XMin, a.XMax);
         return crossX * (Cis(ky * a.YMin) * Ramp(ky, a.Height) / a.Area
                        + Cis(ky * b.YMax) * Ramp(-ky, b.Height) / b.Area);
+    }
+
+    /// <summary>
+    /// <b>PCM-10 R-pcm10-5 — the LATERAL transform of one vertical basis</b>, per ampere: the mean of e^{+jk·r} over where its
+    /// current flows. A via basis carries a uniform current over its footprint cell (L9c), so this is the cell's two
+    /// pulses over its area; a WALL basis (PCM-7) carries it uniformly along its outline edge, so this is the mean over that
+    /// segment. The z half is <see cref="FarFieldElementFactors.Vertical"/>'s.
+    /// </summary>
+    public static Complex OfVertical(PlanarMesh mesh, PlanarBasis basis, double kx, double ky)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(basis);
+        if (basis.Direction != PlanarBasisDirection.Z)
+            throw new ArgumentException("Not a vertical basis; use RooftopSpectrum.Vector.", nameof(basis));
+        if (basis.IsWall)
+        {
+            var s0 = basis.EdgeStart!.Value;
+            var s1 = basis.EdgeEnd!.Value;
+            return Cis(kx * s0.X + ky * s0.Y) * Pulse(kx * (s1.X - s0.X) + ky * (s1.Y - s0.Y), 0.0, 1.0);
+        }
+        var c = mesh.Cells[basis.CellA];
+        if (c.IsCut || c.Shape is not null)
+            throw new ArgumentException(PlanarFarField.CutCellRefusal, nameof(basis));
+        return Pulse(kx, c.XMin, c.XMax) * Pulse(ky, c.YMin, c.YMax) / (c.Width * c.Height);
     }
 
     /// <summary>
@@ -702,6 +727,114 @@ public sealed class FarFieldElementFactors
 
         return (tm, te);
     }
+
+    /// <summary>
+    /// <b>PCM-10 R-pcm10-5 — the element factor of a VERTICAL current</b>, integrated over its span: <c>∫ f_z(θ, z′) dz′</c>
+    /// from <paramref name="zLo"/> to <paramref name="zHi"/>, in metres, so that <c>F_θ = −(jk₀η₀/4π)·Ĩ_z·∫f_z dz′</c> for a
+    /// uniform current Ĩ_z (the basis's LATERAL transform times its current) and <c>F_φ = 0</c>.
+    ///
+    /// <para>A z-directed current drives the TM line through a SERIES voltage source <c>v^e = k_ρĴ_z/(ωε(z′))</c> (the
+    /// line equations in <see cref="LayeredSpectralGreens"/>), so in the top half-space <c>Ẽ_u = v^e·V_v^e(z|z′)</c> and,
+    /// the wave being purely up-going there, <c>Ẽ_z = −(k_ρ/k_z0)Ẽ_u</c> and <c>Ẽ_θ = Ẽ_u/cos θ</c>, exactly as for a
+    /// horizontal current (the file header §1). Stationary phase (§2) then gives
+    /// <c>f_z = −2 sin θ · V_v^e(z_obs|z′) e^{+jk_z0 z_obs} / ε*_r(z′)</c>, with <c>k_ρ/(ωε₀η₀) = sin θ</c>. Nothing is
+    /// divided by cos θ. In free space <c>V_v = ½e^{−jk₀cosθ(z−z′)}</c> above the source and this is <c>−sin θ·e^{+jk_z0z′}</c>,
+    /// the short dipole's own pattern, sign included.</para>
+    ///
+    /// <para>The series source sees the permittivity of the region it sits in, so the span is split at every interface it
+    /// crosses and each piece integrated with its own ε. Only the general kernel carries a vertical current (a via is what
+    /// makes <see cref="PlanarProblem.RequiresGeneralKernel"/> true), so there is no one-slab spelling.</para>
+    ///
+    /// <para><b>Grazing.</b> At k_ρ = k₀ the top region's TM characteristic impedance is zero, so no voltage reaches it
+    /// from a source in any region where k_z ≠ 0: the factor is zero, as both horizontal ones are (R-fg-4) — unless the
+    /// whole medium is free space, where the source's own line is a short of the same kind and the limit is the bare
+    /// image's <c>−2</c> per metre. Both are written out, on the sine, for the reason <see cref="At"/> gives.</para>
+    /// </summary>
+    public Complex Vertical(double thetaRad, double zLo, double zHi)
+    {
+        var g = _general ?? throw new InvalidOperationException(
+            "A vertical current is carried only by the general kernel: a via makes PlanarProblem.RequiresGeneralKernel true.");
+        double sin = Math.Sin(thetaRad), cos = Math.Cos(thetaRad);
+        double kRho = K0 * sin, kz0 = K0 * cos;
+        var stack = g.Stack;
+
+        if (sin >= 1.0)
+        {
+            for (int r = 0; r < stack.RegionCount; r++)
+                if (g.RegionWavenumberSquared(r) != K0 * (Complex)K0) return Complex.Zero;
+            return -2.0 * (zHi - zLo);
+        }
+
+        Complex w  = kRho * kRho;
+        Complex up = RooftopSpectrum.Cis(kz0 * _observeZ);
+        Complex sum = Complex.Zero;
+        foreach (var (z, wt, eps) in PlanarVerticalSpans.Rule(g, zLo, zHi))
+            sum += wt * g.SeriesVoltage(SurfaceWavePolarization.Tm, w, _observeZ, z) / eps;
+        return -2.0 * sin * up * sum;
+    }
+}
+
+/// <summary>
+/// <b>PCM-10 R-pcm10-5 — the z spans a mesh's vertical bases occupy</b>, and the quadrature over one. A via basis runs between
+/// two consecutive levels and a ground attachment from the ground to its level (<c>PlanarFill</c>'s own span rule), and a
+/// wall the same; a board's vias share a handful of spans, so the far field and the surface-wave residues integrate each
+/// span once and weigh every basis on it by its lateral transform.
+/// </summary>
+internal sealed class PlanarVerticalSpans
+{
+    /// <summary>Gauss nodes per dielectric region a span crosses. The integrand is a sum of e^{±jk_z z′} in each region; at
+    /// 12 nodes a phase of k_z·t = 3 is integrated to round-off, and a region that thick is far past
+    /// <see cref="PlanarLevels.MaxElectricalLength"/>.</summary>
+    public const int NodesPerRegion = 12;
+
+    public IReadOnlyList<(double Lo, double Hi)> Spans { get; }
+
+    /// <summary>By basis index: the span's index, or −1 for a horizontal basis.</summary>
+    public int[] SpanOfBasis { get; }
+
+    private PlanarVerticalSpans(List<(double, double)> spans, int[] of) { Spans = spans; SpanOfBasis = of; }
+
+    /// <summary>The spans of <paramref name="mesh"/>'s vertical bases, or null when it has none — the case every
+    /// via-free mesh is in, and the one whose arithmetic must not move.</summary>
+    public static PlanarVerticalSpans? For(PlanarProblem problem, PlanarMesh mesh)
+    {
+        int[]? of = null;
+        var spans = new List<(double, double)>();
+        var levels = PlanarLevels.From(problem);
+        for (int b = 0; b < mesh.Bases.Count; b++)
+        {
+            var bs = mesh.Bases[b];
+            if (bs.Direction != PlanarBasisDirection.Z) continue;
+            if (of is null) { of = new int[mesh.Bases.Count]; Array.Fill(of, -1); }
+            var span = bs.AttachesToGround ? (levels.GroundZ, levels.Of(bs.LayerIndex))
+                                           : (levels.Of(bs.LayerIndex), levels.Of(bs.LayerIndex + 1));
+            int k = spans.IndexOf(span);
+            if (k < 0) { k = spans.Count; spans.Add(span); }
+            of[b] = k;
+        }
+        return of is null ? null : new PlanarVerticalSpans(spans, of);
+    }
+
+    /// <summary>The span [lo, hi] as Gauss nodes split at every interface it crosses: each node's height, its weight in
+    /// metres, and the complex relative permittivity of the region it sits in — what the series source divides by.</summary>
+    public static List<(double Z, double W, Complex Eps)> Rule(LayeredSpectralGreens g, double lo, double hi)
+    {
+        var (x, wt) = Legendre.Nodes(NodesPerRegion);
+        var stack = g.Stack;
+        var rule = new List<(double, double, Complex)>();
+        double a = lo;
+        while (a < hi)
+        {
+            double b = hi;
+            foreach (double zi in stack.InterfaceZ)
+                if (zi > a && zi < b) b = zi;
+            double half = 0.5 * (b - a), mid = 0.5 * (a + b);
+            Complex eps = g.RegionEpsR(stack.RegionOf(mid));
+            for (int i = 0; i < x.Length; i++) rule.Add((mid + half * x[i], wt[i] * half, eps));
+            a = b;
+        }
+        return rule;
+    }
 }
 
 /// <summary>Which directions to evaluate, and at which swept points.</summary>
@@ -761,13 +894,9 @@ public static class PlanarFarField
         "is a separate piece of work and is named as not built.";
 
     internal const string VerticalBasisRefusal =
-        "This mesh carries VERTICAL (via or ground-attachment) current, and the far field does not " +
-        "radiate it. A z-directed current excites the TM line as a SERIES VOLTAGE source rather than " +
-        "a shunt current one, so it has its own element factor and its own transform, and it needs " +
-        "its own independent oracle before it can be trusted. Dropping it silently would give a " +
-        "pattern that is right in shape and wrong in level on exactly the structures where a via " +
-        "matters — a probe-fed patch, a via-fenced board. Compute the pattern of a layout whose " +
-        "current is entirely in-plane (edge- or inset-fed), or wait for the vertical-current phase.";
+        "This mesh carries VERTICAL (via or ground-attachment) current, but its problem declares no via, so the far " +
+        "field was given a mesh of a different structure. A vertical current radiates through the general layered " +
+        "kernel, which a via is what selects (PlanarProblem.RequiresGeneralKernel); mesh the problem that has the vias.";
 
     /// <summary>
     /// The medium half of the verdict — everything that can be asked of the problem alone, which is
@@ -836,7 +965,10 @@ public static class PlanarFarField
 
         foreach (var b in mesh.Bases)
         {
-            if (b.Direction == PlanarBasisDirection.Z || b.AttachesToGround)
+            // PCM-10 R-pcm10-5 — a vertical basis radiates through FarFieldElementFactors.Vertical, which only the general
+            // kernel carries; a via is what selects it, so a vertical basis on a problem that did not is a mesh of another
+            // structure.
+            if ((b.Direction == PlanarBasisDirection.Z || b.AttachesToGround) && !problem.RequiresGeneralKernel)
                 return EmSuitability.No(VerticalBasisRefusal);
             if (mesh.Cells[b.CellA].IsCut || mesh.Cells[b.CellB].IsCut)
                 return EmSuitability.No(CutCellRefusal);
@@ -910,6 +1042,9 @@ public static class PlanarFarField
 
         // PCM-6 — each band basis's two halves, once per mesh rather than once per direction. Null on a mesh with no band.
         var edgeHalves = RooftopSpectrum.EdgeHalves(mesh);
+        // PCM-10 R-pcm10-5 — the vertical bases' spans. Null on a mesh with none, which then takes exactly the arithmetic it
+        // always did.
+        var spans = PlanarVerticalSpans.For(problem, mesh);
 
         // R-ant-2 — the far field and the fill must agree on which kernel this problem is. They are
         // asked of the SAME predicate, so this can only fail if someone widens one of them.
@@ -947,6 +1082,14 @@ public static class PlanarFarField
                 var fTm = new Complex[nLevels];
                 var fTe = new Complex[nLevels];
                 for (int L = 0; L < nLevels; L++) (fTm[L], fTe[L]) = factors.At(theta, L);
+                Complex[]? fZ = null;
+                Complex[]? jz = null;
+                if (spans is not null)
+                {
+                    fZ = new Complex[spans.Spans.Count];
+                    for (int k = 0; k < fZ.Length; k++) fZ[k] = factors.Vertical(theta, spans.Spans[k].Lo, spans.Spans[k].Hi);
+                    jz = new Complex[nPorts];
+                }
 
                 // [port, level]: each port's spectral current sums, as the one-port transform's jx/jy.
                 var jx = new Complex[nPorts * nLevels];
@@ -959,9 +1102,17 @@ public static class PlanarFarField
                     double kx = kRho * cosPhi, ky = kRho * sinPhi;
 
                     Array.Clear(jx); Array.Clear(jy);
+                    if (jz is not null) Array.Clear(jz);
                     for (int b = 0; b < mesh.Bases.Count; b++)
                     {
                         var basis = mesh.Bases[b];
+                        if (spans is not null && spans.SpanOfBasis[b] >= 0)
+                        {
+                            // PCM-10 — a vertical basis: its lateral transform times its span's element factor. TM only.
+                            Complex t = RooftopSpectrum.OfVertical(mesh, basis, kx, ky) * fZ![spans.SpanOfBasis[b]];
+                            for (int q = 0; q < nPorts; q++) jz![q] += basisCurrents[q][b] * t;
+                            continue;
+                        }
                         if (edgeHalves?[b] is { } eh)
                         {
                             // PCM-6 — a band basis transforms as a vector over its two polygons.
@@ -989,6 +1140,7 @@ public static class PlanarFarField
                             fth += fTm[L] * (x * cosPhi + y * sinPhi);
                             fph += fTe[L] * (-x * sinPhi + y * cosPhi);
                         }
+                        if (jz is not null) fth += jz[q];
                         fth *= c;
                         fph *= c;
 

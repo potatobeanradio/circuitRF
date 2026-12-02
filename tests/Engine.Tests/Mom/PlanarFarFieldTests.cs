@@ -746,15 +746,17 @@ public class PlanarFarFieldTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("Staircase", v.Reason);
     }
 
+    /// <summary>Since PCM-10 R-pcm10-5 a vertical basis radiates; what is refused is a vertical basis on a problem that
+    /// declares no via, i.e. a mesh of another structure, because only a via selects the kernel that carries one.</summary>
     [Fact]
-    public void AVerticalBasis_IsRefusedByName()
+    public void AVerticalBasis_OnAProblemWithNoVia_IsRefusedByName()
     {
         var mesh0 = OneXRooftop(0, 0, 0.4e-3, 0.3e-3);
         var mesh  = mesh0 with { Bases = [new PlanarBasis(0, 0, 1, PlanarBasisDirection.Z)] };
         var v = PlanarFarField.CanCompute(SlabProblem(GroundedSlab.Fr4Starter), mesh, FHz);
         Assert.False(v.Ok);
         Assert.Contains("VERTICAL (via or ground-attachment) current", v.Reason);
-        Assert.Contains("SERIES VOLTAGE source", v.Reason);
+        Assert.Contains("declares no via", v.Reason);
     }
 
     [Fact]

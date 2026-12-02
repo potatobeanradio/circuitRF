@@ -338,8 +338,6 @@ A cut [cell instance](#cell-instances) whose pins the copper joins is still refu
   multiple of 90°.
 - A Planar run refuses a board whose vias are farther apart than 0.1 λ at the top of the sweep, unless the
   [vertical (via) kernel](#solver) is on. Boards with ground vias reach this often.
-- A via anywhere in a Planar problem stops its radiation pattern; the run says so, and its co-simulation netlist reads
-  the Touchstone instead ([A planar result](cosimulation.html#planar)).
 - With a **Solve region**, a part whose pads are not all inside it is left out with a warning naming it, on a Planar
   or a 3D `.cem`. A drawn port outside the region is still refused.
 - The marks appear on a layout only while a `.cem` naming component ports is open.

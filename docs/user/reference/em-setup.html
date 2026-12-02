@@ -1111,8 +1111,6 @@ things still leave such a part out:</p>
 multiple of 90°.</li>
 <li>A Planar run refuses a board whose vias are farther apart than 0.1 λ at the top of the sweep, unless the
 <a href="#solver">vertical (via) kernel</a> is on. Boards with ground vias reach this often.</li>
-<li>A via anywhere in a Planar problem stops its radiation pattern; the run says so, and its co-simulation netlist reads
-the Touchstone instead (<a href="cosimulation.html#planar">A planar result</a>).</li>
 <li>With a <strong>Solve region</strong>, a part whose pads are not all inside it is left out with a warning naming it, on a Planar
 or a 3D <code>.cem</code>. A drawn port outside the region is still refused.</li>
 <li>The marks appear on a layout only while a <code>.cem</code> naming component ports is open.</li>

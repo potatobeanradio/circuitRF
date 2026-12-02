@@ -125,11 +125,10 @@ efficiency with that in mind.
 |---|---|---|
 | **Inset-fed / edge-fed microstrip** | **yes** | the current stays in the plane |
 | **Proximity- / gap-coupled patch** | **yes** | same reason |
-| Coaxial probe (an `Internal` port) | no — refused by name | the probe's current is z-directed, and this kernel does not radiate vertical current yet. The s-parameters are still right. |
+| **Coaxial probe** (an `Internal` port) | **yes** | the probe's z-directed current radiates with the patch's: at grazing over a substrate it adds nothing, as no current does |
 | Slot, CPW-fed slot, aperture-coupled patch | no | an aperture in the ground plane is not representable at all |
 
-So: **feed a patch from the edge.** A probe feed still gives you Z<sub>in</sub> and the resonance —
-it is refused for the *pattern* only, and the run says so.
+So: **feed a patch from the edge or from below.** Only an aperture is out.
 
 ## Setting a patch up {#setup}
 
@@ -213,7 +212,7 @@ Tick the parts and turn on **Create SnP schematic when the run finishes**, and t
 
 A planar run's pattern recombines the same way, for a matching network on an edge-fed patch or a part on an internal delta gap. With
 [component ports](em-setup.html#component-ports) the planar run makes the schematic as a 3D one does; without them, draw the circuit around an EM Field Data block.
-A via anywhere in the planar problem stops its pattern. [A planar result](cosimulation.html#planar) has what differs.
+[A planar result](cosimulation.html#planar) has what differs.
 
 ## Reading the pattern {#pattern}
 
@@ -415,8 +414,6 @@ physical, and it is ideally non-zero.</p>
   verdict, because no measurement here yields a threshold.
 - **No apertures in the ground plane.** Slot antennas, CPW-fed slots and aperture-coupled patches are
   out entirely. [Feed from the edge](#feeds) instead.
-- **No vertical current in the pattern.** A probe feed, a monopole, an IFA, a via-fenced patch: the
-  s-parameters are computed, the pattern is refused by name. Edge- and inset-fed structures are in.
 - **The signal metal's loss is modelled and the GROUND PLANE's is not**, so radiation efficiency reads
   high by the plane's share of the conductor term — 21% of it on FR-4, about 11% on the MMIC
   technology. The signal metal's own term is a sheet and under-reads a thick strip's crowding by a

@@ -30,10 +30,12 @@
 // **−281.66 dB below the peak** while θ = 85° is only −2.24 dB down.
 //
 // The one current direction whose grazing field does NOT vanish is the VERTICAL one — a probe, a
-// monopole, an IFA — and `PlanarFarField.VerticalBasisRefusal` refuses a vertical basis by name. So
-// the set of structures whose pattern this kernel will compute and the set whose rim illumination is
-// non-zero **do not intersect**, and that is a structural statement about the two refusals rather
-// than a property of any board.
+// monopole, an IFA. When this was written the far field refused a vertical basis by name, so the
+// structures it would pattern and those with a non-zero rim illumination did not intersect. PCM-10
+// R-pcm10-5 lifted that refusal, but over a DIELECTRIC its grazing factor is zero too (the top
+// region's TM impedance vanishes at k_ρ = k₀ whatever drives the line; FarFieldElementFactors.Vertical),
+// so the input is still identically zero on every board this kernel models with a substrate; only a
+// via in bare air over the plane illuminates the rim.
 //
 // Why this matters more than "the estimate would be inaccurate": an estimate that is identically zero
 // PASSES the brief's own strongest self-test — "as the ground outline grows the corrected pattern must
@@ -163,9 +165,10 @@ public static class PlanarFiniteGround
             $"both vanish, so a HORIZONTAL current at any height launches nothing along the surface. " +
             $"Measured at {MeasuredGrazingLevelDb:F0} dB below the pattern peak where θ = 85° is 2.2 dB " +
             $"down. An estimate built on it would be identically zero at every ground size, and would " +
-            $"pass the converge-to-the-infinite-limit self-test vacuously. The current direction whose " +
-            $"grazing field does NOT vanish is the vertical one, and a vertical basis is separately " +
-            $"refused by name, so the two sets do not intersect. What it would take is an illumination " +
+            $"pass the converge-to-the-infinite-limit self-test vacuously. A vertical current (a probe or " +
+            $"a via) does not change that over a substrate: its grazing factor is zero too, because the " +
+            $"same vanishing TM impedance terminates its line, so only a via in bare air over the plane " +
+            $"would illuminate the rim. What it would take is an illumination " +
             $"taken from the SURFACE FIELD at the rim — a spatial-domain quantity, not a far-field one " +
             $"— together with a diffraction coefficient for the rim of a GROUNDED DIELECTRIC SLAB " +
             $"rather than of a bare conductor; and the dominant back-radiation mechanism on a thin " +
