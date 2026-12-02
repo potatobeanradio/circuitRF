@@ -15392,3 +15392,174 @@ the µm frame, the veto and why its port window is not the local grid's, and the
 only the FILL paths refuse until PCM-6 and the kernel refuses right after meshing; §4's Band row says it is built,
 reachable from the `.cem`, and out of the panel until PCM-9. The speed, cost and quality work is
 `docs/briefs/brief-pcm-5b-band-speed-and-cost.md`, a prerequisite of PCM-9.
+
+## PCM-5b — the band's speed, cost and quality on drawn boards (2026-12-01)
+
+`docs/briefs/brief-pcm-5b-band-speed-and-cost.md`. Production code: `PlanarBandTriangulation.cs` (`BandBins`, the
+queue-driven `Refine`, `ClassifySlivers`), `PlanarBandMesher.cs` (the indexed queries, `Field`, common-range arc pieces,
+`Extend`, `SnapOutline`, `FanColumn`), the report's new per-level counters on `PlanarBandLevelCounts`. Gates:
+`tests/Engine.Tests/Mom/Pcm5bBandSpeedAndCostTests.cs` (G4, G6) and PCM-5's own tests, re-recorded. Measurements:
+`tools/PcmBandSpike --pcm5 fixtures|examples|arc|hash`, one setup per process under a time and memory watchdog;
+`PCM5_DRAW=<dir>` draws each band mesh, `PCM5_SLIVERS=1` lists its triangles under 20° and why, `PCM5_AREAS=1` splits
+a fixture's area by element kind. **Every wall time below is Release; PCM-5's table was Debug, which on this code is
+10–15× slower** (Wilkinson's band: 31 s Debug, 2.3 s Release on PCM-5's own code).
+
+### Part A — speed
+
+1. **Refinement is a queue** (R-pcm5b-1). Encroached subsegments FIFO, then bad triangles worst first (score, then
+   triangle index — integer keys, no hash iteration). An insertion re-examines only the triangles it made and the
+   constrained edges on them. A circumcentre's point location walks from the triangle that asked for it.
+2. **Every query reads bins** (R-pcm5b-2). One `BandBins` class serves: subsegment diametral circles (the encroachment
+   test of a circumcentre reads one bin), every ring edge (`InMetal` reads the bins of p's row right of p; `RayWidth`
+   walks the bins along the ray and stops at the first hit nearer than the bin's far side; the stack collision test
+   reads the hull's box), the oblique edges (the size field searches rings of bins outward and stops when no farther
+   edge can lower it), the stack hulls (the domain test, `ElementAt`) and `SplitAtVertices`' vertices. `TrianglesOn`
+   walks the fan about a vertex instead of a depth-first search.
+3. **Counted** (R-pcm5b-3): `TrianglesExamined`, `ConstraintsExamined`, `EncroachmentTests`, `RefinementInsertions` per
+   level. On a 72 → 24 µm taper at 0.6, 1.2 and 2.4 mm: 391 / 736 / 1,349 insertions (Part A alone), 49.6 / 44.9 / 41.5
+   triangles examined and 12.6 / 13.9 / 12.4 subsegments read per insertion. Per encroachment TEST the subsegment count
+   drifts up (22 → 34) only because tests per insertion fall; per insertion it is flat, which is what the gate asserts.
+4. **Part A alone, on the examples**: every band preflight finishes in 0.2–5 s (Coupler had been killed at 240 s,
+   Compact Rat-Race, Delay, Schiffman, Sections and the taper never finished in 150 s). MRadial FR-4, never finished in
+   5 minutes, meshes in 2.2 s; OctSpiral 4.7 → 0.3 s; GaAs MTaper 2.9 s → 20 ms.
+5. **Same mesh where the order allows it** (R-pcm5b-4): Part A alone moved PCM-2's rows by a few triangles — 15° line
+   511 → 508, 30° 605 → 607, 45° 864 → 867, MMiter FR-4 7,635 → 7,638, MTaper 2,813 → 2,814, OctSpiral 10,566 → 10,577,
+   GaAs MBend 442 → 445, 45° 3 mm 1,352 → 1,343, chamfered pad unchanged — same stacks, same rows, smallest angles
+   within 0.7°. Parts B and C then move them on purpose (below).
+
+### Part B — cost
+
+1. **The size field is local** (R-pcm5b-5). h(p) = min over oblique edges of c₀ₑ + gₑ·dₑ(p), capped at the grid pitch,
+   with c₀ₑ the edge's own strip's first row and gₑ = rₑ − 1, rₑ = (bulk/c₀ₑ)^(1/fan cells) clamped to the Manhattan
+   fan's 1.2–3 (a curved row's edges take its rows). **Alone it cut the six that had never finished by 2–7×** (Compact
+   Rat-Race 114,420 → 25,434, Coupler 97,577 → 25,541, Delay 49,659 → 14,572, Schiffman 41,171 → 13,520, Sections
+   56,632 → 18,011, the Klopfenstein taper 64,457 → 8,712) and did **nothing** to Wilkinson, Unequal, Broadband or
+   Rat-Race — whose triangles were the rings no arc pair reached.
+2. **Arcs are matched over their common range** (R-pcm5b-6). Two causes kept the dividers' rings off curved rows, and
+   neither was the matching rule finding 7 named: **(a) no inner run was ever found** — a drawn ring's chords jitter by
+   ~0.05 µm (3e-4 of the chord) and the run test asked for 0.003 µm; tolerances are now 1e-3 of the chord and turn, and
+   2e-5 of the radius on the circle; **(b) every run stopped one chord short of its end**, because a drawn arc ends on a
+   partial chord where it meets a straight edge (0.2 % shorter on the divider's ring, 0.2 % longer on its arms);
+   `Extend` takes up to two such chords at each end while the added vertex lies on the circle and the step is at most
+   1.5 steps. **A bug in it is worth knowing**: the backward step first checked the radius of the vertex already in the
+   run, not the one being added, so the inner run of MCurve swallowed the polygon's end edge and paired with the outer
+   arc's corner — an 8 % area error with every count looking sane. Pairs are then matched over the angular range both
+   cover, nearest inner first, each range claimed once, the annulus required to be metal on 15 radii at three angles (two
+   coupled concentric lines otherwise pair one line's inner edge with the other's outer edge across the gap), and the
+   longer run is cut at a radial point on its own drawn chord, snapped to a drawn vertex within a quarter chord. **The
+   radii must be measured before the cuts are inserted** — measured after, they read shifted indices and produced a
+   block with ri > ro and a NEGATIVE first row.
+3. **Near-collinear chords — the spike (Part B1, R-pcm5b-7)**: built as a scratch test on self-made meshes, two curved-row
+   blocks of one width sharing a radial cut. Same centre, joined directly: conforms. Centres differing (R₂/R₁ = 1.5),
+   joined directly: **refused, normal-current mismatch 1.2 % of 1/L** — PCM-4's finding. R₂/R₁ = 1.5 and 3 with ONE
+   triangle column at the joint: **conforms**. Cost: 2 × rows triangles per joint (+14 % N with a joint every 5 columns
+   on a 4-row strip). **Go on conformity; not built here.** A chained row still needs its chords fitted piecewise by
+   circular arcs (moving the outline by the fit error) and rows that are parallel offsets; on the shipped taper the two
+   flanks are not offsets of each other, so the construction would be one-sided rows along each flank with the middle
+   triangulated. That build is what the taper's remaining cost needs (below).
+4. **The target** (R-pcm5b-8) — final table below. Met on every divider and coupler but three, which are within 2–6 %
+   of the staircase where the brief asks for below it: Delay 1.05×, Schiffman 1.03×, Sections 1.06×. Each is two thin
+   end-column fans and the triangulated piece between a curved row and its straight feed. **Missed**: the Klopfenstein
+   taper 11.5× (no concentric partner: cause 3, the chained rows above), Hairpin 2.1× (four mitred corners on a grid two
+   cells across and three long — a triangle is isotropic, so a mitre costs elements at the ACROSS pitch where the grid
+   spends one long cell; +390 unknowns), Interdigital 1.27× (+138 over 88 triangles and 20 curved-row cells on two short
+   arcs; not analysed further).
+
+### Part C — quality
+
+1. **The slivers were three things, none of them refinement declining at the floor alone** (R-pcm5b-9). (a) **Drawn
+   jogs**: a drawn arc that stops 0.275 µm (a divider's ring), 0.92 µm (its arm) or 1.165 µm (the taper's end) short of the
+   straight edge it meets; two input vertices that close cannot be meshed without a sliver, and refinement declined the
+   triangle because its short edge was under the floor. Outline vertices within 10 % of the local c₀ of an exact point (a
+   grid node, a stack corner, a cut point) now move onto it, the exact points inserted first so they never move. (b) **The
+   floor declining a short INPUT edge** — a fine grid face beside a coarse triangle (Hairpin's 5.3°); the floor now
+   declines only when the short edge has a refinement-inserted end, since a cascade at a small input angle is made of
+   those, and it is a quarter of the LOCAL c₀ — the finest c₀ among the edges whose own field reaches p below the grid
+   pitch (taking the one edge that sets the field was too coarse beside a curved row's thin cuts and made more slivers).
+   (c) **Curved-row cuts**: a protected face may not be split, so a triangle whose circumcentre falls in its diametral
+   circle stays. On a two-row curved row (Unequal, cuts ~600 µm long) that is most of the triangles near it.
+2. **Every finished triangle under 20° is classified and reported** (`PlanarBandLevelCounts.SliversAtProtectedFace /
+   AtInputAngle / AtFloor / Other`). On every shipped example the unexplained count is 0; Interdigital has 4 at the floor.
+3. **The end columns** (R-pcm5b-10) took three tries. **Letting the triangulated region meet the first trapezoid cut** is
+   what the brief proposed and it is wrong twice: a curved row's trapezoids carry no current across rows, so a trapezoid
+   end column at an outline face leaves every row a separate conductor (the narrow arc read 9 pieces), and an end zone
+   triangulated against thin fan rows costs isotropic triangles at c₀ along the whole column (GaAs MCurve 106 → 470).
+   **Moving the drawn end vertices onto an exact radial cut** tilts the straight edge each one joins, which turns it
+   oblique at the 1e-9 test and grows new bands, stacks and 0.0° slivers. **What shipped**: each end column stays
+   triangles and keeps the drawn end, but is half a bulk row wide (measured from the farther of the drawn end's two
+   vertices, so a skewed end gives no short row), and each of its cells is FANNED — its two row lines cut into pieces no
+   longer than 2.5× the thinner adjacent row, the strip zipped by the shorter diagonal. The cuts stay single edges, so the
+   column still meets the trapezoids and the region on whole faces. Smallest end-column angle 22.5–24°; MCurve GaAs 146
+   unknowns (PCM-5: 106 with 2.8° slivers; staircase 170). **Two traps**: an end is narrowed only where its full-width
+   column is clear of the veto — narrowing next to a port's window drew the next column into the window, staircased more
+   of a one-cell-across arc and halved the current PCM-5's G4 carries through it (0.072 against 0.152; 0.155 now) — and a
+   narrowed end is a column ON TOP of the step rule's n, or the trapezoid columns widen and the chords sag past the drawn
+   bound (the uneven-arc check read 224 µm² against 194).
+
+### Every planar example with an oblique edge (Release, one process each)
+
+| Example | N as drawn | PCM-5 band | PCM-5b band | ratio | rects / curved-row / triangles | arcs | cut-backs | smallest angle | under 20° (cut / input / floor / other) | ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Bagley | 3,598 | 3,395 | 3,446 | 0.96 | 0 / 216 / 225 | 2 | 0 | 15.2° | 6 / 0 / 0 / 0 | 325 |
+| Balun | 5,302 | 5,358 | 5,370 | 1.01 | 8 / 0 / 80 | 0 | 0 | 22.6° | 0 / 0 / 0 / 0 | 218 |
+| Broadband | 14,626 | 23,109 | 10,486 | 0.72 | 0 / 192 / 244 | 4 | 2 | 12.7° | 12 / 0 / 0 / 0 | 897 |
+| Compact Rat-Race | 5,744 | not in 150 s | 5,675 | 0.99 | 0 / 390 / 481 | 4 | 0 | 14.1° | 7 / 0 / 0 / 0 | 526 |
+| Coupler | 5,874 | not in 150 s | 5,295 | 0.90 | 0 / 360 / 478 | 4 | 0 | 21.2° | 0 / 0 / 0 / 0 | 267 |
+| Delay | 1,596 | not in 150 s | 1,682 | 1.05 | 0 / 156 / 164 | 2 | 0 | 18.7° | 2 / 0 / 0 / 0 | 158 |
+| Gysel | 3,991 | 3,263 | 3,273 | 0.82 | 0 / 48 / 52 | 2 | 0 | 18.6° | 6 / 0 / 0 / 0 | 182 |
+| Rat-Race | 8,340 | 11,964 | 6,971 | 0.84 | 0 / 128 / 176 | 2 | 0 | 25.0° | 0 / 0 / 0 / 0 | 335 |
+| Schiffman | 3,731 | not in 150 s | 3,834 | 1.03 | 0 / 126 / 169 | 2 | 0 | 20.9° | 0 / 0 / 0 / 0 | 191 |
+| Sections | 4,564 | not in 150 s | 4,820 | 1.06 | 0 / 168 / 360 | 4 | 0 | 17.8° | 3 / 0 / 0 / 0 | 532 |
+| Unequal | 13,552 | 23,151 | 9,823 | 0.72 | 0 / 96 / 777 | 4 | 2 | 8.9° | 40 / 0 / 0 / 0 | 838 |
+| Wilkinson | 5,290 | 10,600 | 2,802 | 0.53 | 0 / 168 / 232 | 4 | 2 | 1.3° | 19 / 0 / 0 / 0 | 331 |
+| Klopfenstein Taper | 760 | not in 150 s | 8,710 | 11.46 | 0 / 0 / 5,936 | 0 | 20 | 20.8° | 0 / 0 / 0 / 0 | 1,748 |
+| PatchBench | 2,120 | 2,647 | 2,644 | 1.25 | 12 / 0 / 272 | 0 | 0 | 26.2° | 0 / 0 / 0 / 0 | 157 |
+| Hairpin | 356 | 634 | 746 | 2.10 | 0 / 0 / 282 | 0 | 0 | 21.3° | 0 / 0 / 0 / 0 | 74 |
+| Interdigital | 512 | 925 | 650 | 1.27 | 0 / 20 / 88 | 2 | 0 | 16.3° | 2 / 0 / 4 / 0 | 204 |
+
+Every other planar example (25) has no oblique edge and meshes identically (G1); Via planar and ThinFilmResistor refuse
+as drawn, as before. **Wilkinson's 1.3° is one triangle on a 0.92 µm-wide column of the STAIRCASE GRID itself** (two
+gridlines from a drawn jog at the arm's foot): the triangulator meets the grid on the grid's faces and cannot do better
+than that column. Hairpin went UP from PCM-5 (634 → 746) because its 5.3° triangles are now refined (21.3°).
+
+### PCM-2's fixtures, final
+
+MCurve FR-4 266 (PCM-5 232), GaAs 146 (106), narrow arc 173 (133), all ≥ 22.5° (2.0–7.1° in PCM-5), area errors
+6.2e-4 / 4.3e-3 / 1.0e-3. Lines 15° / 30° / 45° (72 µm) 393 / 487 / 682, chamfered pad 208, MTaper FR-4 2,273 / GaAs
+6,406, OctSpiral 8,711, MMiter FR-4 7,648 / GaAs 5,148 — all ≥ 20.7° except MMiter's 22–24°.
+
+### Part D — the shapes left out (R-pcm5b-11)
+
+Through the mesher (tensor grid, product defaults; the fixtures are not shipped `.cem`s, so there is no preflight of
+them beyond the feed leads a port would add): **MRadial** FR-4 12,047 against 3,078 staircase (3.9×), GaAs 13,347
+against 1,738 (7.7×), 21.0° / 20.7°, 0.5 s / 0.25 s. **MKlopf** FR-4 10,149 against 644 (15.8×), GaAs 23,498 against
+2,203 (10.7×), 21.0° / 20.7°, 0.3–0.4 s. Both are all triangles. **MRadial GaAs fails `Validate` at 1.04e-9 on two
+well-shaped (44°/46°) 0.36 µm triangles near the stub's apex**: at that size, a millimetre from the origin, the absolute
+1e-9 conformity tolerance is under the round-off of evaluating the halves in absolute metres — a tolerance question for
+`Validate`, not a non-conforming mesh. **A sector deserves its own construction, not curved rows**: its current runs
+RADIALLY, along the cuts, which a curved-row trapezoid (side edges are the cuts, current along the rows) cannot carry;
+the natural element is the same trapezoid with the current turned 90° — rows along radii, cuts along arcs — whose side
+edges are then the arcs, not parallel, so it is a different half (non-constant divergence) and a brief of its own.
+MKlopf is cause 3 (chained rows along each flank).
+
+### G1–G6
+
+| Gate | Result |
+|---|---|
+| G1 | PCM-5's G1 test unchanged and passing; the 25 shipped examples with no oblique edge mesh identically |
+| G2 | PCM-5's tests pass with re-recorded counts: lines 15° / 30° / 45° 511 / 605 / 864 → 393 / 487 / 682, pad 242 → 208 (the local field), narrow arc 90 / 36 → 108 / 52 trapezoids / triangles (the fanned and narrowed end columns) |
+| G3 | the 45° line hashes `2D785F60…C6E5` in-process twice and from two fresh harness processes; the arc with leads `B8B65E43…E452` twice in-process |
+| G4 | `G4_TheTriangulatorsWork_GrowsLinearlyInItsInsertions`: 245 / 497 / 956 insertions at 0.6 / 1.2 / 2.4 mm, 58.2 / 48.9 / 44.0 triangles and 9.5 / 7.4 / 5.0 subsegments examined per insertion |
+| G5 | every example's band preflight finishes (table above, ≤ 1.8 s); MCurvePCell preflight N 1,176 = the run's N |
+| G6 | `G6_TheRotationRows_HoldThroughTheProductionMesher`: through `SurfaceMesher`'s band and the production fill, \|Δβ\|/β 0.042 / 0.050 / 0.077 % and \|ΔR′\|/R′ 0.016 / 0.031 / 0.046 % at 15 / 30 / 45° against the 0° line. The bend is PCM-3's differencing on self-built meshes, which nothing here touches; what PCM-5b changes in a curved row is its end columns, which that differencing cancels by construction — not re-run |
+
+### Not done here, and for the owner
+
+- **The chained-row build** (Part B1 is a go on conformity) is what the taper (11.5×) and MKlopf need; a sector (MRadial)
+  needs its own element. Both are later briefs.
+- **`src/Engine/Mom/CLAUDE.md` is now stale in two places**: §3.2's "Known cost" sentence (the 150 s refinement and the
+  1.4–2× triangles) and §4's Band row ("its mesh step is too slow on drawn boards until `brief-pcm-5b`").
+- **`tests/Firewall.Tests` `NoNewUserFacingTextIsAddedBelowTheUiFirewall` fails on PCM-4/5's band files**
+  (`PlanarBandElements.cs`, `PlanarBandFill.cs`, `PlanarBandTriangulation.cs` — 35 internal-invariant messages that were
+  never added to `user-facing-text-allowlist.txt`); it failed the same way before this brief, and nothing here adds a line.
+- **Test cost**: G6 solves four 484–948-unknown meshes (2–3 s each in Debug); G4 is 64 ms.

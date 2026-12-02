@@ -5,11 +5,13 @@
 //
 // 1. An edge is OBLIQUE when it is not axis-parallel to within 1e-9 of its own length. An edge with metal on both sides
 //    (two polygons of a level overlapping) is no boundary at all and is left out of everything below.
-// 2. A CONCENTRIC CIRCULAR ARC PAIR — two runs of a ring, one on each side of the metal, each a circular arc about one
-//    centre and spanning one angular range — is re-flattened at ONE angular step (the along pitch a straight line of the
-//    arc's length gets, no chord sagging by more than half the first row or 5 % of the width, never finer than drawn)
-//    and meshed as CURVED ROWS: trapezoids whose cuts meet at the centre, with a column of triangles at each end so the rows
-//    conform with whatever lies beyond (R-pcm4-2b). Every other edge keeps its drawn vertices.
+// 2. A CONCENTRIC CIRCULAR ARC PAIR — two runs of rings, one on each side of the metal, each a circular arc about one
+//    centre — is matched over the angular range BOTH runs cover (PCM-5b R-pcm5b-6: a run broken by stubs pairs each
+//    piece with its share of the other, the longer cut at a radial point on its own drawn chord), re-flattened at ONE
+//    angular step (the along pitch a straight line of the arc's length gets, no chord sagging by more than half the first
+//    row or 5 % of the width, never finer than drawn) and meshed as CURVED ROWS: trapezoids whose cuts meet at the centre,
+//    with a column of triangles at each end, half a bulk row wide and fanned to the quality floor (R-pcm5b-10), so the
+//    rows couple and conform with whatever lies beyond (R-pcm4-2b). Every other edge keeps its drawn vertices.
 // 3. Each oblique edge is given what a Manhattan edge in its place would get, read off the shipped mesher itself: an
 //    axis-aligned strip as long as the edge and as wide as the metal across it is meshed by SurfaceMesher, and its
 //    gridlines give the rows (c₀, the graded fan, its depth D) and the pitch along the edge. The edge-attractor rule
@@ -22,8 +24,10 @@
 // 5. Along each straight oblique edge long enough to hold them, rows of rectangles rotated to the edge (a STACK), wall to
 //    wall when the edge across the metal is anti-parallel. Every grid position a stack overlaps leaves the grid too.
 // 6. The rest of each connected removed region is triangulated on its own (BandTriangulation): grid faces, outline
-//    pieces and stack and curved-row faces are constraints, refined to a 20.7° smallest angle and a size growing from c₀
-//    at oblique edges to the grid's own pitch. A region whose triangulation fails is cut back whole and said so.
+//    pieces and stack and curved-row faces are constraints, refined to a 20.7° smallest angle and a size that is the
+//    minimum over oblique edges of each edge's own c₀ growing at its own strip's rate, capped at the grid's own pitch
+//    (R-pcm5b-5). An outline vertex within 10 % of the local c₀ of a grid, stack or cut point moves onto it (R-pcm5b-9).
+//    A region whose triangulation fails is cut back whole and said so. Every geometric query reads bins (R-pcm5b-2).
 //
 // Everything inside is in MICROMETRES about the artwork's low corner, so PCM-2's absolute tolerances hold to the digit;
 // every point handed back is converted once, and a point that is a ring vertex, a grid node or a curved-row point is
@@ -65,15 +69,41 @@ internal sealed class PlanarBandLevel
     public int FailedRegions { get; init; }
     public List<string> Failures { get; init; } = [];
     public bool Any => Elements.Count > 0;
+
+    /// <summary>PCM-5b R-pcm5b-3 — triangles the level's triangulators examined (point location, cavity search, edge walks,
+    /// quality checks).</summary>
+    public long TrianglesExamined { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-3 — subsegments the level's encroachment tests read.</summary>
+    public long ConstraintsExamined { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-3 — how many encroachment tests were made.</summary>
+    public long EncroachmentTests { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-3 — points refinement inserted.</summary>
+    public long RefinementInsertions { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-9 — bad triangles refinement left, by reason (see <see cref="BandTriangulation"/>).</summary>
+    public int LeftProtected { get; init; }
+    public int LeftShort { get; init; }
+    public int LeftOutside { get; init; }
+    public int DeclinedByFloor { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-9 — the finished triangles under <see cref="PlanarBandMesher.QualityAngleDeg"/>, by cause.</summary>
+    public int SliversAtProtectedFace { get; init; }
+    public int SliversAtInputAngle { get; init; }
+    public int SliversAtFloor { get; init; }
+    public int SliversOther { get; init; }
 }
 
 internal sealed class PlanarBandMesher
 {
-    /// <summary>The size field's growth away from an oblique edge, per unit distance (PCM-2).</summary>
-    public const double Growth = 0.6;
-
     /// <summary>The smallest angle refinement aims for (PCM-2).</summary>
     public const double MinAngleDeg = 20.7;
+
+    /// <summary>R-pcm5b-9 — the smallest angle a triangulated region must reach except where a protected face or an
+    /// input angle forces it; every triangle under it is classified and reported.</summary>
+    public const double QualityAngleDeg = 20.0;
 
     /// <summary>An edge earns rows when it is at least this fraction of its polygon's extent across it (the edge-attractor
     /// rule, <c>CLAUDE.md</c> §3.2).</summary>
@@ -88,14 +118,16 @@ internal sealed class PlanarBandMesher
         public required BandPt C;              // µm
         public required EmPoint CM;            // metres
         public required int N;                 // angular steps
-        public required double Theta0, Dtheta; // radians, CCW
+        public required double Theta0, Dtheta; // radians, CCW; Dtheta is the interior columns' step
+        public required double[] Cut;          // the angle of every cut k = 0 … N, radians
         public required double[] Radii;        // µm, ri … ro
         public required Func<int, int, BandPt> P; // (cut k = 0..N, row line j)
         public required int OuterRing, OuterStart, InnerRing, InnerStart;   // run start vertex indices in the re-flattened rings
         public required bool FaceOutline0, FaceOutlineN;
         public int Lo, Hi;                     // columns kept, inclusive (triangle columns at both ends)
-        public int[,] LowCell = new int[0, 0], HighCell = new int[0, 0];
-        public int[,] Tri1 = new int[0, 0], Tri2 = new int[0, 0];
+        public int[,] FaceLo = new int[0, 0];  // (column, row) → the element on the column's cut k (its low face)
+        public int[,] FaceHi = new int[0, 0];  // (column, row) → the element on cut k + 1 (a trapezoid is both)
+        public List<(BandPt[] Pts, int Id)>[] Tris = [];   // an end column's fanned triangles
         public int Component = -1;
     }
 
@@ -109,6 +141,23 @@ internal sealed class PlanarBandMesher
     private readonly Dictionary<BandPt, EmPoint> _exact = [];
     private readonly List<Block> _blocks = [];
     private readonly List<string> _failures = [];
+
+    // PCM-5b R-pcm5b-2 — every geometric query reads bins, not the whole outline
+    private BandBins? _edgeBins;          // every ring edge, by its box
+    private BandBins? _obliqueBins;       // the oblique boundary edges, by their box
+    private BandBins? _stackBins;         // the stacks' hulls, once the stacks are final
+    private List<BandPt[]> _stackHulls = [];
+    private readonly List<int> _q = [];
+    private readonly List<int> _q2 = [];
+
+    // PCM-5b R-pcm5b-5 — the size field each oblique edge sets alone: its own first row c₀ and its own strip's growth
+    private double[] _fieldC0 = [], _fieldG = [];
+    private double _fieldC0Min, _fieldGMin;
+
+    /// <summary>R-pcm5b-3 — the triangulators' work on this level, summed over its regions.</summary>
+    private long _trianglesExamined, _constraintsExamined, _encroachmentTests, _insertions;
+    private int _leftProtected, _leftShort, _leftOutside, _declinedByFloor;
+    private int _sliversProtected, _sliversInput, _sliversFloor, _sliversOther;
 
     private PlanarBandMesher(PlanarBandLevelInputs inputs)
     {
@@ -173,6 +222,7 @@ internal sealed class PlanarBandMesher
         for (int r = 0; r < _rings.Count; r++)
             for (int i = 0; i < _rings[r].Length; i++)
                 _edges.Add((_rings[r][i], _rings[r][(i + 1) % _rings[r].Length], r, i));
+        _edgeBins = EdgeBins(Enumerable.Range(0, _edges.Count));
         _interior = new bool[_edges.Count];
         for (int e = 0; e < _edges.Count; e++)
         {
@@ -185,6 +235,7 @@ internal sealed class PlanarBandMesher
         for (int e = 0; e < _edges.Count; e++)
             if (!_interior[e] && IsOblique(_edges[e].A, _edges[e].B)) oblique.Add(e);
         if (oblique.Count == 0) return Empty();
+        _obliqueBins = EdgeBins(oblique);
 
         var removed = new bool[_nx * _ny];
         int cutBacks = 0;
@@ -195,7 +246,7 @@ internal sealed class PlanarBandMesher
         foreach (var blk in _blocks)
         {
             ctl?.ThrowIfCancellationRequested();
-            var (ysS, _) = _in.Strip(0.5 * (blk.Radii[0] + blk.Radii[^1]) * blk.N * blk.Dtheta,
+            var (ysS, _) = _in.Strip(0.5 * (blk.Radii[0] + blk.Radii[^1]) * (blk.Cut[^1] - blk.Cut[0]),
                                      blk.Radii[^1] - blk.Radii[0], true);
             double bulk = MaxStep(ysS);
             double margin = 0.25 * bulk;
@@ -215,7 +266,7 @@ internal sealed class PlanarBandMesher
                 if (e - k > bestHi - bestLo) { bestLo = k; bestHi = e; }
                 k = e + 1;
             }
-            if (bestHi - bestLo < 1) { cutBacks++; blk.Lo = 1; blk.Hi = 0; continue; }
+            if (bestHi - bestLo < 2) { cutBacks++; blk.Lo = 1; blk.Hi = 0; continue; }
             if (bestLo > 0 || bestHi < blk.N - 1) cutBacks++;
             blk.Lo = bestLo; blk.Hi = bestHi;
             for (int k = blk.Lo; k <= blk.Hi; k++) foreach (int p in colCells[k]) removed[p] = true;
@@ -238,6 +289,24 @@ internal sealed class PlanarBandMesher
                 coveredByBlock[EdgeIndex(blk.InnerRing, (blk.InnerStart + blk.N) % inner.Length)] = bi;
             if (blk.Hi == blk.N - 1 && blk.FaceOutlineN)
                 coveredByBlock[EdgeIndex(blk.OuterRing, (blk.OuterStart + blk.N) % outer.Length)] = bi;
+        }
+
+        // ── the size field each oblique edge sets on its own (R-pcm5b-5): a curved row's edges take its rows ───
+        _fieldC0 = new double[_edges.Count];
+        _fieldG = new double[_edges.Count];
+        Array.Fill(_fieldC0, double.NaN);
+        for (int bi = 0; bi < _blocks.Count; bi++)
+        {
+            var blk = _blocks[bi];
+            var rowsUm = blk.Radii.Select(r => r - blk.Radii[0]).ToArray();
+            var f = FieldOf(rowsUm);
+            var outer = _rings[blk.OuterRing]; var inner = _rings[blk.InnerRing];
+            for (int k = 0; k < blk.N; k++)
+            {
+                int eo = EdgeIndex(blk.OuterRing, (blk.OuterStart + k) % outer.Length);
+                int ei = EdgeIndex(blk.InnerRing, (blk.InnerStart + (blk.N - 1 - k)) % inner.Length);
+                (_fieldC0[eo], _fieldG[eo]) = f; (_fieldC0[ei], _fieldG[ei]) = f;
+            }
         }
 
         // ── per oblique edge: local width, the strip's rows, removal ─────────────────────────────────────
@@ -264,6 +333,7 @@ internal sealed class PlanarBandMesher
             double d = ys[k0];
             double pitch = MaxStep(xs);
             double rr = d + 0.25 * bulk;
+            (_fieldC0[e], _fieldG[e]) = FieldOf(ys);
             var near = PositionsNear(a, b, rr);
             if (near.Any(p => _in.Veto[p])) { cutBacks++; continue; }
             foreach (int p in near) removed[p] = true;
@@ -273,6 +343,9 @@ internal sealed class PlanarBandMesher
         if (banded.Count == 0 && _blocks.Count == 0) return Empty(cutBacks);
         double c0Min = info.Count > 0 ? info.Values.Min(v => v.C0) : double.PositiveInfinity;
         foreach (var blk in _blocks) c0Min = Math.Min(c0Min, blk.Radii[1] - blk.Radii[0]);
+        _fieldC0Min = double.PositiveInfinity; _fieldGMin = double.PositiveInfinity;
+        foreach (int e in oblique)
+            if (!double.IsNaN(_fieldC0[e])) { _fieldC0Min = Math.Min(_fieldC0Min, _fieldC0[e]); _fieldGMin = Math.Min(_fieldGMin, _fieldG[e]); }
 
         // ── stacks ──────────────────────────────────────────────────────────────────────────────────────
         var stacks = new List<Stack>();
@@ -361,7 +434,8 @@ internal sealed class PlanarBandMesher
 
         // ── the constraints, by region ──────────────────────────────────────────────────────────────────
         var segs = new List<(BandPt A, BandPt B, bool Protected)>[nComp];
-        for (int c = 0; c < nComp; c++) segs[c] = [];
+        var outlineSegs = new List<(BandPt A, BandPt B)>[nComp];   // the drawn outline's pieces, kept apart (R-pcm5b-9)
+        for (int c = 0; c < nComp; c++) { segs[c] = []; outlineSegs[c] = []; }
         // (a) grid faces between a removed position and a kept cell
         for (int iy = 0; iy < _ny; iy++)
             for (int ix = 0; ix < _nx; ix++)
@@ -383,7 +457,7 @@ internal sealed class PlanarBandMesher
                 if (st.Segment == e) covered.Add(Span(e, st.Hull[0], st.Hull[1]));
                 if (st.Opposite == e) covered.Add(Span(e, st.Hull[2], st.Hull[3]));
             }
-            foreach (var (pa, pb, c) in OutlinePieces(e, removed, comp, covered)) segs[c].Add((pa, pb, false));
+            foreach (var (pa, pb, c) in OutlinePieces(e, removed, comp, covered)) outlineSegs[c].Add((pa, pb));
         }
         // (c) stack faces that border the triangulated region
         for (int si = 0; si < stacks.Count; si++)
@@ -408,7 +482,7 @@ internal sealed class PlanarBandMesher
         }
 
         // ── triangulate each region ─────────────────────────────────────────────────────────────────────
-        var stackHulls = stacks.Select(st => st.Hull).ToList();
+        IndexStacks(stacks);
         var regionTris = new List<(BandPt A, BandPt B, BandPt C)>[nComp];
         var failed = new bool[nComp];
         int failedRegions = 0;
@@ -416,12 +490,12 @@ internal sealed class PlanarBandMesher
         {
             ctl?.TickStage();
             regionTris[c] = [];
-            if (segs[c].Count == 0) continue;
+            if (segs[c].Count == 0 && outlineSegs[c].Count == 0) continue;
             int cc = c;
-            bool InDomain(BandPt p) => CompAt(p) == cc && InMetal(p) && !stackHulls.Any(h => InConvex(h, p)) && !InAnyBlock(p);
+            bool InDomain(BandPt p) => CompAt(p) == cc && InMetal(p) && !InAnyStack(p) && !InAnyBlock(p);
             try
             {
-                var list = SplitAtVertices(segs[c]);
+                var list = SplitAtVertices([.. segs[c], .. SnapOutline(segs[c], outlineSegs[c])]);
                 double minX = list.Min(p => Math.Min(p.A.X, p.B.X)), maxX = list.Max(p => Math.Max(p.A.X, p.B.X));
                 double minY = list.Min(p => Math.Min(p.A.Y, p.B.Y)), maxY = list.Max(p => Math.Max(p.A.Y, p.B.Y));
                 double snap = Math.Max(1e-6, 1e-9 * Math.Max(maxX - minX, maxY - minY));   // 1 pm, or 1e-9 of the extent
@@ -433,12 +507,24 @@ internal sealed class PlanarBandMesher
                 foreach (var (pa, pb, pr) in list)
                     if (!pr) idx.Add((cdt.Insert(pa, input: true), cdt.Insert(pb, input: true)));
                 foreach (var (ia, ib) in idx) cdt.InsertSegment(ia, ib);
-                double MaxR(BandPt p)
+                double MaxR(BandPt p) => Math.Min(GridSize(p), Field(p).H) / Math.Sqrt(3);
+                // R-pcm5b-9 — the length floor is a quarter of the LOCAL c₀ (the c₀ of the edge that sets the field
+                // there), not of the finest edge anywhere on the level
+                double Floor(BandPt p) => 0.25 * Field(p).C0;
+                try
                 {
-                    double h = Math.Min(GridSize(p), c0Min + Growth * ObliqueDistance(p));
-                    return h / Math.Sqrt(3);
+                    cdt.Refine(InDomain, MaxR, MinAngleDeg, Floor, (int)MaxInsertionsPerRegion);
+                    cdt.ClassifySlivers(InDomain, QualityAngleDeg, Floor);
                 }
-                cdt.Refine(InDomain, MaxR, MinAngleDeg, 0.25 * c0Min, (int)MaxInsertionsPerRegion);
+                finally
+                {
+                    _trianglesExamined += cdt.TrianglesExamined; _constraintsExamined += cdt.ConstraintsExamined;
+                    _encroachmentTests += cdt.EncroachmentTests; _insertions += cdt.Splits + cdt.Circumcentres;
+                    _leftProtected += cdt.LeftProtected; _leftShort += cdt.LeftShort; _leftOutside += cdt.LeftOutside;
+                    _declinedByFloor += cdt.DeclinedByFloor;
+                    _sliversProtected += cdt.SliversAtProtectedFace; _sliversInput += cdt.SliversAtInputAngle;
+                    _sliversFloor += cdt.SliversAtFloor; _sliversOther += cdt.SliversOther;
+                }
                 foreach (var (a, b, d) in cdt.LiveTriangles())
                 {
                     if (BandTriangulation.IsSuper(a) || BandTriangulation.IsSuper(b) || BandTriangulation.IsSuper(d)) continue;
@@ -462,6 +548,7 @@ internal sealed class PlanarBandMesher
             for (int si = 0; si < stacks.Count; si++)
                 if (stackComp[si] < 0 || !failed[stackComp[si]]) { keep.Add(stacks[si]); keepComp.Add(stackComp[si]); }
             stacks = keep; stackComp = [.. keepComp];
+            IndexStacks(stacks);
             _blocks.RemoveAll(b => b.Component >= 0 && failed[b.Component]);
         }
 
@@ -503,40 +590,23 @@ internal sealed class PlanarBandMesher
         foreach (var blk in _blocks)
         {
             int rows = blk.Radii.Length - 1;
-            blk.LowCell = new int[blk.N, rows]; blk.HighCell = new int[blk.N, rows];
-            blk.Tri1 = new int[blk.N, rows]; blk.Tri2 = new int[blk.N, rows];
+            blk.FaceLo = new int[blk.N, rows]; blk.FaceHi = new int[blk.N, rows];
+            blk.Tris = new List<(BandPt[] Pts, int Id)>[blk.N];
             for (int k = blk.Lo; k <= blk.Hi; k++)
+            {
+                if (k == blk.Lo || k == blk.Hi) { tris += FanColumn(blk, k, layer, elements, bases); continue; }
                 for (int j = 0; j < rows; j++)
                 {
                     BandPt a0 = blk.P(k, j), a1 = blk.P(k, j + 1), b1 = blk.P(k + 1, j + 1), b0 = blk.P(k + 1, j);
-                    if (k == blk.Lo || k == blk.Hi)
-                    {
-                        blk.Tri1[k, j] = blk.LowCell[k, j] = elements.Count;
-                        elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(a0), ToM(a1), ToM(b1)]))));
-                        blk.Tri2[k, j] = blk.HighCell[k, j] = elements.Count;
-                        elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(a0), ToM(b1), ToM(b0)]))));
-                        tris += 2;
-                    }
-                    else
-                    {
-                        blk.Tri1[k, j] = blk.Tri2[k, j] = blk.LowCell[k, j] = blk.HighCell[k, j] = elements.Count;
-                        elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.CurvedRowTrapezoid,
-                            Ccw([ToM(a0), ToM(a1), ToM(b1), ToM(b0)]), blk.CM)));
-                        traps++;
-                    }
+                    blk.FaceLo[k, j] = blk.FaceHi[k, j] = elements.Count;
+                    elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.CurvedRowTrapezoid,
+                        Ccw([ToM(a0), ToM(a1), ToM(b1), ToM(b0)]), blk.CM)));
+                    traps++;
                 }
-            for (int k = blk.Lo; k <= blk.Hi; k++)
+            }
+            for (int k = blk.Lo; k < blk.Hi; k++)
                 for (int j = 0; j < rows; j++)
-                {
-                    bool triCol = k == blk.Lo || k == blk.Hi;
-                    if (k < blk.Hi) bases.Add(new(blk.HighCell[k, j], -1, blk.LowCell[k + 1, j], ToM(blk.P(k + 1, j)), ToM(blk.P(k + 1, j + 1))));
-                    if (triCol)
-                    {
-                        bases.Add(new(blk.Tri1[k, j], -1, blk.Tri2[k, j], ToM(blk.P(k, j)), ToM(blk.P(k + 1, j + 1))));
-                        if (j + 1 < rows)
-                            bases.Add(new(blk.Tri1[k, j], -1, blk.Tri2[k, j + 1], ToM(blk.P(k, j + 1)), ToM(blk.P(k + 1, j + 1))));
-                    }
-                }
+                    bases.Add(new(blk.FaceHi[k, j], -1, blk.FaceLo[k + 1, j], ToM(blk.P(k + 1, j)), ToM(blk.P(k + 1, j + 1))));
         }
 
         for (int c = 0; c < nComp; c++)
@@ -594,7 +664,51 @@ internal sealed class PlanarBandMesher
             ObliqueEdges = oblique.Count, RotatedRectangles = nRects, Trapezoids = traps, Triangles = tris,
             Stacks = stacks.Count, WallToWall = wallToWall, ArcPairs = _blocks.Count, CutBacks = cutBacks,
             FailedRegions = failedRegions, Failures = _failures,
+            TrianglesExamined = _trianglesExamined, ConstraintsExamined = _constraintsExamined,
+            EncroachmentTests = _encroachmentTests, RefinementInsertions = _insertions,
+            LeftProtected = _leftProtected, LeftShort = _leftShort, LeftOutside = _leftOutside, DeclinedByFloor = _declinedByFloor,
+            SliversAtProtectedFace = _sliversProtected, SliversAtInputAngle = _sliversInput, SliversAtFloor = _sliversFloor,
+            SliversOther = _sliversOther,
         };
+    }
+
+    // ── the spatial indices (R-pcm5b-2) ──────────────────────────────────────────────────────────────────
+    private BandBins EdgeBins(IEnumerable<int> edges)
+    {
+        var list = edges.ToList();
+        double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
+        foreach (var r in _rings)
+            foreach (var p in r) { x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); }
+        var bins = new BandBins(x0, y0, x1, y1, Math.Max(16, list.Count));
+        foreach (int e in list)
+        {
+            var (a, b, _, _) = _edges[e];
+            bins.Add(e, Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+        }
+        return bins;
+    }
+
+    private void IndexStacks(List<Stack> stacks)
+    {
+        _stackHulls = stacks.Select(st => st.Hull).ToList();
+        _stackBins = null;
+        if (_stackHulls.Count == 0) return;
+        double x0 = _stackHulls.Min(h => h.Min(p => p.X)), y0 = _stackHulls.Min(h => h.Min(p => p.Y));
+        double x1 = _stackHulls.Max(h => h.Max(p => p.X)), y1 = _stackHulls.Max(h => h.Max(p => p.Y));
+        _stackBins = new BandBins(x0, y0, x1, y1, Math.Max(16, _stackHulls.Count));
+        for (int i = 0; i < _stackHulls.Count; i++)
+        {
+            var h = _stackHulls[i];
+            _stackBins.Add(i, h.Min(p => p.X), h.Min(p => p.Y), h.Max(p => p.X), h.Max(p => p.Y));
+        }
+    }
+
+    private bool InAnyStack(BandPt p)
+    {
+        if (_stackBins is null) return false;
+        _stackBins.Collect(p.X, p.Y, p.X, p.Y, _q2);
+        foreach (int i in _q2) if (InConvex(_stackHulls[i], p)) return true;
+        return false;
     }
 
     // ── rings and arcs ───────────────────────────────────────────────────────────────────────────────────
@@ -637,32 +751,127 @@ internal sealed class PlanarBandMesher
         var runs = new List<ArcRun>();
         for (int r = 0; r < _rings.Count; r++) runs.AddRange(ArcRuns(r));
         if (runs.Count < 2) return;
-        var taken = new bool[runs.Count];
-        var replace = new List<(int Ring, int Start, int Edges, BandPt[] Pts)>();
+
+        // 1. the pieces (R-pcm5b-6): every outer (counter-clockwise) run and inner (clockwise) run about one centre,
+        // matched over the angular range BOTH cover, so an outer edge broken by stubs pairs each of its pieces with its
+        // share of the inner edge. Inner candidates nearest first; a range of a run is claimed by one piece at most.
+        var pieces = new List<(int O, int I, double Lo, double Phi, double Ri, double Ro)>();
+        var claimed = new List<(double Lo, double Phi)>[runs.Count];
+        for (int r = 0; r < runs.Count; r++) claimed[r] = [];
+        static bool Overlaps(List<(double Lo, double Phi)> cl, double lo, double phi)
+        {
+            foreach (var (l, p) in cl)
+                if (Wrap(lo - l) < p - 1e-12 || Wrap(l - lo) < phi - 1e-12) return true;
+            return false;
+        }
         for (int o = 0; o < runs.Count; o++)
         {
             var O = runs[o];
-            if (!O.Ccw || taken[o]) continue;
-            for (int i = 0; i < runs.Count; i++)
+            if (!O.Ccw) continue;
+            double tolC = 0.02 + 1e-4 * O.R, tolA = 1e-4 + 0.01 / O.R;
+            double oPhi = Wrap(O.A1 - O.A0);
+            var cands = Enumerable.Range(0, runs.Count)
+                .Where(i => !runs[i].Ccw && (runs[i].C - O.C).Len <= tolC && runs[i].R < O.R)
+                .OrderByDescending(i => runs[i].R).ThenBy(i => i).ToList();
+            foreach (int i in cands)
             {
                 var I = runs[i];
-                if (I.Ccw || taken[i] || i == o) continue;
-                double tolC = 0.02 + 1e-4 * O.R;
-                if ((I.C - O.C).Len > tolC || !(I.R < O.R)) continue;
-                double tolA = 1e-4 + 0.01 / O.R;
-                if (AngleDiff(I.A0, O.A1) > tolA || AngleDiff(I.A1, O.A0) > tolA) continue;
-                double phi = Wrap(O.A1 - O.A0);
-                if (!(phi > 1e-6)) continue;
-                BandPt cU = O.C;
-                double ro = MeanRadius(O, cU), ri = MeanRadius(I, cU);
-                BandPt midP = cU + (0.5 * (ri + ro)) * new BandPt(Math.Cos(O.A0 + 0.5 * phi), Math.Sin(O.A0 + 0.5 * phi));
-                if (!InMetal(midP)) continue;
-                int n = Math.Min(4096, Math.Max(O.Edges, I.Edges));
-                if (n < 2) continue;
-                taken[o] = taken[i] = true;
-                MakeBlock(O, I, cU, ri, ro, phi, n, replace);
-                break;
+                double iPhi = Wrap(I.A0 - I.A1);
+                // I spans [d, d + iPhi] in O's own frame (O spans [0, oPhi]); try it either side of 2π
+                double d0 = Wrap(I.A1 - O.A0);
+                foreach (double d in new[] { d0, d0 - 2 * Math.PI })
+                {
+                    double lo = Math.Max(0, d), hi = Math.Min(oPhi, d + iPhi);
+                    if (Math.Abs(lo) < tolA) lo = 0;
+                    if (Math.Abs(hi - oPhi) < tolA) hi = oPhi;
+                    if (Math.Abs(lo - d) < tolA) lo = Math.Max(0, d);
+                    if (Math.Abs(hi - (d + iPhi)) < tolA) hi = Math.Min(oPhi, d + iPhi);
+                    double phi = hi - lo;
+                    double step = Math.Max(oPhi / O.Edges, iPhi / I.Edges);
+                    if (!(phi >= 2 * step - 1e-12)) continue;
+                    double loAbs = O.A0 + lo;
+                    if (Overlaps(claimed[o], loAbs, phi) || Overlaps(claimed[i], loAbs, phi)) continue;
+                    double ro = MeanRadius(O, O.C), ri = MeanRadius(I, O.C);
+                    if (!(ro > ri) || !MetalBetween(O.C, ri, ro, loAbs, phi)) continue;
+                    pieces.Add((o, i, loAbs, phi, ri, ro));
+                    claimed[o].Add((loAbs, phi)); claimed[i].Add((loAbs, phi));
+                }
             }
+        }
+        if (pieces.Count == 0) return;
+
+        // 2. each piece's two radial lines cut both runs: at a vertex when one lies on the line, otherwise at a computed
+        // point on the drawn chord the line crosses
+        var cuts = new List<(int Ring, int Chord, double T, BandPt P)>();
+        BandPt? CutAt(ArcRun run, double theta)
+        {
+            var ring = _rings[run.Ring];
+            int m = ring.Length;
+            double tolA = 1e-4 + 0.01 / run.R;
+            BandPt dir = new(Math.Cos(theta), Math.Sin(theta));
+            for (int j = 0; j <= run.Edges; j++)
+            {
+                BandPt v = ring[(run.Start + j) % m];
+                if (AngleDiff(Math.Atan2(v.Y - run.C.Y, v.X - run.C.X), theta) < tolA) return v;
+            }
+            for (int j = 0; j < run.Edges; j++)
+            {
+                int k = (run.Start + j) % m;
+                BandPt a = ring[k], b = ring[(k + 1) % m];
+                // the ray from the centre along dir meets a + t (b − a)
+                BandPt ab = b - a, ca = a - run.C;
+                double den = ab.Cross(dir);
+                if (Math.Abs(den) < 1e-15) continue;
+                double t = dir.Cross(ca) / den;            // ca + t·ab = s·dir  ⇒  t = (dir × ca)/(ab × dir)
+                double sAlong = (ca + t * ab).Dot(dir);
+                if (t > 0 && t < 1 && sAlong > 0)
+                {
+                    // within a quarter chord of a drawn vertex the cut takes that vertex (it moves onto the cut line when
+                    // the run is re-flattened): a sliver of chord beside the cut would make a sliver triangle
+                    if (t < 0.25) return a;
+                    if (t > 0.75) return b;
+                    BandPt q = a + t * ab;
+                    cuts.Add((run.Ring, k, t, q));
+                    return q;
+                }
+            }
+            return null;                                   // the line misses the run: the piece is dropped below
+        }
+        var ends = new List<(BandPt OLo, BandPt OHi, BandPt ILo, BandPt IHi)?>();
+        foreach (var (o, i, lo, phi, _, _) in pieces)
+            ends.Add(CutAt(runs[o], lo) is { } a && CutAt(runs[o], lo + phi) is { } b && CutAt(runs[i], lo) is { } c && CutAt(runs[i], lo + phi) is { } d
+                ? (a, b, c, d) : null);
+        foreach (var g in cuts.GroupBy(c => c.Ring).OrderBy(g => g.Key))
+        {
+            var ring = _rings[g.Key];
+            var byChord = g.GroupBy(c => c.Chord).ToDictionary(x => x.Key, x => x.OrderBy(c => c.T).Select(c => c.P).Distinct().ToList());
+            var outPts = new List<BandPt>(ring.Length + g.Count());
+            for (int k = 0; k < ring.Length; k++)
+            {
+                outPts.Add(ring[k]);
+                if (byChord.TryGetValue(k, out var ins)) outPts.AddRange(ins);
+            }
+            _rings[g.Key] = [.. outPts];
+        }
+
+        // 3. each piece as an outer and an inner run on the cut rings, re-flattened at one step
+        var replace = new List<(int Ring, int Start, int Edges, BandPt[] Pts)>();
+        for (int pi = 0; pi < pieces.Count; pi++)
+        {
+            // the radii were measured before the cuts moved the rings' indices
+            var (o, i, lo, phi, ri, ro) = pieces[pi];
+            if (ends[pi] is not { } piece) continue;
+            var (oLo, oHi, iLo, iHi) = piece;
+            var O0 = runs[o]; var I0 = runs[i];
+            var oRing = _rings[O0.Ring]; var iRing = _rings[I0.Ring];
+            int os = Array.IndexOf(oRing, oLo), oe = Array.IndexOf(oRing, oHi);
+            int ist = Array.IndexOf(iRing, iHi), ie = Array.IndexOf(iRing, iLo);
+            if (os < 0 || oe < 0 || ist < 0 || ie < 0) continue;
+            var O = O0 with { Start = os, Edges = (oe - os + oRing.Length) % oRing.Length, A0 = lo, A1 = lo + phi };
+            var I = I0 with { Start = ist, Edges = (ie - ist + iRing.Length) % iRing.Length, A0 = lo + phi, A1 = lo };
+            if (O.Edges < 1 || I.Edges < 1) continue;
+            int n = Math.Min(4096, Math.Max(2, Math.Max(O.Edges, I.Edges)));
+            MakeBlock(O, I, O0.C, ri, ro, phi, n, replace);
         }
         if (replace.Count == 0) return;
         // rebuild the rings with the re-flattened runs, remembering where each run now starts
@@ -725,22 +934,55 @@ internal sealed class PlanarBandMesher
         double sagStep = 2 * Math.Acos(Math.Clamp(1 - sagMax / ro, -1, 1));
         int nSag = sagStep > 0 ? (int)Math.Ceiling(phi / sagStep) : n;
         n = Math.Min(n, Math.Max(2, Math.Max(nPitch, nSag)));
+        if (n < 3) return;                               // no trapezoid column between the two triangulated end columns
+        // R-pcm5b-10 — the first and last columns are triangle columns (they couple the rows, which a curved row's
+        // trapezoids never do, and they absorb a drawn end that is not exactly radial), and they need only be half a
+        // bulk row wide (or a full step, if that is less): their cells are fanned to the quality floor, and a narrow
+        // column needs fewer triangles to get there. The trapezoid columns share the rest evenly.
+        double bulkRow = 0;
+        for (int j = 1; j < ys.Length; j++) bulkRow = Math.Max(bulkRow, ys[j] - ys[j - 1]);
         double dth = phi / n;
+        double endStep = Math.Min(dth, EndColumnOverBulkRow * bulkRow / (0.5 * (ri + ro)));
+        // an end is narrowed only when the band will really end there: an end column the veto would cut back (a port's
+        // feed window, a via) keeps its full step, or narrowing it would draw the next column into the veto too and
+        // staircase more of the curve (on a one-cell-across arc that is what severs it)
+        bool Clear(double from, double to)
+        {
+            BandPt D(double th) => new(Math.Cos(th), Math.Sin(th));
+            BandPt[] quad = [cU + ri * D(from), cU + ri * D(to), cU + ro * D(to), cU + ro * D(from)];
+            return PositionsNear(OrientCcw(quad), 0.25 * bulkRow).All(q => !_in.Veto[q]);
+        }
+        double end0 = Clear(a0, a0 + dth) ? endStep : dth, endN = Clear(a0 + phi - dth, a0 + phi) ? endStep : dth;
+        // a narrowed end is a column of its own on top of the n the step rule asked for, so no trapezoid column is
+        // wider than φ/n and no chord sags further than the rule allows
+        n += (end0 < dth ? 1 : 0) + (endN < dth ? 1 : 0);
+        // a drawn end face need not be radial: its inner and outer ends can sit at different angles, so each end column
+        // is measured from the farther of the two, and no row line in it is shorter than the column is meant to be wide
+        double Ang(BandPt p) => Math.Atan2(p.Y - cU.Y, p.X - cU.X);
+        double skew0 = Math.Max(0, Math.IEEERemainder(Ang(iN) - a0, 2 * Math.PI));
+        double skewN = Math.Max(0, Math.IEEERemainder(a0 + phi - Ang(i0), 2 * Math.PI));
+        double c1 = a0 + skew0 + end0, cN1 = a0 + phi - skewN - endN;
+        if (!(cN1 - c1 > 0.5 * dth)) return;            // no room for a trapezoid column between the two end columns
+        var cut = new double[n + 1];
+        for (int k = 0; k <= n; k++)
+            cut[k] = k == 0 ? a0 : k == n ? a0 + phi : c1 + (k - 1) * (cN1 - c1) / (n - 2);
         var radii = ys.Select(y => ri + y).ToArray();
         radii[0] = ri; radii[^1] = ro;
         var cache = new Dictionary<(int, int), BandPt>();
         BandPt Interp(BandPt lo, BandPt hi, int j)
         {
+            if (j == 0) return lo;
+            if (j == radii.Length - 1) return hi;
             double f = (radii[j] - ri) / (ro - ri);
             var eLo = _exact.TryGetValue(lo, out var l) ? l : new EmPoint(_in.OriginX + lo.X * 1e-6, _in.OriginY + lo.Y * 1e-6);
             var eHi = _exact.TryGetValue(hi, out var h) ? h : new EmPoint(_in.OriginX + hi.X * 1e-6, _in.OriginY + hi.Y * 1e-6);
-            if (j == 0) return lo;
-            if (j == radii.Length - 1) return hi;
             var m = new EmPoint(eLo.X + f * (eHi.X - eLo.X), eLo.Y + f * (eHi.Y - eLo.Y));
             var q = ToU(m);
             _exact[q] = m;
             return q;
         }
+        // the two end faces are the drawn ends, straight from the inner run's end to the outer run's; every other cut is
+        // radial
         BandPt P(int k, int j)
         {
             if (cache.TryGetValue((k, j), out var hit)) return hit;
@@ -749,9 +991,8 @@ internal sealed class PlanarBandMesher
             else if (k == n) q = Interp(i0, oN, j);
             else
             {
-                double th = a0 + k * dth;
                 double rM = radii[j] * 1e-6;
-                var m = new EmPoint(cM.X + rM * Math.Cos(th), cM.Y + rM * Math.Sin(th));
+                var m = new EmPoint(cM.X + rM * Math.Cos(cut[k]), cM.Y + rM * Math.Sin(cut[k]));
                 q = ToU(m);
                 _exact[q] = m;
             }
@@ -764,7 +1005,7 @@ internal sealed class PlanarBandMesher
         replace.Add((I.Ring, I.Start, I.Edges, iPts));
         _blocks.Add(new Block
         {
-            C = cU, CM = cM, N = n, Theta0 = a0, Dtheta = dth, Radii = radii, P = P,
+            C = cU, CM = cM, N = n, Theta0 = a0, Dtheta = (cN1 - c1) / (n - 2), Cut = cut, Radii = radii, P = P,
             OuterRing = O.Ring, OuterStart = O.Start, InnerRing = I.Ring, InnerStart = I.Start,
             FaceOutline0 = false, FaceOutlineN = false,
         });
@@ -788,8 +1029,10 @@ internal sealed class PlanarBandMesher
         for (int i = 0; i < m; i++)
         {
             int j = (i + 1) % m;
-            double tolL = 0.003 + 1e-6 * len[i];
-            double tolT = 0.004 / Math.Max(1e-3, Math.Min(len[i], len[j])) + 1e-6;
+            // relative as well as absolute: a drawn arc's chords carry the rounding of whatever produced them, measured
+            // at 3e-4 of the chord on a shipped divider's inner ring (R-pcm5b-6)
+            double tolL = 0.003 + RunRelativeTolerance * len[i];
+            double tolT = 0.004 / Math.Max(1e-3, Math.Min(len[i], len[j])) + 1e-6 + RunRelativeTolerance * Math.Abs(turn[i]);
             link[i] = Math.Abs(turn[i]) > 1e-6 && Math.Abs(turn[i]) <= Math.PI / 4 && Math.Abs(len[i] - len[j]) <= tolL;
             int k = (i + m - 1) % m;
             if (link[i] && link[k] && Math.Abs(turn[i] - turn[k]) > tolT) link[i] = false;
@@ -812,7 +1055,7 @@ internal sealed class PlanarBandMesher
                 int lo = (trim + 1) / 2, hi = trim / 2;
                 int st = (start + lo) % m, ed = edges - lo - hi;
                 if (ed < 3) break;
-                if (FitArc(r, st, ed) is { } run) { yield return run; break; }
+                if (FitArc(r, st, ed) is { } run) { yield return Extend(run); break; }
             }
         }
     }
@@ -824,7 +1067,7 @@ internal sealed class PlanarBandMesher
         BandPt a = ring[start], b = ring[(start + edges / 2) % m], c = ring[(start + edges) % m];
         var (cc, rad) = BandTriangulation.Circumcircle(a, b, c);
         if (!double.IsFinite(rad) || rad <= 0) return null;
-        double tol = 0.003 + 1e-7 * rad;
+        double tol = CircleTolerance(rad);
         double turnSum = 0;
         for (int k = 0; k <= edges; k++)
         {
@@ -838,6 +1081,69 @@ internal sealed class PlanarBandMesher
         }
         double a0 = Math.Atan2(a.Y - cc.Y, a.X - cc.X), a1 = Math.Atan2(c.Y - cc.Y, c.X - cc.X);
         return new ArcRun(r, start, edges, cc, rad, a0, a1, turnSum > 0);
+    }
+
+    /// <summary>R-pcm5b-6 — the annulus between a pair's two radii is metal all the way across, on three radial lines of
+    /// its range: two concentric lines side by side must not pair one line's inner edge with the other's outer edge
+    /// across the gap between them.</summary>
+    private bool MetalBetween(BandPt c, double ri, double ro, double lo, double phi)
+    {
+        foreach (double f in new[] { 0.1, 0.5, 0.9 })
+        {
+            BandPt dir = new(Math.Cos(lo + f * phi), Math.Sin(lo + f * phi));
+            for (int k = 1; k < 16; k++)
+                if (!InMetal(c + (ri + (ro - ri) * k / 16.0) * dir)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>R-pcm5b-6 — how far a run's chord lengths and turns may differ, relative to themselves.</summary>
+    private const double RunRelativeTolerance = 1e-3;
+
+    /// <summary>How far a vertex may sit off its run's circle: 3 nm, plus 2e-5 of the radius for the rounding a drawn
+    /// arc carries (0.12 µm on a 6 mm ring, 4 nm on a 216 µm MMIC curve).</summary>
+    private static double CircleTolerance(double radius) => 0.003 + 2e-5 * radius;
+
+    /// <summary>
+    /// R-pcm5b-6 — a drawn arc usually ends on a PARTIAL chord where it meets a straight edge or a stub (its last step
+    /// shorter than the others), which the equal-chord test cuts off. A run is extended over up to two such chords at
+    /// each end, while the next vertex lies on the run's circle and the step turns the same way by no more than one and a
+    /// half steps (a shipped curve's first chord is 0.2 % longer than the rest).
+    /// </summary>
+    private ArcRun Extend(ArcRun run)
+    {
+        var ring = _rings[run.Ring];
+        int m = ring.Length;
+        double step = Wrap(run.Ccw ? run.A1 - run.A0 : run.A0 - run.A1) / run.Edges;
+        double tol = CircleTolerance(run.R);
+        double Ang(BandPt p) => Math.Atan2(p.Y - run.C.Y, p.X - run.C.X);
+        // the step from → to, of which `added` is the vertex not yet in the run
+        bool Fits(BandPt from, BandPt to, BandPt added)
+        {
+            if (Math.Abs((added - run.C).Len - run.R) > tol) return false;
+            double d = run.Ccw ? Wrap(Ang(to) - Ang(from)) : Wrap(Ang(from) - Ang(to));
+            return d > 1e-9 && d <= 1.5 * step;
+        }
+        int start = run.Start, edges = run.Edges;
+        for (int k = 0; k < 2 && edges + 1 < m; k++)
+        {
+            BandPt last = ring[(start + edges) % m], next = ring[(start + edges + 1) % m];
+            if (!Fits(last, next, next)) break;
+            edges++;
+        }
+        for (int k = 0; k < 2 && edges + 1 < m; k++)
+        {
+            BandPt first = ring[start], prev = ring[(start - 1 + m) % m];
+            if (!Fits(prev, first, prev)) break;
+            start = (start - 1 + m) % m;
+            edges++;
+        }
+        if (edges == run.Edges) return run;
+        return run with
+        {
+            Start = start, Edges = edges,
+            A0 = Ang(ring[start]), A1 = Ang(ring[(start + edges) % m]),
+        };
     }
 
     private double MeanRadius(ArcRun run, BandPt c)
@@ -879,7 +1185,8 @@ internal sealed class PlanarBandMesher
         double r = d.Len;
         if (r < blk.Radii[0] * 0.5 || r > blk.Radii[^1] * 1.5) return -1;
         double t = Wrap(Math.Atan2(d.Y, d.X) - blk.Theta0);
-        int k = (int)Math.Floor(t / blk.Dtheta);
+        int k = Array.BinarySearch(blk.Cut, blk.Theta0 + t);
+        k = k >= 0 ? k : ~k - 1;
         for (int kk = Math.Max(blk.Lo, k - 1); kk <= Math.Min(blk.Hi, k + 1); kk++)
             if (InPolygon(ColumnQuad(blk, kk), p)) return kk;
         return -1;
@@ -917,9 +1224,9 @@ internal sealed class PlanarBandMesher
         var (a, b, _, _) = _edges[e];
         var ts = new List<(double T, BandPt? P)> { (0, a), (1, b) };
         if (a.X != b.X)
-            foreach (double v in _gx) { double t = (v - a.X) / (b.X - a.X); if (t > 0 && t < 1) ts.Add((t, a.Y == b.Y ? new BandPt(v, a.Y) : new BandPt(v, a.Y + t * (b.Y - a.Y)))); }
+            foreach (double v in Between(_gx, a.X, b.X)) { double t = (v - a.X) / (b.X - a.X); if (t > 0 && t < 1) ts.Add((t, a.Y == b.Y ? new BandPt(v, a.Y) : new BandPt(v, a.Y + t * (b.Y - a.Y)))); }
         if (a.Y != b.Y)
-            foreach (double v in _gy) { double t = (v - a.Y) / (b.Y - a.Y); if (t > 0 && t < 1) ts.Add((t, a.X == b.X ? new BandPt(a.X, v) : new BandPt(a.X + t * (b.X - a.X), v))); }
+            foreach (double v in Between(_gy, a.Y, b.Y)) { double t = (v - a.Y) / (b.Y - a.Y); if (t > 0 && t < 1) ts.Add((t, a.X == b.X ? new BandPt(a.X, v) : new BandPt(a.X + t * (b.X - a.X), v))); }
         foreach (var (c0, c1) in covered) { ts.Add((Math.Clamp(c0, 0, 1), null)); ts.Add((Math.Clamp(c1, 0, 1), null)); }
         ts.Sort((x, y) => x.T.CompareTo(y.T));
         // one point per parameter value; a gridline crossing wins over a computed one
@@ -962,6 +1269,15 @@ internal sealed class PlanarBandMesher
             curEndCovered = covered.Any(cv => cv.T0 == pts[k + 1].T || cv.T1 == pts[k + 1].T);
         }
         if (curA is not null) yield return (curA.Value, curB!.Value, curComp);
+    }
+
+    /// <summary>The gridlines strictly between two coordinates, in ascending order.</summary>
+    private static IEnumerable<double> Between(double[] g, double u, double v)
+    {
+        double lo = Math.Min(u, v), hi = Math.Max(u, v);
+        int k = Array.BinarySearch(g, lo);
+        k = k >= 0 ? k + 1 : ~k;
+        for (; k < g.Length && g[k] < hi; k++) yield return g[k];
     }
 
     private static BandPt SP(Stack st, int i, int j)
@@ -1019,20 +1335,27 @@ internal sealed class PlanarBandMesher
         return Math.Abs(s.Cross(t)) < 1e-9 && s.Dot(t) < 0;
     }
 
+    /// <summary>The nearest boundary edge a ray from <paramref name="from"/> along <paramref name="dir"/> meets, and how
+    /// far along it; ties go to the lower edge index. The ray walks the edge bins in order and stops at the first bin
+    /// whose far side lies beyond a hit already found.</summary>
     private (double W, int Opp) RayWidth(BandPt from, BandPt dir, int self)
     {
         double best = double.PositiveInfinity; int who = -1;
-        for (int e = 0; e < _edges.Count; e++)
+        _edgeBins!.WalkRay(from, dir, _q, (ids, exit) =>
         {
-            if (e == self || _interior[e]) continue;
-            var (a, b, _, _) = _edges[e];
-            BandPt d = b - a;
-            double den = dir.Cross(d);
-            if (Math.Abs(den) < 1e-15) continue;
-            BandPt ap = a - from;
-            double t = ap.Cross(d) / den, u = ap.Cross(dir) / den;
-            if (t > 1e-9 && u >= -1e-12 && u <= 1 + 1e-12 && t < best) { best = t; who = e; }
-        }
+            foreach (int e in ids)
+            {
+                if (e == self || _interior[e]) continue;
+                var (a, b, _, _) = _edges[e];
+                BandPt d = b - a;
+                double den = dir.Cross(d);
+                if (Math.Abs(den) < 1e-15) continue;
+                BandPt ap = a - from;
+                double t = ap.Cross(d) / den, u = ap.Cross(dir) / den;
+                if (t > 1e-9 && u >= -1e-12 && u <= 1 + 1e-12 && (t < best || (t == best && e < who))) { best = t; who = e; }
+            }
+            return !(best <= exit);
+        });
         return (best, who);
     }
 
@@ -1044,7 +1367,8 @@ internal sealed class PlanarBandMesher
         foreach (var blk in _blocks)
             for (int k = blk.Lo; k <= blk.Hi; k++)
                 if (ConvexOverlap(h, OrientCcw(ColumnQuad(blk, k)))) return true;
-        for (int k = 0; k < _edges.Count; k++)
+        _edgeBins!.Collect(h.Min(p => p.X), h.Min(p => p.Y), h.Max(p => p.X), h.Max(p => p.Y), _q);
+        foreach (int k in _q)
         {
             if (k == e || k == opp || _interior[k]) continue;
             if (SegmentHitsConvex(_edges[k].A, _edges[k].B, h)) return true;
@@ -1110,6 +1434,20 @@ internal sealed class PlanarBandMesher
 
     private bool InMetal(BandPt p)
     {
+        if (_edgeBins is { } bins)
+        {
+            // the winding number counts only edges crossing the rightward ray from p, and every such edge is registered
+            // in a bin of p's row at or right of p's column
+            bins.CollectRowFrom(bins.Row(p.Y), bins.Col(p.X), _q);
+            int w = 0;
+            foreach (int e in _q)
+            {
+                var (a, b, _, _) = _edges[e];
+                if (a.Y <= p.Y) { if (b.Y > p.Y && (b - a).Cross(p - a) > 0) w++; }
+                else if (b.Y <= p.Y && (b - a).Cross(p - a) < 0) w--;
+            }
+            return w != 0;
+        }
         int wn = 0;
         for (int r = 0; r < _rings.Count; r++)
         {
@@ -1142,16 +1480,52 @@ internal sealed class PlanarBandMesher
         return Math.Max(_gx[ix + 1] - _gx[ix], _gy[iy + 1] - _gy[iy]);
     }
 
-    private double ObliqueDistance(BandPt p)
+    /// <summary>
+    /// R-pcm5b-5 — the band's size field at p: the minimum over oblique edges of the field each sets alone,
+    /// c₀ₑ + gₑ·dₑ(p), with cₑ its own first row and gₑ = rₑ − 1 its own strip's growth (the Manhattan fan's, ANT-2), and
+    /// the LOCAL c₀: the finest c₀ among the edges whose own field reaches p below the grid's pitch. Searched ring by ring
+    /// of bins outward from p; +∞ (and the smallest c₀ on the level) where no edge reaches below the grid's own pitch,
+    /// which caps the field.
+    /// </summary>
+    private (double H, double C0) Field(BandPt p)
     {
-        double best = double.PositiveInfinity;
-        for (int e = 0; e < _edges.Count; e++)
+        var bins = _obliqueBins!;
+        double cap = GridSize(p);
+        double best = double.PositiveInfinity, reachC0 = double.PositiveInfinity;
+        int col = bins.Col(p.X), row = bins.Row(p.Y);
+        bins.BeginRings();
+        for (int k = 0; ; k++)
         {
-            if (_interior[e]) continue;
-            var (a, b, _, _) = _edges[e];
-            if (IsOblique(a, b)) best = Math.Min(best, SegPointDist(a, b, p));
+            bins.CollectRing(col, row, k, _q);
+            foreach (int e in _q)
+            {
+                double c0 = _fieldC0[e];
+                if (double.IsNaN(c0)) continue;
+                var (a, b, _, _) = _edges[e];
+                double h = c0 + _fieldG[e] * SegPointDist(a, b, p);
+                if (h < best) best = h;
+                if (h < cap && c0 < reachC0) reachC0 = c0;
+            }
+            if (bins.CoversAll(col, row, k)) break;
+            double floorOutside = _fieldC0Min + _fieldGMin * bins.OutsideDistance(p, k);
+            if (best <= floorOutside || floorOutside >= cap) break;
         }
-        return best;
+        if (double.IsInfinity(reachC0)) reachC0 = _fieldC0Min;
+        return best < cap ? (best, reachC0) : (double.PositiveInfinity, reachC0);
+    }
+
+    /// <summary>The field one edge's rows set: their first row c₀ and the growth g = r − 1 of the fan that reaches the
+    /// bulk in them, r clamped as the Manhattan fan's is (<see cref="SurfaceMesher.MinGrowthRatio"/> …
+    /// <see cref="SurfaceMesher.MaxGrowthRatio"/>); a row set with no fan grows at the floor.</summary>
+    private static (double C0, double G) FieldOf(double[] ys)
+    {
+        double c0 = ys[1] - ys[0], bulk = 0;
+        for (int k = 1; k < ys.Length; k++) bulk = Math.Max(bulk, ys[k] - ys[k - 1]);
+        int fan = 0;
+        while (fan + 1 < ys.Length && ys[fan + 1] - ys[fan] < 0.99 * bulk) fan++;
+        double r = fan > 0 && bulk > c0 ? Math.Pow(bulk / c0, 1.0 / fan) : SurfaceMesher.MinGrowthRatio;
+        r = Math.Clamp(r, SurfaceMesher.MinGrowthRatio, SurfaceMesher.MaxGrowthRatio);
+        return (c0, r - 1);
     }
 
     private static double SegPointDist(BandPt a, BandPt b, BandPt p)
@@ -1249,11 +1623,61 @@ internal sealed class PlanarBandMesher
     /// <summary>Split every segment at any other segment's endpoint lying in its interior, so no vertex sits on a
     /// constraint it is not an end of. A protected face is never split: the points that would split it are its own row
     /// points, which are its ends already.</summary>
+    /// <summary>
+    /// R-pcm5b-9 — the drawn outline's pieces, with every end that lies within 10 % of the local c₀ of an EXACT point (a
+    /// grid node, a stack corner, a curved-row cut point) moved onto that point; a piece that collapses is dropped. A
+    /// drawn arc that stops a fraction of a micrometre short of the straight edge it meets (0.275 µm on a shipped divider)
+    /// otherwise leaves a jog no quality refinement can mesh without a sliver. The exact points never move, so the band
+    /// still meets the grid, the stacks and the curved rows on their own faces.
+    /// </summary>
+    /// <summary>R-pcm5b-9 — how close, as a fraction of the local c₀, a drawn outline vertex must be to an exact point
+    /// to be moved onto it. The drawn jogs measured on the shipped examples run from 0.2 % (a divider's arc) to 5.1 % (the
+    /// same divider's arm) of it; 10 % of c₀ is 0.3 % of a conductor's width with the edge mesh on.</summary>
+    public const double OutlineSnapFraction = 0.10;
+
+    private List<(BandPt A, BandPt B, bool Protected)> SnapOutline(List<(BandPt A, BandPt B, bool Protected)> exact,
+                                                                   List<(BandPt A, BandPt B)> outline)
+    {
+        var res = new List<(BandPt A, BandPt B, bool Protected)>(outline.Count);
+        if (exact.Count == 0) { foreach (var (a, b) in outline) res.Add((a, b, false)); return res; }
+        var pts = new List<BandPt>();
+        var seen = new HashSet<BandPt>();   // membership only
+        foreach (var (a, b, _) in exact) { if (seen.Add(a)) pts.Add(a); if (seen.Add(b)) pts.Add(b); }
+        var bins = new BandBins(pts.Min(p => p.X), pts.Min(p => p.Y), pts.Max(p => p.X), pts.Max(p => p.Y), Math.Max(16, pts.Count));
+        for (int i = 0; i < pts.Count; i++) bins.Add(i, pts[i].X, pts[i].Y, pts[i].X, pts[i].Y);
+        var near = new List<int>();
+        BandPt Snap(BandPt p)
+        {
+            if (seen.Contains(p)) return p;
+            double tol = OutlineSnapFraction * Field(p).C0;
+            if (!(tol > 0)) return p;
+            bins.Collect(p.X - tol, p.Y - tol, p.X + tol, p.Y + tol, near);
+            near.Sort();
+            BandPt best = p; double bestD = tol;
+            foreach (int i in near)
+            {
+                double d = (pts[i] - p).Len;
+                if (d < bestD) { bestD = d; best = pts[i]; }
+            }
+            return best;
+        }
+        foreach (var (a, b) in outline)
+        {
+            BandPt sa = Snap(a), sb = Snap(b);
+            if (sa != sb) res.Add((sa, sb, false));
+        }
+        return res;
+    }
+
     private static List<(BandPt A, BandPt B, bool Protected)> SplitAtVertices(List<(BandPt A, BandPt B, bool Protected)> segs)
     {
         var verts = new List<BandPt>();
         var seen = new HashSet<BandPt>();
         foreach (var s in segs) { if (seen.Add(s.A)) verts.Add(s.A); if (seen.Add(s.B)) verts.Add(s.B); }
+        // the vertices in bins, so each segment reads only the vertices near it (R-pcm5b-2)
+        var bins = new BandBins(verts.Min(v => v.X), verts.Min(v => v.Y), verts.Max(v => v.X), verts.Max(v => v.Y), Math.Max(16, verts.Count));
+        for (int i = 0; i < verts.Count; i++) bins.Add(i, verts[i].X, verts[i].Y, verts[i].X, verts[i].Y);
+        var near = new List<int>();
         var outSegs = new List<(BandPt, BandPt, bool)>();
         var have = new HashSet<(BandPt, BandPt)>();
         foreach (var (a, b, pr) in segs)
@@ -1262,13 +1686,18 @@ internal sealed class PlanarBandMesher
             double len = d.Len;
             var cuts = new List<(double T, BandPt P)>();
             if (!pr)
-                foreach (var v in verts)
+            {
+                bins.Collect(Math.Min(a.X, b.X) - 1e-7, Math.Min(a.Y, b.Y) - 1e-7, Math.Max(a.X, b.X) + 1e-7, Math.Max(a.Y, b.Y) + 1e-7, near);
+                near.Sort();
+                foreach (int vi in near)
                 {
+                    var v = verts[vi];
                     if (v == a || v == b) continue;
                     double t = (v - a).Dot(d) / (len * len);
                     if (t <= 1e-12 || t >= 1 - 1e-12) continue;
                     if (Math.Abs(d.Cross(v - a)) / len < 1e-7) cuts.Add((t, v));
                 }
+            }
             cuts.Sort((x, y) => x.T.CompareTo(y.T));
             BandPt prev = a;
             foreach (var (_, p) in cuts) { if (p != prev && have.Add((prev, p))) outSegs.Add((prev, p, pr)); prev = p; }
@@ -1279,7 +1708,8 @@ internal sealed class PlanarBandMesher
 
     private int ElementAt(BandPt q, List<Stack> stacks, List<int[]> stackIds)
     {
-        for (int si = 0; si < stacks.Count; si++)
+        if (_stackBins is not null) _stackBins.Collect(q.X, q.Y, q.X, q.Y, _q2); else _q2.Clear();
+        foreach (int si in _q2)
         {
             if (!InConvex(stacks[si].Hull, q)) continue;
             for (int k = 0; k < stacks[si].Rects.Length; k++)
@@ -1290,22 +1720,97 @@ internal sealed class PlanarBandMesher
             int k = BlockColumnAt(blk, q);
             if (k < 0) continue;
             int rows = blk.Radii.Length - 1;
+            if (blk.Tris[k] is { } fan)
+            {
+                foreach (var (pts, id) in fan) if (InPolygon(pts, q)) return id;
+                continue;
+            }
             for (int j = 0; j < rows; j++)
             {
                 BandPt a0 = blk.P(k, j), a1 = blk.P(k, j + 1), b1 = blk.P(k + 1, j + 1), b0 = blk.P(k + 1, j);
-                if (blk.Tri1[k, j] == blk.Tri2[k, j])
-                {
-                    if (InPolygon([a0, a1, b1, b0], q)) return blk.Tri1[k, j];
-                }
-                else
-                {
-                    if (InPolygon([a0, a1, b1], q)) return blk.Tri1[k, j];
-                    if (InPolygon([a0, b1, b0], q)) return blk.Tri2[k, j];
-                }
+                if (InPolygon([a0, a1, b1, b0], q)) return blk.FaceLo[k, j];
             }
         }
         return -1;
     }
+
+    /// <summary>
+    /// R-pcm5b-10 — one end column of a curved row as triangles that reach the quality floor. Each row line inside the
+    /// column (a chord from cut k to cut k + 1) is divided into pieces no longer than 1.5 × the thinner of the two rows it
+    /// separates, and each row's cell is zipped between its two divided lines, always taking the shorter diagonal. The
+    /// two cuts stay single edges, so the column meets the trapezoids beside it and the region beyond on whole faces; the
+    /// row lines are shared by the rows on either side, so the triangles conform among themselves. A thin fan row is
+    /// split into as many pieces as it needs; a thick row into one or two. Returns the triangles made.
+    /// </summary>
+    private int FanColumn(Block blk, int k, int layer, List<PlanarCell> elements, List<PlanarBandBasisSpec> bases)
+    {
+        int rows = blk.Radii.Length - 1;
+        var line = new BandPt[rows + 1][];
+        for (int j = 0; j <= rows; j++)
+        {
+            double tMin = double.PositiveInfinity;
+            if (j > 0) tMin = Math.Min(tMin, blk.Radii[j] - blk.Radii[j - 1]);
+            if (j < rows) tMin = Math.Min(tMin, blk.Radii[j + 1] - blk.Radii[j]);
+            BandPt a = blk.P(k, j), b = blk.P(k + 1, j);
+            int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / (FanPieceOverRow * tMin)));
+            line[j] = new BandPt[m + 1];
+            EmPoint am = ToM(a), bm = ToM(b);
+            for (int i = 0; i <= m; i++)
+            {
+                if (i == 0) { line[j][i] = a; continue; }
+                if (i == m) { line[j][i] = b; continue; }
+                double f = (double)i / m;
+                var pm = new EmPoint(am.X + f * (bm.X - am.X), am.Y + f * (bm.Y - am.Y));
+                var q = ToU(pm);
+                _exact[q] = pm;
+                line[j][i] = q;
+            }
+        }
+        var fan = new List<(BandPt[] Pts, int Id)>();
+        var byEdge = new Dictionary<(BandPt, BandPt), int>();   // lookups only: an edge → the first triangle on it
+        var edgeOrder = new List<((BandPt, BandPt) Key, int A)>();
+        void Edge(BandPt u, BandPt w, int id)
+        {
+            var key = u.X < w.X || (u.X == w.X && u.Y < w.Y) ? (u, w) : (w, u);
+            if (byEdge.TryGetValue(key, out int other))
+                bases.Add(new(other, -1, id, ToM(key.Item1), ToM(key.Item2)));
+            else { byEdge[key] = id; edgeOrder.Add((key, id)); }
+        }
+        int Tri(BandPt p0, BandPt p1, BandPt p2)
+        {
+            int id = elements.Count;
+            elements.Add(Element(_in.LayerIndex, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(p0), ToM(p1), ToM(p2)]))));
+            fan.Add(([p0, p1, p2], id));
+            Edge(p0, p1, id); Edge(p1, p2, id); Edge(p2, p0, id);
+            return id;
+        }
+        for (int j = 0; j < rows; j++)
+        {
+            BandPt[] lo = line[j], hi = line[j + 1];
+            int i = 0, h = 0, pL = lo.Length - 1, pH = hi.Length - 1;
+            int first = -1, lastTri = -1;
+            while (i < pL || h < pH)
+            {
+                bool advanceLo = i == pL ? false : h == pH || (lo[i + 1] - hi[h]).Len <= (lo[i] - hi[h + 1]).Len;
+                lastTri = advanceLo ? Tri(lo[i], lo[i + 1], hi[h]) : Tri(lo[i], hi[h + 1], hi[h]);
+                if (first < 0) first = lastTri;
+                if (advanceLo) i++; else h++;
+            }
+            // the triangle on cut k is the first one made (it holds lo[0]–hi[0]); the one on cut k + 1 is the last
+            blk.FaceLo[k, j] = first; blk.FaceHi[k, j] = lastTri;
+        }
+        _ = layer;
+        blk.Tris[k] = fan;
+        return fan.Count;
+    }
+
+    /// <summary>R-pcm5b-10 — the longest piece a fanned end column cuts a row line into, as a multiple of the thinner row
+    /// beside it. A right triangle with legs t and 2.5 t has a 21.8° angle, just above the 20° floor.</summary>
+    public const double FanPieceOverRow = 2.5;
+
+    /// <summary>R-pcm5b-10 — an end column's width, as a fraction of the curved row's thickest row (its two triangles
+    /// there meet at 26.6°); a narrower column needs fewer pieces in its thin rows.</summary>
+    public const double EndColumnOverBulkRow = 0.5;
 
     private static EmPoint[] Ccw(EmPoint[] r)
     {

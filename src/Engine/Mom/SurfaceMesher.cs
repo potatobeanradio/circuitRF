@@ -2236,7 +2236,15 @@ public static class SurfaceMesher
         {
             if (band[li] is not { } bl || !bl.Any) continue;
             levels.Add(new PlanarBandLevelCounts(li, bl.RotatedRectangles, bl.Trapezoids, bl.Triangles, basesPerLevel[li],
-                                                 bl.ArcPairs, bl.CutBacks + bl.FailedRegions));
+                                                 bl.ArcPairs, bl.CutBacks + bl.FailedRegions)
+            {
+                TrianglesExamined = bl.TrianglesExamined, ConstraintsExamined = bl.ConstraintsExamined,
+                EncroachmentTests = bl.EncroachmentTests, RefinementInsertions = bl.RefinementInsertions,
+                LeftProtected = bl.LeftProtected, LeftShort = bl.LeftShort, LeftOutside = bl.LeftOutside,
+                DeclinedByFloor = bl.DeclinedByFloor,
+                SliversAtProtectedFace = bl.SliversAtProtectedFace, SliversAtInputAngle = bl.SliversAtInputAngle,
+                SliversAtFloor = bl.SliversAtFloor, SliversOther = bl.SliversOther,
+            });
         }
         _ = firstElement;
         return new BandSummary(levels, minAngle, worstRatio);

@@ -9247,3 +9247,13 @@ preflight now meshes the feed-extended problem the run meshes, and a run on a ba
 carrying the mesh, until PCM-6. PCM-2's straight-edge rows reproduce through the mesher; concentric arcs come in
 below the staircase. On the shipped examples the triangles cost 1.4–2× on six setups and the triangulation did not finish
 in 150 s on six more, so Band stays out of the panel until PCM-9. `RESOLVED.md` §PCM-5.
+
+## PCM-5b — the band's speed, cost and quality on drawn boards (2026-12-01)
+
+The triangulator's refinement became a queue over one spatial index, and every band preflight on the shipped examples
+now finishes in under 2 s (six had run past 150 s). The size field became each edge's own, arcs were matched over the
+range both sides cover (after two tolerance defects that had kept every inner arc run from being found), drawn jogs are
+snapped onto the grid, and each curved row's end columns became narrow fanned triangle columns. Curved-row examples
+went to 0.53–1.06× the staircase's unknowns with every unexplained sliver gone; the taper, Hairpin and Interdigital
+remain over, for the reasons `RESOLVED.md` §PCM-5b gives. A spike showed triangle columns between differently centred
+row blocks conform, which is the construction a non-circular curve needs next.

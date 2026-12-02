@@ -59,13 +59,14 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
 
     public static TheoryData<string, int, int, int, double> Pcm2Rows => new()
     {
-        // fixture, N, rotated rectangles, triangles, smallest angle (RESOLVED.md §PCM-2)
-        { "line 15°", 511, 36, 214, 20.7 },
-        { "line 30°", 605, 36, 238, 20.7 },
-        // PCM-2's row is 870 / 334: the production band works in a frame anchored at the artwork's corner, so near-tie
-        // triangulation choices round differently from the spike's (RESOLVED.md §PCM-5)
-        { "line 45°", 864, 36, 330, 22.6 },
-        { "chamfered pad", 242, 12, 67, 21.9 },
+        // fixture, N, rotated rectangles, triangles, smallest angle. PCM-2's rows were 511 / 605 / 870 / 242 (RESOLVED.md
+        // §PCM-2), PCM-5's 511 / 605 / 864 / 242. PCM-5b's incremental refinement alone moved them by −3 / +2 / +3 / 0;
+        // its local size field (R-pcm5b-5) sizes the triangles from each edge's own c₀ and growth instead of the level's
+        // finest, and with it the rows are 118 / 118 / 182 / 34 unknowns cheaper, same stacks (RESOLVED.md §PCM-5b)
+        { "line 15°", 393, 36, 137, 20.7 },
+        { "line 30°", 487, 36, 158, 20.7 },
+        { "line 45°", 682, 36, 209, 21.4 },
+        { "chamfered pad", 208, 12, 46, 21.9 },
     };
 
     private static Pt[] Fixture(string name) => name switch
@@ -99,7 +100,9 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
     }
 
     /// <summary>A narrow arc is CURVED ROWS (R-pcm5-3b): 9 rows across, 10 trapezoid columns and a column of triangles at
-    /// each end (12 steps, against 16 drawn: the sagitta bound sets it), against 296 staircase unknowns. An arc pair drawn
+    /// each end (12 steps, against 16 drawn: the sagitta bound sets it), against 296 staircase unknowns. Since PCM-5b each
+    /// end column is half a bulk row wide and fanned to the quality floor (R-pcm5b-10), and is a column on top of the
+    /// step rule's, so the trapezoid columns are 12 and the triangles 52 where the diagonal split made 36. An arc pair drawn
     /// at two different steps is re-flattened at one and still meshed as rows, its area moving by less than the coarser
     /// edge's own flattening.</summary>
     [Fact]
@@ -110,7 +113,7 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
         Assert.Null(PlanarBandMesh.Validate(rep.Mesh));
         var lvl = Assert.Single(rep.BandLevels);
         output.WriteLine($"narrow arc: N {rep.UnknownCount}");
-        Assert.Equal((1, 90, 36, 0), (lvl.ArcPairs, lvl.CurvedRowCells, lvl.Triangles, lvl.RotatedRectangles));
+        Assert.Equal((1, 108, 52, 0), (lvl.ArcPairs, lvl.CurvedRowCells, lvl.Triangles, lvl.RotatedRectangles));
         // the re-flattening moves the outline by at most 5 % of the width along the outer edge (1.25e-3 measured)
         Assert.True(AreaError(problem, rep.Mesh) <= 0.05 * 10 * (65 * Math.PI / 2) / (10 * 60 * Math.PI / 2), $"area error {AreaError(problem, rep.Mesh):E2}");
         Assert.Equal(1, Conductors(rep.Mesh));
@@ -269,7 +272,7 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
         foreach (var b in rep.Mesh.Bases.Where(b => b.IsEdge))
             foreach (int ci in new[] { b.CellA, b.CellB })
                 Assert.False(rep.Mesh.Cells[ci].IsBlock, "a band basis names a local-grid block");
-        output.WriteLine($"72 µm line at 45°, local grid: N {rep.UnknownCount} (864 on the tensor grid)");
+        output.WriteLine($"72 µm line at 45°, local grid: N {rep.UnknownCount} (682 on the tensor grid)");
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

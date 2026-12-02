@@ -287,6 +287,30 @@ public sealed record PlanarBandLevelCounts(int LayerIndex, int RotatedRectangles
 {
     /// <summary>All band elements of the level.</summary>
     public int Elements => RotatedRectangles + CurvedRowCells + Triangles;
+
+    /// <summary>PCM-5b R-pcm5b-3 — the triangulators' work on this level: triangles examined (point location, cavity
+    /// search, edge walks, quality checks), subsegments read by encroachment tests, how many such tests, and how many
+    /// points refinement inserted. Counted, never timed, so a test can say the work grows linearly.</summary>
+    public long TrianglesExamined { get; init; }
+    public long ConstraintsExamined { get; init; }
+    public long EncroachmentTests { get; init; }
+    public long RefinementInsertions { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-9 — the bad triangles refinement left on this level, by reason: the circumcentre would
+    /// encroach only a protected face (a curved row's cut); every subsegment it would encroach is at the length floor;
+    /// the circumcentre falls outside the region; and skinny triangles the length floor declined outright.</summary>
+    public int LeftProtected { get; init; }
+    public int LeftShort { get; init; }
+    public int LeftOutside { get; init; }
+    public int DeclinedByFloor { get; init; }
+
+    /// <summary>PCM-5b R-pcm5b-9 — the level's triangulated-region triangles under 20°, by what forces each: beside a
+    /// curved row's cut (a protected face, which may not be split), at a small drawn angle, under the length floor (a
+    /// quarter of the local c₀), or none of these.</summary>
+    public int SliversAtProtectedFace { get; init; }
+    public int SliversAtInputAngle { get; init; }
+    public int SliversAtFloor { get; init; }
+    public int SliversOther { get; init; }
 }
 
 /// <summary>
