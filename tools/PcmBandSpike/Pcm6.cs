@@ -116,7 +116,9 @@ internal static class Pcm6
             }
 
             var f = setup.Frequency;
-            setup.Frequency = new CircuitRF.Core.Design.FrequencySpec(f.StartExpr, f.StopExpr, 3, f.Kind, f.StartUnit, f.StopUnit);
+            setup.Frequency = Environment.GetEnvironmentVariable("PCM6_FIRST") is not null
+                ? new CircuitRF.Core.Design.FrequencySpec(f.StartExpr, f.StartExpr, 1, f.Kind, f.StartUnit, f.StartUnit)   // the lowest swept point alone
+                : new CircuitRF.Core.Design.FrequencySpec(f.StartExpr, f.StopExpr, 3, f.Kind, f.StartUnit, f.StopUnit);
             (CircuitRF.Design.Layout.Em.EmRunResult R, double S) Solve(PlanarBoundaryCells bc)
             {
                 setup.PlanarMesh = drawn with { BoundaryCells = bc };
@@ -148,7 +150,8 @@ internal static class Pcm6
                     if (r.Data?["S"] is not { } c) { Console.Error.WriteLine($"{name}: {r.Status} {r.Error}"); continue; }
                     int m = c.Axes[1].Length;
                     Console.Error.WriteLine($"{name} N {r.PlanarMesh?.UnknownCount}: " + string.Join("; ", Enumerable.Range(0, c.Axes[0].Length).Select(fi =>
-                        $"{c.Axes[0].Values[fi] / 1e9:G4} GHz S11 {c.ComplexValues[fi * m * m].Magnitude:F3} S21 {c.ComplexValues[(fi * m + 1) * m].Magnitude:F3}")));
+                        $"{c.Axes[0].Values[fi] / 1e9:G4} GHz " + string.Join(" ", Enumerable.Range(0, m * m).Select(k =>
+                            $"S{k / m + 1}{k % m + 1} {c.ComplexValues[fi * m * m + k].Real:F4}{(c.ComplexValues[fi * m * m + k].Imaginary >= 0 ? "+" : "-")}j{Math.Abs(c.ComplexValues[fi * m * m + k].Imaginary):F4}")))));
                 }
             }
             setup.PlanarMesh = drawn;

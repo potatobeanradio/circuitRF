@@ -16335,9 +16335,11 @@ refuses walls; walls need Boundary cells = Band, so PCM-9's default decides whet
 
 ## PCM-7b — the band's rim at low frequency (2026-12-02)
 
-**Go/no-go: the whole-cell half of §PCM-7 §6 is fixed — the post reads 161.99 pH at 1 GHz (staircase 161.79; it read 208.38).
-A second, separate rim defect remains and is NOT contained: a band edge that spans only PART of a grid cell's face puts its
-half on a STRIP of that cell, and a loop through such a cell is not charge-free inside it (§3). That needs a design decision.**
+**Go/no-go: both halves of §PCM-7 §6 are fixed. The whole-cell half: the post reads 161.99 pH at 1 GHz (staircase 161.79;
+it read 208.38). The strip half (§3): a band half on part of a grid cell now puts its charge on the whole cell, and a loop
+through such a cell is frequency-flat (24.80 pH at 1 and 10 GHz; it read −938,718 / −9,326). On a transparent 45° line the
+strip defect moved S by ≤ 6e-4; on the Hairpin's stopband at 1.8 GHz by ~0.03, and Band now agrees with its own 8-across mesh
+there to 1.4e-3.**
 
 ### 1. Cause and fix
 
@@ -16367,12 +16369,48 @@ now +0.6 pH, Part A's wall's. **The Interdigital filter's 0.20 is not this defec
 fingers), or the strip defect below, which this does not touch. Test: `Pcm7ViaWallTests.ALoopAcrossTheBandsRim_HasTheSameInductanceAt1And10GHz`
 (0.5 s; fails without the fix at 51.79 against 55.55 pH).
 
-### 3. Open — a band half on a STRIP of a grid cell
+### 3. A band half on a STRIP of a grid cell — fixed by moving its charge to the whole cell
 
-On the same 45° line (MinCellsAcross 2), the first band edge into the grid covers half of cell 1's face (913.65 of 1,827.30 µm²),
-so its half's pulse is +1/A on that strip while the grid rooftop's is −1/A over the whole cell: a loop through the cell carries a
-charge dipole inside it. That 4-basis loop reads **−938,718 pH at 1 GHz and −9,326 pH at 10 GHz**, with this fix and without
-it — a real stiffness of the discrete space, not a quadrature mismatch, so no choice of P removes it. It is PCM-4's strip-half
-design meeting PCM-5's band faces that do not land on grid lines. Mending it means either keeping every band face whole on its
-grid cell (the mesher) or a half whose charge sits on the whole cell (the basis) — a design decision before PCM-9 makes Band
-the default. The wall regions do not hit it measurably (the post lands on 162 pH with walls).
+A band edge that spans only PART of a grid cell's face puts its half on a STRIP of that cell. Its charge was +1/A on the
+strip while the grid rooftop's is −1/A over the whole cell, so every loop through that cell carried a charge dipole inside
+it: on a 45° line at 2 across (the first band edge covers 913.65 of cell 1's 1,827.30 µm²) a 4-basis loop read
+**−938,718 pH at 1 GHz and −9,326 pH at 10 GHz**, whatever P was used — a stiffness of the discrete space, not quadrature.
+
+**Fix (the basis, not the mesher): a strip half keeps its current on the strip and puts its charge — the same ±1 — uniformly
+over the whole cell**, as the grid rooftop on that cell does. `PlanarBandCores.Half.ChargeSupport` names where the charge
+sits (its own support except for a strip) and `Div` is the density there; every scalar reader takes the charge support: the
+band rows' scatter and `EntryAt` (`PairMovedCharge`, through `ScalarMoment`), the accelerator's `BandEntryFill`, via × band
+and wall × band (`ScalarMoment`), and the accelerator's charge projection moments (`ProjectionMoments`). `ScalarMoment`
+integrates a pair in the band rows' own order (row support outer, the lower of two rows), so a charge it reads cancels the
+band halves' own to rounding. The vector term is untouched. This is the grid's own resolution of charge — one pulse per cell —
+on exactly the cells where the band meets the grid; the mesher alternative (every band face landing whole on a grid face) was
+not needed. Same loop after: **24.7952 pH at 1 GHz, 24.7968 at 10 GHz**. Test: `ALoopAcrossTheBandsRim_…` now runs through a
+strip and asserts one is in the loop (0.5 s; fails without the fix at −938,718 against −9,326 pH).
+
+**What it does to S-parameters** (Release, de-embedded, one frequency per solve; reference a 16-across staircase, N 6,325;
+edge mesh off on all of the 45° line's rows):
+
+| 45° line, 72 µm on GaAs | 0.5 GHz S11 / S21 before | after | VSWR / \|ΔS\| vs reference, before → after |
+|---|---|---|---|
+| Band 2 across (N 92) | 0.00214+j0.02484 / 0.997771∠−3.386° | 0.00222+j0.02439 / 0.997658∠−3.361° | 1.0335 / 2.06e-2 → 1.0344 / 2.10e-2 |
+| Band 4 across (N 380) | 0.00275+j0.03135 / 0.997348∠−3.893° | 0.00283+j0.03119 / 0.997253∠−3.883° | 1.0201 / 1.18e-2 → 1.0204 / 1.19e-2 |
+| Band 8 across (N 1,423) | 0.00327+j0.03621 / 0.996991∠−4.241° | 0.00344+j0.03601 / 0.996802∠−4.230° | 1.0101 / 5.7e-3 → 1.0105 / 5.9e-3 |
+
+The staircase at the same meshes reads 1.0329 / 1.98e-2 (2), 1.0194 / 1.14e-2 (4); at 1 GHz every row is smaller. **On a
+transparent line the defect moved S by ≤ 6e-4** — inside the mesh's own convergence, and Band and Staircase converge alike.
+
+Two shipped examples at their lowest swept frequency, Band against Staircase (`--pcm6 examples`, `PCM6_FIRST`):
+
+| Example | Band vs Staircase before | after |
+|---|---|---|
+| Delay, 1.2 GHz | VSWR 1.0327, \|ΔS\| 0.0539 | 1.0327, 0.0540 |
+| Hairpin, 1.8 GHz (stopband, \|S22\| ≈ 0.99) | VSWR 11.18, \|ΔS\| 0.0284 | 37.6, 0.0552 |
+
+**The Hairpin moved by ~0.03 in S22**, and after the fix the default Band mesh (N 646) sits 1.4e-3 from a Band mesh at 8 across
+(N 11,053: S22 −0.9272+j0.3460 against −0.9286+j0.3461), while the staircase is still moving with refinement (−0.9073+j0.3971
+at its default, −0.8960+j0.4207 at 8 across). So the strip defect was measurable on a real resonant structure at its lowest
+frequency, and Band now agrees with its own refinement there.
+
+Tests: the band, mesher, PCM-4/5/6/6b/7, via, accelerator, DC and port classes 360/360; Firewall 81/81; the Ui preflight
+classes 14/15, the one failure MIM14, pre-existing on HEAD. Staircase meshes never reach a band half: bit-identical (PCM-6b B2's
+grid near entries still 0 differ).

@@ -35,6 +35,7 @@ internal static class Pcm7
         else if (which == "mesh") MeshCheck();
         else if (which.StartsWith("solve:")) Production(which["solve:".Length..]);
         else if (which == "examples") Examples(Environment.GetEnvironmentVariable("PCM7_ONLY"));
+        else if (which == "strip") Strip();
         else Console.Error.WriteLine("--pcm7 kernel | oracle:backside|post|fence | count");
     }
 
@@ -694,6 +695,67 @@ internal static class Pcm7
         Complex cur = 0;
         foreach (int b in port) cur += x[b];
         return 1.0 / cur;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+    // PCM-7b — the partial-face strip: a 45° line on GaAs, Band against Staircase at several meshes, one frequency per solve
+    // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    private static void Strip()
+    {
+        double[] freqs = (Environment.GetEnvironmentVariable("PCM7_FREQS") ?? "0.5,1").Split(',')
+                         .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture) * 1e9).ToArray();
+        var runs = (Environment.GetEnvironmentVariable("PCM7_RUNS") ?? "Staircase:2,Band:2,Staircase:4,Band:4,Band:8,Staircase:16")
+                   .Split(',').Select(r => (Bc: Enum.Parse<PlanarBoundaryCells>(r.Split(':')[0]), Across: int.Parse(r.Split(':')[1]))).ToArray();
+        // ZLine(72 µm, 45°, 500 µm feeds, 300 µm oblique): the centre line offset by w/2, mitred
+        double w = 72, th = Math.PI / 4;
+        (double X, double Y)[] c = [(0, 0), (500, 0), (500 + 300 * Math.Cos(th), 300 * Math.Sin(th)), (1000 + 300 * Math.Cos(th), 300 * Math.Sin(th))];
+        var left = new List<EmPoint>(); var right = new List<EmPoint>();
+        for (int i = 0; i < c.Length; i++)
+        {
+            (double X, double Y) U((double X, double Y) a, (double X, double Y) b) { double l = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)); return ((b.X - a.X) / l, (b.Y - a.Y) / l); }
+            var dIn = i > 0 ? U(c[i - 1], c[i]) : U(c[0], c[1]);
+            var dOut = i < c.Length - 1 ? U(c[i], c[i + 1]) : dIn;
+            (double X, double Y) lIn = (-dIn.Y, dIn.X), lOut = (-dOut.Y, dOut.X);
+            double bx = lIn.X + lOut.X, by = lIn.Y + lOut.Y, bl = Math.Sqrt(bx * bx + by * by); bx /= bl; by /= bl;
+            double k = 0.5 * w / (bx * lIn.X + by * lIn.Y);
+            left.Add(new EmPoint((c[i].X + k * bx) * Um, (c[i].Y + k * by) * Um));
+            right.Add(new EmPoint((c[i].X - k * bx) * Um, (c[i].Y - k * by) * Um));
+        }
+        right.Reverse();
+        var poly = new PlanarPolygon([.. right, .. left]);
+        var problem = new PlanarProblem([new PlanarConductorLayer("Metal1", [poly], Gold, 3e-6, 100e-6)], GroundedSlab.GaAsStarter, freqs.Max());
+        PlanarPort[] ports = [new(1, new EmPoint(0, 0), PlanarPortSide.MinX, 50.0, 0),
+                              new(2, new EmPoint(c[3].X * Um, c[3].Y * Um), PlanarPortSide.MaxX, 50.0, 0)];
+        var results = new Dictionary<(string, double), Complex[]>();
+        Console.WriteLine("| mesh | f GHz | N | S11 | S21 | s |");
+        Console.WriteLine("|---|---|---|---|---|---|");
+        foreach (var (bc, across) in runs)
+            foreach (double f in freqs)
+            {
+                var ms = new PlanarMeshSettings(Auto: false, CellsPerWavelength: 20, MinCellsAcrossConductor: across)
+                { BoundaryCells = bc, EdgeMesh = false };
+                var sw = Stopwatch.StartNew();
+                var r = new PlanarKernel().Solve(problem, ms, ports, [f], new PlanarSolveSettings());
+                var sv = r.Data["S"].ComplexValues;
+                string key = $"{bc} {across}";
+                results[(key, f)] = [sv[0], sv[1], sv[2], sv[3]];
+                Console.WriteLine($"| {key} | {f / 1e9:G3} | {r.MeshReport.UnknownCount} | {sv[0].Real:F5}{(sv[0].Imaginary >= 0 ? "+" : "−")}j{Math.Abs(sv[0].Imaginary):F5} | " +
+                                  $"{sv[2].Magnitude:F6} ∠{sv[2].Phase * 180 / Math.PI:F3}° | {sw.Elapsed.TotalSeconds:F1} |");
+                Console.Out.Flush();
+            }
+        var refKey = $"{runs[^1].Bc} {runs[^1].Across}";
+        Console.WriteLine();
+        Console.WriteLine($"| mesh | f GHz | VSWR S11 / S22 vs {refKey} | max abs dS |");
+        Console.WriteLine("|---|---|---|---|");
+        foreach (var (bc, across) in runs.SkipLast(1))
+            foreach (double f in freqs)
+            {
+                var a = results[($"{bc} {across}", f)]; var b = results[(refKey, f)];
+                double v1 = RfCore.RfHelpers.VswrFromGamma(a[0], b[0]), v2 = RfCore.RfHelpers.VswrFromGamma(a[3], b[3]);
+                double d = Enumerable.Range(0, 4).Max(k => (a[k] - b[k]).Magnitude);
+                Console.WriteLine($"| {bc} {across} | {f / 1e9:G3} | {v1:F4} / {v2:F4} | {d:E2} |");
+            }
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

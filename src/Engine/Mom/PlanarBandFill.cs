@@ -206,14 +206,24 @@ public sealed class PlanarBandCores
     {
         public readonly int Support;
         public readonly int Basis;
+        /// <summary>The charge density, uniform over <see cref="ChargeSupport"/>.</summary>
         public readonly double Div;
         public readonly double F0, F1, F2, F3, F4, F5;   // row x: F0..F2, row y: F3..F5
+        /// <summary>PCM-7b — where the half's CHARGE sits: its own support, except for a half on a STRIP of a grid cell,
+        /// whose charge is spread over the whole cell (its current stays on the strip). A grid rooftop's charge is uniform
+        /// over the whole cell, so a strip's charge on the strip alone left every loop through that cell a charge dipole
+        /// inside it — a scalar term ∝ 1/ω that no choice of potential removes (RESOLVED.md §PCM-7b).</summary>
+        public readonly int ChargeSupport;
 
-        public Half(int support, int basis, double div, PlanarAffineCurrent c)
+        public Half(int support, int basis, double div, PlanarAffineCurrent c, int chargeSupport = -1)
         {
             Support = support; Basis = basis; Div = div;
             F0 = c.C0x; F1 = c.Mxx; F2 = c.Mxy; F3 = c.C0y; F4 = c.Myx; F5 = c.Myy;
+            ChargeSupport = chargeSupport < 0 ? support : chargeSupport;
         }
+
+        /// <summary>Whether the charge sits on the current's own support.</summary>
+        public bool ChargeOnSupport => ChargeSupport == Support;
     }
 }
 
@@ -331,8 +341,18 @@ public static partial class PlanarBandFill
                 continue;
             }
             var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, mesh.Bases[i]);
-            halves[2 * i]     = new PlanarBandCores.Half(SupportFor(ha), i, ha.Divergence, ha.Current);
-            halves[2 * i + 1] = new PlanarBandCores.Half(SupportFor(hb), i, hb.Divergence, hb.Current);
+            halves[2 * i]     = HalfOf(ha, i);
+            halves[2 * i + 1] = HalfOf(hb, i);
+        }
+
+        // PCM-7b — a half on a STRIP of a grid cell keeps its current on the strip and puts its charge (the same total,
+        // ±1) uniformly over the whole cell, as the grid rooftop on that cell does
+        PlanarBandCores.Half HalfOf(PlanarBasisHalf h, int basis)
+        {
+            int sp = SupportFor(h);
+            if (h.IsWholeCell) return new PlanarBandCores.Half(sp, basis, h.Divergence, h.Current);
+            int whole = supportOfCell[h.CellIndex];
+            return new PlanarBandCores.Half(sp, basis, h.Divergence * supports[sp].Area / supports[whole].Area, h.Current, whole);
         }
 
         int SupportFor(PlanarBasisHalf h)
@@ -652,7 +672,9 @@ public static partial class PlanarBandFill
                             var k = cores.Halves[cores.HalfOf[y]];
                             if (cores.IsGridBasis(h.Basis) && cores.IsGridBasis(k.Basis)) continue;   // the grid block's
                             if (a == c && h.Basis < k.Basis) continue;          // the same support: each pair once
-                            var v = Pair(h, k, rowA, rowQ, c, sv, ss);
+                            var v = h.ChargeOnSupport && k.ChargeOnSupport
+                                ? Pair(h, k, rowA, rowQ, c, sv, ss)
+                                : PairMovedCharge(h, k, rowA, c, sv, ss, cores, pr);
                             // a basis's own two halves on two supports: Z_ii holds P(h₀,h₁) AND P(h₁,h₀), and this
                             // unordered pair is visited once
                             if (a != c && h.Basis == k.Basis) v *= 2;
@@ -671,6 +693,16 @@ public static partial class PlanarBandFill
         int o = 9 * c;
         Complex t = Row(h.F0, h.F1, h.F2, k.F0, k.F1, k.F2, ka, o) + Row(h.F3, h.F4, h.F5, k.F3, k.F4, k.F5, ka, o);
         return sv * t + ss * (h.Div * k.Div) * kq[c];
+    }
+
+    /// <summary>PCM-7b — <see cref="Pair"/> for a half pair either of whose charges sits off its current's support (a strip
+    /// of a grid cell): the vector term on the supports, the scalar term on the charge supports.</summary>
+    private static Complex PairMovedCharge(in PlanarBandCores.Half h, in PlanarBandCores.Half k, Complex[] ka, int c,
+                                           Complex sv, Complex ss, PlanarBandCores cores, BandPairings pr)
+    {
+        int o = 9 * c;
+        Complex t = Row(h.F0, h.F1, h.F2, k.F0, k.F1, k.F2, ka, o) + Row(h.F3, h.F4, h.F5, k.F3, k.F4, k.F5, ka, o);
+        return sv * t + ss * (h.Div * k.Div) * ScalarMoment(cores, pr, h.ChargeSupport, k.ChargeSupport);
     }
 
     private static Complex Row(double a0, double a1, double a2, double b0, double b1, double b2, Complex[] K, int o)
@@ -752,7 +784,9 @@ public static partial class PlanarBandFill
                 SingularMoments(cores.Supports[h.Support], cores.Supports[k.Support], h.Support == k.Support, st,
                                 cores.Kernels > 2, q);
                 kq[k.Support] = PairKernel(cores, h.Support, k.Support, pr, -1, q, ka.AsSpan(9 * k.Support, 9));
-                z += Pair(h, k, ka, kq, k.Support, sv, ss);
+                z += h.ChargeOnSupport && k.ChargeOnSupport
+                    ? Pair(h, k, ka, kq, k.Support, sv, ss)
+                    : PairMovedCharge(h, k, ka, k.Support, sv, ss, cores, pr);
             }
         }
         if (PlanarConductorLoss.TableFor(st.ConductorLoss, cores.Mesh, omega) is { } zs)
