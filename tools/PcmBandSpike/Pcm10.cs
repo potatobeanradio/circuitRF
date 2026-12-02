@@ -11,6 +11,7 @@ using System.Numerics;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Engine.Mom;
 using RfCore;
+using NumFlat;
 
 internal static class Pcm10
 {
@@ -20,7 +21,114 @@ internal static class Pcm10
         else if (which == "taper") Taper();
         else if (which == "censusall") CensusAll();
         else if (which == "ladder") Ladder();
+        else if (which == "aimwall") AimWall();
         else Console.Error.WriteLine("--pcm10 census | taper");
+    }
+
+    /// <summary>R-pcm10-3 — the bordered accelerated operator against the dense band fill on the backside via at the end of a
+    /// feed (PCM10_FEED µm, PCM10_MIN cells across): per block, the largest entry difference and the product's.</summary>
+    private static void AimWall()
+    {
+        double feed = double.Parse(Environment.GetEnvironmentVariable("PCM10_FEED") ?? "600", CultureInfo.InvariantCulture);
+        int minc = int.Parse(Environment.GetEnvironmentVariable("PCM10_MIN") ?? "2", CultureInfo.InvariantCulture);
+        static EmPoint P(double x, double y) => new(x * 1e-6, y * 1e-6);
+        static PlanarPolygon R(double x0, double y0, double x1, double y1) => new([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)]);
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", (feed > 0 ? [R(-feed, -20, 1, 20), R(0, -50, 130, 50)] : [R(0, -50, 130, 50)]), 4.1e7, 3e-6, 100e-6)],
+            GroundedSlab.GaAsStarter, 10e9, Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [R(50, -30, 110, 30)], 4.1e7)]);
+        double omega = 2 * Math.PI * 10e9;
+        string cases = Environment.GetEnvironmentVariable("PCM10_CASES") ?? "wst";
+        foreach (var (name, bc, walls) in new[] { ("band, walls", PlanarBoundaryCells.Band, true), ("band, solid via", PlanarBoundaryCells.Band, false),
+                                                 ("staircase", PlanarBoundaryCells.Staircase, true) })
+        {
+            if (!cases.Contains(name[0] == 's' ? 't' : walls ? 'w' : 's')) continue;
+            var ms = new PlanarMeshSettings(Auto: false, CellsPerWavelength: 20, MinCellsAcrossConductor: minc) { BoundaryCells = bc, ViaWalls = walls };
+            var mesh = SurfaceMesher.Mesh(p, ms, PlanarEdgeReference.LocalConductorWidth).Mesh;
+            int n = mesh.Bases.Count;
+            var levels = PlanarLevels.From(p);
+            var sw = Stopwatch.StartNew();
+            var set = PlanarFrequencyKernel.Fit(p, 10e9).Set!;
+            Console.WriteLine($"   fit {sw.Elapsed.TotalSeconds:F1} s"); sw.Restart();
+            var st = PlanarFillSettings.Default;
+            Complex[,] z;
+            PlanarBorderedAimOperator op;
+            bool band = bc == PlanarBoundaryCells.Band;
+            if (band)
+            {
+                var dc = PlanarBandFill.BuildCores(mesh, st);
+                var zm = PlanarSystem.BuildMultiLevel(dc, set.For(dc.GridCores), levels, omega).Matrix;
+                z = new Complex[n, n]; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) z[i, j] = zm[i, j];
+                Console.WriteLine($"   dense {sw.Elapsed.TotalSeconds:F1} s"); sw.Restart();
+                var ac = PlanarBandFill.BuildCores(mesh, st, geometryOnlyGrid: true);
+                op = PlanarBorderedAimOperator.Build(PlanarAimGeometry.Build(ac, 100e-6, new PlanarAimSettings { KeepNearExact = true }),
+                                                     set.For(ac.GridCores), levels, omega);
+            }
+            else
+            {
+                var dc = PlanarFill.BuildCores(mesh, st);
+                var zm = PlanarSystem.BuildMultiLevel(dc, set.For(dc), levels, omega).Matrix;
+                z = new Complex[n, n]; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) z[i, j] = zm[i, j];
+                var ac = PlanarFill.BuildGeometryOnlyCores(mesh, st);
+                op = PlanarBorderedAimOperator.Build(PlanarAimGeometry.Build(ac, 100e-6, new PlanarAimSettings { KeepNearExact = true }),
+                                                     set.For(ac), levels, omega);
+            }
+            int nh = op.Report.HorizontalCount;
+            double zmax = 0; foreach (var v in z) zmax = Math.Max(zmax, v.Magnitude);
+            // border entries, by family of the vertical
+            double bWall = 0, bVia = 0, bZz = 0;
+            for (int k = nh; k < n; k++)
+            {
+                bool w = mesh.Bases[k].IsWall;
+                for (int j = 0; j < nh; j++) { double d = (op.ExactAt(k, j) - z[k, j]).Magnitude; if (w) bWall = Math.Max(bWall, d); else bVia = Math.Max(bVia, d); }
+                for (int j = nh; j < n; j++) bZz = Math.Max(bZz, (op.ExactAt(k, j) - z[k, j]).Magnitude);
+            }
+            double near = 0;
+            for (int i = 0; i < nh; i++) for (int j = 0; j < nh; j++) { var e = op.ExactAt(i, j); if (e != Complex.Zero) near = Math.Max(near, (e - z[i, j]).Magnitude); }
+            // the product, x on the horizontal block and on the border
+            var rng = new Random(1);
+            double Prod(int lo, int hi)
+            {
+                var x = new Complex[n]; for (int j = lo; j < hi; j++) x[j] = new Complex(rng.NextDouble() - 0.5, rng.NextDouble() - 0.5);
+                var y = op.Multiply(x); double d = 0, m = 0;
+                for (int i = 0; i < n; i++) { Complex r = 0; for (int j = lo; j < hi; j++) r += z[i, j] * x[j]; d = Math.Max(d, (y[i] - r).Magnitude); m = Math.Max(m, r.Magnitude); }
+                return d / m;
+            }
+            double ph = Prod(0, nh), pz = n > nh ? Prod(nh, n) : 0;
+            // the solve: a gap 100 µm from the feed's open end
+            var rhs = new NumFlat.Vec<Complex>(n);
+            var xs = Enumerable.Range(0, nh).Where(b => mesh.Bases[b].Direction == PlanarBasisDirection.X)
+                               .Select(b => (B: b, X: mesh.Cells[mesh.Bases[b].CellA].XMax)).ToList();
+            double gapUm = double.Parse(Environment.GetEnvironmentVariable("PCM10_GAP") ?? (100 - feed).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            double gx = xs.Select(t => t.X).OrderBy(x => Math.Abs(x - gapUm * 1e-6)).First();
+            foreach (var (b, x) in xs) if (x == gx) rhs[b] = 1.0;
+            var zc = new NumFlat.Mat<Complex>(n, n); for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) zc[i, j] = z[i, j];
+            var iDense = zc.Lu().Solve(rhs);
+            var iAim = op.Solve(rhs);
+            double dI = 0, mI = 0; for (int i = 0; i < n; i++) { dI = Math.Max(dI, (iDense[i] - iAim[i]).Magnitude); mI = Math.Max(mI, iDense[i].Magnitude); }
+            var res = op.Multiply(iAim) - rhs; double rr = 0; for (int i = 0; i < n; i++) rr = Math.Max(rr, res[i].Magnitude);
+            var resD = new Complex[n]; { var zi = op.Multiply(iDense); for (int i = 0; i < n; i++) resD[i] = zi[i] - rhs[i]; }
+            string solveLine = ($"   solve: |ΔI|/max|I| {dI / mI:E2}, {op.LastIterations} iterations, GMRES residual {op.LastResidual:E2}, " +
+                              $"max|Z_aim·I_aim − b| {rr:E2}, max|Z_aim·I_dense − b| {resD.Max(c => c.Magnitude):E2}, max|I| {mI:E2}");
+            Console.WriteLine($"{name}: N {n} (h {nh}, border {n - nh}, walls {mesh.Bases.Count(b => b.IsWall)}), near {op.Report.NearEntries / ((double)nh * nh):P0}; " +
+                              $"entry diff / max|Z|: border wall×h {bWall / zmax:E2}, via×h {bVia / zmax:E2}, zz {bZz / zmax:E2}, near hh {near / zmax:E2}; " +
+                              $"product: x on h {ph:E2}, x on border {pz:E2}  [{sw.Elapsed.TotalSeconds:F1} s]");
+            Console.WriteLine(solveLine);
+            Console.WriteLine($"     gap at x = {gx * 1e6:F2} µm on {rhs.Count(c => c != Complex.Zero)} bases; largest |I|:");
+            foreach (int b in Enumerable.Range(0, n).OrderByDescending(b => iDense[b].Magnitude).Take(6))
+            {
+                var bb = mesh.Bases[b];
+                string kind = bb.IsWall ? "wall" : bb.Direction == PlanarBasisDirection.Z ? "via" : bb.IsEdge ? "band edge" : bb.Direction.ToString();
+                var ca = mesh.Cells[bb.CellA];
+                Console.WriteLine($"     basis {b} {kind} cell A {bb.CellA} ({0.5e6 * (ca.XMin + ca.XMax):F1}, {0.5e6 * (ca.YMin + ca.YMax):F1}) B {bb.CellB}: I {iDense[b]:E3}");
+            }
+            foreach (int b in Enumerable.Range(0, n).OrderByDescending(b => (iDense[b] - iAim[b]).Magnitude).Take(6))
+            {
+                var bb = mesh.Bases[b];
+                string kind = bb.IsWall ? "wall" : bb.Direction == PlanarBasisDirection.Z ? "via" : bb.IsEdge ? "band edge" : bb.Direction.ToString();
+                var ca = mesh.Cells[bb.CellA];
+                Console.WriteLine($"     basis {b} {kind} at ({0.5e6 * (ca.XMin + ca.XMax):F1}, {0.5e6 * (ca.YMin + ca.YMax):F1}) µm: |ΔI| {(iDense[b] - iAim[b]).Magnitude:E2}, |I| {iDense[b].Magnitude:E2}");
+            }
+        }
     }
 
     private static string Only => Environment.GetEnvironmentVariable("PCM10_ONLY") ?? "Taper-MoM";
@@ -155,6 +263,7 @@ internal static class Pcm10
             ghz.ToString("R", CultureInfo.InvariantCulture), 1, CircuitRF.Core.Design.SweepKind.Linear, "GHz", "GHz");
         var drawn = setup.PlanarMesh.Resolved;
         string bc = Environment.GetEnvironmentVariable("PCM10_BC") ?? "Band";
+        setup.AcceleratedSolve = Environment.GetEnvironmentVariable("PCM10_AIM") == "1";
         foreach (var k in (Environment.GetEnvironmentVariable("PCM10_SCALE") ?? "1,2").Split(',').Select(int.Parse))
         {
             setup.PlanarMesh = drawn with
@@ -166,7 +275,7 @@ internal static class Pcm10
             var r = EmRunService.Run(setup, x.Source, Path.Combine(Path.GetTempPath(), "pcm10"));
             if (r.Data?["S"] is not { } s) { Console.WriteLine($"{x.Rel} {bc} ×{k} protect {PlanarBandMeshPublic()}: {r.Status} {r.Error}"); continue; }
             int n = s.Axes[1].Length;
-            Console.WriteLine($"{x.Rel} {bc} ×{k} protect {PlanarBandMeshPublic()} N {r.PlanarMesh?.UnknownCount} {sw.Elapsed.TotalSeconds:F0} s @ {ghz} GHz: " +
+            Console.WriteLine($"{x.Rel} {bc} ×{k} aim {setup.AcceleratedSolve} N {r.PlanarMesh?.UnknownCount} walls {r.PlanarMesh?.Mesh.Bases.Count(b => b.IsWall)} {sw.Elapsed.TotalSeconds:F0} s @ {ghz} GHz: " +
                 string.Join(" ", Enumerable.Range(0, n * n).Select(i => $"{s.ComplexValues[i].Real:R},{s.ComplexValues[i].Imaginary:R}")));
             Console.Out.Flush();
         }

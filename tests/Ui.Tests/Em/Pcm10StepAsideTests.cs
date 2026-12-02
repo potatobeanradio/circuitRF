@@ -2,6 +2,7 @@
 // calibration steps the band aside to the staircase.
 
 using System.Text.Json.Nodes;
+using CircuitRF.Engine;
 using CircuitRF.Engine.Mom;
 using Xunit;
 using Xunit.Abstractions;
@@ -13,8 +14,11 @@ public class Pcm10StepAsideTests(ITestOutputHelper output)
     /// <summary>
     /// The shipped Schiffman steps a band run aside to the staircase (its coupled feeds calibrate with a neighbour the
     /// profile probe reads gridline by gridline; PCM-6). Here it also carries an isolated grounded pad whose via is a WALL
-    /// under Band, and the accelerated solve is on: the check (<see cref="EmRunService.Preflight"/>) and the run must say the
-    /// same thing about it, because both ask <see cref="PlanarBandMesh.AcceleratedRefusal"/> of the band mesh.
+    /// under Band, and the accelerated solve is on: the check (<see cref="EmRunService.Preflight"/>) and the run must give
+    /// one verdict. Since R-pcm10-3 the accelerated solve refuses no wall mesh, so neither refuses: the run is stopped once
+    /// its sweep starts (the first frequency's Green's function), which it reaches only past every refusal — the context
+    /// it builds on the band mesh, the feed-clearance check and the step aside. (R-pcm10-2 had both refuse, with one
+    /// sentence; RESOLVED.md §PCM-10.)
     /// </summary>
     [Fact]
     public void AcceleratedWallsAndABandStepAside_TheCheckAndTheRunGiveOneVerdict()
@@ -36,13 +40,36 @@ public class Pcm10StepAsideTests(ITestOutputHelper output)
 
             var pre = EmRunService.Preflight(setup, source, null, memoryCeilingBytes: 16_000_000_000L);
             Assert.True(PlanarBandMesh.HasWalls(Assert.IsType<PlanarMeshReport>(pre.PlanarMesh).Mesh), "the pad's via is not a wall");
-            var run = EmRunService.Run(setup, source, Path.Combine(dir, "results"), memoryCeilingBytes: 16_000_000_000L);
-            output.WriteLine($"check: {pre.Refusal ?? "solves"}\nrun: {run.Status} {run.Error}");
 
-            Assert.Equal(pre.Refusal is null, run.Status == EmRunStatus.Ok);
-            if (pre.Refusal is not null) Assert.Contains(pre.Refusal, run.Error);
+            using var cts = new CancellationTokenSource();
+            var stages = new List<string>();
+            var control = new RunControl
+            {
+                Token = cts.Token,
+                Progress = new Sync(p =>
+                {
+                    if (stages.Count == 0 || stages[^1] != p.Stage) stages.Add(p.Stage);
+                    if (p.Stage.Contains("Green's function", StringComparison.Ordinal)) cts.Cancel();
+                }),
+            };
+            var run = EmRunService.Run(setup, source, Path.Combine(dir, "results"), cts.Token, control,
+                                       memoryCeilingBytes: 16_000_000_000L);
+            output.WriteLine($"check: {pre.Refusal ?? "solves"}\nrun: {run.Status} {run.Error}\n  " + string.Join("\n  ", stages));
+
+            Assert.Null(pre.Refusal);
+            Assert.Equal(EmRunStatus.Cancelled, run.Status);                 // stopped in its sweep, not refused before it
+            Assert.Contains(stages, s => s.Contains("Green's function", StringComparison.Ordinal));
+            // and it stepped aside on the way: the band mesh with its walls, then the staircase's before the sweep
+            int band = stages.IndexOf("meshing the wall vias"), regrid = stages.LastIndexOf("building the grid");
+            Assert.True(band >= 0 && regrid > band, "the run did not step aside");
+            Assert.DoesNotContain("building the conforming band", stages.Skip(regrid));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    private sealed class Sync(Action<RunProgress> report) : IProgress<RunProgress>
+    {
+        public void Report(RunProgress value) => report(value);
     }
 
     /// <summary>A 3 mm pad in the board's empty corner with the workspace's ground via at its centre.</summary>

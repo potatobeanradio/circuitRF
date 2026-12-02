@@ -222,6 +222,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
     }
 
     private readonly Action<long, long>? _factorProgress;
+    private readonly PlanarBandFill.WallEntries? _walls;
 
     private PlanarBorderedAimOperator(PlanarAimGeometry g, PlanarKernelSet set, PlanarLevels levels,
                                       double omega, PlanarFillDiagnostics? diagnostics,
@@ -238,6 +239,10 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         _gridOf = band?.GridBasisOf;
         var bandFill = band is null ? null : PlanarBandFill.BandEntryFill.General(band, set, levels, omega);
         _viaBand = band is null ? null : new PlanarBandFill.ViaBand(band, set, levels, bandFill!.Pairings, omega);
+        // PCM-10 R-pcm10-3 — a wall is a vertical basis like a grid via, so it sits in the dense border; its entries are the
+        // dense band fill's own (PlanarBandFill.WallEntries), never the grid's, which has no form for a segment footprint
+        _walls = band is not null && band.Mesh.Bases.Any(b => b.IsWall)
+            ? new PlanarBandFill.WallEntries(band, set, levels, bandFill!.Pairings, omega, _viaBand) : null;
         _nh   = g.HorizontalCount;
         _nz   = g.VerticalCount;
         _n    = _nh + _nz;
@@ -494,17 +499,20 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         //    PCM-6b — a band row is ViaBand's (the via × band arithmetic the dense band fill uses); a grid row is the
         //    grid's own, by grid index (G is the identity with no band).
         int G(int b) => _gridOf?[b] ?? b;
+        bool Wall(int k) => _walls is not null && _mesh.Bases[_nh + k].IsWall;
         PlanarFill.ForRowsOf(st, _nh, i =>
         {
             if (_gridOf is { } go && go[i] < 0)
             {
-                for (int k = 0; k < _nz; k++) _hz[(long)i * _nz + k] = _viaBand!.Entry(_nh + k, i);
+                for (int k = 0; k < _nz; k++)
+                    _hz[(long)i * _nz + k] = Wall(k) ? _walls!.Entry(_nh + k, i) : _viaBand!.Entry(_nh + k, i);
                 return;
             }
             int gi = G(i);
             var bi = _gmesh.Bases[gi];
             for (int k = 0; k < _nz; k++)
             {
+                if (Wall(k)) { _hz[(long)i * _nz + k] = _walls!.Entry(_nh + k, i); continue; }
                 int gj = G(_nh + k);
                 var bj = _gmesh.Bases[gj];
                 Complex s = ScalarSum(div, pulse, gi, gj);
@@ -521,11 +529,19 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // ── Z_zz: the via block, upper triangle then mirrored ─────────────────────────────────
         PlanarFill.ForRowsOf(st, _nz, k =>
         {
+            // walls follow every other basis (R-via-5), so a pair with a wall has it at l: its row, column k
+            if (Wall(k))
+            {
+                for (int l = k; l < _nz; l++)
+                    _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _walls!.Entry(_nh + l, _nh + k);
+                return;
+            }
             int i = G(_nh + k);
             var bi = _gmesh.Bases[i];
             int si = pr.SpanOfBasis[i];
             for (int l = k; l < _nz; l++)
             {
+                if (Wall(l)) { _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _walls!.Entry(_nh + l, _nh + k); continue; }
                 int j = G(_nh + l);
                 var bj = _gmesh.Bases[j];
 

@@ -1233,8 +1233,6 @@ hundred vias meshed 7.5 % smaller.
 - **A port must sit on a square end.** A port's feed is meshed on the grid. A port drawn on an oblique
   edge is refused with the edge named; draw a short feed square to the port's side at that end, or set
   Boundary cells to Staircase.
-- **The accelerated solve refuses a mesh with vias on their outline.** Turn Accelerated solve off to
-  solve it dense, or set Boundary cells to Staircase, which meshes the vias solid.
 - **The radiation pattern refuses any vertical current**, a via on its outline as much as a solid one.
   This is a limit of the far field, not of the band: a patch fed at its edge has a pattern on the band;
   one fed from below through a via has none on any model.

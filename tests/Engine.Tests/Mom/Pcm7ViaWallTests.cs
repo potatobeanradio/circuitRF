@@ -339,16 +339,20 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         Assert.Equal(expected, g, expected * 1e-12);
     }
 
-    // ── R-pcm7-4 — refused by name ────────────────────────────────────────────────────────────────────────────────
+    // ── PCM-10 R-pcm10-3 — walls in the accelerated solve ─────────────────────────────────────────────────────────
 
+    /// <summary>The accelerated solve takes a wall mesh: the bordered operator carries the walls in its dense border with
+    /// the dense band fill's own entries (<c>PlanarBandFill.WallEntries</c>, which the dense wall block reads too). Before,
+    /// the context refused it by name. The accuracy against the dense solve was measured in Release (`--pcm10 aimwall` and
+    /// the Pad example, RESOLVED.md §PCM-10 R-pcm10-3): a fill of a wall mesh is ~50 s in Debug even at N = 159.</summary>
     [Fact]
-    public void TheAcceleratedSolve_RefusesWallsByName()
+    public void TheAcceleratedSolve_TakesAWallMesh()
     {
         var mesh = MeshOf(Backside());
-        var ex = Assert.Throws<PlanarBandRefusedException>(() =>
-            new PlanarSolveContext(mesh, [], PlanarFillSettings.Default with { Aim = PlanarAimSettings.Default },
-                                   PlanarLevels.From(Backside()), 100e-6));
-        Assert.Contains("wall vias", ex.Message);
+        Assert.Contains(mesh.Bases, b => b.IsWall);
+        var ctx = new PlanarSolveContext(mesh, [], PlanarFillSettings.Default with { Aim = PlanarAimSettings.Default },
+                                         PlanarLevels.From(Backside()), 100e-6);
+        Assert.Same(mesh, ctx.Mesh);
     }
 
     // ── §PCM review — readers of a wall mesh ──────────────────────────────────────────────────────────────────────

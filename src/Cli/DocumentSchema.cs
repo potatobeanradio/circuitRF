@@ -470,7 +470,7 @@ internal static class DocumentSchema
             and a small convex via footprint carries its current on its outline (a wall; a ground via an
             internal port stands on stays solid); on artwork with no oblique edge and no such via the
             mesh is the staircase's. Staircase follows the grid; Conformal cuts the grid's boundary cells along the edge. Under Band a port must sit on
-            a square end of its feed, and the accelerated solve refuses a mesh with wall vias.
+            a square end of its feed.
 
         Every field the reader understands follows, with its default.
         """;

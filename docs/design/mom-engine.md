@@ -367,9 +367,9 @@ see the note after the L8b decision below.)
 > gridlines. **Band is the product default since PCM-9** (`EmSetup.DefaultPlanarMesh`); the engine
 > default stays `Staircase` so every engine-side number stays reproducible, and `Conformal` remains a
 > choice. Still refused under the band: a port drawn on an oblique edge (a port's feed stays on the
-> grid), the accelerated solve on a mesh with wall vias, and the far field on any vertical current
-> (walls included). Refinement driven by the solved current was measured (PCM-8) and not built.
-> `src/Engine/Mom/RESOLVED.md` §PCM-1 … §PCM-9.
+> grid) and the far field on any vertical current (walls included). Wall vias solve accelerated in the
+> bordered operator's dense border since PCM-10, with the dense fill's own wall entries. Refinement driven by the solved current was measured (PCM-8) and not built.
+> `src/Engine/Mom/RESOLVED.md` §PCM-1 … §PCM-10.
 >
 > **Sizing rules, as built.** λ_g is taken in the local dielectric at the sweep's HIGHEST frequency
 > (εᵣ, i.e. the shortest wavelength the structure can see — conservative, and the only value available

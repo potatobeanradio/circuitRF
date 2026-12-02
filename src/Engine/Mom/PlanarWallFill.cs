@@ -110,68 +110,97 @@ public static partial class PlanarBandFill
         int n = mesh.Bases.Count;
         var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
         if (walls.Length == 0) return;
-        var st = cores.Settings;
-        var vb = new ViaBand(cores, set, levels, pr, omega);
-        Complex sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
-        Complex ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
-
-        // the ẑẑ objects per span pair, resolved before the rows
-        ViaZIntegral.Span SpanOf(PlanarBasis b) => b.AttachesToGround
-            ? new(levels.GroundZ, levels.Of(b.LayerIndex))
-            : new(levels.Of(b.LayerIndex), levels.Of(b.LayerIndex + 1));
-        // A pair either of whose spans crosses a dielectric interface is PSV-3's split pair, exactly as the grid fills it: the
-        // bounded terms over every sub-span pair (normalised to the whole spans) and a list of prism terms — same-region
-        // asymptotes and the transmitted direct term — which a wall puts back with its panel core instead of a prism core.
-        var zz = new Dictionary<(ViaZIntegral.Span, ViaZIntegral.Span),
-                                (PlanarKernelTerms T, Func<double, Complex> Rem, ViaZIntegral.PrismTerm[] Prisms)>();
-        var verticals = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z).ToArray();
-        const GreensKernel kzz = GreensKernel.VerticalVectorPotential;
-        foreach (int w in walls)
-            foreach (int v in verticals)
-            {
-                var key = (SpanOf(mesh.Bases[w]), SpanOf(mesh.Bases[v]));
-                if (zz.ContainsKey(key)) continue;
-                var (si, sj) = key;
-                var subI = ViaZIntegral.SubSpans(si, set.Stack);
-                var subJ = ViaZIntegral.SubSpans(sj, set.Stack);
-                if (subI.Length == 1 && subJ.Length == 1)
-                {
-                    var t = ViaZIntegral.AveragedTerms(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM);
-                    zz[key] = (t, RemainderOf(t, cores), WholePrisms(set.Asymptote(kzz, si.Mid, sj.Mid), si, sj));
-                }
-                else
-                {
-                    var (t, prisms) = ViaZIntegral.SplitTerms(set, kzz, si, sj, subI, subJ, st.ViaZNodes, st.Order,
-                                                              cores.RhoFloorM, (za, zb) => set.GetMinusStaticAndTransmitted(kzz, za, zb));
-                    zz[key] = (t, RemainderOf(t, cores), prisms);
-                }
-            }
-
-        var barrel = WallBarrels(cores, levels, walls, omega);
-        PlanarFill.ForRowsOf(st, walls.Length, k =>
+        var we = new WallEntries(cores, set, levels, pr, omega);
+        PlanarFill.ForRowsOf(cores.Settings, walls.Length, k =>
         {
             int w = walls[k];
-            var bw = mesh.Bases[w];
-            var fw = ViaFoot.Of(mesh, bw);
-            var spw = SpanOf(bw);
-            for (int j = 0; j <= w; j++)
-            {
-                var bj = mesh.Bases[j];
-                Complex e;
-                if (bj.Direction != PlanarBasisDirection.Z)
-                    e = vb.WallEntry(w, j);
-                else
-                {
-                    var spj = SpanOf(bj);
-                    var (t, rem, prisms) = zz[(spw, spj)];
-                    var fj = ViaFoot.Of(mesh, bj);
-                    Complex core = BoundedMean(fw, fj, t, rem, cores.RhoFloorM) + SingularPanel(fw, fj, prisms);
-                    e = sv * spw.Length * spj.Length * core + ss * FootScalar(cores, pr, mesh, bw, bj);
-                }
-                if (j == w) e += barrel[k];
-                z.Lower(w, j) += e;
-            }
+            for (int j = 0; j <= w; j++) z.Lower(w, j) += we.Entry(w, j);
         });
+    }
+
+    /// <summary>
+    /// PCM-10 R-pcm10-3 — one entry of a wall's row, <c>Z[w, j]</c> for <c>j ≤ w</c> (walls follow every other basis): the dense
+    /// band fill's wall block reads it, and so does the accelerated solve's dense border
+    /// (<see cref="PlanarBorderedAimOperator"/>), so a wall means the same thing in both.
+    /// </summary>
+    internal sealed class WallEntries
+    {
+        private readonly PlanarBandCores _cores;
+        private readonly PlanarLevels _levels;
+        private readonly BandPairings _pr;
+        private readonly ViaBand _vb;
+        private readonly double _omega;
+        private readonly Complex _sv, _ss;
+        private readonly Dictionary<(ViaZIntegral.Span, ViaZIntegral.Span),
+                                    (PlanarKernelTerms T, Func<double, Complex> Rem, ViaZIntegral.PrismTerm[] Prisms)> _zz = [];
+
+        public WallEntries(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels, BandPairings pr, double omega,
+                           ViaBand? viaBand = null)
+        {
+            _cores = cores; _levels = levels; _pr = pr; _omega = omega;
+            _vb = viaBand ?? new ViaBand(cores, set, levels, pr, omega);
+            _sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
+            _ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
+            var mesh = cores.Mesh;
+            var st = cores.Settings;
+            int n = mesh.Bases.Count;
+
+            // the ẑẑ objects per span pair, resolved before the rows
+            // A pair either of whose spans crosses a dielectric interface is PSV-3's split pair, exactly as the grid fills it: the
+            // bounded terms over every sub-span pair (normalised to the whole spans) and a list of prism terms — same-region
+            // asymptotes and the transmitted direct term — which a wall puts back with its panel core instead of a prism core.
+            var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
+            var verticals = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z).ToArray();
+            const GreensKernel kzz = GreensKernel.VerticalVectorPotential;
+            foreach (int w in walls)
+                foreach (int v in verticals)
+                {
+                    var key = (SpanOf(mesh.Bases[w]), SpanOf(mesh.Bases[v]));
+                    if (_zz.ContainsKey(key)) continue;
+                    var (si, sj) = key;
+                    var subI = ViaZIntegral.SubSpans(si, set.Stack);
+                    var subJ = ViaZIntegral.SubSpans(sj, set.Stack);
+                    if (subI.Length == 1 && subJ.Length == 1)
+                    {
+                        var t = ViaZIntegral.AveragedTerms(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM);
+                        _zz[key] = (t, RemainderOf(t, cores), WholePrisms(set.Asymptote(kzz, si.Mid, sj.Mid), si, sj));
+                    }
+                    else
+                    {
+                        var (t, prisms) = ViaZIntegral.SplitTerms(set, kzz, si, sj, subI, subJ, st.ViaZNodes, st.Order,
+                                                                  cores.RhoFloorM, (za, zb) => set.GetMinusStaticAndTransmitted(kzz, za, zb));
+                        _zz[key] = (t, RemainderOf(t, cores), prisms);
+                    }
+                }
+        }
+
+        private ViaZIntegral.Span SpanOf(PlanarBasis b) => b.AttachesToGround
+            ? new(_levels.GroundZ, _levels.Of(b.LayerIndex))
+            : new(_levels.Of(b.LayerIndex), _levels.Of(b.LayerIndex + 1));
+
+        /// <summary><c>Z[w, j]</c>, <paramref name="w"/> a wall and <paramref name="j"/> ≤ <paramref name="w"/> any basis; the
+        /// wall's barrel on the diagonal.</summary>
+        public Complex Entry(int w, int j)
+        {
+            var mesh = _cores.Mesh;
+            var bw = mesh.Bases[w];
+            var bj = mesh.Bases[j];
+            Complex e;
+            if (bj.Direction != PlanarBasisDirection.Z)
+                e = _vb.WallEntry(w, j);
+            else
+            {
+                var spw = SpanOf(bw);
+                var spj = SpanOf(bj);
+                var (t, rem, prisms) = _zz[(spw, spj)];
+                var fw = ViaFoot.Of(mesh, bw);
+                var fj = ViaFoot.Of(mesh, bj);
+                Complex core = BoundedMean(fw, fj, t, rem, _cores.RhoFloorM) + SingularPanel(fw, fj, prisms);
+                e = _sv * spw.Length * spj.Length * core + _ss * FootScalar(_cores, _pr, mesh, bw, bj);
+            }
+            if (j == w && _cores.Settings.ConductorLoss is { } loss) e += loss.BarrelAt(mesh, _levels, bw, _omega);
+            return e;
+        }
     }
 
     /// <summary>The foot pulses of two vertical bases against each other, through the band's support-pair scalar moment.</summary>
@@ -296,18 +325,6 @@ public static partial class PlanarBandFill
     }
 
     /// <summary>Each wall's barrel, ohms: CL1.2 with the WHOLE footprint's area and perimeter, per unit ℓ/e.</summary>
-    private static Complex[] WallBarrels(PlanarBandCores cores, PlanarLevels levels, int[] walls, double omega)
-    {
-        var r = new Complex[walls.Length];
-        if (cores.Settings.ConductorLoss is not { } loss) return r;
-        var mesh = cores.Mesh;
-        for (int k = 0; k < walls.Length; k++)
-        {
-            r[k] = loss.BarrelAt(mesh, levels, mesh.Bases[walls[k]], omega);
-        }
-        return r;
-    }
-
     internal sealed partial class ViaBand
     {
         /// <summary>Z[w, b] for a WALL w and a horizontal basis b: <see cref="Entry"/> with the footprint a segment.</summary>

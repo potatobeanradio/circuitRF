@@ -17008,3 +17008,64 @@ inside the run's own `PlanarSolve.Run`. Refusing in both places is the one answe
 
 The fixture is the case: solved dense, the same copy's band run steps aside (`BandSteppedAsideNote`) and solves on the
 staircase (N 4,292, 52 s in Debug; measured once, not a test).
+
+### R-pcm10-3 — walls in the accelerated solve
+
+**What changed.** A wall is a vertical basis, so it already sat in `PlanarAimGeometry`'s vertical count (walls follow every
+other basis, R-via-5) and the projection never saw it. What refused it was the border fill: `PlanarBorderedAimOperator`
+read every vertical through the grid's own via arms by grid index, which a wall (a segment on the outline, no footprint
+cell) does not have. The dense band fill's wall block is now an object, `PlanarBandFill.WallEntries`, with one entry
+`Z[w, j]` for a wall `w` and any `j ≤ w` (the wall × horizontal term through `ViaBand.WallEntry`; the ẑẑ term per span
+pair; the barrel on the diagonal). `AddWallBlock` reads it, and so does the border: a wall column of `Z_hz` and any `Z_zz`
+pair with a wall in it. Everything else in the border, the near set, the grid and the preconditioner (the near LU with
+the border folded in by its Schur complement) is unchanged and carries walls without knowing. `PlanarBandMesh.AcceleratedRefusal`
+and `WallAcceleratedRefusal` are gone, so the run and the pre-run check lose the sentence together. The user page's band
+limits, the `reference em-setup` text and `docs/design/mom-engine.md` no longer list it; `mom-engine.html` regenerated
+(`DocGen --page`).
+
+**Gates.** Release, one solve at a time, `--pcm10 aimwall` (the backside via in its 130 × 100 µm pad, with a feed for the
+gap) and `--pcm10 ladder` with `PCM10_AIM`:
+
+| fixture | via | N (border) | near set | product vs dense | \|ΔI\|/max\|I\| |
+|---|---|---|---|---|---|
+| backside + 200 µm feed, 4 cells across | walls | 598 (4) | all of Z | 2.9e-9; border entries exact | 1.7e-5 |
+| | solid (Band or Staircase) | 735 (34) | all of Z | 2.2e-15 | 4.9e-9 |
+| backside + 1.5 mm feed, 2 cells across | walls | 586 (4) | 66 % | 3.4e-9 | 6.2e-5 |
+| | solid | 640 (24) | 67 % | 1.3e-9 | 2.5e-5 |
+| backside + 1 mm feed, 4 cells across | walls | 1,023 (4) | 54 % | 3.1e-8 | 9.2e-3 |
+| | solid | 1,160 (34) | 56 % | 1.9e-8 | 1.2e-3 |
+
+- R-emp-16's first gate is the accelerated PRODUCT against the dense one, with the fill's own accuracy (5.0e-6) as its
+  target. With walls it is 3e-9 to 3e-8, the same as with a solid via, and the wall columns of the border equal the dense
+  matrix's exactly.
+- |ΔI| is inside the 1e-4 the band's own accelerated tests use on the first two fixtures.
+- The third fixture is past the accelerator's default accuracy whatever the via (1.2e-3 solid). There walls read 7×
+  more, all of it in the ~1 % currents circulating beside the wall annulus (the largest |ΔI| 8e-6 on an |I| of 8e-6 at
+  x = 117 µm, between the via's outline at 110 and the pad's edge at 130).
+- On the first fixture the near set is all of Z, so the 1.7e-5 is the band's near entries (2.2e-9 from the dense band
+  fill's: the band's two fill paths, `BandEntryFill` against `FillLower`) amplified by the wall mesh's low-impedance
+  loop (two walls of one via close through the ground's image).
+- **The Pad example, 4.8 GHz, accelerated against dense** (N 2,803, 8 wall bases): max |ΔS| **7.9e-5** (S22), worst
+  VSWR 1.00016. On Staircase (solid vias, the accelerated path as it was) the same comparison reads 7.9e-5 and 1.000165,
+  so on the Pad the walls add nothing measurable to the accelerator's own error.
+- **Bit-identity.**
+  - The Pad's dense band S at 4.8 GHz is bit-identical to the run made before `WallEntries` existed (all 25 entries).
+  - A wall-free mesh builds no `WallEntries`, and its border takes the unchanged path.
+  - The staircase has no wall.
+
+**Found on the way.**
+- **A delta gap across grid rooftops on a wall pad is not a cut.** The wall annulus's triangles reach the pad's sides,
+  so band edges cross the gap's line beside the gap's rooftops. 1 V then drives a small loop of a few pH, and the dense
+  solve reads 2.4 A where a solid via reads 2.6e-4. A fixture's gap must sit on a feed. This is not a solver fault.
+- **A dense fill of a wall mesh is slow**: 16 s in Release at N = 159 (2.1 s with the same via solid) and ~50 s in Debug.
+  The wall × horizontal entries (fanned Duffy triangles per half) are most of it, and the accelerated build pays the same
+  entries (4.7 s).
+
+So the routine test is structural. `Pcm7ViaWallTests.TheAcceleratedSolve_TakesAWallMesh` replaces
+`TheAcceleratedSolve_RefusesWallsByName`: the context takes the wall mesh. R-pcm10-2's
+`Pcm10StepAsideTests.AcceleratedWallsAndABandStepAside_…` now finds neither refusing. It stops the run at its first
+Green's function (2 s), which the run reaches only past the band mesh's context, the clearance check and the step aside,
+and it asserts the step aside from the stage list (the band mesh with its wall vias, then a second grid with no band).
+
+**Tests.** `Engine.Tests` `Pcm7ViaWallTests|Pcm6bBand|AimAccelerator|AimCeiling|PlanarAim|Bordered` 39/39; `Ui.Tests`
+`Pcm10StepAsideTests|Pcm9BandDefaultTests|Pcm5BandPreflightTests|EmCliVerbTests|ConformalBoundaryCellsUiTests` 37/37.
