@@ -49,6 +49,12 @@ internal static class Pcm9
         }
     }
 
+    internal static IEnumerable<(string Cem, string Rel, EmSetup Setup, CircuitRF.Design.Layout.Em.EmLayoutSource Source)> PlanarSetups(string? only)
+        => Planar(only);
+
+    internal static (PlanarProblem Problem, IReadOnlyList<PlanarPort> Ports) ExtractPublic(EmSetup setup, CircuitRF.Design.Layout.Em.EmLayoutSource source)
+        => Extract(setup, source);
+
     private static string? Cws(string cem)
     {
         for (var d = Path.GetDirectoryName(cem); d is not null; d = Path.GetDirectoryName(d))

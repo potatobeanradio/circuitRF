@@ -160,6 +160,15 @@ internal sealed class PlanarBandMesher
 
     private readonly PlanarBandLevelInputs _in;
     private readonly double[] _gx, _gy;               // µm
+
+    /// <summary>Whether a–b is one whole face of one grid cell (both ends grid nodes, one pitch apart).</summary>
+    private bool IsWholeGridFace(BandPt a, BandPt b)
+    {
+        int ix0 = Array.IndexOf(_gx, a.X), iy0 = Array.IndexOf(_gy, a.Y), ix1 = Array.IndexOf(_gx, b.X), iy1 = Array.IndexOf(_gy, b.Y);
+        if (ix0 < 0 || iy0 < 0 || ix1 < 0 || iy1 < 0) return false;
+        return (ix0 == ix1 && Math.Abs(iy0 - iy1) == 1) || (iy0 == iy1 && Math.Abs(ix0 - ix1) == 1);
+    }
+
     private readonly int _nx, _ny;
     private readonly List<BandPt[]> _rings = [];
     private readonly List<(BandPt Min, BandPt Max)> _ringBox = [];
@@ -554,6 +563,13 @@ internal sealed class PlanarBandMesher
                 foreach (var (pa, pb, pr) in list)
                     if (!pr) idx.Add((cdt.Insert(pa, input: true), cdt.Insert(pb, input: true)));
                 foreach (var (ia, ib) in idx) cdt.InsertSegment(ia, ib);
+                // PCM-10 R-pcm10-1 — a whole grid face the region borders is never split by refinement: a split face leaves
+                // the kept cell behind it a STRIP half (+1/A_strip against its rooftop's −1/A_cell), and a loop through that
+                // cell carries a charge dipole, a 1/ω scalar residue (RESOLVED.md §PCM-10). A face recovery already split
+                // (a vertex of the region on it) stays split.
+                foreach (var (pa, pb, pr) in list)
+                    if (!pr && IsWholeGridFace(pa, pb))
+                        cdt.Protect(cdt.Insert(pa, input: true), cdt.Insert(pb, input: true));
                 double MaxR(BandPt p) => Math.Min(GridSize(p), Field(p).H) / Math.Sqrt(3);
                 // R-pcm5b-9 — the length floor is a quarter of the LOCAL c₀ (the c₀ of the edge that sets the field
                 // there), not of the finest edge anywhere on the level

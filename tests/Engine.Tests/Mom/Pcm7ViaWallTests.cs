@@ -259,7 +259,11 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
     /// <summary>A divergence-free current carries no charge, so its xᵀZx is the vector term alone and its loop inductance is
     /// the same at 1 GHz as at 10. A small HORIZONTAL loop across the band's rim (grid cells and band elements) read −197 pH
     /// at 1 GHz on the post's mesh while the band rows took a grid cell pair's potential from their own polygon moments; the
-    /// grid block's and theirs differed at quadrature level, and at 1 GHz the scalar block is ~10⁵ the vector one.</summary>
+    /// grid block's and theirs differed at quadrature level, and at 1 GHz the scalar block is ~10⁵ the vector one.
+    /// <para>PCM-10 R-pcm10-1 — and no band edge puts its half on a STRIP of a grid cell (a part of the cell, +1/A_strip
+    /// against the cell's own rooftop at −1/A_cell): a loop through such a cell carried a charge dipole and read −938,718 pH
+    /// at 1 GHz. The mesher no longer splits a grid face its region borders, so every loop is admissible here, and flat to
+    /// 1e-3.</para></summary>
     [Fact]
     public void ALoopAcrossTheBandsRim_HasTheSameInductanceAt1And10GHz()
     {
@@ -268,17 +272,16 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         var p = new PlanarProblem([new PlanarConductorLayer("Metal1", [line], 4.1e7, 3e-6, 100e-6)], GroundedSlab.GaAsStarter, F);
         var mesh = MeshOf(p, Band with { EdgeMesh = false, MinCellsAcrossConductor = 2 });
         int n = mesh.Bases.Count;
-        // a GRID rooftop into a cell that carries band halves: the loop through it closes through the band, so a grid cell
-        // carries both a grid half and a band half — the pairs whose potential the grid block and the band rows share
-        // (a band edge that spans only PART of a grid cell's face puts its half on a STRIP of that cell — a different support
-        // from the cell the grid rooftop's pulse covers, so such a loop is not charge-free inside the cell; those are left
-        // out here: RESOLVED.md §PCM-7b)
-        bool Whole(PlanarBasis b)
+        // no band edge's half is a strip of a GRID cell (a band element's own face may still be split: PMS-4)
+        foreach (var b in mesh.Bases.Where(b => b.IsEdge))
         {
             var (ha, hb) = PlanarBasisFunctions.HalfSupports(mesh, b);
-            return ha.IsWholeCell && hb.IsWholeCell;
+            Assert.True(ha.IsWholeCell || mesh.Cells[b.CellA].IsBand, $"a strip of grid cell {b.CellA}");
+            Assert.True(hb.IsWholeCell || mesh.Cells[b.CellB].IsBand, $"a strip of grid cell {b.CellB}");
         }
-        var usable = mesh.Bases.Select(b => !b.IsEdge || Whole(b)).ToArray();
+        // a GRID rooftop into a cell that carries band halves: the loop through it closes through the band, so a grid cell
+        // carries both a grid half and a band half — the pairs whose potential the grid block and the band rows share
+        var usable = mesh.Bases.Select(_ => true).ToArray();
         var touched = new HashSet<int>();
         for (int b = 0; b < n; b++)
             if (mesh.Bases[b].IsEdge && usable[b]) { touched.Add(mesh.Bases[b].CellA); touched.Add(mesh.Bases[b].CellB); }
@@ -319,7 +322,7 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         }
         double l1 = L(1e9), l10 = L(10e9);
         output.WriteLine($"loop of {loop.Length} bases: L {l1 * 1e12:F4} pH at 1 GHz, {l10 * 1e12:F4} pH at 10 GHz");
-        Assert.True(l10 > 0 && Math.Abs(l1 - l10) < 0.02 * l10, $"{l1 * 1e12:F4} pH against {l10 * 1e12:F4} pH");
+        Assert.True(l10 > 0 && Math.Abs(l1 - l10) < 1e-3 * l10, $"{l1 * 1e12:F4} pH against {l10 * 1e12:F4} pH");
     }
 
     // ── the barrel and the DC resistor ────────────────────────────────────────────────────────────────────────────

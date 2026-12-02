@@ -491,6 +491,15 @@ internal sealed class BandTriangulation
         throw new InvalidOperationException("vertex in no triangle");
     }
 
+    /// <summary>Marks an existing constrained edge a–b protected, so refinement never splits it. False when a–b is not an
+    /// edge (its recovery split it).</summary>
+    public bool Protect(int a, int b)
+    {
+        if (a == b || !EdgeExists(a, b)) return false;
+        _protected.Add(EdgeKey(a, b));
+        return true;
+    }
+
     /// <summary>Insert the segment a–b as a constraint, splitting at midpoints until each piece is an edge. A protected
     /// segment must already be an edge once its end points are in; it is never split.</summary>
     public void InsertSegment(int a, int b, bool isProtected = false, int depth = 0)

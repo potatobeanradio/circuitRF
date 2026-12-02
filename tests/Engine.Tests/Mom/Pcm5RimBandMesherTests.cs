@@ -62,11 +62,13 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
         // fixture, N, rotated rectangles, triangles, smallest angle. PCM-2's rows were 511 / 605 / 870 / 242 (RESOLVED.md
         // §PCM-2), PCM-5's 511 / 605 / 864 / 242. PCM-5b's incremental refinement alone moved them by −3 / +2 / +3 / 0;
         // its local size field (R-pcm5b-5) sizes the triangles from each edge's own c₀ and growth instead of the level's
-        // finest, and with it the rows are 118 / 118 / 182 / 34 unknowns cheaper, same stacks (RESOLVED.md §PCM-5b)
-        { "line 15°", 393, 36, 137, 20.7 },
-        { "line 30°", 487, 36, 158, 20.7 },
-        { "line 45°", 682, 36, 209, 21.4 },
-        { "chamfered pad", 208, 12, 46, 21.9 },
+        // finest, and with it the rows are 118 / 118 / 182 / 34 unknowns cheaper, same stacks (RESOLVED.md §PCM-5b).
+        // PCM-10 R-pcm10-1: refinement no longer splits a grid face the region borders (a split face left the cell behind it
+        // a strip), so 16 / 4 / 10 / 9 fewer unknowns, and the smallest angle is a triangle beside such a face
+        { "line 15°", 377, 36, 127, 14.8 },
+        { "line 30°", 483, 36, 156, 19.0 },
+        { "line 45°", 672, 36, 203, 19.3 },
+        { "chamfered pad", 199, 12, 41, 19.3 },
     };
 
     private static Pt[] Fixture(string name) => name switch

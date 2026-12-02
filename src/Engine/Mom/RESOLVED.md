@@ -16854,3 +16854,134 @@ strip residue, AIM on walls, merging beside a band) are not repeated.
 - Targeted classes, each project rebuilt first: `Engine.Tests` `~Pcm|~SurfaceMesher|~PlanarDcSolve|~Via|~PlanarCurrentDensity`
   230/230; `Ui.Tests` `~Pcm9|~EmRunService|~Preflight|~LocalGridCem|~ConformalBoundaryCells` plus
   `EmCliVerbTests.TheBand…`/`MeshOverride…` 41/42, the one failure the known HEAD `MIM14_…`; `Firewall.Tests` 81/81.
+
+## PCM-10 — the conforming-mesh series' open items (2026-12-02)
+
+`docs/briefs/brief-pcm-10-open-items.md`. One subsection per item, each its own commit. Harness: `tools/PcmBandSpike
+--pcm10` (`census`, `censusall`, `taper`, `ladder`); every solve one at a time under a memory watchdog, in Release.
+
+### R-pcm10-1 — the partial-face strip residue
+
+**The residue.** A band edge that covers only PART of a grid cell's face puts its half on a STRIP of that cell
+(`PlanarBasisHalf.IsWholeCell` false): charge +1/A_strip, where the cell's own grid rooftop has −1/A_cell. A loop through
+such a cell is divergence-free in the basis but carries a charge dipole inside the cell, so its scalar term does not
+cancel and grows as 1/ω: −938,718 pH at 1 GHz on the 45° line two cells across (PCM-7b, which left those loops out of its
+test).
+
+**Part A — why the reverted 3482903e2 broke the taper.** 3482903e2 moved every strip half's charge onto its whole cell
+(`ChargeSupport`, `PairMovedCharge`, the `ScalarMoment` reorder, `ProjectionMoments`, via/wall × band). Re-applied on a
+scratch copy with a per-half switch, the Klopfenstein taper at 6.25 GHz (band, |S11|; the 3D reference is a few
+hundredths):
+
+| charge moved for | \|S11\| |
+|---|---|
+| nothing (HEAD) | 0.037 |
+| every non-whole half (3482903e2) | 0.61 |
+| strips on band ELEMENTS only | 0.50 |
+| strips on grid cells only | 0.168 |
+| of those, the one corner grid cell with strips on two faces and no grid half | 0.168 |
+| grid cells whose band face is entirely strips | moves S by 1.5e-3 |
+| grid cells whose band face is partly strips | no change |
+
+The five readers (band rows, `EntryAt`, `BandEntryFill`, via/wall × band, `ProjectionMoments`) were consistent with each
+other; the move itself was the fault. **Moving charge is non-conforming** (q ≠ ∇·J), and its error is the distance the
+charge moves. On the taper, the chain stacks' rotated rectangles are 1.3–3.4 mm long, with up to 16–18 strips on one
+face: a strip a few tens of µm wide had its charge spread over the whole element, a displacement up to ~1.7 mm (λ_g/16 to
+λ_g/8 at 6.25 GHz). On the grid, the elongated corner cells (≈ 880 × 48 µm) moved charge up to ~440 µm. The HEAD basis
+is conforming, and its residue is a missing basis (the strip has no loop of its own), not a wrong charge. **So the fix
+is in the mesher: no strip on a grid cell.** The wall loop's −45.1 pH under 3482903e2 was not bisected separately; the
+mesher fix makes it moot.
+
+**Part B — the fix.** `PlanarBandMesher` marks every whole grid face a triangulated region borders as PROTECTED in its
+`BandTriangulation` (`BandTriangulation.Protect`, after the constraints are recovered), so refinement never splits it. A
+face that recovery itself already split (a region vertex on it) stays split: on the taper two grid cells keep a strip
+where an edge row of the flank ends 6.84 µm along a 43.66 µm face at the feed-lead/taper junction. That is geometry,
+not refinement. Band ELEMENTS keep their strips (taper 14, Balun 8, PatchBench 6, Broadband 1): PMS-4 allows a rotated
+rectangle's face to be split because a strip of a rectangle is a rectangle.
+
+Grid cells carrying a strip, every planar example (`--pcm10 censusall`, the run's mesh):
+
+| example | before | after | N before → after |
+|---|---|---|---|
+| Bagley | 9 | 0 | |
+| Balun | 14 | 0 | |
+| Broadband | 18 | 0 | |
+| Compact Rat-Race | 4 | 0 | |
+| Coupler | 8 | 0 | |
+| Delay | 4 | 0 | |
+| Gysel | 4 | 0 | |
+| Rat-Race | 18 | 0 | |
+| Schiffman | 2 | 0 | |
+| Unequal | 13 | 0 | |
+| Wilkinson | 32 | 0 | 2,814 → 2,750 |
+| Hairpin | 16 | 0 | 746 → 670 |
+| PatchBench | 14 | 0 | |
+| Klopfenstein taper | 7 | 2 | 1,657 → 1,598 |
+| Pad, Stage, TSV, Interdigital, Lumped LC (walls) | 10 / 8 / 2 / 4 / 4 | unchanged | unchanged |
+
+**Wall regions are left as they were, on measurement.** Two ways of clearing their strips were tried:
+- protecting the annulus's outer faces;
+- growing the region into the cell behind every face its triangulation split, up to eight rounds, blocks whole.
+
+Both cleared every wall example. Both moved the Through-Silicon Via away from its converged answer (14 GHz, |ΔS| of
+the rung from the ×3 rung):
+- unprotected: ×1/×2 1.0e-3 / 6.6e-4;
+- protected: 2.3e-3 at ×1;
+- grown: 2.0e-3 / 2.2e-3.
+
+The grown and unprotected ×3 answers agree to 4.5e-4. The wall loop barely notices: on the Interdigital idloop,
+walls − solid at 0.5 GHz is −14.7 pH unprotected and −13.9 grown, and its 0.5 → 2.4 GHz drift is 4.3 pH and 3.7 pH on
+~700 pH. Wall-region strips carry no measurable residue (the loop is flat to 0.6 %), and removing them costs the TSV
+accuracy. So the wall regions are as they were, and every wall example meshes exactly as before.
+
+**Gates.**
+- The loop across the rim (`Pcm7ViaWallTests.ALoopAcrossTheBandsRim_…`), the 45° line two cells across, with no basis
+  excluded any more:
+  - 27.4971 pH at 1 GHz, 27.4992 pH at 10 GHz, flat to 7.7e-5 (bound 1e-3);
+  - it asserts first that no band edge's half is a strip of a grid cell, and without the mesher change it fails there
+    ("a strip of grid cell 4").
+- The six-example check (`--pcm9 examples`, band against the 3D reference, VSWR / |ΔS|; PCM-9 → PCM-10):
+
+  | example | N | VSWR | \|ΔS\| |
+  |---|---|---|---|
+  | Pad | 2,803 | 1.0205 → 1.0205 | 0.0092 → 0.0092 |
+  | Klopfenstein | 1,657 → 1,598 | 1.0294 → 1.0320 | 0.0353 → 0.0375 |
+  | PatchBench | 2,580 | 1.2402 → 1.2402 | 0.0320 → 0.0320 |
+  | Through-Silicon Via | 228 | 28.4210 → 28.4210 | 0.0162 → 0.0162 |
+  | Hairpin | 746 → 670 | 10.3967 → 10.7468 | 0.5465 → 0.5503 |
+  | Lumped LC | 302 | 1.0054 → 1.0054 | 0.0027 → 0.0027 |
+
+  The two that move are the two whose band regions lost strips. Refinement ladders (MinCellsAcross and cells/λ both × k,
+  one frequency each; |ΔS| and VSWR of each rung from the ×3 rung of the same build):
+
+  | example | build | ×1 | ×2 | ×3 against the other build's ×3 |
+  |---|---|---|---|---|
+  | Klopfenstein, 12 GHz | before (N 1,657 / 3,483 / 6,489) | 1.15e-2, 1.0233 | 3.13e-3, 1.0049 | |
+  | | after (N 1,598 / 2,555 / 5,372) | 1.14e-2, 1.0231 | 3.83e-3, 1.0047 | 3.99e-4, 1.0005 |
+  | Hairpin, 2.4 GHz | before (671 / 1,692 / 3,320) | 1.77e-1, 1.4272 | 3.08e-2, 1.0642 | |
+  | | after (595 / 1,512 / 3,128) | 1.79e-1, 1.4347 | 3.07e-2, 1.0638 | 7.5e-5, 1.0001 |
+  | Hairpin, 1.8 GHz | before (646 / 1,583 / 3,020) | 3.36e-2 | 7.58e-3 | |
+  | | after (570 / 1,403 / 2,828) | 3.42e-2 | 7.59e-3 | 4.3e-5 |
+  | Pad, 4.8 GHz | after | 1.32e-2 (before 1.28e-2) | 3.79e-3 (3.76e-3) | 1.1e-5 |
+  | Lumped LC, 5 GHz | after | 4.34e-2 (4.34e-2) | 1.55e-2 (1.55e-2) | 3.8e-6 |
+
+  The two builds converge to one answer, and each default mesh's move from the other's is inside that mesh's own ×1 → ×3
+  spread (taper ~1e-2, Hairpin ~3e-2). The Hairpin's VSWR moves most because its S22 at 1.8 GHz is on resonance with
+  |S| ≈ 1, where a VSWR between two nearby reflections is large (VSWR 15 between its own ×1 and ×3).
+  The ladder's Pad and Lumped LC rows ran on the grown-wall build; at the shipped build they mesh as before.
+- The wall loop: −14.7 pH walls − solid (bound 25.4), unchanged.
+- Staircase: bit-identical by construction. The staircase never reaches `PlanarBandMesher` and wall regions exist only
+  under Band. The six-example table's staircase columns are unchanged (N 760 / 2,120 / 239 / 356 / 315 / 2,891).
+
+**What it costs.** A protected face cannot be split to repair a thin triangle beside it, so the band's smallest angle
+falls: PCM-2's fixtures 20.7 / 20.7 / 21.4 / 21.9° → 14.8 / 19.0 / 19.3 / 19.3°, with 16 / 4 / 10 / 9 fewer unknowns
+(`Pcm5RimBandMesherTests.G2_…`, re-pinned). The triangulator's encroachment tests per insertion rise (0.52 → 1.03 / 1.11
+per insertion at 600 / 1,200 / 2,400 µm on G4's taper) because an insertion beside a protected face is tested and
+declined. The subsegments one test reads stay flat (21.9 / 25.2 / 23.1), and that per-test figure is what
+`Pcm5bBandSpeedAndCostTests.G4_…` now asserts. Its claim was always that no test rescans everything.
+
+**Tests.** Targeted, each project rebuilt first:
+- `Engine.Tests` `~.Pcm|~SurfaceMesher|~Pms`: 235, five failing before the re-pins (G2's four counts and G4), all
+  passing after;
+- `Ui.Tests` `Pcm9BandDefaultTests`, `EmCliVerbTests`, `MeshAsMergedShapesUiTests`, `Pcm5BandPreflightTests`,
+  `ConformalBoundaryCellsUiTests`: 44/44.

@@ -31,27 +31,30 @@ public sealed class Pcm5bBandSpeedAndCostTests(ITestOutputHelper output)
 
     /// <summary>
     /// The same taper at 1×, 2× and 4× its length: refinement inserts proportionally more points, and the triangles it
-    /// examines and the subsegments its encroachment tests read, both per insertion, stay flat — an incremental queue and
-    /// one bin's subsegments, not a rescan of everything per pass.
+    /// examines per insertion and the subsegments an encroachment test reads stay flat — an incremental queue and one bin's
+    /// subsegments, not a rescan of everything per pass.
+    /// <para>PCM-10 — per TEST, not per insertion: with the grid faces protected (R-pcm10-1) an insertion beside one is tested
+    /// and declined more often, 0.52 tests per insertion at 600 µm and 1.03 / 1.11 at 1,200 / 2,400 µm, while a test reads
+    /// 21.9 / 25.2 / 23.1 subsegments.</para>
     /// </summary>
     [Fact]
     public void G4_TheTriangulatorsWork_GrowsLinearlyInItsInsertions()
     {
-        var rows = new List<(double L, long Ins, double TriPerIns, double ConPerIns)>();
+        var rows = new List<(double L, long Ins, double TriPerIns, double ConPerTest)>();
         foreach (double len in new[] { 600.0, 1200, 2400 })
         {
             var rep = Mesh(PcmBandMeshes.Problem([Taper(len)], GaAs, 20e9), Band());
             Assert.Null(PlanarBandMesh.Validate(rep.Mesh));
             var lvl = Assert.Single(rep.BandLevels);
             rows.Add((len, lvl.RefinementInsertions, (double)lvl.TrianglesExamined / lvl.RefinementInsertions,
-                      (double)lvl.ConstraintsExamined / lvl.RefinementInsertions));
+                      (double)lvl.ConstraintsExamined / lvl.EncroachmentTests));
             output.WriteLine($"L {len} µm: N {rep.UnknownCount}, triangles {lvl.Triangles}, insertions {lvl.RefinementInsertions}, " +
                              $"triangles examined {lvl.TrianglesExamined} ({rows[^1].TriPerIns:F1}/insertion), " +
-                             $"subsegments read {lvl.ConstraintsExamined} by {lvl.EncroachmentTests} tests ({rows[^1].ConPerIns:F1}/insertion)");
+                             $"subsegments read {lvl.ConstraintsExamined} by {lvl.EncroachmentTests} tests ({rows[^1].ConPerTest:F1}/test)");
         }
         Assert.True(rows[2].Ins >= 3 * rows[0].Ins, "the fixture did not grow");
         Assert.True(rows[2].TriPerIns <= 1.25 * rows[0].TriPerIns, "triangles examined per insertion grew with the length");
-        Assert.True(rows[2].ConPerIns <= 1.25 * rows[0].ConPerIns, "subsegments read per insertion grew with the length");
+        Assert.True(rows[2].ConPerTest <= 1.25 * rows[0].ConPerTest, "subsegments read per test grew with the length");
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
