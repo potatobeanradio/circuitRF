@@ -28,6 +28,7 @@ your own runs write.
 | **Combline** | MCLA, `Combline`, tapped | Three resonators 45° long, loaded by 0402 capacitors, tuned to an 8 % Chebyshev band |
 | **Edge-Coupled Bench** … **Combline Bench** | schematic | One per cell: the cell's circuit, the ideal prototype, and its Planar result where it has a setup |
 | `Edge-Coupled Bench.cdd` … `Combline Bench.cdd` | data display | One per bench, at the top of the workspace |
+| `Hairpin Samplers.cdd` | data display | The hairpin's two Planar setups, bisection against the rational sampler |
 
 ## Run it
 
@@ -100,6 +101,23 @@ The prototype is the edge-coupled one.
 
 The model holds the prototype's centre within 0.4 %. Planar's band is 1.6 % lower and 37 % narrower; `Coupling` = `Full`,
 which couples each hairpin's own two arms, narrows the model's by only 9 %, so most of that is something else.
+
+### The same board with the rational sampler
+
+`em/` holds a second setup, **Hairpin Planar Rational**: the same board and mesh on 401 points instead of 61, with
+**Sampler** set to **Rational** under Adaptive sampling. Run both setups and open `Hairpin Samplers.cdd`: |S21| and
+|S11| from each, and below them which points each run actually solved.
+
+![Hairpin Samplers.cdd: |S21| and |S11| of the hairpin from the 401-point rational setup as lines and the 61-point bisection setup as markers, and below them the solved points of each run.](pictures/hairpin-samplers.png)
+
+| Setup | Points asked for | Solved | Worst \|ΔS\| against every point solved |
+|---|---|---|---|
+| Hairpin Planar, Bisection | 61 | 54 | 1.6e-4 |
+| *the same, on 401 points* | 401 | 105 | 1.6e-4 |
+| Hairpin Planar Rational | 401 | 43 | 2.5e-5 |
+
+Rational needs no confirming solve per interval, and one rational function covers the passband from few points: it
+returns 401 points from 43 solves, fewer than bisection spends on 61. Both setups take under a minute on 16 threads.
 
 ## Cross-coupled open loops
 
