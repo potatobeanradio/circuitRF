@@ -645,6 +645,17 @@ public sealed class EmSetup
     public bool ResonanceSearch { get; set; }
 
     /// <summary>
+    /// <b>Which points adaptive sampling solves</b> (<c>PlanarAdaptiveSettings.Sampler</c>).
+    /// <see cref="PlanarFrequencySampler.Bisection"/>, the default, splits the requested grid at midpoints
+    /// and confirms every final interval with a solve. <see cref="PlanarFrequencySampler.Rational"/> fits
+    /// one rational model to every solved point and solves next where it and a cubic spline disagree most;
+    /// on smooth and resonant responses it needs fewer solves for the same tolerance. Read only while
+    /// <see cref="AdaptiveSampling"/> is on. Nullable + omitted at its default in the <c>.cem</c>, as
+    /// <see cref="ResonanceSearch"/> is.
+    /// </summary>
+    public PlanarFrequencySampler AdaptiveSampler { get; set; }
+
+    /// <summary>
     /// <b>M2 (brief-gazz-accuracy-ceiling) — take the ẑẑ Green's function from direct Sommerfeld
     /// integration instead of from the DCIM fit.</b> Planar kernel only, and only meaningful when the
     /// layout carries vias: it is the one block G_A^zz is ever evaluated in.
@@ -1109,6 +1120,7 @@ public sealed class EmSetup
         if (Mesh != EmMeshSettings.Default)                      set.Add("Mesh");
         if (!AdaptiveSampling)                                   set.Add("AdaptiveSampling");
         if (ResonanceSearch)                                     set.Add("ResonanceSearch");
+        if (AdaptiveSampler != PlanarFrequencySampler.Bisection) set.Add("AdaptiveSampler");
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
@@ -1187,6 +1199,7 @@ public sealed class EmSetup
         DispersionCorrection   = DispersionCorrection,
         AdaptiveSampling       = AdaptiveSampling,
         ResonanceSearch        = ResonanceSearch,
+        AdaptiveSampler        = AdaptiveSampler,
         DirectVerticalKernel   = DirectVerticalKernel,
         AcceleratedSolve       = AcceleratedSolve,
         ConductorThicknessCorrection = ConductorThicknessCorrection,

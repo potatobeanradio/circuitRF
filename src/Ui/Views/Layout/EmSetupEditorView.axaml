@@ -1861,6 +1861,17 @@
                                Text="{Binding ViewModel.AdaptiveSamplingDisabledReason}"
                                IsVisible="{Binding ViewModel.AdaptiveSamplingDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
+                    <!-- The sampler is a mode of adaptive sampling, so it sits under it and is enabled
+                         exactly when the resonance search is (planar analysis, adaptive sampling on). -->
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="16,4,0,0">
+                      <TextBlock Classes="lbl" Text="Sampler" VerticalAlignment="Center"/>
+                      <ComboBox Name="AdaptiveSamplerCombo" Classes="cell" MinWidth="110"
+                                ItemsSource="{x:Static em:EmSetupEditorViewModel.AdaptiveSamplerChoices}"
+                                SelectedItem="{Binding ViewModel.AdaptiveSampler}"
+                                IsEnabled="{Binding ViewModel.ResonanceSearchDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                                ToolTip.Tip="Bisection (the default) splits the grid at midpoints and confirms every final interval with a solve. Rational fits one rational model to every solved point and solves next where it and a cubic spline disagree most; it stops when the latest two solves each agreed with the model's prediction made without them. On smooth and resonant responses Rational needs fewer solves for the same tolerance."/>
+                    </StackPanel>
+
                     <!-- ANT-9. Directly under adaptive sampling because it is a MODE OF it, not a
                          peer: it needs the interpolant refinement builds, and it is the one control
                          in circuitRF that lets a sweep publish a frequency the user did not ask

@@ -91,9 +91,10 @@ public static class EmSnpProvenance
         PlanarProblem problem, PlanarMeshSettings mesh, IReadOnlyList<PlanarPort> ports,
         string setupName, string layoutRef, DateTimeOffset when,
         IReadOnlyList<string>? caveats = null,
-        IReadOnlyList<string>? portMap = null, string? stamp = null, int? unknowns = null)
+        IReadOnlyList<string>? portMap = null, string? stamp = null, int? unknowns = null,
+        PlanarFrequencySampler sampler = PlanarFrequencySampler.Bisection)
         => BuildHeader(PlanarKernel.KernelName,
-                       GeometryHash(problem), MeshHash(mesh, problem, ports), PortHash(ports),
+                       GeometryHash(problem), MeshHash(mesh, problem, ports, sampler), PortHash(ports),
                        setupName, layoutRef, when, caveats, PlanarKernel.ModelRevision, portMap, stamp, unknowns);
 
     /// <summary>
@@ -583,8 +584,21 @@ public static class EmSnpProvenance
     /// moved stays current (PMS-7 §2: never mark an unchanged mesh stale). Where the band does act the term reads
     /// <c>Band</c>, and a result stamped on the staircase reads stale, once. A ground via an internal port stands on is
     /// kept solid by the mesher and is not counted as a wall here either (§PCM review).</para>
+    ///
+    /// <para><b>The frequency sampler rides on the same hash</b> (<paramref name="sampler"/>, the one the run actually
+    /// used: bisection whenever adaptive sampling is off). Omitted at <see cref="PlanarFrequencySampler.Bisection"/>, so every
+    /// result stamped before the choice existed stays current; a result made by the other sampler reads as stale, and
+    /// <see cref="DescribeStaleness(string, PlanarProblem, PlanarMeshSettings, IReadOnlyList{PlanarPort}, PlanarFrequencySampler)"/>
+    /// names the sampler as what changed.</para>
     /// </summary>
-    public static string MeshHash(PlanarMeshSettings m, PlanarProblem? problem, IReadOnlyList<PlanarPort>? ports = null)
+    public static string MeshHash(PlanarMeshSettings m, PlanarProblem? problem, IReadOnlyList<PlanarPort>? ports = null,
+                                  PlanarFrequencySampler sampler = PlanarFrequencySampler.Bisection)
+        => Sha(MeshHashText(m, problem, ports) + SamplerTerm(sampler));
+
+    private static string SamplerTerm(PlanarFrequencySampler s) =>
+        s == PlanarFrequencySampler.Bisection ? "" : $"|sampler={s}";
+
+    private static string MeshHashText(PlanarMeshSettings m, PlanarProblem? problem, IReadOnlyList<PlanarPort>? ports)
     {
         var hashed = m;
         if (problem is not null && m.BoundaryCells == PlanarBoundaryCells.Band)
@@ -593,8 +607,8 @@ public static class EmSnpProvenance
             if (!SurfaceMesher.BandActsOn(meshed, m, ports)) hashed = m with { BoundaryCells = PlanarBoundaryCells.Staircase };
         }
         return problem is not null && SurfaceMesher.LocalGridStartsFromArtwork(problem, m)
-            ? Sha($"{MeshHashText(hashed)}|base=artwork")
-            : Sha(MeshHashText(hashed));
+            ? $"{MeshHashText(hashed)}|base=artwork"
+            : MeshHashText(hashed);
     }
 
     /// <summary>
@@ -678,9 +692,16 @@ public static class EmSnpProvenance
 
     /// <summary>D9 — the planar counterpart, so a planar run's stamp can go stale at all.</summary>
     public static string? DescribeStaleness(
-        string snpPath, PlanarProblem problem, PlanarMeshSettings mesh, IReadOnlyList<PlanarPort> ports)
-        => Compare(snpPath, GeometryHash(problem), MeshHash(mesh, problem, ports), PortHash(ports),
-                   "the layout geometry", "the ports", PlanarKernel.ModelRevision);
+        string snpPath, PlanarProblem problem, PlanarMeshSettings mesh, IReadOnlyList<PlanarPort> ports,
+        PlanarFrequencySampler sampler = PlanarFrequencySampler.Bisection)
+    {
+        string text = MeshHashText(mesh, problem, ports);
+        // The stamp's mesh hash matches this mesh under the OTHER sampler: the sampler is what changed.
+        var other = sampler == PlanarFrequencySampler.Bisection ? PlanarFrequencySampler.Rational : PlanarFrequencySampler.Bisection;
+        string meshLabel = TryRead(snpPath)?.MeshHash == Sha(text + SamplerTerm(other)) ? "the frequency sampler" : "the mesh settings";
+        return Compare(snpPath, GeometryHash(problem), Sha(text + SamplerTerm(sampler)), PortHash(ports),
+                       "the layout geometry", "the ports", PlanarKernel.ModelRevision, meshLabel);
+    }
 
     /// <param name="modelRevision">
     /// <b>The physics the run about to be written solves</b>, or null for a kernel that has no such
@@ -690,14 +711,14 @@ public static class EmSnpProvenance
     /// </param>
     private static string? Compare(
         string snpPath, string geometry, string mesh, string ports,
-        string geometryLabel, string portLabel, string? modelRevision = null)
+        string geometryLabel, string portLabel, string? modelRevision = null, string meshLabel = "the mesh settings")
     {
         var stamp = TryRead(snpPath);
         if (stamp is null) return null;
 
         var changed = new List<string>();
         if (stamp.GeometryHash != geometry) changed.Add(geometryLabel);
-        if (stamp.MeshHash     != mesh)     changed.Add("the mesh settings");
+        if (stamp.MeshHash     != mesh)     changed.Add(meshLabel);
         if (stamp.PortHash     != ports)    changed.Add(portLabel);
 
         // The document is only half the question. A file whose three hashes all match can still hold

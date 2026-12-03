@@ -971,6 +971,10 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _dispersionCorrection;
     [ObservableProperty] private bool   _adaptiveSampling = true;
     [ObservableProperty] private bool   _resonanceSearch;
+    [ObservableProperty] private PlanarFrequencySampler _adaptiveSampler;
+
+    /// <summary>The adaptive sampler's two choices, for the combo under the Adaptive sampling check box.</summary>
+    public static IReadOnlyList<PlanarFrequencySampler> AdaptiveSamplerChoices { get; } = Enum.GetValues<PlanarFrequencySampler>();
     [ObservableProperty] private bool   _directVerticalKernel;
     [ObservableProperty] private bool   _acceleratedSolve;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
@@ -1750,6 +1754,15 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ResonanceSearchDisabledReason));
     }
 
+    partial void OnAdaptiveSamplerChanged(PlanarFrequencySampler value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.AdaptiveSampler) return;
+        var before = SnapshotJson();
+        Working.AdaptiveSampler = value;
+        CommitEdit(before, "Change adaptive sampler");
+    }
+
     partial void OnResonanceSearchChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2244,6 +2257,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         DispersionCorrection = Working.DispersionCorrection;
         AdaptiveSampling     = Working.AdaptiveSampling;
         ResonanceSearch      = Working.ResonanceSearch;
+        AdaptiveSampler      = Working.AdaptiveSampler;
         DirectVerticalKernel = Working.DirectVerticalKernel;
         AcceleratedSolve     = Working.AcceleratedSolve;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;

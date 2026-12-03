@@ -1360,6 +1360,7 @@ public static class EmRunService
                           // note below for what happens when the panel asks for one without the
                           // other.
                           Search = setup.ResonanceSearch ? PlanarResonanceSettings.Default : null,
+                          Sampler = setup.AdaptiveSampler,
                       }
                     : null,
                 MaxDegreeOfParallelism = EmSolveCores.Sanitise(maxCores),
@@ -1571,7 +1572,7 @@ public static class EmRunService
 
         // D9/R-res-9 — compare BEFORE overwriting, exactly as kernel A does.
         string snpPath = paths.SnpPath(ports.Ports.Count);
-        if (EmSnpProvenance.DescribeStaleness(snpPath, problem, setup.PlanarMesh, ports.Ports)
+        if (EmSnpProvenance.DescribeStaleness(snpPath, problem, setup.PlanarMesh, ports.Ports, SamplerUsed(setup))
             is { } staleWarning)
             warnings.Add(staleWarning);
 
@@ -1660,7 +1661,7 @@ public static class EmRunService
                 // calibration's validity, so an ordinary .sNp is byte-identical to one written
                 // before this existed.
                 EmSnpProvenance.ValidityCaveats(solve),
-                portMap, stamp, solve?.UnknownCount));
+                portMap, stamp, solve?.UnknownCount, SamplerUsed(setup)));
 
         Directory.CreateDirectory(Path.GetDirectoryName(snpBasePath)!);
 
@@ -1673,6 +1674,11 @@ public static class EmRunService
         if (result.Status != TouchstoneExportStatus.Ok)
             throw new InvalidOperationException($"Touchstone export returned {result.Status}.");
     }
+
+    /// <summary>The sampler a planar run actually used, which the provenance hash carries: bisection whenever adaptive
+    /// sampling is off, because then no sampler chose anything.</summary>
+    private static PlanarFrequencySampler SamplerUsed(EmSetup setup) =>
+        setup.AdaptiveSampling ? setup.AdaptiveSampler : PlanarFrequencySampler.Bisection;
 
     /// <summary>The layout line of the provenance stamp — the reference alone, as it always was, or the
     /// reference and the solve region when one is set, so a Touchstone file read months later still

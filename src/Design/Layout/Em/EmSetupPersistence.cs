@@ -1641,6 +1641,14 @@ public sealed class CemFile
     public bool?   ResonanceSearch       { get; set; }
 
     /// <summary>
+    /// Which points adaptive sampling solves: <c>"Rational"</c> solves next where a rational model of the
+    /// solved points and a cubic spline disagree most. <b>Null means <c>Bisection</c></b>, which is what
+    /// every <c>.cem</c> written before the choice existed means, so such a file loads and re-serialises
+    /// byte-identically.
+    /// </summary>
+    public PlanarFrequencySampler? AdaptiveSampler { get; set; }
+
+    /// <summary>
     /// M2 — <b>null means off</b>, which is what every <c>.cem</c> written before it means. Nullable
     /// + <c>WhenWritingNull</c> (the document-wide default) so such a file loads AND re-serialises
     /// byte-identically, exactly as <see cref="AnalysisKind"/> and <see cref="PlanarMesh"/> do.
@@ -1982,6 +1990,7 @@ public static class EmSetupPersistence
         DispersionCorrection  = s.DispersionCorrection,
         AdaptiveSampling      = s.AdaptiveSampling ? null : false,
         ResonanceSearch       = s.ResonanceSearch ? true : null,
+        AdaptiveSampler       = s.AdaptiveSampler == PlanarFrequencySampler.Bisection ? null : s.AdaptiveSampler,
         DirectVerticalKernel  = s.DirectVerticalKernel ? true : null,
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
@@ -2120,6 +2129,7 @@ public static class EmSetupPersistence
         DispersionCorrection  = f.DispersionCorrection,
         AdaptiveSampling      = f.AdaptiveSampling ?? true,
         ResonanceSearch       = f.ResonanceSearch ?? false,
+        AdaptiveSampler       = f.AdaptiveSampler ?? PlanarFrequencySampler.Bisection,
         DirectVerticalKernel  = f.DirectVerticalKernel ?? false,
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
