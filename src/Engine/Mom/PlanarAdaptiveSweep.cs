@@ -157,10 +157,14 @@ public static class PlanarAdaptiveSweep
     /// sweep, never to this call's <paramref name="targets"/>: a found frequency is always also a
     /// NODE, so it comes back through the bit-for-bit branch above like any other solved point, and
     /// the user's own grid is modelled from exactly the nodes it always was.</para>
+    ///
+    /// <para><see cref="PlanarInterpolant.Aaa"/> is one global fit, made once here at
+    /// <paramref name="aaaRelTol"/> and evaluated at every target; no other interpolant reads it.</para>
     /// </summary>
     public static Mat<Complex>[] Model(
         IReadOnlyList<double> nodes, IReadOnlyList<Mat<Complex>> values,
-        IReadOnlyList<double> targets, PlanarInterpolant interpolant)
+        IReadOnlyList<double> targets, PlanarInterpolant interpolant,
+        double aaaRelTol = PlanarAaa.DefaultRelTol)
     {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(values);
@@ -169,11 +173,15 @@ public static class PlanarAdaptiveSweep
             throw new ArgumentException("one value per node", nameof(values));
         if (nodes.Count == 0) throw new ArgumentException("at least one node", nameof(nodes));
 
+        var aaa = interpolant == PlanarInterpolant.Aaa && nodes.Count > 1
+            ? PlanarAaa.FitMatrices(nodes, values, aaaRelTol) : null;
         var outp = new Mat<Complex>[targets.Count];
         for (int t = 0; t < targets.Count; t++)
         {
             int exact = IndexOfNode(nodes, targets[t]);
-            outp[t] = exact >= 0 ? values[exact] : PredictAt(nodes, values, targets[t], interpolant);
+            outp[t] = exact >= 0 ? values[exact]
+                    : aaa is not null ? aaa.EvaluateMatrix(targets[t], values)
+                    : PredictAt(nodes, values, targets[t], interpolant);
         }
         return outp;
     }

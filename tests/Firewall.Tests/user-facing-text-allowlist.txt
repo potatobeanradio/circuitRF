@@ -474,6 +474,8 @@ src/Engine/Mom/PlanarFill.cs|{caller} needs cores in the {layout} layout and the
 src/Engine/Mom/PlanarConductorPower.cs|The Gram matrix is of a {Gram.UnknownCount}-unknown mesh and this one has 
 src/Engine/Mom/PlanarConductorPower.cs|The solution has {basisCurrents.Count} unknowns and the mesh has 
 src/Engine/Mom/PlanarGram.cs|Two same-direction rooftops on one cut cell produced {sm.Strips.Count} and 
+src/Engine/Mom/PlanarRationalSampler.cs|index {i} solved twice
+src/Engine/Mom/PlanarRationalSampler.cs|one value per solved index
 # CL-review — an INTERNAL INVARIANT with no user remedy: a mesh and the PlanarProblem it was
 # built from have to agree about how many conductor levels there are. It used to clamp instead,
 # which read the nearest level's metal — a plausible loss figure for the wrong conductor.
