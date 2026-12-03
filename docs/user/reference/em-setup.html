@@ -875,6 +875,10 @@ sweep is always exactly the grid you asked for</strong>, and every solved point 
 unchanged — the interpolant fills in between them, it never overwrites them. Turn it off to solve every
 point. The full mechanism, and how to tell it converged, is
 <a href="mom-engine.html#adaptive">in the engine chapter</a>.</p>
+<p><strong>Sampler</strong>, under the checkbox, chooses how those points are picked: <strong>Bisection</strong> (the default) or <strong>Rational</strong>,
+which fits one rational model to the solved points and usually solves far fewer of them
+(<a href="mom-engine.html#adaptive-sampler">Choosing the sampler</a>). In the <code>.cem</code> it is <code>&quot;AdaptiveSampler&quot;: &quot;Rational&quot;</code>,
+written only when it is not the default.</p>
 <p>When adaptive sampling is unavailable the checkbox is disabled and says why in place of a tooltip.</p>
 <h2 id="choosing-a-port">Choosing a port</h2>
 <p>Every way circuitRF feeds a structure, with where each is the right choice and where it is not. The <strong>Port Types</strong> example (<a href="../examples/port-types/index.html">Examples ▸ Port Types</a>) runs each on the simplest structure it takes, against a closed form and against each other, and its README holds this same table beside the numbers behind it.</p>

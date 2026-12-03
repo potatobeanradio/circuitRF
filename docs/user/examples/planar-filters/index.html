@@ -115,6 +115,11 @@ your own runs write.</p>
 <td>data display</td>
 <td>One per bench, at the top of the workspace</td>
 </tr>
+<tr>
+<td><code>Hairpin Samplers.cdd</code></td>
+<td>data display</td>
+<td>The hairpin's two Planar setups, bisection against the rational sampler</td>
+</tr>
 </tbody>
 </table>
 <h2 id="run-it">Run it</h2>
@@ -267,6 +272,43 @@ The prototype is the edge-coupled one.</p>
 </table>
 <p>The model holds the prototype's centre within 0.4 %. Planar's band is 1.6 % lower and 37 % narrower; <code>Coupling</code> = <code>Full</code>,
 which couples each hairpin's own two arms, narrows the model's by only 9 %, so most of that is something else.</p>
+<h3 id="the-same-board-with-the-rational-sampler">The same board with the rational sampler</h3>
+<p><code>em/</code> holds a second setup, <strong>Hairpin Planar Rational</strong>: the same board and mesh on 401 points instead of 61, with
+<strong>Sampler</strong> set to <strong>Rational</strong> under Adaptive sampling. Run both setups and open <code>Hairpin Samplers.cdd</code>: |S21| and
+|S11| from each, and below them which points each run actually solved.</p>
+<p><img class="readme-picture" src="pictures/hairpin-samplers.png" alt="Hairpin Samplers.cdd: |S21| and |S11| of the hairpin from the 401-point rational setup as lines and the 61-point bisection setup as markers, and below them the solved points of each run." width="396"></p>
+<table>
+<thead>
+<tr>
+<th>Setup</th>
+<th>Points asked for</th>
+<th>Solved</th>
+<th>Worst |ΔS| against every point solved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hairpin Planar, Bisection</td>
+<td>61</td>
+<td>54</td>
+<td>1.6e-4</td>
+</tr>
+<tr>
+<td><em>the same, on 401 points</em></td>
+<td>401</td>
+<td>105</td>
+<td>1.6e-4</td>
+</tr>
+<tr>
+<td>Hairpin Planar Rational</td>
+<td>401</td>
+<td>43</td>
+<td>2.5e-5</td>
+</tr>
+</tbody>
+</table>
+<p>Rational needs no confirming solve per interval, and one rational function covers the passband from few points: it
+returns 401 points from 43 solves, fewer than bisection spends on 61. Both setups take under a minute on 16 threads.</p>
 <h2 id="cross-coupled-open-loops">Cross-coupled open loops</h2>
 <p>Four square loops 1.058 mm wide in Hong and Lancaster's square
 (<a href="https://doi.org/10.1109/22.543968">10.1109/22.543968</a>): loops 1 and 4 cross-coupled across their openings, 2 and 3 back
