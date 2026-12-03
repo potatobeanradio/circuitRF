@@ -32,7 +32,7 @@ internal sealed class ServeJobs
         new HashSet<string>(StringComparer.Ordinal) { "find", "check", "explain", "read", "reference", "solver", "render", "plot" };
 
     /// <summary>The tools a client may start as a job (<see cref="ToolCatalog.AsyncArgument"/>).</summary>
-    public static readonly IReadOnlySet<string> JobTools = new HashSet<string>(StringComparer.Ordinal) { "run", "check" };
+    public static readonly IReadOnlySet<string> JobTools = new HashSet<string>(StringComparer.Ordinal) { "run", "check", "model" };
 
     internal sealed class Job(string id, string tool, string? analysis)
     {

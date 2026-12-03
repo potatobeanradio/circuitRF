@@ -47,6 +47,7 @@ internal static class Model
         ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive one as a cell (--cell)."),
         ("validate",     "Compares a model with the document's data at the measurement plane; exit 3 when a tolerance is missed."),
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
+        ("sweep",        "Builds a passive family from a --bench: evaluates it over each --vary key (by EM when its analysis runs by EM), writes each point's Touchstone beside the .cmc and imports them."),
     ];
 
     /// <summary>Every flag and the nouns that read it. A flag given to a noun not in its list is refused by name.</summary>
@@ -57,7 +58,7 @@ internal static class Model
         ("--fingers",        "N0",                        ["new", "fit"]),
         ("--unit-width",     "W0",                        ["new", "fit"]),
         ("--as",             "kind",                      ["import"]),
-        ("--name",           "name",                      ["import", "export"]),
+        ("--name",           "name",                      ["import", "export", "sweep"]),
         ("--format",         "touchstone|csv|npy|mat|npz|ds|loadpull", ["import"]),
         ("--pattern",        "pattern",                   ["import"]),
         ("--pattern-source", "name|comment",              ["import"]),
@@ -66,10 +67,10 @@ internal static class Model
         ("--no-header",      "",                          ["import"]),
         ("--delimiter",      "c",                         ["import"]),
         ("--z0",             "ohms",                      ["import"]),
-        ("--dry-run",        "",                          ["import"]),
+        ("--dry-run",        "",                          ["import", "sweep"]),
         ("--step",           "step|all",                  ["fit"]),
         ("--method",         "method",                    ["fit"]),
-        ("--seed",           "n",                         ["fit"]),
+        ("--seed",           "n",                         ["fit", "sweep"]),
         ("--topology",       "id|path.csch",              ["fit"]),
         ("--device",         "instance",                  ["check-charge"]),
         ("--threshold",      "p%",                        ["check-charge"]),
@@ -93,7 +94,14 @@ internal static class Model
         ("--disc",           "radius,rings,spokes",       ["report"]),
         ("--pin",            "start,step,max",            ["report"]),
         ("--compression",    "dB",                        ["validate", "report"]),
-        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report"]),
+        ("--bench",          "file.csch|file.cnl",        ["sweep"]),
+        ("--vary",           "key=lo:hi[:n]",             ["sweep"]),
+        ("--design",         "grid|ccf|lhs",              ["sweep"]),
+        ("--points",         "N",                         ["sweep"]),
+        ("--analysis",       "name",                      ["sweep"]),
+        ("--em",             "on|off",                    ["sweep"]),
+        ("--em-max-solves",  "N",                         ["sweep"]),
+        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "sweep"]),
     ];
 
     private sealed class Args
@@ -108,7 +116,7 @@ internal static class Model
         public IReadOnlyList<string> All(string flag) => Repeats.GetValueOrDefault(flag) ?? [];
     }
 
-    private static readonly HashSet<string> Repeated = ["--map", "--condition", "--tolerance"];
+    private static readonly HashSet<string> Repeated = ["--map", "--condition", "--tolerance", "--vary"];
     private static readonly HashSet<string> Switches = ["--no-header", "--dry-run", "-q"];
 
     public static int Run(string[] args)
@@ -178,6 +186,7 @@ internal static class Model
                 "explain"      => Report(noun, path, WithExportSpellings(path, ModelCommands.Explain(path, rc))),
                 "export"       => Export(path, a, rc),
                 "validate"     => Validate(path, a, rc),
+                "sweep"        => Sweep(path, a, rc),
                 _              => ReportNoun(path, a, rc),
             };
         }
@@ -296,6 +305,60 @@ internal static class Model
         var parsed = CmcFile.ParseDataSet(set.ToJsonString());
         if (dryRun) return Report("import", path, [.. inferred, .. ModelCommands.DryRun(path, parsed, rc)]);
         return Report("import", path, [.. inferred, .. ModelCommands.Import(path, parsed, rc)], written: [path]);
+    }
+
+    /// <summary>
+    /// <c>model sweep</c>: the family's data from a bench. The flags become a <see cref="PassiveSweepSettings"/> and
+    /// <see cref="PassiveSweep.Run"/> does the rest; a count above <c>--em-max-solves</c> and an analysis that cannot run by
+    /// EM are refused as the run verbs refuse them.
+    /// </summary>
+    private static int Sweep(string path, Args a, RunControl rc)
+    {
+        if (a["--bench"] is not { } bench) return Missing("sweep", "--bench", "name the bench the family is built from, a .csch or a .cnl");
+        var vary = a.All("--vary");
+        if (vary.Count == 0) return Missing("sweep", "--vary", "name each value the family runs over, e.g. --vary w=2um:4um:3");
+        if (vary.Count > FamilySettings.MaxParameters)
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--vary", vary[FamilySettings.MaxParameters], $"at most {FamilySettings.MaxParameters} keys"));
+        var ranges = new List<SweepRange>();
+        foreach (string v in vary)
+        {
+            int eq = v.IndexOf('=');
+            string[] parts = eq > 0 ? v[(eq + 1)..].Split(':') : [];
+            int n = 3;
+            if (parts.Length is not (2 or 3)
+                || !TunableValue.TryParse(parts[0], out double lo, out string unit, out _)
+                || TunableValue.InUnit(parts[1], unit) is not { } hi || !(hi > lo)
+                || parts.Length == 3 && (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 2))
+                return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--vary", v, "key=lo:hi[:levels], lo below hi and 2 or more levels, e.g. w=2um:4um:3"));
+            ranges.Add(new SweepRange(v[..eq], lo, hi, unit, n));
+        }
+        if (!Enum.TryParse<SweepDesign>(a["--design"] ?? "grid", ignoreCase: true, out var design) || !Enum.IsDefined(design))
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--design", a["--design"]!, "grid, ccf or lhs"));
+        int points = 0;
+        if (a["--points"] is { } pointsText && (!int.TryParse(pointsText, NumberStyles.None, CultureInfo.InvariantCulture, out points) || points < 2))
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--points", pointsText, "a whole number, 2 or more"));
+        if (design == SweepDesign.Lhs && points == 0) return Missing("sweep", "--points", "a Latin hypercube needs its point count, e.g. --points 12");
+        ulong seed = 1;
+        if (a["--seed"] is { } seedText && !ulong.TryParse(seedText, NumberStyles.None, CultureInfo.InvariantCulture, out seed))
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--seed", seedText, "a whole number, 0 or more"));
+        bool? em = null;
+        if (a["--em"] is { } emText)
+        {
+            em = emText.Trim().ToLowerInvariant() switch { "on" => true, "off" => false, _ => null };
+            if (em is null) return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--em", emText, "on or off"));
+        }
+        int maxSolves = EmModelRun.DefaultMaxSolves;
+        if (a["--em-max-solves"] is { } maxText && (!int.TryParse(maxText, NumberStyles.None, CultureInfo.InvariantCulture, out maxSolves)))
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--em-max-solves", maxText, "a whole number, 0 or more"));
+
+        var result = PassiveSweep.Run(path, new PassiveSweepSettings
+        {
+            Bench = Path.GetFullPath(bench), Vary = ranges, Design = design, Points = points, Seed = seed, Analysis = a["--analysis"],
+            Name = a["--name"], Em = em, MaxSolves = maxSolves, DryRun = a.Given.Contains("--dry-run"),
+        }, rc);
+        if (result.EmRefused is { } refusal) return JsonRun.Fail(CliDiagnostics.EmModelRefused(result.Analysis, refusal));
+        if (result.TooManySolves is { } over) return JsonRun.Fail(CliDiagnostics.EmTooManySolves(over));
+        return Report("sweep", path, result.Lines, written: result.Written);
     }
 
     private static int Fit(string path, Args a, RunControl rc)
