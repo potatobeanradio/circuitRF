@@ -65,6 +65,25 @@ public enum PlanarInterpolant
     Aaa,
 }
 
+/// <summary>Which algorithm picks the grid points an adaptive sweep solves.</summary>
+public enum PlanarFrequencySampler
+{
+    /// <summary>
+    /// <b>The default.</b> Seed, then solve the midpoint of every interval and compare it with the
+    /// interpolant's prediction; split where they disagree. Every final interval costs one confirming
+    /// solve.
+    /// </summary>
+    Bisection,
+
+    /// <summary>
+    /// <see cref="PlanarRationalSampler"/>: one vector-valued AAA model of every solved point, a cubic
+    /// spline beside it, and the next solve where the two disagree most. It stops when the latest two
+    /// solves each agreed with the AAA prediction made without them and the two models agree everywhere
+    /// unsolved. The unsolved points are published from the AAA model.
+    /// </summary>
+    Rational,
+}
+
 /// <param name="Tolerance">
 /// The stopping threshold, in absolute |ΔS|. Refinement stops in an interval once the solved
 /// midpoint agrees with the interpolant's prediction there to better than this. <b>It is an error,
@@ -94,12 +113,20 @@ public enum PlanarInterpolant
 /// refinement already built (§3: detecting the crossing costs no solve), so "search on, adaptive
 /// off" would be a mode with nothing to seed from.</para>
 /// </param>
+/// <param name="Sampler">
+/// Which points are solved. <see cref="PlanarFrequencySampler.Bisection"/> (the default) is the
+/// refinement above, untouched. <see cref="PlanarFrequencySampler.Rational"/> hands every decision to
+/// <see cref="PlanarRationalSampler"/> at its own defaults (<see cref="PlanarRationalSettings"/>: 3
+/// seeds), so <paramref name="InitialPoints"/> and <paramref name="Interpolant"/> are not read; the
+/// tolerance, the budget and the search are.
+/// </param>
 public sealed record PlanarAdaptiveSettings(
     double                   Tolerance     = 1e-3,
     PlanarInterpolant        Interpolant   = PlanarInterpolant.CubicSpline,
     int                      InitialPoints = 5,
     int                      MaxSolves     = int.MaxValue,
-    PlanarResonanceSettings? Search        = null)
+    PlanarResonanceSettings? Search        = null,
+    PlanarFrequencySampler   Sampler       = PlanarFrequencySampler.Bisection)
 {
     public static readonly PlanarAdaptiveSettings Default = new();
 }

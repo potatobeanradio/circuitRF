@@ -3751,6 +3751,12 @@ public static class PlanarSolve
         {
             var ad = st.Adaptive;
             int budget = Math.Min(Math.Max(ad.MaxSolves, 2), freqs.Length);
+            // The rational sampler takes WHERE and WHEN from PlanarRationalSampler; the solves, the
+            // calibration replay, the budget and the stop button below are the same for both.
+            bool rational = ad.Sampler == PlanarFrequencySampler.Rational;
+            var  rset     = new PlanarRationalSettings(ad.Tolerance, MaxSolves: ad.MaxSolves);
+            var  interp   = rational ? PlanarInterpolant.Aaa : ad.Interpolant;
+            double aaaTol = rational ? rset.FitFraction * rset.Tolerance : PlanarAaa.DefaultRelTol;
 
             var rawByIndex   = new Dictionary<int, Mat<Complex>>();
             var kernelByIndex = new Dictionary<int, PlanarFrequencyKernel>();
@@ -3845,7 +3851,7 @@ public static class PlanarSolve
                 return outp;
             }
 
-            foreach (int i in PlanarAdaptiveSweep.SeedIndices(freqs.Length, ad.InitialPoints))
+            foreach (int i in PlanarAdaptiveSweep.SeedIndices(freqs.Length, rational ? rset.InitialPoints : ad.InitialPoints))
             {
                 // The seeds are full-wave points like every other, so the stop is read between them
                 // too. TWO is the floor rather than zero: everything below this line — the
@@ -3859,6 +3865,7 @@ public static class PlanarSolve
             var byIndex = Replay();
 
             var work = new List<(int Lo, int Hi)>();
+            if (!rational)
             {
                 var seedList = solved.ToList();
                 for (int i = 0; i + 1 < seedList.Count; i++) work.Add((seedList[i], seedList[i + 1]));
@@ -3931,6 +3938,26 @@ public static class PlanarSolve
                 work = next;
             }
 
+            // ── The rational sampler: one solve per decision, and a replay after each ─────────────
+            var samplerStop = PlanarSamplerStop.None;
+            if (rational && !refinementStopped)
+            {
+                var order = solved.ToList();      // solve order; the seeds went in ascending
+                while (true)
+                {
+                    var d = PlanarRationalSampler.Next(freqs, order, order.Select(i => byIndex[i].S).ToList(), rset);
+                    if (d.Stop != PlanarSamplerStop.None) { samplerStop = d.Stop; break; }
+                    if (control?.StopRequested == true) { refinementStopped = true; break; }
+                    Solve(d.Next);
+                    order.Add(d.Next);
+                    comparedAny = true;
+                    byIndex = Replay();
+                }
+                var (err, at) = PlanarRationalSampler.LatestError(freqs, order, order.Select(i => byIndex[i].S).ToList(), rset);
+                worstStopped = err;
+                worstAtHz    = at >= 0 ? freqs[at] : double.NaN;
+            }
+
             if (control?.StopRequested == true)
             {
                 stoppedEarly = true;
@@ -3952,6 +3979,8 @@ public static class PlanarSolve
             // brief-icf-1 R-icf1-3 — nor does a run that compared nothing: a sweep too short to refine solves every point, and
             // "converged" would be a verdict on a test that never ran.
             converged = refinementStopped || !comparedAny ? null : !(worstStopped > ad.Tolerance);
+            // The rational sampler's budget stop is a verdict of its own: the tolerance was not shown.
+            if (samplerStop == PlanarSamplerStop.Budget && converged == true) converged = false;
 
             // ANT-4 on the adaptive path. A requested point that the sampler never solved has no
             // basis currents, so the pattern is taken at the nearest point that WAS solved and the
@@ -4108,7 +4137,7 @@ public static class PlanarSolve
                 // one stage that keeps adding solved points after the grid is covered, and it is
                 // exactly what the owner was waiting on when they asked for a Stop.
                 searchOutcome = PlanarResonanceSearch.Search(
-                    start, freqs[0], freqs[^1], z0[port], ad.Interpolant, ad.Tolerance,
+                    start, freqs[0], freqs[^1], z0[port], interp, ad.Tolerance,
                     rs with { PortNumber = port + 1 }, Probe,
                     stopped: control is null ? null : () => control.StopRequested);
 
@@ -4281,8 +4310,8 @@ public static class PlanarSolve
                                    : solvedIdx.Select(i => byIndex[i].S).ToArray();
             var nodeRaw = searched ? nodeF.Select(RawAt).ToArray()
                                    : solvedIdx.Select(i => rawByIndex[i]).ToArray();
-            var modelS   = PlanarAdaptiveSweep.Model(nodeF, nodeS,   freqs, ad.Interpolant);
-            var modelRaw = PlanarAdaptiveSweep.Model(nodeF, nodeRaw, freqs, ad.Interpolant);
+            var modelS   = PlanarAdaptiveSweep.Model(nodeF, nodeS,   freqs, interp, aaaTol);
+            var modelRaw = PlanarAdaptiveSweep.Model(nodeF, nodeRaw, freqs, interp, aaaTol);
 
             for (int i = 0; i < freqs.Length; i++)
             {
@@ -4367,8 +4396,12 @@ public static class PlanarSolve
             double solvedFraction = (double)solved.Count / freqs.Length;
             bool   didConverge    = converged == true;
             bool   budgetBound    = solved.Count >= budget && budget < freqs.Length;
-            string modelName = ad.Interpolant == PlanarInterpolant.Rational
-                ? "barycentric rational" : "complex cubic spline";
+            string modelName = interp switch
+            {
+                PlanarInterpolant.Rational => "barycentric rational",
+                PlanarInterpolant.Aaa      => "vector-valued AAA rational",
+                _                          => "complex cubic spline",
+            };
 
             var adaptiveNote = new System.Text.StringBuilder();
             bool comparedNothing = !comparedAny && !refinementStopped;
@@ -4434,6 +4467,20 @@ public static class PlanarSolve
                 if (budgetBound)
                     adaptiveNote.Append("The solve budget was reached before every interval converged — " +
                                         "treat the modelled points with that in mind. ");
+
+                if (rational)
+                {
+                    int doublets = PlanarAaa.FitMatrices(nodeF, nodeS, aaaTol).RemovedDoublets.Count;
+                    adaptiveNote.Append("The rational sampler chose the points: each solve went where the AAA model " +
+                                        "and a cubic spline through the solved points disagreed most, and the " +
+                                        "worst disagreement above is the largest error of the latest ")
+                                .Append(rset.Agree)
+                                .Append(" solves against the AAA prediction made without them. ")
+                                .Append(doublets > 0
+                                    ? $"The published AAA model dropped {doublets} spurious pole-zero pair(s) " +
+                                      "(Froissart doublets) in its fit. "
+                                    : "");
+                }
             }
 
             // LF1/LF2 — the count above is over the FULL-WAVE grid, and that is not the whole sweep

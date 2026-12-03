@@ -1,5 +1,6 @@
 using System.Numerics;
 using CircuitRF.Engine.Mom;
+using CircuitRF.Engine.Tests.Mom.Support;
 using NumFlat;
 using Xunit;
 
@@ -8,7 +9,8 @@ namespace CircuitRF.Engine.Tests.Mom;
 /// <summary>
 /// <see cref="PlanarAaa"/> and <see cref="PlanarRationalSampler"/>, one test per claim. The bit-for-bit node
 /// promise of the AAA interpolant is <c>AdaptiveSweepTests.T0_5</c>'s.
-/// Pure arithmetic on analytic data; no solve.
+/// The <c>Product_</c> tests run the sampler inside <c>PlanarSolve.Run</c> on the coarse FR-4 line
+/// (milliseconds a point); the rest are pure arithmetic on analytic data.
 /// </summary>
 public sealed class RationalSamplerTests
 {
@@ -128,5 +130,66 @@ public sealed class RationalSamplerTests
         Assert.Equal(clean.Support, dirty.Support);
         foreach (double f in Grid(1.01e9, 2.99e9, 41))
             Assert.True((dirty.Evaluate(0, f) - Rational(f, 0)).Magnitude < 1e-10, $"f={f}");
+    }
+
+    // ── in the product: PlanarSolve.Run with PlanarAdaptiveSettings.Sampler = Rational ─────────────
+
+    private static PlanarSolveResult Run(double[] freqs, PlanarAdaptiveSettings? ad, double lineM = 8e-3, double z0 = 50)
+    {
+        var line = PlanarLineFixtures.Fr4Line(lineM, 6e9);
+        var (mesh, ports) = PlanarLineFixtures.MeshAndPorts(line, PlanarLineFixtures.Coarse, z0: z0);
+        return PlanarSolve.Run(line, mesh, ports, freqs, new PlanarSolveSettings(Deembed: false, Adaptive: ad));
+    }
+
+    [Fact]
+    public void Product_SolvesASubset_SolvedPointsAreTheSolversOwn_ModelledOnesTrackTheTolerance()
+    {
+        var freqs = Grid(2e9, 6e9, 33);
+        var truth = Run(freqs, null);
+        var run = Run(freqs, new PlanarAdaptiveSettings(Tolerance: 1e-3, Sampler: PlanarFrequencySampler.Rational));
+
+        Assert.Equal(freqs, run.Points.Select(p => p.FrequencyHz));
+        Assert.InRange(run.SolvedPointCount, 4, freqs.Length - 1);
+        Assert.True(run.AdaptiveConverged);
+        Assert.True(run.WorstAdaptiveDisagreement < 1e-3);
+        double worst = 0;
+        for (int i = 0; i < freqs.Length; i++)
+        {
+            if (run.SolvedFrequencies.Contains(freqs[i]))
+            {
+                Assert.Equal(truth.Points[i].S[1, 0].Real,      run.Points[i].S[1, 0].Real);
+                Assert.Equal(truth.Points[i].S[1, 0].Imaginary, run.Points[i].S[1, 0].Imaginary);
+            }
+            worst = Math.Max(worst, PlanarAdaptiveSweep.WorstAbsDiff(run.Points[i].S, truth.Points[i].S));
+        }
+        Assert.True(worst < 1e-2, $"worst |ΔS| against the fully solved sweep {worst:E3}");
+        Assert.Contains(run.Notes, n => n.StartsWith("Adaptive frequency sampling CONVERGED", StringComparison.Ordinal)
+                                        && n.Contains("rational sampler", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Product_ABudgetStop_IsNotConverged_AndSaysSo()
+    {
+        var run = Run(Grid(2e9, 6e9, 33),
+                      new PlanarAdaptiveSettings(Tolerance: 1e-9, MaxSolves: 5, Sampler: PlanarFrequencySampler.Rational));
+
+        Assert.Equal(5, run.SolvedPointCount);
+        Assert.False(run.AdaptiveConverged);
+        Assert.Contains(run.Notes, n => n.Contains("solve budget was reached", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Product_TheResonanceSearchSeedsFromTheRationalModel_AndFlagsWhatItAdds()
+    {
+        // The mismatched 22 mm line of ResonanceSearchTests.B2: Im(Z_in) crosses zero between grid points.
+        var freqs = Grid(2e9, 6e9, 11);
+        var run = Run(freqs, new PlanarAdaptiveSettings(
+                          Tolerance: 1e-2, Sampler: PlanarFrequencySampler.Rational,
+                          Search: PlanarResonanceSettings.Default with { MaxAddedPoints = 4 }),
+                      lineM: 22e-3, z0: 15.0);
+
+        Assert.Equal(freqs, run.Points.Where(p => !p.AddedBySearch).Select(p => p.FrequencyHz));
+        Assert.NotEmpty(run.AddedFrequencies);
+        Assert.Equal(run.AddedFrequencies, run.Points.Where(p => p.AddedBySearch).Select(p => p.FrequencyHz));
     }
 }
