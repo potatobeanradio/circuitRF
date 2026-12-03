@@ -466,6 +466,12 @@ out to run a design you drew. <a href="#netlist"><code>netlist</code></a> is how
 <p><code>table.txt</code> gets the loadpull table and nothing else; the per-drive-step <code>[LP]</code> lines and the
 convergence notes still scroll past on screen. Redirect <code>2&amp;gt;/dev/null</code> to silence them, or
 <code>2&amp;gt;run.log</code> to keep them.</p>
+<p><strong>Device limits.</strong> After <code>dc</code>, <code>hb</code>, <code>tran</code> and <code>env</code> on a netlist with <a href="netlist.html#w-limits">device limits</a>, one
+more stderr line sums them up, read from the run's <code>LimitMargin</code> over every sweep point (not from the warnings):</p>
+<pre><code class="language-text">[circuitRF] limits: 2 of 7 exceeded; worst X1 Vce_max 5.84 V against 4 V (margin -1.84 V) at Pin = 18
+[circuitRF] limits: 7 checked, all within; least margin X1 Tj_max 12 °C
+</code></pre>
+<p>With <code>--json</code> the same line is a note with the id <code>limits.summary</code>. A netlist without limits prints nothing.</p>
 <h2 id="common">Options every verb takes</h2>
 <table>
 <thead>

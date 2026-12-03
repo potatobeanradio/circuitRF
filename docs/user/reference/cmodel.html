@@ -679,6 +679,11 @@ gate current that is flat where the data stops stays flat beyond it. The Model C
 <li><strong><code>Transform</code></strong> on a Table or ANN current, <code>{&quot;Kind&quot;: &quot;Asinh&quot;, &quot;Scale&quot;: I0}</code>, says the arrays hold <code>u</code> and the current
 is <code>I0·sinh(u)</code>. Fit a gate current that spans many decades in <code>u = asinh(I/I0)</code>.</li>
 </ul>
+<p><strong>A run outside the domain is reported.</strong> After each DC, harmonic-balance, transient and envelope point, every
+<code>ComposedFET</code>'s converged waveform is checked against its constituents' domains. A sample counts as outside when it lies
+more than 1 % of the domain's extent beyond it, so rounding at the edge stays silent. One warning per instance and run
+names each input that left its range, that range, the farthest value reached past it, and the share of samples
+outside: <code>X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the period at Pin = 18.</code> See <a href="netlist.html#w-limits">Netlist › Device limits</a>.</p>
 <h2 id="optional">Temperature, self-heating, traps and dispersion</h2>
 <p>These are optional and are fields of <code>model.json</code> (see <a href="#fields">the table</a>). What they model is described in the
 Model Composer chapter:</p>

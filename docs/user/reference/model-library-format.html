@@ -404,6 +404,20 @@ end TSTCAP
 bench does), and so are a name that is not a parameter, two corners of one name, and the name <code>nominal</code>, which is
 the cell's own defaults. A cell that declares a parameter named <code>Corner</code> cannot be exported: on a placed part that
 name chooses the corner.</p>
+<h3 id="limits">Limits</h3>
+<p><code>limits &lt;key&gt;=&lt;value&gt; [unit] …</code> inside the top cell's <code>define</code>, beside <code>part</code> and <code>corner</code>, gives the part's
+device limits: its ratings, or the bias range its model was characterised over. Every run checks each placed
+instance against them and warns when one is exceeded (see <a href="netlist.html#w-limits">Netlist › Device limits</a> for
+the keys).</p>
+<pre><code class="language-netlist">define TSTFET100 (g d s)
+  parameters Vds=3 V
+  limits Vds_max=40 V Vgs_min=-8 V Vgs_max=2 V Pdiss_max=12 W Tj_max=225
+  SnP:S1 g d s NumPorts=3 File=&quot;models/TSTFET100.s3p&quot;
+end TSTFET100
+</code></pre>
+<p>Export carries the line through as written, and <code>part.cpart</code> does not change. Importing a SPICE model card turns
+its <code>v&lt;p&gt;&lt;q&gt;_max</code>, <code>i&lt;p&gt;_max</code>, <code>pd_max</code> and <code>te_max</code> ratings into the built cell's limits. A card states them as
+magnitudes, so <code>vce_max=1.6</code> becomes <code>Vce_max=1.6 V Vce_min=-1.6 V</code>.</p>
 <p><strong>A model never carries a technology.</strong> A part whose substrate would come from a technology — a microstrip line,
 a placed layout — is an S-parameter file in <code>models/</code> instead.</p>
 <p><strong>Verilog-A source needs a compiler wherever it runs.</strong> A <code>.va</code> ships as source; anyone who places the model

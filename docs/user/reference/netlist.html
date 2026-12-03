@@ -159,6 +159,10 @@ the name <code>nominal</code> are refused. See <a href="model-library-format.htm
 <li><p><code>part &lt;number&gt;</code> — written by extraction into the <code>define</code> of a placed library part, so a bench corner's
 <code>part:&lt;number&gt;=&lt;corner&gt;</code> and the statistics line's <code>nominalparts=</code> can find that part's instances.</p>
 </li>
+<li><p><code>limits &lt;key&gt;=&lt;value&gt; [unit] …</code> (not in this example) — the cell's <strong>device limits</strong>: its ratings, or the
+range its model was built for. Every run checks every instance of the cell against them and warns when one
+is exceeded. See <a href="#w-limits">Device limits</a>.</p>
+</li>
 <li><p><code>SDD:X1 gate 0 drain 0 …</code> — a <strong>Symbolically-Defined Device</strong>: you write the port currents as
 equations and circuitRF differentiates them automatically for the solver. The four nets are two
 differential ports: port 1 = <code>gate</code>–<code>0</code>, port 2 = <code>drain</code>–<code>0</code>. In the equations, <strong>_v1</strong>
@@ -500,6 +504,108 @@ an error naming it: the netlist is not run on the workspace default instead. A s
 own technology writes this line into the netlist it extracts to, and <strong>Create Schematic from Artwork</strong>
 names the imported board's technology here, so the recognised lines are computed on the board's own
 stackup.</p>
+<h3 id="w-limits">9 · Device limits</h3>
+<pre><code class="language-netlist">define npn (c b e)
+  parameters Nx=1
+  BJT_NPN:Q1 c b e Is=1e-16 Bf=100
+  limits Vce_max=4 V Vbe_min=-1.5 V Ic_max=6m*Nx A Pdiss_max=150 mW Tj_max=150
+end
+npn:X1 out in 0 Nx=2
+limits X1 Vce_max=3.3 V          ; this instance's own, over the cell's
+</code></pre>
+<p>A <code>limits</code> line inside a <code>define</code> gives the cell's <strong>device limits</strong>. A run (DC, harmonic balance,
+transient or envelope) checks each instance of the cell against them on its converged solution, and warns
+when one is exceeded. It never refuses or clamps the run. The same line can state the range a model was
+characterised over, so a run that leaves it is reported.</p>
+<p>Each key is a quantity followed by <code>_max</code> or <code>_min</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Quantity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>V&lt;p&gt;&lt;q&gt;_max</code>, <code>V&lt;p&gt;&lt;q&gt;_min</code></td>
+<td>the voltage of pin p minus pin q, using the cell's own pin names, matched without regard to case: <code>Vce</code>, <code>Vgs</code>, <code>Vds</code>, and <code>Vca</code> for a diode</td>
+</tr>
+<tr>
+<td><code>I&lt;p&gt;_max</code>, <code>I&lt;p&gt;_min</code></td>
+<td>the conduction current into pin p: <code>Ic</code>, <code>Id</code>, <code>Ig</code></td>
+</tr>
+<tr>
+<td><code>Pdiss_max</code></td>
+<td>the dissipated power, averaged over the run</td>
+</tr>
+<tr>
+<td><code>Tj_max</code></td>
+<td>the junction temperature, °C</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A reverse rating is either a <code>_min</code> (<code>Vbe_min=-1.5 V</code>) or the swapped pin pair (<code>Veb_max=1.5 V</code>). A gate
+range is <code>Vgs_min</code> with <code>Vgs_max</code>.</li>
+<li>The pin-pair spelling is the one compact-model cards use for their safe-operating-area parameters
+(<code>vce_max</code>, <code>vgs_max</code>). Importing a card turns those into limits (see
+<a href="model-library-format.html#limits">Model libraries</a>).</li>
+<li>Values are expressions in the cell's own scope, with a unit as on a <code>corner</code> line, so <code>6m*Nx A</code> follows the
+instance's <code>Nx</code>.</li>
+<li>A top-level <code>limits &lt;instance path&gt; key=value …</code> overrides the cell's limits for that one instance, key by
+key. Like <code>technology</code>, a line <code>limits = …</code> is a variable assignment, not this statement.</li>
+</ul>
+<p><strong>What is read.</strong></p>
+<ul>
+<li>A voltage is the difference of the two pins' node voltages.</li>
+<li>A pin's current is the conduction current the cell's nonlinear devices conduct through it: their port
+currents summed at the pin's net. Where the pin reaches its device through the cell's own resistors and
+inductors (an extrinsic <code>Rd</code>, a lead inductance), the sum is taken at the device's net. Displacement
+current, and current in a linear element of the cell that bypasses the devices, is not counted.</li>
+<li><code>Pdiss</code> is Σ v·i over the devices' electrical ports, averaged over the run (time-weighted in transient).</li>
+<li><code>Tj</code> is each device's own temperature (its <code>Temp</code>, else the design's <code>temp</code>) plus the rise on its thermal
+node, if it has one: a ComposedFET's <code>t</code>, or a compiled model's thermal node. It is the hottest device
+of the cell.</li>
+</ul>
+<p><strong>Refused, by name</strong>, when the netlist is read or elaborated, so <code>check</code> reports them too:</p>
+<ul>
+<li>a key that is not one of the above, or a <code>_min</code> on <code>Pdiss</code> or <code>Tj</code>;</li>
+<li>a pin the cell does not have, or a pin pair that can be split two ways (rename a pin);</li>
+<li>a <code>_min</code> that is not below its <code>_max</code>;</li>
+<li>a top-level line that names no cell instance, or one that names a bare primitive. A limit belongs to a
+cell: wrap the device in a <code>define</code>, as a model-card cell already is.</li>
+</ul>
+<p><strong>Results.</strong> A run of a netlist with limits adds two cubes on a <code>limit</code> axis labelled
+<code>&lt;instance&gt;:&lt;key&gt;</code> (for example <code>X1:Vce_max</code>). Netlists without limits get neither, so their results are
+unchanged.</p>
+<table>
+<thead>
+<tr>
+<th>Cube</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LimitPeak</code></td>
+<td>the maximum for a <code>_max</code> limit, the minimum for a <code>_min</code> limit, the mean for <code>Pdiss</code></td>
+</tr>
+<tr>
+<td><code>LimitMargin</code></td>
+<td><code>limit − peak</code> for <code>_max</code>, <code>peak − limit</code> for <code>_min</code>, in the quantity's unit; negative means exceeded</td>
+</tr>
+</tbody>
+</table>
+<p>Both are NaN at a point that did not converge, and over a sweep they gain the sweep's axes. How each
+analysis takes its peak is in <a href="simulations.html#device-limits">Simulations › Device limits</a>.</p>
+<p><strong>Warnings.</strong> Each is said once per run for each instance and key, at the first sweep point that shows it:</p>
+<ul>
+<li>an exceeded limit: <code>X1 (npn): Vce reaches 5.84 V; its limit Vce_max is 4 V (margin -1.84 V), in HB at Pin = 18.</code></li>
+<li>a composed model run outside its training data (see <a href="cmodel.html"><code>.cmodel</code> › Training domain</a>):
+<code>X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the period at Pin = 18.</code></li>
+<li>a run whose limits are not checked: a transient run by the external solver, or a device that would not
+evaluate at the solution.</li>
+</ul>
 <hr />
 <p class="small">See also: <a href="simulations.html">Simulations</a> for the full analysis settings and
   algorithms · <a href="components.html">Components</a> for each part and its parameters ·
