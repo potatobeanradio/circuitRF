@@ -430,6 +430,9 @@ src/Engine/Mom/LayeredMedium.cs|LayeredStaticGreens is referenced to the top hal
 src/Engine/Mom/LayeredMedium.cs|The top termination is {stack.Top}, a solid wall — there is no half-space above 
 src/Engine/Mom/ModalDecomposition.cs|MoM: the RLGC model has no conductors.
 src/Engine/Mom/ModalDecomposition.cs|The even/odd decomposition is defined for exactly two conductors; this model has 
+src/Engine/Mom/PlanarAaa.cs|at least one node
+src/Engine/Mom/PlanarAaa.cs|at least one series
+src/Engine/Mom/PlanarAaa.cs|one value per node
 src/Engine/Mom/PlanarAdaptiveSweep.cs|at least one node
 src/Engine/Mom/PlanarAdaptiveSweep.cs|one value per node
 src/Engine/Mom/PlanarAim.cs|Basis {i} is horizontal but follows the vertical basis at {nh}. The accelerator 

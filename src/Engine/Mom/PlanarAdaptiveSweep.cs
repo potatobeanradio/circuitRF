@@ -55,6 +55,14 @@ public enum PlanarInterpolant
     /// genuinely does need one, is out.
     /// </summary>
     Rational,
+
+    /// <summary>
+    /// <b>Vector-valued AAA</b> (<see cref="PlanarAaa"/>) — one barycentric rational of adaptive
+    /// degree shared by every entry, weights from an SVD, no pole extraction. Unlike the two above it
+    /// is a least-squares fit at the nodes that are not support points, so a node's own value comes
+    /// back exactly only through <see cref="PlanarAdaptiveSweep.Model"/>'s short-circuit.
+    /// </summary>
+    Aaa,
 }
 
 /// <param name="Tolerance">
@@ -177,6 +185,8 @@ public static class PlanarAdaptiveSweep
         PlanarInterpolant interpolant)
     {
         if (nodes.Count == 1) return values[0];
+        if (interpolant == PlanarInterpolant.Aaa)
+            return PlanarAaa.FitMatrices(nodes, values).EvaluateMatrix(at, values);
 
         int rows = values[0].RowCount, cols = values[0].ColCount;
         var result = new Mat<Complex>(rows, cols);
@@ -212,6 +222,7 @@ public static class PlanarAdaptiveSweep
             throw new ArgumentException("one value per node", nameof(series));
         if (nodes.Count == 0) throw new ArgumentException("at least one node", nameof(nodes));
         if (nodes.Count == 1) return series[0];
+        if (interpolant == PlanarInterpolant.Aaa) return PlanarAaa.Fit(nodes, [series]).Evaluate(0, at);
 
         return interpolant == PlanarInterpolant.Rational
             ? Barycentric(nodes, series, at)
