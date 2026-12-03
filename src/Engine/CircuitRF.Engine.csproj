@@ -19,6 +19,8 @@
          block rather than through a whole S-parameter run. -->
     <InternalsVisibleTo Include="CircuitRF.Engine.Tests" />
     <InternalsVisibleTo Include="CircuitRF.Ui.Tests" />
+    <!-- BST-1: the spike harness sets PlanarBandMesh.StackedBandElementsForSpike -->
+    <InternalsVisibleTo Include="PcmBandSpike" />
   </ItemGroup>
 
   <ItemGroup>

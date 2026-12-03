@@ -329,6 +329,15 @@ public static class PlanarBandMesh
     }
 
     /// <summary>
+    /// <b>BST-1 — a spike seam, off by default and set by nothing in the product.</b> The band fill, the Gram and the DC
+    /// solve all read an element's sheet through <see cref="PlanarMesh.SheetClassOf"/>, so a band element carrying a
+    /// stack's parallel sheet is filled correctly; only this validation refused it, because stacked regions were vetoed
+    /// from the band. <c>tools/PcmBandSpike --bst</c> sets it to measure a merged stacked line under the band. A film on
+    /// a band element stays refused.
+    /// </summary>
+    internal static bool StackedBandElementsForSpike;
+
+    /// <summary>
     /// <b>Everything a band mesh must satisfy before it is filled</b>, or null: the ordering contract; every band basis
     /// names its edge, joins two different cells at least one of which is a band element, and conforms; no cell is both
     /// a band element and a cut cell; and no via touches a band element (PCM-7). Every element shape was checked when it
@@ -342,7 +351,8 @@ public static class PlanarBandMesh
         {
             var c = mesh.Cells[i];
             if (c.IsBand && c.IsCut) return $"cell {i} is both a band element and a cut cell";
-            if (c.IsBand && (c.Film >= 0 || c.Stack >= 0)) return $"band element {i} names a film or a stack";
+            if (c.IsBand && (c.Film >= 0 || (c.Stack >= 0 && !StackedBandElementsForSpike)))
+                return $"band element {i} names a film or a stack";
         }
         for (int i = 0; i < mesh.Bases.Count; i++)
         {

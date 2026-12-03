@@ -1,0 +1,122 @@
+{
+  "FormatVersion": 1,
+  "Stamp": "20261203T164632Z-f8c69f99",
+  "Written": "2026-12-03T09:46:32.981989-07:00",
+  "Product": "1.10.0",
+  "Solver": {
+    "Name": "Palace",
+    "Version": "0.18.1 (0dc74cd, schema 1-7-0)",
+    "Device": "cpu"
+  },
+  "Files": {
+    "Snp": "F2 Ref.palace.s2p",
+    "Npy": "F2 Ref.palace_em.npy",
+    "Fields": null
+  },
+  "Ports": [
+    {
+      "Number": 1,
+      "Name": "port/1",
+      "Z0Re": 50,
+      "Z0Im": 0,
+      "Kind": "Plane",
+      "Part": null,
+      "Pins": null,
+      "Position": {
+        "X": 0,
+        "Y": 0
+      }
+    },
+    {
+      "Number": 2,
+      "Name": "port/2",
+      "Z0Re": 50,
+      "Z0Im": 0,
+      "Kind": "Plane",
+      "Part": null,
+      "Pins": null,
+      "Position": {
+        "X": 0.0005499999999999999,
+        "Y": 0.00055
+      }
+    }
+  ],
+  "Frequencies": {
+    "SweepHz": [
+      10000000000,
+      20000000000,
+      30000000000
+    ],
+    "FarFieldHz": [],
+    "FieldSetHz": []
+  },
+  "Setup": {
+    "FormatVersion": 1,
+    "Name": "F2 Ref",
+    "Frequency": {
+      "StartExpr": "10",
+      "StopExpr": "30",
+      "StepExpr": "",
+      "NumPoints": 3,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    },
+    "Port1Z0Real": 50,
+    "Port1Z0Imag": 0,
+    "Port2Z0Real": 50,
+    "Port2Z0Imag": 0,
+    "Mesh": {
+      "MinCellsAcrossWidth": 6,
+      "EdgeCells": 3,
+      "EdgeFractionOfWidth": 0.03,
+      "EdgeGrowthRatio": 1.7,
+      "TruncationHeights": 20,
+      "TruncationTailCells": 12
+    },
+    "DispersionCorrection": false,
+    "Solver3D": "Palace",
+    "AirBox": {
+      "XMin": {
+        "PaddingUm": 400,
+        "Boundary": "Absorbing"
+      },
+      "XMax": {
+        "PaddingUm": 400,
+        "Boundary": "Absorbing"
+      },
+      "YMin": {
+        "PaddingUm": 400,
+        "Boundary": "Absorbing"
+      },
+      "YMax": {
+        "PaddingUm": 400,
+        "Boundary": "Absorbing"
+      },
+      "ZMax": {
+        "PaddingUm": 400,
+        "Boundary": "Absorbing"
+      }
+    },
+    "Palace": {
+      "Quality": "Standard",
+      "SaveFieldsGHz": []
+    }
+  },
+  "SetupSource": {
+    "File": "../F2/3d/F2.c3d",
+    "Embedded": "Ref"
+  },
+  "ThreeDView": "{\n\t\u0022FormatVersion\u0022: 1,\n\t\u0022DbuPerMicron\u0022: 1000,\n\t\u0022DisplayUnit\u0022: \u0022Um\u0022,\n\t\u0022SnapDbu\u0022: 0,\n\t\u0022TechRef\u0022: \u0022../../tech/mmic-GaAs_2LM_100um.ctech\u0022,\n\t\u0022Objects\u0022: [],\n\t\u0022Instances\u0022: [\n\t\t{\n\t\t\t\u0022Name\u0022: \u0022U1\u0022,\n\t\t\t\u0022CellRef\u0022: \u0022..\u0022,\n\t\t\t\u0022View\u0022: \u0022Layout\u0022\n\t\t}\n\t],\n\t\u0022Ports\u0022: [\n\t\t{\n\t\t\t\u0022Number\u0022: 1,\n\t\t\t\u0022Name\u0022: \u0022P1\u0022,\n\t\t\t\u0022Kind\u0022: \u0022Lumped\u0022,\n\t\t\t\u0022Plane\u0022: \u0022YZ\u0022,\n\t\t\t\u0022Offset\u0022: 0,\n\t\t\t\u0022Rect\u0022: {\n\t\t\t\t\u0022Min\u0022: [-10000, 3000],\n\t\t\t\t\u0022Size\u0022: [20000, 100000]\n\t\t\t},\n\t\t\t\u0022Z0\u0022: \u002250\u0022\n\t\t},\n\t\t{\n\t\t\t\u0022Number\u0022: 2,\n\t\t\t\u0022Name\u0022: \u0022P2\u0022,\n\t\t\t\u0022Kind\u0022: \u0022Lumped\u0022,\n\t\t\t\u0022Plane\u0022: \u0022XZ\u0022,\n\t\t\t\u0022Offset\u0022: 550000,\n\t\t\t\u0022Rect\u0022: {\n\t\t\t\t\u0022Min\u0022: [540000, 3000],\n\t\t\t\t\u0022Size\u0022: [20000, 100000]\n\t\t\t},\n\t\t\t\u0022Z0\u0022: \u002250\u0022\n\t\t}\n\t],\n\t\u0022Look\u0022: {\n\t\t\u0022ShowEdges\u0022: true,\n\t\t\u0022ShowGrid\u0022: true,\n\t\t\u0022ShowOverlays\u0022: true,\n\t\t\u0022ShowPorts\u0022: true,\n\t\t\u0022ShowBoundaries\u0022: true,\n\t\t\u0022ShowImages\u0022: true\n\t},\n\t\u0022Setups\u0022: [\n\t\t{\n\t\t\t\u0022FormatVersion\u0022: 1,\n\t\t\t\u0022Name\u0022: \u0022Ref\u0022,\n\t\t\t\u0022Frequency\u0022: {\n\t\t\t\t\u0022StartExpr\u0022: \u002210\u0022,\n\t\t\t\t\u0022StopExpr\u0022: \u002230\u0022,\n\t\t\t\t\u0022StepExpr\u0022: \u0022\u0022,\n\t\t\t\t\u0022NumPoints\u0022: 3,\n\t\t\t\t\u0022Mode\u0022: \u0022PointCount\u0022,\n\t\t\t\t\u0022Kind\u0022: \u0022Linear\u0022,\n\t\t\t\t\u0022StartUnit\u0022: \u0022GHz\u0022,\n\t\t\t\t\u0022StopUnit\u0022: \u0022GHz\u0022,\n\t\t\t\t\u0022StepUnit\u0022: \u0022GHz\u0022\n\t\t\t},\n\t\t\t\u0022Solver3D\u0022: \u0022Palace\u0022,\n\t\t\t\u0022ComponentPorts\u0022: [],\n\t\t\t\u0022CreateSnpSchematic\u0022: false,\n\t\t\t\u0022Palace\u0022: {\n\t\t\t\t\u0022Quality\u0022: \u0022Standard\u0022,\n\t\t\t\t\u0022SaveFieldsGHz\u0022: []\n\t\t\t},\n\t\t\t\u0022AirBox\u0022: {\n\t\t\t\t\u0022XMin\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 400,\n\t\t\t\t\t\u0022Boundary\u0022: \u0022Absorbing\u0022\n\t\t\t\t},\n\t\t\t\t\u0022XMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 400,\n\t\t\t\t\t\u0022Boundary\u0022: \u0022Absorbing\u0022\n\t\t\t\t},\n\t\t\t\t\u0022YMin\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 400,\n\t\t\t\t\t\u0022Boundary\u0022: \u0022Absorbing\u0022\n\t\t\t\t},\n\t\t\t\t\u0022YMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 400,\n\t\t\t\t\t\u0022Boundary\u0022: \u0022Absorbing\u0022\n\t\t\t\t},\n\t\t\t\t\u0022ZMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 400,\n\t\t\t\t\t\u0022Boundary\u0022: \u0022Absorbing\u0022\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t],\n\t\u0022ActiveSetup\u0022: \u0022Ref\u0022\n}",
+  "Geometry": {
+    "GeometryHash": "ddf321a133155f3a",
+    "MeshHash": "8a54143f657bcd14",
+    "PortHash": "d45977e9cb5decbb",
+    "ModelRevision": "Palace 0.18.1 (0dc74cd, schema 1-7-0)",
+    "MeshSize": 118207,
+    "MeshUnit": "elements",
+    "Unknowns": 677564
+  }
+}

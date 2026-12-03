@@ -1,0 +1,48 @@
+# BST-1 fixtures — via-stacked lines
+
+The fixtures of `docs/briefs/brief-bst-1-spike-stacked-line-model.md`, measured in `src/Engine/Mom/RESOLVED.md` §BST-1.
+All are on the shipped generic GaAs technology (`tech/mmic-GaAs_2LM_100um.ctech`, copied in unchanged):
+
+| Level | z (µm) | Thickness | Material |
+|---|---|---|---|
+| Backside Metal (ground) | 0 | — | gold |
+| GaAs | 0–100 | 100 µm | εr 12.9, tan δ 6e-4 |
+| Metal1 (layer 1/0) | 100–103 | 3 µm | gold, σ 4.1e7 S/m |
+| Metal1-Metal2 Post (layer 3/0) | 103–106 | 3 µm (the gap) | gold, solid |
+| Metal2 (layer 2/0) | 106–109 | 3 µm | gold, σ 4.1e7 S/m |
+
+The technology states no enclosure for the post, so these fixtures take **2 µm**: the post is the stacked outline inset
+by 2 µm on every side, ends included. Every port is an edge port on Metal1, pointing into the conductor. Each cell's
+`em/<cell>.cem` is a planar setup at the product's mesh defaults, 1–30 GHz.
+
+| Cell | Geometry |
+|---|---|
+| `F1` | A straight stacked line along x, 20 µm wide and 1 mm long (x 0–1000 µm, y ±10 µm). Metal1 and Metal2 share the outline; the post is x 2–998, y ±8. Ports 1 and 2 at the two ends. |
+| `F1_05mm` | F1 at 0.5 mm, for γ by two lengths (with F1). |
+| `F1_2mm` | F1 at 2 mm. Today's full model of it is refused at 30 GHz (`RESOLVED.md` §BST-1 §7), so γ uses `F1_05mm`. |
+| `F1w` | F1 with Metal2 24 µm wide (y ±12): wider than Metal1 by the enclosure on each side. |
+| `F1w_05mm` | F1w at 0.5 mm. |
+| `F1w_2mm` | F1w at 2 mm. |
+| `F2` | A 90° arc of F1's cross-section: a 200 µm lead along +x from (0, 0), an arc of centre-line radius 350 µm about (200, 350) turning to +y, flattened as 128 equal steps, and a 200 µm lead up to (550, 550). The post is the same outline at half-width 8 µm with its ends inset 2 µm. Port 1 at (0, 0), port 2 at (550, 550). |
+| `F3` | The `MMIC Wilkinson` example (`examples/MMIC Wilkinson`) with every Metal1 line stacked: its PCells were regenerated and flattened, every Metal1 shape except the thin-film resistor R1's was united into one outline drawn on Metal1 and Metal2, and the post is that outline inset 2 µm. R1 (its film on the Resistor layer and its Metal1 contacts) is as shipped, on Metal1 across the ring's gap. Beside each port, 250 µm off the line's centre-line, is a 120 µm square Metal1 ground pad carrying a 60 µm backside via drawn as a 32-gon. Ports 1–3 where the example puts them. |
+| `F4a` | F1 with a 100 µm × 100 µm Metal2-only pad continuing off the x = 1000 µm end; port 2 is on the pad's far edge (x = 1100 µm), on Metal2. |
+| `F4b` | F1 dropping to Metal1 alone from x = 450 to 550 µm (an underpass), under a floating 20 µm Metal2 line crossing at x = 490–510 µm (y ±150 µm). |
+
+## 3D reference
+
+`F2/3d/F2.c3d` places F2's own layout (View Layout) with one full-height lumped port per edge port: a sheet on the
+line's end face from the ground plane's top to Metal1's bottom (z = 3 µm to 103 µm in the 3D view, whose ground metal is
+z 0–3 µm), the counterpart of the planar solver's grounded edge port. The planar results it is compared with are
+therefore RAW, with no de-embedding on either side. It has one Palace driven setup `Ref` at 10, 20 and 30 GHz, preset
+Standard, an air box 400 µm beyond the layout on every side, absorbing, with the ground plane below.
+
+`results/F2 Ref.palace.s2p` is the committed reference. It was produced by `circuitrf em F2/3d/F2.c3d` from this folder,
+alone on the machine, with Palace 0.18.1 (0dc74cd): 2 adaptive passes, 118,207 tetrahedra, 677,564 unknowns, 1 h 6 min,
+peak 7.8 GB, as its header records. The `.cemr` beside it is the run's record; the `.npy` and the run folder are
+rebuildable and ignored.
+
+Two differences from the planar model are in the 3D view by construction: its GaAs fills up around Metal1's 3 µm
+sidewalls, and its port is a vertical sheet rather than the planar edge port. So the reference ranks planar models
+against each other; it is not a tolerance for any one of them.
+
+F3 has no 3D reference. The spike's gate (a) failed first, and the brief stops there (`RESOLVED.md` §BST-1 §5).

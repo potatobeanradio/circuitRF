@@ -17387,3 +17387,223 @@ staircase) is not separated.
 `Pcm10VerticalFarFieldTests.TheMixedKernel_TakesTheViaAsObserver` and, for item 2's foot current,
 `AWallsEntries_AreItsRadiatedAndSurfaceWavePower`. Item 4 moved because of R-pcm10-1's, gated there. Items
 2 and 3 are measurements of the mesh and of two quadratures, and a test of either would pin a number, not a claim.
+
+## BST-1 — spike: a via-stacked line as one conductor (2026-12-03)
+
+**No-go for brief 2 as D1 states it.** One sheet on the lowest level, carrying the joined levels in parallel, misses a
+stacked line's height. On a straight 20 µm GaAs stacked line its Z_c is 4.5 % high and its β 2.5 % high against today's
+full two-level model. That model converges to VSWR 1.0002 under a refinement step; the merge sits at S11 VSWR 1.06–1.10.
+No outline, no via-metal term and no equivalent width closes it (gate a). On the curved line the merged band is further
+from a 3D reference than today's full staircase at every frequency (gate b). The cost case (gate c) and the DC and joint
+case (gate d) both pass. The model is what fails: a stacked line is not a plate.
+
+Brief: `docs/briefs/brief-bst-1-spike-stacked-line-model.md`. Harness: `tools/PcmBandSpike --bst` (`Bst.cs`),
+Release, one solve at a time under a memory watchdog. Fixtures and the 3D reference are in `testdata/bst/` (its
+`README.md` states every geometry). The technology states no post enclosure, so the fixtures take 2 µm.
+
+### 1. Decisions for brief 2, as the brief asks them
+
+- **Outline rule.** If a merge is built at all, (ii) (the union of the two levels) is the rule, with the rim beyond
+  Metal1 carrying Metal2's sheet ALONE. (i) throws the rim's metal away: +10 % DC R on F1w, and S11 VSWR 1.09–1.14 against
+  (ii)'s 1.02–1.05 there. (ii) with one parallel sheet across the whole union puts Metal1's sheet under the rim: −8 % DC R.
+  The per-region class (a second stack entry, Metal2..Metal2 kept on Metal1) reads −0.14 % at 6 across.
+- **Via metal (iii).** It enters only at DC, and it moves DC a lot: the post's 16 µm × 3 µm of gold is 28 % of the
+  stack's conductance, and R falls from 203.1 to 145.3 mΩ/mm. At RF it changes nothing past the fourth digit. Today's full
+  model gives a via no lateral conduction at all (its basis is vertical only). So the full model overstates a solid-post
+  line's DC resistance by that 28 %, and so would a merge without (iii).
+- **Joint margin.** 2 cells at 4 across, i.e. 10 µm. The error closes with the margin's width in micrometres, not with
+  mesh density (§4).
+
+### 2. A — the merge's model error (F1, F1w)
+
+Every comparison here uses one port operator on both models. The de-embedded rows (1–20 GHz) and the raw rows (grounded
+edge ports at every frequency, no standards) agree to the third digit. The tables are RAW so that 30 GHz is included
+(see finding 2). γ comes from two lengths (0.5 mm and 1 mm, M = T₁ₘₘ·T₀.₅ₘₘ⁻¹, whose eigenvalues are e^{∓γ·0.5 mm}):
+the port boxes and the reference impedance cancel. Z_c = √(B/C) of the de-embedded 1 mm line, which carries the
+Metal1→stack junction at each end to first order, the same in every model. VSWR and |ΔS| are against the full model at
+4 across.
+
+**F1** — Metal1 = Metal2 = 20 µm.
+
+| model | N | S11 VSWR 1 / 10 / 20 / 30 GHz | max \|ΔS\| | β rad/mm | α dB/mm | Z_c Ω 1 / 10 / 20 GHz |
+|---|---|---|---|---|---|---|
+| full, 4 across (reference) | 757 | — | — | 0.0578 / 0.5746 / 1.1516 / 1.7357 | 0.0154 / 0.0354 / 0.0660 / 0.1171 | 75.27 / 75.51 / 75.65 |
+| full, 6 across | 836 | 1.0000 / 1.0000 / 1.0001 / 1.0002 | 5.8e-6 / 2.9e-5 / 5.1e-5 / 8.0e-5 | | | 75.27 / 75.52 / 75.65 |
+| (i) = (ii) (the outlines coincide) | 280 | 1.0065 / 1.0641 / 1.1015 / 1.0956 | 3.3e-3 / 3.0e-2 / 4.2e-2 / 3.8e-2 | 0.0591 / 0.5889 / 1.1804 / 1.7787 | 0.0144 / 0.0314 / 0.0585 / 0.1060 | 78.55 / 78.93 / 79.02 |
+| (i) + post metal (iii) | 280 | 1.0072 / 1.0641 / 1.1014 / 1.0956 | 3.6e-3 / 3.0e-2 / 4.2e-2 / 3.8e-2 | 0.0593 / 0.5889 / 1.1804 / 1.7787 | 0.0115 / 0.0322 / 0.0586 / 0.1059 | 78.75 / 78.93 / 79.02 |
+| (i), 6 across | 313 | the same to 1e-5 | | | | 78.56 / 78.93 / 79.02 |
+| *(i) grown 1 µm a side* | 280 | 1.0029 / 1.0293 / 1.0478 / 1.0488 | 1.9e-3 / 1.8e-2 / 3.1e-2 / 4.0e-2 | 0.0592 / 0.5896 / 1.1821 / 1.7816 | 0.0137 / 0.0300 / 0.0566 / 0.1046 | 76.43 / 76.78 / 76.83 |
+| *(i) grown 2 µm a side* | 263 | 1.0010 / 1.0049 / 1.0222 / 1.0455 | 1.4e-3 / 1.5e-2 / 2.9e-2 / 4.4e-2 | 0.0592 / 0.5902 / 1.1836 / 1.7843 | 0.0131 / 0.0288 / 0.0550 / 0.1035 | 74.49 / 74.82 / 74.83 |
+| *(i) grown 3 µm a side* | 263 | 1.0040 / 1.0324 / 1.0592 / 1.0836 | 2.0e-3 / 1.5e-2 / 3.0e-2 / 5.0e-2 | 0.0593 / 0.5909 / 1.1853 / 1.7871 | 0.0125 / 0.0277 / 0.0536 / 0.1027 | 72.71 / 73.02 / 73.00 |
+
+**F1w** — Metal2 24 µm over Metal1 20 µm. Today's de-embedding refuses this full model (finding 3), so it is raw only.
+
+| model | N | S11 VSWR 1 / 10 / 20 / 30 GHz | max \|ΔS\| | β rad/mm | α dB/mm |
+|---|---|---|---|---|---|
+| full, 4 across (reference) | 955 | — | — | 0.0572 / 0.5687 / 1.1401 / 1.7186 | 0.0146 / 0.0336 / 0.0630 / 0.1135 |
+| full, 6 across | 1,034 | 1.0000 / 1.0000 / 1.0001 / 1.0001 | 3.7e-6 / 2.3e-5 / 4.4e-5 / 7.2e-5 | | |
+| (i) | 280 | 1.0089 / 1.0871 / 1.1391 / 1.1322 | 4.4e-3 / 4.0e-2 / 5.7e-2 / 5.2e-2 | 0.0591 / 0.5889 / 1.1804 / 1.7787 | 0.0144 / 0.0314 / 0.0585 / 0.1060 |
+| (ii), one parallel sheet | 263 | 1.0019 / 1.0202 / 1.0387 / 1.0532 | 2.3e-3 / 2.3e-2 / 4.1e-2 / 5.8e-2 | 0.0592 / 0.5902 / 1.1836 / 1.7843 | 0.0131 / 0.0288 / 0.0550 / 0.1035 |
+| (ii), the rim on Metal2's sheet alone | 263 | 1.0030 / 1.0257 / 1.0460 / 1.0591 | 2.9e-3 / 2.5e-2 / 4.3e-2 / 6.0e-2 | 0.0596 / 0.5920 / 1.1864 / 1.7878 | 0.0155 / 0.0378 / 0.0709 / 0.1247 |
+| (i) + (iii) | 280 | 1.0095 / 1.0872 / 1.1391 / 1.1322 | 4.7e-3 / 4.0e-2 / 5.7e-2 / 5.2e-2 | | |
+
+**DC (R12 from `PlanarDcSolve`, no grown leads, against L / (W·Σσt) over the distance between the reference planes):**
+
+| | full 4 / 6 across | (i) = (ii) | (iii) | analytic (two sheets / + post) |
+|---|---|---|---|---|
+| F1, mΩ | 205.567 / 205.566 (+1.25 %) | 203.130 (+0.06 %) | 145.259 (+0.17 %) | 203.008 / 145.006 |
+| F1w, mΩ | 187.451 (+1.6 %) | (i) 203.130 (+10 %); (ii) 169.255 (−8.3 %); (ii) per-region 183.606 / 184.244 (−0.5 / −0.14 %) | | 184.5 |
+
+The full model's +1.25 % is real physics, not an error: its ports are on Metal1 only, and the current climbs into Metal2
+through the post over the first and last few micrometres.
+
+**Why no single sheet works.** The merged model's own refinement step changes nothing (1e-5), and neither outline nor
+(iii) moves it at RF. The error is the model, and it is in β as well as Z_c. ε_eff = (β/k₀)² is 7.47 for the stacked line
+at 10 GHz against 7.84 for the sheet. Two levels 6 µm apart hold part of the line's field in the gap and above it, and a
+sheet at Metal1's height cannot carry that. A wider sheet buys capacitance: 2 µm a side matches Z_c to 1 %. But it moves β
+the WRONG way (0.5902 against the sheet's 0.5889 and the stack's 0.5746), so the best equivalent width still reads VSWR
+1.022 / 1.046 at 20 / 30 GHz. (These grown rows are a diagnostic, not a brief variant.) PMS-3 §2's "18× closer" was
+measured on a plate, where the parallel-plate capacitance under the plate dominates and the height above it hardly
+matters. A 20 µm line on 100 µm GaAs is mostly fringe field.
+
+**Gate (a): FAILS for every variant.** It requires the merge's difference to be no more than the full model's own
+refinement change (≤ 8e-5 in |ΔS|) and S11 VSWR ≤ 1.02 at every frequency. The best brief variant is 500–1,000× that
+change and VSWR 1.06–1.10 on F1.
+
+### 3. B — the band on a merged curve (F2), against 3D
+
+The 3D reference is Palace (preset Standard, 2 adaptive passes, 118,207 tetrahedra, 677,564 unknowns, 1 h 6 min, peak
+7.8 GB), with a full-height lumped port on each end face, from the ground plane to Metal1. Its Touchstone is
+`testdata/bst/results/F2 Ref.palace.s2p`. The planar runs are raw, with grounded edge ports: one port operator for every
+planar model. They are NOT the 3D port's. And the 3D build fills GaAs up around Metal1's 3 µm sidewalls where the planar
+medium has air above Metal1's bottom. So every planar model reads VSWR 1.05 / 1.14–1.21 / 1.35–1.48 from 3D at 10 / 20 /
+30 GHz. **The 3D column ranks the models; it does not measure them.**
+
+| model | N | band elements | wall time (3 f) |
+|---|---|---|---|
+| full staircase, 4 across (the product: PMS-3 merges the arc's interior) | 5,415 | 0 | 257 s |
+| full staircase, 6 across | 8,781 | 0 | 390 s |
+| full staircase, 4 across, stacked regions off | 6,689 | 0 | 741 s |
+| merged staircase, 4 across | 2,375 | 0 | 6 s |
+| merged band, 4 across | 2,916 | 653 (1 arc pair) | 11 s |
+| merged band, 6 across | 4,474 | 809 | 21 s |
+
+S11 VSWR (S22 agrees to the third digit), each model against 3D and against the full staircase:
+
+| model | vs 3D, 10 / 20 / 30 GHz | vs full staircase 4, 10 / 20 / 30 GHz |
+|---|---|---|
+| full staircase 4 | 1.0461 / 1.1385 / 1.3538 | — |
+| full staircase 6 | 1.0490 / 1.1352 / 1.3405 | 1.0050 / 1.0094 / 1.0126 |
+| full staircase 4, no PMS-3 | 1.0479 / 1.1390 / 1.3556 | 1.0021 / 1.0019 / 1.0014 |
+| merged staircase 4 | 1.0622 / 1.2136 / 1.4786 | 1.0790 / 1.1325 / 1.1387 |
+| merged band 4 | 1.0486 / 1.1879 / 1.4360 | 1.0585 / 1.0950 / 1.0929 |
+| merged band 6 | 1.0472 / 1.1850 / 1.4312 | 1.0562 / 1.0910 / 1.0884 |
+
+Max |ΔS|, merged band 4 against full staircase 4: 2.7e-2 / 4.0e-2 / 3.9e-2. Merged band 4 against 6: 1.1e-3 / 1.6e-3 /
+1.8e-3. The pairwise matrices (S11 and S22, every pair) are in the spike's output and are reproduced by
+`bst_analyze.py B` from the result files.
+
+- The band report on the merged arc shows 653 band elements and no STAIRCASED note. Every full-model mesh carries the
+  STAIRCASED note: a stacked line gets no band today.
+- The band moves the merged model a quarter to a third of the way back toward the full model (1.079 → 1.059 at 10 GHz), and it
+  converges (4 → 6 across: 1.002–1.004). What is left is §2's model error.
+- PMS-3's cell merge of the arc's interior keeps a two-level rim of one cell at every edge. It costs VSWR ≤ 1.002 against
+  the true two-level model and saves 1,274 unknowns and 65 % of the time. **The merge's error lives at the edges.** A
+  merge that keeps the edge rows two-level is the variant the evidence points to (§6).
+
+**Gate (b): FAILS.** The merged band is further from 3D than the full staircase at every frequency, by S11 VSWR.
+
+### 4. D — joints (F4)
+
+DC R12 against the full model at the same mesh. The margin is in cells of the line (20 µm / Min cells across):
+
+| | full, mΩ (4 / 6 across) | no margin | 1 cell | 2 cells | 3 cells |
+|---|---|---|---|---|---|
+| F4a — Metal2 pad off one end | 217.150 / 217.135 | open (the pad is cut off: merging the post away leaves no connection) | +0.67 % / +2.4 % | −0.10 % / +0.20 % | −0.23 % / −0.11 % |
+| F4b — underpass under a crossing Metal2 line | 228.102 / 228.014 | −1.6 % / −3.2 % | −1.2 % / −1.4 % | −0.65 % / −0.92 % | −0.45 % / −0.62 % |
+
+**It closes with the margin's WIDTH, not with mesh density.** Equal micrometres give equal error: 2 cells at 4 across
+and 3 cells at 6 across are both 10 µm, and read −0.10 / −0.11 % on F4a and −0.65 / −0.62 % on F4b. At a fixed cell count
+the error grows as the mesh refines, because the margin shrinks. **10 µm keeps both under 1 %**, against PMS-3's accepted
+~3 %. A margin buys back unknowns too: on F4b at 1 cell the merged mesh is N 8,082 against the full model's 7,950, because
+the carved zone draws gridlines of its own.
+
+S at 20 GHz (raw, against the full model at the same mesh):
+
+| | N (full) | no margin | 1 cell | 2 cells | 3 cells |
+|---|---|---|---|---|---|
+| F4a, 4 across: S11 VSWR / max \|ΔS\| | 1,324–1,418 (2,068) | — | 1.1177 / 4.9e-2 | 1.1170 / 4.9e-2 | 1.1163 / 4.9e-2 |
+| F4a, 6 across | 1,673 (2,907) | — | | 1.1193 / 5.0e-2 | |
+| F4b, 4 across | 3,178 / 8,082 / 6,901 / 5,997 (7,950) | 1.1068 / 4.4e-2 | 1.1064 / 4.4e-2 | 1.1037 / 4.3e-2 | 1.1022 / 4.3e-2 |
+
+At RF the margin is invisible under §2's line error: F1 alone reads 1.1015 at 20 GHz, and every F4 variant sits on it.
+The joint adds at most ~0.005 to it. A joint margin settles DC; it cannot settle a line whose model is wrong.
+
+### 5. C — the whole circuit (F3), N and vias only
+
+F3 was not solved, by the brief's own rule: (a) failed, and its 3D reference would have been several times F2's 1 h 6 min.
+
+| | local grid on | local grid off |
+|---|---|---|
+| full staircase, 4 / 6 across | 23,595 / 41,729 | 62,997 / 118,513 |
+| merged staircase, 4 / 6 across | 8,477 / 15,190 | 20,344 / 41,679 |
+| merged band, 4 / 6 across | **7,541** / 11,436 | 13,587 / 25,756 |
+
+The merged band at 4 across: 1,396 band elements, 4 arc pairs, 900 curved-row cells, 496 triangles, no cut-backs. **Gate
+(c) passes**: N falls 3.1× (4.6× with the local grid off) and the arcs are meshed by the band.
+
+Via footprints against R-pcm7-3, in `PlanarViaWallPlan.Eligible`'s order (clearance as the footprint's distance inside
+each joined level's metal):
+
+| via | vertices (3–16) | convex | extent ≤ 4 × length | clearance |
+|---|---|---|---|---|
+| Metal1–Metal2 post (the whole stacked outline, inset 2 µm) | 1,393 — fails | fails | 2,081 µm vs 24 µm — fails | 2.0 µm on both levels |
+| 3 backside vias, 60 µm 32-gons | 32 — **fail** | pass | 60 µm vs 400 µm — pass | 30 µm |
+
+Each backside via fails only the vertex count, which is brief 3's re-flattening. A post along a line fails three
+criteria. That is the overview's "not a wall".
+
+### 6. The alternatives, with their cost
+
+- **The two-level band** (the overview's fallback). Band rows on both levels, a vertical basis per footprint element, both
+  levels' meshes kept identical. It is today's full model on band elements, so its accuracy is the full model's.
+  Estimate: about 2 × N_merged-band + one vertical basis per stacked element. On F2 that is ≈ 2 × 2,916 + 1,718 ≈ 7,550
+  against today's 5,415 (PMS-3 on) and 6,689 (off). On F3 it is ≈ 2 × 7,541 + 3,807 ≈ 18,900 against 23,595. It is the
+  costlier build: new vertical bases over triangles, rotated rectangles and curved-row trapezoids, and their fill.
+- **Merge the interior, keep the edge rows two-level** (not in the brief; the F2 evidence above). PMS-3's own model,
+  decided on polygons rather than grid cells, and with the band's edge rows on both levels and the interior on one. It
+  costs the edge rows twice instead of the whole line twice. On a 20 µm line at 4 across there is little interior, so the
+  saving there is small.
+- **No merge; the band steps aside as today.** Every stacked line stays staircased, at the full model's N.
+
+The choice is the owner's (overview, Open for the owner).
+
+### 7. Findings beyond the gates
+
+1. **A de-embedded run on a stacked feed is wrong above the quasi-static crossover.** On F1's full model, 30 GHz reads
+   |S21| 0.70 and S11 0.13 + 0.70j, where the raw solve and every merged model read |S21| ≈ 0.90. LFE switches edge ports
+   from grounded to series gap above `QuasiStaticCrossoverHz` (26.07 GHz here). The single-level standard then reproduces
+   a port box that, on the DUT, has Metal2 over it. Below the crossover the de-embedded and the raw comparisons of the merge against the full model
+   agree (S11 VSWR 1.0642 / 1.0641 at 10 GHz). Not acted on: the run says nothing about it today.
+2. **A stacked line with a wider top metal cannot be de-embedded at all.** F1w's full model is refused by the feed
+   clearance, because Metal2's 2 µm rim beside the Metal1 feed is "other metal 0 m away".
+3. **Today's full model of a stacked line longer than about 1 mm is refused at 30 GHz.** G_A^zz's ρ/λ ≤ 0.1 is measured
+   between VIA footprint cells, and a post along the line puts them the line's length apart: 2 mm reads 0.2 at 30 GHz.
+   F1 at 1 mm passes at 0.0997. A merge has no vertical current and no such limit.
+4. **Clipper2's `PathsD` helpers round to 2 decimals unless given a precision.** In micrometres that is 10 nm, which moves
+   a drawn arc's vertices off its circle by more than the band's `CircleTolerance` (3 nm + 2e-5·R). No arc pair is then
+   found, and the band triangulates the whole curve (F2: 2,097 elements and no curved row, against 653 and one arc pair
+   at precision 6). The extractor's polygon work for brief 2 must keep the DBU grid or pass a precision.
+5. **The band validator refused a stack class on a band element.** It is the one line that did: the band fill, the Gram
+   and the DC solve all read `SheetClassOf`. Hence the spike's seam: `PlanarBandMesh.StackedBandElementsForSpike`, internal,
+   off by default and set by nothing in the product, plus `InternalsVisibleTo` for `PcmBandSpike` in
+   `CircuitRF.Engine.csproj`. Brief 2 would drop the condition. If brief 2 is not built, the seam can be removed with the
+   harness.
+6. **PMS-3 already merges the interior of a stacked arc under the product's defaults** (F2: 458 merged cells at 4
+   across, N 5,415 against 6,689 with stacked regions off). The F1/F1w straight lines get no region, so §2's reference
+   is fully two-level.
+
+**`src/Engine/Mom/CLAUDE.md`:** nothing stale. §3.2's band veto list and §4's StackedRegions row describe the product,
+which this spike did not change.
+
+**Gates:** this entry adds no test. It is a measurement spike, and the seam is off in the product.
