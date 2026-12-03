@@ -3375,6 +3375,18 @@ public partial class TraceRowViewModel : ViewModelBase
             // ticking Override would then renormalize to a value the user never typed.
             if (!Z0OverrideEnabled) SeedZ0FromSource();
         }
+        // A cube-bound trace that matched NO item can still name a network-param cube its source
+        // resolves — "SP1.S" over a `sparam -o` file, whose S and Z0 live in the default group. It
+        // plotted right and its marker read against 50 Ω, because the clear below dropped the
+        // port references. Stamp from the trace's own source before giving up on them.
+        else if (match is null && _trace.IsCubeBound && _trace.CubeName is { } ownCube
+                 && _parent.LibraryEntries.FirstOrDefault(e => string.Equals(
+                        e.FilePath, _trace.SourcePath, StringComparison.OrdinalIgnoreCase))?.Data is { } ownDs
+                 && TraceResolve.StampSourceZ0FromCube(ownDs, _trace, ownCube))
+        {
+            _sourceZ0Kind = null;
+            if (!Z0OverrideEnabled) SeedZ0FromSource();
+        }
         else
         {
             _trace.SourceZ0PerPort   = null;

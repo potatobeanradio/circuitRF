@@ -455,6 +455,42 @@ completed brief's detail lands here instead; `CLAUDE.md` stays for durable, stil
 conventions only. See the root `CLAUDE.md`'s own note about `src/Ui/HISTORY.md` for the same
 pattern applied at the `src/Ui` level.
 
+## A complex-reference Smith marker that read as wrong, and one that was (2026-12-03)
+
+**Reported (issue #100):** an L-C-L match with Term1 at `Z = 57+j19 Ω` and Term2 at 50 Ω, compared
+against another simulator. The marker at the match read `S(1,1) = -34.55 dB`, `impedance=58.9-j20.05 Ω`
+where the other tool read `|S11| = 0.005`, `impedance = 49.6+j0.3`.
+
+**The S-parameters were right.** The engine's wave path is Kurokawa power-wave (`S11 = (Zin - Z0*)/(Zin + Z0)`).
+The two Smith screenshots, overlaid on each other and on an ideal-L/C `circuitrf sparam` run of the same circuit, lie on
+one curve, and the ideal run's 1 GHz S11 (0.292+j0.360) is the power-wave value to every digit.
+
+**The two "impedance" rows are different quantities.** circuitRF's is Zin looking into port 1 with port 2 terminated in
+its own reference: `Z = (Z0* + Z0·S11)/(1 - S11)` inverts S11 against the same Z0 that formed it, so the answer does
+not depend on port 1's reference at all. On the ideal circuit at 2.44 GHz it reads 72.72-j23.17 Ω with Term1 at
+57+j19 Ω and at 50 Ω alike. The other tool reads the chart point against 50 Ω, `50·(1 + S11)/(1 - S11)`, which is Zin
+only when port 1's reference is 50 Ω: 63.79-j3.66 Ω at 57+j19, 72.72-j23.17 Ω at 50. Its own S11 (0.005∠140.5° at
+57+j19) inverted circuitRF's way is 56.56-j18.64 Ω, against circuitRF's 58.9-j20.05 Ω: a VSWR of 1.05. That residue
+is the markers' frequencies (2.440 against 2.442 GHz; 2 MHz moves S11 about 0.002 near the null, a tenth of the gap)
+and the two tools' part models. Port 2's reference does not enter the readout; inverting against it would have read
+51.7-j0.9 Ω.
+
+**A stray `1` after the angle (`-34.55 dB ∠-28.35° 1`).** `Trace.ValueUnit` uses `"1"` as its own mark
+for a ratio. The cube-name path passes it through `WithTransform`, which turns it into `dB` or nothing,
+but the expression path (`SP1.S[:, 0, 0]`, a Smith trace with no transform) returned it unconverted. The
+getter now maps `"1"` to no unit, whatever the path.
+
+**And one that WAS wrong, found by the headless reproduction.** `circuitrf sparam -o` writes S and Z0
+in the DEFAULT group, yet a trace naming `SP1.S` still resolves and plots against that file (`circuitrf
+plot --trace cube=SP1.S`, or a display re-pointed at a CLI result). It matched no picker item, so
+`TraceRowViewModel.RebuildSignals` took its final branch and cleared `SourceZ0PerPort`. The plot was right
+and the marker read 64-j3.7 Ω, the 50 Ω reading, for a port that looks into 72.7-j23.2 Ω. This is the
+2026-08-31 symptom by a third route. When nothing matched, the card now stamps from the trace's own
+source through `TraceResolve.StampSourceZ0FromCube` before clearing.
+
+Gate: `Z0ComplexPortMarkerTests.GroupQualifiedCubeName_OverADefaultGroupFile_KeepsThePortReference` (fails
+with the new branch disabled). Also `RunDisplayHbPresetTests.ValueUnit_IsSaidOnlyWhenKnown` gains `SP1.S[:, 0, 0]` → no unit.
+
 ## A reflection marker read 50 Ω against a COMPLEX port reference (2026-08-31)
 
 **Reported:** a Term at `Z = 5+j100` driving a 1-port `Z = 5-j100` is a perfect power-wave match, so

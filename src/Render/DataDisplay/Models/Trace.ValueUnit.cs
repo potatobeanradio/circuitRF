@@ -35,7 +35,11 @@ namespace CircuitRF.Render.DataDisplay
                 if (key != _valueUnitKey)
                 {
                     _valueUnitKey = key;
-                    _valueUnit = InferValueUnit();
+                    // "1" is this file's own mark for a ratio, never a unit to print: a Smith marker on
+                    // SP1.S[:, 0, 0] read "-34.55 dB ∠-28.35° 1", because the expression path returns a
+                    // quantity's unit without passing it through WithTransform.
+                    string? unit = InferValueUnit();
+                    _valueUnit = unit == "1" ? null : unit;
                 }
                 return _valueUnit;
             }

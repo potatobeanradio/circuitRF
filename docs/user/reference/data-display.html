@@ -698,6 +698,10 @@ vertical line across the plot, and its info box lists each trace's value at that
 voltage, <code>P(Iout)=12.3 dBm</code>, <code>dB(S(2,1))=-0.42 dB</code>, <code>V(Vin)=1.98 V</code> on a waveform. The unit comes from the quantity a
 result names (<code>V</code> is volts, <code>I</code> amperes, a power watts, an S-parameter a ratio) and the dB function or transform applied
 to it. A trace whose unit is not known, such as arithmetic on two quantities, shows the bare number.</p>
+<p><strong>A reflection marker reads the impedance looking into the port.</strong> On <code>S(1,1)</code> the box adds an <code>impedance=</code> row:
+the input impedance of the network at port 1, with every other port terminated in its own reference. It does not
+depend on port 1's own reference impedance, so changing that Term's <code>Z</code> moves the trace on the Smith chart but not
+this number. With a complex reference the centre of the chart is the conjugate of that reference, not 50 Ω.</p>
 <p><strong>A marker can drive another plot.</strong> A pinned axis of any trace can follow a marker instead of a fixed index, so
 moving the marker moves the other plot with it — the drive-up at the load a marker sits on, the spectrum at a marker's
 drive. Knobs, sliders, buttons and readouts placed on the canvas do the same without a marker. See

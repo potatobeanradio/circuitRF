@@ -423,6 +423,11 @@ voltage, `P(Iout)=12.3 dBm`, `dB(S(2,1))=-0.42 dB`, `V(Vin)=1.98 V` on a wavefor
 result names (`V` is volts, `I` amperes, a power watts, an S-parameter a ratio) and the dB function or transform applied
 to it. A trace whose unit is not known, such as arithmetic on two quantities, shows the bare number.
 
+**A reflection marker reads the impedance looking into the port.** On `S(1,1)` the box adds an `impedance=` row:
+the input impedance of the network at port 1, with every other port terminated in its own reference. It does not
+depend on port 1's own reference impedance, so changing that Term's `Z` moves the trace on the Smith chart but not
+this number. With a complex reference the centre of the chart is the conjugate of that reference, not 50 Ω.
+
 **A marker can drive another plot.** A pinned axis of any trace can follow a marker instead of a fixed index, so
 moving the marker moves the other plot with it — the drive-up at the load a marker sits on, the spectrum at a marker's
 drive. Knobs, sliders, buttons and readouts placed on the canvas do the same without a marker. See

@@ -149,6 +149,7 @@ public sealed class RunDisplayHbPresetTests : IDisposable
     [InlineData("dB(fft(TRAN1.V[:, 1], 50))", "dBV")]
     [InlineData("dBm(HB1.Pprobe_W[0, :])", "dBm")]
     [InlineData("dB(SP1.S[:, 1, 0])", "dB")]
+    [InlineData("SP1.S[:, 0, 0]", null)]          // a Smith marker printed a bare "1" after the angle
     [InlineData("waveform(HB1.V[1, :], 50)", "V")]
     [InlineData("HB1.I(\"Iout\")", "A")]
     [InlineData("TRAN1.V[:, 0] * 2", null)]

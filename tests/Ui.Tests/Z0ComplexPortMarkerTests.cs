@@ -215,4 +215,43 @@ public sealed class Z0ComplexPortMarkerTests : IDisposable
         Assert.Equal(z0, trace.MarkerZ0);
         AssertReadsImpedance(trace, Complex.Conjugate(z0));
     }
+
+    /// <summary>A `sparam -o` file keeps S and Z0 in the DEFAULT group, yet a trace naming "SP1.S"
+    /// still resolves and plots. It matched no picker item, and the card then cleared the port
+    /// references, so the Smith marker read 64-j3.7 Ω (the 50 Ω reading) where the port looks into
+    /// 72.7-j23.2 Ω. The card now stamps from the trace's own source before clearing.</summary>
+    [Fact]
+    public async Task GroupQualifiedCubeName_OverADefaultGroupFile_KeepsThePortReference()
+    {
+        var ds = new DataSet();
+        ds.Add("S", new DataCube(
+            [new Axis("freq", [1e9], "Hz"), new Axis("i", [1.0], "port"), new Axis("j", [1.0], "port")],
+            [Complex.Zero]));
+        ds.Add("Z0", new DataCube([new Axis("port", [1.0], "port")], [PortZ0]));
+        string npy = Path.Combine(_dir, "Flat.npy");
+        DataSetExporter.Export(ds, npy, ExportFormat.Npy);
+
+        // The display `circuitrf plot --trace cube=SP1.S,i=1,j=1 --write-cdd` writes.
+        string cdd = Path.Combine(_dir, "Flat.cdd");
+        File.WriteAllText(cdd, """
+            {"FormatVersion":2,"SelectedDataSource":"Flat.npy","Tabs":[{"Name":"Tab 1","Plots":[
+             {"Left":0,"Top":0,"Width":420,"Height":420,"PlotType":"Smith","FreqUnit":"GHz","Traces":[
+              {"SourcePath":"Flat.npy","Row":0,"Col":0,"MatrixType":"S","YAxis":"Db","Z0":"50","Z0Override":false,
+               "CubeName":"SP1.S","CubeSlice":[
+                {"AxisName":"freq","Role":"KeepAsX","Index":0,"RangeStart":0,"RangeEndExclusive":-1,"Label":""},
+                {"AxisName":"i","Role":"PinToIndex","Index":0,"RangeStart":0,"RangeEndExclusive":-1,"Label":""},
+                {"AxisName":"j","Role":"PinToIndex","Index":0,"RangeStart":0,"RangeEndExclusive":-1,"Label":""}],
+               "Markers":[]}]}]}]}
+            """);
+
+        var vm = new DataDisplayDocumentViewModel();
+        vm.Window.DataSourceLibrary.ResultsRootProvider = () => _dir;
+        vm.Window.DataSourceLibrary.RefreshAvailableDataSources();
+        await vm.Window.LoadAllAsync(cdd);
+
+        var trace = vm.Window.DataDisplay!.Plots.First().Inspector.Traces[0].Trace;
+        Assert.Equal("SP1.S", trace.CubeName);
+        Assert.Equal(PortZ0, trace.MarkerZ0);
+        AssertReadsImpedance(trace, SeenByIt);
+    }
 }
