@@ -18,6 +18,7 @@ public class FasterSolveCemTests
 
     [Theory]
     [InlineData("SimdFactor")]
+    [InlineData("WallDerivativeTable")]
     public void Off_IsTheDefault_AndOmitted_AndOn_RoundTrips(string key)
     {
         var prop = typeof(EmSetup).GetProperty(key)!;
@@ -34,8 +35,11 @@ public class FasterSolveCemTests
     }
 
     [Fact]
-    public void TheEngineDefaults_AreOff() =>
+    public void TheEngineDefaults_AreOff()
+    {
         Assert.Equal(PlanarFactorKernel.Scalar, PlanarFillSettings.Default.FactorKernel);
+        Assert.False(PlanarFillSettings.Default.TabulateWallDerivative);
+    }
 
     [Fact]
     public void TheHash_MovesOnlyWhenOn_AndTheStalenessNamesTheSolverOptions()

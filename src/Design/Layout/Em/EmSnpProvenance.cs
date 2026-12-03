@@ -766,11 +766,13 @@ public static class EmSnpProvenance
 /// them: each adds a term only when it is on, so a result stamped before an option existed stays current.
 /// </summary>
 /// <param name="SimdFactor">The dense factor ran on the vector kernel (<c>EmSetup.SimdFactor</c>).</param>
-public readonly record struct PlanarSolveTerms(bool SimdFactor = false)
+/// <param name="WallDerivativeTable">The wall rows read the tabulated derivative (<c>EmSetup.WallDerivativeTable</c>).</param>
+public readonly record struct PlanarSolveTerms(bool SimdFactor = false, bool WallDerivativeTable = false)
 {
     /// <summary>The hash's text for these options: empty when every option is off.</summary>
-    public string Text => SimdFactor ? "|factor=simd" : "";
+    public string Text => (SimdFactor ? "|factor=simd" : "") + (WallDerivativeTable ? "|wallDG=table" : "");
 
     /// <summary>Every combination, so a staleness check can tell the options apart from the mesh.</summary>
-    public static IEnumerable<PlanarSolveTerms> All => [new(false), new(true)];
+    public static IEnumerable<PlanarSolveTerms> All =>
+        from s in new[] { false, true } from w in new[] { false, true } select new PlanarSolveTerms(s, w);
 }

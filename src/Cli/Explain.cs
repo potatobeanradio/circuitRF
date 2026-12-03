@@ -864,6 +864,13 @@ internal static class Explain
                 "this .cem's SimdFactor: every dense planar matrix is factored on the vector kernel, the same " +
                 "factorisation to round-off"));
 
+        // The wall rows' derivative, named only when the setup asks for the table.
+        if (!setup.Is3D && !setup.IsThermal && setup.WallDerivativeTable)
+            walks.Add(new ResolutionStepJson(
+                "wall derivative", "this .cem's WallDerivativeTable", "table",
+                "this .cem's WallDerivativeTable: the halves that touch a wall via read its exact mixed derivative from a " +
+                "per-frequency table, S to round-off; a layout without wall vias is unchanged"));
+
         // brief-dfr28-4 — a 3D setup's ports each find their own return by walking the artwork, and its problem's
         // port rows below say where and who decided; the planar medium's one plane is not what a 3D run uses.
         if (!setup.Is3D) ExplainReturnPlane(setup, resolution, walks);

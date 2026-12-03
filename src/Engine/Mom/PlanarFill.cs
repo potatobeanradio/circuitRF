@@ -546,6 +546,14 @@ public sealed record PlanarFillSettings(
     public PlanarFactorKernel FactorKernel { get; init; }
 
     /// <summary>
+    /// <b>A wall's touching halves read the exact mixed derivative from a per-frequency table</b>
+    /// (<see cref="PlanarWallDerivativeTable"/>) instead of evaluating it at every quadrature node. Off by default, and then
+    /// the fill is bit-identical; on, a wall row moves by the table's error only (round-off). The EM setup's
+    /// <c>WallDerivativeTable</c> turns it on.
+    /// </summary>
+    public bool TabulateWallDerivative { get; init; }
+
+    /// <summary>
     /// <b>Refuse a setting that would silently produce a WRONG answer rather than an exception.</b>
     ///
     /// <para>These are not defensive checks against nonsense for its own sake — each one guards a

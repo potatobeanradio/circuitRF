@@ -978,6 +978,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _directVerticalKernel;
     [ObservableProperty] private bool   _acceleratedSolve;
     [ObservableProperty] private bool   _simdFactor;
+    [ObservableProperty] private bool   _wallDerivativeTable;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
@@ -1926,6 +1927,16 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         // No InvalidateMesh(): how the matrix is factored, never the mesh it comes from.
     }
 
+    partial void OnWallDerivativeTableChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.WallDerivativeTable) return;
+        var before = SnapshotJson();
+        Working.WallDerivativeTable = value;
+        CommitEdit(before, "Change wall derivative table");
+        // No InvalidateMesh(): how the wall rows are filled, never the mesh.
+    }
+
     partial void OnAcceleratedSolveChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2272,6 +2283,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         DirectVerticalKernel = Working.DirectVerticalKernel;
         AcceleratedSolve     = Working.AcceleratedSolve;
         SimdFactor           = Working.SimdFactor;
+        WallDerivativeTable  = Working.WallDerivativeTable;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;

@@ -702,6 +702,16 @@ public sealed class EmSetup
     public bool SimdFactor { get; set; }
 
     /// <summary>
+    /// <b>Read a wall via's exact mixed derivative from a per-frequency table</b>
+    /// (<c>PlanarFillSettings.TabulateWallDerivative</c>). The wall rows' halves that touch the via evaluate that
+    /// derivative at every quadrature node; the table replaces those evaluations with a Chebyshev lookup built once per
+    /// frequency, the log asymptote kept analytic. S moves by round-off. It helps on boards with wall vias, where the wall
+    /// rows lead the fill; elsewhere it changes nothing. Off by default. Nullable + omitted at its default in the
+    /// <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool WallDerivativeTable { get; set; }
+
+    /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
     /// zero-thickness sheet, so it has no sidewalls: the fringing capacitance a thick strip adds is
     /// missing and Z0 reads high (measured: a 25 µm copper 50 Ω line read 54.4 Ω where a 3D solve and
@@ -1134,6 +1144,7 @@ public sealed class EmSetup
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
         if (SimdFactor)                                          set.Add("SimdFactor");
+        if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
@@ -1214,6 +1225,7 @@ public sealed class EmSetup
         DirectVerticalKernel   = DirectVerticalKernel,
         AcceleratedSolve       = AcceleratedSolve,
         SimdFactor             = SimdFactor,
+        WallDerivativeTable    = WallDerivativeTable,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,

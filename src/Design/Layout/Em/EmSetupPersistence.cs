@@ -1672,6 +1672,14 @@ public sealed class CemFile
     public bool?   SimdFactor            { get; set; }
 
     /// <summary>
+    /// <c>true</c> reads a wall via's exact mixed derivative from a per-frequency table instead of evaluating it at every
+    /// quadrature node of the halves that touch the via: S moves by round-off, and the wall rows of a board with wall vias
+    /// fill several times faster. <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means,
+    /// so such a file loads and re-serialises byte-identically.
+    /// </summary>
+    public bool?   WallDerivativeTable   { get; set; }
+
+    /// <summary>
     /// The planar run's conductor-thickness correction (<c>PlanarThicknessCorrection</c>) — <b>null
     /// means off</b>, which is what every <c>.cem</c> written before it existed means. Same nullable +
     /// omit-at-default rule as <see cref="AcceleratedSolve"/>, so such a file loads AND re-serialises
@@ -2002,6 +2010,7 @@ public static class EmSetupPersistence
         DirectVerticalKernel  = s.DirectVerticalKernel ? true : null,
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
         SimdFactor            = s.SimdFactor ? true : null,
+        WallDerivativeTable   = s.WallDerivativeTable ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2142,6 +2151,7 @@ public static class EmSetupPersistence
         DirectVerticalKernel  = f.DirectVerticalKernel ?? false,
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
         SimdFactor            = f.SimdFactor ?? false,
+        WallDerivativeTable   = f.WallDerivativeTable ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

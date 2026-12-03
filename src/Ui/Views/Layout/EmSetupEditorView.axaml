@@ -2284,6 +2284,11 @@
                           IsChecked="{Binding ViewModel.SimdFactor}"
                           IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
                           ToolTip.Tip="Factors the dense matrix with fused multiply-adds on 256-bit vectors (128-bit where the processor has no wider ones). The same factorisation, equal to the default factor to round-off rather than bit for bit. It helps where the factor is a large share of a point: meshes of several thousand unknowns. On a small mesh the fill leads and this changes little."/>
+                <CheckBox Name="WallDerivativeTableCheck" FontSize="11"
+                          Content="Tabulate the wall vias' derivative"
+                          IsChecked="{Binding ViewModel.WallDerivativeTable}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Where a via is meshed on its outline (a wall), the rows that touch it evaluate one Green's-function derivative at every quadrature node, and on a board with wall vias that is often the largest part of the fill. This builds a table of it once per frequency instead, the singular part kept exact. S moves by round-off. A layout without wall vias is unchanged."/>
 
                 <!-- ── PCAL2 — the calibration override. The de-embedding checkbox that stood
                      here is GONE: R-pcal2-3 added it only so the mesh-ceiling refusal's recommended
