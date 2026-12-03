@@ -190,6 +190,11 @@ unchanged — the interpolant fills in between them, it never overwrites them. T
 point. The full mechanism, and how to tell it converged, is
 [in the engine chapter](mom-engine.html#adaptive).
 
+**Sampler**, under the checkbox, chooses how those points are picked: **Bisection** (the default) or **Rational**,
+which fits one rational model to the solved points and usually solves far fewer of them
+([Choosing the sampler](mom-engine.html#adaptive-sampler)). In the `.cem` it is `"AdaptiveSampler": "Rational"`,
+written only when it is not the default.
+
 When adaptive sampling is unavailable the checkbox is disabled and says why in place of a tooltip.
 
 ## Choosing a port {#choosing-a-port}

@@ -1076,6 +1076,56 @@ The tolerance is agreement to 10<sup>-3</sup> in |S|. Four properties are worth 
   The one exception is the [resonance search](#resonance-search), which is off by default and which
   flags every point it adds.
 
+### Choosing the sampler {#adaptive-sampler}
+
+Adaptive sampling has two ways of choosing which points to solve. **Sampler**, under the check box, picks one
+(`"AdaptiveSampler"` in the `.cem`, omitted at its default):
+
+- **Bisection** *(the default)* — the steps above. Every interval it stops refining has cost one solve at its
+  midpoint to confirm it, so even a perfectly smooth response costs nine solves or more, and a resonance needs
+  several solved points of its own because the spline is local.
+- **Rational** — fits **one rational function** to every solved point at once, shared by all the S-parameters
+  (the AAA algorithm [1] in its set-valued form [2]), and keeps a cubic spline through the same points beside it.
+  The next solve goes wherever the two disagree most over the points not yet solved [3]. It stops when the latest
+  two solves each agreed, within the tolerance, with what the rational model predicted *before* they were solved,
+  and the two models agree everywhere still unsolved. The points it did not solve are published from the rational
+  model.
+
+Everything listed above still holds for Rational: the stop is an error measured on freshly solved points, never
+how well a model fits the points it was built from; both ends of the sweep are solved; the published grid is the
+one you asked for; and a solved point carries the solver's own result. The resonance search works with either.
+
+**When to pick it.** A fine grid over a filter, coupler, divider or line: the response is a few poles across the
+band, which one rational function captures from far fewer points than a local spline needs. Bisection remains the
+default, so every existing setup runs exactly as before.
+
+**What it saves, measured.** Thirteen example layouts were each solved at every point of a 51- to 401-point grid,
+and both samplers were then replayed on that data as if it were the solver (`tools/SweepReplay`):
+
+| Tolerance | Solves over the 13, Bisection → Rational | Worst \|ΔS\| against every point solved | Stop claims that were wrong |
+|---|---|---|---|
+| 10<sup>-2</sup> | 491 → 223 (−55 %) | 1.8e-2 → 3.5e-3 | none |
+| 10<sup>-3</sup> | 764 → 342 (−55 %) | 9.2e-4 → 3.9e-4 | none |
+| 10<sup>-4</sup> | 1082 → 560 (−48 %) | 6.0e-5 → 2.3e-5 | none |
+
+No layout needed more solves with Rational than with Bisection. Using a fixed-degree barycentric rational [4] as
+bisection's model instead of the spline needed 31 % *more* solves at 10<sup>-3</sup>, and one of its stops was
+wrong; a fit whose degree adapts to the data, checked against a second model, is what makes the difference.
+
+> [1] Y. Nakatsukasa, O. Sète, L. N. Trefethen, "The AAA algorithm for rational approximation," *SIAM J. Sci.
+> Comput.* 40(3), A1494–A1522, 2018. DOI [10.1137/16M1106122](https://doi.org/10.1137/16M1106122).
+>
+> [2] P. Lietaert, K. Meerbergen, J. Pérez, B. Vandereycken, "Automatic rational approximation and linearization
+> of nonlinear eigenvalue problems," *IMA J. Numer. Anal.* 42(2), 1087–1115, 2022.
+> DOI [10.1093/imanum/draa098](https://doi.org/10.1093/imanum/draa098).
+>
+> [3] R. Lehmensiek, P. Meyer, "Creating accurate multivariate rational interpolation models of microwave circuits
+> by using efficient adaptive sampling to minimize the number of computational electromagnetic analyses,"
+> *IEEE Trans. Microw. Theory Techn.* 49(8), 1419–1430, 2001. DOI [10.1109/22.939922](https://doi.org/10.1109/22.939922).
+>
+> [4] M. S. Floater, K. Hormann, "Barycentric rational interpolation with no poles and high rates of
+> approximation," *Numer. Math.* 107(2), 315–331, 2007. DOI [10.1007/s00211-007-0093-y](https://doi.org/10.1007/s00211-007-0093-y).
+
 ### What the tolerance trades
 
 Tighter tolerance means more solved points, so more time, and a curve that tracks the true response more
