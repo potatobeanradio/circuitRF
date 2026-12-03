@@ -419,6 +419,7 @@ compression and IM3, and passive intermodulation on the blocks that carry it. Tw
       <tr><td>NoiseIn / NoiseOut</td><td>The port the noise figure is referred to, and the port the output noise is read at.</td><td>1 / 2</td></tr>
       <tr><td>NoiseSideband</td><td>The input sideband that carries the signal: the input frequency is f_out + k·f0.</td><td>0</td></tr>
       <tr><td>NoiseContrib</td><td><code>yes</code> adds each part's share of the noise.</td><td>no</td></tr>
+      <tr><td>SParams</td><td><code>yes</code> adds the ports' S-parameters under drive over the small-signal frequencies. See <a href="#hb-sparams">S-parameters under drive</a>.</td><td>no</td></tr>
     </tbody>
     <caption>Multi-tone analysis adds the extra tones and a mixing order (≥ 5 at two tones, to capture close-in IM products; lower it as tones are added).</caption>
   </table>
@@ -455,6 +456,53 @@ converge from its neighbour's answer. The rest start from their neighbour as bef
 iterations from the transient start) and <code>Seed.ScaledElements</code> (each scaled part's factor), and a message saying how the
 transient run went. <code>circuitrf explain --analysis</code> shows the settings, the step, the longest the transient run can take
 and the parts fast bias would scale, without running anything.</p>
+<h3 id="hb-sparams">S-parameters under drive</h3>
+<p><strong>Computes:</strong> the S-parameters of the circuit's ports while the tones drive it: hot S22 of a power amplifier at its
+output power, the input match of an LNA with a blocker present, and the stability factors of a stage at the drive it runs
+at. An <a href="#s-parameters">S-parameter run</a> linearises at the DC operating point, so it sees none of these.</p>
+<pre><code>analysis HB1 type=hb Tone=f0 MaxHarm=7 SSStart=1.95 SSStop=2.05 SSNpts=20 SSUnit=GHz SParams=yes
+</code></pre>
+<p><code>SParams=yes</code> needs the small-signal sweep keys. The small-signal frequencies <code>ssfreq</code> are the frequencies of the small
+incident wave; <code>SSMaxHarm</code> sets how many of its sidebands are kept.</p>
+<p><strong>Results</strong>, per operating point:</p>
+<table>
+<thead>
+<tr>
+<th>Cube</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>S</code> [ssfreq, i, j]</td>
+<td>The outgoing power wave at port i, at <code>ssfreq</code>, per unit incident power wave at port j. Every other port, and every sideband, is terminated as the run terminates it.</td>
+</tr>
+<tr>
+<td><code>Z0</code> [port]</td>
+<td>Each port's reference impedance: the termination it presents at <code>ssfreq</code> (a Port or Term's <code>Z</code>, a P1Tone's impedance in that band).</td>
+</tr>
+</tbody>
+</table>
+<p>The waves are power waves as K. Kurokawa defines them (&quot;Power Waves and the Scattering Matrix,&quot; IEEE Trans. MTT, 1965,
+<a href="https://doi.org/10.1109/TMTT.1965.1125964">doi:10.1109/TMTT.1965.1125964</a>). The <code>i</code>, <code>j</code> and <code>port</code> axes carry the
+ports' own <code>Num</code>, as in an S-parameter run. Inside a
+<a href="#parametric-sweep">parametric sweep</a> over the drive, the sweep axis comes first: <code>S</code> [Pin, ssfreq, i, j]. With the drive
+turned down to nothing, <code>S</code> equals the S-parameter run's.</p>
+<p><strong>Hot S22 at f0.</strong> Read it just beside f0: with f0 = 2 GHz, <code>SSStart=2.001 SSStop=2.001 SSNpts=1 SSUnit=GHz</code>. At exactly f0 (and at 0, f0/2, 3f0/2, …) the
+small wave mixes with its own image, so the answer depends on the phase of the small wave against the drive; there <code>S</code> is
+NaN and the run warns once.</p>
+<p><strong>Driven stability.</strong> <code>K(HB1.S)</code>, <code>mu(HB1.S)</code>, <code>mu_prime</code>, <code>delta_mag</code> and <code>max_gain</code>
+(<a href="derived-metrics.html#stability">derived metrics</a>) read the cube as they read <code>SP1.S</code>, as a measure or on a plot. They
+test two-port stability at <code>ssfreq</code> only, with the sidebands held at the run's terminations, and they assume the
+two-port has no unstable pole of its own (the Rollett proviso, <a href="wsprobe.html#a-rollett">WSProbe A.3</a>). They do not see
+an instability inside the circuit or a parametric one at f0/2: for those, place <a href="wsprobe.html#hb">a WSProbe under harmonic
+balance</a>, and see <a href="wsprobe.html#ndf">the NDF</a>.</p>
+<p><strong>Refused</strong>, with a message naming the cause: <code>SParams=yes</code> without <code>SSStart</code>/<code>SSStop</code>; no top-level Port, Term or
+P1Tone; a port whose impedance has no positive real part at a grid point; a P1Tone whose band impedance changes across
+the grid (keep the grid inside one band, (n − ½)·f0 to (n + ½)·f0); three or more tones; the older two-tone grid path
+(<code>HbTwoToneOnLattice=false</code>); and a conversion matrix above the size the solve builds. <code>circuitrf check</code> reports the
+port refusals before anything is solved.</p>
+<p>The method is the conversion-matrix solve the WSProbe uses, with a unit incident power wave at each port as the stimulus.</p>
 <h3 id="hb-noise">Noise in harmonic balance</h3>
 <p><strong>Computes:</strong> the noise figure of a circuit with a large signal in it — a mixer's SSB and DSB noise figure, an LNA's noise
 figure while a blocker drives it, or a receiver chain's with its LO running. The S-parameter
