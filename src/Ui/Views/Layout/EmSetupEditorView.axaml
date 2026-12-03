@@ -2275,6 +2275,16 @@
                            Text="{Binding ViewModel.AcceleratedSolveCeilingNote}"
                            IsVisible="{Binding ViewModel.AcceleratedSolveCeilingNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
+                <!-- The dense solve's own speed-ups: each the same answer to round-off, off by default, and
+                     always present (greyed with the accelerated solve's reason on a cross-section setup), so
+                     nothing in this group moves when one is turned on. -->
+                <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Faster dense solve"/>
+                <CheckBox Name="SimdFactorCheck" FontSize="11"
+                          Content="Vector (SIMD) factor"
+                          IsChecked="{Binding ViewModel.SimdFactor}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Factors the dense matrix with fused multiply-adds on 256-bit vectors (128-bit where the processor has no wider ones). The same factorisation, equal to the default factor to round-off rather than bit for bit. It helps where the factor is a large share of a point: meshes of several thousand unknowns. On a small mesh the fill leads and this changes little."/>
+
                 <!-- ── PCAL2 — the calibration override. The de-embedding checkbox that stood
                      here is GONE: R-pcal2-3 added it only so the mesh-ceiling refusal's recommended
                      remedy ("turn de-embedding off and read the raw solve") could be followed, and

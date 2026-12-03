@@ -1664,6 +1664,14 @@ public sealed class CemFile
     public bool?   AcceleratedSolve      { get; set; }
 
     /// <summary>
+    /// <c>true</c> factors the dense planar matrix with the vector (SIMD) kernel: the same factorisation, several
+    /// times faster on a mesh of several thousand unknowns, equal to the scalar factor to round-off rather than bit
+    /// for bit. <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means, so such a file
+    /// loads and re-serialises byte-identically.
+    /// </summary>
+    public bool?   SimdFactor            { get; set; }
+
+    /// <summary>
     /// The planar run's conductor-thickness correction (<c>PlanarThicknessCorrection</c>) — <b>null
     /// means off</b>, which is what every <c>.cem</c> written before it existed means. Same nullable +
     /// omit-at-default rule as <see cref="AcceleratedSolve"/>, so such a file loads AND re-serialises
@@ -1993,6 +2001,7 @@ public static class EmSetupPersistence
         AdaptiveSampler       = s.AdaptiveSampler == PlanarFrequencySampler.Bisection ? null : s.AdaptiveSampler,
         DirectVerticalKernel  = s.DirectVerticalKernel ? true : null,
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
+        SimdFactor            = s.SimdFactor ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2132,6 +2141,7 @@ public static class EmSetupPersistence
         AdaptiveSampler       = f.AdaptiveSampler ?? PlanarFrequencySampler.Bisection,
         DirectVerticalKernel  = f.DirectVerticalKernel ?? false,
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
+        SimdFactor            = f.SimdFactor ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

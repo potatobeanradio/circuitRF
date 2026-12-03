@@ -1349,6 +1349,7 @@ public static class EmRunService
             var fill = PlanarSolveSettings.Default.Fill ?? PlanarFillSettings.Default;
             if (setup.DirectVerticalKernel) fill = fill with { DirectVerticalKernel = true };
             if (setup.AcceleratedSolve)     fill = fill with { Aim = PlanarAimSettings.Default };
+            if (setup.SimdFactor)           fill = fill with { FactorKernel = PlanarFactorKernel.Simd };
 
             var solveSettings = PlanarSolveSettings.Default with
             {
@@ -1404,7 +1405,7 @@ public static class EmRunService
                 // through the fill settings (PlanarFillSettings.EdgePortReturn says why there). Only
                 // the SeriesGap spelling keeps the pre-LFE object, so that path stays the arithmetic
                 // it always was.
-                Fill = setup.DirectVerticalKernel || setup.AcceleratedSolve ||
+                Fill = setup.DirectVerticalKernel || setup.AcceleratedSolve || setup.SimdFactor ||
                        setup.EdgePortReturn != PlanarEdgePortReturn.SeriesGap
                     ? fill with { EdgePortReturn = setup.EdgePortReturn }
                     : PlanarSolveSettings.Default.Fill,
@@ -1572,7 +1573,7 @@ public static class EmRunService
 
         // D9/R-res-9 — compare BEFORE overwriting, exactly as kernel A does.
         string snpPath = paths.SnpPath(ports.Ports.Count);
-        if (EmSnpProvenance.DescribeStaleness(snpPath, problem, setup.PlanarMesh, ports.Ports, SamplerUsed(setup))
+        if (EmSnpProvenance.DescribeStaleness(snpPath, problem, setup.PlanarMesh, ports.Ports, SamplerUsed(setup), SolveTerms(setup))
             is { } staleWarning)
             warnings.Add(staleWarning);
 
@@ -1661,7 +1662,7 @@ public static class EmRunService
                 // calibration's validity, so an ordinary .sNp is byte-identical to one written
                 // before this existed.
                 EmSnpProvenance.ValidityCaveats(solve),
-                portMap, stamp, solve?.UnknownCount, SamplerUsed(setup)));
+                portMap, stamp, solve?.UnknownCount, SamplerUsed(setup), SolveTerms(setup)));
 
         Directory.CreateDirectory(Path.GetDirectoryName(snpBasePath)!);
 
@@ -1679,6 +1680,9 @@ public static class EmRunService
     /// sampling is off, because then no sampler chose anything.</summary>
     private static PlanarFrequencySampler SamplerUsed(EmSetup setup) =>
         setup.AdaptiveSampling ? setup.AdaptiveSampler : PlanarFrequencySampler.Bisection;
+
+    /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when on.</summary>
+    private static PlanarSolveTerms SolveTerms(EmSetup setup) => new(setup.SimdFactor);
 
     /// <summary>The layout line of the provenance stamp — the reference alone, as it always was, or the
     /// reference and the solve region when one is set, so a Touchstone file read months later still

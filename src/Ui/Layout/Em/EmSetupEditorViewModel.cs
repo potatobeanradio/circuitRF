@@ -977,6 +977,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     public static IReadOnlyList<PlanarFrequencySampler> AdaptiveSamplerChoices { get; } = Enum.GetValues<PlanarFrequencySampler>();
     [ObservableProperty] private bool   _directVerticalKernel;
     [ObservableProperty] private bool   _acceleratedSolve;
+    [ObservableProperty] private bool   _simdFactor;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
@@ -1915,6 +1916,16 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     public bool ReferenceInputPowerEnabled
         => RadiationPattern && RadiationPatternDisabledReason is null;
 
+    partial void OnSimdFactorChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.SimdFactor) return;
+        var before = SnapshotJson();
+        Working.SimdFactor = value;
+        CommitEdit(before, "Change dense factor");
+        // No InvalidateMesh(): how the matrix is factored, never the mesh it comes from.
+    }
+
     partial void OnAcceleratedSolveChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2260,6 +2271,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         AdaptiveSampler      = Working.AdaptiveSampler;
         DirectVerticalKernel = Working.DirectVerticalKernel;
         AcceleratedSolve     = Working.AcceleratedSolve;
+        SimdFactor           = Working.SimdFactor;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;

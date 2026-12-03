@@ -692,6 +692,16 @@ public sealed class EmSetup
     public bool AcceleratedSolve { get; set; }
 
     /// <summary>
+    /// <b>Factor the dense planar matrix with the vector (SIMD) kernel</b>
+    /// (<c>PlanarFillSettings.FactorKernel</c> = <c>Simd</c>). The same factorisation, computed with
+    /// fused multiply-adds on 256-bit (or 128-bit) vectors: several times faster where the factor leads a
+    /// point, on meshes of several thousand unknowns, and equal to the scalar factor to round-off rather
+    /// than bit for bit. Off by default. Nullable + omitted at its default in the <c>.cem</c>, as
+    /// <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool SimdFactor { get; set; }
+
+    /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
     /// zero-thickness sheet, so it has no sidewalls: the fringing capacitance a thick strip adds is
     /// missing and Z0 reads high (measured: a 25 µm copper 50 Ω line read 54.4 Ω where a 3D solve and
@@ -1123,6 +1133,7 @@ public sealed class EmSetup
         if (AdaptiveSampler != PlanarFrequencySampler.Bisection) set.Add("AdaptiveSampler");
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
+        if (SimdFactor)                                          set.Add("SimdFactor");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
@@ -1202,6 +1213,7 @@ public sealed class EmSetup
         AdaptiveSampler        = AdaptiveSampler,
         DirectVerticalKernel   = DirectVerticalKernel,
         AcceleratedSolve       = AcceleratedSolve,
+        SimdFactor             = SimdFactor,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,
