@@ -303,6 +303,7 @@ public sealed partial class Elaborator
     private void PinUnreferencedThermalNodes(ElaboratedNetlist netlist)
     {
         var thermalOwners = new Dictionary<int, string>();
+        var holdC = new Dictionary<int, double>();   // the owning device's own temperature, its Temp or Dtemp included
         var reachedByAnythingElse = new HashSet<int>();
 
         foreach (var ec in netlist.Components)
@@ -320,7 +321,8 @@ public sealed partial class Elaborator
                     if (np <= 0) continue;                       // grounded is a stated reference
 
                     ownThermal.Add(np);
-                    thermalOwners.TryAdd(np, $"{ec.ComponentType}:{ec.InstancePath}");
+                    if (thermalOwners.TryAdd(np, $"{ec.ComponentType}:{ec.InstancePath}"))
+                        holdC[np] = Temperature.ResolveDeviceC(ec.Parameters, _ambientC);
                 }
             }
 
@@ -339,6 +341,7 @@ public sealed partial class Elaborator
             if (thermalSelfReferenced.Contains(node)) continue;
 
             string name  = node < netlist.Nodes.Count ? netlist.Nodes.NameOf(node) : $"node {node}";
+            double hold  = holdC[node];
             var    model = ComponentModelFactory.TryCreate(
                                "Vdc",
                                new Dictionary<string, Value>(StringComparer.Ordinal),
@@ -350,16 +353,16 @@ public sealed partial class Elaborator
                 "Vdc",
                 $"__ambient__{name}",
                 [node, 0],
-                new Dictionary<string, Value>(StringComparer.Ordinal) { ["Vdc"] = new Value(_ambientC) },
+                new Dictionary<string, Value>(StringComparer.Ordinal) { ["Vdc"] = new Value(hold) },
                 model));
 
             netlist.AddWarningOnce(
                 $"thermal-pin-pinned-at-ambient:{node}",
                 $"{owner}: the thermal terminal '{name}' is not connected to anything, so circuitRF " +
-                $"is holding it at the ambient {_ambientC:0.##} °C — the part is simulated with no " +
-                $"temperature rise. Left floating it has no operating point at all. To model self-" +
-                $"heating, connect it through the part's thermal resistance to a source holding the " +
-                $"ambient.");
+                $"is holding it at the part's own temperature, {hold:0.##} °C, as an absolute junction " +
+                $"temperature — the part is simulated with no temperature rise. Left floating it has no " +
+                $"operating point at all. To model self-heating, connect it through the part's thermal " +
+                $"resistance to a source holding the ambient.");
         }
     }
 

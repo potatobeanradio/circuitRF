@@ -284,6 +284,10 @@ public sealed class NonlinearDcEngine
     /// </summary>
     private readonly Dictionary<int, string> _thermalNodes = [];
 
+    /// <summary>Each thermal row's owning device's own temperature, °C (its <c>Temp</c>, else ambient + <c>Dtemp</c>, else
+    /// the ambient) — what a hold below holds that row at.</summary>
+    private readonly Dictionary<int, double> _thermalHoldC = [];
+
     /// <summary>
     /// Thermal matrix rows this solve is holding at the ambient. Empty on the first attempt, which
     /// always solves the design exactly as it was written.
@@ -399,10 +403,13 @@ public sealed class NonlinearDcEngine
             int row = _heldThermalRows[i];            // matrix row; circuit node is row + 1
             _gAug[br, row]    = +1.0;
             _gAug[row, br]    = +1.0;
-            _bSource[br]      = _nl.AmbientC;
-            _branchOwners[br] = $"ambient hold on '{NodeName(row)}'";
+            _bSource[br]      = HoldC(row);
+            _branchOwners[br] = $"temperature hold on '{NodeName(row)}'";
         }
     }
+
+    /// <summary>The temperature a hold on thermal row <paramref name="row"/> holds it at, °C: its device's own.</summary>
+    private double HoldC(int row) => _thermalHoldC.TryGetValue(row, out double c) ? c : _nl.AmbientC;
 
     /// <summary>The circuit's name for a voltage-unknown matrix row, for a message to quote.</summary>
     private string NodeName(int row)
@@ -431,7 +438,8 @@ public sealed class NonlinearDcEngine
                 int np = ec.Nodes.Length > 2 * p ? ec.Nodes[2 * p] : 0;
                 if (np <= 0 || np - 1 >= _nodeCount) continue;   // grounded, or not an unknown
 
-                _thermalNodes.TryAdd(np - 1, $"{ec.ComponentType}:{ec.InstancePath}");
+                if (_thermalNodes.TryAdd(np - 1, $"{ec.ComponentType}:{ec.InstancePath}"))
+                    _thermalHoldC[np - 1] = Temperature.ResolveDeviceC(ec.Parameters, _nl.AmbientC);
             }
         }
     }
@@ -1202,7 +1210,7 @@ public sealed class NonlinearDcEngine
     {
         var named = _unreferencedThermalRows
             .Select(r => $"'{NodeName(r)}'" +
-                         (_thermalNodes.TryGetValue(r, out var o) ? $" ({o})" : ""))
+                         (_thermalNodes.TryGetValue(r, out var o) ? $" ({o}, {HoldC(r):0.##} °C)" : ""))
             .ToList();
 
         bool one = named.Count == 1;
@@ -1211,8 +1219,8 @@ public sealed class NonlinearDcEngine
         // message accompanies has an operating point and is reported as converged; a headline of
         // "no operating point" on a successful run reads as the run having failed.
         return $"DC re-solved with the thermal " +
-               $"{(one ? "node" : "nodes")} {string.Join(", ", named)} held at the ambient " +
-               $"{_nl.AmbientC:0.##} °C — this run DID find an operating point, with no temperature " +
+               $"{(one ? "node" : "nodes")} {string.Join(", ", named)} held at " +
+               $"{(one ? "its part's" : "their parts'")} own temperature — this run DID find an operating point, with no temperature " +
                $"rise on {(one ? "that part" : "those parts")}. The design as written does not: " +
                $"{(one ? "that node is" : "those nodes are")} held only by a resistance that is not " +
                $"a thermal resistance, which leaves {(one ? "it" : "them")} with no temperature to " +

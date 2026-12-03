@@ -32,6 +32,7 @@ public sealed class ThermalNodeRobustnessTests : IDisposable
     {
         ExternalDeviceRegistry.Clear();
         ExternalDeviceRegistry.Register(new HeaterProvider(Provider));
+        ExternalDeviceRegistry.Register(new JoinedHeaterProvider());
     }
 
     public void Dispose() => ExternalDeviceRegistry.Clear();
@@ -176,6 +177,64 @@ public sealed class ThermalNodeRobustnessTests : IDisposable
 
             public void Dispose() { }
         }
+    }
+
+    /// <summary>
+    /// A heater whose own thermal resistance sits on an internal node <c>ti</c>, joined to its pin by a zero-temperature-
+    /// difference BRANCH: an implicit-equation unknown <c>b</c> (the heat flowing pin → ti) with the row V(pin) − V(ti) = 0.
+    /// That is how a compiled model carries a <c>potential(t,ti) &lt;+ 0</c> it cannot collapse — the pin's own entries
+    /// touch only <c>b</c>, which is not a thermal node.
+    /// </summary>
+    private sealed class JoinedHeaterProvider : IExternalDeviceProvider
+    {
+        public const string Name_ = "thermal-joined", TypeName = "JoinedHeater";
+        private const int Elec = 0, Pin = 1, Ti = 2, B = 3, Count = 4;
+        public const double Power = 0.005, Rth = 200.0;
+
+        public string Name => Name_;
+
+        private static readonly ExternalDeviceDescriptor Type = new(
+            TypeId: TypeName, DisplayName: "Joined heater (synthetic)", ExternalPinCount: 2, InternalNodeCount: 2, Parameters: [],
+            Nodes:
+            [
+                new ExternalNodeDescriptor(Elec, External: true,  NodeQuantityKind.Electrical, "elec"),
+                new ExternalNodeDescriptor(Pin,  External: true,  NodeQuantityKind.Thermal,    "t"),
+                new ExternalNodeDescriptor(Ti,   External: false, NodeQuantityKind.Thermal,    "ti"),
+                new ExternalNodeDescriptor(B,    External: false, NodeQuantityKind.Electrical, "b"),
+            ]);
+
+        public IReadOnlyList<ExternalDeviceDescriptor> Describe() => [Type];
+        public IExternalDeviceInstance Create(string typeId, IReadOnlyDictionary<string, string> parameters) => new Instance();
+
+        private sealed class Instance : IExternalDeviceInstance
+        {
+            public ExternalDeviceDescriptor Descriptor => Type;
+            public void Dispose() { }
+
+            public ExternalDeviceEvaluation Evaluate(IReadOnlyList<double> v)
+            {
+                var i = new double[Count];
+                var g = new double[Count, Count];
+                i[Elec] = 1e-3 * v[Elec];                    g[Elec, Elec] = 1e-3;
+                i[Pin]  = v[B];                              g[Pin, B] = 1;
+                i[Ti]   = -Power + v[Ti] / Rth - v[B];       g[Ti, Ti] = 1 / Rth; g[Ti, B] = -1;
+                i[B]    = v[Pin] - v[Ti];                    g[B, Pin] = 1; g[B, Ti] = -1;
+                return new ExternalDeviceEvaluation(i, new double[Count], g, new double[Count, Count]);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnUnwiredPinJoinedToItsNetworkByABranch_IsNotHeld()
+    {
+        // The device's own Rth holds the pin through the branch unknown: nothing is added, nothing is said, and the pin
+        // reads the device's own rise. Summed over thermal nodes alone, the pin looked unreferenced and was held 25 K hot.
+        var (r, nl) = Run("temp = 25\nVdc:V1 e 0 Vdc=1\n" +
+                          $"ExtDevice:X1 e tj Provider={JoinedHeaterProvider.Name_} Type={JoinedHeaterProvider.TypeName}\n");
+        Assert.True(r.Converged);
+        Assert.DoesNotContain(nl.Components, c => c.InstancePath.Contains("__ambient__", StringComparison.Ordinal));
+        Assert.DoesNotContain(nl.Warnings, w => w.Contains("not connected", StringComparison.Ordinal));
+        Assert.Equal(JoinedHeaterProvider.Power * JoinedHeaterProvider.Rth, NodeV(r, nl, "tj"), 6);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -465,6 +524,21 @@ public sealed class ThermalNodeRobustnessTests : IDisposable
         Assert.Contains("tj", w, StringComparison.Ordinal);
         Assert.Contains("X1", w, StringComparison.Ordinal);
         Assert.Contains("25", w, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnconnectedThermalTerminal_IsHeldAtItsOwnDevicesTemperature()
+    {
+        // An absolute-temperature pin with no network is held at the temperature its device runs at — the instance's
+        // own Temp, not the run's ambient — and so is the DC engine's hold on a pin only a keep-alive resistor reaches.
+        var (r, nl) = Run(OpenThermalNetlist(ambientC: 25.0).Replace("Shape=", "Temp=85 Shape="));
+        Assert.True(r.Converged);
+        Assert.Equal(85.0, NodeV(r, nl, "tj"), 6);
+        Assert.Contains(nl.Warnings, w => w.Contains("not connected", StringComparison.Ordinal) && w.Contains("85", StringComparison.Ordinal));
+
+        var (k, knl) = Run(KeepAliveNetlist().Replace("Shape=", "Temp=85 Shape="));
+        Assert.True(k.Converged);
+        Assert.Equal(85.0, NodeV(k, knl, "tj"), 6);
     }
 
     [Fact]

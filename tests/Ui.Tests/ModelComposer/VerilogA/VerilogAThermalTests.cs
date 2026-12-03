@@ -98,6 +98,29 @@ public sealed class VerilogAThermalTests : IDisposable
         DcAgrees("drawn", bench, ComposedFet(cmodel, pin: "tn"), VaBench.VerilogA(va, pin: "tn"), ("tn", "tn"));
     }
 
+    /// <summary>The same pin joined to <c>ti</c> by a zero-temperature-difference branch the compiler cannot collapse (its
+    /// condition reads a voltage), so the join is an implicit-equation unknown rather than a shared net. The device's own Rth
+    /// still holds the pin through it: nothing is held, nothing is said, and it reads the open-ended 1e12 Ω reference.</summary>
+    [CompilerFact]
+    public void UnwiredPinBehindAnUncollapsibleJoin_IsNotHeld()
+    {
+        var (_, exported) = Files("ThermalOnePole", Cases["OnePole"].Model);
+        string va = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exported)!, "ThermalOnePoleUncollapsed.va");
+        string text = System.IO.File.ReadAllText(exported);
+        Assert.Contains("if ($port_connected(", text, StringComparison.Ordinal);
+        System.IO.File.WriteAllText(va, text.Replace("if ($port_connected(", "if (V(g, s) > -1e6 && $port_connected(", StringComparison.Ordinal));
+
+        string bench = Bench(0, 8);
+        var nl = Elaborate(bench + VaBench.VerilogA(va, pin: "tn"));
+        Assert.DoesNotContain(nl.Components, c => c.InstancePath.Contains("__ambient__", StringComparison.Ordinal));
+        Assert.DoesNotContain(nl.Warnings, w => w.Contains("thermal", StringComparison.Ordinal));
+
+        var drawn = Dc(bench + VaBench.VerilogA(va, pin: "tn"), "drawn");
+        var open = Dc(bench + "R:RT tn 0 R=1e12\n" + VaBench.VerilogA(va, pin: "tn"), "open-ended");
+        Assert.Equal(open.Id, drawn.Id, Math.Abs(open.Id) * 1e-6);
+        Assert.True(drawn.V["tn"] > 5, $"the pin rose only {drawn.V["tn"]:G3} K");
+    }
+
     /// <summary>The pin wired to an external thermal resistance, which sits in parallel with the model's own network, agrees
     /// with the <c>ComposedFET</c> given the same pin-4 network — Id, and the pin's temperature.</summary>
     [CompilerFact]
