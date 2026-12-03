@@ -1410,6 +1410,25 @@ the window runs the same way from a script or an agent. Export to Library is
 both, `model import coils.cmc s --as PassiveSParams --pattern "spiral_n{turns}_w{w:um}"`, and fitted with
 `Family.Geometry` set to `["turns", "w"]`.
 
+A family can also be built from a bench: `model sweep` evaluates it over up to four of its values, by EM when its
+S-parameter analysis runs by EM, writes each point's Touchstone beside the document and imports them as one set,
+the family's parameters set:
+
+```
+circuitrf model new coil.cmc --kind passive
+circuitrf model sweep coil.cmc --bench Coil/schematic/Coil.csch --vary w=2um:4um:3 --vary n=2:4:3 --dry-run
+circuitrf model sweep coil.cmc --bench Coil/schematic/Coil.csch --vary w=2um:4um:3 --vary n=2:4:3
+circuitrf model fit coil.cmc --step passive --topology spiral
+circuitrf model export coil.cmc --cell . CoilFamily
+```
+
+`--design grid` (the default) solves every level of every key, `ccf` a face-centred design with its centre (9 solves
+for two keys, 15 for three, where it gives a quadratic with the fewest), and `lhs` a Latin hypercube of `--points`
+([McKay, Beckman and Conover 1979](https://doi.org/10.1080/00401706.1979.10489755)) for cubic laws in three or four
+keys. Every design holds the box's corners, so the box the cell checks is the hull of the points. The solves are
+counted first and refused above `--em-max-solves` (default 20); the points then run one at a time, each solve using
+every core. Solved points stay in the EM cache, so a rerun pays only for the rest.
+
 ## References {#references}
 
 The primary reference, followed wherever a method choice is open:
