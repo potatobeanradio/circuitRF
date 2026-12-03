@@ -322,18 +322,30 @@ internal static class HbNoise
 
     private static Port FindPort(ElaboratedNetlist nl, int num, string role, string key)
     {
+        foreach (var p in CircuitPorts(nl))
+            if (p.Num == num) return new Port(p.Label, p.Plus, p.Minus, p.Z);
+        throw new InvalidOperationException(HbNoiseDiagnostics.NoPort(key, num, role).Render());
+    }
+
+    /// <summary>
+    /// The top-level Port, Term and P1Tone of <paramref name="nl"/> in netlist order: its number, its two circuit nodes and
+    /// the impedance it terminates the run in at a frequency (a P1Tone's band impedance, a Port or Term's <c>Z</c>, 50 Ω by
+    /// default). The one port rule harmonic-balance noise and S-parameters under drive (<see cref="HbPortS"/>) share.
+    /// </summary>
+    internal static IEnumerable<(int Num, string Label, int Plus, int Minus, Func<double, Complex> Z)> CircuitPorts(
+        ElaboratedNetlist nl)
+    {
         foreach (var ec in nl.Components)
         {
             if (ec.InstancePath.Contains('.')) continue;
             if (ec.Model is not (PortModel or TermModel or P1ToneModel)) continue;
-            if (!ec.Parameters.TryGetValue("Num", out var nv) || (int)nv.AsReal() != num) continue;
-            int plus = ec.Nodes[0], minus = ec.Nodes.Length > 1 ? ec.Nodes[1] : 0;
-            if (ec.Model is P1ToneModel p1) return new Port(ec.InstancePath, plus, minus, w => p1.ImpedanceAt(w));
+            if (!ec.Parameters.TryGetValue("Num", out var nv)) continue;
+            int num = (int)nv.AsReal(), plus = ec.Nodes[0], minus = ec.Nodes.Length > 1 ? ec.Nodes[1] : 0;
+            if (ec.Model is P1ToneModel p1) { yield return (num, ec.InstancePath, plus, minus, w => p1.ImpedanceAt(w)); continue; }
             Complex z = !ec.Parameters.TryGetValue("Z", out var zv) ? new Complex(50, 0)
                       : zv.Kind == Core.Expressions.ValueKind.Complex ? zv.AsComplex() : new Complex(zv.AsReal(), 0);
-            return new Port(ec.InstancePath, plus, minus, _ => z);
+            yield return (num, ec.InstancePath, plus, minus, _ => z);
         }
-        throw new InvalidOperationException(HbNoiseDiagnostics.NoPort(key, num, role).Render());
     }
 
     /// <summary>

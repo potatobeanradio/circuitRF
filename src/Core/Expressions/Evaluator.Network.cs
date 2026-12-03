@@ -66,7 +66,7 @@ public sealed partial class Evaluator
         if (cube.DataKind != DataKind.Complex)
             throw new TypeErrorException($"{cl.Name}(): the first argument must be an S cube (complex), e.g. SP1.S.");
         var (leading, n, raw) = MatrixCube(cube, cl.Name, "an S cube");
-        if (leading.Length == 0 || leading[^1].Name != "freq")
+        if (leading.Length == 0 || leading[^1].Name is not ("freq" or "ssfreq"))   // ssfreq: S under drive, HB1.S
             throw new ExpressionException(
                 $"{cl.Name}(): the S cube must be laid out {{…, freq, i, j}}; this one's axes are " +
                 $"{string.Join(", ", cube.Axes.Select(a => a.Name))}.");

@@ -369,6 +369,10 @@ Neither is a copy of the other and neither may drift: the small-signal solve con
 Newton solve produced, at the iterate the run reports. Design note:
 `docs/design/stability-wsprobe.md` §10; conventions: `src/Engine/HarmonicBalance/CLAUDE.md`.
 
+The small-signal solve itself now has a further consumer: `SParams=yes` (S-parameters under drive) runs
+`HbSmallSignal.SolveRange` with the circuit's ports as the injections, beside the WSProbes and HB noise, on the same
+spectra. Design note: `docs/design/stability-wsprobe.md` §10.10.
+
 ---
 
 ## 8. Solving the Newton update — dense

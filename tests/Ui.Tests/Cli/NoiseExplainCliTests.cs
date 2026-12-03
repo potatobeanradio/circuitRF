@@ -197,6 +197,30 @@ public sealed class NoiseExplainCliTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("source impedance thermal: S1 at 290 K", text.StdOut);
     }
 
+    /// <summary>S-parameters under drive: check refuses SParams=yes with no port, and a port with no resistance, before a
+    /// solve.</summary>
+    [Fact]
+    public void Check_RefusesHbSParamsWithoutAPort_AndANonPositivePort()
+    {
+        Directory.CreateDirectory(_root);
+        foreach (var (name, ports, expect) in new[]
+                 {
+                     ("noport.cnl", "", "this design has none"),
+                     ("zport.cnl", "Port:P1  a 0  Num=1 Z=0 Ohm\n", "port P1 presents Z"),
+                 })
+        {
+            string path = Path.Combine(_root, name);
+            File.WriteAllText(path, ports +
+                "R:R1  a 0  R=10 Ohm\n" +
+                "analysis HB1 type=hb Tone=1 ToneUnit=GHz MaxHarm=3 SSStart=1.01 SSStop=1.02 SSNpts=2 SSUnit=GHz SParams=yes\n");
+            var check = RunCli("check", path, "--json");
+            output.WriteLine(check.StdOut);
+            Assert.Equal(1, check.ExitCode);
+            Assert.Contains("check.hb.sparams", check.StdOut);
+            Assert.Contains(expect, check.StdOut);
+        }
+    }
+
     /// <summary>Briefs NZ-5 and NZ-9: what a run would refuse, check refuses first — an HB noise end naming no port, and an
     /// oscillator whose start-up span leaves out its own Fguess. Both passed check before, and the noise one surfaced only
     /// after a solve.</summary>

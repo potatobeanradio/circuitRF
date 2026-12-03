@@ -2030,6 +2030,7 @@ public sealed class CnlReader
             SeedTolExpr       = kv.GetValueOrDefault("SeedTol",       CircuitRF.Core.Design.Analysis.SeedTolDefault),
             SeedPeriodsExpr   = kv.GetValueOrDefault("SeedPeriods",   CircuitRF.Core.Design.Analysis.SeedPeriodsDefault),
             SeedFastBias      = kv.GetValueOrDefault("SeedFastBias",  CircuitRF.Core.Design.Analysis.SeedFastBiasDefault),
+            SParamsExpr       = kv.GetValueOrDefault("SParams",       CircuitRF.Core.Design.Analysis.NoiseDefault),
             Enabled           = ParseEnabledToken(tokens),
 #pragma warning disable CS0618
             SweepVarName      = sweepVar,

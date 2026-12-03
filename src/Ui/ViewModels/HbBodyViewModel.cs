@@ -279,6 +279,9 @@ public sealed partial class HbBodyViewModel : ObservableObject
     public string NoiseContribExpr => _source is { } s && s.NoiseContrib == NoiseContrib
         ? s.NoiseContribExpr : NoiseContrib ? "yes" : Analysis.NoiseContribDefault;
 
+    /// <summary><c>SParams=</c> has no control in this dialog; it is carried from the analysis being edited so Apply keeps it.</summary>
+    public string SParamsExpr => _source?.SParamsExpr ?? Analysis.NoiseDefault;
+
     // ── Constructor ───────────────────────────────────────────────────────────
 
     public HbBodyViewModel(SchematicEditModel model)
@@ -534,6 +537,7 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 NoiseOutExpr      = NoiseOutExpr,
                 NoiseSidebandExpr = NoiseSidebandExpr,
                 NoiseContribExpr  = NoiseContribExpr,
+                SParamsExpr       = SParamsExpr,
             }
             : new HarmonicBalanceAnalysis(name)
             {
@@ -564,6 +568,7 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 NoiseOutExpr      = NoiseOutExpr,
                 NoiseSidebandExpr = NoiseSidebandExpr,
                 NoiseContribExpr  = NoiseContribExpr,
+                SParamsExpr       = SParamsExpr,
             };
 
         analysis.Enabled = enabled;

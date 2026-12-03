@@ -490,6 +490,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.generated-cell.note",
         "check.generated-cell.unbuildable",
         "check.generated-cell.warning",
+        "check.hb.sparams",   // S under drive: SParams=yes with no port, or a port with Re Z <= 0
         "check.layout.degenerate-shape",
         "check.layout.side-refused",
         "check.layout.side-role-omitted",
