@@ -17,8 +17,13 @@ namespace CircuitRF.Design.Modeling.Passive;
 /// <summary>One N-port block: its S on one frequency axis at one real reference, and — in a family — its geometry value.</summary>
 public sealed record PassiveBlock(string Name, double[] FrequenciesHz, double Z0, Complex[][,] S)
 {
-    /// <summary>The geometry value this block was measured at (<c>turns = 2.5</c>); NaN for a single block.</summary>
+    /// <summary>The geometry value this block was measured at (<c>turns = 2.5</c>), from a pattern's <c>{geometry}</c>;
+    /// NaN for a single block.</summary>
     public double Geometry { get; init; } = double.NaN;
+
+    /// <summary>The geometry values a pattern read by name (<c>{turns}</c>, <c>{w:um}</c>), in base SI; empty when it
+    /// named none.</summary>
+    public IReadOnlyDictionary<string, double> Parameters { get; init; } = new Dictionary<string, double>(StringComparer.Ordinal);
 
     public int Ports => S[0].GetLength(0);
 
@@ -39,7 +44,7 @@ public sealed record PassiveBlock(string Name, double[] FrequenciesHz, double Z0
                     for (int j = 0; j < n; j++)
                         s[k][i, j] = d.SAt(p, k, i, j);
             }
-            list.Add(new PassiveBlock(d.Points[p].PointId, d.FrequenciesHz, d.Z0, s) { Geometry = d.Points[p].Geometry });
+            list.Add(new PassiveBlock(d.Points[p].PointId, d.FrequenciesHz, d.Z0, s) { Geometry = d.Points[p].Geometry, Parameters = d.Points[p].Geometries });
         }
         return list;
     }

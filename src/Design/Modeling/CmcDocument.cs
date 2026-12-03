@@ -217,9 +217,11 @@ public sealed record CmcView
 /// <summary>The <c>.cmc</c> document (R-mc3-1).</summary>
 public sealed record CmcDocument
 {
-    public const int CurrentFormatVersion = 1;
+    /// <summary>The newest format this circuitRF reads. Format 2 is a document holding a passive family of several
+    /// parameters; every other document is written as format 1, so an older circuitRF still reads it.</summary>
+    public const int CurrentFormatVersion = 2;
 
-    public int FormatVersion { get; init; } = CurrentFormatVersion;
+    public int FormatVersion { get; init; } = 1;
     public required CmcKind Kind { get; init; }
     /// <summary>The measured device's fingers and unit gate width (Active; D9).</summary>
     public BasePeriphery? BasePeriphery { get; init; }

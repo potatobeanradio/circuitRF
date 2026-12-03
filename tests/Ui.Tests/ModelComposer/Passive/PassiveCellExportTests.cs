@@ -96,4 +96,31 @@ public sealed class PassiveCellExportTests : IDisposable
         var (_, warnings) = Place("PiFamily", ("turns", 7.ToString(CultureInfo.InvariantCulture)));
         Assert.Single(warnings, w => w.Contains("turns = 7 lies outside 1 to 5"));
     }
+    /// <summary>A family of two parameters as a cell: at an interior point it is the family's values; outside the fitted box
+    /// in both parameters it warns once for each.</summary>
+    [Fact]
+    public void TwoParameterFamilyCell_EvaluatesItsLaws_AndWarnsOncePerParameterOutsideItsBox()
+    {
+        double[] mid = [3, 2e-6], half = [2, 1e-6];
+        ElementLaw Law(string v, FamilyForm f, double[] c) => new(v, f, c, mid, half, 0);
+        var family = new FamilyFitResult("pi", new FamilySettings { Parameters = ["turns", "w"] }, [1, 1e-6], [5, 3e-6], [],
+            [
+                Law("Rs", FamilyForm.Linear, [1, 0.2, 0.1]),
+                Law("Ls", FamilyForm.Quadratic, [1e-9, 0.3e-9, 0.1e-9, 0.05e-9, 0.02e-9, 0.01e-9]),
+                Law("Cp1", FamilyForm.Rational, [0.1e-12, 0.02e-12, 0.01e-12, 0.2, 0.1]),
+                Law("Cp2", FamilyForm.Constant, [0.2e-12]),
+            ],
+            new Dictionary<string, double>(), new Dictionary<string, VariableTie>(), [3, 2e-6], 0, 0, 0, 0, []);
+
+        var export = PassiveCellExport.ExportFamily(_lib, "PiBox", "pi", family);
+        Assert.Equal(["turns", "w"], export.Parameters.Select(p => p.Name));
+
+        var (inside, quiet) = Place("PiBox", ("turns", "2.5"), ("w", "1.5e-6"));
+        var expected = PassiveTopologies.Find("pi").Load().S(F, 50, family.ValuesAt([2.5, 1.5e-6]));
+        Assert.True(MaxDelta(inside, expected) < 1e-12, $"max |ΔS| {MaxDelta(inside, expected):E2}");
+        Assert.DoesNotContain(quiet, w => w.Contains("outside"));
+
+        var (_, warnings) = Place("PiBox", ("turns", "7"), ("w", "5e-6"));
+        Assert.Equal(2, warnings.Count(w => w.Contains("lies outside")));
+    }
 }

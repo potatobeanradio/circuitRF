@@ -66,9 +66,9 @@ public static partial class DataImport
     private static NormalisedData TouchstoneSet(CmcDataSet set, string dir, RunControl? rc)
     {
         var im = set.Import;
-        var pattern = im.Pattern is null ? null : BiasPattern.Parse(im.Pattern);
-        bool byName = im.PatternSource == "name";
         bool passive = set.Kind == DataSetKind.PassiveSParams;
+        var pattern = im.Pattern is null ? null : BiasPattern.Parse(im.Pattern, passive: passive);
+        bool byName = im.PatternSource == "name";
 
         var points = new List<BiasPoint>();
         var s = new List<Complex>();
@@ -113,6 +113,8 @@ public static partial class DataImport
             points.Add(new BiasPoint(src, Get(f, "vgs"), Get(f, "vds"), Get(f, "ig"), Get(f, "id"))
             {
                 AmbientC = Get(f, "T"), Geometry = Get(f, "geometry"),
+                Geometries = f.Keys.All(CmcFile.PatternFields.Contains) ? BiasPoint.NoGeometries
+                           : f.Where(kv => !CmcFile.PatternFields.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             });
             foreach (var m in snp.Matrices)
                 for (int i = 0; i < ports; i++)

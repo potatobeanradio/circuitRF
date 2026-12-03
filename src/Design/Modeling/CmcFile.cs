@@ -538,12 +538,13 @@ public static class CmcFile
             case ImportSettings.Touchstone:
                 if (s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv)
                     throw new CmcFormatException($"{f}.Format", $"a {s.Kind} data set is not read from Touchstone files.");
-                // A passive block has no bias; its pattern is optional, and gives a family's {geometry} (MC-12).
+                // A passive block has no bias; its pattern is optional, and gives a family's {geometry}, or its parameters
+                // by name (MC-12).
                 if (s.Kind == DataSetKind.PassiveSParams && im.Pattern is null) break;
                 if (im.PatternSource is not ("name" or "comment"))
                     throw new CmcFormatException($"{f}.PatternSource", $"'{im.PatternSource}' is not name or comment.");
                 if (string.IsNullOrEmpty(im.Pattern)) throw new CmcFormatException($"{f}.Pattern", "a Touchstone set needs a bias pattern.");
-                var pattern = BiasPattern.Parse(im.Pattern, $"{f}.Pattern");
+                var pattern = BiasPattern.Parse(im.Pattern, $"{f}.Pattern", s.Kind == DataSetKind.PassiveSParams);
                 if (s.Kind != DataSetKind.PassiveSParams && !(pattern.Scales.ContainsKey("vgs") && pattern.Scales.ContainsKey("vds")))
                     throw new CmcFormatException($"{f}.Pattern", "the pattern needs {vgs} and {vds}.");
                 if (s.Kind != DataSetKind.PassiveSParams && pattern.Scales.ContainsKey("geometry"))
@@ -926,7 +927,9 @@ public sealed class BiasPattern
 
     private BiasPattern(Regex rx, IReadOnlyDictionary<string, double> scales) { Regex = rx; Scales = scales; }
 
-    public static BiasPattern Parse(string pattern, string field = "Pattern")
+    /// <summary>The pattern read; <paramref name="passive"/> reads a passive set's, where every field but
+    /// <c>{geometry}</c> names a family parameter (<c>{turns}</c>, <c>{w:um}</c>) and a transistor's field is refused.</summary>
+    public static BiasPattern Parse(string pattern, string field = "Pattern", bool passive = false)
     {
         var sb = new StringBuilder();
         var scales = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -935,7 +938,11 @@ public sealed class BiasPattern
         {
             sb.Append(Literal(pattern[at..m.Index]));
             string name = m.Groups[1].Value;
-            if (!CmcFile.PatternFields.Contains(name))
+            if (passive && name != "geometry" && CmcFile.PatternFields.Contains(name))
+                throw new CmcFormatException(field, $"{{{name}}} is a transistor's field; a passive set's fields name its geometry, e.g. {{turns}} or {{w:um}}.");
+            if (passive && !Passive.FamilySettings.IsIdentifier(name))
+                throw new CmcFormatException(field, $"{{{name}}} is not a parameter name.");
+            if (!passive && !CmcFile.PatternFields.Contains(name))
                 throw new CmcFormatException(field, $"{{{name}}} is not a field; the fields are {string.Join(", ", CmcFile.PatternFields.Select(p => "{" + p + "}"))}.");
             if (scales.ContainsKey(name)) throw new CmcFormatException(field, $"{{{name}}} appears twice.");
             double scale = 1;
@@ -947,6 +954,10 @@ public sealed class BiasPattern
             at = m.Index + m.Length;
         }
         sb.Append(Literal(pattern[at..]));
+        if (passive && scales.ContainsKey("geometry") && scales.Count > 1)
+            throw new CmcFormatException(field, "{geometry} is a family's one parameter; with several, name each: {turns}, {w:um}.");
+        if (passive && scales.Count > Passive.FamilySettings.MaxParameters)
+            throw new CmcFormatException(field, $"it names {scales.Count} parameters; a family has at most {Passive.FamilySettings.MaxParameters}.");
         return new BiasPattern(new Regex(sb.ToString(), RegexOptions.CultureInvariant), scales);
     }
 

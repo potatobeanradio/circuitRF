@@ -1985,7 +1985,7 @@ internal static class ToolCatalog
                         new("as",            "--as",             OptKind.Str,        "The data's kind: DcIv, PulsedIv, SParams, PulsedSParams, SimulatedTables, LargeSignal, PassiveSParams."),
                         new("name",          "--name",           OptKind.Str,        "The data set's name. Default: the source's."),
                         new("format",        "--format",         OptKind.Str,        "touchstone, csv, npy, mat, npz, ds (a binary simulation dataset) or loadpull. Default: from the extension."),
-                        new("pattern",       "--pattern",        OptKind.Str,        "Touchstone: the bias pattern, fields {vgs} {vds} {T} {id} {ig} {geometry} (Vgs{vgs}_Vds{vds})."),
+                        new("pattern",       "--pattern",        OptKind.Str,        "Touchstone: the bias pattern, fields {vgs} {vds} {T} {id} {ig} {geometry} (Vgs{vgs}_Vds{vds}); a passive family's parameters by name, up to four (spiral_n{turns}_w{w:um})."),
                         new("patternSource", "--pattern-source", OptKind.Str,        "Touchstone: name (default) or comment."),
                         new("map",           "--map",            OptKind.StrRepeat,  "CSV: column=quantity[:unit] (Vg=vgs:V); npy/mat/npz/ds: array=quantity[:unit] (f=freq:GHz), a ds array named Group.Variable (SP1.S), a leading - reading it negated (-DC1.VD.i=id). Optional for an array file: omitted, the map comes from the array names and is reported."),
                         new("condition",     "--condition",      OptKind.StrRepeat,  "A measurement condition as the .cmc names it: ReferencePlane=device, AmbientC=25, Quiescent.Vds=28."),

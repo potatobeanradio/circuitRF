@@ -50,7 +50,7 @@ public sealed partial class ModelImportViewModel : ObservableObject
     /// <summary>The document models a passive block: no bias pattern by default and no quiescent point.</summary>
     public bool IsPassive => _doc.Kind == CmcKind.Passive;
     public string PatternTip => IsPassive
-        ? "Optional: a family's {geometry} from each file name, e.g. L{geometry}nH. Leave empty for a single block."
+        ? "Optional: a family's {geometry} from each file name, e.g. L{geometry}nH, or up to four parameters by name, e.g. spiral_n{turns}_w{w:um}. Leave empty for a single block."
         : "Fields {vgs} {vds} {T} {id} {ig}; a unit as {id:mA}";
 
     public IReadOnlyList<DataSetKind> Kinds { get; }
@@ -170,7 +170,8 @@ public sealed partial class ModelImportViewModel : ObservableObject
         // A passive point has no bias, only a family's geometry when the pattern read one: its Vgs…Ig columns were NaN.
         foreach (var b in p.Points)
             PreviewPoints.Add(IsPassive
-                ? double.IsNaN(b.Geometry) ? b.PointId : $"{b.PointId}   geometry {G(b.Geometry)}"
+                ? b.Geometries.Count > 0 ? string.Join("   ", [b.PointId, .. b.Geometries.Select(g => $"{g.Key} {G(g.Value)}")])
+                : double.IsNaN(b.Geometry) ? b.PointId : $"{b.PointId}   geometry {G(b.Geometry)}"
                 : string.Join("   ", new[] { b.PointId, $"Vgs {G(b.Vgs)}", $"Vds {G(b.Vds)}", $"Id {G(b.Id)}", $"Ig {G(b.Ig)}" }));
         Line = p.Line;
         Refused = p.Refused;
