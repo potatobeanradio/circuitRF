@@ -42,6 +42,26 @@ public class LoadpullCnlRoundTripTests
         Assert.False(tb2.Analyses.OfType<LoadpullAnalysis>().Single(a => a.Name == "LP1").Noise);
     }
 
+    // ── Two-tone keys round-trip, and a line without them gains none ─────────
+
+    [Fact]
+    public void LoadpullTwoToneKeys_RoundTrip_AndAreAbsentWhenDefault()
+    {
+        var tb = new TestBench("tb");
+        tb.Analyses.Add(new LoadpullAnalysis("LP1") { GridPath = "g.gam", LoadTunerName = "TL", SourceTunerName = "TS" });
+        tb.Analyses.Add(new LoadpullAnalysis("LP2")
+        {
+            GridPath = "g.gam", LoadTunerName = "TL", SourceTunerName = "TS",
+            ToneSpacingExpr = "df", ToneSpacingUnit = "MHz", MaxMixOrderExpr = "3",
+        });
+        var text = CnlWriter.Write(tb);
+        string lp1 = text.Split('\n').Single(l => l.Contains("analysis LP1 ", StringComparison.Ordinal));
+        Assert.DoesNotContain("ToneSpacing", lp1);
+        Assert.DoesNotContain("MaxMixOrder", lp1);
+        var lp2 = new CnlReader().Read(text).Item2.Analyses.OfType<LoadpullAnalysis>().Single(a => a.Name == "LP2");
+        Assert.Equal(("df", "MHz", "3"), (lp2.ToneSpacingExpr, lp2.ToneSpacingUnit, lp2.MaxMixOrderExpr));
+    }
+
     // ── LP: every field round-trips ──────────────────────────────────────────
 
     [Fact]

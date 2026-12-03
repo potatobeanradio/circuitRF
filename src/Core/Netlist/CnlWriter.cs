@@ -539,6 +539,9 @@ public static class CnlWriter
         sb.Append($" DriveStepping={lp.DriveSteppingExpr}");
         sb.Append($" GuardHarmonic={lp.GuardHarmonicExpr}");
         if (lp.WorkersExpr != "0") sb.Append($" Workers={lp.WorkersExpr}");
+        if (lp.ToneSpacingExpr.Trim().Length > 0) sb.Append($" ToneSpacing=\"{lp.ToneSpacingExpr}\"");
+        if (lp.ToneSpacingUnit != "Hz") sb.Append($" ToneSpacingUnit={lp.ToneSpacingUnit}");
+        if (lp.MaxMixOrderExpr != "5") sb.Append($" MaxMixOrder={lp.MaxMixOrderExpr}");
         AppendLoadpullNoise(sb, lp);
         return sb.ToString();
     }

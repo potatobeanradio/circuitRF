@@ -251,6 +251,9 @@ public sealed class CschAnalysis
     public string?  LpNoiseInExpr       { get; set; }
     public string?  LpNoiseOutExpr      { get; set; }
     public string?  LpNoiseSidebandExpr { get; set; }
+    // Two-tone loadpull (LP only); null is single tone. Its MaxMixOrder rides the shared MaxMixOrderExpr, null at "5".
+    public string?  LpToneSpacingExpr   { get; set; }
+    public string?  LpToneSpacingUnit   { get; set; }
 
     // ── LPP-only pursuit keys ──────────────────────────────────────────────────
     public string?  LppEffType              { get; set; }   // "DE" | "PAE"
@@ -597,6 +600,9 @@ public static class AnalysisSerialization
             LpNoiseInExpr       = NullIfBlank(lp.NoiseInExpr),
             LpNoiseOutExpr      = NullIfBlank(lp.NoiseOutExpr),
             LpNoiseSidebandExpr = lp.NoiseSidebandExpr != HarmonicBalanceAnalysis.NoiseSidebandDefault ? lp.NoiseSidebandExpr : null,
+            LpToneSpacingExpr   = NullIfBlank(lp.ToneSpacingExpr),
+            LpToneSpacingUnit   = lp.ToneSpacingUnit != "Hz" ? lp.ToneSpacingUnit : null,
+            MaxMixOrderExpr     = lp.MaxMixOrderExpr != "5" ? lp.MaxMixOrderExpr : null,
         },
 
         LoadpullPursuitAnalysis lpp => new CschAnalysis
@@ -837,6 +843,9 @@ public static class AnalysisSerialization
             NoiseInExpr       = dto.LpNoiseInExpr       ?? "",
             NoiseOutExpr      = dto.LpNoiseOutExpr      ?? "",
             NoiseSidebandExpr = dto.LpNoiseSidebandExpr ?? HarmonicBalanceAnalysis.NoiseSidebandDefault,
+            ToneSpacingExpr   = dto.LpToneSpacingExpr   ?? "",
+            ToneSpacingUnit   = dto.LpToneSpacingUnit   ?? "Hz",
+            MaxMixOrderExpr   = dto.MaxMixOrderExpr     ?? "5",
         },
 
         "lpp" => new LoadpullPursuitAnalysis(dto.Name)

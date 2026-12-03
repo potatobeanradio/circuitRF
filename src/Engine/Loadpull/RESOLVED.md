@@ -504,3 +504,27 @@ NZ-6 for the same reason; `Converged`, `IsTickle` and the spectra keep 0, which 
 mean. Found drawing the Loadpull example's linked display (brief-ddl-8). Every loadpull, pursuit and Hero 3 test in
 Engine, RfCore and Ui passed unchanged — the goldens are written from the per-rung results, never from the padded cube.
 Gate: `Hero3LoadpullTests.Hero3Loadpull_UnreachedDrives_ReadNaN_NotZero`.
+
+## Two-tone loadpull: what MaxMixOrder 3 and 5 cost (2026-12-03)
+
+Measured on Hero 3 (the SDD GaN stage, 2 GHz, MaxHarm 4, its 20-point load grid, PinStart −20 to PinMax 10 in 1 dB with
+the −50 dBm tickle, Tol 1e-6; every load climbed all 32 rungs), serial (`MaxParallelism=1`), after a warm-up run, `ToneSpacing=10e6`:
+
+| Run | Spectrum size per node | Wall time | Converged rungs (of 20 × 32) |
+|---|---|---|---|
+| single tone | 5 harmonics | 0.57 s | 640/640 |
+| two-tone, `MaxMixOrder=3` | 13 products | 2.47 s (4.3×) | 640/640 |
+| two-tone, `MaxMixOrder=5` | 31 products | 9.86 s (17×) | 640/640 |
+
+Order 5 costs four times order 3. It moves `IM3L_dBc` by 0.060 dB at the median rung and 0.161 dB at the worst, and Pout
+by at most 0.004 dB. The default stays 5, the `hb` key's own default, because 0.1 dB of IM3 matters on a contour drawn
+in 1 dB steps near compression; `MaxMixOrder=3` is the fast setting for a first look, and the docs say so. On the cubic
+bench of `LoadpullTwoToneTests`, whose drain current has no product above order 3, the two agree to 1e-7.
+
+Precision: on that bench every number matches its closed form to 2e-10 relative at Γ = 0 and to ~1e-5 at complex loads,
+the cost of the tuner's ideal 1 F DC block in the solve's conditioning (NZ-6 saw the same). A 1 µΩ resistor between the
+device and the load tuner floors the residual near 1e-11 A, so at `Tol` 1e-13 the ladder stopped at −4 dBm; the test
+uses 1 Ω, which a current-source drain makes exact.
+
+Gates: `LoadpullTwoToneTests`, `LoadpullParallelTests.ATwoToneGrid_IsBitIdenticalToo`,
+`LinearBackSolveTests.LatticePoint_MatchesTheTwoToneRun_AndBackSolvesEveryNode`.

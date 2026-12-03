@@ -164,4 +164,49 @@ public class LinearBackSolveTests(ITestOutputHelper output)
         bool found = bs.TryGetNodeNumber("__does_not_exist__", out _);
         Assert.False(found);
     }
+    /// <summary>
+    /// Two-tone loadpull's solve: <see cref="HbEngine.RunSinglePointLattice"/> at DriveStepping=Never is the two-tone
+    /// <see cref="HbEngine.Run"/> — the same V and INl at the device node, and its back-solver, indexed by mix index with the
+    /// products' signed ω, gives every node of the run's V cube, the interior node behind an RC included, to 1e-12.
+    /// </summary>
+    [Fact]
+    public void LatticePoint_MatchesTheTwoToneRun_AndBackSolvesEveryNode()
+    {
+        const string cnl = """
+            V_nTone:Vs  a 0  Vdc=0.4  NumFreqs=2  Freq[1]=1e9 V[1]=1 Phase[1]=0  Freq[2]=1.1e9 V[2]=0.7 Phase[2]=0
+            R:R1  a b  R=50
+            SDD:D1  b 0  Ports=1  I[1,0]=1e-3*_v1^3
+            R:R2  b m  R=100
+            C:C2  m 0  C=1e-12
+            analysis HB1 type=hb NumFreqs=2 Tone[1]=1e9 Tone[2]=1.1e9 MaxMixOrder=3 MaxHarm=3 DriveStepping=Never Tol=1e-12
+            """;
+        var (lib, tb) = new CnlReader().Read(cnl, "tb");
+        using var nl1 = new Elaborator(lib).Elaborate(tb);
+        var p   = HbEngine.Resolve(tb.Analyses.OfType<HarmonicBalanceAnalysis>().Single(), nl1.ResolvedGlobals);
+        var run = new HbEngine(nl1, tb).Run(p);
+        using var nl2 = new Elaborator(lib).Elaborate(tb);
+        var pt  = new HbEngine(nl2, tb).RunSinglePointLattice(p);
+        Assert.True(pt.Converged);
+
+        var v = run["V"];
+        var names = v.Axes[0].Labels!;
+        int M = v.Axes[1].Length;
+        Assert.Equal(M, pt.V.GetLength(1));
+        double worst = 0;
+        static double Err(Complex a, Complex b) => (a - b).Magnitude / (1e-12 + b.Magnitude);
+        for (int ni = 0; ni < names.Length; ni++)
+        {
+            Assert.True(pt.BackSolver!.TryGetNodeNumber(names[ni], out int c), names[ni]);
+            for (int m = 0; m < M; m++)
+                worst = Math.Max(worst, Err(pt.BackSolver.GetNodeVoltage(c, m, 0), (Complex)v[ni, m]));
+        }
+        int b = Array.IndexOf(names, "b");
+        for (int m = 0; m < M; m++)
+        {
+            worst = Math.Max(worst, Err(pt.V[0, m], (Complex)v[b, m]));
+            worst = Math.Max(worst, Err(pt.INl[0, m], (Complex)run["INl"][b, m]));
+        }
+        output.WriteLine($"lattice point against the two-tone run: worst relative difference {worst:E2}");
+        Assert.True(worst < 1e-12, $"differs by {worst:E2}");
+    }
 }

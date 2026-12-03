@@ -149,6 +149,18 @@ public sealed class PinStepResult
     /// for no noise or the step did not converge.</summary>
     public double NfDb { get; internal set; } = double.NaN;
 
+    // ── Two-tone intermodulation ─────────────────────────────────────────────
+    /// <summary>A two-tone step's IM3 below the carriers relative to the lower one, P(2,−1)/P(1,0), dBc; NaN for one tone.</summary>
+    public double Im3LDbc { get; init; } = double.NaN;
+    /// <summary>IM3 above the carriers relative to the upper one, P(−1,2)/P(0,1), dBc; NaN for one tone.</summary>
+    public double Im3UDbc { get; init; } = double.NaN;
+    /// <summary>The lower IM3 product's power into the load, dBm; NaN for one tone.</summary>
+    public double Im3LDbm { get; init; } = double.NaN;
+    /// <summary>The upper IM3 product's power into the load, dBm; NaN for one tone.</summary>
+    public double Im3UDbm { get; init; } = double.NaN;
+    /// <summary>The output third-order intercept, the worse side of P_tone + (P_tone − P_IM3)/2, dBm; NaN for one tone.</summary>
+    public double Oip3Dbm { get; init; } = double.NaN;
+
     // ── Convergence ──────────────────────────────────────────────────────────
     public bool    Converged   { get; }
     public int     Iterations  { get; }

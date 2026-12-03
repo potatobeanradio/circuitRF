@@ -57,6 +57,7 @@ namespace RfCore.Loadpull
             "BiasVLoad", "BiasILoad", "BiasVSrc", "BiasISrc",
             "Zin_real", "Zin_imag", "IRL_dB", "AMPM_deg",
             "NF",   // brief NZ-6: present only on a Noise=yes run
+            "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm",   // present only on a two-tone run
         ];
 
         private const double Z0 = 50.0;

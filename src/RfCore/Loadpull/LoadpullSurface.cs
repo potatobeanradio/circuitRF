@@ -637,6 +637,8 @@ namespace RfCore.Loadpull
                                        // loadable so the summary table's MetricAtCoord can read them.
                                        "Zin_real", "Zin_imag", "AMPM_deg", "IRL_dB",
                                        "NF",     // brief NZ-6: the noise figure of a Noise=yes run
+                                       // a two-tone run's third-order intermodulation and intercept
+                                       "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm",
                                        // brief LPW: the input powers at the device's plane, from the waves
                                        "PinInc_dBm", "PinDel_dBm" };
             var metricCubes  = new Dictionary<string, DataCube>(StringComparer.Ordinal);

@@ -590,6 +590,18 @@ public sealed class AnalysisSerializationTests
             (q.NoiseExpr, q.NoiseFreqExpr, q.NoiseFreqUnit, q.NoiseInExpr, q.NoiseOutExpr, q.NoiseSidebandExpr));
     }
 
+    /// <summary>The two-tone keys survive the .csch, and a single-tone loadpull writes none of them.</summary>
+    [Fact]
+    public void LP_TwoToneKeys_RoundTrip()
+    {
+        var lp = new LoadpullAnalysis("LP1") { GridPath = "g.gam", ToneSpacingExpr = "10", ToneSpacingUnit = "MHz", MaxMixOrderExpr = "3" };
+        var (a2, _) = RoundTrip([lp], []);
+        var r = Assert.IsType<LoadpullAnalysis>(a2[0]);
+        Assert.Equal(("10", "MHz", "3"), (r.ToneSpacingExpr, r.ToneSpacingUnit, r.MaxMixOrderExpr));
+        var dto = AnalysisSerialization.ToDto(new LoadpullAnalysis("LP1"))!;
+        Assert.Equal((null, null, null), (dto.LpToneSpacingExpr, dto.LpToneSpacingUnit, dto.MaxMixOrderExpr));
+    }
+
     [Fact]
     public void LP_DefaultToneUnit_OmittedFromDto_ReReadsAsHz()
     {

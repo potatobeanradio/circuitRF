@@ -27,6 +27,7 @@ public sealed class HbLinearBackSolver : ILinearBackSolver
     private readonly Complex[][,]      _iNl;    // [sweepIdx][N, K+1]
     private readonly Complex[][][]     _bSrc;   // [sweepIdx][K+1][mnaSize] — per-sweep source RHS
     private readonly NodeMap           _nodes;
+    private readonly double[]?         _omegas;  // signed ω per index (a mixing lattice); null = k·2πf0
 
     private readonly Dictionary<(int k, int si), Complex[]> _cache = new();
 
@@ -36,8 +37,10 @@ public sealed class HbLinearBackSolver : ILinearBackSolver
         int               K,
         Complex[][,]      iNl,
         Complex[][][]     bSrc,
-        ElaboratedNetlist netlist)
+        ElaboratedNetlist netlist,
+        double[]?         omegas = null)
     {
+        _omegas    = omegas;
         _extractor = extractor;
         _f0        = f0;
         _K         = K;
@@ -87,7 +90,7 @@ public sealed class HbLinearBackSolver : ILinearBackSolver
         var key = (k, si);
         if (_cache.TryGetValue(key, out var cached)) return cached;
 
-        double omega = k == 0 ? 0.0 : 2.0 * Math.PI * k * _f0;
+        double omega = _omegas is { } w ? w[k] : k == 0 ? 0.0 : 2.0 * Math.PI * k * _f0;
         int    N     = _extractor.InterfaceCount;
         var    iNlK  = new Complex[N];
 
@@ -99,6 +102,18 @@ public sealed class HbLinearBackSolver : ILinearBackSolver
         var bSrc = (si < _bSrc.Length && k < _bSrc[si].Length)
             ? _bSrc[si][k]
             : Array.Empty<Complex>();
+
+        // A lattice product of negative frequency: the network is real, so solve at −ω on the conjugated injections and
+        // conjugate the answer (RunMultiTone's own rule). bSrc is the RHS built at |ω|.
+        if (omega < 0)
+        {
+            for (int n = 0; n < N; n++) iNlK[n] = Complex.Conjugate(iNlK[n]);
+            var b = new Complex[bSrc.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = Complex.Conjugate(bSrc[i]);
+            var xn = _extractor.SolveFullNetwork(-omega, iNlK, b);
+            for (int i = 0; i < xn.Length; i++) xn[i] = Complex.Conjugate(xn[i]);
+            return _cache[key] = xn;
+        }
 
         var x = _extractor.SolveFullNetwork(omega, iNlK, bSrc);
         _cache[key] = x;

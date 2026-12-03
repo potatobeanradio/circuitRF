@@ -245,6 +245,9 @@ The LP FOM cubes carry no `freq` axis (single-frequency), so `LoadpullSurface` w
 that `Fit`/`MetricAtCoord` read. The derived metrics (`Pout_dBm`, `Zin_real`, `Zin_imag`, `AMPM`, `IRL`)
 **must be in that whitelist** or the summary's `MetricAtCoord` returns NaN. The Summary Table's Power
 column binds to **`Pout_dBm`** (not `Pout`, which is Watts) so its "Power (dBm)" header matches its values.
+A two-tone run's `IM3L_dBc`, `IM3U_dBc`, `IM3L_dBm`, `IM3U_dBm` and `OIP3_dBm` are engine cubes the post-processor
+passes through; they are in the whitelist too. Its spectra are on a `mixIndex` axis, so the `harmonic`-axis gate
+below derives no Zin, IRL or AM-PM for it.
 
 ### 3.9 Presence-gating & idempotence
 Additive outputs are added only if absent; the in-place fixes (§3.6) run once — a `__lpEnriched` sentinel

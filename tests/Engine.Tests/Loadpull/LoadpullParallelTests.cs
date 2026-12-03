@@ -221,6 +221,17 @@ public sealed class LoadpullParallelTests : IDisposable
         Assert.True(serial.Ds.Contains("NF"));
     }
 
+    /// <summary>A two-tone grid: the lattice seeds a later load takes from an earlier one's first rung are [N, M], and the
+    /// result is the serial loop's at any worker count.</summary>
+    [Fact]
+    public void ATwoToneGrid_IsBitIdenticalToo()
+    {
+        string gam = LoadpullCostTests.Gam([0, new(0.3, 0.1), new(-0.2, 0.3), new(0.1, -0.4), new(-0.3, -0.2)]);
+        string cnl = LoadpullTwoToneTests.Bench(gam, "ToneSpacing=10e6 MaxMixOrder=3 PinStart=-20 PinStep=5 PinMax=15 Tickle=-50");
+        var serial = Gate(() => new CnlReader().Read(cnl));
+        Assert.True(serial.Ds.Contains("IM3L_dBc"));
+    }
+
     /// <summary>A pursuit's follow-on loadpull runs in parallel with the pursuit's Zsource on the source tuner of every
     /// worker — set on the caller's tuner only, it would be lost on the copies and every follow-on number would move.</summary>
     [Fact]

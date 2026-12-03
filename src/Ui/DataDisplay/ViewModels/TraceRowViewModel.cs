@@ -251,7 +251,8 @@ public partial class TraceRowViewModel : ViewModelBase
         "DE" or "PAE" or "Efficiency"  => "%",
         "AMPM_deg"                     => "deg",
         "IRL_dB" or "NF"               => "dB",
-        "PinInc_dBm" or "PinDel_dBm" or "PavlDbm" => "dBm",
+        "IM3L_dBc" or "IM3U_dBc"       => "dBc",
+        "PinInc_dBm" or "PinDel_dBm" or "PavlDbm" or "IM3L_dBm" or "IM3U_dBm" or "OIP3_dBm" => "dBm",
         _ when LoadpullWaves.IsHarmonicPowerMetric(metric ?? "") => "dBm",
         _                              => "",
     };
@@ -701,6 +702,7 @@ public partial class TraceRowViewModel : ViewModelBase
         "Pout_dBm", "Pout_W", "Gt_dB", "Gp_dB", "Efficiency", "PAE", "Pdc_W",
         "Zin_real", "Zin_imag", "IRL_dB", "AMPM_deg",
         "NF",   // brief NZ-6 — present only when the run asked for noise, then always offered
+        "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm",   // a two-tone run's, then always offered
         "PinInc_dBm", "PinDel_dBm",   // brief LPW — the input powers a wave file gives, offered as constant levels too
     };
 
@@ -880,6 +882,7 @@ public partial class TraceRowViewModel : ViewModelBase
     {
         SummaryMetricOptions.Clear();
         foreach (var m in new[] { "Pout_dBm", "Efficiency", "Gt_dB", "Gp_dB", "PAE", "AMPM_deg", "IRL_dB", "Pdc_W", "NF",
+                                  "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm",   // a two-tone run's
                                   "PinInc_dBm", "PinDel_dBm" })   // brief LPW: the input powers a wave file gives
             if (AvailableMetrics.Contains(m)) SummaryMetricOptions.Add(m);
         foreach (var m in AvailableMetrics)                         // ...and its harmonic powers

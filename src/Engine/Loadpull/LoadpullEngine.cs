@@ -42,7 +42,16 @@ public sealed record LoadpullAnalysisParams(
     double             NoiseFreqHz = 0,
     /// <summary>LP-1: <c>Workers=</c> — at most this many loads at once, 0 for no cap of its own, 1 the serial loop;
     /// <see cref="InvalidWorkers"/> when the key is not a whole number ≥ 0 (<c>Run</c> warns and takes no cap).</summary>
-    int                Workers = 0);
+    int                Workers = 0,
+    /// <summary>Two-tone loadpull: the tone spacing Δf, Hz; the tones are <see cref="ToneHz"/> ∓ Δf/2. 0 is the single-tone
+    /// run, and a run with 0 is the one from before.</summary>
+    double             ToneSpacingHz = 0,
+    /// <summary>Two-tone loadpull: the mixing order retained (|k1| + |k2| ≤ order). Read only when <see cref="ToneSpacingHz"/> &gt; 0.</summary>
+    int                MaxMixOrder = 5)
+{
+    /// <summary>Whether the run is two-tone.</summary>
+    public bool TwoTone => ToneSpacingHz > 0;
+}
 
 /// <summary>
 /// The core loadpull engine — outer Γ/Z grid × inner adaptive Pin sweep (loadpull.md §2–§5).
@@ -207,11 +216,52 @@ public sealed class LoadpullEngine
         var grid = GamReader.ReadFileForFreq(lpa.GridPath, tone);
 
         var (noise, noiseHz) = ResolveNoise(lpa, lpa.Name, lpa.LoadTunerName, lpa.SourceTunerName, tone, globals, globalsWithUnit, Num);
+        double spacing = 0;
+        if (lpa.ToneSpacingExpr.Trim().Length > 0)
+        {
+            try { spacing = FreqUnit.ResolveHz(lpa.ToneSpacingExpr, lpa.ToneSpacingUnit, globals, globalsWithUnit); }
+            catch (ExpressionException ex)
+            {
+                throw new InvalidOperationException(
+                    "Loadpull " + FreqUnit.UnresolvedFieldMessage("ToneSpacing", lpa.Name, lpa.ToneSpacingExpr, ex), ex);
+            }
+        }
+        int mixOrder = (int)Num(lpa.MaxMixOrderExpr, 5);
+        if (TwoToneRefusal(lpa.Name, tone, spacing, lpa.ToneSpacingExpr, mixOrder, noise is not null) is { } refusal)
+            throw new InvalidOperationException(refusal.Render());
         return new LoadpullAnalysisParams(
             tone, maxH, osamp, tol, driveStepping, guard, maxIter,
             lpa.LoadTunerName, lpa.SourceTunerName,
             sweepLoad, tuneHarm, grid,
-            compress, useGt, pinStart, pinStep, pinMax, tickle, contMargin, noise, noiseHz, workers);
+            compress, useGt, pinStart, pinStep, pinMax, tickle, contMargin, noise, noiseHz, workers, spacing, mixOrder);
+    }
+
+    /// <summary>
+    /// The two-tone keys' refusal, by its code, or null. A spacing of 0 is the single-tone run and refuses nothing. At
+    /// Δf ≥ <c>Tone</c>/3 the lower IM3 product 2f₁ − f₂ leaves band 1, where the swept termination is the one the carriers
+    /// see; IM3 needs <c>MaxMixOrder</c> 3; the noise read is single-tone.
+    /// </summary>
+    internal static Diagnostic? TwoToneRefusal(string analysis, double toneHz, double spacingHz, string spacingExpr, int mixOrder, bool noise)
+    {
+        Diagnostic Refuse(string code, string template, params (string, object?)[] args)
+            => Diagnostic.Create(code, DiagnosticSeverity.Error, template, [("analysis", analysis), .. args]);
+        if (spacingHz < 0 || !double.IsFinite(spacingHz))
+            return Refuse("loadpull.two-tone.spacing-not-positive",
+                "Loadpull '{analysis}': ToneSpacing={expr} is not a positive frequency.", ("expr", spacingExpr));
+        if (spacingHz == 0) return null;
+        if (spacingHz >= toneHz / 3)
+            return Refuse("loadpull.two-tone.spacing-too-wide",
+                "Loadpull '{analysis}': ToneSpacing {spacing} GHz is a third of Tone {tone} GHz or more, so the lower IM3 " +
+                "product 2f1 - f2 leaves the band the swept termination applies to. Use a spacing below Tone/3.",
+                ("spacing", spacingHz / 1e9), ("tone", toneHz / 1e9));
+        if (mixOrder < 3)
+            return Refuse("loadpull.two-tone.mix-order",
+                "Loadpull '{analysis}': MaxMixOrder={order} does not retain the third-order products a two-tone run reports; " +
+                "use 3 or more.", ("order", mixOrder));
+        if (noise)
+            return Refuse("loadpull.two-tone.noise",
+                "Loadpull '{analysis}': Noise=yes reads the noise of a single-tone drive; remove it or ToneSpacing.");
+        return null;
     }
 
     /// <summary>What <see cref="LoadpullAnalysisParams.Workers"/> holds for a <c>Workers=</c> that is not a whole number ≥ 0.</summary>
@@ -325,6 +375,8 @@ public sealed class LoadpullEngine
         public bool              LoadOffDevice { get; }
         /// <summary>The same for the source tuner's DUT net: the gate bias current comes from its branches.</summary>
         public bool              SrcOffDevice  { get; }
+        /// <summary>A two-tone run's mixing lattice, whose index is the spectra's second axis; null for one tone.</summary>
+        public MixingLattice?    Lattice       { get; init; }
 
         public PursuitContext(TunerModel load, TunerModel src, TunerModel swept,
             int loadIfIdx, int srcIfIdx, int k, int[] ifNodes, string[] nodeNames,
@@ -409,9 +461,11 @@ public sealed class LoadpullEngine
 
         int K = p.MaxHarmonic;
         var hbParams = new HbAnalysisParams(
-            ToneFreqsHz:   [p.ToneHz],
+            // Two tones at Tone ∓ Δf/2; Tone stays the tuners' band ruler (SetTone above), so both carriers and the IM3
+            // products are band 1 and see the swept termination.
+            ToneFreqsHz:   p.TwoTone ? [p.ToneHz - p.ToneSpacingHz / 2, p.ToneHz + p.ToneSpacingHz / 2] : [p.ToneHz],
             MaxHarmonic:   K,
-            MaxMixOrder:   5,      // single-tone loadpull — MaxMixOrder ignored
+            MaxMixOrder:   p.TwoTone ? p.MaxMixOrder : 5,   // single-tone loadpull — MaxMixOrder ignored
             FFTOverSample: p.FFTOverSample,
             Tol:           p.Tol,
             DriveStepping: p.DriveStepping,
@@ -435,9 +489,20 @@ public sealed class LoadpullEngine
             HbConsoleDiagnostics      = _lpSettings.HbConsoleDiagnostics,
         }.WithVoltageCheck(_lpSettings.HbVRelTol, _lpSettings.HbVAbsTol);   // brief R-hbv-1
 
+        MixingLattice? lattice = null;
+        if (p.TwoTone)
+        {
+            if (HbEngine.Commensurate(hbParams, _lpSettings.HbMaxMixProducts) is not null)
+                throw new InvalidOperationException(Diagnostic.Create("loadpull.two-tone.commensurate", DiagnosticSeverity.Error,
+                    "Loadpull: the tones {f1} and {f2} GHz are low harmonics of one fundamental, so their intermodulation " +
+                    "products fall on its harmonics and cannot be told apart. Choose a spacing whose tones are not.",
+                    ("f1", hbParams.ToneFreqsHz[0] / 1e9), ("f2", hbParams.ToneFreqsHz[1] / 1e9)).Render());
+            lattice = new MixingLattice(2, p.MaxMixOrder);
+        }
+
         var sweptModel = p.SweepLoad ? loadModel : srcModel;
         return new PursuitContext(loadModel, srcModel, sweptModel,
-            loadIfIdx, srcIfIdx, K, ifNodes, nodeNames, hbParams, solveSettings, loadOff, srcOff);
+            loadIfIdx, srcIfIdx, K, ifNodes, nodeNames, hbParams, solveSettings, loadOff, srcOff) { Lattice = lattice };
     }
 
     // ── Engine entry point ───────────────────────────────────────────────────
@@ -458,6 +523,10 @@ public sealed class LoadpullEngine
         int degree        = PlanDegree(gridPointList.Count, p.Workers);
         LastLoadpullDegree = degree;
         _collectWBondCurrents = true;
+        if (p.TwoTone && WireTemperatureCubes.AnySolved(WireTemperatureCubes.Instances(_netlist)))
+            _netlist.AddWarningOnce("loadpull.two-tone.no-wire-temperature", Diagnostic.Create(
+                "loadpull.two-tone.no-wire-temperature", DiagnosticSeverity.Warning,
+                "Loadpull: a two-tone run solves no wire temperature; WireTemp is NaN at every drive.").Render());
         bool moved = false;
         if (p.Noise is { } req) HbNoise.ValidateEnds(_netlist, req);
         _noiseHz = p.Noise is null ? 0 : NoiseReadHz(p.NoiseFreqHz, p.ToneHz, out moved);
@@ -710,7 +779,7 @@ public sealed class LoadpullEngine
     /// </summary>
     private IReadOnlyDictionary<string, WBondArrayCurrents>? WBondCurrentsOf(HbEngine.SinglePointResult sr, PursuitContext ctx)
     {
-        if (!_collectWBondCurrents) return null;
+        if (!_collectWBondCurrents || ctx.Lattice is not null) return null;
         var wbonds = WireTemperatureCubes.Instances(_netlist);
         if (!WireTemperatureCubes.AnySolved(wbonds) || sr.BackSolver is not { } back) return null;
         double[] freqs = [.. Enumerable.Range(0, ctx.K + 1).Select(k => k * ctx.HbParams.ToneHz)];
@@ -776,7 +845,11 @@ public sealed class LoadpullEngine
         int nG  = gridPoints.Count;
         int nP  = pinSeq.Count;
         int nN  = ctx.NodeNames.Length;
-        int nH  = ctx.K + 1;   // harmonics 0..K
+        // Harmonics 0..K; a two-tone run's spectra are over its mixing products instead, on a mixIndex axis labelled (k1,k2)
+        // at each product's signed frequency, as an hb run's. The post-processor reads Zin, IRL and AM-PM off a harmonic
+        // axis only, so it derives none of them here.
+        var lattice = ctx.Lattice;
+        int nH  = lattice?.MixCount ?? ctx.K + 1;
 
         // Axes
         var gridAxis = new Axis("gridPoint",
@@ -792,8 +865,10 @@ public sealed class LoadpullEngine
             Enumerable.Range(0, nN).Select(i => (double)i).ToArray(),
             labels: ctx.NodeNames);
 
-        var harmAxis = new Axis("harmonic",
-            Enumerable.Range(0, nH).Select(i => (double)i).ToArray());
+        var harmAxis = lattice is null
+            ? new Axis("harmonic", Enumerable.Range(0, nH).Select(i => (double)i).ToArray())
+            : new Axis("mixIndex", [.. Enumerable.Range(0, nH).Select(m => lattice.FrequencyOf(m, ctx.HbParams.ToneFreqsHz))],
+                       "Hz", [.. Enumerable.Range(0, nH).Select(lattice.Label)]);
 
         // FOM buffers {gridPoint, pinStep} — row-major: gi*nP + pi
         int fomLen = nG * nP;
@@ -912,6 +987,24 @@ public sealed class LoadpullEngine
                     nf[gi * nP + pi] = pi < gridPoints[gi].PinSteps.Count ? gridPoints[gi].PinSteps[pi].NfDb : double.NaN;
             ds.Add("NF", new DataCube(new[] { gridAxis, pinAxis }, nf) { Unit = "dB" });
         }
+        // Two-tone: IM3 each side in dBc and dBm, and OIP3 — NaN where a rung did not converge or was never reached.
+        if (lattice is not null)
+        {
+            void Im(string name, string unit, Func<PinStepResult, double> of)
+            {
+                var c = new double[fomLen];
+                for (int gi = 0; gi < nG; gi++)
+                    for (int pi = 0; pi < nP; pi++)
+                        c[gi * nP + pi] = pi < gridPoints[gi].PinSteps.Count && gridPoints[gi].PinSteps[pi] is { Converged: true } st
+                            ? of(st) : double.NaN;
+                ds.Add(name, new DataCube(new[] { gridAxis, pinAxis }, c) { Unit = unit });
+            }
+            Im("IM3L_dBc", "dBc", st => st.Im3LDbc);
+            Im("IM3U_dBc", "dBc", st => st.Im3UDbc);
+            Im("IM3L_dBm", "dBm", st => st.Im3LDbm);
+            Im("IM3U_dBm", "dBm", st => st.Im3UDbm);
+            Im("OIP3_dBm", "dBm", st => st.Oip3Dbm);
+        }
         ds.Add("ZLoad",      new DataCube(new[] { gridAxis }, zLoad));
         ds.Add("GammaLoad",  new DataCube(new[] { gridAxis }, gammaLoad));
         ds.Add("StopCode",   new DataCube(new[] { gridAxis }, stopCode));
@@ -1006,16 +1099,14 @@ public sealed class LoadpullEngine
         PinStepResult? SolveAt(double pavlDbm, bool isTickle, Complex[,]? warm)
         {
             double pavlW = DbmToWatts(pavlDbm);
-            ctx.SrcModel.SetSourceDrive(p.ToneHz, pavlW);
-
-            var sr = _hbEngine.RunSinglePoint(ctx.HbParams, warm, ctx.SolveSettings);
+            var sr = SolvePoint(p, ctx, pavlW, warm);
 
             // True current the source delivers into the DUT input node (includes any passives the user
             // wired at the gate, not just INl[gate]). Drives Zin / Zsource / Pin_delivered.
             Complex[] iSrcIn = ComputeSourceInputCurrent(sr, ctx);
             Complex[] iLoadIn = ComputeLoadCurrent(sr, ctx);
 
-            var foms  = ComputeFoms(sr.V, iSrcIn, iLoadIn, ctx.LoadIfIdx, ctx.SrcIfIdx, pavlW, ctx.K);
+            var (foms, im) = ComputeStepFoms(sr.V, iSrcIn, iLoadIn, ctx, pavlW);
 
             double vLoad = ctx.LoadIfIdx >= 0 && sr.V.GetLength(1) > 0 ? sr.V[ctx.LoadIfIdx, 0].Real : 0;
             double iLoad = iLoadIn.Length > 0 ? iLoadIn[0].Real : 0;
@@ -1030,6 +1121,7 @@ public sealed class LoadpullEngine
                 sr.Converged, sr.Iterations, sr.FailReason)
             {
                 WBondCurrents = sr.Converged ? WBondCurrentsOf(sr, ctx) : null,
+                Im3LDbc = im.LDbc, Im3UDbc = im.UDbc, Im3LDbm = im.LDbm, Im3UDbm = im.UDbm, Oip3Dbm = im.Oip3,
             };
 
             if (!sr.Converged && sr.FailReason is not null) lastFailReason = sr.FailReason;
@@ -1196,12 +1288,10 @@ public sealed class LoadpullEngine
         LoadpullAnalysisParams p, PursuitContext ctx, double pavlDbm, bool isTickle, Complex[,]? warm)
     {
         double pavlW = DbmToWatts(pavlDbm);
-        ctx.SrcModel.SetSourceDrive(p.ToneHz, pavlW);
-
-        var sr = _hbEngine.RunSinglePoint(ctx.HbParams, warm, ctx.SolveSettings);
+        var sr = SolvePoint(p, ctx, pavlW, warm);
         Complex[] iSrcIn = ComputeSourceInputCurrent(sr, ctx);
         Complex[] iLoadIn = ComputeLoadCurrent(sr, ctx);
-        var foms = ComputeFoms(sr.V, iSrcIn, iLoadIn, ctx.LoadIfIdx, ctx.SrcIfIdx, pavlW, ctx.K);
+        var (foms, _) = ComputeStepFoms(sr.V, iSrcIn, iLoadIn, ctx, pavlW);
 
         double vLoad = ctx.LoadIfIdx >= 0 && sr.V.GetLength(1) > 0 ? sr.V[ctx.LoadIfIdx, 0].Real : 0;
         double iLoad = iLoadIn.Length > 0 ? iLoadIn[0].Real : 0;
@@ -1213,6 +1303,59 @@ public sealed class LoadpullEngine
             foms.PavlW, foms.PinDeliveredW, foms.PoutW, foms.GtDb, foms.GpDb,
             vLoad, iLoad, vSrc, iSrc2,
             sr.Converged, sr.Iterations, sr.FailReason);
+    }
+
+    /// <summary>
+    /// One solve at <paramref name="pavlW"/> (per tone in a two-tone run): the single-tone point, or the lattice point when the
+    /// run is two-tone, its source tuner driving both tones.
+    /// </summary>
+    private HbEngine.SinglePointResult SolvePoint(LoadpullAnalysisParams p, PursuitContext ctx, double pavlW, Complex[,]? warm)
+    {
+        if (ctx.Lattice is null)
+        {
+            ctx.SrcModel.SetSourceDrive(p.ToneHz, pavlW);
+            return _hbEngine.RunSinglePoint(ctx.HbParams, warm, ctx.SolveSettings);
+        }
+        ctx.SrcModel.SetSourceDrive(p.ToneHz, pavlW, ctx.HbParams.ToneFreqsHz);
+        return _hbEngine.RunSinglePointLattice(ctx.HbParams, warm, ctx.SolveSettings);
+    }
+
+    /// <summary>A two-tone step's intermodulation: IM3 below and above the carriers in dBc and dBm, and OIP3 in dBm. NaN in a
+    /// single-tone run.</summary>
+    internal readonly record struct ImResult(double LDbc, double UDbc, double LDbm, double UDbm, double Oip3)
+    {
+        public static readonly ImResult None = new(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
+    }
+
+    /// <summary>
+    /// The step's FOMs: <see cref="ComputeFoms(Complex[,], Complex[], Complex[], int, int, double, int)"/> for one tone. For
+    /// two, Pout, the delivered input power and the available power are the sums over both carriers (so DE and PAE stay true
+    /// and Gt is the per-tone gain), and the IM3 products are read at (2,−1) below and (−1,2) above, the latter stored as its
+    /// conjugate partner (1,−2) whose power is the same: IM3L_dBc = P(2,−1)/P(1,0), IM3U_dBc = P(−1,2)/P(0,1), and OIP3 the
+    /// worse side of P_tone + (P_tone − P_IM3)/2.
+    /// </summary>
+    private static (FomResult Foms, ImResult Im) ComputeStepFoms(
+        Complex[,] v, Complex[] iSrcIn, Complex[] iLoadIn, PursuitContext ctx, double pavlW)
+    {
+        if (ctx.Lattice is not { } lat)
+            return (ComputeFoms(v, iSrcIn, iLoadIn, ctx.LoadIfIdx, ctx.SrcIfIdx, pavlW, ctx.K), ImResult.None);
+
+        double P(int idx, Complex[] i, int node, double sign)
+            => node < 0 || idx < 0 || idx >= i.Length ? 0 : sign * 0.5 * (v[node, idx] * Complex.Conjugate(i[idx])).Real;
+        int c1 = lat.IndexOf([1, 0]), c2 = lat.IndexOf([0, 1]), lo = lat.IndexOf([2, -1]), hi = lat.IndexOf([1, -2]);
+        double p1 = P(c1, iLoadIn, ctx.LoadIfIdx, 1), p2 = P(c2, iLoadIn, ctx.LoadIfIdx, 1);
+        double pLo = P(lo, iLoadIn, ctx.LoadIfIdx, 1), pHi = P(hi, iLoadIn, ctx.LoadIfIdx, 1);
+        double pout = p1 + p2;
+        double pin  = P(c1, iSrcIn, ctx.SrcIfIdx, 1) + P(c2, iSrcIn, ctx.SrcIfIdx, 1);
+        double pavl = 2 * pavlW;
+        var foms = new FomResult(pavl, pin, pout,
+            pavl > 1e-30 ? RatioToDb(pout / pavl) : double.NegativeInfinity,
+            pin  > 1e-30 ? RatioToDb(pout / pin)  : double.NegativeInfinity);
+
+        double dBm(double w) => w > 0 ? 10.0 * Math.Log10(w) + 30.0 : double.NaN;
+        double lDbc = dBm(pLo) - dBm(p1), uDbc = dBm(pHi) - dBm(p2);
+        double oip3 = Math.Min(dBm(p1) - lDbc / 2, dBm(p2) - uDbc / 2);
+        return (foms, new ImResult(lDbc, uDbc, dBm(pLo), dBm(pHi), oip3));
     }
 
     /// <summary>
