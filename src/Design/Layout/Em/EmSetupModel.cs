@@ -417,6 +417,10 @@ public sealed class EmSetup
         PlanarMeshSettings.Default with
         {
             RooftopMerging = true, StackedRegions = true, LocalGrid = true, BoundaryCells = PlanarBoundaryCells.Band,
+            // BST-6 — a solid metal-to-metal post conducts sideways too: its σ·h is added to the lower level's sheet over
+            // its footprint. F1's DC resistance per mm reads 145.21 mΩ against the analytic 145.18 (203.3 without it); the
+            // RF answer moves by S11 VSWR ≤ 1.0014. The engine keeps None.
+            PostSheet = PlanarPostSheet.Lower,
         };
 
     /// <summary>Display name — the file stem by default.</summary>

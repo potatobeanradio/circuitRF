@@ -8,6 +8,33 @@ keep it off that artwork today:
 
 Remove all three without giving up what the band and the stacked-region work already measured.
 
+## Status after BST-1 (2026-12-03)
+
+**BST-1 measured D1 as a no-go, and brief 2 is not built.** One sheet on the lowest level, carrying the joined levels in
+parallel, puts a 20 µm GaAs stacked line's Z_c 4.5 % and β 2.5 % high against today's two-level model. That model
+converges to S11 VSWR 1.0002 under a refinement step; the merge reads 1.06–1.10. No outline, via-metal term or
+equivalent width closes it. A 20 µm line on 100 µm GaAs is mostly fringe field, and two levels 6 µm apart keep part of
+it in the gap. PMS-3's "18× closer" was measured on a plate, where the field under the plate dominates. On the curved
+line the merged band was further from a 3D reference than today's staircase. Detail: `src/Engine/Mom/RESOLVED.md`
+§BST-1.
+
+What follows from it:
+- **Stacked lines stay on today's two-level model, staircased.** The two-level band (below) would give them the band
+  at the full model's accuracy. It is estimated at about 7,550 unknowns on BST-1's arc against today's 5,415. It
+  removes a staircase error measured at S11 VSWR 1.02–1.04 there. **Deferred** until a design shows that error
+  matters.
+- **BST-1 also found four faults in today's model of a stacked line**, independent of the band. Brief 6 fixes them,
+  and it comes first:
+  - a de-embedded run above the quasi-static crossover is silently wrong;
+  - a wider top metal is refused by the feed clearance;
+  - a solid post carries no lateral current (DC R 40 % high);
+  - a line over about 1 mm is refused at 30 GHz.
+- **Briefs 3 and 4 are unaffected.** On BST-1's stacked Wilkinson every 32-gon backside via failed only the vertex
+  count, which is brief 3's subject. Together, 3 and 4 give the band everything on MMIC artwork except the stacked
+  lines.
+- **Brief 5 shrinks** to the docs, the example and the discussion reply for briefs 3, 4 and 6. There is no
+  `StackedConductors` default to decide. The reply says plainly that stacked lines stay staircased, and why.
+
 ## Where the product stands today
 
 The band ships as the product default since PCM-9. It works on single-level artwork: every shipped divider, filter and
@@ -31,7 +58,8 @@ vertical basis on every footprint cell. That is current which hardly flows verti
 
 ## The approach
 
-**D1 — A via-stacked conductor is ONE conductor, on its LOWEST level, decided from the drawn geometry.** Where a via
+**D1 — REJECTED by BST-1's measurement; kept here as the record of what was tried.** **A via-stacked conductor is ONE
+conductor, on its LOWEST level, decided from the drawn geometry.** Where a via
 entry's drawn region joins metal on its two levels, the stack is meshed as one sheet:
 - it sits on the lowest joined level;
 - it carries the joined levels' sheets in parallel;
@@ -66,7 +94,8 @@ rows and triangles, so every element is wholly film or wholly metal. Since EM-TF
 classes. D1 keeps the LOWEST level, which is the level a thin-film resistor contacts in the processes this targets.
 Under D1 a film and a merged stacked arm therefore end up on the same level.
 
-**D4 — Nothing shipped moves unless a brief says so.** Artwork with no via-stacked conductor, no qualifying round via
+**D4 — Nothing shipped moves unless a brief says so.** (Its `StackedConductors` setting went with D1. Brief 6's via
+term carries its own setting and hash term on the same terms.) Artwork with no via-stacked conductor, no qualifying round via
 and no film meshes bit-identically. D1 sits behind a new engine setting, `PlanarMeshSettings.StackedConductors`
 (default off in the engine, like `StackedRegions` was). Brief 5 decides the product default, on evidence. A `.cem` omits
 the key at its default. `EmSnpProvenance.MeshHash` gains a term only when the merge acts on something, as `BandActsOn`
@@ -90,29 +119,38 @@ That is twice the horizontal unknowns, plus a vertical basis per element, to car
 line hardly has. PMS-3 measured the merge at 1.68–2.42× fewer unknowns on real chips, with S within 4e-4 of the full
 model. **It is kept as the fallback** if brief 1's gate (a) fails, and is then the owner's decision.
 
+**Brief 1's gate (a) failed, and this is now deferred** (Status, above). The case against it changed: it is no longer
+"twice the unknowns for what the merge gets almost free", since the merge does not hold. It is now "about 1.4× today's
+unknowns, to remove a 1.02–1.04 VSWR staircase error on a curve".
+
 ## The briefs, in order
 
 | Brief | What | Kind | Depends on |
 |---|---|---|---|
 | `brief-bst-1-spike-stacked-line-model.md` | The merge's model error on a straight stacked line against today's full model; band + merge on a curved line and a stacked Wilkinson against the staircase and a 3D reference; joints; which outline and which conductances the merged sheet takes. **Go/no-go for brief 2** | Spike | — |
-| `brief-bst-2-stacked-conductors.md` | The merge in `PlanarExtractor`, the joints, ports on a merged level, every reader, the note that says which veto fired | Build | 1 (go) |
+| `brief-bst-2-stacked-conductors.md` | The merge in `PlanarExtractor`, the joints, ports on a merged level, every reader, the note that says which veto fired. **Not built: BST-1 was a no-go** | Build | 1 (go) |
+| `brief-bst-6-stacked-lines-in-todays-model.md` | The four faults BST-1 found in today's two-level model of a stacked line: a de-embedded stacked feed above the crossover, the feed clearance on a wider top metal, the post's lateral conduction, and G_A^zz's range on a long line. **Next** | Spike + build | 1 |
 | `brief-bst-3-round-and-polygonal-via-walls.md` | Part A: how many wall panels a round via needs, and whether convexity is still required. Part B: re-flattening and the relaxed rule | Spike + build | — |
 | `brief-bst-4-films-in-the-band.md` | Film outlines as band constraints, the film sheet class on band elements, the film veto removed | Build | — |
-| `brief-bst-5-defaults-docs-and-example.md` | Product default of `StackedConductors`, panel and `.cem` key, docs, the every-example table, a stacked MMIC example, and a reply drafted for the discussion | Build | 2 (3, 4 if built) |
+| `brief-bst-5-defaults-docs-and-example.md` | Docs, the every-example table, a stacked MMIC example, and a reply drafted for the discussion. Its `StackedConductors` default, panel and `.cem` key went with brief 2 | Build | 6 (3, 4 if built) |
 
-Briefs 3 and 4 are independent of 1–2 and of each other, and can run in any order. Each can be dropped without touching
-the rest.
+**Order from here: 6, then 3 and 4 in either order, then 5.** Briefs 3 and 4 are independent of 1, 2 and 6 and of each
+other. Each can be dropped without touching the rest.
 
 ## Decisions already made
 
-- **D1–D5** above.
+- **D2, D3 and D5** above. D1 was rejected by measurement (brief 1), and D4's setting went with it.
 - **The kept level is the lowest.** It is not re-opened unless brief 1 measures it wrong on a LINE. PMS-3 measured it on
-  a plate.
+  a plate. (Brief 1 measured every single-sheet merge wrong on a line, whichever level was kept, so the question is
+  closed with D1.)
 - **Ports stay on the grid** (PCM's D5). A port on a merged stack resolves on the kept level (brief 2). A port on an
   oblique edge is still a named refusal.
-- **PMS-3 is untouched.** It runs after the merge, on what remains. Whether the geometric merge makes the cell-based
-  stacked regions redundant is reported in brief 2, and retiring them is the owner's call.
-- **The harness is `tools/PcmBandSpike`**, with a `--bst` mode. It is not committed beyond what PCM already committed.
+- **PMS-3 is untouched.** It stays as it is. On BST-1's arc it cost S11 VSWR ≤ 1.002 against the true two-level model,
+  and saved 1,274 unknowns and 65 % of the time. It keeps a two-level rim at every edge, which is where a merge's
+  error lives.
+- **The harness is `tools/PcmBandSpike`**, with a `--bst` mode. It was committed with brief 1's results, together with
+  the internal seam `PlanarBandMesh.StackedBandElementsForSpike` it sets, which is off and set by nothing in the
+  product. Remove the seam if the two-level band is never built.
 
 ## Considered and not taken
 
@@ -127,10 +165,11 @@ the rest.
 
 ## Open for the owner
 
-- **After brief 1:** go or no-go for brief 2; if no-go, whether to build the two-level band instead.
-- **Brief 5:** whether `StackedConductors` is on by default. Turning it on changes the mesh, and so the provenance hash
-  and the results, of every existing design with a stacked line, on Staircase as well as Band.
-- **After brief 2:** whether PMS-3's cell-based stacked regions are retired.
+- **After brief 1 (answered):** no-go for brief 2. The two-level band is deferred, not built, and brief 6 comes first.
+- **Brief 6:** the product default of the post's lateral conduction term. It changes the result of every design with a
+  solid post joining two levels.
+- **Later:** whether a design ever makes the staircase error on a stacked curve matter enough to build the two-level
+  band.
 
 ## Rules that apply throughout
 

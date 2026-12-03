@@ -17607,3 +17607,174 @@ The choice is the owner's (overview, Open for the owner).
 which this spike did not change.
 
 **Gates:** this entry adds no test. It is a measurement spike, and the seam is off in the product.
+
+## BST-6 — stacked lines in today's model: the stacked feed, the post's sheet and G_A^zz's range (2026-12-03)
+
+Brief: `docs/briefs/brief-bst-6-stacked-lines-in-todays-model.md`. It fixes four faults BST-1 found in the two-level
+model of a via-stacked line (§BST-1 §7). Harness: `tools/PcmBandSpike --bst` (`Bst.cs`), Release, one solve at a time.
+Fixtures: `testdata/bst/` (F1, F1_05mm, F1_2mm, F1w, F4a, F4b, and BST-6's own F1p20/40/80/300, all in its README).
+
+### 1. A1 — what the de-embedded stacked feed does above the crossover
+
+**The reference** is an ideal line of F1's length: γ from the raw two-length F1/F1_05mm (the port boxes cancel), Z_c from
+the de-embedded 1 mm line below the crossover (26.072 GHz on 100 µm GaAs), extrapolated linearly over the last three
+points. A pulled-back fixture's reference is a cascade: a Metal1 line of the pull-back length (γ and Z_c from the same
+two-length construction on F1 with Metal1 alone), the stacked line between, and the Metal1 line again, with the junctions
+neglected. S11 VSWR is the complex VSWR (`RfHelpers.VswrFromGamma`'s form), worst of the two ports; |S21| beside the
+reference's.
+
+**The control comes first, and it sets the scale of every row below.** F1 with Metal1 alone, a plain line, against its
+own two-length reference: 1.015 / 1.024 / 1.028 at 20 / 24 / 26 GHz, then 1.050 / 1.054 / 1.058 / 1.061 at 27–30 GHz,
+|S21| 0.888–0.891 against 0.894–0.897. So **a plain line already steps at the crossover, by about 0.02 in VSWR**, and no
+line meets the 1.01 of gate (A) against this reference at any frequency here (§LFE's grounded standards' substrate
+coupling below the crossover, the series gap's above). Gate (A)'s first branch is therefore unreachable on the
+reference the brief defines, and gate (A) is met by its second branch: the note.
+
+| F1, de-embedded | 20 | 24 | 26 | 27 | 28 | 30 GHz | \|S21\| at 30 GHz (ref 0.915) |
+|---|---|---|---|---|---|---|---|
+| before BST-6 (grounded below the crossover, series gap above) | 1.013 | 1.028 | 1.033 | **6.96** | **7.27** | **7.80** | **0.696** |
+| grounded at every frequency (scratch build; = what ships) | 1.013 | 1.028 | 1.033 | | 1.059 | 1.066 | 0.905 |
+| Metal2 and post pulled back 20 µm (1 width), as shipped (series gap above) | 1.014 | 1.024 | 1.028 | | 1.032 | 1.035 | 0.915 |
+| — the same, grounded at every frequency | 1.014 | 1.024 | 1.028 | | 1.058 | 1.066 | 0.905 |
+| pulled back 40 µm (2 widths) | 1.014 | 1.022 | 1.024 | | 1.044 | 1.052 | 0.912 |
+| pulled back 80 µm (4 widths) | 1.015 | 1.032 | 1.037 | | 1.050 | 1.059 | 0.910 |
+| pulled back 300 µm (the whole end run) | 1.018 | 1.022 | 1.024 | | 1.048 | 1.056 | 0.904 |
+
+- **The fault is the series gap on a stacked port, and nothing else.** Above the crossover the de-embedded F1 collapses
+  (|S21| 0.70, S11 0.13 + 0.70j, the de-embedded "γ" at α 0.86 Np/mm and β −π). With the port grounded throughout, the
+  same run reads 1.059–1.066, the plain line's own 1.05–1.06. The series gap's a₂₁ is O(ω) and the peel divides by a₂₁²,
+  so the DUT's port cells must be what the standard's are; on F1 they have Metal2 and the post over them, and the
+  single-level standard has neither.
+- **Grounding costs what §LFE said it would**, and no more. The grounded standards' α reads 15.9 / 17.2 Np/m at 28 /
+  30 GHz against the series gap's 12.1 / 12.6 (substrate coupling between the short standards' ports), and |S21| sits
+  1 % under the reference (0.905 against 0.914): the plain line's own shortfall above the crossover is 0.6 %.
+- **One width of Metal1 alone at the port is enough for the series gap**, and it is the better geometry: 1.032 / 1.035
+  at 28 / 30 GHz and |S21| on the reference, against 1.059 / 1.066 grounded. Longer pull-backs land on the plain line's
+  1.05–1.06 (their reference neglects two junctions). Grounding a pulled-back port gains nothing (row 4 = row 2).
+- **Leads, the feed window, the standards** (`--bst feed F1 20,30`): no lead is grown (the line is uniform to its end).
+  Inside each port's 300 µm end run: 77 cells on Metal1 and 77 on Metal2 from 0 µm, and 25 vertical bases from 2 µm.
+  `BuildSet` builds single-level Metal1 standards of 648.7 / 1,343.7 µm (port 1) and 793.2 / 1,488.2 µm (port 2) for
+  20–30 GHz. **The longest standard (a) would need is therefore 1.49 mm of stacked line**, which G_A^zz's old 0.1 would
+  have refused at 30 GHz (§4) and the new 0.5 admits.
+
+### 2. A2 + B — what shipped
+
+**(b), per port, with (c) as its note**, and the stacked-feed refusal for B. (a) was not built: (b) reproduces the plain
+line's own accuracy, and (a) would put vertical bases in every standard up to 1.49 mm long to buy, at most, the
+difference between rows 2 and 3 above, which the pull-back already buys for nothing.
+
+- **Which ports.** `PlanarPorts.IsStackedFeed(mesh, port, endRun, otherLevelWithinM)`: a metal-to-metal vertical basis
+  (not a ground attachment) with a foot on the port's level under the port's profile inside the end run, AND metal on
+  another level over the profile within `PlanarSolve.StackedFeedPortReach` (1.0) port widths of the outer edge. The
+  reach is A1's: at one width in, the series gap is clean.
+- **What it does.** `PlanarFillSettings.GroundedAtEveryFrequency` (a set of port numbers, set by `PlanarSolve` only,
+  never by a caller or the `.cem`) makes `EdgePortAlwaysGrounded(n)` true, `Excite` grounds those ports at every
+  frequency, and their standards' calibrators take `GroundedEdgePortBelowHz = ∞`. Every other port and its standards
+  keep the crossover. Only when `EdgePortReturn` is `Ground` (the product): on the engine's `SeriesGap` a stacked port is
+  a WARNING above the crossover instead, naming the port and saying the answer there is wrong.
+- **The note** names the port(s), says the port is ground-referenced above the crossover too and why, and recommends the
+  pull-back with its measured numbers. The LFE end note no longer claims the crossover for those ports.
+- **The quote §QSC/§LFE asked for**, now in `PlanarSolve`'s comment: LFE's reason for the crossover is 1.6 mm FR-4 at
+  6 GHz, where grounded standards read α 7.1 Np/m against 2.96. On a stacked feed the series gap is not the better port
+  but a wrong one (VSWR 7–7.8), so the override is for that class only.
+- **B.** `MeasureFeedClearance` marks a DRIVEN breach that is the stacked feed's own other level (`StackedFeed`), and
+  `RefusalFor` gives such a refusal its own sentence: the feed is a via-stacked line, the standard is single-level and
+  carries neither the post nor the other level, draw the other level no wider than the port for the first end run or
+  start it and its post that far in. "Other metal 0 m away" is gone from it, and a stacked breach no longer attempts a
+  PCAL4 calibration group (it is not a neighbour). F1w (Metal2 2 µm wider each side) is refused with that sentence.
+  Excluding the rim was not taken: the standard does not carry it, which is the brief's own condition for keeping the
+  refusal.
+
+### 3. C — the post's lateral sheet
+
+`PlanarMeshSettings.PostSheet` (`None` / `Lower` / `Upper` / `Split`), applied by `PlanarPostSheets.Apply` after the
+mesh is built: over each solid metal-to-metal post's footprint cells, σ_via·h_via (h = the gap between the levels, the
+via entry's material) joins the sheet class of the cells it is placed on, read by `SheetTable` (AC) and
+`PlanarDcSolve.CellSheetResistance` (DC). A ground via and a wall take none; band and film cells are skipped; a PMS-3
+stacked cell inside a post takes it whole. N does not change (757 on F1 in every placement).
+
+| DC, mΩ | None | Lower | Upper | Split |
+|---|---|---|---|---|
+| F1 per mm, (R(1 mm) − R(0.5 mm)) / 0.5 mm; analytic 145.18 | 203.33 | **145.21** | 145.28 | 145.23 |
+| F1w per mm; analytic (20 + 24 + 16 µm of 3 µm gold) 135.5 | 184.86 | **135.54** | 135.60 | 135.56 |
+| F4a R12 | 217.150 | 159.590 | 159.147 | 159.227 |
+| F4b R12 | 228.102 | 174.970 | 177.601 | 175.993 |
+
+F1's RF change (raw, grounded edge ports at every frequency, against `None`), S11 VSWR / max |ΔS|:
+
+| | 1 GHz | 10 GHz | 20 GHz | 30 GHz |
+|---|---|---|---|---|
+| Lower | 1.0008 / 4.1e-4 | 1.0013 / 6.5e-4 | 1.0014 / 7.2e-4 | 1.0011 / 6.9e-4 |
+| Upper | 1.0007 / 3.2e-4 | 1.0009 / 4.6e-4 | 1.0010 / 5.0e-4 | 1.0008 / 4.7e-4 |
+| Split | 1.0009 / 4.6e-4 | 1.0023 / 1.1e-3 | 1.0026 / 1.3e-3 | 1.0019 / 1.2e-3 |
+
+Pairwise, worst over the four frequencies: Lower–Upper 1.0004, Lower–Split 1.0012, Upper–Split 1.0016. |S21| rises by
+4–6e-4 (the line's α falls with its resistance).
+
+**Product default: `Lower`** (`EmSetup.DefaultPlanarMesh`; the engine keeps `None`, as PCM-9 kept Staircase). Every
+placement is within 0.1 % of the analytic DC value; Lower is the closest and the simplest, and the three differ from each
+other at RF by less than they differ from None. **What moved**: every design with a solid post joining two metal levels
+reads its DC point 28 % lower in R on a full-width post (the old value was the two sheets alone), and its RF answer by
+S11 VSWR ≤ 1.0014. Its `.snp` reads stale once: `EmSnpProvenance.MeshHash` carries `|post=Lower` only where
+`SurfaceMesher.PostSheetActsOn` (a non-ground via that is not a wall), so a design with no such post keeps its hash. The
+`.cem` omits the key at `Lower` and writes `None` / `Upper` / `Split` by name; `circuitrf`'s document schema describes it.
+
+### 4. D — G_A^zz at a stacked line's heights
+
+D1 used `Dcim.cs`'s own measurement: the scaled error |ΔG|·4πR of `Dcim.FitAtHeights` against
+`SommerfeldIntegral.EvaluateInterior`, at the band's two ends with themselves and each other, its middle with itself
+and with the bottom, ρ/λ 0.001 … 1, at 10 / 20 / 30 (and 40) GHz. Worst over 0.1 < ρ/λ ≤ 0.5, and at 1:
+
+| stack; posts' band (span / z_lo) | 0.1 < ρ/λ ≤ 0.5 | ρ/λ = 1 |
+|---|---|---|
+| 100 µm GaAs + 6 µm air; 100–106 µm (0.06), the shipped MMIC heights | 1.1e-3 | 3.0e-2 |
+| the same, tan δ 0.002 (F1 as extracted) | 6.4e-4 | 1.8e-2 |
+| 50 µm GaAs; 50–55 µm (0.10) | 6.4e-4 | 1.8e-2 |
+| 100 µm silicon + 6 µm oxide; 101–105 µm (0.04), the RFIC technology's Metal1–Metal3 | 6.2e-4 | 1.1e-1 (1.2e-2 at 0.75) |
+| 1.7 mm FR-4; 1,611–1,700 µm (0.055), an outer microvia | 8.0e-4 | 3.8e-2 |
+| *outside*: 100 µm GaAs; 60–100 µm (0.67) | **0.40–1.8** | up to 26 |
+
+**It holds, for a class and not for every via.** In the class every row stays under the 1.3e-3 that 0.1 already admits on
+the slab; the tall via is 300× past it at 0.5 and already 1.1e-3 at 0.1, which is where L9c's 0.1 came from. So the limit
+became a function of the heights: `Dcim.ValidatedRhoOverLambdaForBand(zLo, zHi)` is
+`ValidatedRhoOverLambdaShortPost` = 0.5 when every metal-to-metal post spans a band with z_hi − z_lo ≤ 0.1·z_lo
+(`ShortPostSpanFraction`), and 0.1 otherwise. Silicon is why it stops at 0.5. `PlanarSolve.VerticalRangeVerdict`
+(`VerticalBandExtents`) asks it of the POSTS' footprint extent, and only when every pair a ground via is in (bounded by its
+footprints' box against everything's) is still inside 0.1; otherwise the old question is asked exactly as before. The
+refusal keeps its sentence and, in the class, adds that these are posts and that on a stacked line the separation is
+the stacked run's length.
+
+- **F1_2mm solves at 30 GHz** (raw, N 1,086, 63 s); it read ρ/λ 0.2 and was refused before.
+- **The longest stacked line that solves at 30 GHz is about 5 mm** (ρ/λ = 0.5 at λ₀ = 10 mm, measured along the posts'
+  footprint diagonal; 1 mm before). **The longest standard (a) would need is 1.49 mm** (§1), inside it.
+- The table is in `Dcim.ValidatedRhoOverLambdaShortPost`'s comment.
+
+### 5. Gates
+
+- **(A)** `Bst6StackedFeedTests.AStackedFeedWhoseSweepCrossesTheCrossover_IsGroundedThroughout_AndTheNoteNamesThePort`:
+  a 200 µm stacked line at 0.95× and 1.05× the crossover carries the note naming both ports, and not LFE's crossover note.
+  F1 de-embedded 20–30 GHz on the shipped code reproduces the grounded row of §1 to every printed digit.
+- **(B)** `Bst6StackedFeedTests.AStackedFeedWhoseOtherLevelIsWiderThanThePort_IsRefusedWithTheStackedFeedSentence`.
+- **(C)** `Bst6PostSheetTests`: the footprint cells carry σ·h and a ground via's and a wall's do not (staircase and band);
+  the DC R/mm of a stacked line is the analytic value within 1 %; `None` returns the mesh itself.
+  `tests/Ui.Tests/Em/Bst6PostSheetCemTests`: the `.cem` key and the hash term.
+- **(D)** `Bst6VerticalRangeTests`: the band rule; a 2 mm stacked line at 30 GHz passes with the post note; a ground via
+  1.9 mm from the posts keeps 0.1 and the VIAS sentence; a 6 mm stacked line is refused naming the posts.
+- Two older hash tests moved with the product default, as they did for PCM-9's band: `MeshAsMergedShapesUiTests`'
+  expected engine-default hash now carries `PostSheet = Lower`, and `LocalGridCemTests` measures with the post sheet off.
+  Run alongside, all passing: `GroundedEdgePortTests`, `MultiLevelPortTests`, `P12_3`, `Mim14DeembeddedFilmTests`,
+  `RunNoteTests`, `Pcm6bBandGeneralKernelTests`, `Pms5LocalGridFillTests` (Engine); `Pcm9BandDefaultTests`,
+  `StackedRegionsCemTests`, `ConductorLossProvenanceTests`, `SheetMeshUiTests`, `MeshFrequencyUiTests`,
+  `ConformalBoundaryCellsUiTests`, `EmCliVerbTests`, `AcceleratedSolveUiTests`, `RadiationPatternUiTests`,
+  `EmCoreCountTests`, `PlanarMemoryLimitUiTests`, `PlanarMeshOverlayTests`, `Pcm5BandPreflightTests` (Ui).
+
+### 6. `src/Engine/Mom/CLAUDE.md` lines now stale (for the owner)
+
+- §4, the `EdgePortReturn` row and §5's LFE bullet, "Grounded only below the run's quasi-static crossover": a port on a
+  via-stacked feed is grounded at every frequency.
+- §5's table, `Dcim.ValidatedRhoOverLambdaAtHeights` "0.1 … the binding limit on every via-bearing run … Do not widen
+  it.": it is not widened, but short posts high above the ground plane now take `ValidatedRhoOverLambdaShortPost` = 0.5.
+  §6's "Widening ValidatedRhoOverLambdaAtHeights on the 4.53e-7 … result" stands as written (that was one layout on one
+  stack; this is a class measured on five stacks, with the out-of-class stack measured failing).
+- §3.5 (ports / solve) has no sentence for the stacked-feed clearance refusal or for `GroundedAtEveryFrequency`.
+- §1/§4 have no row for `PlanarMeshSettings.PostSheet` (engine `None`, product `Lower`).

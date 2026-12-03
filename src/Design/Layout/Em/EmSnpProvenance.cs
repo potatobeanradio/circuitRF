@@ -568,7 +568,10 @@ public static class EmSnpProvenance
              // DetailFloorDivisor's is, without marking an explicit off stale: off is still the mesh those files had.
              + (m.StackedRegions ? "|stacked=True" : "")
              // PMS-4, PMS-7 — omitted while off, and on is the product default: the stacked term's reasoning above.
-             + (m.LocalGrid ? "|local=True" : ""));
+             + (m.LocalGrid ? "|local=True" : "")
+             // BST-6 — omitted at None, and by MeshHash(m, problem, ports) wherever no solid post joins two metal levels
+             // (SurfaceMesher.PostSheetActsOn), so a result on artwork it does not touch stays current when it is on.
+             + (m.PostSheet != PlanarPostSheet.None ? $"|post={m.PostSheet}" : ""));
 
     /// <summary>
     /// <see cref="MeshHash(PlanarMeshSettings)"/> for <paramref name="problem"/>: brief-icf-4 R-icf4-1 — where the local grid may
@@ -592,6 +595,8 @@ public static class EmSnpProvenance
             var meshed = ports is { Count: > 0 } ? PlanarGroundPath.Extend(problem, ports).Problem : problem;
             if (!SurfaceMesher.BandActsOn(meshed, m, ports)) hashed = m with { BoundaryCells = PlanarBoundaryCells.Staircase };
         }
+        if (problem is not null && m.PostSheet != PlanarPostSheet.None && !SurfaceMesher.PostSheetActsOn(problem, m, ports))
+            hashed = hashed with { PostSheet = PlanarPostSheet.None };
         return problem is not null && SurfaceMesher.LocalGridStartsFromArtwork(problem, m)
             ? Sha($"{MeshHashText(hashed)}|base=artwork")
             : Sha(MeshHashText(hashed));

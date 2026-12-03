@@ -35,6 +35,10 @@ internal static class Bst
         switch (which)
         {
             case "fixtures": Fixtures(); break;
+            case "fixtures6": Fixtures6(); break;
+            case "gzz": Gzz(rest[0], rest[1]); break;
+        case "gzzh": GzzStack(rest[0], rest[1], rest[2], rest[3]); break;
+            case "feed": Feed(rest[0], rest[1]); break;
             case "probe": Probe(rest[0]); break;
             case "solve": Solve(rest); break;
             case "vias": Vias(rest[0]); break;
@@ -159,6 +163,27 @@ internal static class Bst
             Save("F4b", v, "F1 dropping to Metal1 alone from 450 to 550 µm under a 20 µm Metal2 line crossing at 500 µm");
         }
         StackedWilkinson();
+    }
+
+    /// <summary>BST-6 A1 — F1 with Metal2 and the post pulled back from both ports by <c>p</c> µm, so the feed is Metal1
+    /// alone for that length; the post keeps its 2 µm enclosure inside Metal2's new ends.</summary>
+    private static void Fixtures6()
+    {
+        const double W = 20, L = 1000;
+        foreach (double p in new[] { 20.0, 40.0, 80.0, 300.0 })
+            {
+                const double len = L;
+                string cell = $"F1p{p:F0}";
+                Directory.CreateDirectory(Path.Combine(Ws, cell, "layout"));
+                File.Copy(Path.Combine(Ws, "F1", ".ccell"), Path.Combine(Ws, cell, ".ccell"), overwrite: true);
+                var v = View();
+                v.Shapes.Add(Rect(M1, 0, -W / 2, len, W / 2));
+                v.Shapes.Add(Rect(M2, p, -W / 2, len - p, W / 2));
+                v.Shapes.Add(Rect(Via, p + Enclosure, -W / 2 + Enclosure, len - p - Enclosure, W / 2 - Enclosure));
+                v.Shapes.Add(Port(1, 0, 0, LayoutRotation.R0, M1));
+                v.Shapes.Add(Port(2, len, 0, LayoutRotation.R180, M1));
+                Save(cell, v, $"F1 at {len} µm with Metal2 and the post pulled back {p} µm from each port");
+            }
     }
 
     /// <summary>F3 — the MMIC Wilkinson example's die, every Metal1 line stacked, the TFR as shipped, a ground pad with a
@@ -437,7 +462,11 @@ internal static class Bst
             Auto = false,
             LocalGrid = Environment.GetEnvironmentVariable("BST_LOCAL") != "off",
             StackedRegions = Environment.GetEnvironmentVariable("BST_PMS3") != "off",
-        });
+        }) with
+        {
+            // BST-6 C — where the post's own metal conducts sideways: none (today's model), lower, upper, split
+            PostSheet = Enum.Parse<PlanarPostSheet>(Environment.GetEnvironmentVariable("BST_POST") ?? "None", ignoreCase: true),
+        };
 
     internal sealed record Built(PlanarProblem Meshed, PlanarMeshReport Report, PlanarMesh Mesh,
                                  IReadOnlyList<PlanarFeedLead> Leads, Merged? Merge, int StackCells);
@@ -513,7 +542,7 @@ internal static class Bst
         double total = sw.Elapsed.TotalSeconds;
         var rec = new Dictionary<string, object?>
         {
-            ["cell"] = cell, ["model"] = model, ["boundary"] = boundary, ["across"] = across, ["deembed"] = deembed,
+            ["cell"] = cell, ["model"] = model, ["tag"] = Environment.GetEnvironmentVariable("BST_TAG"), ["boundary"] = boundary, ["across"] = across, ["deembed"] = deembed,
             ["N"] = r.UnknownCount, ["bandElements"] = b.Report.BandElements, ["wallVias"] = b.Report.WallVias,
             ["stackCells"] = b.StackCells, ["joints"] = b.Merge?.Joints, ["marginUm"] = b.Merge?.MarginUm,
             ["meshS"] = meshS, ["wallS"] = total,
@@ -657,6 +686,137 @@ internal static class Bst
                                   $"convex [{(convex ? "pass" : "FAIL")}], extent {ext * 1e6:F1} µm vs 4 × {len * 1e6:F1} µm [{(extOk ? "pass" : "FAIL")}], " +
                                   $"holes [{(holes ? "pass" : "FAIL")}], clearance {string.Join(", ", clear)}");
             }
+        }
+    }
+
+    /// <summary>BST-6 D1 — G_A^zz's fit against direct integration at a stacked line's own heights: L9c Tier 5's
+    /// measurement (ViaBasisTests.M3_Tier5), the scaled error |ΔG|·4πR over the free-space kernel, at the cell's own medium
+    /// and its post's two levels, out to ρ/λ = 0.5 (λ the free-space wavelength, as the refusal asks it).</summary>
+    private static void Gzz(string cell, string ghzList)
+    {
+        var l = Load(cell);
+        var p = l.Problem;
+        var stack = p.EffectiveStack;
+        Console.WriteLine($"{cell}: stack top {stack.TopZ * 1e6:F2} µm, interfaces {string.Join(", ", stack.InterfaceZ.Select(z => (z * 1e6).ToString("F2")))} µm; " +
+                          $"layers {string.Join(" | ", stack.Layers.Select(m => $"{m.ThicknessM * 1e6:F2} µm εr {m.Material.EpsR:F2}"))}");
+        var spans = p.ViaList.Where(v => !v.ToGround).Select(v => (v.LowerLayerIndex, v.UpperLayerIndex)).Distinct().ToList();
+        double[] rl = [1e-3, 1e-2, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1.0];
+        foreach (var (lo, hi) in spans)
+        {
+            double zLo = p.LevelZ(lo), zHi = p.LevelZ(hi);
+            Console.WriteLine($"post {p.Layers[lo].Name} → {p.Layers[hi].Name}: z {zLo * 1e6:F2} / {zHi * 1e6:F2} µm (span {(zHi - zLo) * 1e6:F2} µm)");
+            foreach (double ghz in ghzList.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)))
+            {
+                double f = ghz * 1e9, lam = EmConstants.C0 / f;
+                var g = new LayeredSpectralGreens(stack, f);
+                double zMid = 0.5 * (zLo + zHi);
+                foreach (var (label, z, zp) in new[] { ("lo-lo", zLo, zLo), ("hi-hi", zHi, zHi), ("hi-lo", zHi, zLo), ("mid-mid", zMid, zMid), ("mid-lo", zMid, zLo) })
+                {
+                    var m = Dcim.FitAtHeights(g, GreensKernel.VerticalVectorPotential, z, zp);
+                    var row = new List<string>();
+                    foreach (double x in rl)
+                    {
+                        double rho = x * lam;
+                        Complex exact = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.VerticalVectorPotential, rho, z, zp).Value;
+                        Complex fit = m.EvaluateAtHeights(rho);
+                        double r = Math.Sqrt(rho * rho + (z - zp) * (z - zp));
+                        row.Add(((exact - fit).Magnitude * 4 * Math.PI * r).ToString("E1", CultureInfo.InvariantCulture));
+                    }
+                    Console.WriteLine($"{ghz,5} GHz {label,-8} " + string.Join(" ", row));
+                }
+            }
+        }
+        Console.WriteLine("columns: ρ/λ = " + string.Join(" ", rl));
+    }
+
+    /// <summary>BST-6 D1 — G_A^zz's scaled error against EvaluateInterior on a HAND-BUILT grounded stack ("t_um:eps:tand,…"
+    /// bottom to top, air above), for a vertical span zLo..zHi µm, at each GHz: the measurement Dcim documents, at the heights
+    /// asked about.</summary>
+    private static void GzzStack(string spec, string zLoUm, string zHiUm, string ghzList)
+    {
+        var layers = spec.Split(',').Select(x => x.Split(':')).Select(a => new MediumLayer(
+            double.Parse(a[0], CultureInfo.InvariantCulture) * 1e-6,
+            new EmMaterial(double.Parse(a[1], CultureInfo.InvariantCulture), a.Length > 2 ? double.Parse(a[2], CultureInfo.InvariantCulture) : 0.002))).ToList();
+        var stack = new LayerStack(Termination.Pec, layers, Termination.Air);
+        double zLo = double.Parse(zLoUm, CultureInfo.InvariantCulture) * 1e-6, zHi = double.Parse(zHiUm, CultureInfo.InvariantCulture) * 1e-6;
+        Console.WriteLine($"stack {spec}; span {zLo * 1e6:F2}..{zHi * 1e6:F2} µm (span/zLo {(zHi - zLo) / zLo:F3})");
+        double[] rl = [1e-3, 1e-2, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1.0];
+        foreach (double ghz in ghzList.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)))
+        {
+            double f = ghz * 1e9, lam = EmConstants.C0 / f;
+            var g = new LayeredSpectralGreens(stack, f);
+            double zMid = 0.5 * (zLo + zHi);
+            foreach (var (label, z, zp) in new[] { ("lo-lo", zLo, zLo), ("hi-hi", zHi, zHi), ("hi-lo", zHi, zLo), ("mid-mid", zMid, zMid), ("mid-lo", zMid, zLo) })
+            {
+                var m = Dcim.FitAtHeights(g, GreensKernel.VerticalVectorPotential, z, zp);
+                var row = new List<string>();
+                foreach (double x in rl)
+                {
+                    double rho = x * lam;
+                    Complex exact = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.VerticalVectorPotential, rho, z, zp).Value;
+                    Complex fit = m.EvaluateAtHeights(rho);
+                    double r = Math.Sqrt(rho * rho + (z - zp) * (z - zp));
+                    row.Add(((exact - fit).Magnitude * 4 * Math.PI * r).ToString("E1", CultureInfo.InvariantCulture));
+                }
+                Console.WriteLine($"{ghz,5} GHz {label,-8} " + string.Join(" ", row));
+            }
+        }
+        Console.WriteLine("columns: ρ/λ = " + string.Join(" ", rl));
+    }
+
+    /// <summary>BST-6 A1 — each port's grown lead, its resolution, what lies inside the calibration's end run on each
+    /// level, and the standards BuildSet builds for the band.</summary>
+    private static void Feed(string cell, string band)
+    {
+        var l = Load(cell);
+        var lohi = band.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture) * 1e9).ToArray();
+        var ms = MeshSettings(l.Setup, "staircase", 4);
+        var b = Build(l, "full", ms, deembed: true);
+        var cal = PlanarCalibrationSettings.Default;
+        var slab = b.Meshed.Slab;
+        double endRun = cal.EndRunHeights * slab.HeightM;
+        Console.WriteLine($"{cell}: N {b.Mesh.Bases.Count}; end run {endRun * 1e6:F1} µm; crossover {PlanarCalibration.QuasiStaticCrossoverHz(slab) / 1e9:F3} GHz");
+        foreach (var lead in b.Leads) Console.WriteLine($"  lead: port {lead.PortNumber}, {lead.LengthM * 1e6:F2} µm, drawn edge {lead.DrawnEdgeM * 1e6:F2} µm");
+        if (b.Leads.Count == 0) Console.WriteLine("  no lead grown");
+        var ports = PlanarPorts.ResolveAll(b.Mesh, l.Ports);
+        foreach (var pr in ports)
+        {
+            bool alongX = pr.Direction == PlanarBasisDirection.X;
+            bool fromLow = pr.Side is PlanarPortSide.MinX or PlanarPortSide.MinY;
+            Console.WriteLine($"  port {pr.Number}: level {pr.LayerIndex}, plane {pr.ReferencePlaneM * 1e6:F2} µm, outer {pr.OuterEdgeM * 1e6:F2} µm, " +
+                              $"width {pr.WidthM * 1e6:F2} µm, first cells {string.Join(", ", pr.LongitudinalRunM.Take(6).Select(x => (x * 1e6).ToString("F2")))} µm, " +
+                              $"end-run cells {PlanarCalibration.EndRunCellsFor(pr, slab, cal)}");
+            var perLevel = new SortedDictionary<int, (int Cells, double Near, double Far, double TLo, double THi)>();
+            int verts = 0; double vNear = double.PositiveInfinity;
+            foreach (var c in b.Mesh.Cells)
+            {
+                double mid = alongX ? c.CenterX : 0.5 * (c.YMin + c.YMax);
+                double along = fromLow ? mid - pr.OuterEdgeM : pr.OuterEdgeM - mid;
+                if (along < 0 || along > endRun) continue;
+                double lo = alongX ? c.XMin : c.YMin, hi = alongX ? c.XMax : c.YMax;
+                double near = fromLow ? lo - pr.OuterEdgeM : pr.OuterEdgeM - hi;
+                double t0 = alongX ? c.YMin : c.XMin, t1 = alongX ? c.YMax : c.XMax;
+                var e = perLevel.GetValueOrDefault(c.LayerIndex, (0, double.PositiveInfinity, 0, double.PositiveInfinity, double.NegativeInfinity));
+                perLevel[c.LayerIndex] = (e.Cells + 1, Math.Min(e.Near, near), Math.Max(e.Far, along), Math.Min(e.TLo, t0), Math.Max(e.THi, t1));
+            }
+            foreach (var bs in b.Mesh.Bases.Where(x => x.Direction == PlanarBasisDirection.Z))
+            {
+                var c = b.Mesh.Cells[bs.CellA];
+                double mid = alongX ? c.CenterX : 0.5 * (c.YMin + c.YMax);
+                double along = fromLow ? mid - pr.OuterEdgeM : pr.OuterEdgeM - mid;
+                if (along < 0 || along > endRun) continue;
+                verts++;
+                double lo = alongX ? c.XMin : c.YMin, hi = alongX ? c.XMax : c.YMax;
+                vNear = Math.Min(vNear, fromLow ? lo - pr.OuterEdgeM : pr.OuterEdgeM - hi);
+            }
+            foreach (var (lv, e) in perLevel)
+                Console.WriteLine($"    level {lv} ({b.Meshed.Layers[lv].Name}): {e.Cells} cells in the end run, nearest {e.Near * 1e6:F2} µm from the outer edge, " +
+                                  $"across {e.TLo * 1e6:F2}..{e.THi * 1e6:F2} µm");
+            Console.WriteLine($"    vertical bases in the end run: {verts}, nearest {vNear * 1e6:F2} µm from the outer edge");
+            var set = PlanarCalibration.BuildSet(pr, slab, lohi[0], lohi[1], cal, b.Meshed.Layers[pr.LayerIndex].Name);
+            Console.WriteLine($"    standards for {lohi[0] / 1e9:F0}-{lohi[1] / 1e9:F0} GHz: " +
+                              string.Join(", ", set.Select(x => $"{x.LengthM * 1e6:F1} µm")) +
+                              $" (levels in a standard: {string.Join(",", set[0].Mesh.LayerNames)})");
         }
     }
 }

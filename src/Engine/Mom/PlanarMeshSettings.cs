@@ -37,6 +37,19 @@ public enum PlanarBoundaryCells
     Band,
 }
 
+/// <summary>BST-6 — which level of a solid post's two carries its metal sideways (<see cref="PlanarMeshSettings.PostSheet"/>).</summary>
+public enum PlanarPostSheet
+{
+    /// <summary>No lateral term: the post is a vertical basis only (every result before BST-6).</summary>
+    None,
+    /// <summary>The whole post's σ·h on the LOWER level's footprint cells.</summary>
+    Lower,
+    /// <summary>The whole post's σ·h on the UPPER level's footprint cells.</summary>
+    Upper,
+    /// <summary>Half of it on each level's footprint cells.</summary>
+    Split,
+}
+
 /// <summary>
 /// <b>What the current on this metal DOES — a line, a sheet, or "do not ask".</b> ANT-3's intent,
 /// and the ninth user control.
@@ -346,6 +359,17 @@ public sealed record PlanarMeshSettings(
     public bool StackedRegionParallelSheet { get; init; } = true;
 
     /// <summary>
+    /// <b>BST-6 — where a solid post's own metal conducts SIDEWAYS.</b> A via joining two metal levels over an area is a
+    /// slab of metal, and its vertical basis carries no current across its footprint; on a via-stacked line the post is
+    /// 28 % of the line's conductance. Anything but <see cref="PlanarPostSheet.None"/> gives the footprint cells of the
+    /// level(s) it names the post's σ·h in parallel with their own sheet (a sheet class, <see cref="PlanarMeshStack.PostSigmaSm"/>).
+    /// Only a SOLID via between two METAL levels takes it — a ground via and a wall (PCM-7) do not — and h is the gap
+    /// between the two levels' metal, the via entry's height. None (the engine default) keeps every pre-BST-6 mesh bit for
+    /// bit. Hashed only where it acts (<see cref="SurfaceMesher.PostSheetActsOn"/>).
+    /// </summary>
+    public PlanarPostSheet PostSheet { get; init; } = PlanarPostSheet.None;
+
+    /// <summary>
     /// <b>PMS-7 — how wide, in metres and in BOTH axes, a stacked region must be before it is merged</b>, as well as
     /// <see cref="StackedRegionMinCells"/> cells. A cell count measures the mesh rather than the artwork, so on a fine
     /// grid a post can reach it; this floor keeps a post whole whatever the mesh. Engine-only: no <c>.cem</c> key.
@@ -589,6 +613,7 @@ public sealed record PlanarMeshSettings(
               StackedRegionRimCells = StackedRegionRimCells,
               StackedRegionMinSideM = StackedRegionMinSideM,
               StackedRegionParallelSheet = StackedRegionParallelSheet,
+              PostSheet             = PostSheet,
           }
         : this with
         {

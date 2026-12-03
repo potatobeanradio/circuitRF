@@ -652,9 +652,45 @@ public static class Dcim
     /// </summary>
     public const double ValidatedRhoOverLambdaInteriorHorizontal = 1.0;
 
+    /// <summary>
+    /// <b>BST-6 — G_A^zz's range for a SHORT POST high above the ground plane</b>: every vertical span of the run lies in
+    /// one band [z_lo, z_hi] with z_hi − z_lo ≤ <see cref="ShortPostSpanFraction"/> · z_lo, and no span reaches the ground
+    /// plane. <see cref="ValidatedRhoOverLambdaAtHeights"/>'s 0.1 was measured where the fit is hardest — a via through
+    /// the substrate, source and observer inside it — and a stacked line's posts sit a few micrometres apart at the top of
+    /// the stack. Measured with the measurement that set 0.1 (<see cref="FitAtHeights"/>'s scaled error |ΔG|·4πR against
+    /// <see cref="SommerfeldIntegral.EvaluateInterior"/>, at the band's two ends, its middle and their crossings):
+    /// <list type="table">
+    ///   <listheader><term>stack; posts' band (span / z_lo)</term><description>worst scaled error over 0.1 &lt; ρ/λ ≤ 0.5; at ρ/λ = 1</description></listheader>
+    ///   <item><term>100 µm GaAs (tan δ 0.0006) + 6 µm air; 100–106 µm (0.06), the shipped MMIC technology</term><description>1.1e-3 (10 GHz, both at 106 µm); 3.0e-2</description></item>
+    ///   <item><term>the same with tan δ 0.002, BST-1's F1 fixture</term><description>6.4e-4; 1.8e-2</description></item>
+    ///   <item><term>50 µm GaAs + 6 µm air; 50–55 µm (0.10, the class's edge)</term><description>6.4e-4; 1.8e-2</description></item>
+    ///   <item><term>100 µm silicon + 6 µm oxide (εᵣ 4); 101–105 µm (0.04), the RFIC technology's Metal1–Metal3</term><description>6.2e-4; 1.1e-1 (1.2e-2 already at 0.75)</description></item>
+    ///   <item><term>1.7 mm FR-4; 1,611–1,700 µm (0.055), a board's outer microvia</term><description>8.0e-4; 3.8e-2</description></item>
+    ///   <item><term><i>outside the class:</i> 100 µm GaAs; 60–100 µm (0.67), a via through part of the substrate</term><description>0.40–1.8; up to 26</description></item>
+    /// </list>
+    /// Rows at 10, 20, 30 GHz (and 40 GHz on GaAs and silicon), five height pairs each (the band's two ends with
+    /// themselves and each other, its middle with itself and with the bottom), ρ/λ = 0.001 … 1. Every in-class row stays
+    /// under the 1.3e-3 that 0.1 already admits on the slab, out to ρ/λ = 0.5; the out-of-class row is 300× past it there,
+    /// which is why the class is a condition on the heights and not a wider constant. Silicon is the row that stops at 0.5:
+    /// it reaches 1.2e-2 at 0.75. A band that does not qualify keeps 0.1. tools/PcmBandSpike --bst gzz / gzzh;
+    /// src/Engine/Mom/RESOLVED.md §BST-6.
+    /// </summary>
+    public const double ValidatedRhoOverLambdaShortPost = 0.5;
+
+    /// <summary>The span a vertical band may have, as a fraction of its own height above the ground plane, to take
+    /// <see cref="ValidatedRhoOverLambdaShortPost"/>.</summary>
+    public const double ShortPostSpanFraction = 0.1;
+
+    /// <summary>BST-6 — the validated ρ/λ for G_A^zz between vertical bases whose spans all lie in
+    /// [<paramref name="zLo"/>, <paramref name="zHi"/>] (<see cref="ValidatedRhoOverLambdaShortPost"/>).</summary>
+    public static double ValidatedRhoOverLambdaForBand(double zLo, double zHi)
+        => zLo > 0 && zHi > zLo && zHi - zLo <= ShortPostSpanFraction * zLo
+            ? ValidatedRhoOverLambdaShortPost : ValidatedRhoOverLambdaAtHeights;
+
     /// <inheritdoc cref="ValidatedRhoOverLambdaAtHeights"/>
     public static EmSuitability WithinValidatedRangeAtHeights(
-        GreensKernel kernel, LayeredSpectralGreens g, double rhoOverLambda)
+        GreensKernel kernel, LayeredSpectralGreens g, double rhoOverLambda,
+        double limit = ValidatedRhoOverLambdaAtHeights)
     {
         var structural = CanFit(g.Stack);
         if (!structural.Ok) return structural;
@@ -670,9 +706,9 @@ public static class Dcim
                 $"by this refusal. SommerfeldIntegral.EvaluateInterior is accurate there and far too " +
                 $"slow to fill a matrix with.");
 
-        if (rhoOverLambda > ValidatedRhoOverLambdaAtHeights)
+        if (rhoOverLambda > limit)
             return EmSuitability.No(
-                $"The L9c interior/cross-region fit is validated to ρ/λ ≤ {ValidatedRhoOverLambdaAtHeights} " +
+                $"The L9c interior/cross-region fit is validated to ρ/λ ≤ {limit} " +
                 $"— an ORDER OF MAGNITUDE tighter than the top-half-space pairing's " +
                 $"{ValidatedRhoOverLambdaLayered}, and measured rather than inherited; this asks for " +
                 $"{kernel} at ρ/λ = {rhoOverLambda:G4}. Inside it, G_A^xx, G_q and the mixed component " +

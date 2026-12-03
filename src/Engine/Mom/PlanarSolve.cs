@@ -219,6 +219,7 @@ public sealed class PlanarSolveContext
             if (!PlanarGroundedEdgePort.Applies(port)) continue;
             _hasGroundedEdgePort = true;
             if (port.Uncalibrated) _hasUncalibratedPort = true;
+            if (Settings.EdgePortAlwaysGrounded(port.Number)) _hasAlwaysGroundedPort = true;
         }
 
         // R-fil-10, before the core allocates. The accelerator holds no N×N anything, so the DENSE
@@ -346,13 +347,15 @@ public sealed class PlanarSolveContext
     {
         if (Settings.EdgePortGroundedAt(omega / (2.0 * Math.PI)) && _hasGroundedEdgePort)
             return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega);
-        if (_hasUncalibratedPort)
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega, static p => p.Uncalibrated);
+        if (_hasUncalibratedPort || _hasAlwaysGroundedPort)
+            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega,
+                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number));
         return PlanarExcitation.Solve(op, Ports);
     }
 
     private readonly bool _hasGroundedEdgePort;
     private readonly bool _hasUncalibratedPort;
+    private readonly bool _hasAlwaysGroundedPort;
 
     /// <summary>The frequency-independent class memo LFE's on-demand P reads on the DENSE path —
     /// built once per mesh, on first use.</summary>
@@ -2516,7 +2519,7 @@ public static class PlanarSolve
                 {
                     if (widened[i].Group is not null) continue;
                     var c0 = Measure(widened[i]);
-                    if (c0 is not { Breached: true, Neighbour: PlanarNeighbourClass.Driven }) continue;
+                    if (c0 is not { Breached: true, Neighbour: PlanarNeighbourClass.Driven } || c0.StackedFeed) continue;
 
                     var profile = PlanarPorts.TryFormCalibrationGroup(
                         mesh, widened[i], ports,
@@ -2700,6 +2703,54 @@ public static class PlanarSolve
                       "and that calibration supports only the series-gap edge port, so this run uses the " +
                       "series gap for every port. Its de-embedding error grows as 1/f at the bottom of " +
                       "the band; the DeembedErrorFloor result shows how much.");
+        }
+
+        // ── BST-6 — A VIA-STACKED FEED IS GROUND-REFERENCED AT EVERY FREQUENCY ──────────────────────
+        //
+        // LFE grounds the edge port below the crossover only, on a measurement of a PLAIN line (1.6 mm FR-4 at 6 GHz: the
+        // grounded port's standards read α = 7.1 Np/m against 2.96 with the series gap, substrate coupling the two-line γ
+        // cannot separate). Where the other level and its post reach the port itself, the series gap above the crossover
+        // is not the better port, it is a wrong answer: a 1 mm line stacked on both levels of 100 µm GaAs read S11 VSWR
+        // 7.0-7.8 against its two-length reference and |S21| 0.70 against 0.91 from 27 to 30 GHz. The series gap's a₂₁ is
+        // O(ω) and the peel divides by a₂₁², so the DUT's port cells must be what the single-level standard's are, and
+        // there they have the other level over them. Grounded, the same line reads 1.06-1.07 and 0.905 — the plain Metal1
+        // line's own 1.05-1.06 on the series gap — and the grounded standards' α rises (15.9 / 17.2 Np/m against
+        // 12.1 / 12.6 at 28 / 30 GHz), which is LFE's coupling, worth about 1 % of |S21|. With the other level and the
+        // post started ONE port width in, the series gap is clean again (1.03 at 28-30 GHz, no step at the crossover),
+        // so that is the reach this asks about and the geometry the note recommends. Per port: the stacked port's
+        // standards take the grounded port at every frequency; every other port, and its standards, keeps the crossover.
+        // RESOLVED.md §BST-6.
+        var stackedPorts = new HashSet<int>();
+        if (st.Deembed)
+        {
+            double endRunS = calSt.EndRunHeights * slab.HeightM;
+            foreach (var p in ports)
+                if (PlanarGroundedEdgePort.Applies(p) && !p.Uncalibrated &&
+                    PlanarPorts.IsStackedFeed(mesh, p, endRunS, otherLevelWithinM: StackedFeedPortReach * p.WidthM))
+                    stackedPorts.Add(p.Number);
+        }
+        if (stackedPorts.Count > 0)
+        {
+            string who = stackedPorts.Count == 1 ? $"Port {stackedPorts.First()}'s feed is" : $"Ports {string.Join(", ", stackedPorts.Order())}' feeds are";
+            double crossS = PlanarCalibration.QuasiStaticCrossoverHz(slab);
+            string pullBack = "Starting the other level and its post one port width in from the port lets the " +
+                              "calibration see a single-level port and is the better geometry: measured on a 1 mm stacked " +
+                              "line, S11 VSWR 1.04 against the line's own reference at 30 GHz, where the grounded port reads 1.07.";
+            if (fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground)
+            {
+                fillSt = fillSt with { GroundedAtEveryFrequency = stackedPorts };
+                dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM);
+                notes.Add($"{who} a via-stacked line up to the port: another level, joined by a post, lies over the " +
+                          "port's own cells, and the calibration standard is a line on the port's own level alone. That " +
+                          $"port is ground-referenced at every frequency, above the {SurfaceMesher.Eng(crossS)}Hz crossover " +
+                          "too, because a series gap there is not removed by the de-embedding. " + pullBack);
+            }
+            else if (freqs.Length > 0 && freqs[^1] >= crossS)
+                notes.Add(EmFinding.Warn(
+                    $"{who} a via-stacked line up to the port, and this run uses the series-gap edge port. Above the " +
+                    $"{SurfaceMesher.Eng(crossS)}Hz crossover that port is not removed by the de-embedding on a stacked " +
+                    "feed: a 1 mm stacked line read S11 VSWR 7 against its own reference there. Read the answer above " +
+                    $"{SurfaceMesher.Eng(crossS)}Hz as wrong. " + pullBack));
         }
 
         foreach (var p in ports)
@@ -2983,7 +3034,12 @@ public static class PlanarSolve
                     }
 
                     var cal = new PlanarPortCalibrator(
-                        ports[i], slab, fLo, fHi, st.Calibration, fillSt,
+                        ports[i], slab, fLo, fHi, st.Calibration,
+                        // BST-6 — a stacked port's standards are grounded at every frequency; the set itself names the
+                        // DUT's ports, never a standard's.
+                        fillSt.EdgePortAlwaysGrounded(ports[i].Number)
+                            ? fillSt with { GroundedEdgePortBelowHz = double.PositiveInfinity, GroundedAtEveryFrequency = null }
+                            : fillSt with { GroundedAtEveryFrequency = null },
                         standardLevelZ: general ? problem.LevelZ(ports[i].LayerIndex) : double.NaN,
                         standards: stdSet,
                         mediumStack: general ? problem.EffectiveStack : null,
@@ -4756,11 +4812,15 @@ public static class PlanarSolve
         // LFE — say which edge port the sweep used, once, in a designer's terms, when it used both. brief-icf-1 R-icf1-2: only when
         // some port switches — an Uncalibrated Port is grounded at every frequency, so a run of those alone used one throughout.
         if (st.Deembed && fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground &&
-            ports.Any(p => PlanarGroundedEdgePort.Applies(p) && !p.Uncalibrated) &&
+            ports.Any(p => PlanarGroundedEdgePort.Applies(p) && !p.Uncalibrated && !fillSt.EdgePortAlwaysGrounded(p.Number)) &&
             freqs.Length > 0 && freqs[^1] >= fillSt.GroundedEdgePortBelowHz && freqs[0] < fillSt.GroundedEdgePortBelowHz)
             notes.Add($"Edge ports are ground-referenced below {SurfaceMesher.Eng(fillSt.GroundedEdgePortBelowHz)}Hz, " +
                       "where the substrate is electrically thin and the series gap's de-embedding error " +
-                      "would grow as 1/f, and series gaps from there up.");
+                      "would grow as 1/f, and series gaps from there up" +
+                      (fillSt.GroundedAtEveryFrequency is { Count: > 0 } always
+                          ? $", except on {(always.Count == 1 ? "port " : "ports ")}{string.Join(", ", always.Order())}, " +
+                            "whose via-stacked feed is ground-referenced throughout."
+                          : "."));
 
         return new PlanarSolveResult
         {
@@ -5402,9 +5462,19 @@ public static class PlanarSolve
         // different instructions and only one of them acts on this.
         if (HasVerticalBasis(mesh))
         {
+            // BST-6 — the limit is a function of the heights the vertical bases span: short posts high above the ground
+            // plane take Dcim.ValidatedRhoOverLambdaShortPost over their own footprints. A ground via in the same mesh pairs
+            // with every one of them at heights nobody measured beyond 0.1, so the pairs it is in keep 0.1.
+            var (postExtent, groundPairExtent, bandLimit, bandLo, bandHi) = VerticalBandExtents(problem, mesh);
             double extent = VerticalExtent(mesh);
-            var range = new PlanarKernelSet(new LayeredSpectralGreens(problem.EffectiveStack, fHiHz))
-                            .WithinValidatedRange(extent);
+            double limit = Dcim.ValidatedRhoOverLambdaAtHeights;
+            if (bandLimit > limit && groundPairExtent / lam <= Dcim.ValidatedRhoOverLambdaAtHeights)
+            {
+                extent = postExtent;
+                limit  = bandLimit;
+            }
+            var greensV = new LayeredSpectralGreens(problem.EffectiveStack, fHiHz);
+            var range = Dcim.WithinValidatedRangeAtHeights(GreensKernel.VerticalVectorPotential, greensV, extent / lam, limit);
 
             // ── M4 (R-zz-4/5) — the constant did NOT move, and the way past it is a DIFFERENT
             //    KERNEL rather than a wider claim about the same one.
@@ -5424,7 +5494,7 @@ public static class PlanarSolve
                 notes.Add(
                     $"G_A^zz spans ρ/λ = {extent / lam:G3} between the via footprints" +
                     (range.Ok ? ", inside the fit's own validated range" :
-                                $", PAST the {Dcim.ValidatedRhoOverLambdaAtHeights} the FIT is " +
+                                $", PAST the {limit} the FIT is " +
                                 $"validated over") +
                     " — and this run has DirectVerticalKernel on, so the ẑẑ block takes its kernel " +
                     "from direct Sommerfeld integration rather than from the fit. That limit is a " +
@@ -5442,8 +5512,18 @@ public static class PlanarSolve
                     $"this; shrinking the surrounding metal does not. Alternatively set " +
                     $"PlanarFillSettings.DirectVerticalKernel, which replaces the FIT with direct " +
                     $"Sommerfeld integration for this one block — accurate at any separation, and " +
-                    $"far slower (see M2's own cost measurement). " + range.Reason), notes);
+                    $"far slower (see M2's own cost measurement). " +
+                    (limit > Dcim.ValidatedRhoOverLambdaAtHeights
+                        ? $"These are posts joining metal levels between {fmt(bandLo)} and {fmt(bandHi)} above the " +
+                          $"ground plane, where the fit is measured to ρ/λ = {limit} (BST-6); on a via-stacked line the " +
+                          "separation is the length of the stacked run, so dropping to one level for part of it acts " +
+                          "on it too. "
+                        : "") +
+                    range.Reason), notes);
 
+            else if (limit > Dcim.ValidatedRhoOverLambdaAtHeights) notes.Add(
+                $"G_A^zz's range was checked over the post footprints ({fmt(extent)}, ρ/λ = {extent / lam:G3}) against " +
+                $"the {limit} measured for short posts between {fmt(bandLo)} and {fmt(bandHi)} above the ground plane.");
             else notes.Add(
                 $"G_A^zz's range was checked over the via footprints ({fmt(extent)}, " +
                 $"ρ/λ = {extent / lam:G3}) rather than over the whole mesh " +
@@ -5786,6 +5866,56 @@ public static class PlanarSolve
     /// kernel is ever evaluated at — and an EXACT one whenever the two extreme via cells are
     /// themselves a pair, which they always are (the arm computes every pair).
     /// </summary>
+    /// <summary>
+    /// BST-6 — how near the port's outer edge, in port widths, metal on another level over a via-stacked feed makes the
+    /// edge port ground-referenced at every frequency. Measured: on a 20 µm line on 100 µm GaAs, the other level and its
+    /// post at the port's edge collapse the series gap above the crossover (S11 VSWR 7.8 at 30 GHz); started one width
+    /// (20 µm) in, the series gap reads 1.035 there. RESOLVED.md §BST-6.
+    /// </summary>
+    public const double StackedFeedPortReach = 1.0;
+
+    /// <summary>
+    /// BST-6 — the vertical bases split by the heights they span: the extent of the metal-to-metal posts, the widest
+    /// separation of a pair with a GROUND attachment in it (the corners of its bounding box against everything's), the
+    /// limit <see cref="Dcim.ValidatedRhoOverLambdaForBand"/> gives the band the posts span, and that band.
+    /// </summary>
+    public static (double PostExtentM, double GroundPairExtentM, double BandLimit, double BandLoM, double BandHiM)
+        VerticalBandExtents(PlanarProblem problem, PlanarMesh mesh)
+    {
+        double zLo = double.PositiveInfinity, zHi = double.NegativeInfinity;
+        var post = new Box(); var ground = new Box(); var all = new Box();
+        foreach (var b in mesh.Bases)
+        {
+            if (b.Direction != PlanarBasisDirection.Z) continue;
+            var c = mesh.Cells[b.CellA];
+            all.Add(c);
+            if (b.AttachesToGround) { ground.Add(c); continue; }
+            post.Add(c);
+            if (b.LayerIndex + 1 >= problem.Layers.Count) continue;
+            zLo = Math.Min(zLo, problem.LevelZ(b.LayerIndex));
+            zHi = Math.Max(zHi, problem.LevelZ(b.LayerIndex + 1));
+        }
+        double limit = post.Any ? Dcim.ValidatedRhoOverLambdaForBand(zLo, zHi) : Dcim.ValidatedRhoOverLambdaAtHeights;
+        return (post.Diagonal, ground.Any ? ground.FarthestCornerTo(all) : 0.0, limit, zLo, zHi);
+    }
+
+    private sealed class Box
+    {
+        public double X0 = double.PositiveInfinity, Y0 = double.PositiveInfinity, X1 = double.NegativeInfinity, Y1 = double.NegativeInfinity;
+        public bool Any;
+        public void Add(PlanarCell c)
+        {
+            X0 = Math.Min(X0, c.XMin); Y0 = Math.Min(Y0, c.YMin); X1 = Math.Max(X1, c.XMax); Y1 = Math.Max(Y1, c.YMax); Any = true;
+        }
+        public double Diagonal => Any ? Math.Sqrt((X1 - X0) * (X1 - X0) + (Y1 - Y0) * (Y1 - Y0)) : 0.0;
+        /// <summary>An upper bound on the separation of a point in this box from a point in <paramref name="o"/>.</summary>
+        public double FarthestCornerTo(Box o)
+        {
+            double dx = Math.Max(X1 - o.X0, o.X1 - X0), dy = Math.Max(Y1 - o.Y0, o.Y1 - Y0);
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+    }
+
     public static double VerticalExtent(PlanarMesh mesh)
     {
         double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;

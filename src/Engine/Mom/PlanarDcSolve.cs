@@ -713,6 +713,8 @@ public static class PlanarDcSolve
             double g = 0;
             for (int l = st.LowerLayerIndex; l <= st.UpperLayerIndex; l++)
                 g += 1.0 / SheetResistance(problem, l, ref anyPec);
+            // BST-6 — the post's own metal, sideways (PlanarConductorLoss.SheetTable carries the same term at AC).
+            if (st.HasPostSheet) g += st.PostSigmaSm * st.PostThicknessM;
             return 1.0 / g;
         }
 

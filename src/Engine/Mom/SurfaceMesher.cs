@@ -279,6 +279,33 @@ public static class SurfaceMesher
         return ObliqueLevelCount(problem) > 0 || WallViaCount(problem, s, ports) > 0;
     }
 
+    /// <summary>
+    /// BST-6 — whether <see cref="PlanarMeshSettings.PostSheet"/> can change <paramref name="problem"/>'s mesh: it is not
+    /// <see cref="PlanarPostSheet.None"/> and some via joins two METAL levels and is not a wall under these settings. What
+    /// the provenance hash reads, so a result on artwork with no such post stays current when the term is turned on.
+    /// Conservative: a post whose footprint meshes to nothing still answers true.
+    /// </summary>
+    public static bool PostSheetActsOn(PlanarProblem problem, PlanarMeshSettings? settings,
+                                       IReadOnlyList<PlanarPort>? ports = null)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        if (s.PostSheet == PlanarPostSheet.None) return false;
+        var vias = problem.ViaList;
+        if (!vias.Any(v => !v.ToGround)) return false;
+        if (s.BoundaryCells != PlanarBoundaryCells.Band || !s.ViaWalls) return true;
+        var solid = PlanarViaWallPlan.UnderInternalPorts(problem, ports);
+        var walls = PlanarViaWallPlan.For(problem, solid.Count > 0 ? solid : null).Walls
+                        .Select(w => (w.ViaIndex, w.PolygonIndex)).ToHashSet();
+        for (int vi = 0; vi < vias.Count; vi++)
+        {
+            if (vias[vi].ToGround) continue;
+            for (int pi = 0; pi < vias[vi].Polygons.Count; pi++)
+                if (!walls.Contains((vi, pi))) return true;
+        }
+        return false;
+    }
+
     /// <summary>PCM-9 — the levels of <paramref name="problem"/> that carry an oblique or curved edge (the band's gate).</summary>
     public static int ObliqueLevelCount(PlanarProblem problem)
         => problem.Layers.Count(l => PlanarBandMesher.HasOblique(l.Polygons));
@@ -1574,6 +1601,13 @@ public static class SurfaceMesher
             Films  = MeshFilms(problem),
             Stacks = stackApplied && s.StackedRegionParallelSheet ? stacked!.Stacks : [],
         };
+        // BST-6 — a solid post's own metal, sideways, as a sheet class on its footprint cells. No cell, basis or order
+        // moves; None (the engine default) returns the mesh by reference.
+        var (postMesh, postCells) = PlanarPostSheets.Apply(mesh, problem, s.PostSheet);
+        mesh = postMesh;
+        if (postCells > 0)
+            notes.Add($"{postCells:N0} via footprint cell(s) carry their solid post's own metal sideways, in parallel with " +
+                      $"the level's sheet ({s.PostSheet switch { PlanarPostSheet.Lower => "on the lower level", PlanarPostSheet.Upper => "on the upper level", _ => "half on each level" }}).");
         var bandCounts = band is null ? null : BandStats(mesh, band, bandFirstElement);
         if (stackApplied)
             notes.Add($"Stacked regions: {stacked!.Regions:N0} via-joined region(s), {stacked.AreaM2 * 1e12:N0} µm² in " +

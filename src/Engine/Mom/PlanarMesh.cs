@@ -342,7 +342,22 @@ public sealed record PlanarMeshFilm(int LayerIndex, string Name, double SheetRes
 /// <see cref="LowerLayerIndex"/> … <see cref="UpperLayerIndex"/>, of which only <see cref="KeptLayerIndex"/> is meshed in
 /// the region's interior. A cell naming it carries every one of those levels' sheets in parallel.
 /// </summary>
-public sealed record PlanarMeshStack(int LowerLayerIndex, int UpperLayerIndex, int KeptLayerIndex);
+public sealed record PlanarMeshStack(int LowerLayerIndex, int UpperLayerIndex, int KeptLayerIndex)
+{
+    /// <summary>
+    /// <b>BST-6 — a solid post's own metal, carried sideways in parallel with the levels' sheets</b>, or 0 for none: its
+    /// conductivity, S/m. A class with <see cref="LowerLayerIndex"/> = <see cref="UpperLayerIndex"/> is one level's metal
+    /// plus this; a PMS-3 stack can carry it too. See <see cref="PlanarMeshSettings.PostSheet"/>.
+    /// </summary>
+    public double PostSigmaSm { get; init; }
+
+    /// <summary>BST-6 — the thickness of post metal this class carries sideways, m: the post's height, or the share of it
+    /// <see cref="PlanarPostSheet.Split"/> puts on each level. 0 for none.</summary>
+    public double PostThicknessM { get; init; }
+
+    /// <summary>BST-6 — whether this class carries a post's metal at all.</summary>
+    public bool HasPostSheet => PostSigmaSm > 0 && PostThicknessM > 0;
+}
 
 /// <summary>
 /// <b>PMS-4 — a consumer was handed a local-grid mesh it cannot yet read.</b> A refusal, not an engine error: the mesh is

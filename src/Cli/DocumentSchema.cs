@@ -470,7 +470,10 @@ internal static class DocumentSchema
             and a small convex via footprint carries its current on its outline (a wall; a ground via an
             internal port stands on stays solid); on artwork with no oblique edge and no such via the
             mesh is the staircase's. Staircase follows the grid; Conformal cuts the grid's boundary cells along the edge. Under Band a port must sit on
-            a square end of its feed.
+            a square end of its feed. PostSheet (default Lower): a solid via joining two metal levels
+            also conducts sideways, its own metal added to the lower level's sheet over its footprint
+            (Upper puts it on the upper level, Split half on each); write None to give a post vertical
+            current only. A ground via and a via carried on its outline take none.
 
         Every field the reader understands follows, with its default.
         """;

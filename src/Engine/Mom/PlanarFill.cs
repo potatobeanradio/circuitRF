@@ -404,6 +404,20 @@ public sealed record PlanarFillSettings(
         EdgePortReturn == PlanarEdgePortReturn.Ground && fHz < GroundedEdgePortBelowHz;
 
     /// <summary>
+    /// <b>BST-6 — the edge ports grounded at EVERY frequency, by port number</b>, whatever
+    /// <see cref="GroundedEdgePortBelowHz"/> says: the ports whose feed is a via-stacked line
+    /// (<see cref="PlanarPorts.IsStackedFeed"/>). Above the crossover a series gap on such a feed collapses (§BST-6: S11
+    /// VSWR 7.8 against the reference at 30 GHz on 100 µm GaAs, 1.07 grounded). Read only under
+    /// <see cref="PlanarEdgePortReturn.Ground"/>; that port's own standards take <see cref="GroundedEdgePortBelowHz"/> =
+    /// ∞ instead, so the DUT's other ports and their standards keep the crossover. Null (the default) changes nothing.
+    /// </summary>
+    public IReadOnlySet<int>? GroundedAtEveryFrequency { get; init; }
+
+    /// <summary>BST-6 — whether port <paramref name="number"/> is grounded at every frequency (<see cref="GroundedAtEveryFrequency"/>).</summary>
+    public bool EdgePortAlwaysGrounded(int number) =>
+        EdgePortReturn == PlanarEdgePortReturn.Ground && GroundedAtEveryFrequency?.Contains(number) == true;
+
+    /// <summary>
     /// <b>M5 — non-null turns the AIM accelerator on for this mesh.</b> Null is the dense path, byte
     /// for byte: <see cref="PlanarSolveContext"/> builds the full O(N²) cores, fills, factors and
     /// back-substitutes exactly as L8c/L8d wrote it, and nothing on this object is read.

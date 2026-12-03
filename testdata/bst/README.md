@@ -27,6 +27,7 @@ by 2 µm on every side, ends included. Every port is an edge port on Metal1, poi
 | `F3` | The `MMIC Wilkinson` example (`examples/MMIC Wilkinson`) with every Metal1 line stacked: its PCells were regenerated and flattened, every Metal1 shape except the thin-film resistor R1's was united into one outline drawn on Metal1 and Metal2, and the post is that outline inset 2 µm. R1 (its film on the Resistor layer and its Metal1 contacts) is as shipped, on Metal1 across the ring's gap. Beside each port, 250 µm off the line's centre-line, is a 120 µm square Metal1 ground pad carrying a 60 µm backside via drawn as a 32-gon. Ports 1–3 where the example puts them. |
 | `F4a` | F1 with a 100 µm × 100 µm Metal2-only pad continuing off the x = 1000 µm end; port 2 is on the pad's far edge (x = 1100 µm), on Metal2. |
 | `F4b` | F1 dropping to Metal1 alone from x = 450 to 550 µm (an underpass), under a floating 20 µm Metal2 line crossing at x = 490–510 µm (y ±150 µm). |
+| `F1p20`, `F1p40`, `F1p80`, `F1p300` | BST-6 Part A: F1 with Metal2 and the post pulled back from both ports by 20, 40, 80 and 300 µm (1, 2 and 4 line widths, and the calibration's 300 µm end run), so the feed is Metal1 alone for that length. Metal2 runs x p to 1000 − p; the post is that outline inset 2 µm. Measured in `RESOLVED.md` §BST-6. |
 
 ## 3D reference
 

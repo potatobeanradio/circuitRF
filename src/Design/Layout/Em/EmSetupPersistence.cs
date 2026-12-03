@@ -125,6 +125,12 @@ public sealed class CemPlanarMesh
     public bool? StackedRegions { get; set; }
 
     /// <summary>
+    /// BST-6 — <see cref="PlanarMeshSettings.PostSheet"/>: where a solid post's own metal conducts sideways. Omitted at the
+    /// PRODUCT default; any other value is written by name.
+    /// </summary>
+    public PlanarPostSheet? PostSheet { get; set; }
+
+    /// <summary>
     /// PMS-4 — <see cref="PlanarMeshSettings.LocalGrid"/>: each gridline is kept near the feature that asked for it, and
     /// a cell is a block of the shared grid elsewhere. Omitted at the PRODUCT default (on, PMS-7); only an explicit
     /// <c>false</c> is written. A file written before PMS-7 that omitted it meant off and now reads on; its mesh-hash term
@@ -2030,6 +2036,8 @@ public static class EmSetupPersistence
                                  ? null : s.PlanarMesh.StackedRegions,
             LocalGrid = s.PlanarMesh.LocalGrid == EmSetup.DefaultPlanarMesh.LocalGrid
                             ? null : s.PlanarMesh.LocalGrid,
+            PostSheet = s.PlanarMesh.PostSheet == EmSetup.DefaultPlanarMesh.PostSheet
+                            ? null : s.PlanarMesh.PostSheet,
         },
         Solver3D       = s.Solver3D.IsNone ? null : new Em3dSolverSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D)),
         Compare        = CircuitRF.Design.Em3d.Em3dSolvers.IsCompareSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D))
@@ -2155,6 +2163,7 @@ public static class EmSetupPersistence
                                      pm.RooftopMerging ?? EmSetup.DefaultPlanarMesh.RooftopMerging,
                                      pm.StackedRegions ?? EmSetup.DefaultPlanarMesh.StackedRegions,
                                      pm.LocalGrid ?? EmSetup.DefaultPlanarMesh.LocalGrid)
+              { PostSheet = pm.PostSheet ?? EmSetup.DefaultPlanarMesh.PostSheet }
             : EmSetup.DefaultPlanarMesh,
         Solver3D              = Solver3DOf(f),
         OperatingTempC        = f.OperatingTempC,

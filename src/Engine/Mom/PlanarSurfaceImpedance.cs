@@ -390,6 +390,14 @@ public sealed class PlanarConductorLoss
                 if (t[l] == Complex.Zero) perfect = true;
                 else admittance += 1.0 / t[l];
             }
+            // BST-6 — a solid post's metal, sideways, in parallel with the levels it joins: one more two-sided sheet of the
+            // post's σ and height (or its share of it), the same thin-sheet model each level takes.
+            if (!perfect && st.HasPostSheet)
+            {
+                var post = PlanarSurfaceImpedance.Sheet(st.PostSigmaSm, st.PostThicknessM, omegaRadS);
+                if (post == Complex.Zero) perfect = true;
+                else admittance += 1.0 / post;
+            }
             t[mesh.StackClassOf(k)] = perfect ? Complex.Zero : 1.0 / admittance;
         }
         return t;

@@ -611,6 +611,14 @@ public sealed record PlanarFeedClearance(
     /// <summary>Is the calibration being applied outside the condition it is valid under?</summary>
     public bool Breached => Neighbour != PlanarNeighbourClass.None && NearestM < RequiredM;
 
+    /// <summary>
+    /// BST-6 — the nearest metal is the port's OWN conductor on another level, joined to the feed by a post inside the end
+    /// run (<see cref="PlanarPorts.IsStackedFeed"/>): a via-stacked feed whose other level is wider than the port. A
+    /// calibration standard is single-level, so it carries none of that metal; the sentence says so rather than calling it
+    /// a neighbour.
+    /// </summary>
+    public bool StackedFeed { get; init; }
+
     /// <summary>The margin, in substrate heights — the variable PCAL1 measured the error to follow.</summary>
     public double Heights => SubstrateHeightM > 0 ? NearestM / SubstrateHeightM : double.NaN;
 
@@ -644,7 +652,10 @@ public sealed record PlanarFeedClearance(
     /// copies of the same three paragraphs is a message nobody reads to the end of.
     /// </summary>
     public string Breach(SurfaceMesher.PlanarLengthFormat? fmt = null)
-        => $"port {PortNumber} has other metal {Fmt(NearestM, fmt)} away" +
+        => StackedFeed
+            ? $"port {PortNumber}'s feed is a via-stacked line, and its other level's metal lies outside the port's own width" +
+              (NearestXM is { } sx && NearestYM is { } sy ? $" at ({Fmt(sx, fmt)}, {Fmt(sy, fmt)})" : "")
+            : $"port {PortNumber} has other metal {Fmt(NearestM, fmt)} away" +
            (NearestXM is { } nx && NearestYM is { } ny ? $", at ({Fmt(nx, fmt)}, {Fmt(ny, fmt)})" : "") +
            (double.IsNaN(Heights) ? "" : $" ({Heights:0.##} substrate heights, against the " +
                                          $"{RequiredHeights:0.#} a neighbour that {Which} needs)");
@@ -667,6 +678,18 @@ public sealed record PlanarFeedClearance(
         var parts = new List<string>(breaches.Count);
         foreach (var b in breaches) parts.Add(b.Breach(fmt));
         double endRun = breaches.Count > 0 ? breaches[0].EndRunM : 0;
+
+        // BST-6 — a via-stacked feed is not a neighbour problem and moving anything sideways does not clear it.
+        if (breaches.Count > 0 && breaches.All(b => b.StackedFeed))
+            return (breaches.Count == 1 ? "A calibrated port's feed cannot be calibrated as drawn: " : "Calibrated port feeds cannot be calibrated as drawn: ") +
+                   string.Join("; ", parts) +
+                   $". That is inside the {Fmt(endRun, fmt)} of line the calibration standard reproduces, and the standard " +
+                   "is a line on the port's own level alone: it carries neither the post nor the other level, so the part " +
+                   "of the other level wider than the port is not removed by the de-embedding. Draw the other level no " +
+                   $"wider than the port's own feed for the first {Fmt(endRun, fmt)} of the line, or start it and its post " +
+                   $"{Fmt(endRun, fmt)} in from the port. To get an answer out of this geometry as drawn, turn ON " +
+                   "\"de-embed outside the calibration's validity\", which publishes the de-embedded answer and records on " +
+                   "the Touchstone that the calibration was applied outside it.";
 
         return (breaches.Count == 1 ? "A calibrated port's feed is not isolated: " : "Calibrated port feeds are not isolated: ") +
                string.Join("; ", parts) +
@@ -2243,6 +2266,47 @@ public static class PlanarPorts
     }
 
     /// <summary>
+    /// <b>BST-6 — is this port's feed a VIA-STACKED line?</b> True when a vertical basis that joins two METAL levels (not a
+    /// ground attachment) stands on the port's own level, under the port's own profile, within <paramref name="endRunM"/>
+    /// of its outer edge — inside the line the calibration standard reproduces, which is single-level — and, when
+    /// <paramref name="otherLevelWithinM"/> is given, metal on another level lies over the profile within that distance of
+    /// the outer edge.
+    /// </summary>
+    public static bool IsStackedFeed(PlanarMesh mesh, PlanarPortResolution port, double endRunM, double? otherLevelWithinM = null)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(port);
+        if (!port.IsDeembeddable || !(endRunM > 0)) return false;
+        bool alongX = port.Direction == PlanarBasisDirection.X;
+        bool fromLow = port.Side is PlanarPortSide.MinX or PlanarPortSide.MinY;
+        double tLo = port.TransverseLines[0], tHi = port.TransverseLines[^1];
+
+        bool Inside(PlanarCell c, double reach)
+        {
+            double l = alongX ? c.CentroidX : c.CentroidY, t = alongX ? c.CentroidY : c.CentroidX;
+            double l0 = alongX ? c.XMin : c.YMin, l1 = alongX ? c.XMax : c.YMax;
+            double near = fromLow ? l0 - port.OuterEdgeM : port.OuterEdgeM - l1;   // the cell's edge nearest the port
+            return t > tLo && t < tHi && near < reach - 1e-12 && (fromLow ? l : -l) >= (fromLow ? port.OuterEdgeM : -port.OuterEdgeM);
+        }
+
+        bool post = false;
+        foreach (var b in mesh.Bases)
+        {
+            if (b.Direction != PlanarBasisDirection.Z || b.AttachesToGround) continue;
+            foreach (int ci in (ReadOnlySpan<int>)[b.CellA, b.CellB])
+            {
+                var c = mesh.Cells[ci];
+                if (c.LayerIndex == port.LayerIndex && Inside(c, endRunM)) { post = true; break; }
+            }
+            if (post) break;
+        }
+        if (!post || otherLevelWithinM is not { } reach) return post;
+        foreach (var c in mesh.Cells)
+            if (c.LayerIndex != port.LayerIndex && Inside(c, reach)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// <b>PCAL2 — how much clear space a calibrated port's feed actually has, and what the nearest
     /// thing in it IS.</b> The whole of the clearance predicate lives here; <see cref="PlanarSolve"/>
     /// decides what to do about the answer and <c>CheckFeedClearance</c> above renders the old
@@ -2345,6 +2409,11 @@ public static class PlanarPorts
         // whoever owns it. See FeedBands.
         var bands = FeedBands(mesh, port, alongX, fromLow, tLo, tHi, endRunM);
 
+        // BST-6 — on a via-stacked feed, the other level's metal beside the profile is the port's own conductor.
+        bool stacked = IsStackedFeed(mesh, port, endRunM);
+        int ownLabel = port.BasisIndices.Count > 0 ? conn.LabelOf(mesh.Bases[port.BasisIndices[0]].CellA) : -1;
+        bool drivenStacked = false;
+
         for (int ci = 0; ci < mesh.Cells.Count; ci++)
         {
             var c = mesh.Cells[ci];
@@ -2423,8 +2492,16 @@ public static class PlanarPorts
             double across = Math.Max(t0 >= tHi ? t0 - tHi : tLo - t1, 0);
             var at = (0.5 * ((region?.XMin ?? c.XMin) + (region?.XMax ?? c.XMax)),
                       0.5 * ((region?.YMin ?? c.YMin) + (region?.YMax ?? c.YMax)));
-            if (driven.Contains(label)) { if (across < nearestDriven)  { nearestDriven  = across; drivenAt  = at; } }
-            else                        { if (across < nearestPassive) { nearestPassive = across; passiveAt = at; } }
+            if (driven.Contains(label))
+            {
+                if (across < nearestDriven)
+                {
+                    nearestDriven = across; drivenAt = at;
+                    // BST-6 — the port's own conductor on another level, joined to the feed by a post inside the end run.
+                    drivenStacked = stacked && c.LayerIndex != port.LayerIndex && label == ownLabel;
+                }
+            }
+            else { if (across < nearestPassive) { nearestPassive = across; passiveAt = at; } }
         }
 
         // Each class is judged against its OWN threshold, and the one reported is the one that is
@@ -2439,7 +2516,7 @@ public static class PlanarPorts
                   double.IsInfinity(nearestDriven) ? PlanarNeighbourClass.None : PlanarNeighbourClass.Driven,
                   nearestDriven, drivenRequiredM, slabHeightM, endRunM,
                   double.IsInfinity(nearestDriven) ? null : drivenAt.X,
-                  double.IsInfinity(nearestDriven) ? null : drivenAt.Y)
+                  double.IsInfinity(nearestDriven) ? null : drivenAt.Y) { StackedFeed = drivenStacked }
             : new PlanarFeedClearance(port.Number,
                   double.IsInfinity(nearestPassive) ? PlanarNeighbourClass.None : PlanarNeighbourClass.Passive,
                   nearestPassive, passiveRequiredM, slabHeightM, endRunM,
