@@ -111,6 +111,7 @@ internal static class EnvelopeVerb
                                                     diagnosticsInto: diag);
                 foreach (var w in diag.Warnings) Console.Error.WriteLine($"[circuitRF] warning: {w}");
                 foreach (var n in diag.Notes) Console.Error.WriteLine($"[circuitRF] note: {n}");
+                CliEntry.PrintLimitSummary(sds);
                 JsonRun.Analysis = sweep.Name;
                 var sout = WithMeasurements(tb, diag, env.Name, sds);
                 JsonRun.Data = sout;
@@ -141,6 +142,7 @@ internal static class EnvelopeVerb
             var ds = EnvelopeRunner.Run(plan, Elab, new AnalysisSettings(), RunHost.Control, n => Console.Error.WriteLine($"[circuitRF] note: {n}"));
             foreach (var w in first.Warnings) Console.Error.WriteLine($"[circuitRF] warning: {w}");
             foreach (var n in first.Notes) Console.Error.WriteLine($"[circuitRF] note: {n}");
+            CliEntry.PrintLimitSummary(ds);
             JsonRun.Analysis = env.Name;
             var output = WithMeasurements(tb, first, env.Name, ds);
             JsonRun.Data = output;

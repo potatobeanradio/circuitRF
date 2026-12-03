@@ -467,15 +467,38 @@ public static class ModelCardCellBuilder
             ccell.PrimarySchematic = schematicFile;
             ccell.PrimarySymbol    = symbolFile;
             ccell.NumPorts         = ports;
+            var (limits, dropped) = Limits(binding, kind);
+            if (limits.Count > 0)
+                ccell.Limits = string.Join(' ', limits.Select(l => $"{l.Name}={l.Expression}{(l.Unit is { } u ? " " + u : "")}"));
             CellPersistence.SaveToFile(ccellPath, ccell);
 
-            return new ModelCardCellResult(cellDir, schematicPath, Report(translation, kind, cellName));
+            var report = Report(translation, kind, cellName).ToList();
+            if (limits.Count > 0) report.Add($"Limits from the card's ratings: {ccell.Limits}.");
+            if (dropped.Count > 0)
+                report.Add($"NOT carried — ratings naming a pin the {ComponentTypeRegistry.Get(kind).DisplayName} does not have: " +
+                           string.Join(", ", dropped) + ".");
+            return new ModelCardCellResult(cellDir, schematicPath, report);
         }
         catch
         {
             TryDeleteFolder(cellDir);
             throw;
         }
+    }
+
+    /// <summary>The card's ratings (<see cref="ModelCardBinding.Limits"/>) whose pins the cell has, and the keys of those it
+    /// does not — what a run would refuse.</summary>
+    private static (List<Core.Design.ParameterAssignment> Kept, List<string> Dropped) Limits(ModelCardBinding binding, SymbolKind kind)
+    {
+        var pins = SymbolPortDefs.For(kind).Select(t => t.Name).ToArray();
+        var kept = new List<Core.Design.ParameterAssignment>();
+        var dropped = new List<string>();
+        foreach (var l in binding.Limits)
+        {
+            try { DeviceLimits.Parse("", "", l.Name, pins, 0); kept.Add(l); }
+            catch (InvalidOperationException) { dropped.Add(l.Name); }
+        }
+        return (kept, dropped);
     }
 
     /// <summary>

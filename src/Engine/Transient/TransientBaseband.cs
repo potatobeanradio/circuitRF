@@ -159,6 +159,7 @@ internal static class TransientBaseband
         ds.Add("Tran.DeviceEvaluations", DataCube.Scalar(run.DeviceEvaluations));
         ds.Add("__TranMaxStep_s", DataCube.Scalar(run.MaxStepS));
         ds.Add(StoreCube, DataCube.Scalar(1));
+        LimitCheck.For(nl)?.AddRecord(run.LimitTime, run.LimitV).Finish(ds, true, who, "the run");
         if (run.StoppedAtS is double stoppedAt) ds.Add(TransientRunner.StoppedCube, DataCube.Scalar(stoppedAt));
         nl.AddNoteOnce("tran-baseband:" + p.Name, string.Format(CultureInfo.InvariantCulture,
             "{0}: stored at baseband — harmonics 0 to {1} of {2:G6} Hz at {3:G4} samples/s, {4:G4} s to {5:G4} s; measured from {6:G4} s. "

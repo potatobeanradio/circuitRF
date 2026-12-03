@@ -184,6 +184,31 @@ public sealed class CnlReader
             ParseCellCorner(line, StripInlineComment(line["corner".Length..]).Trim());
             return true;
         }
+        // Device limits: "limits Vce_max=4 V Ic_max=6m*Nx A …" inside a define, "limits <path> key=value …" at top level.
+        if (FirstWordIs(line, "limits"))
+        {
+            var bindings = ParseLimits(StripInlineComment(line["limits".Length..]).Trim());
+            string? path = null;
+            if (_currentCell is null)
+            {
+                if (bindings.Count == 0 || bindings[0].Expression.Length > 0 || bindings[0].Name.Contains('='))
+                    throw new CnlReadException(_lineNumber, line, "a top-level limits line names its instance first — limits X1 Vce_max=3.3 V.");
+                path = bindings[0].Name;
+                bindings.RemoveAt(0);
+            }
+            var into = _currentCell?.Limits
+                       ?? _testBench!.InstanceLimits.FirstOrDefault(l => l.Path == path)?.Limits
+                       ?? AddInstanceLimits(path!);
+            foreach (var b in bindings)
+            {
+                if (b.Expression.Length == 0)
+                    throw new CnlReadException(_lineNumber, line, $"'{b.Name}' on a limits line is not a key=value binding — Vce_max=4 V.");
+                if (into.Any(x => x.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase)))
+                    throw new CnlReadException(_lineNumber, line, $"limit {b.Name} is given twice.");
+                into.Add(b);
+            }
+            return true;
+        }
         if (_currentCell is not null && FirstWordIs(line, "spice"))
         {
             // brief TRN-6 R-trn6-5 — the SPICE file this definition was translated from.
@@ -473,6 +498,35 @@ public sealed class CnlReader
         }
         _currentCell.Corners.Add(corner);
         _cornerLines.Add((corner, _lineNumber, line));
+    }
+
+    private List<ParameterAssignment> AddInstanceLimits(string path)
+    {
+        var l = new InstanceLimits(path, []);
+        _testBench!.InstanceLimits.Add(l);
+        return l.Limits;
+    }
+
+    /// <summary>
+    /// A limits line's bindings, tokenised as a corner line is: <c>key=value [unit]</c>, a bare word after a value its unit
+    /// when it is one. A token that is no binding comes back with an empty expression, for the caller to name — the
+    /// <c>.ccell</c> <c>Limits</c> key is read through this too, so a run refuses it rather than a reader dropping it.
+    /// </summary>
+    public static List<ParameterAssignment> ParseLimits(string text)
+    {
+        var tokens = MergeSpacedAssignments(MergeParenthesised(TokeniseLine(text)));
+        var list = new List<ParameterAssignment>();
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            string t = tokens[i];
+            int eq = t.IndexOf('=');
+            if (eq <= 0 || eq == t.Length - 1) { list.Add(new ParameterAssignment(t, "")); continue; }
+            string? unit = null;
+            if (i + 1 < tokens.Count && !tokens[i + 1].Contains('=') && Units.IsRecognizedUnit(tokens[i + 1]))
+                unit = tokens[++i];
+            list.Add(new ParameterAssignment(t[..eq].Trim(), t[(eq + 1)..].Trim(), unit));
+        }
+        return list;
     }
 
     private void CheckCellCorners()

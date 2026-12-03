@@ -1133,6 +1133,39 @@ its voltages, currents and every measurement read from them are NaN there, so a 
 last iterate as though it were an answer. The run's notes say so, and its warnings give each such point's residual. The
 next point starts from the last one that converged.
 
+## Device limits {#device-limits}
+
+A netlist whose cells carry [device limits](netlist.html#w-limits) gets two more results from every DC,
+harmonic-balance, transient and envelope run, on an axis `limit` labelled `<instance>:<key>`:
+
+| Result | Value |
+|---|---|
+| `LimitPeak` | the maximum reached for a `_max` limit, the minimum for a `_min` limit, the mean for `Pdiss` |
+| `LimitMargin` | `limit − peak` for `_max`, `peak − limit` for `_min`; negative means the limit was exceeded |
+
+They are read from the converged solution, never from the solver's iterates, and are NaN at a point that did not
+converge. Over a sweep they gain the sweep's axes, so the margin can be plotted against drive like any other result. A
+netlist without limits gets neither.
+
+How each analysis takes the peak:
+
+- **DC**: the operating point itself.
+- **Harmonic balance, one tone**: each node's spectrum is put on a grid of at least 128 samples and at least 16 per cycle
+  of the highest harmonic. A grid can read a component at harmonic k low by at most 1 − cos(πk/N) of its amplitude:
+  at most 1.9 % of the highest harmonic's and 0.03 % of the fundamental's at five harmonics.
+- **Harmonic balance, two or more tones**: the mixing products are put on the tone lattice's own samples (a grid four
+  times finer per tone on the rectangular two-tone path). These are not refined further, so a peak between samples can
+  be read low.
+- **Transient**: every accepted step, not the output grid, which could step over the peak. The window is from
+  `MeasureFrom` to `Stop`, or the whole run when `MeasureFrom` is unset. `Pdiss` is a time-weighted mean. A run by the
+  external solver (`Solver=ngspice`) is not checked, and says so.
+- **Envelope**: every recorded step after the settle skip the record's averages use, each step's products put on a
+  carrier period (or on the lattice's samples with two fundamentals).
+
+The same pass checks each `ComposedFET` against the range its model was trained over (see
+[`.cmodel` › Training domain](cmodel.html#domain)). It adds no result, only the warning. Loadpull, S-parameter and
+oscillator runs are not checked.
+
 ## Loadpull / Sourcepull {#loadpull}
 
 **Computes:** figures of merit (Pout, gain, efficiency, PAE) as the load (or source) reflection

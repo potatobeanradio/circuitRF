@@ -71,6 +71,10 @@ public static class CnlWriter
         foreach (var inst in tb.Instances)
             sb.AppendLine(FormatInstance(inst));
 
+        // An instance's own device limits, over its cell's.
+        foreach (var l in tb.InstanceLimits)
+            sb.Append("limits ").Append(l.Path).Append(l.Limits.Count > 0 ? " " : "").AppendLine(FormatLimits(l.Limits));
+
         if (tb.Instances.Count > 0 && HasDirectives(tb))
             sb.AppendLine();
 
@@ -169,6 +173,10 @@ public static class CnlWriter
             sb.AppendLine();
         }
 
+        // Device limits: `limits Vce_max=4 V …`.
+        if (cell.Limits.Count > 0)
+            sb.Append("  limits ").AppendLine(FormatLimits(cell.Limits));
+
         // Cell-local VAR definitions (CnlReader routes in-block assignments to Cell.Variables).
         foreach (var v in cell.Variables)
             sb.Append("  ").AppendLine(FormatVariable(v));
@@ -178,6 +186,9 @@ public static class CnlWriter
 
         sb.Append("end ").AppendLine(cell.Name);
     }
+
+    private static string FormatLimits(IEnumerable<ParameterAssignment> limits)
+        => string.Join(' ', limits.Select(b => string.IsNullOrEmpty(b.Unit) ? $"{b.Name}={b.Expression}" : $"{b.Name}={b.Expression} {b.Unit}"));
 
     private static string FormatParamDecl(ParameterDeclaration pd)
         => string.IsNullOrEmpty(pd.Unit)

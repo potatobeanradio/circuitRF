@@ -2170,6 +2170,7 @@ public static class NetExtractor
             // part: axis and the held parts of a statistics line find this part's instances in the run's netlist
             // (brief vendorlib-13 R-vl13-2e, R-vl13-1c).
             copy.Corners.AddRange(cell.Corners);
+            copy.Limits.AddRange(cell.Limits);
             if (cell.Name == topName) copy.Part = part;
             foreach (var inst in cell.Instances)
             {
@@ -2882,6 +2883,7 @@ public static class NetExtractor
         cell.Variables.AddRange(subVars);
         foreach (var p in res.Parameters) cell.Parameters.Add(p);
         if (res.Corners is { } corners) cell.Corners.AddRange(corners);   // brief vendorlib-13 R-vl13-2b
+        if (res.Limits is { } limits) cell.Limits.AddRange(limits);
         lib.Cells.Add(cell);
         scope.InProgress.Remove(cellKey);
     }
@@ -2918,7 +2920,8 @@ public static class NetExtractor
         schematic.SchematicDirectory = Path.GetDirectoryName(csch);
 
         string cellName = Path.GetFileName(dir);
-        var res = new CellResolution(cellName, schematic, DiskCellResolver.ParametersOf(dir), dir, CellCorners.Of(dir));
+        var res = new CellResolution(cellName, schematic, DiskCellResolver.ParametersOf(dir), dir, CellCorners.Of(dir),
+                                     CellCorners.LimitsOf(dir));
         var lib = new Library("cell");
         var conflicts = new List<string>();
         var scope = new CellScope { RunBase = SchematicCircuit.ReferenceBaseOfDirectory(schematic.SchematicDirectory) };

@@ -552,6 +552,13 @@ it in a straight line outside it.
 - **`Transform`** on a Table or ANN current, `{"Kind": "Asinh", "Scale": I0}`, says the arrays hold `u` and the current
   is `I0·sinh(u)`. Fit a gate current that spans many decades in `u = asinh(I/I0)`.
 
+**A run outside the domain is reported.** After each DC, harmonic-balance, transient and envelope point, every
+`ComposedFET`'s converged waveform is checked against its constituents' domains. A sample counts as outside when it lies
+more than 1 % of the domain's extent beyond it, so rounding at the edge stays silent. One warning per instance and run
+names each input that left its range, that range, the farthest value reached past it, and the share of samples
+outside: `X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the
+period at Pin = 18.` See [Netlist › Device limits](netlist.html#w-limits).
+
 ## Temperature, self-heating, traps and dispersion {#optional}
 
 These are optional and are fields of `model.json` (see [the table](#fields)). What they model is described in the

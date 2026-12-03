@@ -75,6 +75,8 @@ public static class NgspiceRunner
         var a = p.Directive ?? throw new TransientRefusedException($"{who}: the ngspice solver needs the analysis directive.");
         var program = Locate() ?? throw new TransientRefusedException($"{who}: {NotFound}");
         control?.ThrowIfCancellationRequested();
+        if (LimitCheck.For(nl) is not null)
+            nl.AddWarningOnce("limits.not-checked:ngspice", LimitCheck.NotChecked(who, "a run by the external solver is not read for them").Render());
 
         var deck = SpiceDeckWriter.Write(new SpiceDeckRequest
         {

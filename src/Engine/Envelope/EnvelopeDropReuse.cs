@@ -212,6 +212,9 @@ public static class EnvelopeDropReuse
             WBondPaths = joint.WBondPaths,
             WBondCurrent = joint.WBondPaths.Length == 0 ? driven.WBondCurrent
                            : Pick(joint.WBondPaths, joint.WBondPaths, driven.WBondPaths, joint.WBondCurrent, driven.WBondCurrent, TxPart),
+            LimitNodes = joint.LimitNodes,
+            LimitSpectra = joint.LimitNodes.Length == 0 ? driven.LimitSpectra
+                           : Pick(joint.LimitNodes, joint.LimitNodes, driven.LimitNodes, joint.LimitSpectra, driven.LimitSpectra, TxNode),
             Drive = drive, DriveRe = joint.DriveRe, F0Hz = driven.F0Hz, StepS = driven.StepS, MaxHarm = driven.MaxHarm,
             SignalRateHz = driven.SignalRateHz, Sources = driven.Sources, WallSeconds = driven.WallSeconds, MeanNewton = driven.MeanNewton,
             JacobianBuilds = driven.JacobianBuilds, WorstTangentError = driven.WorstTangentError, SnpFits = driven.SnpFits,

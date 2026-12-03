@@ -34,7 +34,8 @@ public sealed record CellResolution(
     SchematicEditModel Schematic,
     IReadOnlyList<ParameterDeclaration> Parameters,
     string? CellKey = null,
-    IReadOnlyList<CellCorner>? Corners = null)
+    IReadOnlyList<CellCorner>? Corners = null,
+    IReadOnlyList<ParameterAssignment>? Limits = null)
 {
     /// <summary>The identity the elaborator keys on — the cell folder, or the name when no caller
     /// supplied one.</summary>

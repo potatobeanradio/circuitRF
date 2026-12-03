@@ -23,6 +23,7 @@ public sealed class ElaboratedNetlist : IDisposable
         var copy = new ElaboratedNetlist { Nodes = Nodes.Copy(), AmbientC = AmbientC, StatisticalCalls = StatisticalCalls,
                                            StatisticalProblems = StatisticalProblems };
         foreach (var c in Components) copy.AddComponent(replace?.Invoke(c) ?? c);
+        copy.Limited.AddRange(Limited);
         foreach (var (k, v) in _resolvedGlobals) copy._resolvedGlobals[k] = v;
         copy._globalsWithExplicitUnit.UnionWith(_globalsWithExplicitUnit);
         var skipped = _keyedWarnings.Where(w => skipKey?.Invoke(w.Key) == true).ToList();
@@ -71,6 +72,10 @@ public sealed class ElaboratedNetlist : IDisposable
     /// which then needs none.
     /// </summary>
     public CircuitRF.WBond.Thermal.WireThermalSession? WireThermal { get; set; }
+
+    /// <summary>The cell instances that carry device limits (<see cref="DeviceLimits"/>), in netlist order; empty for a
+    /// netlist that states none, which is what keeps its runs' DataSets unchanged.</summary>
+    public List<LimitedInstance> Limited { get; } = [];
 
     /// <summary>Indices into Components whose Model is nonlinear (HB partition seed).</summary>
     public IReadOnlyList<int> NonlinearComponents => _nonlinearComponents;

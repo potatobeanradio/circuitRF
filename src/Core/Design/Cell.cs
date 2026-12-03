@@ -30,6 +30,13 @@ public sealed class Cell(string name)
     /// </summary>
     public string? SpiceSource { get; set; }
 
+    /// <summary>
+    /// The cell's device limits — the <c>limits</c> line inside its <c>define</c>, or a <c>.ccell</c>'s <c>Limits</c>:
+    /// <c>Vce_max=4 V</c>, <c>Ic_max=60m A</c>, … (<see cref="Elaboration.DeviceLimits"/>). Each value is an expression in
+    /// the cell's own scope. A run checks every instance of the cell against them and warns, never refuses.
+    /// </summary>
+    public List<ParameterAssignment> Limits { get; } = [];
+
     /// <summary>A copy sharing every list member, with <paramref name="corner"/>'s values as the defaults of the
     /// parameters it binds (a binding without a unit keeps the declaration's).</summary>
     public Cell CopyWith(CellCorner corner)
@@ -53,6 +60,7 @@ public sealed class Cell(string name)
         c.Variables.AddRange(Variables);
         c.Instances.AddRange(Instances);
         c.Corners.AddRange(Corners);
+        c.Limits.AddRange(Limits);
         return c;
     }
 }

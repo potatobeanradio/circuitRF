@@ -906,6 +906,8 @@ public sealed partial class HbEngine
             _netlist.Nodes.LabeledNames, probeCurrents, opVars, probeVoltages);
         AddWireTemperature(ds, solveResult.Converged,
             [.. Enumerable.Range(0, K + 1).Select(k => k * f0)], k => backSolver.GetSolution(k, 0));
+        LimitCheck.For(_netlist)?.AddSpectrum(K + 1, (c, k) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, k] : backSolver.GetNodeVoltage(c, k, 0),
+            LimitCheck.OneToneSamples(K), LimitCheck.OneTone(K)).Finish(ds, solveResult.Converged, "HB", "the period");
         PropagationChannelReport.Add(ds, _netlist, f0, hb: true, solution: k => backSolver.GetSolution(k, 0));
         if (p.Seed.Seeds) HbTransientSeed.AddCubes(ds, seed, seededSolve?.Iterations ?? 0);   // brief TRN-8 R-trn8-6
 
@@ -1299,6 +1301,10 @@ public sealed partial class HbEngine
             _netlist.Nodes.LabeledNames, probeCurrents, opVars2, probeVoltages);
         AddWireTemperature(ds2, solveResult.Converged,
             [.. Enumerable.Range(0, M).Select(m => grid.OmegaOf(m, w1, w2) / (2 * Math.PI))], m => xMix[m]);
+        var (L1, L2) = HbFft2D.GridSizes(p.MaxMixOrder, p.MaxMixOrder, 4);
+        LimitCheck.For(_netlist)?.AddSpectrum(M, (c, m) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, m] : c - 1 < xMix[m].Length ? xMix[m][c - 1] : Complex.Zero,
+            L1 * L2, (x, t) => { var g = new double[L1, L2]; HbFft2D.Inverse2D(grid, x, L1, L2, g); Buffer.BlockCopy(g, 0, t, 0, t.Length * sizeof(double)); })
+            .Finish(ds2, solveResult.Converged, "HB", "the samples");
         PropagationChannelReport.Add(ds2, _netlist, 0.5 * (f1 + f2), hb: true);
 
         // The WSProbe small-signal sweep lives on the LATTICE two-tone path (R-wsp5-7), which is the
@@ -1608,6 +1614,8 @@ public sealed partial class HbEngine
             _netlist.Nodes.LabeledNames, probeCurrents, opVarsNd, probeVoltages);
         AddWireTemperature(dsNd, solveResult.Converged,
             [.. Enumerable.Range(0, M).Select(m => lattice.OmegaOf(m, omegas) / (2 * Math.PI))], m => xMix[m]);
+        LimitCheck.For(_netlist)?.AddSpectrum(M, (c, m) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, m] : c - 1 < xMix[m].Length ? xMix[m][c - 1] : Complex.Zero,
+            apft.SampleCount, apft.Synthesize).Finish(dsNd, solveResult.Converged, "HB", "the samples");
         PropagationChannelReport.Add(dsNd, _netlist, f.Average(), hb: true);
 
         // ── The WSProbe small-signal sweep over the mixing lattice (R-wsp5-7) ──

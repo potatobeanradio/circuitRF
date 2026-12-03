@@ -141,6 +141,10 @@ A `define` block declares a reusable **cell** — here a GaN FET model named `My
 - `part <number>` — written by extraction into the `define` of a placed library part, so a bench corner's
   `part:<number>=<corner>` and the statistics line's `nominalparts=` can find that part's instances.
 
+- `limits <key>=<value> [unit] …` (not in this example) — the cell's **device limits**: its ratings, or the
+  range its model was built for. Every run checks every instance of the cell against them and warns when one
+  is exceeded. See [Device limits](#w-limits).
+
 - `SDD:X1 gate 0 drain 0 …` — a **Symbolically-Defined Device**: you write the port currents as
   equations and circuitRF differentiates them automatically for the solver. The four nets are two
   differential ports: port&nbsp;1 = `gate`–`0`, port&nbsp;2 = `drain`–`0`. In the equations, **_v1**
@@ -441,6 +445,82 @@ an error naming it: the netlist is not run on the workspace default instead. A s
 own technology writes this line into the netlist it extracts to, and **Create Schematic from Artwork**
 names the imported board's technology here, so the recognised lines are computed on the board's own
 stackup.
+
+### 9 · Device limits {#w-limits}
+
+```netlist
+define npn (c b e)
+  parameters Nx=1
+  BJT_NPN:Q1 c b e Is=1e-16 Bf=100
+  limits Vce_max=4 V Vbe_min=-1.5 V Ic_max=6m*Nx A Pdiss_max=150 mW Tj_max=150
+end
+npn:X1 out in 0 Nx=2
+limits X1 Vce_max=3.3 V          ; this instance's own, over the cell's
+```
+
+A `limits` line inside a `define` gives the cell's **device limits**. A run (DC, harmonic balance,
+transient or envelope) checks each instance of the cell against them on its converged solution, and warns
+when one is exceeded. It never refuses or clamps the run. The same line can state the range a model was
+characterised over, so a run that leaves it is reported.
+
+Each key is a quantity followed by `_max` or `_min`:
+
+| Key | Quantity |
+|---|---|
+| `V<p><q>_max`, `V<p><q>_min` | the voltage of pin p minus pin q, using the cell's own pin names, matched without regard to case: `Vce`, `Vgs`, `Vds`, and `Vca` for a diode |
+| `I<p>_max`, `I<p>_min` | the conduction current into pin p: `Ic`, `Id`, `Ig` |
+| `Pdiss_max` | the dissipated power, averaged over the run |
+| `Tj_max` | the junction temperature, °C |
+
+- A reverse rating is either a `_min` (`Vbe_min=-1.5 V`) or the swapped pin pair (`Veb_max=1.5 V`). A gate
+  range is `Vgs_min` with `Vgs_max`.
+- The pin-pair spelling is the one compact-model cards use for their safe-operating-area parameters
+  (`vce_max`, `vgs_max`). Importing a card turns those into limits (see
+  [Model libraries](model-library-format.html#limits)).
+- Values are expressions in the cell's own scope, with a unit as on a `corner` line, so `6m*Nx A` follows the
+  instance's `Nx`.
+- A top-level `limits <instance path> key=value …` overrides the cell's limits for that one instance, key by
+  key. Like `technology`, a line `limits = …` is a variable assignment, not this statement.
+
+**What is read.**
+
+- A voltage is the difference of the two pins' node voltages.
+- A pin's current is the conduction current the cell's nonlinear devices conduct through it: their port
+  currents summed at the pin's net. Where the pin reaches its device through the cell's own resistors and
+  inductors (an extrinsic `Rd`, a lead inductance), the sum is taken at the device's net. Displacement
+  current, and current in a linear element of the cell that bypasses the devices, is not counted.
+- `Pdiss` is Σ v·i over the devices' electrical ports, averaged over the run (time-weighted in transient).
+- `Tj` is each device's own temperature (its `Temp`, else the design's `temp`) plus the rise on its thermal
+  node, if it has one: a ComposedFET's `t`, or a compiled model's thermal node. It is the hottest device
+  of the cell.
+
+**Refused, by name**, when the netlist is read or elaborated, so `check` reports them too:
+
+- a key that is not one of the above, or a `_min` on `Pdiss` or `Tj`;
+- a pin the cell does not have, or a pin pair that can be split two ways (rename a pin);
+- a `_min` that is not below its `_max`;
+- a top-level line that names no cell instance, or one that names a bare primitive. A limit belongs to a
+  cell: wrap the device in a `define`, as a model-card cell already is.
+
+**Results.** A run of a netlist with limits adds two cubes on a `limit` axis labelled
+`<instance>:<key>` (for example `X1:Vce_max`). Netlists without limits get neither, so their results are
+unchanged.
+
+| Cube | Value |
+|---|---|
+| `LimitPeak` | the maximum for a `_max` limit, the minimum for a `_min` limit, the mean for `Pdiss` |
+| `LimitMargin` | `limit − peak` for `_max`, `peak − limit` for `_min`, in the quantity's unit; negative means exceeded |
+
+Both are NaN at a point that did not converge, and over a sweep they gain the sweep's axes. How each
+analysis takes its peak is in [Simulations › Device limits](simulations.html#device-limits).
+
+**Warnings.** Each is said once per run for each instance and key, at the first sweep point that shows it:
+
+- an exceeded limit: `X1 (npn): Vce reaches 5.84 V; its limit Vce_max is 4 V (margin -1.84 V), in HB at Pin = 18.`
+- a composed model run outside its training data (see [`.cmodel` › Training domain](cmodel.html)):
+  `X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the period at Pin = 18.`
+- a run whose limits are not checked: a transient run by the external solver, or a device that would not
+  evaluate at the solution.
 
 ---
 
