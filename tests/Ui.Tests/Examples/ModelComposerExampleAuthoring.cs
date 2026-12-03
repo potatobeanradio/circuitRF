@@ -81,6 +81,7 @@ public sealed class ModelComposerExampleAuthoring(ITestOutputHelper output)
         BuildSyntheticGan(ws);
         BuildSimulatedTables(ws);
         BuildPassiveSpiral(ws);
+        BuildPassiveSpiral2D(ws);
         BuildGanBenches(ws);
         BuildSpiralFilter(ws);
         BuildVerilogA(ws);
@@ -225,6 +226,71 @@ public sealed class ModelComposerExampleAuthoring(ITestOutputHelper output)
                 ["Csub2"] = new() { Tie = new VariableTie("Csub1") },
             },
             Export = new PassiveExportSettings(Family, ".."),
+        }));
+        foreach (var l in ModelCommands.Fit(cmc, "passive")) output.WriteLine(l.Text);
+        PassiveStep.ExportFile(cmc);
+    }
+
+    // ── passive-spiral-2d ─────────────────────────────────────────────────────
+
+    public static readonly double[] Widths = [1e-6, 1.5e-6, 2e-6, 2.5e-6, 3e-6];
+    public const string Family2D = "SpiralFamily2D";
+
+    /// <summary>The spirals over turns and width w: <see cref="SpiralTruth"/> in the turns, with L ∝ w^−0.25, R_s ∝ 1/w
+    /// and C_s ∝ w, normalised to w = 2 µm.</summary>
+    public static Dictionary<string, double> SpiralTruth2D(double t, double w)
+    {
+        var v = SpiralTruth(t);
+        double r = w / 2e-6;
+        v["Ls"] *= Math.Pow(r, -0.25);
+        v["Rs"] /= r;
+        v["Cs"] *= r;
+        return v;
+    }
+
+    /// <summary>The passive family over two parameters alone, into the workspace as it stands.</summary>
+    [AuthorFact]
+    public void BuildThePassiveSpiral2D()
+    {
+        string ws = Path.Combine(PalaceBackendTests.RepoRoot(), "examples", Folder);
+        foreach (string d in new[] { Path.Combine(ws, "passive-spiral-2d"), Path.Combine(ws, Family2D) })
+            if (Directory.Exists(d)) Directory.Delete(d, true);
+        BuildPassiveSpiral2D(ws);
+    }
+
+    private void BuildPassiveSpiral2D(string ws)
+    {
+        string dir = Path.Combine(ws, "passive-spiral-2d");
+        Directory.CreateDirectory(Path.Combine(dir, "s"));
+        double[] f = SyntheticPassiveData.Log(0.2e9, 20e9, 41);
+        foreach (double t in Turns.Take(5))
+            foreach (double w in Widths)
+            {
+                var block = SyntheticPassiveData.FromTopology("spiral", SpiralTruth2D(t, w), f);
+                var mats = block.S.Select(m => { var a = new Mat<Complex>(2, 2); for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) a[i, j] = m[i, j]; return a; }).ToArray();
+                string name = $"spiral_n{t.ToString(CultureInfo.InvariantCulture)}_w{Math.Round(w * 1e6, 9).ToString(CultureInfo.InvariantCulture)}.s2p";
+                TouchstoneIO.WriteFile(new SNP(f, mats, MatrixType.S, MatrixFormat.RI, new Complex(50, 0)), Path.Combine(dir, "s", name), precision: "G12");
+            }
+        string cmc = Path.Combine(dir, "spirals.cmc");
+        ModelCommands.New(cmc, CmcKind.Passive);
+        ModelCommands.Import(cmc, new CmcDataSet
+        {
+            Name = "spirals", Kind = DataSetKind.PassiveSParams, Sources = ModelCommands.Sources(cmc, ["s"]),
+            Import = new ImportSettings { Format = ImportSettings.Touchstone, Pattern = "spiral_n{turns}_w{w:um}", PatternSource = "name" },
+            Conditions = new DataConditions { Note = "Synthetic: twenty-five spiral inductors over turns and width, simulated by circuitRF from known element values, not measured." },
+        });
+        var doc = CmcFile.Read(cmc);
+        CmcFile.Write(cmc, PassiveStep.WithSettings(doc, new PassiveStepSettings
+        {
+            Topology = "spiral",
+            Family = new FamilySettings { Parameters = ["turns", "w"] },
+            Variables = new Dictionary<string, NetworkVariableSettings>(StringComparer.Ordinal)
+            {
+                ["Cox2"] = new() { Tie = new VariableTie("Cox1") },
+                ["Rsub2"] = new() { Tie = new VariableTie("Rsub1") },
+                ["Csub2"] = new() { Tie = new VariableTie("Csub1") },
+            },
+            Export = new PassiveExportSettings(Family2D, ".."),
         }));
         foreach (var l in ModelCommands.Fit(cmc, "passive")) output.WriteLine(l.Text);
         PassiveStep.ExportFile(cmc);

@@ -1,0 +1,22 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [
+    {
+      "Name": "turns",
+      "DefaultExpression": "3.5",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    },
+    {
+      "Name": "w",
+      "DefaultExpression": "2E-06",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    }
+  ],
+  "IsTestBench": false,
+  "Terminals": [],
+  "NumPorts": 2
+}
