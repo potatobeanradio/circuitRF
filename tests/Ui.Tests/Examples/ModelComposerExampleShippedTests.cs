@@ -78,6 +78,37 @@ public sealed class ModelComposerExampleShippedTests
         }
     }
 
+    /// <summary>
+    /// The passive family example is the golden copy of the one-parameter family: fitted again it records the same result,
+    /// and exported again it writes the same cell, byte for byte. A change to the fit or the export for families of
+    /// several parameters must leave the one-parameter family exactly as it was.
+    /// </summary>
+    [Fact]
+    public void ThePassiveSpiral_RefitsAndReexports_ByteForByte()
+    {
+        string repo = Path.Combine(ModelCliFixture.RepoRoot(), "examples", ModelComposerExampleAuthoring.Folder);
+        string root = Directory.CreateTempSubdirectory("crf-mc-spiral-gold-").FullName;
+        try
+        {
+            string src = Path.Combine(repo, "passive-spiral"), dir = Path.Combine(root, "passive-spiral");
+            foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+            {
+                string dest = Path.Combine(dir, Path.GetRelativePath(src, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(f, dest);
+            }
+            string cmc = Path.Combine(dir, "spiral.cmc");
+            CircuitRF.Design.Modeling.Passive.PassiveStep.FitFile(cmc);
+            Assert.Equal(File.ReadAllText(Path.Combine(src, "spiral.cmc")), File.ReadAllText(cmc));
+
+            CircuitRF.Design.Modeling.Passive.PassiveStep.ExportFile(cmc);
+            string cell = ModelComposerExampleAuthoring.Family;
+            foreach (string rel in new[] { ".ccell", Path.Combine("schematic", cell + ".csch"), Path.Combine("symbol", cell + ".csym") })
+                Assert.Equal(File.ReadAllText(Path.Combine(repo, cell, rel)), File.ReadAllText(Path.Combine(root, cell, rel)));
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
     /// <summary>The text with the first line's "by circuitRF &lt;version&gt;," taken out.</summary>
     private static string Unversioned(string va)
     {
