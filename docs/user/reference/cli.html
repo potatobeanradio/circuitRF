@@ -1684,6 +1684,10 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <td>Compares the document's current model — or <code>--model x.cmodel</code> (or a <code>.cmodel</code> with <code>--cmc doc.cmc</code>) — with its data, at the measurement plane. <code>--against set,set</code>, <code>--tolerance S95=0.02</code> (also <code>SMedian</code>, <code>IvRelative</code>, <code>PowerDb</code>, <code>EfficiencyPoints</code>, <code>AmPmDegrees</code>, <code>ImpedanceVswr</code>), <code>--compression dB</code> for the compression a loadpull is compared at. Exit <strong>3</strong> when a tolerance is missed.</td>
 </tr>
 <tr>
+<td><code>sweep &lt;doc.cmc&gt; --bench &lt;file&gt; --vary &lt;key&gt;=&lt;lo&gt;:&lt;hi&gt;[:&lt;n&gt;] …</code></td>
+<td>Builds a passive family's data from a bench (a <code>.csch</code> or a <code>.cnl</code>). Each <code>--vary</code> names a tunable key, a VAR (<code>w</code>) or an instance value (<code>X1.Lpad</code>), and its range as the bench types it (<code>w=2um:4um:3</code>), up to four keys. <code>--design grid</code> (the default) runs every one of each key's <code>n</code> levels (default 3); <code>ccf</code> the face-centred design and its centre; <code>lhs</code> a Latin hypercube of <code>--points N</code> (<code>--seed</code>), with the box's corners added. The bench's S-parameter analysis (<code>--analysis</code> when it has several; one no sweep wraps) runs at each point, by EM when it runs by EM (<code>--em on</code> or <code>off</code> to say). The EM solves are counted first and refused above <code>--em-max-solves</code> (default 20); the points then run one at a time. Each point's Touchstone goes to <code>&lt;name&gt;/&lt;name&gt;_&lt;k&gt;.s&lt;N&gt;p</code> beside the document (<code>--name</code>, default <code>sweep</code>), its values in a <code>! family: w=… L=…</code> comment with the EM provenance below it, and the folder is imported as a <code>PassiveSParams</code> set whose pattern reads them back; a document with no <code>Family</code> gets one over the keys (<code>X1.Lpad</code> becomes <code>X1_Lpad</code>). <code>--dry-run</code> prints the points and the count and solves nothing. A solved point stays in the EM cache, so a rerun pays only for the rest. Exit <strong>1</strong> refused, <strong>130</strong> cancelled.</td>
+</tr>
+<tr>
 <td><code>report &lt;doc.cmc&gt;</code></td>
 <td>Writes the Model Validation Report folder (<code>-o</code>, default <code>&lt;name&gt;-report</code> beside the document): <code>report.npy</code>, <code>summary.txt</code> and every testbench it ran — and its Data Display document, <code>&lt;folder&gt;.cdd</code>, beside the folder. <code>--pdf out.pdf</code> also draws every tab of it, one page each: the same file the window's Export PDF writes. <code>--model</code>, <code>--sections</code>, <code>--classes B,J,F,FInverse</code>, <code>--freq</code>, <code>--bias vgs,vds</code>, <code>--source-2f0 re,im</code>, <code>--ropt</code>, <code>--disc radius,rings,spokes</code>, <code>--pin start,step,max</code> and <code>--compression</code> override the options the document stores.</td>
 </tr>
@@ -1700,6 +1704,15 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <p>Then place it — <code>ComposedFET:X1 g d 0 File=fet.cmodel</code> — and run it like any device. <code>fet.va</code> is the same model for
 another simulator; <code>--json</code> adds <code>result.model.verilogA</code>: the path, the module, its parameter count and the switches
 that change nothing for this model.</p>
+<p>A passive family from a bench, solved by EM over its line width and the middle line's length:</p>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf model new line.cmc --kind passive
+<span class="prompt">$ </span>circuitrf model sweep line.cmc --bench Line/schematic/Line.csch --vary W=0.8mm:1.4mm --vary L=2mm:4mm --dry-run
+<span class="prompt">$ </span>circuitrf model sweep line.cmc --bench Line/schematic/Line.csch --vary W=0.8mm:1.4mm --vary L=2mm:4mm
+<span class="prompt">$ </span>circuitrf model fit line.cmc --step passive --topology tline-pads
+<span class="prompt">$ </span>circuitrf model export line.cmc --cell . LineFamily</code></pre>
+<p>The dry run prints the nine points and the EM count; the sweep solves them one at a time, writes <code>sweep/sweep_1.s2p</code> …
+beside the document and imports them as the set <code>sweep</code>, a family over <code>W</code> and <code>L</code>. Over MCP an EM sweep takes minutes:
+start it with <code>async=true</code>.</p>
 <p>Exit <strong>0</strong> done; <strong>1</strong> refused; <strong>3</strong> finished, but a check failed; <strong>130</strong> cancelled, with nothing written. <code>fit --step all</code> keeps the steps that finished before a cancellation. Over MCP it is the <code>model</code> tool, one mode per noun.</p>
 <h2 id="rail"><code>rail</code> — power integrity, headless</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf rail &lt;board.crail&gt; [--rail NAME] [--accurate] [-o out.{csv,npy,mat,txt,svg,pdf}]</code></pre>
