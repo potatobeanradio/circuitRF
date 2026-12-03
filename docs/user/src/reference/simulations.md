@@ -336,6 +336,8 @@ compression and IM3, and passive intermodulation on the blocks that carry it. Tw
       <tr><td>NoiseIn / NoiseOut</td><td>The port the noise figure is referred to, and the port the output noise is read at.</td><td>1 / 2</td></tr>
       <tr><td>NoiseSideband</td><td>The input sideband that carries the signal: the input frequency is f_out + k·f0.</td><td>0</td></tr>
       <tr><td>NoiseContrib</td><td><code>yes</code> adds each part's share of the noise.</td><td>no</td></tr>
+      <tr><td>ThermalDevices / Rth</td><td>Close the electrothermal loop: the devices heated by each other's dissipation, and the thermal-resistance matrix (°C/W) or a thermal result. See <a href="#hb-electrothermal">Electrothermal</a>.</td><td>off</td></tr>
+      <tr><td>ThermalTol / ThermalMaxIter / ThermalDamping</td><td>The loop's tolerance (K), its most iterations, and its damping α in (0, 1].</td><td>0.1 / 20 / 1</td></tr>
     </tbody>
     <caption>Multi-tone analysis adds the extra tones and a mixing order (≥ 5 at two tones, to capture close-in IM products; lower it as tones are added).</caption>
   </table>
@@ -345,6 +347,19 @@ that has a sweep to draw against, or, when there is none, the spectrum of the fi
 Change its trace, or add plots, to show what the design needs. The HB Spectrum button on
 the Data Display toolbar adds the output's spectrum and the measures that are one number
 ([Data Display](data-display.html)).
+
+### Electrothermal {#hb-electrothermal}
+
+With `ThermalDevices` and `Rth`, a single-tone run iterates: solve, read each device's dissipation, raise each device's
+temperature by the matrix times those powers, solve again from the last waveforms, until no temperature moves by more than
+`ThermalTol`. A device that heats itself in its own model keeps its own rise and takes only the others' heat. The data gains
+`DeviceTemp`, `DevicePdiss`, `ThermalIter` and `ThermalResidual`, and a sweep stacks them per point.
+
+```
+analysis HB1 type=hb Tone=2 ToneUnit=GHz MaxHarm=7 ThermalDevices="X1 X2" Rth="52.9 20.5; 20.5 53.2"
+```
+
+The method, its convergence, and a thermal result as the matrix: [Thermal ▸ Back into the circuit](thermal.html#electrothermal-loop).
 
 ### Starting from a transient run {#hb-transient-start}
 

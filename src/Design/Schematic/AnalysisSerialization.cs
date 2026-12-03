@@ -86,6 +86,13 @@ public sealed class CschAnalysis
     public string?   MaxIterExpr       { get; set; }
     /// <summary>brief R-hbv-1 — hb's VRelTol. Null / absent → the engine's default.</summary>
     public string?   VRelTolExpr       { get; set; }
+    /// <summary>hb's electrothermal loop: ThermalDevices, Rth, ThermalTol, ThermalMaxIter, ThermalDamping. Null / absent → no
+    /// loop and the defaults, so a file written before these keys existed reads unchanged.</summary>
+    public string?   ThermalDevices    { get; set; }
+    public string?   ThermalRthExpr    { get; set; }
+    public string?   ThermalTolExpr    { get; set; }
+    public string?   ThermalMaxIterExpr { get; set; }
+    public string?   ThermalDampingExpr { get; set; }
     /// <summary>The WSProbe stability-margin report threshold in dB, or "none" (WSP-9). Null /
     /// absent → the default, so a file written before this key existed reads unchanged.</summary>
     public string?   MarginThresholdExpr { get; set; }
@@ -524,6 +531,11 @@ public static class AnalysisSerialization
             LambdaExpr        = hb.LambdaExpr,
             MaxIterExpr       = hb.MaxIterExpr,
             VRelTolExpr       = NullIfBlank(hb.VRelTolExpr),
+            ThermalDevices    = NullIfBlank(hb.ThermalDevices),
+            ThermalRthExpr    = NullIfBlank(hb.ThermalRthExpr),
+            ThermalTolExpr    = NullIfBlank(hb.ThermalTolExpr),
+            ThermalMaxIterExpr = NullIfBlank(hb.ThermalMaxIterExpr),
+            ThermalDampingExpr = NullIfBlank(hb.ThermalDampingExpr),
             MarginThresholdExpr = hb.MarginThresholdExpr != Analysis.MarginThresholdDefault
                 ? hb.MarginThresholdExpr : null,
             SeedInitialGuess  = Analysis.IsDcStart(hb.InitialGuess) ? null : hb.InitialGuess.Trim(),
@@ -771,6 +783,11 @@ public static class AnalysisSerialization
             LambdaExpr        = dto.LambdaExpr        ?? "1",
             MaxIterExpr       = dto.MaxIterExpr        ?? "100",
             VRelTolExpr       = dto.VRelTolExpr        ?? "",
+            ThermalDevices    = dto.ThermalDevices     ?? "",
+            ThermalRthExpr    = dto.ThermalRthExpr     ?? "",
+            ThermalTolExpr    = dto.ThermalTolExpr     ?? "",
+            ThermalMaxIterExpr = dto.ThermalMaxIterExpr ?? "",
+            ThermalDampingExpr = dto.ThermalDampingExpr ?? "",
             MarginThresholdExpr = dto.MarginThresholdExpr ?? Analysis.MarginThresholdDefault,
             InitialGuess      = dto.SeedInitialGuess  ?? Analysis.InitialGuessDc,
             SeedTolExpr       = dto.SeedTol           ?? Analysis.SeedTolDefault,

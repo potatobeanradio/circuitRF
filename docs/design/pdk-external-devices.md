@@ -299,8 +299,11 @@ self-heating feedback, which is negative), and one of convention B by `1/rth`. I
 pin's own diagonal (`ExternalThermalPaths`): a model commonly writes its network on an internal node
 and joins the pin to it with a zero-temperature-difference branch, which OSDI reports as a collapsed
 pair, so `1/rth` lands at the internal node's index on the pin's net while the pin's own entry is
-zero. Nets the model joins through thermal-to-thermal entries count as one network, held by that
-network's conductance to everything outside it. The mechanism already existed for
+zero. The conductance is a **driving-point solve**: the device's Jacobian summed onto the nets its nodes land on, its
+external electrical terminals dropped (the circuit holds them), 1e-12 added on every remaining diagonal, and one watt
+injected at the pin's net; the held conductance is 1/x at the pin. Every internal unknown takes part, so a join the model
+cannot collapse — a conditional `potential(t,ti) <+ 0`, which OSDI carries as an implicit-equation unknown that is not a
+thermal node — holds the pin through `1/rth` on `ti` as a collapsed one does. The mechanism already existed for
 the open-pin case (`Elaborator.SelfReferencedThermalNodes`) and is the right one; nothing about it is
 specific to either family. Two consequences follow, and both are gated:
 
@@ -338,12 +341,15 @@ A design whose ambient really is 0 °C says so and is silent. The reference itse
 not guessed: one solve of the linear network alone is "no device dissipation", so what a thermal row
 holds there IS the temperature that network references it to.
 
-**An unconnected thermal terminal is held at the ambient**, by
-`Elaborator.PinUnreferencedThermalNodes`, which adds the source the design did not. This is not a
+**An unconnected thermal terminal is held at its device's own temperature** (its `Temp`, else the ambient plus `Dtemp`, else
+the ambient — `Temperature.ResolveDeviceC`), by `Elaborator.PinUnreferencedThermalNodes`, which adds the source the design
+did not; under convention A the pin reads an absolute junction temperature, so that is the value with no rise. The DC
+engine's hold on a pin only a keep-alive resistor reaches uses the same value. Harmonic balance's electrothermal loop moves
+it with the device, by re-elaborating at the new temperature. This is not a
 convenience. Under convention A the model contributes no thermal path of its own, so a thermal
 pin connected to nothing is a floating node fed by a constant current source: it has no DC solution
 at any temperature, and the solve can only run out its whole continuation budget before saying so.
-The ambient with **no rise** is the reading that cannot be wrong invisibly — a design stating no
+The device's own temperature with **no rise** is the reading that cannot be wrong invisibly — a design stating no
 thermal network has stated no thermal resistance, it needs no knowledge of any vendor's parameter
 names, and a rise of zero shows in the answer where a guessed thermal resistance would not. It is
 always announced, and a design that *did* state its network gets nothing added.

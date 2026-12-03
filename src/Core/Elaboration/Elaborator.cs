@@ -61,6 +61,13 @@ public sealed partial class Elaborator
     /// </summary>
     public string? BaseDirectory { get; init; }
 
+    /// <summary>
+    /// The electrothermal loop's per-device rise, K, by instance path (<c>HbElectrothermal</c>). Every primitive at or under
+    /// a listed path is elaborated at its own temperature (<see cref="Temperature.ResolveDeviceC"/>) plus that rise, stated
+    /// as its <c>Temp</c> — the one lever built-in models, compiled models and a composed core all read. Null: none.
+    /// </summary>
+    public IReadOnlyDictionary<string, double>? DeviceRiseC { get; init; }
+
     public Elaborator(params Library[] libraries)
         => _libraries = libraries;
 
@@ -297,6 +304,17 @@ public sealed partial class Elaborator
                 "leaving one is not the current entering the other, so that path is not removed and the result is wrong. " +
                 "Put the pin on the part's side on the part's own terminal, on a net of its own (for a FET, the device's " +
                 "source), and keep the other pin on ground.");
+        }
+    }
+
+    /// <summary>The <see cref="DeviceRiseC"/> of the deepest listed path at or above <paramref name="path"/>, or null.</summary>
+    private double? RiseAt(string path)
+    {
+        if (DeviceRiseC is null) return null;
+        for (string p = path; ; p = p[..p.LastIndexOf('.')])
+        {
+            if (DeviceRiseC.TryGetValue(p, out double r)) return r;
+            if (!p.Contains('.')) return null;
         }
     }
 
@@ -1019,6 +1037,15 @@ public sealed partial class Elaborator
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
+                if (RiseAt(childPath) is double rise)
+                {
+                    var heated = new Dictionary<string, Value>(resolvedParams, StringComparer.Ordinal)
+                    {
+                        [Temperature.AbsoluteParamName] = new Value(Temperature.ResolveDeviceC(resolvedParams, _ambientC) + rise),
+                    };
+                    heated.Remove(Temperature.DeltaParamName);   // folded into Temp above
+                    resolvedParams = heated;
+                }
                 // Temp wins over Dtemp (Temperature.ResolveDeviceC), but the two together cannot
                 // both be what the author meant — so the discard is reported rather than silent.
                 if (Temperature.HasContradictoryOverride(resolvedParams))

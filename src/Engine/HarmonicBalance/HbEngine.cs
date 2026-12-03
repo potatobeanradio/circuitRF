@@ -67,6 +67,9 @@ public sealed record HbAnalysisParams(
     /// (the DC start) unless the directive says otherwise, and a run with it is the one from before.</summary>
     public HbSeedSettings Seed { get; init; } = HbSeedSettings.Off;
 
+    /// <summary>The electrothermal loop (<c>ThermalDevices=</c> and its keys), or null — and a null run is the one from before.</summary>
+    public HbElectrothermalRequest? Electrothermal { get; init; }
+
     /// <summary>The small-signal grid, never null.</summary>
     public double[] SsGrid    => SsFreqsHz ?? [];
 
@@ -433,6 +436,7 @@ public sealed partial class HbEngine
             // brief TRN-8: where the Newton starts, refused by name when a key is malformed
             Seed = HbSeedSettings.Resolve($"HB '{hba.Name}'", hba.InitialGuess, hba.SeedTolExpr, hba.SeedPeriodsExpr,
                                           hba.SeedFastBias, "", e => Num(e, double.NaN)),
+            Electrothermal = HbElectrothermal.Request(hba, toneFreqsHz.Length, Num),
         };
     }
 
@@ -486,6 +490,7 @@ public sealed partial class HbEngine
     /// </summary>
     public HbRunResult Run(HbAnalysisParams p, Complex[,]? warmStart = null)
     {
+        if (p.Electrothermal is { } et) return RunElectrothermal(p, et, warmStart);
         // Before any evaluation reads charge, warm-started or not (brief-modelcomposer-21 R-mc21-3).
         BiasFreeze.Ensure(_netlist, _settings);
         // Tones whose retained products coincide in frequency run as single-tone HB on their common fundamental, on
@@ -953,7 +958,12 @@ public sealed partial class HbEngine
 
         // V holds the converged interface spectrum [N, K+1]; expose it so a parametric sweep can
         // warm-start the next point (continuation — §11). Only propagate a converged seed.
-        return new HbRunResult(ds, backSolver, solveResult.Converged, V, trace);
+        return new HbRunResult(ds, backSolver, solveResult.Converged, V, trace)
+        {
+            // the electrothermal loop's per-device dissipation and own thermal rise, read off this converged point
+            DevicePowerW    = _powerDevices is null ? null : HbElectrothermal.Power(_powerDevices, _netlist, V, ifNodes, pointPortCurrents),
+            DeviceSelfRiseK = _powerDevices is null ? null : HbElectrothermal.SelfRise(_powerDevices, _netlist, V, ifNodes),
+        };
     }
 
     /// <summary>

@@ -237,6 +237,21 @@ public sealed class ThermalNodeRobustnessTests : IDisposable
         Assert.Equal(JoinedHeaterProvider.Power * JoinedHeaterProvider.Rth, NodeV(r, nl, "tj"), 6);
     }
 
+    [Fact]
+    public void AnHbElectrothermalLoopOverAWiredAbsolutePin_IsRefused()
+    {
+        // The heater reads an absolute temperature at its pin and the design wires that pin to its own network, so the
+        // design already closes its loop: harmonic balance's outer loop refuses it rather than heating it twice.
+        var (lib, tb) = new CnlReader().Read(ReferencedNetlist(ambientC: 25.0, referenceC: 25.0) +
+            "analysis HB1 type=hb Tone=1e9 MaxHarm=3 ThermalDevices=\"X1\" Rth=\"50\"\n");
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var hba = tb.Analyses.OfType<CircuitRF.Core.Design.HarmonicBalanceAnalysis>().Single();
+        var ex = Assert.Throws<CircuitRF.Engine.HarmonicBalance.HbElectrothermalException>(() =>
+            new CircuitRF.Engine.HarmonicBalance.HbEngine(nl, tb, lib: lib)
+                .Run(CircuitRF.Engine.HarmonicBalance.HbEngine.Resolve(hba, nl.ResolvedGlobals)));
+        Assert.Equal("hb.electrothermal.wired-thermal-pin", ex.Diagnostic.Id);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private const double P0 = 0.005;

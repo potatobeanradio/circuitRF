@@ -229,6 +229,12 @@ public sealed partial class HbBodyViewModel : ObservableObject
     [ObservableProperty] private string _maxIterPreview      = "";
     /// <summary>brief R-hbv-1 — <c>VRelTol=</c>; blank is the engine's default and writes no key.</summary>
     [ObservableProperty] private string _vRelTolExpr         = "";
+    /// <summary>The electrothermal loop's keys; blank writes no key, and a blank <c>ThermalDevices</c> runs no loop.</summary>
+    [ObservableProperty] private string _thermalDevices      = "";
+    [ObservableProperty] private string _thermalRthExpr      = "";
+    [ObservableProperty] private string _thermalTolExpr      = "";
+    [ObservableProperty] private string _thermalMaxIterExpr  = "";
+    [ObservableProperty] private string _thermalDampingExpr  = "";
 
     // ── Noise on the small-signal sweep (brief NZ-5) ──────────────────────────
     //
@@ -517,6 +523,11 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 LambdaExpr        = LambdaExpr,
                 MaxIterExpr       = MaxIterExpr,
                 VRelTolExpr       = VRelTolExpr.Trim(),
+                ThermalDevices    = ThermalDevices.Trim(),
+                ThermalRthExpr    = ThermalRthExpr.Trim(),
+                ThermalTolExpr    = ThermalTolExpr.Trim(),
+                ThermalMaxIterExpr = ThermalMaxIterExpr.Trim(),
+                ThermalDampingExpr = ThermalDampingExpr.Trim(),
                 SsStartExpr       = SsStartExpr,
                 SsStopExpr        = SsStopExpr,
                 SsStepExpr        = SsStepExpr,
@@ -547,6 +558,11 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 LambdaExpr        = LambdaExpr,
                 MaxIterExpr       = MaxIterExpr,
                 VRelTolExpr       = VRelTolExpr.Trim(),
+                ThermalDevices    = ThermalDevices.Trim(),
+                ThermalRthExpr    = ThermalRthExpr.Trim(),
+                ThermalTolExpr    = ThermalTolExpr.Trim(),
+                ThermalMaxIterExpr = ThermalMaxIterExpr.Trim(),
+                ThermalDampingExpr = ThermalDampingExpr.Trim(),
                 SsStartExpr       = SsStartExpr,
                 SsStopExpr        = SsStopExpr,
                 SsStepExpr        = SsStepExpr,
@@ -628,7 +644,12 @@ public sealed partial class HbBodyViewModel : ObservableObject
         vm.LambdaExpr        = hb.LambdaExpr;
         vm.MaxIterExpr       = hb.MaxIterExpr;
         vm.VRelTolExpr       = hb.VRelTolExpr;
-        vm.AdvancedExpanded  = vm.AdvancedExpanded || hb.VRelTolExpr.Trim().Length > 0;
+        vm.ThermalDevices    = hb.ThermalDevices;
+        vm.ThermalRthExpr    = hb.ThermalRthExpr;
+        vm.ThermalTolExpr    = hb.ThermalTolExpr;
+        vm.ThermalMaxIterExpr = hb.ThermalMaxIterExpr;
+        vm.ThermalDampingExpr = hb.ThermalDampingExpr;
+        vm.AdvancedExpanded  = vm.AdvancedExpanded || hb.VRelTolExpr.Trim().Length > 0 || hb.ThermalDevices.Trim().Length > 0;
         vm.InitialGuess      = Analysis.IsDcStart(hb.InitialGuess) ? Analysis.InitialGuessDc : hb.InitialGuess.Trim().ToLowerInvariant();
         vm.SeedTolExpr       = hb.SeedTolExpr;
         vm.SeedPeriodsExpr   = hb.SeedPeriodsExpr;

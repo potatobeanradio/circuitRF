@@ -472,6 +472,21 @@ Warm-start *follows the solution branch* (the physically-correct continuation fo
 
 The IV/QV models must remain **defined beyond the solution domain** — intermediate Newton iterates overshoot (deck slide 29: iteration #2's Vds swing exceeds the final solution), so a model that returns garbage outside its fitted range breaks convergence even when the final answer is in-range. This is a stated requirement on nonlinear models, echoed from the deck: smooth, continuously-defined, **extended-domain** I/V and Q/V. Where an SDD's expression nonetheless hits a domain error (`log`/`sqrt` of a non-positive argument, etc.) on an overshooting iterate, the evaluator **clamps the offending operation and emits an obvious user-facing warning** rather than hard-failing the solve (resolving `expressions.md` §18 open item 2) — a hard error would abort a run that would otherwise converge once the iterate returns in-domain; the warning names the model and the operation so the user sees it, rather than burying it in a log.
 
+### 11.3 The electrothermal loop (as built)
+
+`ThermalDevices` and `Rth` on a single-tone directive put an **outer fixed-point loop** around the whole HB solve
+(`HbElectrothermal`), the relaxation coupling rather than a thermal node per device: most built-in models take temperature
+only as a parameter, a pure Rth stamped as an N-port would act at every harmonic, and a transfer Z_th has no passive RC form
+to stamp. Each iteration re-elaborates the design with `Elaborator.DeviceRiseC` — every primitive under a listed path at its
+own resolved temperature plus its rise, stated as `Temp`, the one lever built-in models, compiled models (`$temperature`) and
+a composed core all read — and runs `HbEngine.Run` warm-started from the last `InterfaceV`, without the small-signal sweep and
+noise. A device's power is the time average over its nonlinear core's electrical ports, Σ_p V₀I₀ + ½ Σ_k Re(V_k·conj I_k), from
+`ComputeDevicePortCurrents` at the converged point; state ports and thermal nodes are skipped. The update is
+T ← T + α(T_base + R̃·P − T), stopping when the largest change is under `ThermalTol`; a device whose own thermal node rises in
+the isothermal iteration has its diagonal zeroed in R̃. After convergence one more solve at the final temperatures carries
+the small-signal sweep and noise, and its `LastLinearizedPoint` is the outer engine's. Sweeps get the loop per point;
+multi-tone and load pull are refused or untouched. User-facing description: `docs/user/src/reference/thermal.md#electrothermal-loop`.
+
 ---
 
 ## 12. Guard harmonic and the convergence criterion

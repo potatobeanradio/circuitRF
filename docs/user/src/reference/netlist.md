@@ -288,6 +288,8 @@ The first line is the harmonic-balance analysis; the next two **wrap** it in swe
       <tr><td>GuardHarmonic</td><td>Extra guard harmonic(s) beyond <code>MaxHarm</code> for aliasing safety (0 = none).</td></tr>
       <tr><td>Lambda</td><td>Newton damping factor (1 = full step).</td></tr>
       <tr><td>MaxIter</td><td>Maximum Newton iterations per solve point.</td></tr>
+      <tr><td>ThermalDevices / Rth</td><td>The electrothermal loop: the devices heated by each other's dissipation (<code>"X1 X2"</code>), and the thermal-resistance matrix in °C/W (<code>"52.9 20.5; 20.5 53.2"</code>) or a thermal result's <code>.npy</code> with <code>device=source</code> pairs. Absent, no loop.</td></tr>
+      <tr><td>ThermalTol / ThermalMaxIter / ThermalDamping</td><td>The loop's tolerance in K (0.1), its most iterations (20), and its damping in (0, 1] (1).</td></tr>
     </tbody>
     <caption>HB settings are detailed in <a href="simulations.html#harmonic-balance">Simulations › Harmonic Balance</a>.</caption>
   </table>

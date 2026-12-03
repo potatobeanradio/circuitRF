@@ -2008,6 +2008,11 @@ public sealed class CnlReader
             LambdaExpr        = kv.GetValueOrDefault("Lambda",          "1"),
             MaxIterExpr       = kv.GetValueOrDefault("MaxIter",         "100"),
             VRelTolExpr       = kv.GetValueOrDefault("VRelTol",         ""),   // brief R-hbv-1
+            ThermalDevices     = kv.GetValueOrDefault("ThermalDevices", ""),
+            ThermalRthExpr     = kv.GetValueOrDefault("Rth",            ""),
+            ThermalTolExpr     = kv.GetValueOrDefault("ThermalTol",     ""),
+            ThermalMaxIterExpr = kv.GetValueOrDefault("ThermalMaxIter", ""),
+            ThermalDampingExpr = kv.GetValueOrDefault("ThermalDamping", ""),
             MarginThresholdExpr = kv.GetValueOrDefault(
                 "MarginThreshold", CircuitRF.Core.Design.Analysis.MarginThresholdDefault),
             // The small-signal (probe-tickle) sweep — WSP-5 R-wsp5-1. Every default is EMPTY, so a

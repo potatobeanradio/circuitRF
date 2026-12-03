@@ -5806,3 +5806,21 @@ summation of the injection does not either; it rises as the drive falls (1.97e-9
 rises with drive (7.09e-9 at −50). `PhasedArrayHbTests` Gate 1 and `PatternCutTests`' HB cut now allow 2e-9. The same change moved
 the PowerAmplifier example's run by at most 9.5e-7 of each cube's peak and Loadpull's by 4.5e-6 (their parity hashes recaptured)
 and Hero2's `hb` golden by round-off on nodes that are zero at those harmonics.
+
+## HB electrothermal loop: an outer fixed point, not a thermal node per device (2026-12-03)
+
+`ThermalDevices`/`Rth` on a single-tone `type=hb` run the loop in `HbElectrothermal`: re-elaborate with
+`Elaborator.DeviceRiseC` (each primitive under a listed path at its own `ResolveDeviceC` plus the rise, as `Temp`), run HB
+warm-started from the last `InterfaceV`, read each device's time-averaged dissipation from `ComputeDevicePortCurrents`, and
+relax T ← T + α(T_base + R̃·P − T). The alternative — stamping Rth as a thermal network — was rejected: the built-in models have
+no thermal node, a pure Rth would act at every harmonic, and a transfer Z_th has no passive RC form.
+
+- **No double counting is measured.** A device whose own thermal node (a composed core's thermal port, a compiled model's
+  thermal nodes not held by the host) rises in the isothermal iteration heats itself in its model: its diagonal is zeroed
+  and an Info note says so. A held pin is not a rise.
+- **The residual is |G(T) − T|**, so with α = 1 and one device it is T_base,K·k^(n+1) after n updates (k = R·dP/dT).
+- **Inner runs' warnings are merged** (`MergeDiagnosticsFrom`) into the caller's netlist; the final engine's
+  `LastLinearizedPoint` is copied out. Iterations strip the small-signal sweep and noise; the final solve carries them, and
+  is skipped when the directive asks for neither.
+- **No library** (a test's `new HbEngine(nl, tb)`): the re-elaboration uses an empty `Elaborator`, which a flat bench needs.
+Gate: `HbElectrothermalTests` (closed forms on a diode with `Eg=0 Xti=0`, whose P is exactly linear in kelvin).

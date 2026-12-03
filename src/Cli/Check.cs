@@ -2003,6 +2003,19 @@ internal static class Check
                 { f.Add(CliDiagnostics.CheckNoiseKeys(path, a.Name, ex.Message)); }
             }
 
+            // The electrothermal loop's keys, and the devices they name, against this design — the run's own refusals.
+            foreach (var hba in tb.Analyses.OfType<HarmonicBalanceAnalysis>().Where(a => a.ThermalDevices.Trim().Length > 0))
+            {
+                try
+                {
+                    var et = CircuitRF.Engine.HarmonicBalance.HbEngine.Resolve(hba, nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit).Electrothermal;
+                    if (et is not null && CircuitRF.Engine.HarmonicBalance.HbElectrothermal.Validate(
+                            et, nl, Path.GetDirectoryName(Path.GetFullPath(path))) is { } refusal) f.Add(refusal);
+                }
+                catch (CircuitRF.Engine.HarmonicBalance.HbElectrothermalException ex) { f.Add(ex.Diagnostic); }
+                catch (Exception ex) when (ex is InvalidOperationException or CircuitRF.Core.Expressions.ExpressionException) { }
+            }
+
             // NZ-1: Noise=no on a part that can never be noisy is accepted and does nothing, which is worth a word.
             foreach (var ec in nl.Components)
                 if (ec.NoiseOff && !CircuitRF.Engine.SParameterNoise.CanBeNoisy(ec))
