@@ -237,6 +237,10 @@ sized through thickness alone, at a third of the elements. 1 sizes every solid t
 A whole board meshed one via at a time is still out of reach: its vias are cut out of every layer before a single element is
 made. Use an **effective block** over the board ([Drawing in 3D ▸ Temperature](drawing-in-3d.md#thermal)); `check` warns past 100 via barrels.
 
+At order 2, elements bend to follow a curved surface only when the model has one: a cylinder, sphere or curved part drawn in
+the 3D view. A placed layout's only curves are its drilled via barrels, and those are meshed with straight sides, as an EM
+run meshes them. Bending them made Gmsh spend most of a board's meshing time and moved the temperature by under 0.1 % of its rise.
+
 The remedies, in order:
 
 - state a thin bond line as a **contact resistance** (its thickness over its conductivity) instead of drawing it;

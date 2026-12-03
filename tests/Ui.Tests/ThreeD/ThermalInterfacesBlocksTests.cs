@@ -239,6 +239,88 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
     }
 
     /// <summary>
+    /// A pour shaped like an L under two blocks that cover the L but not the box round it: judged on its box it was kept and cut
+    /// to nothing, and the run refused after meshing ("selected nothing in the mesh"). Judged on its outline it is replaced.
+    /// The laminate, which does reach past the blocks, is still kept.
+    /// </summary>
+    [Fact]
+    public void AnLShapedPourUnderTwoBlocks_IsReplacedThoughItsBoxReachesPastThem()
+    {
+        string ws = Workspace();
+        WriteBoard(ws, """{"$type": "Poly", "Layer": {"Layer": 2, "Datatype": 0}, "Xy": [0, 0, 3000000, 0, 3000000, 1500000, 1500000, 1500000, 1500000, 3000000, 0, 3000000]}""");
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), dz = Z(e, 1) - z0;
+        C3dEffectiveBlock[] blocks =
+        [
+            new() { Name = "south", Min = new(0, 0, z0), Size = new(3000 * Um, 1500 * Um, dz), Enabled = true },
+            new() { Name = "northwest", Min = new(0, 1500 * Um, z0), Size = new(1500 * Um, 1500 * Um, dz), Enabled = true },
+        ];
+        var pour = e.Solids.Single(s => s.Role == Em3dRole.Conductor && s.Primitive is Em3dExtrudedPolygon { Outline.Count: 6 });
+        var together = ThermalEffectiveBlocks.CoveredTogether(doc, e, blocks);
+        Assert.Contains(pour.Name, together);
+        Assert.DoesNotContain(together, n => e.Origins[n].Kind == Em3dObjectKind.Dielectric);
+    }
+
+    /// <summary>
+    /// Close Gaps: blocks drawn by hand stop tens of micrometres short of each other and of the board's edge, and everything
+    /// crossing a strip stays in the run, cut by every block. Closed, the blocks cover the whole board; a side further than
+    /// <see cref="ThermalEffectiveBlocks.GapReach"/> from anything is left as drawn.
+    /// </summary>
+    [Fact]
+    public void CloseGaps_MeetsTheNeighbourAndTheBoardsEdge_WithinReachOnly()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0), dz = Z(e, 1) - z0;
+        doc.EffectiveBlocks =
+        [
+            new() { Name = "west", Min = new(0, 0, z0), Size = new(1470 * Um, 2980 * Um, dz), Enabled = true },
+            new() { Name = "east", Min = new(1500 * Um, 0, z0), Size = new(1500 * Um, 3000 * Um, dz), Enabled = true },
+        ];
+        static HashSet<string> Replaced(C3dDocument d, C3dElaboration el)
+        {
+            var set = new HashSet<string>(ThermalEffectiveBlocks.CoveredTogether(d, el, d.EffectiveBlocks), StringComparer.Ordinal);
+            foreach (var b in d.EffectiveBlocks) set.UnionWith(ThermalEffectiveBlocks.Lower(d, el, b, el.Technology!, 1, out _)!.Removed);
+            return set;
+        }
+        Assert.True(ThermalEffectiveBlocks.Coverage(doc, e, Replaced(doc, e))!.Value.Covered < 1);
+
+        var moves = ThermalEffectiveBlocks.ClosedGaps(doc, e);
+        var west = Assert.Single(moves);
+        Assert.Equal(("west", new C3dPoint3(0, 0, z0), new C3dPoint3(1500 * Um, 3000 * Um, dz)), (west.Name, west.Min, west.Size));
+        doc.EffectiveBlocks[0].Min = west.Min;
+        doc.EffectiveBlocks[0].Size = west.Size;
+        var after = Replaced(doc, e);
+        Assert.Equal(1, ThermalEffectiveBlocks.Coverage(doc, e, after)!.Value.Covered, 9);
+        var barrels = e.Solids.Where(s => s.Role != Em3dRole.Air && e.Origins[s.Name].Kind == Em3dObjectKind.Via).Select(s => s.Name).ToList();
+        Assert.NotEmpty(barrels);
+        Assert.All(barrels, b => Assert.Contains(b, after));
+
+        // 1.2 mm apart: drawn so on purpose, left alone
+        doc.EffectiveBlocks[0].Size = new(900 * Um, 3000 * Um, dz);
+        doc.EffectiveBlocks[1].Min = new(2100 * Um, 0, z0);
+        doc.EffectiveBlocks[1].Size = new(900 * Um, 3000 * Um, dz);
+        Assert.Empty(ThermalEffectiveBlocks.ClosedGaps(doc, e));
+
+        // the editor's Close Gaps Between Blocks: the same sides, one undo entry
+        doc.EffectiveBlocks[0].Size = new(1470 * Um, 2980 * Um, dz);
+        doc.EffectiveBlocks[1].Min = new(1500 * Um, 0, z0);
+        doc.EffectiveBlocks[1].Size = new(1500 * Um, 3000 * Um, dz);
+        string path = WriteC3d(ws, doc);
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        using var vm = new CircuitRF.Ui.ThreeD.C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => new PatchRecordingBackend(),
+                                                                  () => Path.Combine(ws, ".cws"), posted.Enqueue);
+        vm.Start();
+        Assert.True(SpinWait.SpinUntil(() => { while (posted.TryDequeue(out var a)) a(); return vm.Elaboration is { Ok: true }; },
+                                       TimeSpan.FromSeconds(30)), "the model never elaborated");
+        Assert.Null(vm.CloseEffectiveBlockGaps());
+        Assert.Equal((west.Min, west.Size), (vm.Document.EffectiveBlocks[0].Min, vm.Document.EffectiveBlocks[0].Size));
+        vm.UndoRedo.Undo();
+        Assert.Equal(new C3dPoint3(1470 * Um, 2980 * Um, dz), vm.Document.EffectiveBlocks[0].Size);
+    }
+
+    /// <summary>
     /// The precedence cuts a prism can state are made as polygons before Gmsh (GmshPrismCuts): a block over most of a board cuts its
     /// planes (holed by the vias) and its laminate band by band. Solved both ways — the cuts as polygons, and every cut left to
     /// Gmsh — the same board reads the same temperature, and Gmsh is left fewer cuts.
@@ -273,6 +355,30 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         output.WriteLine($"T: {planar:F4} °C with the cuts as polygons ({planarCuts} cutting operands left to Gmsh), {gmsh:F4} °C with Gmsh's ({Cuts()})");
         Assert.True(planarCuts < Cuts());
         Assert.Equal(gmsh - 25, planar - 25, 0.01 * (gmsh - 25));
+    }
+
+    /// <summary>
+    /// A second-order thermal mesh is curved only when a solid is genuinely curved, as an EM mesh is: on an imported board whose
+    /// only curves were its via barrels, Gmsh's elastic curving took 433 s of a 529 s mesh and improved no element. A board's
+    /// drilled barrels leave it straight-sided; a cylinder drawn in the view curves it.
+    /// </summary>
+    [Fact]
+    public void ASecondOrderThermalMesh_IsCurvedOnlyByACurvedSolid_NotByTheBoardsVias()
+    {
+        string ws = Workspace();
+        WriteBoard(ws);
+        var (doc, e, _) = BoardDocument(ws);
+        long z0 = Z(e, 0);
+        doc.Objects = [BoxDbu("sink", "Copper", 0, 0, z0 - 300 * Um, 3000 * Um, 3000 * Um, 300 * Um)];
+        e = C3dElaborator.ElaborateOnce(doc, WriteC3d(ws, doc), null);
+        var t = new CemThermal { Boundaries = [Fixed("sink/zmin")], Mesh = new CemThermalMesh { Order = 2 } };
+        var low = ThermalLowerings.Build(doc, e, t, 1, out string? why);
+        Assert.True(low is not null, why);
+        Assert.Contains(low!.Input.Solids, s => s.Primitive is Em3dCylinder);
+        Assert.Contains(GmshGeoWriter.StraightSidedLine, low.Gmsh.Geo);
+        Assert.DoesNotContain(GmshGeoWriter.CurvingLine, low.Gmsh.Geo);
+        var pin = new Em3dSolid("pin", "Copper", Em3dRole.Conductor, new Em3dCylinder(new Point3(0, 0, -1e-3), new Point3(0, 0, -0.5e-3), 1e-4), 999);
+        Assert.True(GmshGeoWriter.CurvedThermal(low.Input with { Solids = [.. low.Input.Solids, pin] }));
     }
 
     /// <summary>
@@ -709,7 +815,7 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
 
     /// <summary>A 3 mm board: top, inner and bottom copper planes (70 µm) over the whole board, two 200 µm laminate layers,
     /// and a 4 × 4 field of plated vias (300 µm drill, 50 µm wall) at a 500 µm pitch under the middle.</summary>
-    private static void WriteBoard(string ws)
+    private static void WriteBoard(string ws, string? layer2 = null)
     {
         var tech = TechPersistence.LoadFromFile(Path.Combine(PalaceBackendTests.RepoRoot(), "examples", "3D EM", "tech", "via-transition.ctech"));
         tech.Name = "board";
@@ -728,7 +834,7 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         string clay = $$"""
             {"FormatVersion": 1, "DbuPerMicron": 1000, "DisplayUnit": "Um", "SnapDbu": 1000, "AngleMode": "AnyAngle",
              "TechRef": "../../board.ctech",
-             "Shapes": [{{Rect(1)}}, {{Rect(2)}}, {{Rect(4)}}, {{string.Join(", ", vias)}}], "Instances": []}
+             "Shapes": [{{Rect(1)}}, {{layer2 ?? Rect(2)}}, {{Rect(4)}}, {{string.Join(", ", vias)}}], "Instances": []}
             """;
         string dir = Path.Combine(ws, "Board", "layout");
         Directory.CreateDirectory(dir);

@@ -14,6 +14,7 @@
 
 using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em3d;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Engine.Em3d;
 
@@ -373,6 +374,7 @@ public static class ThermalLowerings
         var input = new GmshThermalInput(solids, [.. sheets, .. patches], faces, exposed, meshRegions, Sizing(t.Mesh, scale))
         {
             Voids = voids, Clip = clip, CutPlanes = cutPlanes, Symmetry = symmetry, WireLines = ThermalWireLowering.SizeLines(plans),
+            ArtworkBarrels = Em3dGenerator.ArtworkBarrels(e.Solids, e.Origins),
         };
         var gmsh = GmshGeoWriter.WriteThermal(input);
         if (!gmsh.Ok) { refusal = gmsh.Refusal; return null; }

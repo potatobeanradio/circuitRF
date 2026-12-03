@@ -1238,6 +1238,10 @@ public sealed partial class C3dEditorViewModel
         if (item.Kind == EffectiveBlockKind)
             items.Add(new Viewer3DMenuItem("Fit Height to Vias", () => Report(FitEffectiveBlockToVias(name)),
                 Tip: "From the bottom of the lowest via under it to the top of the highest: a block replaces a via only when it holds the whole via."));
+        if (item.Kind == EffectiveBlockKind)
+            items.Add(new Viewer3DMenuItem("Close Gaps Between Blocks", () => Report(CloseEffectiveBlockGaps()),
+                Tip: "Moves the enabled blocks' sides out to meet a neighbouring block or the board's edge when they stop short of it by up to 1 mm: " +
+                     "anything crossing a gap stays in the run, cut by every block it touches."));
         items.Add(hideShow);
         items.Add(Viewer3DMenuItem.Separator);
         items.Add(new Viewer3DMenuItem("Delete", () => DeleteThermalPlace(name)));

@@ -1512,7 +1512,7 @@ public static class C3dThermal
             => Diagnostic.Create(BlockGapsId, DiagnosticSeverity.Warning,
                  "Thermal setup '{setup}': the effective blocks leave {pct} of the board ({mm2} mm²) uncovered, in strips between or beside " +
                  "them. The {kept} board solid(s) crossing those strips are meshed as drawn and cut by every block they touch, which " +
-                 "takes most of the run's meshing time. Draw the blocks edge to edge and out to the board's edge.",
+                 "takes most of the run's meshing time. Right-click a block ▸ Close Gaps Between Blocks, or draw them edge to edge and out to the board's edge.",
                  ("setup", setup), ("pct", open < 0.001 ? "under 0.1 %" : (100 * open).ToString("0.#", CultureInfo.InvariantCulture) + " %"),
                  ("mm2", (openM2 * 1e6).ToString("G3", CultureInfo.InvariantCulture)), ("kept", kept.ToString(CultureInfo.InvariantCulture)));
         public const string ViaSummaryId = "c3d.thermal.via-summary";

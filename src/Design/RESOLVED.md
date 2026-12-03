@@ -33180,3 +33180,29 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   real holes went to layers nothing named. `GerberLayerCascade.AsDrillMap` demotes a NAME-only (rung 3) drill identity
   to *Drill Map* when the set has drill files that are plated or say nothing; a file declared as drill data (X2, job
   file) is never second-guessed.
+
+## Effective blocks: replacement judged on the outline, and Close Gaps (2026-12-02)
+
+- **`CoveredTogether` judged a solid on its BOX.** A pour shaped like an L (or any non-rectangular copper) lying wholly
+  under the blocks has a box reaching past them, so it stayed in the run, was cut to nothing by the blocks, and the run
+  refused after 8 min 49 s of meshing with "'…' (a dielectric or air solid) selected nothing in the mesh" for 15 such pours
+  on a hand-tiled board. It now judges the plan-view outline (holes included), with every block OVER the outline (not
+  merely its box) required to hold the solid's height. One block holding the solid's box is still `Lower`'s case.
+  (`Describe` calls every Volume group "a dielectric or air solid" — these were copper; the wording was left alone.)
+- **Blocks drawn by hand to tile a board stop tens of µm short of each other** (23.6 µm and 52 µm on that board, from
+  edges snapped to a heat source on one side and not the other). Every pour, slab and via crossing a strip stays meshed and
+  cut by each block, and each block added makes another seam — so drawing MORE blocks left MORE vias meshed, which reads
+  as the blocks getting worse. `ClosedGaps` (right-click a block ▸ Close Gaps Between Blocks, one undo entry) moves each
+  enabled block's sides out to the nearest facing block side or the laminate's extent within `GapReach` (1 mm), in document
+  order so a gap closes from one side only, and leaves a side that would make the block an `Intruder`. On that board:
+  372 of 372 vias replaced, 100 % covered, and the whole run (mesh + 3-point sweep) took 30 s.
+- **Where the user's 8 min 49 s went was not the strips: Gmsh's high-order ELASTIC optimisation took 433 s of it** (Windows
+  build; 15 s on a Mac's Gmsh for the same model) and left the worst element where it was — no element in ]0, 0.2] before
+  or after. The thermal writer always wrote `Mesh.HighOrderOptimize = 2`; the EM writer has curved only genuinely curved
+  geometry since brief-emb-2. `GmshGeoWriter.CurvedThermal` now applies the same rule (layout barrels and their air cores
+  never curve; a `.c3d`'s own cylinder, sphere or curved part does). On the via-field test board at order 2: 32.951 °C
+  straight against 32.958 °C curved (0.09 % of the rise), 29.7 s against 46.4 s.
+- **The original, un-closed blocks now mesh (500k nodes, 46 s on a Mac) but do not SOLVE in reasonable time**: with k(T) on,
+  each Newton step runs BiCGStab (2,000-iteration cap, then LU fallback) on a mesh full of sliver tetrahedra from the strips
+  (worst gamma 2e-5); the first of three power points was still running when a 20-minute watchdog stopped it. Closed, the
+  same board solves in 30 s. Not fixed: the solver's behaviour on that mesh is its own question.

@@ -121,15 +121,17 @@ public static class ThermalEffectiveBlocks
     public const double CoverTolerance = 1e-6;
 
     /// <summary>
-    /// The solids a set of enabled blocks replaces TOGETHER: each one a block may replace whose box their boxes cover between
-    /// them, though no single block holds it. Blocks tiling a board left a pour or a dielectric slab running across two of
-    /// them in the run, cut to nothing by the blocks it lay under: its empty remains selected nothing in the mesh, and the run
-    /// refused after the whole geometry had been built. Judged on the solid's box, so a solid reaching beyond the blocks is kept
-    /// (and cut, keeping the part outside), as one reaching out of a single block is.
+    /// The solids a set of enabled blocks replaces beyond what each one's <see cref="Lower"/> removes: each one a block may
+    /// replace whose OUTLINE the blocks cover between them, though no single block holds its box. Blocks tiling a board left a
+    /// pour or a dielectric slab running across two of them in the run, cut to nothing by the blocks it lay under: its empty
+    /// remains selected nothing in the mesh, and the run refused after the whole geometry had been built. Judged on the solid's
+    /// plan-view outline, not its box: an L-shaped pour inside the blocks has a box reaching past them, and judged on the box it
+    /// was kept and cut to nothing in the same way — under one block as under several. A solid reaching beyond the blocks is kept
+    /// (and cut, keeping the part outside), and so is one any block over it fails to hold top to bottom.
     /// </summary>
     public static IReadOnlyList<string> CoveredTogether(C3dDocument doc, C3dElaboration e, IReadOnlyList<C3dEffectiveBlock> blocks)
     {
-        if (blocks.Count < 2) return [];
+        if (blocks.Count == 0) return [];
         double tol = 1e-6 / doc.DbuPerMicron;
         var boxes = blocks.Select(b => Box(doc, b)).ToList();
         var covered = new List<string>();
@@ -137,12 +139,16 @@ public static class ThermalEffectiveBlocks
         {
             if (!Replaceable(e, s)) continue;
             var bb = Em3dProblem.Bounds(s.Primitive);
-            // the blocks reaching it, each holding its whole height
             var under = boxes.Where(x => Cuts(bb, x.Min, x.Max, tol)).ToList();
-            if (under.Count < 2 || under.Any(x => bb.Z0 < x.Min.Z - CoverTolerance || bb.Z1 > x.Max.Z + CoverTolerance)) continue;
-            var footprint = Rect(new Point3(bb.X0, bb.Y0, 0), new Point3(bb.X1, bb.Y1, 0));
-            var cover = Clipper.Union(new Paths64(under.SelectMany(x => Rect(x.Min, x.Max))), FillRule.NonZero);
-            var left = Clipper.Difference(footprint, Clipper.InflatePaths(cover, CoverTolerance * Nm, JoinType.Miter, EndType.Polygon), FillRule.NonZero);
+            if (under.Count == 0) continue;
+            if (under.Any(x => Within(bb, x.Min, x.Max, CoverTolerance))) continue;   // one block holds its box: Lower removes it
+            if (Footprint(s.Primitive) is not { } drawn) continue;
+            var outline = Clipper.Union(drawn, FillRule.EvenOdd);
+            // the blocks over its outline (not merely its box), each holding its whole height
+            var over = under.Where(x => Clipper.Intersect(outline, Rect(x.Min, x.Max), FillRule.NonZero).Sum(p => Math.Abs(Clipper.Area(p))) > 0).ToList();
+            if (over.Count == 0 || over.Any(x => bb.Z0 < x.Min.Z - CoverTolerance || bb.Z1 > x.Max.Z + CoverTolerance)) continue;
+            var cover = Clipper.Union(new Paths64(over.SelectMany(x => Rect(x.Min, x.Max))), FillRule.NonZero);
+            var left = Clipper.Difference(outline, Clipper.InflatePaths(cover, CoverTolerance * Nm, JoinType.Miter, EndType.Polygon), FillRule.NonZero);
             if (left.Count == 0 || left.Sum(p => Math.Abs(Clipper.Area(p))) == 0) covered.Add(s.Name);
         }
         return covered;
@@ -366,6 +372,81 @@ public static class ThermalEffectiveBlocks
         int kept = e.Solids.Count(s => s.Role != Em3dRole.Air && Replaceable(e, s) && !replaced.Contains(s.Name)
                                        && boxes.Any(x => Cuts(Em3dProblem.Bounds(s.Primitive), x.Min, x.Max, tol)));
         return (Math.Clamp(1 - open / area, 0, 1), open / (Nm * Nm), kept);
+    }
+
+    /// <summary>How far Close Gaps reaches, metres: a block side stopping short of a neighbouring block or the board's edge by more
+    /// than this is left where it is, as drawn on purpose.</summary>
+    public const double GapReach = 1e-3;
+
+    /// <summary>One block Close Gaps moves: its new corner and size, DBU, and the most any of its sides moved, metres.</summary>
+    public sealed record BlockMove(string Name, C3dPoint3 Min, C3dPoint3 Size, double LargestM);
+
+    /// <summary>
+    /// Close Gaps — each enabled block's sides moved out to meet the nearest facing side of another enabled block, or the board's
+    /// edge (its laminate's footprint), when they stop short of it by no more than <see cref="GapReach"/>. Blocks drawn by hand to
+    /// tile a board stop tens of micrometres short of each other, and every pour, slab and via crossing those strips stays in
+    /// the run, cut by each block it touches: each block added makes another seam, and more vias stay meshed one by one. Blocks
+    /// are taken in the document's order, each seeing its neighbours as already moved, so a gap is closed from one side only.
+    /// Heights are left alone (Fit Height to Vias sets them), and so is a side that would cut into a part on the board. Empty
+    /// when nothing moves.
+    /// </summary>
+    public static IReadOnlyList<BlockMove> ClosedGaps(C3dDocument doc, C3dElaboration e)
+    {
+        var enabled = doc.EffectiveBlocks.Where(b => b.Enabled).ToList();
+        if (enabled.Count == 0) return [];
+        double dbuPerM = doc.DbuPerMicron * 1e6;
+        long reach = (long)Math.Round(GapReach * dbuPerM);
+        // the board's extent, DBU: its laminate's footprint
+        long? bx0 = null, by0 = null, bx1 = null, by1 = null;
+        foreach (var s in e.Solids)
+            if (s.Role != Em3dRole.Air && e.Origins.TryGetValue(s.Name, out var o) && o.StackupEntry is not null && o.Kind == Em3dObjectKind.Dielectric
+                && Footprint(s.Primitive) is { } fp && fp.Count > 0)
+            {
+                var r = Clipper.GetBounds(fp);
+                long D(long nm) => (long)Math.Round(nm / Nm * dbuPerM, MidpointRounding.AwayFromZero);
+                bx0 = Math.Min(bx0 ?? long.MaxValue, D(r.left)); bx1 = Math.Max(bx1 ?? long.MinValue, D(r.right));
+                by0 = Math.Min(by0 ?? long.MaxValue, D(r.top)); by1 = Math.Max(by1 ?? long.MinValue, D(r.bottom));
+            }
+        // [x0, y0, x1, y1] per block, moved in place
+        var box = enabled.Select(b => new[] { b.Min.X, b.Min.Y, b.Min.X + b.Size.X, b.Min.Y + b.Size.Y }).ToList();
+        var largest = new long[enabled.Count];
+        for (int i = 0; i < box.Count; i++)
+            for (int side = 0; side < 4; side++)
+            {
+                var me = box[i];
+                int axis = side % 2;                 // 0 x, 1 y
+                bool high = side >= 2;               // the side at x1 / y1
+                long at = me[side];
+                long best = long.MaxValue;
+                for (int j = 0; j < box.Count; j++)
+                {
+                    if (j == i) continue;
+                    var other = box[j];
+                    int across = 1 - axis;
+                    // the other block faces this side only where their spans along the side overlap
+                    if (!(other[across] < me[across + 2] && other[across + 2] > me[across])) continue;
+                    long gap = high ? other[axis] - at : at - other[axis + 2];
+                    if (gap > 0) best = Math.Min(best, gap);
+                }
+                long? edge = (axis, high) switch { (0, false) => bx0, (0, true) => bx1, (1, false) => by0, _ => by1 };
+                if (edge is { } ed && (high ? ed - at : at - ed) is var toEdge && toEdge > 0) best = Math.Min(best, toEdge);
+                if (best == long.MaxValue || best > reach) continue;
+                me[side] = high ? at + best : at - best;
+                // a side moved into a part on the board (not board, plane or via) would make the block refuse: left as drawn
+                var trial = new C3dEffectiveBlock { Name = enabled[i].Name, Min = new(me[0], me[1], enabled[i].Min.Z),
+                                                    Size = new(me[2] - me[0], me[3] - me[1], enabled[i].Size.Z), Enabled = true };
+                if (Intruder(doc, e, trial) is not null) { me[side] = at; continue; }
+                largest[i] = Math.Max(largest[i], best);
+            }
+        var moves = new List<BlockMove>();
+        for (int i = 0; i < enabled.Count; i++)
+        {
+            if (largest[i] == 0) continue;
+            var b = enabled[i];
+            var (x0, y0, x1, y1) = (box[i][0], box[i][1], box[i][2], box[i][3]);
+            moves.Add(new BlockMove(b.Name, new C3dPoint3(x0, y0, b.Min.Z), new C3dPoint3(x1 - x0, y1 - y0, b.Size.Z), largest[i] / dbuPerM));
+        }
+        return moves;
     }
 
     /// <summary>The blocks leave less than this share of the board uncovered: a gap left by hand between blocks meant to tile it.</summary>

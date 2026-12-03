@@ -81,6 +81,10 @@ public sealed record GmshThermalInput(IReadOnlyList<Em3dSolid> Solids, IReadOnly
     /// (metres): a Distance field refines the solid a wire runs through. The wire itself is not geometry here.</summary>
     public IReadOnlyList<(IReadOnlyList<Point3> Points, double SizeM)> WireLines { get; init; } = [];
 
+    /// <summary>The round solids that are a layout's drilled barrels (<see cref="Em3dProblem.ArtworkBarrels"/>): already faceted
+    /// in the artwork, so they never make a second-order mesh curved.</summary>
+    public IReadOnlyCollection<string> ArtworkBarrels { get; init; } = [];
+
     /// <summary>brief-emdc-1 — the input may hold sheets and no solid: a DC conduction mesh of a structure drawn as sheets (a
     /// microstrip whose trace and ground are both sheets) is a surface mesh. A thermal run never sets it, so a thermal problem
     /// with no solid is still refused.</summary>
@@ -485,11 +489,22 @@ public static partial class GmshGeoWriter
         L($"Field[{min}] = Min; Field[{min}].FieldsList = {{{string.Join(", ", fields)}}};");
         L($"Background Field = {min};");
         L($"Mesh.ElementOrder = {z.Order};");
-        if (z.Order == 2) L("Mesh.HighOrderOptimize = 2;");
+        // Curved and optimised only when a solid is genuinely curved, as an EM script is (brief-emb-2 R-emb2-1): on an imported
+        // board whose only curves are its via barrels, the elastic optimisation took 433 s of a 529 s mesh and left the worst
+        // element where it found it (no element in ]0, 0.2] before or after).
+        if (z.Order == 2) L(CurvedThermal(input) ? CurvingLine : StraightSidedLine);
         L("Mesh.MshFileVersion = 2.2;");
         L("Mesh.Binary = 1;");
 
         return new GmshLowering(g.ToString(), groups, GroupsJson(groups), null, kernelFiles);
+    }
+
+    /// <summary>Whether a thermal script curves its second-order elements: a meshed solid, or an air solid cutting one, with a
+    /// genuinely curved surface that is not one of the layout's drilled barrels.</summary>
+    public static bool CurvedThermal(GmshThermalInput input)
+    {
+        var barrels = input.ArtworkBarrels as IReadOnlySet<string> ?? input.ArtworkBarrels.ToHashSet(StringComparer.Ordinal);
+        return input.Solids.Concat(input.Voids).Any(s => !barrels.Contains(s.Name) && IsCurved(s.Primitive));
     }
 
     private static (double X0, double Y0, double Z0, double X1, double Y1, double Z1) SheetExtent(IReadOnlyList<GmshThermalSheet> sheets)

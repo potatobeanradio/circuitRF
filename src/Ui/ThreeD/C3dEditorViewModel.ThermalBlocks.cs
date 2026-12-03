@@ -56,6 +56,40 @@ public sealed partial class C3dEditorViewModel
     }
 
     /// <summary>
+    /// Close Gaps Between Blocks — every enabled block's sides moved out to meet a neighbouring block or the board's edge when
+    /// they stop short of it by up to a millimetre (<see cref="ThermalEffectiveBlocks.ClosedGaps"/>): one undo entry. Null, or why
+    /// not.
+    /// </summary>
+    public string? CloseEffectiveBlockGaps()
+    {
+        if (Elaboration is not { Ok: true } e) return "The model does not elaborate, so the board under the blocks cannot be found.";
+        var moves = ThermalEffectiveBlocks.ClosedGaps(Document, e);
+        if (moves.Count == 0)
+        {
+            StatusMessage = "No enabled effective block stops short of another or of the board's edge by 1 mm or less.";
+            return null;
+        }
+        string? refusal = EditNames(moves.Count == 1 ? $"Close gaps of {moves[0].Name}" : $"Close gaps between {moves.Count} blocks", (doc, _) =>
+        {
+            foreach (var m in moves)
+            {
+                if (doc.EffectiveBlocks.FirstOrDefault(x => x.Name == m.Name) is not { } copy) return $"This 3D view has no effective block named '{m.Name}'.";
+                foreach (var (path, value) in new[] { ("Min[0]", m.Min.X), ("Min[1]", m.Min.Y), ("Size[0]", m.Size.X), ("Size[1]", m.Size.Y) })
+                {
+                    if (C3dBindings.Find(copy, path) is not { } f) return $"'{m.Name}' has no {path}.";
+                    C3dBindings.SetExpr(f.Owner, f.Spec, f.Component, null);     // a bound side gives way to the closed one
+                    C3dBindings.SetNumber(f.Owner, f.Spec, f.Component, value);
+                }
+            }
+            return null;
+        });
+        if (refusal is null)
+            StatusMessage = $"Closed the gaps of {string.Join(", ", moves.Select(m => $"'{m.Name}'"))}; the largest side moved " +
+                            $"{(moves.Max(m => m.LargestM) * 1e6).ToString("G4", CultureInfo.InvariantCulture)} µm.";
+        return refusal;
+    }
+
+    /// <summary>
     /// R-em3d76-4a — the symmetry plane face <paramref name="face"/> of scene object <paramref name="id"/> would declare: its
     /// normal axis and coordinate, when the face is flat, axis-aligned and on the model's extent; else null with why.
     /// </summary>

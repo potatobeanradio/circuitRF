@@ -851,14 +851,17 @@ public static partial class GmshGeoWriter
     {
         if (settings.StraightSided) return false;
         var barrels = problem.ArtworkBarrels as IReadOnlySet<string> ?? problem.ArtworkBarrels.ToHashSet(StringComparer.Ordinal);
-        return problem.Solids.Any(s => !barrels.Contains(s.Name) && s.Primitive switch
-        {
-            Em3dCylinder or Em3dSphere or Em3dTruncatedSphere or Em3dEllipsoid => true,
-            Em3dSweep w => w.Section == Em3dSection.Circle,
-            Em3dShapeSolid k => k.Faces.Count == 0 || k.Faces.Any(f => Em3dShapeSolid.IsCurved(f.Kind)),
-            _ => false,
-        });
+        return problem.Solids.Any(s => !barrels.Contains(s.Name) && IsCurved(s.Primitive));
     }
+
+    /// <summary>Whether <paramref name="p"/> has a genuinely curved surface (an imported shape with no face list is taken as curved).</summary>
+    internal static bool IsCurved(Em3dPrimitive p) => p switch
+    {
+        Em3dCylinder or Em3dSphere or Em3dTruncatedSphere or Em3dEllipsoid => true,
+        Em3dSweep w => w.Section == Em3dSection.Circle,
+        Em3dShapeSolid k => k.Faces.Count == 0 || k.Faces.Any(f => Em3dShapeSolid.IsCurved(f.Kind)),
+        _ => false,
+    };
 
     /// <summary>brief-emb-2 R-emb2-1 — whether <paramref name="lowering"/>'s script curves its second-order elements.</summary>
     public static bool Curves(GmshLowering lowering) => lowering.Geo?.Contains(CurvingLine, StringComparison.Ordinal) == true;

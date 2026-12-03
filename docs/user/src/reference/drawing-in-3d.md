@@ -1525,7 +1525,11 @@ under it, it takes the board's thickness. On a whole board, cover all of it, not
 the blocks is meshed with its copper as drawn, and that costs far more than the vias. The thermal page (and a run's
 messages) says how many vias the model has, how many the blocks replace and how much of the board they cover. Blocks that
 nearly cover the board but leave strips between them are warned of: every slab and pour crossing a strip is meshed as
-drawn and cut by each block it touches, which can take minutes where blocks drawn edge to edge take seconds. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
+drawn and cut by each block it touches, which can take minutes where blocks drawn edge to edge take seconds, and a via on
+a strip stays meshed, so each block added by hand can leave more vias outside, not fewer. Right-click a block ▸ **Close Gaps
+Between Blocks** moves every enabled block's sides out to meet the neighbouring block or the board's edge where they stop
+short of it by up to 1 mm (one undo step; a side that would cut into a part on the board is left as drawn). A pour or slab
+lying wholly under the blocks is replaced even when it runs across several of them. The mixture, per layer of the box (every height a replaced solid starts or stops), from the area fractions of
 copper, dielectric and void measured exactly over the box's footprint:
 
 - through the layer, k_z = f_Cu·k_Cu + f_d·k_d;
