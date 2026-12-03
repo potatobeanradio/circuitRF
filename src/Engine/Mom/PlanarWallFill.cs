@@ -120,10 +120,17 @@ public static partial class PlanarBandFill
         var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
         if (walls.Length == 0) return;
         var we = new WallEntries(cores, set, levels, pr, omega);
-        PlanarFill.ForRowsOf(cores.Settings, walls.Length, k =>
+        // Parallel over ENTRIES, not rows: a board has a handful of wall rows — often no more than the row loop's serial
+        // cutoff — and each is as long as the mesh. Every (w, j) is still written exactly once, so the matrix does not
+        // depend on the schedule. start[k] is the flat index of wall k's first entry.
+        var start = new int[walls.Length + 1];
+        for (int k = 0; k < walls.Length; k++) start[k + 1] = start[k] + walls[k] + 1;
+        PlanarFill.ForRowsOf(cores.Settings, start[^1], e =>
         {
-            int w = walls[k];
-            for (int j = 0; j <= w; j++) z.Lower(w, j) += we.Entry(w, j);
+            int k = Array.BinarySearch(start, e);
+            if (k < 0) k = ~k - 1;
+            int w = walls[k], j = e - start[k];
+            z.Lower(w, j) += we.Entry(w, j);
         });
     }
 
