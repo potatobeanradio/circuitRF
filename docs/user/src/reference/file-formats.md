@@ -186,7 +186,7 @@ except temperatures, in °C.
 
 | Field | What it holds |
 |---|---|
-| `FormatVersion` | `1`. A file from a newer circuitRF is refused, saying so. |
+| `FormatVersion` | `1`, or `2` for a document holding a passive family of several parameters. A file from a newer circuitRF is refused, saying so. |
 | `Kind` | `Active` (a FET) or `Passive` (an N-port). |
 | `BasePeriphery` | `Fingers` and `UnitWidth` (`"125 um"`) of the measured device. `Active` only. |
 | `DataSets` | Each with a `Name`, a `Kind`, its `Sources`, its `Conditions`, its `Import` settings and any `Exclusions`. |
@@ -216,7 +216,10 @@ A data set's `Kind` is `DcIv`, `PulsedIv`, `SParams` (CW multi-bias), `PulsedSPa
   and `{ig}`, each optionally with its unit, `{id:mA}`. A space matches any run of spaces and `*`
   matches anything. `Vgs{vgs}_Vds{vds}` reads `Vgs-1.5_Vds10.s2p`. A `PassiveSParams` set needs no
   pattern; a family over a geometry value reads it with `{geometry}`: `spiral_{geometry}t` reads
-  `spiral_2.5t.s2p`, and `{geometry:um}` a length in micrometres.
+  `spiral_2.5t.s2p`, and `{geometry:um}` a length in micrometres. In a passive set every other field
+  is a geometry parameter by its own name, up to four of them: `spiral_n{turns}_w{w:um}` reads
+  `spiral_n3_w2.s2p` as turns 3 and w 2 µm, and with `PatternSource` `comment`, `family: turns={turns} w={w}`
+  reads a comment line. A transistor's field (`{T}`) is refused there, and so is `{geometry}` beside a named one.
 - `csv` — CSV or TSV. `Columns` maps a column (its header, or its number from 1 with `"Header": false`)
   to `vgs`, `vds`, `ig`, `id`, `T`, `vgsi` or `vdsi`, with the `Unit` its numbers are in. A cell that
   carries its own unit (`12 mA`) uses it.
@@ -372,14 +375,18 @@ number of S biases fitted, and `Gm` and `Gds`, the RMS residuals in S of `gm_RF 
 | `Topology` | A library topology — `series-rlc`, `parallel-rlc`, `inductor-skin`, `capacitor-esr-esl`, `resistor-parasitics`, `pi`, `tee`, `bond-wire`, `via`, `spiral`, `mim`, `tline-pads` — or a `.csch` relative to the `.cmc` whose pins 1…N are the ports. |
 | `Variables` | Per variable `Min`, `Max`, `Lock`, `Tie` and `Value`, as the network block has them. Bounds default to 0 … 1000× the starting value. |
 | `Fit` | `Weighting` (`Uniform`, or `Band` with `Band` in Hz and `Emphasis`, default 10), `Starts` (2), `Seed` (1), `Algorithm` (`cmaes` or `de`), `Budget`, `ProposalBudget` (40 per variable), `PoorRelativeError` (0.2), `PoorCorrelation` (0.95). |
-| `Family` | Fit every block as one model over a geometry: `Geometry` (the parameter's name, e.g. `turns`), `Form` (`Auto`, `Constant`, `Linear`, `Quadratic`, `Cubic` or `Rational`), `Monotone`, `HeldOut` (the geometry checked and not trained on; absent: the middle one). |
+| `Family` | Fit every block as one model over a geometry: `Geometry` (the parameter's name, e.g. `turns`, or a list of up to four, `["turns", "w"]`, each a field the set's pattern reads), `Form` (`Auto`, `Constant`, `Linear`, `Quadratic`, `Cubic` or `Rational`; with several parameters the degree is the total degree), `Monotone` (along every parameter), `HeldOut` (the geometry checked and not trained on, a list aligned with `Geometry` for several; absent: the middle one, or the block nearest the centre of the box). |
 | `Export` | `Cell`, `Library` (a folder relative to the `.cmc`) and an optional `Symbol` (`.csym`); absent symbol: a box with N pins. |
 
 `Result` holds the `Topology`, the fitted `Values` (base SI), `Cost`, `RmsDeltaS` and `Aic`, a family's laws
 (`Family`: the geometry's range, the held-out geometry and its |ΔS|, and per variable its `Form` and `Coefficients` in
-the normalised geometry `(g − Mid)/Half`), and the `Report` lines. The exported cell's parameters are the variables,
-defaulting to the fitted values; a family's are the geometry first and every element as an expression of it, with a
-warning when a schematic sets the geometry outside the range the family was fitted over.
+the normalised geometry `(g − Mid)/Half`), and the `Report` lines. With several parameters `Geometry`, `Lo`, `Hi`,
+`HeldOut`, `Mid` and `Half` are lists in the order of `Geometry`, and the coefficients are in graded order — `1, x1,
+x2, x1², x1·x2, x2²` for a quadratic in two, `a0, a1, a2, b1, b2` for a rational. The exported cell's parameters are
+the variables, defaulting to the fitted values; a family's are the geometry first (each of its parameters, in order)
+and every element as an expression of it, with a warning, once per parameter, when a schematic sets one outside the
+range the family was fitted over. The check is the box of those ranges, not the hull of the points: data that does
+not fill the box is extrapolated inside it without a warning.
 
 The data read from the sources is cached in `<name>.cmc-cache/`. When a source changes it is read
 again; when one goes missing the cached copy is used, with a warning. A step's arrays are cached there

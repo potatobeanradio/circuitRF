@@ -109,7 +109,7 @@ of the network step alone still refuses.
 
 A Touchstone set takes its bias from each file's name or comment lines through a pattern such as
 `Vgs{vgs}_Vds{vds}_Id{id:mA}`. The fields are `{vgs}`, `{vds}`, `{T}`, `{id}`, `{ig}` and, for a passive family,
-`{geometry}`.
+`{geometry}`, or up to four geometry parameters by name: `spiral_n{turns}_w{w:um}`.
 
 Each data set states the conditions it was measured under. Every condition is optional when the set is imported, and the
 step that needs one names it when it is missing.
@@ -760,11 +760,21 @@ wire, via, spiral, MIM and a line with pads) against the data, or fits a topolog
 with its error.
 
 A family is fitted as one law per value, a polynomial or a rational function of the geometry. The middle geometry is
-held out and predicted, and the result reports its error. Export writes a cell. A single fit's cell takes the fitted
+held out and predicted, and the result reports its error. The law's form is chosen by its leave-one-out error, the
+simplest within 2 % of the best (the PRESS criterion, [Allen 1974](https://doi.org/10.1080/00401706.1974.10489157)).
+
+A family can run over up to four geometry parameters, such as turns × width: name each in the pattern and list them
+in `Family.Geometry`. Each law is then a polynomial of total degree 0–3 in the normalised parameters, or a ratio of two
+linear ones, as a response surface is ([Box and Wilson 1951](https://doi.org/10.1111/j.2517-6161.1951.tb00067.x)).
+A form needs as many distinct levels of each parameter as its degree plus one: a grid of two widths gives no
+quadratic in the width. The block nearest the centre of the box is held out, and a family of d parameters needs d + 2
+blocks to train besides it. Export writes a cell. A single fit's cell takes the fitted
 values as its parameters, each in the unit that keeps it between 1 and 1000 (nH, fF, Ω). A family cell takes the
 geometry as its only parameter: the element values stay variables on the cell's schematic, each a law of the geometry —
 `x` is the geometry normalised to the fitted range and every law a short polynomial or ratio in it — and the cell warns
-once when it is placed outside the fitted range.
+once when it is placed outside the fitted range. A family of several parameters gives the cell one parameter each, and a
+row `x_turns`, `x_w`, … per parameter; it warns once for each parameter outside its range. What is checked is the box
+of the ranges: blocks that leave part of the box empty are extrapolated there without a warning.
 
 ## The example {#example}
 
@@ -1374,7 +1384,8 @@ step's plot data, or on the Data, Pads and Network steps the curves the tab show
 
 ## Passive documents: Data and Topology {#passive}
 
-The Data step lists the block, or the family's blocks with their geometry values, and the analysis lines. The S and
+The Data step lists the block, or the family's blocks with their geometry values (`spiral_n3_w2 · turns 3, w 2e-06`
+for several), and the analysis lines. The S and
 Smith tabs show the block's S-parameters.
 
 On the Topology step, **Propose** ranks the library's topologies against the block and lists the top three, each drawn
@@ -1395,7 +1406,9 @@ Every run of this window is a [`model`](cli.html#model) verb noun — `model imp
 the window runs the same way from a script or an agent. Export to Library is
 [`export part <file.cmc>`](cli.html#export-part). An agent producing the data in another simulator reads
 [Model Data](model-data.html) as `circuitrf reference model-data`, and checks each file with
-`model import --dry-run` before anything is written.
+`model import --dry-run` before anything is written. A family over two parameters is imported with a pattern naming
+both, `model import coils.cmc s --as PassiveSParams --pattern "spiral_n{turns}_w{w:um}"`, and fitted with
+`Family.Geometry` set to `["turns", "w"]`.
 
 ## References {#references}
 
