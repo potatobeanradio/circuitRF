@@ -1,0 +1,30 @@
+{
+  "FormatVersion": 1,
+  "Name": "R15_05",
+  "LayoutRef": "R15_05/layout/R15_05.clay",
+  "Frequency": {
+    "StartExpr": "1",
+    "StopExpr": "30",
+    "StepExpr": "",
+    "NumPoints": 30,
+    "Mode": "PointCount",
+    "Kind": "Linear",
+    "StartUnit": "GHz",
+    "StopUnit": "GHz",
+    "StepUnit": "Hz"
+  },
+  "Port1Z0Real": 50,
+  "Port1Z0Imag": 0,
+  "Port2Z0Real": 50,
+  "Port2Z0Imag": 0,
+  "Mesh": {
+    "MinCellsAcrossWidth": 6,
+    "EdgeCells": 3,
+    "EdgeFractionOfWidth": 0.03,
+    "EdgeGrowthRatio": 1.7,
+    "TruncationHeights": 20,
+    "TruncationTailCells": 12
+  },
+  "DispersionCorrection": true,
+  "AnalysisKind": "Planar"
+}

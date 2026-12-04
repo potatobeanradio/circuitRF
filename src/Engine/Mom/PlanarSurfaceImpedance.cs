@@ -512,6 +512,18 @@ public sealed class PlanarConductorLoss
     public static double FootprintPerimeter(PlanarCell cell)
     {
         ArgumentNullException.ThrowIfNull(cell);
+        if (cell.Shape is { } shape)
+        {
+            // BST-9 spike — a band element's own ring (a post's vertical on the two-level band)
+            var ring = shape.Ring;
+            double per = 0;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var a = ring[i]; var b = ring[(i + 1) % ring.Count];
+                per += Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+            }
+            return per;
+        }
         if (cell.Region is not { } region) return 2.0 * (cell.Width + cell.Height);
 
         double p = 0;

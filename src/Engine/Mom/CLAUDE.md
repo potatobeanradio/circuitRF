@@ -556,7 +556,9 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   feed-clearance refusal of a band run on the staircase, leading with `BandSteppedAsideNote` (a genuine breach is
   refused there too). The grounded edge port's outer pulse on a band mesh is `PlanarBandFill.PulsePotential`. The DC
   point makes band bases and their neighbours MIXED branches with R = Rs·⟨f_m, f_n⟩ (`PlanarHalfGram`), because a
-  two-point flux between triangle centroids is not consistent; a Manhattan mesh never reaches it.
+  two-point flux between triangle centroids is not consistent; a Manhattan mesh never reaches it. A cell carrying a
+  STRIP half is split into atoms, one DC node each (`PlanarDcAtoms`, BST-10): one node per cell made every long band
+  row a lossless bus. `RESOLVED.md` §BST-10.
 - `PlanarCurrentDensity` — `I_x(cell) = ½·Σ I_b` over covering x-rooftops; `J = I / transverse
   extent` (**`Area / Width`**, not `Height`); `Iz` is a CURRENT in amperes with its own normalisation
   and caption, and `Magnitude` is Jx/Jy only. One excitation, one frequency: no superposition, no sweep.

@@ -338,6 +338,20 @@ public static class PlanarBandMesh
     internal static bool StackedBandElementsForSpike;
 
     /// <summary>
+    /// <b>BST-9 Part A — a spike seam, off (0) by default and set by nothing in the product.</b> The band on both levels of a
+    /// via-stacked line: the band's veto no longer covers a metal-to-metal post's footprint (SurfaceMesher.BuildBand), a band
+    /// element inside a post that has the same element on the post's other level gets a vertical basis joining the two
+    /// (1 = V1: those are dropped again after the post sheet, so verticals stay on grid cells only; 2 = V2: they stay and
+    /// BST-8's thinning chooses among them), and a band element inside a post carries the post's sheet.
+    /// <c>tools/PcmBandSpike --bst9</c> sets it.
+    /// </summary>
+    internal static int TwoLevelBandForSpike;
+
+    /// <summary>BST-9 — a vertical basis standing on two band elements (a post's vertical on the two-level band).</summary>
+    internal static bool IsBandVertical(PlanarMesh mesh, PlanarBasis b)
+        => b.Direction == PlanarBasisDirection.Z && !b.IsWall && mesh.Cells[b.CellA].IsBand;
+
+    /// <summary>
     /// <b>Everything a band mesh must satisfy before it is filled</b>, or null: the ordering contract; every band basis
     /// names its edge, joins two different cells at least one of which is a band element, and conforms; no cell is both
     /// a band element and a cut cell; and no via touches a band element (PCM-7). Every element shape was checked when it
@@ -386,7 +400,7 @@ public static class PlanarBandMesh
         {
             var c = mesh.Cells[i];
             if (c.IsBand && c.IsCut) return $"cell {i} is both a band element and a cut cell";
-            if (c.IsBand && c.Stack >= 0 && !StackedBandElementsForSpike)
+            if (c.IsBand && c.Stack >= 0 && !StackedBandElementsForSpike && TwoLevelBandForSpike == 0)
                 return $"band element {i} names a stack";
             if (c.IsBand && FilmStraddle(mesh, c) is { } straddle)
                 return $"band element {i} {straddle}";
@@ -407,6 +421,8 @@ public static class PlanarBandMesh
                         return $"wall basis {i}'s footprint triangles are not on the levels it joins";
                     continue;
                 }
+                if (TwoLevelBandForSpike != 0 && mesh.Cells[b.CellA].IsBand && mesh.Cells[b.CellB].IsBand)
+                    continue;   // BST-9 spike — a post's vertical on two matched band elements
                 if (mesh.Cells[b.CellA].IsBand || mesh.Cells[b.CellB].IsBand)
                     return $"vertical basis {i} lands on a band element; only a wall via (PCM-7) stands on band elements";
                 continue;

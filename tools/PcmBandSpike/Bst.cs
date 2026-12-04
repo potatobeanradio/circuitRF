@@ -521,10 +521,16 @@ internal static class Bst
         // BST-7 A3 — BST_DIRECT=<samples>: the direct ẑẑ kernel on every span pair
         if (Environment.GetEnvironmentVariable("BST_DIRECT") is { Length: > 0 } ds)
             fill = fill with { DirectVerticalKernel = true, VerticalTableSamples = int.Parse(ds, CultureInfo.InvariantCulture) };
+        // BST-9 — BST_REM=near,mid,far: the remainder rule's node counts
+        if (Environment.GetEnvironmentVariable("BST_REM") is { Length: > 0 } rm)
+        {
+            var q = rm.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            fill = fill with { RemainderNodesNear = q[0], RemainderNodesMid = q[1], RemainderNodesFar = q[2] };
+        }
         return PlanarSolveSettings.Default with
         {
             Deembed = deembed,
-            Fill = fill with { EdgePortReturn = PlanarEdgePortReturn.Ground },
+            Fill = fill with { EdgePortReturn = PlanarEdgePortReturn.Ground, MemoryLimitBytes = 12_000_000_000 },
             CurrentDensityPortNumber = -1,
         };
     }

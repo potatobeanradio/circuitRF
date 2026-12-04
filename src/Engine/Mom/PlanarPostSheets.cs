@@ -40,7 +40,7 @@ public static class PlanarPostSheets
         void Give(int cell, double sigma, double t)
         {
             var c = mesh.Cells[cell];
-            if (c.Film >= 0 || c.IsBand || !(sigma > 0) || !(t > 0)) return;
+            if (c.Film >= 0 || (c.IsBand && PlanarBandMesh.TwoLevelBandForSpike == 0) || !(sigma > 0) || !(t > 0)) return;
             sigmaT[cell] += sigma * t;
             thick[cell]  += t;
             any = true;

@@ -137,9 +137,12 @@ public static class PlanarDcSolve
     /// <param name="ports">Resolved ports, in published order.</param>
     /// <param name="leads">R-fed-1's grown feeds, or null. Each one's own DC resistance is peeled off
     /// its port, so the DC row is referenced to the same plane every other row of the file is.</param>
+    /// <param name="bandAtoms">BST-10 — whether a band cell carrying strip halves is split into atoms (the default, and
+    /// the right answer). False rebuilds the pre-BST-10 network, one node per cell, which shorts long band rows; it exists
+    /// to measure against and is reached by no setting. Null reads <see cref="PlanarDcAtoms.Split"/>.</param>
     public static PlanarDcResult Solve(PlanarProblem problem, PlanarMesh mesh,
                                        IReadOnlyList<PlanarPortResolution> ports,
-                                       IReadOnlyList<PlanarFeedLead>? leads = null)
+                                       IReadOnlyList<PlanarFeedLead>? leads = null, bool? bandAtoms = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -150,7 +153,7 @@ public static class PlanarDcSolve
 
         var sw    = System.Diagnostics.Stopwatch.StartNew();
         var notes = new List<string>();
-        var net   = Network.Build(problem, mesh, ports, notes);
+        var net   = Network.Build(problem, mesh, ports, notes, bandAtoms ?? PlanarDcAtoms.Split);
         var y     = net.Admittance(notes);
 
         // ── The two series terms, both exact at DC and both in the same place ────────────────────
@@ -275,7 +278,9 @@ public static class PlanarDcSolve
         // PCM-6 R-pcm6-4 — on a band mesh the bases on and beside the band are MIXED branches: their currents are unknowns
         // tied by R = Rs·⟨f_m, f_n⟩ (the Gram, which a two-point flux on a triangle is not consistent with). Per branch its
         // two nodes; the R entries as (k, l, R) with k ≤ l over branch indices.
-        private readonly List<(int A, int B)> _mixed = [];
+        // BST-10 — a mixed branch's incidence is a weighted node list: +w where its current leaves (its A half's atoms),
+        // −w where it arrives. One node per side, weights ±1, unless a cell it touches is split into atoms.
+        private readonly List<(int Node, double W)[]> _mixed = [];
         private readonly List<(int K, int L, double R)> _mixedR = [];
         private int[]      _plus  = [];                // per port: super-node of its + terminal
         private int[]      _minus = [];
@@ -290,12 +295,41 @@ public static class PlanarDcSolve
         }
 
         private Expansion? _x;
+        private PlanarDcAtoms? _atoms;
+        private (PlanarBasisHalf A, PlanarBasisHalf B)?[]? _halves;
+        private bool[]? _isMixed;
+
+        private PlanarMesh? _mesh;
+
+        /// <summary>How many nodes a cell takes: PMS-6's positions for a block, BST-10's atoms for a split cell, else one.</summary>
+        private int NodesOf(int c)
+            => _mesh!.Cells[c].IsBlock && _x is { } x ? x.NodesOf(c) : _atoms?.NodesOf(c) ?? 1;
+
+        /// <summary>Every node of one (non-block) cell: its atoms, or its one node.</summary>
+        private IEnumerable<int> CellNodes(int[] nodeOf, int c)
+        {
+            int n = _atoms?.NodesOf(c) ?? 1;
+            for (int k = 0; k < n; k++) yield return nodeOf[c] + k;
+        }
 
         public static Network Build(PlanarProblem problem, PlanarMesh mesh,
-                                    IReadOnlyList<PlanarPortResolution> ports, List<string> notes)
+                                    IReadOnlyList<PlanarPortResolution> ports, List<string> notes, bool split)
         {
-            var net = new Network();
+            var net = new Network { _mesh = mesh };
             if (mesh.HasBlocks) net._x = new Expansion(mesh);
+
+            // ── Which bases are a PORT'S OWN GAP, and therefore not conductors ──────────────────
+            var cut = new bool[mesh.Bases.Count];
+            foreach (var p in ports)
+            {
+                if (p.Kind is not (PlanarPortKind.Internal or PlanarPortKind.InternalDeltaGap)) continue;
+                foreach (int bi in p.BasisIndices) if ((uint)bi < (uint)cut.Length) cut[bi] = true;
+                if (p.Negative is { } neg)
+                    foreach (int bi in neg.BasisIndices) if ((uint)bi < (uint)cut.Length) cut[bi] = true;
+            }
+
+            // PCM-6 / BST-10 — on a band, which bases are mixed branches, and which cells split into atoms
+            if (PlanarBandMesh.HasBand(mesh)) net.PrepareMixed(mesh, cut, split);
 
             // ── Nodes: one per cell that carries current, plus the plane ────────────────────────
             var nodeOf = new int[mesh.Cells.Count];
@@ -309,28 +343,18 @@ public static class PlanarDcSolve
             // PMS-6 — on a block mesh a block is ONE NODE PER POSITION of the shared grid it spans (Expansion); every
             // other cell is one node, as on a tensor grid.
             for (int c = 0; c < nodeOf.Length; c++)
-                if (nodeOf[c] == 0) { nodeOf[c] = next; next += net._x?.NodesOf(c) ?? 1; }
+                if (nodeOf[c] == 0) { nodeOf[c] = next; next += net.NodesOf(c); }
             net._groundNode = next++;              // always present: it is every edge port's reference
             net._nodeCount  = next;
             net._parent = new int[net._nodeCount];
             for (int i = 0; i < net._nodeCount; i++) net._parent[i] = i;
-
-            // ── Which bases are a PORT'S OWN GAP, and therefore not conductors ──────────────────
-            var cut = new bool[mesh.Bases.Count];
-            foreach (var p in ports)
-            {
-                if (p.Kind is not (PlanarPortKind.Internal or PlanarPortKind.InternalDeltaGap)) continue;
-                foreach (int bi in p.BasisIndices) if ((uint)bi < (uint)cut.Length) cut[bi] = true;
-                if (p.Negative is { } neg)
-                    foreach (int bi in neg.BasisIndices) if ((uint)bi < (uint)cut.Length) cut[bi] = true;
-            }
 
             // ── Branches: one resistor per surviving basis ──────────────────────────────────────
             var levels  = PlanarLevels.From(problem);
             bool anyPec = false;
             if (net._x is { } x)
                 x.AddInternal(problem, mesh, nodeOf, net._branches, ref anyPec);
-            var mixed = PlanarBandMesh.HasBand(mesh)
+            var mixed = net._isMixed is not null
                 ? net.AddMixed(problem, mesh, nodeOf, cut, ref anyPec)
                 : null;
             for (int bi = 0; bi < mesh.Bases.Count; bi++)
@@ -344,6 +368,20 @@ public static class PlanarDcSolve
                 }
                 double r = Resistance(problem, mesh, levels, b, ref anyPec);
                 if (!(r > 0)) r = PecSheetResistance;
+
+                // BST-10 — a vertical basis standing on a split cell: its foot pulse is uniform over the cell, so it
+                // pairs with the atoms by area, as a mixed branch whose only Gram entry is its own resistance
+                if (net._atoms is { } atoms && (atoms.TryGet(b.CellA, out _) || (!b.AttachesToGround && atoms.TryGet(b.CellB, out _))))
+                {
+                    if (nodeOf[b.CellA] == NoNode || (!b.AttachesToGround && nodeOf[b.CellB] == NoNode)) continue;
+                    var inc = new List<(int, double)>();
+                    foreach (var (k, w) in atoms.CellWeights(mesh, b.CellA)) inc.Add((nodeOf[b.CellA] + k, w));
+                    if (b.AttachesToGround) inc.Add((net._groundNode, -1.0));
+                    else foreach (var (k, w) in atoms.CellWeights(mesh, b.CellB)) inc.Add((nodeOf[b.CellB] + k, -w));
+                    net._mixedR.Add((net._mixed.Count, net._mixed.Count, r));
+                    net._mixed.Add([.. inc]);
+                    continue;
+                }
 
                 int a = nodeOf[b.CellA];
                 int z = b.AttachesToGround ? net._groundNode : nodeOf[b.CellB];
@@ -416,6 +454,110 @@ public static class PlanarDcSolve
         public bool[] AddMixed(PlanarProblem problem, PlanarMesh mesh, int[] nodeOf, bool[] cut, ref bool anyPec)
         {
             int n = mesh.Bases.Count;
+            var halves = _halves!;
+            var mixed  = _isMixed!;
+            var atoms  = _atoms;
+
+            // every half on every cell that carries a mixed branch's half, mixed or not
+            var mixedCell = new bool[mesh.Cells.Count];
+            for (int b = 0; b < n; b++)
+                if (mixed[b]) mixedCell[mesh.Bases[b].CellA] = mixedCell[mesh.Bases[b].CellB] = true;
+            var onCell = new Dictionary<int, List<(int Branch, PlanarBasisHalf H)>>();
+            void On(int branch, PlanarBasisHalf h)
+                => (onCell.TryGetValue(h.CellIndex, out var l) ? l : onCell[h.CellIndex] = []).Add((branch, h));
+
+            var index = new int[n];
+            Array.Fill(index, -1);
+            for (int b = 0; b < n; b++)
+            {
+                if (!mixed[b]) continue;
+                index[b] = _mixed.Count;
+                _mixed.Add([]);
+            }
+            for (int b = 0; b < n; b++)
+            {
+                var bs = mesh.Bases[b];
+                if (cut[b] || bs.Direction == PlanarBasisDirection.Z || bs.AttachesToGround) continue;
+                if (!mixedCell[bs.CellA] && !mixedCell[bs.CellB]) continue;
+                if (_x is { } x && x.Touches(bs)) continue;
+                var (ha, hb) = halves[b] ??= PlanarBasisFunctions.HalfSupports(mesh, bs);
+                if (mixed[b])
+                {
+                    // BST-10 — a half on a split cell is carried on the atoms beside the face it enters by; the rooftops
+                    // across the cuts carry it the rest of the way, as the refined mesh would
+                    ha = EndAtom(mesh, bs, ha);
+                    hb = EndAtom(mesh, bs, hb);
+                    _mixed[index[b]] = [.. Incidence(nodeOf, ha, +1.0), .. Incidence(nodeOf, hb, -1.0)];
+                }
+                int branch = mixed[b] ? index[b] : -1;
+                foreach (var h in (PlanarBasisHalf[])[ha, hb])
+                    if (mixedCell[h.CellIndex]) On(branch, h);
+            }
+
+            // BST-10 — what joins a split cell's atoms: a rooftop across each cut between two of them
+            if (atoms is not null)
+                foreach (var plan in atoms.Plans)
+                {
+                    double rs = CellSheetResistance(problem, mesh, mesh.Cells[plan.Cell], ref anyPec);
+                    if (!(rs > 0)) rs = PecSheetResistance;
+                    int first = nodeOf[plan.Cell];
+                    foreach (var (ia, ib, p0, p1) in PlanarDcAtoms.Links(plan))
+                    {
+                        PlanarBasisHalf? a = null, c = null;
+                        try
+                        {
+                            a = PlanarBasisFunctions.QuadHalfOnPiece(plan.Cell, plan.Rings[ia], p0, p1, +1.0);
+                            c = PlanarBasisFunctions.QuadHalfOnPiece(plan.Cell, plan.Rings[ib], p0, p1, -1.0);
+                        }
+                        catch (ArgumentException) { }
+                        if (a is not null && c is not null)
+                        {
+                            int branch = _mixed.Count;
+                            _mixed.Add([(first + ia, 1.0), (first + ib, -1.0)]);
+                            On(branch, a);
+                            On(branch, c);
+                            continue;
+                        }
+                        // A piece whose sides are not parallel (a trapezoid cut along one family) has no rooftop; the
+                        // two-point resistor between the atoms' centroids stands in, exact for a current uniform across the cut.
+                        var ca = PlanarDcAtoms.Centroid(plan.Rings[ia]);
+                        var cb = PlanarDcAtoms.Centroid(plan.Rings[ib]);
+                        double len = PlanarDcAtoms.Length(p0, p1);
+                        double nx = (p1.Y - p0.Y) / len, ny = -(p1.X - p0.X) / len;
+                        double d = Math.Abs((cb.X - ca.X) * nx + (cb.Y - ca.Y) * ny);
+                        if (d > 0 && len > 0) _branches.Add((first + ia, first + ib, len / (rs * d)));
+                    }
+                }
+
+            var acc = new Dictionary<(int, int), double>();
+            foreach (var (cell, list) in onCell)
+            {
+                double rs = CellSheetResistance(problem, mesh, mesh.Cells[cell], ref anyPec);
+                if (!(rs > 0)) rs = PecSheetResistance;
+                foreach (var (bm, hm) in list)
+                {
+                    if (bm < 0) continue;
+                    foreach (var (bn, hn) in list)
+                    {
+                        double g = rs * PlanarHalfGram.Overlap(hm, hn);
+                        if (g == 0) continue;
+                        // a resistor partner's coupling goes on the diagonal (row-sum lumping)
+                        var key = bn >= 0 ? (bm, bn) : (bm, bm);
+                        if (key.Item1 > key.Item2) continue;            // the symmetric pair is visited from the other side
+                        acc[key] = acc.GetValueOrDefault(key) + g;
+                    }
+                }
+            }
+            foreach (var ((k, l), r) in acc.OrderBy(e => e.Key.Item1).ThenBy(e => e.Key.Item2))
+                _mixedR.Add((k, l, r));
+            return mixed;
+        }
+
+        /// <summary>PCM-6 / BST-10 — which bases are mixed branches, their halves, and the cells split into atoms. Runs
+        /// before the nodes are numbered, because a split cell takes one node per atom.</summary>
+        private void PrepareMixed(PlanarMesh mesh, bool[] cut, bool split)
+        {
+            int n = mesh.Bases.Count;
             var halves = new (PlanarBasisHalf A, PlanarBasisHalf B)?[n];
             var bandCell = new bool[mesh.Cells.Count];
             for (int b = 0; b < n; b++)
@@ -435,56 +577,35 @@ public static class PlanarDcSolve
                 halves[b] ??= PlanarBasisFunctions.HalfSupports(mesh, bs);
                 mixed[b] = true;
             }
-
-            // every half on every cell that carries a mixed branch's half, mixed or not
-            var mixedCell = new bool[mesh.Cells.Count];
-            for (int b = 0; b < n; b++)
-                if (mixed[b]) mixedCell[mesh.Bases[b].CellA] = mixedCell[mesh.Bases[b].CellB] = true;
-            var onCell = new Dictionary<int, List<(int Basis, PlanarBasisHalf H)>>();
-            for (int b = 0; b < n; b++)
+            _halves  = halves;
+            _isMixed = mixed;
+            if (split)
             {
-                var bs = mesh.Bases[b];
-                if (cut[b] || bs.Direction == PlanarBasisDirection.Z || bs.AttachesToGround) continue;
-                if (!mixedCell[bs.CellA] && !mixedCell[bs.CellB]) continue;
-                if (_x is { } x && x.Touches(bs)) continue;
-                var (ha, hb) = halves[b] ??= PlanarBasisFunctions.HalfSupports(mesh, bs);
-                foreach (var h in (PlanarBasisHalf[])[ha, hb])
-                    if (mixedCell[h.CellIndex])
-                        (onCell.TryGetValue(h.CellIndex, out var l) ? l : onCell[h.CellIndex] = []).Add((b, h));
+                var ofMixed = new (PlanarBasisHalf A, PlanarBasisHalf B)?[n];
+                for (int b = 0; b < n; b++) if (mixed[b]) ofMixed[b] = halves[b];
+                var atoms = PlanarDcAtoms.Build(mesh, ofMixed);
+                if (atoms.SplitCells > 0) _atoms = atoms;
             }
+        }
 
-            var index = new int[n];
-            Array.Fill(index, -1);
-            for (int b = 0; b < n; b++)
-            {
-                if (!mixed[b]) continue;
-                var bs = mesh.Bases[b];
-                index[b] = _mixed.Count;
-                _mixed.Add((nodeOf[bs.CellA], nodeOf[bs.CellB]));
-            }
+        /// <summary>One half's incidence: its atoms by the divergence pairing, times <paramref name="sign"/>.</summary>
+        private (int Node, double W)[] Incidence(int[] nodeOf, PlanarBasisHalf h, double sign)
+        {
+            int first = nodeOf[h.CellIndex];
+            if (_atoms is not { } atoms || !atoms.TryGet(h.CellIndex, out _)) return [(first, sign)];
+            var w = atoms.Weights(h);
+            var r = new (int, double)[w.Length];
+            for (int i = 0; i < w.Length; i++) r[i] = (first + w[i].Atom, sign * w[i].W);
+            return r;
+        }
 
-            var acc = new Dictionary<(int, int), double>();
-            foreach (var (cell, list) in onCell)
-            {
-                double rs = CellSheetResistance(problem, mesh, mesh.Cells[cell], ref anyPec);
-                if (!(rs > 0)) rs = PecSheetResistance;
-                foreach (var (bm, hm) in list)
-                {
-                    if (!mixed[bm]) continue;
-                    foreach (var (bn, hn) in list)
-                    {
-                        double g = rs * PlanarHalfGram.Overlap(hm, hn);
-                        if (g == 0) continue;
-                        // a resistor partner's coupling goes on the diagonal (row-sum lumping)
-                        var key = mixed[bn] ? (index[bm], index[bn]) : (index[bm], index[bm]);
-                        if (key.Item1 > key.Item2) continue;            // the symmetric pair is visited from the other side
-                        acc[key] = acc.GetValueOrDefault(key) + g;
-                    }
-                }
-            }
-            foreach (var ((k, l), r) in acc.OrderBy(e => e.Key.Item1).ThenBy(e => e.Key.Item2))
-                _mixedR.Add((k, l, r));
-            return mixed;
+        /// <summary>BST-10, the rooftop model — a half on a split cell is carried on the atoms beside the face it enters
+        /// by, as the refined mesh would carry it; the rooftops across the cuts carry it on.</summary>
+        private PlanarBasisHalf EndAtom(PlanarMesh mesh, PlanarBasis bs, PlanarBasisHalf h)
+        {
+            if (_atoms is not { } atoms || !atoms.TryGet(h.CellIndex, out var plan)) return h;
+            var (e0, e1) = bs.IsEdge && bs.EdgeStart is { } s && bs.EdgeEnd is { } t ? (s, t) : PlanarBandMesh.SharedEdge(mesh, bs);
+            return PlanarDcAtoms.Restrict(mesh, plan, h, e0, e1) ?? h;
         }
 
         /// <summary>Tie one terminal's cells into a single node and return it. A port terminal is an
@@ -505,7 +626,9 @@ public static class PlanarDcSolve
                         if (first == NoNode) first = node; else Union(first, node);
                     continue;
                 }
-                if (first == NoNode) first = nodeOf[cell]; else Union(first, nodeOf[cell]);
+                // BST-10 — a split cell's atoms are one terminal together
+                foreach (int node in CellNodes(nodeOf, cell))
+                    if (first == NoNode) first = node; else Union(first, node);
             }
             return first == NoNode ? _groundNode : Find(first);
         }
@@ -800,8 +923,14 @@ public static class PlanarDcSolve
                 if (ra != rb) br.Add((ra, rb, g));
             }
             // PCM-6 — the mixed branches, in super-node terms. Kept even inside one terminal: their currents are coupled.
-            var mb = new (int A, int B)[_mixed.Count];
-            for (int k = 0; k < mb.Length; k++) mb[k] = (rep[_mixed[k].A], rep[_mixed[k].B]);
+            // BST-10 — each with its weighted incidence.
+            var mb = new (int Node, double W)[_mixed.Count][];
+            for (int k = 0; k < mb.Length; k++)
+            {
+                var inc = _mixed[k];
+                mb[k] = new (int, double)[inc.Length];
+                for (int i = 0; i < inc.Length; i++) mb[k][i] = (rep[inc[i].Node], inc[i].W);
+            }
 
             // The terminals, THROUGH rep — for the same reason the branches are. Build wrote a
             // Find() result into _plus/_minus, and a LATER port's Tie can union that root under a
@@ -830,11 +959,12 @@ public static class PlanarDcSolve
                 int ra = CompOf(a), rb = CompOf(b);
                 if (ra != rb) comp[rb] = ra;
             }
-            foreach (var (a, b) in mb)
-            {
-                int ra = CompOf(a), rb = CompOf(b);
-                if (ra != rb) comp[rb] = ra;
-            }
+            foreach (var inc in mb)
+                for (int i = 1; i < inc.Length; i++)
+                {
+                    int ra = CompOf(inc[0].Node), rb = CompOf(inc[i].Node);
+                    if (ra != rb) comp[rb] = ra;
+                }
 
             // A conduction component carries current only if TWO port terminals sit in it: one alone
             // makes the whole component sit at that terminal's potential and conduct nothing, whatever
@@ -896,7 +1026,7 @@ public static class PlanarDcSolve
             int IsleOf(int i) { while (isle[i] != i) i = isle[i] = isle[isle[i]]; return i; }
             void JoinIsle(int a, int b) { a = IsleOf(a); b = IsleOf(b); if (a != b) isle[b] = a; }
             foreach (var (a, b, _) in br) JoinIsle(a, b);
-            foreach (var (a, b) in mb) JoinIsle(a, b);
+            foreach (var inc in mb) for (int i = 1; i < inc.Length; i++) JoinIsle(inc[0].Node, inc[i].Node);
             for (int i = 0; i < p; i++) if (active[i]) JoinIsle(plus[i], minus[i]);
 
             var live = new HashSet<int>();
@@ -911,7 +1041,7 @@ public static class PlanarDcSolve
             // null vector and the factorisation is singular.
             var touched = new bool[_nodeCount];
             foreach (var (a, b, _) in br) { touched[a] = true; touched[b] = true; }
-            foreach (var (a, b) in mb) { touched[a] = true; touched[b] = true; }
+            foreach (var inc in mb) foreach (var (a, _) in inc) touched[a] = true;
             for (int i = 0; i < p; i++)
                 if (active[i]) { touched[plus[i]] = true; touched[minus[i]] = true; }
 
@@ -939,7 +1069,7 @@ public static class PlanarDcSolve
             var mixedIndex = new int[mb.Length];
             int nMixed = 0;
             for (int k = 0; k < mb.Length; k++)
-                mixedIndex[k] = live.Contains(IsleOf(mb[k].A)) ? nNode + nMixed++ : -1;
+                mixedIndex[k] = mb[k].Length > 0 && live.Contains(IsleOf(mb[k][0].Node)) ? nNode + nMixed++ : -1;
 
             var portIndex = new int[p];
             Array.Fill(portIndex, -1);
@@ -959,7 +1089,9 @@ public static class PlanarDcSolve
             scale = scaleCount > 0 && scale > 0 ? scale / scaleCount : 1.0;
 
             int n = nNode + nMixed + nSrc;
-            var tri = new CoordinateStorage<double>(n, n, br.Count * 4 + nSrc * 4 + n + mb.Length * 4 + _mixedR.Count * 2);
+            int incCount = 0;
+            foreach (var inc in mb) incCount += inc.Length;
+            var tri = new CoordinateStorage<double>(n, n, br.Count * 4 + nSrc * 4 + n + incCount * 2 + _mixedR.Count * 2);
             foreach (var (a, b, g) in br)
             {
                 int ia = nodeIndex[a], ib = nodeIndex[b];
@@ -973,9 +1105,11 @@ public static class PlanarDcSolve
             {
                 int c = mixedIndex[k];
                 if (c < 0) continue;
-                int ia = nodeIndex[mb[k].A], ib = nodeIndex[mb[k].B];
-                if (ia >= 0) { tri.At(ia, c,  scale); tri.At(c, ia,  scale); }
-                if (ib >= 0) { tri.At(ib, c, -scale); tri.At(c, ib, -scale); }
+                foreach (var (node, w) in mb[k])
+                {
+                    int i = nodeIndex[node];
+                    if (i >= 0) { tri.At(i, c, scale * w); tri.At(c, i, scale * w); }
+                }
             }
             foreach (var (k, l, r) in _mixedR)
             {

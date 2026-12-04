@@ -240,6 +240,13 @@ internal static class ViaZIntegral
     public static double PrismCore(PlanarMesh mesh, int cellA, int cellB,
                                    Span si, Span sj, bool sumFamily, double floorZ,
                                    PlanarFillSettings st, int tNodes)
+        => PrismCore(tau => MeanAtOffset(mesh, cellA, cellB, tau, st), si, sj, sumFamily, floorZ, tNodes);
+
+    /// <summary>BST-9 — <see cref="PrismCore(PlanarMesh, int, int, Span, Span, bool, double, PlanarFillSettings, int)"/>
+    /// with the in-plane mean at a vertical offset τ, <c>(1/(A_a A_b)) ∫∫dS dS′/√(ρ²+τ²)</c>, supplied by the caller —
+    /// so two band POLYGONS can stand where two grid rectangles stood.</summary>
+    internal static double PrismCore(Func<double, double> meanAtOffset, Span si, Span sj, bool sumFamily, double floorZ,
+                                     int tNodes)
     {
         // The four knots of the trapezoidal density, plus the kink at t = 0.
         double[] knots = sumFamily
@@ -268,7 +275,7 @@ internal static class ViaZIntegral
                 double t = c + h * gx[i];
                 double w = Density(t, si, sj, sumFamily, floorZ);
                 if (w <= 0) continue;
-                total += gw[i] * h * w * MeanAtOffset(mesh, cellA, cellB, Math.Abs(t), st);
+                total += gw[i] * h * w * meanAtOffset(Math.Abs(t));
             }
         }
         return total / (si.Length * sj.Length);

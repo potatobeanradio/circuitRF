@@ -18461,3 +18461,368 @@ machine, and nothing is said about the stacked Wilkinson's N or run time in the 
 UI: `tools/UiSnapshot --cem testdata/bst/F1/em/F1.cem --build-mesh` shows the summary row "737 unknowns · 374 cells ·
 … · 45 of 65 post verticals · Ok" and the post-verticals note; `--planar-memory-dialog --accelerated` (new) shows the
 Simulate Anyway question with the accelerated sentence.
+
+## BST-9 — the band on both levels of a via-stacked line: Part A measurements (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-9-two-level-band.md`. Harness: `tools/PcmBandSpike --bst9 count|solve|dc|edgecheck|
+quadcheck|dcfull|dcatoms` (`Bst9.cs`), Release, one solve at a time under the RSS watchdog, grounded edge ports, raw S,
+`PostSheet` and post thinning at the product's (BST-6, BST-8). Fixtures `testdata/bst/R{0,15,30,45}` (F1's cross-section
+drawn at the angle, 1 mm of oblique line between 350 µm axis-parallel feeds) and `R*_05` (the same with 0.5 mm), plus F1,
+F2, F3 and F4a.
+
+**Part B was not started. The owner's go/no-go is pending.**
+
+### 1. The spike as built
+
+| | what the seam does (`PlanarBandMesh.TwoLevelBandForSpike`, `SurfaceMesher`) |
+|---|---|
+| veto | a metal-to-metal post no longer vetoes the band; a ground via, a port's feed window and a PMS-3 stacked interior still do |
+| verticals | a band element of the post's lower level whose centroid is inside the post is joined to the element of the upper level with the same ring by a vertical basis (`SurfaceMesher.AddBandVerticals`) |
+| V1 | those band verticals removed again: vertical current only on grid cells under the post |
+| V2 | kept, and filled on the element's own polygon: the ẑẑ prism and the ẑ-horizontal terms over the polygon foot (`PlanarBandVerticals.cs`), not the brief's equal-area rectangle. Applied to grid rooftops on R0 it reproduces the grid's own via block to 3.4e-11 |
+
+The post outline was not made a band constraint. On these fixtures both levels' bands mesh identical elements, so the
+centroid test pairs them. The spike's seam is in place; nothing is on by default.
+
+### 2. Gate (a): the rotation oracle — FAILS for every model
+
+β, α and Z_c come from the two lengths at each angle (ABCD of the 1 mm line over the 0.5 mm one), against today's model
+at 0°. That model is Manhattan, has no band and is bit-identical under V1 and V2. 4 cells across.
+
+| model | θ | Δβ/β, 10 / 20 / 30 GHz | Δα/α | Z_c VSWR against 0° | N (1 mm) |
+|---|---|---|---|---|---|
+| today (staircase) | 15° | +1.09 / +1.15 / +1.22 % | −10.0 / −10.3 / −11.0 % | 1.0136 / 1.0047 / 1.0006 | 2,528 |
+| today | 30° | +0.94 / +1.03 / +1.13 % | −14.3 / −14.4 / −14.5 % | 1.0112 / 1.0051 / 1.0031 | 4,333 |
+| V1 | 30° | −0.06 / +0.39 / +1.04 % | −4.7 / +3.4 / +13.1 % | 1.0035 / 1.0086 / 1.0077 | 6,743 |
+| V2 | 15° | −0.07 / +0.15 / +0.42 % | −4.5 / +2.2 / +8.6 % | 1.0018 / 1.0053 / 1.0063 | 5,462 |
+| V2 | 30° | −0.14 / +0.08 / +0.37 % | −4.8 / +2.0 / +8.8 % | 1.0028 / 1.0078 / 1.0108 | 6,816 |
+| V2 = today | 45° | +0.84 / +0.95 / +1.07 % | −13.7 / −13.8 / −13.5 % | 1.0072 / 1.0005 / 1.0100 | 5,588 |
+
+A Z_c VSWR of 1.005 is 0.5 %. For comparison, the SHIPPED single-level band on the same oracle (Metal1 alone,
+`BST_MODEL=m1only`) reads |Δβ/β| ≤ 0.24 %, |Δα/α| ≤ 0.49 % and Z_c VSWR ≤ 1.0030 at 15° and 30°, but 1.0112 at
+45°/30 GHz. So even the band PCM-3 validated misses the Z_c half of this gate at 45° on this oracle.
+
+- **The band takes β from ~1 % to under 0.42 % at 15° and 30°**, and with it the staircase's −10 to −14 % α. That is
+  what the band is for, and it works in β.
+- **α is wrong in a new way**: it walks from −4.7 % at 10 GHz to +8.8–13.1 % at 30 GHz. The walk is the same under V1
+  and V2 and at 15° and 30°, so it is not the verticals and not the angle. §4 finds where it comes from.
+- **At 45° nothing was banded.** PMS-3 makes the whole oblique run one stacked region (the line is 20 µm wide, at 45° its
+  staircase is interior on both levels), and a stacked interior keeps its veto. N, mesh and S are today's, and so are
+  the errors. The two-level band cannot reach a 45° stacked line while PMS-3 merges it.
+- **6 cells across was not run.** The gate fails at 4 across for a reason a finer mesh does not address (§4).
+
+V1 against V2: at 30° V2 is closer in β at 20 and 30 GHz (+0.08 / +0.37 % against +0.39 / +1.04 %) and in α at 30 GHz
+(+8.8 against +13.1 %). V1 is closer in Z_c at 20 and 30 GHz. V2 costs 3.4× V1's time a point on R30 (196 s against 58 s at
+almost the same N). Its 73 band verticals' polygon-prism entries are the only difference.
+
+### 3. DC: the band shorts a stacked line — and a single-level one too
+
+DC R12 (mΩ) from the same runs:
+
+| | R0 | R0_05 | R15 | R15_05 | R30 | R30_05 | R45 | R45_05 |
+|---|---|---|---|---|---|---|---|---|
+| two levels, today | 248.705 | 176.135 | 294.803 | 198.355 | 294.764 | 198.804 | 290.208 | 196.613 |
+| two levels, V2 | 248.705 | — | 117.575 | 110.896 | 117.260 | 111.054 | 290.208 | 196.613 |
+| Metal1 alone, today's band | 690.813 | 487.561 | 326.723 | 306.649 | 325.762 | 308.006 | 688.979 | 305.981 |
+
+From R0, half a millimetre of line is 72.6 mΩ on two levels and 203.3 mΩ on Metal1. The band reads 6.7 mΩ and 17.8 mΩ.
+**The oblique run is close to a short.** It is the SHIPPED single-level band's DC (PCM-6 + LF1), not something BST-9 added.
+At R45 on Metal1 it is right, because R45 meshes with 5 cells across and no long row elements.
+
+Diagnosed with two independent DC solves written in the harness (Metal1, R30, local grid off):
+- **A full-Galerkin solve** (every in-plane basis a branch, R = Rs·⟨f_m, f_n⟩ over every cell, one node per cell) reads
+  326.48 against the engine's 326.56 mΩ. So the error is not `PlanarDcSolve`'s lumping or `PlanarHalfGram`. It is the
+  network topology.
+- **The potential along the line** falls 7.8× too slowly through the oblique section. The current crossing a cut through
+  it, integrated from J, is 0.13 A of 3.06 A. The rest (2.90 A) crosses the cut as quad–triangle network branches.
+- **The cause.** A band row element is long and thin (142.86 µm × 0.6–2.4 µm on R30). The interior triangles along its side
+  hand it strip halves: each triangle edge's basis puts its charge on the STRIP of the row that edge spans. At RF that
+  is right. At DC the network has ONE NODE PER CELL, so the whole row is one equipotential: a lossless bus along the line
+  that every strip half connects to. The longer the row relative to the triangles beside it, the more of the line it
+  shorts.
+- **The fix, as a model**: split each such row into atoms at every strip half's projected ends, one node per atom, joined
+  along the row by g = width/(Rs·length), and spread each half's ±1 over the atoms its strip covers by length fraction
+  (`--bst9 dcatoms`). Per millimetre of the oblique run on Metal1, against the 406.5 mΩ it should be:
+
+| cells across | atoms | engine |
+|---|---|---|
+| 3 | 539 | 48 |
+| 4 | 542 | 36 |
+| 6 | 513 | 11 |
+| 8 | 465 | 2 |
+
+  The atoms converge from above, as a lumped network should. The engine's value goes to zero as the mesh refines. It is the
+  same move PMS-6 made for an expanded rooftop: the DC network takes finer nodes than the RF basis has cells.
+
+It also reaches every point LF2 substitutes below the DCIM fit floor, since LF2 hands those points to the DC solve.
+
+### 4. Where α comes from: the band's cross-level entries are not converged
+
+`--bst9 quadcheck` fills R30_05 under V1 at 30 GHz (N 5,349, local grid off) twice and compares every entry by class. The
+first fill uses `PlanarFillSettings.Default`, the second the same with raised node counts. The worst |Δ| is given as a
+fraction of max |Z_ii| and of the class's own largest entry. h is the vector (current) term, z the scalar (charge) term.
+
+| raised | h cross-level, band | h same level, band | z cross-level, band | grid, every class |
+|---|---|---|---|---|
+| every count: remainder 8/4/2 → 16/8/4, outer 16/10/6 | 3.7e-4 / **0.178** (mean 2.6 %) | 4.9e-4 / 4.9e-4 | 2.2e-4 / 3.7e-3 | ≤ 4.9e-6 |
+| outer rule only, 8/6/3 → 16/10/6 | 6.6e-15 / 3.1e-12 | 1.2e-6 | 3.2e-7 | — |
+| remainder only, 8/4/2 → 16/8/4 | 3.7e-4 / 0.178 | 4.9e-4 | 2.2e-4 | — |
+| remainder 16/8/4 → 32/16/8 | 7.8e-5 / **0.038** (mean 1.6 %) | 5.7e-5 | 2.2e-5 | ≤ 1.8e-10 |
+
+- **It is the remainder rule, and only on the band.** The grid's cross-level entries move 1e-8 to 1e-10. The band's
+  move 18 % of their class's largest entry at the first doubling and still 3.8 % at the second. That is slow
+  convergence, the signature of an unextracted near-singularity, not of a rule one step short.
+- **What it is.** On two levels 6 µm apart the vector kernel's direct term 1/√(ρ² + Δz²) is sharp over a few µm.
+  `BandPairings` takes the cross-level vector kernel whole, so that term sits in the tabulated remainder, which the
+  band integrates with one product Gauss rule over each support. A grid cell is ~5 µm, the scale of the peak. A band row
+  is 143 µm long, and 8 nodes along it cannot see it. MIM-8's shallow-image split covers the SCALAR kernel's images over
+  polygons (`PolygonIntegrals.InverseAtComplexOffset`); nothing does the same for the vector kernel's cross-level direct
+  term on the band.
+- **Raising the remainder in a solve moves α but does not close it.** R30 and R30_05 under V1 with remainder 16/8/4
+  (`BST_REM`): Δα/α −2.0 / +2.8 / +9.8 % (was −4.7 / +3.4 / +13.1 %), Δβ/β −0.75 / −0.20 / +0.62 %, Z_c VSWR 1.0102 /
+  1.0128 / 1.0075. α at 30 GHz improves by a quarter. β and Z_c at 10 GHz get worse, as an under-resolved entry
+  set does on its way somewhere. More nodes are not the fix. The cross-level direct term needs the treatment the grid's
+  and the scalar kernel's already get: closed form over the polygon (`InverseAtComplexOffset` with a real offset Δz),
+  or remainder panels no longer than ~Δz on a cross-level near pair. That is the second defect a two-level band has to
+  have fixed before gate (a) can be asked of it again.
+
+### 5. F2
+
+**Two-level band on F2 with PMS-3's stacked regions ON does not build a valid mesh.** Three edge bases pair triangles
+that do not share their edge (`--bst9 edgecheck`): at (445.8, 108.0) µm on both levels, two band triangulations
+overlap across a 0.29 µm² sliver. A point 0.1 µm off the diagonal between two rotated stacks' corners is on one
+region's side of it and inside the other's triangles. Every DC and RF solve of F2 under V1 or V2 throws in
+`PlanarBasisFunctions.HalfSupports`. It is the band mesher's (`PlanarBandMesher` triangulates each removed region
+separately), reached only where the band now meets a stacked region's edge. With stacked regions off, F2 under V1 and
+V2 builds clean (0 of 1,786 / 2,306 edge bases throw, 4 and 6 across), so F2 was measured that way.
+
+The 3D column is BST-1's Palace reference (`results/F2 Ref.palace.s2p`). It ranks the models and does not measure them
+(BST-1 §3: a different port, and GaAs fill around Metal1's sidewalls). "PMS-3 off" is every row but the first.
+
+| model | N | band elements | band verticals | DC R12, mΩ | wall (3 f) | S11 VSWR against 3D, 10 / 20 / 30 GHz | max \|ΔS\| against 3D |
+|---|---|---|---|---|---|---|---|
+| today, the product (PMS-3 on) | 5,415 | 0 | 0 | 156.045 | 259 s | 1.0481 / 1.1403 / 1.3545 | 8.8e-2 / 1.6e-1 / 2.4e-1 |
+| today | 5,883 | 0 | 0 | 150.910 | 91 s | 1.0504 / 1.1409 / 1.3559 | 8.9e-2 / 1.6e-1 / 2.4e-1 |
+| V1 | 6,871 | 1,302 | 0 | 140.210 | 105 s | 1.0603 / 1.1376 / 1.3233 | 9.5e-2 / 1.7e-1 / 2.5e-1 |
+| V2 | 6,881 | 1,302 | 10 | 140.210 | 117 s | 1.0602 / 1.1383 / 1.3291 | 9.5e-2 / 1.7e-1 / 2.5e-1 |
+| today, 6 across | 10,057 | 0 | 0 | 145.318 | 167 s | 1.0556 / 1.1381 / 1.3393 | 9.2e-2 / 1.6e-1 / 2.4e-1 |
+| V2, 6 across | 10,487 | 1,650 | 12 | 139.301 | 199 s | 1.0617 / 1.1377 / 1.3246 | 9.6e-2 / 1.7e-1 / 2.5e-1 |
+
+Pairwise, S11 VSWR / S22 VSWR / max |ΔS| (raw):
+
+| 10 GHz | product | today | V1 | V2 | today 6 | V2 6 |
+|---|---|---|---|---|---|---|
+| product | — | 1.0025 / 1.0026 / 1.3e-3 | 1.0161 / 1.0161 / 7.7e-3 | 1.0160 / 1.0160 / 7.7e-3 | 1.0101 / 1.0101 / 4.9e-3 | 1.0180 / 1.0180 / 8.6e-3 |
+| today | | — | 1.0137 / 1.0136 / 6.5e-3 | 1.0136 / 1.0135 / 6.5e-3 | 1.0077 / 1.0076 / 3.7e-3 | 1.0156 / 1.0155 / 7.5e-3 |
+| V1 | | | — | 1.0001 / 1.0001 / 5.9e-5 | 1.0059 / 1.0060 / 3.1e-3 | 1.0019 / 1.0019 / 9.2e-4 |
+| V2 | | | | — | 1.0058 / 1.0059 / 3.2e-3 | 1.0020 / 1.0020 / 9.8e-4 |
+| today 6 | | | | | — | 1.0078 / 1.0079 / 3.8e-3 |
+
+| 20 GHz | product | today | V1 | V2 | today 6 | V2 6 |
+|---|---|---|---|---|---|---|
+| product | — | 1.0021 / 1.0025 / 1.1e-3 | 1.0283 / 1.0283 / 1.3e-2 | 1.0274 / 1.0273 / 1.2e-2 | 1.0156 / 1.0156 / 6.9e-3 | 1.0310 / 1.0310 / 1.4e-2 |
+| today | | — | 1.0264 / 1.0262 / 1.2e-2 | 1.0254 / 1.0253 / 1.1e-2 | 1.0137 / 1.0136 / 6.1e-3 | 1.0291 / 1.0290 / 1.3e-2 |
+| V1 | | | — | 1.0011 / 1.0011 / 5.1e-4 | 1.0125 / 1.0125 / 5.6e-3 | 1.0026 / 1.0026 / 1.2e-3 |
+| V2 | | | | — | 1.0116 / 1.0116 / 5.9e-3 | 1.0036 / 1.0036 / 1.6e-3 |
+| today 6 | | | | | — | 1.0151 / 1.0152 / 6.8e-3 |
+
+| 30 GHz | product | today | V1 | V2 | today 6 | V2 6 |
+|---|---|---|---|---|---|---|
+| product | — | 1.0010 / 1.0018 / 7.8e-4 | 1.0358 / 1.0357 / 1.5e-2 | 1.0320 / 1.0320 / 1.4e-2 | 1.0170 / 1.0170 / 7.3e-3 | 1.0364 / 1.0365 / 1.5e-2 |
+| today | | — | 1.0366 / 1.0363 / 1.6e-2 | 1.0328 / 1.0324 / 1.4e-2 | 1.0179 / 1.0177 / 7.6e-3 | 1.0373 / 1.0370 / 1.6e-2 |
+| V1 | | | — | 1.0045 / 1.0046 / 2.0e-3 | 1.0184 / 1.0184 / 7.9e-3 | 1.0019 / 1.0022 / 2.5e-3 |
+| V2 | | | | — | 1.0148 / 1.0148 / 7.6e-3 | 1.0044 / 1.0045 / 1.9e-3 |
+| today 6 | | | | | — | 1.0191 / 1.0192 / 8.4e-3 |
+
+- **The band converges on F2 and the staircase does not.** V2 moves 1.0020 / 1.0036 / 1.0044 from 4 to 6 across. The
+  staircase moves 1.0077 / 1.0137 / 1.0179, and the product's 1.0101 / 1.0156 / 1.0170.
+- **The band moves F2 by VSWR 1.014–1.037 from the staircase**, more than either model's refinement step. Against 3D it is
+  further at 10 GHz (1.060 against 1.050) and closer at 20 and 30 GHz (1.138 against 1.141, 1.329 against 1.356). The 3D
+  column ranks, and here it ranks neither model first everywhere.
+- V1 and V2 differ by 1.0001 / 1.0011 / 1.0045 on F2: 10 band verticals change little on an arc this short.
+- The product's PMS-3 mesh costs 2.8× the wall time of PMS-3 off at 8 % fewer unknowns (259 s against 91 s).
+
+### 6. Gates (b)–(d) and the counts
+
+**Gate (b) — F2 convergence: PASSES** (PMS-3 off). V2 at 4 across is within S11 VSWR 1.0020 / 1.0036 / 1.0044 of V2 at 6,
+under the 1.005 gate. The staircase at 4 against 6 reads 1.0077 / 1.0137 / 1.0179, so V2 is closer at every frequency.
+
+**Gate (d) — cost: PASSES.** V2 on F2 is 6,881 unknowns with PMS-3 off (1.27× today's 5,415) and 5,753 with it on
+(1.06×, but that mesh is invalid, §5). Wall time a frequency point (the run's total over three): 39 s for V2 and 30 s for today with PMS-3 off,
+and 86 s for the product.
+
+**Gate (c) — nothing else moves.** Measured or structural, model by model:
+- F1 at 0° and R0 mesh identically under V1, V2 and today: N 737 and 967, no band element. R0 solved under V2 is
+  **bit-identical** to today in raw S at all three frequencies and in DC. PASSES.
+- A layout with no metal-to-metal post: the seam acts only through a post (`AddBandVerticals` and the lifted veto both
+  read `ViaList`), so nothing else is reached. PASSES by construction.
+- F4a (Manhattan) meshes identically under all three (N 1,968 at 4 across, 2,721 at 6). Its S and DC are today's. PASSES.
+- **F2's DC: FAILS.** V2 reads 140.210 mΩ against the product's 156.045 (−10.1 %) and the same mesh rule's staircase 150.910 (−7.1 %). §3's band DC short is the whole difference.
+
+| fixture | model | N | levels 0 / 1 | grid verticals | band verticals | band elements | resident a point | factor (est.) |
+|---|---|---|---|---|---|---|---|---|
+| F2 | today | 5,415 | 3,038 / 1,911 | 466 | 0 | 0 | 0.62 GB | 3 s |
+| F2 | V2, PMS-3 on (invalid mesh) | 5,753 | 3,217 / 2,071 | 414 | 51 | 366 | 0.66 GB | 3 s |
+| F2 | today, PMS-3 off | 5,883 | 2,916 / 2,916 | 51 | 0 | 0 | 0.72 GB | 4 s |
+| F2 | V1, PMS-3 off | 6,871 | 3,414 / 3,414 | 43 | 0 | 1,302 | 0.84 GB | 6 s |
+| F2 | V2, PMS-3 off | 6,881 | 3,414 / 3,414 | 43 | 10 | 1,302 | 0.84 GB | 6 s |
+| F2, 6 across | today / V2, PMS-3 off | 10,057 / 10,487 | | 69 / 59 | 0 / 12 | 0 / 1,650 | 1.91 / 2.22 GB | 18 / 20 s |
+| F3 | today | 21,218 | 11,102 / 9,198 | 918 | 0 | 615 | 16.18 GB | 3 min |
+| F3 | V1 | 15,240 | 8,428 / 6,524 | 288 | 0 | 3,441 | 6.33 GB | 62 s |
+| F3 | V2 | 15,612 | 8,428 / 6,524 | 288 | 372 | 3,441 | 6.42 GB | 66 s |
+| F4a | every model | 1,968 | 703 / 1,215 | 50 | 0 | 0 | 0.12 GB | 0 s |
+
+F3 falls from 21,218 to 15,612 unknowns under V2: lifting the veto lets BST-8's thinning act on the band too, so the band
+costs less than the staircase it replaces. F3 was not solved (brief: N and dry run only).
+
+### 7. Go/no-go — owner's decision
+
+**No-go as specified.** Gate (a) fails for V1 and V2: β passes at 15° and 30° (≤ 0.42 % under V2), α and Z_c do not, and
+45° is not banded at all. Gate (c) fails on DC. F2 needs stacked regions off to build. Gates (b) and (d) pass: on F2 the
+band converges where the staircase does not, at 1.27× the unknowns.
+
+None of the failures is in what BST-9 added. Each is in code the band already ships with or meets for the first time:
+
+1. **The band's DC network shorts long row elements** (§3). This is a defect in the SHIPPED single-level band: the 0 Hz
+   point and every point LF2 substitutes read a curved or angled line's resistance far too low. The fix is local to
+   `PlanarDcSolve`: split a row element into atoms at its strip halves' ends, as `--bst9 dcatoms` does (465–542 mΩ/mm
+   against 406.5, converging from above). Worth doing whatever is decided about two-level bands.
+2. **The band's cross-level vector remainder is under-resolved** (§4): the direct term at Δz = 6 µm is left to an
+   8-node Gauss rule along a 143 µm element. The fix is a closed-form direct term over the polygon, or Δz-sized
+   remainder panels on near cross-level pairs. Needed before a two-level band can pass (a). It also touches any
+   existing band near another level within a few µm (an airbridge, a MIM plate).
+3. **The band triangulation can overlap itself where two removed regions meet near a stacked region's edge** (§5).
+4. **PMS-3 decides first.** A stacked region takes the whole of a 45° stacked line, and the band never reaches it. A
+   two-level band and PMS-3's merge compete for the same metal. The owner chooses which one has a stacked oblique run.
+
+The recommendation is 1 first, as a standalone fix with its own gate (the atom model against an analytic strip). Then 2
+and 3, followed by the oracle again with V2 at 4 and 6 across, before any Part B.
+
+**Decision (2026-12-04).** The owner accepts small deviations from the 0° line, so gate (a) moves to what a designer sees:
+- β within 0.5 %;
+- α within 0.01 dB/mm and closer than the staircase;
+- Z_c within VSWR 1.012, the shipped single-level band's own worst on this oracle.
+
+Under those gates V2 passes at 15° and 30°. Four briefs follow, and the discussion reply waits for them:
+- `brief-bst-10-band-dc-network.md` — the DC atoms;
+- `brief-bst-11-band-triangulation-overlap.md` — the triangulation overlap;
+- `brief-bst-12-two-level-band-build.md` — V2 built, with the band against PMS-3 at 45°;
+- `brief-bst-13-cross-level-band-remainder.md` — the cross-level remainder, an improvement rather than a blocker.
+
+## BST-10 — the band's DC network on long elements (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-10-band-dc-network.md`. Code: `PlanarDcAtoms.cs` (new), `PlanarDcSolve.cs`,
+`PlanarBasisFunctions.QuadHalfOnPiece`. Harness: `tools/PcmBandSpike --bst10 oracle|census|examples|lf2|shunt|probe`
+(`Bst10.cs`), Release. Fixtures `testdata/bst/R{0,15,30,45}`, `R*_05`, `R*_15` (README). Tests:
+`tests/Engine.Tests/Mom/Bst10BandDcNetworkTests.cs`.
+
+### 1. The defect and the fix
+
+The DC point was a mixed network with one node per cell. A band triangle hands the long row (or grid cell) beside it a
+STRIP half, whose divergence pulse sits on the strip only, so the continuity equation tested over the whole cell lets a
+current enter through one strip and leave through another with no resistance between: every long row was a lossless bus.
+It was the shipped single-level band's DC (BST-9 §3), not something two levels added.
+
+**Fix: a cell carrying a strip half is cut along every half's sides into ATOMS, one DC node each** — the refined mesh the
+strips imply (PMS-6's move: DC takes finer nodes than RF has cells). Two cut families, along the cell's two side
+directions, so an atom is a parallelogram (a strip's sides always run along one of them). Each half on the cell is
+RESTRICTED to the atoms beside the face it enters by (`PlanarDcAtoms.Restrict`: the same quad half, rebuilt on the
+piece), and a rooftop across each cut between two atoms carries current on (`Links`), all in the same Gram form as every
+other band branch (R = Rs·⟨f_m, f_n⟩). A vertical basis standing on a split cell pairs with the atoms by area. No RF
+unknown, no RF entry, nothing but `PlanarDcSolve` names the atoms. Triangle halves are always whole-cell (RT0 is
+consistent) and need no atoms. A cell whose halves flow along neither side direction would be DECLINED (kept one node);
+none is, on any fixture or shipped example.
+
+Off switch, for measurement only: `PlanarDcSolve.Solve(…, bandAtoms: false)` and the internal seam
+`PlanarDcAtoms.Split`. No `.cem` key, no setting.
+
+**Three formulations were measured; the shipped one is the third** (one level, Metal1 only, ΔR = R_θ − R_θ,05 against
+R_0 − R_0,05 = 203.252 mΩ, which is Rs·L/W exactly):
+
+| | 0: one node per cell | 1: atoms + length-fraction spreading + two-point resistors | 2: atoms + restriction + rooftops (shipped) | 3: restriction + two-point resistors |
+|---|---|---|---|---|
+| 15°, 3 / 4 / 6 / 8 across | −86.3 / −90.1 / −98.0 / −100.4 % | −22.7 / −18.6 / −15.7 / −13.8 % | 0.00 / 0.00 / +0.22 / −0.28 % | −0.62 / −0.23 / +0.08 / −0.32 % |
+| 30° | −88.1 / −91.3 / −97.3 / −99.6 % | −22.6 / −18.8 / −15.7 / −13.2 % | +0.19 / −0.21 / −0.08 / +0.05 % | −0.44 / −0.44 / −0.09 / +0.05 % |
+| 45° | +86.9 / +88.4 / +85.7 / +83.0 % | +22.2 / +18.0 / +14.7 / +12.4 % | −0.01 / −0.18 / +0.09 / +0.11 % | +0.79 / +0.08 / +0.33 / +0.29 % |
+
+Spreading a half over the atoms by length fraction (1) is still inconsistent — the pulse is on the strip, not spread —
+and converges only as the strips do. The second difference, R_15 − R (1.5 mm against 1 mm), under model 2: 15°
+0.00 / 0.00 / −0.21 / −0.05 %, 30° −0.13 / −0.02 / +0.05 / −0.02 % at 3 / 4 / 6 / 8 across; at 45° the 1.5 mm fixture
+takes no band at all (the port veto and PMS-3 leave it on the staircase), −1.84 … −0.57 %, the same in every model.
+
+**Gate (a) holds on one level: every angle and density within 0.28 %.** Gate (b), error at 6 ≤ error at 4, holds
+literally at 30° and 45° and not at 15° (0.00 → +0.22 %, and on the second difference 0.00 → −0.21 %): at 4 across the
+error is already round-off-sized, so the ladder is noise inside the 1 % gate rather than a convergence order.
+
+### 2. Two levels (BST-9's V2 seam, not shipped)
+
+`BST_MODEL=full`, `v2+a*`. With the post's sheet OFF (`BST_POST=None`) every banded configuration is within 0.53 %:
+15° +0.04 / +0.05 / +0.53 %, 30° +0.30 / +0.15 %, 45° +0.26 % (3 / 4 / 6 across; 6 across at 30° and 4–6 at 45° take no band). With
+the product's `PostSheet = Lower` the same meshes read +0.44 / −0.76 / −0.63 % on the 0.5 mm difference and
++0.44 / −0.79 / −1.65 % on the 1.5 mm one — **the 1.65 % is the post sheet's placement on band elements, not the
+atoms** (identical meshes, identical atoms, only the sheet moves), which is BST-12's question. Unbanded configurations
+(the PMS-3 stacked interior on the staircase) read +26 … +39 % and, on R45_15 at 4 across, −64.6 % — a staircase
+stacked-line DC defect outside this brief. R45 at 8 across throws in `HalfSupports` ("shared edge lies on none of its
+faces") with or without atoms: BST-11's triangulation overlap.
+
+### 3. A synthetic line does not reach the defect: the sides must be ROUNDED
+
+A line built in code with exactly anti-parallel oblique sides meshes as ONE row stack wall to wall (63 rows, 150
+triangles on a 1 mm run) and has no strips: the old network reads within 0.22 % of Rs·L/W there. The same line with
+its vertices on the 1 nm grid — as every `.clay` stores them — is no longer exactly parallel, takes rows from each edge
+and TRIANGLES between them (42 rows, 983 triangles), and those hand the rows their strips. That is the shipped case, and
+the test (`TheResistanceOfAnObliqueRun_IsRsLengthOverWidth`) rounds its vertices for that reason. The user page's
+"DC within 0.25 % at 45°" figure was measured on such an exact line; it now holds for drawn ones too, so no published
+number moves.
+
+### 4. Where strips land on the shipped examples (`--bst10 census`)
+
+Every planar example with a band: cells carrying a strip half by kind, and what the atoms make of them. None declined.
+
+| Example | strip cells: grid / rotated rect / trapezoid | longest row aspect | split / atoms |
+|---|---|---|---|
+| Klopfenstein Taper | 2 / 14 / 0 | 13 | 16 / 111 |
+| PatchBench | 0 / 6 / 0 | 4 | 6 / 66 |
+| Balun | 0 / 8 / 0 | 2 | 8 / 18 |
+| Broadband | 0 / 1 / 0 | 2 | 1 / 2 |
+| Pad (walls only) | 10 / 0 / 0 | — | 10 / 20 |
+| Stage EM (walls only) | 4 / 0 / 0 | — | 4 / 12 |
+| Through-Silicon Via (walls only) | 2 / 0 / 0 | — | 2 / 14 |
+| Interdigital | 2 / 0 / 0 | — | 2 / 4 |
+| Lumped LC (walls only) | 2 / 0 / 0 | — | 2 / 4 |
+
+The curved-row examples (every divider, coupler, hairpin) carry no strip at all: a curved row is joined only across its
+cuts. The strips are on chain stacks and rotated stacks (the taper's flanks, the patch's chamfers) and on grid cells
+beside a via wall's band patch. Segment rooftops beside a band (Stage 43, Interdigital 38, Filter Board 16) are not
+mixed and the atoms do not reach them; a PMS-6 block cell already has its own per-position nodes.
+
+### 5. Gate (d): the shipped examples' 0 Hz point (`--bst10 examples`)
+
+Every planar example run through `EmRunService` at 0 Hz, atoms off and on. Every example without a band is bit-identical;
+of those with one, the moves:
+
+| Example | DC before → after | check |
+|---|---|---|
+| Klopfenstein Taper | through R 6.082 → 9.804 mΩ | the 1-D bound Rs·∫dx/w(x) = 9.764 mΩ is a LOWER bound (a potential of x alone over-estimates the conductance); 6.082 was 38 % under it |
+| Through-Silicon Via | Z11 − Z12 (the line to the via) 29.9 … 34.4 → 35.15 mΩ at 4 / 6 / 8 / 12 across | 35.24 … 35.27 mΩ with the via walls off (a Manhattan mesh, no band) |
+| Pad, Balun, Broadband, Lumped LC, Stage EM | max |ΔS| 8.8e-7 … 5e-12 | — |
+| PatchBench, Interdigital | 0 (no DC path through the split cells) | — |
+
+On the via example the shunt itself, Z12, is 1.99 / 1.95 / 1.81 / 1.66 mΩ at 4 / 6 / 8 / 12 across with walls (2.88 /
+1.87 / 1.98 / 1.98 before; 2.34 … 2.15 with the walls off). It falls with refinement because each wall is an
+independent resistor and the wall nearer the feed takes more of the current, so the far side's potential drops — PCM-7's
+wall model at DC, which the atoms expose rather than cause. Recorded, not acted on.
+
+### 6. LF2's continuity
+
+The first AC point above the DCIM fit floor (49.5 MHz, fitted) against the last below it (40.5 MHz, given the DC
+network's answer), |S21| step, de-embedded, one level:
+
+| | R0 (Manhattan) | R15, 6 across | R30, 4 across | R45, 4 across |
+|---|---|---|---|---|
+| one node per cell | −0.0211 dB (4 across), −0.0209 (6) | −0.0503 dB | −0.0498 dB | −0.0181 dB |
+| atoms | the same, bit for bit | −0.0184 dB | −0.0183 dB | −0.0181 dB (no strips on this mesh) |
+
+The fitted point is bit-identical either way. The band's step is now the Manhattan line's. R45 at 6 across, de-embedded,
+is refused by `PlanarBandMesh.Validate` (a conformity mismatch of 1.1e-9 of 1/L) before any DC is formed — a mesh
+defect, BST-11's.

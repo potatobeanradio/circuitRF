@@ -403,11 +403,12 @@ public static partial class PlanarBandFill
         /// <see cref="PlanarFillSettings.TabulateWallDerivative"/> is on.</summary>
         private Dictionary<(int Span, int Level), Func<double, Complex>>? _dGWall;
 
-        internal void TabulateWallDerivatives(PlanarKernelSet set)
+        internal void TabulateWallDerivatives(PlanarKernelSet set, bool everyVertical = false)
         {
             if (_dGWall is not null) return;
             var mesh = _cores.Mesh;
-            var wallSpans = mesh.Bases.Where(b => b.IsWall).Select(b => _spanIndex[SpanOf(b)]).ToHashSet();
+            // BST-9 spike — a band vertical's touching halves read the same table
+            var wallSpans = mesh.Bases.Where(b => b.IsWall || PlanarBandMesh.IsBandVertical(mesh, b) || (everyVertical && b.Direction == PlanarBasisDirection.Z)).Select(b => _spanIndex[SpanOf(b)]).ToHashSet();
             var t = new Dictionary<(int Span, int Level), Func<double, Complex>>();
             foreach (var (key, exact) in _dGExact)
                 if (wallSpans.Contains(key.Span))
@@ -417,7 +418,7 @@ public static partial class PlanarBandFill
         }
 
         /// <summary>The exact derivative a touching half reads: the table when there is one, else the direct function.</summary>
-        private Func<double, Complex> ExactDG((int Span, int Level) key) =>
+        internal Func<double, Complex> ExactDG((int Span, int Level) key) =>
             _dGWall is { } t && t.TryGetValue(key, out var f) ? f : _dGExact[key];
 
         /// <summary>Z[w, b] for a WALL w and a horizontal basis b: <see cref="Entry"/> with the footprint a segment.</summary>

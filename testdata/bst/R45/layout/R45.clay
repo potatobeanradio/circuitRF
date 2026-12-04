@@ -1,0 +1,99 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 0,
+	"AngleMode": "AnyAngle",
+	"Shapes": [
+		{
+			"$type": "Poly",
+			"Xy": [
+				1407107, 717107,
+				1052965, 717107,
+				345858, 10000,
+				0, 10000,
+				0, -10000,
+				354142, -10000,
+				1061249, 697107,
+				1407107, 697107
+			],
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Poly",
+			"Xy": [
+				1407107, 717107,
+				1052965, 717107,
+				345858, 10000,
+				0, 10000,
+				0, -10000,
+				354142, -10000,
+				1061249, 697107,
+				1407107, 697107
+			],
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Poly",
+			"Xy": [
+				353314, -8000,
+				1060420, 699107,
+				1405107, 699107,
+				1405107, 715107,
+				1053793, 715107,
+				346686, 8000,
+				2000, 8000,
+				2000, -8000
+			],
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": 0,
+			"Text": "1",
+			"Height": 5000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 1407107,
+			"Y": 707107,
+			"Text": "2",
+			"Height": 5000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R180",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": []
+}

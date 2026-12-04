@@ -68,11 +68,29 @@ point dense), and accelerated at 20 GHz it passed 9 GB in two attempts before th
 estimate of at least 5.3 GB. Such a run now warns before it starts.
 
 **This closes the series as briefed.** What it leaves:
-- **Stacked lines are still staircased.** The two-level band (above) stays deferred; it is the one thing the discussion
-  ranked first.
+- **Stacked lines are still staircased.** The two-level band (above) is the one thing the discussion ranked first.
+  BST-8 removed most of the post's vertical unknowns, which was half its cost, so it is now brief 9
+  (`brief-bst-9-two-level-band.md`).
 - **A stacked divider needs more memory than a 16 GB machine has**, dense or accelerated. Reducing it further would be a
   new brief (the accelerated near field, which is what does not fit).
 - **The reply to the discussion** is due now, and is not posted without the owner's approval.
+
+## Status after BST-9 Part A (2026-12-04)
+
+**The two-level band works where it reaches, and four things stop it shipping** (`RESOLVED.md` §BST-9). With vertical
+bases on band elements where BST-8 keeps a post's verticals (V2), a 20 µm stacked line at 15° and 30° keeps β within
+0.42 % of the same line at 0°, against about 1.1 % for the staircase. α is within 0.008 dB/mm against 0.0135, and Z_c
+within VSWR 1.011, which is what the shipped single-level band reads on the same oracle. On F2 the band converges and
+the staircase does not, at 1.27× the unknowns. BST-9's own gate (a) asked for PCM-3's single-level figures, which this
+oracle cannot resolve, so the gates move to what a designer sees (brief 12). What stops it:
+- **The band's DC network shorts long elements**, on one level too: a shipped defect. Brief 10.
+- **Band triangulations can overlap** where the band meets a stacked region's edge, so F2 does not build with PMS-3 on.
+  Brief 11.
+- **At 45° PMS-3 takes the whole run**, and the band never reaches it. Brief 12's spike.
+- **The band's cross-level entries are not converged** at 6 µm level spacing, the likely source of α's walk with
+  frequency. Within brief 12's tolerance on a 1 mm line, so brief 13 is an improvement, not a blocker.
+
+**Order from here: 10 and 11 (independent, either order), then 12, then 13 if 12's oracle asks for it, then the reply.**
 
 
 
@@ -174,6 +192,11 @@ unknowns, to remove a 1.02–1.04 VSWR staircase error on a curve".
 | `brief-bst-5-defaults-docs-and-example.md` | Docs, the every-example table, a stacked MMIC example, and a reply drafted for the discussion. Its `StackedConductors` default, panel and `.cem` key went with brief 2. **Landed without the example** (owner), and with the reply held back | Build | 6 (3, 4 if built) |
 | `brief-bst-7-ground-vias-far-apart.md` | Backside vias ~2 mm apart at 20–30 GHz: measure G_A^zz's fit out there, then widen the limit by class or take the direct kernel only for the span pairs that need it | Spike + build | 6 |
 | `brief-bst-8-stacked-line-unknowns.md` | The stacked line's unknown count: the transmission-line mesh, fewer vertical unknowns along a uniform post, interior merge with two-level edges, the accelerator's memory path | Spike + build | 6 (7 for F3's solve) |
+| `brief-bst-9-two-level-band.md` | The band on both levels of a stacked line, the post kept: the veto lifted over a post, the post outline as a band constraint, vertical bases where BST-8 keeps them (on grid cells only, or on band elements too). Measured by the rotation oracle. **Part A measured; its Part B is now brief 12** | Spike | 8 |
+| `brief-bst-10-band-dc-network.md` | The band's DC network: split a long element into atoms at its strip halves' ends, so a row is no longer a lossless bus. A shipped defect, one level or two | Spike + build | — |
+| `brief-bst-11-band-triangulation-overlap.md` | Two band triangulations overlapping where the band meets a stacked region's edge; a validator that refuses it before the fill | Spike + build | — |
+| `brief-bst-12-two-level-band-build.md` | The two-level band (V2) built, with gates in dB/mm and VSWR; the band against PMS-3 at 45°; V2's fill time | Spike + build | 9, 10, 11 |
+| `brief-bst-13-cross-level-band-remainder.md` | The band's cross-level vector entries at close level spacing: a closed-form direct term or Δz-sized panels | Spike + build | 12 (or 9) |
 
 **Order from here: 7, then 8, then the reply.** (Was: 6, then 3 and 4 in either order, then 5; all landed.) Briefs 3 and 4 are independent of 1, 2 and 6 and of each
 other. Each can be dropped without touching the rest.

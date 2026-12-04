@@ -217,6 +217,7 @@ public static partial class PlanarBandFill
         FillBandRows(z, cores, pr, omega);
         AddViaBandBlock(z, cores, set, levels, pr, omega);
         AddWallBlock(z, cores, set, levels, pr, omega);
+        AddBandVerticalBlock(z, cores, set, levels, pr, omega);
         AddBandSurfaceImpedance(z, cores, omega);
         return z;
     }
@@ -286,7 +287,9 @@ public static partial class PlanarBandFill
         var mesh = cores.Mesh;
         int n = mesh.Bases.Count;
         // PCM-7 — a wall is not a grid via: its row is AddWallBlock's
-        var vias = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z && !mesh.Bases[i].IsWall).ToArray();
+        // BST-9 spike — a band vertical's row is AddBandVerticalBlock's
+        var vias = Enumerable.Range(0, n).Where(i => mesh.Bases[i].Direction == PlanarBasisDirection.Z && !mesh.Bases[i].IsWall
+                                                    && !PlanarBandMesh.IsBandVertical(mesh, mesh.Bases[i])).ToArray();
         var band = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsEdge).ToArray();
         if (vias.Length == 0 || band.Length == 0) return;
         var vb = new ViaBand(cores, set, levels, pr, omega);

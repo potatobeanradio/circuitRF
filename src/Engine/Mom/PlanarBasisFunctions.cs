@@ -557,6 +557,11 @@ public static class PlanarBasisFunctions
     /// PlanarBandElements.cs. <paramref name="whole"/> asserts the segment is a whole face (a grid rooftop), which keeps
     /// the cell's own ring and area so a grid half is described by the cell's own numbers.
     /// </summary>
+    /// <summary>BST-10 — a rooftop half on a quadrilateral PIECE of a cell (a DC atom), entering through the whole face
+    /// <paramref name="e0"/>–<paramref name="e1"/> of that piece; the piece's two side edges must be parallel.</summary>
+    internal static PlanarBasisHalf QuadHalfOnPiece(int index, IReadOnlyList<EmPoint> piece, EmPoint e0, EmPoint e1, double sign)
+        => QuadHalf(index, piece, e0, e1, sign, whole: true) with { IsWholeCell = false };
+
     private static PlanarBasisHalf QuadHalf(int index, IReadOnlyList<EmPoint> q, EmPoint e0, EmPoint e1, double sign,
                                             bool whole)
     {

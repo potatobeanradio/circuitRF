@@ -469,7 +469,7 @@ public static partial class PlanarBandFill
         {
             named = new bool[m];
             foreach (var b in mesh.Bases)
-                if (!b.IsEdge && !b.IsWall) { named[b.CellA] = true; named[b.CellB] = true; }
+                if (!b.IsEdge && !b.IsWall && !PlanarBandMesh.IsBandVertical(mesh, b)) { named[b.CellA] = true; named[b.CellB] = true; }
         }
         var gridCellOf = new int[m];
         var cellOfGrid = new List<int>(m);
@@ -483,7 +483,9 @@ public static partial class PlanarBandFill
         for (int b = 0; b < n; b++)
         {
             // PCM-7 — a wall names band elements and is filled by AddWallBlock, so it is not the grid's
-            gridBasisOf[b] = mesh.Bases[b].IsEdge || mesh.Bases[b].IsWall ? -1 : basisOfGrid.Count;
+            // BST-9 spike — a post's vertical on two band elements is filled by AddBandVerticalBlock, so it is not either
+            gridBasisOf[b] = mesh.Bases[b].IsEdge || mesh.Bases[b].IsWall || PlanarBandMesh.IsBandVertical(mesh, mesh.Bases[b])
+                ? -1 : basisOfGrid.Count;
             if (gridBasisOf[b] >= 0) basisOfGrid.Add(b);
         }
         bool prefix = true;
