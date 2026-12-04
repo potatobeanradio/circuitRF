@@ -216,14 +216,7 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         Assert.Equal(wall, PlanarViaWallPlan.Eligible(sq, lengthUm * 1e-6) is not null);
     }
 
-    [Fact]
-    public void TheRule_WantsAConvexRingOfAtMostSixteenVertices()
-    {
-        Assert.Null(PlanarViaWallPlan.Eligible([P(0, 0), P(10, 0), P(5, 2), P(10, 10), P(0, 10)], 100e-6));   // re-entrant
-        var circle = Enumerable.Range(0, 32).Select(k => P(10 * Math.Cos(k * Math.PI / 16), 10 * Math.Sin(k * Math.PI / 16))).ToList();
-        Assert.Null(PlanarViaWallPlan.Eligible(circle, 100e-6));
-        Assert.NotNull(PlanarViaWallPlan.Eligible(circle.Where((_, k) => k % 4 == 0).ToList(), 100e-6));   // its octagon
-    }
+    // A footprint's SHAPE (round, non-convex) is BST-3's rule: Bst3RoundAndPolygonalWallTests.
 
     /// <summary>A wall whose span crosses a dielectric interface takes PSV-3's split pair: prism terms per sub-span pair,
     /// weighted ℓ_aℓ_b/(ℓ_iℓ_j), each put back with the wall's panel core. The static 1/R integral is additive over z, so

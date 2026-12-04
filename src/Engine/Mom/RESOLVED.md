@@ -17778,3 +17778,169 @@ the stacked run's length.
   stack; this is a class measured on five stacks, with the out-of-class stack measured failing).
 - §3.5 (ports / solve) has no sentence for the stacked-feed clearance refusal or for `GroundedAtEveryFrequency`.
 - §1/§4 have no row for `PlanarMeshSettings.PostSheet` (engine `None`, product `Lower`).
+
+## BST-3 — round and polygonal via walls (2026-12-03)
+
+Brief: `docs/briefs/brief-bst-3-round-and-polygonal-via-walls.md`. Harness: `tools/PcmBandSpike --bst3` (`Bst3.cs`), Release,
+one solve at a time; 3D references in `testdata/bst3/` (README there). Part A's wall rows above 16 vertices were taken on a
+scratch build with `MaxWallVertices` = 64 and convexity relaxed; neither scratch change ships as such.
+
+### 0. Go/no-go
+
+**GO — gate (a) is read with the loop's own offset removed (decided 2026-12-03); read on raw Z_in it would be a NO-GO.** Against the 3D cylinder, raw, the
+ranking of every planar model follows its loop inductance alone, because the planar loop sits 1.7–2.1 pH (2 %) below Palace's
+with no via in it at all (PCM-7's control, re-solved here). Raw, the drawn 64-gon wall is 2.04 / 5.83 / 8.96 / 12.25 at
+1 / 10 / 20 / 30 GHz against the solid model's 2.35 / 4.90 / 6.10 / 7.79, so no wall is "at least as close as the solid" at
+10–30 GHz — and the inscribed 16-gon, the SMALLEST polygon and therefore the highest L, beats everything (1.72 / 3.75 /
+5.37 / 7.27). With the control's offset taken out of every planar Z_in (Z + Z_ctrl,3D − Z_ctrl,planar), the wall beats
+the solid at every frequency and every K, and the via's own resistance, which no loop offset touches, is −1.8 to −3.8 %
+from 3D on the wall against −24 to −54 % on the solid. **That reading is the decided one**: the offset is common to the solid and the wall, so it cannot rank them, and the raw
+ranking rewards the least faithful polygon. It assumes the offset is additive with a via in the loop — unmeasured; a
+second fixture (another via diameter or substrate) is the check if it is ever questioned. Gate (b) passes (§2).
+
+**K = 12, equal AREA (decided 2026-12-03) — not the gate's literal answer, which is K = 8.** The equal-area octagon also passes gate
+(a) on the corrected reading (it is even closer to 3D than the 12-gon), but it gets there by cancellation: it is the
+furthest of the equal-area rings from the converged (64-gon) wall, its via R is the furthest from 3D (−3.3 to −4.8 %), and
+**every 8-gon solve — drawn, area or perimeter — took 1.9–2.5× the fill-and-solve time of the 12-gon drawn the same way, at FEWER
+unknowns** (8.6 s at N 1,225 against 3.5 s at N 1,272; not investigated). 12 is the smallest K that is both inside gate
+(a) and within VSWR 1.074 of the 64-gon wall at 30 GHz, and it is chosen for its distance from the true circle, so it
+stays right if the planar loop's own error is ever removed — the octagon's advantage would go with it. The value is one
+constant (`PlanarViaWallPlan.RoundWallVertices`).
+
+### 1. A.1 — the round backside via, K-gons against a 3D cylinder
+
+The fixture is PCM-7 Part A's backside loop with the 60 µm square replaced by a 60 µm circle: a 130 × 100 µm Metal1 pad on
+100 µm GaAs, a port strip across its near edge, the via centred at x 80 µm. 20 cells across, gold (4.1e7 S/m) and a
+perfect via, the via R read differentially. The circle is drawn three ways at K vertices: `drawn` (vertices on the circle,
+as a layout tool flattens it), `area` (the K-gon of the circle's area, r·√(2π/(K sin(2π/K)))) and `perim` (of its
+perimeter, r·π/(K sin(π/K))), each turned by π/K so a flat faces each axis.
+
+**3D reference** (Palace, Accurate; Standard agrees within 0.15 %): L 51.500 / 50.672 / 50.872 / 51.441 pH and via R
+7.268 / 23.415 / 33.897 / 43.091 mΩ at 1 / 10 / 20 / 30 GHz. Control (no via): L 87.960 / 87.729 / 89.121 / 91.815 pH in
+3D, 86.308 / 86.053 / 87.363 / 89.722 pH planar (Staircase, N 1,054).
+
+**Against 3D, the loop offset removed** (ΔL is the via loop's L less the control's, minus the same in 3D; S11 is complex
+VSWR and |ΔS| at 50 Ω after the correction):
+
+| Case | ΔL vs 3D, pH (1 / 10 / 20 / 30 GHz) | via R vs 3D | corrected VSWR vs 3D | corrected \|ΔS\| |
+|---|---|---|---|---|
+| solid, drawn 64 (Staircase) | +0.03 / +0.91 / +1.05 / +1.34 | −23.5 / −54.2 / −49.4 / −47.8 % | 1.78 / 4.01 / 5.47 / 7.63 | 2.6e-4 … 9.8e-3 |
+| wall, drawn 64 | +0.12 / +0.52 / +0.60 / +0.85 | −1.8 / −3.1 / −3.3 / −3.8 % | 1.47 / 2.12 / 2.75 / 3.99 | 1.9e-4 … 6.5e-3 |
+| wall, drawn 16 (today's largest) | +0.49 / +0.85 / +0.94 / +1.19 | −1.6 / −2.8 / −3.0 / −3.4 % | 1.52 / 3.22 / 4.28 / 5.99 | 2.1e-4 … 8.9e-3 |
+| wall, area 8 | +0.04 / +0.44 / +0.51 / +0.75 | −3.3 / −4.3 / −4.4 / −4.8 % | 1.43 / 1.92 / 2.45 / 3.54 | 1.8e-4 … 5.9e-3 |
+| **wall, area 12** | +0.07 / +0.48 / +0.56 / +0.80 | −2.5 / −3.6 / −3.8 / −4.2 % | **1.40 / 2.01 / 2.60 / 3.76** | 1.7e-4 … 6.2e-3 |
+| wall, area 16 | +0.10 / +0.49 / +0.56 / +0.81 | −2.2 / −3.4 / −3.6 / −4.0 % | 1.39 / 2.04 / 2.63 / 3.81 | 1.7e-4 … 6.3e-3 |
+| wall, area 32 | +0.10 / +0.49 / +0.57 / +0.82 | −1.9 / −3.2 / −3.4 / −3.9 % | 1.45 / 2.05 / 2.66 / 3.86 | 1.9e-4 … 6.4e-3 |
+| wall, perim 12 | +0.40 / +0.81 / +0.89 / +1.14 | −2.1 / −3.1 / −3.2 / −3.7 % | 1.47 / 3.05 / 4.03 / 5.65 | 2.0e-4 … 8.6e-3 |
+| wall, perim 32 | +0.14 / +0.54 / +0.62 / +0.87 | −1.9 / −3.1 / −3.3 / −3.8 % | 1.46 / 2.18 / 2.83 / 4.09 | 1.9e-4 … 6.7e-3 |
+
+These loops are near shorts, so VSWR is |ΔX| over two small R's (§PCM-7 §4); |ΔS| is the readable column.
+
+**Against the converged wall** (the equal-area 64-gon), raw Z_in, with N and fill-and-solve time per frequency:
+
+| Wall | N | s / point | VSWR (\|ΔS\|) at 1 / 10 / 20 / 30 GHz |
+|---|---|---|---|
+| drawn 16 | 1,322 | 3.2 | 1.219 (1.0e-4) · 1.925 (8.9e-4) · 2.479 (1.8e-3) · 2.918 (2.7e-3) |
+| drawn 64 | 1,518 | 3.9 | 1.012 (5.8e-6) · 1.043 (5.7e-5) · 1.062 (1.1e-4) · 1.075 (1.7e-4) |
+| area 8 | 1,225 | 8.6 | 1.034 (1.7e-5) · 1.107 (1.4e-4) · 1.168 (3.0e-4) · 1.243 (5.2e-4) |
+| **area 12** | 1,272 | 3.5 | 1.041 (2.0e-5) · 1.030 (3.9e-5) · 1.047 (8.8e-5) · 1.074 (1.7e-4) |
+| area 16 | 1,320 | 3.3 | 1.043 (2.2e-5) · 1.014 (1.9e-5) · 1.022 (4.1e-5) · 1.037 (8.6e-5) |
+| area 32 | 1,391 | 3.2 | 1.008 (3.8e-6) · 1.002 (3.2e-6) · 1.004 (7.1e-6) · 1.007 (1.8e-5) |
+| perim 16 | 1,314 | 3.1 | 1.108 (5.2e-5) · 1.387 (4.4e-4) · 1.581 (8.8e-4) · 1.718 (1.3e-3) |
+| perim 32 | 1,391 | 3.1 | 1.025 (1.2e-5) · 1.086 (1.1e-4) · 1.124 (2.2e-4) · 1.148 (3.3e-4) |
+| solid, drawn 64 (Staircase) | 1,171 | ~13 | 1.18 → 5.18 against the drawn-64 wall (pairwise below) |
+
+**Pairwise at 30 GHz** (raw Z_in, VSWR / |ΔS|):
+
+| | solid 64 | wall 64 | area 8 | area 12 | area 16 | perim 12 | perim 16 | drawn 16 |
+|---|---|---|---|---|---|---|---|---|
+| solid 64 | 1 | 5.18 / 3.6e-3 | 6.60 / 4.3e-3 | 5.85 / 4.0e-3 | 5.69 / 3.9e-3 | 2.20 / 1.6e-3 | 3.34 / 2.5e-3 | 1.90 / 1.3e-3 |
+| wall 64 | | 1 | 1.34 / 6.9e-4 | 1.15 / 3.4e-4 | 1.12 / 2.6e-4 | 2.38 / 2.1e-3 | 1.60 / 1.1e-3 | 2.74 / 2.5e-3 |
+| area 8 | | | 1 | 1.16 / 3.5e-4 | 1.20 / 4.3e-4 | 3.08 / 2.8e-3 | 2.11 / 1.8e-3 | 3.51 / 3.2e-3 |
+| area 12 | | | | 1 | 1.04 / 8.3e-5 | 2.71 / 2.5e-3 | 1.84 / 1.5e-3 | 3.10 / 2.9e-3 |
+| area 16 | | | | | 1 | 2.63 / 2.4e-3 | 1.78 / 1.4e-3 | 3.01 / 2.8e-3 |
+| perim 12 | | | | | | 1 | 1.52 / 1.0e-3 | 1.17 / 3.7e-4 |
+| perim 16 | | | | | | | 1 | 1.76 / 1.4e-3 |
+
+(1, 10 and 20 GHz: `bst3/corrected.py`'s own output, same ordering, smaller numbers.)
+
+**Rule: equal AREA.** Equal perimeter needs ~3× the vertices for the same distance from the converged wall (perim 32 ≈
+area 12). The rule keeps the area of the CIRCLE the vertices lie on, not of the drawn polygon: a drawn 32-gon is 0.64 %
+short of its circle's area, and re-flattening to the drawn area put the 12-gon at VSWR 1.04 / 1.19 / 1.27 / 1.33 from Part
+A's equal-area 12-gon — more than K itself moves it. With the circle's area it reproduces it to |ΔS| 7e-10 (§4).
+
+**The wall is also the cheaper model here**: ~3.5 s per point for the 12-gon wall against ~13 s for the solid footprint at
+fewer unknowns (the solid's many vertical bases are the costly block).
+
+### 2. A.2 — a slot and an L post (scratch: up to 64 vertices, convexity relaxed)
+
+| Case | Cells across | Wall bases | VSWR (\|ΔS\|) wall vs solid, 1 / 10 / 20 / 30 GHz | via R solid → wall at 10 GHz |
+|---|---|---|---|---|
+| slot 90 × 40 µm, stadium of 18 vertices (convex) | 20 | 18 | 1.43 (1.7e-4) · 9.32 (3.0e-3) · 17.3 (6.2e-3) · 24.8 (9.6e-3) | 10.7 → 24.0 mΩ |
+| its 90 × 40 µm rectangle (a wall today) | 20 | 4 | 1.37 (1.5e-4) · 3.71 (1.5e-3) · 6.26 (3.3e-3) · 9.04 (5.3e-3) | 10.1 → 24.6 mΩ |
+| **L post**, 8 × 8 µm, arms 4 µm, 3 µm long (non-convex) | 10 | 6 | 1.030 (7.8e-5) · 1.011 (4.6e-5) · 1.034 (1.9e-4) · 1.049 (3.1e-4) | 2.18 → 2.96 mΩ |
+| square post 8 µm (the L's extent, convex) | 10 | 4 | 1.014 (3.6e-5) · 1.031 (1.3e-4) · 1.044 (2.5e-4) · 1.055 (3.4e-4) | 1.83 → 3.03 mΩ |
+
+**Gate (b) passes**: the L post sits from its solid model within the convex square post's own wall–solid difference at
+every frequency. Its region triangulates with every outline edge whole, `PlanarBandMesh.Validate` passes and the two levels
+are one conductor through it, at 4, 10 and 20 cells across (`--bst3 shapes` with `BST3_MESHONLY=1`). One non-convex case at
+one solved density is the whole evidence. **The slot's wall–solid difference is the solid's resistance** (via R doubles as
+a wall, as the round via's does, where 3D sides with the wall) — but there is no 3D reference for the slot, and a stadium is
+not a circle, so under R-bst3-1 it keeps today's rule and stays solid. Whether many-vertex non-circles should become walls
+is not decided here.
+
+### 3. A.3 — the census and the pad clearance
+
+Every via polygon of every planar setup in `examples/` and `testdata/bst/` (`--bst3 census`): **every example via is a
+convex 4-gon** — none is round, none non-convex — so nothing in `examples/` changes eligibility. The only footprints over 16
+vertices are BST-1's: F3's three 32-gon ground vias (round to 0.0000 of r, extent/ℓ 0.60: all three re-flatten; two become
+walls and one stays solid because its region meets the solid stacked-feed post) and F2/F3's stacked-line posts (262 and
+1,393 vertices, not circles, extent/ℓ 131 and 347: plate joints). Solid by today's criteria in `examples/`: plate joints
+(the MIM and probe-pad windows, extent/ℓ 4–94), SpiralInductor's two posts (too close to the metal's edge), and the
+internal port's two ground vias. Two setups (`3D EM/Via through a plane`, `PDK PCells/ThinFilmResistor`) did not extract in
+the harness and are not counted.
+
+**Clearance, once vertices are no longer the limit** (`--bst3 clearance`: a 60 µm 32-gon centred in a pad, enclosure 2–40
+µm): in a SQUARE pad it is a wall at every enclosure and 4, 10 and 20 cells across. In an OCTAGONAL or ROUND pad it needs
+**6 µm at 4 cells across and 2 µm at 10 and 20** (`ClearanceOverFace` 0.3 is unchanged). No pad in the corpus is rejected
+for clearance, so no value is proposed.
+
+### 4. Part B — what was built, and its gates
+
+- **R-bst3-1** (`PlanarViaWallPlan.Reflatten`): a footprint of more than 16 vertices whose vertices all lie within
+  `RoundTolerance` (1 % of r) of one circle about the centroid, strictly convex, with no angular gap over twice the mean
+  step (a half-disc has every vertex on its circle and one 180° gap), becomes the regular `RoundWallVertices` (12)-gon of
+  the circle's area, its first vertex at π/12 — so the ring and its edge order depend on the circle alone, not on where
+  the drawing tool started. Any other many-vertex outline stays solid. The mesh says so once, with the count, in its wall
+  note (`PlanarWallVia.Reflattened`).
+- **R-bst3-2** (gate (b) passed): a footprint of 3–16 vertices is a wall when SIMPLE — convex, or non-convex with no
+  outline edge shorter than `MinNonConvexEdgeOverFace` (¼) of the finest cell beneath it. The fraction is stated, not
+  measured at its limit (the L post's edges are twice the pitch). Convex footprints take PCM-7's arithmetic unchanged; the
+  non-convex region test is a crossing count (`PlanarViaWalls.InConvex`, `ConvexOverlap` take a non-convex branch only when
+  a ring is not convex).
+- **R-bst3-3**: the extent rule (≤ 4 × length) and the clearance are unchanged.
+- **R-bst3-4**: the wall note now counts every footprint that stayed solid, by reason — those that qualified and were sent
+  back (as before) and those that never qualified (`PlanarViaWallPlan.Ineligible`: a hole, a plate joint, many vertices
+  and not a circle, a self-crossing outline). A plan with no wall used to be `None` and the note went with it; it now
+  carries its counts. The mesh is unchanged by it: with no wall the grid reads the problem itself, as before.
+
+**Gates.** A drawn 32-gon and a drawn 64-gon backside via mesh as 12 walls at N 1,272 and reproduce Part A's equal-area
+12-gon to |ΔS| ≤ 6.8e-10 at all four frequencies. A drawn 16-gon (and every convex footprint of ≤ 16 vertices) is
+bit-identical to today: Z_in equal to the last digit against the scratch build. A NON-convex footprint of ≤ 16 vertices is
+deliberately not — it is a wall now (R-bst3-2). Staircase is bit-identical by construction (the wall plan runs only on
+Band; `Pcm7ViaWallTests`' walls-off-is-staircase gate passes). **`--pcm9 examples` was not re-run**: by the census every
+via footprint in `examples/` is a convex 4-gon, so its ring, region and mesh are the same arithmetic, and the only change an
+example can show is the wall note's new ineligible clause. A stated reason, not a solve.
+
+**Note for the PCM-7 harness**: `tools/PcmBandSpike` Pcm7's dented port strips were made non-convex so they would stay
+solid. With R-bst3-2 they qualify, and on every fixture solved here they were then declined for clearance ("1 that
+qualified are meshed solid"), so the numbers are unchanged — but that is now clearance's doing, not shape's.
+
+Tests: `Bst3RoundAndPolygonalWallTests` (6, meshes only); `Pcm7ViaWallTests.TheRule_WantsAConvexRingOfAtMostSixteenVertices`
+is retired into it. Passing: those, `Pcm7ViaWallTests`, `Bst6PostSheetTests`, `Pcm10VerticalFarFieldTests`,
+`Pcm6bBandAimTests`, `Pcm5RimBandMesherTests`, `Pcm6bBandGeneralKernelTests`.
+
+**Updated in `src/Engine/Mom/CLAUDE.md`**: §3.2's wall rule, "`PlanarViaWallPlan.Eligible`:
+convex, 3–16 vertices, extent ≤ 4 × length" — now simple (convex, or non-convex with no edge under ¼ of the local cell),
+3–16 vertices, or a circle of more vertices re-flattened to 12, with the same extent rule. §3.2's band VETO list (via
+footprints and the cell around them) is unchanged by BST-3.

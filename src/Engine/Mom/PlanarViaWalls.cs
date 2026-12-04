@@ -9,13 +9,19 @@
 // top too coarse), and it draws NO gridline: that is what the wall buys (RESOLVED §PCM-7 §5).
 //
 // WHICH VIA (R-pcm7-3, measured in Part A and stated with its numbers): a footprint polygon is a wall when
-//   • it is strictly convex with 3 to MaxWallVertices (16) vertices — a fan from the centroid needs convexity, and a finely
-//     flattened circle would put a wall on every chord;
+//   • it has 3 to MaxWallVertices (16) vertices and is SIMPLE — convex, or (BST-3 R-bst3-2) non-convex with no outline edge
+//     shorter than MinNonConvexEdgeOverFace (¼) of the cell under it, a re-entrant corner's sliver; the footprint is a
+//     constrained triangulation with its outline edges protected, so no fan from a centroid is asked for;
+//   • or (BST-3 R-bst3-1) it has MORE vertices and they all lie on one circle (RoundTolerance, no gap over twice the mean
+//     step): it is re-flattened to the RoundWallVertices (12)-gon of the circle's area, a flat facing each axis — a finely
+//     flattened circle would otherwise put a wall on every chord, and the 12-gon sits as close to the 3D reference as the
+//     64-gon does (RESOLVED §BST-3); any other many-vertex outline stays solid;
 //   • its largest extent is at most MaxExtentOverLength (4) times the via's length — the measured cases are a backside via
 //     (60 µm across, 100 µm long: 0.6) and a Metal1–Metal2 post (6 µm, 3 µm: 2.0), where the wall is as accurate as the
 //     solid in L and closer to the 3D reference in R; a plate joint (a MIM via window, 11–33; a via-joined region, ≈ 200)
 //     carries vertical current over its whole area, which a rim cannot;
-//   • and on every level it joins it lies inside metal with clearance (else it stays solid, and the mesh says so).
+//   • and on every level it joins it lies inside metal with clearance (else it stays solid, and the mesh says so — as it
+//     says, by reason, of every footprint that never qualified: R-bst3-4).
 // Only with PlanarBoundaryCells.Band: a wall's feet are band elements and it is filled by the band fill. Off, nothing here
 // runs and every mesh is today's.
 //
@@ -30,14 +36,26 @@ namespace CircuitRF.Engine.Mom;
 /// <summary>PCM-7 — one wall via: a footprint polygon of one via group, oriented counter-clockwise.</summary>
 /// <param name="Ring">The footprint, counter-clockwise, metres; edge k runs from Ring[k] to Ring[k + 1], from the polygon's
 /// own first vertex (R-pcm7-2's fixed start).</param>
+/// <param name="Reflattened">BST-3 R-bst3-1 — the drawn footprint was a finely flattened circle and <paramref name="Ring"/> is its
+/// re-flattening to <see cref="PlanarViaWallPlan.RoundWallVertices"/> vertices, not the drawn ring.</param>
 internal sealed record PlanarWallVia(int ViaIndex, int PolygonIndex, int Lower, int Upper, bool ToGround, EmPoint[] Ring,
-                                     double LengthM);
+                                     double LengthM, bool Reflattened = false);
 
 /// <summary>PCM-7 — which via footprints are walls, and the problem the grid is built from (the rest).</summary>
 internal sealed class PlanarViaWallPlan
 {
     /// <summary>R-pcm7-3 — the most vertices a wall footprint may have.</summary>
     public const int MaxWallVertices = 16;
+
+    /// <summary>BST-3 R-bst3-1 — the vertex count a footprint drawn as a circle with more than <see cref="MaxWallVertices"/>
+    /// vertices is re-flattened to, keeping the AREA of the circle it was drawn from. Measured on a 60 µm backside via (RESOLVED §BST-3): the equal-area
+    /// 12-gon wall sits from the equal-area 64-gon wall by complex VSWR ≤ 1.074 (|ΔS| ≤ 1.7e-4) to 30 GHz, no further than a
+    /// DRAWN 64-gon sits from it; the equal-perimeter rule needs ~3× the vertices for the same.</summary>
+    public const int RoundWallVertices = 12;
+
+    /// <summary>BST-3 R-bst3-1 — how far a vertex may sit from the footprint's circle, over its radius, for the footprint to
+    /// be read as a circle. A layout tool's flattening puts every vertex ON it (to the database unit, ~3e-5 here).</summary>
+    public const double RoundTolerance = 0.01;
 
     /// <summary>R-pcm7-3 — a wall's largest extent over the via's length, at most. Measured: 0.6 (60 µm backside via on
     /// 100 µm GaAs) and 2.0 (6 µm post, 3 µm long) — both as accurate as the solid model; plate joints read 11 and up.</summary>
@@ -55,10 +73,14 @@ internal sealed class PlanarViaWallPlan
     /// triangulate, or a footprint that leaves its metal).</summary>
     public int Declined { get; }
 
+    /// <summary>BST-3 R-bst3-4 — footprint polygons that never qualified, counted by the reason (<see cref="Eligible"/>'s).</summary>
+    public IReadOnlyDictionary<string, int> Ineligible { get; }
+
     public bool Any => Walls.Count > 0;
 
-    private PlanarViaWallPlan(IReadOnlyList<PlanarWallVia> walls, PlanarProblem? solid, int declined)
-    { Walls = walls; SolidProblem = solid; Declined = declined; }
+    private PlanarViaWallPlan(IReadOnlyList<PlanarWallVia> walls, PlanarProblem? solid, int declined,
+                              IReadOnlyDictionary<string, int>? ineligible = null)
+    { Walls = walls; SolidProblem = solid; Declined = declined; Ineligible = ineligible ?? new Dictionary<string, int>(); }
 
     /// <summary>The plan for a problem; <paramref name="forceSolid"/> names (via, polygon) pairs to keep solid.</summary>
     public static PlanarViaWallPlan For(PlanarProblem problem, IReadOnlySet<(int Via, int Polygon)>? forceSolid = null)
@@ -67,6 +89,7 @@ internal sealed class PlanarViaWallPlan
         var levels = PlanarLevels.From(problem);
         var walls = new List<PlanarWallVia>();
         var solidVias = new List<PlanarVia>();
+        var ineligible = new Dictionary<string, int>();
         bool any = false;
         for (int vi = 0; vi < problem.ViaList.Count; vi++)
         {
@@ -77,14 +100,21 @@ internal sealed class PlanarViaWallPlan
             for (int pi = 0; pi < via.Polygons.Count; pi++)
             {
                 var poly = via.Polygons[pi];
-                var ring = poly.HoleRings.Any() ? null : Eligible(poly.Outer, len);
+                bool round = false;
+                string? why = "it has a hole";
+                var ring = poly.HoleRings.Any() ? null : Eligible(poly.Outer, len, out round, out why);
+                if (ring is null) ineligible[why!] = ineligible.GetValueOrDefault(why!) + 1;
                 if (ring is null || forceSolid?.Contains((vi, pi)) == true) { keep.Add(poly); continue; }
-                walls.Add(new PlanarWallVia(vi, pi, via.LowerLayerIndex, via.UpperLayerIndex, via.ToGround, ring, len));
+                walls.Add(new PlanarWallVia(vi, pi, via.LowerLayerIndex, via.UpperLayerIndex, via.ToGround, ring, len, round));
                 any = true;
             }
             if (keep.Count > 0) solidVias.Add(keep.Count == via.Polygons.Count ? via : via with { Polygons = keep });
         }
-        return any ? new PlanarViaWallPlan(walls, problem with { Vias = solidVias }, forceSolid?.Count ?? 0) : None;
+        // BST-3 R-bst3-4 — a plan with no wall still carries its counts, so the mesh can say why no via is one (it used to
+        // return None, and the note went with it). The grid reads the problem itself: SolidProblem is null.
+        if (any) return new PlanarViaWallPlan(walls, problem with { Vias = solidVias }, forceSolid?.Count ?? 0, ineligible);
+        return forceSolid is { Count: > 0 } || ineligible.Count > 0
+            ? new PlanarViaWallPlan([], null, forceSolid?.Count ?? 0, ineligible) : None;
     }
 
     /// <summary>
@@ -120,12 +150,25 @@ internal sealed class PlanarViaWallPlan
 
     /// <summary>R-pcm7-3 — the footprint's ring, counter-clockwise and without repeated or collinear vertices, when it is
     /// a wall; null when it stays solid.</summary>
-    internal static EmPoint[]? Eligible(IReadOnlyList<EmPoint> outer, double lengthM)
+    internal static EmPoint[]? Eligible(IReadOnlyList<EmPoint> outer, double lengthM) => Eligible(outer, lengthM, out _, out _);
+
+    /// <inheritdoc cref="Eligible(IReadOnlyList{EmPoint}, double)"/>
+    internal static EmPoint[]? Eligible(IReadOnlyList<EmPoint> outer, double lengthM, out bool reflattened) =>
+        Eligible(outer, lengthM, out reflattened, out _);
+
+    /// <inheritdoc cref="Eligible(IReadOnlyList{EmPoint}, double)"/>
+    /// <param name="reflattened">True when the footprint was a circle of more than <see cref="MaxWallVertices"/> vertices and
+    /// the ring returned is its <see cref="RoundWallVertices"/>-gon of the circle's area (R-bst3-1).</param>
+    /// <param name="why">Null on a wall; else why the footprint stays solid, in the mesh note's words (R-bst3-4).</param>
+    internal static EmPoint[]? Eligible(IReadOnlyList<EmPoint> outer, double lengthM, out bool reflattened, out string? why)
     {
+        reflattened = false;
+        why = "it has no length";
         if (!(lengthM > 0)) return null;
         var pts = new List<EmPoint>();
         double ext = 0;
         foreach (var p in outer) foreach (var q in outer) ext = Math.Max(ext, Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y)));
+        why = "it is wider than 4 times its length (a plate joint)";
         if (!(ext > 0) || ext > MaxExtentOverLength * lengthM) return null;
         double tol = 1e-9 * ext;
         foreach (var p in outer)
@@ -142,16 +185,99 @@ internal sealed class PlanarViaWallPlan
                 if (Math.Abs(cr) <= 1e-9 * ext * ext) { pts.RemoveAt(i); changed = true; break; }
             }
         }
-        if (pts.Count < 3 || pts.Count > MaxWallVertices) return null;
+        why = "it has fewer than 3 distinct vertices";
+        if (pts.Count < 3) return null;
         double area = 0;
         for (int i = 0, j = pts.Count - 1; i < pts.Count; j = i++) area += pts[j].X * pts[i].Y - pts[i].X * pts[j].Y;
         if (area < 0) pts.Reverse();
+        if (pts.Count > MaxWallVertices)
+        {
+            var round = Reflatten(pts);
+            reflattened = round is not null;
+            why = round is null ? $"it has more than {MaxWallVertices} vertices and is not one circle" : null;
+            return round;
+        }
+        bool convex = true;
         for (int i = 0; i < pts.Count; i++)
         {
             var a = pts[i]; var b = pts[(i + 1) % pts.Count]; var c = pts[(i + 2) % pts.Count];
-            if ((b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X) <= 0) return null;   // strictly convex
+            if ((b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X) <= 0) { convex = false; break; }   // strictly convex
         }
+        // BST-3 R-bst3-2 — a non-convex footprint is a wall when it is SIMPLE; its short-edge rule needs the grid and is
+        // asked where the region grows (MinNonConvexEdgeOverFace)
+        why = "its outline crosses itself";
+        if (!convex && !Simple(pts)) return null;
+        why = null;
         return [.. pts];
+    }
+
+    /// <summary>BST-3 R-bst3-2 — no two edges of the ring meet except consecutive ones at their shared vertex.</summary>
+    internal static bool Simple(IReadOnlyList<EmPoint> r)
+    {
+        int n = r.Count;
+        static double O(EmPoint u, EmPoint v, EmPoint w) => (v.X - u.X) * (w.Y - u.Y) - (v.Y - u.Y) * (w.X - u.X);
+        static bool OnSeg(EmPoint p, EmPoint q, EmPoint a) =>
+            Math.Min(p.X, q.X) <= a.X && a.X <= Math.Max(p.X, q.X) && Math.Min(p.Y, q.Y) <= a.Y && a.Y <= Math.Max(p.Y, q.Y);
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++)
+            {
+                if (j == i + 1 || (i == 0 && j == n - 1)) continue;
+                EmPoint p = r[i], q = r[(i + 1) % n], a = r[j], b = r[(j + 1) % n];
+                double o1 = O(p, q, a), o2 = O(p, q, b), o3 = O(a, b, p), o4 = O(a, b, q);
+                if (Math.Sign(o1) * Math.Sign(o2) < 0 && Math.Sign(o3) * Math.Sign(o4) < 0) return false;
+                if ((o1 == 0 && OnSeg(p, q, a)) || (o2 == 0 && OnSeg(p, q, b)) || (o3 == 0 && OnSeg(a, b, p)) || (o4 == 0 && OnSeg(a, b, q)))
+                    return false;
+            }
+        return true;
+    }
+
+    /// <summary>
+    /// BST-3 R-bst3-1 — a counter-clockwise ring of more than <see cref="MaxWallVertices"/> vertices re-flattened to the
+    /// regular <see cref="RoundWallVertices"/>-gon of the same area as the CIRCLE its vertices lie on, about its centroid, turned so a flat
+    /// side faces each grid axis (its first vertex at π/K, so the ring and its edge order are fixed by the circle alone, not by
+    /// where the drawing tool started it); null unless the ring is a CIRCLE: strictly convex, every
+    /// vertex within <see cref="RoundTolerance"/> of the mean distance from the centroid, and no two consecutive vertices
+    /// more than twice the mean angular step apart (a half-disc has every vertex on its circle, and one 180° gap).
+    /// </summary>
+    internal static EmPoint[]? Reflatten(List<EmPoint> pts)
+    {
+        int n = pts.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var a = pts[i]; var b = pts[(i + 1) % n]; var c = pts[(i + 2) % n];
+            if ((b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X) <= 0) return null;
+        }
+        double a6 = 0, cx = 0, cy = 0;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            double cr = pts[j].X * pts[i].Y - pts[i].X * pts[j].Y;
+            a6 += cr; cx += (pts[j].X + pts[i].X) * cr; cy += (pts[j].Y + pts[i].Y) * cr;
+        }
+        cx /= 3 * a6; cy /= 3 * a6;
+        double r = 0;
+        foreach (var p in pts) r += Math.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy));
+        r /= n;
+        double maxGap = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var p = pts[i]; var q = pts[(i + 1) % n];
+            if (Math.Abs(Math.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy)) - r) > RoundTolerance * r) return null;
+            double turn = Math.Atan2((p.X - cx) * (q.Y - cy) - (p.Y - cy) * (q.X - cx), (p.X - cx) * (q.X - cx) + (p.Y - cy) * (q.Y - cy));
+            maxGap = Math.Max(maxGap, turn);
+        }
+        if (maxGap > 2 * (2 * Math.PI / n)) return null;
+        // the CIRCLE's area, not the drawn polygon's: a drawn K-gon with its vertices on the circle is short of it by
+        // sin(2π/K)/(2π/K) (0.6 % at 32), and on a near-short loop that moves the inductance by more than K does (§BST-3)
+        int k = RoundWallVertices;
+        double rho = r * Math.Sqrt(2 * Math.PI / (k * Math.Sin(2 * Math.PI / k)));
+        double t0 = Math.PI / k;   // a flat side facing each axis, whatever the drawn ring's own start: Part A's orientation
+        var ring = new EmPoint[k];
+        for (int i = 0; i < k; i++)
+        {
+            double t = t0 + 2 * Math.PI * i / k;
+            ring[i] = new EmPoint(cx + rho * Math.Cos(t), cy + rho * Math.Sin(t));
+        }
+        return ring;
     }
 }
 
@@ -242,6 +368,12 @@ internal static class PlanarViaWalls
     /// <summary>The clearance a footprint must keep from the METAL's edge on a level, over the face length; closer and the
     /// via stays solid.</summary>
     public const double MetalClearanceOverFace = 0.05;
+
+    /// <summary>BST-3 R-bst3-2 — a NON-convex wall footprint's shortest outline edge, over the finest grid face under it, at
+    /// least. A re-entrant corner's short edge is a sliver triangle in the footprint's constrained triangulation; a convex
+    /// footprint is never asked (its arithmetic is PCM-7's). Stated, not measured at its limit: the L post Part A solved has
+    /// edges of twice the pitch (RESOLVED §BST-3).</summary>
+    public const double MinNonConvexEdgeOverFace = 0.25;
 
     // The footprint's interior is triangulated at the local cell — the resolution a solid footprint had — because the
     // horizontal current crossing the via's top sets its inductance: one fan triangle per edge read 46.1 pH on Part A's
@@ -412,6 +544,14 @@ internal static class PlanarViaWalls
         }
         double minEdge = Enumerable.Range(0, ring.Length).Min(k => (ring[(k + 1) % ring.Length] - ring[k]).Len);
         if (s.Count == 0) { why = "it covers no grid cell"; return s; }
+        if (!PlanarViaWalls.IsConvex(ring))
+        {
+            // BST-3 R-bst3-2 — a non-convex footprint's shortest outline edge against the finest face under it
+            double pitch = double.PositiveInfinity;
+            foreach (int p in s) pitch = Math.Min(pitch, Math.Min(gx[p % nx + 1] - gx[p % nx], gy[p / nx + 1] - gy[p / nx]));
+            if (minEdge < MinNonConvexEdgeOverFace * pitch)
+            { why = "it is not convex and an outline edge is shorter than a quarter of the cell under it"; return s; }
+        }
         // a local-grid block is taken whole: the region's boundary is made of whole cells' faces
         void Close()
         {
@@ -582,9 +722,20 @@ internal static class PlanarViaWalls
         return 0.5 * Math.Abs(a);
     }
 
-    /// <summary>True when two convex counter-clockwise rings share interior (separating axis test, touching = apart).</summary>
+    /// <summary>True when two counter-clockwise rings share interior (touching = apart): the separating axis test for two
+    /// convex rings, else (BST-3) a crossing edge pair or a vertex or edge midpoint of one strictly inside the other.</summary>
     private static bool ConvexOverlap(BandPt[] a, BandPt[] b)
     {
+        if (!IsConvex(a) || !IsConvex(b))
+        {
+            for (int i = 0; i < a.Length; i++)
+                for (int j = 0; j < b.Length; j++)
+                    if (ProperCross(a[i], a[(i + 1) % a.Length], b[j], b[(j + 1) % b.Length])) return true;
+            foreach (var (p, q) in new[] { (a, b), (b, a) })
+                for (int k = 0; k < p.Length; k++)
+                    if (StrictlyIn(q, p[k]) || StrictlyIn(q, 0.5 * (p[k] + p[(k + 1) % p.Length]))) return true;
+            return false;
+        }
         foreach (var (p, q) in new[] { (a, b), (b, a) })
             for (int k = 0; k < p.Length; k++)
             {
@@ -605,11 +756,51 @@ internal static class PlanarViaWalls
         return new BandPt(cx / (3 * a), cy / (3 * a));
     }
 
+    /// <summary>True when <paramref name="p"/> is inside the counter-clockwise ring or on it. A convex ring takes the half-plane
+    /// test (every convex footprint's arithmetic as before); a non-convex one (BST-3 R-bst3-2) the crossing count, its
+    /// outline counted inside.</summary>
     private static bool InConvex(BandPt[] h, BandPt p)
     {
+        if (!IsConvex(h)) return OnRing(h, p) || StrictlyIn(h, p);
         for (int k = 0; k < h.Length; k++)
             if ((h[(k + 1) % h.Length] - h[k]).Cross(p - h[k]) < 0) return false;
         return true;
+    }
+
+    /// <summary>True when every turn of the counter-clockwise ring is to the left (collinear vertices were dropped).</summary>
+    internal static bool IsConvex(IReadOnlyList<BandPt> h)
+    {
+        for (int i = 0; i < h.Count; i++)
+        {
+            var a = h[i]; var b = h[(i + 1) % h.Count]; var c = h[(i + 2) % h.Count];
+            if ((b - a).Cross(c - b) <= 0) return false;
+        }
+        return true;
+    }
+
+    private static bool OnRing(BandPt[] h, BandPt p)
+    {
+        double scale = 0;
+        foreach (var v in h) scale = Math.Max(scale, Math.Abs(v.X - h[0].X) + Math.Abs(v.Y - h[0].Y));
+        for (int k = 0; k < h.Length; k++) if (PtSeg(p, h[k], h[(k + 1) % h.Length]) <= 1e-9 * scale) return true;
+        return false;
+    }
+
+    /// <summary>The crossing count: true strictly inside, false outside; a point ON the ring may go either way.</summary>
+    private static bool StrictlyIn(BandPt[] h, BandPt p)
+    {
+        if (OnRing(h, p)) return false;
+        bool inside = false;
+        for (int i = 0, j = h.Length - 1; i < h.Length; j = i++)
+            if ((h[i].Y > p.Y) != (h[j].Y > p.Y) &&
+                p.X < h[j].X + (p.Y - h[j].Y) * (h[i].X - h[j].X) / (h[i].Y - h[j].Y)) inside = !inside;
+        return inside;
+    }
+
+    private static bool ProperCross(BandPt p, BandPt q, BandPt a, BandPt b)
+    {
+        static double Orient(BandPt u, BandPt v, BandPt w) => (v - u).Cross(w - u);
+        return Math.Sign(Orient(p, q, a)) * Math.Sign(Orient(p, q, b)) < 0 && Math.Sign(Orient(a, b, p)) * Math.Sign(Orient(a, b, q)) < 0;
     }
 
     private static double PolygonSegmentDistance(BandPt[] ring, BandPt a, BandPt b)

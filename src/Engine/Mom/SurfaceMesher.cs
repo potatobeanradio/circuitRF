@@ -1564,12 +1564,22 @@ public static class SurfaceMesher
                     wallBases++;
                 }
             }
-        if (wallPlan.Any)
+        if (wallPlan.Any || wallPlan.Declined > 0 || wallPlan.Ineligible.Count > 0)
             notes.Add($"Wall vias: {wallPlan.Walls.Count:N0} via footprint(s) carry their vertical current on their outline — " +
                       $"{wallBases:N0} wall basis function(s), one per outline edge, and no gridline of their own" +
+                      (wallPlan.Walls.Count(w => w.Reflattened) is > 0 and var nRound
+                          ? $"; {nRound:N0} of them drawn as a circle of more than {PlanarViaWallPlan.MaxWallVertices} vertices, re-flattened to " +
+                            $"{PlanarViaWallPlan.RoundWallVertices} vertices of the circle's area"
+                          : "") +
                       (wallPlan.Declined > 0
                           ? $"; {wallPlan.Declined:N0} that qualified are meshed solid (" +
                             string.Join(", ", (t_wallReasons ?? []).OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value:N0}: {kv.Key}")) + ")"
+                          : "") +
+                      // BST-3 R-bst3-4 — and those that never qualified, by Eligible's reason
+                      (wallPlan.Ineligible.Count > 0
+                          ? $"; {wallPlan.Ineligible.Values.Sum():N0} are not eligible and are meshed solid (" +
+                            string.Join(", ", wallPlan.Ineligible.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                                                                 .Select(kv => $"{kv.Value:N0}: {kv.Key}")) + ")"
                           : "") +
                       ".");
         if (gridProblem.ViaList.Count > 0)

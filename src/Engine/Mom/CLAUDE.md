@@ -348,7 +348,9 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   back to Y). `PlanarMeshReport.MinCellEdgeM`/`MaxCellEdgeM` report the **GRID's** extents, never the
   cut region's.
 - SOLID via footprints are emitted as **hard gridlines** and get **no** conductor-rim edge grading. On Band (PCM-7) an
-  eligible via (`PlanarViaWallPlan.Eligible`: convex, 3–16 vertices, extent ≤ 4 × length) is a **WALL** instead: its outline is
+  eligible via (`PlanarViaWallPlan.Eligible`: extent ≤ 4 × length, and either 3–16 vertices and SIMPLE — convex, or non-convex
+  with no outline edge under ¼ of the cell beneath it — or more vertices all on one circle, re-flattened to the 12-gon of the
+  circle's area, BST-3) is a **WALL** instead: its outline is
   meshed conforming, its barrel carries `PlanarBasis.IsWall` bases, and it adds no gridline. `PlanarMeshSettings.ViaWalls`
   (engine seam, default true, no `.cem` key) turns walls off. **A wall's current is its panel AND its foot fans**
   (`PlanarBasisFunctions.WallFeet`: the triangle half on each foot triangle whose edge is the wall's segment), because its

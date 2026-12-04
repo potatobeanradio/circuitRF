@@ -32,6 +32,7 @@ internal static class Spike
         if (args.SkipWhile(a => a != "--pcm8").Skip(1).FirstOrDefault() is { } pcm8) { Pcm8.Run(pcm8); return 0; }
         if (args.SkipWhile(a => a != "--pcm9").Skip(1).FirstOrDefault() is { } pcm9) { Pcm9.Run(pcm9); return 0; }
         if (args.SkipWhile(a => a != "--pcm10").Skip(1).FirstOrDefault() is { } pcm10) { Pcm10.Run(pcm10); return 0; }
+        if (args.SkipWhile(a => a != "--bst3").Skip(1).FirstOrDefault() is { } bst3) { Bst3.Run(bst3); return 0; }
         if (args.SkipWhile(a => a != "--bst").Skip(1).FirstOrDefault() is { } bst) { Bst.Run(bst, args.SkipWhile(a => a != "--bst").Skip(2).ToArray()); return 0; }
         if (!args.Contains("--table"))
         {
