@@ -3,7 +3,9 @@
 // the direct path bit for bit; on, one set of weights gives the direct fill to round-off at two frequencies.
 //
 // WHY THE DIGEST IS A LITERAL. It was printed by this fixture on the tree before the setting existed, so it pins the
-// off path to the arithmetic it had then; a digest recomputed from the code under test would assert nothing.
+// off path to the arithmetic it had then; a digest recomputed from the code under test would assert nothing. Like the
+// other fill digests here (PlanarP3MultiLevelFillTests) it is the macOS arm64 value: another platform's math library
+// rounds differently, so there the same unchanged arithmetic prints another digest.
 
 using System.Numerics;
 using System.Security.Cryptography;
@@ -64,7 +66,7 @@ public class ReuseViaWeightsTests(ITestOutputHelper output)
             var zOff = PlanarFill.FillMultiLevel(off, set.For(off), levels, 2 * Math.PI * f);
             var zOn = PlanarFill.FillMultiLevel(on, set.For(on), levels, 2 * Math.PI * f);
             if (f == 10e9)
-                Assert.Equal("440D5FDA547B1F2A86381FC929C0393BBA5D69ABC271627CAA6CE4DC8FB6881B", Digest(zOff));
+                Assert.Equal("B99775D9E18143E0E3DDE0FAC7F04A68EF256FB56581AE97A752FB5608D4B202", Digest(zOff));
 
             double worst = 0, scale = 0;
             int moved = 0;

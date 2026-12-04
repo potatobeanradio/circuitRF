@@ -602,7 +602,7 @@ every variable's count of allowed values.</p>
 <p><strong>What it does.</strong> Every other method adds the goals into one cost and returns one best point. This one
 keeps each enabled goal as an <strong>objective of its own</strong> — the goal's own term of the cost, fᵏ(u), its
 residuals squared and summed (or their largest, under minimax) — and returns the <strong>Pareto front</strong>: the
-designs that no other design it found beats on every goal at once. It is NSGA-II (Deb et al., 2002):</p>
+designs that no other design it found beats on every goal at once. It is NSGA-II:</p>
 <pre><code>start      the starting values and a Latin hypercube, N points in all
 each generation
   select   binary tournament: the lower front wins, then the larger crowding distance

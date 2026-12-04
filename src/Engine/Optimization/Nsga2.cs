@@ -1,13 +1,13 @@
 namespace CircuitRF.Engine.Optimization;
 
 /// <summary>
-/// NSGA-II, the menu's multi-objective method, written from Deb, Pratap, Agarwal and Meyarivan's published
-/// description (IEEE Trans. Evol. Comput. 6(2), 2002).
+/// NSGA-II, the menu's multi-objective method: a population ranked into fronts of non-dominated points, spread along
+/// each front by crowding distance, bred by tournament, simulated binary crossover and polynomial mutation.
 ///
 /// <para><b>Objectives.</b> Each point's <see cref="Evaluation.Objectives"/>, all minimized; the run gives one per goal,
 /// that goal's own cost term. A point told without them has its cost as its one objective. A failed or infeasible
 /// point is dominated by every evaluated one, and failed points order among themselves by their penalty cost — the
-/// paper's constrained domination, with the penalty as the constraint violation.</para>
+/// method's constrained domination, with the penalty as the constraint violation.</para>
 ///
 /// <para><b>One generation is one batch and one iteration.</b> The first is the start point and a Latin hypercube.
 /// Then parents are drawn by binary tournament on (front, crowding distance); each pair is crossed by simulated binary
@@ -24,7 +24,7 @@ public sealed class Nsga2 : AskTellAlgorithm
 {
     public const string AlgorithmId = "nsga2";
 
-    // The distribution indices and crossover rate of the paper's own runs.
+    // The usual distribution indices and crossover rate for this method.
     private const double EtaCrossover = 15, EtaMutation = 20, CrossoverRate = 0.9;
 
     private readonly ulong _seed;
