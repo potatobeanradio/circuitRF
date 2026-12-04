@@ -32,6 +32,9 @@ using RfCore.Data;
 
 namespace CircuitRF.Ui.Optimization;
 
+/// <summary>One member of a multi-objective run's front as the panel lists it: each goal's value.</summary>
+public sealed record OptimizerFrontRow(ParetoMember Member, string Text);
+
 /// <summary>Where the Optimizer's results go: the Data Display, and on finish the results file.</summary>
 public interface IOptimizerDisplay
 {
@@ -147,6 +150,20 @@ public sealed partial class OptimizerPanelViewModel
 
     public bool HasRunReadouts => CostHistory.Count > 0 || BestCostText.Length > 0;
 
+    /// <summary>A multi-objective run's front (docs/design/tuning-optimization.md §11a), by its first goal; empty for
+    /// every other method. Choosing a member makes it the point lock-in, Push and Send to Tuning take.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasFront))]
+    private IReadOnlyList<OptimizerFrontRow> _frontRows = [];
+
+    [ObservableProperty] private OptimizerFrontRow? _selectedFrontRow;
+
+    public bool HasFront => FrontRows.Count > 0;
+
+    partial void OnSelectedFrontRowChanged(OptimizerFrontRow? value)
+    {
+        if (value?.Member is { } m) ShowBest(m.Values, m.Cost, m.Goals, m.Railed);
+    }
+
     partial void OnCostHistoryChanged(IReadOnlyList<double> value) => OnPropertyChanged(nameof(HasRunReadouts));
     partial void OnBestCostTextChanged(string value) => OnPropertyChanged(nameof(HasRunReadouts));
 
@@ -164,6 +181,8 @@ public sealed partial class OptimizerPanelViewModel
         _publishedCost = double.PositiveInfinity;
         RunStatusText = BestCostText = GoalsMetText = "";
         CostHistory = [];
+        FrontRows = [];
+        SelectedFrontRow = null;
         Iteration = 0;
         State = OptimizerRunState.Idle;
         foreach (var g in Goals) g.ShowReport(null);
@@ -250,6 +269,9 @@ public sealed partial class OptimizerPanelViewModel
                 if (rr.Status == RunStatus.Success) full = rr.GroupedResults;
             }
             catch { /* the result stands without its plots */ }
+            // A front is written beside the best point's plots, so a Data Display can draw it as a scatter.
+            if (full is not null && result.History is { } h && h.ContainsGroup(OptimizationRun.ParetoGroup))
+                full.CopyGroupFrom(h, OptimizationRun.ParetoGroup);
         }
         PostToUi(() => Finish(run, result, full, crash));
     }
@@ -329,6 +351,8 @@ public sealed partial class OptimizerPanelViewModel
         }
 
         ShowBest(result.BestValues, result.BestCost, result.Goals, result.Railed);
+        FrontRows = [.. result.Front.Select(m => new OptimizerFrontRow(m, string.Join(" · ",
+            m.Goals.Select(g => $"{g.Name} {g.WorstValue.ToString("G4", CultureInfo.InvariantCulture)}"))))];
         RunStatusText = $"Iter {result.Iterations} · {result.Evaluations} evals" + PerPointText
                         + (result.Failures > 0 ? $" · {result.Failures} failed" : "")
                         + (result.Infeasible > 0 ? $" · {result.Infeasible} infeasible" : "");
@@ -371,6 +395,7 @@ public sealed partial class OptimizerPanelViewModel
         if (r.Snap is { Parts: > 0 } snap)
             parts.Add($"ideal parts {snap.CostBefore.ToString("G4", CultureInfo.InvariantCulture)} → real parts " +
                       snap.CostSnapped.ToString("G4", CultureInfo.InvariantCulture));
+        if (r.Front.Count > 0) parts.Add($"front of {r.Front.Count}");
         if (r.Infeasible > 0) parts.Add($"{r.Infeasible} infeasible");
         if (r.Failures > 0) parts.Add($"{r.Failures} failed");
 

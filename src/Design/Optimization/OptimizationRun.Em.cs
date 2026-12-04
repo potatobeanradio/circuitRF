@@ -315,6 +315,8 @@ public sealed partial class OptimizationRun
         EmMode = mode;
         _evalEm = mode == OptimizerEmMode.Off && (involved || simulatesEm) ? false : null;
         if (mode == OptimizerEmMode.Off) return null;
+        if (OptimizerAlgorithms.Find(AlgorithmId) is { MultiObjective: true } multi)
+            return OptimizationDiagnostics.ParetoByEm(multi.Label, EmToken(mode));
 
         if (_settings.CornerNames is not { Count: 0 })
             return OptimizationDiagnostics.EmWithCorners(EmToken(mode));
@@ -945,7 +947,7 @@ public sealed partial class OptimizationRun
             Infeasible   = _innerCounts.Infeasible,
             CacheHits    = _innerCounts.Hits,
             Log          = _innerLog ?? [],
-            History      = History(_innerLog ?? [], []),
+            History      = History(_innerLog ?? [], [], [], []),
             EmMode       = EmMode,
             EmSolves     = _emRows,
             EmBudgetUsed = _solves,

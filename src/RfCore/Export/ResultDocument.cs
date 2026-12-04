@@ -1074,7 +1074,23 @@ namespace RfCore.Export
         /// <summary>brief-sdl-7 — how analyses simulated by EM were optimized, every EM evaluation, each variable's
         /// connected interval and what Apply did; null under em=off.</summary>
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        OptimizeEmJson?                   Em = null);
+        OptimizeEmJson?                   Em = null,
+        /// <summary>A multi-objective run's front, ordered by its first goal's cost; null for every other method.</summary>
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<OptimizeFrontMemberJson>? Front = null);
+
+    /// <summary>One member of a multi-objective run's front: a design no other member beats on every goal.</summary>
+    /// <param name="Values">Its values, as the schematic would hold them — what Push writes.</param>
+    /// <param name="Cost">The run's cost of it.</param>
+    public sealed record OptimizeFrontMemberJson(
+        IReadOnlyDictionary<string, string> Values,
+        double                              Cost,
+        IReadOnlyList<OptimizeFrontGoalJson> Goals);
+
+    /// <summary>One goal at one front member.</summary>
+    /// <param name="Value">The expression's value at the worst point (unmet) or the tightest one (met).</param>
+    /// <param name="Cost">The goal's own cost term — the objective the front is over.</param>
+    public sealed record OptimizeFrontGoalJson(string Name, double? Value, double Cost, bool Met);
 
     /// <summary>brief-sdl-7 — an optimization by EM.</summary>
     /// <param name="Mode"><c>correct</c> or <c>direct</c>.</param>

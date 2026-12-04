@@ -33206,3 +33206,20 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   each Newton step runs BiCGStab (2,000-iteration cap, then LU fallback) on a mesh full of sliver tetrahedra from the strips
   (worst gamma 2e-5); the first of three power points was still running when a 20-minute watchdog stopped it. Closed, the
   same board solves in 30 s. Not fixed: the solver's behaviour on that mesh is its own question.
+
+## A multi-objective run: what the single-objective machinery assumed (2026-12-04)
+
+- **An analysis simulated by EM defaults the optimizer to `em=correct`, whatever the algorithm**, and `TuningValidator`
+  passes it: only an explicit `em=direct` meets an algorithm rule (`ForEmDirect`). `em=correct` runs an inner search on
+  the circuit model and corrects ONE point, so an `nsga2` run there would have ended on one EM-corrected point, not a
+  front, with no word said. `InitEm` now refuses any EM mode for a multi-objective method (`opt.pareto.em`); `check` reaches it through the
+  run's constructor.
+- **The stall stop compares the BEST summed cost.** A front keeps spreading along a trade-off while the point with the
+  lowest sum stands still, so the stall rule would end a multi-objective run early; it is skipped there. Every goal met
+  still ends it — the front is then one point.
+- **A goal's weight cannot shape a front.** It multiplies one objective by a positive constant, which changes no
+  dominance relation; the members are the same whatever the weights, and only their reported costs scale. The user
+  page says so rather than the run refusing a weight.
+- **The Optimizer panel never wrote the run's `History`** — only the best point's re-simulation reaches the results file.
+  The front's `pareto` group is copied into that DataSet explicitly (`OptimizerPanelViewModel.Background`); the `opt`
+  group still is not, as before.

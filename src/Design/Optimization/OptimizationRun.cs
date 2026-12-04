@@ -130,6 +130,13 @@ public sealed record GoalReport(string Name, double WorstViolation, double? Wors
                                 double Margin = double.NaN, string? Corner = null,
                                 IReadOnlyList<CornerGoalScore>? PerCorner = null);
 
+/// <summary>One member of a multi-objective run's front (docs/design/tuning-optimization.md §11a): a point no other point
+/// the run kept beats on every goal. <paramref name="Values"/> is what lock-in stores and Push writes, as
+/// <see cref="OptimizationResult.BestValues"/> is for the best point; <paramref name="GoalCosts"/> is each goal's own cost
+/// term, in goal order — the objectives the front is over — and <paramref name="Cost"/> the run's cost of the point.</summary>
+public sealed record ParetoMember(IReadOnlyDictionary<string, string> Values, double Cost, IReadOnlyList<GoalReport> Goals,
+                                  IReadOnlyList<double> GoalCosts, IReadOnlyList<RailedVariable> Railed);
+
 /// <summary>One goal at one corner of a point (brief-yield-7 R-ya7-2).</summary>
 public sealed record CornerGoalScore(string Corner, bool Met, double WorstViolation, double WorstValue, double? WorstAt, double Margin)
 {
@@ -296,6 +303,10 @@ public sealed class OptimizationResult
 
     /// <summary>D10 — each variable's connected interval around its start.</summary>
     public IReadOnlyList<ConnectedRange> ConnectedRanges { get; init; } = [];
+
+    /// <summary>A multi-objective run's front, ordered by its first goal's cost; the best point is one of them. Empty
+    /// for every other method. <see cref="History"/> carries it as group <see cref="OptimizationRun.ParetoGroup"/>.</summary>
+    public IReadOnlyList<ParetoMember> Front { get; init; } = [];
 }
 
 /// <summary>
@@ -322,6 +333,10 @@ public sealed partial class OptimizationRun
 {
     /// <summary>The default iteration limit when the setup states none.</summary>
     public const int DefaultMaxIterations = 100;
+
+    /// <summary>The history group a multi-objective run's front is in, over axis <c>member</c>: per goal
+    /// <c>goal:&lt;name&gt;:worst</c> (its worst value) and <c>goal:&lt;name&gt;:cost</c>, and every value key.</summary>
+    public const string ParetoGroup = "pareto";
 
     // Stall — a run whose best cost improved by less than stall_tol of itself over stall_iters
     // iterations stops — reads its defaults from OptimizerAlgorithms.CommonOptions.
@@ -397,6 +412,9 @@ public sealed partial class OptimizationRun
     private double? _limitS;
     private double _stallTol;
     private int _stallIters;
+    // A multi-objective run: its objectives are the goals' own cost terms, and the front is what it returns.
+    private bool _multi;
+    private IReadOnlyList<double[]> _frontPoints = [];
 
     internal OptimizationRun(PreparedCircuit circuit, OptimizationOptions options, GoalUse? evaluateFor = null)
     {
@@ -492,6 +510,12 @@ public sealed partial class OptimizationRun
             return;
         }
         _cost = info.Accepts(_settings.Cost) ? _settings.Cost : info.Costs[0];
+        _multi = info.MultiObjective;
+        if (_multi && _goals.Count < 2)
+        {
+            Refusal = OptimizationDiagnostics.ParetoNeedsTwoGoals(info.Label, _goals.Count);
+            return;
+        }
         if (InitEm(bench, lib, options) is { } emRefusal) { Refusal = emRefusal; return; }
 
         var named = _goals.Select(g => g.Analysis).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
@@ -693,17 +717,19 @@ public sealed partial class OptimizationRun
             {
                 _snapPreferred = SearchesOnSeries(AlgorithmId);
                 // A vendor part is a real candidate for Discrete, and its ideal stand-in for every continuous search,
-                // which then ends on real parts (brief vendorlib-4 R-vl4-3b, owner decision D3).
-                _snapParts = AlgorithmId == Discrete.AlgorithmId;
+                // which then ends on real parts (brief vendorlib-4 R-vl4-3b, owner decision D3). A front is never snapped
+                // afterwards, so a multi-objective search decodes onto real parts from the start.
+                _snapParts = AlgorithmId == Discrete.AlgorithmId || _multi;
                 var alg = Create(AlgorithmId, StartPoint, sub: null);
                 var end = RunStage(alg, null, null, null, firstOfRun: true, ct);
+                if (alg is Nsga2 moga) _frontPoints = moga.Front;
                 if (end.Refusal is { } r) return Refused(r);
                 reason = end.Reason;
                 // A standard-value row is searched continuously and must still END on a rung, whatever the
                 // algorithm: a result between rungs is not the value the row asked for. An ideal stand-in for a
                 // vendor part is not a part anyone can buy, so the same holds for it.
                 bool snap = (_options.SnapAndPolish || SeriesRows || PartRows) && _inner is null;
-                if (snap && AlgorithmId != Discrete.AlgorithmId && (end.Kind != StageEnd.Stopped || SeriesRows || PartRows)
+                if (snap && AlgorithmId != Discrete.AlgorithmId && !_multi && (end.Kind != StageEnd.Stopped || SeriesRows || PartRows)
                     && _bestIndex >= 0 && Variables.DiscreteCoordinates.Any())
                     reason = SnapStage(ct) ?? reason;
             }
@@ -1008,7 +1034,8 @@ public sealed partial class OptimizationRun
             if (LimitReached(out var limit))           return new(StageEnd.Limit, limit!);
             if (budget is { } b && Evaluations - evalStart >= b)
                 return new(StageEnd.Budget, $"its budget of {b} evaluations was spent");
-            if (Stalled(_stallIters, _stallTol, historyStart))
+            // A front can still spread while the summed cost stands still, so a multi-objective run has no stall stop.
+            if (!_multi && Stalled(_stallIters, _stallTol, historyStart))
                 return new(StageEnd.Stalled, $"the best cost improved by less than {_stallTol:G3} of itself over {_stallIters} iterations");
         }
     }
@@ -1206,7 +1233,8 @@ public sealed partial class OptimizationRun
                 continue;
             }
             var (o, data, cached, ranHere) = core[k];
-            results[k] = o.Failed ? new Evaluation(penalty, null, Failed: true) : new Evaluation(o.Cost, o.Residuals);
+            results[k] = o.Failed ? new Evaluation(penalty, null, Failed: true)
+                                  : new Evaluation(o.Cost, o.Residuals) { Objectives = _multi ? GoalCosts(o) : null };
             _log.Add(new EvaluationRecord(batch[k], d, results[k].Cost, o.Failed, false, cached));
             if (EmMode == OptimizerEmMode.Direct && _probe is not null && ranHere && !cached)
                 RecordDirectRow(d, o, cachedBefore.GetValueOrDefault(d.CacheKey));
@@ -1494,9 +1522,13 @@ public sealed partial class OptimizationRun
     }
 
     private IReadOnlyList<GoalReport> BestGoals()
+        => _bestIndex < 0 ? [] : GoalsOf(OutcomeOf(_log[_bestIndex].Decoded.CacheKey));
+
+    /// <summary>Each goal's own cost term — what the run's cost sums (least squares) or takes the largest of (minimax).</summary>
+    private double[] GoalCosts(PointOutcome o) => [.. o.Scores.Select(s => GoalResiduals.Cost(s.Residuals, _cost))];
+
+    private static IReadOnlyList<GoalReport> GoalsOf(PointOutcome o)
     {
-        if (_bestIndex < 0) return [];
-        var o = OutcomeOf(_log[_bestIndex].Decoded.CacheKey);
         return [.. o.Scores.Select((s, g) => new GoalReport(s.Name, s.WorstViolation, s.WorstAt, s.Axis, s.WorstValue, s.Met, s.Margin,
             o.Binding?[g], o.PerCorner is null ? null : [.. o.PerCorner.Select(pc => CornerGoalScore.Of(pc.Corner, pc.Scores[g]))]))];
     }
@@ -1529,6 +1561,9 @@ public sealed partial class OptimizationRun
         bool cancelled = outcome == OptimizationOutcome.Cancelled;
         var bestRecord = _bestIndex >= 0 && !cancelled ? _log[_bestIndex] : null;
         var parts = bestRecord is null ? [] : ChosenParts(bestRecord.Decoded.Values);
+        var members = cancelled ? [] : FrontOutcomes();
+        var front = members.Select(m => new ParetoMember(m.Point.Values, m.Outcome.Cost, GoalsOf(m.Outcome), GoalCosts(m.Outcome),
+                                                         Variables!.Railed(m.Box))).ToList();
         return new OptimizationResult
         {
             Outcome      = outcome,
@@ -1551,7 +1586,7 @@ public sealed partial class OptimizationRun
             Infeasible   = _infeasible,
             CacheHits    = _cacheHits,
             Log          = _log,
-            History      = cancelled ? null : History(_log, _iterHistory),
+            History      = cancelled ? null : History(_log, _iterHistory, members.Select(m => m.Point).ToList(), front),
             EmMode       = EmMode,
             EmSolves     = _emRows,
             EmBudgetUsed = _solves,
@@ -1560,7 +1595,27 @@ public sealed partial class OptimizationRun
             BestEmKey    = EmMode == OptimizerEmMode.Direct && bestRecord is not null && _probe is not null
                                ? _probe.At(bestRecord.Decoded.Values).KeyText : null,
             ConnectedRanges = _ranges,
+            Front        = front,
         };
+    }
+
+    /// <summary>
+    /// A multi-objective run's front: the points of its algorithm's last first front, and the best point, each decoded
+    /// as the run decoded it, kept when evaluated and not dominated by another — so the best point is always a member —
+    /// in order of the first goal's cost.
+    /// </summary>
+    private List<(DecodedPoint Point, double[] Box, PointOutcome Outcome)> FrontOutcomes()
+    {
+        if (!_multi || _bestIndex < 0) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var kept = new List<(DecodedPoint, double[], PointOutcome)>();
+        foreach (var u in _frontPoints.Append(_log[_bestIndex].Point))
+        {
+            var d = DecodeAt(u, _snapPreferred, _snapParts);
+            if (!d.Infeasible && seen.Add(d.CacheKey) && TryOutcome(d.CacheKey, out var o) && !o.Failed) kept.Add((d, Box(u), o));
+        }
+        var (rank, _) = Nsga2.Sort([.. kept.Select(k => new Evaluation(k.Item3.Cost) { Objectives = GoalCosts(k.Item3) })]);
+        return [.. kept.Where((_, i) => rank[i] == 0).OrderBy(k => GoalCosts(k.Item3)[0])];
     }
 
     /// <summary>
@@ -1589,7 +1644,8 @@ public sealed partial class OptimizationRun
 
     /// <summary>R-to6-10: the run as a <c>DataSet</c> group <c>opt</c>, so a convergence plot is an
     /// ordinary trace. Values are in base SI with their base unit.</summary>
-    private DataSet History(IReadOnlyList<EvaluationRecord> log, IReadOnlyList<(double Best, double[] Worst)> iterHistory)
+    private DataSet History(IReadOnlyList<EvaluationRecord> log, IReadOnlyList<(double Best, double[] Worst)> iterHistory,
+                            IReadOnlyList<DecodedPoint> frontPoints, IReadOnlyList<ParetoMember> front)
     {
         var ds = new DataSet();
         const string group = "opt";
@@ -1603,18 +1659,7 @@ public sealed partial class OptimizationRun
         ds.AddToGroup(group, "infeasible", new DataCube([evalAxis], [.. _log.Select(r => r.Infeasible ? 1.0 : 0.0)]));
         ds.AddToGroup(group, "cached", new DataCube([evalAxis], [.. _log.Select(r => r.Cached ? 1.0 : 0.0)]));
 
-        foreach (var key in Variables!.ValueKeys)
-        {
-            string unit = Variables.UnitOf(key);
-            double scale = unit.Length == 0 ? 1 : Units.Scale(unit) ?? 1;
-            string baseUnit = unit.Length == 0 ? "" : Units.BaseUnit(unit);
-            var q = _log.Select(r => r.Decoded.Quantities[key] * scale).ToArray();
-            var cube = Variables.IsComplex(key)
-                ? new DataCube([evalAxis], q)
-                : new DataCube([evalAxis], [.. q.Select(c => c.Real)]);
-            cube.Unit = baseUnit;
-            ds.AddToGroup(group, key, cube);
-        }
+        AddValues(ds, group, evalAxis, [.. _log.Select(r => r.Decoded)]);
 
         if (_iterHistory.Count > 0)
         {
@@ -1623,7 +1668,37 @@ public sealed partial class OptimizationRun
             for (int g = 0; g < _goals.Count; g++)
                 ds.AddToGroup(group, "worst_" + _goals[g].Name, new DataCube([iterAxis], [.. _iterHistory.Select(h => h.Worst[g])]));
         }
+
+        // The front, so a Data Display draws it as a scatter of any two goals (pareto.goal:A:worst vs pareto.goal:B:worst).
+        if (front.Count > 0)
+        {
+            var memberAxis = new Axis("member", [.. Enumerable.Range(1, front.Count).Select(i => (double)i)]);
+            for (int g = 0; g < _goals.Count; g++)
+            {
+                ds.AddToGroup(ParetoGroup, $"goal:{_goals[g].Name}:worst", new DataCube([memberAxis], [.. front.Select(m => m.Goals[g].WorstValue)]));
+                ds.AddToGroup(ParetoGroup, $"goal:{_goals[g].Name}:cost", new DataCube([memberAxis], [.. front.Select(m => m.GoalCosts[g])]));
+            }
+            ds.AddToGroup(ParetoGroup, "cost", new DataCube([memberAxis], [.. front.Select(m => m.Cost)]));
+            AddValues(ds, ParetoGroup, memberAxis, frontPoints);
+        }
         return ds;
+    }
+
+    /// <summary>Each value key over <paramref name="axis"/>, in base SI with its base unit.</summary>
+    private void AddValues(DataSet ds, string group, Axis axis, IReadOnlyList<DecodedPoint> points)
+    {
+        foreach (var key in Variables!.ValueKeys)
+        {
+            string unit = Variables.UnitOf(key);
+            double scale = unit.Length == 0 ? 1 : Units.Scale(unit) ?? 1;
+            string baseUnit = unit.Length == 0 ? "" : Units.BaseUnit(unit);
+            var q = points.Select(p => p.Quantities[key] * scale).ToArray();
+            var cube = Variables.IsComplex(key)
+                ? new DataCube([axis], q)
+                : new DataCube([axis], [.. q.Select(c => c.Real)]);
+            cube.Unit = baseUnit;
+            ds.AddToGroup(group, key, cube);
+        }
     }
 
     /// <summary>One of the registry's common options (stall), the value given or its default.</summary>

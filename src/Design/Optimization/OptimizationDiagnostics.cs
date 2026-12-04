@@ -49,6 +49,20 @@ public static class OptimizationDiagnostics
         "{label} minimizes the sum of squared violations and cannot use cost=minimax; choose Minimax or Auto, or set cost=lsq.",
         ("label", label));
 
+    /// <summary>A multi-objective method trades goals against each other; one goal has nothing to trade.</summary>
+    public static Diagnostic ParetoNeedsTwoGoals(string label, int goals) => Diagnostic.Create(
+        "opt.pareto.goals", DiagnosticSeverity.Error,
+        "{label} trades goals against each other and needs at least two enabled goals the optimizer aims for; this design " +
+        "has {goals}. Enable another goal, or choose a single-objective method.",
+        ("label", label), ("goals", goals.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    /// <summary>EM correction and an EM-direct search each improve one point; a front is a population.</summary>
+    public static Diagnostic ParetoByEm(string label, string mode) => Diagnostic.Create(
+        "opt.pareto.em", DiagnosticSeverity.Error,
+        "{label} cannot run with em={mode}: an EM-corrected or EM-direct search improves one point, not a front. Set em=off " +
+        "to search the circuit model, or choose another method.",
+        ("label", label), ("mode", mode));
+
 
     public static Diagnostic StartMoved(string key, string value, string min, string max, string start) => Diagnostic.Create(
         "opt.start.outside", DiagnosticSeverity.Warning,

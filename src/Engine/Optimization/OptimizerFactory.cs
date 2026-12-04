@@ -28,6 +28,7 @@ public static class OptimizerFactory
         CmaEs.AlgorithmId                 => new CmaEs(start, seed, options),
         Bayesian.AlgorithmId              => new Bayesian(start, seed, options),
         Discrete.AlgorithmId              => new Discrete(start, seed, levels, options),
+        Nsga2.AlgorithmId                 => new Nsga2(start, seed, options),
         _                                 => null,
     };
 

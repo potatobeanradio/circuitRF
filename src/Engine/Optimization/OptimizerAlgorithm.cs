@@ -21,7 +21,13 @@ namespace CircuitRF.Engine.Optimization;
 /// method that only compares costs needs nothing else, and a method that models the cost (a gradient,
 /// a Jacobian) treats it as a step to shrink.
 /// </summary>
-public sealed record Evaluation(double Cost, double[]? Residuals = null, bool Failed = false);
+public sealed record Evaluation(double Cost, double[]? Residuals = null, bool Failed = false)
+{
+    /// <summary>Each objective's value, all minimized — one per goal, that goal's own cost term — for a
+    /// multi-objective method (<see cref="Nsga2"/>); null when the evaluation produced none. Every other method
+    /// reads <see cref="Cost"/> only.</summary>
+    public double[]? Objectives { get; init; }
+}
 
 /// <summary>A resumable optimizer over the unit box (brief-tuneopt-6 §2).</summary>
 public interface IOptimizerAlgorithm

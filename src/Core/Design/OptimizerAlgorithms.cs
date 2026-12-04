@@ -53,6 +53,10 @@ public sealed record OptimizerAlgorithmInfo(
     /// yield is zero almost everywhere.</summary>
     public bool SuitsNoisyObjective { get; init; }
 
+    /// <summary>Whether it treats each goal as an objective of its own and returns the front of trade-offs between them,
+    /// not one best point (docs/design/tuning-optimization.md §11a). It needs at least two goals.</summary>
+    public bool MultiObjective { get; init; }
+
     /// <summary>The option called <paramref name="name"/>, or null.</summary>
     public OptimizerOptionInfo? Option(string name) => Options.FirstOrDefault(o => o.Name == name);
 }
@@ -176,6 +180,11 @@ public static class OptimizerAlgorithms
              O("block",    "auto", "Grid points per batch; auto is a twentieth of the grid."),
              O("restarts", "10",   "Random restarts of the coordinate descent a larger grid gets.")],
             Both, NeedsGradients: false) { SuitsNoisyObjective = true },
+
+        new("nsga2", "Multi-objective (NSGA-II)",
+            "To see what one goal costs another: it returns the front of designs that no other design beats on every goal, not one best point.",
+            [O("population", "auto", "Points per generation; auto is max(20, 10n), rounded up to an even number.")],
+            Both, NeedsGradients: false) { MultiObjective = true },
     ];
 
     /// <summary>Every id, in menu order.</summary>
