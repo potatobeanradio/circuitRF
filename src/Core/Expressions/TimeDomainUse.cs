@@ -7,7 +7,7 @@ namespace CircuitRF.Core.Expressions;
 /// over an analysis whose result has no time axis, found by reading the bench, with nothing run. The run refuses the same
 /// line with the function's own sentence; this says it first. A result has a time axis when it is a transient's or an
 /// envelope's, or a parametric sweep's around one; a measurement named in the waveform argument counts with the analyses it
-/// reads in turn.
+/// reads in turn. A waveform made from frequency data by <c>impulse</c>, <c>step</c> or <c>tdr</c> has a time axis of its own.
 /// </summary>
 public static class TimeDomainUse
 {
@@ -27,12 +27,12 @@ public static class TimeDomainUse
             foreach (var (fn, args) in Calls(ast).Where(c => Evaluator.TimeDomainFunctions.Contains(c.Name)))
             {
                 int waveforms = fn == "fft_power" ? 2 : 1;
-                foreach (var arg in args.Take(waveforms))
+                foreach (var arg in args.Take(waveforms).Where(w => !MakesTime(w)))
                     foreach (var a in Analyses(arg, byName, reads).Order(StringComparer.Ordinal))
                         if (!HasTime(byName[a], byName, 0))
                             found.Add(new Misuse(m.Name, fn, a, KindOf(byName[a])));
             }
-            reads[m.Name] = Analyses(ast, byName, reads);
+            reads[m.Name] = MakesTime(ast) ? [] : Analyses(ast, byName, reads);
         }
         return [.. found.Distinct()];
     }
@@ -52,6 +52,9 @@ public static class TimeDomainUse
         foreach (var (n, _) in Calls(e)) Name(n);
         return set;
     }
+
+    /// <summary>Whether <paramref name="e"/> calls impulse, step or tdr, which turn frequency data into a waveform over time.</summary>
+    private static bool MakesTime(Expr e) => Calls(e).Any(c => Evaluator.MakesTimeAxis(c.Name));
 
     private static IEnumerable<(string Name, Expr[] Args)> Calls(Expr e)
     {

@@ -34,6 +34,7 @@ public sealed partial class Evaluator
         "yield_over", "cpk", "sigma_to", "histogram", "cdf", "normq", "yield_sens", "unwrap", "deriv",
         "value_at", "outage_over",
         "waveform",   // a spectrum along its harmonic/mixIndex axis, as a waveform (Evaluator.Waveform.cs)
+        "impulse", "step", "tdr", "timegate",   // S-parameter data along freq, in time (Evaluator.SParamTime.cs)
     };
 
     /// <summary>Whether <paramref name="expression"/> calls one of <see cref="AxisFunctions"/> — a name followed by

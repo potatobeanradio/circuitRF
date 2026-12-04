@@ -282,6 +282,38 @@ says so first for a measure written over an S-parameter, DC or HB result (`TimeD
 `docs/design/transient.md` §8. Gates: `tests/Core.Tests/Expressions/TimeDomainFunctionsTests.cs` (closed forms),
 `tests/Engine.Tests/Transient/TransientMeasurementTests.cs` (against HB).
 
+### 6. S-parameter data in time: `impulse`, `step`, `tdr`, `timegate`
+
+`Evaluator.SParamTime.cs`. Each reads complex data along a uniform `freq` axis and keeps every other axis; `impulse`,
+`step` and `tdr` put a `time` axis (`tdr`: `distance`, given a velocity factor) where `freq` was, and `timegate` returns
+the data over its own `freq`. They are listed with `AxisFunctions`, so a trace evaluates them over whole cubes, and
+`circuitrf plot file.s2p --trace "cube=tdr(S, 1)"` draws one with no further CLI code. They are **not** time-domain
+functions in `TimeDomainFunctions`' sense — they take frequency data — but three of them make a waveform, so `TimeDomainUse`
+(`check`) skips a waveform argument that calls `impulse`, `step` or `tdr`, and a measurement defined by one
+(`Evaluator.MakesTimeAxis`): `tmax(impulse(SP1.S(2, 1)))` is the delay, not a misuse.
+
+- **Low-pass** (default): a grid starting at DC or one step above it; the spectrum is extended as its conjugate, so the
+  response is real. A missing DC is a + b·f² through the first two points, (4·Re x(Δf) − Re x(2Δf))/3, Im = 0 — Re x is
+  even in f. (The causality check in `TouchstoneHealth` takes Re x(Δf) instead; it measures pre-cursor energy, which DC
+  hardly moves, while a step is offset by the whole DC error.) **Band-pass**: any uniform grid, |envelope| only.
+- **Window:** Kaiser, `KaiserWindow` in `src/RfCore/Numerics` (shared with `ModulatedSignal`'s interpolator, which is
+  bit-identical through it), β = `Evaluator.TimeDomainDefaultBeta` = 6; half of it from DC in low-pass, all of it over
+  the band in band-pass. FFT length the power of two ≥ 8× the spectrum's points (`RfCore.Signals.Fft`, radix 2). Time
+  runs over −T/2 … T/2, T = 1/Δf. An impulse is divided by the window's sum over the two-sided spectrum (a constant 1
+  peaks at 1); the step is the running sum of the unscaled impulse over the FFT length, which ends at the DC value.
+- **`tdr`**: Z0·(1 + ρ)/(1 − ρ), ρ the step. `tdr(S, port)` reads the run's S cube through `ReadSNetwork` (owner,
+  Z0), takes S[port, port] at the port's own reference, renormalised to its real part when it is complex, per sweep
+  slice; `tdr(Γ, Z0)` takes the reference as an argument, and `tdr(Γ)` is refused rather than assumed 50 Ω. `vf` > 1
+  is ε_eff (vf = 1/√ε_eff).
+- **`timegate`**: window, inverse FFT, gate, FFT, divide by the window. The gate is 1 on [t1, t2] and a half cosine
+  4/B wide beyond each end (B = 2·f_max low-pass, f_max − f_min band-pass, about the main lobe of a β = 6 impulse), so a
+  gate over −T/2 … T/2 is the identity to round-off.
+- **Refusals** (coded): `measure.time-domain.operand`, `.grid-short`, `.grid`, `.harmonic`, `.gate`, `.mode`,
+  `.argument`, `.reference`.
+
+Gate: `tests/Core.Tests/Expressions/TimeDomainSParameterTests.cs` (a line section's TDR, a delay's impulse, an RC
+step, a gated DUT beside a fixture, the refusals, and `check`'s reading).
+
 ## Current state (honest inventory)
 
 What works (end-to-end on a UI run):

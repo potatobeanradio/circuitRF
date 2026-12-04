@@ -138,4 +138,6 @@ was written: a picture of a broken file is still the picture the window shows. D
 A mixed-mode view: a Touchstone 2 `[Mixed-Mode Order]` file is read as its single-ended matrix and
 shown as one; the traces address the file's S(i,j), and **Save as Data Display** references the file,
 so a mixed-mode toggle would need mixed-mode network traces first. Passivity, reciprocity and
-causality, which `circuitrf check` already reports.
+causality, which `circuitrf check` already reports. A time-domain view: TDR, impulse, step and gating are expression
+functions (`measurements.md` §6), so after **Save as Data Display** a trace such as `tdr(S, 1)` draws them, and
+`circuitrf plot file.s2p --trace "cube=tdr(S, 1)"` draws one headless.

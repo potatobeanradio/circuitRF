@@ -145,25 +145,9 @@ namespace RfCore.Signals
 
         public const int InterpHalfWidth = 24;
         private const double KaiserBeta = 10.0;
-        private static readonly double KaiserNorm = BesselI0(KaiserBeta);
+        private static readonly RfCore.Numerics.KaiserWindow KaiserW = new(KaiserBeta);
 
-        private static double Kaiser(double r)
-        {
-            if (r <= -1 || r >= 1) return 0;
-            return BesselI0(KaiserBeta * Math.Sqrt(1 - r * r)) / KaiserNorm;
-        }
-
-        private static double BesselI0(double x)
-        {
-            double sum = 1, term = 1, q = x * x / 4;
-            for (int k = 1; k < 60; k++)
-            {
-                term *= q / (k * k);
-                sum += term;
-                if (term < 1e-17 * sum) break;
-            }
-            return sum;
-        }
+        private static double Kaiser(double r) => KaiserW.At(r);
 
         /// <summary>Smallest 1.92 MHz x 2^k rate holding the composite plus +-2 channel bandwidths of regrowth (an
         /// imported file's own rate x 2^k when that ladder does not divide its record — <see cref="SignalRate"/>).</summary>
