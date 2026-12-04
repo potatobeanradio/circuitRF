@@ -40,18 +40,20 @@ public class HonestEstimatesPreflightTests(ITestOutputHelper output)
     };
 
     [Fact]
-    public void TwoViasPastTheValidatedRhoOverLambda_AreRefusedByThePreflight_AndInsideItAreNot()
+    public void TwoViasPastTheValidatedRhoOverLambda_TakeTheDirectKernel_AndThePreflightCountsItsCost()
     {
+        // BST-7 — past the fit's range the via pair takes direct integration; the preflight names it and the dry run's
+        // estimate carries its seconds. Inside the range there is neither.
         var past = EmRunService.Preflight(Setup("20"), TwoVias());
-        output.WriteLine(past.Refusal ?? "(not refused)");
-        Assert.False(past.Ok);
-        Assert.Contains("VIA FOOTPRINT", past.Refusal!, StringComparison.Ordinal);
-        Assert.Contains("ρ/λ = 0.12", past.Refusal!, StringComparison.Ordinal);
-        Assert.Contains("Bringing the vias closer together, or lowering the sweep's top", past.Refusal!,
-                        StringComparison.Ordinal);
+        Assert.True(past.Ok, past.Refusal);
+        var note = Assert.Single(past.Findings, f => f.Text.Contains("direct Sommerfeld integration", StringComparison.Ordinal));
+        output.WriteLine(note.Text);
+        Assert.False(note.IsWarning);
+        Assert.True(past.DirectVerticalSecondsPerPoint > 0);
 
         var inside = EmRunService.Preflight(Setup("10"), TwoVias());
         Assert.True(inside.Ok, inside.Refusal);
+        Assert.Null(inside.DirectVerticalSecondsPerPoint);
     }
 
     [Fact]

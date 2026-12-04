@@ -804,13 +804,14 @@ public sealed class MultiLevelPortTests
 
             if (label.Contains("18 mm", StringComparison.Ordinal))
             {
-                // …and two vias genuinely far apart still refuse, because there the fit really IS
-                // asked about that ρ. Narrowing the question is not widening the answer (D2).
-                Assert.False(now.Verdict.Ok, "two vias 18 mm apart at 10 GHz must still refuse");
-                Assert.Contains("between VIAS", now.Verdict.Reason!, StringComparison.Ordinal);
-                Assert.Contains("NOT what is refused", now.Verdict.Reason!, StringComparison.Ordinal);
-                _out.WriteLine("\n  the refusal, which must name what the separation is BETWEEN so a user " +
-                               "can act on it:\n  " + now.Verdict.Reason);
+                // …and two vias genuinely far apart are still past the FIT, because there the fit really IS
+                // asked about that ρ. Narrowing the question is not widening the answer (D2): since BST-7 that pair
+                // takes the direct kernel rather than refusing, and the note names it.
+                var range = PlanarSolve.VerticalRange(problem, mesh, f);
+                Assert.True(range.Verdict.Ok, range.Verdict.Reason);
+                Assert.NotNull(range.DirectPairs);
+                var note = Assert.Single(range.Notes, n => n.Text.Contains("direct Sommerfeld integration", StringComparison.Ordinal));
+                _out.WriteLine("\n  the note, which names the vias the direct kernel is taken for:\n  " + note.Text);
             }
         }
 

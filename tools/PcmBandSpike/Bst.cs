@@ -24,10 +24,10 @@ using CircuitRF.Engine.Mom;
 internal static class Bst
 {
     private const int U = 1000;                       // DBU per µm
-    private const double Enclosure = 2.0;            // µm: the post inset from Metal1 (the technology states none)
-    private static readonly LayerKey M1 = new(1, 0), M2 = new(2, 0), Via = new(3, 0), Res = new(4, 0), Bsv = new(8, 0);
+    internal const double Enclosure = 2.0;            // µm: the post inset from Metal1 (the technology states none)
+    internal static readonly LayerKey M1 = new(1, 0), M2 = new(2, 0), Via = new(3, 0), Res = new(4, 0), Bsv = new(8, 0);
 
-    private static string Ws => Path.GetFullPath(Environment.GetEnvironmentVariable("BST_WS") ?? "testdata/bst");
+    internal static string Ws => Path.GetFullPath(Environment.GetEnvironmentVariable("BST_WS") ?? "testdata/bst");
 
     public static void Run(string which, string[] rest)
     {
@@ -51,23 +51,23 @@ internal static class Bst
     // fixtures
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
-    private static long D(double um) => (long)Math.Round(um * U);
+    internal static long D(double um) => (long)Math.Round(um * U);
 
-    private static PolygonShape Poly(LayerKey layer, IEnumerable<(double X, double Y)> pts)
+    internal static PolygonShape Poly(LayerKey layer, IEnumerable<(double X, double Y)> pts)
         => new() { Layer = layer, Xy = pts.SelectMany(p => new[] { D(p.X), D(p.Y) }).ToArray() };
 
-    private static PolygonShape Rect(LayerKey layer, double x0, double y0, double x1, double y1)
+    internal static PolygonShape Rect(LayerKey layer, double x0, double y0, double x1, double y1)
         => Poly(layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]);
 
-    private static LabelShape Port(int n, double x, double y, LayoutRotation dir, LayerKey layer)
+    internal static LabelShape Port(int n, double x, double y, LayoutRotation dir, LayerKey layer)
         => new() { Layer = layer, X = D(x), Y = D(y), Text = n.ToString(CultureInfo.InvariantCulture), Height = 5 * U,
                    IsPort = true, PortDirection = dir, PortLayer = layer };
 
-    private static (double, double)[] Circle(double cx, double cy, double r, int n)
+    internal static (double, double)[] Circle(double cx, double cy, double r, int n)
         => Enumerable.Range(0, n).Select(k => (cx + r * Math.Cos(2 * Math.PI * k / n), cy + r * Math.Sin(2 * Math.PI * k / n))).ToArray();
 
     /// <summary>A straight stacked line along x: Metal1 W wide, Metal2 W + 2·m2Extra wide, the post inset by the enclosure.</summary>
-    private static IEnumerable<LayoutShape> StackedLine(double x0, double x1, double w, double m2Extra, bool insetEnds = true)
+    internal static IEnumerable<LayoutShape> StackedLine(double x0, double x1, double w, double m2Extra, bool insetEnds = true)
     {
         yield return Rect(M1, x0, -w / 2, x1, w / 2);
         yield return Rect(M2, x0, -w / 2 - m2Extra, x1, w / 2 + m2Extra);
@@ -97,7 +97,7 @@ internal static class Bst
         return ring;
     }
 
-    private static void Save(string cell, LayoutView view, string note)
+    internal static void Save(string cell, LayoutView view, string note)
     {
         string clay = Path.Combine(Ws, cell, "layout", cell + ".clay");
         LayoutPersistence.SaveToFile(clay, view);
@@ -112,7 +112,7 @@ internal static class Bst
         Console.Error.WriteLine($"{cell}: {view.Shapes.Count} shapes — {note}");
     }
 
-    private static LayoutView View() => new() { DbuPerMicron = U, DisplayUnit = LayoutUnit.Um };
+    internal static LayoutView View() => new() { DbuPerMicron = U, DisplayUnit = LayoutUnit.Um };
 
     private static void Fixtures()
     {
@@ -515,9 +515,12 @@ internal static class Bst
     /// <summary>A joint margin's "cell": the narrowest drawn width over the cells-across setting.</summary>
     private static double MarginCellUm(Loaded l, PlanarMeshSettings ms) => 20.0 / ms.MinCellsAcrossConductor;
 
-    private static PlanarSolveSettings SolveSettings(bool deembed)
+    internal static PlanarSolveSettings SolveSettings(bool deembed)
     {
         var fill = PlanarSolveSettings.Default.Fill ?? PlanarFillSettings.Default;
+        // BST-7 A3 — BST_DIRECT=<samples>: the direct ẑẑ kernel on every span pair
+        if (Environment.GetEnvironmentVariable("BST_DIRECT") is { Length: > 0 } ds)
+            fill = fill with { DirectVerticalKernel = true, VerticalTableSamples = int.Parse(ds, CultureInfo.InvariantCulture) };
         return PlanarSolveSettings.Default with
         {
             Deembed = deembed,
@@ -561,7 +564,7 @@ internal static class Bst
                                 $"stack cells {b.StackCells}, {total:F1} s");
     }
 
-    private static double[][] Mat(NumFlat.Mat<Complex>? m)
+    internal static double[][] Mat(NumFlat.Mat<Complex>? m)
     {
         if (m is not { } x) return [];
         var r = new double[x.RowCount * x.ColCount][];

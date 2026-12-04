@@ -1472,9 +1472,11 @@ reproduce a <strong>neighbouring conductor</strong> beside a feed, uses the seri
 its notes; neither calibration has yet been extended to the grounded port. In the
 <code>.cem</code> the setting is <code>&quot;EdgePortReturn&quot;: &quot;SeriesGap&quot;</code>, written only when it is off.</p>
 <p><strong>Vertical (via) kernel — &quot;Integrate G_A^zz directly&quot;</strong> <em>(off by default)</em>. Replaces the fitted Green's
-function with direct numerical integration for the one term that couples vias to each other. It costs
-roughly <strong>15–45% more per frequency point per via span</strong>. Turn it on when a run is refused for its via
-separation — the refusal names this switch.</p>
+function with direct numerical integration for the one term that couples vias to each other, for every
+pair of vias. It costs roughly <strong>15–45% more per frequency point per via span</strong>. Without it, a run already
+integrates directly for the pairs of vias too far apart for the fit (see
+<a href="mom-engine.html#vias-far-apart">Vias far apart</a>); turn it on when a run is refused because those tables
+would cost too much — the refusal names this switch.</p>
 <p><strong>Accelerated solve — &quot;Use the AIM accelerator&quot;</strong> <em>(off by default)</em>. Solves the same system iteratively
 against a grid-accelerated matrix–vector product instead of forming and factoring the full dense matrix,
 to its own accuracy gates.</p>

@@ -59,23 +59,22 @@ public sealed class Bst6VerticalRangeTests
     }
 
     [Fact]
-    public void AGroundViaFarFromThePosts_KeepsTheTenth_AndTheRefusalNamesTheVias()
+    public void AGroundViaFarFromThePosts_KeepsTheTenth()
     {
+        // BST-7: past it the pair takes the direct kernel rather than refusing (Bst7DirectVerticalTests).
         var p = StackedLine(2000, groundViaAtUm: 1900);
-        var (verdict, _) = PlanarSolve.VerticalRangeVerdict(p, Mesh(p), 30e9);
-        Assert.False(verdict.Ok);
-        Assert.Contains("between VIAS", verdict.Reason!, StringComparison.Ordinal);
-        Assert.Contains($"validated to ρ/λ ≤ {Dcim.ValidatedRhoOverLambdaAtHeights}", verdict.Reason!, StringComparison.Ordinal);
+        var pair = Assert.Single(PlanarSolve.DirectVerticalPlan(p, Mesh(p), 30e9, PlanarFillSettings.Default));
+        Assert.True(pair.GroundA || pair.GroundB);
+        Assert.Equal(Dcim.ValidatedRhoOverLambdaAtHeights, pair.Limit);
     }
 
     [Fact]
-    public void AStackedLinePastTheHalfWavelength_IsRefusedNamingThePostsAndTheStackedRun()
+    public void AStackedLinePastTheHalfWavelength_IsPastTheShortPostRange()
     {
         var p = StackedLine(6000);
-        var (verdict, _) = PlanarSolve.VerticalRangeVerdict(p, Mesh(p), 30e9);
-        Assert.False(verdict.Ok);
-        Assert.Contains("These are posts joining metal levels", verdict.Reason!, StringComparison.Ordinal);
-        Assert.Contains("length of the stacked run", verdict.Reason!, StringComparison.Ordinal);
-        Assert.Contains($"validated to ρ/λ ≤ {Dcim.ValidatedRhoOverLambdaShortPost}", verdict.Reason!, StringComparison.Ordinal);
+        var pair = Assert.Single(PlanarSolve.DirectVerticalPlan(p, Mesh(p), 30e9, PlanarFillSettings.Default));
+        Assert.False(pair.GroundA || pair.GroundB);
+        Assert.Equal(Dcim.ValidatedRhoOverLambdaShortPost, pair.Limit);
+        Assert.True(pair.RhoOverLambda > Dcim.ValidatedRhoOverLambdaShortPost);
     }
 }

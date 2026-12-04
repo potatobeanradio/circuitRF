@@ -18077,3 +18077,163 @@ merge do not apply, the ~5 mm at 30 GHz range, how to compare against Staircase)
 corners, convex or simple non-convex, a round via as the 12-gon of its area); a band-limits bullet; a films bullet (BST-4).
 `em-setup.md`'s Boundary cells row points at it. Both pages regenerated with DocGen `--page`; the Docs test classes pass.
 The panel has nothing new (its row went with brief 2), so there is no `src/Ui/Layout/Em/RESOLVED.md` §BST-5.
+
+## BST-7 — ground vias far apart: G_A^zz's fit against direct integration for backside vias (2026-12-03)
+
+Brief: `docs/briefs/brief-bst-7-ground-vias-far-apart.md`. Harness: `tools/PcmBandSpike --bst7` (`Bst7.cs`) and
+`--bst solve` with `BST_DIRECT=<samples>` (A3's fit-past-range runs used a scratch seam, removed in Part B), Release, one solve at a time under an RSS watchdog, every
+run at the product mesh (`PostSheet = Lower`). Fixtures `testdata/bst/F5`, `F5p` (README).
+
+### 1. The fixtures
+
+| Cell | Mesh | N | vertical bases | ρ/λ of the via footprints at 10 / 20 / 30 GHz | today |
+|---|---|---|---|---|---|
+| F5 | Staircase | 2,842 | 261 (245 post, 16 backside) | 0.068 / 0.135 / 0.203 | refused above ~14.8 GHz |
+| F5 | Band (product) | 2,883 | 269 (245 post, 24 wall panels: two 12-gon walls) | 0.068 / 0.135 / 0.203 | refused above ~14.8 GHz |
+| F5p | Staircase | 1,298 | 17 backside | 0.065 / 0.131 / 0.196 | refused above ~15.3 GHz |
+| F5p | Band | 1,332 | 24 wall panels | 0.065 / 0.129 / 0.194 | refused above ~15.5 GHz |
+
+The two backside vias are 1,880 µm apart (centres); the refusal measures 1.94–2.03 mm between the farthest footprint
+cells. F3 meshes to 23,595 unknowns on Staircase (3,889 vertical).
+
+### 2. A1 — the kernel alone
+
+`Dcim.FitAtHeights` against `SommerfeldIntegral.EvaluateInterior`, scaled error |ΔG|·4πR, at the z nodes the fill asks
+(`ViaZNodes` = 2 Gauss points of each span, every pair) and at the spans' middles; worst over ρ/λ ≤ 0.1, 0.1 < ρ/λ ≤ 0.5,
+and at 1. The 0.1 limit admits 1.3e-3.
+
+| stack; span pair | GHz | ≤ 0.1 | 0.1–0.5 | 1 |
+|---|---|---|---|---|
+| 100 µm GaAs (shipped, F5); backside via 0–100 × itself | 10 / 20 / 30 | 1.3e-3 / 1.0e-3 / 1.1e-3 | **0.44 / 0.42 / 0.42** | 23 / 23 / 20 |
+| — backside via × post (100–106) | 10 / 20 / 30 | 5.3e-3 / 2.7e-3 / 1.3e-4 | **2.0 / 1.8 / 0.057** | 5.8 / 3.4 / 1.4 |
+| — post × post | 10 / 20 / 30 | 2.0e-4 / 5.6e-5 / 2.8e-5 | 1.1e-4 / 2.2e-5 / 1.6e-5 | 1.8e-4 / 2.7e-5 / 2.5e-5 |
+| 50 µm GaAs + 6 µm air; via 0–50 × itself | 10 / 20 / 30 | 1.2e-3 / 1.3e-3 / 9.3e-4 | **0.44 / 0.42 / 0.40** | 21 / 26 / 26 |
+| — via × post (50–56) | 10 / 20 / 30 | 7.6e-3 / 5.7e-3 / 4.7e-3 | **1.8 / 1.9 / 1.9** | 3.6 / 5.4 / 5.7 |
+| 100 µm silicon (tan δ 5e-3) + 6 µm oxide; via 0–100 × itself | 10 / 20 / 30 | 9.0e-4 / 6.4e-4 / 7.9e-4 | **0.27 / 0.27 / 0.27** | 18 / 17 / 16 |
+| — via × post (101–105) | 10 / 20 / 30 | 4.3e-4 / 4.9e-4 / 6.3e-4 | **0.20 / 0.19 / 0.19** | 13 / 15 / 13 |
+
+Along ρ on the shipped stack at 20 GHz, the backside via with itself (Gauss node pair 79/21 µm): 1.0e-3 at ρ/λ 0.1,
+3.0e-3 at 0.15, 7.5e-3 at 0.2, 1.1e-2 at 0.25, 1.8e-2 at 0.3, 0.10 at 0.4 — L9c's ρ⁴ growth. The post rows reproduce
+BST-6's class. **Pointwise, the fit does not hold for a via through the substrate on any of the three stacks**: no ρ/λ
+past 0.1 keeps it inside 1.3e-3, and the cross pair with a post is worse than the via alone.
+
+### 3. A2 — the assembled ẑẑ block
+
+The ẑẑ submatrix of the full multi-level fill, fitted against direct at 128 / 256 / 512 samples
+(`VerticalTableSamples`), compared against the 512-sample block (M2's rule). Relative Frobenius difference per span pair,
+and over the entries whose two cells are more than 0.1 λ₀ apart (the entries the refusal is about):
+
+| fixture, GHz | pair | fit vs direct | ladder 128→256 / 256→512 | entries past 0.1 λ: fit vs direct | ladder |
+|---|---|---|---|---|---|
+| F5 Staircase, 20 | via × via | 2.2e-7 | 3.7e-6 / 3.8e-7 | — | — |
+| | via × post | 1.6e-4 | 5.6e-7 / 4.0e-8 | — | — |
+| | post × post | 1.7e-10 | 9.8e-11 / 2.0e-10 | — | — |
+| F5 Band, 20 | via × via | 2.2e-7 | 3.6e-6 / 6.1e-7 | **7.5e-2** | 3.2e-6 / 2.2e-7 |
+| | via × post | 1.6e-4 | 5.9e-7 / 3.7e-8 | 2.0e-2 | 1.1e-8 / 6.8e-10 |
+| F5 Staircase, 30 | via × via | 1.4e-6 | 1.6e-5 / 2.8e-6 | **0.229** | 1.0e-5 / 9.2e-7 |
+| | via × post | 2.4e-5 | 1.3e-6 / 9.1e-8 | 1.4e-3 | 2.0e-7 / 1.8e-8 |
+| | post × post | 2.6e-10 | 3.3e-9 / 4.8e-10 | 1.7e-6 | 2.7e-8 / 1.7e-9 |
+| F5 Band, 30 | via × via | 1.7e-6 | 1.6e-5 / 4.6e-6 | **0.224** | 3.4e-6 / 2.4e-7 |
+| | via × post | 2.4e-5 | 1.4e-6 / 8.4e-8 | 1.4e-3 | 2.6e-8 / 2.0e-9 |
+| F5p Staircase, 30 | via × via | 1.4e-6 | 1.6e-5 / 2.9e-6 | **0.229** | 1.0e-5 / 9.9e-7 |
+| F5p Band, 30 | via × via | 1.7e-6 | 1.6e-5 / 4.6e-6 | **0.224** | 3.4e-6 / 2.4e-7 |
+
+(The 20 GHz staircase row ran 64 / 128 / 256 / 512, before the far-entry column existed.) The whole ẑẑ block reads
+5e-9 to 2e-6. **The far entries are 7.5 % wrong at 20 GHz and 23 % at 30 GHz, and the direct ladder has converged to
+1e-6 there, so that is the fit.** But they are **2.1e-6 of the block's largest entry** (F5p Band, 30 GHz): a via's own
+self term dwarfs its G_A^zz mutual with a via 2 mm away, so the far error is ~5e-7 of the block's scale. That is M2's
+FR-4 finding (4.53e-7) reproduced on GaAs, for the same reason.
+
+### 4. A3 — the answer
+
+F5 and F5p on the product mesh (Band, the backside vias as walls), 10 / 20 / 30 GHz, raw and de-embedded; the fit past its
+range (scratch seam, not shipped) against the direct kernel at 256 samples on every span pair, walls included (§6).
+Complex VSWR between the two answers' reflections (`RfHelpers.VswrFromGamma`'s form), |ΔS| over every entry:
+
+| | 10 GHz | 20 GHz | 30 GHz | wall clock, 3 points: fit / direct |
+|---|---|---|---|---|
+| F5 raw: S11, S22 VSWR / max \|ΔS\| | 1.00000, 1.00000 / 9.5e-9 | 1.00000, 1.00000 / 1.5e-8 | 1.00000, 1.00000 / 5.8e-8 | 428 / 587 s |
+| F5 de-embedded | 1.00000, 1.00000 / 9.4e-9 | 1.00000, 1.00000 / 1.5e-8 | 1.00000, 1.00000 / 5.7e-8 | 437 / 594 s |
+| F5p raw | 1.00000, 1.00000 / 1.8e-9 | 1.00000, 1.00000 / 1.2e-8 | 1.00000, 1.00000 / 6.1e-8 | 12 / 36 s |
+| F5p de-embedded | 1.00000, 1.00000 / 1.8e-9 | 1.00000, 1.00000 / 1.3e-8 | 1.00000, 1.00000 / 6.4e-8 | 18 / 42 s |
+
+Two models, so the pairwise matrix is this one pair. **The fit and the direct kernel give the same S to 6.4e-8 at every
+point, on both fixtures, raw and de-embedded**, while the refusal stopped both above ~15 GHz. A3 does not leave the
+question open, so F3 was not solved (A4 below has its table cost).
+
+### 5. A4 — the cost
+
+One direct table per span pair per frequency (n_z² = 4 height pairs, 256 samples, extent = the mesh's), 30 GHz, alone on
+the machine; the fit for the same pair beside it:
+
+| | post × post | backside via × post | backside via × itself | working set |
+|---|---|---|---|---|
+| F5 (N 2,842; table 2,036 µm) | 45.4 s (fit 0.20 s) | 7.6 s (0.17 s) | 10.1 s (0.06 s) | +2 MB |
+| F3 (N 23,595; table 2,855 µm) | 53.3 s (0.21 s) | 7.7 s (0.22 s) | 11.2 s (0.13 s) | +1 MB |
+
+The cost is per SPAN PAIR, independent of N: a table is 256 points and is cached across every entry of the pair. The post
+pair is the expensive one because its points sit at the top interface. **The backside-via pairs together are ~18–19 s a
+frequency on F5 and on F3**. On a whole de-embedded F5 point the all-direct run cost +52 s (A3: three points, 594 against
+437 s), of which the post pair BST-6's range already covers is 45 s. At 128 samples the via pairs are ~5 s together and
+the block moves 1.6e-5 (A2's ladder). M2's FR-4 figures (21–65 s per span) were for a single span pair at 32–512 samples
+on a board-scale table.
+
+### 6. Found on the way: a wall ignored `DirectVerticalKernel`
+
+`PlanarWallFill.WallEntries` built its ẑẑ terms from the fit unconditionally, so on Band (the product default) a backside
+via drawn round enough to be a wall (BST-3) kept the fit for every entry it was in, whatever the switch said — and the
+refusal names that switch as the way past it. It now takes the grid's own construction (`AveragedTermsDirect`, or the
+split pair's direct minus-static terms), sharing the grid's table extent so a key is not built twice. Nothing changes with
+the switch off. A3's direct rows are on this.
+
+### 7. Go/no-go — owner's decision
+
+- **(a) widen the limit by class** — not supported by A1: no class of via through the substrate holds pointwise past 0.1 on
+  any of the three stacks, which is the brief's own condition. A2/A3 say the answer does not see that error on these two
+  fixtures, but that is the same evidence (one layout family, one stack) §6's "do not retry" row already declined to widen
+  on.
+- **(b) direct only where needed** — the backside-via span pairs whose separation passes their validated range take
+  `AveragedTermsDirect`; post pairs inside BST-6's 0.5 keep the fit. A3 shows the answer is the same; A4 puts the cost at
+  ~18 s a frequency for any number of vias of one drawn layer.
+- **(c) both.**
+
+**Decision (owner, 2026-12-04): (b)**, direct only where needed. Part B below.
+
+### 8. Part B — what was built under (b)
+
+- **`PlanarSolve.VerticalRange`** is `VerticalRangeVerdict`'s decision with what it decided for the ẑẑ block
+  (`VerticalRangeVerdict` wraps it, unchanged for its callers). When the fit is past its range it asks
+  **`DirectVerticalPlan`**: every pair of vertical spans (a backside via's span is the plane to its level, a post's is
+  level to level) whose footprint separation at the sweep's top passes `Dcim.ValidatedRhoOverLambdaForBand` of the band
+  the pair covers. Those pairs go into **`PlanarFillSettings.DirectVerticalSpanPairs`**, which `PlanarSolve.Run` sets
+  and nothing else does; `TakesDirectVertical(si, sj)` is the one question the grid fill (`ZzTerms`, `ZzSplitTerms`) and
+  the wall fill (`WallEntries`) ask. `DirectVerticalKernel` stays the force-all switch.
+- **The note** names each pair in words (the vias to the ground plane, the vias from one height to another), its
+  separation, ρ/λ against its limit, and the tables' estimated seconds a frequency. `EmRunService.Preflight` adds that
+  note and carries the seconds (`EmPreflightResult.DirectVerticalSecondsPerPoint`) to `check`'s JSON
+  (`CheckedEmJson.DirectVerticalSecondsPerPoint`) and `em --dry-run`'s estimate line.
+- **The cost estimate** is n_z² × samples × seconds a point, A4's: 11 ms a point when a span reaches the plane, 52 ms
+  between posts. One table a pair a frequency, independent of N and of how many vias are in a span.
+- **The refusal** remains only past `MaxDirectVerticalSecondsPerPoint` = 1,800 s a frequency (about forty pairs), and
+  names its remedies in order of cost: the sweep top that brings every pair inside the range, `DirectVerticalKernel` to
+  accept the cost, the vias closer together.
+- **No result that solved before moves**: a layout inside the range gets no pairs, so its fill settings are the ones it
+  had. Nothing enters the MeshHash: the pairs are a property of the fill, decided again each run.
+- **Tests changed because what they pinned changed by decision**: BST-6's two refusal tests now pin the plan (the ground
+  via keeps 0.1, a 6 mm stacked line is past the posts' 0.5); M0-1's "18 mm apart still refuses" and P12-3's accelerator
+  case now pin that the far pair takes the direct kernel (the same pairs with the accelerator on);
+  `HonestEstimatesPreflightTests`' refusal now pins the note and the preflight's seconds. New: `Bst7DirectVerticalTests`
+  — its fill claim (listed pairs from the direct kernel, others from the fit, on a wall) is `Category=Benchmark`: 7.7 s
+  alone in Debug, most of it the kernel set's own fit, on one pad at one z node and 8 samples.
+- **The note's first version named the spans wrong**: `PlanarVerticalSpanPair.Of` puts the two spans in one order, and
+  the "reaches the plane" flags were taken from the unordered pair, so a via × post pair read "the vias from 0 m to
+  100 µm with the vias to the ground plane (up to 106 µm)". The flags now come from the ordered pair.
+
+### 9. Part B's gates
+
+| gate | result |
+|---|---|
+| F5 de-embedded at 10 / 20 / 30 GHz, no setting changed (product mesh, Band) against A3's all-direct | S11, S22 VSWR 1.00000 at every point; max \|ΔS\| 3.4e-10 / 2.8e-9 / 7.6e-9 (A3's fit-past-range run: 6.4e-8). 495 s for 3 points against 437 s fit and 594 s all-direct |
+| `circuitrf em --dry-run` on F3 (1–30 GHz) | not refused; the estimate ends "plus about 23 s a point for the direct via-kernel tables, about 11 min for 30 points"; the note names both pairs (2.81 / 2.77 mm, ρ/λ 0.281 / 0.277) |
+| `MultiLevelPortTests` (routine), `Pcm7ViaWallTests`, BST-6/7, P12, MIM T6 | 40 passed |
+| `HonestEstimatesPreflightTests`, `AcceleratedSolveUiTests` | 10 passed |

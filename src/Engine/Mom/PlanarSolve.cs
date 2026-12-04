@@ -458,6 +458,18 @@ public sealed class PlanarSolveContext
 }
 
 /// <summary>
+/// <summary>BST-7 — <see cref="PlanarSolve.VerticalRange"/>'s answer: the verdict and notes
+/// <see cref="PlanarSolve.VerticalRangeVerdict"/> returns, the span pairs that take the direct ẑẑ kernel (null when none
+/// do) and the estimated seconds a frequency their tables cost.</summary>
+public sealed record PlanarVerticalRange(EmSuitability Verdict, List<EmFinding> Notes,
+                                         IReadOnlySet<PlanarVerticalSpanPair>? DirectPairs, double DirectSecondsPerPoint);
+
+/// <summary>BST-7 — one vertical span pair farther apart at the sweep's top than G_A^zz's fit is validated over: the pair,
+/// whether each span reaches the ground plane, the footprint separation, ρ/λ, the limit for the pair's heights, and the
+/// estimated seconds a frequency its direct table costs.</summary>
+public sealed record PlanarDirectVerticalPair(PlanarVerticalSpanPair Pair, bool GroundA, bool GroundB,
+                                              double SeparationM, double RhoOverLambda, double Limit, double EstimatedSeconds);
+
 /// <summary>
 /// <b>PCAL4 — one calibration GROUP's answer at one frequency</b>: the modal error box, each mode's
 /// Z_c, and the transformation back to the terminal ports the user asked for.
@@ -2374,11 +2386,13 @@ public static class PlanarSolve
         // there the fit really is asked about that ρ. Which is why the message has to name what the
         // separation is BETWEEN: "move the vias closer together" and "make the board smaller" are
         // different instructions and only one of them is the right one.
+        IReadOnlySet<PlanarVerticalSpanPair>? directVertical = null;
         if (general)
         {
-            var (verdict, scoped) = VerticalRangeVerdict(problem, mesh, fHi, st.Fill, fmt);
-            if (!verdict.Ok) throw new InvalidOperationException(verdict.Reason);
-            notes.AddRange(scoped);
+            var vr = VerticalRange(problem, mesh, fHi, st.Fill, fmt);
+            if (!vr.Verdict.Ok) throw new InvalidOperationException(vr.Verdict.Reason);
+            notes.AddRange(vr.Notes);
+            directVertical = vr.DirectPairs is { Count: > 0 } dp ? dp : null;
         }
 
         // ── M1/M2 — ONE budget, decided here because every context is built against it ───────────
@@ -2410,6 +2424,9 @@ public static class PlanarSolve
             ConductorLoss          = fillIn.PerfectConductor ? null
                                    : fillIn.ConductorLoss ?? PlanarConductorLoss.For(problem),
         };
+        // BST-7 — the via span pairs past their validated range take the direct ẑẑ kernel (VerticalRange); none on a
+        // layout inside it, so its fill is the one it always had.
+        if (directVertical is not null) fillSt = fillSt with { DirectVerticalSpanPairs = directVertical };
         // EM-TFR — the oracle makes the metal perfect, and a film stays what it is (PlanarConductorLoss.TableFor).
         if (fillIn.PerfectConductor && problem.Layers.Any(l => l.Films.Count > 0))
             notes.Add("The metal is a perfect conductor in this run, and the resistive films still carry their " +
@@ -5489,6 +5506,21 @@ public static class PlanarSolve
         PlanarProblem problem, PlanarMesh mesh, double fHiHz, PlanarFillSettings? fill = null,
         SurfaceMesher.PlanarLengthFormat? lengthFormat = null)
     {
+        var r = VerticalRange(problem, mesh, fHiHz, fill, lengthFormat);
+        return (r.Verdict, r.Notes);
+    }
+
+    /// <summary>
+    /// <b>BST-7 — <see cref="VerticalRangeVerdict"/>'s decision with what it decided for the ẑẑ block</b>: the span pairs
+    /// that take the direct kernel (<see cref="PlanarFillSettings.DirectVerticalSpanPairs"/>) and an estimate of what
+    /// their tables cost a frequency. A layout inside today's range gets none and the same notes as before.
+    /// </summary>
+    public static PlanarVerticalRange VerticalRange(
+        PlanarProblem problem, PlanarMesh mesh, double fHiHz, PlanarFillSettings? fill = null,
+        SurfaceMesher.PlanarLengthFormat? lengthFormat = null)
+    {
+        IReadOnlySet<PlanarVerticalSpanPair>? directPairs = null;
+        double directSeconds = 0;
         var notes  = new List<EmFinding>();
         double lam = EmConstants.C0 / fHiHz;
         var    fmt = lengthFormat ?? SurfaceMesher.DefaultLengthFormat;
@@ -5548,8 +5580,26 @@ public static class PlanarSolve
                     "property of the fit and does not apply to the integrator it was measured " +
                     "against. This is the expensive path by construction.");
             }
+            else if (!range.Ok
+                     && DirectVerticalPlan(problem, mesh, fHiHz, fill ?? PlanarFillSettings.Default) is { Count: > 0 } plan)
+            {
+                // BST-7 (b) — the span pairs past the range validated for their own heights take the direct kernel; every
+                // other pair keeps the fit. Measured on a GaAs line with backside vias 1.9 mm apart (RESOLVED §BST-7): the
+                // fit's far ẑẑ entries were 23 % wrong at 30 GHz and are 2e-6 of the block, and S moved by under 1e-7.
+                // Refused only when the tables cost more than a run takes on unasked, naming the remedies by their cost.
+                double cost = plan.Sum(x => x.EstimatedSeconds);
+                if (cost > MaxDirectVerticalSecondsPerPoint)
+                    return new(EmSuitability.No(DirectVerticalRefusal(plan, fHiHz, fmt,
+                        (limit > Dcim.ValidatedRhoOverLambdaAtHeights
+                            ? $"On a via-stacked line the separation is the length of the stacked run, so dropping to one " +
+                              "level for part of it acts on it too. "
+                            : "") + (range.Reason ?? ""))), notes, null, 0);
+                directPairs   = plan.Select(x => x.Pair).ToHashSet();
+                directSeconds = cost;
+                notes.Add(DirectVerticalNote(plan, fHiHz, fmt, cost));
+            }
             else if (!range.Ok)
-                return (EmSuitability.No(
+                return new(EmSuitability.No(
                     $"This structure's vertical (via) current spans {fmt(extent)} " +
                     $"between its most distant VIA FOOTPRINT cells, which at " +
                     $"{SurfaceMesher.Eng(fHiHz)}Hz is ρ/λ = {extent / lam:G3}. This is a separation " +
@@ -5566,7 +5616,7 @@ public static class PlanarSolve
                           "separation is the length of the stacked run, so dropping to one level for part of it acts " +
                           "on it too. "
                         : "") +
-                    range.Reason), notes);
+                    range.Reason), notes, null, 0);
 
             else if (limit > Dcim.ValidatedRhoOverLambdaAtHeights) notes.Add(
                 $"G_A^zz's range was checked over the post footprints ({fmt(extent)}, ρ/λ = {extent / lam:G3}) against " +
@@ -5608,9 +5658,101 @@ public static class PlanarSolve
         notes.AddRange(LevelSeparationNotes(problem, mesh, fHiHz, fmt));
 
         if (LevelSeparationVerdict(problem, mesh, fmt) is { Ok: false } tooThin)
-            return (tooThin, notes);
+            return new(tooThin, notes, directPairs, directSeconds);
 
-        return (EmSuitability.Yes, notes);
+        return new(EmSuitability.Yes, notes, directPairs, directSeconds);
+    }
+
+    /// <summary>
+    /// BST-7 — the direct tables' affordable cost, in estimated seconds a frequency, above which the run is refused rather
+    /// than tabulated (setting <see cref="PlanarFillSettings.DirectVerticalKernel"/> accepts any cost). A COST gate, like
+    /// <see cref="PlanarCalibrationSettings.MaxCalibrationGroupSize"/>: a GaAs MMIC's ground vias and posts need two pairs,
+    /// ~20 s; this is about forty pairs, a stack with many via layers far apart.
+    /// </summary>
+    public const double MaxDirectVerticalSecondsPerPoint = 1800;
+
+    /// <summary>
+    /// BST-7 — one direct Sommerfeld point of a ẑẑ table, as an estimate: A4 measured 7.4–11 ms on 100 µm GaAs for the
+    /// backside-via pairs (7.6–11.2 s for 4 × 256 points); a pair of posts takes <see cref="DirectTableSecondsPerPointBetweenPosts"/>.
+    /// </summary>
+    public const double DirectTableSecondsPerPoint = 0.011;
+
+    /// <summary>BST-7 — <see cref="DirectTableSecondsPerPoint"/> for a pair of spans neither of which reaches the ground plane:
+    /// both heights sit at a metal interface and the integrand decays slowly (A4: 44–52 ms a point for 6 µm posts on GaAs).</summary>
+    public const double DirectTableSecondsPerPointBetweenPosts = 0.052;
+
+    /// <summary>
+    /// <b>BST-7 — the vertical span pairs whose footprints are farther apart at <paramref name="fHiHz"/> than G_A^zz's fit
+    /// is validated over for their own heights</b> (<see cref="Dcim.ValidatedRhoOverLambdaForBand"/> of the band the pair
+    /// spans: 0.5 for two short posts high above the plane, 0.1 for anything reaching the plane or tall). The separation
+    /// is the box of each span's footprint cells against the other's (their diagonal for a span with itself), as
+    /// <see cref="VerticalExtent"/> measures it. Each pair's table cost is n_z² × samples × <see cref="DirectTableSecondsPerPoint"/>.
+    /// </summary>
+    public static IReadOnlyList<PlanarDirectVerticalPair> DirectVerticalPlan(
+        PlanarProblem problem, PlanarMesh mesh, double fHiHz, PlanarFillSettings fill)
+    {
+        var levels = PlanarLevels.From(problem);
+        var boxes  = new Dictionary<(double Lo, double Hi), Box>();
+        var order  = new List<(double Lo, double Hi)>();
+        foreach (var b in mesh.Bases)
+        {
+            if (b.Direction != PlanarBasisDirection.Z) continue;
+            var span = b.AttachesToGround ? (levels.GroundZ, levels.Of(b.LayerIndex))
+                                          : (levels.Of(b.LayerIndex), levels.Of(b.LayerIndex + 1));
+            if (!boxes.TryGetValue(span, out var box)) { boxes[span] = box = new Box(); order.Add(span); }
+            box.Add(mesh.Cells[b.CellA]);
+            box.Add(mesh.Cells[b.CellB]);
+        }
+        double lam = EmConstants.C0 / fHiHz;
+        double points = fill.ViaZNodes * fill.ViaZNodes * fill.VerticalTableSamples;
+        var past = new List<PlanarDirectVerticalPair>();
+        for (int i = 0; i < order.Count; i++)
+            for (int j = i; j < order.Count; j++)
+            {
+                var (a, c) = (order[i], order[j]);
+                double sep = i == j ? boxes[a].Diagonal : boxes[a].FarthestCornerTo(boxes[c]);
+                double limit = Dcim.ValidatedRhoOverLambdaForBand(Math.Min(a.Lo, c.Lo), Math.Max(a.Hi, c.Hi));
+                if (sep / lam <= limit) continue;
+                var pair = PlanarVerticalSpanPair.Of(a.Lo, a.Hi, c.Lo, c.Hi);
+                past.Add(new PlanarDirectVerticalPair(pair, pair.LoA <= levels.GroundZ, pair.LoB <= levels.GroundZ,
+                                                      sep, sep / lam, limit,
+                                                      points * (a.Lo <= levels.GroundZ || c.Lo <= levels.GroundZ
+                                                                    ? DirectTableSecondsPerPoint : DirectTableSecondsPerPointBetweenPosts)));
+            }
+        return past;
+    }
+
+    private static string SpanWords(double lo, double hi, bool ground, SurfaceMesher.PlanarLengthFormat fmt) =>
+        ground ? $"the vias to the ground plane (up to {fmt(hi)})" : $"the vias from {fmt(lo)} to {fmt(hi)}";
+
+    private static string PairWords(PlanarDirectVerticalPair p, SurfaceMesher.PlanarLengthFormat fmt) =>
+        (p.Pair.LoA == p.Pair.LoB && p.Pair.HiA == p.Pair.HiB
+            ? $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with each other"
+            : $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with {SpanWords(p.Pair.LoB, p.Pair.HiB, p.GroundB, fmt)}") +
+        $" ({fmt(p.SeparationM)}, ρ/λ {p.RhoOverLambda:G3} against {p.Limit})";
+
+    private static string Seconds(double s) =>
+        s < 90 ? $"{s:0} s" : s < 5400 ? $"{s / 60:0} min" : $"{s / 3600:0.0} h";
+
+    private static string DirectVerticalNote(IReadOnlyList<PlanarDirectVerticalPair> plan, double fHiHz,
+                                             SurfaceMesher.PlanarLengthFormat fmt, double seconds) =>
+        $"Some vias are farther apart at {SurfaceMesher.Eng(fHiHz)}Hz than G_A^zz's fit is validated over for their heights: " +
+        string.Join("; ", plan.Select(p => PairWords(p, fmt))) + ". " +
+        (plan.Count == 1 ? "That pair takes" : "Those pairs take") +
+        $" the ẑẑ kernel from direct Sommerfeld integration, about {Seconds(seconds)} a frequency for the tables; every other " +
+        "pair keeps the fit.";
+
+    private static string DirectVerticalRefusal(IReadOnlyList<PlanarDirectVerticalPair> plan, double fHiHz,
+                                                SurfaceMesher.PlanarLengthFormat fmt, string rangeReason)
+    {
+        double seconds = plan.Sum(p => p.EstimatedSeconds);
+        double fInside = plan.Min(p => p.Limit * EmConstants.C0 / p.SeparationM);
+        return $"Some vias are farther apart at {SurfaceMesher.Eng(fHiHz)}Hz than G_A^zz's fit is validated over for their " +
+               $"heights: {string.Join("; ", plan.Select(p => PairWords(p, fmt)))}. Taking the ẑẑ kernel for those " +
+               $"{plan.Count} pairs from direct Sommerfeld integration would cost about {Seconds(seconds)} a frequency for the " +
+               $"tables, past the {Seconds(MaxDirectVerticalSecondsPerPoint)} a run takes on without being asked. A sweep " +
+               $"top of {SurfaceMesher.Eng(fInside)}Hz brings every pair inside the range; setting DirectVerticalKernel " +
+               "accepts the cost; bringing the vias closer together acts on it too. " + rangeReason;
     }
 
     /// <summary>
@@ -5920,6 +6062,7 @@ public static class PlanarSolve
     /// (20 µm) in, the series gap reads 1.035 there. RESOLVED.md §BST-6.
     /// </summary>
     public const double StackedFeedPortReach = 1.0;
+
 
     /// <summary>
     /// BST-6 — the vertical bases split by the heights they span: the extent of the metal-to-metal posts, the widest

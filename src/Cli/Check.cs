@@ -1426,6 +1426,7 @@ internal static class Check
                 FactorSecondsPerPoint = perPoint,
                 Points                = points > 0 ? points : null,
                 FactorSecondsTotal    = perPoint is { } s && points > 0 ? s * points : null,
+                DirectVerticalSecondsPerPoint = pre.DirectVerticalSecondsPerPoint,
                 Memory                = mesh.PastMachineLimit || memory > CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes
                                             ? "past-limit" : "fits",
                 BoundaryCells         = mesh.BoundaryCells.ToString(),

@@ -48,6 +48,13 @@ stop an ordinary GaAs MMIC layout whatever the boundary-cell model (`RESOLVED.md
 
 The example was not shipped (owner's decision). **The reply to the discussion waits until briefs 7 and 8 have landed.**
 
+## Status after BST-7 (2026-12-04)
+
+**Ground vias far apart are no longer refused.** The fit is wrong out there for a via through the substrate, but by a
+part in 10⁶ of the block, and S did not move (`RESOLVED.md` §BST-7). The owner chose to take the direct kernel for the
+via pairs past their range rather than widen the limit. It costs about 10 s a pair a frequency point, whatever N is.
+The stacked divider now meshes and estimates at 30 GHz; its size (24,145 unknowns, 7.8 GB a point) is brief 8.
+
 
 
 The band ships as the product default since PCM-9. It works on single-level artwork: every shipped divider, filter and

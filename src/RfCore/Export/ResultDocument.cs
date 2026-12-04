@@ -589,6 +589,11 @@ namespace RfCore.Export
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? FactorSecondsPerPoint { get; init; }
 
+        /// <summary>BST-7 — the estimated seconds a frequency point the direct ẑẑ tables cost, when some via span pairs are
+        /// past the fit's validated range and take the direct kernel. Not in <see cref="FactorSecondsPerPoint"/>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? DirectVerticalSecondsPerPoint { get; init; }
+
         /// <summary>The sweep's frequency points (an adaptive sweep solves at most this many).</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Points { get; init; }

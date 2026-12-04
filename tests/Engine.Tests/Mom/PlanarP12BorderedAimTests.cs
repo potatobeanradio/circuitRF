@@ -282,20 +282,21 @@ public class PlanarP12BorderedAimTests(ITestOutputHelper output)
 
         var aimFill = PlanarFillSettings.Default with { Aim = PlanarAimSettings.Default };
 
-        // Two vias 18 mm apart: the fit really IS asked about that ρ, and it is refused.
+        // Two vias 18 mm apart: the fit really IS asked about that ρ, and (BST-7) that pair takes the direct kernel —
+        // the same pairs with the accelerator on as without it.
         var far     = WithVias(1.0e-3, 19.0e-3);
         var meshFar = SurfaceMesher.Mesh(far, accelerated: true).Mesh;
-        var vFar    = PlanarSolve.VerticalRangeVerdict(far, meshFar, f, aimFill);
-        Assert.False(vFar.Verdict.Ok);
-        Assert.Contains("ρ/λ", vFar.Verdict.Reason, StringComparison.Ordinal);
+        var vFar    = PlanarSolve.VerticalRange(far, meshFar, f, aimFill);
+        var vDense  = PlanarSolve.VerticalRange(far, meshFar, f);
+        Assert.True(vFar.Verdict.Ok, vFar.Verdict.Reason);
+        Assert.NotNull(vFar.DirectPairs);
+        Assert.True(vFar.DirectPairs!.SetEquals(vDense.DirectPairs!));
 
         // …and its legitimate neighbour, one via mid-board, still runs — narrowing the question was
         // never widened by turning the accelerator on.
         var near     = WithVias(10.0e-3);
         var meshNear = SurfaceMesher.Mesh(near, accelerated: true).Mesh;
         Assert.True(PlanarSolve.VerticalRangeVerdict(near, meshNear, f, aimFill).Verdict.Ok);
-
-        _out.WriteLine(vFar.Verdict.Reason);
     }
 
     [Fact]

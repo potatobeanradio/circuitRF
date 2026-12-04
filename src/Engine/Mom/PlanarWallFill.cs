@@ -181,16 +181,32 @@ public static partial class PlanarBandFill
                     var (si, sj) = key;
                     var subI = ViaZIntegral.SubSpans(si, set.Stack);
                     var subJ = ViaZIntegral.SubSpans(sj, set.Stack);
+                    // BST-7 — DirectVerticalKernel reaches a wall's ẑẑ entries too, by the grid's own construction
+                    // (PlanarFill's ZzTerms / ZzSplitTerms): a direct table already IS the remainder.
+                    bool direct = st.TakesDirectVertical(si, sj);
+                    double rhoMax = Math.Max(cores.ExtentM, Math.Max(cores.GridCores.ExtentM, cores.GridCores.MinCellEdgeM * 8));
                     if (subI.Length == 1 && subJ.Length == 1)
                     {
-                        var t = ViaZIntegral.AveragedTerms(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM);
-                        _zz[key] = (t, RemainderOf(t, cores), WholePrisms(set.Asymptote(kzz, si.Mid, sj.Mid), si, sj));
+                        var t = direct
+                            ? ViaZIntegral.AveragedTermsDirect(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM,
+                                                               rhoMax, st.VerticalTableSamples)
+                            : ViaZIntegral.AveragedTerms(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM);
+                        _zz[key] = (t, direct ? t.Remainder : RemainderOf(t, cores),
+                                    WholePrisms(set.Asymptote(kzz, si.Mid, sj.Mid), si, sj));
                     }
                     else
                     {
+                        Func<double, double, PlanarKernelTerms> minusStatic = direct
+                            ? (za, zb) =>
+                              {
+                                  var d = set.GetDirectMinusStaticAsymptotes(kzz, za, zb, rhoMax, st.VerticalTableSamples);
+                                  Complex c = set.TransmittedDirect(kzz, za, zb);
+                                  return c == Complex.Zero ? d : PlanarKernelTerms.MinusStaticPiece(d, c, Math.Abs(za - zb));
+                              }
+                            : (za, zb) => set.GetMinusStaticAndTransmitted(kzz, za, zb);
                         var (t, prisms) = ViaZIntegral.SplitTerms(set, kzz, si, sj, subI, subJ, st.ViaZNodes, st.Order,
-                                                                  cores.RhoFloorM, (za, zb) => set.GetMinusStaticAndTransmitted(kzz, za, zb));
-                        _zz[key] = (t, RemainderOf(t, cores), prisms);
+                                                                  cores.RhoFloorM, minusStatic);
+                        _zz[key] = (t, direct ? t.Remainder : RemainderOf(t, cores), prisms);
                     }
                 }
         }

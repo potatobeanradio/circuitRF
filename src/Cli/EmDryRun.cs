@@ -110,6 +110,9 @@ internal static class EmDryRun
                 s += $", factoring about {Duration(t)} a point" +
                      (em.FactorSecondsTotal is { } total && em.Points is { } n ? $", about {Duration(total)} for {n:N0} points" : "") +
                      " (the factor alone; the fill is extra)";
+            if (em.DirectVerticalSecondsPerPoint is { } dv)
+                s += $", plus about {Duration(dv)} a point for the direct via-kernel tables" +
+                     (em.Points is { } np ? $", about {Duration(dv * np)} for {np:N0} points" : "");
             parts.Add(s);
         }
 

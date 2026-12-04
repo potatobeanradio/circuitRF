@@ -413,6 +413,23 @@ public sealed record PlanarFillSettings(
     /// </summary>
     public IReadOnlySet<int>? GroundedAtEveryFrequency { get; init; }
 
+    /// <summary>
+    /// <b>BST-7 — the vertical span pairs whose ẑẑ entries take the DIRECT kernel</b>, whatever
+    /// <see cref="DirectVerticalKernel"/> says: the pairs whose footprints are farther apart at the sweep's top than G_A^zz's
+    /// fit is validated over for their heights (<see cref="PlanarSolve.VerticalRange"/>). Set by <see cref="PlanarSolve"/>
+    /// only, never by a caller or the <c>.cem</c>. Measured on a GaAs line with backside vias 1.9 mm apart (RESOLVED §BST-7):
+    /// the fit's far ẑẑ entries were 23 % wrong at 30 GHz and S moved by under 1e-7 — so this buys certainty at ~10 s a
+    /// pair a frequency, and changes nothing a run solved before. Null (the default) changes nothing.
+    /// </summary>
+    public IReadOnlySet<PlanarVerticalSpanPair>? DirectVerticalSpanPairs { get; init; }
+
+    /// <summary>BST-7 — whether the ẑẑ entries between spans <paramref name="a"/> and <paramref name="b"/> take the direct
+    /// kernel: every pair under <see cref="DirectVerticalKernel"/>, the listed ones under
+    /// <see cref="DirectVerticalSpanPairs"/>.</summary>
+    internal bool TakesDirectVertical(ViaZIntegral.Span a, ViaZIntegral.Span b) =>
+        DirectVerticalKernel ||
+        DirectVerticalSpanPairs is { Count: > 0 } set && set.Contains(PlanarVerticalSpanPair.Of(a.Lo, a.Hi, b.Lo, b.Hi));
+
     /// <summary>BST-6 — whether port <paramref name="number"/> is grounded at every frequency (<see cref="GroundedAtEveryFrequency"/>).</summary>
     public bool EdgePortAlwaysGrounded(int number) =>
         EdgePortReturn == PlanarEdgePortReturn.Ground && GroundedAtEveryFrequency?.Contains(number) == true;
@@ -2830,7 +2847,7 @@ public static partial class PlanarFill
             // in z and was never fitted, and the horizontal and scalar blocks are untouched.
             PlanarKernelTerms t;
             Func<double, Complex> r;
-            if (st.DirectVerticalKernel)
+            if (st.TakesDirectVertical(si, sj))
             {
                 double rhoMax = Math.Max(cores.ExtentM, cores.MinCellEdgeM * 8);
                 t = ViaZIntegral.AveragedTermsDirect(
@@ -2865,7 +2882,8 @@ public static partial class PlanarFill
         {
             const GreensKernel k = GreensKernel.VerticalVectorPotential;
             double rhoMax = Math.Max(cores.ExtentM, cores.MinCellEdgeM * 8);
-            Func<double, double, PlanarKernelTerms> minusStatic = st.DirectVerticalKernel
+            bool direct = st.TakesDirectVertical(si, sj);
+            Func<double, double, PlanarKernelTerms> minusStatic = direct
                 ? (za, zb) =>
                   {
                       var d = set.GetDirectMinusStaticAsymptotes(k, za, zb, rhoMax, st.VerticalTableSamples);
@@ -2878,7 +2896,7 @@ public static partial class PlanarFill
                                                      st.Order, cores.RhoFloorM, minusStatic);
             // The direct view's per-pair terms are tables already; re-tabulating their sum would
             // interpolate an interpolation, exactly as ZzTerms says.
-            var r = st.DirectVerticalKernel ? t.Remainder : Remainder(t, cores);
+            var r = direct ? t.Remainder : Remainder(t, cores);
             return ((t, r, default), prisms);
         }
 
@@ -4847,4 +4865,16 @@ internal static class Legendre
             return (x, w);
         }
     }
+}
+
+/// <summary>
+/// <b>BST-7 — an unordered pair of vertical z spans</b> (lower and upper z of each, metres), the key
+/// <see cref="PlanarFillSettings.DirectVerticalSpanPairs"/> is read by. <see cref="Of"/> puts the two spans in one order, so
+/// (a, b) and (b, a) are the same pair. Spans are compared exactly: both sides take them from <c>PlanarLevels</c>.
+/// </summary>
+public readonly record struct PlanarVerticalSpanPair(double LoA, double HiA, double LoB, double HiB)
+{
+    /// <summary>The pair of spans [lo1, hi1] and [lo2, hi2], in canonical order.</summary>
+    public static PlanarVerticalSpanPair Of(double lo1, double hi1, double lo2, double hi2) =>
+        (lo1, hi1).CompareTo((lo2, hi2)) <= 0 ? new(lo1, hi1, lo2, hi2) : new(lo2, hi2, lo1, hi1);
 }

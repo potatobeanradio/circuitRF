@@ -2244,7 +2244,7 @@
                           Content="Integrate G_A^zz directly (slower, accurate at any via spacing)"
                           IsChecked="{Binding ViewModel.DirectVerticalKernel}"
                           IsEnabled="{Binding ViewModel.DirectVerticalKernelDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
-                          ToolTip.Tip="Replaces the fitted Green's function with direct numerical integration for the one term that couples vias to each other. Costs roughly 15-45% more per frequency point per via span. Turn this on when a run is refused for its via separation."/>
+                          ToolTip.Tip="Replaces the fitted Green's function with direct numerical integration for the one term that couples vias to each other, for every pair of vias. Costs roughly 15-45% more per frequency point per via span. Without it, pairs of vias too far apart for the fit are integrated directly anyway; turn this on when a run is refused for what those tables would cost."/>
                 <TextBlock Classes="colhdr" TextWrapping="Wrap"
                            Text="{Binding ViewModel.DirectVerticalKernelDisabledReason}"
                            IsVisible="{Binding ViewModel.DirectVerticalKernelDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>

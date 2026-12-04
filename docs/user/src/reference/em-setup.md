@@ -649,9 +649,11 @@ its notes; neither calibration has yet been extended to the grounded port. In th
 `.cem` the setting is `"EdgePortReturn": "SeriesGap"`, written only when it is off.
 
 **Vertical (via) kernel — "Integrate G_A^zz directly"** *(off by default)*. Replaces the fitted Green's
-function with direct numerical integration for the one term that couples vias to each other. It costs
-roughly **15–45% more per frequency point per via span**. Turn it on when a run is refused for its via
-separation — the refusal names this switch.
+function with direct numerical integration for the one term that couples vias to each other, for every
+pair of vias. It costs roughly **15–45% more per frequency point per via span**. Without it, a run already
+integrates directly for the pairs of vias too far apart for the fit (see
+[Vias far apart](mom-engine.html#vias-far-apart)); turn it on when a run is refused because those tables
+would cost too much — the refusal names this switch.
 
 **Accelerated solve — "Use the AIM accelerator"** *(off by default)*. Solves the same system iteratively
 against a grid-accelerated matrix–vector product instead of forming and factoring the full dense matrix,

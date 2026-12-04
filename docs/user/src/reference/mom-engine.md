@@ -1472,12 +1472,29 @@ as drawn, on two levels:
   100 µm of GaAs it put the line's impedance 4.5 % and its propagation constant 2.5 % high, because a line that narrow is
   mostly fringing field, part of which stays between the two levels. On a curved 20 µm stacked line the staircase's own
   error measured a reflection VSWR of 1.02 to 1.04.
-- **A stacked line up to about 5 mm long solves at 30 GHz.** The posts' vertical currents are short and high above the
-  ground plane, so the range their kernel is validated over is wider than for a via down to the ground plane. A backside
-  via in the same layout brings back the tighter limit, set by the distance between it and the farthest post.
+- **A stacked line up to about 5 mm long uses the fitted via kernel at 30 GHz.** The posts' vertical currents are short
+  and high above the ground plane, so the range their kernel is validated over is wider than for a via down to the ground
+  plane. Past that range, and for a backside via far from the posts or from another backside via, those pairs of vias
+  take the kernel from direct numerical integration instead (see [Vias far apart](#vias-far-apart)).
 
 To see what the staircase costs on your own stacked artwork, solve it once more with **Boundary cells** set to
 **Staircase** and compare: where only stacked lines are curved, the two meshes are the same.
+
+### Vias far apart {#vias-far-apart}
+
+The kernel that couples one via's vertical current to another's is a fitted Green's function, validated up to a tenth of
+a wavelength between the vias (half a wavelength for short posts high above the ground plane). **Pairs of vias farther
+apart than that take the kernel from direct numerical integration**, and every other pair keeps the fit. The run's notes
+name the pairs and what their tables cost. The tables are built once per frequency, whatever the number of vias:
+
+- On 100 µm GaAs, two backside vias 1.9 mm apart cost about 18 s a frequency point, and the post pairs of a stacked line
+  past its range about 45 s.
+- On a 2 mm line with a backside via at each end, the answer with the fitted kernel and with direct integration agreed to
+  10⁻⁷ in S at 10, 20 and 30 GHz. The fit's coupling between vias that far apart is wrong by up to a quarter. It is a few
+  millionths of a via's own term, which is why S does not see it.
+- `circuitrf em --dry-run` includes the tables' time in its estimate.
+
+The **direct vertical (via) kernel** setting takes every pair of vias from direct integration, near or far.
 
 ### Small IC cells and via arrays
 
@@ -1784,7 +1801,7 @@ The refusals you are most likely to meet:
 | **This run has no ground plane** | Every port's negative terminal is the stackup's ground-designated conductor, so a stackup without one cannot be solved at all. See [The stackup](stackup.html). |
 | **"…the conductor under it has no interior cut to gap"** | The conductor is only one cell long where you put the gap, so there is no pair of adjacent cells to break between. Raise Cells per wavelength, move the port into the middle of a longer run, or make it an edge port. |
 | **The DCIM fit is outside its validated range** | The structure is electrically larger than the fitted kernel covers at that frequency. Narrow the band. |
-| **A via separation the vertical kernel cannot resolve** | Turn on the **direct vertical (via) kernel**, which replaces the fitted Green's function with direct numerical integration for that one term, at 15–45% more per frequency point per via span. |
+| **Vias farther apart than the vertical kernel's direct tables can afford** | Rare: the run already takes direct integration for the vias that need it, and refuses only when its tables would cost more than about 30 minutes a frequency point. In order of cost: lower the sweep's top (the refusal names the frequency that brings every pair inside the fitted range), turn on the **direct vertical (via) kernel** to accept the cost, or bring the vias closer together. |
 | **No stackup** | An EM run refuses without a technology rather than inventing one — the one place a missing technology is not degraded gracefully. |
 
 A refusal you can read is worth more than a number you cannot check.

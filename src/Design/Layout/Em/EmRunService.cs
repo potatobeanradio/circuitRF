@@ -174,6 +174,10 @@ public sealed record EmPreflightResult(
     /// <summary>EMB-5 R-emb5-2 — the accelerated solve's near-field estimate this preflight described (EMB-4 R-emb4-5),
     /// kept so <c>em --dry-run</c> can state its numbers rather than only its sentence; null when none was made.</summary>
     public PlanarNearFieldEstimate? NearField { get; init; }
+
+    /// <summary>BST-7 — the estimated seconds a frequency point the direct ẑẑ tables cost, when some via span pairs are past
+    /// the fit's validated range and take the direct kernel; null when none do.</summary>
+    public double? DirectVerticalSecondsPerPoint { get; init; }
 }
 
 /// <summary>
@@ -525,14 +529,22 @@ public static class EmRunService
         // minutes of meshing and setup is refused here, with the same remedies. Its notes are not repeated: the
         // level-separation sentences in them are already above.
         // Asked at a frequency the run solves full-wave: a 0 Hz-only sweep has none, and solves no ẑẑ block.
+        double? directVerticalSeconds = null;
         if (report.CanSolve && meshed.RequiresGeneralKernel && !conductionOnly)
         {
-            var (vertical, _) = PlanarSolve.VerticalRangeVerdict(
+            var vertical = PlanarSolve.VerticalRange(
                 meshed, report.Mesh, fMax,
                 PlanarFillSettings.Default with { DirectVerticalKernel = setup.DirectVerticalKernel }, lengthFmt);
-            if (!vertical.Ok)
+            if (!vertical.Verdict.Ok)
                 return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
-                                             vertical.Reason, report);
+                                             vertical.Verdict.Reason, report);
+            // BST-7 — span pairs past their range take the direct kernel; the note that names them and their cost is the one
+            // of these notes a reader needs before the run, and its seconds go into the dry run's estimate.
+            if (vertical.DirectPairs is { Count: > 0 })
+            {
+                findings.AddRange(vertical.Notes.Where(n => n.Text.Contains("direct Sommerfeld integration", StringComparison.Ordinal)));
+                directVerticalSeconds = vertical.DirectSecondsPerPoint;
+            }
         }
 
         // EMB-4 R-emb4-5(a) — the accelerated solve's near field and its exact sparse factor, which is single-threaded
@@ -548,7 +560,7 @@ public static class EmRunService
         }
 
         return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, null,
-                                     report) { NearField = nearField };
+                                     report) { NearField = nearField, DirectVerticalSecondsPerPoint = directVerticalSeconds };
     }
 
     /// <summary>
