@@ -13,12 +13,13 @@ namespace CircuitRF.Core.Devices.External;
 /// pin looked unreferenced, was held at the ambient, and a rise-type part ran 25 K hot. What the solve actually sees on a
 /// net is the sum of every local entry that lands on it, so that is what is summed here.</para>
 ///
-/// <para><b>Through thermal couplings, as a network.</b> A ladder puts its sections on further internal nodes, joined to
-/// one another by conductances. The device's thermal nodes are grouped into the nets they land on, nets joined by any
-/// non-zero thermal-to-thermal entry are one network, and each net reports its network's conductance to everything
-/// outside it: the sum of the network's block of the Jacobian, which for a resistive network is exactly its conductance
-/// to ground. A network that lands on ground itself is held by definition (<see cref="double.PositiveInfinity"/>).
-/// Couplings to electrical nodes are left out: the dissipated power depending on a voltage holds no temperature.</para>
+/// <para><b>A driving-point solve, through every internal unknown.</b> The device's Jacobian is summed onto the nets its
+/// nodes land on (collapsed nodes merge), its external electrical terminals are dropped (the circuit holds them), and one
+/// watt is injected at the pin's net with every other remaining unknown free: the held conductance is 1/x at the pin. This
+/// reaches a network on an internal node however the model joins the pin to it — a collapsed pair, a thermal coupling, or
+/// a zero-temperature-difference branch it cannot collapse (a conditional <c>potential(t,ti) &lt;+ 0</c>), which adds an
+/// implicit-equation unknown that is not a thermal node at all. A tiny conductance on every remaining diagonal keeps an
+/// unreferenced network solvable, and reads as no path.</para>
 ///
 /// <para>The sign is the caller's to judge. A real path is a POSITIVE conductance; an electrothermal model's own
 /// self-heating feedback is negative, and must not be read as a reference.</para>
@@ -29,38 +30,68 @@ public static class ExternalThermalPaths
     /// own thermal network holds it by, from <paramref name="dg"/> (the device's Jacobian, local node by local node).</summary>
     public static Dictionary<int, double> HeldByDevice(ElaboratedComponent ec, ExternalDeviceModel ed, double[,] dg)
     {
-        var local = ed.Descriptor.Nodes
-            .Where(n => n.QuantityKind == NodeQuantityKind.Thermal
-                        && n.Index < dg.GetLength(0) && n.Index < dg.GetLength(1))
-            .Select(n => (Local: n.Index, Net: ec.Nodes.Length > 2 * n.Index ? ec.Nodes[2 * n.Index] : 0))
-            .ToList();
+        int size = Math.Min(dg.GetLength(0), dg.GetLength(1));
+        int NetOf(int local) => ec.Nodes.Length > 2 * local ? ec.Nodes[2 * local] : 0;
+        var nodes = ed.Descriptor.Nodes.Where(n => n.Index < size).ToList();
 
-        // nets joined by a thermal entry are one network
-        var parent = new Dictionary<int, int>();
-        int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
-        foreach (var (_, net) in local) parent.TryAdd(net, net);
-        foreach (var a in local)
-            foreach (var b in local)
-                if (a.Net != b.Net && (dg[a.Local, b.Local] != 0.0 || dg[b.Local, a.Local] != 0.0))
-                    parent[Find(a.Net)] = Find(b.Net);
+        // the circuit holds the external electrical terminals, and ground holds itself
+        var held = nodes.Where(n => n.External && n.QuantityKind != NodeQuantityKind.Thermal).Select(n => NetOf(n.Index))
+                        .Append(0).ToHashSet();
+        var unknowns = nodes.Select(n => NetOf(n.Index)).Where(net => !held.Contains(net)).Distinct().ToList();
+        var row = unknowns.Select((net, i) => (net, i)).ToDictionary(e => e.net, e => e.i);
 
-        var sum = new Dictionary<int, double>();
-        foreach (var a in local)
-            foreach (var b in local)
-                if (Find(a.Net) == Find(b.Net))
-                {
-                    int root = Find(a.Net);
-                    sum[root] = (sum.TryGetValue(root, out double s) ? s : 0.0) + dg[a.Local, b.Local];
-                }
+        int m = unknowns.Count;
+        var a = new double[m, m];
+        for (int i = 0; i < m; i++) a[i, i] = 1e-12;
+        foreach (var r in nodes)
+            foreach (var c in nodes)
+                if (row.TryGetValue(NetOf(r.Index), out int ri) && row.TryGetValue(NetOf(c.Index), out int ci))
+                    a[ri, ci] += dg[r.Index, c.Index];
 
-        var held = new Dictionary<int, double>();
-        foreach (var net in parent.Keys)
+        var result = new Dictionary<int, double>();
+        foreach (var pin in nodes.Where(n => n.QuantityKind == NodeQuantityKind.Thermal))
         {
-            if (net <= 0) continue;
-            int root = Find(net);
-            held[net] = parent.ContainsKey(0) && Find(0) == root ? double.PositiveInfinity
-                      : sum.TryGetValue(root, out double g) ? g : 0.0;
+            int net = NetOf(pin.Index);
+            if (net <= 0 || result.ContainsKey(net)) continue;
+            if (!row.TryGetValue(net, out int k)) { result[net] = double.PositiveInfinity; continue; }
+            double x = SolveAt(a, k);
+            result[net] = double.IsFinite(x) && x != 0.0 ? 1.0 / x : 0.0;
         }
-        return held;
+        return result;
+    }
+
+    /// <summary>x[k] of a·x = e_k, by Gaussian elimination with partial pivoting; NaN for a singular a.</summary>
+    private static double SolveAt(double[,] a0, int k)
+    {
+        int m = a0.GetLength(0);
+        var a = (double[,])a0.Clone();
+        var b = new double[m];
+        b[k] = 1.0;
+        for (int c = 0; c < m; c++)
+        {
+            int p = c;
+            for (int r = c + 1; r < m; r++) if (Math.Abs(a[r, c]) > Math.Abs(a[p, c])) p = r;
+            if (a[p, c] == 0.0) return double.NaN;
+            if (p != c)
+            {
+                for (int j = 0; j < m; j++) (a[c, j], a[p, j]) = (a[p, j], a[c, j]);
+                (b[c], b[p]) = (b[p], b[c]);
+            }
+            for (int r = c + 1; r < m; r++)
+            {
+                double f = a[r, c] / a[c, c];
+                if (f == 0.0) continue;
+                for (int j = c; j < m; j++) a[r, j] -= f * a[c, j];
+                b[r] -= f * b[c];
+            }
+        }
+        var x = new double[m];
+        for (int r = m - 1; r >= 0; r--)
+        {
+            double s = b[r];
+            for (int j = r + 1; j < m; j++) s -= a[r, j] * x[j];
+            x[r] = s / a[r, r];
+        }
+        return x[k];
     }
 }

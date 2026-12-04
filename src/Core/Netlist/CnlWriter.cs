@@ -482,6 +482,12 @@ public static class CnlWriter
         sb.Append($" MaxIter={hb.MaxIterExpr}");
         // brief R-hbv-1: only when stated, so a line without it round-trips to the bytes it always did
         if (hb.VRelTolExpr.Trim().Length > 0) sb.Append($" VRelTol={hb.VRelTolExpr.Trim()}");
+        // The electrothermal loop: each key only when stated, so a line without them round-trips to the same bytes.
+        if (hb.ThermalDevices.Trim().Length > 0)     sb.Append($" ThermalDevices=\"{hb.ThermalDevices.Trim()}\"");
+        if (hb.ThermalRthExpr.Trim().Length > 0)     sb.Append($" Rth=\"{hb.ThermalRthExpr.Trim()}\"");
+        if (hb.ThermalTolExpr.Trim().Length > 0)     sb.Append($" ThermalTol={hb.ThermalTolExpr.Trim()}");
+        if (hb.ThermalMaxIterExpr.Trim().Length > 0) sb.Append($" ThermalMaxIter={hb.ThermalMaxIterExpr.Trim()}");
+        if (hb.ThermalDampingExpr.Trim().Length > 0) sb.Append($" ThermalDamping={hb.ThermalDampingExpr.Trim()}");
         if (hb.MarginThresholdExpr != Analysis.MarginThresholdDefault)
             sb.Append($" MarginThreshold={hb.MarginThresholdExpr}");
 

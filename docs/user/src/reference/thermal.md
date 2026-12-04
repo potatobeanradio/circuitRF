@@ -127,6 +127,62 @@ rises 15.84 K and the fourth 19.13 K. A 1 ms, 10 % duty pulse train takes the fo
 pulse reaches 90.62 °C, and the average is 85.75 °C. The heat that crosses from the edge finger arrives late, and it is
 counted exactly because the pulse is solved at the harmonics of 1 kHz rather than read from a fitted network.
 
+## Back into the circuit {#electrothermal-loop}
+
+A single-tone harmonic-balance run closes the loop between the devices' dissipation and their temperatures when its
+directive names the devices and an Rth matrix:
+
+```
+analysis HB1 type=hb Tone=2 ToneUnit=GHz MaxHarm=7 ThermalDevices="X1 X2" Rth="52.9 20.5; 20.5 53.2"
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `ThermalDevices` | Instance paths in the matrix's order; a nested `X1.Q1` is allowed. With an Rth file, `device=source` pairs (`"X1=F1 X2=F2"`). Absent, there is no loop. | off |
+| `Rth` | Rows of numbers in °C/W separated by `;` (one number per device is a diagonal), or a thermal result's `.npy`. | required |
+| `ThermalTol` | Converged when no device's temperature moves by more than this, in K. | 0.1 |
+| `ThermalMaxIter` | Most outer iterations; each is one harmonic-balance solve. | 20 |
+| `ThermalDamping` | α in (0, 1]: each iteration moves the temperatures this fraction of the way to the new estimate. | 1 |
+
+**The loop.** Each device starts at its own temperature (its `Temp`, else the ambient plus `Dtemp`, else the ambient): the
+boundary the matrix was solved against. Each iteration solves harmonic balance, reads each device's time-averaged
+dissipation P_i at the converged point (V₀I₀ plus half the real part of V_k·I_k* at every harmonic, over its nonlinear
+core's electrical ports), and sets T_i ← T_i + α·(T_base,i + Σ_j R_ij·P_j − T_i). The design is elaborated again at the new
+temperatures, so every model reads its own, and the solve starts from the last one's waveforms. This is the relaxation
+coupling of Wünsche et al. [[1]](https://doi.org/10.1109/92.609870); the fully coupled alternative is Digele et al.
+[[2]](https://doi.org/10.1109/92.609867).
+
+**Convergence.** With one device the loop gain is k = R·dP/dT. With α = 1 the loop converges when |k| < 1 and the error
+shrinks by k per iteration (Kelley [[3]](https://doi.org/10.1137/1.9781611970944), ch. 4). When P falls with temperature
+(k < 0) the plain iteration oscillates, and α = 1/(1 − k) is the best damping. k ≥ 1 is **thermal runaway**: no steady
+state exists, the run says so, and that point's `DeviceTemp` is NaN. A run that stops at `ThermalMaxIter` is reported. An
+iteration whose harmonic balance did not converge stops the loop.
+
+**No double counting.** A device that heats itself in its own model — a `ComposedFET` with self-heating, or a compiled model
+whose thermal node rises — already carries its own R_ii·P_i. The first, isothermal, solve shows which devices do: their
+own thermal node rises. For those, R_ii is not added (a note says so, with its value), and the loop adds only the other
+devices' heat. Their `DeviceTemp` is the base plus that mutual rise plus their own node's rise. With `SelfHeating=0`, or no
+thermal node, the device takes its whole row. A compiled model's thermal pin that reads an absolute junction temperature
+and is wired to the design's own network is refused: the design already closes that device's loop.
+
+**A thermal result as the matrix.** `Rth` names a thermal run's `.npy` (its setup with an Rth request), and `ThermalDevices`
+pairs each device with its heat source. The matrix is per watt in the modelled part of a symmetric model, so the loop
+divides it by the result's `Rth:Symmetry`; a result written before that key existed is refused (re-run the thermal setup).
+The matrix is held constant: with k(T) on it is the tangent at the thermal setup's first point, and the run's note says so.
+
+**Results**, added to the harmonic-balance data: `DeviceTemp` (°C) and `DevicePdiss` (W) on the axis `device`, labelled with
+the instance paths; `ThermalIter`; and `ThermalResidual` (K). A sweep stacks them per point. The run's note reads, for
+example, *Electrothermal: 4 iteration(s), residual 0.03 K; X1 132.4 °C (1.92 W), X2 128.1 °C (1.88 W).* After the loop
+converges, one more solve at the final temperatures carries the small-signal sweep and noise, when the directive asks for
+them. Multi-tone harmonic balance, load pull, envelope and transient runs have no loop.
+
+1. S. Wünsche, C. Clauss, P. Schwarz, F. Winkler, "Electro-thermal circuit simulation using simulator coupling," *IEEE
+   Trans. VLSI Syst.*, vol. 5, no. 3, pp. 277–282, 1997. [doi:10.1109/92.609870](https://doi.org/10.1109/92.609870)
+2. G. Digele, S. Lindenkreuz, E. Kasper, "Fully coupled dynamic electro-thermal simulation," *IEEE Trans. VLSI Syst.*,
+   vol. 5, no. 3, pp. 250–257, 1997. [doi:10.1109/92.609867](https://doi.org/10.1109/92.609867)
+3. C. T. Kelley, *Iterative Methods for Linear and Nonlinear Equations*, SIAM, 1995, ch. 4.
+   [doi:10.1137/1.9781611970944](https://doi.org/10.1137/1.9781611970944)
+
 ## Conductive balance: current, and bond wires {#electrothermal}
 
 A thermal setup may also state **currents at ports**. The current flows through the model's metal and its bond wires and
@@ -259,8 +315,9 @@ setup's *Mesh ▸ Check* meshes again with every size × 0.7 and reports how far
 - **Radiation.** Heat leaves by conduction to a fixed face and by convection only.
 - **RF loss anywhere but the bond wires.** Harmonic currents heat wires; a transmission line's or a package's RF loss is not a
   heat source unless you state it as one.
-- **The loop back into the circuit.** A temperature does not change the harmonic-balance solution it came from — not the
-  wires' resistance, not the transistor.
+- **The loop back into the circuit, except through an Rth matrix.** A thermal run's temperatures do not change the
+  harmonic-balance solution they came from — not the wires' resistance, not the transistor. Closing the loop takes an Rth
+  matrix into a harmonic-balance run ([Back into the circuit](#electrothermal-loop)); a wire's own heating does not go back.
 - **Time.** There is no transient solver: a pulse's temperatures come from the fitted Z_th in closed form.
 
 ## Is this solved? {#solved}

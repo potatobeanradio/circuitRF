@@ -5403,3 +5403,20 @@ Brief: `docs/briefs/brief-filter-designer-elliptic-ladder.md`.
   frequency or impedance costs ~0.05 ms.
 - **A tank at its own resonance is a NaN in an ABCD chain**; verification samples either side of
   each zero.
+
+## The held thermal pin: a driving-point solve, at the device's own temperature (2026-12-03)
+
+`ExternalThermalPaths.HeldByDevice` asked whether a device's own network holds its thermal pin by summing the Jacobian over
+thermal nodes grouped into nets joined by thermal-to-thermal entries (issue 67). That misses a join the model cannot collapse:
+a conditional `potential(t,ti) <+ 0` becomes an implicit-equation unknown, which is not a thermal node, so the pin and `ti`
+were two networks, the pin read as unreferenced and was held, and a rise-type pin ran the ambient hot. It is now a
+driving-point solve over every internal unknown (external electrical terminals dropped, 1e-12 on the diagonal, 1 W at the
+pin's net, held conductance 1/x), which reads the collapsed, coupled and implicit joins alike; its two callers
+(`Elaborator.SelfReferencedThermalNodes`, `NonlinearDcEngine.DeviceThermalConductance`) change with it. The hold itself,
+`PinUnreferencedThermalNodes` and the DC engine's retry, is now the owning device's `Temperature.ResolveDeviceC` rather than
+the run's ambient, so an instance's own `Temp=` is honoured and HB's electrothermal loop moves the hold with the device.
+Gates: `VerilogAThermalTests.UnwiredPinBehindAnUncollapsibleJoin_IsNotHeld`,
+`ThermalNodeRobustnessTests.AnUnconnectedThermalTerminal_IsHeldAtItsOwnDevicesTemperature`.
+
+**An Rth above `Temperature.ImplausibleThermalResistanceCPerW` (1e4 °C/W) is still read as no path**, so a small device
+whose own Rth is above it, unwired, is held with a warning and loses its self-heating. Raising the limit is one constant.

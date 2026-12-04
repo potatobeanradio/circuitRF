@@ -127,6 +127,7 @@ public sealed class ThermalSmallSignalTests(ITestOutputHelper output) : IDisposa
         Assert.All(r, v => Assert.True(v > 0));
         Assert.True(r[0] > r[1], "a finger heats itself more than its neighbour");
         Assert.Equal(r[1], r[2], 1e-9 * r[0]);                                              // Avg: symmetric
+        Assert.Equal(1.0, data[$"{ThermalRunService.SmallSignalGroup}.{ThermalRunService.RthCube}:Symmetry"].RealValues.Single()); // no plane
 
         // Z_th at DC is the Rth matrix's entry (one system, two routes)
         var z = data[$"{ThermalRunService.SmallSignalGroup}.Zth:west:west"].ComplexValues;

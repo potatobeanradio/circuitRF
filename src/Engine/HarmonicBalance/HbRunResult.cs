@@ -48,6 +48,12 @@ public sealed class HbRunResult
     /// </summary>
     public Complex[,]? InterfaceV { get; }
 
+    /// <summary>The electrothermal loop's devices' time-averaged dissipation, W, in its order; null on every other run.</summary>
+    public double[]? DevicePowerW { get; init; }
+
+    /// <summary>The electrothermal loop's devices' own thermal-node DC rise, K (0 for one with none); null on every other run.</summary>
+    public double[]? DeviceSelfRiseK { get; init; }
+
     public HbRunResult(DataSet ds, HbLinearBackSolver? backSolver = null,
         bool converged = true, Complex[,]? interfaceV = null, HbConvergenceTrace? trace = null)
     {

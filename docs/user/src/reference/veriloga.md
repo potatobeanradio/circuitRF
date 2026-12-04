@@ -188,6 +188,16 @@ reports a residual. Either omit the pin (and let the model ground it) or attach 
 network. There is no third option.</p>
 </div>
 
+A model whose own thermal network holds the pin — its thermal resistance on an internal node, joined to the pin however
+the model writes the join — is not floating, and nothing is added: the pin reads the model's own rise. Only a pin that
+reads an absolute junction temperature and has no network at all is held, and then at the device's own temperature (its
+`Temp`, else the ambient plus `Dtemp`, else the ambient), with no rise, and a warning.
+
+Harmonic balance's [electrothermal loop](thermal.html#electrothermal-loop) moves that held temperature with the device. A
+model whose own thermal node rises heats itself, so the loop adds only the other devices' heat to it. A pin that reads an
+absolute temperature and is wired to the design's own thermal network is refused by the loop: the design already closes that
+device's loop.
+
 ## Loading a fitted parameter set {#parameters}
 
 A fitted parameter set for a model of this size is 50 to 200 numbers. Both of the ways to get them in

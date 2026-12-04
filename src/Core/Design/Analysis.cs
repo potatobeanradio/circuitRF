@@ -587,6 +587,21 @@ public sealed class HarmonicBalanceAnalysis(string name) : Analysis(name)
     /// pass beside <see cref="TolExpr"/>. Blank takes the engine's default; 0 turns the test off.</summary>
     public string VRelTolExpr       { get; init; } = "";
 
+    // ── The electrothermal loop (docs/user/src/reference/thermal.md#electrothermal-loop) ─────────
+    // Every key blank by default: a directive without ThermalDevices runs, and round-trips, as it always did.
+
+    /// <summary><c>ThermalDevices=</c>: the instance paths the loop heats, in the Rth matrix's order (<c>X1 X2</c>), or with a
+    /// thermal-result <c>Rth</c> the <c>device=source</c> pairs. Blank: no loop.</summary>
+    public string ThermalDevices     { get; init; } = "";
+    /// <summary><c>Rth=</c>: the thermal-resistance matrix in °C/W, rows separated by <c>;</c>, or a thermal result's <c>.npy</c>.</summary>
+    public string ThermalRthExpr     { get; init; } = "";
+    /// <summary><c>ThermalTol=</c>, K. Blank: 0.1.</summary>
+    public string ThermalTolExpr     { get; init; } = "";
+    /// <summary><c>ThermalMaxIter=</c>. Blank: 20.</summary>
+    public string ThermalMaxIterExpr { get; init; } = "";
+    /// <summary><c>ThermalDamping=</c>, in (0, 1]. Blank: 1.</summary>
+    public string ThermalDampingExpr { get; init; } = "";
+
     // ── brief TRN-8: transient-assisted harmonic balance (docs/design/transient.md §10) ─────────
 
     /// <summary><c>InitialGuess=</c>: <c>dc</c> (the default: the DC point, the drive stepped up), <c>transient</c> (a native transient

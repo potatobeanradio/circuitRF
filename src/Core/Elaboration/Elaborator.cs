@@ -61,6 +61,13 @@ public sealed partial class Elaborator
     /// </summary>
     public string? BaseDirectory { get; init; }
 
+    /// <summary>
+    /// The electrothermal loop's per-device rise, K, by instance path (<c>HbElectrothermal</c>). Every primitive at or under
+    /// a listed path is elaborated at its own temperature (<see cref="Temperature.ResolveDeviceC"/>) plus that rise, stated
+    /// as its <c>Temp</c> — the one lever built-in models, compiled models and a composed core all read. Null: none.
+    /// </summary>
+    public IReadOnlyDictionary<string, double>? DeviceRiseC { get; init; }
+
     public Elaborator(params Library[] libraries)
         => _libraries = libraries;
 
@@ -300,9 +307,21 @@ public sealed partial class Elaborator
         }
     }
 
+    /// <summary>The <see cref="DeviceRiseC"/> of the deepest listed path at or above <paramref name="path"/>, or null.</summary>
+    private double? RiseAt(string path)
+    {
+        if (DeviceRiseC is null) return null;
+        for (string p = path; ; p = p[..p.LastIndexOf('.')])
+        {
+            if (DeviceRiseC.TryGetValue(p, out double r)) return r;
+            if (!p.Contains('.')) return null;
+        }
+    }
+
     private void PinUnreferencedThermalNodes(ElaboratedNetlist netlist)
     {
         var thermalOwners = new Dictionary<int, string>();
+        var holdC = new Dictionary<int, double>();   // the owning device's own temperature, its Temp or Dtemp included
         var reachedByAnythingElse = new HashSet<int>();
 
         foreach (var ec in netlist.Components)
@@ -320,7 +339,8 @@ public sealed partial class Elaborator
                     if (np <= 0) continue;                       // grounded is a stated reference
 
                     ownThermal.Add(np);
-                    thermalOwners.TryAdd(np, $"{ec.ComponentType}:{ec.InstancePath}");
+                    if (thermalOwners.TryAdd(np, $"{ec.ComponentType}:{ec.InstancePath}"))
+                        holdC[np] = Temperature.ResolveDeviceC(ec.Parameters, _ambientC);
                 }
             }
 
@@ -339,6 +359,7 @@ public sealed partial class Elaborator
             if (thermalSelfReferenced.Contains(node)) continue;
 
             string name  = node < netlist.Nodes.Count ? netlist.Nodes.NameOf(node) : $"node {node}";
+            double hold  = holdC[node];
             var    model = ComponentModelFactory.TryCreate(
                                "Vdc",
                                new Dictionary<string, Value>(StringComparer.Ordinal),
@@ -350,16 +371,16 @@ public sealed partial class Elaborator
                 "Vdc",
                 $"__ambient__{name}",
                 [node, 0],
-                new Dictionary<string, Value>(StringComparer.Ordinal) { ["Vdc"] = new Value(_ambientC) },
+                new Dictionary<string, Value>(StringComparer.Ordinal) { ["Vdc"] = new Value(hold) },
                 model));
 
             netlist.AddWarningOnce(
                 $"thermal-pin-pinned-at-ambient:{node}",
                 $"{owner}: the thermal terminal '{name}' is not connected to anything, so circuitRF " +
-                $"is holding it at the ambient {_ambientC:0.##} °C — the part is simulated with no " +
-                $"temperature rise. Left floating it has no operating point at all. To model self-" +
-                $"heating, connect it through the part's thermal resistance to a source holding the " +
-                $"ambient.");
+                $"is holding it at the part's own temperature, {hold:0.##} °C, as an absolute junction " +
+                $"temperature — the part is simulated with no temperature rise. Left floating it has no " +
+                $"operating point at all. To model self-heating, connect it through the part's thermal " +
+                $"resistance to a source holding the ambient.");
         }
     }
 
@@ -1016,6 +1037,15 @@ public sealed partial class Elaborator
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
+                if (RiseAt(childPath) is double rise)
+                {
+                    var heated = new Dictionary<string, Value>(resolvedParams, StringComparer.Ordinal)
+                    {
+                        [Temperature.AbsoluteParamName] = new Value(Temperature.ResolveDeviceC(resolvedParams, _ambientC) + rise),
+                    };
+                    heated.Remove(Temperature.DeltaParamName);   // folded into Temp above
+                    resolvedParams = heated;
+                }
                 // Temp wins over Dtemp (Temperature.ResolveDeviceC), but the two together cannot
                 // both be what the author meant — so the discard is reported rather than silent.
                 if (Temperature.HasContradictoryOverride(resolvedParams))

@@ -377,6 +377,35 @@
                         </StackPanel>
                     </Grid>
 
+                    <!-- The electrothermal loop: devices heated by each other's dissipation through an Rth matrix -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Thermal devices" FontSize="10" Opacity="0.6"/>
+                            <TextBox Text="{Binding ThermalDevices, Mode=TwoWay}" PlaceholderText="off" FontSize="11"
+                                     ToolTip.Tip="Instance paths in Rth's order (X1 X2), or device=source pairs with an Rth file. Blank: no electrothermal loop."/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Rth (°C/W)" FontSize="10" Opacity="0.6"/>
+                            <TextBox Text="{Binding ThermalRthExpr, Mode=TwoWay}" FontSize="11"
+                                     ToolTip.Tip="Matrix rows separated by ';' (52.9 20.5; 20.5 53.2), one number per device for a diagonal, or a thermal result's .npy."/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Thermal tolerance (K)" FontSize="10" Opacity="0.6"/>
+                            <TextBox Text="{Binding ThermalTolExpr, Mode=TwoWay}" PlaceholderText="0.1" FontSize="11"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Thermal iterations" FontSize="10" Opacity="0.6"/>
+                            <TextBox Text="{Binding ThermalMaxIterExpr, Mode=TwoWay}" PlaceholderText="20" FontSize="11"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="Thermal damping" FontSize="10" Opacity="0.6"/>
+                            <TextBox Text="{Binding ThermalDampingExpr, Mode=TwoWay}" PlaceholderText="1" FontSize="11"
+                                     ToolTip.Tip="In (0, 1]: each iteration moves the temperatures this fraction of the way to the new estimate."/>
+                        </StackPanel>
+                    </Grid>
+
                 </StackPanel>
             </Expander>
 

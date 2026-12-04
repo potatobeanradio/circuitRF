@@ -109,6 +109,8 @@ public static partial class ThermalRunService
             for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) flat[i * n + j] = rth.R[i, j];
             double[] index = [.. Enumerable.Range(0, n).Select(i => (double)i)];
             output.Cubes.Add((SmallSignalGroup, RthCube, new DataCube([new Axis("rise", index, "", names), new Axis("source", index, "", names)], flat) { Unit = "°C/W" }));
+            // The symmetry the matrix was modelled under, so a reader (HB's electrothermal loop) can take it to the whole part.
+            output.Cubes.Add((SmallSignalGroup, RthCube + ":Symmetry", DataCube.Scalar(input.Lowering.SymmetryFactor)));
             var p = new double[n];
             for (int j = 0; j < n; j++)
             {
