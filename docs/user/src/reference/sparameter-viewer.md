@@ -208,4 +208,7 @@ It reads the Touchstone files the rest of circuitRF reads, version 1 and version
 port. A mixed-mode file is shown as its single-ended matrix, S11 … SNN, because that is how it is read;
 [`sdd` and its siblings](derived-metrics.html#mixed-mode) give the mixed-mode terms in a Data Display.
 
+It shows nothing in time. After **Save as Data Display**, a trace such as `tdr(S, 1)` or `impulse(S(2, 1))` draws
+the [TDR, impulse and step responses](derived-metrics.html#time-domain), and `timegate` gates the file's response.
+
 It edits nothing. To change a file, change the file; **Reload** picks the change up.

@@ -219,4 +219,6 @@ shown as one; the traces address the file's S(i,j), and **Save as Data Display**
 so a mixed-mode toggle would need mixed-mode network traces first. Passivity, reciprocity and
 causality of the data, which `circuitrf check` already reports. Plotting the fit over the data, a
 choice of order or tolerance, and a fit to a band other than DC to the file's top: the fit is the one a
-transient run makes, and a second set of knobs would make it a different fit.
+transient run makes, and a second set of knobs would make it a different fit. A time-domain view: TDR,
+impulse, step and gating are expression functions (`measurements.md` §6), so after **Save as Data Display**
+a trace such as `tdr(S, 1)` draws them, and `circuitrf plot file.s2p --trace "cube=tdr(S, 1)"` draws one headless.

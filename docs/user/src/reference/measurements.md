@@ -391,6 +391,11 @@ function reads a harmonic-balance result through it, as in `measure Vpk = max_ov
 Two tones at 1 GHz and 1.01 GHz repeat every 100 ns, 100 periods of the carrier. Tones whose common period would take
 more than 65,536 samples to draw, or that share none, are refused with the period they would need.
 
+S-parameter data reaches time the same way, through `impulse`, `step` and `tdr`
+([Derived Metrics](derived-metrics.html#time-domain)): `tmax(impulse(SP1.S(2, 1)))` is the delay from port 1 to
+port 2, and `rise(step(SP1.S(2, 1)))` its rise time. `check` does not flag a time-domain function written over
+one of them.
+
 ## Spec checks: the worst value over a band {#spec}
 
 A specification line asks for the **worst** value of a quantity over a frequency band: "insertion

@@ -257,6 +257,9 @@ public sealed partial class Evaluator
         // from every quantity the Data Display derives from an S cube.
         if (IsNetworkBuiltin(cl.Name)) return EvalNetworkCall(cl, scope);
 
+        // S-parameter data in time: impulse, step, tdr and timegate (Evaluator.SParamTime.cs).
+        if (IsSParamTimeBuiltin(cl.Name)) return EvalSParamTime(cl, scope);
+
         // A two-port's gain and stability circles (Evaluator.Circles.cs, brief NZ-2), beside ns_circle.
         if (IsCircleBuiltin(cl.Name)) return EvalCircleCall(cl, scope);
 
