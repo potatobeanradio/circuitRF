@@ -682,5 +682,73 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     /// the thermal node.</summary>
     private const int MaxPorts = 2 + TrapDynamics.MaxStates + 1;
 
+    // ── The training domain, checked on a converged solution ─────────────────
+
+    /// <summary>The constituents' inputs in lane order — <c>vgs</c>, <c>vds</c>, <c>T</c> when it is one, then the trap
+    /// states — what <see cref="DomainExcursion"/> writes.</summary>
+    public IReadOnlyList<string> DomainInputs => _p.Seeds;
+
+    /// <summary>Per input lane, the range every table or ANN constituent reading it was trained over (the tightest), or
+    /// (−∞, ∞) for a lane none of them reads.</summary>
+    public IReadOnlyList<(double Lo, double Hi)> DomainBounds => (_domains ??= Domains()).Bounds;
+
+    /// <summary>Whether this model has a table or ANN constituent, so has a training domain to leave.</summary>
+    public bool HasDomain => (_domains ??= Domains()).Constituents.Length > 0;
+
+    private (DomainGeometry G, int[] Lane)[] DomainConstituents => (_domains ??= Domains()).Constituents;
+    private ((DomainGeometry G, int[] Lane)[] Constituents, (double Lo, double Hi)[] Bounds)? _domains;
+
+    private ((DomainGeometry, int[])[], (double, double)[]) Domains()
+    {
+        var core = Loaded.Model.Core;
+        var list = new List<(DomainGeometry, int[])>();
+        var bounds = Enumerable.Repeat((double.NegativeInfinity, double.PositiveInfinity), _p.Width).ToArray();
+        foreach (var c in new[] { core.Id, core.Ig, core.Qg, core.Qd, core.IdRF })
+        {
+            if (c?.Domain is not { } d || c.Method is Constituent.EquationMethod or Constituent.DriftMethod) continue;
+            int[] lane = [.. c.Inputs.Select(i => _p.Seeds.ToList().IndexOf(i))];
+            list.Add((new DomainGeometry(d, c.Inputs), lane));
+            void Clip(int k, double lo, double hi) { if (k >= 0) bounds[k] = (Math.Max(bounds[k].Item1, lo), Math.Min(bounds[k].Item2, hi)); }
+            Clip(0, d.Polygon.Min(p => p.Vgs), d.Polygon.Max(p => p.Vgs));
+            Clip(1, d.Polygon.Min(p => p.Vds), d.Polygon.Max(p => p.Vds));
+            foreach (var (name, (lo, hi)) in d.Box) Clip(_p.Seeds.ToList().IndexOf(name), lo, hi);
+        }
+        return ([.. list], bounds);
+    }
+
+    /// <summary>
+    /// One converged sample against the training domain: the inputs the constituents see at <paramref name="portVoltages"/>
+    /// (the drain–source image under <c>Exchange</c>, the temperature with the self-heating rise) into
+    /// <paramref name="inputs"/>, in <see cref="DomainInputs"/> order, and whether a table or ANN constituent sees a point more
+    /// than <paramref name="tolerance"/> of its domain's extent outside it, so is continued by guided extrapolation there.
+    /// </summary>
+    public bool DomainExcursion(ReadOnlySpan<double> portVoltages, Span<double> inputs, double tolerance)
+    {
+        Span<double> state = stackalloc double[TrapDynamics.MaxStates];
+        Span<double> dcGrad = stackalloc double[3 * TrapDynamics.MaxStates];
+        for (int k = 0; k < _trapCount; k++) state[k] = portVoltages[2 + k];
+        double vgs = portVoltages[0], vds = portVoltages[1];
+        Inputs(vgs, vds, state, _thermal ? portVoltages[ThermalPort] : 0.0, inputs, dcGrad);
+        bool image = _exchange && vds < 0;
+        inputs[0] = image ? vgs - vds : vgs;
+        inputs[1] = image ? -vds : vds;
+
+        Span<double> p = stackalloc double[RuntimeEvaluator.MaxInputs], u = stackalloc double[RuntimeEvaluator.MaxInputs],
+                     ub = stackalloc double[RuntimeEvaluator.MaxInputs];
+        Span<double> jac = stackalloc double[RuntimeEvaluator.MaxInputs * RuntimeEvaluator.MaxInputs];
+        bool outside = false;
+        foreach (var (g, lane) in DomainConstituents)
+        {
+            int d = lane.Length;
+            for (int k = 0; k < d; k++) p[k] = inputs[lane[k]];
+            g.ToNormalised(p[..d], u[..d]);
+            if (g.Project(u[..d], ub[..d], jac)) continue;
+            double far = 0;
+            for (int k = 0; k < d; k++) far += (u[k] - ub[k]) * (u[k] - ub[k]);
+            outside |= far > tolerance * tolerance;
+        }
+        return outside;
+    }
+
     private static void FromImage(Span<double> g) => g[1] = -g[0] - g[1];
 }

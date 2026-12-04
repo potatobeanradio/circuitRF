@@ -193,6 +193,7 @@ public static class TransientRunner
         var labeled = r.NodeNames.Where(nm => nl.Nodes.LabeledNames.Contains(nm)).Distinct().ToArray();
         if (labeled.Length > 0)
             ds.Add("__LabeledNodes", new DataCube([new Axis("label", Index(labeled.Length), "", labeled)], new double[labeled.Length]));
+        LimitCheck.For(nl)?.AddRecord(r.LimitTime, r.LimitV).Finish(ds, true, "transient", "the run");
         foreach (var note in r.Notes) nl.AddNoteOnce("tran:" + note, note);
         // a run the step floor stopped keeps its output up to there, and says so as a warning, not a note
         if (r.StoppedAtS is double stoppedAt)

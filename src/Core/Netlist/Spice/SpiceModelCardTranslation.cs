@@ -35,7 +35,15 @@ public sealed record ModelCardBinding(
     string                              EngineReference,
     IReadOnlyList<ModelCardParameter>   Parameters,
     IReadOnlyList<string>               Unmapped,
-    IReadOnlyList<string>               Notes);
+    IReadOnlyList<string>               Notes)
+{
+    /// <summary>
+    /// The card's safe-operating-area ratings as device limits (<c>Vce_max=1.6 V Vce_min=-1.6 V</c>, <see cref="Elaboration.DeviceLimits"/>):
+    /// its <c>v&lt;p&gt;&lt;q&gt;_max</c>, <c>i&lt;p&gt;_max</c>, <c>pd_max</c> and <c>te_max</c>. A card states them as magnitudes, so a
+    /// voltage or current rating bounds both signs. Empty when the card states none.
+    /// </summary>
+    public IReadOnlyList<Design.ParameterAssignment> Limits { get; init; } = [];
+}
 
 /// <summary>A card and what circuitRF can make of it — one or the other, never both.</summary>
 /// <param name="Card">The card as read.</param>
@@ -460,6 +468,45 @@ public static class SpiceModelCardTranslation
     public static ModelCardTranslation Translate(SpiceModelCard card)
     {
         ArgumentNullException.ThrowIfNull(card);
+        var t = TranslateDevice(card);
+        if (t.Binding is not { } b) return t;
+        var ratings = Ratings(card);
+        if (ratings.Count == 0) return t;
+        return t with
+        {
+            Binding = b with
+            {
+                Unmapped = [.. b.Unmapped.Where(u => !ratings.ContainsKey(u))],
+                Limits = [.. ratings.SelectMany(r => r.Value)],
+            },
+        };
+    }
+
+    /// <summary>The card's ratings by its own spelling, each as the limits it becomes.</summary>
+    private static Dictionary<string, Design.ParameterAssignment[]> Ratings(SpiceModelCard card)
+    {
+        var found = new Dictionary<string, Design.ParameterAssignment[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in card.Parameters)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(key, "^(?:(v)([a-z]{2})|(i)([a-z])|(pd)|(te))_max$",
+                                                               System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success || string.IsNullOrWhiteSpace(value)) continue;
+            string v = value.Trim();
+            if (m.Groups[5].Success) found[key] = [new("Pdiss_max", v, "W")];
+            else if (m.Groups[6].Success) found[key] = [new("Tj_max", v)];
+            else
+            {
+                bool volt = m.Groups[1].Success;
+                string name = (volt ? "V" : "I") + (volt ? m.Groups[2].Value : m.Groups[4].Value).ToLowerInvariant();
+                string unit = volt ? "V" : "A";
+                found[key] = [new(name + "_max", v, unit), new(name + "_min", "-" + v, unit)];
+            }
+        }
+        return found;
+    }
+
+    private static ModelCardTranslation TranslateDevice(SpiceModelCard card)
+    {
 
         string type = card.ModelType.Trim().ToUpperInvariant();
 

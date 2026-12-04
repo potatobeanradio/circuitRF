@@ -784,8 +784,10 @@ plain-rectangle stand-in. The cell folder is the unit you copy to share or reuse
 <p>Besides the parameters and the primaries, a <code>.ccell</code> may carry a <strong>terminal map</strong> (<code>Terminals</code>: for each
 port, its <code>Name</code> and the <code>LayoutPin</code> that is it; see <a href="lvs.html#terminals">Terminal maps</a>) and a
 <strong><code>LayoutGenerator</code></strong>, the PCell that draws the cell wherever it is placed (see
-<a href="pcells.html#library-cell">A library cell drawn by a PCell</a>). Both are optional and left out of the file
-when unset.</p>
+<a href="pcells.html#library-cell">A library cell drawn by a PCell</a>). It may also carry <strong><code>Limits</code></strong>, the cell's
+device limits in the netlist's own spelling (<code>&quot;Limits&quot;: &quot;Vce_max=4 V Ic_max=60m A&quot;</code>), which every extraction
+writes as the <code>limits</code> line of the cell's <code>define</code> (see <a href="netlist.html#w-limits">Netlist › Device limits</a>). All
+three are optional and left out of the file when unset.</p>
 <pre><code class="language-json">{
   &quot;FormatVersion&quot;: 1,
   &quot;NumPorts&quot;: 2,

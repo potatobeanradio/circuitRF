@@ -1,4 +1,5 @@
 using System.Globalization;
+using CircuitRF.Engine;
 using CircuitRF.Core.Design;
 using CircuitRF.Design.Circuit;
 using RfCore.Data;
@@ -131,6 +132,11 @@ internal static class Tran
         foreach (string note in result.Notes) Console.WriteLine(note);
 
         var grouped = result.GroupedResults ?? new DataSet();
+        foreach (string group in grouped.Groups)
+        {
+            var cubes = grouped.CubesIn(group).ToDictionary(kv => kv.Key, kv => kv.Value);
+            CliEntry.PrintLimitSummary(cubes.GetValueOrDefault(LimitCheck.MarginCube), cubes.GetValueOrDefault(LimitCheck.PeakCube));
+        }
         foreach (string group in grouped.Groups)
         {
             Console.WriteLine();

@@ -5755,6 +5755,11 @@ drives the symbol and pin count. The symbol grows with the port count — see
 <tr><td>Z[2,2]</td><td><code>50</code></td><td>Ω</td><td>shown</td></tr>
 </tbody></table>
 <h2 id="nonlinear-devices">Nonlinear devices</h2>
+<p><strong>Device limits.</strong> A cell that wraps a device, whether a model-card cell, a kit cell or a <code>define</code> of your own, can
+state the device's ratings with a <code>limits</code> line (<code>Vce_max</code>, <code>Ic_max</code>, <code>Pdiss_max</code>, <code>Tj_max</code>, …). Every DC,
+harmonic-balance, transient and envelope run checks each instance against them on its converged solution, warns when
+one is exceeded, and reports each limit's peak and margin in the <code>LimitPeak</code> and <code>LimitMargin</code> results. A bare
+primitive cannot carry limits: wrap it in a <code>define</code>. See <a href="netlist.html#w-limits">Netlist › Device limits</a>.</p>
 <h3 id="sdd">Symbolically-Defined Device (SDD)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.31 122.18L91.31 27.83Q91.31 27.64 91.33 27.45Q91.35 27.26 91.39 27.08Q91.42 26.89 91.48 26.71Q91.53 26.53 91.6 26.36Q91.68 26.19 91.76 26.02Q91.85 25.86 91.96 25.7Q92.06 25.54 92.18 25.4Q92.3 25.25 92.43 25.12Q92.57 24.99 92.71 24.87Q92.86 24.75 93.01 24.64Q93.17 24.54 93.33 24.45Q93.5 24.36 93.67 24.29Q93.85 24.22 94.03 24.16Q94.21 24.11 94.39 24.07Q94.58 24.04 94.76 24.02Q94.95 24 95.14 24L144.86 24Q145.05 24 145.24 24.02Q145.42 24.04 145.61 24.07Q145.79 24.11 145.97 24.16Q146.15 24.22 146.33 24.29Q146.5 24.36 146.67 24.45Q146.83 24.54 146.99 24.64Q147.14 24.75 147.29 24.87Q147.43 24.99 147.57 25.12Q147.7 25.25 147.82 25.4Q147.94 25.54 148.04 25.7Q148.15 25.86 148.24 26.02Q148.32 26.19 148.4 26.36Q148.47 26.53 148.52 26.71Q148.58 26.89 148.61 27.08Q148.65 27.26 148.67 27.45Q148.69 27.64 148.69 27.83L148.69 122.18Q148.69 122.36 148.67 122.55Q148.65 122.74 148.61 122.92Q148.58 123.11 148.52 123.29Q148.47 123.47 148.4 123.64Q148.32 123.81 148.24 123.98Q148.15 124.14 148.04 124.3Q147.94 124.46 147.82 124.6Q147.7 124.75 147.57 124.88Q147.43 125.01 147.29 125.13Q147.14 125.25 146.99 125.36Q146.83 125.46 146.67 125.55Q146.5 125.64 146.33 125.71Q146.15 125.78 145.97 125.84Q145.79 125.89 145.61 125.93Q145.42 125.96 145.24 125.98Q145.05 126 144.86 126L95.14 126Q94.95 126 94.76 125.98Q94.58 125.96 94.39 125.93Q94.21 125.89 94.03 125.84Q93.85 125.78 93.67 125.71Q93.5 125.64 93.33 125.55Q93.17 125.46 93.01 125.36Q92.86 125.25 92.71 125.13Q92.57 125.01 92.43 124.88Q92.3 124.75 92.18 124.6Q92.06 124.46 91.96 124.3Q91.85 124.14 91.76 123.98Q91.68 123.81 91.6 123.64Q91.53 123.47 91.48 123.29Q91.42 123.11 91.39 122.92Q91.35 122.74 91.33 122.55Q91.31 122.36 91.31 122.18Z" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.31 43.13L56.25 43.13" /><text fill="#D26328" transform="translate(99.54 43.13)" font-size="5.74" font-family="IBM Plex Sans" x="-3.44, 0" y="2.15">
@@ -7651,7 +7656,8 @@ carries temperature and heat instead of voltage and current:</p>
 </table>
 <p>The model's own thermal network (<code>Rth</code> in parallel with <code>Cth</code>, or its ladder) is already inside the device, from
 <code>t</code> to ground. Currents and charges are evaluated at <code>Temp</code> plus the rise. So you <strong>read</strong> T to see how hot the
-channel runs, and you <strong>load</strong> T to change how the heat leaves.</p>
+channel runs, and you <strong>load</strong> T to change how the heat leaves. A <code>Tj_max</code> limit on the instance
+(<code>limits X1 Tj_max=200</code>) is read from the same node: <code>Temp</code> plus <code>V(X1.t)</code>, wired or not.</p>
 <p><strong>When the T pin is there.</strong> Only a model that self-heats has a thermal node, so only its symbol has the pin. A
 freshly dropped ComposedFET has no <code>File</code> yet and shows three pins. <strong>To get the fourth pin, set <code>File</code> to a
 self-heating <code>.cmodel</code></strong> (one exported with self-heating on in the Model Composer's Thermal step). The standard

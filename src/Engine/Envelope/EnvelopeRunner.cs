@@ -516,11 +516,34 @@ public static class EnvelopeRunner
         var ds = EnvelopeDataSet.Build(merged, plan, skip, note, quiet, PathGain(nets[0], carrierHz));
         double[] productHz = merged.MixFreqHz ?? [.. Enumerable.Range(0, merged.MaxHarm + 1).Select(k => k * merged.F0Hz)];
         EnvelopeWireTemperature.Add(ds, nets[0], merged, productHz, skip);
+        CheckLimits(ds, nets[0], merged, skip, plan, settings);
         PropagationChannelReport.Add(ds, nets[0], carrierHz, env: ChannelSpan(merged) is { } span ? span with { OffsetS = plan.Params.StartS } : null);
         ds.Add("__EnvSegments", DataCube.Scalar(segs));
         ds.Add("__EnvWarmup_s", DataCube.Scalar(warm));
         ds.Add("__EnvSeamError", DataCube.Scalar(seam));
         return ds;
+    }
+
+    /// <summary>
+    /// The device-limit check over the record from the settle skip on: each step's products synthesised on a carrier period
+    /// (harmonics) or on the lattice's own samples (two fundamentals), every step one block.
+    /// </summary>
+    private static void CheckLimits(DataSet ds, ElaboratedNetlist nl, EnvelopeRunResult r, double fromS, Plan plan, AnalysisSettings? settings)
+    {
+        if (LimitCheck.For(nl) is not { } lc || r.LimitSpectra.Length == 0) return;
+        var at = lc.Nodes.Select((n, row) => (n, Index: Array.IndexOf(r.LimitNodes, nl.Nodes.NameOf(n)))).ToDictionary(x => x.n, x => x.Index);
+        int products = r.LimitSpectra[0].Length > 0 ? r.LimitSpectra[0][0].Length : 1;
+        var apft = r.ToneFreqsHz is { Length: > 1 } tones
+            ? HarmonicBalance.HbApft.Get(tones.Length, plan.MaxMixOrder, (settings ?? new AnalysisSettings()).HbApftOversample) : null;
+        int samples = apft?.SampleCount ?? LimitCheck.OneToneSamples(r.MaxHarm);
+        Action<Complex[], double[]> synth = apft is not null ? apft.Synthesize : LimitCheck.OneTone(r.MaxHarm);
+        for (int i = 0; i < r.Time.Length; i++)
+        {
+            if (r.Time[i] < fromS) continue;
+            var step = r.LimitSpectra[i];
+            lc.AddSpectrum(products, (n, m) => at[n] >= 0 ? step[at[n]][m] : Complex.Zero, samples, synth);
+        }
+        lc.Finish(ds, true, $"envelope '{plan.Name}'", "the record");
     }
 
     /// <summary>brief-pch-11 — the power gain |H|² of each pin-end Propagation Channel at the carrier, at most 1 each, multiplied: what
@@ -627,6 +650,7 @@ public static class EnvelopeRunner
         h = results[0].StepS;
         var time = new List<double>(); var probe = new List<Complex[][]>(); var sup = new List<double[]>();
         var ipI = new List<Complex[][]>(); var ipV = new List<Complex[][]>(); var wbI = new List<Complex[][]>();
+        var limV = new List<Complex[][]>();
         var drv = new List<Complex>[results[0].Drive.Length];
         for (int i = 0; i < drv.Length; i++) drv[i] = new List<Complex>();
         double seam = 0, seamExternal = 0;
@@ -647,6 +671,7 @@ public static class EnvelopeRunner
                 probe.Add(r.Probe[i]); sup.Add(r.SupplyCurrent[i]);
                 ipI.Add(r.IProbeCurrent[i]); ipV.Add(r.IProbeVoltage[i]);
                 if (r.WBondCurrent.Length > 0) wbI.Add(r.WBondCurrent[i]);
+                if (r.LimitSpectra.Length > 0) limV.Add(r.LimitSpectra[i]);
                 for (int d = 0; d < drv.Length; d++) drv[d].Add(r.Drive[d][i]);
             }
             if (s > 0)
@@ -668,6 +693,7 @@ public static class EnvelopeRunner
             SupplyCurrent = sup.ToArray(), SupplyVoltage = R.SupplyVoltage,
             IProbeNames = R.IProbeNames, IProbeCurrent = ipI.ToArray(), IProbeVoltage = ipV.ToArray(),
             WBondPaths = R.WBondPaths, WBondCurrent = wbI.ToArray(), Drive = drv.Select(d => d.ToArray()).ToArray(),
+            LimitNodes = R.LimitNodes, LimitSpectra = limV.ToArray(),
             DriveRe = R.DriveRe, F0Hz = R.F0Hz, StepS = h, MaxHarm = R.MaxHarm, SignalRateHz = R.SignalRateHz, Sources = R.Sources,
             WallSeconds = sw.Elapsed.TotalSeconds, MeanNewton = results.Average(x => x.MeanNewton),
             JacobianBuilds = results.Sum(x => x.JacobianBuilds), WorstTangentError = results.Max(x => x.WorstTangentError),

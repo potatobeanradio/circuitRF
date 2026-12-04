@@ -216,6 +216,25 @@ bench does), and so are a name that is not a parameter, two corners of one name,
 the cell's own defaults. A cell that declares a parameter named `Corner` cannot be exported: on a placed part that
 name chooses the corner.
 
+### Limits {#limits}
+
+`limits <key>=<value> [unit] …` inside the top cell's `define`, beside `part` and `corner`, gives the part's
+device limits: its ratings, or the bias range its model was characterised over. Every run checks each placed
+instance against them and warns when one is exceeded (see [Netlist › Device limits](netlist.html#w-limits) for
+the keys).
+
+```netlist
+define TSTFET100 (g d s)
+  parameters Vds=3 V
+  limits Vds_max=40 V Vgs_min=-8 V Vgs_max=2 V Pdiss_max=12 W Tj_max=225
+  SnP:S1 g d s NumPorts=3 File="models/TSTFET100.s3p"
+end TSTFET100
+```
+
+Export carries the line through as written, and `part.cpart` does not change. Importing a SPICE model card turns
+its `v<p><q>_max`, `i<p>_max`, `pd_max` and `te_max` ratings into the built cell's limits. A card states them as
+magnitudes, so `vce_max=1.6` becomes `Vce_max=1.6 V Vce_min=-1.6 V`.
+
 **A model never carries a technology.** A part whose substrate would come from a technology — a microstrip line,
 a placed layout — is an S-parameter file in `models/` instead.
 

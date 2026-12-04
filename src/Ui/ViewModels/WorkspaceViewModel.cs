@@ -4649,7 +4649,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         // CellKey is the FOLDER, not the leaf name: two workspaces that reference each other both
         // holding an 'Amp' is ordinary, and the elaborator's library and cycle guard key on this.
-        return new CellResolution(cellName, schematic, parameters, Path.GetFullPath(cellDir), CellCorners.Of(cellDir));
+        return new CellResolution(cellName, schematic, parameters, Path.GetFullPath(cellDir), CellCorners.Of(cellDir),
+                                  CellCorners.LimitsOf(cellDir));
     }
 
     // ---- Help ----------------------------------------------------------------

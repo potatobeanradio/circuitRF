@@ -792,6 +792,7 @@ static int RunDc(string[] args)
         Console.Error.WriteLine(
             $"DC: {(result.Converged ? "converged" : "DID NOT CONVERGE")} in {result.Iterations} " +
             $"iteration(s), residual {result.FinalResidual:G3}");
+        PrintLimitSummary(dcDs);
 
         // Ground is not in the unknown vector; print it anyway so the listing reads as a complete
         // set of node voltages rather than one with a hole where node 0 should be.
@@ -860,6 +861,7 @@ static int RunDcSweep(ParametricSweepAnalysis sweep, Library lib, TestBench tb, 
     Console.Error.WriteLine(failed == 0
         ? $"DC: converged at all {total} point(s)"
         : $"DC: DID NOT CONVERGE at {failed} of {total} point(s)");
+    PrintLimitSummary(ds);
 
     if (measDs is { Cubes.Count: > 0 })
     {
@@ -1039,6 +1041,7 @@ static int RunHb(string[] args)
         // AGAIN, AFTER THE RUN — same reason as `dc`: the engine adds warnings while assembling and
         // solving, long after elaboration finished.
         PrintWarnings(nl, shown);
+        PrintLimitSummary(ds);
         PrintWorkerOutput();
 
         // R-wsp1-12(a) and brief-wsprobe-5's run summary: the same probe line the S-parameter verb
@@ -2588,6 +2591,18 @@ static int RunElab(string[] args)
 /// opened, whether its own Jacobian agrees with its currents — and those were previously visible
 /// only when something threw. A run that merely fails to converge is exactly when they are wanted.</para>
 /// </summary>
+/// <summary>The device-limit summary of a run (<see cref="LimitCheck.Summary"/>): one <c>[circuitRF]</c> line and a JSON note,
+/// read from <c>LimitMargin</c> rather than from the warnings. Nothing for a run with no limits.</summary>
+internal static void PrintLimitSummary(DataCube? margin, DataCube? peak)
+{
+    if (LimitCheck.Summary(margin, peak) is not { } line) return;
+    Console.Error.WriteLine($"[circuitRF] {line}");
+    JsonRun.Note(CliDiagnostics.LimitsSummary(line));
+}
+
+internal static void PrintLimitSummary(DataSet ds)
+    => PrintLimitSummary(ds.Cubes.GetValueOrDefault(LimitCheck.MarginCube), ds.Cubes.GetValueOrDefault(LimitCheck.PeakCube));
+
 static void PrintWorkerOutput()
 {
     foreach (var (name, provider) in ExternalDeviceRegistry.Resolved)

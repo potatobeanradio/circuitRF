@@ -1074,6 +1074,10 @@ internal static class CliDiagnostics
 
     /// <summary>R-aut3-12: one import message, on stderr and in the document. They are how a caller
     /// learns a pin was inferred, a layer was dropped or a variant was skipped.</summary>
+    /// <summary>A run's device-limit summary line (<c>LimitCheck.Summary</c>).</summary>
+    public static Diagnostic LimitsSummary(string text) => Diagnostic.Create(
+        "limits.summary", DiagnosticSeverity.Info, "{text}", ("text", text));
+
     public static Diagnostic ImportMessage(string text) => Diagnostic.Create(
         "import.note", DiagnosticSeverity.Info, "{text}", ("text", text));
 

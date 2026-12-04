@@ -414,6 +414,13 @@ public sealed class CcellFile
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<CcellCorner>? Corners { get; set; }
+
+    /// <summary>
+    /// The cell's device limits in the <c>limits</c> line's own spelling (<c>Vce_max=4 V Ic_max=60m A</c>): every extraction
+    /// writes them as that line inside its <c>define</c>. Null = none, and never written.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Limits { get; set; }
 }
 
 /// <summary>brief-pcd-0 §4.1: what makes a cell a designed cell, and the designer's own settings for it.</summary>

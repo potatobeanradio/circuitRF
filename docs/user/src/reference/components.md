@@ -3096,6 +3096,12 @@ drives the symbol and pin count. The symbol grows with the port count — see
 
 ## Nonlinear devices
 
+**Device limits.** A cell that wraps a device, whether a model-card cell, a kit cell or a `define` of your own, can
+state the device's ratings with a `limits` line (`Vce_max`, `Ic_max`, `Pdiss_max`, `Tj_max`, …). Every DC,
+harmonic-balance, transient and envelope run checks each instance against them on its converged solution, warns when
+one is exceeded, and reports each limit's peak and margin in the `LimitPeak` and `LimitMargin` results. A bare
+primitive cannot carry limits: wrap it in a `define`. See [Netlist › Device limits](netlist.html#w-limits).
+
 ### Symbolically-Defined Device (SDD) {#sdd}
 
 {{symbol: sdd}}
@@ -3936,7 +3942,8 @@ carries temperature and heat instead of voltage and current:
 
 The model's own thermal network (`Rth` in parallel with `Cth`, or its ladder) is already inside the device, from
 `t` to ground. Currents and charges are evaluated at `Temp` plus the rise. So you **read** T to see how hot the
-channel runs, and you **load** T to change how the heat leaves.
+channel runs, and you **load** T to change how the heat leaves. A `Tj_max` limit on the instance
+(`limits X1 Tj_max=200`) is read from the same node: `Temp` plus `V(X1.t)`, wired or not.
 
 **When the T pin is there.** Only a model that self-heats has a thermal node, so only its symbol has the pin. A
 freshly dropped ComposedFET has no `File` yet and shows three pins. **To get the fourth pin, set `File` to a

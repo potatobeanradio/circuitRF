@@ -188,6 +188,16 @@ That split is what makes the output pipeable while the terminal still shows a lo
 convergence notes still scroll past on screen. Redirect `2&gt;/dev/null` to silence them, or
 `2&gt;run.log` to keep them.
 
+**Device limits.** After `dc`, `hb`, `tran` and `env` on a netlist with [device limits](netlist.html#w-limits), one
+more stderr line sums them up, read from the run's `LimitMargin` over every sweep point (not from the warnings):
+
+```text
+[circuitRF] limits: 2 of 7 exceeded; worst X1 Vce_max 5.84 V against 4 V (margin -1.84 V) at Pin = 18
+[circuitRF] limits: 7 checked, all within; least margin X1 Tj_max 12 °C
+```
+
+With `--json` the same line is a note with the id `limits.summary`. A netlist without limits prints nothing.
+
 ## Options every verb takes {#common}
 
 | Option | What it does |

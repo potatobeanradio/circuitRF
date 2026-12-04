@@ -192,6 +192,11 @@ public sealed partial class Elaborator
             globalScope.Bind(Temperature.AmbientGlobalName,
                              _ambientC.ToString(CultureInfo.InvariantCulture));
 
+        // Top-level `limits <path> …` lines, matched against cell instances during the walk.
+        _limitOverrides.Clear();
+        _limitPending.Clear();
+        foreach (var l in tb.InstanceLimits) _limitOverrides[l.Path] = l.Limits;
+
         // The TestBench's instance list IS the root frame — no TopCell lookup.
         FlattenInstances(
             tb.Instances,
@@ -200,6 +205,15 @@ public sealed partial class Elaborator
             currentScope:       globalScope,
             globalScope:        globalScope,
             netlist:            netlist);
+
+        // Post-flatten: the limited instances' pins on their nodes, now that every net has one; an override that met no
+        // cell instance is refused.
+        foreach (var l in tb.InstanceLimits)
+            if (!_limitPending.Any(p => p.Path == l.Path))
+                throw new InvalidOperationException(DeviceLimits.NoInstance(l.Path).Render());
+        foreach (var (path, cell, pins, nets, limits) in _limitPending)
+            netlist.Limited.Add(new LimitedInstance(path, cell, pins,
+                [.. nets.Select(n => n == "0" || !netlist.Nodes.TryGetIndex(n, out int i) ? 0 : i)], limits));
 
         // Post-flatten: an external device's thermal terminal that nothing else reaches has no
         // operating point at all until the host supplies its reference. Runs before anything below
@@ -1013,6 +1027,7 @@ public sealed partial class Elaborator
                 for (int i = 0; i < composed.Ports.Count; i++)
                     portMap[composed.Ports[i]] = ResolveNet(inst.NetBindings[i]);
                 var scope = new Scope(childPath, currentScope) { InstancePath = childPath };
+                RecordLimits(composed, childPath, portMap, scope);
                 if (composedNoiseOff) _noiseOffDepth++;
                 try { FlattenCell(composed, childPath, portMap, scope, globalScope, netlist); }
                 finally { if (composedNoiseOff) _noiseOffDepth--; }
@@ -1032,6 +1047,8 @@ public sealed partial class Elaborator
 
             if (ComponentModelFactory.IsPrimitive(inst.Reference))
             {
+                if (_limitOverrides.ContainsKey(childPath))
+                    throw new InvalidOperationException(DeviceLimits.OnPrimitive(childPath, inst.Reference).Render());
                 // Primitive — resolve nodes and parameters first; model creation may need params (e.g. SnP).
                 // Noise= is the analysis's switch, not the model's parameter: taken off here, before any model sees it.
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
@@ -1395,10 +1412,38 @@ public sealed partial class Elaborator
                     scopeName:   childPath,
                     instanceName: inst.InstanceName);
                 WarnUnreadOverrides(inst, subCell, childPath, netlist);
+                RecordLimits(cornered, childPath, subPortMap, subScope);
 
                 FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist);
             }
         }
+    }
+
+    // ── Device limits ─────────────────────────────────────────────────────────
+
+    /// <summary>The top-level <c>limits</c> lines, by instance path, for the walk to meet.</summary>
+    private readonly Dictionary<string, List<ParameterAssignment>> _limitOverrides = new(StringComparer.Ordinal);
+
+    /// <summary>Each limited instance the walk met: its pins' nets, resolved to nodes once the walk is done.</summary>
+    private readonly List<(string Path, string Cell, List<string> Pins, List<string> Nets, List<DeviceLimit> Limits)> _limitPending = [];
+
+    /// <summary>
+    /// A cell instance's limits — its cell's <c>limits</c> line with the instance's own top-level line over it, key by key —
+    /// evaluated in the cell's scope (so <c>Ic_max=6m*Nx A</c> follows the cell's <c>Nx</c>) and checked against its pins.
+    /// Nothing for an instance with neither.
+    /// </summary>
+    private void RecordLimits(Cell cell, string path, IReadOnlyDictionary<string, string> portMap, Scope scope)
+    {
+        _limitOverrides.TryGetValue(path, out var own);
+        if (own is null && cell.Limits.Count == 0) return;
+        var values = DeviceLimits.Merge(cell.Limits, own).Select(a =>
+        {
+            var v = _evaluator.Eval(a.Expression, scope, a.Unit);
+            return (a.Name, v.Kind == ValueKind.Real ? v.AsReal() : double.NaN);
+        });
+        var limits = DeviceLimits.Resolve(path, cell.Name, cell.Ports, values);
+        _limitPending.Add((path, cell.Name, [.. cell.Ports], [.. cell.Ports.Select(p => portMap.TryGetValue(p, out var n) ? n : "0")],
+                           limits));
     }
 
     // ── Parametric (EM) instances — brief-sdl-6 ───────────────────────────────

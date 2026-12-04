@@ -45,6 +45,16 @@ public static class CellCorners
         catch { return []; }
     }
 
+    /// <summary>The device limits in the <c>.ccell</c> at <paramref name="cellDir"/>, as its <c>define</c>'s <c>limits</c> line
+    /// reads them; empty when it has none or does not read. A token that is no binding is kept, for the run to refuse.</summary>
+    public static List<ParameterAssignment> LimitsOf(string cellDir)
+    {
+        string path = Path.Combine(cellDir, CellFolder.CcellFileName);
+        if (!File.Exists(path)) return [];
+        try { return CellPersistence.LoadFromFile(path).Limits is { } text ? Core.Netlist.CnlReader.ParseLimits(text) : []; }
+        catch { return []; }
+    }
+
     /// <summary><c>0.9 pF</c> → (<c>0.9</c>, <c>pF</c>); <c>0.9</c> → (<c>0.9</c>, the parameter's unit).</summary>
     public static (string Expression, string? Unit) Split(string text, string? parameterUnit)
     {

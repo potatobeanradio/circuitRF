@@ -1727,6 +1727,48 @@ several variables; the innermost analysis is what each point solves.</p>
 its voltages, currents and every measurement read from them are NaN there, so a plot leaves a gap rather than drawing the
 last iterate as though it were an answer. The run's notes say so, and its warnings give each such point's residual. The
 next point starts from the last one that converged.</p>
+<h2 id="device-limits">Device limits</h2>
+<p>A netlist whose cells carry <a href="netlist.html#w-limits">device limits</a> gets two more results from every DC,
+harmonic-balance, transient and envelope run, on an axis <code>limit</code> labelled <code>&lt;instance&gt;:&lt;key&gt;</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LimitPeak</code></td>
+<td>the maximum reached for a <code>_max</code> limit, the minimum for a <code>_min</code> limit, the mean for <code>Pdiss</code></td>
+</tr>
+<tr>
+<td><code>LimitMargin</code></td>
+<td><code>limit − peak</code> for <code>_max</code>, <code>peak − limit</code> for <code>_min</code>; negative means the limit was exceeded</td>
+</tr>
+</tbody>
+</table>
+<p>They are read from the converged solution, never from the solver's iterates, and are NaN at a point that did not
+converge. Over a sweep they gain the sweep's axes, so the margin can be plotted against drive like any other result. A
+netlist without limits gets neither.</p>
+<p>How each analysis takes the peak:</p>
+<ul>
+<li><strong>DC</strong>: the operating point itself.</li>
+<li><strong>Harmonic balance, one tone</strong>: each node's spectrum is put on a grid of at least 128 samples and at least 16 per cycle
+of the highest harmonic. A grid can read a component at harmonic k low by at most 1 − cos(πk/N) of its amplitude:
+at most 1.9 % of the highest harmonic's and 0.03 % of the fundamental's at five harmonics.</li>
+<li><strong>Harmonic balance, two or more tones</strong>: the mixing products are put on the tone lattice's own samples (a grid four
+times finer per tone on the rectangular two-tone path). These are not refined further, so a peak between samples can
+be read low.</li>
+<li><strong>Transient</strong>: every accepted step, not the output grid, which could step over the peak. The window is from
+<code>MeasureFrom</code> to <code>Stop</code>, or the whole run when <code>MeasureFrom</code> is unset. <code>Pdiss</code> is a time-weighted mean. A run by the
+external solver (<code>Solver=ngspice</code>) is not checked, and says so.</li>
+<li><strong>Envelope</strong>: every recorded step after the settle skip the record's averages use, each step's products put on a
+carrier period (or on the lattice's samples with two fundamentals).</li>
+</ul>
+<p>The same pass checks each <code>ComposedFET</code> against the range its model was trained over (see
+<a href="cmodel.html#domain"><code>.cmodel</code> › Training domain</a>). It adds no result, only the warning. Loadpull, S-parameter and
+oscillator runs are not checked.</p>
 <h2 id="loadpull">Loadpull / Sourcepull</h2>
 <p><strong>Computes:</strong> figures of merit (Pout, gain, efficiency, PAE) as the load (or source) reflection
 coefficient is swept over a grid on the Smith chart — the classic loadpull experiment — ready to

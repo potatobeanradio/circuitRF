@@ -254,6 +254,18 @@ public sealed class TransientEngine
             p.StopWhen?.Invoke(tOut[nextOut - 1], v0);   // the start is never where a seed settles
         }
 
+        // The device-limit check reads every accepted step (the output grid could step over a peak), from MeasureFrom on.
+        var limitNodes = LimitCheck.Rows(_nl);
+        var limitT = new List<double>();
+        var limitV = new List<double[]>();
+        void LimitRecord(double at, double[] x)
+        {
+            if (limitNodes.Length == 0 || at < p.MeasureFromS) return;   // NaN MeasureFrom: every step
+            limitT.Add(at);
+            limitV.Add([.. limitNodes.Select(n => x[n - 1])]);
+        }
+        LimitRecord(0, x0);
+
         var stepTimes = p.SaveSteps ? new List<double> { 0.0 } : null;
         var stepVals = p.SaveSteps ? new List<double[]> { Snap(x0)[..nRec] } : null;
         var stepKinds = p.SaveSteps ? new List<char> { 'S' } : null;
@@ -413,6 +425,7 @@ public sealed class TransientEngine
                 if (p.StopWhen is { } stop && stop(tOut[nextOut - 1], vOut)) { nOut = nextOut; stopped = true; break; }
             }
             if (stopped) break;
+            LimitRecord(tNew, x!);
             stepTimes?.Add(tNew);
             stepVals?.Add(snap[..nRec]);
             stepKinds?.Add(be ? 'E' : p.Method == TransientMethod.Trap ? 'T' : 'G');
@@ -478,6 +491,7 @@ public sealed class TransientEngine
             NewtonPathUsed = _useInterface ? TransientNewtonPath.Interface : TransientNewtonPath.Full, InterfaceCount = _nIf,
             Fits = [.. _real?.Fits ?? []], Lines = [.. _real?.Lines ?? []], FitBandHz = _real?.FMaxHz ?? 0,
             StoppedAtS = stoppedAt, StopReason = stopReason,
+            LimitTime = [.. limitT], LimitV = [.. limitV],
         };
         return r;
 

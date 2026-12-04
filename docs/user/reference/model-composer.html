@@ -366,7 +366,8 @@ current's own conductance at the edge it leaves, capped at ten times its largest
 a gate current below pinch-off, the continuation stays flat; where it is steep, as the forward gate diode, it stays steep.
 The Current step reports that conductance at each current's lowest and highest <code>Vgs</code>, as
 <code>IgGs 2e-09 S at −6 V, 4.9 S at 1 V</code>. The data is still the better answer: keep it wider than the voltages the circuit
-will reach, because beyond it the current is a continuation, not the device's.</p>
+will reach, because beyond it the current is a continuation, not the device's. A run that goes there says so: it names
+the instance, the input and how far past the data it went (see <a href="cmodel.html#domain"><code>.cmodel</code> › Training domain</a>).</p>
 <h2 id="ann-training">How an ANN is trained</h2>
 <p>An ANN constituent is a small network, two hidden layers of 8 <code>tanh</code> neurons by default, trained by circuitRF's own
 trainer. It trains on two kinds of target, alone or together:</p>

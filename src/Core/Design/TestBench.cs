@@ -28,6 +28,12 @@ public sealed class TestBench(string name)
     public string? Technology { get; set; }
 
     /// <summary>
+    /// Top-level <c>limits &lt;instance path&gt; key=value …</c> lines: one cell instance's own device limits, overriding its
+    /// cell's key by key (<see cref="Elaboration.DeviceLimits"/>). Empty for every netlist that states none.
+    /// </summary>
+    public List<InstanceLimits> InstanceLimits { get; } = [];
+
+    /// <summary>
     /// User-defined expression functions declared at netlist top level (`name(a, b) = expr`).
     /// The expression engine has supported these since v1; this is where a .cnl declares them.
     /// </summary>
@@ -80,6 +86,9 @@ public sealed class TestBench(string name)
     [System.Text.Json.Serialization.JsonIgnore]
     public Expressions.IStatisticalDraws? StatisticalDraws { get; set; }
 }
+
+/// <summary>One top-level <c>limits</c> line: the instance it names and its bindings.</summary>
+public sealed record InstanceLimits(string Path, List<ParameterAssignment> Limits);
 
 /// <summary>
 /// Opaque round-trippable record for a .cnl directive whose grammar is deferred.

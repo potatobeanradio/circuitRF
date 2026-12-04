@@ -23,6 +23,8 @@ namespace CircuitRF.Engine;
 ///   "__OpVars"         provenance for the opvar axis, so the picker can group and filter.
 ///   "WireTemp"         Real °C, axis [wire array] — each wBond array's hottest wire, solved from its DC current
 ///                      (or its fixed Temp); "WireTempState" beside it. Both absent with no wBond (WireTemperatureCubes).
+///   "LimitPeak"        Real, axis [limit] — each device limit's value at this point; "LimitMargin" beside it. Both absent
+///                      when the netlist states no limits (LimitCheck).
 /// A standalone DC run yields scalars per node/probe (an operating-point table); wrapping DC in a
 /// ParametricSweep prepends the sweep axes via StackSweepAxis → a plottable [sweep…, node] V cube
 /// and [sweep…, branch] I cube.
@@ -100,6 +102,7 @@ public static class DcResultPacker
             WireTemperatureCubes.Add(ds, WireTemperatureCubes.Compute(nl, wbonds,
                 (path, model) => WBondArrayCurrents.Dc(dc.WBondArrayCurrents.TryGetValue(path, out var i) ? i : new double[model.ArrayCount]),
                 dc.Converged, "at the operating point"));
+        LimitCheck.For(nl)?.AddDc(dc.NodeVoltages).Finish(ds, dc.Converged, "DC", "");
 
         var labeled = nodeNames.Where(nm => nl.Nodes.LabeledNames.Contains(nm)).Distinct().ToArray();
         if (labeled.Length > 0)

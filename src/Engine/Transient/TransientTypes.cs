@@ -136,6 +136,10 @@ public sealed class TransientRunResult
     /// reached Stop.</summary>
     public double? StoppedAtS { get; init; }
     public string? StopReason { get; init; }
+    /// <summary>The device-limit check's nodes (<see cref="LimitCheck.Rows"/>) at the start and every accepted step from
+    /// MeasureFrom on: the times, and [step][node]. Empty when the netlist checks nothing.</summary>
+    public double[] LimitTime { get; init; } = [];
+    public double[][] LimitV { get; init; } = [];
 }
 
 /// <summary>What a run would be, solved for nothing (<see cref="TransientEngine.Plan"/>).</summary>
