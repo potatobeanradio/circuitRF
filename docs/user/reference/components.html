@@ -1786,6 +1786,11 @@ loadpull and pursuit engines assign it the source role, which stamps a single-to
 it, behind the impedance it presents. The generator is calibrated to <em>available</em> power —
 |V<sub>s</sub>| = √(8·P<sub>avl</sub>·Re Z<sub>1</sub>) — so the power you ask for and the impedance the
 DUT is driven from stay consistent as either one moves across the sweep.</p>
+<p><strong>Two tones.</strong> A <a href="simulations.html#lp-two-tone">two-tone loadpull</a> stamps the generator at both tones,
+<code>Tone</code> ∓ <code>ToneSpacing</code>/2, each at the per-tone |V<sub>s</sub>| and in phase. Every tuner still measures its bands from
+<code>Tone</code>, so both carriers and their IM3 products see <code>Z[1]</code> (or the grid point), and the difference frequency between
+the tones is band 0 and sees <strong><code>Zdefault</code></strong>: that is the baseband termination, which sets how far the lower and upper
+IM3 differ.</p>
 <p><strong>The drive level is not a tuner parameter.</strong> There is no <code>Pavl</code> row on the component, because the
 sweep over drive belongs to the run, not to the part. The ladder is set in the analysis: <strong>Pin start
 (dBm)</strong>, <strong>Pin max (dBm)</strong> and <strong>Pin step (dB)</strong> in the Loadpull and Loadpull Pursuit setup, walked

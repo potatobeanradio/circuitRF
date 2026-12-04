@@ -248,6 +248,9 @@ canonical cubes (plus `GammaLoad`/`ZLoad` built by `BuildLoadpullDataSet`):
 | `Zin_real` / `Zin_imag` | **absent**               | NOT imported today → Zin column omitted until added |
 | `trans_phase` (AM/PM)   | **absent**               | NOT imported today → AM/PM column omitted until added |
 | IRL                     | **absent**               | NOT imported today → see item 2 |
+| `IM3L_dBc` / `IM3U_dBc` | same names (pass-through) | two-tone loadpull; header "IM3 lower (dBc)" / "IM3 upper (dBc)" |
+| `IM3L_dBm` / `IM3U_dBm` | same names (pass-through) | two-tone loadpull; header "IM3 lower (dBm)" / "IM3 upper (dBm)" |
+| `OIP3_dBm`              | same name (pass-through)  | two-tone loadpull; header "OIP3 (dBm)"; auto-fill adds it and `IM3L_dBc` when present |
 
 Consequences for the standard column set (§4):
 - **Always available** (core cubes present): Freq, Zload (from `ZLoad`/MXP-MXE), Power (`Pout`), Efficiency

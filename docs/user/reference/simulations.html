@@ -1815,6 +1815,65 @@ ladder, <code>NF</code> equals the <a href="#sp-noise">S-parameter noise analysi
 contours are the circles <code>ns_circle</code> draws.</p>
 <p>It costs about one Newton iteration per drive level. On a <a href="#loadpull-pursuit">pursuit</a>, the same keys add <code>NF</code> to its
 follow-on loadpull. The search itself does not read noise.</p>
+<h3 id="lp-two-tone">Two-tone loadpull</h3>
+<p><code>ToneSpacing</code> makes a loadpull two-tone: the source tuner drives two equal tones at <code>Tone</code> ∓ <code>ToneSpacing</code>/2, and
+every grid point gets its third-order intermodulation beside Pout, gain and PAE. The contour plot then draws IM3 or
+OIP3 over the Smith chart, at a constant drive or a constant output power.</p>
+<pre><code>analysis LP1 type=loadpull Tone=2.4 ToneUnit=GHz ToneSpacing=10 ToneSpacingUnit=MHz LoadTuner=TL SourceTuner=TS Grid=&quot;load.gam&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ToneSpacing</code>, <code>ToneSpacingUnit</code></td>
+<td>The spacing Δf between the tones. Absent or <code>0</code> is the single-tone run, unchanged. A variable with its own unit wins over <code>ToneSpacingUnit</code>, as for <code>Tone</code>.</td>
+<td>absent</td>
+</tr>
+<tr>
+<td><code>MaxMixOrder</code></td>
+<td>The mixing order kept, |k1| + |k2| ≤ order, as on a <a href="#two-tone">two-tone harmonic balance</a>. 3 keeps IM3 and runs about four times faster; on a GaN stage 5 moved IM3 by 0.06 dB typically, 0.16 dB at most.</td>
+<td><code>5</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the numbers mean.</strong></p>
+<ul>
+<li><code>Tone</code> is still the centre: the frequency the <code>.gam</code> block is chosen for, and the one each tuner band is measured from.</li>
+<li><code>PinStart</code>, <code>PinStep</code>, <code>PinMax</code> and <code>Tickle</code> are <strong>per tone</strong>. In the dialog the Pin labels say so.</li>
+<li><code>Pout</code> and the delivered and available input powers are the <strong>sums over both carriers</strong>, so DE and PAE stay true and
+Gt is the per-tone gain. The compression stop reads that gain.</li>
+<li><code>IM3L_dBc</code> is P(2f1 − f2)/P(f1) and <code>IM3U_dBc</code> is P(2f2 − f1)/P(f2), the convention the <a href="#two-tone">two-tone measurements</a>
+use. <code>IM3L_dBm</code> and <code>IM3U_dBm</code> are the products' powers into the load. <code>OIP3_dBm</code> is the worse side of
+P_tone + (P_tone − P_IM3)/2.</li>
+<li>All five are <code>[gridPoint, pinStep]</code>, NaN where a drive level did not converge or was never reached. Each is a contour
+metric, a summary-table column (auto-fill adds <code>IM3L_dBc</code> and <code>OIP3_dBm</code>), and a <code>.spl</code> column.</li>
+<li><code>V</code>, <code>INl</code> and <code>Iin</code> carry a <code>mixIndex</code> axis labelled <code>(k1,k2)</code> in place of <code>harmonic</code>. <strong>Zin, IRL and AM-PM are not
+derived</strong> for a two-tone run, since they are defined at one tone.</li>
+</ul>
+<p><strong>The terminations.</strong> A tuner presents one impedance per band, and a band is measured from <code>Tone</code>: both carriers and
+every IM3 product fall in band 1 and see the swept termination. This is the band model a mechanical tuner gives over a
+narrow spacing. Harmonic bands work as in a single-tone run, so <code>TuneHarm=2</code> sweeps the 2f1 / f1+f2 / 2f2 cluster. The
+difference frequency f2 − f1 is band 0 and sees <strong><code>Zdefault</code></strong>, which usually is a near-short. That is the best case
+for IM3, and the baseband impedance is what makes the lower and upper IM3 differ. Set <code>Zdefault</code> deliberately when
+the bias network's impedance at Δf matters.</p>
+<p><strong>Precision.</strong> IM3 is read from the solved spectrum, so the smallest IM3 current the run resolves is bounded by the
+absolute <code>Tol</code> (amperes). At low drive, where IM3 is 60 dB or more below the carriers, tighten <code>Tol</code> until the IM3
+contours stop moving.</p>
+<p><strong>Refused, with a coded message each:</strong> a negative or non-finite <code>ToneSpacing</code>; a spacing of <code>Tone</code>/3 or more, where
+2f1 − f2 leaves band 1; <code>MaxMixOrder</code> below 3; tones that are low harmonics of one fundamental (3 and 4 GHz, say),
+whose products cannot be told apart; and <code>Noise=yes</code>, since the <a href="#lp-noise">loadpull noise</a> read is single-tone. A
+size above the multi-tone ceiling gets the harmonic-balance refusal, which names the order that fits. A wire whose
+temperature is solved reports <code>WireTemp</code> as NaN in a two-tone run, with a warning.</p>
+<p>The method is harmonic balance over the two-tone mixing lattice
+(<a href="https://doi.org/10.1109/22.3525">Kundert, Sorkin and Sangiovanni-Vincentelli, 1988</a>). On why the baseband termination
+sets the IM3 asymmetry, see <a href="https://doi.org/10.1109/TMTT.2002.802321">Carvalho and Pedro, 2002</a> and, for PAs,
+<a href="https://doi.org/10.1109/JSSC.2003.820860">Fager et al., 2004</a>.</p>
 <h3 id="gam-file">The termination grid file (<code>.gam</code>)</h3>
 <p>The grid of terminations a loadpull visits lives in a small, human-readable text file with a
 <code>.gam</code> extension — one termination per line. It is kept <em>out</em> of the netlist on purpose: a grid is
@@ -2280,6 +2339,8 @@ the last converged, non-tickle drive step — rather than the raw <code>[gridPoi
 <code>lpp</code> prints its MXP and MXE optima first, then the follow-on grid. Both take the HB options above,
 plus <code>--pin</code>, <code>--compression</code>, and one grid option each: <code>--grid</code> for <code>lp</code>, <code>--out-grid</code> for <code>lpp</code>.
 <code>lp</code> also exports <code>.spl</code> and <code>.lpcwave</code>, the loadpull interchange formats the Data Display reads back.
+A <a href="#lp-two-tone">two-tone</a> directive needs no new option: <code>--pin</code> is per tone, <code>--set</code> drives a <code>ToneSpacing</code>
+variable, the banner says &quot;two-tone, Δf = …&quot;, and the table adds <code>IM3L</code>, <code>IM3U</code> (dBc) and <code>OIP3</code> (dBm) columns.
 <a href="cli.html#lp">Full detail</a>.</p>
 <h3 id="cli-em">Electromagnetic extraction from the command line</h3>
 <pre><code class="language-netlist">dotnet run --project src/Cli -- em Amp.cem

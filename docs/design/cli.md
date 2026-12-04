@@ -519,6 +519,14 @@ Swept results are printed **per sweep point**. The grid axis is located by NAME 
 position, because a sweep prepends one axis per nesting level: taking the last axis would read a
 two-frequency run as one grid of twice the size with half its rows mislabelled.
 
+### 6.3a Two-tone loadpull
+
+A directive with `ToneSpacing` needs no new flag. `--pin` is per tone, `--set` drives a `ToneSpacing` variable, and
+`ApplyLoadpullOverrides` copies the two-tone keys like every other field (the parity test in
+`AnalysisClonePropertyParityTests` holds that for any new one). The banner adds "two-tone, Δf = …", and
+`LoadpullResultSummary.SummarizeGrid` adds `IM3L`, `IM3U` (dBc) and `OIP3` (dBm) columns only when the cubes exist, so
+a single-tone table and its `--json` are unchanged.
+
 ### 6.4 `.spl` / `.lpcwave` export
 
 `lp -o out.spl` writes through `RfCore.Loadpull.SplWriter` rather than `DataSetExporter`. These are

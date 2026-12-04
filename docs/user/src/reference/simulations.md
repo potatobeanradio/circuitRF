@@ -1251,6 +1251,57 @@ contours are the circles `ns_circle` draws.
 It costs about one Newton iteration per drive level. On a [pursuit](#loadpull-pursuit), the same keys add `NF` to its
 follow-on loadpull. The search itself does not read noise.
 
+### Two-tone loadpull {#lp-two-tone}
+
+`ToneSpacing` makes a loadpull two-tone: the source tuner drives two equal tones at `Tone` ∓ `ToneSpacing`/2, and
+every grid point gets its third-order intermodulation beside Pout, gain and PAE. The contour plot then draws IM3 or
+OIP3 over the Smith chart, at a constant drive or a constant output power.
+
+```
+analysis LP1 type=loadpull Tone=2.4 ToneUnit=GHz ToneSpacing=10 ToneSpacingUnit=MHz LoadTuner=TL SourceTuner=TS Grid="load.gam"
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `ToneSpacing`, `ToneSpacingUnit` | The spacing Δf between the tones. Absent or `0` is the single-tone run, unchanged. A variable with its own unit wins over `ToneSpacingUnit`, as for `Tone`. | absent |
+| `MaxMixOrder` | The mixing order kept, \|k1\| + \|k2\| ≤ order, as on a [two-tone harmonic balance](#two-tone). 3 keeps IM3 and runs about four times faster; on a GaN stage 5 moved IM3 by 0.06 dB typically, 0.16 dB at most. | `5` |
+
+**What the numbers mean.**
+
+- `Tone` is still the centre: the frequency the `.gam` block is chosen for, and the one each tuner band is measured from.
+- `PinStart`, `PinStep`, `PinMax` and `Tickle` are **per tone**. In the dialog the Pin labels say so.
+- `Pout` and the delivered and available input powers are the **sums over both carriers**, so DE and PAE stay true and
+  Gt is the per-tone gain. The compression stop reads that gain.
+- `IM3L_dBc` is P(2f1 − f2)/P(f1) and `IM3U_dBc` is P(2f2 − f1)/P(f2), the convention the [two-tone measurements](#two-tone)
+  use. `IM3L_dBm` and `IM3U_dBm` are the products' powers into the load. `OIP3_dBm` is the worse side of
+  P_tone + (P_tone − P_IM3)/2.
+- All five are `[gridPoint, pinStep]`, NaN where a drive level did not converge or was never reached. Each is a contour
+  metric, a summary-table column (auto-fill adds `IM3L_dBc` and `OIP3_dBm`), and a `.spl` column.
+- `V`, `INl` and `Iin` carry a `mixIndex` axis labelled `(k1,k2)` in place of `harmonic`. **Zin, IRL and AM-PM are not
+  derived** for a two-tone run, since they are defined at one tone.
+
+**The terminations.** A tuner presents one impedance per band, and a band is measured from `Tone`: both carriers and
+every IM3 product fall in band 1 and see the swept termination. This is the band model a mechanical tuner gives over a
+narrow spacing. Harmonic bands work as in a single-tone run, so `TuneHarm=2` sweeps the 2f1 / f1+f2 / 2f2 cluster. The
+difference frequency f2 − f1 is band 0 and sees **`Zdefault`**, which usually is a near-short. That is the best case
+for IM3, and the baseband impedance is what makes the lower and upper IM3 differ. Set `Zdefault` deliberately when
+the bias network's impedance at Δf matters.
+
+**Precision.** IM3 is read from the solved spectrum, so the smallest IM3 current the run resolves is bounded by the
+absolute `Tol` (amperes). At low drive, where IM3 is 60 dB or more below the carriers, tighten `Tol` until the IM3
+contours stop moving.
+
+**Refused, with a coded message each:** a negative or non-finite `ToneSpacing`; a spacing of `Tone`/3 or more, where
+2f1 − f2 leaves band 1; `MaxMixOrder` below 3; tones that are low harmonics of one fundamental (3 and 4 GHz, say),
+whose products cannot be told apart; and `Noise=yes`, since the [loadpull noise](#lp-noise) read is single-tone. A
+size above the multi-tone ceiling gets the harmonic-balance refusal, which names the order that fits. A wire whose
+temperature is solved reports `WireTemp` as NaN in a two-tone run, with a warning.
+
+The method is harmonic balance over the two-tone mixing lattice
+([Kundert, Sorkin and Sangiovanni-Vincentelli, 1988](https://doi.org/10.1109/22.3525)). On why the baseband termination
+sets the IM3 asymmetry, see [Carvalho and Pedro, 2002](https://doi.org/10.1109/TMTT.2002.802321) and, for PAs,
+[Fager et al., 2004](https://doi.org/10.1109/JSSC.2003.820860).
+
 ### The termination grid file (`.gam`) {#gam-file}
 
 The grid of terminations a loadpull visits lives in a small, human-readable text file with a
@@ -1769,6 +1820,8 @@ the last converged, non-tickle drive step — rather than the raw `[gridPoint ×
 `lpp` prints its MXP and MXE optima first, then the follow-on grid. Both take the HB options above,
 plus `--pin`, `--compression`, and one grid option each: `--grid` for `lp`, `--out-grid` for `lpp`.
 `lp` also exports `.spl` and `.lpcwave`, the loadpull interchange formats the Data Display reads back.
+A [two-tone](#lp-two-tone) directive needs no new option: `--pin` is per tone, `--set` drives a `ToneSpacing`
+variable, the banner says "two-tone, Δf = …", and the table adds `IM3L`, `IM3U` (dBc) and `OIP3` (dBm) columns.
 [Full detail](cli.html#lp).
 
 ### Electromagnetic extraction from the command line {#cli-em}

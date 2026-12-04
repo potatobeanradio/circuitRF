@@ -1286,7 +1286,8 @@ static int RunLoadpull(string[] args, bool pursuit)
                 $"Loadpull '{lpa.Name}': f0={p.ToneHz / 1e9:G6} GHz, {p.Grid.Points.Count} grid point(s) " +
                 $"({(p.SweepLoad ? "load" : "source")} tuner, harmonic {p.TuneHarm}), " +
                 $"Pin {p.PinStartDbm:G3}:{p.PinStepDb:G3}:{p.PinMaxDbm:G3} dBm to {p.Compression:G3} dB " +
-                $"{(p.UseGt ? "Gt" : "Gp")} compression");
+                $"{(p.UseGt ? "Gt" : "Gp")} compression" +
+                (p.TwoTone ? $", two-tone, Δf = {p.ToneSpacingHz / 1e6:G6} MHz (Pin per tone)" : ""));
 
             // Enriched exactly as the GUI enriches it (SchematicRunService), so the derived display
             // metrics — Pout_dBm, Zin, IRL, AMPM — are present in a headless export too. Without this
@@ -1518,6 +1519,9 @@ internal static Analysis ApplyLoadpullOverrides(
                     NoiseInExpr          = l.NoiseInExpr,
                     NoiseOutExpr         = l.NoiseOutExpr,
                     NoiseSidebandExpr    = l.NoiseSidebandExpr,
+                    ToneSpacingExpr      = l.ToneSpacingExpr,
+                    ToneSpacingUnit      = l.ToneSpacingUnit,
+                    MaxMixOrderExpr      = l.MaxMixOrderExpr,
                     SourceDirectory      = l.SourceDirectory,
                     Enabled              = l.Enabled,
                 };
@@ -1681,8 +1685,10 @@ static void PrintLoadpullGrid(LoadpullGridSummary s, int maxRows, bool allPoints
         if (s.OuterAxes.Count > 0)
             Console.WriteLine($"  [{RowLabel(OuterAxesPlusOne(s.OuterAxes), o)}]");
 
+        bool im = s.Columns.Any(c => c.Column == "IM3L");   // a two-tone run's
         Console.WriteLine($"    {"#",3}  {"GammaLoad",-20}{"ZLoad (ohm)",-22}{"stop",-13}" +
-                          $"{"Pavl",9}{"Pout",9}{"Gt",8}{"DE%",8}{"PAE%",8}");
+                          $"{"Pavl",9}{"Pout",9}{"Gt",8}{"DE%",8}{"PAE%",8}" +
+                          (im ? $"{"IM3L",9}{"IM3U",9}{"OIP3",9}" : ""));
 
         int shown = allPoints ? s.GridPoints : Math.Min(s.GridPoints, maxRows);
         for (int g = 0; g < shown; g++)
@@ -1695,7 +1701,8 @@ static void PrintLoadpullGrid(LoadpullGridSummary s, int maxRows, bool allPoints
             Console.WriteLine(
                 $"    {g,3}  {gam,-20}{z,-22}{LoadpullResultSummary.StopName(row.StopCode),-13}" +
                 $"{Cell(row, s, "Pavl"),9}{Cell(row, s, "Pout"),9}{Cell(row, s, "Gt"),8}" +
-                $"{Cell(row, s, "Efficiency"),8}{Cell(row, s, "PAE"),8}");
+                $"{Cell(row, s, "Efficiency"),8}{Cell(row, s, "PAE"),8}" +
+                (im ? $"{Cell(row, s, "IM3L"),9}{Cell(row, s, "IM3U"),9}{Cell(row, s, "OIP3"),9}" : ""));
         }
         if (shown < s.GridPoints)
             Console.WriteLine($"    … {s.GridPoints - shown} more point(s) — use --all or --rows N");

@@ -207,6 +207,9 @@ namespace CircuitRF.Render.DataDisplay
             "DE" or "PAE" or "Efficiency"           => "Efficiency",
             "AMPM_deg"                              => "AM/PM",
             "IRL_dB"                                => "IRL",
+            "IM3L_dBc" or "IM3L_dBm"                => "IM3 lower",
+            "IM3U_dBc" or "IM3U_dBm"                => "IM3 upper",
+            "OIP3_dBm"                              => "OIP3",
             "Zin_real"                              => "Zin (real)",
             "Zin_imag"                              => "Zin (imag)",
             _                                       => metric,
@@ -222,6 +225,8 @@ namespace CircuitRF.Render.DataDisplay
             "DE" or "PAE" or "Efficiency"           => "%",
             "AMPM_deg"                              => "deg",
             "IRL_dB"                                => "dB",
+            "IM3L_dBc" or "IM3U_dBc"                => "dBc",
+            "IM3L_dBm" or "IM3U_dBm" or "OIP3_dBm"  => "dBm",
             "Zin_real" or "Zin_imag"                => "Ω",
             _                                       => "",
         };
@@ -244,6 +249,8 @@ namespace CircuitRF.Render.DataDisplay
             "Gain" or "Gt" or "Gp" or "Gt_dB" or "Gp_dB" => "Gain",
             "DE" or "PAE" or "Efficiency"             => "Efficiency",
             "PinInc_dBm" or "PinDel_dBm" or "PavlDbm" => "InputPower",
+            "IM3L_dBc" or "IM3L_dBm"                  => "IM3L",   // two-tone loadpull: one side, in dBc or dBm
+            "IM3U_dBc" or "IM3U_dBm"                  => "IM3U",
             _                                         => metric ?? "",
         };
 
@@ -399,6 +406,9 @@ namespace CircuitRF.Render.DataDisplay
             "Gain" or "Gt_dB" or "Gp_dB" or "Gt" or "Gp" => (-10.0, 0.5,  50.0),
             "AMPM_deg" or "AMPM"          => (-200.0, 5.0, 200.0),
             "IRL_dB"                      => (-60.0, 2.0,   0.0),
+            "IM3L_dBc" or "IM3U_dBc"      => (-100.0, 1.0,  0.0),
+            "IM3L_dBm" or "IM3U_dBm"      => (-100.0, 1.0, 40.0),
+            "OIP3_dBm"                    => (-10.0, 0.5,  70.0),
             "PinInc_dBm" or "PinDel_dBm"  => (-30.0, 0.5,  60.0),
             _ when RfCore.Loadpull.LoadpullWaves.IsHarmonicPowerMetric(metric) => (-60.0, 1.0, 60.0),
             _                             => (  0.0, 1.0,  10.0),

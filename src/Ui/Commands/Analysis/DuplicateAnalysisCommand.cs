@@ -194,6 +194,9 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 NoiseInExpr       = lp.NoiseInExpr,
                 NoiseOutExpr      = lp.NoiseOutExpr,
                 NoiseSidebandExpr = lp.NoiseSidebandExpr,
+                ToneSpacingExpr   = lp.ToneSpacingExpr,
+                ToneSpacingUnit   = lp.ToneSpacingUnit,
+                MaxMixOrderExpr   = lp.MaxMixOrderExpr,
                 SourceDirectory   = lp.SourceDirectory,
             },
 

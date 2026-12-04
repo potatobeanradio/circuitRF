@@ -73,6 +73,22 @@
                 <TextBlock Text="{Binding TonePreview}" FontSize="10" Opacity="0.55"/>
             </StackPanel>
 
+            <!-- ── Two-tone: tones at f₀ ∓ spacing/2 ─────────────────────────── -->
+            <StackPanel Spacing="2">
+                <CheckBox Content="Two-tone" IsChecked="{Binding TwoTone, Mode=TwoWay}" FontSize="11"
+                          ToolTip.Tip="Drive two tones at f₀ ∓ spacing/2 and add IM3 and OIP3 to the results."/>
+                <StackPanel Spacing="2" IsVisible="{Binding TwoTone}">
+                    <TextBlock Text="Tone spacing" FontSize="10" Opacity="0.6"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding ToneSpacingCoeff, Mode=TwoWay}" FontSize="11"/>
+                        <ComboBox Grid.Column="1"
+                                  Classes="unit-combo"
+                                  ItemsSource="{x:Static vm:LpBodyViewModel.FreqUnits}"
+                                  SelectedItem="{Binding ToneSpacingUnit, Mode=TwoWay}"/>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+
             <!-- ── Grid (.gam) file + Browse ────────────────────────────────── -->
             <StackPanel Spacing="2">
                 <TextBlock Text="Grid (.gam file)" FontSize="10" Opacity="0.6"/>
@@ -89,17 +105,17 @@
             <!-- ── Pin start / max / step ───────────────────────────────────── -->
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Pin start (dBm)" FontSize="10" Opacity="0.6"/>
+                    <TextBlock Text="{Binding PinStartLabel}" FontSize="10" Opacity="0.6"/>
                     <TextBox Text="{Binding PinStartExpr, Mode=TwoWay}" FontSize="11"/>
                     <TextBlock Text="{Binding PinStartPreview}" FontSize="10" Opacity="0.55"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Text="Pin max (dBm)" FontSize="10" Opacity="0.6"/>
+                    <TextBlock Text="{Binding PinMaxLabel}" FontSize="10" Opacity="0.6"/>
                     <TextBox Text="{Binding PinMaxExpr, Mode=TwoWay}" FontSize="11"/>
                     <TextBlock Text="{Binding PinMaxPreview}" FontSize="10" Opacity="0.55"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="2">
-                    <TextBlock Text="Pin step (dB)" FontSize="10" Opacity="0.6"/>
+                    <TextBlock Text="{Binding PinStepLabel}" FontSize="10" Opacity="0.6"/>
                     <TextBox Text="{Binding PinStepExpr, Mode=TwoWay}" FontSize="11"/>
                     <TextBlock Text="{Binding PinStepPreview}" FontSize="10" Opacity="0.55"/>
                 </StackPanel>
@@ -207,6 +223,12 @@
                             <TextBlock Text="{Binding GuardHarmonicPreview}" FontSize="10" Opacity="0.55"/>
                         </StackPanel>
                     </Grid>
+
+                    <!-- Max mix order (two-tone only) -->
+                    <StackPanel Spacing="2" IsVisible="{Binding TwoTone}">
+                        <TextBlock Text="Max mix order" FontSize="10" Opacity="0.6"/>
+                        <TextBox Text="{Binding MaxMixOrderExpr, Mode=TwoWay}" FontSize="11"/>
+                    </StackPanel>
 
                     <!-- Grid points at once (LP-1) -->
                     <StackPanel Spacing="2">

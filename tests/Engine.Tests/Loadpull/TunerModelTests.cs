@@ -126,6 +126,33 @@ public class TunerModelTests(ITestOutputHelper output)
         output.WriteLine($"|Vs|_expected={expectedVs:F6} V, stamped={driven[0].Real:F6} V ✓");
     }
 
+    /// <summary>Two-tone loadpull: the drive is stamped at each tone, at the per-tone |Vs| and phase 0, and not at the centre,
+    /// which stays the band ruler (the tones see Z[1]). Without the tones the drive is the tone alone, as before.</summary>
+    [Fact]
+    public void SourceTuner_DrivesEachTone_AndNotTheCentre()
+    {
+        var tm = new TunerModel("Src", new Dictionary<int, Complex> { [1] = new Complex(25, 0) }, new Complex(1e-6, 0), false, 0);
+        tm.SetRole(TunerRole.Source);
+        var ec = new ElaboratedComponent("Tuner", "Src", [1, 2, 3, 4, 5], new Dictionary<string, Value>(), tm);
+        Complex Drive(double hz)
+        {
+            var ctx = new CaptureMnaContext();
+            tm.Stamp(ctx, ec, 2.0 * Math.PI * hz);
+            return ctx.SourceValues.FirstOrDefault(v => v.Magnitude > 1e-12);
+        }
+        double vs = Math.Sqrt(8 * 1e-3 * 25);
+
+        tm.SetSourceDrive(2e9, 1e-3, [1.99e9, 2.01e9]);
+        Assert.Equal(new Complex(vs, 0), Drive(1.99e9));
+        Assert.Equal(new Complex(vs, 0), Drive(2.01e9));
+        Assert.Equal(Complex.Zero, Drive(2e9));
+        Assert.Equal(new Complex(25, 0), tm.ImpedanceAt(2 * Math.PI * 1.99e9));
+
+        tm.SetSourceDrive(2e9, 1e-3);
+        Assert.Equal(new Complex(vs, 0), Drive(2e9));
+        Assert.Equal(Complex.Zero, Drive(1.99e9));
+    }
+
     // ── Test 7: Elaborator mints internal nodes ───────────────────────────────
 
     [Fact]

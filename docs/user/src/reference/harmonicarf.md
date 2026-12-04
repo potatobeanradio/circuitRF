@@ -42,7 +42,8 @@ inventing a termination strategy.
   embedding. Anything more structured is a circuitRF schematic.
 - **Not a replacement for the batch [load-pull analyses](simulations.html#loadpull).** Those stay the
   high-point-count, reference-grade path. harmonicaRF trades grid density for interactivity.
-- **Not two-tone.** Single tone, single frequency.
+- **Not two-tone.** Single tone, single frequency. For IM3 and OIP3 over the load plane, use a batch loadpull with
+  [`ToneSpacing`](simulations.html#lp-two-tone).
 
 It opens from circuitRF's **Tools** menu, works with or without a workspace open, and also ships as a
 standalone binary for people who want the instrument and nothing else.

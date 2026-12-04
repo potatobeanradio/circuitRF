@@ -69,23 +69,29 @@ public sealed class TunerModel : ComponentModel
     // _toneFreqHz == 0 means S-param mode (no tone, no drive stamped).
     private double _toneFreqHz;
     private double _vsMagnitude;   // |Vs| = sqrt(8·Pavl·Re(Z1_eff)), updated each Pin step
+    private double[]? _driveFreqsHz;   // the frequencies the drive is stamped at; null = the tone alone
 
     /// <summary>
     /// Set by the LoadpullEngine at setup and updated each Pin step.
     /// Computes |Vs| = sqrt(8·Pavl·Re(Z1_eff)) where Z1_eff is the effective fundamental
     /// impedance — the harmonic-override value if one is set, else the declared Z[1].
     /// This keeps Pavl and the presented source impedance in agreement at all times.
+    ///
+    /// <para>Two-tone loadpull: <paramref name="toneFreqHz"/> is the tones' centre, the band ruler, and
+    /// <paramref name="driveFreqsHz"/> the tones; each is driven at the same |Vs| (so <paramref name="pavlWatts"/> is per
+    /// tone) and phase 0. Null drives the tone itself, the single-tone run.</para>
     /// </summary>
-    public void SetSourceDrive(double toneFreqHz, double pavlWatts)
+    public void SetSourceDrive(double toneFreqHz, double pavlWatts, double[]? driveFreqsHz = null)
     {
         _toneFreqHz = toneFreqHz;
+        _driveFreqsHz = driveFreqsHz;
         double omega0 = 2.0 * Math.PI * toneFreqHz;
         double reZ1   = GetZ(omega0).Real;   // respects harmonic override if set
         _vsMagnitude  = reZ1 > 0 ? Math.Sqrt(8.0 * pavlWatts * reZ1) : 0.0;
     }
 
     /// <summary>Set tone for non-source-role HB (e.g. unit tests); no drive stamped.</summary>
-    public void SetTone(double toneFreqHz) => _toneFreqHz = toneFreqHz;
+    public void SetTone(double toneFreqHz) { _toneFreqHz = toneFreqHz; _driveFreqsHz = null; }
 
     // ── Swept-harmonic override (set by LoadpullEngine per grid point) ────────
     private int?    _overrideHarmonic;
@@ -210,8 +216,9 @@ public sealed class TunerModel : ComponentModel
         //    Only stamped when tone is set (HB mode; not S-param).
         if (_toneFreqHz > 0)
         {
-            double omegaTone = 2.0 * Math.PI * _toneFreqHz;
-            bool   isTone    = Math.Abs(omega - omegaTone) < OmegaTolRad;
+            bool   isTone    = _driveFreqsHz is { } drives
+                ? drives.Any(f => Math.Abs(omega - 2.0 * Math.PI * f) < OmegaTolRad)
+                : Math.Abs(omega - 2.0 * Math.PI * _toneFreqHz) < OmegaTolRad;
             var    driveV    = isTone ? new Complex(_vsMagnitude, 0) : Complex.Zero;
             int brDrive = mna.AddBranch();
             mna.AddBranchCurrent(brDrive, nOuter, nRef);

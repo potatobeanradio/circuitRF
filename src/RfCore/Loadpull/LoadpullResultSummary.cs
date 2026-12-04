@@ -208,7 +208,7 @@ namespace RfCore.Loadpull
             // own DE and PAE are fractions (R-aut9-3).
             string effUnit  = enriched ? "%" : "1";
 
-            var columns = new[]
+            var columns = new List<LoadpullFomColumn>
             {
                 Column(cubes, "Pavl",       1.0,      "dBm",   "dBm", "PavlDbm"),
                 Column(cubes, "Pout",       1.0,      "dBm",   "dBm", "Pout_dBm",   "Pout"),
@@ -216,6 +216,13 @@ namespace RfCore.Loadpull
                 Column(cubes, "Efficiency", effScale, effUnit, "%",   "Efficiency", "DE"),
                 Column(cubes, "PAE",        effScale, effUnit, "%",   "PAE"),
             };
+            // A two-tone run's intermodulation, only when it has it: a single-tone summary keeps its five columns.
+            if (Real(cubes, "IM3L_dBc") is not null)
+            {
+                columns.Add(Column(cubes, "IM3L", 1.0, "dBc", "dBc", "IM3L_dBc"));
+                columns.Add(Column(cubes, "IM3U", 1.0, "dBc", "dBc", "IM3U_dBc"));
+                columns.Add(Column(cubes, "OIP3", 1.0, "dBm", "dBm", "OIP3_dBm"));
+            }
             var sources = columns.Select(c => c.SourceCube is null ? null : Real(cubes, c.SourceCube)).ToArray();
 
             int compressed = codes.Count(c => c == 1), notConv = codes.Count(c => c is 2 or 3);

@@ -66,7 +66,7 @@ public sealed class LoadpullMetricListTests
 
     // Writes a simulated-LP-shaped grouped run.npy. When enrich=true, runs the post-processor first
     // (the run-pipeline behavior) so the persisted file carries the derived display metrics.
-    private static string WriteGroupedLpNpy(bool enrich, bool withNf = false)
+    private static string WriteGroupedLpNpy(bool enrich, bool withNf = false, bool withIm = false)
     {
         var ds = new DataSet();
         void G(string name, DataCube c) => ds.AddToGroup("LP1", name, c);
@@ -86,6 +86,8 @@ public sealed class LoadpullMetricListTests
         G("DE",   Fom2D(varying: false));
         G("PAE",  Fom2D(varying: false));
         if (withNf) G("NF", Fom2D(varying: false));   // brief NZ-6 — flat, so only the always-offered rule can offer it
+        if (withIm)                                    // a two-tone run's, flat too
+            foreach (var m in new[] { "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm" }) G(m, Fom2D(varying: false));
         // Spectra + node-identity provenance (engine output).
         var (v, inl) = Spectra();
         G("V", v);
@@ -141,6 +143,30 @@ public sealed class LoadpullMetricListTests
             // Interface spectra are not metrics.
             Assert.DoesNotContain("V",   metrics);
             Assert.DoesNotContain("INl", metrics);
+        }
+        finally
+        {
+            try { File.Delete(npy); } catch { /* best-effort temp cleanup */ }
+        }
+    }
+
+    /// <summary>A two-tone run's IM3 and OIP3 are offered as contour metrics, even flat, and IM3 in dBc and dBm on one side
+    /// is one quantity for the rule that a contour is never held at a constant level of what it plots.</summary>
+    [Fact]
+    public async System.Threading.Tasks.Task MetricList_OffersIntermodulation_WhenTheRunCarriesIt()
+    {
+        string npy = WriteGroupedLpNpy(enrich: true, withIm: true);
+        try
+        {
+            var lib = new DataSourceLibraryViewModel();
+            await lib.SelectDataSourceAsync(npy);
+            var inspector = new PlotInspectorViewModel(new Plot(PlotType.Smith, FreqUnit.GHz), () => {}, library: lib);
+            inspector.AddContourTraceCommand.Execute(null);
+            foreach (var m in new[] { "IM3L_dBc", "IM3U_dBc", "IM3L_dBm", "IM3U_dBm", "OIP3_dBm" })
+                Assert.Contains(m, inspector.Traces[0].AvailableMetrics);
+            Assert.Equal(CircuitRF.Render.DataDisplay.ContourData.MetricAliasGroup("IM3L_dBc"), CircuitRF.Render.DataDisplay.ContourData.MetricAliasGroup("IM3L_dBm"));
+            Assert.NotEqual(CircuitRF.Render.DataDisplay.ContourData.MetricAliasGroup("IM3L_dBc"), CircuitRF.Render.DataDisplay.ContourData.MetricAliasGroup("IM3U_dBc"));
+            Assert.Equal((-100.0, 1.0, 0.0), CircuitRF.Render.DataDisplay.ContourDefaults.LevelRange("IM3L_dBc"));
         }
         finally
         {

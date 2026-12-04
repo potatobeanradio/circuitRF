@@ -794,6 +794,15 @@ public sealed class LoadpullAnalysis(string name) : Analysis(name), ILoadpullNoi
     /// The result is the same bits at every value; only the time changes.</summary>
     public string WorkersExpr { get; init; } = "0";
 
+    // ── Two-tone drive ─────────────────────────────────────────────────────────
+    /// <summary><c>ToneSpacing=</c>: the spacing Δf of a two-tone run, whose tones are <c>Tone</c> ∓ Δf/2. Empty or 0 is the
+    /// single-tone run. Resolved as <see cref="ToneExpr"/> is, var-unit-wins.</summary>
+    public string ToneSpacingExpr { get; init; } = "";
+    /// <summary><c>ToneSpacingUnit=</c>: the unit of <see cref="ToneSpacingExpr"/>.</summary>
+    public string ToneSpacingUnit { get; init; } = "Hz";
+    /// <summary><c>MaxMixOrder=</c>: the mixing order a two-tone run retains (|k1| + |k2| ≤ order), as on <c>hb</c>.</summary>
+    public string MaxMixOrderExpr { get; init; } = "5";
+
     // ── Noise figure at each rung (brief NZ-6) — see ILoadpullNoiseKeys ────────
     public string NoiseExpr         { get; init; } = Analysis.NoiseDefault;
     public string NoiseFreqExpr     { get; init; } = "";

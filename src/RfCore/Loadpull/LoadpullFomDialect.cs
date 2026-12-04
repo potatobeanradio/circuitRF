@@ -105,6 +105,12 @@ namespace RfCore.Loadpull
             // Brief NZ-6 — the noise figure (dB, SSB) a Noise=yes loadpull writes. A reader older than this entry skips the
             // column, as it skips any header this table does not name.
             ["NF"]                = new("NF",         FomScale.PassThrough),
+            // A two-tone loadpull's IM3 (dBc, dBm) and OIP3 (dBm); an older reader skips them likewise.
+            ["IM3L_dBc"]          = new("IM3L_dBc",   FomScale.PassThrough),
+            ["IM3U_dBc"]          = new("IM3U_dBc",   FomScale.PassThrough),
+            ["IM3L_dBm"]          = new("IM3L_dBm",   FomScale.PassThrough),
+            ["IM3U_dBm"]          = new("IM3U_dBm",   FomScale.PassThrough),
+            ["OIP3_dBm"]          = new("OIP3_dBm",   FomScale.PassThrough),
             // Brief LPW — the wave-derived input powers and the harmonic powers, so a written file reads back.
             ["PavlDbm"]           = new("PavlDbm",      FomScale.PassThrough),
             ["PinInc_dBm"]        = new("PinInc_dBm",   FomScale.PassThrough),

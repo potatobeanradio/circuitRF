@@ -142,6 +142,9 @@ public sealed class AnalysisClonePropertyParityTests
             NoiseInExpr       = "TS2",
             NoiseOutExpr      = "3",
             NoiseSidebandExpr = "-1",
+            ToneSpacingExpr   = "10",
+            ToneSpacingUnit   = "MHz",
+            MaxMixOrderExpr   = "7",
             SourceDirectory   = "/designs/amp",
         },
 

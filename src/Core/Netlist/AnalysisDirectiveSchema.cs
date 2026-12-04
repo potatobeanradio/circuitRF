@@ -240,6 +240,9 @@ public static partial class AnalysisDirectiveSchema
             new("GuardHarmonic", Default: "0",Summary: "Aliasing guard harmonics."),
             new("ContinuityMargin", Default: "3", Summary: "dB margin the continuity gate allows between adjacent grid points."),
             new("Workers",    Default: "0",   Summary: "Loads solved at once: 0 = one per core, 1 = serial, n = at most n. Same result at any value."),
+            new("ToneSpacing",                Summary: "Two-tone run: the spacing between the tones, which sit at Tone -/+ ToneSpacing/2. PinStart, PinStep, PinMax and Tickle are then per tone; Pout, Gt and PAE sum both carriers; IM3L_dBc, IM3U_dBc, IM3L_dBm, IM3U_dBm and OIP3_dBm are added. Absent or 0 is the single-tone run."),
+            new("ToneSpacingUnit", Default: "Hz", Summary: "Unit for ToneSpacing."),
+            new("MaxMixOrder",Default: "5",   Summary: "Two-tone run: highest mixing order retained (|k1|+|k2| <= order); 3 or more."),
             .. _loadpullNoise,
         ]),
 

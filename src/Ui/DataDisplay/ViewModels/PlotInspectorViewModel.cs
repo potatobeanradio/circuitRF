@@ -1965,6 +1965,8 @@ public partial class PlotInspectorViewModel : ViewModelBase
         AddCol(SummaryColumnKind.Metric,         "Gt_dB",     HasCube(ds, "Gt_dB"));
         AddCol(SummaryColumnKind.Metric,         "AMPM_deg",  HasCube(ds, "AMPM_deg"));
         AddCol(SummaryColumnKind.Metric,         "IRL_dB",    HasCube(ds, "IRL_dB"));
+        AddCol(SummaryColumnKind.Metric,         "IM3L_dBc",  HasCube(ds, "IM3L_dBc"));   // a two-tone run's
+        AddCol(SummaryColumnKind.Metric,         "OIP3_dBm",  HasCube(ds, "OIP3_dBm"));
 
         RebuildSummary();
         RefreshAddCommand();

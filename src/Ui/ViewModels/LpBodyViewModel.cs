@@ -64,6 +64,18 @@ public sealed partial class LpBodyViewModel : ObservableObject
     [ObservableProperty] private string _compressionExpr    = "3";
     [ObservableProperty] private string _compressionPreview = "";
 
+    // ── Two-tone (ToneSpacing / MaxMixOrder) ──────────────────────────────────
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinStartLabel), nameof(PinMaxLabel), nameof(PinStepLabel))]
+    private bool   _twoTone;
+    [ObservableProperty] private string _toneSpacingCoeff = "10";
+    [ObservableProperty] private string _toneSpacingUnit  = "MHz";
+    private string _prevToneSpacingUnit = "MHz";
+    [ObservableProperty] private string _maxMixOrderExpr  = "5";
+    public string PinStartLabel => TwoTone ? "Pin start (dBm, per tone)" : "Pin start (dBm)";
+    public string PinMaxLabel   => TwoTone ? "Pin max (dBm, per tone)"   : "Pin max (dBm)";
+    public string PinStepLabel  => TwoTone ? "Pin step (dB, per tone)"   : "Pin step (dB)";
+
     // ── Advanced ────────────────────────────────────────────────────────────────
     [ObservableProperty] private bool   _advancedExpanded  = false;
 
@@ -163,6 +175,12 @@ public sealed partial class LpBodyViewModel : ObservableObject
         TonePreview   = AnalysisPreviewHelper.ComputeFreqPreview(ToneCoeff, value, _model);
     }
 
+    partial void OnToneSpacingUnitChanged(string value)
+    {
+        ToneSpacingCoeff     = FreqUnitHelper.Rescale(ToneSpacingCoeff, _prevToneSpacingUnit, value);
+        _prevToneSpacingUnit = value;
+    }
+
     partial void OnPinStartExprChanged(string value)    => PinStartPreview    = Prev(value);
     partial void OnPinMaxExprChanged(string value)      => PinMaxPreview      = Prev(value);
     partial void OnPinStepExprChanged(string value)     => PinStepPreview     = Prev(value);
@@ -227,6 +245,9 @@ public sealed partial class LpBodyViewModel : ObservableObject
         NoiseInExpr       = NoiseVm.NoiseInExpr,
         NoiseOutExpr      = NoiseVm.NoiseOutExpr,
         NoiseSidebandExpr = NoiseVm.NoiseSidebandExpr,
+        ToneSpacingExpr   = TwoTone ? ToneSpacingCoeff : "",
+        ToneSpacingUnit   = TwoTone ? ToneSpacingUnit  : "Hz",
+        MaxMixOrderExpr   = MaxMixOrderExpr,
         // SourceDirectory set by the extractor/reader at run time, not here.
     };
 
@@ -272,6 +293,16 @@ public sealed partial class LpBodyViewModel : ObservableObject
         vm.ToneUnit      = toneUnit;
         vm.ToneCoeff     = toneExpr;
         vm.NoiseVm.Load(lp);
+
+        vm.MaxMixOrderExpr = lp.MaxMixOrderExpr;
+        if (lp.ToneSpacingExpr.Trim().Length > 0)
+        {
+            var (sc, su) = lp.ToneSpacingUnit == "Hz" ? FreqUnitHelper.Split(lp.ToneSpacingExpr) : (lp.ToneSpacingExpr, lp.ToneSpacingUnit);
+            vm._prevToneSpacingUnit = su;
+            vm.ToneSpacingUnit      = su;
+            vm.ToneSpacingCoeff     = sc;
+            vm.TwoTone              = true;
+        }
 
         return vm;
     }
