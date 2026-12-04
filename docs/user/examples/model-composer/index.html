@@ -165,6 +165,15 @@ written in nH, fF and Ω: <code>x</code> is <code>turns</code> normalised to the
 polynomials in <code>x</code>.</p>
 <p><code>SpiralFilter</code> places that cell at <strong>3 turns</strong>, between two measured spirals, in a π low-pass between 50 Ω ports. Set
 <code>turns</code> outside 1.5 … 6.5 and the run warns once.</p>
+<h2 id="passive-spiral-2d">passive-spiral-2d</h2>
+<p>Twenty-five spirals over <strong>turns × width</strong>: 1.5 … 5.5 turns and w 1 … 3 µm, five of each, from 0.2 to 20 GHz. The
+file names carry both, and <code>spirals.cmc</code> reads them with the pattern <code>spiral_n{turns}_w{w:um}</code>. It fits the same
+<code>spiral</code> topology as one family over the two parameters, <code>Family.Geometry</code> <code>[&quot;turns&quot;, &quot;w&quot;]</code>. Each element value is a
+law of both: a polynomial of total degree up to 3 in the normalised turns and width, or a ratio of two linear ones.
+The spiral at 3.5 turns and 2 µm, the centre of the grid, is held out and predicted. It exports the cell
+<code>SpiralFamily2D</code>, with two parameters, <code>turns</code> and <code>w</code>. On its schematic, <code>x_turns</code> and <code>x_w</code> are the two parameters
+normalised to the fitted range, and every element value is written in them. Set either outside its range and the run
+warns once for it.</p>
 <h2 id="simulated-tables">simulated-tables</h2>
 <p><code>tables.npy</code> is what a simulator writes for a transistor: per bias, the terminal voltages and currents, the intrinsic
 voltages its internal nodes carry, and Y at 1 GHz. <code>fet_tables.cmc</code> imports it at the device plane. Because the tables
