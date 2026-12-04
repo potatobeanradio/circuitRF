@@ -576,6 +576,119 @@ public static class RooftopSpectrum
         return f;
     }
 
+    /// <summary>
+    /// <b>The plain grid rooftops of a mesh, planned once for many directions.</b> <see cref="Of"/>'s tensor-grid branch is
+    /// a product of factors that each depend on the direction and on ONE thing of the mesh: a cell edge's coordinate (the
+    /// phase <c>Cis</c>), a cell's length along the current (<see cref="Ramp"/>, a 24-term series below
+    /// <see cref="SeriesThreshold"/>, which is every cell of a mesh finer than λ/6) or a cell's transverse extent
+    /// (<see cref="Pulse"/>). A grid repeats those values along every row and column, so a mesh has few distinct ones.
+    /// <see cref="At"/> evaluates each factor once per distinct value for one direction and <see cref="Spectrum"/>
+    /// combines them exactly as <see cref="Of"/> does: the same functions of the same arguments, multiplied and added
+    /// in the same order, so the spectrum is the same bit for bit. Values are keyed by their bits, so +0 and −0 stay
+    /// apart. A basis <see cref="Of"/> takes by any other branch (a segment, a band or vertical basis, a cut cell, a pair
+    /// that fails the shared-span check) is not planned and keeps calling <see cref="Of"/>.
+    /// </summary>
+    internal sealed class GridPlan
+    {
+        // Per basis: the slot of its lower and upper phase coordinate, of its two cells' lengths and of its
+        // transverse extent in the factor arrays of its own axis; _lo[b] < 0 when the basis is not planned.
+        private readonly int[] _lo, _hi, _lenLo, _lenHi, _cross;
+        private readonly double[] _areaLo, _areaHi;
+        private readonly bool[] _alongX;
+        private readonly double[] _xs, _ys, _widths, _heights;
+        private readonly (double Lo, double Hi)[] _xSpans, _ySpans;
+
+        /// <summary>One direction's factors, per distinct value. One per thread: <see cref="At"/> overwrites it.</summary>
+        internal sealed class Factors(GridPlan p)
+        {
+            internal readonly Complex[] CisX = new Complex[p._xs.Length], CisY = new Complex[p._ys.Length];
+            internal readonly Complex[] RampX = new Complex[p._widths.Length], RampMinusX = new Complex[p._widths.Length];
+            internal readonly Complex[] RampY = new Complex[p._heights.Length], RampMinusY = new Complex[p._heights.Length];
+            internal readonly Complex[] PulseX = new Complex[p._xSpans.Length], PulseY = new Complex[p._ySpans.Length];
+        }
+
+        internal GridPlan(PlanarMesh mesh)
+        {
+            int n = mesh.Bases.Count;
+            _lo = new int[n]; _hi = new int[n]; _lenLo = new int[n]; _lenHi = new int[n]; _cross = new int[n];
+            _areaLo = new double[n]; _areaHi = new double[n]; _alongX = new bool[n];
+            var xs = new Dictionary<long, int>(); var ys = new Dictionary<long, int>();
+            var ws = new Dictionary<long, int>(); var hs = new Dictionary<long, int>();
+            var xSpans = new Dictionary<(long, long), int>(); var ySpans = new Dictionary<(long, long), int>();
+            var xv = new List<double>(); var yv = new List<double>(); var wv = new List<double>(); var hv = new List<double>();
+            var xsv = new List<(double, double)>(); var ysv = new List<(double, double)>();
+            static int Slot(Dictionary<long, int> d, List<double> v, double x)
+            {
+                long k = BitConverter.DoubleToInt64Bits(x);
+                if (!d.TryGetValue(k, out int i)) { d[k] = i = v.Count; v.Add(x); }
+                return i;
+            }
+            static int SpanSlot(Dictionary<(long, long), int> d, List<(double, double)> v, double lo, double hi)
+            {
+                var k = (BitConverter.DoubleToInt64Bits(lo), BitConverter.DoubleToInt64Bits(hi));
+                if (!d.TryGetValue(k, out int i)) { d[k] = i = v.Count; v.Add((lo, hi)); }
+                return i;
+            }
+            for (int b = 0; b < n; b++)
+            {
+                _lo[b] = -1;
+                var basis = mesh.Bases[b];
+                if (basis.Direction is not (PlanarBasisDirection.X or PlanarBasisDirection.Y) || basis.AttachesToGround
+                    || basis.IsSegment) continue;
+                var a = mesh.Cells[basis.CellA];
+                var c = mesh.Cells[basis.CellB];
+                if (a.IsCut || c.IsCut) continue;
+                bool x = basis.Direction == PlanarBasisDirection.X;
+                if (x ? !SharesSpan(a.YMin, a.YMax, c.YMin, c.YMax) : !SharesSpan(a.XMin, a.XMax, c.XMin, c.XMax)) continue;
+                _alongX[b] = x;
+                _areaLo[b] = a.Area;
+                _areaHi[b] = c.Area;
+                if (x)
+                {
+                    _lo[b] = Slot(xs, xv, a.XMin); _hi[b] = Slot(xs, xv, c.XMax);
+                    _lenLo[b] = Slot(ws, wv, a.Width); _lenHi[b] = Slot(ws, wv, c.Width);
+                    _cross[b] = SpanSlot(ySpans, ysv, a.YMin, a.YMax);
+                }
+                else
+                {
+                    _lo[b] = Slot(ys, yv, a.YMin); _hi[b] = Slot(ys, yv, c.YMax);
+                    _lenLo[b] = Slot(hs, hv, a.Height); _lenHi[b] = Slot(hs, hv, c.Height);
+                    _cross[b] = SpanSlot(xSpans, xsv, a.XMin, a.XMax);
+                }
+            }
+            _xs = [.. xv]; _ys = [.. yv]; _widths = [.. wv]; _heights = [.. hv];
+            _xSpans = [.. xsv]; _ySpans = [.. ysv];
+        }
+
+        /// <summary>Whether basis <paramref name="b"/> is read from the plan rather than from <see cref="Of"/>.</summary>
+        internal bool Planned(int b) => _lo[b] >= 0;
+
+        /// <summary>Fills <paramref name="f"/> with one direction's factors — <see cref="Of"/>'s calls, once per value.</summary>
+        internal void At(Factors f, double kx, double ky)
+        {
+            for (int i = 0; i < _xs.Length; i++) f.CisX[i] = Cis(kx * _xs[i]);
+            for (int i = 0; i < _ys.Length; i++) f.CisY[i] = Cis(ky * _ys[i]);
+            for (int i = 0; i < _widths.Length; i++) { f.RampX[i] = Ramp(kx, _widths[i]); f.RampMinusX[i] = Ramp(-kx, _widths[i]); }
+            for (int i = 0; i < _heights.Length; i++) { f.RampY[i] = Ramp(ky, _heights[i]); f.RampMinusY[i] = Ramp(-ky, _heights[i]); }
+            for (int i = 0; i < _ySpans.Length; i++) f.PulseY[i] = Pulse(ky, _ySpans[i].Lo, _ySpans[i].Hi);
+            for (int i = 0; i < _xSpans.Length; i++) f.PulseX[i] = Pulse(kx, _xSpans[i].Lo, _xSpans[i].Hi);
+        }
+
+        /// <summary><see cref="Of"/> for a planned basis, from the factors <see cref="At"/> filled for the direction.</summary>
+        internal Complex Spectrum(Factors f, int b) => _alongX[b]
+            ? f.PulseY[_cross[b]] * (f.CisX[_lo[b]] * f.RampX[_lenLo[b]] / _areaLo[b]
+                                   + f.CisX[_hi[b]] * f.RampMinusX[_lenHi[b]] / _areaHi[b])
+            : f.PulseX[_cross[b]] * (f.CisY[_lo[b]] * f.RampY[_lenLo[b]] / _areaLo[b]
+                                   + f.CisY[_hi[b]] * f.RampMinusY[_lenHi[b]] / _areaHi[b]);
+    }
+
+    /// <summary><see cref="RequireSharedSpan"/>'s test, without the refusal.</summary>
+    private static bool SharesSpan(double aLo, double aHi, double bLo, double bHi)
+    {
+        double scale = Math.Max(aHi - aLo, bHi - bLo);
+        return Math.Abs(aLo - bLo) <= 1e-9 * scale && Math.Abs(aHi - bHi) <= 1e-9 * scale;
+    }
+
     private static void RequireSharedSpan(double aLo, double aHi, double bLo, double bHi,
                                           PlanarBasis basis)
     {
@@ -1062,6 +1175,14 @@ public static class PlanarFarField
         // always did.
         var spans = PlanarVerticalSpans.For(problem, mesh);
         var wallFeet = RooftopSpectrum.WallFeet(mesh);
+        // The plain grid rooftops' factors, once per distinct value per direction rather than once per basis
+        // (RooftopSpectrum.GridPlan says why the spectra are unchanged to the bit).
+        var plan = new RooftopSpectrum.GridPlan(mesh);
+        // Every port's current at a basis side by side, read in the inner loop: the same values as the columns.
+        int nb = mesh.Bases.Count;
+        var cur = new Complex[nb * basisCurrents.Count];
+        for (int q = 0; q < basisCurrents.Count; q++)
+            for (int b = 0; b < nb; b++) cur[b * basisCurrents.Count + q] = basisCurrents[q][b];
 
         // R-ant-2 — the far field and the fill must agree on which kernel this problem is. They are
         // asked of the SAME predicate, so this can only fail if someone widens one of them.
@@ -1111,6 +1232,7 @@ public static class PlanarFarField
                 // [port, level]: each port's spectral current sums, as the one-port transform's jx/jy.
                 var jx = new Complex[nPorts * nLevels];
                 var jy = new Complex[nPorts * nLevels];
+                var fac = new RooftopSpectrum.GridPlan.Factors(plan);
 
                 for (int ip = 0; ip < np; ip++)
                 {
@@ -1120,14 +1242,16 @@ public static class PlanarFarField
 
                     Array.Clear(jx); Array.Clear(jy);
                     if (jz is not null) Array.Clear(jz);
+                    plan.At(fac, kx, ky);
                     for (int b = 0; b < mesh.Bases.Count; b++)
                     {
                         var basis = mesh.Bases[b];
+                        int bq = b * nPorts;
                         if (spans is not null && spans.SpanOfBasis[b] >= 0)
                         {
                             // PCM-10 — a vertical basis: its lateral transform times its span's element factor. TM only.
                             Complex t = RooftopSpectrum.OfVertical(mesh, basis, kx, ky) * fZ![spans.SpanOfBasis[b]];
-                            for (int q = 0; q < nPorts; q++) jz![q] += basisCurrents[q][b] * t;
+                            for (int q = 0; q < nPorts; q++) jz![q] += cur[bq + q] * t;
                             // a wall's foot fans are horizontal current on their own levels
                             if (wallFeet?[b] is { } feet)
                                 foreach (var f in feet)
@@ -1136,8 +1260,8 @@ public static class PlanarFarField
                                     int lf = mesh.Cells[f.CellIndex].LayerIndex;
                                     for (int q = 0; q < nPorts; q++)
                                     {
-                                        jx[q * nLevels + lf] += basisCurrents[q][b] * fx;
-                                        jy[q * nLevels + lf] += basisCurrents[q][b] * fy;
+                                        jx[q * nLevels + lf] += cur[bq + q] * fx;
+                                        jy[q * nLevels + lf] += cur[bq + q] * fy;
                                     }
                                 }
                             continue;
@@ -1148,15 +1272,15 @@ public static class PlanarFarField
                             var (sx, sy) = RooftopSpectrum.OfEdge(eh.A, eh.B, kx, ky);
                             for (int q = 0; q < nPorts; q++)
                             {
-                                jx[q * nLevels + basis.LayerIndex] += basisCurrents[q][b] * sx;
-                                jy[q * nLevels + basis.LayerIndex] += basisCurrents[q][b] * sy;
+                                jx[q * nLevels + basis.LayerIndex] += cur[bq + q] * sx;
+                                jy[q * nLevels + basis.LayerIndex] += cur[bq + q] * sy;
                             }
                             continue;
                         }
-                        Complex spectrum = RooftopSpectrum.Of(mesh, basis, kx, ky);
+                        Complex spectrum = plan.Planned(b) ? plan.Spectrum(fac, b) : RooftopSpectrum.Of(mesh, basis, kx, ky);
                         var sums = basis.Direction == PlanarBasisDirection.X ? jx : jy;
                         for (int q = 0; q < nPorts; q++)
-                            sums[q * nLevels + basis.LayerIndex] += basisCurrents[q][b] * spectrum;
+                            sums[q * nLevels + basis.LayerIndex] += cur[bq + q] * spectrum;
                     }
 
                     int idx = g.IndexOf(it, ip);

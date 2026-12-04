@@ -97,12 +97,14 @@ public sealed class SymmetricFactorization
 
     private readonly BlockLowerMatrix _a;
     private readonly Complex[] _d;
+    private readonly PlanarFillSettings _settings;     // the parallel cap it was factored under; the solve shares it
 
-    private SymmetricFactorization(BlockLowerMatrix a, Complex[] d,
+    private SymmetricFactorization(BlockLowerMatrix a, Complex[] d, PlanarFillSettings settings,
                                    double growth, double smallestPivotRatio, double largestEntry)
     {
         _a                  = a;
         _d                  = d;
+        _settings           = settings;
         GrowthFactor        = growth;
         SmallestPivotRatio  = smallestPivotRatio;
         LargestEntry        = largestEntry;
@@ -262,7 +264,7 @@ public sealed class SymmetricFactorization
         for (int j = 0; j < n; j++) smallest = Math.Min(smallest, Magnitude(d[j]));
 
         return new SymmetricFactorization(
-            a, d, growth, largest > 0 ? smallest / largest : double.NaN, largest);
+            a, d, st, growth, largest > 0 ? smallest / largest : double.NaN, largest);
     }
 
     /// <summary>
@@ -336,6 +338,12 @@ public sealed class SymmetricFactorization
     /// applied to all P vectors, so the O(P·N²) substitution streams the factor through the cache
     /// once instead of P times. With P = 2 that is a rounding error on a run; with a 16-port block
     /// it is not, and there is no reason to write the slow one.
+    ///
+    /// <para><b>The right-hand sides are split into contiguous groups, one per worker of the factor's own parallel
+    /// cap,</b> and each group is that same sweep over its own vectors. The substitution is O(P·N²) and was on one
+    /// thread: a 25-port array at thirteen thousand unknowns spent longer in it than in the vector factor. A vector's
+    /// arithmetic never involves another vector, so the answer is the same bit for bit for any grouping, cap 1 (one
+    /// group, the sweep above) included.</para>
     /// </summary>
     public Vec<Complex>[] Solve(IReadOnlyList<Vec<Complex>> rhs)
     {
@@ -353,38 +361,11 @@ public sealed class SymmetricFactorization
             x[r] = col;
         }
 
-        // Column j of L from its diagonal down: lj[i − j] is L[i, j] (CAP-2's block-column store).
-        // Forward: L y = b, unit lower triangular, column sweep.
-        for (int j = 0; j < n; j++)
-        {
-            var lj = _a.Column(j);
-            for (int r = 0; r < p; r++)
-            {
-                Complex yj = x[r][j];
-                if (yj == Complex.Zero) continue;
-                var col = x[r];
-                for (int i = j + 1; i < n; i++) col[i] -= lj[i - j] * yj;
-            }
-        }
-
-        for (int r = 0; r < p; r++)
-        {
-            var col = x[r];
-            for (int i = 0; i < n; i++) col[i] /= _d[i];
-        }
-
-        // Backward: Lᵀ x = z. Column j of L is row j of Lᵀ, so this is a dot product down a column.
-        for (int j = n - 1; j >= 0; j--)
-        {
-            var lj = _a.Column(j);
-            for (int r = 0; r < p; r++)
-            {
-                var col = x[r];
-                Complex acc = Complex.Zero;
-                for (int i = j + 1; i < n; i++) acc += lj[i - j] * col[i];
-                col[j] -= acc;
-            }
-        }
+        var st = _settings;
+        int groups = !st.Parallel ? 1
+                   : Math.Min(p, st.Budget?.Cap ?? st.MaxDegreeOfParallelism ?? Environment.ProcessorCount);
+        groups = Math.Max(1, groups);
+        PlanarFill.ForRowsOf(st, groups, g => Substitute(x, g * p / groups, (g + 1) * p / groups), serialAtOrBelow: 1);
 
         var outv = new Vec<Complex>[p];
         for (int r = 0; r < p; r++)
@@ -394,6 +375,44 @@ public sealed class SymmetricFactorization
             outv[r] = v;
         }
         return outv;
+    }
+
+    /// <summary>The forward, diagonal and backward sweeps over the right-hand sides <c>x[r0 … r1−1]</c>, in place.</summary>
+    private void Substitute(Complex[][] x, int r0, int r1)
+    {
+        int n = Size;
+        // Column j of L from its diagonal down: lj[i − j] is L[i, j] (CAP-2's block-column store).
+        // Forward: L y = b, unit lower triangular, column sweep.
+        for (int j = 0; j < n; j++)
+        {
+            var lj = _a.Column(j);
+            for (int r = r0; r < r1; r++)
+            {
+                Complex yj = x[r][j];
+                if (yj == Complex.Zero) continue;
+                var col = x[r];
+                for (int i = j + 1; i < n; i++) col[i] -= lj[i - j] * yj;
+            }
+        }
+
+        for (int r = r0; r < r1; r++)
+        {
+            var col = x[r];
+            for (int i = 0; i < n; i++) col[i] /= _d[i];
+        }
+
+        // Backward: Lᵀ x = z. Column j of L is row j of Lᵀ, so this is a dot product down a column.
+        for (int j = n - 1; j >= 0; j--)
+        {
+            var lj = _a.Column(j);
+            for (int r = r0; r < r1; r++)
+            {
+                var col = x[r];
+                Complex acc = Complex.Zero;
+                for (int i = j + 1; i < n; i++) acc += lj[i - j] * col[i];
+                col[j] -= acc;
+            }
+        }
     }
 
     private void SolveInto(Vec<Complex> b, Vec<Complex> x)

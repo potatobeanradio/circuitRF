@@ -4028,8 +4028,8 @@ public static partial class PlanarFill
     /// written by one iteration and nothing accumulates into shared state — so it goes through the
     /// same budget-aware loop the dense fill does rather than a second <c>Parallel.For</c> that M1's
     /// one cap would not bound.</summary>
-    internal static void ForRowsOf(PlanarFillSettings st, int count, Action<int> row)
-        => ForRows(st, count, row);
+    internal static void ForRowsOf(PlanarFillSettings st, int count, Action<int> row, int serialAtOrBelow = 8)
+        => ForRows(st, count, row, serialAtOrBelow);
 
     internal static IEnumerable<(double X, double Y, double W)> WeightNodes(
         PlanarCell a, CellWeight wa, PlanarBasisDirection dir, int panels, int nodes)
@@ -4046,10 +4046,12 @@ public static partial class PlanarFill
     /// the cap bounds fill threads ACROSS every concurrent solve rather than within one. A solve
     /// that has finished filling and gone into its single-threaded LU is holding no permits, which
     /// is exactly the overlap M2 exists to buy — see <see cref="PlanarParallelBudget"/>.</para>
+    /// <para><paramref name="serialAtOrBelow"/> is the count at or below which the loop runs in order on the caller:
+    /// eight rows of a fill are too little work to share, but eight right-hand sides of a large factor are not.</para>
     /// </summary>
-    private static void ForRows(PlanarFillSettings st, int count, Action<int> row)
+    private static void ForRows(PlanarFillSettings st, int count, Action<int> row, int serialAtOrBelow = 8)
     {
-        if (!st.Parallel || count <= 8)
+        if (!st.Parallel || count <= serialAtOrBelow)
         {
             for (int i = 0; i < count; i++) row(i);
             return;
