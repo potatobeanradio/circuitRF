@@ -171,7 +171,6 @@ public class AcceleratedSolveUiTests
         string dir = TempDir();
         var vm = Editor(dir);
         Assert.Null(vm.AcceleratedSolveDisabledReason);
-        Assert.Null(vm.AcceleratedSolveCeilingNote);
     }
 
     /// <summary>
@@ -185,12 +184,11 @@ public class AcceleratedSolveUiTests
     /// so the panel was greying out a run that starts, completes and is faster, and explaining why
     /// in a sentence that had stopped being true.</para>
     ///
-    /// <para>What is unchanged is the CEILING, which is the half a user turning this on to escape a
-    /// refusal actually cares about. It is a NOTE beside a live control now rather than an implication
-    /// carried by a disabled one.</para>
+    /// <para>BST-8 widened the ceiling too: a multi-level mesh is judged on the accelerated one, so the note that said
+    /// it was not is gone, and the control stands alone.</para>
     /// </summary>
     [Fact]
-    public void OnAMultiLevelLayout_ItIsAVAILABLE_AndTheNoteSaysTheCeilingDoesNotMove()
+    public void OnAMultiLevelLayout_ItIsAVAILABLE()
     {
         string dir = TempDir();
         string path = Path.Combine(dir, "panel.cem");
@@ -220,13 +218,6 @@ public class AcceleratedSolveUiTests
             "the fixture must actually be multi-level or this gates nothing");
 
         Assert.Null(vm.AcceleratedSolveDisabledReason);
-        Assert.NotNull(vm.AcceleratedSolveCeilingNote);
-        Assert.Contains($"{SurfaceMesher.CeilingFor(false, Limit):N0}", vm.AcceleratedSolveCeilingNote!,
-                        StringComparison.Ordinal);
-        Assert.Contains($"{SurfaceMesher.AcceleratedUnknownCeiling:N0}", vm.AcceleratedSolveCeilingNote!,
-                        StringComparison.Ordinal);
-        Assert.Contains("not headroom", vm.AcceleratedSolveCeilingNote!, StringComparison.Ordinal);
-        Assert.True(SurfaceMesher.CeilingFor(false, Limit) < SurfaceMesher.AcceleratedUnknownCeiling);
 
         Directory.Delete(dir, true);
     }

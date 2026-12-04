@@ -474,6 +474,9 @@ internal static class DocumentSchema
             also conducts sideways, its own metal added to the lower level's sheet over its footprint
             (Upper puts it on the upper level, Split half on each); write None to give a post vertical
             current only. A ground via and a via carried on its outline take none.
+            PostVerticalsPerWavelength (default 15): such a post keeps its vertical current at its ends,
+            bends, joints and ports and one every guided wavelength / 15 along a run between them; write 0
+            for a vertical on every cell of its footprint.
 
         Every field the reader understands follows, with its default.
         """;

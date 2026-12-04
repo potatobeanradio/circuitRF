@@ -370,6 +370,19 @@ public sealed record PlanarMeshSettings(
     public PlanarPostSheet PostSheet { get; init; } = PlanarPostSheet.None;
 
     /// <summary>
+    /// <b>BST-8 — how many vertical bases a wavelength of solid post keeps along its run</b>, or 0 for one on every
+    /// footprint cell (the engine default, every pre-BST-8 mesh bit for bit). A post's verticals are always kept at its
+    /// ends and bends, at a port, at a joint to metal on one level only and beside a stacked region; between those, one in
+    /// every λ_g / this at the mesh frequency (<see cref="PlanarPostThinning"/>). Measured in RESOLVED.md §BST-8: 15 holds
+    /// S to VSWR 1.0004 on every fixture and cuts a via-stacked line's fill time 2–6×. Hashed only where it acts
+    /// (<see cref="SurfaceMesher.PostThinningActsOn"/>).
+    /// </summary>
+    public int PostVerticalsPerWavelength { get; init; }
+
+    /// <summary>BST-8 — the product's <see cref="PostVerticalsPerWavelength"/>.</summary>
+    public const int DefaultPostVerticalsPerWavelength = 15;
+
+    /// <summary>
     /// <b>PMS-7 — how wide, in metres and in BOTH axes, a stacked region must be before it is merged</b>, as well as
     /// <see cref="StackedRegionMinCells"/> cells. A cell count measures the mesh rather than the artwork, so on a fine
     /// grid a post can reach it; this floor keeps a post whole whatever the mesh. Engine-only: no <c>.cem</c> key.
@@ -614,6 +627,7 @@ public sealed record PlanarMeshSettings(
               StackedRegionMinSideM = StackedRegionMinSideM,
               StackedRegionParallelSheet = StackedRegionParallelSheet,
               PostSheet             = PostSheet,
+              PostVerticalsPerWavelength = PostVerticalsPerWavelength,
           }
         : this with
         {
@@ -626,6 +640,7 @@ public sealed record PlanarMeshSettings(
             StackedRegionMinSideM   = Math.Max(0.0, StackedRegionMinSideM),
             LocalReachCells         = Math.Max(0, LocalReachCells),
             LocalGridBalance        = Math.Max(1, LocalGridBalance),
+            PostVerticalsPerWavelength = Math.Max(0, PostVerticalsPerWavelength),
         };
 }
 

@@ -575,6 +575,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
           (r.LocalGrid ? $"{r.RefinementSteps:N0} refinement steps · " : "") +
           (r.BandElements > 0 ? $"{r.BandElements:N0} band elements · " : "") +
           (r.WallVias > 0 ? $"{r.WallVias:N0} wall vias · " : "") +
+          (r.PostVerticalsDropped > 0 ? $"{r.PostVerticalsKept:N0} of {r.PostVerticalsKept + r.PostVerticalsDropped:N0} post verticals · " : "") +
           r.Verdict;
 
     /// <summary>The planar problem, when the planar extractor last succeeded.</summary>
@@ -2094,12 +2095,10 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// sentence that is no longer true. It is what a spiral-plus-capacitor report on 2026-09 reads
     /// like from the user's side.</para>
     ///
-    /// <para><b>What did NOT change is the CEILING</b>, and that is deliberate: a multi-level mesh is
-    /// still judged against <c>SurfaceMesher.UnknownCeiling</c> whether or not the accelerator is on
-    /// (<see cref="SurfaceMesher.UsesAcceleratedCeiling"/> — one function, so the pre-solve verdict
-    /// and the run cannot disagree). The accelerator buys time and memory here, never headroom, and
-    /// the mesh refusal says so in those words rather than this control implying it by being greyed
-    /// out. Widening that ceiling is an open owner decision with its own measurements, not this.</para>
+    /// <para><b>BST-8 widened the CEILING as well</b> (owner decision): a multi-level mesh is judged on the accelerated
+    /// one when the accelerator is on (<see cref="SurfaceMesher.UsesAcceleratedCeiling"/> — one function, so the
+    /// pre-solve verdict and the run cannot disagree), and past this machine's memory by the operator's own estimate
+    /// the run asks.</para>
     /// </summary>
     public string? AcceleratedSolveDisabledReason =>
         Working.AnalysisKind == EmAnalysisKind.CrossSection
@@ -2157,27 +2156,8 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         "Where a port's calibration takes in a neighbouring conductor or a coupled port, that run is meshed on the " +
         "shared grid instead, and its notes say so.";
 
-    /// <summary>
-    /// MIM-13 — what the accelerated solve does and does not buy on THIS layout, or null when there
-    /// is nothing extra to say. A multi-level or via-bearing mesh runs accelerated but keeps the
-    /// dense unknown ceiling, and a user who turns the checkbox on to get past a refusal needs to
-    /// know that before they wait for a mesh rather than after.
-    /// </summary>
-    public string? AcceleratedSolveCeilingNote =>
-        Working.AnalysisKind != EmAnalysisKind.CrossSection
-        && PlanarProblem is { } ap && ap.RequiresGeneralKernel
-            ? (DenseUnknownCeiling < AcceleratedUnknownCeilingHere
-                ? "This layout carries more than one metal level, or a via. The accelerated solve runs it " +
-                  $"— as a bordered system — but it is judged against the dense ceiling " +
-                  $"({DenseUnknownCeiling:N0} unknowns), not the accelerated one " +
-                  $"({AcceleratedUnknownCeilingHere:N0}): the accelerator's cost on a mesh like " +
-                  "this is set by how many vertical unknowns it carries rather than by N. Expect speed and " +
-                  "memory from this, not headroom."
-                : "This layout carries more than one metal level, or a via. The accelerated solve runs it " +
-                  $"— as a bordered system — against the same {DenseUnknownCeiling:N0}-unknown ceiling as " +
-                  "the dense solve, which this machine's memory sets. Expect speed and memory from this, " +
-                  "not headroom.")
-            : null;
+    // BST-8 — MIM-13's note that a multi-level mesh keeps the DENSE ceiling under the accelerated solve was retired with
+    // that rule: such a mesh is judged on the accelerated ceiling now, and past this machine's memory the run asks.
 
     /// <summary>CAP-1 follow-up — the accelerated ceiling a single-level mesh of this setup would get on this
     /// machine: the machine's memory limit (Settings ▸ Solvers, else physical memory) raises it as it raises the
@@ -2442,7 +2422,6 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         PlanarProblem      = null;
         OnPropertyChanged(nameof(DirectVerticalKernelDisabledReason));
         OnPropertyChanged(nameof(AcceleratedSolveDisabledReason));
-        OnPropertyChanged(nameof(AcceleratedSolveCeilingNote));
         OnPropertyChanged(nameof(MeshAsMergedShapesDisabledReason));
         OnPropertyChanged(nameof(MeshAsMergedShapesToolTip));
         OnPropertyChanged(nameof(DeembedDisabledReason));
@@ -2645,7 +2624,6 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         PlanarProblem = planar.Problem;
         OnPropertyChanged(nameof(DirectVerticalKernelDisabledReason));
         OnPropertyChanged(nameof(AcceleratedSolveDisabledReason));
-        OnPropertyChanged(nameof(AcceleratedSolveCeilingNote));
         OnPropertyChanged(nameof(MeshAsMergedShapesDisabledReason));
         OnPropertyChanged(nameof(MeshAsMergedShapesToolTip));
         OnPropertyChanged(nameof(DeembedDisabledReason));
@@ -2842,7 +2820,6 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         PlanarProblem          = null;
         OnPropertyChanged(nameof(DirectVerticalKernelDisabledReason));
         OnPropertyChanged(nameof(AcceleratedSolveDisabledReason));
-        OnPropertyChanged(nameof(AcceleratedSolveCeilingNote));
         OnPropertyChanged(nameof(MeshAsMergedShapesDisabledReason));
         OnPropertyChanged(nameof(MeshAsMergedShapesToolTip));
         OnPropertyChanged(nameof(DeembedDisabledReason));

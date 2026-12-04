@@ -55,6 +55,13 @@ public sealed record PlanarNearFieldEstimate(
     /// </summary>
     public bool CountStopped => RowsCounted > 0 && RowsCounted < HorizontalUnknowns;
 
+    /// <summary>
+    /// BST-8 — the factor was not analysed (<see cref="FactorNonZeros"/> null), so <see cref="PeakBytes"/> prices only the
+    /// factor's starting allocation and is a LOWER BOUND, by an unknown factor: measured 6.4 GB against 0.9 GB stated on a
+    /// 6×6 patch array, and past 9 GB against 5.3 GB on a stacked MMIC Wilkinson (RESOLVED.md §BST-8 §6).
+    /// </summary>
+    public bool PeakIsLowerBound => FactorNonZeros is null;
+
     /// <summary>PMS-1 — rows per block of the near count; the stop is decided between blocks.</summary>
     public const int CountBlockRows = 4096;
 

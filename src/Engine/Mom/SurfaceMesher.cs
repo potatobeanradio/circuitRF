@@ -221,7 +221,13 @@ public static class SurfaceMesher
     /// ceiling. Invisible until P12 only because the accelerator refused a via mesh outright a few
     /// lines later and that refusal was the message the user saw.</para>
     ///
-    /// <para><b>The multi-level exclusion is the conservative half of an OPEN owner decision, not a
+    /// <para><b>BST-8 (2026-12-04, owner decision): a multi-level mesh is judged on the accelerated ceiling too</b>, and
+    /// past this machine's memory it is ASKED about (Simulate Anyway, <c>--force</c>) like every other memory warning. The
+    /// border's cost is set by its vertical unknowns, not by N, so the mesher judges such a mesh by the accelerated
+    /// operator's own estimated peak (<see cref="PlanarNearFieldEstimate"/>, border included) as well as by the count.
+    /// What follows is the history of the exclusion this replaced.</para>
+    ///
+    /// <para><b>The multi-level exclusion was the conservative half of an OPEN owner decision, not a
     /// technical limit.</b> P12 removed the refusal — a via-bearing mesh runs accelerated
     /// (<c>PlanarBorderedAimOperator</c>) — and measured the ladder that would justify widening the
     /// ceiling to it: healthy to N = 15,192, near entries per row flat, GMRES 4 → 6, a whole point
@@ -232,7 +238,7 @@ public static class SurfaceMesher
     /// </summary>
     /// <param name="aimOn">Whether <c>PlanarFillSettings.Aim</c> is set for this run.</param>
     /// <param name="multiLevel">Whether the problem needs the general (multi-level) kernel.</param>
-    public static bool UsesAcceleratedCeiling(bool aimOn, bool multiLevel) => aimOn && !multiLevel;
+    public static bool UsesAcceleratedCeiling(bool aimOn, bool multiLevel) => aimOn;
 
     /// <summary>M0 — the mesh frequency (the sweep's top unless stated), λ_g there and the wave cell λ_g/N, for resolved
     /// <paramref name="s"/>.</summary>
@@ -291,6 +297,24 @@ public static class SurfaceMesher
         ArgumentNullException.ThrowIfNull(problem);
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
         if (s.PostSheet == PlanarPostSheet.None) return false;
+        return HasSolidMetalPost(problem, s, ports);
+    }
+
+    /// <summary>
+    /// BST-8 — whether <see cref="PlanarMeshSettings.PostVerticalsPerWavelength"/> can change <paramref name="problem"/>'s
+    /// mesh: it is on and some via joins two METAL levels and is not a wall (<see cref="PostSheetActsOn"/>'s question).
+    /// What the provenance hash reads. Conservative: a post too short to lose a vertical still answers true.
+    /// </summary>
+    public static bool PostThinningActsOn(PlanarProblem problem, PlanarMeshSettings? settings,
+                                          IReadOnlyList<PlanarPort>? ports = null)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        return s.PostVerticalsPerWavelength > 0 && HasSolidMetalPost(problem, s, ports);
+    }
+
+    private static bool HasSolidMetalPost(PlanarProblem problem, PlanarMeshSettings s, IReadOnlyList<PlanarPort>? ports)
+    {
         var vias = problem.ViaList;
         if (!vias.Any(v => !v.ToGround)) return false;
         if (s.BoundaryCells != PlanarBoundaryCells.Band || !s.ViaWalls) return true;
@@ -491,7 +515,7 @@ public static class SurfaceMesher
             // one a caller that skipped the report reaches, so it is often the only sentence anyone
             // sees; naming only the ceiling that happened to refuse leaves them with no scale.
             $" The dense path's ceiling is {UnknownCeiling:N0} unknowns and the accelerated solve's " +
-            $"is {AcceleratedUnknownCeiling:N0} (single-level meshes only); mesh this problem through " +
+            $"is {AcceleratedUnknownCeiling:N0}; mesh this problem through " +
             "SurfaceMesher.Mesh for the budget, the remedies and which of the two governs it.");
     }
 
@@ -604,7 +628,7 @@ public static class SurfaceMesher
         double edgeCap = double.IsNaN(edgeRefinementCap)
             ? PlanarMeshSettings.MaxEdgeRefinement
             : edgeRefinementCap;
-        bool accel = accelerated && !problem.RequiresGeneralKernel;
+        bool accel = UsesAcceleratedCeiling(accelerated, problem.RequiresGeneralKernel);
         // CAP-1 — `limit` is what this mesh is judged against and `limitSource` says whose number it is.
         // A memory limit is advisory: past it the mesh is a warning, not a refusal (LimitOwner's note).
         var   limitSource = s.MemoryLimitSource;
@@ -1618,6 +1642,19 @@ public static class SurfaceMesher
         if (postCells > 0)
             notes.Add($"{postCells:N0} via footprint cell(s) carry their solid post's own metal sideways, in parallel with " +
                       $"the level's sheet ({s.PostSheet switch { PlanarPostSheet.Lower => "on the lower level", PlanarPostSheet.Upper => "on the upper level", _ => "half on each level" }}).");
+        // BST-8 — a solid post's verticals kept where current crosses between its levels, and one every λ_g/n between
+        // (PlanarPostThinning). No cell or horizontal basis moves; 0 (the engine default) returns the mesh by reference.
+        int postVerticalsKept = 0, postVerticalsDropped = 0;
+        if (s.PostVerticalsPerWavelength > 0 && !double.IsInfinity(lambdaG) && lambdaG > 0)
+        {
+            (mesh, postVerticalsKept, postVerticalsDropped) =
+                PlanarPostThinning.Apply(mesh, problem, ports, lambdaG / s.PostVerticalsPerWavelength);
+            viaUnknowns -= postVerticalsDropped;
+            if (postVerticalsDropped > 0)
+                notes.Add($"Post verticals: {postVerticalsKept:N0} of {postVerticalsKept + postVerticalsDropped:N0} kept — at each " +
+                          "post's ends and bends, at the ports, at joints and beside stacked regions, and one every " +
+                          $"λ_g/{s.PostVerticalsPerWavelength} ({fmt(lambdaG / s.PostVerticalsPerWavelength)}) along each run.");
+        }
         var bandCounts = band is null ? null : BandStats(mesh, band, bandFirstElement);
         if (stackApplied)
             notes.Add($"Stacked regions: {stacked!.Regions:N0} via-joined region(s), {stacked.AreaM2 * 1e12:N0} µm² in " +
@@ -2120,14 +2157,22 @@ public static class SurfaceMesher
         bool conductionOnly = limit is not null && !(problem.MaxFrequencyHz > 0);
         if (conductionOnly) pastMachine = false;
 
-        // EMB-4 R-emb4-2 — the accelerated solve is ON but this mesh is judged on the DENSE ceiling (more than one
-        // metal level, or a via: UsesAcceleratedCeiling's open owner decision, unchanged). The sentences below quote
+        // EMB-4 R-emb4-2 — the accelerated solve is ON but this mesh is judged on the DENSE ceiling (before BST-8, a mesh
+        // with more than one metal level or a via; now only a caller that asks for it). The sentences below quote
         // the dense bytes, so they also say what the accelerated operator this run actually builds holds — its own
         // estimate, from the near set it will factor (PlanarNearFieldEstimate) — or a run the accelerator holds in
         // well under a gigabyte reads as needing tens.
-        PlanarNearFieldEstimate? aimEstimate = aimOn && !accel && !bandBuilt && problem.Slab.HeightM > 0
+        // BST-8 — and on a multi-level mesh judged on the accelerated ceiling, whose dense border (16·N_h·N_z bytes) the count
+        // alone does not see: past the machine's memory by that estimate it is past the machine, and the run asks.
+        bool multiLevelAccel = accel && problem.RequiresGeneralKernel;
+        PlanarNearFieldEstimate? aimEstimate = aimOn && (!accel || multiLevelAccel) && !bandBuilt && problem.Slab.HeightM > 0
             ? PlanarNearFieldEstimate.For(mesh, problem.Slab.HeightM, null, control?.Token ?? default)
             : null;
+        // An estimate that is only a lower bound (its near set too large to analyse) cannot say the run fits, so it is
+        // asked about too: on the stacked Wilkinson it stated 5.3 GB and the run passed 9 GB (RESOLVED.md §BST-8 §6).
+        if (multiLevelAccel && !conductionOnly && limit is { } lim && aimEstimate is { } est0
+            && (est0.PeakBytes > lim || est0.PeakIsLowerBound))
+            pastMachine = true;
         var verdict = conductionOnly ? PlanarBudgetVerdict.Ok
                     : pastMachine ? PlanarBudgetVerdict.Warn
                     : n > ceiling ? PlanarBudgetVerdict.Refused
@@ -2186,8 +2231,7 @@ public static class SurfaceMesher
                                    accelerated: accel,
                                    acceleratedWouldFit: limit is null
                                                       && !accel
-                                                      && n <= AcceleratedUnknownCeiling
-                                                      && !problem.RequiresGeneralKernel,
+                                                      && n <= AcceleratedUnknownCeiling,
                                    multiLevel: problem.RequiresGeneralKernel,
                                    fmt: fmt,
                                    coarsestPitch: pitch is null
@@ -2205,7 +2249,7 @@ public static class SurfaceMesher
                                    x1 - x0, y1 - y0,
                                    cellsAcrossRealised: across,
                                    accelerated: accel,
-                                   acceleratedWouldFit: !accel && !problem.RequiresGeneralKernel
+                                   acceleratedWouldFit: !accel
                                                       && n <= CeilingFor(true, limit, coreFootprint.Value),
                                    multiLevel: problem.RequiresGeneralKernel,
                                    fmt: fmt,
@@ -2280,6 +2324,8 @@ public static class SurfaceMesher
             BandCutBacks        = bandCutBacks + bandFailedRegions,
             WallVias            = wallPlan.Walls.Count,
             WallBases           = wallBases,
+            PostVerticalsKept   = postVerticalsKept,
+            PostVerticalsDropped = postVerticalsDropped,
         };
     }
 
@@ -2601,7 +2647,14 @@ public static class SurfaceMesher
     {
         var fp = cores ?? PlanarCoreFootprint.Estimate(n, cellCount);
         long dut = PlanarSystem.ResidentBytes(n, fp);
-        string need = accelerated
+        string need = accelerated && aimEstimate is { PeakIsLowerBound: true } low
+            ? $"This mesh has {n:N0} unknowns, {low.VerticalUnknowns:N0} of them vertical, and the accelerated solve needs " +
+              $"at least {FormatBytes(low.PeakBytes)} at each frequency point; its near field is too large to estimate more " +
+              $"closely, and a run like this can need several times that. Judged against {LimitOwner(limitBytes, source)}"
+            : accelerated && aimEstimate is { } est && est.PeakBytes > limitBytes
+            ? $"This mesh has {n:N0} unknowns, {est.VerticalUnknowns:N0} of them vertical, and the accelerated solve needs " +
+              $"about {FormatBytes(est.PeakBytes)} at each frequency point (estimated), past {LimitOwner(limitBytes, source)}"
+            : accelerated
             ? $"This mesh has {n:N0} unknowns, past the {CeilingFor(true, limitBytes, fp):N0} " +
               $"the accelerated solve is judged against in {LimitOwner(limitBytes, source)}"
             : standardBytes > 0
@@ -2812,10 +2865,7 @@ public static class SurfaceMesher
             ? $"Judged against the ACCELERATED ceiling, {AcceleratedUnknownCeiling:N0} unknowns " +
               $"(the dense path's is {UnknownCeiling:N0})"
             : $"Judged against the DENSE ceiling, {UnknownCeiling:N0} unknowns (the accelerated " +
-              $"solve's is {AcceleratedUnknownCeiling:N0}" +
-              (multiLevel
-                  ? ", and it does not apply to this mesh — more than one metal level, or a via"
-                  : ", reached by turning the accelerated solve on") + ")");
+              $"solve's is {AcceleratedUnknownCeiling:N0}, reached by turning the accelerated solve on)");
         sb.Append(ceiling == 0 ? " — OVER. "
                 : n > ceiling ? $" — {(double)n / ceiling:G3}× OVER. "
                 : $" — {(double)n / ceiling:P0} of it. ");
@@ -2824,6 +2874,11 @@ public static class SurfaceMesher
             string clause = AcceleratedClause(PlanarSystem.ResidentBytes(n, cores.Value), aimEstimate)[2..];
             sb.Append(char.ToUpperInvariant(clause[0])).Append(clause[1..]).Append(". ");
         }
+        // BST-8 — a multi-level mesh on the accelerated ceiling: what the operator it builds holds, border included.
+        if (accelerated && multiLevel && aimEstimate is { } est)
+            sb.Append($"The accelerated solve needs {(est.PeakIsLowerBound ? "at least" : "about")} " +
+                      $"{FormatBytes(est.PeakBytes)} at each frequency point, estimated, " +
+                      $"{est.VerticalUnknowns:N0} vertical unknowns in its dense border. ");
 
         // CAP-1 — past the old fixed ceiling a dense point is minutes, and growing as N³, so the cost
         // is said before the run starts. One figure, labelled as the estimate it is.
@@ -3015,7 +3070,7 @@ public static class SurfaceMesher
         // (b) "…the accelerated solve would not help either — this mesh is past its 12,000-unknown
         //     ceiling too." Reached in TWO cases and true in only one of them. `acceleratedWouldFit`
         //     is false both when N really is past 12,000 and when the mesh is MULTI-LEVEL — where
-        //     `UsesAcceleratedCeiling` withholds the wider ceiling by an open owner decision rather
+        //     `UsesAcceleratedCeiling` withheld the wider ceiling (until BST-8) by an open owner decision rather
         //     than because the accelerator cannot run it (P12 built `PlanarBorderedAimOperator` for
         //     exactly that mesh). Measured on the shipped three-turn spiral with the edge mesh on:
         //     N = 9,316, two levels, one via — the refusal told the user their mesh was past a
@@ -3054,19 +3109,6 @@ public static class SurfaceMesher
                 "because its working set is a near-field sparse correction plus a uniform auxiliary " +
                 "grid rather than the full N×N matrix, and this mesh fits under it — which is why " +
                 "turning it on is the first remedy above rather than a change to this mesh." + raise + ")"
-              : multiLevel && n <= AcceleratedUnknownCeiling
-                ? // The mesh WOULD fit under 12,000 and the accelerator WOULD run it (P12's bordered
-                  // operator). What it does not get is the wider ceiling. Saying so is the difference
-                  // between a user who coarsens by 1.9× and one who concludes the tool cannot do this.
-                  $"({ceilingPair} This mesh is under the accelerated one, but it does not get it: it " +
-                  "carries more than one metal level or a via, and the accelerated ceiling has only " +
-                  "been measured on a single-level mesh. The accelerated solve itself DOES run a mesh " +
-                  "like this one — its cost there is set by how many VERTICAL unknowns it carries " +
-                  $"rather than by N, which is why a ceiling stated in N alone is not offered for it — " +
-                  $"so turning it on is worth doing for speed and memory, but it will not lift this " +
-                  $"refusal. What does is a count at or under {UnknownCeiling:N0}, which is " +
-                  $"{(double)n / UnknownCeiling:G3}× down from here; {n:N0} unknowns is " +
-                  $"{PlanarSystem.ResidentPhrase(n, cores)}." + raise + ")"
                 : $"({ceilingPair} This mesh is past BOTH, so the accelerated solve would not lift " +
                   $"this refusal either — it is {(double)n / AcceleratedUnknownCeiling:G3}× over the " +
                   $"accelerated ceiling as well; {n:N0} unknowns is " +

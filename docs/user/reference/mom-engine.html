@@ -1649,7 +1649,13 @@ shared grid everywhere; with it off, when a mesh is past this machine's memory, 
 <p>On many MMIC processes a line is drawn on both metal levels with a via (a post) along its whole length. It is meshed
 as drawn, on two levels:</p>
 <ul>
-<li><strong>Both levels are meshed, and the post is a solid via</strong> with a vertical current in every cell of its footprint.</li>
+<li><strong>Both levels are meshed, and the post is a solid via.</strong> Its vertical current is kept where current crosses between
+the levels: at the post's ends and bends, at a joint to metal on one level only, at a port and beside a
+<a href="#mesh-scale">stacked region</a>, and once every fifteenth of a guided wavelength along a run between them. On a 1 mm line
+at 30 GHz that drops 20 of its 65 vertical unknowns, and on a long meandered line 597 of 685, and S moves by a VSWR of
+at most 1.003. The vertical unknowns are the costly part of a stacked line's fill, so a frequency point takes less
+time. The mesh summary gives how many were kept. Set <code>&quot;PostVerticalsPerWavelength&quot;: 0</code> in the <code>.cem</code> for a
+vertical current in every cell of the footprint.</li>
 <li><strong>The post's own metal conducts sideways.</strong> Its footprint cells on the lower level carry the post's conductance as
 well as their own, so the line's DC resistance is all three metals in parallel. Without that a full-width post on
 3 µm gold would read a stacked line's resistance about 40 % high; at RF it moves the answer by a VSWR of about 1.001.</li>
@@ -1825,9 +1831,12 @@ up 4.4× and the number of points did not.</p>
 about 900 unknowns, and a faster frequency point past about 1,100 — its frequency-independent state
 is built once per structure and the dense factorisation's cost grows as the cube of the unknown count,
 so the gap widens with size (about 2× at 1,900 unknowns, an order of magnitude at 3,700). Below the
-crossover it is somewhat slower than the dense solve. On a <strong>single-metal-level structure with no vias</strong>
-its unknown ceiling is never below 12,000; a multi-level or via-bearing structure runs accelerated
-against the dense ceiling.</p>
+crossover it is somewhat slower than the dense solve. Its unknown ceiling is never below 12,000. On a
+structure with more than one metal level or a via, the vertical unknowns are solved densely beside the
+accelerated part, so its memory grows with them as well as with N. Past this machine's memory by that
+estimate, or when the estimate is only a lower bound (a near field too large to analyse, which can need several
+times the figure), <strong>Simulate</strong> asks before starting (<strong>Simulate Anyway</strong>), and <code>circuitrf em</code> starts it only
+with <code>--force</code>.</p>
 <div class="callout note">
 <span class="label">It covers de-embedding's own reference-impedance step too</span>
 <p>Working out a de-embedded result's reference impedance needs a separate static calculation on each
@@ -1899,14 +1908,13 @@ thresholds are measured rather than estimated:</p>
 </tr>
 <tr>
 <td>Above 10,000 unknowns</td>
-<td>Holds a fraction of the dense path's memory, and its ceiling is never below 12,000 on a single-level structure.</td>
+<td>Holds a fraction of the dense path's memory, and its ceiling is never below 12,000.</td>
 </tr>
 </tbody>
 </table>
 <p>Concretely, the cases where the answer is yes:</p>
 <ul>
-<li><strong>The mesh is past the unknown ceiling your memory allows</strong> and the structure is on one metal level.
-The refusal or warning names the switch.</li>
+<li><strong>The mesh is past the unknown ceiling your memory allows.</strong> The refusal or warning names the switch.</li>
 <li><strong>A long or wide board at a fine mesh</strong> — anything where N is in the thousands. Measured on a
 length-growth ladder to N ≈ 12,900, the accelerator's working set went 53 MB → 188 MB; the dense
 matrix alone at that size would be 2.3 GB, which is why it is structurally unreachable.</li>
@@ -1922,9 +1930,6 @@ built once and reused at every point.</li>
 <li><strong>Small structures.</strong> Below about 1,100 unknowns it is 1.3–1.5× <em>slower</em> than the dense solve, and it
 saves memory you were not short of. A bend, a short line, a single stub — leave it off. This is why
 off is the default.</li>
-<li><strong>A multi-level or via-bearing layout, if you were hoping for headroom.</strong> It runs accelerated, as a
-bordered system, and is faster and smaller, but its cost is set by how many vertical unknowns it
-carries rather than by N, so it is judged against the dense ceiling whatever the switch says.</li>
 <li><strong>A cross-section (quasi-static) setup.</strong> There is no dense system to accelerate — that kernel's
 solve is closed-form per frequency — so the checkbox is disabled there too.</li>
 <li><strong>When you are checking a result you do not trust.</strong> The two paths are separate implementations of

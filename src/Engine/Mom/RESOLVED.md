@@ -18237,3 +18237,227 @@ the switch off. A3's direct rows are on this.
 | `circuitrf em --dry-run` on F3 (1–30 GHz) | not refused; the estimate ends "plus about 23 s a point for the direct via-kernel tables, about 11 min for 30 points"; the note names both pairs (2.81 / 2.77 mm, ρ/λ 0.281 / 0.277) |
 | `MultiLevelPortTests` (routine), `Pcm7ViaWallTests`, BST-6/7, P12, MIM T6 | 40 passed |
 | `HonestEstimatesPreflightTests`, `AcceleratedSolveUiTests` | 10 passed |
+
+## BST-8 — fewer unknowns on a via-stacked line: Part A measurements (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-8-stacked-line-unknowns.md`. Harness: `tools/PcmBandSpike --bst8 count|solve|dc` (`Bst8.cs`),
+Release, one solve at a time under an RSS watchdog, grounded edge ports, every run at `PostSheet = Lower`. Fixtures
+`testdata/bst/F1`…`F4b` (README). The reference is the product mesh refined one step: 6 cells across (`a6`) with every
+other setting the product's. The comparison is the complex VSWR between S11 (and S22) of the two answers, with max |ΔS|
+over the matrix beside it.
+
+**The owner chose C2 + C4 after these measurements; Part B (§6 below) built them.** The C3 spike seam
+(`PlanarStackedRegions.PortGuardLocalCellsForSpike`) was removed with it, since C3 was not chosen.
+
+### 1. The candidates as built for the spike
+
+| | what the harness does |
+|---|---|
+| C1 | `CurrentModel = TransmissionLine` (the λ-along / width-across pitch field) on the stacked line |
+| C2 | removes vertical (post) bases from the mesh after it is built. It always keeps those within `d` (default 10 µm) of a post end, a joint or bend (ring corner turning ≥ 30°), a port, or the edge of a single-level stretch (Metal1 XOR Metal2). Along a run it keeps every k-th distinct cell column (`k2`…`k8`), only the protected ones (`kinf`), or the cell containing each point of a fixed lattice along the run (`g100`/`g200`/`g400`, µm) |
+| C3 | PMS-3 stacked regions with the port guard reduced to 2 cells around each port (the seam), minimum 3 cells (`sr3`), rim 1 |
+| C4 | `PlanarFillSettings.Aim = PlanarAimSettings.Default`: P12's bordered operator |
+
+### 2. Gate (a): S and DC against the refined mesh
+
+Worst of S11/S22 VSWR at 10 / 20 / 30 GHz; DC R12 change; seconds a point (fill + solve, all three frequencies averaged).
+**Bold** = outside VSWR 1.01 or DC 1 %.
+
+F1 (straight stacked line, 1 mm; reference N 836, R12 147.076 mΩ):
+
+| cfg | N | vertical kept / dropped | DC Δ | VSWR 10 / 20 / 30 | max \|ΔS\| at 30 | s a point |
+|---|---|---|---|---|---|---|
+| product | 757 | 65 / 0 | +0.00 % | 1.0000 / 1.0001 / 1.0002 | 8.2e-5 | 48.1 |
+| C1 `tl` | 380 | 30 / 0 | +0.02 % | **1.0610 / 1.0982 / 1.0978** | 4.5e-2 | 19.0 |
+| C1 `tl` + 8 across | 512 | 48 / 0 | −0.01 % | **1.0179 / 1.0298 / 1.0324** | 1.4e-2 | 33.6 |
+| C2 `k2` | 732 | 40 / 25 | +0.03 % | 1.0000 / 1.0002 / 1.0004 | 2.5e-4 | 31.4 |
+| C2 `k4` | 717 | 25 / 40 | +0.05 % | 1.0001 / 1.0006 / 1.0025 | 1.3e-3 | 20.9 |
+| C2 `k8` | 712 | 20 / 45 | +0.05 % | 1.0003 / 1.0028 / **1.0111** | 4.7e-3 | 18.8 |
+| C2 `kinf` | 707 | 15 / 50 | +0.05 % | 1.0005 / 1.0046 / **1.0185** | 8.8e-3 | 13.9 |
+| C2 `kinf`, d 20 µm | 712 | 20 / 45 | +0.00 % | 1.0005 / 1.0046 / **1.0182** | 8.5e-3 | 17.6 |
+| C2 `g100` (largest kept gap 139 µm) | 742 | 50 / 15 | +0.04 % | 1.0000 / 1.0001 / 1.0002 | 1.2e-4 | 35.4 |
+| C2 `g200` (278 µm) | 727 | 35 / 30 | +0.05 % | 1.0001 / 1.0002 / 1.0004 | 3.1e-4 | 25.1 |
+| C2 `g400` (417 µm) | 717 | 25 / 40 | +0.05 % | 1.0001 / 1.0005 / 1.0015 | 8.6e-4 | 20.7 |
+| C3 `sr3` | 664 | 38 / 0 | +0.75 % | 1.0080 / **1.0118 / 1.0112** | 5.3e-3 | 27.1 |
+| C4 `aim` | 757 | 65 / 0 | +0.00 % | 1.0000 / 1.0001 / 1.0002 | 8.2e-5 | 47.1 |
+| C1 + C2 `tl+kinf` | 356 | 6 / 24 | +0.12 % | **1.0557 / 1.0835 / 1.0765** | 3.7e-2 | 6.1 |
+
+F4a (stacked line with joints to single-level stretches; reference N 2,907, R12 159.579 mΩ):
+
+| cfg | N | vertical kept / dropped | DC Δ | VSWR 10 / 20 / 30 | max \|ΔS\| at 30 | s a point |
+|---|---|---|---|---|---|---|
+| product | 2,068 | 150 / 0 | +0.01 % | 1.0011 / 1.0021 / 1.0027 | 1.2e-3 | 85.4 |
+| C1 `tl` | 1,257 | 68 / 0 | +0.03 % | 1.0088 / **1.0146 / 1.0158** | 7.3e-3 | 40.3 |
+| C2 `k2` | 1,998 | 80 / 70 | +0.04 % | 1.0011 / 1.0021 / 1.0027 | 1.2e-3 | 51.5 |
+| C2 `k4` | 1,963 | 45 / 105 | +0.05 % | 1.0011 / 1.0021 / 1.0027 | 1.3e-3 | 32.0 |
+| C2 `k8` | 1,948 | 30 / 120 | +0.06 % | 1.0011 / 1.0020 / 1.0030 | 1.9e-3 | 24.9 |
+| C2 `kinf` | 1,933 | 15 / 135 | +0.06 % | 1.0007 / 1.0050 / **1.0233** | 1.2e-2 | 18.6 |
+| C2 `kinf`, d 20 µm | 1,943 | 25 / 125 | +0.01 % | 1.0006 / 1.0045 / **1.0216** | 1.1e-2 | 26.7 |
+| C3 `sr3` | 1,795 | 69 / 0 | **+1.32 %** | **1.0104 / 1.0156 / 1.0153** | 7.2e-3 | 38.9 |
+| C4 `aim` | 2,068 | 150 / 0 | +0.01 % | 1.0011 / 1.0021 / 1.0027 | 1.2e-3 | 88.4 |
+| C1 + C2 `tl+kinf` | 1,201 | 12 / 56 | +0.09 % | 1.0083 / **1.0106 / 1.0172** | 1.7e-2 | 11.8 |
+
+F2 (the arc; reference N 8,781, R12 148.620 mΩ). **The product mesh itself is outside gate (a) here**: DC +5.0 % and
+VSWR 1.0126 at 30 GHz against its own refinement. So the candidates are also given against the product mesh (pairwise):
+
+| cfg | N | vertical kept / dropped | DC Δ vs a6 / vs product | VSWR vs a6, 10 / 20 / 30 | VSWR vs product at 30 | s a point |
+|---|---|---|---|---|---|---|
+| product | 5,415 | 466 / 0 | **+5.00 %** / — | 1.0049 / 1.0093 / **1.0126** | — | 85.9 |
+| C1 `tl` | 3,621 | 547 / 0 | +1.00 % / −3.81 % | 1.0038 / 1.0047 / 1.0039 | **1.0146** | 190.2 |
+| C2 `k4` | 5,077 | 128 / 338 | **+5.73 %** / +0.70 % | 1.0050 / 1.0094 / **1.0127** | 1.0002 | 31.3 |
+| C2 `g200` | 4,975 | 26 / 440 | **+6.62 %** / **+1.55 %** | 1.0052 / 1.0098 / **1.0132** | 1.0010 | 15.3 |
+| C2 `g400` | 4,971 | 22 / 444 | **+7.25 %** / **+2.14 %** | 1.0055 / 1.0102 / **1.0134** | — | 14.9 |
+| C2 `kinf` | 4,965 | 16 / 450 | **+7.57 %** / **+2.45 %** | 1.0053 / 1.0078 / 1.0088 | **1.0144** | 13.9 |
+
+F2's DC by mesh: product 156.05 mΩ, 8 across 146.18, `a6` 148.62; with PMS-3 off, 4 across 150.85 and 6 across 145.29.
+On the arc the DC value is still moving one refinement on, with or without stacked regions. It is not a converged
+reference. With PMS-3 off, C2 moves DC by at most 0.06 % (`kinf`: 150.94 against 150.85). **C2's DC shift on F2 comes
+from dropping vertical bases beside a PMS-3 stacked region, not from C2 on a plain run.** Keeping every post cell that
+touches a merged cell (tried as `BST_KEEPRIM=on`) kept all 466 on F2 and all 685 on F4b, which read as "that rule
+saves nothing". **That reading was wrong for F4b.** The spike's test was `Stack >= 0`, and a BST-6 post sheet is a stack
+too (its lower and upper level are the same). Only a PMS-3 region has two different levels. With that test (Part B's
+rule) F2 still keeps every post vertical, since every one there touches the region, but F4b keeps 88 of 685.
+
+F4b (long meander, 30 GHz only, against the PRODUCT mesh. The refined run was not made: ~15 min a point and roughly
+1.5 h for the set, and on F1/F4a the product mesh sat within VSWR 1.003 of it):
+
+| cfg | N | vertical kept / dropped | DC Δ | VSWR at 30 | max \|ΔS\| | s a point |
+|---|---|---|---|---|---|---|
+| product | 7,950 | 685 / 0 | — | — | — | 289.8 |
+| C2 `k4` | 7,475 | 210 / 475 | +0.01 % | 1.0001 | 5.3e-5 | 109.1 |
+| C2 `g200` | 7,335 | 70 / 615 | +0.02 % | 1.0004 | 3.6e-4 | 73.4 |
+
+Pairwise worst VSWR between candidates on F1 at 30 GHz (the table for 10 and 20 GHz has the same shape):
+
+| | product | tl | kinf | sr3 | aim |
+|---|---|---|---|---|---|
+| product | 1 | 1.0978 | 1.0183 | 1.0112 | 1.0000 |
+| tl | 1.0978 | 1 | 1.1110 | 1.0857 | 1.0978 |
+| kinf | 1.0183 | 1.1110 | 1 | 1.0267 | 1.0183 |
+| sr3 | 1.0112 | 1.0857 | 1.0267 | 1 | 1.0112 |
+| aim | 1.0000 | 1.0978 | 1.0183 | 1.0112 | 1 |
+
+### 3. Gate (b): F3 memory a point at the product mesh
+
+Counts only (no F3 solve was made). "Accelerated" is `PlanarNearFieldEstimate` with the bordered operator: N_z is the
+dense border, peak includes the factor.
+
+| cfg | N | level 0 / level 1 / vertical | dense resident | accelerated: N_z, resident, peak |
+|---|---|---|---|---|
+| product | 24,145 | 11,102 / 9,198 / 3,845 | **17.28 GB** | 3,845; 2.77 GB; **7.35 GB** |
+| `a6` (the refined mesh) | 43,109 | | 50.58 GB | |
+| C1 `tl` | 30,881 | | 21.23 GB | |
+| C1 `tl`, local grid off | 38,408 | | | |
+| C2 `k4` | 21,619 | 11,102 / 9,198 / 1,319 | 16.32 GB | 1,319; 1.53 GB; 6.11 GB |
+| C2 `g200` | 20,953 | 11,102 / 9,198 / 653 | 16.09 GB | 653; 1.28 GB; **5.85 GB** |
+| C2 `kinf` | 20,788 | 11,102 / 9,198 / 488 | 16.03 GB | 488; 1.22 GB; 5.79 GB |
+| C1 + C2 `tl+kinf` | 25,975 | | 18.93 GB | |
+| C3 `sr3` | 22,029 | 15,037 / 4,703 / … | 18.43 GB | |
+| C3 + C2 `sr3+g200` | 20,279 | 15,037 / 4,703 / 539 | 17.82 GB | 539; 1.79 GB; 8.83 GB |
+
+**No dense candidate, alone or combined, comes near 8 GB.** The two levels' horizontal unknowns (~20,300) are the
+mesh, and C2 removes only verticals. Reaching 8 GB dense takes N ≈ 16,300, which is roughly 3 cells across (`a3` + `g200`:
+N 15,086, 8.46 GB), a coarser mesh than the product's. **C4 alone meets gate (b) on its estimate** (7.35 GB peak).
+C2 + C4 leaves 2 GB of margin.
+
+### 4. Findings
+
+**C1 (transmission-line mesh) fails gate (a) and does not reduce F3.** The plain-line control isolates the cause: F1's
+Metal1 alone (no post, no Metal2) under `tl` is 1.0163 / 1.0176 at 30 GHz against its own 6-across mesh. The along
+pitch the field allows here is 139–650 µm, and the realised grid has a 361 µm cell in a 1 mm line. The error is the
+field's along pitch, and stacking multiplies it about sixfold (1.098). Halving the across pitch halves it and does not
+remove it (1.032). On F3, with the local grid on, `tl` RAISES N (24,145 → 30,881). The field's rim fans add gridlines
+across the whole part, and the local grid cannot coarsen past them. Its note also reports that both ports sit on a face
+the metal does not run into.
+
+**C3 (stacked regions to the port) fails gate (a)** on F1 (1.012) and F4a (1.016, DC +1.3 %). It also does little on
+F3: merged cells break the local grid's along-line blocks, so level 0 grows from 11,102 to 15,037 and the net saving is
+2,100. `rim0` and `rim1` gave the same mesh, `rim2` a different one; that was not followed up.
+
+**C4 (bordered accelerated operator) is exact here and is the only candidate that meets gate (b).** On F1 and F4a it is
+identical to the dense solve to every printed digit, at the same time a point. The open question is not accuracy but
+time and the ceiling rule. `SurfaceMesher.UsesAcceleratedCeiling(aim, multiLevel) => aim && !multiLevel` judges every
+multi-level mesh on the DENSE ceiling, so F3 would still be refused or warned at 17 GB with the accelerator on.
+Applying the accelerated ceiling to a multi-level mesh is the owner decision M5/P12 left open. P12's border cost
+(≈ 1.34e-5 s per N_h × N_z entry, its Table 5) puts F3's border at ~17 min a point at the product mesh (N_z 3,845). With
+C2 `g200` that is ~3 min (N_z 653), because the border is exactly the vertical unknowns. **These are estimates. F3 was
+not solved.**
+
+**C2 (vertical bases only where they matter) passes gate (a) wherever the product mesh does, and its real effect is
+TIME, not memory.** On a uniform run the spacing that matters is a distance, not a cell count. The `k` rules fail or
+pass according to how long the local grid's blocks are, while the fixed lattice holds on every fixture: largest kept
+gap 278 µm (`g200`) ≤ 1.0004 everywhere, 417 µm (`g400`) 1.0015 on F1. Keeping only the protected positions (`kinf`)
+fails at 30 GHz on F1 and F4a (1.018 / 1.023), and widening the keep distance to 20 µm does not change that. So the
+interior posts carry current a line needs at frequency, at about one per λ_eff/10 or closer. At 30 GHz on this GaAs,
+λ_eff ≈ 3.8 mm, so 278 µm is ≈ λ_eff/14 and 417 µm ≈ λ_eff/9. **The fill time a point falls 2–6×**: F1 48 → 25 s,
+F4a 85 → 32 s (`k4`), F2 86 → 15 s, F4b 290 → 73 s. Vertical bases dominate fill time on these lines (F1: 65 vertical
+of 757 unknowns, and dropping 50 of them cuts the fill 3.5×). **Its one failure is DC beside a PMS-3 stacked region**
+(F2: +1.55 % at `g200`, +0.70 % at `k4`, against the product mesh). A rule that does not drop there costs F2 its
+whole saving, since every post cell on F2 touches the region.
+
+### 5. The combination the measurements point at, for the owner
+
+C2 with a lattice in electrical length (gap ≤ λ_eff/10 at the mesh frequency), always keeping post ends, joints,
+single-level edges and ports, plus C4 with the accelerated ceiling extended to multi-level. It passes gate (a) on F1,
+F4a and F4b, and on F2 against the product mesh except for DC beside the stacked region, an open item. It meets gate (b)
+on its estimate (5.85 GB). C1 and C3 are not recommended. Still open before Part B: what C2 should do next to a PMS-3
+region, and one F3 point under C2 + C4 to replace the border estimate with a measurement (≈ 5–10 min by the estimate;
+not run without the owner's say).
+
+### 6. Part B — what was built (2026-12-04)
+
+The owner chose C2 and C4 and asked that a multi-level accelerated run past this machine's memory be WARNED with a way
+to continue, as other memory warnings already are, rather than refused.
+
+**C2, `PlanarMeshSettings.PostVerticalsPerWavelength`** (`PlanarPostThinning.cs`, applied in `SurfaceMesher.Mesh` after
+the post sheet). Engine default 0 (every footprint cell keeps its vertical, so every earlier figure is reproducible);
+product default 15 (`EmSetup.DefaultPlanarMesh`). A vertical on a metal-to-metal post (not a ground attachment, not a
+wall) is kept within 10 µm of a post-outline corner (a turn of 30° or more) or a port, within 10 µm of a cell carrying
+metal on only one of the post's two levels, touching a PMS-3 stacked interior (a stack whose two levels differ), or as
+the cell holding each point of a lattice every λ_g/15 along the post's longer chord from the coordinate origin. Every
+other one is dropped. No cell, horizontal basis or gridline moves. The `.cem` key is omitted at 15; a negative value is
+refused on read. `EmSnpProvenance.MeshHash` carries `|postv=n` only where `SurfaceMesher.PostThinningActsOn` (a solid
+metal-to-metal post exists). The mesh summary, `em --dry-run`, `check --json` and the mesh notes give kept of total;
+`--mesh PostVerticalsPerWavelength=0` turns it off for one run.
+
+| fixture | unknowns, every vertical | at λ_g/15 | post verticals kept |
+|---|---|---|---|
+| F1 (1 mm stacked line, 30 GHz) | 757 | 737 | 45 of 65 |
+| F4a (stacked then single) | 2,068 | 1,968 | |
+| F4b (long meander) | 7,950 | 7,353 | 88 of 685 |
+| F2 (arc beside a stacked region) | 5,415 | 5,415 | all: every one touches the region |
+| F3 (stacked Wilkinson, 1–30 GHz) | 24,145 | 21,218 | 894 vertical in all |
+| F3 at 20 GHz only | | 20,912 | 790 of 3,767 |
+
+Gate (a), Release harness against `a6` at 30 GHz: F1 1.0004 (the product mesh with every vertical, 1.0003), F4a 1.0028
+(1.0003). Against the full post at the same mesh: `Bst8PostVerticalsTests.GateA_*` (`Category=Benchmark`, 88 s and 81 s
+in a Release build), S11 and S22 within VSWR 1.01 on the straight line and on the line with a joint. Routine tests: the
+no-post layout meshes bit-identically, a stacked line keeps its ends and no kept gap exceeds a lattice step plus a cell,
+nothing is dropped beside a stacked region (`Bst8PostVerticalsTests`); the `.cem` omit rule, the hash term and the
+memory question (`Bst8PostVerticalsCemTests`).
+
+**C4, the accelerated ceiling on a multi-level mesh.** `SurfaceMesher.UsesAcceleratedCeiling(aim, multiLevel) => aim`.
+A multi-level accelerated run is judged on the accelerated ceiling, and on top of it on the bordered operator's own
+memory estimate (`PlanarNearFieldEstimate.PeakBytes`): past the memory limit by that estimate the mesh warns
+(`PastMachineLimit`, the budget naming the estimate and N_z), `PlanarMemoryCheck` makes it Severe, the panel asks
+(Simulate Anyway) and `circuitrf em` needs `--force`. Nothing refuses it. The panel's "accelerated ceiling does not apply"
+note and its view-model property were removed. The refusal that told a multi-level mesh under 12,000 it did not get the
+wider ceiling is gone; such a mesh is told to turn the accelerated solve on, as a single-level one is
+(`MeshBudgetAndCeilingsTests` updated).
+
+**F3 was not solved.** `em --dry-run` at 20 GHz with the accelerator: 20,912 unknowns, "at least 5.3 GB a frequency point,
+factor time not estimated (the near set is too large to analyse)". Two runs at 20 GHz under an RSS/swap watchdog,
+nothing else running: the first was stopped at 138 s (RSS 7.6 GB, swap at 3.1 GB of which 2.1 GB was in use before it
+started), the second at 147 s (RSS 9.0 GB and still growing in "solving the structure", swap grown 1.65 GB on a 17 GB
+machine with 5 GB used by everything else). **The estimate is a lower bound when the near set is not analysed and it is
+not near on F3**: the real peak is past 9 GB against 5.3 GB stated. That matters more now than it did, because C4's
+warning reads the same figure. **The owner asked for the warning in that case**, so a multi-level accelerated run whose
+estimate is a lower bound (`PlanarNearFieldEstimate.PeakIsLowerBound`, the factor not analysed) is past the machine
+whatever the figure: the mesh warns, the budget and the warning say "at least", `PlanarRunSize.AcceleratedLowerBound`
+makes `PlanarMemoryCheck` Severe with its own sentence, and the dry run's estimate line says the figure is a lower bound
+instead of "past this machine's memory". F3's dry run now carries the warning. Gate (b) is not met in practice on this
+machine, and nothing is said about the stacked Wilkinson's N or run time in the examples.
+
+UI: `tools/UiSnapshot --cem testdata/bst/F1/em/F1.cem --build-mesh` shows the summary row "737 unknowns · 374 cells ·
+… · 45 of 65 post verticals · Ok" and the post-verticals note; `--planar-memory-dialog --accelerated` (new) shows the
+Simulate Anyway question with the accelerated sentence.

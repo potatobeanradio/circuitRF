@@ -1434,6 +1434,8 @@ internal static class Check
                 BandBases             = mesh.BandBases,
                 WallVias              = mesh.WallVias,
                 WallBases             = mesh.WallBases,
+                PostVerticalsKept     = mesh.PostVerticalsKept,
+                PostVerticalsDropped  = mesh.PostVerticalsDropped,
             });
         }
 

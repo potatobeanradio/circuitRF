@@ -96,12 +96,17 @@ internal static class EmDryRun
             var within = new List<string>();
             if (em.BandBases > 0) within.Add($"{em.BandBases:N0} on {em.BandElements:N0} band elements");
             if (em.WallBases > 0) within.Add($"{em.WallBases:N0} on {em.WallVias:N0} wall vias");
+            // BST-8 — the solid posts' verticals kept, of all their footprint cells.
+            if (em.PostVerticalsDropped > 0)
+                within.Add($"{em.PostVerticalsKept:N0} post verticals, of {em.PostVerticalsKept + em.PostVerticalsDropped:N0}");
             if (within.Count > 0) s += $" (of them {string.Join(", ", within)})";
             if (em.Ceiling is { } ceiling)
                 s += $" against the {em.CeilingKind} ceiling of {ceiling:N0} ({em.Verdict})";
             if (em.MemoryBytes is { } b)
                 s += $", {(em.MemoryIsLowerBound ? "at least" : "about")} {PlanarNearFieldEstimate.Size(b)} a frequency point" +
-                     (em.Memory == "past-limit" ? ", past this machine's memory" : "");
+                     (em.Memory != "past-limit" ? ""
+                      : em.MemoryIsLowerBound ? " (a lower bound, so it may not fit this machine's memory)"   // BST-8
+                      : ", past this machine's memory");
             // An accelerated near set too large to analyse has no factor time: say so rather than leave it out, because a
             // line with no time reads as a quick run (brief-paa-1: a 6×6 patch array estimated this way ran past 30 minutes).
             if (em.MemoryIsLowerBound && em.FactorSecondsPerPoint is null)

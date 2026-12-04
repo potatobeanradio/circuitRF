@@ -3,7 +3,8 @@
 //   R-emb4-6  the core count's distinct band keys are bit-identical with the per-worker merge.
 //   R-emb4-5  the near-field estimate counts the operator's own near set, its symbolic factor predicts the LU's fill,
 //             and the factor reports its columns.
-//   R-emb4-2  an accelerated multi-level mesh judged on the dense ceiling says both figures.
+//   R-emb4-2  an accelerated multi-level mesh says what its operator holds (BST-8: judged on the accelerated ceiling and
+//             past the machine by that estimate).
 //   R-emb4-3  a ceiling of 0 is said in words, never as a count.
 
 using System.Numerics;
@@ -157,10 +158,10 @@ public class HonestEstimatesTests(ITestOutputHelper output)
 
     // ── R-emb4-2 / R-emb4-3 ─────────────────────────────────────────────────────────────────────
 
-    /// <summary>With the accelerated solve on, a mesh with a via is judged on the DENSE ceiling (unchanged), and the
-    /// budget and the past-the-limit warning say what the accelerated operator holds beside the dense figure.</summary>
+    /// <summary>BST-8 — with the accelerated solve on, a mesh with a via is judged on the ACCELERATED ceiling, and past the
+    /// machine's memory by the operator's own estimate: the budget says what it holds, and the warning asks.</summary>
     [Fact]
-    public void AcceleratedViaMesh_JudgedOnTheDenseCeiling_SaysTheAcceleratedFigure()
+    public void AcceleratedViaMesh_JudgedOnTheAcceleratedCeiling_PastTheMachineByItsEstimate()
     {
         var problem = TwoLevelWithVia();
         var limited = PlanarLineFixtures.Shipping with { MemoryLimitBytes = 2_000_000 };
@@ -170,17 +171,19 @@ public class HonestEstimatesTests(ITestOutputHelper output)
         output.WriteLine(report.Budget);
         foreach (var f in report.Notes) output.WriteLine(f);
 
-        Assert.False(report.AcceleratedCeiling);
+        Assert.True(report.AcceleratedCeiling);
         Assert.NotNull(report.AcceleratedEstimate);
-        Assert.Contains("judged on the dense ceiling (", report.Budget, StringComparison.Ordinal);
-        Assert.Contains("the accelerated solve this run uses peaks at about", report.Budget, StringComparison.Ordinal);
+        Assert.True(report.AcceleratedEstimate!.PeakBytes > 2_000_000, "the fixture must be past the limit by its estimate");
+        Assert.Contains("The accelerated solve needs about", report.Budget, StringComparison.Ordinal);
         Assert.True(report.PastMachineLimit);
+        Assert.True(report.CanSolve, report.Refusal);
         Assert.Contains(report.Notes, n => n.StartsWith("This mesh has", StringComparison.Ordinal)
-                                           && n.Contains("the accelerated solve this run uses peaks at about", StringComparison.Ordinal));
+                                           && n.Contains("the accelerated solve needs about", StringComparison.Ordinal)
+                                           && n.Contains("Simulate Anyway", StringComparison.Ordinal));
 
         // Without the accelerated solve nothing of the kind is said.
         var dense = SurfaceMesher.Mesh(problem, limited);
-        Assert.DoesNotContain("accelerated solve this run uses", dense.Budget, StringComparison.Ordinal);
+        Assert.DoesNotContain("accelerated solve needs about", dense.Budget, StringComparison.Ordinal);
     }
 
     /// <summary>A limit this mesh's cores alone exceed makes the ceiling 0; the budget says what is over and by how

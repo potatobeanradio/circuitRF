@@ -421,6 +421,9 @@ public sealed class EmSetup
             // its footprint. F1's DC resistance per mm reads 145.21 mΩ against the analytic 145.18 (203.3 without it); the
             // RF answer moves by S11 VSWR ≤ 1.0014. The engine keeps None.
             PostSheet = PlanarPostSheet.Lower,
+            // BST-8 — a solid post keeps its vertical bases at its ends, bends, joints and ports and one every λ_g/15
+            // between: S within VSWR 1.0004 of the full post on every fixture, the fill 2–6× faster. The engine keeps 0.
+            PostVerticalsPerWavelength = PlanarMeshSettings.DefaultPostVerticalsPerWavelength,
         };
 
     /// <summary>Display name — the file stem by default.</summary>

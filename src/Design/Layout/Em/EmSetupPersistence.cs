@@ -131,6 +131,12 @@ public sealed class CemPlanarMesh
     public PlanarPostSheet? PostSheet { get; set; }
 
     /// <summary>
+    /// BST-8 — <see cref="PlanarMeshSettings.PostVerticalsPerWavelength"/>: how many vertical bases a wavelength of solid
+    /// post keeps along its run (0: one on every footprint cell). Omitted at the PRODUCT default.
+    /// </summary>
+    public int? PostVerticalsPerWavelength { get; set; }
+
+    /// <summary>
     /// PMS-4 — <see cref="PlanarMeshSettings.LocalGrid"/>: each gridline is kept near the feature that asked for it, and
     /// a cell is a block of the shared grid elsewhere. Omitted at the PRODUCT default (on, PMS-7); only an explicit
     /// <c>false</c> is written. A file written before PMS-7 that omitted it meant off and now reads on; its mesh-hash term
@@ -2065,6 +2071,9 @@ public static class EmSetupPersistence
                             ? null : s.PlanarMesh.LocalGrid,
             PostSheet = s.PlanarMesh.PostSheet == EmSetup.DefaultPlanarMesh.PostSheet
                             ? null : s.PlanarMesh.PostSheet,
+            PostVerticalsPerWavelength =
+                s.PlanarMesh.PostVerticalsPerWavelength == EmSetup.DefaultPlanarMesh.PostVerticalsPerWavelength
+                    ? null : s.PlanarMesh.PostVerticalsPerWavelength,
         },
         Solver3D       = s.Solver3D.IsNone ? null : new Em3dSolverSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D)),
         Compare        = CircuitRF.Design.Em3d.Em3dSolvers.IsCompareSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D))
@@ -2193,7 +2202,13 @@ public static class EmSetupPersistence
                                      pm.RooftopMerging ?? EmSetup.DefaultPlanarMesh.RooftopMerging,
                                      pm.StackedRegions ?? EmSetup.DefaultPlanarMesh.StackedRegions,
                                      pm.LocalGrid ?? EmSetup.DefaultPlanarMesh.LocalGrid)
-              { PostSheet = pm.PostSheet ?? EmSetup.DefaultPlanarMesh.PostSheet }
+              {
+                  PostSheet = pm.PostSheet ?? EmSetup.DefaultPlanarMesh.PostSheet,
+                  PostVerticalsPerWavelength = pm.PostVerticalsPerWavelength is { } pv
+                      ? (pv >= 0 ? pv : throw new InvalidDataException(
+                          $"PlanarMesh.PostVerticalsPerWavelength is {pv}; it takes 0 (a vertical on every footprint cell) or a positive count."))
+                      : EmSetup.DefaultPlanarMesh.PostVerticalsPerWavelength,
+              }
             : EmSetup.DefaultPlanarMesh,
         Solver3D              = Solver3DOf(f),
         OperatingTempC        = f.OperatingTempC,

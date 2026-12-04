@@ -563,7 +563,7 @@ if (planarMemoryDialog && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
-    return ShowPlanarMemoryDialog(output);
+    return ShowPlanarMemoryDialog(output, args.Contains("--accelerated"));
 }
 if (hznExportDialog is not null && output is not null)
 {
@@ -3180,13 +3180,19 @@ static int ShowReadme(string md, string path, double w, double h)
     return 0;
 }
 
-static int ShowPlanarMemoryDialog(string path)
+// --planar-memory-dialog [--accelerated]: with --accelerated, BST-8's question — an accelerated multi-level run whose
+// estimate is only a lower bound (F3 at 20 GHz: 20,912 unknowns, at least 5.3 GB, which passed 9 GB when run).
+static int ShowPlanarMemoryDialog(string path, bool accelerated = false)
 {
     const int n = 36_000, cells = 18_000;
     const long std = 2_000_000_000;
     long physical = CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes;
-    var size = new CircuitRF.Engine.Mom.PlanarRunSize(n, cells, false,
-        CircuitRF.Engine.Mom.PlanarSystem.ResidentBytes(n, cells) + std) { StandardBytes = std };
+    var size = accelerated
+        ? new CircuitRF.Engine.Mom.PlanarRunSize(20_912, 10_842, Accelerated: true, DenseResidentBytes: null)
+          { PastMachineCeiling = true, AcceleratedResidentBytes = 5_300_000_000, AcceleratedLowerBound = true,
+            CeilingUnknowns = 44_735 }
+        : new CircuitRF.Engine.Mom.PlanarRunSize(n, cells, false,
+            CircuitRF.Engine.Mom.PlanarSystem.ResidentBytes(n, cells) + std) { StandardBytes = std };
     var verdict = CircuitRF.Design.Layout.Em.PlanarMemoryCheck.Evaluate(size, physical);
     Console.WriteLine($"{verdict.Level}: {verdict.Text}");
     var dialog = new CircuitRF.Ui.Views.Dialogs.SaveChangesDialog(

@@ -152,6 +152,18 @@ public static class PlanarMemoryCheck
     internal static string AcceleratedPastCeiling(PlanarRunSize size, string owner, long physicalBytes)
     {
         string machine = $"{owner} {MachineMemory.Format(physicalBytes)}";
+        // BST-8 — a multi-level mesh on the accelerated ceiling whose estimate is only a lower bound: asked about whatever
+        // the figure, because the figure cannot say it fits.
+        if (!size.DenseCeiling && size.AcceleratedLowerBound && size.AcceleratedResidentBytes is { } floor)
+            return $"This run's {size.Unknowns:N0} unknowns need at least {MachineMemory.Format(floor)} at each frequency " +
+                   "point with the accelerated solve, and its near field is too large to estimate more closely: a run like " +
+                   $"this can need several times that, judged against {machine}. It may run out of memory or take far " +
+                   "longer than a run that fits.";
+        // BST-8 — a multi-level mesh on the accelerated ceiling is past the machine by its operator's own estimate.
+        if (!size.DenseCeiling && size.AcceleratedResidentBytes is { } peak && peak > physicalBytes)
+            return $"This run's {size.Unknowns:N0} unknowns need about {MachineMemory.Format(peak)} at each frequency point " +
+                   $"with the accelerated solve, estimated, past {machine}. It may run out of memory or take far longer " +
+                   "than a run that fits.";
         string past = size.CeilingUnknowns > 0
             ? $"past the {size.CeilingUnknowns:N0} {(size.DenseCeiling ? "the dense ceiling allows" : "the accelerated solve is judged against")} in {machine}"
             : $"judged against {machine}: {SurfaceMesher.CoresAlone(size.CoreBytes, physicalBytes)}";

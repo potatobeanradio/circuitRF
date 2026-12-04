@@ -572,7 +572,10 @@ public static class EmSnpProvenance
              + (m.LocalGrid ? "|local=True" : "")
              // BST-6 — omitted at None, and by MeshHash(m, problem, ports) wherever no solid post joins two metal levels
              // (SurfaceMesher.PostSheetActsOn), so a result on artwork it does not touch stays current when it is on.
-             + (m.PostSheet != PlanarPostSheet.None ? $"|post={m.PostSheet}" : ""));
+             + (m.PostSheet != PlanarPostSheet.None ? $"|post={m.PostSheet}" : "")
+             // BST-8 — omitted at 0, and by MeshHash(m, problem, ports) wherever no solid post joins two metal levels
+             // (SurfaceMesher.PostThinningActsOn): the post sheet's rule.
+             + (m.PostVerticalsPerWavelength > 0 ? $"|postv={m.PostVerticalsPerWavelength}" : ""));
 
     /// <summary>
     /// <see cref="MeshHash(PlanarMeshSettings)"/> for <paramref name="problem"/>: brief-icf-4 R-icf4-1 — where the local grid may
@@ -616,6 +619,8 @@ public static class EmSnpProvenance
         }
         if (problem is not null && m.PostSheet != PlanarPostSheet.None && !SurfaceMesher.PostSheetActsOn(problem, m, ports))
             hashed = hashed with { PostSheet = PlanarPostSheet.None };
+        if (problem is not null && m.PostVerticalsPerWavelength > 0 && !SurfaceMesher.PostThinningActsOn(problem, m, ports))
+            hashed = hashed with { PostVerticalsPerWavelength = 0 };
         return problem is not null && SurfaceMesher.LocalGridStartsFromArtwork(problem, m)
             ? $"{MeshHashText(hashed)}|base=artwork"
             : MeshHashText(hashed);

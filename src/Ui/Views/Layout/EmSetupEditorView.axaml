@@ -2267,13 +2267,6 @@
                 <TextBlock Classes="colhdr" TextWrapping="Wrap"
                            Text="{Binding ViewModel.AcceleratedSolveDisabledReason}"
                            IsVisible="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                <!-- MIM-13 - the multi-level arm of the DISABLED reason was stale (P12 built the
-                     bordered accelerator for exactly that mesh) and it greyed the control out on a
-                     run that starts and is faster. The control is live now; what a multi-level mesh
-                     still does not get is the WIDER CEILING, and that is what this says. -->
-                <TextBlock Classes="colhdr" TextWrapping="Wrap"
-                           Text="{Binding ViewModel.AcceleratedSolveCeilingNote}"
-                           IsVisible="{Binding ViewModel.AcceleratedSolveCeilingNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
                 <!-- The dense solve's own speed-ups: each the same answer to round-off, off by default, and
                      always present (greyed with the accelerated solve's reason on a cross-section setup), so

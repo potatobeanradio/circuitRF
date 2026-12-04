@@ -144,11 +144,12 @@ public class MeshAsMergedShapesUiTests
         var off = on with { RooftopMerging = false };
         Assert.NotEqual(EmSnpProvenance.MeshHash(on), EmSnpProvenance.MeshHash(off));
         // Off adds no term: it is the engine default's hash (with PMS-7's product stacked regions and local grid, PCM-9's band
-        // and BST-6's post sheet, whose terms the product default carries), so a file solved elemental still reads current
-        // under an explicit off.
+        // BST-6's post sheet and BST-8's post verticals, whose terms the product default carries), so a file solved
+        // elemental still reads current under an explicit off.
         Assert.Equal(EmSnpProvenance.MeshHash(PlanarMeshSettings.Default with
                          { StackedRegions = true, LocalGrid = true, BoundaryCells = PlanarBoundaryCells.Band,
-                           PostSheet = PlanarPostSheet.Lower }),
+                           PostSheet = PlanarPostSheet.Lower,
+                           PostVerticalsPerWavelength = PlanarMeshSettings.DefaultPostVerticalsPerWavelength }),
                      EmSnpProvenance.MeshHash(off));
         // …and the other controls still move it, so the term displaced none.
         Assert.NotEqual(EmSnpProvenance.MeshHash(on), EmSnpProvenance.MeshHash(on with { CellsPerWavelength = 40 }));

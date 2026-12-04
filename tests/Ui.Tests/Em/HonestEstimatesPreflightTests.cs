@@ -66,8 +66,8 @@ public class HonestEstimatesPreflightTests(ITestOutputHelper output)
         output.WriteLine(near.Text);
         Assert.Contains("exact sparse factor", near.Text, StringComparison.Ordinal);
         Assert.False(near.IsWarning);
-        // The mesh has vias, so it is judged on the dense ceiling, and the budget says what the accelerator holds.
+        // The mesh has vias, so the budget says what the accelerator holds, its border included (BST-8).
         Assert.NotNull(pre.PlanarMesh!.AcceleratedEstimate);
-        Assert.Contains("the accelerated solve this run uses peaks at about", pre.PlanarMesh.Budget, StringComparison.Ordinal);
+        Assert.Contains("The accelerated solve needs about", pre.PlanarMesh.Budget, StringComparison.Ordinal);
     }
 }

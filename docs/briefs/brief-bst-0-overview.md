@@ -55,6 +55,25 @@ part in 10⁶ of the block, and S did not move (`RESOLVED.md` §BST-7). The owne
 via pairs past their range rather than widen the limit. It costs about 10 s a pair a frequency point, whatever N is.
 The stacked divider now meshes and estimates at 30 GHz; its size (24,145 unknowns, 7.8 GB a point) is brief 8.
 
+## Status after BST-8 (2026-12-04)
+
+**A stacked line carries fewer unknowns, and a multi-level accelerated run is asked about rather than refused**
+(`RESOLVED.md` §BST-8). A solid post keeps its vertical current at its ends, bends, joints, ports and beside a stacked
+region, and once every λ_g/15 between (product default, `PostVerticalsPerWavelength`). S moves by a VSWR of at most 1.003
+at 30 GHz and the fill gets faster. A multi-level mesh now takes the accelerated solve's ceiling; past the machine by the
+operator's estimate, or when that estimate is only a lower bound, Simulate asks (Simulate Anyway / `--force`).
+
+**The stacked divider still does not run on a 16 GB machine.** F3 drops from 24,145 to 21,218 unknowns (about 16 GB a
+point dense), and accelerated at 20 GHz it passed 9 GB in two attempts before the watchdog stopped it, against an
+estimate of at least 5.3 GB. Such a run now warns before it starts.
+
+**This closes the series as briefed.** What it leaves:
+- **Stacked lines are still staircased.** The two-level band (above) stays deferred; it is the one thing the discussion
+  ranked first.
+- **A stacked divider needs more memory than a 16 GB machine has**, dense or accelerated. Reducing it further would be a
+  new brief (the accelerated near field, which is what does not fit).
+- **The reply to the discussion** is due now, and is not posted without the owner's approval.
+
 
 
 The band ships as the product default since PCM-9. It works on single-level artwork: every shipped divider, filter and

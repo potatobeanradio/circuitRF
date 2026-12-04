@@ -627,6 +627,15 @@ namespace RfCore.Export
         /// <summary>PCM-9 — the wall bases, one per outline edge, already counted in <see cref="Unknowns"/> (0 omitted).</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int WallBases { get; init; }
+
+        /// <summary>BST-8 — the solid posts' vertical bases kept, already counted in <see cref="Unknowns"/> (0 omitted:
+        /// the setting is off or dropped nothing).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int PostVerticalsKept { get; init; }
+
+        /// <summary>BST-8 — the solid posts' vertical bases not created (0 omitted).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int PostVerticalsDropped { get; init; }
     }
 
     /// <param name="Severity">

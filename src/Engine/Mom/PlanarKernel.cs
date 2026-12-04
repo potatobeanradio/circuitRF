@@ -502,6 +502,7 @@ public sealed class PlanarKernel
                 // sentence says so, says what the accelerator holds, and never quotes a ceiling of 0.
                 DenseCeiling             = aim && !report.AcceleratedCeiling,
                 AcceleratedResidentBytes = report.AcceleratedEstimate?.PeakBytes,
+                AcceleratedLowerBound    = report.AcceleratedEstimate?.PeakIsLowerBound ?? false,
                 CoreBytes                = report.CoreBytes,
             };
             if (admit(size) is { } declined) throw new PlanarRunDeclinedException(declined);

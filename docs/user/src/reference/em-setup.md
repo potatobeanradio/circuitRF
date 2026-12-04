@@ -664,7 +664,8 @@ to its own accuracy gates.
 <p><b>The win is working-set memory</b> — roughly 4× less past about 900 unknowns. The <i>time</i>
 crossover is much later, around 3,700 unknowns; below that the dense path is faster. It does
 <b>not</b> raise the unknown ceiling: a mesh past the ceiling is refused before a solver is chosen.
-Single metal level only, and no vias.</p>
+On a layout with more than one metal level or a via, the vertical unknowns are solved densely beside it. Past this
+machine's memory by that estimate, or when the estimate is only a lower bound, Simulate asks before starting.</p>
 </div>
 
 **Faster dense solve** *(both off by default)*. Two switches that make a frequency point cheaper and move S by

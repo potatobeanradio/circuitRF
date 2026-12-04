@@ -1752,6 +1752,10 @@ public sealed record PlanarRunSize(int Unknowns, int Cells, bool Accelerated, lo
     /// <summary>EMB-4 R-emb4-2 — what the accelerated operator this run builds holds, estimated; null when not known.</summary>
     public long? AcceleratedResidentBytes { get; init; }
 
+    /// <summary>BST-8 — <see cref="AcceleratedResidentBytes"/> is a lower bound (the near set was too large to analyse,
+    /// <see cref="PlanarNearFieldEstimate.PeakIsLowerBound"/>), so it cannot say the run fits.</summary>
+    public bool AcceleratedLowerBound { get; init; }
+
     /// <summary>EMB-4 R-emb4-3 — the mesh's cores the ceiling was sized beside; past the limit alone they make
     /// <see cref="CeilingUnknowns"/> 0.</summary>
     public long CoreBytes { get; init; }

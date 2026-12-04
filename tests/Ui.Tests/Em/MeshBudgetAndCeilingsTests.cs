@@ -120,16 +120,12 @@ public class MeshBudgetAndCeilingsTests
         Assert.DoesNotContain("ceiling too", refusal, StringComparison.Ordinal);
         Assert.DoesNotContain("past BOTH", refusal, StringComparison.Ordinal);
 
-        // …and what it says instead: both numbers, the path each governs, and the real reason this
-        // mesh does not get the wider one.
+        // …and what it says instead: both numbers, and — since BST-8 gave a multi-level mesh the accelerated ceiling —
+        // the accelerated solve as the first remedy, exactly as on the single-level taper.
         Assert.Contains($"{SurfaceMesher.UnknownCeiling:N0}", refusal, StringComparison.Ordinal);
         Assert.Contains($"{SurfaceMesher.AcceleratedUnknownCeiling:N0}", refusal, StringComparison.Ordinal);
-        Assert.Contains("under the accelerated one", refusal, StringComparison.Ordinal);
-        Assert.Contains("more than one metal level or a via", refusal, StringComparison.Ordinal);
-
-        // The accelerator RUNS this mesh (P12's bordered operator) and the refusal must not imply
-        // otherwise — what it withholds is the ceiling, not the solver.
-        Assert.Contains("DOES run a mesh like this one", refusal, StringComparison.Ordinal);
+        Assert.Contains("turn on the accelerated solve (Solver options)", refusal, StringComparison.Ordinal);
+        Assert.Contains("this mesh fits under it", refusal, StringComparison.Ordinal);
     }
 
     /// <summary>

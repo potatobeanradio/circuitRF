@@ -314,6 +314,7 @@ src/Design/RailRf/PartLibraryIo.cs|.crlib format_version {file.FormatVersion} is
 src/Design/RailRf/PartLibraryIo.cs|Failed to deserialize .crlib file.
 src/Design/Layout/Interchange/PlacementFile.cs|A landing check needs an origin, and this table has none — which is the refusal 
 src/Design/Layout/Em/EmSetupPersistence.cs|This .cem states its mesh current model twice and the two disagree: 
+src/Design/Layout/Em/EmSetupPersistence.cs|PlanarMesh.PostVerticalsPerWavelength is {pv}; it takes 0 (a vertical on every footprint cell) or a positive count.
 src/Design/Layout/Em/EmSetupPersistence.cs|a name is a string
 src/Design/Layout/Em/EmSetupPersistence.cs|expected a name list or \"*\"
 src/Design/Layout/Em/EmSetupPersistence.cs|A ComponentPorts entry is a reference designator or an object with Refdes or Cell, Z0, Reference, 

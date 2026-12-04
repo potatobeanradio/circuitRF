@@ -308,10 +308,11 @@ public class PlanarP12BorderedAimTests(ITestOutputHelper output)
         // `Aim is not null && levels is null` — so the report a user reads BEFORE pressing Simulate
         // judged a via-bearing accelerated mesh against 12,000 and the run then refused it at 5,000,
         // quoting the dense ceiling. Whichever way the owner settles the ceiling itself, the two
-        // must not answer differently, and that is what this asserts.
+        // must not answer differently, and that is what this asserts. BST-8 (owner decision) settled it: a via mesh gets
+        // the accelerated ceiling, and both paths now accept it.
         Assert.True(SurfaceMesher.UsesAcceleratedCeiling(aimOn: true, multiLevel: false));
         Assert.False(SurfaceMesher.UsesAcceleratedCeiling(aimOn: false, multiLevel: false));
-        Assert.False(SurfaceMesher.UsesAcceleratedCeiling(aimOn: true, multiLevel: true));
+        Assert.True(SurfaceMesher.UsesAcceleratedCeiling(aimOn: true, multiLevel: true));
 
         // …and on a real mesh, through the two call paths rather than through the function alone.
         // 52 mm at cells/λ 80 is N ≈ 11,000: between the two ceilings (10,000 and 12,000 since
@@ -327,16 +328,13 @@ public class PlanarP12BorderedAimTests(ITestOutputHelper output)
             $"the fixture must land BETWEEN the two ceilings to measure anything; N = " +
             $"{report.Mesh.Bases.Count}");
 
-        // The report says it cannot solve; so must the run, and for the same reason rather than a
-        // different one.
-        Assert.False(report.CanSolve);
-        var ex = Assert.Throws<InvalidOperationException>(() => new PlanarSolveContext(
-            report.Mesh, EndPortsOn(report.Mesh, problem, 0), aimFill,
-            PlanarLevels.From(problem), problem.Slab.HeightM));
-        Assert.Contains($"{SurfaceMesher.UnknownCeiling:N0}", ex.Message, StringComparison.Ordinal);
+        // The report says it can solve; so must the run (the context's guard is the one that refused before).
+        Assert.True(report.CanSolve, report.Refusal);
+        _ = new PlanarSolveContext(report.Mesh, EndPortsOn(report.Mesh, problem, 0), aimFill,
+                                   PlanarLevels.From(problem), problem.Slab.HeightM);
 
         _out.WriteLine($"N = {report.Mesh.Bases.Count} (via-bearing, Aim on): the pre-solve verdict " +
-                       $"and the run both judge it against {SurfaceMesher.UnknownCeiling:N0}. Before " +
+                       $"and the run both judge it against {SurfaceMesher.AcceleratedUnknownCeiling:N0}. Before " +
                        "P12 the verdict used 12,000 and the run used 5,000.");
     }
 

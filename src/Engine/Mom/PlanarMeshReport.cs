@@ -280,6 +280,13 @@ public sealed record PlanarMeshReport(
     /// <summary>PCM-7 / PCM-9 — the wall bases, one per outline edge of every wall; already in <see cref="UnknownCount"/>.</summary>
     public int WallBases { get; init; }
 
+    /// <summary>BST-8 — the solid posts' vertical bases kept (<see cref="PlanarMeshSettings.PostVerticalsPerWavelength"/>);
+    /// 0 when the setting is off or nothing was dropped. Already in <see cref="UnknownCount"/>.</summary>
+    public int PostVerticalsKept { get; init; }
+
+    /// <summary>BST-8 — the solid posts' vertical bases not created; 0 when the setting is off.</summary>
+    public int PostVerticalsDropped { get; init; }
+
     /// <summary>
     /// <see cref="Findings"/>, or every note at <see cref="EmSeverity.Note"/> when a producer
     /// predates the class. <b>Read this, never <see cref="Notes"/>, when the class matters</b> — the
