@@ -585,6 +585,14 @@ public sealed record PlanarFillSettings(
     public bool TabulateWallDerivative { get; init; }
 
     /// <summary>
+    /// <b>A grid via's near entries against the horizontal rooftops read quadrature weights built once per mesh</b>
+    /// (<see cref="PlanarFill.ViaWeights"/>) instead of integrating the radial table afresh at every frequency. Off by
+    /// default, and then the fill is bit-identical; on, those entries move by summation order only (round-off). The first
+    /// frequency builds the weights; every later one reads them. The EM setup's <c>ReuseViaWeights</c> turns it on.
+    /// </summary>
+    public bool ReuseViaWeights { get; init; }
+
+    /// <summary>
     /// <b>Refuse a setting that would silently produce a WRONG answer rather than an exception.</b>
     ///
     /// <para>These are not defensive checks against nonsense for its own sake — each one guards a
@@ -964,6 +972,15 @@ public sealed class PlanarFillCores
     /// <summary>Whether <see cref="Gram"/> has actually been built — the counter that says the
     /// surface-impedance term is not being rebuilt per frequency.</summary>
     public bool GramBuilt => _gram.IsValueCreated;
+
+    /// <summary>The grid via block's per-mesh quadrature weights, built by the first fill that asks
+    /// (<see cref="PlanarFillSettings.ReuseViaWeights"/>) and read by every later frequency.</summary>
+    internal PlanarFill.ViaWeights ViaWeights
+    {
+        get { lock (_viaWeightsLock) return _viaWeights ??= PlanarFill.ViaWeights.Build(this); }
+    }
+    private readonly object _viaWeightsLock = new();
+    private PlanarFill.ViaWeights? _viaWeights;
 
     /// <summary>P4 — true when either half of the basis carries strips (a cut cell whose ramp is
     /// affine in both coordinates), so every pair it is in takes the four-call path unchanged.</summary>
@@ -2625,6 +2642,9 @@ public static partial class PlanarFill
                          LayeredSpectralGreens.InteriorAsymptote Asym)?[,] Zz;
         /// <summary>The mixed block's z-averaged radial derivative per (span, horizontal layer).</summary>
         public readonly Func<double, Complex>?[,] Mixed;
+        /// <summary>The radial table behind each <see cref="Mixed"/>, or null when <see cref="PlanarFillSettings.UseRadialTable"/>
+        /// is off — what <see cref="ViaWeights"/> reads its samples from.</summary>
+        public readonly RadialRemainderTable?[,] MixedTable;
         /// <summary>PSV-3 — each span cut at the interfaces of the medium it crosses; a span that
         /// crosses none is itself, alone.</summary>
         public readonly ViaZIntegral.Span[][] SubSpans;
@@ -2651,6 +2671,7 @@ public static partial class PlanarFill
             RemA   = new Func<double, Complex>?[layers, layers];
             Zz     = new (PlanarKernelTerms, Func<double, Complex>, LayeredSpectralGreens.InteriorAsymptote)?[spans, spans];
             Mixed  = new Func<double, Complex>?[spans, layers];
+            MixedTable = new RadialRemainderTable?[spans, layers];
             SubSpans = new ViaZIntegral.Span[spans][];
             ZzPrisms = new ViaZIntegral.PrismTerm[]?[spans, spans];
             Halves = new (CellWeight, CellWeight)[n];
@@ -2819,8 +2840,8 @@ public static partial class PlanarFill
                 for (int l = 0; l < layers; l++)
                 {
                     if (!horizontalLayers[l] || r.Mixed[sv, l] is not null) continue;
-                    r.Mixed[sv, l] = MixedDerivative(cores, set, r.Spans[sv], r.SubSpans[sv],
-                                                     levels.Of(l), st);
+                    (r.Mixed[sv, l], r.MixedTable[sv, l]) = MixedDerivative(cores, set, r.Spans[sv], r.SubSpans[sv],
+                                                                            levels.Of(l), st);
                 }
             }
 
@@ -2900,18 +2921,26 @@ public static partial class PlanarFill
             return ((t, r, default), prisms);
         }
 
-        private static Func<double, Complex> MixedDerivative(PlanarFillCores cores, PlanarKernelSet set,
-                                                             ViaZIntegral.Span sv, ViaZIntegral.Span[] subs,
-                                                             double zh, PlanarFillSettings st)
+        private static (Func<double, Complex>, RadialRemainderTable?) MixedDerivative(
+            PlanarFillCores cores, PlanarKernelSet set, ViaZIntegral.Span sv, ViaZIntegral.Span[] subs,
+            double zh, PlanarFillSettings st)
         {
             var raw = subs.Length == 1
                 ? ViaZIntegral.AveragedMixedDerivative(set, sv, zh, st.ViaZNodes)
                 : ViaZIntegral.AveragedMixedDerivativeSplit(set, sv, subs, zh, st.ViaZNodes);
-            if (!st.UseRadialTable) return raw;
-            double spacing = st.TableCellFraction * cores.MinCellEdgeM;
-            return RadialRemainderTable.BuildFrom(
-                raw, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples).Evaluate;
+            if (!st.UseRadialTable) return (raw, null);
+            var table = MixedTable(raw, cores);
+            return (table.Evaluate, table);
         }
+    }
+
+    /// <summary>The mixed block's radial table over <paramref name="f"/>. Its spacing and length come from the mesh alone,
+    /// which is what lets <see cref="ViaWeights"/> be built once per mesh.</summary>
+    private static RadialRemainderTable MixedTable(Func<double, Complex> f, PlanarFillCores cores)
+    {
+        var st = cores.Settings;
+        double spacing = st.TableCellFraction * cores.MinCellEdgeM;
+        return RadialRemainderTable.BuildFrom(f, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples);
     }
 
     /// <summary>
@@ -2976,6 +3005,7 @@ public static partial class PlanarFill
 
         // ── the vector half ───────────────────────────────────────────────────────────────────
         Complex vectorScale = Complex.ImaginaryOne * omega * EmConstants.Mu0;
+        var viaWeights = st.ReuseViaWeights && pr.Spans.Length > 0 ? cores.ViaWeights : null;
 
         ForRows(st, n, i =>
         {
@@ -3041,9 +3071,13 @@ public static partial class PlanarFill
                     int hIndex     = zi ? j  : i;
                     // R-viz-5: ONE z-integral, and it is folded into the radial derivative the block
                     // already consumes — so MixedEntry is called exactly as often as it was.
-                    col[j - i] += vectorScale * pr.Spans[sv].Length
-                             * MixedEntry(mesh, vertical, horizontal, pr.Halves[hIndex],
-                                          pr.Mixed[sv, horizontal.LayerIndex]!, cores.RhoFloorM, st);
+                    // A near pair may instead read this mesh's weights against this frequency's table.
+                    Complex mixed = viaWeights is not null
+                                    && viaWeights.TryEntry(zi ? i : j, hIndex, pr.MixedTable[sv, horizontal.LayerIndex], out var weighed)
+                        ? weighed
+                        : MixedEntry(mesh, vertical, horizontal, pr.Halves[hIndex],
+                                     pr.Mixed[sv, horizontal.LayerIndex]!, cores.RhoFloorM, st);
+                    col[j - i] += vectorScale * pr.Spans[sv].Length * mixed;
                 }
             }
         });
@@ -3284,13 +3318,19 @@ public static partial class PlanarFill
         // BOTH halves add with the SAME sign, and that is worth stating because the divergence's do
         // not: a rooftop's current flows one way through both of its cells and the ± distinction
         // belongs to ∇·f. Getting it wrong here cancels the block instead of assembling it.
-        return MixedHalf(mesh, v, horizontalHalves.A, horizontal.Direction, alongX, dG, floor, st)
-             + MixedHalf(mesh, v, horizontalHalves.B, horizontal.Direction, alongX, dG, floor, st);
+        var a = new MixedSum(dG);
+        var b = new MixedSum(dG);
+        MixedHalf(mesh, v, horizontalHalves.A, horizontal.Direction, alongX, floor, st, ref a);
+        MixedHalf(mesh, v, horizontalHalves.B, horizontal.Direction, alongX, floor, st, ref b);
+        return a.Sum + b.Sum;
     }
 
-    private static Complex MixedHalf(PlanarMesh mesh, PlanarCell v, CellWeight half,
-                                     PlanarBasisDirection dir, bool alongX,
-                                     Func<double, Complex> dG, double floor, PlanarFillSettings st)
+    /// <summary>One half's quadrature samples, each handed to <paramref name="sink"/>: <see cref="MixedSum"/> integrates
+    /// them, <see cref="ViaWeights"/> collects their table weights. A struct sink, so the JIT specialises each.</summary>
+    private static void MixedHalf<TSink>(PlanarMesh mesh, PlanarCell v, CellWeight half,
+                                         PlanarBasisDirection dir, bool alongX,
+                                         double floor, PlanarFillSettings st, ref TSink sink)
+        where TSink : struct, IMixedSink
     {
         var c = mesh.Cells[half.CellIndex];
         double tau = SeparationRatio(v, c);
@@ -3300,7 +3340,6 @@ public static partial class PlanarFill
         var (gx, gw) = Legendre.Nodes(nodes);
 
         double invAv = 1.0 / v.Area;
-        Complex sum = Complex.Zero;
 
         // The VIA cell's footprint is Manhattan by construction (L9c), so its own quadrature stays
         // the rectangle's; only the HORIZONTAL half can be cut, and it takes the shared node
@@ -3349,7 +3388,7 @@ public static partial class PlanarFill
                             double rho = Math.Sqrt((x - xp) * (x - xp) + (y - yp) * (y - yp));
                             if (rho <= floor) continue;         // the integrand is ODD; the limit is 0
                             double du = (alongX ? x - xp : y - yp) / rho;
-                            sum += wc * wq * Complex.ImaginaryOne * dG(rho) * du;
+                            sink.Add(wc, wq, rho, du);
                         }
                     }
                 }
@@ -3360,12 +3399,11 @@ public static partial class PlanarFill
                         double rho = Math.Sqrt((x - xp) * (x - xp) + (y - yp) * (y - yp));
                         if (rho <= floor) continue;         // the integrand is ODD; the limit is 0
                         double du = (alongX ? x - xp : y - yp) / rho;
-                        sum += wc * wq * Complex.ImaginaryOne * dG(rho) * du;
+                        sink.Add(wc, wq, rho, du);
                     }
                 }
             }
         }
-        return sum;
     }
 
     /// <summary>

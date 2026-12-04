@@ -768,6 +768,8 @@ public sealed class RadialRemainderTable
     public int SampleCount => _v.Length;
     public double Spacing  => _h;
     public double RhoMax   => _rhoMax;
+    /// <summary>The samples <see cref="Evaluate"/> interpolates, at ρ = i·<see cref="Spacing"/>.</summary>
+    internal ReadOnlySpan<Complex> Samples => _v;
 
     private RadialRemainderTable(Complex[] v, double h, double rhoMax, Complex atZero)
     { _v = v; _h = h; _rhoMax = rhoMax; _atZero = atZero; }

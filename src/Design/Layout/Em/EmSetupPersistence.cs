@@ -1692,6 +1692,14 @@ public sealed class CemFile
     public bool?   WallDerivativeTable   { get; set; }
 
     /// <summary>
+    /// <c>true</c> builds a grid via's quadrature weights against the metal near it once per mesh and reuses them at every
+    /// frequency: S moves by round-off, and every frequency after the first fills those entries almost for free.
+    /// <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means, so such a file loads and
+    /// re-serialises byte-identically.
+    /// </summary>
+    public bool?   ReuseViaWeights       { get; set; }
+
+    /// <summary>
     /// The planar run's conductor-thickness correction (<c>PlanarThicknessCorrection</c>) — <b>null
     /// means off</b>, which is what every <c>.cem</c> written before it existed means. Same nullable +
     /// omit-at-default rule as <see cref="AcceleratedSolve"/>, so such a file loads AND re-serialises
@@ -2023,6 +2031,7 @@ public static class EmSetupPersistence
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
         SimdFactor            = s.SimdFactor ? true : null,
         WallDerivativeTable   = s.WallDerivativeTable ? true : null,
+        ReuseViaWeights       = s.ReuseViaWeights ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2169,6 +2178,7 @@ public static class EmSetupPersistence
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
         SimdFactor            = f.SimdFactor ?? false,
         WallDerivativeTable   = f.WallDerivativeTable ?? false,
+        ReuseViaWeights       = f.ReuseViaWeights ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

@@ -980,6 +980,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _acceleratedSolve;
     [ObservableProperty] private bool   _simdFactor;
     [ObservableProperty] private bool   _wallDerivativeTable;
+    [ObservableProperty] private bool   _reuseViaWeights;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
@@ -1938,6 +1939,16 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         // No InvalidateMesh(): how the wall rows are filled, never the mesh.
     }
 
+    partial void OnReuseViaWeightsChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.ReuseViaWeights) return;
+        var before = SnapshotJson();
+        Working.ReuseViaWeights = value;
+        CommitEdit(before, "Change via weight reuse");
+        // No InvalidateMesh(): how the via entries are filled, never the mesh.
+    }
+
     partial void OnAcceleratedSolveChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2264,6 +2275,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         AcceleratedSolve     = Working.AcceleratedSolve;
         SimdFactor           = Working.SimdFactor;
         WallDerivativeTable  = Working.WallDerivativeTable;
+        ReuseViaWeights      = Working.ReuseViaWeights;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
