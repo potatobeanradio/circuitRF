@@ -37,7 +37,7 @@
   </div>
 
   <h1>Derived Metrics</h1>
-  <p class="lede">Stability, passivity, group delay, noise figure and the two-terminal passive readouts — every equation, written out.</p>
+  <p class="lede">Stability, passivity, group delay, time-domain reflectometry, noise figure and the two-terminal passive readouts — every equation, written out.</p>
 
 <p>A <strong>derived metric</strong> is a quantity the Data Display computes from an S-matrix rather than reading out
 of it. Stability factors, gain limits, passivity, group delay, and the impedance readouts a capacitor or
@@ -56,6 +56,7 @@ with can be traced to an assumption rather than to a mystery.</p>
 <li><a href="#circles">Stability circles</a></li>
 <li><a href="#passivity">Passivity, σ<sub>max</sub></a></li>
 <li><a href="#groupdelay">Group delay</a></li>
+<li><a href="#time-domain">In time: TDR, impulse, step and gating</a></li>
 <li><a href="#mixed-mode">Mixed-mode S-parameters</a></li>
 <li><a href="#noise">Noise figure from any source, and noise circles</a></li>
 <li><a href="#passive">The two-terminal passive readouts</a></li>
@@ -280,6 +281,94 @@ result has exactly as many points as the sweep. The grid need not be uniform.</l
 a sweep too coarse for that cannot have its group delay measured by any method, and unwrapping will
 quietly guess wrong rather than fail.</li>
 </ul>
+<h2 id="time-domain">In time: TDR, impulse, step and gating</h2>
+<p>Three functions take S-parameter data over a uniform frequency grid into time, and a fourth gates it there
+and brings it back. Each works in a <code>measure</code> line and in a Data Display trace, over a run's S-parameters or a
+Touchstone file's, and keeps every other axis, so a parametric sweep gives one response per sweep point.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>impulse(z[, mode[, β]])</code></td>
+<td>The impulse response over a <code>time</code> axis. Low-pass: the real response, scaled so a constant 1 peaks at 1 (a through reads +1, a short −1). Band-pass: the magnitude of the envelope, on the same scale</td>
+</tr>
+<tr>
+<td><code>step(z[, β])</code></td>
+<td>The low-pass step response over <code>time</code>. It ends at the DC value of <code>z</code></td>
+</tr>
+<tr>
+<td><code>tdr(S, port[, β[, vf]])</code></td>
+<td>The impedance seen into <code>port</code> over <code>time</code>, in Ω: Z(t) = Z<sub>0</sub>·(1 + ρ(t))/(1 − ρ(t)), ρ the step response of S<sub>port,port</sub> and Z<sub>0</sub> the port's own reference (its real part)</td>
+</tr>
+<tr>
+<td><code>tdr(Γ, Z0[, β[, vf]])</code></td>
+<td>The same from a reflection on its own, such as <code>SP1.S(1, 1)</code> or a computed one, with the reference Z<sub>0</sub> it is on</td>
+</tr>
+<tr>
+<td><code>timegate(z, t1, t2[, mode[, β]])</code></td>
+<td><code>z</code> over its own frequencies, with only the response between <code>t1</code> and <code>t2</code> kept</td>
+</tr>
+</tbody>
+</table>
+<p><code>z</code> is complex data with a <code>freq</code> axis: <code>SP1.S(2, 1)</code> in a <code>measure</code> line, or <code>S(2, 1)</code> (which the Data Display
+reads as <code>S[:, 2, 1]</code>) in a trace over a file. <code>mode</code> is <code>&quot;lowpass&quot;</code> (the default) or <code>&quot;bandpass&quot;</code>.</p>
+<pre><code class="language-text">measure  Zline  = tdr(SP1.S, 1)
+measure  Delay  = tmax(impulse(SP1.S(2, 1)))
+measure  Trise  = rise(step(SP1.S(2, 1)))
+measure  S11dut = timegate(SP1.S(1, 1), 0.2n, 1.5n)
+</code></pre>
+<p>The time-domain functions of <a href="measurements.html#time-domain">Measurements</a> read these results like any other
+waveform, which is what the second and third lines do, and <code>circuitrf check</code> does not flag them.</p>
+<p><strong>The grid.</strong> The frequencies must be equally spaced; a log sweep is refused, because resampling it would
+itself smooth the data. The response repeats every T = 1/Δf, and is returned from −T/2 to T/2, at least four
+samples to each resolution step. A response that lasts longer than T/2 folds back over the start: refine Δf
+until it does not.</p>
+<ul>
+<li><strong>Low-pass</strong> needs a grid that starts at DC or one step above it. The spectrum is extended to negative
+frequency as its own conjugate, so the response is real and has a step. When the DC point is missing it is
+extrapolated from the first two points: the real part of a network's response is even in frequency, so
+a + b·f² through them gives the DC value (4·Re z(Δf) − Re z(2Δf))/3, and the imaginary part is 0 there. That is
+exact up to the f<sup>4</sup> term; a shunt 40 pF between 50 Ω ports on a 25 MHz grid comes out 2·10<sup>−3</sup>
+low at DC, and its step carries a ramp of that size across the span. The resolution is about 1/(2·f<sub>max</sub>).</li>
+<li><strong>Band-pass</strong> takes any uniform grid. It has no DC, so it gives the impulse's envelope only — no step and
+no TDR — at half the low-pass resolution, 1/(f<sub>max</sub> − f<sub>min</sub>).</li>
+</ul>
+<p><strong>The window</strong> is Kaiser, β = 6 unless you give one: sidelobes near −44 dB, and an impulse about twice as wide
+as with no window. In low-pass it is the half of the window from DC up; in band-pass it spans the band. β = 0
+is no window: the sharpest pulse, with sidelobes at −13 dB. A larger β lowers the sidelobes and widens the
+pulse.</p>
+<p><strong>Distance.</strong> Given <code>vf</code>, <code>tdr</code> returns a <code>distance</code> axis in metres instead of <code>time</code>: d = c·vf·t/2, half the
+round trip. A <code>vf</code> up to 1 is a velocity factor; above 1 it is read as the effective permittivity, and
+vf = 1/√ε<sub>eff</sub> (the two agree at 1). <code>tdr(SP1.S, 1, 6, 0.66)</code> reads a cable with a velocity factor of
+0.66.</p>
+<p><strong>What a TDR shows past the first discontinuity.</strong> Z(t) is exact up to the first reflection. After it, the
+wave that comes back includes the re-reflections, as on any TDR. A line section of Z<sub>1</sub> and delay τ
+between 50 Ω ports reads Z<sub>1</sub> from 0 to 2τ, and then 50·(1 + Γ³)/(1 − Γ³) until 4τ, not 50 Ω, with
+Γ = (Z<sub>1</sub> − 50)/(Z<sub>1</sub> + 50).</p>
+<p><strong>The gate.</strong> It is flat from t1 to t2. Beyond each end it falls to zero over a half cosine 4/B long, where B
+is the width of the spectrum transformed: 2·f<sub>max</sub> in low-pass and f<sub>max</sub> − f<sub>min</sub> in
+band-pass. That is about the width of a β = 6 impulse, so a response sitting at the gate's edge is cut
+smoothly rather than in half. The data is windowed, transformed, gated, transformed back and divided by the
+window. A gate over the whole span, −T/2 to T/2, returns the data unchanged.</p>
+<div class="callout note">
+<span class="label">The gate distorts the band edges</span>
+<p>A gate is a product in time, so in frequency it is a convolution with the gate's own response, which is
+about 1/(t2 − t1) wide. Inside the band that smooths only what the gate removed. Near the band edges the
+convolution runs out of data, and dividing by the window, which is small there, magnifies what is left. Read a
+gated result in the middle of the band. For example, a DUT reflection gated away from a fixture reflection
+5 ns behind it, on a 25 MHz to 20 GHz grid, comes back within 2·10<sup>−4</sup> between 20 % and 80 % of the band,
+and only within 6·10<sup>−2</sup> at its edges.</p>
+</div>
+<p>Refused, each with a coded diagnostic: a value that is not complex data over <code>freq</code>
+(<code>measure.time-domain.operand</code>), a grid with fewer than three points (<code>.grid-short</code>) or not uniform (<code>.grid</code>),
+low-pass on a grid that does not start at DC or one step above it (<code>.harmonic</code>), a gate that ends before it
+starts or runs past ±T/2 (<code>.gate</code>), a mode other than the two (<code>.mode</code>), a negative β, Z<sub>0</sub> or vf
+(<code>.argument</code>), and <code>tdr</code> given a reflection with no reference (<code>.reference</code>).</p>
 <h2 id="mixed-mode">Mixed-mode S-parameters</h2>
 <p>A differential pair is two single-ended ports, p and n, with n as the pair's reference. Its
 differential and common modes are taken from the incident and reflected waves as</p>
@@ -628,6 +717,10 @@ gives a sensible resonance and a milliohm-scale floor, and the others are obviou
 </code></pre>
 <p>Both verbs take <code>--json</code>, and every finding carries a stable diagnostic id. See
 <a href="cli.html">the CLI reference</a>.</p>
+<p><strong>What does it look like in time?</strong> <code>plot</code> draws any of the <a href="#time-domain">time-domain functions</a> over a file.
+The response runs from −T/2 to T/2, so <code>--x</code> picks out the part worth seeing:</p>
+<pre><code>circuitrf plot part.s2p -o tdr.svg --trace &quot;cube=tdr(S, 1)&quot; --x -1e-9:5e-9
+</code></pre>
 
 <nav class="page-nav">
   <a class="prev" href="yield.html"><span class="dir">Previous</span><span class="name">Yield</span></a>

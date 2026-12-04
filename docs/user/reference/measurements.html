@@ -392,6 +392,10 @@ waveform with no <code>time</code> axis is refused, naming the function, and <co
 function reads a harmonic-balance result through it, as in <code>measure Vpk = max_over(waveform(HB1.V(&quot;out&quot;), 1GHz), &quot;time&quot;)</code>.
 Two tones at 1 GHz and 1.01 GHz repeat every 100 ns, 100 periods of the carrier. Tones whose common period would take
 more than 65,536 samples to draw, or that share none, are refused with the period they would need.</p>
+<p>S-parameter data reaches time the same way, through <code>impulse</code>, <code>step</code> and <code>tdr</code>
+(<a href="derived-metrics.html#time-domain">Derived Metrics</a>): <code>tmax(impulse(SP1.S(2, 1)))</code> is the delay from port 1 to
+port 2, and <code>rise(step(SP1.S(2, 1)))</code> its rise time. <code>check</code> does not flag a time-domain function written over
+one of them.</p>
 <h2 id="spec">Spec checks: the worst value over a band</h2>
 <p>A specification line asks for the <strong>worst</strong> value of a quantity over a frequency band: &quot;insertion
 loss ≤ 1 dB from 0.1 to 3 GHz&quot;, &quot;rejection ≥ 20 dB from 6 to 12 GHz&quot;. <code>max_over</code> and <code>min_over</code>

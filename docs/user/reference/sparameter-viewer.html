@@ -247,6 +247,8 @@ same Data Display the button does.</p>
 (<a href="file-formats.html">File Formats</a>). A Touchstone 2 file's <code>[Reference]</code> shows under <strong>Reference</strong>, per
 port. A mixed-mode file is shown as its single-ended matrix, S11 … SNN, because that is how it is read;
 <a href="derived-metrics.html#mixed-mode"><code>sdd</code> and its siblings</a> give the mixed-mode terms in a Data Display.</p>
+<p>It shows nothing in time. After <strong>Save as Data Display</strong>, a trace such as <code>tdr(S, 1)</code> or <code>impulse(S(2, 1))</code> draws
+the <a href="derived-metrics.html#time-domain">TDR, impulse and step responses</a>, and <code>timegate</code> gates the file's response.</p>
 <p>It edits nothing. To change a file, change the file; <strong>Reload</strong> picks the change up.</p>
 
 <nav class="page-nav">
