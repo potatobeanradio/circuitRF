@@ -28,6 +28,7 @@ keywords: EM, electromagnetic, method of moments, MoM, planar solver, full wave,
 <li><a href="#mesh-convergence">Mesh convergence, and how to check it</a></li>
 <li><a href="#budget">What makes a run infeasible</a></li>
 <li><a href="#aim">The accelerated solve, and when to use it</a></li>
+<li><a href="#faster-solves">Faster solves</a></li>
 <li><a href="#refusals">What the engine refuses, and why a refusal is better</a></li>
 <li><a href="#cosim">Using EM results in a circuit simulation</a></li>
 <li><a href="#worked">Worked example: a microstrip line with a bend</a></li>
@@ -1680,6 +1681,56 @@ ceiling was set from a length-growth ladder that stayed healthy to N ≈ 12,900,
 resolution* at a fixed footprint was measured pushing GMRES from 5–8 iterations to 372 by cells/λ = 120
 and failing to converge at 140. Growing the structure is well behaved; over-refining a small one is
 where the iteration count goes.
+
+## Faster solves {#faster-solves}
+
+A planar frequency point is two jobs: **filling** the matrix and **factoring** it. Which one leads depends on the
+layout. Two switches under **Solver options ▸ Faster dense solve** each make one of them faster. Both are off by
+default; neither changes the mesh or the problem, and each moves S by round-off only. The sampler
+([Choosing the sampler](#adaptive-sampler)) is the other half: it solves fewer points, and these make each point cheaper,
+so the two multiply.
+
+**Vector (SIMD) factor** (`"SimdFactor": true`). The dense factorisation's inner update runs on 256-bit vectors with
+fused multiply-adds (128-bit where the processor has no wider ones). The factor grows as the cube of the unknown count,
+so this matters on large meshes, from a few thousand unknowns up, where the factor is a large share of a point. The
+answer equals the default factor's to round-off, not bit for bit: a fused multiply-add rounds once where the scalar
+loop rounds twice.
+
+**Tabulate the wall vias' derivative** (`"WallDerivativeTable": true`). On a board whose vias are meshed on their
+outline ([Vias on their outline](#via-walls)), the rows that touch a via evaluate one Green's-function derivative at
+every quadrature node, and those rows are often the largest part of the fill. With this on, that derivative is built
+once per frequency as a table of Chebyshev pieces in the radial distance, with its singular (logarithmic) part kept
+exact. A layout without wall vias is unchanged.
+
+**The wall rows use every core** whichever way these are set: they are filled in parallel over their entries, so a
+board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
+gives is identical to the bit.
+
+**What they measured.** Three points per layout (the band's start, centre and stop, adaptive sampling off), the whole
+run's wall time including meshing and set-up, one run at a time on a shared 10-core node with the core cap at 10:
+
+| Layout | Unknowns | Switch | Off | On | Worst \|ΔS\| |
+|---|---:|---|---:|---:|---|
+| Broadband | 10,468 | Vector factor | 360 s | 167 s (2.2×) | 7.1e-11 |
+| Patch 5×5 | 13,300 | Vector factor | 966 s | 558 s (1.7×) | 1.6e-13 |
+| Lumped LC | 302 | Wall table | 43.0 s | 21.6 s (2.0×) | 0 |
+| Filter Board | 907 | Wall table | 66.7 s | 23.2 s (2.9×) | 0 |
+| Stage | 1,558 | Wall table | 120.5 s | 51.7 s (2.3×) | 1.4e-13 |
+| TSV | 228 | Wall table | 172.1 s | 89.0 s (1.9×) | 2.9e-14 |
+| Interdigital | 702 | Wall table | 125.4 s | 105.6 s (1.2×) | 0 |
+
+The vector factor's gain on the whole run is smaller than on the factor itself, because meshing, set-up and the fill
+do not change. Interdigital gains least from the table because its
+band rows, not its wall rows, lead its fill. A 0 means S was identical to the bit.
+
+The wall-table rows were measured with the wall rows still on one thread. The parallel wall block alone, with every
+switch off, takes Lumped LC from 43.0 to 25.5 s, Filter Board from 66.7 to 25.4 s and TSV from 172.1 to 105.5 s, with S
+identical to the bit; with the table on as well they run in 18.7, 16.6 and 84.4 s. A layout without wall vias (Hairpin,
+8.8 s) is unchanged.
+
+**When to turn them on.** The vector factor on any mesh past a few thousand unknowns; the table on any board with wall
+vias. Leave them off to reproduce an earlier result to the bit: a result made with either on is stamped with it, and
+reads as stale against a setup with it off, naming the solver options.
 
 ## What the engine refuses, and why a refusal is better {#refusals}
 

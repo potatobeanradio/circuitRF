@@ -603,7 +603,7 @@ a run is about to be too big *before* you start it.
 
 ## Solver options {#solver}
 
-Eight switches. Four of them either change how the same answer is computed or trade time for memory, and
+Ten switches. Six of them either change how the same answer is computed or trade time for memory, and
 change nothing about what is being solved. **Conductor thickness** changes the geometry the solver is
 handed, and so changes the answer, and **Edge ports** changes what an edge port's source is connected to. The two port-de-embedding switches are different in kind and are
 described last: one of them changes the answer, and the other publishes an answer circuitRF would
@@ -664,6 +664,19 @@ crossover is much later, around 3,700 unknowns; below that the dense path is fas
 <b>not</b> raise the unknown ceiling: a mesh past the ceiling is refused before a solver is chosen.
 Single metal level only, and no vias.</p>
 </div>
+
+**Faster dense solve** *(both off by default)*. Two switches that make a frequency point cheaper and move S by
+round-off only; [Faster solves](mom-engine.html#faster-solves) says when each helps and what it measured.
+
+- **"Vector (SIMD) factor"** factors the dense matrix on 256-bit vectors (128-bit where the processor has no wider
+  ones). It helps on meshes of several thousand unknowns, where the factor is a large share of a point. In the
+  `.cem` it is `"SimdFactor": true`.
+- **"Tabulate the wall vias' derivative"** builds, once per frequency, a table of the Green's-function derivative the
+  rows touching a wall via read at every quadrature node. It helps on boards whose vias are meshed on their outline;
+  a layout without wall vias is unchanged. In the `.cem` it is `"WallDerivativeTable": true`.
+
+Each key is written only when it is on. A result made with either on carries it in its provenance stamp, so it reads
+as stale against a setup with it off, naming the solver options.
 
 **Dispersion — Kirschning–Jansen correction** *(on by default)*. The quasi-static cross-section holds
 ε_eff and Z₀ constant with frequency; this correction restores the frequency dependence of a microstrip
