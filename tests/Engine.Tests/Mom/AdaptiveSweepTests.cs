@@ -150,6 +150,7 @@ public sealed class AdaptiveSweepTests
     [Theory]
     [InlineData(PlanarInterpolant.CubicSpline)]
     [InlineData(PlanarInterpolant.Rational)]
+    [InlineData(PlanarInterpolant.Aaa)]
     public void T0_5_AModelledGridReturnsEveryNODEsOwnMatrixBitForBit(PlanarInterpolant which)
     {
         // The promise R-adf-2 rests on: a solved point must be distinguishable from a modelled one

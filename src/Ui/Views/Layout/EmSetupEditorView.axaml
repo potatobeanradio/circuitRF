@@ -1861,6 +1861,17 @@
                                Text="{Binding ViewModel.AdaptiveSamplingDisabledReason}"
                                IsVisible="{Binding ViewModel.AdaptiveSamplingDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
+                    <!-- The sampler is a mode of adaptive sampling, so it sits under it and is enabled
+                         exactly when the resonance search is (planar analysis, adaptive sampling on). -->
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="16,4,0,0">
+                      <TextBlock Classes="lbl" Text="Sampler" VerticalAlignment="Center"/>
+                      <ComboBox Name="AdaptiveSamplerCombo" Classes="cell" MinWidth="110"
+                                ItemsSource="{x:Static em:EmSetupEditorViewModel.AdaptiveSamplerChoices}"
+                                SelectedItem="{Binding ViewModel.AdaptiveSampler}"
+                                IsEnabled="{Binding ViewModel.ResonanceSearchDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                                ToolTip.Tip="Bisection (the default) splits the grid at midpoints and confirms every final interval with a solve. Rational fits one rational model to every solved point and solves next where it and a cubic spline disagree most; it stops when the latest two solves each agreed with the model's prediction made without them. On smooth and resonant responses Rational needs fewer solves for the same tolerance."/>
+                    </StackPanel>
+
                     <!-- ANT-9. Directly under adaptive sampling because it is a MODE OF it, not a
                          peer: it needs the interpolant refinement builds, and it is the one control
                          in circuitRF that lets a sweep publish a frequency the user did not ask
@@ -2263,6 +2274,21 @@
                 <TextBlock Classes="colhdr" TextWrapping="Wrap"
                            Text="{Binding ViewModel.AcceleratedSolveCeilingNote}"
                            IsVisible="{Binding ViewModel.AcceleratedSolveCeilingNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+
+                <!-- The dense solve's own speed-ups: each the same answer to round-off, off by default, and
+                     always present (greyed with the accelerated solve's reason on a cross-section setup), so
+                     nothing in this group moves when one is turned on. -->
+                <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Faster dense solve"/>
+                <CheckBox Name="SimdFactorCheck" FontSize="11"
+                          Content="Vector (SIMD) factor"
+                          IsChecked="{Binding ViewModel.SimdFactor}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Factors the dense matrix with fused multiply-adds on 256-bit vectors (128-bit where the processor has no wider ones). The same factorisation, equal to the default factor to round-off rather than bit for bit. It helps where the factor is a large share of a point: meshes of several thousand unknowns. On a small mesh the fill leads and this changes little."/>
+                <CheckBox Name="WallDerivativeTableCheck" FontSize="11"
+                          Content="Tabulate the wall vias' derivative"
+                          IsChecked="{Binding ViewModel.WallDerivativeTable}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Where a via is meshed on its outline (a wall), the rows that touch it evaluate one Green's-function derivative at every quadrature node, and on a board with wall vias that is often the largest part of the fill. This builds a table of it once per frequency instead, the singular part kept exact. S moves by round-off. A layout without wall vias is unchanged."/>
 
                 <!-- ── PCAL2 — the calibration override. The de-embedding checkbox that stood
                      here is GONE: R-pcal2-3 added it only so the mesh-ceiling refusal's recommended

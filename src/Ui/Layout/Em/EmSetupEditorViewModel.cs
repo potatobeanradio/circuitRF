@@ -971,8 +971,14 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _dispersionCorrection;
     [ObservableProperty] private bool   _adaptiveSampling = true;
     [ObservableProperty] private bool   _resonanceSearch;
+    [ObservableProperty] private PlanarFrequencySampler _adaptiveSampler;
+
+    /// <summary>The adaptive sampler's two choices, for the combo under the Adaptive sampling check box.</summary>
+    public static IReadOnlyList<PlanarFrequencySampler> AdaptiveSamplerChoices { get; } = Enum.GetValues<PlanarFrequencySampler>();
     [ObservableProperty] private bool   _directVerticalKernel;
     [ObservableProperty] private bool   _acceleratedSolve;
+    [ObservableProperty] private bool   _simdFactor;
+    [ObservableProperty] private bool   _wallDerivativeTable;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
@@ -1750,6 +1756,15 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ResonanceSearchDisabledReason));
     }
 
+    partial void OnAdaptiveSamplerChanged(PlanarFrequencySampler value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.AdaptiveSampler) return;
+        var before = SnapshotJson();
+        Working.AdaptiveSampler = value;
+        CommitEdit(before, "Change adaptive sampler");
+    }
+
     partial void OnResonanceSearchChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -1901,6 +1916,26 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// <summary>Gates the reference-power box: nothing reads it with the pattern off.</summary>
     public bool ReferenceInputPowerEnabled
         => RadiationPattern && RadiationPatternDisabledReason is null;
+
+    partial void OnSimdFactorChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.SimdFactor) return;
+        var before = SnapshotJson();
+        Working.SimdFactor = value;
+        CommitEdit(before, "Change dense factor");
+        // No InvalidateMesh(): how the matrix is factored, never the mesh it comes from.
+    }
+
+    partial void OnWallDerivativeTableChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.WallDerivativeTable) return;
+        var before = SnapshotJson();
+        Working.WallDerivativeTable = value;
+        CommitEdit(before, "Change wall derivative table");
+        // No InvalidateMesh(): how the wall rows are filled, never the mesh.
+    }
 
     partial void OnAcceleratedSolveChanged(bool value)
     {
@@ -2244,8 +2279,11 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         DispersionCorrection = Working.DispersionCorrection;
         AdaptiveSampling     = Working.AdaptiveSampling;
         ResonanceSearch      = Working.ResonanceSearch;
+        AdaptiveSampler      = Working.AdaptiveSampler;
         DirectVerticalKernel = Working.DirectVerticalKernel;
         AcceleratedSolve     = Working.AcceleratedSolve;
+        SimdFactor           = Working.SimdFactor;
+        WallDerivativeTable  = Working.WallDerivativeTable;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;

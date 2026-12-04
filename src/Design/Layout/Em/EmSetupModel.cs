@@ -649,6 +649,17 @@ public sealed class EmSetup
     public bool ResonanceSearch { get; set; }
 
     /// <summary>
+    /// <b>Which points adaptive sampling solves</b> (<c>PlanarAdaptiveSettings.Sampler</c>).
+    /// <see cref="PlanarFrequencySampler.Bisection"/>, the default, splits the requested grid at midpoints
+    /// and confirms every final interval with a solve. <see cref="PlanarFrequencySampler.Rational"/> fits
+    /// one rational model to every solved point and solves next where it and a cubic spline disagree most;
+    /// on smooth and resonant responses it needs fewer solves for the same tolerance. Read only while
+    /// <see cref="AdaptiveSampling"/> is on. Nullable + omitted at its default in the <c>.cem</c>, as
+    /// <see cref="ResonanceSearch"/> is.
+    /// </summary>
+    public PlanarFrequencySampler AdaptiveSampler { get; set; }
+
+    /// <summary>
     /// <b>M2 (brief-gazz-accuracy-ceiling) — take the ẑẑ Green's function from direct Sommerfeld
     /// integration instead of from the DCIM fit.</b> Planar kernel only, and only meaningful when the
     /// layout carries vias: it is the one block G_A^zz is ever evaluated in.
@@ -683,6 +694,26 @@ public sealed class EmSetup
     /// closing subsection.</para>
     /// </summary>
     public bool AcceleratedSolve { get; set; }
+
+    /// <summary>
+    /// <b>Factor the dense planar matrix with the vector (SIMD) kernel</b>
+    /// (<c>PlanarFillSettings.FactorKernel</c> = <c>Simd</c>). The same factorisation, computed with
+    /// fused multiply-adds on 256-bit (or 128-bit) vectors: several times faster where the factor leads a
+    /// point, on meshes of several thousand unknowns, and equal to the scalar factor to round-off rather
+    /// than bit for bit. Off by default. Nullable + omitted at its default in the <c>.cem</c>, as
+    /// <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool SimdFactor { get; set; }
+
+    /// <summary>
+    /// <b>Read a wall via's exact mixed derivative from a per-frequency table</b>
+    /// (<c>PlanarFillSettings.TabulateWallDerivative</c>). The wall rows' halves that touch the via evaluate that
+    /// derivative at every quadrature node; the table replaces those evaluations with a Chebyshev lookup built once per
+    /// frequency, the log asymptote kept analytic. S moves by round-off. It helps on boards with wall vias, where the wall
+    /// rows lead the fill; elsewhere it changes nothing. Off by default. Nullable + omitted at its default in the
+    /// <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool WallDerivativeTable { get; set; }
 
     /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
@@ -1113,8 +1144,11 @@ public sealed class EmSetup
         if (Mesh != EmMeshSettings.Default)                      set.Add("Mesh");
         if (!AdaptiveSampling)                                   set.Add("AdaptiveSampling");
         if (ResonanceSearch)                                     set.Add("ResonanceSearch");
+        if (AdaptiveSampler != PlanarFrequencySampler.Bisection) set.Add("AdaptiveSampler");
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
+        if (SimdFactor)                                          set.Add("SimdFactor");
+        if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
@@ -1191,8 +1225,11 @@ public sealed class EmSetup
         DispersionCorrection   = DispersionCorrection,
         AdaptiveSampling       = AdaptiveSampling,
         ResonanceSearch        = ResonanceSearch,
+        AdaptiveSampler        = AdaptiveSampler,
         DirectVerticalKernel   = DirectVerticalKernel,
         AcceleratedSolve       = AcceleratedSolve,
+        SimdFactor             = SimdFactor,
+        WallDerivativeTable    = WallDerivativeTable,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,

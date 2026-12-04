@@ -550,6 +550,24 @@ public sealed record PlanarFillSettings(
     public bool TrackFactorizationResidual { get; init; }
 
     /// <summary>
+    /// <b>Which trailing-update kernel <see cref="SymmetricFactorization"/> runs.</b>
+    /// <see cref="PlanarFactorKernel.Scalar"/> (the default) is P7's loop, bit for bit.
+    /// <see cref="PlanarFactorKernel.Simd"/> is the register-blocked vector kernel
+    /// (<c>SymmetricFactorizationSimd.cs</c>): several times faster on a large dense matrix, and NOT
+    /// bit-identical, because a fused multiply-add rounds once where the scalar loop rounds twice; the
+    /// two agree to round-off. The EM setup's <c>SimdFactor</c> turns it on.
+    /// </summary>
+    public PlanarFactorKernel FactorKernel { get; init; }
+
+    /// <summary>
+    /// <b>A wall's touching halves read the exact mixed derivative from a per-frequency table</b>
+    /// (<see cref="PlanarWallDerivativeTable"/>) instead of evaluating it at every quadrature node. Off by default, and then
+    /// the fill is bit-identical; on, a wall row moves by the table's error only (round-off). The EM setup's
+    /// <c>WallDerivativeTable</c> turns it on.
+    /// </summary>
+    public bool TabulateWallDerivative { get; init; }
+
+    /// <summary>
     /// <b>Refuse a setting that would silently produce a WRONG answer rather than an exception.</b>
     ///
     /// <para>These are not defensive checks against nonsense for its own sake — each one guards a

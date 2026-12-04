@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Sweep replay: frequency samplers replayed offline on a dense solved sweep, so a sampler is compared with another in
+    milliseconds and with no EM solve per experiment. Not part of the application and not a test; NOT in circuitRF.slnx.
+    Release only; one EM solve at a time in the dense mode.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
+    <ProjectReference Include="../../src/Design/CircuitRF.Design.csproj" />
+  </ItemGroup>
+
+</Project>

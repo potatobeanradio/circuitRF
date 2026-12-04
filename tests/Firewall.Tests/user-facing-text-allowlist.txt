@@ -430,6 +430,9 @@ src/Engine/Mom/LayeredMedium.cs|LayeredStaticGreens is referenced to the top hal
 src/Engine/Mom/LayeredMedium.cs|The top termination is {stack.Top}, a solid wall — there is no half-space above 
 src/Engine/Mom/ModalDecomposition.cs|MoM: the RLGC model has no conductors.
 src/Engine/Mom/ModalDecomposition.cs|The even/odd decomposition is defined for exactly two conductors; this model has 
+src/Engine/Mom/PlanarAaa.cs|at least one node
+src/Engine/Mom/PlanarAaa.cs|at least one series
+src/Engine/Mom/PlanarAaa.cs|one value per node
 src/Engine/Mom/PlanarAdaptiveSweep.cs|at least one node
 src/Engine/Mom/PlanarAdaptiveSweep.cs|one value per node
 src/Engine/Mom/PlanarAim.cs|Basis {i} is horizontal but follows the vertical basis at {nh}. The accelerator 
@@ -471,6 +474,8 @@ src/Engine/Mom/PlanarFill.cs|{caller} needs cores in the {layout} layout and the
 src/Engine/Mom/PlanarConductorPower.cs|The Gram matrix is of a {Gram.UnknownCount}-unknown mesh and this one has 
 src/Engine/Mom/PlanarConductorPower.cs|The solution has {basisCurrents.Count} unknowns and the mesh has 
 src/Engine/Mom/PlanarGram.cs|Two same-direction rooftops on one cut cell produced {sm.Strips.Count} and 
+src/Engine/Mom/PlanarRationalSampler.cs|index {i} solved twice
+src/Engine/Mom/PlanarRationalSampler.cs|one value per solved index
 # CL-review — an INTERNAL INVARIANT with no user remedy: a mesh and the PlanarProblem it was
 # built from have to agree about how many conductor levels there are. It used to clamp instead,
 # which read the nearest level's metal — a plausible loss figure for the wrong conductor.

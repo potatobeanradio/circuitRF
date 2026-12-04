@@ -120,10 +120,17 @@ public static partial class PlanarBandFill
         var walls = Enumerable.Range(0, n).Where(i => mesh.Bases[i].IsWall).ToArray();
         if (walls.Length == 0) return;
         var we = new WallEntries(cores, set, levels, pr, omega);
-        PlanarFill.ForRowsOf(cores.Settings, walls.Length, k =>
+        // Parallel over ENTRIES, not rows: a board has a handful of wall rows — often no more than the row loop's serial
+        // cutoff — and each is as long as the mesh. Every (w, j) is still written exactly once, so the matrix does not
+        // depend on the schedule. start[k] is the flat index of wall k's first entry.
+        var start = new int[walls.Length + 1];
+        for (int k = 0; k < walls.Length; k++) start[k + 1] = start[k] + walls[k] + 1;
+        PlanarFill.ForRowsOf(cores.Settings, start[^1], e =>
         {
-            int w = walls[k];
-            for (int j = 0; j <= w; j++) z.Lower(w, j) += we.Entry(w, j);
+            int k = Array.BinarySearch(start, e);
+            if (k < 0) k = ~k - 1;
+            int w = walls[k], j = e - start[k];
+            z.Lower(w, j) += we.Entry(w, j);
         });
     }
 
@@ -150,6 +157,7 @@ public static partial class PlanarBandFill
         {
             _cores = cores; _levels = levels; _pr = pr; _omega = omega;
             _vb = viaBand ?? new ViaBand(cores, set, levels, pr, omega);
+            if (cores.Settings.TabulateWallDerivative) _vb.TabulateWallDerivatives(set);
             _bf = bandFill ?? new BandEntryFill(cores, pr, omega);
             _sv = Complex.ImaginaryOne * omega * EmConstants.Mu0;
             _ss = 1.0 / (Complex.ImaginaryOne * omega * EmConstants.Eps0);
@@ -374,6 +382,28 @@ public static partial class PlanarBandFill
     /// <summary>Each wall's barrel, ohms: CL1.2 with the WHOLE footprint's area and perimeter, per unit ℓ/e.</summary>
     internal sealed partial class ViaBand
     {
+        /// <summary>The touching halves' exact derivative per (span, level) from a per-frequency table
+        /// (<see cref="PlanarWallDerivativeTable"/>), wall spans only; null (the direct function) unless
+        /// <see cref="PlanarFillSettings.TabulateWallDerivative"/> is on.</summary>
+        private Dictionary<(int Span, int Level), Func<double, Complex>>? _dGWall;
+
+        internal void TabulateWallDerivatives(PlanarKernelSet set)
+        {
+            if (_dGWall is not null) return;
+            var mesh = _cores.Mesh;
+            var wallSpans = mesh.Bases.Where(b => b.IsWall).Select(b => _spanIndex[SpanOf(b)]).ToHashSet();
+            var t = new Dictionary<(int Span, int Level), Func<double, Complex>>();
+            foreach (var (key, exact) in _dGExact)
+                if (wallSpans.Contains(key.Span))
+                    t[key] = PlanarWallDerivativeTable.Build(set, _spans[key.Span], _levels.Of(key.Level), _cores.Settings.ViaZNodes,
+                                                             exact, Math.Max(_cores.ExtentM, 10 * _floor), _floor).Evaluate;
+            _dGWall = t;
+        }
+
+        /// <summary>The exact derivative a touching half reads: the table when there is one, else the direct function.</summary>
+        private Func<double, Complex> ExactDG((int Span, int Level) key) =>
+            _dGWall is { } t && t.TryGetValue(key, out var f) ? f : _dGExact[key];
+
         /// <summary>Z[w, b] for a WALL w and a horizontal basis b: <see cref="Entry"/> with the footprint a segment.</summary>
         public Complex WallEntry(int w, int b)
         {
@@ -396,7 +426,7 @@ public static partial class PlanarBandFill
             if (!_dG.TryGetValue(key, out var dG))
                 throw new InvalidOperationException($"No mixed derivative for a vertical span against level {level}.");
             Complex vec = vb.IsWall
-                ? WallBandHalf(ViaFoot.Of(cores.Mesh, vb), cores, h, dG, _dGExact[key], _floor)
+                ? WallBandHalf(ViaFoot.Of(cores.Mesh, vb), cores, h, dG, ExactDG(key), _floor)
                 : ViaBandHalf(SolidFoot(vb), cores, h, dG, _floor, cores.Settings);
             return _sv * sp.Length * vec;
         }
@@ -410,7 +440,7 @@ public static partial class PlanarBandFill
             var wb = mesh.Bases[w];
             var sp = SpanOfBasis(wb);
             var key = (_spanIndex[sp], mesh.Bases[b].LayerIndex);
-            var dG = _dG[key]; var dGx = _dGExact[key];
+            var dG = _dG[key]; var dGx = ExactDG(key);
             var foot = ViaFoot.Of(mesh, wb);
             var h0 = cores.Halves[2 * b]; var h1 = cores.Halves[2 * b + 1];
             Complex vec = WallBandHalf(foot, cores, h0, dG, dGx, _floor) + WallBandHalf(foot, cores, h1, dG, dGx, _floor);

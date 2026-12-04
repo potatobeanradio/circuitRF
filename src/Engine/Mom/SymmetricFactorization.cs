@@ -172,6 +172,14 @@ public sealed class SymmetricFactorization
     /// </summary>
     /// <param name="settings">The ONE parallel cap; see the <see cref="Mat{T}"/> overload.</param>
     public static SymmetricFactorization Factor(BlockLowerMatrix a, PlanarFillSettings? settings = null)
+        => Factor(a, settings, vector128: false);
+
+    /// <summary>
+    /// The shipped overload's body. <paramref name="vector128"/> forces <see cref="PlanarFactorKernel.Simd"/>
+    /// onto its 128-bit path on a host that has 256-bit vectors, so the narrow kernel — the one an
+    /// Arm host runs — is exercised by tests on x86. It means nothing to the scalar kernel.
+    /// </summary>
+    internal static SymmetricFactorization Factor(BlockLowerMatrix a, PlanarFillSettings? settings, bool vector128)
     {
         ArgumentNullException.ThrowIfNull(a);
         int n = a.Size;
@@ -197,6 +205,9 @@ public sealed class SymmetricFactorization
 
         int nb = a.BlockSize;
 
+        if (st.FactorKernel == PlanarFactorKernel.Simd)
+            SymmetricFactorizationSimd.FactorBlocks(a, d, st, wide: !vector128 && SymmetricFactorizationSimd.WideAvailable);
+        else
         for (int pk = 0, k = 0; k < n; pk++, k += nb)
         {
             int jb  = a.PanelWidth(pk);
@@ -260,9 +271,12 @@ public sealed class SymmetricFactorization
     /// updates that stay INSIDE the panel. Everything outside it is the caller's trailing update.
     /// <paramref name="s"/> is the panel's own array: element (i, j) at (i − k) + (j − k)·lda.
     /// </summary>
-    private static void FactorPanel(Span<Complex> s, int n, int lda, Complex[] d, int k, int jb)
+    /// <param name="rows">Rows to factor: <paramref name="n"/> (the default) is the whole panel; the
+    /// SIMD kernel passes k + jb, the diagonal block alone, and finishes the rows below in parallel.</param>
+    internal static void FactorPanel(Span<Complex> s, int n, int lda, Complex[] d, int k, int jb, int rows = -1)
     {
         int end = k + jb;
+        if (rows < 0) rows = n;
         for (int j = k; j < end; j++)
         {
             int cj = (j - k) * lda - k;                           // s[i + cj] is element (i, j)
@@ -281,7 +295,7 @@ public sealed class SymmetricFactorization
             // and .NET's complex division is Smith-scaled and correspondingly slow.
             Complex inv = Complex.One / dj;
             double ir = inv.Real, ii = inv.Imaginary;
-            for (int i = j + 1; i < n; i++)
+            for (int i = j + 1; i < rows; i++)
             {
                 Complex v = s[i + cj];
                 double vr = v.Real, vi = v.Imaginary;
@@ -294,7 +308,7 @@ public sealed class SymmetricFactorization
                 if (c == Complex.Zero) continue;
                 double cr = c.Real, ci = c.Imaginary;
                 int cq = (q - k) * lda - k;
-                for (int i = q; i < n; i++)
+                for (int i = q; i < rows; i++)
                 {
                     Complex l = s[i + cj];
                     double lr = l.Real, li = l.Imaginary;

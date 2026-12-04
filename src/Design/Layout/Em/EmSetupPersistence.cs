@@ -1647,6 +1647,14 @@ public sealed class CemFile
     public bool?   ResonanceSearch       { get; set; }
 
     /// <summary>
+    /// Which points adaptive sampling solves: <c>"Rational"</c> solves next where a rational model of the
+    /// solved points and a cubic spline disagree most. <b>Null means <c>Bisection</c></b>, which is what
+    /// every <c>.cem</c> written before the choice existed means, so such a file loads and re-serialises
+    /// byte-identically.
+    /// </summary>
+    public PlanarFrequencySampler? AdaptiveSampler { get; set; }
+
+    /// <summary>
     /// M2 — <b>null means off</b>, which is what every <c>.cem</c> written before it means. Nullable
     /// + <c>WhenWritingNull</c> (the document-wide default) so such a file loads AND re-serialises
     /// byte-identically, exactly as <see cref="AnalysisKind"/> and <see cref="PlanarMesh"/> do.
@@ -1660,6 +1668,22 @@ public sealed class CemFile
     /// byte-identically. That is an asserted property of this format, not a nicety.
     /// </summary>
     public bool?   AcceleratedSolve      { get; set; }
+
+    /// <summary>
+    /// <c>true</c> factors the dense planar matrix with the vector (SIMD) kernel: the same factorisation, several
+    /// times faster on a mesh of several thousand unknowns, equal to the scalar factor to round-off rather than bit
+    /// for bit. <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means, so such a file
+    /// loads and re-serialises byte-identically.
+    /// </summary>
+    public bool?   SimdFactor            { get; set; }
+
+    /// <summary>
+    /// <c>true</c> reads a wall via's exact mixed derivative from a per-frequency table instead of evaluating it at every
+    /// quadrature node of the halves that touch the via: S moves by round-off, and the wall rows of a board with wall vias
+    /// fill several times faster. <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means,
+    /// so such a file loads and re-serialises byte-identically.
+    /// </summary>
+    public bool?   WallDerivativeTable   { get; set; }
 
     /// <summary>
     /// The planar run's conductor-thickness correction (<c>PlanarThicknessCorrection</c>) — <b>null
@@ -1988,8 +2012,11 @@ public static class EmSetupPersistence
         DispersionCorrection  = s.DispersionCorrection,
         AdaptiveSampling      = s.AdaptiveSampling ? null : false,
         ResonanceSearch       = s.ResonanceSearch ? true : null,
+        AdaptiveSampler       = s.AdaptiveSampler == PlanarFrequencySampler.Bisection ? null : s.AdaptiveSampler,
         DirectVerticalKernel  = s.DirectVerticalKernel ? true : null,
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
+        SimdFactor            = s.SimdFactor ? true : null,
+        WallDerivativeTable   = s.WallDerivativeTable ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2128,8 +2155,11 @@ public static class EmSetupPersistence
         DispersionCorrection  = f.DispersionCorrection,
         AdaptiveSampling      = f.AdaptiveSampling ?? true,
         ResonanceSearch       = f.ResonanceSearch ?? false,
+        AdaptiveSampler       = f.AdaptiveSampler ?? PlanarFrequencySampler.Bisection,
         DirectVerticalKernel  = f.DirectVerticalKernel ?? false,
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
+        SimdFactor            = f.SimdFactor ?? false,
+        WallDerivativeTable   = f.WallDerivativeTable ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

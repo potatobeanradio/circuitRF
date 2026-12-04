@@ -60,6 +60,7 @@
 <li><a href="#mesh-convergence">Mesh convergence, and how to check it</a></li>
 <li><a href="#budget">What makes a run infeasible</a></li>
 <li><a href="#aim">The accelerated solve, and when to use it</a></li>
+<li><a href="#faster-solves">Faster solves</a></li>
 <li><a href="#refusals">What the engine refuses, and why a refusal is better</a></li>
 <li><a href="#cosim">Using EM results in a circuit simulation</a></li>
 <li><a href="#worked">Worked example: a microstrip line with a bend</a></li>
@@ -1179,6 +1180,73 @@ on or off. Resolving a feature is the grid's job; adaptive sampling only makes a
 The one exception is the <a href="#resonance-search">resonance search</a>, which is off by default and which
 flags every point it adds.</li>
 </ul>
+<h3 id="adaptive-sampler">Choosing the sampler</h3>
+<p>Adaptive sampling has two ways of choosing which points to solve. <strong>Sampler</strong>, under the check box, picks one
+(<code>&quot;AdaptiveSampler&quot;</code> in the <code>.cem</code>, omitted at its default):</p>
+<ul>
+<li><strong>Bisection</strong> <em>(the default)</em> — the steps above. Every interval it stops refining has cost one solve at its
+midpoint to confirm it, so even a perfectly smooth response costs nine solves or more, and a resonance needs
+several solved points of its own because the spline is local.</li>
+<li><strong>Rational</strong> — fits <strong>one rational function</strong> to every solved point at once, shared by all the S-parameters
+(the AAA algorithm [1] in its set-valued form [2]), and keeps a cubic spline through the same points beside it.
+The next solve goes wherever the two disagree most over the points not yet solved [3]. It stops when the latest
+two solves each agreed, within the tolerance, with what the rational model predicted <em>before</em> they were solved,
+and the two models agree everywhere still unsolved. The points it did not solve are published from the rational
+model.</li>
+</ul>
+<p>Everything listed above still holds for Rational: the stop is an error measured on freshly solved points, never
+how well a model fits the points it was built from; both ends of the sweep are solved; the published grid is the
+one you asked for; and a solved point carries the solver's own result. The resonance search works with either.</p>
+<p><strong>When to pick it.</strong> A fine grid over a filter, coupler, divider or line: the response is a few poles across the
+band, which one rational function captures from far fewer points than a local spline needs. Bisection remains the
+default, so every existing setup runs exactly as before.</p>
+<p><strong>What it saves, measured.</strong> Thirteen example layouts were each solved at every point of a 51- to 401-point grid,
+and both samplers were then replayed on that data as if it were the solver (<code>tools/SweepReplay</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Tolerance</th>
+<th>Solves over the 13, Bisection → Rational</th>
+<th>Worst |ΔS| against every point solved</th>
+<th>Stop claims that were wrong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10<sup>-2</sup></td>
+<td>491 → 223 (−55 %)</td>
+<td>1.8e-2 → 3.5e-3</td>
+<td>none</td>
+</tr>
+<tr>
+<td>10<sup>-3</sup></td>
+<td>764 → 342 (−55 %)</td>
+<td>9.2e-4 → 3.9e-4</td>
+<td>none</td>
+</tr>
+<tr>
+<td>10<sup>-4</sup></td>
+<td>1082 → 560 (−48 %)</td>
+<td>6.0e-5 → 2.3e-5</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>No layout needed more solves with Rational than with Bisection. Using a fixed-degree barycentric rational [4] as
+bisection's model instead of the spline needed 31 % <em>more</em> solves at 10<sup>-3</sup>, and one of its stops was
+wrong; a fit whose degree adapts to the data, checked against a second model, is what makes the difference.</p>
+<blockquote>
+<p>[1] Y. Nakatsukasa, O. Sète, L. N. Trefethen, &quot;The AAA algorithm for rational approximation,&quot; <em>SIAM J. Sci.
+Comput.</em> 40(3), A1494–A1522, 2018. DOI <a href="https://doi.org/10.1137/16M1106122">10.1137/16M1106122</a>.</p>
+<p>[2] P. Lietaert, K. Meerbergen, J. Pérez, B. Vandereycken, &quot;Automatic rational approximation and linearization
+of nonlinear eigenvalue problems,&quot; <em>IMA J. Numer. Anal.</em> 42(2), 1087–1115, 2022.
+DOI <a href="https://doi.org/10.1093/imanum/draa098">10.1093/imanum/draa098</a>.</p>
+<p>[3] R. Lehmensiek, P. Meyer, &quot;Creating accurate multivariate rational interpolation models of microwave circuits
+by using efficient adaptive sampling to minimize the number of computational electromagnetic analyses,&quot;
+<em>IEEE Trans. Microw. Theory Techn.</em> 49(8), 1419–1430, 2001. DOI <a href="https://doi.org/10.1109/22.939922">10.1109/22.939922</a>.</p>
+<p>[4] M. S. Floater, K. Hormann, &quot;Barycentric rational interpolation with no poles and high rates of
+approximation,&quot; <em>Numer. Math.</em> 107(2), 315–331, 2007. DOI <a href="https://doi.org/10.1007/s00211-007-0093-y">10.1007/s00211-007-0093-y</a>.</p>
+</blockquote>
 <h3 id="what-the-tolerance-trades">What the tolerance trades</h3>
 <p>Tighter tolerance means more solved points, so more time, and a curve that tracks the true response more
 closely between the ones you asked for. Looser means fewer solves and a curve that may smooth a feature
@@ -1827,6 +1895,107 @@ ceiling was set from a length-growth ladder that stayed healthy to N ≈ 12,900,
 resolution</em> at a fixed footprint was measured pushing GMRES from 5–8 iterations to 372 by cells/λ = 120
 and failing to converge at 140. Growing the structure is well behaved; over-refining a small one is
 where the iteration count goes.</p>
+<h2 id="faster-solves">Faster solves</h2>
+<p>A planar frequency point is two jobs: <strong>filling</strong> the matrix and <strong>factoring</strong> it. Which one leads depends on the
+layout. Two switches under <strong>Solver options ▸ Faster dense solve</strong> each make one of them faster. Both are off by
+default; neither changes the mesh or the problem, and each moves S by round-off only. The sampler
+(<a href="#adaptive-sampler">Choosing the sampler</a>) is the other half: it solves fewer points, and these make each point cheaper,
+so the two multiply.</p>
+<p><strong>Vector (SIMD) factor</strong> (<code>&quot;SimdFactor&quot;: true</code>). The dense factorisation's inner update runs on 256-bit vectors with
+fused multiply-adds (128-bit where the processor has no wider ones). The factor grows as the cube of the unknown count,
+so this matters on large meshes, from a few thousand unknowns up, where the factor is a large share of a point. The
+answer equals the default factor's to round-off, not bit for bit: a fused multiply-add rounds once where the scalar
+loop rounds twice.</p>
+<p><strong>Tabulate the wall vias' derivative</strong> (<code>&quot;WallDerivativeTable&quot;: true</code>). On a board whose vias are meshed on their
+outline (<a href="#via-walls">Vias on their outline</a>), the rows that touch a via evaluate one Green's-function derivative at
+every quadrature node, and those rows are often the largest part of the fill. With this on, that derivative is built
+once per frequency as a table of Chebyshev pieces in the radial distance, with its singular (logarithmic) part kept
+exact. A layout without wall vias is unchanged.</p>
+<p><strong>The wall rows use every core</strong> whichever way these are set: they are filled in parallel over their entries, so a
+board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
+gives is identical to the bit.</p>
+<p><strong>What they measured.</strong> Three points per layout (the band's start, centre and stop, adaptive sampling off), the whole
+run's wall time including meshing and set-up, one run at a time on a shared 10-core node with the core cap at 10:</p>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th style="text-align: right;">Unknowns</th>
+<th>Switch</th>
+<th style="text-align: right;">Off</th>
+<th style="text-align: right;">On</th>
+<th>Worst |ΔS|</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Broadband</td>
+<td style="text-align: right;">10,468</td>
+<td>Vector factor</td>
+<td style="text-align: right;">360 s</td>
+<td style="text-align: right;">167 s (2.2×)</td>
+<td>7.1e-11</td>
+</tr>
+<tr>
+<td>Patch 5×5</td>
+<td style="text-align: right;">13,300</td>
+<td>Vector factor</td>
+<td style="text-align: right;">966 s</td>
+<td style="text-align: right;">558 s (1.7×)</td>
+<td>1.6e-13</td>
+</tr>
+<tr>
+<td>Lumped LC</td>
+<td style="text-align: right;">302</td>
+<td>Wall table</td>
+<td style="text-align: right;">43.0 s</td>
+<td style="text-align: right;">21.6 s (2.0×)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Filter Board</td>
+<td style="text-align: right;">907</td>
+<td>Wall table</td>
+<td style="text-align: right;">66.7 s</td>
+<td style="text-align: right;">23.2 s (2.9×)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Stage</td>
+<td style="text-align: right;">1,558</td>
+<td>Wall table</td>
+<td style="text-align: right;">120.5 s</td>
+<td style="text-align: right;">51.7 s (2.3×)</td>
+<td>1.4e-13</td>
+</tr>
+<tr>
+<td>TSV</td>
+<td style="text-align: right;">228</td>
+<td>Wall table</td>
+<td style="text-align: right;">172.1 s</td>
+<td style="text-align: right;">89.0 s (1.9×)</td>
+<td>2.9e-14</td>
+</tr>
+<tr>
+<td>Interdigital</td>
+<td style="text-align: right;">702</td>
+<td>Wall table</td>
+<td style="text-align: right;">125.4 s</td>
+<td style="text-align: right;">105.6 s (1.2×)</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>The vector factor's gain on the whole run is smaller than on the factor itself, because meshing, set-up and the fill
+do not change. Interdigital gains least from the table because its
+band rows, not its wall rows, lead its fill. A 0 means S was identical to the bit.</p>
+<p>The wall-table rows were measured with the wall rows still on one thread. The parallel wall block alone, with every
+switch off, takes Lumped LC from 43.0 to 25.5 s, Filter Board from 66.7 to 25.4 s and TSV from 172.1 to 105.5 s, with S
+identical to the bit; with the table on as well they run in 18.7, 16.6 and 84.4 s. A layout without wall vias (Hairpin,
+8.8 s) is unchanged.</p>
+<p><strong>When to turn them on.</strong> The vector factor on any mesh past a few thousand unknowns; the table on any board with wall
+vias. Leave them off to reproduce an earlier result to the bit: a result made with either on is stamped with it, and
+reads as stale against a setup with it off, naming the solver options.</p>
 <h2 id="refusals">What the engine refuses, and why a refusal is better</h2>
 <p>A wrong EM answer is smooth, plausible and expensive — it goes into a design, and the board comes back
 wrong. So this engine refuses rather than extrapolating, and every refusal names the specific feature

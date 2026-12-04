@@ -55,6 +55,33 @@ public enum PlanarInterpolant
     /// genuinely does need one, is out.
     /// </summary>
     Rational,
+
+    /// <summary>
+    /// <b>Vector-valued AAA</b> (<see cref="PlanarAaa"/>) — one barycentric rational of adaptive
+    /// degree shared by every entry, weights from an SVD, no pole extraction. Unlike the two above it
+    /// is a least-squares fit at the nodes that are not support points, so a node's own value comes
+    /// back exactly only through <see cref="PlanarAdaptiveSweep.Model"/>'s short-circuit.
+    /// </summary>
+    Aaa,
+}
+
+/// <summary>Which algorithm picks the grid points an adaptive sweep solves.</summary>
+public enum PlanarFrequencySampler
+{
+    /// <summary>
+    /// <b>The default.</b> Seed, then solve the midpoint of every interval and compare it with the
+    /// interpolant's prediction; split where they disagree. Every final interval costs one confirming
+    /// solve.
+    /// </summary>
+    Bisection,
+
+    /// <summary>
+    /// <see cref="PlanarRationalSampler"/>: one vector-valued AAA model of every solved point, a cubic
+    /// spline beside it, and the next solve where the two disagree most. It stops when the latest two
+    /// solves each agreed with the AAA prediction made without them and the two models agree everywhere
+    /// unsolved. The unsolved points are published from the AAA model.
+    /// </summary>
+    Rational,
 }
 
 /// <param name="Tolerance">
@@ -86,12 +113,20 @@ public enum PlanarInterpolant
 /// refinement already built (§3: detecting the crossing costs no solve), so "search on, adaptive
 /// off" would be a mode with nothing to seed from.</para>
 /// </param>
+/// <param name="Sampler">
+/// Which points are solved. <see cref="PlanarFrequencySampler.Bisection"/> (the default) is the
+/// refinement above, untouched. <see cref="PlanarFrequencySampler.Rational"/> hands every decision to
+/// <see cref="PlanarRationalSampler"/> at its own defaults (<see cref="PlanarRationalSettings"/>: 3
+/// seeds), so <paramref name="InitialPoints"/> and <paramref name="Interpolant"/> are not read; the
+/// tolerance, the budget and the search are.
+/// </param>
 public sealed record PlanarAdaptiveSettings(
     double                   Tolerance     = 1e-3,
     PlanarInterpolant        Interpolant   = PlanarInterpolant.CubicSpline,
     int                      InitialPoints = 5,
     int                      MaxSolves     = int.MaxValue,
-    PlanarResonanceSettings? Search        = null)
+    PlanarResonanceSettings? Search        = null,
+    PlanarFrequencySampler   Sampler       = PlanarFrequencySampler.Bisection)
 {
     public static readonly PlanarAdaptiveSettings Default = new();
 }
@@ -149,10 +184,14 @@ public static class PlanarAdaptiveSweep
     /// sweep, never to this call's <paramref name="targets"/>: a found frequency is always also a
     /// NODE, so it comes back through the bit-for-bit branch above like any other solved point, and
     /// the user's own grid is modelled from exactly the nodes it always was.</para>
+    ///
+    /// <para><see cref="PlanarInterpolant.Aaa"/> is one global fit, made once here at
+    /// <paramref name="aaaRelTol"/> and evaluated at every target; no other interpolant reads it.</para>
     /// </summary>
     public static Mat<Complex>[] Model(
         IReadOnlyList<double> nodes, IReadOnlyList<Mat<Complex>> values,
-        IReadOnlyList<double> targets, PlanarInterpolant interpolant)
+        IReadOnlyList<double> targets, PlanarInterpolant interpolant,
+        double aaaRelTol = PlanarAaa.DefaultRelTol)
     {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(values);
@@ -161,11 +200,15 @@ public static class PlanarAdaptiveSweep
             throw new ArgumentException("one value per node", nameof(values));
         if (nodes.Count == 0) throw new ArgumentException("at least one node", nameof(nodes));
 
+        var aaa = interpolant == PlanarInterpolant.Aaa && nodes.Count > 1
+            ? PlanarAaa.FitMatrices(nodes, values, aaaRelTol) : null;
         var outp = new Mat<Complex>[targets.Count];
         for (int t = 0; t < targets.Count; t++)
         {
             int exact = IndexOfNode(nodes, targets[t]);
-            outp[t] = exact >= 0 ? values[exact] : PredictAt(nodes, values, targets[t], interpolant);
+            outp[t] = exact >= 0 ? values[exact]
+                    : aaa is not null ? aaa.EvaluateMatrix(targets[t], values)
+                    : PredictAt(nodes, values, targets[t], interpolant);
         }
         return outp;
     }
@@ -177,6 +220,8 @@ public static class PlanarAdaptiveSweep
         PlanarInterpolant interpolant)
     {
         if (nodes.Count == 1) return values[0];
+        if (interpolant == PlanarInterpolant.Aaa)
+            return PlanarAaa.FitMatrices(nodes, values).EvaluateMatrix(at, values);
 
         int rows = values[0].RowCount, cols = values[0].ColCount;
         var result = new Mat<Complex>(rows, cols);
@@ -212,6 +257,7 @@ public static class PlanarAdaptiveSweep
             throw new ArgumentException("one value per node", nameof(series));
         if (nodes.Count == 0) throw new ArgumentException("at least one node", nameof(nodes));
         if (nodes.Count == 1) return series[0];
+        if (interpolant == PlanarInterpolant.Aaa) return PlanarAaa.Fit(nodes, [series]).Evaluate(0, at);
 
         return interpolant == PlanarInterpolant.Rational
             ? Barycentric(nodes, series, at)

@@ -848,6 +848,29 @@ internal static class Explain
                 "only geometry inside the region reaches the extractors; shapes crossing its edge " +
                 "are cut there and a via is kept or left out by its centre"));
 
+        // The frequency sampler, named when it is not the default, so a setup on bisection explains as it always did.
+        if (!setup.Is3D && !setup.IsThermal && setup.AdaptiveSampler != PlanarFrequencySampler.Bisection)
+            walks.Add(new ResolutionStepJson(
+                "frequency sampler", "this .cem's AdaptiveSampler", setup.AdaptiveSampler.ToString(),
+                setup.AdaptiveSampling
+                    ? "this .cem's AdaptiveSampler: each solve goes where a rational (AAA) model of the solved points " +
+                      "and a cubic spline disagree most, and the unsolved points are published from the rational model"
+                    : "this .cem's AdaptiveSampler, not read: adaptive sampling is off, so every requested point is solved"));
+
+        // The dense factor's kernel, named only when the setup asks for the vector one.
+        if (!setup.Is3D && !setup.IsThermal && setup.SimdFactor)
+            walks.Add(new ResolutionStepJson(
+                "dense factor", "this .cem's SimdFactor", "SIMD",
+                "this .cem's SimdFactor: every dense planar matrix is factored on the vector kernel, the same " +
+                "factorisation to round-off"));
+
+        // The wall rows' derivative, named only when the setup asks for the table.
+        if (!setup.Is3D && !setup.IsThermal && setup.WallDerivativeTable)
+            walks.Add(new ResolutionStepJson(
+                "wall derivative", "this .cem's WallDerivativeTable", "table",
+                "this .cem's WallDerivativeTable: the halves that touch a wall via read its exact mixed derivative from a " +
+                "per-frequency table, S to round-off; a layout without wall vias is unchanged"));
+
         // brief-dfr28-4 — a 3D setup's ports each find their own return by walking the artwork, and its problem's
         // port rows below say where and who decided; the planar medium's one plane is not what a 3D run uses.
         if (!setup.Is3D) ExplainReturnPlane(setup, resolution, walks);
