@@ -17944,3 +17944,77 @@ is retired into it. Passing: those, `Pcm7ViaWallTests`, `Bst6PostSheetTests`, `P
 convex, 3–16 vertices, extent ≤ 4 × length" — now simple (convex, or non-convex with no edge under ¼ of the local cell),
 3–16 vertices, or a circle of more vertices re-flattened to 12, with the same extent rule. §3.2's band VETO list (via
 footprints and the cell around them) is unchanged by BST-3.
+
+## BST-4 — resistive films in the band (2026-12-03)
+
+Brief: `docs/briefs/brief-bst-4-films-in-the-band.md`. Gates: `tests/Engine.Tests/Mom/Bst4FilmsInTheBandTests.cs`
+(1, 2, 4), `tests/Ui.Tests/Em/ResistiveFilmTests.PlanarDcAgreesWithTheHandBuiltConductionSolve` (3). Code:
+`PlanarBandFilms.cs` (a partial of `PlanarBandMesher`).
+
+### 1. What was built
+
+- **The film veto is gone** (R-bst4-4). `SurfaceMesher.BuildBand` hands the mesher each level's film polygons with their
+  index in `MeshFilms`, and after the band is built gives every element the film under its centroid (R-bst4-2), the same
+  `FilmAt` a grid cell is judged by. Nothing downstream changed: the fill, the Gram's two-class slot and the DC solve
+  already read an element's sheet through `SheetClassOf`, so a mixed basis at DC is Rs·⟨f_m, f_n⟩ with each side's own
+  sheet (R-bst4-3) with no new code.
+- **A film boundary is the film outline's edges with metal on BOTH sides.** A film side lying along the conductor's own
+  outline (a film the full width of its line) is an outline edge already and adds nothing.
+- **A stack the boundary crosses is split at it** (R-bst4-1). For every row line the crossing point is found; the stack
+  becomes pieces that stop half the thickest row short of the crossings, and the gap is a fanned column (a chain joint's
+  construction) whose raw row lines are [piece end, crossing, …, next piece start]. `FanLines` takes SYNC indices for it:
+  each row pair is zipped in sections that end at the crossing points, so the boundary between two row lines is always a
+  triangle edge. Crossings closer than a column's width share one column. A wall-to-wall stack's column has no protected
+  inner line (its innermost row lies on the opposite outline); a one-sided stack's inner line is protected as a chain
+  joint's is, and the film boundary's piece in the triangulated region meets it at the crossing vertex.
+- **The column cannot follow every boundary**, and then the stack goes to the triangles (a chain goes whole): a boundary
+  vertex strictly inside the stack (a bend), a boundary leaving through an end face (row lines with different crossing
+  counts), a film that is not the same on each side of the m-th crossing on every row, or a piece with no room left. In a
+  triangulated region the boundary's pieces are constraints, cut only where the boundary LEAVES the region (a gridline at
+  the region's edge, a column's inner line).
+- **A curved-row column the boundary crosses is cut back to the grid**, as a veto would have cut it: a trapezoid cannot
+  follow a boundary across it.
+- `PlanarBandMesh.Validate` now refuses an element that straddles a boundary (judged at points 1 % inside each vertex
+  against the films' own polygons, now carried on `PlanarMeshFilm.Polygons`) or that names a film of another level. The
+  stacked-region refusal and BST-1's seam are unchanged.
+
+### 2. Findings
+
+- **A film side ON the outline is ambiguous to an inside test.** The split first failed on every turned film: the outer
+  row lines lie on the outline, where the film's long sides lie too, and an even-odd test there answers either way. Each
+  row's crossing is now read a hair inside the stack.
+- **A film boundary must not be cut at every gridline inside a region.** Cut there, as an outline piece is, a 45° boundary
+  crossing the graded gridlines near the film's corners made 0.06 µm constraint pieces, 6,109 triangles on a 20 µm line,
+  and a basis whose conformity residual (1.7e-9 of 1/L) was round-off on an edge that short. Consecutive pieces in one
+  region are now one constraint.
+- **The fallback is expensive and should stay rare.** With the stack forced to the triangles, the same 20 µm line takes
+  ~6,100 triangles against 302 with the column: the triangulator grades to the rim's first row along the whole oblique
+  section. Both validate.
+
+### 3. Gates
+
+| Gate | Result |
+|---|---|
+| 1, DC | 40 × 20 µm, 50 Ω/sq film on a 20 µm line (3 µm gold): 0° 100.5526 Ω with no band element; 30° 100.5522 Ω (0.000 %), 45° 100.5515 Ω (0.001 %), 61 band elements on the film each |
+| 1, 20 GHz (Benchmark tier, 51 s) | VSWR against 0°: S11 1.0054 / S22 1.0045 at 30°, 1.0066 / 1.0044 at 45°; max \|ΔS\| 3.4e-3 and 7.5e-3 (N 314 / 2,213 / 2,931) |
+| 2 | 60 µm film across a 72 µm 45° line: 355 band elements, 61 on film, none straddling; with the outlines ignored (`FilmOutlinesIgnoredForTest`) `Validate` refuses a straddling element |
+| 3 | The zig-zag's DC gate passes under the band (it is Manhattan: the band does not engage) |
+| 4 | A Manhattan film line on one level and on two: Band's cells and bases equal Staircase's |
+| 5 | Below |
+
+**Gate 5 — `MMIC Wilkinson`'s TFR, 20 GHz, de-embedded, Debug CLI** (default planar mesh, LocalGrid on; Band 212 s /
+3.2 GB, Staircase 244 s / 4.0 GB). The film is drawn straight across the ring's gap and no band element lands on it:
+both meshes carry the same 12 film cells. The band (900 curved-row cells, 500 triangles) changes the ring, not the
+resistor.
+
+| | Band | Staircase | VSWR | \|ΔS\| |
+|---|---|---|---|---|
+| S11 | −37.58 dB | −28.31 dB | 1.0627 | 3.0e-2 |
+| S22 | −32.55 dB | −38.37 dB | 1.0242 | 1.2e-2 |
+| S33 | −32.55 dB | −38.76 dB | 1.0261 | 1.3e-2 |
+| S21 | −3.247 dB | −3.243 dB | | 4.7e-2 |
+| S31 | −3.247 dB | −3.255 dB | | 4.9e-2 |
+| S32 | −29.51 dB | −25.74 dB | | 2.1e-2 |
+
+The band's answer is symmetric (S22 = S33, S21 = S31, as the layout is); the staircase's is not. The transmission |ΔS| is
+phase: the two meshes give the ring's arcs different electrical lengths. BST-2 is not built, so BST-1's F3 was not run.

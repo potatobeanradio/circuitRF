@@ -372,7 +372,9 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   tolerances) and hands back exact metres for ring vertices, grid nodes and curved-row points. **A VETO keeps it off**
   each port's calibrated end run — the grown lead plus `EndRun − lead` of drawn metal, NOT the local grid's ±3h window,
   which reaches 300 µm into the artwork on 100 µm GaAs and swallowed all of MCurve — via footprints and the cell around
-  them, stacked interiors and films; what it would have taken is cut back and counted (`PlanarMeshReport.BandCutBacks`).
+  them and stacked interiors; what it would have taken is cut back and counted (`PlanarMeshReport.BandCutBacks`). **A film
+  is not vetoed (BST-4)**: its outline is a band constraint — a stack is split at it by a fanned column, a curved-row column
+  crossing it is cut back — and `Validate` refuses an element that straddles it (`PlanarBandFilms.cs`).
   **Cost, since PCM-5b** (`RESOLVED.md` §PCM-5b): every shipped example's band meshes in under 2 s (Release); curved-row
   examples are 0.53–1.06× the staircase's N, Interdigital 1.27×, the Klopfenstein taper 2.18× WITH edge rows along its
   flanks (the staircase has none there), Hairpin 2.1× (mitres on a grid two cells across — triangles are isotropic). Every triangle under 20° is counted by cause in

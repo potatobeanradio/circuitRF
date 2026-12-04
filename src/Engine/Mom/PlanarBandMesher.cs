@@ -48,7 +48,8 @@ internal sealed record PlanarBandLevelInputs(
     double OriginX,
     double OriginY,
     Func<double, double, bool, (double[] Ys, double[] Xs)> Strip,
-    RunControl? Control);
+    RunControl? Control,
+    IReadOnlyList<(int Film, PlanarPolygon Polygon)>? Films = null);
 
 /// <summary>PCM-5 — one band basis before cell indices are final: a band element (index into
 /// <see cref="PlanarBandLevel.Elements"/>) or a grid POSITION on side A, a band element on side B, and the shared edge.</summary>
@@ -96,9 +97,10 @@ internal sealed class PlanarBandLevel
     public int SliversAtInputAngle { get; init; }
     public int SliversAtFloor { get; init; }
     public int SliversOther { get; init; }
+
 }
 
-internal sealed class PlanarBandMesher
+internal sealed partial class PlanarBandMesher
 {
     /// <summary>The smallest angle refinement aims for (PCM-2).</summary>
     public const double MinAngleDeg = 20.7;
@@ -138,6 +140,14 @@ internal sealed class PlanarBandMesher
         public int Component = -1;
         public int[] FaceLo = [], FaceHi = [];
         public List<(BandPt[] Pts, int Id)> Tris = [];
+
+        /// <summary>BST-4 R-bst4-1 — a FILM column: per row line, the indices of its film-boundary points, where the fan is
+        /// pinned so the boundary between two row lines is a triangle edge. Null on a chain joint.</summary>
+        public int[][]? Sync;
+
+        /// <summary>BST-4 — a film column across a wall-to-wall stack: its innermost row line is the opposite outline,
+        /// not a face of the triangulated region.</summary>
+        public bool Wall;
     }
 
     private sealed class Block
@@ -188,6 +198,7 @@ internal sealed class PlanarBandMesher
     private readonly List<Joint> _joints = [];
     private int[] _hullJoint = [];    // a joint hull's index in _stackHulls, past the stacks → its joint
     private readonly Dictionary<BandPt, double> _chainLength = [];   // lookups only: a chain chord's start → its chain's drawn length
+    private readonly Dictionary<int, List<int>> _chainEdges = [];    // lookups only: a chain → the edges its cover spans (BST-4)
 
     // PCM-5b R-pcm5b-5 — the size field each oblique edge sets alone: its own first row c₀ and its own strip's growth
     private double[] _fieldC0 = [], _fieldG = [];
@@ -271,6 +282,7 @@ internal sealed class PlanarBandMesher
             _interior[e] = InMetal(m - 1e-4 * n) && InMetal(m + 1e-4 * n);
         }
 
+        BuildFilmEdges();
         var oblique = new List<int>();
         for (int e = 0; e < _edges.Count; e++)
             if (!_interior[e] && IsOblique(_edges[e].A, _edges[e].B)) oblique.Add(e);
@@ -296,6 +308,8 @@ internal sealed class PlanarBandMesher
             {
                 colCells[k] = PositionsNear(ColumnQuad(blk, k), margin);
                 clean[k] = colCells[k].All(p => !_in.Veto[p]);
+                // BST-4 — a trapezoid has no way to follow a film boundary across it: that column stays on the grid
+                if (clean[k] && FilmCrosses(ColumnQuad(blk, k))) clean[k] = false;
             }
             int bestLo = -1, bestHi = -2;
             for (int k = 0; k < blk.N;)
@@ -447,6 +461,9 @@ internal sealed class PlanarBandMesher
             if (wall) { used.Add(inf.Opp); wallToWall++; }
         }
 
+        // BST-4 R-bst4-1 — a film boundary across a stack splits it with a fanned column
+        SplitStacksAtFilms(stacks, chainCover);
+
         // ── connected regions of the removed positions, each triangulated on its own ──────────────────────
         var comp = new int[_nx * _ny];
         Array.Fill(comp, -1);
@@ -502,6 +519,7 @@ internal sealed class PlanarBandMesher
                 if (st.Opposite == e) covered.Add(Span(e, st.Hull[2], st.Hull[3]));
             }
             if (chainCover.TryGetValue(e, out var cc)) covered.Add(cc);
+            foreach (var (fe, f0, f1) in _filmCover) if (fe == e) covered.Add((f0, f1));
             foreach (var (pa, pb, c) in OutlinePieces(e, removed, comp, covered)) outlineSegs[c].Add((pa, pb));
         }
         // (c) stack faces that border the triangulated region
@@ -522,7 +540,7 @@ internal sealed class PlanarBandMesher
         // (c') a chain joint's innermost row line, as its fan divides it: protected, because its far side is triangles
         foreach (var jt in _joints)
         {
-            if (jt.Component < 0) continue;
+            if (jt.Component < 0 || jt.Wall) continue;
             var inner = jt.Lines[^1];
             for (int i = 0; i + 1 < inner.Length; i++) segs[jt.Component].Add((inner[i], inner[i + 1], true));
         }
@@ -536,6 +554,10 @@ internal sealed class PlanarBandMesher
             if (!(blk.Hi == blk.N - 1 && blk.FaceOutlineN))
                 for (int j = 0; j < rows; j++) segs[blk.Component].Add((blk.P(blk.Hi + 1, j), blk.P(blk.Hi + 1, j + 1), true));
         }
+
+        // (e) BST-4 R-bst4-1 — each film boundary's pieces inside a region, so no triangle crosses one
+        IndexStacks(stacks);
+        AddFilmConstraints(segs, removed, comp, CompAt);
 
         // ── triangulate each region ─────────────────────────────────────────────────────────────────────
         IndexStacks(stacks);
@@ -618,6 +640,7 @@ internal sealed class PlanarBandMesher
                 { keep.Add(stacks[si]); keepComp.Add(stackComp[si]); }
             stacks = keep; stackComp = [.. keepComp];
             _joints.RemoveAll(jt => dropChains.Contains(jt.Chain));
+            _joints.RemoveAll(jt => !stacks.Contains(jt.Before) || !stacks.Contains(jt.After));   // BST-4: a film column
             IndexStacks(stacks);
             _blocks.RemoveAll(b => b.Component >= 0 && failed[b.Component]);
         }
@@ -661,7 +684,7 @@ internal sealed class PlanarBandMesher
         {
             int ia = stacks.IndexOf(jt.Before), ib = stacks.IndexOf(jt.After);
             if (ia < 0 || ib < 0) continue;
-            var (fan, lo, hi) = FanLines(jt.Lines, layer, elements, bases);
+            var (fan, lo, hi) = FanLines(jt.Lines, layer, elements, bases, jt.Sync);
             jt.Tris = fan; jt.FaceLo = lo; jt.FaceHi = hi;
             tris += fan.Count;
             var A = stacks[ia]; var B = stacks[ib];
@@ -1019,6 +1042,7 @@ internal sealed class PlanarBandMesher
                 Hulls = joints[k].Hulls, Chain = chainId,
             });
         foreach (int p in take) removed[p] = true;
+        _chainEdges[chainId] = run.GetRange(first, last - first + 1);
         (from, to) = (first, last);
         return true;
     }
@@ -2268,7 +2292,7 @@ internal sealed class PlanarBandMesher
     /// the first cut (lines[j][0]–lines[j+1][0]) and the one on the last.
     /// </summary>
     private (List<(BandPt[] Pts, int Id)> Fan, int[] Lo, int[] Hi) FanLines(BandPt[][] line, int layer, List<PlanarCell> elements,
-                                                                           List<PlanarBandBasisSpec> bases)
+                                                                           List<PlanarBandBasisSpec> bases, int[][]? sync = null)
     {
         int rows = line.Length - 1;
         var fan = new List<(BandPt[] Pts, int Id)>();
@@ -2291,14 +2315,20 @@ internal sealed class PlanarBandMesher
         for (int j = 0; j < rows; j++)
         {
             BandPt[] a = line[j], b = line[j + 1];
-            int i = 0, h = 0, pA = a.Length - 1, pB = b.Length - 1;
+            int i = 0, h = 0;
             int first = -1, lastTri = -1;
-            while (i < pA || h < pB)
+            // BST-4 — a film column's zip is pinned at each film-boundary point, so a[sync] – b[sync] is a triangle edge
+            int stops = sync is null ? 0 : sync[j].Length;
+            for (int s = 0; s <= stops; s++)
             {
-                bool advanceA = i == pA ? false : h == pB || (a[i + 1] - b[h]).Len <= (a[i] - b[h + 1]).Len;
-                lastTri = advanceA ? Tri(a[i], a[i + 1], b[h]) : Tri(a[i], b[h + 1], b[h]);
-                if (first < 0) first = lastTri;
-                if (advanceA) i++; else h++;
+                int pA = s < stops ? sync![j][s] : a.Length - 1, pB = s < stops ? sync![j + 1][s] : b.Length - 1;
+                while (i < pA || h < pB)
+                {
+                    bool advanceA = i == pA ? false : h == pB || (a[i + 1] - b[h]).Len <= (a[i] - b[h + 1]).Len;
+                    lastTri = advanceA ? Tri(a[i], a[i + 1], b[h]) : Tri(a[i], b[h + 1], b[h]);
+                    if (first < 0) first = lastTri;
+                    if (advanceA) i++; else h++;
+                }
             }
             lo[j] = first; hi[j] = lastTri;
         }

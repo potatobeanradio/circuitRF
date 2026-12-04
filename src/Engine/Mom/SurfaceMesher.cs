@@ -2383,7 +2383,7 @@ public static class SurfaceMesher
                 }
         }
 
-        // a stacked region's interior, and a film
+        // a stacked region's interior
         if (stacked is not null)
             for (int p = 0; p < veto.Length && p < stacked.InteriorChainAt.Length; p++)
                 if (stacked.InteriorChainAt[p] >= 0) veto[p] = true;
@@ -2391,7 +2391,7 @@ public static class SurfaceMesher
         {
             var at = cellAtPerLayer[li];
             for (int p = 0; p < at.Length; p++)
-                if (at[p] >= 0 && (cells[at[p]].Film >= 0 || cells[at[p]].Stack >= 0)) veto[p] = true;
+                if (at[p] >= 0 && cells[at[p]].Stack >= 0) veto[p] = true;   // BST-4: a film no longer vetoes
         }
 
         // the strip a straight edge of length L and width W would be meshed as, on this run's settings
@@ -2433,8 +2433,28 @@ public static class SurfaceMesher
                 var xs = m.GridX.Select(v => (v - sx0) * 1e6).ToArray();
                 return stripCache[key] = ([.. ys], xs);
             }
-            result[li] = PlanarBandMesher.Build(new PlanarBandLevelInputs(
-                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control));
+            // BST-4 — the level's films, each with its index in MeshFilms, so the band can keep its elements off their outlines
+            List<(int, PlanarPolygon)>? films = null;
+            if (layer.Films.Count > 0)
+            {
+                int first = 0;
+                for (int l = 0; l < li; l++) first += problem.Layers[l].Films.Count;
+                films = [];
+                for (int f = 0; f < layer.Films.Count; f++)
+                    foreach (var fp in layer.Films[f].Polygons) films.Add((first + f, fp));
+            }
+            var built = PlanarBandMesher.Build(new PlanarBandLevelInputs(
+                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films));
+            // BST-4 R-bst4-2 — a band element on a film carries the film, read at its centroid as a grid cell's is
+            if (films is not null)
+                for (int k = 0; k < built.Elements.Count; k++)
+                {
+                    var ring = built.Elements[k].Shape!.Ring;
+                    var (cx, cy) = PolygonCentroid(ring);
+                    int film = FilmAt(problem, li, cx, cy);
+                    if (film >= 0) built.Elements[k] = built.Elements[k] with { Film = film };
+                }
+            result[li] = built;
             control?.TickStage();
         }
         return result;
@@ -3430,8 +3450,20 @@ public static class SurfaceMesher
         List<PlanarMeshFilm>? films = null;
         for (int li = 0; li < problem.Layers.Count; li++)
             foreach (var f in problem.Layers[li].Films)
-                (films ??= []).Add(new PlanarMeshFilm(li, f.Name, f.SheetResistanceOhmPerSq));
+                (films ??= []).Add(new PlanarMeshFilm(li, f.Name, f.SheetResistanceOhmPerSq) { Polygons = f.Polygons });
         return films is null ? [] : films;
+    }
+
+    /// <summary>BST-4 — the area centroid of a simple polygon.</summary>
+    private static (double X, double Y) PolygonCentroid(IReadOnlyList<EmPoint> ring)
+    {
+        double a = 0, cx = 0, cy = 0;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            double c = ring[j].X * ring[i].Y - ring[i].X * ring[j].Y;
+            a += c; cx += (ring[j].X + ring[i].X) * c; cy += (ring[j].Y + ring[i].Y) * c;
+        }
+        return a == 0 ? (ring.Average(p => p.X), ring.Average(p => p.Y)) : (cx / (3 * a), cy / (3 * a));
     }
 
     /// <summary>EM-TFR — which film covers a point of one level, as an index into <see cref="MeshFilms"/>, or −1.

@@ -335,7 +335,12 @@ public sealed record PlanarMesh(
 /// names, and its sheet resistance. On the mesh rather than only on the problem because a fill with no
 /// loss model at all still owes the film its term: a film is a circuit element, not a loss correction.
 /// </summary>
-public sealed record PlanarMeshFilm(int LayerIndex, string Name, double SheetResistanceOhmPerSq);
+public sealed record PlanarMeshFilm(int LayerIndex, string Name, double SheetResistanceOhmPerSq)
+{
+    /// <summary>BST-4 — the film's outline, metres, as the problem gave it: what
+    /// <see cref="PlanarBandMesh.Validate"/> judges a band element against. Empty on a mesh built without it.</summary>
+    public IReadOnlyList<PlanarPolygon> Polygons { get; init; } = [];
+}
 
 /// <summary>
 /// <b>PMS-3 — one stacked region's level set as the mesh carries it:</b> the via-joined levels

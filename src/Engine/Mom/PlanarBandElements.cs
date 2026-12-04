@@ -333,7 +333,7 @@ public static class PlanarBandMesh
     /// solve all read an element's sheet through <see cref="PlanarMesh.SheetClassOf"/>, so a band element carrying a
     /// stack's parallel sheet is filled correctly; only this validation refused it, because stacked regions were vetoed
     /// from the band. <c>tools/PcmBandSpike --bst</c> sets it to measure a merged stacked line under the band. A film on
-    /// a band element stays refused.
+    /// a band element is allowed since BST-4, provided the element lies wholly on it.
     /// </summary>
     internal static bool StackedBandElementsForSpike;
 
@@ -343,6 +343,41 @@ public static class PlanarBandMesh
     /// a band element and a cut cell; and no via touches a band element (PCM-7). Every element shape was checked when it
     /// was made.
     /// </summary>
+    /// <summary>
+    /// BST-4 R-bst4-1 — why a band element is not wholly on one sheet, or null: the film it names (or none) is judged at
+    /// points just inside each of its vertices, against the level's film outlines. An element whose film is out of
+    /// range, or on another level, is refused as such.
+    /// </summary>
+    internal static string? FilmStraddle(PlanarMesh mesh, PlanarCell c)
+    {
+        if (c.Film >= mesh.Films.Count || (c.Film >= 0 && mesh.Films[c.Film].LayerIndex != c.LayerIndex))
+            return $"names film {c.Film}, which is not a film of its level";
+        if (c.Shape is not { } shape) return null;
+        bool any = false;
+        foreach (var f in mesh.Films) if (f.LayerIndex == c.LayerIndex && f.Polygons.Count > 0) { any = true; break; }
+        if (!any) return null;
+        var ring = shape.Ring;
+        double cx = 0, cy = 0;
+        foreach (var p in ring) { cx += p.X; cy += p.Y; }
+        cx /= ring.Count; cy /= ring.Count;
+        int FilmOf(double x, double y)
+        {
+            for (int f = 0; f < mesh.Films.Count; f++)
+            {
+                if (mesh.Films[f].LayerIndex != c.LayerIndex) continue;
+                foreach (var poly in mesh.Films[f].Polygons) if (poly.Contains(x, y)) return f;
+            }
+            return -1;
+        }
+        if (FilmOf(cx, cy) != c.Film) return $"names film {c.Film} but its centre is on {FilmOf(cx, cy)}";
+        foreach (var v in ring)
+        {
+            int at = FilmOf(v.X + 0.01 * (cx - v.X), v.Y + 0.01 * (cy - v.Y));
+            if (at != c.Film) return $"straddles a film boundary: it names film {c.Film} but a corner lies on {at}";
+        }
+        return null;
+    }
+
     public static string? Validate(PlanarMesh mesh, double conformityTolerance = 1e-9)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -351,8 +386,10 @@ public static class PlanarBandMesh
         {
             var c = mesh.Cells[i];
             if (c.IsBand && c.IsCut) return $"cell {i} is both a band element and a cut cell";
-            if (c.IsBand && (c.Film >= 0 || (c.Stack >= 0 && !StackedBandElementsForSpike)))
-                return $"band element {i} names a film or a stack";
+            if (c.IsBand && c.Stack >= 0 && !StackedBandElementsForSpike)
+                return $"band element {i} names a stack";
+            if (c.IsBand && FilmStraddle(mesh, c) is { } straddle)
+                return $"band element {i} {straddle}";
         }
         for (int i = 0; i < mesh.Bases.Count; i++)
         {
