@@ -1965,8 +1965,9 @@ layered part, such as a probe pad's) meets the metal near it through a four-dime
 of the Green's-function derivative: hundreds of thousands of points per entry, at every frequency. Where each point
 falls on the table depends on the mesh only, so with this on the first frequency collects every near entry's points into
 weights on the table's samples, and every later frequency's entry is one short sum over its own table. The first
-frequency costs what it did, and the weights take memory (about 70 MB on the Probe Pad example). A layout without grid
-vias is unchanged.</p>
+frequency costs what it did, and the weights take memory for the whole run (about 70 MB on the Probe Pad example). The
+memory check counts them before the run starts, from the size of each via and the metal near it, so a run they would
+push past the memory limit is asked about like any other. A layout without grid vias is unchanged.</p>
 <p><strong>The wall rows use every core</strong> whichever way these are set: they are filled in parallel over their entries, so a
 board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
 gives is identical to the bit.</p>
