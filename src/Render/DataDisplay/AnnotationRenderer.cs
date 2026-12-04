@@ -88,7 +88,11 @@ public static class AnnotationRenderer
     private static SKRect Rectangle(double x, double y, double endX, double endY)
         => new((float)Math.Min(x, endX), (float)Math.Min(y, endY), (float)Math.Max(x, endX), (float)Math.Max(y, endY));
 
-    public static void Draw(SKCanvas canvas, CanvasAnnotation annotation, SKColor defaultColor)
+    /// <summary>Draws one annotation. <paramref name="cap"/> and <paramref name="join"/> default to Skia's own (butt,
+    /// miter), the Data Display's look; the schematic passes its round symbol strokes. With a cap that reaches past a
+    /// dash's ends the dashes are shortened by one width, so the dash and gap read as they do with butt caps.</summary>
+    public static void Draw(SKCanvas canvas, CanvasAnnotation annotation, SKColor defaultColor,
+                            SKStrokeCap cap = SKStrokeCap.Butt, SKStrokeJoin join = SKStrokeJoin.Miter)
     {
         var color = SKColor.TryParse(annotation.Color, out var chosen) ? chosen : defaultColor;
         using var paint = new SKPaint { IsAntialias = true, Color = color };
@@ -143,8 +147,11 @@ public static class AnnotationRenderer
         paint.Color = color;
         paint.Style = SKPaintStyle.Stroke;
         paint.StrokeWidth = (float)Math.Clamp(annotation.LineWidth, 0.25, 40);
+        paint.StrokeCap   = cap;
+        paint.StrokeJoin  = join;
+        float capped = cap == SKStrokeCap.Butt ? 0 : paint.StrokeWidth;
         using var dash = style == CanvasLineStyle.Dashed
-            ? SKPathEffect.CreateDash([paint.StrokeWidth * 3, paint.StrokeWidth * 2], 0) : null;
+            ? SKPathEffect.CreateDash([paint.StrokeWidth * 3 - capped, paint.StrokeWidth * 2 + capped], 0) : null;
         paint.PathEffect = dash;
         using var outline = new SKPath();
         paint.GetFillPath(path, outline);

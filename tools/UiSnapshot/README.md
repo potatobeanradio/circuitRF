@@ -375,7 +375,7 @@ here and in every mode that opens through this section's and the vendor-library 
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --palette <workspace> [--category <name>] [--search <q>] -o out.png [steps]
-dotnet run --project tools/UiSnapshot --no-build -- --schematic <file.csch> [--select <instance>] [--dc-op] -o out.png [steps]
+dotnet run --project tools/UiSnapshot --no-build -- --schematic <file.csch> [--select <instance>] [--dc-op] [--shape-inspector] -o out.png [steps]
 dotnet run --project tools/UiSnapshot --no-build -- --archive <workspace> -o out.png
 dotnet run --project tools/UiSnapshot --no-build -- --manage-libraries <workspace> -o out.png
 dotnet run --project tools/UiSnapshot --no-build -- --add-vendor-library <folder> -o out.png
@@ -397,7 +397,7 @@ Each first indexes the workspace's referenced vendor libraries, as a workspace o
 and lists are filled in. `--palette` is the Library palette with a placement service (so a row arms), and prints the
 focus and the armed row after every step. `--schematic` is the schematic view beside the Parameter Editor (its column `--inspector-width N` wide, default 360) on
 `--select`'s instance, the session given Tuning, Yield and Optimizer panels as the shell gives every session (so
-the Inspector shows its Tune, Tolerance and Optimize toggles); `--dc-op` solves the schematic's DC operating point and turns View ▸ Show DC Operating Point on; `--type VendorPartBox=<text>` types into the Part
+the Inspector shows its Tune, Tolerance and Optimize toggles); `--dc-op` solves the schematic's DC operating point and turns View ▸ Show DC Operating Point on; `--shape-inspector` selects the first free line, rectangle or circle and shows the Properties panel's Shape inspector in the column instead; `--type VendorPartBox=<text>` types into the Part
 field, and a vendor part's two toggle states print after every step. `--manage-libraries` and
 `--add-vendor-library` open their dialog over an empty window (`<out>.dialog.png`). A list drop-down opened by a
 popup is drawn in the window's own frame, and so is a button's menu flyout opened by a real `--click` on the button

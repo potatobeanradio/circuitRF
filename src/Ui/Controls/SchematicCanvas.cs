@@ -168,6 +168,7 @@ public sealed class SchematicCanvas : Control
             SchematicViewModel.Tool.ZoomBox    => StandardCursorType.Cross,
             SchematicViewModel.Tool.MoveLabels => StandardCursorType.SizeAll,
             SchematicViewModel.Tool.Text       => StandardCursorType.Cross,
+            SchematicViewModel.Tool.Rectangle  => StandardCursorType.Cross,
             _                                  => StandardCursorType.Arrow,
         };
     }
@@ -841,8 +842,9 @@ public sealed class SchematicCanvas : Control
             return;
         }
 
-        // The Text tool's double-click is two clicks that each start a text, as in the symbol editor.
-        if (_editContext.ActiveTool == SchematicViewModel.Tool.Text) return;
+        // The Text tool's double-click is two clicks that each start a text, as in the symbol editor; the Rectangle
+        // tool's is two empty drags.
+        if (_editContext.ActiveTool is SchematicViewModel.Tool.Text or SchematicViewModel.Tool.Rectangle) return;
 
         var hit = SchematicHitTest.Test(_editContext.EditModel, _model, _index, wx, wy, zoom: _zoom);
 

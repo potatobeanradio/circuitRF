@@ -551,6 +551,15 @@ Grouped by what you are doing, left to right:
   what it says, and the Properties panel sets its size, style, colour, alignment and rotation. Text
   copies between a schematic and a symbol both ways: paste a selection copied in the other editor and
   its texts come across, at the same size and orientation.
+- **Rectangle** — a box round a group of parts, such as a bias network or a matching section, with a
+  Text beside it to name it. Drag from one corner to the other; <kbd>Esc</kbd> cancels. The tool stays
+  on for the next box, as Text does. A new box is dashed, unfilled, and drawn in the theme's line
+  colour, so it reads on a light and a dark background alike. Select it and the Properties panel sets
+  its colour, thickness, dashed or solid, and a fill; each change is one step of undo. Its corner and
+  side handles resize it. A box is a drawing only: it is not in the netlist. Clicking inside an
+  unfilled box reaches what is under it, so a marquee drawn round the box and its parts selects them
+  all, and they move together. The lines an [imported schematic](schematic-import.html) brings in are
+  selected, moved and restyled the same way.
 - **Orient** — rotate 90° either way and mirror in either axis, applied to the selection.
 - **Delete** — on the selection.
 - **Snap** — cycles the snap mode. Electrical points always land on the connection grid whatever this

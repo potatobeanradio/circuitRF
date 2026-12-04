@@ -31,6 +31,10 @@ public abstract class EditableCanvasObject
     public virtual (double MinX, double MinY, double MaxX, double MaxY) GetBoundingBox()
         => (X - Width / 2, Y - Height / 2, X + Width / 2, Y + Height / 2);
 
+    /// <summary>Moves the object so its X/Y is (<paramref name="x"/>, <paramref name="y"/>). Every editor path that moves
+    /// a canvas object goes through this: a line is drawn from its end points, which setting X/Y alone leaves behind.</summary>
+    public virtual void MoveTo(double x, double y) { X = x; Y = y; }
+
     public abstract EditableCanvasObject Clone();
 }
 
@@ -151,15 +155,30 @@ public enum ArrowheadStyle { None, Start, End, Both }
 
 /// <summary>
 /// Shape primitive (§3.1.3) — rectangle, circle, or line.
-/// Line has two draggable endpoint control points and optional arrowheads.
+/// A rectangle or circle is placed by its centre (X, Y) and its Width/Height; a line by its two end points.
 /// </summary>
 public sealed class EditablePrimitive : EditableCanvasObject
 {
-    public override CanvasObjectKind Kind => CanvasObjectKind.Line; // refined below
+    /// <summary>The colour every shape was written with before a shape could be given one, and that nothing could
+    /// change. Read back it means "the theme's line colour" (<see cref="ColorArgb"/> null), so a shape drawn before
+    /// colours were honoured keeps drawing in the theme's colour on a dark canvas and re-saves byte for byte.</summary>
+    public const uint ThemeColorArgb = 0xFF202020;
+
+    public override CanvasObjectKind Kind => Shape switch
+    {
+        PrimitiveShape.Rect   => CanvasObjectKind.Rect,
+        PrimitiveShape.Circle => CanvasObjectKind.Circle,
+        _                     => CanvasObjectKind.Line,
+    };
 
     public PrimitiveShape Shape      { get; set; }
+    /// <summary>Line width in schematic units (a symbol's own lines are 3).</summary>
     public float          LineWidth  { get; set; } = 2f;
-    public uint           ColorArgb  { get; set; } = 0xFF202020;
+    /// <summary>Outline colour, ARGB; null draws in the theme's line colour.</summary>
+    public uint?          ColorArgb  { get; set; }
+    public bool           Dashed     { get; set; }
+    /// <summary>Fill colour of a rectangle or circle, ARGB; null leaves it unfilled.</summary>
+    public uint?          FillArgb   { get; set; }
 
     // Line-only
     public ArrowheadStyle Arrowheads  { get; set; }
@@ -170,12 +189,43 @@ public sealed class EditablePrimitive : EditableCanvasObject
     public double P2X { get; set; }
     public double P2Y { get; set; } = 200.0;
 
+    /// <summary>A line carries its end points; a rectangle or circle is drawn from X/Y/W/H alone, so its unused end
+    /// points are left where they are and a move then undo writes the file it read.</summary>
+    public override void MoveTo(double x, double y)
+    {
+        if (Shape == PrimitiveShape.Line)
+        {
+            double dx = x - X, dy = y - Y;
+            P1X += dx; P1Y += dy; P2X += dx; P2Y += dy;
+        }
+        base.MoveTo(x, y);
+    }
+
+    /// <summary>The shape's geometry as the symbol editor's primitive, in world units — what its bounding box and
+    /// hit test are measured on. A filled shape is hit inside; an unfilled one only near its outline.</summary>
+    public SymbolPrimitive ToPrimitive() => Shape switch
+    {
+        PrimitiveShape.Rect   => new RectPrimitive { Cx = X, Cy = Y, W = Width, H = Height, Filled = FillArgb is not null },
+        PrimitiveShape.Circle => new CirclePrimitive { Cx = X, Cy = Y, R = Math.Min(Width, Height) / 2, Filled = FillArgb is not null },
+        _                     => new LinePrimitive { X1 = P1X, Y1 = P1Y, X2 = P2X, Y2 = P2Y },
+    };
+
+    /// <summary>This shape as the renderer draws it.</summary>
+    public SchematicShape ToShape() => new(Id, ToPrimitive())
+    {
+        ColorArgb = ColorArgb, FillArgb = FillArgb, LineWidth = LineWidth, Dashed = Dashed,
+        Arrowheads = Arrowheads, Opacity = 1.0 - Transparency,
+    };
+
+    public override (double MinX, double MinY, double MaxX, double MaxY) GetBoundingBox()
+        => SymbolGeometry.BboxOf(ToPrimitive());
+
     public override EditableCanvasObject Clone() => new EditablePrimitive
     {
         X = X, Y = Y, Width = Width, Height = Height,
         RotationDeg = RotationDeg, Transparency = Transparency,
         IsLocked = IsLocked, ZOrder = ZOrder,
-        Shape = Shape, LineWidth = LineWidth, ColorArgb = ColorArgb,
+        Shape = Shape, LineWidth = LineWidth, ColorArgb = ColorArgb, Dashed = Dashed, FillArgb = FillArgb,
         Arrowheads = Arrowheads, ArrowSize = ArrowSize,
         P1X = P1X, P1Y = P1Y, P2X = P2X, P2Y = P2Y,
     };

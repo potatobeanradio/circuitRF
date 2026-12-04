@@ -25,6 +25,16 @@ public static class SchematicHitTest
     // pitch apart disjoint, so the wire under the cursor is still the wire that answers.
     private const double MaxTolGridFraction = 0.45;
 
+    /// <summary>A picture or a text is hit anywhere in its box. A free shape is hit as the symbol editor hits one: a line
+    /// or an unfilled rectangle or circle only near what is drawn, so a click inside a box drawn round some parts still
+    /// reaches the wires and the empty canvas it encloses; a filled one anywhere inside.</summary>
+    private static bool HitsCanvasObject(EditableCanvasObject obj, double x, double y, double tol)
+    {
+        if (obj is EditablePrimitive p) return SymbolGeometry.HitTest(p.ToPrimitive(), x, y, tol);
+        var bb = obj.GetBoundingBox();
+        return x >= bb.MinX && x <= bb.MaxX && y >= bb.MinY && y <= bb.MaxY;
+    }
+
     /// <summary>World-space half-width of a wire's clickable band at the given canvas zoom.</summary>
     internal static double WireTolFor(double zoom, double gridSize = 100.0)
         => Clamp(WireHitTol, WireHitPixelFloor / Math.Max(zoom, 1e-6), gridSize);
@@ -89,7 +99,8 @@ public static class SchematicHitTest
 
     /// <summary>
     /// Returns the topmost object under (worldX, worldY).
-    /// Z-order: component labels > component body > canvas-objects > wire endpoints > wires > dots.
+    /// Z-order: component labels > component body > pictures and texts > wire endpoints > wires > dots > net labels
+    /// > free shapes. Shapes are drawn behind the circuit, so they answer only where nothing drawn over them does.
     /// </summary>
     public static HitResult Test(
         SchematicEditModel  editModel,
@@ -132,13 +143,12 @@ public static class SchematicHitTest
                 return new HitResult(HitKind.Component, comp.Id);
         }
 
-        // ── 3. Canvas objects ─────────────────────────────────────────────────
+        // ── 3. Canvas objects (free shapes come last, below) ─────────────────
         for (int i = editModel.CanvasObjects.Count - 1; i >= 0; i--)
         {
             var obj = editModel.CanvasObjects[i];
-            if (obj.IsLocked) continue;
-            var bb = obj.GetBoundingBox();
-            if (worldX >= bb.MinX && worldX <= bb.MaxX && worldY >= bb.MinY && worldY <= bb.MaxY)
+            if (obj.IsLocked || obj is EditablePrimitive) continue;
+            if (HitsCanvasObject(obj, worldX, worldY, wireTol))
                 return new HitResult(HitKind.CanvasObject, obj.Id);
         }
 
@@ -196,6 +206,12 @@ public static class SchematicHitTest
                 return new HitResult(HitKind.NetLabel, lbl.Id);
         }
 
+        // ── 8. Free shapes, drawn behind the wires and components ────────────
+        for (int i = editModel.CanvasObjects.Count - 1; i >= 0; i--)
+            if (editModel.CanvasObjects[i] is EditablePrimitive { IsLocked: false } shape
+                && HitsCanvasObject(shape, worldX, worldY, wireTol))
+                return new HitResult(HitKind.CanvasObject, shape.Id);
+
         return new HitResult(HitKind.None, "");
     }
 
@@ -244,13 +260,12 @@ public static class SchematicHitTest
                 results.Add(new HitResult(HitKind.Component, comp.Id));
         }
 
-        // 3. Canvas objects (topmost first).
+        // 3. Canvas objects (topmost first; free shapes come last, below).
         for (int i = editModel.CanvasObjects.Count - 1; i >= 0; i--)
         {
             var obj = editModel.CanvasObjects[i];
-            if (obj.IsLocked) continue;
-            var bb = obj.GetBoundingBox();
-            if (worldX >= bb.MinX && worldX <= bb.MaxX && worldY >= bb.MinY && worldY <= bb.MaxY)
+            if (obj.IsLocked || obj is EditablePrimitive) continue;
+            if (HitsCanvasObject(obj, worldX, worldY, wireTol))
                 results.Add(new HitResult(HitKind.CanvasObject, obj.Id));
         }
 
@@ -292,6 +307,12 @@ public static class SchematicHitTest
             if (worldX >= lbl.X - 8 && worldX <= right + 8)
                 results.Add(new HitResult(HitKind.NetLabel, lbl.Id));
         }
+
+        // 7. Free shapes, drawn behind the wires and components.
+        for (int i = editModel.CanvasObjects.Count - 1; i >= 0; i--)
+            if (editModel.CanvasObjects[i] is EditablePrimitive { IsLocked: false } shape
+                && HitsCanvasObject(shape, worldX, worldY, wireTol))
+                results.Add(new HitResult(HitKind.CanvasObject, shape.Id));
 
         return results;
     }
@@ -447,7 +468,7 @@ public static class SchematicHitTest
         {
             if (obj.IsLocked) continue;
             var bb = obj.GetBoundingBox();
-            if (Fits(bb.MinX, bb.MinY, bb.MaxX, bb.MaxY))
+            if (obj is EditablePrimitive p ? ShapeInMarquee(p, bb) : Fits(bb.MinX, bb.MinY, bb.MaxX, bb.MaxY))
                 results.Add(new HitResult(HitKind.CanvasObject, obj.Id));
         }
 
@@ -455,6 +476,33 @@ public static class SchematicHitTest
             results = ExpandCrossing(results, editModel);
 
         return results;
+
+        // A free shape follows what is drawn, as a click does: Window takes it when the marquee holds all of it;
+        // Crossing when the marquee touches its outline or its fill — never from inside an unfilled box, so a marquee
+        // round some parts within a box selects the parts alone. A slanted line is judged by its box, as a wire is.
+        bool ShapeInMarquee(EditablePrimitive p, (double MinX, double MinY, double MaxX, double MaxY) bb)
+        {
+            if (mode == SelectMode.Window)
+                return bb.MinX >= minX && bb.MaxX <= maxX && bb.MinY >= minY && bb.MaxY <= maxY;
+            bool Seg(double ax, double ay, double bx, double by) =>
+                SchematicGeometry.SegmentIntersectsRect(ax, ay, bx, by, minX, minY, maxX, maxY);
+            bool filled = p.FillArgb is not null;
+            switch (p.Shape)
+            {
+                case PrimitiveShape.Line:
+                    return Seg(p.P1X, p.P1Y, p.P2X, p.P2Y);
+                case PrimitiveShape.Rect:
+                    return filled ? Fits(bb.MinX, bb.MinY, bb.MaxX, bb.MaxY)
+                                  : Seg(bb.MinX, bb.MinY, bb.MaxX, bb.MinY) || Seg(bb.MaxX, bb.MinY, bb.MaxX, bb.MaxY)
+                                 || Seg(bb.MaxX, bb.MaxY, bb.MinX, bb.MaxY) || Seg(bb.MinX, bb.MaxY, bb.MinX, bb.MinY);
+                default:   // a circle: the marquee reaches the disc, and (unfilled) is not wholly inside it
+                    double r  = Math.Min(p.Width, p.Height) / 2;
+                    double nx = Math.Clamp(p.X, minX, maxX) - p.X, ny = Math.Clamp(p.Y, minY, maxY) - p.Y;
+                    double fx = Math.Max(Math.Abs(minX - p.X), Math.Abs(maxX - p.X));
+                    double fy = Math.Max(Math.Abs(minY - p.Y), Math.Abs(maxY - p.Y));
+                    return nx * nx + ny * ny <= r * r && (filled || fx * fx + fy * fy >= r * r);
+            }
+        }
     }
 
     private static List<HitResult> ExpandCrossing(List<HitResult> initial, SchematicEditModel editModel)

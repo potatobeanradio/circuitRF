@@ -142,7 +142,7 @@ public static class SchematicPasteGeometry
         foreach (var w in wires)
             for (int i = 0; i < w.Points.Count; i++)
                 w.Points[i] = (w.Points[i].X + dx, w.Points[i].Y + dy);
-        foreach (var o in cobjs) { o.X += dx; o.Y += dy; }
+        foreach (var o in cobjs) o.MoveTo(o.X + dx, o.Y + dy);
         foreach (var n in netLabels ?? [])
             if (!n.IsAnchored) { n.X += dx; n.Y += dy; }
     }

@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             x:Class="CircuitRF.Ui.Views.Properties.SchematicShapeInspectorView"
+             x:DataType="vm:SchematicShapeInspectorViewModel">
+
+    <!-- A free line, rectangle or circle on a schematic: the Data Display annotation inspector's stroke rows. -->
+    <StackPanel Margin="8,4,8,8" Spacing="6">
+        <Grid ColumnDefinitions="75,Auto,*">
+            <TextBlock Text="Color" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Click="PickColor" ToolTip.Tip="Choose line color"
+                    AutomationProperties.Name="Line color">
+                <Border Width="20" Height="14" BorderThickness="1"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                        Background="{Binding ColorSwatch}"/>
+            </Button>
+            <Button Grid.Column="2" Click="ResetColor" Content="Default" Margin="4,0,0,0"
+                    ToolTip.Tip="The theme's line color"/>
+        </Grid>
+        <Grid ColumnDefinitions="75,*">
+            <TextBlock Text="Thickness" VerticalAlignment="Center"/>
+            <NumericUpDown Grid.Column="1" Value="{Binding LineWidth, Mode=TwoWay}" Minimum="0.5"
+                           Maximum="100" Increment="1" FormatString="0.##" AutomationProperties.Name="Line thickness"
+                           ToolTip.Tip="In schematic units; a symbol's own lines are 3"/>
+        </Grid>
+        <Grid ColumnDefinitions="75,*">
+            <CheckBox Grid.Column="1" Content="Dashed" IsChecked="{Binding Dashed, Mode=TwoWay}"/>
+        </Grid>
+        <StackPanel IsVisible="{Binding CanFill}" Spacing="4">
+            <Grid ColumnDefinitions="75,*">
+                <CheckBox Grid.Column="1" Content="Fill" IsChecked="{Binding HasFill, Mode=TwoWay}"/>
+            </Grid>
+            <Grid IsVisible="{Binding HasFill}" ColumnDefinitions="75,Auto,*">
+                <TextBlock Text="Fill color" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Click="PickFillColor" ToolTip.Tip="Choose fill color" AutomationProperties.Name="Fill color">
+                    <Border Width="20" Height="14" Background="{Binding FillSwatch}" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -1080,9 +1080,22 @@ public sealed record SchematicBitmap(
 /// <summary>A free text on the schematic (read model): the symbol editor's primitive, in world units.</summary>
 public sealed record SchematicText(string Id, TextPrimitive Primitive);
 
-/// <summary>A free line, rectangle or circle on the schematic (read model) — what an imported drawing's own graphics
-/// become: the symbol editor's primitive, in world units.</summary>
-public sealed record SchematicShape(string Id, SymbolPrimitive Primitive);
+/// <summary>A free line, rectangle or circle on the schematic (read model) — a box drawn round a group of parts, or an
+/// imported drawing's own graphics: its geometry as the symbol editor's primitive, in world units, and how it is
+/// stroked.</summary>
+public sealed record SchematicShape(string Id, SymbolPrimitive Primitive)
+{
+    /// <summary>Outline colour, ARGB; null draws in the theme's line colour.</summary>
+    public uint?          ColorArgb  { get; init; }
+    /// <summary>Fill colour, ARGB; null leaves the shape unfilled.</summary>
+    public uint?          FillArgb   { get; init; }
+    /// <summary>Line width in world units.</summary>
+    public float          LineWidth  { get; init; } = 2f;
+    public bool           Dashed     { get; init; }
+    public ArrowheadStyle Arrowheads { get; init; }
+    /// <summary>0 = transparent, 1 = opaque.</summary>
+    public double         Opacity    { get; init; } = 1.0;
+}
 
 /// <summary>
 /// The complete schematic read model consumed by SchematicRenderer.

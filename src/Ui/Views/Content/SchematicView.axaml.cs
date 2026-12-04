@@ -281,6 +281,7 @@ public partial class SchematicView : UserControl
         ZoomBoxToolBtn.Classes.Set("ToolActive", tool == SchematicViewModel.Tool.ZoomBox);
         WireToolBtn.Classes.Set("ToolActive", tool == SchematicViewModel.Tool.Wire);
         TextToolBtn.Classes.Set("ToolActive", tool == SchematicViewModel.Tool.Text);
+        RectangleToolBtn.Classes.Set("ToolActive", tool == SchematicViewModel.Tool.Rectangle);
         PlaceGroundBtn.Classes.Set("ToolActive",
             tool == SchematicViewModel.Tool.Place && vm?.PlacementSymbol == SymbolKind.Ground);
         PlacePortBtn.Classes.Set("ToolActive",
@@ -469,6 +470,12 @@ public partial class SchematicView : UserControl
     private void OnTextTool(object? sender, RoutedEventArgs e)
     {
         Vm?.SetTextTool();
+        SchematicCanvasCtrl.Focus();
+    }
+
+    private void OnRectangleTool(object? sender, RoutedEventArgs e)
+    {
+        Vm?.SetRectangleTool();
         SchematicCanvasCtrl.Focus();
     }
 

@@ -58,13 +58,18 @@ public static class SchematicScaleHandles
     /// <summary>The live scale factors for dragging <paramref name="handle"/> to (<paramref name="px"/>,
     /// <paramref name="py"/>) about the anchor — <c>LayoutEditorViewModel.ComputeLiveScaleFactors</c>'s
     /// rule: a corner is uniform by distance ratio, a side scales its own axis only. Floored at 1% so a
-    /// drag through the anchor never inverts the picture.</summary>
+    /// drag through the anchor never inverts the picture. <paramref name="uniformCorner"/> false lets a corner
+    /// scale each axis on its own, as a rectangle's does.</summary>
     public static (double Fx, double Fy) Factors(SchematicScaleHandle handle, double anchorX, double anchorY,
-                                                 double px, double py)
+                                                 double px, double py, bool uniformCorner = true)
     {
         const double minFactor = 0.01;
         double dhx = handle.X - anchorX, dhy = handle.Y - anchorY;
         double dcx = px - anchorX, dcy = py - anchorY;
+
+        if (handle.Kind == ScaleHandleKind.Corner && !uniformCorner)
+            return (Math.Abs(dhx) > 1e-9 ? Math.Max(dcx / dhx, minFactor) : 1.0,
+                    Math.Abs(dhy) > 1e-9 ? Math.Max(dcy / dhy, minFactor) : 1.0);
 
         if (handle.Kind == ScaleHandleKind.Corner)
         {

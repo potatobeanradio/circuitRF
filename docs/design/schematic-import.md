@@ -101,7 +101,8 @@ reached (its shield's wire and ground symbol) is not drawn, since nothing would 
 `ImportBuildResult.PortParts` names those references, so the report counts them as Ports, not as symbol cells.
 
 Free text and graphic lines become schematic text and lines; junctions become dots. Title blocks and borders are not
-imported.
+imported. A line takes no colour, width or dash from the source: it is drawn in the theme's line colour at the default
+width, and the Properties panel restyles it (discussion #96).
 
 **Labels where the source shows them.** A `ForeignField`'s point is, along the line of text, the end its `Justify`
 names (or the middle) and, across it, the line's middle, in sheet coordinates — each reader converts its format's own

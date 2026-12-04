@@ -1,3 +1,4 @@
+using CircuitRF.Render.DataDisplay;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -152,6 +153,13 @@ public static class SchematicRenderer
         // ── Bitmaps (canvas objects, drawn behind wires and components) ──────────
         if (!isLod && model.Bitmaps.Count > 0)
             DrawBitmaps(canvas, model.Bitmaps, overlay?.CanvasObjectDragPositions, panX, panY, zoom, theme);
+
+        // ── Free lines, rectangles and circles (canvas objects) ───────────────
+        // A box drawn round a group of parts, or an imported drawing's own graphics. Decorations, so they sit behind
+        // the wires and components with the bitmaps (ui-design.md §3.1), and a filled box tints what it holds.
+        if (!isLod)
+            foreach (var sh in model.Shapes)
+                DrawShape(canvas, sh, LiveShape(sh, overlay?.CanvasObjectDragPositions), panX, panY, zoom, theme);
 
         // ── Wires ─────────────────────────────────────────────────────────────
         float unconnEndHalf = (float)Math.Max(3.0, zoom * PortBoxHalf);
@@ -432,14 +440,6 @@ public static class SchematicRenderer
             }
         }
 
-        // ── Free lines, rectangles and circles (canvas objects) ───────────────
-        // An imported drawing's own graphics — a box drawn round a filter, a divider. Drawn like the free text below.
-        if (!isLod)
-            foreach (var sh in model.Shapes)
-                DrawSymbol(canvas, [sh.Primitive],
-                           compX: 0, compY: 0, rotation: SymbolRotation.R0, mirrorX: false,
-                           panX: panX, panY: panY, zoom: zoom, theme: theme);
-
         // ── Free text (canvas objects) ────────────────────────────────────────
         // Drawn by the symbol editor's own primitive renderer, at identity transform — the code the
         // symbol editor draws its text with, so the two editors' text cannot look different.
@@ -453,6 +453,67 @@ public static class SchematicRenderer
         // ── 6d overlay ────────────────────────────────────────────────────────
         if (overlay is not null)
             DrawOverlay(canvas, canvasSize, model, overlay, panX, panY, zoom, theme, isLod);
+    }
+
+    /// <summary>The shape where a move or resize drag has it this frame. The drag's override is the object's box as a
+    /// top-left corner and size: a rectangle takes it whole, anything else is moved so its box's centre lands there.</summary>
+    private static SymbolPrimitive LiveShape(
+        SchematicShape sh, IReadOnlyDictionary<string, (double X, double Y, double W, double H)>? overrides)
+    {
+        if (overrides is null || !overrides.TryGetValue(sh.Id, out var ov)) return sh.Primitive;
+        var live = SymbolGeometry.Clone(sh.Primitive);
+        if (live is RectPrimitive r) { (r.Cx, r.Cy, r.W, r.H) = (ov.X + ov.W / 2, ov.Y + ov.H / 2, ov.W, ov.H); return r; }
+        var (x0, y0, x1, y1) = SymbolGeometry.BboxOf(live);
+        SymbolGeometry.TranslateBy(live, ov.X + ov.W / 2 - (x0 + x1) / 2, ov.Y + ov.H / 2 - (y0 + y1) / 2);
+        return live;
+    }
+
+    /// <summary>
+    /// One free shape, drawn by the Data Display's own annotation renderer (<see cref="AnnotationRenderer"/>) so a dashed
+    /// box, a fill or an arrowhead looks the same on a schematic as on a display. The geometry is turned into pixels
+    /// here, and the width with it: world units times the zoom, never under one pixel, as the schematic's other lines are,
+    /// and never over the Data Display's 40. Round caps and joins, as every symbol stroke (Renderers/CLAUDE.md).
+    /// <paramref name="selection"/> redraws the outline alone in that colour — a selected shape's highlight.
+    /// </summary>
+    private static void DrawShape(SKCanvas canvas, SchematicShape sh, SymbolPrimitive geometry,
+                                  double panX, double panY, double zoom, SchematicRenderTheme theme, SKColor? selection = null)
+    {
+        SKColor Faded(SKColor c) => c.WithAlpha((byte)Math.Clamp(c.Alpha * sh.Opacity, 0, 255));
+        var stroke = selection ?? Faded(sh.ColorArgb is { } argb ? new SKColor(argb) : theme.SymbolLine);
+        string? fill = selection is null && sh.FillArgb is { } f ? Faded(new SKColor(f)).ToString() : null;
+        var style = sh.Dashed ? CanvasLineStyle.Dashed : CanvasLineStyle.Solid;
+        CanvasAnnotation? a = null;
+        switch (geometry)
+        {
+            case LinePrimitive l:
+            {
+                var (ax, ay) = ToPixel(l.X1, l.Y1, panX, panY, zoom);
+                var (bx, by) = ToPixel(l.X2, l.Y2, panX, panY, zoom);
+                a = new CanvasLine(ax, ay, bx, by, style)
+                {
+                    StartArrow = sh.Arrowheads is ArrowheadStyle.Start or ArrowheadStyle.Both,
+                    EndArrow   = sh.Arrowheads is ArrowheadStyle.End or ArrowheadStyle.Both,
+                };
+                break;
+            }
+            case RectPrimitive r:
+            {
+                var (ax, ay) = ToPixel(r.Cx - r.W / 2, r.Cy - r.H / 2, panX, panY, zoom);
+                var (bx, by) = ToPixel(r.Cx + r.W / 2, r.Cy + r.H / 2, panX, panY, zoom);
+                a = new CanvasBox(ax, ay, bx, by, style);
+                break;
+            }
+            case CirclePrimitive c:
+            {
+                var (ax, ay) = ToPixel(c.Cx - c.R, c.Cy - c.R, panX, panY, zoom);
+                var (bx, by) = ToPixel(c.Cx + c.R, c.Cy + c.R, panX, panY, zoom);
+                a = new CanvasOval(ax, ay, bx, by, style);
+                break;
+            }
+        }
+        if (a is null) return;
+        AnnotationRenderer.Draw(canvas, a with { LineWidth = Math.Max(1.0, zoom * sh.LineWidth), FillColor = fill }, stroke,
+                                SymbolStrokeCapStyle, SymbolStrokeJoinStyle);
     }
 
     /// <summary>The text where a move drag has it this frame. The drag's override is the object's
@@ -1509,7 +1570,8 @@ public static class SchematicRenderer
         // placement would be a second visual language for one idea.
         // A paste's ghost (brief DFR26-5) can be wires or pictures alone, so any of the three halves opens the block.
         if (!isLod && (overlay.Ghost is not null || overlay.DuplicateGhosts is { Count: > 0 }
-                       || overlay.DuplicateGhostWires is { Count: > 0 } || overlay.DuplicateGhostRects is { Count: > 0 }))
+                       || overlay.DuplicateGhostWires is { Count: > 0 } || overlay.DuplicateGhostRects is { Count: > 0 }
+                       || overlay.DuplicateGhostShapes is { Count: > 0 }))
         {
             using var ghostPaint = new SKPaint
             {
@@ -1586,6 +1648,9 @@ public static class SchematicRenderer
                     canvas.DrawRectDashSafe(new SKRect(x0, y0, x1, y1), ghostPaint);
                 }
             }
+
+            foreach (var sh in overlay.DuplicateGhostShapes ?? [])
+                DrawShape(canvas, sh, sh.Primitive, panX, panY, zoom, theme, selection: theme.GhostBody);
         }
 
         // Canvas-object selection boxes and resize gripper.
@@ -1615,6 +1680,17 @@ public static class SchematicRenderer
                 canvas.DrawRect(SKRect.Create(ax, ay, bx - ax, by - ay), bmSelStroke);
             }
         }
+
+        // Free shapes: the outline redrawn in the selection colour, as a selected text is.
+        if (!isLod && overlay.SelectedCanvasObjIds.Count > 0)
+            foreach (var sh in model.Shapes)
+                if (overlay.SelectedCanvasObjIds.Contains(sh.Id))
+                    DrawShape(canvas, sh, LiveShape(sh, overlay.CanvasObjectDragPositions), panX, panY, zoom, theme,
+                              selection: theme.SelectionBox);
+
+        // The rectangle the Rectangle tool is dragging out.
+        if (overlay.ShapePreview is { } shapePreview)
+            DrawShape(canvas, shapePreview, shapePreview.Primitive, panX, panY, zoom, theme);
 
         // Free text: selection is the glyphs redrawn in the selection colour, as the symbol editor
         // shows a selected text — no box.

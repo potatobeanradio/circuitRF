@@ -154,6 +154,9 @@ public sealed record class SchematicOverlay
     /// <summary>The text the Text tool is typing, caret included, in world units; null when not typing.</summary>
     public TextPrimitive? TextPreview { get; init; }
 
+    /// <summary>The rectangle the Rectangle tool is dragging out, drawn as it will be placed; null otherwise.</summary>
+    public SchematicShape? ShapePreview { get; init; }
+
     // ── R-dup-1: the Alt duplicate drag (docs/design/pcell-parameter-handles.md's sibling rule for
     //    the schematic; the layout editor's own half rides its paste-ghost channel) ────────────────
 
@@ -176,6 +179,10 @@ public sealed record class SchematicOverlay
     /// outlines — a bitmap ghost that painted its own image would be indistinguishable from the
     /// committed copy, which is the one thing the ghost has to say it is not.</summary>
     public IReadOnlyList<(double X, double Y, double W, double H)>? DuplicateGhostRects { get; init; }
+
+    /// <summary>Free lines, rectangles and circles of the copy, already offset: drawn as their outline in the ghost
+    /// colour.</summary>
+    public IReadOnlyList<SchematicShape>? DuplicateGhostShapes { get; init; }
 
     private static readonly HashSet<string> HashSetEmpty = new();
 
