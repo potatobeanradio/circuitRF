@@ -98,11 +98,7 @@ internal sealed class SchematicPasteCommand : IUiCommand
         foreach (var w in _wires)
             for (int i = 0; i < w.Points.Count; i++)
                 w.Points[i] = (Snap(w.Points[i].X, pDst), Snap(w.Points[i].Y, pDst));
-        foreach (var o in _cobjs)
-        {
-            o.X = Snap(o.X, pAuthor);
-            o.Y = Snap(o.Y, pAuthor);
-        }
+        foreach (var o in _cobjs) o.MoveTo(Snap(o.X, pAuthor), Snap(o.Y, pAuthor));
         foreach (var n in _netLabels.Where(n => !n.IsAnchored))
         {
             n.X = Snap(n.X, pDst);

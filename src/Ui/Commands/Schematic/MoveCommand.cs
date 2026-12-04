@@ -78,7 +78,7 @@ internal sealed class MoveCommand : IUiCommand
     {
         foreach (var s in _comps)         { s.Component.X = s.EndX; s.Component.Y = s.EndY; }
         foreach (var s in _wires)         ApplyWirePoints(s.Wire, s.EndPoints);
-        foreach (var s in _cobjs)         { s.Object.X = s.EndX; s.Object.Y = s.EndY; }
+        foreach (var s in _cobjs)         s.Object.MoveTo(s.EndX, s.EndY);
         foreach (var s in _endPts)        ApplyEndpoint(s, end: true);
         foreach (var s in _dots)          { s.Dot.X = s.EndX; s.Dot.Y = s.EndY; }
         foreach (var s in _detachClears)  s.Component.DetachedPorts.Clear();
@@ -89,7 +89,7 @@ internal sealed class MoveCommand : IUiCommand
     {
         foreach (var s in _comps)  { s.Component.X = s.StartX; s.Component.Y = s.StartY; }
         foreach (var s in _wires)  ApplyWirePoints(s.Wire, s.StartPoints);
-        foreach (var s in _cobjs)  { s.Object.X = s.StartX; s.Object.Y = s.StartY; }
+        foreach (var s in _cobjs)  s.Object.MoveTo(s.StartX, s.StartY);
         foreach (var s in _endPts) ApplyEndpoint(s, end: false);
         foreach (var s in _dots)   { s.Dot.X = s.StartX; s.Dot.Y = s.StartY; }
         foreach (var s in _detachClears)

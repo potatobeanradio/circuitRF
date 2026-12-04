@@ -184,7 +184,7 @@ public sealed partial class SchematicViewModel : ObservableObject
 
     // ── Tool state ────────────────────────────────────────────────────────────
 
-    public enum Tool { Select, Pan, Wire, Place, ZoomBox, MoveLabels, Text }
+    public enum Tool { Select, Pan, Wire, Place, ZoomBox, MoveLabels, Text, Rectangle }
 
     // ── Text tool (the symbol editor's: click an anchor, type, Enter places) ──
 
@@ -193,6 +193,9 @@ public sealed partial class SchematicViewModel : ObservableObject
     public  bool   IsTypingText => _isTypingText;
     private double _textAnchorX, _textAnchorY;
     private string _textBuffer = "";
+
+    // ── Rectangle tool (press a corner, drag to the opposite one, release places it) ──
+    private (double X, double Y)? _rectStart;
 
     [ObservableProperty] private Tool   _activeTool  = Tool.Select;
     [ObservableProperty] private bool   _keepConnect = true;
@@ -652,6 +655,7 @@ public sealed partial class SchematicViewModel : ObservableObject
                 : null,
             CanvasObjectScaleBox    = scaleBox,
             TextPreview             = TypingPreview(),
+            ShapePreview            = Overlay.ShapePreview,
         };
         if (_pendingPaste is not null)
         {
@@ -679,8 +683,20 @@ public sealed partial class SchematicViewModel : ObservableObject
         IReadOnlyCollection<string> selComps, IReadOnlyCollection<string> selWires, IReadOnlyCollection<string> selObjs)
     {
         if (ActiveTool != Tool.Select || selObjs.Count != 1 || selComps.Count != 0 || selWires.Count != 0) return null;
-        if (EditModel.FindCanvasObject(selObjs.First()) is not EditableBitmap bm) return null;
+        if (EditModel.FindCanvasObject(selObjs.First()) is not { } bm || !IsResizable(bm)) return null;
         return (bm.X - bm.Width / 2.0, bm.Y - bm.Height / 2.0, bm.Width, bm.Height);
+    }
+
+    /// <summary>What the scale handles resize: a picture, and a rectangle — the same handles, the same gesture.</summary>
+    private static bool IsResizable(EditableCanvasObject o) => o is EditableBitmap or EditablePrimitive { Shape: PrimitiveShape.Rect };
+
+    /// <summary>A canvas object's box for a drag's override (top-left and size): its centre and size, or for a line
+    /// or circle the box round what is drawn, whose centre the renderer moves the shape to.</summary>
+    private static (double X, double Y, double W, double H) DragBox(EditableCanvasObject o)
+    {
+        if (o is not EditablePrimitive { Shape: not PrimitiveShape.Rect } p) return (o.X - o.Width / 2.0, o.Y - o.Height / 2.0, o.Width, o.Height);
+        var (x0, y0, x1, y1) = p.GetBoundingBox();
+        return (x0, y0, x1 - x0, y1 - y0);
     }
 
     // ── Tool selection ────────────────────────────────────────────────────────
@@ -739,6 +755,8 @@ public sealed partial class SchematicViewModel : ObservableObject
     public void SetZoomBoxTool() { ActiveTool = Tool.ZoomBox; CancelCurrentOp(); }
     [RelayCommand]
     public void SetTextTool()    { ActiveTool = Tool.Text;    CancelCurrentOp(); }
+    [RelayCommand]
+    public void SetRectangleTool() { ActiveTool = Tool.Rectangle; CancelCurrentOp(); }
 
     /// <summary>
     /// Enters Move-Labels mode.
@@ -975,7 +993,34 @@ public sealed partial class SchematicViewModel : ObservableObject
             case Tool.ZoomBox:    HandleZoomBoxPress(worldX, worldY);    break;
             case Tool.MoveLabels: HandleMoveLabelPress(worldX, worldY, modifiers); break;
             case Tool.Text:       HandleTextPress(worldX, worldY);       break;
+            case Tool.Rectangle:  _rectStart = (SnapBySnapMode(worldX), SnapBySnapMode(worldY)); break;
         }
+    }
+
+    // ── Rectangle tool ────────────────────────────────────────────────────────
+
+    /// <summary>The rectangle a drag from the pressed corner to (<paramref name="wx"/>, <paramref name="wy"/>) makes:
+    /// dashed, unfilled, in the theme's line colour — a box drawn round a group of parts — with both corners snapped as
+    /// a text anchor is. Null before a press, and for a drag too small to see.</summary>
+    private EditablePrimitive? DraggedRectangle(double wx, double wy)
+    {
+        if (_rectStart is not { } a) return null;
+        double bx = SnapBySnapMode(wx), by = SnapBySnapMode(wy);
+        if (Math.Abs(bx - a.X) < 1e-9 || Math.Abs(by - a.Y) < 1e-9) return null;
+        return new EditablePrimitive
+        {
+            Shape = PrimitiveShape.Rect, Dashed = true, LineWidth = 3f,
+            X = (a.X + bx) / 2, Y = (a.Y + by) / 2, Width = Math.Abs(bx - a.X), Height = Math.Abs(by - a.Y),
+        };
+    }
+
+    /// <summary>Places the dragged rectangle (one undoable step) and stays in the tool for the next one, as Text does.</summary>
+    private void HandleRectangleRelease(double wx, double wy)
+    {
+        var rect = DraggedRectangle(wx, wy);
+        _rectStart = null;
+        Overlay = Overlay with { ShapePreview = null };
+        if (rect is not null) Execute(new PlaceCanvasObjectCommand(EditModel, rect));
     }
 
     // ── Text tool ─────────────────────────────────────────────────────────────
@@ -1061,6 +1106,9 @@ public sealed partial class SchematicViewModel : ObservableObject
             case Tool.Place:      HandlePlaceMove(worldX, worldY);      break;
             case Tool.ZoomBox:    if (leftDown) HandleZoomBoxMove(worldX, worldY); break;
             case Tool.MoveLabels: HandleMoveLabelMove(worldX, worldY, modifiers); break;
+            case Tool.Rectangle:
+                if (leftDown) Overlay = Overlay with { ShapePreview = DraggedRectangle(worldX, worldY)?.ToShape() };
+                break;
         }
     }
 
@@ -1084,8 +1132,9 @@ public sealed partial class SchematicViewModel : ObservableObject
 
     public void OnPointerReleased(double worldX, double worldY, KeyModifiers modifiers = default)
     {
-        if      (ActiveTool == Tool.Select)  HandleSelectRelease(worldX, worldY, modifiers);
-        else if (ActiveTool == Tool.ZoomBox) HandleZoomBoxRelease(worldX, worldY);
+        if      (ActiveTool == Tool.Select)    HandleSelectRelease(worldX, worldY, modifiers);
+        else if (ActiveTool == Tool.ZoomBox)   HandleZoomBoxRelease(worldX, worldY);
+        else if (ActiveTool == Tool.Rectangle) HandleRectangleRelease(worldX, worldY);
     }
 
     // ── Select tool ───────────────────────────────────────────────────────────
@@ -1101,7 +1150,7 @@ public sealed partial class SchematicViewModel : ObservableObject
         if (SchematicScaleHandles.HitTest(handles, wx, wy, tol) is not { } h) return false;
 
         var selObjs = Selection.GetSelectedCanvasObjectIds(EditModel);
-        if (selObjs.Count != 1 || EditModel.FindCanvasObject(selObjs.First()) is not EditableBitmap bm) return false;
+        if (selObjs.Count != 1 || EditModel.FindCanvasObject(selObjs.First()) is not { } bm || !IsResizable(bm)) return false;
         if (bm.IsLocked || bm.Width < 1e-9 || bm.Height < 1e-9) return false;
 
         _isObjResizing  = true;
@@ -1283,14 +1332,16 @@ public sealed partial class SchematicViewModel : ObservableObject
     private void HandleObjResizeDrag(double wx, double wy)
     {
         if (_resizeObjId is null) return;
-        var obj = EditModel.FindCanvasObject(_resizeObjId) as EditableBitmap;
+        var obj = EditModel.FindCanvasObject(_resizeObjId);
         if (obj is null) return;
+        bool picture = obj is EditableBitmap;
 
-        // The layout editor's scale: a corner is uniform, a side stretches its own axis, and the
-        // anchor stays put — the centre is scaled about it like every other point of the picture.
-        var (fx, fy) = SchematicScaleHandles.Factors(_resizeHandle, _resizeAnchorX, _resizeAnchorY, wx, wy);
+        // The layout editor's scale: a picture's corner is uniform, a side stretches its own axis, and the
+        // anchor stays put — the centre is scaled about it like every other point of the picture. A rectangle's
+        // corner stretches each axis on its own: a box drawn round some parts is reshaped, not zoomed.
+        var (fx, fy) = SchematicScaleHandles.Factors(_resizeHandle, _resizeAnchorX, _resizeAnchorY, wx, wy, uniformCorner: picture);
         // Keep aspect: a side handle scales the other axis with its own, about the same anchor.
-        if (KeepPictureAspect && _resizeHandle.Kind == ScaleHandleKind.Side)
+        if (picture && KeepPictureAspect && _resizeHandle.Kind == ScaleHandleKind.Side)
             fx = fy = _resizeHandle.Index is 1 or 3 ? fx : fy;
         obj.Width  = _resizeObjOrigW * fx;
         obj.Height = _resizeObjOrigH * fy;
@@ -1414,8 +1465,7 @@ public sealed partial class SchematicViewModel : ObservableObject
                 var obj = EditModel.FindCanvasObject(id);
                 if (obj is not null)
                 {
-                    obj.X = EditModel.SnapToAuthorGrid(start.X + dx);
-                    obj.Y = EditModel.SnapToAuthorGrid(start.Y + dy);
+                    obj.MoveTo(EditModel.SnapToAuthorGrid(start.X + dx), EditModel.SnapToAuthorGrid(start.Y + dy));
                 }
             }
         }
@@ -1476,7 +1526,7 @@ public sealed partial class SchematicViewModel : ObservableObject
     private void CommitObjResize()
     {
         _isObjResizing = false;
-        var obj = EditModel.FindCanvasObject(_resizeObjId!) as EditableBitmap;
+        var obj = EditModel.FindCanvasObject(_resizeObjId!);
         _resizeObjId = null;
         if (obj is null) { RebuildOverlay(); return; }
 
@@ -2813,7 +2863,7 @@ public sealed partial class SchematicViewModel : ObservableObject
             if (bm is not null)
                 objOverrides = new(1)
                 {
-                    [_resizeObjId] = (bm.X - bm.Width / 2.0, bm.Y - bm.Height / 2.0, bm.Width, bm.Height)
+                    [_resizeObjId] = DragBox(bm)
                 };
         }
         else if (_dragStartObjPositions is { Count: > 0 })
@@ -2823,7 +2873,7 @@ public sealed partial class SchematicViewModel : ObservableObject
             {
                 var bm = EditModel.FindCanvasObject(id);
                 if (bm is not null)
-                    objOverrides[id] = (bm.X - bm.Width / 2.0, bm.Y - bm.Height / 2.0, bm.Width, bm.Height);
+                    objOverrides[id] = DragBox(bm);
             }
         }
 
@@ -3795,7 +3845,7 @@ public sealed partial class SchematicViewModel : ObservableObject
 
         if (_dragStartObjPositions is not null)
             foreach (var (id, start) in _dragStartObjPositions)
-                if (EditModel.FindCanvasObject(id) is { } obj) { obj.X = start.X; obj.Y = start.Y; }
+                if (EditModel.FindCanvasObject(id) is { } obj) obj.MoveTo(start.X, start.Y);
 
         // Unselected wires that were following a moved port have to come back with them, or the
         // duplicate would leave the originals connected to re-routed stubs.
@@ -3842,7 +3892,7 @@ public sealed partial class SchematicViewModel : ObservableObject
                 if (EditModel.FindCanvasObject(id) is { } o)
                 {
                     var no = o.Clone();
-                    no.X += dx; no.Y += dy;
+                    no.MoveTo(no.X + dx, no.Y + dy);
                     cobjs.Add(no);
                 }
 
@@ -5977,7 +6027,7 @@ public sealed partial class SchematicViewModel : ObservableObject
                 foreach (var (id, start) in _dragStartObjPositions)
                 {
                     var obj = EditModel.FindCanvasObject(id);
-                    if (obj is not null) { obj.X = start.X; obj.Y = start.Y; }
+                    obj?.MoveTo(start.X, start.Y);
                 }
         }
 
@@ -6007,7 +6057,8 @@ public sealed partial class SchematicViewModel : ObservableObject
         // shown at once by SchematicCanvas.ShowPlacementGhostAtPointer, which checks the pointer is over it.)
         _placeGhostPos = null;
         // Clear drag overrides and segment highlight so the renderer falls back to model positions.
-        Overlay = Overlay with { RubberBand = null, WirePreview = null, Ghost = null, TextPreview = null,
+        _rectStart = null;
+        Overlay = Overlay with { RubberBand = null, WirePreview = null, Ghost = null, TextPreview = null, ShapePreview = null,
                                  ComponentDragPositions = null, WireDragPoints = null,
                                  LabelDragOffsets = null, CanvasObjectDragPositions = null,
                                  SelectedWireSegments = SchematicOverlay.EmptySegments,

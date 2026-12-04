@@ -121,6 +121,11 @@
                     DataContext="{Binding TextInspectorVm}"
                     IsVisible="{Binding IsActive}"/>
 
+                <!-- A free line, rectangle or circle: colour, thickness, dashed and fill. -->
+                <symInsp:SchematicShapeInspectorView
+                    DataContext="{Binding ShapeInspectorVm}"
+                    IsVisible="{Binding IsActive}"/>
+
             </Grid>
 
         </Grid>

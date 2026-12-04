@@ -14,6 +14,18 @@ internal readonly record struct CanvasObjectTransformSnapshot(
     double StartX, double StartY, double StartDeg,
     double EndX,   double EndY,   double EndDeg);
 
+/// <summary>A free shape before/after a group transform. A shape is turned by its geometry, not by an angle: a line's
+/// end points are mapped, and a rectangle's or circle's centre with its width and height swapped by a quarter turn.</summary>
+internal readonly record struct ShapeTransformSnapshot(
+    EditablePrimitive Shape,
+    (double X, double Y, double W, double H, double P1X, double P1Y, double P2X, double P2Y) Start,
+    (double X, double Y, double W, double H, double P1X, double P1Y, double P2X, double P2Y) End)
+{
+    public static void Place(EditablePrimitive p,
+                             (double X, double Y, double W, double H, double P1X, double P1Y, double P2X, double P2Y) g)
+        => (p.X, p.Y, p.Width, p.Height, p.P1X, p.P1Y, p.P2X, p.P2Y) = g;
+}
+
 /// <summary>A net label drawn on a pin with no wire under it, before/after the pin moved.</summary>
 internal readonly record struct NetLabelRiderSnapshot(
     EditableNetLabel Label, double StartX, double StartY, double EndX, double EndY);
@@ -71,6 +83,7 @@ internal sealed class SchematicGroupTransform
 
     public List<ComponentTransformSnapshot>    Components { get; } = [];
     public List<CanvasObjectTransformSnapshot> Objects    { get; } = [];
+    public List<ShapeTransformSnapshot>        Shapes     { get; } = [];
     public List<WireMoveSnapshot>              Wires      { get; } = [];
     public List<DotMoveSnapshot>               Dots       { get; } = [];
     public List<NetLabelRiderSnapshot>         Labels     { get; } = [];
@@ -79,7 +92,7 @@ internal sealed class SchematicGroupTransform
     /// <see cref="PinFollowReroute.Build"/>.</summary>
     public List<EditableWire>                  NewWires   { get; } = [];
 
-    public bool IsEmpty => Components.Count == 0 && Objects.Count == 0
+    public bool IsEmpty => Components.Count == 0 && Objects.Count == 0 && Shapes.Count == 0
                         && Wires.Count == 0 && Dots.Count == 0 && Labels.Count == 0 && NewWires.Count == 0;
 
     private SchematicGroupTransform(SchematicEditModel model) => _model = model;
@@ -157,6 +170,15 @@ internal sealed class SchematicGroupTransform
         foreach (var o in objs)
         {
             var (nx, ny) = Map(o.X, o.Y);
+            if (o is EditablePrimitive p)
+            {
+                var (w, h) = spec.MapOffset(p.Width, p.Height);
+                var (a, b) = (Map(p.P1X, p.P1Y), Map(p.P2X, p.P2Y));
+                t.Shapes.Add(new ShapeTransformSnapshot(p,
+                    (p.X, p.Y, p.Width, p.Height, p.P1X, p.P1Y, p.P2X, p.P2Y),
+                    (nx, ny, Math.Abs(w), Math.Abs(h), a.X, a.Y, b.X, b.Y)));
+                continue;
+            }
             t.Objects.Add(new CanvasObjectTransformSnapshot(
                 o, o.X, o.Y, o.RotationDeg, nx, ny, spec.MapObjectAngleDeg(o.RotationDeg)));
         }
@@ -374,6 +396,7 @@ internal sealed class SchematicGroupTransform
             s.Comp.Rotation = s.EndRot; s.Comp.MirrorX = s.EndMirrorX;
         }
         foreach (var s in Objects) { s.Obj.X = s.EndX; s.Obj.Y = s.EndY; s.Obj.RotationDeg = s.EndDeg; }
+        foreach (var s in Shapes)  ShapeTransformSnapshot.Place(s.Shape, s.End);
         foreach (var s in Wires)   { s.Wire.Points.Clear(); s.Wire.Points.AddRange(s.EndPoints); }
         foreach (var s in Dots)    { s.Dot.X = s.EndX; s.Dot.Y = s.EndY; }
         foreach (var s in Labels)  { s.Label.X = s.EndX; s.Label.Y = s.EndY; }
@@ -388,6 +411,7 @@ internal sealed class SchematicGroupTransform
             s.Comp.Rotation = s.StartRot; s.Comp.MirrorX = s.StartMirrorX;
         }
         foreach (var s in Objects) { s.Obj.X = s.StartX; s.Obj.Y = s.StartY; s.Obj.RotationDeg = s.StartDeg; }
+        foreach (var s in Shapes)  ShapeTransformSnapshot.Place(s.Shape, s.Start);
         foreach (var s in Wires)   { s.Wire.Points.Clear(); s.Wire.Points.AddRange(s.StartPoints); }
         foreach (var s in Dots)    { s.Dot.X = s.StartX; s.Dot.Y = s.StartY; }
         foreach (var s in Labels)  { s.Label.X = s.StartX; s.Label.Y = s.StartY; }

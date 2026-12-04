@@ -154,6 +154,9 @@ public sealed record class SchematicOverlay
     /// <summary>The text the Text tool is typing, caret included, in world units; null when not typing.</summary>
     public TextPrimitive? TextPreview { get; init; }
 
+    /// <summary>The rectangle the Rectangle tool is dragging out, drawn as it will be placed; null otherwise.</summary>
+    public SchematicShape? ShapePreview { get; init; }
+
     // ── R-dup-1: the Alt duplicate drag (docs/design/pcell-parameter-handles.md's sibling rule for
     //    the schematic; the layout editor's own half rides its paste-ghost channel) ────────────────
 

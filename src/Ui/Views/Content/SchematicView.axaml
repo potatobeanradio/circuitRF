@@ -227,6 +227,17 @@
                     <mi:MaterialIcon Kind="FormatText" Width="16" Height="16"/>
                 </Button>
 
+                <!-- Rectangle tool — the symbol editor's gesture; a dashed box round a group of parts -->
+                <Button x:Name="RectangleToolBtn"
+                        Click="OnRectangleTool"
+                        ToolTip.Tip="Rectangle — drag corner to corner"
+                        Padding="6,3">
+                    <Path Width="16" Height="16" VerticalAlignment="Center"
+                          Stroke="{DynamicResource SystemControlForegroundBaseHighBrush}"
+                          StrokeThickness="1.5" StrokeDashArray="2,1.5" Fill="Transparent"
+                          Data="M 1,3 H 15 V 13 H 1 Z"/>
+                </Button>
+
                 <!-- Separator -->
                 <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
                         Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>

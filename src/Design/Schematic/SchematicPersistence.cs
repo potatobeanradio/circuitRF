@@ -384,6 +384,11 @@ public sealed class CschCanvasObject
     public double P1Y { get; set; }
     public double P2X { get; set; }
     public double P2Y { get; set; } = 200.0;
+
+    // Shape style beyond the colour. Null unless set (WhenWritingNull), so a shape written before these existed
+    // re-saves byte for byte.
+    public bool? Dashed    { get; set; }
+    public uint? FillColor { get; set; }
 }
 
 public sealed class CschViewState
@@ -852,7 +857,9 @@ public static class SchematicPersistence
         else if (obj is EditablePrimitive prim)
         {
             rec.Shape = prim.Shape; rec.LineWidth = prim.LineWidth;
-            rec.PrimColor = prim.ColorArgb;
+            rec.PrimColor = prim.ColorArgb ?? EditablePrimitive.ThemeColorArgb;
+            rec.Dashed = prim.Dashed ? true : null;
+            rec.FillColor = prim.FillArgb;
             rec.Arrowheads = prim.Arrowheads; rec.ArrowSize = prim.ArrowSize;
             rec.P1X = prim.P1X; rec.P1Y = prim.P1Y;
             rec.P2X = prim.P2X; rec.P2Y = prim.P2Y;
@@ -905,7 +912,9 @@ public static class SchematicPersistence
             {
                 var prim = new EditablePrimitive
                 {
-                    Shape = rec.Shape, LineWidth = rec.LineWidth, ColorArgb = rec.PrimColor,
+                    Shape = rec.Shape, LineWidth = rec.LineWidth,
+                    ColorArgb = rec.PrimColor == EditablePrimitive.ThemeColorArgb ? null : rec.PrimColor,
+                    Dashed = rec.Dashed == true, FillArgb = rec.FillColor,
                     Arrowheads = rec.Arrowheads, ArrowSize = rec.ArrowSize,
                     P1X = rec.P1X, P1Y = rec.P1Y, P2X = rec.P2X, P2Y = rec.P2Y,
                 };

@@ -159,8 +159,7 @@ public static class SchematicClipboard
             foreach (var o in cobjs)
             {
                 var no = o.Clone();
-                no.X += offsetX;
-                no.Y += offsetY;
+                no.MoveTo(no.X + offsetX, no.Y + offsetY);
                 newCobjs.Add(no);
             }
 

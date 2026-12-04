@@ -2132,7 +2132,7 @@ public sealed class SchematicEditModel
         var shapes = CanvasObjects
             .OfType<EditablePrimitive>()
             .OrderBy(p => p.ZOrder)
-            .Select(p => new SchematicShape(p.Id, ShapePrimitiveOf(p)))
+            .Select(p => p.ToShape())
             .ToList();
 
         double minX = double.MaxValue, minY = double.MaxValue;
@@ -2179,23 +2179,6 @@ public sealed class SchematicEditModel
 
         return (model, new SchematicSpatialIndex(model));
     }
-
-    /// <summary>A line, rectangle or circle canvas object as the symbol primitive it draws as: a line between its two
-    /// end points, a rectangle or circle about its centre (<see cref="EditableCanvasObject.X"/>, <c>Y</c>).</summary>
-    private static SymbolPrimitive ShapePrimitiveOf(EditablePrimitive p) => p.Shape switch
-    {
-        PrimitiveShape.Rect => new RectPrimitive
-        {
-            ColorRole = SymbolColorRole.SymbolLine, StrokeTier = SymbolStrokeTier.Thin,
-            Cx = p.X, Cy = p.Y, W = p.Width, H = p.Height,
-        },
-        PrimitiveShape.Circle => new CirclePrimitive
-        {
-            ColorRole = SymbolColorRole.SymbolLine, StrokeTier = SymbolStrokeTier.Thin,
-            Cx = p.X, Cy = p.Y, R = Math.Min(p.Width, p.Height) / 2,
-        },
-        _ => new LinePrimitive(SymbolColorRole.SymbolLine, SymbolStrokeTier.Thin, p.P1X, p.P1Y, p.P2X, p.P2Y),
-    };
 
     // ── Cell-ref resolution ───────────────────────────────────────────────────
 

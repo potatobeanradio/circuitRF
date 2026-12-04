@@ -26,6 +26,16 @@ public static class SchematicHitTest
     private const double MaxTolGridFraction = 0.45;
 
     /// <summary>World-space half-width of a wire's clickable band at the given canvas zoom.</summary>
+    /// <summary>A picture or a text is hit anywhere in its box. A free shape is hit as the symbol editor hits one: a line
+    /// or an unfilled rectangle or circle only near what is drawn, so a click inside a box drawn round some parts still
+    /// reaches the wires and the empty canvas it encloses; a filled one anywhere inside.</summary>
+    private static bool HitsCanvasObject(EditableCanvasObject obj, double x, double y, double tol)
+    {
+        if (obj is EditablePrimitive p) return SymbolGeometry.HitTest(p.ToPrimitive(), x, y, tol);
+        var bb = obj.GetBoundingBox();
+        return x >= bb.MinX && x <= bb.MaxX && y >= bb.MinY && y <= bb.MaxY;
+    }
+
     internal static double WireTolFor(double zoom, double gridSize = 100.0)
         => Clamp(WireHitTol, WireHitPixelFloor / Math.Max(zoom, 1e-6), gridSize);
 
@@ -137,8 +147,7 @@ public static class SchematicHitTest
         {
             var obj = editModel.CanvasObjects[i];
             if (obj.IsLocked) continue;
-            var bb = obj.GetBoundingBox();
-            if (worldX >= bb.MinX && worldX <= bb.MaxX && worldY >= bb.MinY && worldY <= bb.MaxY)
+            if (HitsCanvasObject(obj, worldX, worldY, wireTol))
                 return new HitResult(HitKind.CanvasObject, obj.Id);
         }
 
@@ -249,8 +258,7 @@ public static class SchematicHitTest
         {
             var obj = editModel.CanvasObjects[i];
             if (obj.IsLocked) continue;
-            var bb = obj.GetBoundingBox();
-            if (worldX >= bb.MinX && worldX <= bb.MaxX && worldY >= bb.MinY && worldY <= bb.MaxY)
+            if (HitsCanvasObject(obj, worldX, worldY, wireTol))
                 results.Add(new HitResult(HitKind.CanvasObject, obj.Id));
         }
 

@@ -193,6 +193,17 @@ with an **arrowhead-size** property, and has **two control points** (one at each
 its orientation/length. Inserted via `Insert → Shape…`. Available on schematic, data-display, AND
 symbol-editor canvases.
 
+**On the schematic today (discussion #96):** a **Rectangle** toolbar button beside Text places a box by
+dragging corner to corner (`PlaceCanvasObjectCommand`); a new box is dashed, unfilled, in the theme's line
+colour. Rectangles, circles and lines (the importer's) draw with their own colour, width, dash, fill,
+arrowheads and transparency through the Data Display's `AnnotationRenderer`, in the decoration layer above
+bitmaps and below wires and components, on every path that draws a schematic (the canvas, a copy as PDF,
+SVG or PNG, `circuitrf render`). A shape with no colour of its own follows the theme's symbol-line colour. A rectangle
+resizes on the picture's handles (corners free, not aspect-locked); a selected shape's Properties panel sets
+colour, width, dashed and fill, each one undoable step. An unfilled shape is hit on its outline only, so a
+marquee or click inside it reaches the circuit. Not built yet: the Line and Circle tools, line end-point
+handles, rotation of a shape, and arrowhead size (the renderer sizes arrows from the line width).
+
 #### 3.1.4 Plots on any canvas (no schematic/data-display distinction)
 In circuitRF a **plot object** (and its associated **MarkerInfoBox**) is a canvas object that can be placed
 on the **schematic canvas as well as** the data-display canvas — *there is no distinction*. A plot on a
