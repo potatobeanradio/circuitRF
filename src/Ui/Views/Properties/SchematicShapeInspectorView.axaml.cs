@@ -15,7 +15,7 @@ public partial class SchematicShapeInspectorView : UserControl
     private async void PickColor(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SchematicShapeInspectorViewModel vm || TopLevel.GetTopLevel(this) is not Window window) return;
-        var seed = vm.ColorArgb is { } c ? Color.FromUInt32(c) : (Foreground as ISolidColorBrush)?.Color ?? Colors.Black;
+        var seed = (vm.ColorSwatch as ISolidColorBrush)?.Color ?? Colors.Black;   // the colour drawn, theme's included
         if (await new ColorPickerDialog(new Rgba(seed.R, seed.G, seed.B, seed.A)).ShowDialog<Rgba?>(window) is { } v
             && ReferenceEquals(DataContext, vm))
             vm.SetColor(new Color(v.A, v.R, v.G, v.B).ToUInt32());

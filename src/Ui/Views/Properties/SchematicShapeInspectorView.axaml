@@ -12,7 +12,7 @@
                     AutomationProperties.Name="Line color">
                 <Border Width="20" Height="14" BorderThickness="1"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                        Background="{Binding ColorSwatch, TargetNullValue={DynamicResource SystemControlForegroundBaseHighBrush}}"/>
+                        Background="{Binding ColorSwatch}"/>
             </Button>
             <Button Grid.Column="2" Click="ResetColor" Content="Default" Margin="4,0,0,0"
                     ToolTip.Tip="The theme's line color"/>

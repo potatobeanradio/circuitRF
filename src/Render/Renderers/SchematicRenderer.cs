@@ -471,7 +471,8 @@ public static class SchematicRenderer
     /// <summary>
     /// One free shape, drawn by the Data Display's own annotation renderer (<see cref="AnnotationRenderer"/>) so a dashed
     /// box, a fill or an arrowhead looks the same on a schematic as on a display. The geometry is turned into pixels
-    /// here, and the width with it: world units times the zoom, never under one pixel, as the schematic's other lines are.
+    /// here, and the width with it: world units times the zoom, never under one pixel, as the schematic's other lines are,
+    /// and never over the Data Display's 40. Round caps and joins, as every symbol stroke (Renderers/CLAUDE.md).
     /// <paramref name="selection"/> redraws the outline alone in that colour — a selected shape's highlight.
     /// </summary>
     private static void DrawShape(SKCanvas canvas, SchematicShape sh, SymbolPrimitive geometry,
@@ -511,7 +512,8 @@ public static class SchematicRenderer
             }
         }
         if (a is null) return;
-        AnnotationRenderer.Draw(canvas, a with { LineWidth = Math.Max(1.0, zoom * sh.LineWidth), FillColor = fill }, stroke);
+        AnnotationRenderer.Draw(canvas, a with { LineWidth = Math.Max(1.0, zoom * sh.LineWidth), FillColor = fill }, stroke,
+                                SymbolStrokeCapStyle, SymbolStrokeJoinStyle);
     }
 
     /// <summary>The text where a move drag has it this frame. The drag's override is the object's
@@ -1568,7 +1570,8 @@ public static class SchematicRenderer
         // placement would be a second visual language for one idea.
         // A paste's ghost (brief DFR26-5) can be wires or pictures alone, so any of the three halves opens the block.
         if (!isLod && (overlay.Ghost is not null || overlay.DuplicateGhosts is { Count: > 0 }
-                       || overlay.DuplicateGhostWires is { Count: > 0 } || overlay.DuplicateGhostRects is { Count: > 0 }))
+                       || overlay.DuplicateGhostWires is { Count: > 0 } || overlay.DuplicateGhostRects is { Count: > 0 }
+                       || overlay.DuplicateGhostShapes is { Count: > 0 }))
         {
             using var ghostPaint = new SKPaint
             {
@@ -1645,6 +1648,9 @@ public static class SchematicRenderer
                     canvas.DrawRectDashSafe(new SKRect(x0, y0, x1, y1), ghostPaint);
                 }
             }
+
+            foreach (var sh in overlay.DuplicateGhostShapes ?? [])
+                DrawShape(canvas, sh, sh.Primitive, panX, panY, zoom, theme, selection: theme.GhostBody);
         }
 
         // Canvas-object selection boxes and resize gripper.

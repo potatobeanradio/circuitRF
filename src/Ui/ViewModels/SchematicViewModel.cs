@@ -2301,7 +2301,7 @@ public sealed partial class SchematicViewModel : ObservableObject
         // Restore everything to start state so MoveCommand.Execute() applies cleanly
         foreach (var s in compSnaps)    { s.Component.X = s.StartX; s.Component.Y = s.StartY; }
         foreach (var s in selWireSnaps) RestoreWirePoints(s.Wire, s.StartPoints);
-        foreach (var s in objSnaps)     { s.Object.X = s.StartX; s.Object.Y = s.StartY; }
+        foreach (var s in objSnaps)     s.Object.MoveTo(s.StartX, s.StartY);
         foreach (var s in followWireSnaps) RestoreWirePoints(s.Wire, s.StartPoints);
 
         var allWireSnaps = selWireSnaps.Concat(followWireSnaps).ToList();
@@ -2877,7 +2877,7 @@ public sealed partial class SchematicViewModel : ObservableObject
             }
         }
 
-        var (dupGhosts, dupGhostWires, dupGhostRects) = BuildDuplicateGhosts();
+        var (dupGhosts, dupGhostWires, dupGhostRects, dupGhostShapes) = BuildDuplicateGhosts();
 
         // Computed AFTER popPreviews, because a route the commit is about to create counts as a
         // connection for this frame — see LiveConnectivity.
@@ -2907,6 +2907,7 @@ public sealed partial class SchematicViewModel : ObservableObject
             DuplicateGhosts           = dupGhosts,
             DuplicateGhostWires       = dupGhostWires,
             DuplicateGhostRects       = dupGhostRects,
+            DuplicateGhostShapes      = dupGhostShapes,
         };
     }
 
@@ -2920,11 +2921,12 @@ public sealed partial class SchematicViewModel : ObservableObject
     /// </summary>
     private (List<PlacementGhost>? Ghosts,
              List<IReadOnlyList<(double X, double Y)>>? Wires,
-             List<(double X, double Y, double W, double H)>? Rects) BuildDuplicateGhosts()
+             List<(double X, double Y, double W, double H)>? Rects,
+             List<SchematicShape>? Shapes) BuildDuplicateGhosts()
     {
-        if (!DuplicateDragArmed) return (null, null, null);
+        if (!DuplicateDragArmed) return (null, null, null, null);
         var (dx, dy) = _duplicateDragDelta;
-        if (dx == 0 && dy == 0) return (null, null, null);
+        if (dx == 0 && dy == 0) return (null, null, null, null);
 
         List<PlacementGhost>? ghosts = null;
         if (_dragStartCompPositions is { Count: > 0 } && RenderModel is not null)
@@ -2956,18 +2958,27 @@ public sealed partial class SchematicViewModel : ObservableObject
         }
 
         List<(double X, double Y, double W, double H)>? rects = null;
+        List<SchematicShape>? shapes = null;
         if (_dragStartObjPositions is { Count: > 0 })
         {
             rects = new List<(double, double, double, double)>(_dragStartObjPositions.Count);
             foreach (var (id, start) in _dragStartObjPositions)
             {
-                if (EditModel.FindCanvasObject(id) is not EditableBitmap bm) continue;
+                var o = EditModel.FindCanvasObject(id);
+                if (o is EditablePrimitive p)
+                {
+                    var copy = (EditablePrimitive)p.Clone();
+                    copy.MoveTo(start.X + dx, start.Y + dy);
+                    (shapes ??= []).Add(copy.ToShape());
+                    continue;
+                }
+                if (o is not EditableBitmap bm) continue;
                 rects.Add((start.X + dx - bm.Width / 2.0, start.Y + dy - bm.Height / 2.0,
                            bm.Width, bm.Height));
             }
         }
 
-        return (ghosts, wires, rects);
+        return (ghosts, wires, rects, shapes);
     }
 
     // Live connection dots for the drag preview. The drag mutates EditModel geometry live, so a

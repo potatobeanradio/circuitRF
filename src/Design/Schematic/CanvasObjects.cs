@@ -189,10 +189,15 @@ public sealed class EditablePrimitive : EditableCanvasObject
     public double P2X { get; set; }
     public double P2Y { get; set; } = 200.0;
 
+    /// <summary>A line carries its end points; a rectangle or circle is drawn from X/Y/W/H alone, so its unused end
+    /// points are left where they are and a move then undo writes the file it read.</summary>
     public override void MoveTo(double x, double y)
     {
-        double dx = x - X, dy = y - Y;
-        P1X += dx; P1Y += dy; P2X += dx; P2Y += dy;
+        if (Shape == PrimitiveShape.Line)
+        {
+            double dx = x - X, dy = y - Y;
+            P1X += dx; P1Y += dy; P2X += dx; P2Y += dy;
+        }
         base.MoveTo(x, y);
     }
 

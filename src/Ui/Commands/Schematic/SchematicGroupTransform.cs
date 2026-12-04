@@ -172,8 +172,11 @@ internal sealed class SchematicGroupTransform
             var (nx, ny) = Map(o.X, o.Y);
             if (o is EditablePrimitive p)
             {
-                var (w, h) = spec.MapOffset(p.Width, p.Height);
-                var (a, b) = (Map(p.P1X, p.P1Y), Map(p.P2X, p.P2Y));
+                // A line is its end points; a rectangle or circle its box. Each keeps the other's fields as they were.
+                bool line = p.Shape == PrimitiveShape.Line;
+                var (w, h) = line ? (p.Width, p.Height) : spec.MapOffset(p.Width, p.Height);
+                (double X, double Y) a = line ? Map(p.P1X, p.P1Y) : (p.P1X, p.P1Y);
+                (double X, double Y) b = line ? Map(p.P2X, p.P2Y) : (p.P2X, p.P2Y);
                 t.Shapes.Add(new ShapeTransformSnapshot(p,
                     (p.X, p.Y, p.Width, p.Height, p.P1X, p.P1Y, p.P2X, p.P2Y),
                     (nx, ny, Math.Abs(w), Math.Abs(h), a.X, a.Y, b.X, b.Y)));

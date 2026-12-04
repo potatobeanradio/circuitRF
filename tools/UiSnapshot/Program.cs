@@ -838,7 +838,11 @@ LayoutEditorViewModel? layoutVm = null;
 TechEditorViewModel? techVm = null;
 SymbolPrimitiveInspectorViewModel? csymInspector = null;
 CircuitRF.Design.Symbol.SymbolPrimitive? csymPicked = null;
-if (dark && Application.Current is { } app) app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+if (dark && Application.Current is { } app)
+{
+    app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+    CircuitRF.Render.ThemeService.CurrentVariant = CircuitRF.Render.ColorVariant.Dark;   // App keeps the two in step
+}
 if (vendorMode)
 {
     host = VendorView();
@@ -2238,7 +2242,15 @@ Window VendorView()
             { Hierarchy = new SnapshotHierarchy() };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"*,{inspectorWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)}") };
         grid.Children.Add(new CircuitRF.Ui.Views.Content.SchematicView { DataContext = doc });
-        var pe = new CircuitRF.Ui.Views.ParameterEditor.ParameterEditorView { DataContext = editor };
+        Control pe = new CircuitRF.Ui.Views.ParameterEditor.ParameterEditorView { DataContext = editor };
+        // --shape-inspector: the first free shape selected, with the Properties panel's Shape inspector in the column.
+        if (args.Contains("--shape-inspector") && model.CanvasObjects.OfType<EditablePrimitive>().FirstOrDefault() is { } shape)
+        {
+            vm.Selection.SetAll([shape.Id]);
+            var shapeInspector = new SchematicShapeInspectorViewModel();
+            shapeInspector.SetContext(vm);
+            pe = new CircuitRF.Ui.Views.Properties.SchematicShapeInspectorView { DataContext = shapeInspector };
+        }
         Grid.SetColumn(pe, 1);
         grid.Children.Add(pe);
         var window = new Window { Width = sizeGiven ? width : 1200, Height = sizeGiven ? height : 720, Content = grid };

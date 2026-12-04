@@ -73,7 +73,7 @@ public sealed partial class SchematicShapeInspectorViewModel : ObservableObject
             LineWidth   = (decimal)s.LineWidth;
             Dashed      = s.Dashed;
             HasFill     = s.FillArgb is not null;
-            ColorSwatch = Swatch(s.ColorArgb);
+            ColorSwatch = Swatch(s.ColorArgb ?? ThemeLineArgb());
             FillSwatch  = Swatch(s.FillArgb);
         }
         finally { _refreshing = false; }
@@ -81,8 +81,10 @@ public sealed partial class SchematicShapeInspectorViewModel : ObservableObject
 
     private static IBrush? Swatch(uint? argb) => argb is { } c ? new SolidColorBrush(Color.FromUInt32(c)) : null;
 
-    /// <summary>The line colour; null is the theme's.</summary>
-    public uint? ColorArgb => _shape?.ColorArgb;
+    /// <summary>The colour a shape with none of its own is drawn in: the active theme's symbol line, as the canvas
+    /// draws it.</summary>
+    private static uint ThemeLineArgb()
+        => (uint)SchematicRenderTheme.FromTheme(ThemeService.Active, ThemeService.CurrentVariant).SymbolLine;
 
     /// <summary>The fill colour; null is no fill.</summary>
     public uint? FillArgb => _shape?.FillArgb;
@@ -95,11 +97,11 @@ public sealed partial class SchematicShapeInspectorViewModel : ObservableObject
 
     partial void OnLineWidthChanged(decimal value)
     {
-        if (value > 0) Set("Line Width", _shape?.LineWidth ?? 0f, (float)value, (s, v) => s.LineWidth = v);
+        if (value > 0) Set("Thickness", _shape?.LineWidth ?? 0f, (float)value, (s, v) => s.LineWidth = v);
     }
     partial void OnDashedChanged(bool value) => Set("Dashed", _shape?.Dashed ?? false, value, (s, v) => s.Dashed = v);
     partial void OnHasFillChanged(bool value) => SetFill(value ? _shape?.FillArgb ?? DefaultFillArgb : null);
 
-    public void SetColor(uint? argb) => Set("Line Colour", _shape?.ColorArgb, argb, (s, v) => s.ColorArgb = v);
+    public void SetColor(uint? argb) => Set("Color", _shape?.ColorArgb, argb, (s, v) => s.ColorArgb = v);
     public void SetFill(uint? argb)  => Set("Fill", _shape?.FillArgb, argb, (s, v) => s.FillArgb = v);
 }

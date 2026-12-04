@@ -180,6 +180,10 @@ public sealed record class SchematicOverlay
     /// committed copy, which is the one thing the ghost has to say it is not.</summary>
     public IReadOnlyList<(double X, double Y, double W, double H)>? DuplicateGhostRects { get; init; }
 
+    /// <summary>Free lines, rectangles and circles of the copy, already offset: drawn as their outline in the ghost
+    /// colour.</summary>
+    public IReadOnlyList<SchematicShape>? DuplicateGhostShapes { get; init; }
+
     private static readonly HashSet<string> HashSetEmpty = new();
 
     // Last, after the two empty sets: static initialisers run in textual order, and declared above them this was built

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Avalonia.Input;
 using CircuitRF.Render;
+using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.ViewModels;
 using SkiaSharp;
 using Xunit;
@@ -138,6 +139,72 @@ public sealed class SchematicDrawingToolsTests
     }
 
     [Fact]
+    public void AMouseDrag_MovesALineAndABoxOnce_AndUndoWritesTheFileItRead()
+    {
+        var model = new SchematicEditModel { GridSize = 100, GridSnap = true };
+        var line = new EditablePrimitive { Shape = PrimitiveShape.Line, P1X = 3000, P1Y = 0, P2X = 4000, P2Y = 0, X = 3500, Y = 0 };
+        var box  = new EditablePrimitive { Shape = PrimitiveShape.Rect, X = 500, Y = 300, Width = 400, Height = 200, Dashed = true };
+        model.CanvasObjects.AddRange([line, box]);
+        string before = SchematicPersistence.Serialize(model, "Cell");
+        var vm = new SchematicViewModel(model);
+
+        vm.Selection.SetAll([line.Id]);
+        Drag(vm, (3500, 0), (3700, 300));                               // grab the line itself
+        Assert.Equal((3200.0, 300.0, 4200.0, 300.0, 3700.0, 300.0), (line.P1X, line.P1Y, line.P2X, line.P2Y, line.X, line.Y));
+        vm.UndoRedo.Undo();
+        Assert.Equal((3000.0, 0.0, 4000.0, 0.0, 3500.0, 0.0), (line.P1X, line.P1Y, line.P2X, line.P2Y, line.X, line.Y));
+
+        vm.Selection.SetAll([box.Id]);
+        Drag(vm, (400, 200), (500, 400));                               // its top edge, clear of the handles
+        Assert.Equal((600.0, 500.0, 400.0, 200.0), (box.X, box.Y, box.Width, box.Height));
+        vm.UndoRedo.Undo();
+
+        Assert.Equal(before, SchematicPersistence.Serialize(model, "Cell"));
+    }
+
+    [Fact]
+    public void AMarquee_FollowsAnUnfilledBoxsOutline_InBothModes()
+    {
+        var model = new SchematicEditModel { GridSize = 100, GridSnap = true };
+        var r1  = new EditableComponent { InstanceName = "R1", Symbol = SymbolKind.Resistor, X = 0, Y = 0 };
+        var box = new EditablePrimitive { Shape = PrimitiveShape.Rect, X = 300, Y = 0, Width = 1200, Height = 800, Dashed = true };
+        model.Components.Add(r1);
+        model.CanvasObjects.Add(box);                                   // the box spans (-300, -400) to (900, 400)
+        var vm = new SchematicViewModel(model);
+
+        Drag(vm, (-250, -300), (250, 300));                             // Window, round R1, inside the box
+        Assert.Equal([r1.Id], vm.Selection.Ids);
+        Drag(vm, (250, 300), (-250, -300));                             // Crossing, the same rectangle
+        Assert.Equal([r1.Id], vm.Selection.Ids);
+
+        Drag(vm, (1000, 0), (800, -100));                               // Crossing over its right edge
+        Assert.Equal([box.Id], vm.Selection.Ids);
+        Drag(vm, (800, -100), (1000, 0));                               // Window over the edge: not all of it
+        Assert.Empty(vm.Selection.Ids);
+        Drag(vm, (-400, -500), (1000, 500));                            // Window round all of it
+        Assert.Equal([r1.Id, box.Id], vm.Selection.Ids.OrderBy(id => id == box.Id));
+    }
+
+    [Fact]
+    public void AClickInsideAFilledBox_ReachesTheWireAndTheTextDrawnOverIt_AndEmptyFillSelectsTheBox()
+    {
+        var model = new SchematicEditModel { GridSize = 100, GridSnap = true };
+        var wire = new EditableWire();
+        wire.Points.AddRange([(0, 0), (1000, 0)]);
+        model.Wires.Add(wire);
+        var note = new EditableText { Text = "Note", X = 200, Y = 300 };
+        var box  = new EditablePrimitive { Shape = PrimitiveShape.Rect, X = 500, Y = 0, Width = 1400, Height = 1000, FillArgb = 0x4080A0C0 };
+        model.CanvasObjects.AddRange([note, box]);                      // the box placed after the text
+        var (render, index) = model.BuildRenderModel();
+        SchematicHitTest.HitResult At(double x, double y) => SchematicHitTest.Test(model, render, index, x, y);
+
+        Assert.Equal((SchematicHitTest.HitKind.WireSegment, wire.Id), (At(500, 0).Kind, At(500, 0).Id));
+        var t = note.GetBoundingBox();
+        Assert.Equal(note.Id, At((t.MinX + t.MaxX) / 2, (t.MinY + t.MaxY) / 2).Id);
+        Assert.Equal((SchematicHitTest.HitKind.CanvasObject, box.Id), (At(900, -300).Kind, At(900, -300).Id));
+    }
+
+    [Fact]
     public void ARectangle_ResizesOnThePictureHandles_AndEachInspectorRowIsOneUndoableCommand()
     {
         var model = new SchematicEditModel();
@@ -157,6 +224,8 @@ public sealed class SchematicDrawingToolsTests
         Assert.True(inspector.IsActive);
         Assert.True(inspector.CanFill);
         Assert.Equal((true, false, 2m), (inspector.Dashed, inspector.HasFill, inspector.LineWidth));
+        var themeLine = SchematicRenderTheme.FromTheme(ThemeService.Active, ThemeService.CurrentVariant).SymbolLine;
+        Assert.Equal((uint)themeLine, ((Avalonia.Media.ISolidColorBrush)inspector.ColorSwatch!).Color.ToUInt32());   // what is drawn
 
         inspector.Dashed = false;
         inspector.HasFill = true;

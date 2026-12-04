@@ -33222,6 +33222,11 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
 - **`Kind` was `Line` for every primitive.** It now follows `Shape` (Rect, Circle, Line). No file could hold a rectangle
   or circle before this change except by hand, and the importer writes only lines, so no saved file changes.
 - **A move goes through `EditableCanvasObject.MoveTo`.** A line is drawn from P1/P2, so moving only X/Y left it where it
-  was; `EditablePrimitive.MoveTo` carries the end points by the same offset. `X`/`Y` stay plain properties so object
-  initialisers and the `.csch` reader keep their old meaning, and the importer's own shift is left untouched so a new
-  import writes the same numbers as before.
+  was; `EditablePrimitive.MoveTo` carries a LINE's end points by the same offset, and leaves a rectangle's or circle's
+  unused ones alone so a move and its undo write back the same file. A drag's commit puts the objects back at their
+  start through `MoveTo` too before `MoveCommand` runs: restoring X/Y alone left the live drag's end points in place,
+  and the command then moved them a second time. `X`/`Y` stay plain properties so object initialisers and the `.csch`
+  reader keep their old meaning, and the importer's own shift is left untouched so a new import writes the same
+  numbers as before.
+- **A shape is hit in the order it is drawn.** Shapes draw behind wires and components, so `SchematicHitTest` tries
+  them last, after net labels; a filled box otherwise took every click meant for a wire or a text inside it.
