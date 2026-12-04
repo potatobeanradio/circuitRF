@@ -1048,6 +1048,9 @@ public sealed class LayeredSpectralGreens
     // The cache is ONE ENTRY DEEP on purpose: every caller walks w in a single pass and asks for
     // everything it wants at each step before moving on, so depth 1 hits every time. R-dcm-7 — it
     // lives inside one instance, which is inside one frequency, and nothing crosses frequencies.
+    // It is one entry PER THREAD: a direct kernel table's samples run on the fill's parallel loop,
+    // each thread walking its own w, and one shared entry behind a lock made them wait on each other
+    // and miss every time. Each entry is a function of w alone, so the values are the same bits.
     // -------------------------------------------------------------------------------------------
 
     /// <summary>The per-w geometry, plus each polarisation's ladders as they are asked for.</summary>
@@ -1064,12 +1067,11 @@ public sealed class LayeredSpectralGreens
         public readonly Complex[]?[] Up   = new Complex[2][];
     }
 
-    private readonly object _cascadeGate = new();
-    private Cascade? _cascade;
+    private readonly ThreadLocal<Cascade?> _cascade = new();
 
     private Cascade CascadeAt(Complex w, Complex kzTop, bool naturalTop)
     {
-        var hit = _cascade;
+        var hit = _cascade.Value;
         if (hit is not null && hit.W == w && hit.NaturalTop == naturalTop &&
             (naturalTop || hit.KzTop == kzTop))
             return hit;
@@ -1087,7 +1089,7 @@ public sealed class LayeredSpectralGreens
                         ? Complex.Zero
                         : Complex.Exp(-2.0 * Complex.ImaginaryOne * kz[i] * _t[i]);
         }
-        return _cascade = new Cascade
+        return _cascade.Value = new Cascade
         {
             W = w, KzTop = kz[top], NaturalTop = naturalTop, Kz = kz, Rt = rt,
         };
@@ -1098,11 +1100,8 @@ public sealed class LayeredSpectralGreens
     /// k_z0-parameterised entry point can hand over a NEGATIVE one.</summary>
     private Complex[] DownLadder(SurfaceWavePolarization p, Complex w, Complex kzTop, bool naturalTop)
     {
-        lock (_cascadeGate)
-        {
-            var c = CascadeAt(w, kzTop, naturalTop);
-            return c.Down[(int)p] ??= BuildDown(p, c);
-        }
+        var c = CascadeAt(w, kzTop, naturalTop);
+        return c.Down[(int)p] ??= BuildDown(p, c);
     }
 
     /// <summary>
@@ -1111,11 +1110,8 @@ public sealed class LayeredSpectralGreens
     /// </summary>
     private (Cascade C, Complex[] Down, Complex[] Up) Ladders(SurfaceWavePolarization p, Complex w)
     {
-        lock (_cascadeGate)
-        {
-            var c = CascadeAt(w, Complex.Zero, naturalTop: true);
-            return (c, c.Down[(int)p] ??= BuildDown(p, c), c.Up[(int)p] ??= BuildUp(p, c));
-        }
+        var c = CascadeAt(w, Complex.Zero, naturalTop: true);
+        return (c, c.Down[(int)p] ??= BuildDown(p, c), c.Up[(int)p] ??= BuildUp(p, c));
     }
 
     private Complex[] BuildDown(SurfaceWavePolarization p, Cascade c)

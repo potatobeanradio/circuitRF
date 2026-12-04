@@ -796,9 +796,13 @@ public sealed class RadialRemainderTable
 
     /// <summary>The same table over any radial function — what the VIA's z-averaged mixed derivative
     /// needs, since it is a weighted sum of n_z models' derivatives plus one closed form and is
-    /// therefore not any single <see cref="PlanarKernelTerms"/>'s own.</summary>
+    /// therefore not any single <see cref="PlanarKernelTerms"/>'s own.
+    /// <para><paramref name="loop"/>, when given, runs the samples: <c>loop(count, body)</c> calls <c>body(i)</c> once for
+    /// every i in [0, count), in any order and on any thread. Each sample is evaluated on its own and written to its own
+    /// slot, so the table is the same bit for bit whichever loop runs it. Null runs them in order on the caller.</para></summary>
     public static RadialRemainderTable BuildFrom(Func<double, Complex> f, double rhoMax,
-                                                 double spacing, int maxSamples = 1 << 22)
+                                                 double spacing, int maxSamples = 1 << 22,
+                                                 Action<int, Action<int>>? loop = null)
     {
         ArgumentNullException.ThrowIfNull(f);
         int n = (int)Math.Ceiling(rhoMax / spacing) + 4;
@@ -806,7 +810,8 @@ public sealed class RadialRemainderTable
         n = Math.Max(n, 8);
 
         var v = new Complex[n];
-        for (int i = 1; i < n; i++) v[i] = f(i * spacing);
+        if (loop is null) for (int i = 1; i < n; i++) v[i] = f(i * spacing);
+        else loop(n - 1, i => v[i + 1] = f((i + 1) * spacing));
         v[0] = Complex.Zero;                    // the ODD integrand's limit; never actually queried
         return new RadialRemainderTable(v, spacing, (n - 4) * spacing, Complex.Zero);
     }

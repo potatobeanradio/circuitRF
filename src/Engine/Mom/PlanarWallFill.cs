@@ -189,7 +189,7 @@ public static partial class PlanarBandFill
                     {
                         var t = direct
                             ? ViaZIntegral.AveragedTermsDirect(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM,
-                                                               rhoMax, st.VerticalTableSamples)
+                                                               rhoMax, st.VerticalTableSamples, st)
                             : ViaZIntegral.AveragedTerms(set, kzz, si, sj, st.ViaZNodes, st.Order, cores.RhoFloorM);
                         _zz[key] = (t, direct ? t.Remainder : RemainderOf(t, cores),
                                     WholePrisms(set.Asymptote(kzz, si.Mid, sj.Mid), si, sj));
@@ -199,7 +199,7 @@ public static partial class PlanarBandFill
                         Func<double, double, PlanarKernelTerms> minusStatic = direct
                             ? (za, zb) =>
                               {
-                                  var d = set.GetDirectMinusStaticAsymptotes(kzz, za, zb, rhoMax, st.VerticalTableSamples);
+                                  var d = set.GetDirectMinusStaticAsymptotes(kzz, za, zb, rhoMax, st.VerticalTableSamples, st);
                                   Complex c = set.TransmittedDirect(kzz, za, zb);
                                   return c == Complex.Zero ? d : PlanarKernelTerms.MinusStaticPiece(d, c, Math.Abs(za - zb));
                               }

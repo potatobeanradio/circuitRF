@@ -2726,7 +2726,7 @@ public static partial class PlanarFill
                     if (st.DirectScalarKernel)
                     {
                         split = set.GetDirectMinusShallowImages(GreensKernel.ScalarPotential, za, zb,
-                                                                shallow, rhoMaxQ, st.ScalarTableSamples);
+                                                                shallow, rhoMaxQ, st.ScalarTableSamples, st);
                         t = split.Terms.With(st.Order, cores.RhoFloorM);
                         f = t.Remainder;        // already a table; re-tabulating interpolates an interpolation
                     }
@@ -2752,7 +2752,7 @@ public static partial class PlanarFill
                         // The same direct kernel with NOTHING subtracted: shallowDepth 0 leaves the
                         // removed list empty, so Full is the bare integral.
                         var plainSplit = set.GetDirectMinusShallowImages(
-                            GreensKernel.ScalarPotential, za, zb, 0.0, rhoMaxQ, st.ScalarTableSamples);
+                            GreensKernel.ScalarPotential, za, zb, 0.0, rhoMaxQ, st.ScalarTableSamples, st);
                         var pt = plainSplit.Terms.With(st.Order, cores.RhoFloorM);
                         r.TermsQFar[la, lb] = r.TermsQFar[lb, la] = pt;
                         r.RemQFar[la, lb]   = r.RemQFar[lb, la]   = pt.Remainder;
@@ -2852,7 +2852,7 @@ public static partial class PlanarFill
                 double rhoMax = Math.Max(cores.ExtentM, cores.MinCellEdgeM * 8);
                 t = ViaZIntegral.AveragedTermsDirect(
                         set, GreensKernel.VerticalVectorPotential, si, sj, st.ViaZNodes,
-                        st.Order, cores.RhoFloorM, rhoMax, st.VerticalTableSamples);
+                        st.Order, cores.RhoFloorM, rhoMax, st.VerticalTableSamples, st);
                 // Already a table; re-tabulating would interpolate an interpolation.
                 r = t.Remainder;
             }
@@ -2886,7 +2886,7 @@ public static partial class PlanarFill
             Func<double, double, PlanarKernelTerms> minusStatic = direct
                 ? (za, zb) =>
                   {
-                      var d = set.GetDirectMinusStaticAsymptotes(k, za, zb, rhoMax, st.VerticalTableSamples);
+                      var d = set.GetDirectMinusStaticAsymptotes(k, za, zb, rhoMax, st.VerticalTableSamples, st);
                       Complex c = set.TransmittedDirect(k, za, zb);
                       return c == Complex.Zero ? d : PlanarKernelTerms.MinusStaticPiece(d, c, Math.Abs(za - zb));
                   }

@@ -453,6 +453,11 @@ public sealed class PlanarKernelSet
     public PlanarKernelSet For(PlanarFillCores cores)
         => new(_greens, _order, cores.RhoFloorM, _dcim, _fits);
 
+    /// <summary>A direct table's samples are Sommerfeld integrals, tens of ms each and independent of one another, and a
+    /// table has hundreds of them: on the fill's row loop when the caller gives its settings, else in order.</summary>
+    private static Action<int, Action<int>>? SampleLoop(PlanarFillSettings? parallel)
+        => parallel is null ? null : (count, body) => PlanarFill.ForRowsOf(parallel, count, body);
+
     /// <summary>
     /// The terms for one component at one height pairing. <b>Symmetric in the two heights</b>, and
     /// canonicalised so that (z, z′) and (z′, z) share one fit — which is legitimate here and is NOT
@@ -552,9 +557,12 @@ public sealed class PlanarKernelSet
     /// <param name="rhoMaxM">The mesh's radial extent — the table must reach the widest pair.</param>
     /// <param name="samples">Direct integration points. Each is one
     /// <see cref="SommerfeldIntegral.EvaluateInterior"/>, which is why this is a setting.</param>
+    /// <param name="parallel">The fill's settings, when the caller is not already inside a parallel loop: the table's
+    /// samples then run on the fill's own row loop (<see cref="PlanarFill.ForRowsOf"/>, with its core cap). The table is
+    /// the same bit for bit either way; null runs them in order.</param>
     public ShallowImageSplit GetDirectMinusShallowImages(
         GreensKernel kernel, double zA, double zB, double shallowDepthM,
-        double rhoMaxM, int samples)
+        double rhoMaxM, int samples, PlanarFillSettings? parallel = null)
     {
         if (!(rhoMaxM > 0))
             throw new ArgumentOutOfRangeException(nameof(rhoMaxM), rhoMaxM,
@@ -592,7 +600,7 @@ public sealed class PlanarKernelSet
         // self and touching pairs where most of the block's value is.
         var table = RadialRemainderTable.BuildFrom(
             rho => Full(rho) - terms0.Extracted(rho),
-            rhoMaxM, rhoMaxM / Math.Max(samples - 4, 4), samples);
+            rhoMaxM, rhoMaxM / Math.Max(samples - 4, 4), samples, SampleLoop(parallel));
 
         var split = new ShallowImageSplit(
             new PlanarKernelTerms(rho => table.Evaluate(rho) + terms0.Extracted(rho),
@@ -628,8 +636,9 @@ public sealed class PlanarKernelSet
     /// consumes its kernel through a radial TABLE, and only at the sample count M2 measured rather
     /// than at the DCIM table's own mesh-derived spacing.</para>
     /// </summary>
+    /// <param name="parallel">As <see cref="GetDirectMinusShallowImages"/>'s.</param>
     public PlanarKernelTerms GetDirectMinusStaticAsymptotes(
-        GreensKernel kernel, double zA, double zB, double rhoMaxM, int samples)
+        GreensKernel kernel, double zA, double zB, double rhoMaxM, int samples, PlanarFillSettings? parallel = null)
     {
         var key = Key(kernel, zA, zB);
         if (!(rhoMaxM > 0))
@@ -686,7 +695,7 @@ public sealed class PlanarKernelSet
         // RadialRemainderTable.Build does; only the evaluator differs.
         var table = RadialRemainderTable.BuildFrom(
             rho => Full(rho) - fitted.Extracted(rho),
-            rhoMaxM, rhoMaxM / Math.Max(samples - 4, 4), samples);
+            rhoMaxM, rhoMaxM / Math.Max(samples - 4, 4), samples, SampleLoop(parallel));
 
         // Handing back `table + Extracted` as the FULL kernel makes Remainder() return the tabulated
         // bounded function exactly, so the fill sees the same shape it always does.
