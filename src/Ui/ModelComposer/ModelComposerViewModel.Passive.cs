@@ -39,7 +39,9 @@ public sealed partial class ModelComposerViewModel
         foreach (var set in Document.DataSets.Where(s => s.Kind == DataSetKind.PassiveSParams))
             if (Loaded.Data.TryGetValue(set.Name, out var d))
                 foreach (var p in d.Points)
-                    PassiveBlocks.Add(double.IsFinite(p.Geometry)
+                    PassiveBlocks.Add(p.Geometries.Count > 0
+                        ? $"{p.PointId} · {string.Join(", ", p.Geometries.Select(g => $"{g.Key} {g.Value.ToString("G4", CultureInfo.InvariantCulture)}"))}"
+                        : double.IsFinite(p.Geometry)
                         ? $"{p.PointId} · {p.Geometry.ToString("G4", CultureInfo.InvariantCulture)}"
                         : p.PointId);
         NetworkDrawing = TopologyDrawing(TopologyName);

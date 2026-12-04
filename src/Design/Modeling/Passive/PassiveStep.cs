@@ -128,7 +128,24 @@ public sealed record PassiveStepRecord
             string g = $"{f}.Family";
             var fo = Obj(fn, g);
             Only(fo, g, FamilyKeys);
+            // One parameter: a name and numbers, as a one-parameter family has always been written; several: lists.
+            IReadOnlyList<string> names = fo["Geometry"] is JsonArray ga
+                ? [.. ga.Select((x, i) => x is JsonValue v && v.TryGetValue<string>(out var t) ? t
+                                          : throw new CmcFormatException($"{g}.Geometry[{i}]", "it is not a string."))]
+                : [Str(fo, "Geometry", $"{g}.Geometry")!];
+            int dim = names.Count;
             double N(string k) => Num(fo, k, $"{g}.{k}") ?? throw new CmcFormatException($"{g}.{k}", "it is missing.");
+            double[] Ns(JsonObject from, string k, string at, bool required = true)
+            {
+                if (from[k] is JsonArray a)
+                {
+                    if (a.Count != dim) throw new CmcFormatException($"{at}.{k}", $"it has {a.Count} values for {dim} parameters.");
+                    return [.. a.Select((x, i) => NumberOf(x, $"{at}.{k}[{i}]"))];
+                }
+                if (from[k] is not { } v) return required ? throw new CmcFormatException($"{at}.{k}", "it is missing.") : new double[dim];
+                if (dim > 1) throw new CmcFormatException($"{at}.{k}", $"it is one number; give {dim}, one per parameter.");
+                return [NumberOf(v, $"{at}.{k}")];
+            }
             var laws = new List<ElementLaw>();
             foreach (var (name, ln) in Obj(fo["Laws"] ?? new JsonObject(), $"{g}.Laws"))
             {
@@ -140,9 +157,9 @@ public sealed record PassiveStepRecord
                     throw new CmcFormatException($"{h}.Form", $"'{form}' is not a law's form.");
                 double[] c = lo["Coefficients"] is JsonArray ca ? [.. ca.Select((x, i) => NumberOf(x, $"{h}.Coefficients[{i}]"))]
                            : throw new CmcFormatException($"{h}.Coefficients", "it is not a list of numbers.");
-                int need = ff switch { FamilyForm.Constant => 1, FamilyForm.Linear => 2, FamilyForm.Cubic => 4, _ => 3 };
+                int need = FamilyFit.Count(ff, dim);
                 if (c.Length != need) throw new CmcFormatException($"{h}.Coefficients", $"a {ff} law has {need} coefficients, not {c.Length}.");
-                laws.Add(new ElementLaw(name, ff, c, Num(lo, "Mid", $"{h}.Mid") ?? 0, Num(lo, "Half", $"{h}.Half") ?? 0,
+                laws.Add(new ElementLaw(name, ff, c, Ns(lo, "Mid", h, false), Ns(lo, "Half", h, false),
                                         Num(lo, "LeaveOneOut", $"{h}.LeaveOneOut") ?? double.NaN));
             }
             var ties = new Dictionary<string, VariableTie>(StringComparer.Ordinal);
@@ -152,9 +169,9 @@ public sealed record PassiveStepRecord
                 Only(t, $"{g}.Ties.{name}", ["To", "Factor"]);
                 ties[name] = new VariableTie(Str(t, "To", $"{g}.Ties.{name}.To")!, Num(t, "Factor", $"{g}.Ties.{name}.Factor") ?? 1);
             }
-            var settings = new FamilySettings { Geometry = Str(fo, "Geometry", $"{g}.Geometry")! };
-            family = new FamilyFitResult(Str(o, "Topology", $"{f}.Topology")!, settings, N("Lo"), N("Hi"), [], laws,
-                                         Numbers(fo["Locked"], $"{g}.Locked"), ties, N("HeldOut"), N("HeldOutRms"), N("HeldOutMax"),
+            var settings = new FamilySettings { Parameters = names };
+            family = new FamilyFitResult(Str(o, "Topology", $"{f}.Topology")!, settings, Ns(fo, "Lo", g), Ns(fo, "Hi", g), [], laws,
+                                         Numbers(fo["Locked"], $"{g}.Locked"), ties, Ns(fo, "HeldOut", g), N("HeldOutRms"), N("HeldOutMax"),
                                          double.NaN, double.NaN, []);
         }
         return new PassiveStepRecord
@@ -187,11 +204,13 @@ public sealed record PassiveStepRecord
         o["Aic"] = Aic;
         if (Family is { } f)
         {
+            bool one = f.Settings.Parameters.Count == 1;
+            JsonNode Ns(IReadOnlyList<double> a) => one ? a[0] : new JsonArray([.. a.Select(x => (JsonNode)x)]);
             var laws = new JsonObject();
             foreach (var l in f.Laws)
             {
                 var lo = new JsonObject { ["Form"] = l.Form.ToString(), ["Coefficients"] = new JsonArray([.. l.Coefficients.Select(c => (JsonNode)c)]),
-                                          ["Mid"] = l.Mid, ["Half"] = l.Half };
+                                          ["Mid"] = Ns(l.Mid), ["Half"] = Ns(l.Half) };
                 if (double.IsFinite(l.LeaveOneOutError)) lo["LeaveOneOut"] = l.LeaveOneOutError;
                 laws[l.Variable] = lo;
             }
@@ -200,7 +219,8 @@ public sealed record PassiveStepRecord
                 ties[name] = new JsonObject { ["To"] = t.To, ["Factor"] = t.Factor };
             o["Family"] = new JsonObject
             {
-                ["Geometry"] = f.Settings.Geometry, ["Lo"] = f.Lo, ["Hi"] = f.Hi, ["HeldOut"] = f.HeldOutGeometry,
+                ["Geometry"] = one ? f.Settings.Geometry : new JsonArray([.. f.Settings.Parameters.Select(n => (JsonNode)n)]),
+                ["Lo"] = Ns(f.Lower), ["Hi"] = Ns(f.Upper), ["HeldOut"] = Ns(f.HeldOutPoint),
                 ["HeldOutRms"] = f.HeldOutRms, ["HeldOutMax"] = f.HeldOutMax, ["Laws"] = laws,
                 ["Locked"] = Ordered(f.Locked), ["Ties"] = ties,
             };
@@ -237,8 +257,24 @@ public static class PassiveStep
         if (doc.Kind != CmcKind.Passive)
             throw new CmcFormatException($"Steps.{StepName}", "an Active document has no passive step.");
         Only(o, $"Steps.{StepName}", ["Settings", "Result", CmcStamps.NetworkKey, CmcStamps.DataKey]);
-        Settings(doc);
+        var s = Settings(doc);
         Record(doc);
+        // A family's parameters are fields its set's pattern reads: {geometry} reads one, of any name; otherwise by name.
+        if (s.Family is not { } fam) return;
+        var sets = doc.DataSets.Where(d => d.Kind == DataSetKind.PassiveSParams).ToList();
+        var set = s.Set is { } name ? sets.FirstOrDefault(d => d.Name == name) : sets.Count == 1 ? sets[0] : null;
+        if (set?.Import.Pattern is not { } pattern) return;
+        var fields = BiasPattern.Parse(pattern, passive: true).Scales.Keys.ToList();
+        string f = $"Steps.{StepName}.Settings.Family.Geometry";
+        if (fields.SequenceEqual(["geometry"]))
+        {
+            if (fam.Parameters.Count > 1)
+                throw new CmcFormatException(f, $"the pattern of {set.Name} reads one {{geometry}}; name each parameter in it: {string.Join(", ", fam.Parameters.Select(p => "{" + p + "}"))}.");
+            return;
+        }
+        foreach (string p in fam.Parameters)
+            if (!fields.Contains(p))
+                throw new CmcFormatException(f, $"the pattern of {set.Name} does not read '{p}'; it reads {string.Join(", ", fields.Select(x => "{" + x + "}"))}.");
     }
 
     /// <summary>The document with <paramref name="settings"/> recorded; the previous result, if any, is kept.</summary>
@@ -248,15 +284,20 @@ public static class PassiveStep
         var o = steps[StepName] as JsonObject ?? new JsonObject();
         o["Settings"] = settings.ToJson();
         steps[StepName] = o;
-        return doc with { Steps = steps };
+        return Versioned(doc with { Steps = steps }, settings);
     }
 
     public static CmcDocument Apply(CmcDocument doc, PassiveStepSettings settings, PassiveStepRecord record)
     {
         var steps = StepsCopy(doc);
         steps[StepName] = new JsonObject { ["Settings"] = settings.ToJson(), ["Result"] = record.ToJson() };
-        return doc with { Steps = steps };
+        return Versioned(doc with { Steps = steps }, settings);
     }
+
+    /// <summary>A family of several parameters is format 2, so a circuitRF that reads only format 1 refuses it as written
+    /// by a newer one; every other document keeps its version.</summary>
+    private static CmcDocument Versioned(CmcDocument doc, PassiveStepSettings settings) =>
+        settings.Family is { Parameters.Count: > 1 } && doc.FormatVersion < 2 ? doc with { FormatVersion = 2 } : doc;
 
     private static JsonObject? Step(CmcDocument doc) =>
         doc.Steps is JsonObject s && s[StepName] is { } n ? Obj(n, $"Steps.{StepName}") : null;
@@ -301,7 +342,7 @@ public static class PassiveStep
     {
         var (doc, data, s) = Open(cmcPath, rc);
         var blocks = Blocks(doc, data, s);
-        var block = s.Family is null ? Single(blocks, s) : blocks.OrderBy(b => b.Geometry).ElementAt((blocks.Count - 1) / 2);
+        var block = s.Family is { } fam ? HeldOutDefault(blocks, fam) : Single(blocks, s);
         var drawn = s.Topology is { } t && t.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)
             ? new[] { PassiveNetwork.Load(Resolve(cmcPath, t)) } : [];
         // The step's variable settings are the drawn topology's (FitFile fits it with them), not the library's.
@@ -371,6 +412,15 @@ public static class PassiveStep
         return record.Family is { } fam
             ? PassiveCellExport.ExportFamily(library, e.Cell, topo, fam, symbol)
             : PassiveCellExport.Export(library, e.Cell, topo, record.Values, symbol);
+    }
+
+    /// <summary>The block a family holds out by default: the middle one, or the one nearest the box's centre.</summary>
+    private static PassiveBlock HeldOutDefault(IReadOnlyList<PassiveBlock> blocks, FamilySettings family)
+    {
+        var sorted = blocks.Select(b => (Block: b, G: FamilyFit.Point(b, family.Parameters)))
+                           .OrderBy(p => p.G, Comparer<double[]>.Create((a, b) => a.Zip(b, (x, y) => x.CompareTo(y)).FirstOrDefault(c => c != 0)))
+                           .ToList();
+        return sorted[FamilyFit.DefaultHeldOut([.. sorted.Select(p => p.G)])].Block;
     }
 
     private static (CmcDocument, IReadOnlyDictionary<string, NormalisedData>, PassiveStepSettings) Open(string cmcPath, RunControl? rc)

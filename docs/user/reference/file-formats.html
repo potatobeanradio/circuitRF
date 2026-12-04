@@ -246,7 +246,7 @@ except temperatures, in °C.</p>
 <tbody>
 <tr>
 <td><code>FormatVersion</code></td>
-<td><code>1</code>. A file from a newer circuitRF is refused, saying so.</td>
+<td><code>1</code>, or <code>2</code> for a document holding a passive family of several parameters. A file from a newer circuitRF is refused, saying so.</td>
 </tr>
 <tr>
 <td><code>Kind</code></td>
@@ -326,7 +326,10 @@ except temperatures, in °C.</p>
 and <code>{ig}</code>, each optionally with its unit, <code>{id:mA}</code>. A space matches any run of spaces and <code>*</code>
 matches anything. <code>Vgs{vgs}_Vds{vds}</code> reads <code>Vgs-1.5_Vds10.s2p</code>. A <code>PassiveSParams</code> set needs no
 pattern; a family over a geometry value reads it with <code>{geometry}</code>: <code>spiral_{geometry}t</code> reads
-<code>spiral_2.5t.s2p</code>, and <code>{geometry:um}</code> a length in micrometres.</li>
+<code>spiral_2.5t.s2p</code>, and <code>{geometry:um}</code> a length in micrometres. In a passive set every other field
+is a geometry parameter by its own name, up to four of them: <code>spiral_n{turns}_w{w:um}</code> reads
+<code>spiral_n3_w2.s2p</code> as turns 3 and w 2 µm, and with <code>PatternSource</code> <code>comment</code>, <code>family: turns={turns} w={w}</code>
+reads a comment line. A transistor's field (<code>{T}</code>) is refused there, and so is <code>{geometry}</code> beside a named one.</li>
 <li><code>csv</code> — CSV or TSV. <code>Columns</code> maps a column (its header, or its number from 1 with <code>&quot;Header&quot;: false</code>)
 to <code>vgs</code>, <code>vds</code>, <code>ig</code>, <code>id</code>, <code>T</code>, <code>vgsi</code> or <code>vdsi</code>, with the <code>Unit</code> its numbers are in. A cell that
 carries its own unit (<code>12 mA</code>) uses it.</li>
@@ -667,7 +670,7 @@ number of S biases fitted, and <code>Gm</code> and <code>Gds</code>, the RMS res
 </tr>
 <tr>
 <td><code>Family</code></td>
-<td>Fit every block as one model over a geometry: <code>Geometry</code> (the parameter's name, e.g. <code>turns</code>), <code>Form</code> (<code>Auto</code>, <code>Constant</code>, <code>Linear</code>, <code>Quadratic</code>, <code>Cubic</code> or <code>Rational</code>), <code>Monotone</code>, <code>HeldOut</code> (the geometry checked and not trained on; absent: the middle one).</td>
+<td>Fit every block as one model over a geometry: <code>Geometry</code> (the parameter's name, e.g. <code>turns</code>, or a list of up to four, <code>[&quot;turns&quot;, &quot;w&quot;]</code>, each a field the set's pattern reads), <code>Form</code> (<code>Auto</code>, <code>Constant</code>, <code>Linear</code>, <code>Quadratic</code>, <code>Cubic</code> or <code>Rational</code>; with several parameters the degree is the total degree), <code>Monotone</code> (along every parameter), <code>HeldOut</code> (the geometry checked and not trained on, a list aligned with <code>Geometry</code> for several; absent: the middle one, or the block nearest the centre of the box).</td>
 </tr>
 <tr>
 <td><code>Export</code></td>
@@ -677,9 +680,12 @@ number of S biases fitted, and <code>Gm</code> and <code>Gds</code>, the RMS res
 </table>
 <p><code>Result</code> holds the <code>Topology</code>, the fitted <code>Values</code> (base SI), <code>Cost</code>, <code>RmsDeltaS</code> and <code>Aic</code>, a family's laws
 (<code>Family</code>: the geometry's range, the held-out geometry and its |ΔS|, and per variable its <code>Form</code> and <code>Coefficients</code> in
-the normalised geometry <code>(g − Mid)/Half</code>), and the <code>Report</code> lines. The exported cell's parameters are the variables,
-defaulting to the fitted values; a family's are the geometry first and every element as an expression of it, with a
-warning when a schematic sets the geometry outside the range the family was fitted over.</p>
+the normalised geometry <code>(g − Mid)/Half</code>), and the <code>Report</code> lines. With several parameters <code>Geometry</code>, <code>Lo</code>, <code>Hi</code>,
+<code>HeldOut</code>, <code>Mid</code> and <code>Half</code> are lists in the order of <code>Geometry</code>, and the coefficients are in graded order — <code>1, x1, x2, x1², x1·x2, x2²</code> for a quadratic in two, <code>a0, a1, a2, b1, b2</code> for a rational. The exported cell's parameters are
+the variables, defaulting to the fitted values; a family's are the geometry first (each of its parameters, in order)
+and every element as an expression of it, with a warning, once per parameter, when a schematic sets one outside the
+range the family was fitted over. The check is the box of those ranges, not the hull of the points: data that does
+not fill the box is extrapolated inside it without a warning.</p>
 <p>The data read from the sources is cached in <code>&lt;name&gt;.cmc-cache/</code>. When a source changes it is read
 again; when one goes missing the cached copy is used, with a warning. A step's arrays are cached there
 too, and a missing one is fitted again. The cache can be deleted at any time. <code>circuitrf check</code> reads a

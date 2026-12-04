@@ -73,6 +73,17 @@ polynomials in `x`.
 `SpiralFilter` places that cell at **3 turns**, between two measured spirals, in a π low-pass between 50 Ω ports. Set
 `turns` outside 1.5 … 6.5 and the run warns once.
 
+## passive-spiral-2d
+
+Twenty-five spirals over **turns × width**: 1.5 … 5.5 turns and w 1 … 3 µm, five of each, from 0.2 to 20 GHz. The
+file names carry both, and `spirals.cmc` reads them with the pattern `spiral_n{turns}_w{w:um}`. It fits the same
+`spiral` topology as one family over the two parameters, `Family.Geometry` `["turns", "w"]`. Each element value is a
+law of both: a polynomial of total degree up to 3 in the normalised turns and width, or a ratio of two linear ones.
+The spiral at 3.5 turns and 2 µm, the centre of the grid, is held out and predicted. It exports the cell
+`SpiralFamily2D`, with two parameters, `turns` and `w`. On its schematic, `x_turns` and `x_w` are the two parameters
+normalised to the fitted range, and every element value is written in them. Set either outside its range and the run
+warns once for it.
+
 ## simulated-tables
 
 `tables.npy` is what a simulator writes for a transistor: per bias, the terminal voltages and currents, the intrinsic

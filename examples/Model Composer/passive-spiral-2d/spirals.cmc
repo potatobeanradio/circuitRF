@@ -1,0 +1,257 @@
+{
+  "FormatVersion": 2,
+  "Kind": "Passive",
+  "DataSets": [
+    {
+      "Name": "spirals",
+      "Kind": "PassiveSParams",
+      "Sources": [
+        "s/spiral_n1.5_w1.5.s2p",
+        "s/spiral_n1.5_w1.s2p",
+        "s/spiral_n1.5_w2.5.s2p",
+        "s/spiral_n1.5_w2.s2p",
+        "s/spiral_n1.5_w3.s2p",
+        "s/spiral_n2.5_w1.5.s2p",
+        "s/spiral_n2.5_w1.s2p",
+        "s/spiral_n2.5_w2.5.s2p",
+        "s/spiral_n2.5_w2.s2p",
+        "s/spiral_n2.5_w3.s2p",
+        "s/spiral_n3.5_w1.5.s2p",
+        "s/spiral_n3.5_w1.s2p",
+        "s/spiral_n3.5_w2.5.s2p",
+        "s/spiral_n3.5_w2.s2p",
+        "s/spiral_n3.5_w3.s2p",
+        "s/spiral_n4.5_w1.5.s2p",
+        "s/spiral_n4.5_w1.s2p",
+        "s/spiral_n4.5_w2.5.s2p",
+        "s/spiral_n4.5_w2.s2p",
+        "s/spiral_n4.5_w3.s2p",
+        "s/spiral_n5.5_w1.5.s2p",
+        "s/spiral_n5.5_w1.s2p",
+        "s/spiral_n5.5_w2.5.s2p",
+        "s/spiral_n5.5_w2.s2p",
+        "s/spiral_n5.5_w3.s2p"
+      ],
+      "Conditions": {
+        "Note": "Synthetic: twenty-five spiral inductors over turns and width, simulated by circuitRF from known element values, not measured."
+      },
+      "Import": {
+        "Format": "touchstone",
+        "Pattern": "spiral_n{turns}_w{w:um}",
+        "PatternSource": "name"
+      }
+    }
+  ],
+  "Steps": {
+    "Passive": {
+      "Settings": {
+        "Topology": "spiral",
+        "Variables": {
+          "Cox2": {
+            "Tie": {
+              "To": "Cox1",
+              "Factor": 1
+            }
+          },
+          "Csub2": {
+            "Tie": {
+              "To": "Csub1",
+              "Factor": 1
+            }
+          },
+          "Rsub2": {
+            "Tie": {
+              "To": "Rsub1",
+              "Factor": 1
+            }
+          }
+        },
+        "Family": {
+          "Geometry": [
+            "turns",
+            "w"
+          ]
+        },
+        "Export": {
+          "Cell": "SpiralFamily2D",
+          "Library": ".."
+        }
+      },
+      "Result": {
+        "Topology": "spiral",
+        "Cost": 0,
+        "RmsDeltaS": 0.0010157270381657478,
+        "Aic": 0,
+        "Family": {
+          "Geometry": [
+            "turns",
+            "w"
+          ],
+          "Lo": [
+            1.5,
+            1E-06
+          ],
+          "Hi": [
+            5.5,
+            3E-06
+          ],
+          "HeldOut": [
+            3.5,
+            2E-06
+          ],
+          "HeldOutRms": 0.0006898930697851649,
+          "HeldOutMax": 0.0011293823125670113,
+          "Laws": {
+            "Rs": {
+              "Form": "Rational",
+              "Coefficients": [
+                3.4501430873540038,
+                1.7997963904515606,
+                -0.00040486045062149145,
+                -0.00011564085988460815,
+                0.4999176575794616
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 5.69186076667549E-13
+            },
+            "Ls": {
+              "Form": "Cubic",
+              "Coefficients": [
+                5.232455982400015E-09,
+                5.412299946860464E-09,
+                -7.05010474019556E-10,
+                1.271087627521692E-09,
+                -7.430635371238708E-10,
+                2.5604520151548533E-10,
+                -4.968207895783715E-11,
+                -1.6969424888632721E-10,
+                2.0405656839450203E-10,
+                -3.293342569257523E-11
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 0.0030088831076568864
+            },
+            "Cs": {
+              "Form": "Quadratic",
+              "Coefficients": [
+                2.8011671011179466E-14,
+                1.600128348980665E-14,
+                1.4000120667082675E-14,
+                -1.3619780878588757E-18,
+                7.985376134460753E-15,
+                -2.2636982503284087E-17
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 2.955012435123079E-13
+            },
+            "Cox1": {
+              "Form": "Quadratic",
+              "Coefficients": [
+                1.6621884001953248E-13,
+                1.29975499892926E-13,
+                1.2307366622347749E-17,
+                1.998242125261725E-14,
+                6.90793645344309E-17,
+                7.142644013306694E-17
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 3.8848047733797743E-13
+            },
+            "Rsub1": {
+              "Form": "Rational",
+              "Coefficients": [
+                428.58079037692664,
+                -0.03276706822111919,
+                0.2777640803390682,
+                0.5714410781147359,
+                0.0005933880347810117
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 8.255712826608875E-13
+            },
+            "Csub1": {
+              "Form": "Linear",
+              "Coefficients": [
+                2.0999972250358177E-14,
+                1.1999021398287792E-14,
+                5.288354955484612E-19
+              ],
+              "Mid": [
+                3.5,
+                2E-06
+              ],
+              "Half": [
+                2,
+                1.0000000000000002E-06
+              ],
+              "LeaveOneOut": 4.702960470400785E-13
+            }
+          },
+          "Locked": {},
+          "Ties": {
+            "Cox2": {
+              "To": "Cox1",
+              "Factor": 1
+            },
+            "Csub2": {
+              "To": "Csub1",
+              "Factor": 1
+            },
+            "Rsub2": {
+              "To": "Rsub1",
+              "Factor": 1
+            }
+          }
+        },
+        "Report": [
+          "Family over turns 1.5 to 5.5, w 1E-06 to 3E-06: 24 geometries trained, turns = 3.5, w = 2E-06 held out",
+          "Rs: rational (a0 \u002B \u03A3a\u00B7x)/(1 \u002B \u03A3b\u00B7x), leave-one-out error 0 %",
+          "Ls: cubic, leave-one-out error 0.301 %",
+          "Cs: quadratic, leave-one-out error 0 %",
+          "Cox1: quadratic, leave-one-out error 0 %",
+          "Rsub1: rational (a0 \u002B \u03A3a\u00B7x)/(1 \u002B \u03A3b\u00B7x), leave-one-out error 0 %",
+          "Csub1: linear, leave-one-out error 0 %",
+          "Held-out turns = 3.5, w = 2E-06: rms |\u0394S| 6.9E-4, max 1.1E-3",
+          "Training geometries: rms |\u0394S| 1.0E-3 through the laws, 6.0E-13 fitted one by one"
+        ]
+      },
+      "Network": "01ba4719c80b6fe9",
+      "Data": "2087297d40a78674"
+    }
+  }
+}

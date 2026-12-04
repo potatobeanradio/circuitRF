@@ -22,6 +22,11 @@ public sealed record BiasPoint(string PointId, double Vgs, double Vds, double Ig
     /// <summary>A passive block's geometry value (<c>turns</c>, a length in metres) from its source's name or comments
     /// (MC-12); NaN elsewhere.</summary>
     public double Geometry { get; init; } = double.NaN;
+    /// <summary>A passive block's geometry values a pattern named one by one (<c>{turns}</c>, <c>{w:um}</c>), in base SI;
+    /// empty elsewhere.</summary>
+    public IReadOnlyDictionary<string, double> Geometries { get; init; } = NoGeometries;
+    /// <summary>The one empty map every point without named geometry shares, so such points compare equal as before.</summary>
+    public static readonly IReadOnlyDictionary<string, double> NoGeometries = new Dictionary<string, double>(StringComparer.Ordinal);
     public bool Excluded { get; init; }
     public string Reason { get; init; } = "";
 }
@@ -74,6 +79,9 @@ public sealed class NormalisedData
         var point = PointAxis();
         foreach (var (name, get) in Columns)
             ds.Add(name, new DataCube([point], [.. Points.Select(get)]));
+        // The named geometry values, each a cube of the group G (G.turns): a cache written before they existed has none.
+        foreach (string name in Points.SelectMany(p => p.Geometries.Keys).Distinct().Order(StringComparer.Ordinal))
+            ds.AddToGroup(GeometryGroup, name, new DataCube([point], [.. Points.Select(p => p.Geometries.GetValueOrDefault(name, double.NaN))]));
         ds.Add("Z0", new DataCube([new Axis("index", [0])], [Z0]));
         var ports = new Axis("port", [.. Enumerable.Range(1, Ports).Select(i => (double)i)]);
         if (S is not null)
@@ -82,6 +90,8 @@ public sealed class NormalisedData
             ds.Add("C", new DataCube([point, ports, ports], C));
         return ds;
     }
+
+    private const string GeometryGroup = "G";
 
     private Axis PointAxis() =>
         new("point", [.. Enumerable.Range(0, Points.Count).Select(i => (double)i)], labels: [.. Points.Select(p => p.PointId)]);
@@ -93,11 +103,14 @@ public sealed class NormalisedData
         // A column a cache written before it existed lacks reads as NaN — what the source did not carry.
         var col = Columns.ToDictionary(c => c.Name, c => ds.Contains(c.Name) ? ds[c.Name].RealValues
                                                                              : [.. Enumerable.Repeat(double.NaN, ids.Length)]);
+        var named = ds.ContainsGroup(GeometryGroup) ? ds.CubesIn(GeometryGroup) : new Dictionary<string, DataCube>();
         var points = new BiasPoint[ids.Length];
         for (int k = 0; k < ids.Length; k++)
             points[k] = new BiasPoint(ids[k], col["Vgs"][k], col["Vds"][k], col["Ig"][k], col["Id"][k])
             {
                 AmbientC = col["T"][k], VgsIntrinsic = col["Vgsi"][k], VdsIntrinsic = col["Vdsi"][k], Geometry = col["G"][k],
+                Geometries = named.Count == 0 ? BiasPoint.NoGeometries
+                           : named.Where(c => double.IsFinite(c.Value.RealValues[k])).ToDictionary(c => c.Key, c => c.Value.RealValues[k], StringComparer.Ordinal),
             };
         var s = ds.Contains("S") ? ds["S"] : null;
         var c = ds.Contains("C") ? ds["C"] : null;

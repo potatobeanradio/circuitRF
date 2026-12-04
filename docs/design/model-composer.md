@@ -1279,7 +1279,7 @@ The Data Display document and the dialog are the window's (MC-15); the `model re
 
 ## 15. Passive models (MC-12)
 
-A `Passive` document turns an N-port S-parameter block — or a family of them over one geometry value — into a lumped
+A `Passive` document turns an N-port S-parameter block — or a family of them over one to four geometry values — into a lumped
 (or partly distributed) circuit, and exports it as an ordinary cell. Everything is in `src/Design/Modeling/Passive/`
 except the vector fit, which is numerics (`src/Engine/Modeling/VectorFit.cs`).
 
@@ -1287,8 +1287,12 @@ except the vector fit, which is numerics (`src/Engine/Modeling/VectorFit.cs`).
 
 `PassiveSParams` sets as MC-3 imports them; a family's geometry value comes from the bias pattern's `{geometry}` field
 (`spiral_{geometry}t`, a unit allowed: `{geometry:um}`), from the name or the comments, onto `BiasPoint.Geometry` (NaN
-otherwise; a cache written before the column existed reads NaN). `{geometry}` on an active set is refused.
-`PassiveBlock.From` gives one block per non-excluded source.
+otherwise; a cache written before the column existed reads NaN). `{geometry}` on an active set is refused. On a
+passive set every other field names a geometry parameter (`spiral_n{turns}_w{w:um}`, `family: turns={turns} w={w}`
+from the comments), at most four, onto `BiasPoint.Geometries` and the cache's group `G` (`G.turns`, a cache without it
+reading as none); a transistor's field there, `{geometry}` beside a named field, or a fifth parameter is refused. The
+pattern is part of the cache key, so changing it re-imports. `PassiveBlock.From` gives one block per non-excluded
+source, with `Parameters` from the named values.
 
 ### 15.2 Analysis (`PassiveAnalysis`, R-mc12-2)
 
@@ -1354,14 +1358,31 @@ One topology across the family. (1) Each training geometry is fitted on its own 
 proposal's short fit from its seed, each next by LM from its neighbour's solution and from its own seed, the lower
 kept, a short search when both land more than ten times worse than the first. (2) Each fitted variable becomes a law
 of the normalised geometry `x = (g − mid)/half` over the training range: a polynomial of degree 0–3 or
-`(a0 + a1·x)/(1 + b1·x)` with `|b1| < 0.95` (no pole in the range), chosen by **leave-one-out** error, the simplest
-form within 2 % of the best winning; a law that leaves the variable's bounds anywhere in the range is inadmissible, as
+`(a0 + a1·x)/(1 + b1·x)` with `|b1| < 0.95` (no pole in the range), chosen by **leave-one-out** error (Allen 1974, the PRESS criterion,
+https://doi.org/10.1080/00401706.1974.10489157), the simplest form within 2 % of the best winning; a law that leaves the variable's bounds anywhere in the range is inadmissible, as
 is a non-monotone one when `Monotone` is set. (3) Every law's coefficients are refined together by LM against every
 training block. (4) The held-out geometry — the middle one, `sorted[(n−1)/2]`, unless named — is predicted and
 compared; it never trains. A named one at an end of the range is an extrapolation and is predicted as one — the laws
 as they are, without the bounds the fit holds them to. A family needs three training geometries besides it. Locked
 variables stay constant — one locked with no value is held, at every geometry, where the first geometry's fit put it;
 a tie holds exactly through the laws.
+
+**Several parameters** (`Family.Geometry` a list of 2–4). The same four steps over points `g ∈ ℝ^d`, with each
+parameter normalised over the training box. (1) Points are fitted in lexicographic order, each started from the
+nearest already fitted in normalised distance (in 1-D the previous one, so the order is unchanged). (2) A law is a
+polynomial of **total degree** 0–3 in graded monomial order (`1, x1, x2, x1², x1·x2, x2², …`; for d = 1 exactly
+`[1, x, x², x³]`, so the 1-D least squares runs on the same matrix), or `(a0 + Σa_i·x_i)/(1 + Σb_i·x_i)` with
+`Σ|b_i| < 0.95`, which keeps every pole out of the box. A total-degree basis, not a tensor one: its terms grow as
+C(d + p, p) rather than (p + 1)^d, and a smooth element law does not need the mixed high-order terms. Selection is the
+same leave-one-out rule (response surfaces after Box and Wilson 1951, https://doi.org/10.1111/j.2517-6161.1951.tb00067.x);
+with d > 1 a form is a candidate only when every parameter has degree + 1 distinct training levels and the
+column-scaled matrix's R (`LeastSquares.Triangularise`) has its smallest diagonal above 1e-10 of its largest — a
+two-level grid has no quadratic. Admissibility is checked on a 21^d grid, monotonicity along every axis line of it.
+(3) A rational's `b_i` each move within `(0.95 − Σ|b|)/d`, the 1-D span when d = 1. (4) The default held-out point
+is the one nearest the box's centre (normalised), the first in order on a tie — the centre of an odd grid or a
+face-centred design. A parameter that takes one value over the training points is refused, and so is a family with
+fewer than d + 2 training points. The one-parameter family is bit-identical to before: the passive spiral example
+refits and re-exports byte for byte, and read through `{turns}` instead of `{geometry}` gives the same result.
 
 ### 15.7 Export as a cell (`PassiveCellExport`, R-mc12-7)
 
@@ -1374,7 +1395,10 @@ element an expression of it through **`validrange(g, lo, hi)`** — a new built-
 outside the range, posts one elaboration warning naming the instance, the parameter, its value and the range
 (`Evaluator.Warn`, pointed by the elaborator at the netlist's warnings). It is not a clamp: outside the range the
 model still answers, and says it is extrapolating. An existing cell name is refused and the existing cell is left as
-it was.
+it was. A family of several parameters has one parameter each, in `Geometry` order, each defaulting to its held-out
+value clamped into its range, and VAR rows `x_<p> = ((validrange(p, lo, hi)) − mid)/half` (the 1-D cell keeps its row
+`x`); each law is written as a sum of monomials in those rows, so one warning comes per parameter outside its range.
+There is no hull check: a sampled hull needs a built-in of N arguments, and the box is what is promised.
 
 ### 15.8 The document (`PassiveStep`, R-mc12-8)
 
@@ -1384,6 +1408,12 @@ it was.
 the block is refused. `AnalyseFile`, `ProposeFile`, `FitFile` and `ExportFile` are what the window and the `model`
 verb call; every long one takes a `RunControl` (vector fitting is cancellable between orders, the fits per batch) and
 `FitFile` writes only on success, so a cancelled fit leaves the previous result. `ExportFile` refuses a stale fit.
+With several parameters `Family.Geometry`, `HeldOut` and the result's `Lo`, `Hi`, `HeldOut`, `Mid` and `Half` are
+lists; one parameter is written as before, as a name and numbers. A `Family.Geometry` name the set's pattern does not
+read is refused when the document is read. A document with a family of several parameters is written as
+**FormatVersion 2**, so an older circuitRF refuses it as written by a newer one; every other document stays at 1
+(`CmcDocument.CurrentFormatVersion` is the newest read, 2; a new document is 1). `ProposeFile` proposes from the
+block the family holds out by default.
 
 ## 16. Where it lives
 
@@ -1544,9 +1574,16 @@ those frequencies, eigenvalue 1.21), `TopologyProposalTests` (S of `parallel-rlc
 that topology first among the five or seven candidates and recovers every value within 1e-3), `FamilyFitTests` (six
 spirals over turns 1.5 … 6.5 with L ∝ t^1.8 and R_sub ∝ 1/t, side 2 tied to side 1: the laws come out linear,
 quadratic, rational and cubic as the truth is, the held-out 3.5 within max |ΔS| 0.01 — measured 3.5e-4),
+`FamilyFitMultiTests` (turns × width on a 5 × 4 grid with every element an exact member of a form: Constant, Linear,
+Quadratic with a cross term and Rational with Σ|b| = 0.6 picked and recovered within 1e-6; L ∝ t^1.8·w^−0.25 on a 5 × 5
+grid predicts the centre within 0.01 — measured 1.2e-3; three parameters on a face-centred design, the centre held
+out; the chooser alone within 1e-10; the shipped spiral read through `{turns}` fits to the same bytes and caches
+`G.turns`; each refusal by field and sentence), the passive spiral example refitted and re-exported byte for byte
+(`ModelComposerExampleShippedTests`),
 `PassiveCellExportTests` (a fitted π exported, placed and simulated through extraction, the `.cnl` round trip and the
 engine equals the fitted network to 1e-12; an existing name refused and the cell unchanged; a family cell at
-turns = 2.5 equals its laws to 1e-12 and warns once at 7), `PassiveStepFileTests` (Touchstone files named
+turns = 2.5 equals its laws to 1e-12 and warns once at 7; a two-parameter cell equals its laws to 1e-12 and warns
+twice with both parameters outside), `PassiveStepFileTests` (Touchstone files named
 `via_{geometry}t` fitted as a family into the `.cmc`, read back, exported from the record). The data is
 `Passive/SyntheticPassiveData.cs`.
 

@@ -269,42 +269,42 @@
         },
         {
           "Name": "Rs",
-          "Expression": "3.8999992661135217\u002B2.249998487374704*x",
+          "Expression": "3.899999266114225\u002B2.249998487371549*x",
           "Unit": "Ohm",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Ls",
-          "Expression": "6.6659305261034385\u002B7.508775274350354*x\u002B1.8943344083235305*x^2-0.08961370522789025*x^3",
+          "Expression": "6.665930526101473\u002B7.508775274347237*x\u002B1.89433440832718*x^2-0.08961370522335399*x^3",
           "Unit": "nH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cs",
-          "Expression": "31.99998989956362\u002B20.00012379879814*x",
+          "Expression": "31.999989899557992\u002B20.00012379880541*x",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cox1",
-          "Expression": "199.99511956897672\u002B175.00245058330648*x\u002B31.257954527596016*x^2",
+          "Expression": "199.99511956821274\u002B175.002450583072*x\u002B31.257954529175503*x^2",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Rsub1",
-          "Expression": "(374.9992909619216-0.0005462548436980796*x)/(1\u002B0.6249911726492119*x)",
+          "Expression": "(374.99929096041024-0.0005462492135279717*x)/(1\u002B0.624991172664012*x)",
           "Unit": "Ohm",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Csub1",
-          "Expression": "23.999963932168228\u002B15.000071998328774*x",
+          "Expression": "23.999963932174325\u002B15.00007199831696*x",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"

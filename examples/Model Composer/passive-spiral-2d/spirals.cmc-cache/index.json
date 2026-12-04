@@ -1,0 +1,162 @@
+{
+  "FormatVersion": 1,
+  "DataSets": [
+    {
+      "Name": "spirals",
+      "File": "0.npy",
+      "Settings": "PassiveSParams [\u0022s/spiral_n1.5_w1.5.s2p\u0022,\u0022s/spiral_n1.5_w1.s2p\u0022,\u0022s/spiral_n1.5_w2.5.s2p\u0022,\u0022s/spiral_n1.5_w2.s2p\u0022,\u0022s/spiral_n1.5_w3.s2p\u0022,\u0022s/spiral_n2.5_w1.5.s2p\u0022,\u0022s/spiral_n2.5_w1.s2p\u0022,\u0022s/spiral_n2.5_w2.5.s2p\u0022,\u0022s/spiral_n2.5_w2.s2p\u0022,\u0022s/spiral_n2.5_w3.s2p\u0022,\u0022s/spiral_n3.5_w1.5.s2p\u0022,\u0022s/spiral_n3.5_w1.s2p\u0022,\u0022s/spiral_n3.5_w2.5.s2p\u0022,\u0022s/spiral_n3.5_w2.s2p\u0022,\u0022s/spiral_n3.5_w3.s2p\u0022,\u0022s/spiral_n4.5_w1.5.s2p\u0022,\u0022s/spiral_n4.5_w1.s2p\u0022,\u0022s/spiral_n4.5_w2.5.s2p\u0022,\u0022s/spiral_n4.5_w2.s2p\u0022,\u0022s/spiral_n4.5_w3.s2p\u0022,\u0022s/spiral_n5.5_w1.5.s2p\u0022,\u0022s/spiral_n5.5_w1.s2p\u0022,\u0022s/spiral_n5.5_w2.5.s2p\u0022,\u0022s/spiral_n5.5_w2.s2p\u0022,\u0022s/spiral_n5.5_w3.s2p\u0022] {\u0022Format\u0022: \u0022touchstone\u0022,\u0022Pattern\u0022: \u0022spiral_n{turns}_w{w:um}\u0022,\u0022PatternSource\u0022: \u0022name\u0022}",
+      "Sources": [
+        {
+          "Path": "s/spiral_n1.5_w1.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105709473500,
+          "Sha256": "7cee17368fae2a70590891d2d956394a2f8e6a15eeb07453564966de6d4b5a71"
+        },
+        {
+          "Path": "s/spiral_n1.5_w1.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105709283280,
+          "Sha256": "4e8730f4bd41a499d2957c1ed8cbb7ca712f52573c080317d2efd63a39ab8989"
+        },
+        {
+          "Path": "s/spiral_n1.5_w2.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105709948760,
+          "Sha256": "6d55abf9379bf8a727661665e9795f31a9a3c9f91992bcea23beec5f1849a520"
+        },
+        {
+          "Path": "s/spiral_n1.5_w2.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105709780510,
+          "Sha256": "21c04839c0ed2489886d260814f33419b69bd45e6148d2549f2b323a37d66ec0"
+        },
+        {
+          "Path": "s/spiral_n1.5_w3.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105710052370,
+          "Sha256": "e9dfdd81ba1ec2de5bf1829c3fbdde61c14d34fadf82c9daaeb40c62e4fce187"
+        },
+        {
+          "Path": "s/spiral_n2.5_w1.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105710313960,
+          "Sha256": "08380ccdd3b1699b752638e4bd6c6abd33fc7e7a530cf7ff92f53cc79fbf130b"
+        },
+        {
+          "Path": "s/spiral_n2.5_w1.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105710152210,
+          "Sha256": "c0267e533e43763a56fda140b2ebcb0f9e30f1a2b7be24cc116b8b9b7085121f"
+        },
+        {
+          "Path": "s/spiral_n2.5_w2.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105710902000,
+          "Sha256": "3a298093e356cedda2f41ee787acacff6297e42240d95a7c465eab50d780de51"
+        },
+        {
+          "Path": "s/spiral_n2.5_w2.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105710662010,
+          "Sha256": "d56116fa44003e402ff0edfc64f399e542cb377625aba20ae0f578c12701e549"
+        },
+        {
+          "Path": "s/spiral_n2.5_w3.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105711091640,
+          "Sha256": "35a580c320ed112b5804663a7b69dc379292c03e710268f3828a2e938dd790cf"
+        },
+        {
+          "Path": "s/spiral_n3.5_w1.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105711631680,
+          "Sha256": "283400aa2aea30fcc7d6bfdee4bc020d4dc67eb041af18479b87813ef906b51d"
+        },
+        {
+          "Path": "s/spiral_n3.5_w1.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105711328210,
+          "Sha256": "04c541db271ca3a198c8684eaf52949dc687113427e8274ccb4f7e7f0008ab67"
+        },
+        {
+          "Path": "s/spiral_n3.5_w2.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105712091950,
+          "Sha256": "2f5b31370128eba0007db396974e19fd7508b15fe7a81e631001608be50be70e"
+        },
+        {
+          "Path": "s/spiral_n3.5_w2.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105711833520,
+          "Sha256": "479b4570bca341c6690daefaa1fd52a063747e41dc96db5e4f9dc1b112a7340d"
+        },
+        {
+          "Path": "s/spiral_n3.5_w3.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105712439170,
+          "Sha256": "df3c6f4399cdfc45c8ab6e0f81caf23369584f9d9849b8796c02b1945235fba2"
+        },
+        {
+          "Path": "s/spiral_n4.5_w1.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105713045130,
+          "Sha256": "d0c1a35e07a9d8a4f6655e84a9b70b7530f8ecca155e408b23fa8678ecc72c05"
+        },
+        {
+          "Path": "s/spiral_n4.5_w1.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105712698920,
+          "Sha256": "7357ced3e23989c854b24b69283566123d5b09f94451b707f9064721b0942db7"
+        },
+        {
+          "Path": "s/spiral_n4.5_w2.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105713484360,
+          "Sha256": "2a70c1366907fd5007ce18965149103c0d94bae8b649a90fc15569481305fb03"
+        },
+        {
+          "Path": "s/spiral_n4.5_w2.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105713213870,
+          "Sha256": "3a7f4c553c593be319bedeedb9e7193bd3113f7daa2caf91c09e8bb5fcd944df"
+        },
+        {
+          "Path": "s/spiral_n4.5_w3.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105713929070,
+          "Sha256": "770b1df6ef6fd4bf4bb4aada2a718bf54261200b1c9eecaa115eecaf03691943"
+        },
+        {
+          "Path": "s/spiral_n5.5_w1.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105714509450,
+          "Sha256": "65070ee3a5dde31407dca814cc881bb63608a3ebc5e521da8abc24393cb7464c"
+        },
+        {
+          "Path": "s/spiral_n5.5_w1.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105714247020,
+          "Sha256": "76b822e4e5a580b402fbd7cdd285ecdd2ccb94450298c67f1356ffc3bbd029e5"
+        },
+        {
+          "Path": "s/spiral_n5.5_w2.5.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105715114450,
+          "Sha256": "776eece6a87c2d3cef77ab284dd4ba0697474d3f12f932ea3cc316c057e86de5"
+        },
+        {
+          "Path": "s/spiral_n5.5_w2.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105714835100,
+          "Sha256": "89f1b912d742dbf468fa6d1b833c621eeb7de96f58edebb0b6c8dc9e4290635c"
+        },
+        {
+          "Path": "s/spiral_n5.5_w3.s2p",
+          "Size": 7128,
+          "ModifiedTicks": 639319105715511560,
+          "Sha256": "0d4d3b6fd0a09a13bf3c586300a600e1d30b193ea03de3a1ec11de2d515eb541"
+        }
+      ]
+    }
+  ]
+}
