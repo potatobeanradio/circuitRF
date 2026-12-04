@@ -1700,6 +1700,13 @@ public sealed class CemFile
     public bool?   ReuseViaWeights       { get; set; }
 
     /// <summary>
+    /// <c>true</c> integrates the shallow images (less than half a cell below the metal) once per translation class and
+    /// image depth rather than once per pair of nearby cells: S moves by round-off. <b>Null means off</b>, which is what every <c>.cem</c> written before it
+    /// existed means, so such a file loads and re-serialises byte-identically.
+    /// </summary>
+    public bool?   ShareShallowImages    { get; set; }
+
+    /// <summary>
     /// The planar run's conductor-thickness correction (<c>PlanarThicknessCorrection</c>) — <b>null
     /// means off</b>, which is what every <c>.cem</c> written before it existed means. Same nullable +
     /// omit-at-default rule as <see cref="AcceleratedSolve"/>, so such a file loads AND re-serialises
@@ -2032,6 +2039,7 @@ public static class EmSetupPersistence
         SimdFactor            = s.SimdFactor ? true : null,
         WallDerivativeTable   = s.WallDerivativeTable ? true : null,
         ReuseViaWeights       = s.ReuseViaWeights ? true : null,
+        ShareShallowImages    = s.ShareShallowImages ? true : null,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2179,6 +2187,7 @@ public static class EmSetupPersistence
         SimdFactor            = f.SimdFactor ?? false,
         WallDerivativeTable   = f.WallDerivativeTable ?? false,
         ReuseViaWeights       = f.ReuseViaWeights ?? false,
+        ShareShallowImages    = f.ShareShallowImages ?? false,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

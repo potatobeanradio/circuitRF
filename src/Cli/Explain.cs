@@ -878,6 +878,14 @@ internal static class Explain
                 "this .cem's ReuseViaWeights: a grid via's near entries are integrated once per mesh into weights on the " +
                 "radial table and each later frequency reads them, S to round-off; a layout without grid vias is unchanged"));
 
+        // The shallow images' cell-pair integrals, named only when the setup shares them per class.
+        if (!setup.Is3D && !setup.IsThermal && setup.ShareShallowImages)
+            walks.Add(new ResolutionStepJson(
+                "shallow images", "this .cem's ShareShallowImages", "per mesh",
+                "this .cem's ShareShallowImages: an image less than half a cell below the metal is integrated once per " +
+                "translation class and image depth and read back by every pair that needs it, S to round-off; a layout " +
+                "with no such image is unchanged"));
+
         // brief-dfr28-4 — a 3D setup's ports each find their own return by walking the artwork, and its problem's
         // port rows below say where and who decided; the planar medium's one plane is not what a 3D run uses.
         if (!setup.Is3D) ExplainReturnPlane(setup, resolution, walks);

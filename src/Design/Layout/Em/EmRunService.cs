@@ -1364,6 +1364,7 @@ public static class EmRunService
             if (setup.SimdFactor)           fill = fill with { FactorKernel = PlanarFactorKernel.Simd };
             if (setup.WallDerivativeTable)  fill = fill with { TabulateWallDerivative = true };
             if (setup.ReuseViaWeights)      fill = fill with { ReuseViaWeights = true };
+            if (setup.ShareShallowImages)   fill = fill with { ShareShallowImages = true };
 
             var solveSettings = PlanarSolveSettings.Default with
             {
@@ -1420,7 +1421,7 @@ public static class EmRunService
                 // the SeriesGap spelling keeps the pre-LFE object, so that path stays the arithmetic
                 // it always was.
                 Fill = setup.DirectVerticalKernel || setup.AcceleratedSolve || setup.SimdFactor || setup.WallDerivativeTable ||
-                       setup.ReuseViaWeights ||
+                       setup.ReuseViaWeights || setup.ShareShallowImages ||
                        setup.EdgePortReturn != PlanarEdgePortReturn.SeriesGap
                     ? fill with { EdgePortReturn = setup.EdgePortReturn }
                     : PlanarSolveSettings.Default.Fill,
@@ -1698,7 +1699,7 @@ public static class EmRunService
 
     /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when on.</summary>
     private static PlanarSolveTerms SolveTerms(EmSetup setup) =>
-        new(setup.SimdFactor, setup.WallDerivativeTable, setup.ReuseViaWeights);
+        new(setup.SimdFactor, setup.WallDerivativeTable, setup.ReuseViaWeights, setup.ShareShallowImages);
 
     /// <summary>The layout line of the provenance stamp — the reference alone, as it always was, or the
     /// reference and the solve region when one is set, so a Touchstone file read months later still

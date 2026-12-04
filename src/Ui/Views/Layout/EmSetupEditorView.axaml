@@ -2287,6 +2287,11 @@
                           IsChecked="{Binding ViewModel.ReuseViaWeights}"
                           IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
                           ToolTip.Tip="Where a via sits on the grid (a solid footprint on a layered part), its entries against the metal near it integrate one radial table at hundreds of thousands of points, often the largest part of the fill. Those points depend on the mesh only, so this collects them into weights at the first frequency and every later frequency reads a short sum. S moves by round-off. The first frequency costs what it did; a layout without grid vias is unchanged."/>
+                <CheckBox Name="ShareShallowImagesCheck" FontSize="11"
+                          Content="Share the shallow-image integrals"
+                          IsChecked="{Binding ViewModel.ShareShallowImages}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Where an image of the layered medium sits less than half a cell below the metal (under a thin film such as a capacitor dielectric, or a substrate that is thin next to the cells), every pair of nearby cells integrates that image on its own. The integral depends only on the two cells' shape and offset and on the image's depth, so this integrates it once for all pairs alike and reads it back, and a thin film's images, which keep their depths, are read back at the next frequency too. S moves by round-off. A layout with no such image is unchanged."/>
 
                 <!-- ── PCAL2 — the calibration override. The de-embedding checkbox that stood
                      here is GONE: R-pcal2-3 added it only so the mesh-ceiling refusal's recommended
