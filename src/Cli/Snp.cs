@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using CircuitRF.Design.Schematic;
 using CircuitRF.Diagnostics;
+using CircuitRF.Engine;
 using CircuitRF.Render.DataDisplay;
 using RfCore;
 using RfCore.Data;
@@ -20,7 +22,9 @@ namespace CircuitRF.Cli;
 ///
 /// <para><b>With no <c>-o</c> it reports</b> the file pane. <c>-o</c> draws the four plots
 /// (<c>.svg</c>, <c>.pdf</c>, <c>.png</c>) or writes them as a Data Display (<c>.cdd</c>) — what the
-/// window's Save as Data Display writes. Exit 1 when the file has a defect, after anything asked for
+/// window's Save as Data Display writes. <c>--fit</c> adds the fit pane, <see cref="RationalFileFit"/>'s numbers in
+/// <see cref="SParameterViewerPreset.FitFacts"/>' words, and <c>-o x.cir</c> writes the passive fit as a SPICE
+/// subcircuit. Exit 1 when the file has a defect, after anything asked for
 /// has been written: a picture of a broken file is still the picture the window shows.</para>
 /// </summary>
 internal static class Snp
@@ -30,6 +34,7 @@ internal static class Snp
         public string? Path;
         public string? Output;
         public string? Params;
+        public bool    Fit;
 
         // `plot`'s picture options, spelling for spelling, as `smith` takes them.
         public int?    Width, Height;
@@ -69,8 +74,8 @@ internal static class Snp
     private static int Usage()
     {
         Console.Error.WriteLine(
-            "Usage: circuitrf snp <file.sNp> [--params S11,S21,…|all|reflections|default]\n" +
-            "                     [-o out.{svg,pdf,png,cdd}] [--size WxH] [--scale N | --dpi N]\n" +
+            "Usage: circuitrf snp <file.sNp> [--params S11,S21,…|all|reflections|default] [--fit]\n" +
+            "                     [-o out.{svg,pdf,png,cdd,cir}] [--size WxH] [--scale N | --dpi N]\n" +
             "                     [--background opaque|transparent] [--dark]");
         return 1;
     }
@@ -85,6 +90,7 @@ internal static class Snp
                 case "-o" or "--output" when i + 1 < args.Length: o.Output = args[++i]; continue;
                 case "--params" when i + 1 < args.Length:         o.Params = args[++i]; continue;
                 case "--dark":                                    o.Dark = true;        continue;
+                case "--fit":                                     o.Fit = true;         continue;
 
                 case "--size" when i + 1 < args.Length:
                 {
@@ -139,8 +145,11 @@ internal static class Snp
         return null;
     }
 
-    private enum OutputKind { Svg, Pdf, Png, DataDisplay }
+    private enum OutputKind { Svg, Pdf, Png, DataDisplay, Spice }
 
+    /// <summary>A SPICE subcircuit is written to any extension the project tree's Copy to Workspace as Cell… reads one from
+    /// (<c>.cir</c>, <c>.sp</c>, <c>.sub</c> …), so the file goes straight back into circuitRF; a <c>.model</c> card is not
+    /// a subcircuit.</summary>
     private static OutputKind? OutputKindOf(string path) =>
         System.IO.Path.GetExtension(path).ToLowerInvariant() switch
         {
@@ -148,15 +157,17 @@ internal static class Snp
             ".pdf" => OutputKind.Pdf,
             ".png" => OutputKind.Png,
             ".cdd" => OutputKind.DataDisplay,
+            _ when ModelCardCellBuilder.IsSpiceCellFile(path) && !ModelCardCellBuilder.IsModelCardFile(path) => OutputKind.Spice,
             _      => null,
         };
 
     private static string FormatName(string path) => OutputKindOf(path) switch
     {
-        OutputKind.Svg => "svg",
-        OutputKind.Pdf => "pdf",
-        OutputKind.Png => "png",
-        _              => "cdd",
+        OutputKind.Svg   => "svg",
+        OutputKind.Pdf   => "pdf",
+        OutputKind.Png   => "png",
+        OutputKind.Spice => "spice",
+        _                => "cdd",
     };
 
     // ── the run ──────────────────────────────────────────────────────────────
@@ -184,7 +195,6 @@ internal static class Snp
         }
 
         Report(source, selection);
-        JsonRun.Snp = SnpJson(source, selection);
 
         bool defective = false;
         foreach (var finding in source.Findings)
@@ -193,14 +203,34 @@ internal static class Snp
             defective |= finding.Severity == DiagnosticSeverity.Error;
         }
 
+        // The fit pane. A subcircuit asked for is a fit asked for: there is nothing else it could be written from.
+        RationalFileFit? fit = null;
+        if (o.Fit || OutputKindOf(o.Output ?? "") == OutputKind.Spice)
+        {
+            RunHost.Cancellation.ThrowIfCancellationRequested();
+            RunHost.Control?.BeginStage("fit");
+            var said = new List<Diagnostic>();
+            fit = RationalFileFit.Of(path, said);
+            if (fit is not null) ReportFit(fit);
+            foreach (var d in said)
+            {
+                JsonRun.Report(d);
+                defective |= d.Severity == DiagnosticSeverity.Error;
+            }
+        }
+        JsonRun.Snp = SnpJson(source, selection, fit);
+
         int written = 0;
         if (o.Output is not null)
         {
             RunHost.Cancellation.ThrowIfCancellationRequested();
             RunHost.Control?.BeginStage("export");
-            written = OutputKindOf(o.Output) == OutputKind.DataDisplay
-                ? WriteDisplay(o, source, selection)
-                : Draw(o, source, selection);
+            written = OutputKindOf(o.Output) switch
+            {
+                OutputKind.DataDisplay => WriteDisplay(o, source, selection),
+                OutputKind.Spice       => WriteSubcircuit(o, fit),
+                _                      => Draw(o, source, selection),
+            };
         }
         return written != 0 ? written : defective ? 1 : 0;
     }
@@ -216,7 +246,16 @@ internal static class Snp
         Console.WriteLine($"  {"Plotted",-12}  {string.Join(", ", selection.Select(t => SParameterViewerPreset.Name(t, source.Facts.Ports)))}");
     }
 
-    private static SnpReportJson SnpJson(TouchstoneSource source, IReadOnlyList<SParameterViewerPreset.Term> selection)
+    /// <summary>The fit pane, line for line — <see cref="SParameterViewerPreset.FitFacts"/>' wording.</summary>
+    private static void ReportFit(RationalFileFit fit)
+    {
+        Console.WriteLine("Rational fit");
+        foreach (var (label, value) in SParameterViewerPreset.FitFacts(fit))
+            Console.WriteLine($"  {label,-12}  {value}");
+    }
+
+    private static SnpReportJson SnpJson(TouchstoneSource source, IReadOnlyList<SParameterViewerPreset.Term> selection,
+                                         RationalFileFit? fit)
     {
         var f = source.Facts;
         static double? Finite(double v) => double.IsFinite(v) ? v : null;
@@ -231,7 +270,33 @@ internal static class Snp
             f.Z0PerPort?.Select(z => new[] { z.Real, z.Imaginary }).ToList(),
             f.NoisePoints,
             f.HasDcPoint,
-            [.. selection.Select(t => SParameterViewerPreset.Name(t, f.Ports))]);
+            [.. selection.Select(t => SParameterViewerPreset.Name(t, f.Ports))],
+            fit is null ? null : new SnpFitJson(
+                fit.Order, fit.Points, fit.TopHz, fit.RelativeError, fit.Tolerance, fit.MaxError, fit.MaxErrorHz,
+                fit.SigmaFitted, Finite(fit.SigmaFittedHz), fit.Passivity?.SigmaAfter,
+                fit.Passivity is { } p ? Finite(p.WorstHz) : null, fit.Passivity?.Perturbation, fit.Exportable));
+    }
+
+    // ── -o out.cir ───────────────────────────────────────────────────────────
+
+    /// <summary>The passive fit as a subcircuit. A fit that cannot be exported writes nothing; its diagnostic has said why
+    /// and the run exits 1.</summary>
+    private static int WriteSubcircuit(Options o, RationalFileFit? fit)
+    {
+        if (fit?.ToSubcircuit(JsonRun.Version()) is not { } text) return 0;
+        try
+        {
+            string full = System.IO.Path.GetFullPath(o.Output!);
+            if (System.IO.Path.GetDirectoryName(full) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+            File.WriteAllText(full, text, new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return JsonRun.Fail(CliDiagnostics.SnpWriteFailed(o.Output!, ex.Message)); }
+
+        JsonRun.AddOutput("spice-subcircuit", o.Output!);
+        Console.WriteLine();
+        Console.WriteLine($"Wrote {o.Output} (a SPICE subcircuit of the passive fit, order {fit.Order}, pins p1..p{fit.Ports} ref)");
+        return 0;
     }
 
     // ── -o out.cdd ───────────────────────────────────────────────────────────

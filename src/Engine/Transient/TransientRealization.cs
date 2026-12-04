@@ -77,7 +77,7 @@ public sealed class TransientRealization : IDisposable
     /// <summary>The least damping a fitted pole may have, −Re(a)/|a| (a Q of 5·10⁵); an order with a pole below it is not taken.</summary>
     public const double MinDamping = 1e-6;
 
-    private static readonly VectorFitSettings Settings = new() { Proportional = false };
+    internal static readonly VectorFitSettings Settings = new() { Proportional = false };
 
     private readonly ElaboratedNetlist _nl;
     private readonly List<(int Index, ElaboratedComponent Original)> _swapped = [];
@@ -358,9 +358,15 @@ public sealed class TransientRealization : IDisposable
 
     // ── fits ─────────────────────────────────────────────────────────────
 
-    private sealed class Entry
+    internal sealed class Entry
     {
         public RationalModel? Model;
+        /// <summary>The chosen order's fit before passivity was enforced (<see cref="Model"/> once it was).</summary>
+        public RationalModel? Fitted;
+        /// <summary>The samples fitted, every response at each, and whether each is the data's own (not DC extrapolated or held).</summary>
+        public double[] Hz = [];
+        public Complex[][] Data = [];
+        public bool[] Counted = [];
         public string? Refusal;
         public int Ports, Order, Points;
         public double Z0, Error, Tol;
@@ -387,10 +393,7 @@ public sealed class TransientRealization : IDisposable
             Problems.Add(TransientElements.NotYetSupported(ec, $"its file '{snp.FilePath}' was not found"));
             return;
         }
-        string full = Path.GetFullPath(snp.FilePath);
-        var fi = new FileInfo(full);
-        string key = FormattableString.Invariant($"file|{full}|{fi.LastWriteTimeUtc.Ticks}|{fi.Length}|{FMaxHz:R}");
-        var e = Cache.GetOrAdd(key, _ => new Lazy<Entry>(() => BuildFile(full, FMaxHz), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        var e = FitFile(Path.GetFullPath(snp.FilePath), FMaxHz);
         if (e.Model is not null && e.Ports != snp.PortCount)
             e = new Entry { Refusal = $"its file has {e.Ports} port(s), the block {snp.PortCount}" };
         if (!Accept(ec, e, "SnP")) return;
@@ -400,6 +403,15 @@ public sealed class TransientRealization : IDisposable
             Multiplicity = ec.Multiplicity,
         });
         FitZ0[ec.InstancePath] = e.Z0;
+    }
+
+    /// <summary>The fit of the Touchstone file at <paramref name="full"/> from DC to <paramref name="fMaxHz"/>, once per version of
+    /// the file and band: what a run swaps in for an SnP, and what <see cref="RationalFileFit"/> reports.</summary>
+    internal static Entry FitFile(string full, double fMaxHz)
+    {
+        var fi = new FileInfo(full);
+        string key = FormattableString.Invariant($"file|{full}|{fi.LastWriteTimeUtc.Ticks}|{fi.Length}|{fMaxHz:R}");
+        return Cache.GetOrAdd(key, _ => new Lazy<Entry>(() => BuildFile(full, fMaxHz), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
     /// <summary>A System Filter, Duplexer or any other element whose stamp is not affine: its node-referenced S sampled from
@@ -617,10 +629,11 @@ public sealed class TransientRealization : IDisposable
         }
         Interlocked.Increment(ref _fitCount);
         var arr = resp.Select(r => r.ToArray()).ToArray();
+        e.Hz = [.. f]; e.Data = arr; e.Counted = [.. cnt];
         bool constant = arr.All(r => r.All(v => Math.Abs(v.Imaginary) <= 1e-12 && (v - r[0]).Magnitude <= 1e-12));
         if (constant)
         {
-            e.Model = new RationalModel { Poles = [], Residues = [.. arr.Select(_ => Array.Empty<Complex>())], D = [.. arr.Select(r => r[0].Real)], E = new double[n * n] };
+            e.Model = e.Fitted = new RationalModel { Poles = [], Residues = [.. arr.Select(_ => Array.Empty<Complex>())], D = [.. arr.Select(r => r[0].Real)], E = new double[n * n] };
             e.Passivity = RationalPassivity.Enforce(e.Model, n, f, RationalPassivity.Grid(e.Model, f, fMax)).Report;
             return e;
         }
@@ -694,7 +707,7 @@ public sealed class TransientRealization : IDisposable
             if (err <= tol) break;
         }
         if (best is null) { e.Refusal = "the rational fit failed at every order"; return; }
-        e.Order = best.Order; e.Error = bestErr;
+        e.Order = best.Order; e.Error = bestErr; e.Fitted = best.Model;
         if (!(bestErr <= tol)) { e.Model = best.Model; return; }
         var sampled = f.Where((_, k) => counts[k]).ToArray();
         var (model, report) = RationalPassivity.Enforce(best.Model, e.Ports, sampled, RationalPassivity.Grid(best.Model, f, fMax));

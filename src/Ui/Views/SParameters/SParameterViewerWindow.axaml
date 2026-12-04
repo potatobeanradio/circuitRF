@@ -1,7 +1,7 @@
 <!-- The S-Parameter Viewer: a quick look at one Touchstone file. Left pane: what the file states (ports, option line,
-     frequency range and spacing, reference, noise block), the defects it has, and the terms to draw. Right pane: the
-     reflections on a Smith chart, and every ticked term as magnitude (dB) and phase against frequency, over exactly the
-     file's own frequency range. The plots are Data Display PlotControls hosted as the Signal Designer hosts its own,
+     frequency range and spacing, reference, noise block), the defects it has, its rational fit on demand, and the terms
+     to draw. Right pane: the reflections on a Smith chart, and every ticked term as magnitude (dB) and phase against
+     frequency, over exactly the file's own frequency range. The plots are Data Display PlotControls hosted as the Signal Designer hosts its own,
      and the styling is that window's: `pane` / `card` borders on the theme's chrome brushes and the one tile border
      the application uses, sentence-case headings. -->
 <Window xmlns="https://github.com/avaloniaui"
@@ -145,6 +145,18 @@
     <Window.Resources>
         <!-- The DC-point warning. Yellow on purpose: the theme's warning colour is red. -->
         <SolidColorBrush x:Key="DcWarningBrush" Color="#E6A800"/>
+        <!-- A line of the file pane, the file's own or its fit's: label left, value right. -->
+        <DataTemplate x:Key="FactRow" x:DataType="vm:SParameterFactRow">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,1">
+                <TextBlock Classes="lbl" Text="{Binding Label}" Margin="0,0,10,0"/>
+                <SelectableTextBlock Grid.Column="1" FontSize="12" TextAlignment="Right" TextWrapping="Wrap"
+                                     HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding Text}"/>
+                <TextBlock Grid.Column="2" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
+                           Text="{x:Static vm:SParameterFactRow.WarningGlyph}"
+                           Foreground="{StaticResource DcWarningBrush}"
+                           IsVisible="{Binding Warn}"/>
+            </Grid>
+        </DataTemplate>
         <!-- Beside the plot, vertically centred: a swatch and the name, never a box over the curves. -->
         <DataTemplate x:Key="SideLegendItem" x:DataType="vm:SParameterLegendEntry">
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
@@ -213,21 +225,7 @@
                             <Border Classes="card" IsVisible="{Binding HasFile}" Tag="facts-card">
                                 <StackPanel>
                                     <TextBlock Classes="cardhdr" Text="File information"/>
-                                    <ItemsControl ItemsSource="{Binding Facts}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:SParameterFactRow">
-                                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,1">
-                                                    <TextBlock Classes="lbl" Text="{Binding Label}" Margin="0,0,10,0"/>
-                                                    <SelectableTextBlock Grid.Column="1" FontSize="12" TextAlignment="Right" TextWrapping="Wrap"
-                                                                         HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding Text}"/>
-                                                    <TextBlock Grid.Column="2" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
-                                                               Text="{x:Static vm:SParameterFactRow.WarningGlyph}"
-                                                               Foreground="{StaticResource DcWarningBrush}"
-                                                               IsVisible="{Binding Warn}"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource FactRow}"/>
                                 </StackPanel>
                             </Border>
 
@@ -243,6 +241,27 @@
                                                                      Margin="0,1,6,0" Foreground="{DynamicResource CrfWarningBrush}"/>
                                                     <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap" Text="{Binding}"/>
                                                 </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- The file's rational fit, on demand: the lines the snp verb prints with its fit option. Its
+                                 passivity is the MODEL's; the data's own is circuitrf check's. -->
+                            <Border Classes="card" IsVisible="{Binding HasFile}" Tag="fit-card">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="cardhdr" Text="Rational fit" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Classes="chip" Content="Fit" Command="{Binding FitCommand}"
+                                                ToolTip.Tip="Fit: the rational model a transient run steps for this file, its error, and whether the model is passive before and after enforcement"/>
+                                    </Grid>
+                                    <TextBlock Classes="note" IsVisible="{Binding IsFitting}" Text="Fitting…"/>
+                                    <ItemsControl ItemsSource="{Binding FitFacts}" ItemTemplate="{StaticResource FactRow}"/>
+                                    <ItemsControl ItemsSource="{Binding FitNotes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Classes="note" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding}"/>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

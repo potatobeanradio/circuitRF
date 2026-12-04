@@ -1842,8 +1842,8 @@ warning names what did not.
 
 ## `snp` — a Touchstone file, at a glance {#snp}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp &lt;file.sNp&gt; [--params S11,S21|all|reflections|default]
-                     [-o out.{svg,pdf,png,cdd}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp &lt;file.sNp&gt; [--params S11,S21|all|reflections|default] [--fit]
+                     [-o out.{svg,pdf,png,cdd,cir}]</code></pre>
 
 `snp` is the [S-Parameter Viewer](sparameter-viewer.html) with no window. It prints what the file
 states — ports, the option line, the frequency range and how it is spaced, whether a sample is at
@@ -1878,9 +1878,62 @@ selection. A term the file does not have is a refusal naming the file's port cou
 |---|---|
 | `out.svg`, `out.pdf`, `out.png` | The viewer's four plots: reflections on a Smith chart, transmissions on a polar chart, magnitude in dB and phase in degrees, over exactly the file's own frequency range. |
 | `out.cdd` | The same plots as a Data Display — what the viewer's **Save as Data Display** writes for this file, so the two cannot drift. |
+| `out.cir`, `out.sp`, `out.sub` | The file's passive rational fit as a SPICE subcircuit ([below](#snp-fit)). Implies `--fit`. |
 
 The picture takes the same options [`plot`](#plot) takes — `--size`, `--scale`/`--dpi`,
 `--background`, `--dark`.
+
+### The rational fit {#snp-fit}
+
+`--fit` adds the viewer's [Rational fit](sparameter-viewer.html#fit) lines: the rational model a
+[transient](transient.html#elements) run steps in the file's place, fitted from DC to the file's
+highest frequency.
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp bandpass_1ghz.s2p --fit -o bandpass.cir
+bandpass_1ghz.s2p
+  Ports         2
+  Parameters    S, RI (real, imaginary)
+  Unit          Hz
+  Points        500
+  Start         20 MHz
+  Stop          10 GHz
+  DC point      No ⚠
+  Spacing       uniform, step 20 MHz
+  Reference     50 Ω
+  Noise data    none
+  Comments      1 line
+  Plotted       S11, S12, S21, S22
+Rational fit
+  Fit order     6, DC to 10 GHz
+  Fit error     2.81E-07 relative RMS over 500 points (tolerance 0.001)
+  Largest |ΔS|  1.02E-06 at 780 MHz
+  σmax fitted   1.000001 at 766.62 MHz
+  σmax passive  0.999999 at 1.0002 GHz
+  Change        1.28E-06 relative RMS of S over the points
+bandpass_1ghz.s2p starts at 20 MHz; the fit takes its DC value from the two lowest points, as a transient run does.
+
+Wrote bandpass.cir (a SPICE subcircuit of the passive fit, order 6, pins p1..p2 ref)</code></pre>
+
+The file is a lossless band-pass, so its data is passive, yet its fit peaks just above 1 between two of
+its points. Making it passive changed S by about one part in a million.
+
+**σmax fitted** and **σmax passive** are the passivity of the fitted **model**, before and after it
+was made passive, checked between the file's points and far above them. They say nothing about the
+data's own passivity, which [`check`](#check) measures.
+
+`-o model.cir` writes the passive model as a `.subckt` named after the file, with one pin per port
+and a reference pin, `p1 … pN ref`. It uses resistors, capacitors and voltage-controlled sources only,
+so any SPICE simulator reads it, and so does circuitRF's own
+[SPICE import](spice-import.html). Its header comment names the source file, the order and the fit
+error. Every port is referred to the same Z0, the file's reference impedance; a file whose ports have
+different references is refused.
+
+A fit is refused, by its code, when the file has too few points
+(`snp.fit.too-few-points`), when its ports have different references (`snp.fit.mixed-reference`), when no
+order up to the fitter's limit meets the tolerance (`snp.fit.tolerance-missed`), or when the model
+cannot be made passive (`snp.fit.not-passive`). A refused fit is never written. A fit that was made
+passive by changing S more than the tolerance is written, with the warning
+`snp.fit.passivity-change` saying by how much.
 
 ### What it reports, and the exit code {#snp-exit}
 
@@ -1889,7 +1942,10 @@ whose reference impedance has no positive resistance, is reported in the viewer'
 command exits **1**. Anything you asked to be written is written first: a picture of a broken file is
 still the picture the window shows of it.
 
-Passivity, reciprocity and causality are not this verb's business. [`check`](#check) measures all three.
+A refused fit exits **1** too, and writes no subcircuit. A warning or a note from the fit exits 0.
+
+The data's passivity, reciprocity and causality are not this verb's business. [`check`](#check)
+measures all three.
 
 ## `convert` — layout interchange {#convert}
 

@@ -2610,8 +2610,8 @@ anything else is a change to the <strong>document</strong>, which you make by wr
 must not take the work down with it, so the chart still draws everything that did resolve and the
 warning names what did not.</p>
 <h2 id="snp"><code>snp</code> — a Touchstone file, at a glance</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp &lt;file.sNp&gt; [--params S11,S21|all|reflections|default]
-                     [-o out.{svg,pdf,png,cdd}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp &lt;file.sNp&gt; [--params S11,S21|all|reflections|default] [--fit]
+                     [-o out.{svg,pdf,png,cdd,cir}]</code></pre>
 <p><code>snp</code> is the <a href="sparameter-viewer.html">S-Parameter Viewer</a> with no window. It prints what the file
 states — ports, the option line, the frequency range and how it is spaced, whether a sample is at
 0 Hz, the reference impedance, whether it carries noise data — and names the terms it would plot.</p>
@@ -2651,16 +2651,67 @@ selection. A term the file does not have is a refusal naming the file's port cou
 <td><code>out.cdd</code></td>
 <td>The same plots as a Data Display — what the viewer's <strong>Save as Data Display</strong> writes for this file, so the two cannot drift.</td>
 </tr>
+<tr>
+<td><code>out.cir</code>, <code>out.sp</code>, <code>out.sub</code></td>
+<td>The file's passive rational fit as a SPICE subcircuit (<a href="#snp-fit">below</a>). Implies <code>--fit</code>.</td>
+</tr>
 </tbody>
 </table>
 <p>The picture takes the same options <a href="#plot"><code>plot</code></a> takes — <code>--size</code>, <code>--scale</code>/<code>--dpi</code>,
 <code>--background</code>, <code>--dark</code>.</p>
+<h3 id="snp-fit">The rational fit</h3>
+<p><code>--fit</code> adds the viewer's <a href="sparameter-viewer.html#fit">Rational fit</a> lines: the rational model a
+<a href="transient.html#elements">transient</a> run steps in the file's place, fitted from DC to the file's
+highest frequency.</p>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp bandpass_1ghz.s2p --fit -o bandpass.cir
+bandpass_1ghz.s2p
+  Ports         2
+  Parameters    S, RI (real, imaginary)
+  Unit          Hz
+  Points        500
+  Start         20 MHz
+  Stop          10 GHz
+  DC point      No ⚠
+  Spacing       uniform, step 20 MHz
+  Reference     50 Ω
+  Noise data    none
+  Comments      1 line
+  Plotted       S11, S12, S21, S22
+Rational fit
+  Fit order     6, DC to 10 GHz
+  Fit error     2.81E-07 relative RMS over 500 points (tolerance 0.001)
+  Largest |ΔS|  1.02E-06 at 780 MHz
+  σmax fitted   1.000001 at 766.62 MHz
+  σmax passive  0.999999 at 1.0002 GHz
+  Change        1.28E-06 relative RMS of S over the points
+bandpass_1ghz.s2p starts at 20 MHz; the fit takes its DC value from the two lowest points, as a transient run does.
+
+Wrote bandpass.cir (a SPICE subcircuit of the passive fit, order 6, pins p1..p2 ref)</code></pre>
+<p>The file is a lossless band-pass, so its data is passive, yet its fit peaks just above 1 between two of
+its points. Making it passive changed S by about one part in a million.</p>
+<p><strong>σmax fitted</strong> and <strong>σmax passive</strong> are the passivity of the fitted <strong>model</strong>, before and after it
+was made passive, checked between the file's points and far above them. They say nothing about the
+data's own passivity, which <a href="#check"><code>check</code></a> measures.</p>
+<p><code>-o model.cir</code> writes the passive model as a <code>.subckt</code> named after the file, with one pin per port
+and a reference pin, <code>p1 … pN ref</code>. It uses resistors, capacitors and voltage-controlled sources only,
+so any SPICE simulator reads it, and so does circuitRF's own
+<a href="spice-import.html">SPICE import</a>. Its header comment names the source file, the order and the fit
+error. Every port is referred to the same Z0, the file's reference impedance; a file whose ports have
+different references is refused.</p>
+<p>A fit is refused, by its code, when the file has too few points
+(<code>snp.fit.too-few-points</code>), when its ports have different references (<code>snp.fit.mixed-reference</code>), when no
+order up to the fitter's limit meets the tolerance (<code>snp.fit.tolerance-missed</code>), or when the model
+cannot be made passive (<code>snp.fit.not-passive</code>). A refused fit is never written. A fit that was made
+passive by changing S more than the tolerance is written, with the warning
+<code>snp.fit.passivity-change</code> saying by how much.</p>
 <h3 id="snp-exit">What it reports, and the exit code</h3>
 <p>A file whose name claims a different port count, whose frequencies are not strictly increasing, or
 whose reference impedance has no positive resistance, is reported in the viewer's own sentence and the
 command exits <strong>1</strong>. Anything you asked to be written is written first: a picture of a broken file is
 still the picture the window shows of it.</p>
-<p>Passivity, reciprocity and causality are not this verb's business. <a href="#check"><code>check</code></a> measures all three.</p>
+<p>A refused fit exits <strong>1</strong> too, and writes no subcircuit. A warning or a note from the fit exits 0.</p>
+<p>The data's passivity, reciprocity and causality are not this verb's business. <a href="#check"><code>check</code></a>
+measures all three.</p>
 <h2 id="convert"><code>convert</code> — layout interchange</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf convert &lt;input&gt; -o &lt;output&gt; [options]</code></pre>
 <p>Reads a layout in any format circuitRF understands and writes it in any other. It is the same reader

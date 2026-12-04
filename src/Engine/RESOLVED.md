@@ -5840,3 +5840,25 @@ no thermal node, a pure Rth would act at every harmonic, and a transfer Z_th has
   is skipped when the directive asks for neither.
 - **No library** (a test's `new HbEngine(nl, tb)`): the re-elaboration uses an empty `Elaborator`, which a flat bench needs.
 Gate: `HbElectrothermalTests` (closed forms on a diode with `Eg=0 Xti=0`, whose P is exactly linear in kelvin).
+
+## A Touchstone file's rational fit as a report and a SPICE subcircuit (2026-12-04)
+
+`RationalFileFit` (`circuitrf snp --fit`, the S-Parameter Viewer's Fit, `snp -o x.cir`) has no fitter
+of its own. It calls `TransientRealization.FitFile`, the call and the cache a transient run makes for an
+SnP block; the cache entry now also keeps the fit before enforcement and the samples it was fitted to.
+A run reads neither, so its numbers are unchanged, and `RationalFitExportTests` holds the two reports of
+one file equal.
+
+Three things worth knowing:
+
+- **A passive file can fit to a non-passive model.** The committed band-pass
+  (`testdata/transient/bandpass_1ghz.s2p`, lossless) fits at order 6 with σmax 1.00000096 at 767 MHz,
+  between two of its points; enforcement brings it to 0.99999906 at a change of 1.3e-6. The fit's
+  passivity and the data's (`TouchstoneHealth`) are different quantities, and both reports say so.
+- **The textbook 2×2 σmax is ill-conditioned exactly where it is used.** σ1² = (‖S‖F² +
+  √(‖S‖F⁴ − 4|det S|²))/2 cancels catastrophically when σ1 ≈ σ2 ≈ 1, which is every nearly lossless
+  two-port: it disagreed with `RationalPassivity.Sigma` by 2.5e-9 on the band-pass. An independent
+  check should use an SVD (NumFlat's `Svd()`), not that formula.
+- **The subcircuit uses R, C, E and G only.** A current-controlled source would import through
+  circuitRF's SPICE reader as an SDD; voltage-controlled ones import as linear VCVS/VCCS, so the
+  read-back gate runs an ordinary S-parameter analysis. It reproduces the fit to |ΔS| 7e-15.

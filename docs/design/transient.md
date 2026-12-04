@@ -300,6 +300,12 @@ fit order with a pole closer to the jω axis than a damping of 1e-6 is not taken
 not fitted but placed: one damped resonator pair on each harmonic, the residues solved so every harmonic takes its band's
 impedance exactly (a fit asked for the harmonics alone puts undamped poles on them).
 
+A Touchstone file's fit is also reachable without a run: `circuitrf snp --fit`, the S-Parameter
+Viewer's Fit and `snp -o x.cir` (`sparameter-viewer.md`, "The rational fit") read
+`TransientRealization.FitFile` over DC to the file's top, the call and the cache a run makes for an
+SnP block. The cache entry keeps the fit before enforcement and the samples for them; a run's numbers
+do not change.
+
 ### 5.5 Refused elements
 
 Behavioural frequency-domain system blocks whose definition is a spectrum operation (Mixer, the System Amplifier's

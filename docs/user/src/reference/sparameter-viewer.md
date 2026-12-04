@@ -4,7 +4,7 @@ slug: reference/sparameter-viewer.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > S-Parameter Viewer
 lede: A Touchstone file at a glance - what it states, its reflections on a Smith chart, its transmissions on a polar chart, and every term in dB and phase over the file's own frequency range.
-keywords: S-Parameter Viewer, Touchstone, Touchstone 2, ts, s2p, sNp, SNP, SnP, S-parameters, Smith chart, polar chart, magnitude, phase, S11, S21
+keywords: S-Parameter Viewer, Touchstone, Touchstone 2, ts, s2p, sNp, SNP, SnP, S-parameters, Smith chart, polar chart, magnitude, phase, S11, S21, rational fit, vector fitting, passivity, SPICE subcircuit
 ---
 
 <nav class="toc">
@@ -16,6 +16,7 @@ keywords: S-Parameter Viewer, Touchstone, Touchstone 2, ts, s2p, sNp, SNP, SnP, 
 <li><a href="#plots-shown">Choosing the plots</a></li>
 <li><a href="#terms">Choosing which terms to draw</a></li>
 <li><a href="#findings">Findings</a></li>
+<li><a href="#fit">The rational fit</a></li>
 <li><a href="#saving">Saving it as a Data Display</a></li>
 <li><a href="#headless">Running it headless</a></li>
 <li><a href="#limits">What it will not do</a></li>
@@ -149,6 +150,32 @@ Passivity, reciprocity and causality are not reported here. An amplifier has gai
 not reciprocal, and neither is a defect in a file; [`circuitrf check`](cli.html#check) measures all
 three and leaves the judgement to you.
 
+## The rational fit {#fit}
+
+**Fit**, on the **Rational fit** card, fits the file with the rational model a
+[transient](transient.html#elements) run steps in its place: the same fit, from DC to the file's
+highest frequency. The card then lists:
+
+| | |
+|---|---|
+| **Fit order** | The number of poles chosen, and the band fitted. The lowest order that meets the tolerance is taken. |
+| **Fit error** | The RMS of the difference between the fit and the file over the file's points, relative to the RMS of the data. The tolerance is 0.001. |
+| **Largest \|ΔS\|** | The largest difference of any term at any of the file's points, and where. |
+| **σmax fitted** | The largest singular value of the fitted S, and where it peaks. Above 1 the model makes energy somewhere. |
+| **σmax passive** | The same after the fit was made passive, or *passive as fitted* when it already was. |
+| **Change** | How much making it passive changed S, when it changed it at all. |
+
+These are properties of the **model**, not of the data. The model is checked between the file's
+points, far above the band and at infinite frequency, so a passive file can fit to a model that
+overshoots between two points, and a file that makes energy gives a model that does too until it is
+corrected. The data's own passivity is a separate question, and [`circuitrf check`](cli.html#check)
+answers it.
+
+A note under the lines says what the fit had to assume, such as a DC value taken from the two lowest
+points, or why it stopped: a fit that misses its tolerance at the highest order it tries is shown but
+not made passive. [`circuitrf snp --fit`](cli.html#snp-fit) prints the same lines, and `-o model.cir`
+writes the passive fit as a SPICE subcircuit.
+
 ## Saving it as a Data Display {#saving}
 
 The viewer keeps nothing of its own. **Save as Data Display** in the header writes
@@ -164,14 +191,17 @@ The terms you had ticked stay ticked.
 ## Running it headless {#headless}
 
 [`circuitrf snp`](cli.html#snp) prints this pane's lines, and `-o` draws the four plots or writes the
-same Data Display the button does.
+same Data Display the button does. `--fit` adds the rational fit's lines, and `-o` with `.cir` writes
+the fit as a SPICE subcircuit.
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf snp amp.s2p
-<span class="prompt">$ </span>circuitrf snp coupler.s4p --params reflections,S21 -o coupler.svg</code></pre>
+<span class="prompt">$ </span>circuitrf snp coupler.s4p --params reflections,S21 -o coupler.svg
+<span class="prompt">$ </span>circuitrf snp filter.s2p --fit -o filter.cir</code></pre>
 
 ## What it will not do {#limits}
 
-It does not check passivity, reciprocity or causality.
+It does not check the data's passivity, reciprocity or causality. The **Rational fit** card reports
+the passivity of the fitted model only.
 
 It reads the Touchstone files the rest of circuitRF reads, version 1 and version 2
 ([File Formats](file-formats.html)). A Touchstone 2 file's `[Reference]` shows under **Reference**, per
