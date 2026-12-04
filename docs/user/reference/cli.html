@@ -1307,6 +1307,9 @@ variables, the snap line gives the cost with ideal components in the parts' plac
 real parts, the difference the parts' parasitics make. The <code>--json</code> document carries the same as <code>parts</code>
 (the chosen <code>part</code> and the <code>vendorlib://</code> reference of its <code>file</code>, which is what the instance's Name and
 File are written as) and <code>snap.idealParts</code>.</p>
+<p>A <a href="optimization.html#pareto">multi-objective</a> run (<code>algorithm=nsga2</code>) adds a <strong>Front</strong> table after the
+goals: one row per design no other beats on every goal, with each goal's value and its own cost, then
+each variable. The <code>--json</code> document carries it as <code>front</code>, and <code>-o</code> writes it as group <code>pareto</code>.</p>
 <table>
 <thead>
 <tr>
