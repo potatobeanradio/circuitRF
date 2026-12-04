@@ -104,4 +104,21 @@ public static class ShallowImageCore
         }
         return sum;
     }
+
+    /// <summary>
+    /// Drops from a per-mesh memo of these integrals every entry whose depth is not among <paramref name="current"/>, the
+    /// images the fill about to run will ask for. A fitted image moves with frequency, so without this a sweep adds a
+    /// set of entries at every point and never reads them again; a thin film's own images keep their depths and their
+    /// entries. A dropped entry is recomputed by the same arithmetic, so the fill is unchanged bit for bit.
+    /// </summary>
+    internal static void KeepDepths(System.Collections.Concurrent.ConcurrentDictionary<(int, Complex), Complex> memo,
+                                    IEnumerable<IReadOnlyList<ComplexImage>?> current)
+    {
+        if (memo.IsEmpty) return;
+        var keep = new HashSet<Complex>();
+        foreach (var list in current)
+            if (list is not null) foreach (var im in list) keep.Add(im.Depth);
+        foreach (var key in memo.Keys)
+            if (!keep.Contains(key.Item2)) memo.TryRemove(key, out _);
+    }
 }
