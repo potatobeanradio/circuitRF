@@ -229,6 +229,10 @@ the boundary takes each half's value, at 0 Hz as at every other frequency.
   inside it, and the dielectric residual subtracts both.
 - **A rooftop merge never crosses a film boundary**, and the boundary between a film and its metal is a gridline with
   no graded fan, because it is not an edge of the conductor. The film's outer edges are graded like any other.
+- **Under Band, a film on a curved or angled line is meshed as drawn too.** The film's outline is followed by the band's
+  rows and triangles, so every band cell is wholly film or wholly metal; where the outline crosses a row of turned
+  rectangles, the row is broken there by a short fan of triangles whose edges lie on the outline. A 40 × 20 µm film turned
+  to 45° reads its DC resistance within 0.001 % of the same film at 0°.
 
 ## For advanced users: how circuitRF implements MoM {#implementation}
 
@@ -1268,10 +1272,12 @@ roughly doubles, because a mitre's triangles are no longer than they are wide.
 ### Vias on their outline {#via-walls}
 
 At microwave frequencies a via's current flows on its barrel, not through its middle. Under **Band**, a
-via footprint that is convex, has at most 16 corners and is no wider than four times the via's length
-carries its current on its **outline**: one vertical current per edge of the footprint, and no gridline
-of its own across the metal around it. A larger or irregular footprint — a capacitor's via window, a
-region two metal levels are joined across — stays solid, as it is on the other two models.
+via footprint with 3 to 16 corners that is no wider than four times the via's length carries its current on its
+**outline**: one vertical current per edge of the footprint, and no gridline of its own across the metal around it. The
+footprint may be convex, or not convex as long as none of its edges is very short against the mesh around it (a slot, an
+L). A **round via** drawn with more corners — a backside via flattened to 32 or 64 sides — is meshed as the 12-sided ring
+of the same area. A larger or irregular footprint — a capacitor's via window, a region two metal levels are joined across,
+a post running along a line — stays solid, as it is on the other two models.
 
 Against a 3D solve of a 60 µm via through 100 µm of GaAs at 10 GHz, the outline model puts the via's
 resistance at about twice the solid model's and within 20 % of the 3D answer, which the solid model
@@ -1285,6 +1291,9 @@ hundred vias meshed 7.5 % smaller.
   edge is refused with the edge named; draw a short feed square to the port's side at that end, or set
   Boundary cells to Staircase.
 - **Vias on their outline need the band.** On Staircase and Conformal every via is solid.
+- **A line drawn on two metal levels joined along its length stays on the grid.** See
+  [Lines on two levels](#stacked-lines). On such artwork Band and Staircase give the same mesh where the line is stacked;
+  the band still meshes the single-level metal, the films and the round vias around it.
 
 Where a port's calibration reads the metal beside its feed (a passive neighbour, or a coupled port) and
 the band lies in that window, the run solves on the staircase instead and says so in its notes.
@@ -1447,6 +1456,28 @@ does not have; such a run is meshed on the shared grid instead, and its notes sa
 the local grid can be no faster per frequency, though it has fewer unknowns. Untick it to mesh on the
 shared grid everywhere; with it off, when a mesh is past this machine's memory, the mesh notes name
 **Local grid** and say how many unknowns it would mesh the same artwork at.
+
+### Lines on two levels {#stacked-lines}
+
+On many MMIC processes a line is drawn on both metal levels with a via (a post) along its whole length. It is meshed
+as drawn, on two levels:
+
+- **Both levels are meshed, and the post is a solid via** with a vertical current in every cell of its footprint.
+- **The post's own metal conducts sideways.** Its footprint cells on the lower level carry the post's conductance as
+  well as their own, so the line's DC resistance is all three metals in parallel. Without that a full-width post on
+  3 µm gold would read a stacked line's resistance about 40 % high; at RF it moves the answer by a VSWR of about 1.001.
+- **A port on a stacked feed is referenced to the ground plane at every frequency**, and the run's notes say so.
+- **A stacked line is not meshed by the band, and is not a stacked region** (it is too narrow for one): its curves and
+  angled edges are staircased. Meshing the two levels as one sheet was measured and rejected: on a 20 µm line over
+  100 µm of GaAs it put the line's impedance 4.5 % and its propagation constant 2.5 % high, because a line that narrow is
+  mostly fringing field, part of which stays between the two levels. On a curved 20 µm stacked line the staircase's own
+  error measured a reflection VSWR of 1.02 to 1.04.
+- **A stacked line up to about 5 mm long solves at 30 GHz.** The posts' vertical currents are short and high above the
+  ground plane, so the range their kernel is validated over is wider than for a via down to the ground plane. A backside
+  via in the same layout brings back the tighter limit, set by the distance between it and the farthest post.
+
+To see what the staircase costs on your own stacked artwork, solve it once more with **Boundary cells** set to
+**Staircase** and compare: where only stacked lines are curved, the two meshes are the same.
 
 ### Small IC cells and via arrays
 

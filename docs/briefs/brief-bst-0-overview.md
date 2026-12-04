@@ -35,7 +35,20 @@ What follows from it:
 - **Brief 5 shrinks** to the docs, the example and the discussion reply for briefs 3, 4 and 6. There is no
   `StackedConductors` default to decide. The reply says plainly that stacked lines stay staircased, and why.
 
-## Where the product stands today
+## Status after BST-5 (2026-12-03)
+
+Briefs 1, 3, 4, 5 and 6 have landed. The band now meshes round backside vias (3) and films (4) on MMIC artwork. Stacked
+lines stay on the two-level model, staircased, and that model is corrected (6). **Of the three things the discussion
+asked for, the one it ranked first is not done.** Building the stacked example for brief 5 found two more things that
+stop an ordinary GaAs MMIC layout whatever the boundary-cell model (`RESOLVED.md` §BST-5 §3):
+- **Ground vias far apart are refused above about 10.6 GHz.** A 20 GHz divider's backside vias are about 2.8 mm apart,
+  past G_A^zz's validated ρ/λ 0.1 for a via through the whole substrate. Brief 7.
+- **A stacked divider is about 4× the unknowns of the same divider on one level** (24,145 against 6,196, ~17 GB a
+  point). Brief 8.
+
+The example was not shipped (owner's decision). **The reply to the discussion waits until briefs 7 and 8 have landed.**
+
+
 
 The band ships as the product default since PCM-9. It works on single-level artwork: every shipped divider, filter and
 taper meshes its curved and angled edges as drawn. A field test on GaAs MMIC layouts gets no band at all. The run log
@@ -132,9 +145,11 @@ unknowns, to remove a 1.02–1.04 VSWR staircase error on a curve".
 | `brief-bst-6-stacked-lines-in-todays-model.md` | The four faults BST-1 found in today's two-level model of a stacked line: a de-embedded stacked feed above the crossover, the feed clearance on a wider top metal, the post's lateral conduction, and G_A^zz's range on a long line. **Next** | Spike + build | 1 |
 | `brief-bst-3-round-and-polygonal-via-walls.md` | Part A: how many wall panels a round via needs, and whether convexity is still required. Part B: re-flattening and the relaxed rule | Spike + build | — |
 | `brief-bst-4-films-in-the-band.md` | Film outlines as band constraints, the film sheet class on band elements, the film veto removed | Build | — |
-| `brief-bst-5-defaults-docs-and-example.md` | Docs, the every-example table, a stacked MMIC example, and a reply drafted for the discussion. Its `StackedConductors` default, panel and `.cem` key went with brief 2 | Build | 6 (3, 4 if built) |
+| `brief-bst-5-defaults-docs-and-example.md` | Docs, the every-example table, a stacked MMIC example, and a reply drafted for the discussion. Its `StackedConductors` default, panel and `.cem` key went with brief 2. **Landed without the example** (owner), and with the reply held back | Build | 6 (3, 4 if built) |
+| `brief-bst-7-ground-vias-far-apart.md` | Backside vias ~2 mm apart at 20–30 GHz: measure G_A^zz's fit out there, then widen the limit by class or take the direct kernel only for the span pairs that need it | Spike + build | 6 |
+| `brief-bst-8-stacked-line-unknowns.md` | The stacked line's unknown count: the transmission-line mesh, fewer vertical unknowns along a uniform post, interior merge with two-level edges, the accelerator's memory path | Spike + build | 6 (7 for F3's solve) |
 
-**Order from here: 6, then 3 and 4 in either order, then 5.** Briefs 3 and 4 are independent of 1, 2 and 6 and of each
+**Order from here: 7, then 8, then the reply.** (Was: 6, then 3 and 4 in either order, then 5; all landed.) Briefs 3 and 4 are independent of 1, 2 and 6 and of each
 other. Each can be dropped without touching the rest.
 
 ## Decisions already made
@@ -170,6 +185,11 @@ other. Each can be dropped without touching the rest.
   solid post joining two levels.
 - **Later:** whether a design ever makes the staircase error on a stacked curve matter enough to build the two-level
   band.
+- **After brief 7:** widen the range by class, take the direct kernel where needed, or both.
+- **After brief 8:** which candidates are built, and their product defaults; and, if F3 then runs on a 16 GB machine,
+  whether the stacked example ships.
+- **Ask for a real layout** (or a cut-down one) when the reply goes out: every number here comes from our own
+  stand-in.
 
 ## Rules that apply throughout
 

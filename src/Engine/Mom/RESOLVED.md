@@ -18018,3 +18018,62 @@ resistor.
 
 The band's answer is symmetric (S22 = S33, S21 = S31, as the layout is); the staircase's is not. The transmission |ΔS| is
 phase: the two meshes give the ring's arcs different electrical lengths. BST-2 is not built, so BST-1's F3 was not run.
+
+## BST-5 — what BST-3, -4 and -6 move on the examples; the docs (2026-12-03)
+
+Brief: `docs/briefs/brief-bst-5-defaults-docs-and-example.md`, shrunk by BST-1's no-go (overview §Status): no merge, so
+no `StackedConductors` default, panel row, `.cem` key or CLI spelling to add. Harness: `tools/PcmBandSpike --bst5
+census|posts` (`Bst5.cs`), Release, on a copy of `examples/`, one solve at a time under an RSS watchdog.
+
+### 1. The every-example census (`--bst5 census`, preflight, no solve, 14 s for all 45 planar setups)
+
+At each setup's own settings: which of the three briefs has anything to act on.
+
+- **BST-3 (round and non-convex walls): none.** No shipped setup has a wall re-flattened from a circle or a non-convex
+  wall; the wall vias are those PCM-9 counted (Balun 2, Pad 2, MMIC Component Ports 4, Filter Board 2, Through-Silicon
+  Via 1, Interdigital 5, Lumped LC 1), all already eligible.
+- **BST-4 (films in the band): none.** No planar setup carries a film on a level with an oblique edge, and no band
+  element lands on a film. The two shipped TFRs are off the band: `MMIC Wilkinson` has no `.cem` (its TFR is measured in
+  §BST-4 gate 5, on the grid in both meshes), and `PDK PCells/ThinFilmResistor` is refused on its own account (nothing on
+  a layer its setup names), as at PCM-9.
+- **BST-6 (the post sheet, product `Lower`): three setups** — `PDK PCells/SpiralResonator`, `Passivated Pad/2 Probe Pad`,
+  `Via Contact Resistor/ViaResistor`.
+
+Every other column matches §PCM-9 §2's census except small band-count drifts from the band work that followed it (PCM-10:
+e.g. Bagley 441 → 432 band elements, Wilkinson 400 → 368, Hairpin 282 → 236), none from this series.
+
+### 2. Where the post sheet acts (`--bst5 posts`, the sweep cut to start, centre and stop)
+
+`PostSheet = Lower` (the product's) against `None`; complex VSWR between the reflections, |ΔS| over every entry.
+
+| Setup | N | Lower s | None s | worst VSWR | at | worst \|ΔS\| |
+|---|---|---|---|---|---|---|
+| PDK PCells/SpiralResonator | 2,203 | 56 | 55 | 1.0001 | S11 @ 3 GHz | 1e-4 |
+| Passivated Pad/2 Probe Pad | 818 | 185 | 188 | 1.0000 | — | < 5e-5 |
+| Via Contact Resistor/ViaResistor (DC only) | 4,613 | 0 | 0 | 1.0000 | — | < 5e-5 |
+
+No shipped answer moves by more than the fourth decimal.
+
+### 3. The stacked example — not shipped (owner's decision, 2026-12-03)
+
+R-bst5-6 asked for BST-1's F3 (the `MMIC Wilkinson` with every line stacked, three ground pads with 32-gon backside
+vias) as a second cell of that workspace. Measured with `em --dry-run`, 10–30 GHz, product mesh:
+
+| Variant | N | memory a point | verdict |
+|---|---|---|---|
+| F3 as drawn | 24,145 | ~17 GB | **refused above ~10.6 GHz**: the three backside vias are 2,827 µm apart, ρ/λ 0.283 at 30 GHz against the 0.1 a ground via keeps (BST-6's 0.5 is for posts alone) |
+| F3 as drawn, 40 GHz top | — | — | refused: the backside via is k·ℓ 0.301 at 40 GHz, above 0.3 |
+| no pads or backside vias | 21,987 (Band = Staircase) | ~15 GB | solves |
+| no pads, 3 cells across | 15,772 | ~7.9 GB | solves; ~10 min factoring alone |
+
+None is an example a 16 GB machine runs in reasonable time at the design's 20 GHz, so none ships. **Band N equals Staircase
+N on the stacked Wilkinson** (21,987 both): the band takes nothing on a stacked line, which is what the docs now say.
+
+### 4. Docs
+
+`docs/user/src/reference/mom-engine.md`: a **Lines on two levels** section (`#stacked-lines`: both levels meshed, a solid
+post, the post's metal conducting sideways, a stacked feed grounded at every frequency, why the band and the one-sheet
+merge do not apply, the ~5 mm at 30 GHz range, how to compare against Staircase); the via-walls rule as BST-3 left it (3–16
+corners, convex or simple non-convex, a round via as the 12-gon of its area); a band-limits bullet; a films bullet (BST-4).
+`em-setup.md`'s Boundary cells row points at it. Both pages regenerated with DocGen `--page`; the Docs test classes pass.
+The panel has nothing new (its row went with brief 2), so there is no `src/Ui/Layout/Em/RESOLVED.md` §BST-5.
