@@ -384,9 +384,11 @@ internal static class ViaZIntegral
     /// is a measured argument rather than the mesh-derived spacing the fill's own remainder table
     /// uses — see M2's own convergence measurement.</para>
     /// </summary>
+    /// <param name="parallel">Passed to <see cref="PlanarKernelSet.GetDirectMinusStaticAsymptotes"/>: the fill's settings,
+    /// to run each table's samples on its row loop. The terms are the same bit for bit either way.</param>
     public static PlanarKernelTerms AveragedTermsDirect(
         PlanarKernelSet set, GreensKernel kernel, Span si, Span sj, int nz,
-        PlanarExtractionOrder order, double rhoFloor, double rhoMaxM, int samples)
+        PlanarExtractionOrder order, double rhoFloor, double rhoMaxM, int samples, PlanarFillSettings? parallel = null)
     {
         var (zi, wi) = Nodes(si, nz);
         var (zj, wj) = Nodes(sj, nz);
@@ -396,7 +398,7 @@ internal static class ViaZIntegral
         for (int a = 0; a < nz; a++)
         for (int b = 0; b < nz; b++)
             parts.Add((wi[a] * wj[b] * norm,
-                       set.GetDirectMinusStaticAsymptotes(kernel, zi[a], zj[b], rhoMaxM, samples)));
+                       set.GetDirectMinusStaticAsymptotes(kernel, zi[a], zj[b], rhoMaxM, samples, parallel)));
 
         return PlanarKernelTerms.Combine(parts, order, rhoFloor);
     }

@@ -147,7 +147,7 @@ public static partial class PlanarBandFill
                     if (st.DirectScalarKernel)
                     {
                         split = set.GetDirectMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow, rhoMaxQ,
-                                                                st.ScalarTableSamples);
+                                                                st.ScalarTableSamples, st);
                         tq = split.Terms.With(st.Order, cores.RhoFloorM);
                         rq = tq.Remainder;
                     }
@@ -165,7 +165,7 @@ public static partial class PlanarBandFill
                         if (st.DirectScalarKernel)
                         {
                             tqFar = set.GetDirectMinusShallowImages(GreensKernel.ScalarPotential, za, zb, 0.0, rhoMaxQ,
-                                                                    st.ScalarTableSamples).Terms.With(st.Order, cores.RhoFloorM);
+                                                                    st.ScalarTableSamples, st).Terms.With(st.Order, cores.RhoFloorM);
                             rqFar = tqFar.Remainder;
                         }
                         else

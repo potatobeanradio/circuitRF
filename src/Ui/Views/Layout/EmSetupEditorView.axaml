@@ -2282,6 +2282,11 @@
                           IsChecked="{Binding ViewModel.WallDerivativeTable}"
                           IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
                           ToolTip.Tip="Where a via is meshed on its outline (a wall), the rows that touch it evaluate one Green's-function derivative at every quadrature node, and on a board with wall vias that is often the largest part of the fill. This builds a table of it once per frequency instead, the singular part kept exact. S moves by round-off. A layout without wall vias is unchanged."/>
+                <CheckBox Name="ReuseViaWeightsCheck" FontSize="11"
+                          Content="Reuse the via weights across frequencies"
+                          IsChecked="{Binding ViewModel.ReuseViaWeights}"
+                          IsEnabled="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNull}}"
+                          ToolTip.Tip="Where a via sits on the grid (a solid footprint on a layered part), its entries against the metal near it integrate one radial table at hundreds of thousands of points, often the largest part of the fill. Those points depend on the mesh only, so this collects them into weights at the first frequency and every later frequency reads a short sum. S moves by round-off. The first frequency costs what it did; a layout without grid vias is unchanged."/>
 
                 <!-- ── PCAL2 — the calibration override. The de-embedding checkbox that stood
                      here is GONE: R-pcal2-3 added it only so the mesh-ceiling refusal's recommended

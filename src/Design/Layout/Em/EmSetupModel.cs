@@ -719,6 +719,15 @@ public sealed class EmSetup
     public bool WallDerivativeTable { get; set; }
 
     /// <summary>
+    /// <b>Reuse a grid via's quadrature weights across frequencies</b> (<c>PlanarFillSettings.ReuseViaWeights</c>). The
+    /// entries between a via and the metal near it integrate one radial table at hundreds of thousands of points, and
+    /// the table's sample weights depend on the mesh only; this builds them at the first frequency and each later one
+    /// reads a short sum. S moves by round-off. It helps on layered parts with grid vias; elsewhere it changes nothing.
+    /// Off by default. Nullable + omitted at its default in the <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool ReuseViaWeights { get; set; }
+
+    /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
     /// zero-thickness sheet, so it has no sidewalls: the fringing capacitance a thick strip adds is
     /// missing and Z0 reads high (measured: a 25 µm copper 50 Ω line read 54.4 Ω where a 3D solve and
@@ -1152,6 +1161,7 @@ public sealed class EmSetup
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
         if (SimdFactor)                                          set.Add("SimdFactor");
         if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
+        if (ReuseViaWeights)                                     set.Add("ReuseViaWeights");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
@@ -1233,6 +1243,7 @@ public sealed class EmSetup
         AcceleratedSolve       = AcceleratedSolve,
         SimdFactor             = SimdFactor,
         WallDerivativeTable    = WallDerivativeTable,
+        ReuseViaWeights        = ReuseViaWeights,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,

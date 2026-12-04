@@ -1946,8 +1946,8 @@ and failing to converge at 140. Growing the structure is well behaved; over-refi
 where the iteration count goes.</p>
 <h2 id="faster-solves">Faster solves</h2>
 <p>A planar frequency point is two jobs: <strong>filling</strong> the matrix and <strong>factoring</strong> it. Which one leads depends on the
-layout. Two switches under <strong>Solver options ▸ Faster dense solve</strong> each make one of them faster. Both are off by
-default; neither changes the mesh or the problem, and each moves S by round-off only. The sampler
+layout. Three switches under <strong>Solver options ▸ Faster dense solve</strong> each make one of them faster. All three are off
+by default; none changes the mesh or the problem, and each moves S by round-off only. The sampler
 (<a href="#adaptive-sampler">Choosing the sampler</a>) is the other half: it solves fewer points, and these make each point cheaper,
 so the two multiply.</p>
 <p><strong>Vector (SIMD) factor</strong> (<code>&quot;SimdFactor&quot;: true</code>). The dense factorisation's inner update runs on 256-bit vectors with
@@ -1960,9 +1960,21 @@ outline (<a href="#via-walls">Vias on their outline</a>), the rows that touch a 
 every quadrature node, and those rows are often the largest part of the fill. With this on, that derivative is built
 once per frequency as a table of Chebyshev pieces in the radial distance, with its singular (logarithmic) part kept
 exact. A layout without wall vias is unchanged.</p>
+<p><strong>Reuse the via weights across frequencies</strong> (<code>&quot;ReuseViaWeights&quot;: true</code>). A via on the grid (a solid footprint on a
+layered part, such as a probe pad's) meets the metal near it through a four-dimensional quadrature over a radial table
+of the Green's-function derivative: hundreds of thousands of points per entry, at every frequency. Where each point
+falls on the table depends on the mesh only, so with this on the first frequency collects every near entry's points into
+weights on the table's samples, and every later frequency's entry is one short sum over its own table. The first
+frequency costs what it did, and the weights take memory (about 70 MB on the Probe Pad example). A layout without grid
+vias is unchanged.</p>
 <p><strong>The wall rows use every core</strong> whichever way these are set: they are filled in parallel over their entries, so a
 board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
 gives is identical to the bit.</p>
+<p><strong>A many-port point uses every core after the factor, too.</strong> With many ports, the back-substitution that turns the
+factor into one solution per port runs its ports in groups across the cores, and the radiation pattern reads each
+grid cell's spectrum from factors worked out once per direction for every distinct cell size and position, not once
+per cell. <strong>The direct via tables</strong> (the ones far-apart vias and vias through a layered part build at each frequency)
+compute their samples across the cores. None of these needs a switch: each gives numbers identical to the bit.</p>
 <p><strong>What they measured.</strong> Three points per layout (the band's start, centre and stop, adaptive sampling off), the whole
 run's wall time including meshing and set-up, one run at a time on a shared 10-core node with the core cap at 10:</p>
 <table>
@@ -2042,8 +2054,52 @@ band rows, not its wall rows, lead its fill. A 0 means S was identical to the bi
 switch off, takes Lumped LC from 43.0 to 25.5 s, Filter Board from 66.7 to 25.4 s and TSV from 172.1 to 105.5 s, with S
 identical to the bit; with the table on as well they run in 18.7, 16.6 and 84.4 s. A layout without wall vias (Hairpin,
 8.8 s) is unchanged.</p>
+<p><strong>What the via weights and the no-switch changes measured.</strong> The same three-point runs, before and after these changes,
+one at a time on a shared Linux node with 10 CPUs reserved:</p>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th style="text-align: right;">Unknowns</th>
+<th>What changed</th>
+<th style="text-align: right;">Before</th>
+<th style="text-align: right;">After</th>
+<th>Worst |ΔS|</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Patch 5×5 (25 ports, vector factor on in both)</td>
+<td style="text-align: right;">13,300</td>
+<td>back-substitution and pattern on every core</td>
+<td style="text-align: right;">716 s</td>
+<td style="text-align: right;">345 s (2.1×)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Microstrip Internal</td>
+<td style="text-align: right;">519</td>
+<td>direct tables on every core</td>
+<td style="text-align: right;">112 s</td>
+<td style="text-align: right;">61 s (1.8×)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Probe Pad</td>
+<td style="text-align: right;">750</td>
+<td>via weights (switch on), direct tables</td>
+<td style="text-align: right;">432 s</td>
+<td style="text-align: right;">215 s (2.0×)</td>
+<td>1.3e-10</td>
+</tr>
+</tbody>
+</table>
+<p>The via weights pay for themselves after the first frequency: on Probe Pad the first point costs what it did and every
+later one is about five times cheaper, so a long sweep gains more than these three points show. The 1.3e-10 is at
+1 GHz, where the pad is nearly lossless and the reflection moves that much under any change of arithmetic order.</p>
 <p><strong>When to turn them on.</strong> The vector factor on any mesh past a few thousand unknowns; the table on any board with wall
-vias. Leave them off to reproduce an earlier result to the bit: a result made with either on is stamped with it, and
+vias; the via weights on a layered part with grid vias and more than a couple of frequencies. Leave them off to
+reproduce an earlier result to the bit: a result made with any of them on is stamped with it, and
 reads as stale against a setup with it off, naming the solver options.</p>
 <h2 id="refusals">What the engine refuses, and why a refusal is better</h2>
 <p>A wrong EM answer is smooth, plausible and expensive — it goes into a design, and the board comes back

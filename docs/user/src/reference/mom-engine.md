@@ -1738,8 +1738,8 @@ where the iteration count goes.
 ## Faster solves {#faster-solves}
 
 A planar frequency point is two jobs: **filling** the matrix and **factoring** it. Which one leads depends on the
-layout. Two switches under **Solver options ▸ Faster dense solve** each make one of them faster. Both are off by
-default; neither changes the mesh or the problem, and each moves S by round-off only. The sampler
+layout. Three switches under **Solver options ▸ Faster dense solve** each make one of them faster. All three are off
+by default; none changes the mesh or the problem, and each moves S by round-off only. The sampler
 ([Choosing the sampler](#adaptive-sampler)) is the other half: it solves fewer points, and these make each point cheaper,
 so the two multiply.
 
@@ -1755,9 +1755,23 @@ every quadrature node, and those rows are often the largest part of the fill. Wi
 once per frequency as a table of Chebyshev pieces in the radial distance, with its singular (logarithmic) part kept
 exact. A layout without wall vias is unchanged.
 
+**Reuse the via weights across frequencies** (`"ReuseViaWeights": true`). A via on the grid (a solid footprint on a
+layered part, such as a probe pad's) meets the metal near it through a four-dimensional quadrature over a radial table
+of the Green's-function derivative: hundreds of thousands of points per entry, at every frequency. Where each point
+falls on the table depends on the mesh only, so with this on the first frequency collects every near entry's points into
+weights on the table's samples, and every later frequency's entry is one short sum over its own table. The first
+frequency costs what it did, and the weights take memory (about 70 MB on the Probe Pad example). A layout without grid
+vias is unchanged.
+
 **The wall rows use every core** whichever way these are set: they are filled in parallel over their entries, so a
 board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
 gives is identical to the bit.
+
+**A many-port point uses every core after the factor, too.** With many ports, the back-substitution that turns the
+factor into one solution per port runs its ports in groups across the cores, and the radiation pattern reads each
+grid cell's spectrum from factors worked out once per direction for every distinct cell size and position, not once
+per cell. **The direct via tables** (the ones far-apart vias and vias through a layered part build at each frequency)
+compute their samples across the cores. None of these needs a switch: each gives numbers identical to the bit.
 
 **What they measured.** Three points per layout (the band's start, centre and stop, adaptive sampling off), the whole
 run's wall time including meshing and set-up, one run at a time on a shared 10-core node with the core cap at 10:
@@ -1781,8 +1795,22 @@ switch off, takes Lumped LC from 43.0 to 25.5 s, Filter Board from 66.7 to 25.4 
 identical to the bit; with the table on as well they run in 18.7, 16.6 and 84.4 s. A layout without wall vias (Hairpin,
 8.8 s) is unchanged.
 
+**What the via weights and the no-switch changes measured.** The same three-point runs, before and after these changes,
+one at a time on a shared Linux node with 10 CPUs reserved:
+
+| Layout | Unknowns | What changed | Before | After | Worst \|ΔS\| |
+|---|---:|---|---:|---:|---|
+| Patch 5×5 (25 ports, vector factor on in both) | 13,300 | back-substitution and pattern on every core | 716 s | 345 s (2.1×) | 0 |
+| Microstrip Internal | 519 | direct tables on every core | 112 s | 61 s (1.8×) | 0 |
+| Probe Pad | 750 | via weights (switch on), direct tables | 432 s | 215 s (2.0×) | 1.3e-10 |
+
+The via weights pay for themselves after the first frequency: on Probe Pad the first point costs what it did and every
+later one is about five times cheaper, so a long sweep gains more than these three points show. The 1.3e-10 is at
+1 GHz, where the pad is nearly lossless and the reflection moves that much under any change of arithmetic order.
+
 **When to turn them on.** The vector factor on any mesh past a few thousand unknowns; the table on any board with wall
-vias. Leave them off to reproduce an earlier result to the bit: a result made with either on is stamped with it, and
+vias; the via weights on a layered part with grid vias and more than a couple of frequencies. Leave them off to
+reproduce an earlier result to the bit: a result made with any of them on is stamped with it, and
 reads as stale against a setup with it off, naming the solver options.
 
 ## What the engine refuses, and why a refusal is better {#refusals}
