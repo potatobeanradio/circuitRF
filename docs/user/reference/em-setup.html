@@ -1430,7 +1430,7 @@ states one of the three with <code>&quot;Auto&quot;: true</code> gets a <code>ch
 mesher's own verdict on whether that is enough — plus the mesh notes. This is the readout that tells you
 a run is about to be too big <em>before</em> you start it.</p>
 <h2 id="solver">Solver options</h2>
-<p>Eight switches. Four of them either change how the same answer is computed or trade time for memory, and
+<p>Ten switches. Six of them either change how the same answer is computed or trade time for memory, and
 change nothing about what is being solved. <strong>Conductor thickness</strong> changes the geometry the solver is
 handed, and so changes the answer, and <strong>Edge ports</strong> changes what an edge port's source is connected to. The two port-de-embedding switches are different in kind and are
 described last: one of them changes the answer, and the other publishes an answer circuitRF would
@@ -1485,6 +1485,18 @@ crossover is much later, around 3,700 unknowns; below that the dense path is fas
 <b>not</b> raise the unknown ceiling: a mesh past the ceiling is refused before a solver is chosen.
 Single metal level only, and no vias.</p>
 </div>
+<p><strong>Faster dense solve</strong> <em>(both off by default)</em>. Two switches that make a frequency point cheaper and move S by
+round-off only; <a href="mom-engine.html#faster-solves">Faster solves</a> says when each helps and what it measured.</p>
+<ul>
+<li><strong>&quot;Vector (SIMD) factor&quot;</strong> factors the dense matrix on 256-bit vectors (128-bit where the processor has no wider
+ones). It helps on meshes of several thousand unknowns, where the factor is a large share of a point. In the
+<code>.cem</code> it is <code>&quot;SimdFactor&quot;: true</code>.</li>
+<li><strong>&quot;Tabulate the wall vias' derivative&quot;</strong> builds, once per frequency, a table of the Green's-function derivative the
+rows touching a wall via read at every quadrature node. It helps on boards whose vias are meshed on their outline;
+a layout without wall vias is unchanged. In the <code>.cem</code> it is <code>&quot;WallDerivativeTable&quot;: true</code>.</li>
+</ul>
+<p>Each key is written only when it is on. A result made with either on carries it in its provenance stamp, so it reads
+as stale against a setup with it off, naming the solver options.</p>
 <p><strong>Dispersion — Kirschning–Jansen correction</strong> <em>(on by default)</em>. The quasi-static cross-section holds
 ε_eff and Z₀ constant with frequency; this correction restores the frequency dependence of a microstrip
 line. It is on by default because the default sweep runs to 20 GHz, where an uncorrected quasi-static
