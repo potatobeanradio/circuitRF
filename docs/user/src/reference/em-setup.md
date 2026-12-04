@@ -668,7 +668,7 @@ On a layout with more than one metal level or a via, the vertical unknowns are s
 machine's memory by that estimate, or when the estimate is only a lower bound, Simulate asks before starting.</p>
 </div>
 
-**Faster dense solve** *(both off by default)*. Two switches that make a frequency point cheaper and move S by
+**Faster dense solve** *(all three off by default)*. Three switches that make a frequency point cheaper and move S by
 round-off only; [Faster solves](mom-engine.html#faster-solves) says when each helps and what it measured.
 
 - **"Vector (SIMD) factor"** factors the dense matrix on 256-bit vectors (128-bit where the processor has no wider
@@ -677,8 +677,12 @@ round-off only; [Faster solves](mom-engine.html#faster-solves) says when each he
 - **"Tabulate the wall vias' derivative"** builds, once per frequency, a table of the Green's-function derivative the
   rows touching a wall via read at every quadrature node. It helps on boards whose vias are meshed on their outline;
   a layout without wall vias is unchanged. In the `.cem` it is `"WallDerivativeTable": true`.
+- **"Reuse the via weights across frequencies"** works out, at the first frequency, how a via on the grid (a solid
+  footprint on a layered part) weighs each sample of its radial table against the metal near it, and every later
+  frequency reads those weights as one short sum. It helps on layered parts with grid vias; the first frequency costs
+  what it did, and a layout without grid vias is unchanged. In the `.cem` it is `"ReuseViaWeights": true`.
 
-Each key is written only when it is on. A result made with either on carries it in its provenance stamp, so it reads
+Each key is written only when it is on. A result made with any of them on carries it in its provenance stamp, so it reads
 as stale against a setup with it off, naming the solver options.
 
 **Dispersion — Kirschning–Jansen correction** *(on by default)*. The quasi-static cross-section holds
