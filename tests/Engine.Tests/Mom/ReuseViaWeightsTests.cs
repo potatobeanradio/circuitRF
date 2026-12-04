@@ -83,4 +83,33 @@ public class ReuseViaWeightsTests(ITestOutputHelper output)
             Assert.True(worst <= 1e-12 * scale, $"{worst / scale:E2}");
         }
     }
+
+    /// <summary>The memory a run is judged on counts the weights before they exist: the bound is never under what the
+    /// build holds and not far over it, the run's own size check sees it, and with the setting off nothing changes.</summary>
+    [Fact]
+    public void TheRun_IsChargedForTheWeights_BeforeTheyExist()
+    {
+        var p = TwoLevel(10e9);
+        var mesh = SurfaceMesher.Mesh(p, PlanarLineFixtures.Coarse).Mesh;
+        var on = Fast with { ReuseViaWeights = true };
+        Assert.Equal(0, PlanarFill.ViaWeightBytes(mesh, Fast));
+        long bound = PlanarFill.ViaWeightBytes(mesh, on);
+        long held = PlanarFill.BuildCores(mesh, on).ViaWeights.Bytes;
+        output.WriteLine($"N = {mesh.Bases.Count}: the weights hold {held} B, charged {bound} B ({(double)bound / held:F2}x)");
+        Assert.InRange(bound, held, 2 * held);
+
+        // The run's own question about its size: the same mesh, the same answer, plus the weights when they are kept.
+        long Asked(PlanarFillSettings fill)
+        {
+            PlanarRunSize? seen = null;
+            var st = new PlanarSolveSettings(Deembed: false) { Fill = fill, Admit = size => { seen = size; return "stop"; } };
+            PlanarPort Port(int k, double x, PlanarPortSide side) => new(k, new EmPoint(x, 50e-6), side, 50.0, LayerIndex: 1);
+            Assert.Throws<PlanarRunDeclinedException>(() => new PlanarKernel().Solve(
+                p, PlanarLineFixtures.Coarse, [Port(1, 0, PlanarPortSide.MinX), Port(2, 100e-6, PlanarPortSide.MaxX)], [10e9], st));
+            return seen!.DenseResidentBytes!.Value;
+        }
+        long off = Asked(Fast), kept = Asked(on);
+        output.WriteLine($"the run asked about {off} B off and {kept} B on");
+        Assert.True(kept > off, "the run's size check does not count the weights");
+    }
 }

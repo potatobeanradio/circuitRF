@@ -241,13 +241,17 @@ public sealed record PlanarMeshReport(
     /// it (0 otherwise). Past the limit on their own they make the ceiling 0, and the sentences say this instead.</summary>
     public long CoreBytes { get; init; }
 
+    /// <summary>What a run that reuses its grid vias' weights holds for them beside the cores, from its first frequency
+    /// on (<see cref="PlanarFill.ViaWeightBytes"/>); 0 when the run does not, or nothing has priced them.</summary>
+    public long ViaWeightBytes { get; init; }
+
     /// <summary>The dense structure's own <see cref="PlanarSystem.ResidentBytes"/> plus
-    /// <see cref="StandardResidentBytes"/>: one frequency point of the whole run.</summary>
+    /// <see cref="StandardResidentBytes"/> and <see cref="ViaWeightBytes"/>: one frequency point of the whole run.</summary>
     /// <remarks>CAP-3 — the structure's cores are this mesh's own, counted (<see cref="PlanarCoreFootprint.For"/>).</remarks>
     public long RunResidentBytes =>
         PlanarSystem.ResidentBytes(UnknownCount,
             PlanarCoreFootprint.For(PlanarBandMesh.HasBand(Mesh) ? null : Mesh, UnknownCount, CellCount))
-        + StandardResidentBytes;
+        + StandardResidentBytes + ViaWeightBytes;
 
     /// <summary>
     /// <b>PCM-5 R-pcm5-7 — the conforming band, per level</b>: what <see cref="PlanarBoundaryCells.Band"/> built on each
