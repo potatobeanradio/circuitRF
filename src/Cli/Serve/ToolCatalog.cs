@@ -2061,7 +2061,23 @@ internal static class ToolCatalog
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the report's display as a PDF, one page per section."),
                     ],
                     "Write the Model Validation Report folder and its Data Display document."),
-            ]),
+                new("sweep", ["model", "sweep"],
+                    [new("path", true, "The passive .cmc the family is imported into.")],
+                    [
+                        new("bench",       "--bench",         OptKind.Path,      "The bench: a .csch or a .cnl with an S-parameter analysis no sweep wraps."),
+                        new("vary",        "--vary",          OptKind.StrRepeat, "key=lo:hi[:levels], a VAR (w=2um:4um:3) or an instance value (X1.Lpad=50um:80um), up to four; levels default 3."),
+                        new("design",      "--design",        OptKind.Str,       "grid (default: every level of every key), ccf (face-centred, with its centre) or lhs (a Latin hypercube of points, the corners added)."),
+                        new("points",      "--points",        OptKind.Integer,   "lhs: the points before the corners."),
+                        new("seed",        "--seed",          OptKind.Integer,   "lhs: the seed the points are drawn with."),
+                        new("analysis",    "--analysis",      OptKind.Str,       "The S-parameter analysis, when the bench has several."),
+                        new("name",        "--name",          OptKind.Str,       "The data set, and its folder beside the .cmc. Default sweep."),
+                        new("em",          "--em",            OptKind.Str,       "on: every point by EM; off: by circuit models. Default: as the analysis says."),
+                        new("emMaxSolves", "--em-max-solves", OptKind.Integer,   "The most uncached EM solves the sweep may start; more is refused before anything is solved. Default 20."),
+                        new("dryRun",      "--dry-run",       OptKind.Flag,      "List the points and the EM count; solve and write nothing."),
+                    ],
+                    "Build a passive family's data from a bench: each point's Touchstone beside the .cmc, imported as one set, the family's parameters set. Points run one at a time; an EM solve takes minutes, so start an EM sweep with async=true."),
+            ],
+            Adapter: [AsyncCall]),
 
         // The PCell Designer, headless (brief-pcd-7 R-pcd7-5): the `pcell` verb's nouns, as `model` carries the Model
         // Composer's. Every noun calls the src/Design function the window calls.

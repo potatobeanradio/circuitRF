@@ -215,7 +215,9 @@ exactly the geometry EM solved. The status line says so, or says that it is not.
 A parametric sweep over the variables of an analysis run by EM solves (or reads from the cache) each of its points.
 A point whose copper connects differently from the first point's is solved as drawn, and the run says so. A yield,
 Monte Carlo or sensitivity run needs too many evaluations to make each one an EM solve, so it is refused with its
-count. Run it by circuit models with `--em off`, or set the analysis to simulate by circuit models.
+count. Run it by circuit models with `--em off`, or set the analysis to simulate by circuit models. To turn a
+sweep's EM results into a model that takes the swept values as parameters, `circuitrf model sweep` solves the points
+and imports them as a passive family ([Passive models](model-composer.html#passive-models)).
 
 ## By EM in 3D {#in-3d}
 

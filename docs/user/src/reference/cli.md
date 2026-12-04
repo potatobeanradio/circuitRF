@@ -1198,6 +1198,7 @@ what it is about), progress on stderr. The formats are in [File Formats](file-fo
 | `explain <doc.cmc>` | The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error and whether it is poorly determined, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing. |
 | `export <doc.cmc> -o <out>` | Writes the model in the format `-o`'s extension names: `.cmodel`, with `--symbol` naming the symbol, or `.va` (also `.vams`), [Verilog-A source](model-composer.html#veriloga) for another simulator, with `--module` naming the module (default: the file name). A `.cmodel` exports to `.va` too, with no document. A table constituent is refused, naming each. `--created` sets a `.cmodel`'s timestamp; a `.va` records the model's own. A passive document exports as a cell: `--cell <workspace> <name>`. |
 | `validate <doc.cmc>` | Compares the document's current model — or `--model x.cmodel` (or a `.cmodel` with `--cmc doc.cmc`) — with its data, at the measurement plane. `--against set,set`, `--tolerance S95=0.02` (also `SMedian`, `IvRelative`, `PowerDb`, `EfficiencyPoints`, `AmPmDegrees`, `ImpedanceVswr`), `--compression dB` for the compression a loadpull is compared at. Exit **3** when a tolerance is missed. |
+| `sweep <doc.cmc> --bench <file> --vary <key>=<lo>:<hi>[:<n>] …` | Builds a passive family's data from a bench (a `.csch` or a `.cnl`). Each `--vary` names a tunable key, a VAR (`w`) or an instance value (`X1.Lpad`), and its range as the bench types it (`w=2um:4um:3`), up to four keys. `--design grid` (the default) runs every one of each key's `n` levels (default 3); `ccf` the face-centred design and its centre; `lhs` a Latin hypercube of `--points N` (`--seed`), with the box's corners added. The bench's S-parameter analysis (`--analysis` when it has several; one no sweep wraps) runs at each point, by EM when it runs by EM (`--em on` or `off` to say). The EM solves are counted first and refused above `--em-max-solves` (default 20); the points then run one at a time. Each point's Touchstone goes to `<name>/<name>_<k>.s<N>p` beside the document (`--name`, default `sweep`), its values in a `! family: w=… L=…` comment with the EM provenance below it, and the folder is imported as a `PassiveSParams` set whose pattern reads them back; a document with no `Family` gets one over the keys (`X1.Lpad` becomes `X1_Lpad`). `--dry-run` prints the points and the count and solves nothing. A solved point stays in the EM cache, so a rerun pays only for the rest. Exit **1** refused, **130** cancelled. |
 | `report <doc.cmc>` | Writes the Model Validation Report folder (`-o`, default `<name>-report` beside the document): `report.npy`, `summary.txt` and every testbench it ran — and its Data Display document, `<folder>.cdd`, beside the folder. `--pdf out.pdf` also draws every tab of it, one page each: the same file the window's Export PDF writes. `--model`, `--sections`, `--classes B,J,F,FInverse`, `--freq`, `--bias vgs,vds`, `--source-2f0 re,im`, `--ropt`, `--disc radius,rings,spokes`, `--pin start,step,max` and `--compression` override the options the document stores. |
 
 A choice the window would ask you for is refused, naming the flag that answers it: a Touchstone import with no
@@ -1213,6 +1214,18 @@ A choice the window would ask you for is refused, naming the flag that answers i
 Then place it — `ComposedFET:X1 g d 0 File=fet.cmodel` — and run it like any device. `fet.va` is the same model for
 another simulator; `--json` adds `result.model.verilogA`: the path, the module, its parameter count and the switches
 that change nothing for this model.
+
+A passive family from a bench, solved by EM over its line width and the middle line's length:
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf model new line.cmc --kind passive
+<span class="prompt">$ </span>circuitrf model sweep line.cmc --bench Line/schematic/Line.csch --vary W=0.8mm:1.4mm --vary L=2mm:4mm --dry-run
+<span class="prompt">$ </span>circuitrf model sweep line.cmc --bench Line/schematic/Line.csch --vary W=0.8mm:1.4mm --vary L=2mm:4mm
+<span class="prompt">$ </span>circuitrf model fit line.cmc --step passive --topology tline-pads
+<span class="prompt">$ </span>circuitrf model export line.cmc --cell . LineFamily</code></pre>
+
+The dry run prints the nine points and the EM count; the sweep solves them one at a time, writes `sweep/sweep_1.s2p` …
+beside the document and imports them as the set `sweep`, a family over `W` and `L`. Over MCP an EM sweep takes minutes:
+start it with `async=true`.
 
 Exit **0** done; **1** refused; **3** finished, but a check failed; **130** cancelled, with nothing written. `fit --step
 all` keeps the steps that finished before a cancellation. Over MCP it is the `model` tool, one mode per noun.

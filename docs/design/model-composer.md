@@ -1415,6 +1415,29 @@ read is refused when the document is read. A document with a family of several p
 (`CmcDocument.CurrentFormatVersion` is the newest read, 2; a new document is 1). `ProposeFile` proposes from the
 block the family holds out by default.
 
+### 15.9 A family built from a bench (`PassiveSweep`, `model sweep`)
+
+`PassiveSweep.Run` builds a family's data from a bench, through `CircuitEvaluation` only. (1) The points, in the
+normalised box: `grid`, every key's `n` levels; `ccf`, `DoeDesigns.FaceCentred` and its centre; `lhs`,
+`SamplingPlan.Create(LatinHypercube, seed, …)` mapped through `SpecialFunctions.NormalCdf` (McKay, Beckman and
+Conover 1979, https://doi.org/10.1080/00401706.1979.10489755), with the 2^d corners from `DoeDesigns.FullFactorial`.
+Repeats are dropped. Every design holds the corners, so a sweep's family is checked against its own hull (§15.7).
+(2) Every point is planned before any is solved (`CircuitEvaluation.Plan`): a `--vary` key that resolves to nothing
+(the `TunableOverrides` note), one that does not reach the copper (`EmEvaluationRecord.Unreached`), and two points of
+the same copper at the layout's database unit (the same EM cache key) are refused, naming the points; the records are
+summarised (`EmSolveCount.Summarise`) and `EmLimitRefusal` refuses above the limit, as the run verbs do
+(`cli.em.too-many-solves`, and `cli.em.model-refused` for an analysis that cannot run by EM). (3) The points run one
+at a time — `OptimizationRun`'s reason: one solve already uses every core and its own mesh's memory — through
+`CircuitEvaluation.Evaluate` with the point's values as tunables; a point that fails stops the sweep there, naming
+it, and what was solved stays in the EM cache. (4) Each point's S is written by `DataSetBuilder.ToSnp` and
+`TouchstoneIO.WriteFile` as `<name>/<name>_<k>.s<N>p` beside the `.cmc`, with a header comment
+`family: <p>=<SI value> …` and `EmResultStamp.Read`'s provenance lines; the files are imported through
+`ModelCommands.Import` with the comment pattern `family: <p>={<p>} …`, and `Settings.Family.Geometry` is set to the keys
+(made identifiers: `X1.Lpad` is `X1_Lpad`) when no family is set. The bench's analysis is its one S-parameter analysis
+(or `--analysis`), refused when a parametric sweep wraps it: the family's points are the sweep. No window: none takes a
+bench, a table of ranges and a long EM job into a `.cmc` cheaply, and the import dialog reads the folder the noun
+writes. The MCP `model` tool has the mode `sweep`, and the tool runs as a job with `async=true`.
+
 ## 16. Where it lives
 
 | Path | What |
@@ -1447,6 +1470,7 @@ block the family holds out by default.
 | `src/Core/Expressions/` | MC-12: `validrange` and `Evaluator.Warn` |
 | `src/Design/Modeling/ModelCommands.cs` | MC-13: the operations no step function was whole — `New`, `Import` (with `Sources`, `FormatOf`, `DefaultName`), `Deembed`, `Fit` (with `AllSteps`, `Configure`, `FitOptions`), `Explain`, `ExportCell`; `CmcFile.ParseDataSet`, `ConservationCheck.RunDevice`/`DefaultThreshold`, `ModelValidationReport.DefaultFolder` |
 | `src/Cli/Model.cs`, `src/Cli/Serve/ToolCatalog.cs` | MC-13: the `model` verb and its MCP tool (`cli.md` §31); `reference cmc`/`cmodel` in `DocumentSchema` |
+| `src/Design/Modeling/Passive/PassiveSweep.cs` | §15.9: `PassiveSweep` (with `SweepRange`, `SweepDesign`, `PassiveSweepSettings`, `PassiveSweepResult`), the `model sweep` noun's work |
 | `src/Design/Modeling/VerilogA/` | MC-26: `CmodelVerilogA` (with `VerilogAOptions`, `VerilogAExportException`), `VaEquation`, `VaAnn`, `VaDomain`, `VaNetwork`, `VaText` (§25) |
 
 ## 17. Gates (MC-1 … MC-12)
@@ -1584,7 +1608,11 @@ out; the chooser alone within 1e-10; the shipped spiral read through `{turns}` f
 engine equals the fitted network to 1e-12; an existing name refused and the cell unchanged; a family cell at
 turns = 2.5 equals its laws to 1e-12 and warns once at 7; a two-parameter cell equals its laws to 1e-12 and warns
 twice with both parameters outside), `PassiveStepFileTests` (Touchstone files named
-`via_{geometry}t` fitted as a family into the `.cmc`, read back, exported from the record). The data is
+`via_{geometry}t` fitted as a family into the `.cmc`, read back, exported from the record), `PassiveSweepTests` (the
+`sweep` verb with `--em off` on a π bench over its `l` and `c`, 3 × 3: linear laws equal to the variables within 1e-9,
+the comments on every file and the values on every point; benchmark tier, real Planar MoM on the through line over its
+middle length and the lines' width, 3 × 3, fitted with `tline-pads`: the family at an unsampled point within max |ΔS|
+0.02 of a direct solve — measured 5.0e-3 — and a second sweep solving nothing). The data is
 `Passive/SyntheticPassiveData.cs`.
 
 ## 18. The window (MC-14)
