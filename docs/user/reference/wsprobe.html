@@ -1564,6 +1564,9 @@ the sweep axis is prepended, which is what gives you a <strong>fan</strong>.</p>
 													SM_Y0 @ TANK dB20
 											</text></g></g></g></g></g></g></svg></span>
 </span><figcaption>The stability margin of a pumped varactor against the small-signal probe frequency, one curve per pump level. The collapse at half the fundamental is a parametric instability, which is the case no linear analysis can see.</figcaption></figure>
+<p>The circuit's ports use the same solve: <code>SParams=yes</code> injects a unit incident wave at each port instead of a probe's
+two injections, and gives <code>HB1.S</code> [ssfreq, i, j], the S-parameters under drive, from which <code>K</code> and <code>mu</code> follow. See
+<a href="simulations.html#hb-sparams">S-parameters under drive</a>. They test the two-port at its ports; a WSProbe looks inside.</p>
 <h3 id="what-to-look-for">What to look for</h3>
 <ul>
 <li><strong>At low drive the harmonic-balance answer tends to the S-parameter answer.</strong> The two analyses

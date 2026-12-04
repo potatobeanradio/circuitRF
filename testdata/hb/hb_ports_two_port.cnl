@@ -1,0 +1,37 @@
+; ============================================================
+; hb_ports_two_port.cnl — S-parameters under drive (SParams=yes).
+;
+; The pumped SDD two-port of testdata/wsprobe/hb_pumped_two_port.cnl, now
+; between two ports: a P1Tone (port 1, flat 50 Ohm, available power Pin)
+; driving the input through a DC block, with the gate bias on a choke, and a
+; Term (port 2) behind the output DC block. Every termination is flat, so the
+; small-signal network is well behaved at any small-signal frequency.
+; ============================================================
+
+f0  = 2e9
+Pin = 0
+Vg  = 0.30
+Vd  = 3.0
+Zl  = 50
+
+SDD:D1  n_p1 0  n_p2 0  \
+  I[1,0]=0.02*_v1 + 0.05*_v1^2 + 0.002*_v2 + 0.001*_v1*_v2  \
+  I[2,0]=0.03*_v2 + 0.04*_v1*_v2 + 0.01*_v1^2  \
+  I[1,1]=0.5e-12*_v1 + 0.15e-12*(_v1 - _v2)  \
+  I[2,1]=0.3e-12*_v2 + 0.2e-12*_v1*_v2 + 0.15e-12*(_v2 - _v1)
+
+; ── Port 1: the drive, a DC block and the gate bias tee ──────────────────────
+P1Tone:P1    n_s 0     Num=1 Pavl=Pin dBm Z=50 Ohm Freq=f0
+C:Cin        n_s n_p1  C=10 pF
+L:Lg         n_p1 n_gb L=20 nH
+R:Rg         n_gb n_gs R=10
+V_1Tone:Vgg  n_gs 0    Vdc=Vg
+
+; ── Port 2: the drain bias tee, a DC block and the load ──────────────────────
+L:Ld         n_p2 n_dr L=2 nH
+R:Rd         n_dr n_sup R=200
+V_1Tone:Vsup n_sup 0   Vdc=Vd
+C:Cout       n_p2 n_out C=10 pF
+Term:T2      n_out 0   Num=2 Z=Zl Ohm
+
+analysis HB1 type=hb Tone=f0 MaxHarm=4 Tol=1e-10

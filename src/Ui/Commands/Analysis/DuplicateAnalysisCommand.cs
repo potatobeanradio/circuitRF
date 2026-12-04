@@ -154,6 +154,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 NoiseOutExpr      = hb.NoiseOutExpr,
                 NoiseSidebandExpr = hb.NoiseSidebandExpr,
                 NoiseContribExpr  = hb.NoiseContribExpr,
+                SParamsExpr       = hb.SParamsExpr,
 #pragma warning disable CS0618
                 SweepVarName      = hb.SweepVarName,
                 SweepStartExpr    = hb.SweepStartExpr,

@@ -120,6 +120,7 @@ public sealed class CschAnalysis
     public string?   HbNoiseOutExpr      { get; set; }
     public string?   HbNoiseSidebandExpr { get; set; }
     public string?   HbNoiseContribExpr  { get; set; }
+    public string?   HbSParamsExpr       { get; set; }
     // brief-sar-9 — a fields analysis ("fields"): the EM block, the frequency, the drive port, the normalisation, averaging.
     public string?   FieldsBlock       { get; set; }
     public string?   FieldsFreqExpr    { get; set; }
@@ -542,6 +543,7 @@ public static class AnalysisSerialization
             HbNoiseOutExpr      = hb.NoiseOutExpr != HarmonicBalanceAnalysis.NoiseOutDefault ? hb.NoiseOutExpr : null,
             HbNoiseSidebandExpr = hb.NoiseSidebandExpr != HarmonicBalanceAnalysis.NoiseSidebandDefault ? hb.NoiseSidebandExpr : null,
             HbNoiseContribExpr  = hb.NoiseContribExpr != Analysis.NoiseContribDefault ? hb.NoiseContribExpr : null,
+            HbSParamsExpr       = hb.SParamsExpr != Analysis.NoiseDefault ? hb.SParamsExpr : null,
 #pragma warning disable CS0618
             SweepVarName      = hb.SweepVarName,
             SweepStartExpr    = hb.SweepStartExpr,
@@ -788,6 +790,7 @@ public static class AnalysisSerialization
             NoiseOutExpr      = dto.HbNoiseOutExpr      ?? HarmonicBalanceAnalysis.NoiseOutDefault,
             NoiseSidebandExpr = dto.HbNoiseSidebandExpr ?? HarmonicBalanceAnalysis.NoiseSidebandDefault,
             NoiseContribExpr  = dto.HbNoiseContribExpr  ?? Analysis.NoiseContribDefault,
+            SParamsExpr       = dto.HbSParamsExpr       ?? Analysis.NoiseDefault,
 #pragma warning disable CS0618
             SweepVarName      = dto.SweepVarName,
             SweepStartExpr    = dto.SweepStartExpr,

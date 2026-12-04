@@ -214,6 +214,7 @@ public static partial class AnalysisDirectiveSchema
             new("SeedTol",    Default: "1e-3", Summary: "The seed runs until consecutive periods of every interface waveform agree within this, relative to its peak, with the change still to come (extrapolated from how fast it shrinks) included."),
             new("SeedPeriods",Default: "auto", Summary: "auto runs the seed until it settles, at most 200 periods; a number runs that many."),
             new("SeedFastBias",Default: "yes", Summary: "yes scales each RF choke whose |X| is more than 50x the impedance it sees at the fundamental (at the DC point), and each block whose |X| is less than 1/50 of it, in the seed run only, to exactly 50x (1/50), so it settles in about eight periods. Harmonic balance solves the unscaled circuit."),
+            new("SParams",    Default: "no",  Summary: "yes adds S [ssfreq, i, j] and Z0 [port]: the ports' S-parameters under drive at each small-signal frequency (needs SSStart/SSStop), each port referred to the termination it presents there, every other port and sideband terminated as the run terminates it. K(), mu() and the other two-port metrics read it. Offset the grid from f0: at f0 the answer depends on the small wave's phase and is NaN."),
         ], RequiredOneOf: [["Tone", "Tone[1]"]]),
 
         new("loadpull", ["lp"],

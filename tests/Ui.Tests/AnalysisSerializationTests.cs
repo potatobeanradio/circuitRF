@@ -836,4 +836,19 @@ public sealed class CschAnalysisRoundTripTests
         var cellStep = Assert.Single(plan.CellSteps);
         Assert.False(cellStep.IsTestBench);
     }
+
+    // ── HB SParams= (S-parameters under drive) ───────────────────────────────
+
+    [Fact]
+    public void HbSParams_RoundTripsThroughTheSchematicDto_AndIsOmittedAtItsDefault()
+    {
+        var on   = new HarmonicBalanceAnalysis("HB1") { ToneExpr = "2e9", SsStartExpr = "1.9", SsStopExpr = "2.1", SParamsExpr = "yes" };
+        var back = (HarmonicBalanceAnalysis)AnalysisSerialization.FromDto(AnalysisSerialization.ToDto(on))!;
+        Assert.True(back.SParams);
+        Assert.Equal("yes", back.SParamsExpr);
+
+        var dto = AnalysisSerialization.ToDto(new HarmonicBalanceAnalysis("HB1") { ToneExpr = "2e9" });
+        Assert.Null(dto.HbSParamsExpr);
+        Assert.False(((HarmonicBalanceAnalysis)AnalysisSerialization.FromDto(dto)!).SParams);
+    }
 }

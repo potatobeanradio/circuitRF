@@ -2003,6 +2003,18 @@ internal static class Check
                 { f.Add(CliDiagnostics.CheckNoiseKeys(path, a.Name, ex.Message)); }
             }
 
+            // S under drive: SParams=yes has a port to read, each with Re Z > 0 on the grid — refused here, before the solve.
+            foreach (var sa in tb.Analyses.OfType<HarmonicBalanceAnalysis>().Where(a => a.SParams))
+            {
+                try
+                {
+                    CircuitRF.Engine.HarmonicBalance.HbPortSDiagnostics.Validate(nl,
+                        CircuitRF.Engine.HarmonicBalance.HbEngine.Resolve(sa, nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or CircuitRF.Core.Expressions.ExpressionException)
+                { f.Add(CliDiagnostics.CheckHbSParams(path, sa.Name, ex.Message)); }
+            }
+
             // NZ-1: Noise=no on a part that can never be noisy is accepted and does nothing, which is worth a word.
             foreach (var ec in nl.Components)
                 if (ec.NoiseOff && !CircuitRF.Engine.SParameterNoise.CanBeNoisy(ec))

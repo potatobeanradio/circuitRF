@@ -695,8 +695,42 @@ public static class HbSmallSignal
         ProbeSite[] probes, double[] ssFreqsHz, int lo, int hi, Complex[][,] wsp,
         Complex[,] yDc, Counters counters, string commensurateWith,
         HbSmallSignalCache cache, int worker, Func<bool>? abort = null)
+        => SolveRange(netlist, extractor, sb, 2 * probes.Length,
+            mnaSize => HbSmallSignalCache.GeometryOf(probes, BranchRows(netlist, probes, mnaSize)),
+            ssFreqsHz, lo, hi, wsp, yDc, counters, ProbeNotes(commensurateWith), cache, worker, abort);
+
+    /// <summary>
+    /// What a sweep says, once, at a degenerate and at a singular point: the key and the sentence. The probes and the
+    /// ports (<see cref="HbPortS"/>) share the solve and word these their own way.
+    /// </summary>
+    public sealed record SweepNotes(
+        string DegenerateKey, Func<double, string> Degenerate, string SingularKey, Func<double, string> Singular);
+
+    /// <summary>The WSProbe's notes, worded as they always were.</summary>
+    private static SweepNotes ProbeNotes(string commensurateWith) => new(
+        "wsprobe.hb-ss-degenerate-frequency", hz => DegeneracyNote(hz, commensurateWith),
+        "wsprobe.hb-ss-singular-conversion-matrix", hz =>
+            $"WSProbe small-signal sweep: the conversion matrix is singular at " +
+            $"{hz / 1e9:G6} GHz, so the wsp entries there are NaN. A singular " +
+            "conversion matrix at a real probe frequency means the linearised periodic " +
+            "system has a pole exactly there — which is what the sweep is looking for, so " +
+            "read the neighbouring points rather than this one.");
+
+    /// <summary>
+    /// The conversion-matrix solve for any set of <paramref name="count"/> unit injections, each read at the same
+    /// <paramref name="count"/> places (<see cref="HbSmallSignalCache.ProbeGeometry"/>): <c>w[fi][p, c]</c> is reading
+    /// <c>c</c> per unit injection <c>p</c> at <c>ω_ss</c>. A WSProbe's geometry is its series and shunt injection
+    /// (<see cref="SolveProbeRange"/>); the ports' is a unit current into each port node, read as that node's voltage
+    /// (<see cref="HbPortS"/>). One chunk of the grid, written by index, as <see cref="SolveProbeRange"/> describes.
+    /// </summary>
+    public static void SolveRange(
+        ElaboratedNetlist netlist, HbLinearExtractor extractor, ISidebands sb,
+        int count, Func<int, HbSmallSignalCache.ProbeGeometry> geometry,
+        double[] ssFreqsHz, int lo, int hi, Complex[][,] wsp,
+        Complex[,] yDc, Counters counters, SweepNotes notes,
+        HbSmallSignalCache cache, int worker, Func<bool>? abort = null)
     {
-        int np = probes.Length, size = 2 * np;
+        int size = count;
         int nInt = extractor.InterfaceCount;
         var nan = new Complex(double.NaN, double.NaN);
 
@@ -713,9 +747,6 @@ public static class HbSmallSignal
         var rhs  = new Complex[nc];
         var vSb  = new Complex[nc];
         var iNl0 = new Complex[nInt];
-
-        Func<int, HbSmallSignalCache.ProbeGeometry> geometry =
-            mnaSize => HbSmallSignalCache.GeometryOf(probes, BranchRows(netlist, probes, mnaSize));
 
         // ── The probe frequencies FIRST, before any sideband-only entry ──────
         //
@@ -740,8 +771,7 @@ public static class HbSmallSignal
             if (sb.IsDegenerate(omegaSs))
             {
                 counters.DegeneratePoints++;
-                netlist.AddWarningOnce("wsprobe.hb-ss-degenerate-frequency",
-                    DegeneracyNote(ssFreqsHz[fi], commensurateWith));
+                netlist.AddWarningOnce(notes.DegenerateKey, notes.Degenerate(ssFreqsHz[fi]));
                 for (int r = 0; r < size; r++)
                 for (int c = 0; c < size; c++) w[r, c] = nan;
                 continue;
@@ -759,12 +789,7 @@ public static class HbSmallSignal
             counters.DenseFactorizations++;
             if (lu.Singular)
             {
-                netlist.AddWarningOnce("wsprobe.hb-ss-singular-conversion-matrix",
-                    $"WSProbe small-signal sweep: the conversion matrix is singular at " +
-                    $"{ssFreqsHz[fi] / 1e9:G6} GHz, so the wsp entries there are NaN. A singular " +
-                    "conversion matrix at a real probe frequency means the linearised periodic " +
-                    "system has a pole exactly there — which is what the sweep is looking for, so " +
-                    "read the neighbouring points rather than this one.");
+                netlist.AddWarningOnce(notes.SingularKey, notes.Singular(ssFreqsHz[fi]));
                 for (int r = 0; r < size; r++)
                 for (int c = 0; c < size; c++) w[r, c] = nan;
                 continue;

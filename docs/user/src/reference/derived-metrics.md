@@ -57,6 +57,10 @@ Two kinds, and they do not mix in one plot:
 Picking one on the wrong plot type is not an error and is not silently ignored — the item is offered but
 **disabled, with the reason on it**. See [Plot Types](plot-types.html).
 
+The metrics also take the S-parameters under drive of a harmonic-balance run, `HB1.S`, whose frequency axis is `ssfreq`
+([S-parameters under drive](simulations.html#hb-sparams)): `K(HB1.S)` and `mu(HB1.S)` are the stability factors at the
+drive the run solved.
+
 ## What every derived metric assumes {#common}
 
 Three assumptions are shared by everything on this page. They are stated once here rather than repeated

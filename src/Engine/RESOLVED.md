@@ -5806,3 +5806,19 @@ summation of the injection does not either; it rises as the drive falls (1.97e-9
 rises with drive (7.09e-9 at −50). `PhasedArrayHbTests` Gate 1 and `PatternCutTests`' HB cut now allow 2e-9. The same change moved
 the PowerAmplifier example's run by at most 9.5e-7 of each cube's peak and Loadpull's by 4.5e-6 (their parity hashes recaptured)
 and Hero2's `hb` golden by round-off on nodes that are zero at those harmonics.
+
+## S-parameters under drive: the ports on the WSProbe's solve, and a parallel copy's tone context (2026-12-03)
+
+`SParams=yes` on an HB directive (`HbPortS`, `docs/design/stability-wsprobe.md` §10.10) runs
+`HbSmallSignal.SolveRange` with a unit current into each port node, read as each port node's voltage. Two findings:
+
+- **A parallel small-signal sweep stamped its netlist copies in S-parameter mode.** `SolveProbesInParallel` (now
+  `SolveInParallel`) elaborated a fresh copy per worker and never gave it the run's tone context, so a P1Tone in a copy
+  stamped `Z[1]` flat with no drive branch and a Tuner had no band ruler. With a frequency-flat P1Tone the answer only
+  moved in its last bits; with per-band `Z[k]` a worker's sidebands saw the wrong terminations. The probes' fixtures
+  drive with `V_1Tone`, which has no such context, so no gate saw it. The single-tone run now keeps its
+  `ApplyToneContext` and applies it to each copy before the copy's extractor is built; the ports' parallel-equals-serial
+  gate is bit-for-bit on a P1Tone-driven fixture.
+- **An entry of `HbSmallSignalCache` is one geometry's.** `W`, `T` and `I_src` are stored per frequency for the geometry
+  that filled them, so the ports keep their own cache and counters; sharing the probes' cache would hand one geometry's
+  blocks to the other.

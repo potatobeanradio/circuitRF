@@ -1089,6 +1089,57 @@ the direct response to 95% of it over the pump range in which the crossing appea
 response is measurably the wrong observable there: the tank's resonance moves with the pump's average
 capacitance and pulls the tickle off resonance, hiding the parametric gain underneath.)
 
+### 10.10 Port injections: S-parameters under drive
+
+`SParams=yes` on an HB directive runs §10.2's solve with the circuit's ports as the stimulus instead of the probes, and
+writes `S` [ssfreq, i, j] and `Z0` [port]. Nothing about the conversion matrix changes; `HbSmallSignal.SolveRange` takes
+any set of injections, each read at the same places (`HbSmallSignalCache.ProbeGeometry`), and `SolveProbeRange` is it with
+§10.3's geometry. `HbPortS` holds the port half.
+
+**The injection is a Norton current.** The HB linear partition already contains every port's termination: a Port or
+Term stamps `1/Z` to its reference (`PortModel.TerminationAdmittance`), a P1Tone its `Z_Port` at the band impedance behind
+a drive branch that is a short to any small-signal current (the solve builds its own right-hand side and never reads a
+source value). So a unit incident power wave at port `j` is exactly the S-parameter engine's wave-path current
+`I_inj = 2√Re Z0_j / Z0_j`, into the + node and out of the − node, at the `k = 0` sideband only.
+
+**Node geometry, ports by incidence.** The injections are a unit current into each distinct non-ground port node, read
+as that node's voltage (`InjectRow = ReadRow = node − 1`, nothing negated), so the solve returns the node transimpedance
+`w[p, c]`. A port is a column of the incidence matrix `E` (+1 at its + node, −1 at its − node), and
+`Z_port[q, j] = Σ E[p, j]·w[p, c]·E[c, q]`; a differential port needs nothing extra.
+
+**The Kurokawa read**, the wave path's own (K. Kurokawa, "Power Waves and the Scattering Matrix," IEEE T-MTT 13(2),
+pp. 194–202, 1965, [doi:10.1109/TMTT.1965.1125964](https://doi.org/10.1109/TMTT.1965.1125964)): `V_q = Z_port[q, j]·I_inj`,
+`I_q = I_inj·δ_qj − V_q/Z0_q`, `b_q = (V_q − Z0_q*·I_q) / (2√Re Z0_q)`. `Z0` is the termination each port presents at
+`ssfreq`, so a P1Tone's band impedance has to be one value over the grid; a grid that crosses a band edge is refused, as
+is a port with `Re Z ≤ 0` (harmonic balance stamps no termination for such a Port or Term, and the power wave is
+undefined).
+
+**A separate cache.** An entry of `HbSmallSignalCache` holds `W`, `T` and `I_src` for ONE geometry, so the ports' sweep
+keeps its own cache and its own counters, and `LastSmallSignalCounters` stays the probes'. It shares everything else:
+the degeneracy rule, the parallel split and the low-drive limit. The netlist copies of a parallel sweep get the run's
+tone context before they are stamped, so a P1Tone or Tuner presents its HB band terminations there as well (found
+while gating this: without it a copy stamped its S-parameter termination).
+
+**Why f0 is degenerate.** At `ω_ss = f0` (and every half-multiple) the sideband family is closed under negation, so the
+response to the small wave contains its own image, `B = S·A + T·conj(A)` in the large-signal scattering-function sense
+(J. Verspecht, D. F. Williams, D. Schreurs, K. A. Remley and M. D. McKinley, "Linearization of large-signal
+scattering functions," IEEE T-MTT 53(4), pp. 1369–1376, 2005,
+[doi:10.1109/TMTT.2005.845771](https://doi.org/10.1109/TMTT.2005.845771)). The answer there depends on the phase of
+the small wave against the drive, so it is NaN with one warning, and hot S22 "at f0" is read just beside it.
+
+**What K and μ then say.** `Evaluator.ReadSNetwork` accepts an `ssfreq` axis, so `K`, `mu`, `mu_prime`, `delta_mag` and
+`max_gain` work on `HB1.S` unchanged (J. M. Rollett, IRE Trans. Circuit Theory 9(1), pp. 29–32, 1962,
+[doi:10.1109/TCT.1962.1086854](https://doi.org/10.1109/TCT.1962.1086854); M. L. Edwards and J. H. Sinsky, IEEE T-MTT
+40(12), pp. 2303–2311, 1992, [doi:10.1109/22.179894](https://doi.org/10.1109/22.179894)). They test the two-port at
+`ssfreq` with the sidebands held at the run's terminations, under the Rollett proviso; an internal or parametric
+instability is the probes' and the NDF's to find.
+
+**Gates** (`tests/Engine.Tests/HarmonicBalance/HbPortSTests.cs`): at −100 dBm `HB1.S` equals `SP1.S` of the same netlist
+and `K`/`mu` with it, while at 0 dBm it differs; a pumped conductance `g(t) = G0 + km·v1(t)` matches its one-sideband
+closed form `Y_d = (y² − 2c²)/y − 1/R`; f0 is NaN with one warning; the key changes no other cube; parallel equals serial
+bit for bit. The method reference is S. A. Maas, *Nonlinear Microwave and RF Circuits*, 2nd ed., Artech House, 2003,
+ch. 3 (no DOI; ISBN 1-58053-484-8).
+
 ---
 
 ## 11. The normalized determinant function (WSP-6)

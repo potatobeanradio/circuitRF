@@ -664,6 +664,13 @@ public sealed class HarmonicBalanceAnalysis(string name) : Analysis(name)
     /// <summary>Whether <see cref="NoiseContribExpr"/> asks for each part's share.</summary>
     public bool NoiseContrib => ParseNdf(NoiseContribExpr);
 
+    /// <summary><c>SParams=</c>, verbatim — <c>yes</c> adds <c>S</c> [ssfreq, i, j] and <c>Z0</c> [port], the ports' S-parameters
+    /// under drive, over the small-signal sweep. The default <c>no</c> leaves the run as it was.</summary>
+    public string SParamsExpr { get; init; } = Analysis.NoiseDefault;
+
+    /// <summary>Whether <see cref="SParamsExpr"/> asks for S-parameters under drive.</summary>
+    public bool SParams => ParseNdf(SParamsExpr);
+
     /// <summary>
     /// <see cref="NoiseSidebandExpr"/> as integers: one per tone, comma-separated (<c>-1</c>, <c>1,-1</c>), surrounding
     /// parentheses allowed. Null when it is not a list of integers.

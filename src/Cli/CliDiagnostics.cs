@@ -1970,6 +1970,13 @@ internal static class CliDiagnostics
         "{path}: {why}",
         ("path", path), ("analysis", analysis), ("why", why));
 
+    /// <summary>An HB analysis' SParams=yes with no port to read, or a port with no positive resistance: the run's own
+    /// refusal, as a finding.</summary>
+    public static Diagnostic CheckHbSParams(string path, string analysis, string why) => Diagnostic.Create(
+        "check.hb.sparams", DiagnosticSeverity.Error,
+        "{path}: {why}",
+        ("path", path), ("analysis", analysis), ("why", why));
+
     /// <summary>Brief NZ-10 — an oscillator's phase-noise keys that do not resolve, or name nowhere to read: the run's own
     /// refusal, as a finding.</summary>
     public static Diagnostic CheckOscPhaseNoise(string path, string analysis, string why) => Diagnostic.Create(

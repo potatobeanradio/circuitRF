@@ -680,6 +680,10 @@ the sweep axis is prepended, which is what gives you a **fan**.
 
 {{ui: wsprobe-hb-fan}}
 
+The circuit's ports use the same solve: `SParams=yes` injects a unit incident wave at each port instead of a probe's
+two injections, and gives `HB1.S` [ssfreq, i, j], the S-parameters under drive, from which `K` and `mu` follow. See
+[S-parameters under drive](simulations.html#hb-sparams). They test the two-port at its ports; a WSProbe looks inside.
+
 ### What to look for
 
 - **At low drive the harmonic-balance answer tends to the S-parameter answer.** The two analyses

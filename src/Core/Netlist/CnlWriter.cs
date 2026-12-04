@@ -507,6 +507,7 @@ public static class CnlWriter
             sb.Append($" NoiseSideband=\"{hb.NoiseSidebandExpr}\"");
         if (hb.NoiseContribExpr != Analysis.NoiseContribDefault) sb.Append($" NoiseContrib={hb.NoiseContribExpr}");
         sb.Append(SeedKeys(hb.InitialGuess, hb.SeedTolExpr, hb.SeedPeriodsExpr, hb.SeedFastBias));
+        if (hb.SParamsExpr != Analysis.NoiseDefault) sb.Append($" SParams={hb.SParamsExpr}");
 
 #pragma warning disable CS0618
         if (hb.SweepVarName is not null)

@@ -58,7 +58,10 @@ public sealed record HbAnalysisParams(
     HbNoiseRequest? Noise = null,
     /// <summary>brief R-hbv-1 — the directive's <c>VRelTol=</c>: the voltage-update check's relative tolerance, 0 for off.
     /// Null takes the caller's settings, else <see cref="HbEngine.DefaultVRelTol"/>.</summary>
-    double?  VRelTol = null)
+    double?  VRelTol = null,
+    /// <summary><c>SParams=yes</c>: the ports' S-parameters under drive over the small-signal grid
+    /// (<see cref="HbPortS"/>). False leaves the run as it was.</summary>
+    bool     SParams = false)
 {
     /// <summary>Convenience: fundamental frequency for single-tone runs.</summary>
     public double ToneHz      => ToneFreqsHz[0];
@@ -190,6 +193,8 @@ public sealed partial class HbEngine
     }
 
     private readonly HbSmallSignalCache? _wspCache;
+    /// <summary>The single-tone run's tone context, for the netlist copies of a parallel small-signal sweep.</summary>
+    private Action<ElaboratedNetlist?>? _toneContextForCopy;
     private readonly RunControl?         _control;
     private readonly Library?            _lib;
     private readonly string?             _baseDir;
@@ -418,6 +423,10 @@ public sealed partial class HbEngine
             }
             if (ssGrid.Length == 0) ssGrid = null;
         }
+        if (hba.SParams && ssGrid is null)
+            throw new InvalidOperationException(HbPortSDiagnostics.NoSsSweep(hba.Name).Render());
+        if (hba.SParams && toneFreqsHz.Length >= 3)
+            throw new InvalidOperationException(HbPortSDiagnostics.TonesUnsupported(toneFreqsHz.Length).Render());
         int? ssMaxHarm = hba.SsMaxHarmExpr.Trim().Length > 0
             ? Math.Max(0, (int)Num(hba.SsMaxHarmExpr, maxH))
             : null;
@@ -428,7 +437,8 @@ public sealed partial class HbEngine
             SsFreqsHz: ssGrid, SsMaxHarm: ssMaxHarm,
             MarginThresholdDb: Analysis.ParseMarginThresholdDb(hba.MarginThresholdExpr),
             Noise: NoiseRequest(hba, toneFreqsHz.Length, ssGrid is not null, Num),
-            VRelTol: vRelTol)
+            VRelTol: vRelTol,
+            SParams: hba.SParams)
         {
             // brief TRN-8: where the Newton starts, refused by name when a key is malformed
             Seed = HbSeedSettings.Resolve($"HB '{hba.Name}'", hba.InitialGuess, hba.SeedTolExpr, hba.SeedPeriodsExpr,
@@ -555,11 +565,12 @@ public sealed partial class HbEngine
         double defaultDrive = _commensurateRuler?.DefaultDriveHz ?? f0;
         AntennaArray.BeamSelection.Apply(_netlist, bandFc, setCarrier: true);   // brief-pch-9: a channel's beam, before anything is stamped
         ApplyToneContext();
+        _toneContextForCopy = ApplyToneContext;
         // brief TRN-8: the seed's transient run sets its own tone context (each source at its own frequency); this puts harmonic
-        // balance's back before anything is stamped again.
-        void ApplyToneContext()
+        // balance's back before anything is stamped again. A parallel small-signal sweep gives its netlist copies the same.
+        void ApplyToneContext(ElaboratedNetlist? nl = null)
         {
-        foreach (var ec in _netlist.Components)
+        foreach (var ec in (nl ?? _netlist).Components)
         {
             if (ec.Model is ICarrierContext carrierCtx) carrierCtx.SetCarrier(bandFc);   // brief-pch-6: a channel's f0
             if (ec.Model is P1ToneModel p1)
@@ -931,6 +942,11 @@ public sealed partial class HbEngine
         {
             NoteNoSmallSignalSweep(wspProbes.Length);
         }
+
+        if (p.SParams && solveResult.G is not null && solveResult.C is not null)
+            AddPortSCubes(ds, p, extractor, new HbSmallSignal.ToneSidebands(
+                    solveResult.G, solveResult.C, solveResult.Buckets, p.SsOrder, omega0), yNN[0],
+                $"the fundamental {f0 / 1e9:G6} GHz", solveResult.Converged);
 
         // ── Noise on the same conversion matrix (brief NZ-5) ─────────────────
         if (p.Noise is { } noise && solveResult.G is not null && solveResult.C is not null)
@@ -1307,6 +1323,8 @@ public sealed partial class HbEngine
         // a probed run that produced no wsp with SS* keys present would look like a bug.
         if (p.Noise is not null)
             throw new InvalidOperationException(HbNoiseDiagnostics.TwoToneGridPath().Render());
+        if (p.SParams)
+            throw new InvalidOperationException(HbPortSDiagnostics.TwoToneGridPath().Render());
         var wspProbes2 = WspProbeSites();
         if (wspProbes2.Length > 0 && p.HasSsSweep)
             _netlist.AddWarningOnce("wsprobe.hb-ss-two-tone-grid-path",
@@ -1645,6 +1663,17 @@ public sealed partial class HbEngine
         else
         {
             NoteNoSmallSignalSweep(wspProbesNd.Length);
+        }
+
+        if (p.SParams)
+        {
+            if (T >= 3) throw new InvalidOperationException(HbPortSDiagnostics.TonesUnsupported(T).Render());
+            int ssOrder = Math.Clamp(p.SsMaxHarm ?? p.MaxMixOrder, 0, p.MaxMixOrder);
+            var (diffLattice, gSpec, cSpec, wSpec) = HbSmallSignal.LatticeSpectra(
+                V, apft, _settings.HbApftOversample, N, _netlist, ifNodes);
+            AddPortSCubes(dsNd, p, extractor,
+                new HbSmallSignal.LatticeSidebands(lattice, diffLattice, gSpec, cSpec, omegas, ssOrder, wSpec), yNN[0],
+                $"the tone lattice ({string.Join(", ", f.Select(x => $"{x / 1e9:G6} GHz"))})", solveResult.Converged);
         }
 
         // ── Noise over the mixing lattice (brief NZ-5) ───────────────────────
@@ -2364,11 +2393,14 @@ public sealed partial class HbEngine
         cache.Plan(extractor.InterfaceCount, probes.Length, census.Distinct, grid.Length);
 
         var counters = new HbSmallSignal.Counters();
-        var wsp = degree > 1
-            ? SolveProbesInParallel(extractor, sidebands, probes, grid, yDc, counters,
-                                    commensurateWith, cache, degree)
-            : HbSmallSignal.SolveProbes(_netlist, extractor, sidebands, probes, grid, yDc,
-                                        counters, commensurateWith, cache);
+        var wsp = new Complex[grid.Length][,];
+        if (degree > 1)
+            SolveInParallel(extractor, grid.Length, counters, degree, (nl, ex, lo, hi, ctr, worker, abort) =>
+                HbSmallSignal.SolveProbeRange(nl, ex, sidebands, probes, grid, lo, hi, wsp, yDc,
+                                              ctr, commensurateWith, cache, worker, abort));
+        else
+            wsp = HbSmallSignal.SolveProbes(_netlist, extractor, sidebands, probes, grid, yDc,
+                                            counters, commensurateWith, cache);
 
         counters.DistinctSidebandFrequencies = census.Distinct;
         counters.SignedSidebandFrequencies   = census.Signed;
@@ -2388,6 +2420,42 @@ public sealed partial class HbEngine
                 WspCubePacker.TermZAt(_netlist, x.LNode))).ToArray(),
             wsp, p.MarginThresholdDb,
             axisWhat: "a probe frequency of ");
+    }
+
+    /// <summary>
+    /// <c>SParams=yes</c>: <c>S</c> [ssfreq, i, j] and <c>Z0</c> [port] of the circuit's ports at this operating point
+    /// (<see cref="HbPortS"/>), on the WSProbe's solve with the ports' geometry. Its own cache, because an entry holds
+    /// W and T for one geometry, and its own counters, so <see cref="LastSmallSignalCounters"/> stays the probes'.
+    /// </summary>
+    private void AddPortSCubes(
+        DataSet ds, HbAnalysisParams p, HbLinearExtractor extractor, HbSmallSignal.ISidebands sidebands,
+        Complex[,] yDc, string commensurateWith, bool converged)
+    {
+        if (!converged)
+            _netlist.AddWarningOnce(HbPortSDiagnostics.UnconvergedKey, HbPortSDiagnostics.Unconverged().Render());
+        double[] grid = p.SsGrid;
+        var ports = HbPortS.Ports(_netlist, grid);
+        int nInt  = extractor.InterfaceCount;
+        if (nInt * sidebands.Count > HbSmallSignal.ConversionMatrixCeiling)
+            throw new InvalidOperationException(HbPortSDiagnostics.TooLarge(nInt * sidebands.Count, nInt, sidebands.Count));
+
+        var nodes  = HbPortS.Nodes(ports);
+        var geom   = HbPortS.Geometry(nodes);
+        int degree = PlanSmallSignalDegree(grid.Length, sidebands);
+        var cache  = new HbSmallSignalCache(_settings, degree);
+        cache.Plan(nInt, (nodes.Length + 1) / 2, HbSmallSignalCache.SidebandCensus(grid, sidebands).Distinct, grid.Length);
+
+        var w     = new Complex[grid.Length][,];
+        var notes = HbPortSDiagnostics.Notes(commensurateWith);
+        void Range(ElaboratedNetlist nl, HbLinearExtractor ex, int lo, int hi, HbSmallSignal.Counters ctr, int worker,
+                   Func<bool>? abort) =>
+            HbSmallSignal.SolveRange(nl, ex, sidebands, nodes.Length, _ => geom, grid, lo, hi, w, yDc, ctr, notes,
+                                     cache, worker, abort);
+        var counters = new HbSmallSignal.Counters();
+        if (degree > 1) SolveInParallel(extractor, grid.Length, counters, degree, Range);
+        else            Range(_netlist, extractor, 0, grid.Length, counters, 0, null);
+
+        HbPortS.AddCubes(ds, ports, nodes, grid, w);
     }
 
     // ── WSP-8: the tickle grid in parallel, and the census it reports ───────
@@ -2421,18 +2489,19 @@ public sealed partial class HbEngine
         return Math.Max(1, Math.Min(cap, ssPointCount / MinSsPointsPerWorker));
     }
 
+    /// <summary>One chunk <c>[lo, hi)</c> of a small-signal grid on one worker's netlist copy and extractor.</summary>
+    private delegate void RangeSolve(ElaboratedNetlist nl, HbLinearExtractor ex, int lo, int hi,
+                                     HbSmallSignal.Counters counters, int worker, Func<bool>? abort);
+
     /// <summary>
     /// The tickle grid split into contiguous chunks, each on its own elaborated copy of the netlist,
     /// its own extractor and its own cache slice — R-wsp8-9. Each chunk writes only its own slice of
-    /// <c>wsp</c> by index, so nothing is merged and the result is bit-identical to the serial run.
+    /// the result by index, so nothing is merged and the result is bit-identical to the serial run.
+    /// Shared by the WSProbes and the ports (<see cref="AddPortSCubes"/>).
     /// </summary>
-    private Complex[][,] SolveProbesInParallel(
-        HbLinearExtractor extractor, HbSmallSignal.ISidebands sidebands,
-        HbSmallSignal.ProbeSite[] probes, double[] grid, Complex[,] yDc,
-        HbSmallSignal.Counters counters, string commensurateWith,
-        HbSmallSignalCache cache, int degree)
+    private void SolveInParallel(
+        HbLinearExtractor extractor, int points, HbSmallSignal.Counters counters, int degree, RangeSolve solve)
     {
-        var wsp     = new Complex[grid.Length][,];
         var nets    = new ElaboratedNetlist[degree];
         var exs     = new HbLinearExtractor[degree];
         var extras  = new ElaboratedNetlist?[degree - 1];
@@ -2449,6 +2518,7 @@ public sealed partial class HbEngine
             for (int i = 1; i < degree; i++)
             {
                 var copy = new Elaborator(_lib!) { BaseDirectory = _baseDir }.Elaborate(_tb);
+                _toneContextForCopy?.Invoke(copy);   // a P1Tone or Tuner stamps its HB terminations, not its S-parameter ones
                 extras[i - 1] = copy;
                 nets[i] = copy;
                 exs[i]  = new HbLinearExtractor(copy, _settings);
@@ -2460,12 +2530,10 @@ public sealed partial class HbEngine
 
             Parallel.For(0, degree, new ParallelOptions { MaxDegreeOfParallelism = degree }, c =>
             {
-                var (lo, hi) = ChunkRange(grid.Length, degree, c);
+                var (lo, hi) = ChunkRange(points, degree, c);
                 try
                 {
-                    HbSmallSignal.SolveProbeRange(
-                        nets[c], exs[c], sidebands, probes, grid, lo, hi, wsp, yDc,
-                        percore[c], commensurateWith, cache, worker: c, abort);
+                    solve(nets[c], exs[c], lo, hi, percore[c], c, abort);
                 }
                 catch (Exception ex)
                 {
@@ -2482,7 +2550,6 @@ public sealed partial class HbEngine
 
             foreach (var copy in extras) if (copy is not null) _netlist.MergeDiagnosticsFrom(copy);
             foreach (var c in percore) Accumulate(counters, c);
-            return wsp;
         }
         finally
         {
