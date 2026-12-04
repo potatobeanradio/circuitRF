@@ -239,6 +239,24 @@ internal sealed partial class PlanarBandMesher
     /// <summary>Builds the band of one level, or an empty band when the level has no oblique edge.</summary>
     public static PlanarBandLevel Build(PlanarBandLevelInputs inputs) => new PlanarBandMesher(inputs).Run();
 
+    /// <summary>BST-11 spike probe (tools/PcmBandSpike): each triangulated region's constraint list and triangles, in
+    /// metres. Null in every product run.</summary>
+    internal static Action<int, int, IReadOnlyList<(EmPoint A, EmPoint B, bool Protected)>,
+                           IReadOnlyList<(EmPoint A, EmPoint B)>, IReadOnlyList<(EmPoint A, EmPoint B, EmPoint C)>>?
+        RegionProbeForSpike;
+
+    /// <summary>BST-11 — a test seam, false in every product run: puts back the two domain defects BST-11 fixed (a strict
+    /// joint-hull test; no face against a stacked interior that has no cell on this level), so a test can show a layout
+    /// they do not reach meshes bit-identically and the region check catches what they did.</summary>
+    internal static bool DomainFixesOffForTest;
+
+    /// <summary>BST-11 spike probe: the domain test's stack and joint hulls, in metres, after the last index.</summary>
+    internal static Action<int, IReadOnlyList<EmPoint[]>>? HullProbeForSpike;
+
+    /// <summary>BST-11 spike probe: per grid position (row-major), its component (−1 kept), the level's cell there and the
+    /// veto, with the grid lines in metres.</summary>
+    internal static Action<int, double[], double[], int[], int[], bool[]>? GridProbeForSpike;
+
     /// <summary>True when any edge of any polygon on the level is oblique.</summary>
     public static bool HasOblique(IReadOnlyList<PlanarPolygon> polygons)
     {
@@ -496,12 +514,19 @@ internal sealed partial class PlanarBandMesher
         var segs = new List<(BandPt A, BandPt B, bool Protected)>[nComp];
         var outlineSegs = new List<(BandPt A, BandPt B)>[nComp];   // the drawn outline's pieces, kept apart (R-pcm5b-9)
         for (int c = 0; c < nComp; c++) { segs[c] = []; outlineSegs[c] = []; }
-        // (a) grid faces between a removed position and a kept cell
+        // (a) grid faces between a removed position and a kept cell — or a kept position the band may not take that has
+        // metal but no cell of this level (BST-11: a PMS-3 stacked interior's cells are all on its lower level, and with no
+        // face to stop it the upper level's triangulation ran across the interior and paired its edges with the grid cells
+        // beyond)
         for (int iy = 0; iy < _ny; iy++)
             for (int ix = 0; ix < _nx; ix++)
             {
                 int p = iy * _nx + ix;
-                if (removed[p] || _in.CellAt[p] < 0) continue;
+                if (removed[p]) continue;
+                if (_in.CellAt[p] < 0
+                    && (DomainFixesOffForTest
+                        || !(_in.Veto[p] && InMetal(new BandPt(0.5 * (_gx[ix] + _gx[ix + 1]), 0.5 * (_gy[iy] + _gy[iy + 1]))))))
+                    continue;
                 if (ix > 0 && removed[p - 1]) segs[comp[p - 1]].Add((new BandPt(_gx[ix], _gy[iy]), new BandPt(_gx[ix], _gy[iy + 1]), false));
                 if (ix + 1 < _nx && removed[p + 1]) segs[comp[p + 1]].Add((new BandPt(_gx[ix + 1], _gy[iy]), new BandPt(_gx[ix + 1], _gy[iy + 1]), false));
                 if (iy > 0 && removed[p - _nx]) segs[comp[p - _nx]].Add((new BandPt(_gx[ix], _gy[iy]), new BandPt(_gx[ix + 1], _gy[iy]), false));
@@ -561,7 +586,10 @@ internal sealed partial class PlanarBandMesher
 
         // ── triangulate each region ─────────────────────────────────────────────────────────────────────
         IndexStacks(stacks);
+        HullProbeForSpike?.Invoke(_in.LayerIndex, _stackHulls.Select(h => h.Select(ToM).ToArray()).ToList());
+        GridProbeForSpike?.Invoke(_in.LayerIndex, _in.GridX, _in.GridY, comp, _in.CellAt, _in.Veto);
         var regionTris = new List<(BandPt A, BandPt B, BandPt C)>[nComp];
+        var snapAllowance = new double[nComp];   // BST-11: how much area the outline snap may have moved, µm²
         var failed = new bool[nComp];
         int failedRegions = 0;
         for (int c = 0; c < nComp; c++)
@@ -573,7 +601,7 @@ internal sealed partial class PlanarBandMesher
             bool InDomain(BandPt p) => CompAt(p) == cc && InMetal(p) && !InAnyStack(p) && !InAnyBlock(p);
             try
             {
-                var list = SplitAtVertices([.. segs[c], .. SnapOutline(segs[c], outlineSegs[c])]);
+                var list = SplitAtVertices([.. segs[c], .. SnapOutline(segs[c], outlineSegs[c], out snapAllowance[c])]);
                 double minX = list.Min(p => Math.Min(p.A.X, p.B.X)), maxX = list.Max(p => Math.Max(p.A.X, p.B.X));
                 double minY = list.Min(p => Math.Min(p.A.Y, p.B.Y)), maxY = list.Max(p => Math.Max(p.A.Y, p.B.Y));
                 double snap = Math.Max(1e-6, 1e-9 * Math.Max(maxX - minX, maxY - minY));   // 1 pm, or 1e-9 of the extent
@@ -615,6 +643,9 @@ internal sealed partial class PlanarBandMesher
                     if (BandTriangulation.IsSuper(a) || BandTriangulation.IsSuper(b) || BandTriangulation.IsSuper(d)) continue;
                     if (InDomain((1.0 / 3) * (cdt.V[a] + cdt.V[b] + cdt.V[d]))) regionTris[c].Add((cdt.V[a], cdt.V[b], cdt.V[d]));
                 }
+                RegionProbeForSpike?.Invoke(_in.LayerIndex, c, list.Select(x => (ToM(x.A), ToM(x.B), x.Protected)).ToList(),
+                    outlineSegs[c].Select(x => (ToM(x.A), ToM(x.B))).ToList(),
+                    regionTris[c].Select(x => (ToM(x.A), ToM(x.B), ToM(x.C))).ToList());
             }
             catch (InvalidOperationException ex)
             {
@@ -624,7 +655,7 @@ internal sealed partial class PlanarBandMesher
                 regionTris[c] = [];
             }
         }
-        if (failedRegions > 0)
+        void FallBack()
         {
             // a region that failed goes back to the grid whole, with whatever stacks and curved rows were in it
             for (int p = 0; p < removed.Length; p++) if (removed[p] && failed[comp[p]]) removed[p] = false;
@@ -644,126 +675,146 @@ internal sealed partial class PlanarBandMesher
             IndexStacks(stacks);
             _blocks.RemoveAll(b => b.Component >= 0 && failed[b.Component]);
         }
+        if (failedRegions > 0) FallBack();
 
         // ── to production elements and bases ────────────────────────────────────────────────────────────
+        // BST-11 — then every region is validated (ValidateRegions); one that fails goes back to the grid as a failed
+        // triangulation does, and the elements are built again. A region that passes is built exactly once.
         int layer = _in.LayerIndex;
-        var elements = new List<PlanarCell>();
-        var bases = new List<PlanarBandBasisSpec>();
-        int nRects = 0, traps = 0, tris = 0;
+        List<PlanarCell> elements;
+        List<PlanarBandBasisSpec> bases;
+        int nRects, traps, tris;
+        while (true)
+        {
+            elements = new List<PlanarCell>();
+            bases = new List<PlanarBandBasisSpec>();
+            nRects = 0; traps = 0; tris = 0;
 
-        var stackIds = new List<int[]>();
-        for (int run = 0; run < stacks.Count; run++)
-        {
-            var st = stacks[run];
-            var ids = new int[st.Rects.Length];
-            for (int k = 0; k < st.Rects.Length; k++)
+            var stackIds = new List<int[]>();
+            for (int run = 0; run < stacks.Count; run++)
             {
-                var ring = st.Rects[k].Select(ToM).ToArray();
-                ids[k] = elements.Count;
-                elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.RotatedRectangle, ring)
-                    { Run = run, Along = k / st.Rows, Row = k % st.Rows }));
-                nRects++;
-            }
-            stackIds.Add(ids);
-        }
-        for (int si = 0; si < stacks.Count; si++)
-        {
-            var st = stacks[si];
-            int nR = st.Rows;
-            for (int i = 0; i < st.Along; i++)
-                for (int j = 0; j < nR; j++)
+                var st = stacks[run];
+                var ids = new int[st.Rects.Length];
+                for (int k = 0; k < st.Rects.Length; k++)
                 {
-                    int id = stackIds[si][i * nR + j];
-                    var r = elements[id].Shape!.Ring;
-                    if (i + 1 < st.Along) bases.Add(new(id, -1, stackIds[si][(i + 1) * nR + j], r[1], r[2]));
-                    if (j + 1 < nR) bases.Add(new(id, -1, stackIds[si][i * nR + j + 1], r[3], r[2]));
+                    var ring = st.Rects[k].Select(ToM).ToArray();
+                    ids[k] = elements.Count;
+                    elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.RotatedRectangle, ring)
+                        { Run = run, Along = k / st.Rows, Row = k % st.Rows }));
+                    nRects++;
                 }
-        }
-
-        foreach (var jt in _joints)
-        {
-            int ia = stacks.IndexOf(jt.Before), ib = stacks.IndexOf(jt.After);
-            if (ia < 0 || ib < 0) continue;
-            var (fan, lo, hi) = FanLines(jt.Lines, layer, elements, bases, jt.Sync);
-            jt.Tris = fan; jt.FaceLo = lo; jt.FaceHi = hi;
-            tris += fan.Count;
-            var A = stacks[ia]; var B = stacks[ib];
-            for (int j = 0; j < A.Rows; j++)
-            {
-                bases.Add(new(stackIds[ia][(A.Along - 1) * A.Rows + j], -1, lo[j], ToM(SP(A, A.Along, j)), ToM(SP(A, A.Along, j + 1))));
-                bases.Add(new(hi[j], -1, stackIds[ib][j], ToM(SP(B, 0, j)), ToM(SP(B, 0, j + 1))));
+                stackIds.Add(ids);
             }
-        }
-
-        foreach (var blk in _blocks)
-        {
-            int rows = blk.Radii.Length - 1;
-            blk.FaceLo = new int[blk.N, rows]; blk.FaceHi = new int[blk.N, rows];
-            blk.Tris = new List<(BandPt[] Pts, int Id)>[blk.N];
-            for (int k = blk.Lo; k <= blk.Hi; k++)
+            for (int si = 0; si < stacks.Count; si++)
             {
-                if (k == blk.Lo || k == blk.Hi) { tris += FanColumn(blk, k, layer, elements, bases); continue; }
-                for (int j = 0; j < rows; j++)
+                var st = stacks[si];
+                int nR = st.Rows;
+                for (int i = 0; i < st.Along; i++)
+                    for (int j = 0; j < nR; j++)
+                    {
+                        int id = stackIds[si][i * nR + j];
+                        var r = elements[id].Shape!.Ring;
+                        if (i + 1 < st.Along) bases.Add(new(id, -1, stackIds[si][(i + 1) * nR + j], r[1], r[2]));
+                        if (j + 1 < nR) bases.Add(new(id, -1, stackIds[si][i * nR + j + 1], r[3], r[2]));
+                    }
+            }
+
+            foreach (var jt in _joints)
+            {
+                int ia = stacks.IndexOf(jt.Before), ib = stacks.IndexOf(jt.After);
+                if (ia < 0 || ib < 0) continue;
+                var (fan, lo, hi) = FanLines(jt.Lines, layer, elements, bases, jt.Sync);
+                jt.Tris = fan; jt.FaceLo = lo; jt.FaceHi = hi;
+                tris += fan.Count;
+                var A = stacks[ia]; var B = stacks[ib];
+                for (int j = 0; j < A.Rows; j++)
                 {
-                    BandPt a0 = blk.P(k, j), a1 = blk.P(k, j + 1), b1 = blk.P(k + 1, j + 1), b0 = blk.P(k + 1, j);
-                    blk.FaceLo[k, j] = blk.FaceHi[k, j] = elements.Count;
-                    elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.CurvedRowTrapezoid,
-                        Ccw([ToM(a0), ToM(a1), ToM(b1), ToM(b0)]), blk.CM)));
-                    traps++;
+                    bases.Add(new(stackIds[ia][(A.Along - 1) * A.Rows + j], -1, lo[j], ToM(SP(A, A.Along, j)), ToM(SP(A, A.Along, j + 1))));
+                    bases.Add(new(hi[j], -1, stackIds[ib][j], ToM(SP(B, 0, j)), ToM(SP(B, 0, j + 1))));
                 }
             }
-            for (int k = blk.Lo; k < blk.Hi; k++)
-                for (int j = 0; j < rows; j++)
-                    bases.Add(new(blk.FaceHi[k, j], -1, blk.FaceLo[k + 1, j], ToM(blk.P(k + 1, j)), ToM(blk.P(k + 1, j + 1))));
-        }
 
-        for (int c = 0; c < nComp; c++)
-        {
-            if (failed[c] || regionTris[c].Count == 0) continue;
-            // the region's triangles, then every triangle edge in a fixed order
-            var verts = new Dictionary<BandPt, int>();
-            var vlist = new List<BandPt>();
-            int V(BandPt p) { if (!verts.TryGetValue(p, out int i)) { i = vlist.Count; verts[p] = i; vlist.Add(p); } return i; }
-            var triIdx = new List<(int A, int B, int C)>();
-            var triCell = new List<int>();
-            foreach (var (a, b, d) in regionTris[c])
+            foreach (var blk in _blocks)
             {
-                triIdx.Add((V(a), V(b), V(d)));
-                triCell.Add(elements.Count);
-                elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(a), ToM(b), ToM(d)]))));
-                tris++;
-            }
-            var byEdge = new SortedDictionary<long, List<int>>();
-            for (int t = 0; t < triIdx.Count; t++)
-            {
-                var (a, b, d) = triIdx[t];
-                foreach (var (u, w) in new[] { (a, b), (b, d), (d, a) })
+                int rows = blk.Radii.Length - 1;
+                blk.FaceLo = new int[blk.N, rows]; blk.FaceHi = new int[blk.N, rows];
+                blk.Tris = new List<(BandPt[] Pts, int Id)>[blk.N];
+                for (int k = blk.Lo; k <= blk.Hi; k++)
                 {
-                    long k = BandTriangulation.EdgeKey(u, w);
-                    if (!byEdge.TryGetValue(k, out var l)) byEdge[k] = l = [];
-                    l.Add(t);
+                    if (k == blk.Lo || k == blk.Hi) { tris += FanColumn(blk, k, layer, elements, bases); continue; }
+                    for (int j = 0; j < rows; j++)
+                    {
+                        BandPt a0 = blk.P(k, j), a1 = blk.P(k, j + 1), b1 = blk.P(k + 1, j + 1), b0 = blk.P(k + 1, j);
+                        blk.FaceLo[k, j] = blk.FaceHi[k, j] = elements.Count;
+                        elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.CurvedRowTrapezoid,
+                            Ccw([ToM(a0), ToM(a1), ToM(b1), ToM(b0)]), blk.CM)));
+                        traps++;
+                    }
+                }
+                for (int k = blk.Lo; k < blk.Hi; k++)
+                    for (int j = 0; j < rows; j++)
+                        bases.Add(new(blk.FaceHi[k, j], -1, blk.FaceLo[k + 1, j], ToM(blk.P(k + 1, j)), ToM(blk.P(k + 1, j + 1))));
+            }
+
+            for (int c = 0; c < nComp; c++)
+            {
+                if (failed[c] || regionTris[c].Count == 0) continue;
+                // the region's triangles, then every triangle edge in a fixed order
+                var verts = new Dictionary<BandPt, int>();
+                var vlist = new List<BandPt>();
+                int V(BandPt p) { if (!verts.TryGetValue(p, out int i)) { i = vlist.Count; verts[p] = i; vlist.Add(p); } return i; }
+                var triIdx = new List<(int A, int B, int C)>();
+                var triCell = new List<int>();
+                foreach (var (a, b, d) in regionTris[c])
+                {
+                    triIdx.Add((V(a), V(b), V(d)));
+                    triCell.Add(elements.Count);
+                    elements.Add(Element(layer, new PlanarElementShape(PlanarElementKind.Triangle, Ccw([ToM(a), ToM(b), ToM(d)]))));
+                    tris++;
+                }
+                var byEdge = new SortedDictionary<long, List<int>>();
+                for (int t = 0; t < triIdx.Count; t++)
+                {
+                    var (a, b, d) = triIdx[t];
+                    foreach (var (u, w) in new[] { (a, b), (b, d), (d, a) })
+                    {
+                        long k = BandTriangulation.EdgeKey(u, w);
+                        if (!byEdge.TryGetValue(k, out var l)) byEdge[k] = l = [];
+                        l.Add(t);
+                    }
+                }
+                foreach (var (k, l) in byEdge)
+                {
+                    int u = (int)(k >> 32), w = (int)(k & 0xFFFFFFFF);
+                    var e0 = ToM(vlist[u]); var e1 = ToM(vlist[w]);
+                    if (l.Count == 2) { bases.Add(new(triCell[l[0]], -1, triCell[l[1]], e0, e1)); continue; }
+                    var (ta, tb, td) = triIdx[l[0]];
+                    int third = ta != u && ta != w ? ta : tb != u && tb != w ? tb : td;
+                    BandPt pu = vlist[u], pw = vlist[w], mid = 0.5 * (pu + pw);
+                    BandPt nrm = (pw - pu).Left.Unit;
+                    if (nrm.Dot(vlist[third] - mid) > 0) nrm = -1 * nrm;
+                    BandPt q = mid + 1e-5 * nrm;
+                    int ix = Cell(_gx, q.X), iy = Cell(_gy, q.Y);
+                    if (ix >= 0 && iy >= 0 && !removed[iy * _nx + ix] && _in.CellAt[iy * _nx + ix] >= 0)
+                    {
+                        bases.Add(new(-1, iy * _nx + ix, triCell[l[0]], e0, e1));
+                        continue;
+                    }
+                    int other = ElementAt(q, stacks, stackIds);
+                    if (other >= 0) bases.Add(new(other, -1, triCell[l[0]], e0, e1));
                 }
             }
-            foreach (var (k, l) in byEdge)
+
+            var refused = ValidateRegions(elements, bases, removed, comp, nComp, failed, snapAllowance);
+            if (refused.Count == 0) break;
+            foreach (var (c, why) in refused)
             {
-                int u = (int)(k >> 32), w = (int)(k & 0xFFFFFFFF);
-                var e0 = ToM(vlist[u]); var e1 = ToM(vlist[w]);
-                if (l.Count == 2) { bases.Add(new(triCell[l[0]], -1, triCell[l[1]], e0, e1)); continue; }
-                var (ta, tb, td) = triIdx[l[0]];
-                int third = ta != u && ta != w ? ta : tb != u && tb != w ? tb : td;
-                BandPt pu = vlist[u], pw = vlist[w], mid = 0.5 * (pu + pw);
-                BandPt nrm = (pw - pu).Left.Unit;
-                if (nrm.Dot(vlist[third] - mid) > 0) nrm = -1 * nrm;
-                BandPt q = mid + 1e-5 * nrm;
-                int ix = Cell(_gx, q.X), iy = Cell(_gy, q.Y);
-                if (ix >= 0 && iy >= 0 && !removed[iy * _nx + ix] && _in.CellAt[iy * _nx + ix] >= 0)
-                {
-                    bases.Add(new(-1, iy * _nx + ix, triCell[l[0]], e0, e1));
-                    continue;
-                }
-                int other = ElementAt(q, stacks, stackIds);
-                if (other >= 0) bases.Add(new(other, -1, triCell[l[0]], e0, e1));
+                failed[c] = true;
+                failedRegions++;
+                _failures.Add(why);
+                regionTris[c] = [];
             }
+            FallBack();
         }
 
         return new PlanarBandLevel
@@ -818,7 +869,23 @@ internal sealed partial class PlanarBandMesher
         if (_stackBins is null) return false;
         _stackBins.Collect(p.X, p.Y, p.X, p.Y, _q2);
         foreach (int i in _q2) if (InConvex(_stackHulls[i], p)) return true;
+        // BST-11 — a chain joint is several hulls sharing edges, and a strict test puts a point ON a shared edge in neither:
+        // a triangle on the joint's side of a mitred inner line, symmetric about the mitre, has its centroid exactly there
+        if (!DomainFixesOffForTest)
+            foreach (int i in _q2)
+                if (i >= _stackHulls.Count - _hullJoint.Length && InConvexClosed(_stackHulls[i], p)) return true;
         return false;
+    }
+
+    /// <summary>Inside or within 1e-9 µm of a convex counter-clockwise polygon (BST-11).</summary>
+    private static bool InConvexClosed(BandPt[] h, BandPt p)
+    {
+        for (int i = 0; i < h.Length; i++)
+        {
+            BandPt e = h[(i + 1) % h.Length] - h[i];
+            if (e.Cross(p - h[i]) < -1e-9 * e.Len) return false;
+        }
+        return true;
     }
 
     // ── rings and arcs ───────────────────────────────────────────────────────────────────────────────────
@@ -2130,8 +2197,9 @@ internal sealed partial class PlanarBandMesher
     public const double OutlineSnapFraction = 0.10;
 
     private List<(BandPt A, BandPt B, bool Protected)> SnapOutline(List<(BandPt A, BandPt B, bool Protected)> exact,
-                                                                   List<(BandPt A, BandPt B)> outline)
+                                                                   List<(BandPt A, BandPt B)> outline, out double allowance)
     {
+        allowance = 0;
         var res = new List<(BandPt A, BandPt B, bool Protected)>(outline.Count);
         if (exact.Count == 0) { foreach (var (a, b) in outline) res.Add((a, b, false)); return res; }
         var pts = new List<BandPt>();
@@ -2159,6 +2227,10 @@ internal sealed partial class PlanarBandMesher
         {
             BandPt sa = Snap(a), sb = Snap(b);
             if (sa != sb) res.Add((sa, sb, false));
+            // BST-11 — the most area moving this piece's ends can sweep: the quadrilateral between the drawn and the snapped
+            // piece is no larger than its length times the two moves, plus their product
+            double da = (sa - a).Len, db = (sb - b).Len;
+            allowance += 0.5 * (b - a).Len * (da + db) + 0.5 * da * db;
         }
         return res;
     }

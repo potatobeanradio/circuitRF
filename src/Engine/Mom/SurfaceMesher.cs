@@ -2674,7 +2674,7 @@ public static class SurfaceMesher
                          "feed window, a via footprint (or the cell around it), a stacked region or a film; the oblique metal " +
                          "there is staircased.";
         if (failedRegions > 0)
-            yield return EmFinding.Warn($"{failedRegions:N0} band region(s) could not be triangulated and were left on the grid " +
+            yield return EmFinding.Warn($"{failedRegions:N0} band region(s) could not be triangulated, or failed the band's own check, and were left on the grid " +
                                         "(staircased): " + string.Join("; ", band.Where(b => b is not null)
                                             .SelectMany(b => b!.Failures).Distinct().Take(3)) + ".");
     }

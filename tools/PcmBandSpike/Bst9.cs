@@ -38,6 +38,7 @@ internal static class Bst9
             case "dcatoms": foreach (var c in rest[1].Split(',')) DcAtoms(rest[0], c); break;
             case "quadcheck": QuadCheck(rest[0], rest[1], rest.Length > 2 ? double.Parse(rest[2], Inv) * 1e9 : 30e9); break;
             case "edgecheck": EdgeCheck(rest[0], rest[1]); break;
+            case "regions": Regions(rest[0], rest[1], double.Parse(rest[2], Inv), double.Parse(rest[3], Inv)); break;
             case "dcfull": foreach (var c in rest[1].Split(',')) DcFull(rest[0], c); break;
             case "fillcheck": FillCheck(rest[0], rest.Length > 1 ? double.Parse(rest[1], Inv) * 1e9 : 20e9); break;
             default: Console.Error.WriteLine("--bst9 fixtures | count | solve | dc"); break;
@@ -634,14 +635,19 @@ internal static class Bst9
         for (int i = 0; i < m.Bases.Count; i++)
         {
             var x = m.Bases[i];
-            if (x.Direction == PlanarBasisDirection.Z) continue;
-            if (x.IsEdge) edges++;
+            // only band (edge) bases: a local-grid rooftop's coarse half is PlanarLocalGrid.Supports', and HalfSupports
+            // refuses it by design on the block mesh
+            if (x.Direction == PlanarBasisDirection.Z || !x.IsEdge) continue;
+            edges++;
             try { PlanarBasisFunctions.HalfSupports(m, x); }
             catch (ArgumentException e)
             {
                 if (bad++ < 6)
                 {
                     var a = m.Cells[x.CellA]; var c = m.Cells[x.CellB];
+                    foreach (var (nm, cl) in new[] { ("A", a), ("B", c) })
+                        if (cl.Shape is null)
+                            Console.WriteLine($"   {nm} grid cell [{cl.XMin * 1e6:F3},{cl.XMax * 1e6:F3}]×[{cl.YMin * 1e6:F3},{cl.YMax * 1e6:F3}] stack {cl.Stack} block {cl.IsBlock}");
                     Console.WriteLine($"basis {i} {x.Direction} L{x.LayerIndex} cells {x.CellA}(band {a.IsBand}, L{a.LayerIndex}) -> {x.CellB}(band {c.IsBand}, L{c.LayerIndex}): {e.Message}");
                     if (x.IsEdge) Console.WriteLine($"   edge {P(x.EdgeStart!.Value)} → {P(x.EdgeEnd!.Value)}");
                     if (a.Shape is { } sa) Console.WriteLine("   A ring " + string.Join(" ", sa.Ring.Select(P)));
@@ -661,5 +667,54 @@ internal static class Bst9
             }
         }
         Console.WriteLine($"{cell} [{cfg}]: {edges} edge bases, {bad} whose halves throw");
+    }
+
+    /// <summary>BST-11 Part A — every triangulated region with a constraint or triangle within 3 µm of (x, y) µm: its
+    /// constraint segments (P = protected), its raw outline pieces and its triangles there.</summary>
+    private static void Regions(string cell, string cfg, double x, double y)
+    {
+        string P(EmPoint p) => $"({p.X * 1e6:F4},{p.Y * 1e6:F4})";
+        bool Near(EmPoint p) => Math.Abs(p.X * 1e6 - x) < 3 && Math.Abs(p.Y * 1e6 - y) < 3;
+        PlanarBandMesher.RegionProbeForSpike = (layer, c, segs, outline, tris) =>
+        {
+            var s = segs.Where(q => Near(q.A) || Near(q.B)).ToList();
+            var o = outline.Where(q => Near(q.A) || Near(q.B)).ToList();
+            var t = tris.Where(q => Near(q.A) || Near(q.B) || Near(q.C)).ToList();
+            if (s.Count + o.Count + t.Count == 0) return;
+            Console.WriteLine($"L{layer} region {c}: {segs.Count} constraints, {tris.Count} triangles");
+            foreach (var q in s) Console.WriteLine($"   seg {(q.Protected ? "P" : " ")} {P(q.A)} → {P(q.B)}");
+            foreach (var q in o) Console.WriteLine($"   outline {P(q.A)} → {P(q.B)}");
+            foreach (var q in t) Console.WriteLine($"   tri {P(q.A)} {P(q.B)} {P(q.C)}");
+        };
+        PlanarBandMesher.HullProbeForSpike = (layer, hulls) =>
+        {
+            foreach (var h in hulls.Where(h => h.Any(Near)))
+                Console.WriteLine($"L{layer} hull " + string.Join(" ", h.Select(P)));
+        };
+        PlanarBandMesher.GridProbeForSpike = (layer, gx, gy, comp, at, veto) =>
+        {
+            int nx = gx.Length - 1;
+            for (int iy = 0; iy + 1 < gy.Length; iy++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    double cx = 0.5e6 * (gx[ix] + gx[ix + 1]), cy = 0.5e6 * (gy[iy] + gy[iy + 1]);
+                    if (Math.Abs(cx - x) > 8 || Math.Abs(cy - y) > 8) continue;
+                    int p = iy * nx + ix;
+                    Console.WriteLine($"L{layer} pos [{gx[ix] * 1e6:F3},{gx[ix + 1] * 1e6:F3}]×[{gy[iy] * 1e6:F3},{gy[iy + 1] * 1e6:F3}] comp {comp[p]} cell {at[p]} veto {veto[p]}");
+                }
+        };
+        var l = Bst.Load(cell);
+        try
+        {
+            var b = Build(l, Parse(cfg), deembed: false, out _);
+            for (int li = 0; li < b.Meshed.Layers.Count; li++)
+                foreach (var poly in b.Meshed.Layers[li].Polygons)
+                {
+                    var o = poly.Outer;
+                    for (int k = 0; k < o.Count; k++)
+                        if (Near(o[k]) || Near(o[(k + 1) % o.Count])) Console.WriteLine($"L{li} outline edge {P(o[k])} → {P(o[(k + 1) % o.Count])}");
+                }
+        }
+        finally { PlanarBandMesher.RegionProbeForSpike = null; PlanarBandMesher.HullProbeForSpike = null; PlanarBandMesher.GridProbeForSpike = null; }
     }
 }

@@ -18826,3 +18826,75 @@ network's answer), |S21| step, de-embedded, one level:
 The fitted point is bit-identical either way. The band's step is now the Manhattan line's. R45 at 6 across, de-embedded,
 is refused by `PlanarBandMesh.Validate` (a conformity mismatch of 1.1e-9 of 1/L) before any DC is formed — a mesh
 defect, BST-11's.
+
+## BST-11 — overlapping band triangles where removed regions meet (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-11-band-triangulation-overlap.md`. Code: `PlanarBandMesher.cs` (the region domain test,
+the face constraints, the check loop), `PlanarBandRegionCheck.cs` (new). Harness: `tools/PcmBandSpike --bst9
+edgecheck|regions`, `--bst11 reach|fixtures`, `--bst11hash` (`Bst9.cs`, `Bst11.cs`, `Bst11Hash.cs`), Release; examples on
+a COPY of `examples/` (`PCM9_EXAMPLES`). Tests: `tests/Engine.Tests/Mom/Bst11BandRegionCheckTests.cs`,
+`tests/Ui.Tests/Em/Bst11F2BandMeshTests.cs`.
+
+### 1. Two causes, neither of the brief's three
+
+**Cause 1 — a CDT triangle on a joint's side passed the domain test (the L0 throws).** At (445.8, 108.0) µm a chain
+joint's inner line is mitred through (443.952, 106.048), 0.1 µm off the chord. The removed region beside it was
+triangulated over that vertex, and one of its triangles lay on the joint's side of the chord. Its centroid fell exactly
+on the bisector the two adjacent joint hulls share, and `InConvex` is strict, so the centroid was in neither hull. The
+triangle was kept and overlapped fan triangles 1589/1590. Regions did not share metal, no segment passed near another
+region's vertex, and no split point was off its segment.
+**Fix:** `InAnyStack` also tests the joint hulls with a closed test (1e-9 µm of an edge's length), so a point on a seam
+between two joints is in the joint.
+
+**Cause 2 — no face constraint against a PMS-3 stacked interior on the upper level (the L1 throws).** A stacked
+region's interior positions are vetoed, and on the upper level they have no cell (`CellAt = −1`: the cells are the lower
+level's). Constraint (a) added a grid face only against a kept position WITH a cell, so the upper level's triangulation
+ran across the stacked interior and paired an oblique edge with the grid cell beyond it ("Cell N: the shared edge lies
+on none of its faces").
+**Fix:** a vetoed position with no cell on this level whose centre is in metal also gets its faces as constraints.
+
+### 2. The check (`PlanarBandRegionCheck.cs`)
+
+Every region is checked after its elements and bases are built, before anything is filled: each basis's shared edge is a
+side of each triangle it joins and lies on a face of each quad or grid cell it joins, and the band elements' total area
+equals the metal of the region's removed positions (Sutherland–Hodgman clip of the re-flattened rings). A region that
+fails is sent to the staircase like a failed triangulation, counted in the report's failed-region warning (now worded
+"could not be triangulated, or failed the band's own check"), with the reason, and the band is rebuilt without it.
+
+The area tolerance is measured, not guessed. Correct regions on every shipped example and BST fixture differ from their
+metal by 1e-14 to 1.7e-13 of it. The one exception was the outline snap (R-pcm5b-9) moving a drawn outline end onto a
+nearby vertex: F2's L0/L1 region 2 at 4 across covers 361.157 µm² of 361.271 (3.2e-4), all of it from
+(502.942, 195.643)→(499.184, 188.933) snapped to start at (499.218, 188.933). So the check allows each region the most
+area its snap can sweep (per outline piece, length × the two end moves / 2, plus their product / 2) plus 1e-9 of the
+metal. With the two fixes put back (`DomainFixesOffForTest`), the overlaps are 1 to 13 % of a region's metal.
+
+### 3. Gates
+
+| | before | after |
+|---|---|---|
+| (a) F2, V2, PMS-3, 4 across | N 5,753, 3 throwing (L0 element 1589, L1) | N 5,875, 0 throwing, 0 regions refused |
+| (a) F2, V2, PMS-3, 6 across | N 10,455, 3 throwing | N 11,545, 0 throwing, 0 regions refused |
+| R30_15, V2, 6 across | N 11,004, 78 throwing (L1) | N 13,362, 0 throwing |
+| R45, V2, 8 across | 41 throwing | 0 throwing |
+
+**(b)** 44 shipped planar setups, at their own settings and at 6 across, PMS-3 on: 84 meshes (two setups are refused
+for unrelated reasons: a named return plane above the levels, and a cell with nothing on a signal layer), 22 setups
+carrying the band, 28,821 edge bases, 0 throwing before and after, N unchanged on every one. The check refuses no
+region on any example or fixture.
+
+**(c)** `--bst11hash` fingerprints every cell and basis of all 200 meshes above (examples, and the 31 fixtures ×
+{today, V2} × {4, 6} across) on the code before BST-11 and after: 197 are bit-identical. The three that changed are the
+F2 and R30_15 rows of the table. De-embedded, the 112 fixture meshes also have no throwing basis and no refused region.
+
+With the two fixes put back, the check alone holds the mesh: F2 at 4 across refuses two upper-level regions (an area
+shortfall of 15 µm² of 1,495, and a basis off its grid cell's faces) and R30_15 at 4 across refuses two (bases off
+their cells' faces). They go to the staircase, and no basis throws.
+
+### 4. Open, recorded only
+
+- **Four V2 meshes fail `PlanarBandMesh.Validate`'s conformity test** (F3 and R45_15 at 4 and 6 across: a normal-current
+  mismatch of 1.03 to 3.75e-9 of 1/L against its 1e-9 tolerance). None throws. They are identical with BST-11's fixes
+  off and with or without de-embedding, so they are a different defect, at round-off scale, and only the two-level band
+  spike reaches them.
+- BST-10 §6's R45 at 6 across, de-embedded, no longer reproduces: `--bst10 lf2 R45 today+a6` solves both points
+  (Δ|S21| −0.0193 dB). Whether BST-11 or an earlier change cleared it was not established.
