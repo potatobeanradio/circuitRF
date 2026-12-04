@@ -973,6 +973,10 @@ real parts, the difference the parts' parasitics make. The `--json` document car
 (the chosen `part` and the `vendorlib://` reference of its `file`, which is what the instance's Name and
 File are written as) and `snap.idealParts`.
 
+A [multi-objective](optimization.html#pareto) run (`algorithm=nsga2`) adds a **Front** table after the
+goals: one row per design no other beats on every goal, with each goal's value and its own cost, then
+each variable. The `--json` document carries it as `front`, and `-o` writes it as group `pareto`.
+
 | Flag | |
 |---|---|
 | `--algorithm`, `--max-iter`, `--max-evals`, `--time`, `--cost lsq\|minimax`, `--analyses goals\|all`, `--parallel`, `--seed` | Override the saved settings, for this run only. |

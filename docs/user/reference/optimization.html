@@ -55,6 +55,7 @@
 <li><a href="#complex">Complex values</a></li>
 <li><a href="#snap">Integers, steps and preferred values: snap and polish</a></li>
 <li><a href="#keeping">Keeping the result</a></li>
+<li><a href="#pareto">Trading goals: the Pareto front</a></li>
 <li><a href="#headless">From the command line, and from an agent</a></li>
 </ol>
 </nav>
@@ -363,6 +364,7 @@ what each one does, with its equations, and when to reach for it or avoid it.</p
 <tr><td><b>CMA-ES</b></td><td class="nowrap"><code>cmaes</code></td><td>On a multi-modal or badly scaled response; it restarts with a larger population when it stalls.</td><td>least squares, minimax</td><td>no</td></tr>
 <tr><td><b>Bayesian (slow simulations)</b></td><td class="nowrap"><code>bayes</code></td><td>When each simulation takes seconds or more (HB, loadpull, EM): it spends computation choosing each point, O(N&#179;) in the points it keeps.</td><td>least squares, minimax</td><td>no</td></tr>
 <tr><td><b>Discrete</b></td><td class="nowrap"><code>discrete</code></td><td>When every variable is an integer, a step or a preferred value: it searches that grid itself.</td><td>least squares, minimax</td><td>no</td></tr>
+<tr><td><b>Multi-objective (NSGA-II)</b></td><td class="nowrap"><code>nsga2</code></td><td>To see what one goal costs another: it returns the front of designs that no other design beats on every goal, not one best point.</td><td>least squares, minimax</td><td>no</td></tr>
 </tbody></table>
 <p><em>Derivatives</em> means the algorithm estimates slopes by moving each variable a little: one extra
 simulation per variable per step, and a response it assumes is smooth. <strong>Minimax</strong> always works on the
@@ -596,6 +598,38 @@ and you want the best buildable combination rather than a continuous answer roun
 <p><strong>Avoid it</strong> when any variable is continuous (it refuses to start, naming them): use another method
 and then <strong>Snap and polish</strong>. And keep the grid small: the number of combinations is the product of
 every variable's count of allowed values.</p>
+<h4 id="alg-nsga2">Multi-objective (NSGA-II)</h4>
+<p><strong>What it does.</strong> Every other method adds the goals into one cost and returns one best point. This one
+keeps each enabled goal as an <strong>objective of its own</strong> — the goal's own term of the cost, fᵏ(u), its
+residuals squared and summed (or their largest, under minimax) — and returns the <strong>Pareto front</strong>: the
+designs that no other design it found beats on every goal at once. It is NSGA-II (Deb et al., 2002):</p>
+<pre><code>start      the starting values and a Latin hypercube, N points in all
+each generation
+  select   binary tournament: the lower front wins, then the larger crowding distance
+  cross    simulated binary crossover (η = 15, probability 0.9, each variable with probability ½)
+  mutate   polynomial mutation (η = 20, each variable with probability 1/n), kept inside the box
+  sort     parents and children together into fronts: front 0 is every point no other point
+           dominates, front 1 what is left when front 0 is taken away, and so on
+  keep     the best N, front by front; a front that does not fit keeps its points with the
+           largest crowding distance — the most room between neighbours on each goal
+a dominates b   fᵏ(a) ≤ fᵏ(b) for every goal k, and &lt; for at least one
+</code></pre>
+<p>A point that fails to simulate ranks behind every point that did. N is the <code>population</code> option, by
+default the larger of 20 and 10·n. Each generation is one iteration, so <em>Max iterations</em> is the number
+of generations and the run costs about N·(<em>Max iterations</em> + 1) simulations.</p>
+<p><strong>What each setting means here.</strong> A goal's type, limit and scale mean what they always do. <strong>Its
+weight does not matter</strong>: it multiplies one goal's objective by a constant, which never changes which
+design beats which. The run has <strong>no stall stop</strong>, since the front can still spread while the summed
+cost stands still; it ends at its limits, or when one design meets every goal. Nothing is snapped
+afterwards: integers, steps and preferred values are searched on their allowed values from the start,
+and a vendor part on its real parts.</p>
+<p><strong>Use it</strong> when the goals pull against each other — match at both band edges, gain against noise,
+size against loss — and you want to <strong>see what one goal costs another</strong> before choosing. <a href="#pareto">The Pareto
+front</a> says how to read and keep a member.</p>
+<p><strong>Avoid it</strong> when one design can meet every goal: a single-objective method gets there in far fewer
+simulations. It needs <strong>at least two enabled goals</strong> (<code>opt.pareto.goals</code>), and it does not run on an
+analysis simulated by EM (<code>opt.pareto.em</code>): an EM-corrected or EM-direct search improves one point,
+not a front, so set <code>em=off</code> to search the circuit model.</p>
 <h2 id="settings">Settings</h2>
 <p><strong>⚙</strong> in the panel:</p>
 <table>
@@ -757,6 +791,47 @@ step. The next run then starts from the design as drawn rather than from the las
 is how to compare two algorithms from the same start. A run always starts from the schematic's values,
 so after a Push without a Reset the next run starts where the last one ended. If that point already
 meets every goal, it stops at once.</p>
+<h2 id="pareto">Trading goals: the Pareto front</h2>
+<p>A <a href="#alg-nsga2">Multi-objective (NSGA-II)</a> run ends with a <strong>front</strong>, not one answer. Each member is a
+design that no other member beats on every goal; along the front, one goal gets better only as another
+gets worse. The best point — the lowest summed cost — is always one of the members.</p>
+<p><strong>In the panel.</strong> After the run, a list under the status line shows every member, ordered by its
+first goal, as each goal's value. Choosing a member makes it the point <strong>Lock in</strong>, <strong>Push</strong> and
+<strong>Send to Tuning</strong> take, as they take the best point after any other run: the goal bars and variable
+values follow the choice. The plots stay those of the best point.</p>
+<p><strong>In a Data Display.</strong> The run's results carry the front as group <code>pareto</code>, over the axis <code>member</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Cube</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pareto.goal:&lt;name&gt;:worst</code></td>
+<td>each member's value of the goal at its worst point (or tightest, when met)</td>
+</tr>
+<tr>
+<td><code>pareto.goal:&lt;name&gt;:cost</code></td>
+<td>each member's own cost term for the goal — the objective the front is over</td>
+</tr>
+<tr>
+<td><code>pareto.cost</code></td>
+<td>each member's summed cost</td>
+</tr>
+<tr>
+<td><code>pareto.&lt;key&gt;</code></td>
+<td>each member's value of each variable, in base SI</td>
+</tr>
+</tbody>
+</table>
+<p>To draw the trade-off, add a <a href="data-display.html#versus">versus trace</a> with markers and no line:</p>
+<pre><code class="language-text">pareto.goal:Lo:worst vs pareto.goal:Hi:worst
+</code></pre>
+<p><strong>Headless.</strong> <code>circuitrf opt</code> prints the front as a table after the goals — each goal's value and
+cost, then each variable — and <code>--json</code> returns it as <code>front</code>. <code>--history out.npy</code> writes group
+<code>pareto</code> beside group <code>opt</code>.</p>
 <h2 id="headless">From the command line, and from an agent</h2>
 <p><code>circuitrf opt &lt;schematic.csch&gt;</code> runs the schematic's saved setup headless and reports the same best
 values, cost and simulation count the panel does; see

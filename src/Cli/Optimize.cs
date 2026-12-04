@@ -461,7 +461,9 @@ internal static class Optimize
                 [.. r.ConnectedRanges.Select(c => new OptimizeConnectedRangeJson(c.Key, TunableValue.Format(c.Lo, c.Unit),
                     TunableValue.Format(c.Hi, c.Unit), TunableValue.Format(c.Min, c.Unit), TunableValue.Format(c.Max, c.Unit), c.Whole, c.Sentence))],
                 applied is null ? null : new OptimizeApplyJson(applied.Written, applied.NotWritten, applied.LayoutKey, applied.KeyMatches,
-                                                               applied.LayoutLines, applied.Sentence)));
+                                                               applied.LayoutLines, applied.Sentence)),
+            r.Front.Count == 0 ? null : [.. r.Front.Select(m => new OptimizeFrontMemberJson(m.Values, m.Cost,
+                [.. m.Goals.Select((g, i) => new OptimizeFrontGoalJson(g.Name, Finite(g.WorstValue), m.GoalCosts[i], g.Met))]))]);
     }
 
     private static double? Finite(double v) => double.IsFinite(v) ? v : null;
@@ -541,6 +543,18 @@ internal static class Optimize
                   }));
             foreach (var range in em.ConnectedRanges) Console.WriteLine("  " + range.Sentence);
             if (em.Applied is { } ap) Console.WriteLine("Applied: " + ap.Sentence);
+        }
+        if (r.Front is { Count: > 0 } front)
+        {
+            // A multi-objective run: every member is a design no other member beats on every goal.
+            Console.WriteLine();
+            Console.WriteLine($"Front ({front.Count} members):");
+            var keys = front[0].Values.Keys.ToList();
+            int n = 0;
+            Table(["#", .. front[0].Goals.SelectMany(g => new[] { g.Name, g.Name + " cost" }), .. keys],
+                  front.Select(m => new[] { (++n).ToString(CultureInfo.InvariantCulture) }
+                      .Concat(m.Goals.SelectMany(g => new[] { g.Value is { } v ? G(v) : "—", G(g.Cost) }))
+                      .Concat(keys.Select(k => m.Values.GetValueOrDefault(k) ?? "")).ToArray()));
         }
         if (r.Sensitivity is { } sens)
         {

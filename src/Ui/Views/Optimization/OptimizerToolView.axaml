@@ -284,6 +284,17 @@
                         <mi:MaterialIcon Kind="Close"/>
                     </Button>
                 </Grid>
+                <!-- A multi-objective run's front: choosing a member makes it what lock-in and Push take. -->
+                <TextBlock Text="Pareto front — choose a member to keep" FontSize="11" Opacity="0.75" Margin="0,2,0,0"
+                           IsVisible="{Binding HasFront}"/>
+                <ListBox ItemsSource="{Binding FrontRows}" SelectedItem="{Binding SelectedFrontRow}" MaxHeight="120"
+                         IsVisible="{Binding HasFront}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="opt:OptimizerFrontRow">
+                            <TextBlock Text="{Binding Text}" FontSize="11"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </StackPanel>
 
             <!-- Goals header + toolbar (the Analyses panel's set). -->

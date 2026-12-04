@@ -407,6 +407,60 @@ arrives. Minimax lands the minimax line through eᵗ on [0, 1], its two worst re
 the `reference optimizers` page to each other; `PopulationComplexTests` runs DE on a `real`/`mag`
 pair with infeasible points on both sides of the feasible band and ends feasible, reporting the count.
 
+## 11a. Multi-objective optimisation and the Pareto front
+
+`nsga2`, "Multi-objective (NSGA-II)" (`src/Engine/Optimization/Nsga2.cs`; Deb, Pratap, Agarwal and Meyarivan,
+IEEE TEVC 6(2), 2002). The registry entry carries `MultiObjective = true`, which is what the run branches on;
+no code tests the id itself.
+
+**Objectives.** One per enabled optimizer goal: that goal's OWN term of the cost, `GoalResiduals.Cost` over its
+residuals alone — Σr² under least squares, max r under minimax. Across corners a goal's residuals are already
+concatenated per goal, so its objective covers every corner. The run hands them to the algorithm as
+`Evaluation.Objectives` (an init property; every other method reads `Cost` only and the run fills it only for a
+multi-objective method). Type, limit and scale keep their meaning. **Weight is ignored in effect**: it
+multiplies one objective by a positive constant, which changes no dominance relation, so the front's members
+are the same whatever the weights; only the reported costs scale.
+
+**The algorithm.** One generation is one batch and one iteration: the start point plus a Latin hypercube
+(`DifferentialEvolution.LatinHypercube`), then binary tournament on (front, crowding), SBX (η = 15, p = 0.9,
+½ per coordinate), polynomial mutation (η = 20, 1/n per coordinate) and the projection onto the box, then the
+fast non-dominated sort of parents and children and elitist truncation by crowding distance. A failed or
+infeasible point is dominated by every evaluated one and failed points order by their penalty among
+themselves — the paper's constrained domination, with the penalty as the violation. `population` defaults to
+max(20, 10n), rounded up to even. It never finishes by itself. `Nsga2.Front` (output only, rewritten after each
+generation) is the population's rank-0 points; `Nsga2.Sort` is the sort and crowding, public so the run filters
+with the same definition.
+
+**The run.** Two refusals, both from the constructor path `check` already calls: fewer than two enabled
+optimizer goals (`opt.pareto.goals`), and any EM mode other than `off` (`opt.pareto.em`, from `InitEm`) —
+`em=correct` is what an EM-simulated analysis defaults to, and the validator passes it for every algorithm;
+an explicit `em=direct` is already refused by `ForEmDirect`. The stall stop is skipped (the front spreads
+while the summed cost stands still); every-goal-met still stops it, since the front is then one point.
+Snap and polish is skipped, so preferred values decode on their rungs (`SearchesOnSeries`) and a vendor part
+decodes to a real candidate from the start (`_snapParts`). `Auto` never runs it.
+
+**The front.** `OptimizationResult.Front`: the algorithm's last `Front` and the run's best point, decoded as the
+run decoded them, deduplicated by cache key, kept when evaluated, filtered to rank 0 by `Nsga2.Sort`, ordered by
+the first goal's cost. So it is bounded by the population size and always holds the best point. Each
+`ParetoMember` carries the value map (what Push writes), the cost, the goal reports, the per-goal costs and the
+railed list. The history adds group `pareto` over axis `member`: `goal:<name>:worst`, `goal:<name>:cost`, `cost`
+and every value key in base SI. A Data Display draws it as a versus trace with markers and no line,
+`pareto.goal:A:worst vs pareto.goal:B:worst`.
+
+**Surfaces.** `opt` prints a `Front (N members):` table after the goals (each goal's value and cost, then each
+value key) and the document carries `front` (`OptimizeFrontMemberJson`); `run analysis=optimize` is the same path
+and the summary keeps it. The Optimizer panel lists the members under its status line; choosing one calls
+`ShowBest` with its values, so Lock in, Push and Send to Tuning take it as they take the best point. The panel
+copies group `pareto` into the DataSet it commits. The plots stay the best point's.
+
+**Gate** (`tests/Ui.Tests/Optimization/ParetoOptimizationTests.cs`): ZDT1 over four coordinates, population 40,
+150 generations — every member within 1 % of g = 1 (measured: 40 members, max g − 1 = 0.0041, max |f₂ − (1 − √f₁)| =
+0.0022, f₁ from 0 to 1), members mutually non-dominated, the same seed the same front; the L-section matched at 0.9
+and 1.1 GHz through the panel (population 20, 30 generations: 21 members from 549 simulations, |S11| from
+0.009/0.358 to 0.241/0.007) — a front of more than one non-dominated member holding the best point, the `pareto` cubes as long as the front, and Push writing the
+chosen member's values; `opt`'s table and `check`'s refusal as processes; the registry, the round trip and both
+refusals.
+
 ## 12. Bayesian, Discrete, preferred values, snap and polish, Auto, sensitivity (TO-8)
 
 **Preferred values (R-to8-2).** The ladder arithmetic left `SmithPreferredValues` for a shared
@@ -657,6 +711,7 @@ and `reference optimizers` and the user page's table print it. In menu order:
 | CMA-ES | `cmaes` | IPOP restarts, bounds by re-sampling | TO-7 |
 | Bayesian (slow simulations) | `bayes` | GP (Matérn 5/2) + expected improvement; trust region above 10 variables | TO-8 |
 | Discrete | `discrete` | exhaustive grid ≤ 2,000 points, else coordinate descent with restarts | TO-8 |
+| Multi-objective (NSGA-II) | `nsga2` | non-dominated sorting + crowding, SBX and polynomial mutation; returns a front | §11a |
 
 ## 18a. Across corners (brief-yield-7)
 

@@ -4,7 +4,7 @@ slug: reference/optimization.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Optimization
 lede: State what the design must do, say which values may move, and let circuitRF find values that do it.
-keywords: optimization, optimizer, optimize, goal, goals, cost, least squares, minimax, Levenberg-Marquardt, gradient, simplex, differential evolution, genetic, CMA-ES, particle swarm, Bayesian, pattern search, railed, widen, snap, polish, preferred values, sensitivity, stability, mu, opt
+keywords: optimization, optimizer, optimize, goal, goals, cost, least squares, minimax, Levenberg-Marquardt, gradient, simplex, differential evolution, genetic, CMA-ES, particle swarm, Bayesian, pattern search, railed, widen, snap, polish, preferred values, sensitivity, stability, mu, opt, multi-objective, Pareto front, NSGA-II, trade-off, nsga2
 ---
 
 <nav class="toc">
@@ -23,6 +23,7 @@ keywords: optimization, optimizer, optimize, goal, goals, cost, least squares, m
 <li><a href="#complex">Complex values</a></li>
 <li><a href="#snap">Integers, steps and preferred values: snap and polish</a></li>
 <li><a href="#keeping">Keeping the result</a></li>
+<li><a href="#pareto">Trading goals: the Pareto front</a></li>
 <li><a href="#headless">From the command line, and from an agent</a></li>
 </ol>
 </nav>
@@ -466,6 +467,46 @@ and you want the best buildable combination rather than a continuous answer roun
 and then **Snap and polish**. And keep the grid small: the number of combinations is the product of
 every variable's count of allowed values.
 
+#### Multi-objective (NSGA-II) {#alg-nsga2}
+
+**What it does.** Every other method adds the goals into one cost and returns one best point. This one
+keeps each enabled goal as an **objective of its own** — the goal's own term of the cost, fᵏ(u), its
+residuals squared and summed (or their largest, under minimax) — and returns the **Pareto front**: the
+designs that no other design it found beats on every goal at once. It is NSGA-II (Deb et al., 2002):
+
+```
+start      the starting values and a Latin hypercube, N points in all
+each generation
+  select   binary tournament: the lower front wins, then the larger crowding distance
+  cross    simulated binary crossover (η = 15, probability 0.9, each variable with probability ½)
+  mutate   polynomial mutation (η = 20, each variable with probability 1/n), kept inside the box
+  sort     parents and children together into fronts: front 0 is every point no other point
+           dominates, front 1 what is left when front 0 is taken away, and so on
+  keep     the best N, front by front; a front that does not fit keeps its points with the
+           largest crowding distance — the most room between neighbours on each goal
+a dominates b   fᵏ(a) ≤ fᵏ(b) for every goal k, and < for at least one
+```
+
+A point that fails to simulate ranks behind every point that did. N is the `population` option, by
+default the larger of 20 and 10·n. Each generation is one iteration, so *Max iterations* is the number
+of generations and the run costs about N·(*Max iterations* + 1) simulations.
+
+**What each setting means here.** A goal's type, limit and scale mean what they always do. **Its
+weight does not matter**: it multiplies one goal's objective by a constant, which never changes which
+design beats which. The run has **no stall stop**, since the front can still spread while the summed
+cost stands still; it ends at its limits, or when one design meets every goal. Nothing is snapped
+afterwards: integers, steps and preferred values are searched on their allowed values from the start,
+and a vendor part on its real parts.
+
+**Use it** when the goals pull against each other — match at both band edges, gain against noise,
+size against loss — and you want to **see what one goal costs another** before choosing. [The Pareto
+front](#pareto) says how to read and keep a member.
+
+**Avoid it** when one design can meet every goal: a single-objective method gets there in far fewer
+simulations. It needs **at least two enabled goals** (`opt.pareto.goals`), and it does not run on an
+analysis simulated by EM (`opt.pareto.em`): an EM-corrected or EM-direct search improves one point,
+not a front, so set `em=off` to search the circuit model.
+
 ## Settings {#settings}
 
 **⚙** in the panel:
@@ -612,6 +653,36 @@ step. The next run then starts from the design as drawn rather than from the las
 is how to compare two algorithms from the same start. A run always starts from the schematic's values,
 so after a Push without a Reset the next run starts where the last one ended. If that point already
 meets every goal, it stops at once.
+
+## Trading goals: the Pareto front {#pareto}
+
+A [Multi-objective (NSGA-II)](#alg-nsga2) run ends with a **front**, not one answer. Each member is a
+design that no other member beats on every goal; along the front, one goal gets better only as another
+gets worse. The best point — the lowest summed cost — is always one of the members.
+
+**In the panel.** After the run, a list under the status line shows every member, ordered by its
+first goal, as each goal's value. Choosing a member makes it the point **Lock in**, **Push** and
+**Send to Tuning** take, as they take the best point after any other run: the goal bars and variable
+values follow the choice. The plots stay those of the best point.
+
+**In a Data Display.** The run's results carry the front as group `pareto`, over the axis `member`:
+
+| Cube | What it holds |
+|---|---|
+| `pareto.goal:<name>:worst` | each member's value of the goal at its worst point (or tightest, when met) |
+| `pareto.goal:<name>:cost` | each member's own cost term for the goal — the objective the front is over |
+| `pareto.cost` | each member's summed cost |
+| `pareto.<key>` | each member's value of each variable, in base SI |
+
+To draw the trade-off, add a [versus trace](data-display.html#versus) with markers and no line:
+
+```text
+pareto.goal:Lo:worst vs pareto.goal:Hi:worst
+```
+
+**Headless.** `circuitrf opt` prints the front as a table after the goals — each goal's value and
+cost, then each variable — and `--json` returns it as `front`. `--history out.npy` writes group
+`pareto` beside group `opt`.
 
 ## From the command line, and from an agent {#headless}
 

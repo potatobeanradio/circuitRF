@@ -3898,7 +3898,10 @@ the one closest to its limit — and its margin, the slack there in the expressi
 goal reports its worst point and −(violation). `--json` carries the same as `result.optimize` plus the
 snap and the sensitivity when they ran, and — for a part — the `whole` value beside it, as `explain
 --tunables` does. Across corners each goal carries `corner` (the binding one) and `perCorner` (met, value, at and
-margin at each), and the report `corners` and `evaluationsPerPoint`.
+margin at each), and the report `corners` and `evaluationsPerPoint`. A multi-objective run (`algorithm=nsga2`,
+`tuning-optimization.md` §11a) adds a `Front (N members):` table after the goals — one row per member, each goal's
+value and its own cost, then each value key as Push would write it — and `result.optimize.front` (values, cost,
+and per goal its name, value, cost and met); `-o` and `--history` write group `pareto` beside `opt`.
 
 **The final result is the default, and the whole default** (owner decision, 2026-10-07): an optimization
 of a few hundred iterations would otherwise hand a script or an agent hundreds of lines it did not ask
