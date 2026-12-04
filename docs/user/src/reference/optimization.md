@@ -472,7 +472,7 @@ every variable's count of allowed values.
 **What it does.** Every other method adds the goals into one cost and returns one best point. This one
 keeps each enabled goal as an **objective of its own** — the goal's own term of the cost, fᵏ(u), its
 residuals squared and summed (or their largest, under minimax) — and returns the **Pareto front**: the
-designs that no other design it found beats on every goal at once. It is NSGA-II:
+designs that no other design it found beats on every goal at once. It is NSGA-II (Deb et al., 2002):
 
 ```
 start      the starting values and a Latin hypercube, N points in all

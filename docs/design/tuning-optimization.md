@@ -409,7 +409,8 @@ pair with infeasible points on both sides of the feasible band and ends feasible
 
 ## 11a. Multi-objective optimisation and the Pareto front
 
-`nsga2`, "Multi-objective (NSGA-II)" (`src/Engine/Optimization/Nsga2.cs`). The registry entry carries `MultiObjective = true`, which is what the run branches on;
+`nsga2`, "Multi-objective (NSGA-II)" (`src/Engine/Optimization/Nsga2.cs`; Deb, Pratap, Agarwal and Meyarivan,
+IEEE TEVC 6(2), 2002). The registry entry carries `MultiObjective = true`, which is what the run branches on;
 no code tests the id itself.
 
 **Objectives.** One per enabled optimizer goal: that goal's OWN term of the cost, `GoalResiduals.Cost` over its
@@ -425,7 +426,7 @@ are the same whatever the weights; only the reported costs scale.
 ½ per coordinate), polynomial mutation (η = 20, 1/n per coordinate) and the projection onto the box, then the
 fast non-dominated sort of parents and children and elitist truncation by crowding distance. A failed or
 infeasible point is dominated by every evaluated one and failed points order by their penalty among
-themselves — constrained domination, with the penalty as the violation. `population` defaults to
+themselves — the paper's constrained domination, with the penalty as the violation. `population` defaults to
 max(20, 10n), rounded up to even. It never finishes by itself. `Nsga2.Front` (output only, rewritten after each
 generation) is the population's rank-0 points; `Nsga2.Sort` is the sort and crowding, public so the run filters
 with the same definition.
