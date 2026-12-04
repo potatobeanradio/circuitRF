@@ -10,7 +10,9 @@ against frequency. Companion of the user page `docs/user/src/reference/sparamete
 It answers *is this the file I think it is, and does it look right* — the check made before a file is
 trusted as a model, a measurement or a reference. It is a viewer. It edits nothing, it saves no document
 of its own, and it measures nothing about the network: passivity, reciprocity and causality stay where
-they already live, in `TouchstoneHealth` and `circuitrf check`.
+they already live, in `TouchstoneHealth` and `circuitrf check`. The one thing it adds on request is the
+file's rational fit — the model a transient run steps in the file's place — and that fit's own
+passivity, which is a property of the MODEL, not of the data ("The rational fit", below).
 
 The four pictures are a Smith chart of the reflections, a polar chart of the transmissions, and
 magnitude and phase of every chosen term. The polar chart draws Sxy and Syx only. Polar and phase
@@ -49,7 +51,8 @@ only one of its kind:
 |---|---|---|
 | `TouchstoneFacts` | `src/RfCore/Data` | What the file states, and its structural defects as `Diagnostic`s |
 | `TouchstoneSource` | `src/Render/DataDisplay` | One file read once, as the `IPlotDataSources` the plots resolve against |
-| `SParameterViewerPreset` | `src/Render/DataDisplay` | The four plot configs, and the file pane's wording |
+| `SParameterViewerPreset` | `src/Render/DataDisplay` | The four plot configs, and the file pane's wording, the fit's lines included |
+| `RationalFileFit` | `src/Engine` | The file's rational fit as numbers, and as a SPICE subcircuit |
 | the window | `src/Ui/SParameters`, `src/Ui/Views/SParameters` | Hosts the plots and offers the choices |
 
 `circuitrf check`'s structural findings — a name that contradicts the data, a frequency axis that is
@@ -127,15 +130,93 @@ source's matrices as S whatever the option line said, so handing it the file as 
 admittances on a Smith chart and call them reflections. The file pane still says Y or Z, because that
 is what the file is.
 
+## The rational fit
+
+**Fit**, on the file pane's Rational fit card, and `circuitrf snp --fit` report the rational model a
+transient run steps in place of the file (`transient.md` §5.4): the order chosen, the error, and the
+model's passivity before and after enforcement. `-o x.cir` writes the passive model as a SPICE
+subcircuit.
+
+**There is no second fitter.** `RationalFileFit.Of` calls `TransientRealization.FitFile`, which is the
+call a run makes for an SnP block, over DC to the file's highest frequency, through the same cache: the
+same DC extrapolation, the same order search (tolerance 1e-3, order up to 60, a damping floor of 1e-6,
+a stop when eight orders have not halved the error), and the same check grid and enforcement
+(`RationalPassivity`). The cache entry now keeps the fit before enforcement and the samples it was
+fitted to, which a run never read; the run's own numbers are unchanged. A transient run of the file
+over the same band therefore reports the same order, error, σmax and change, number for number, and
+the gate holds that.
+
+| Line | What it is |
+|---|---|
+| Fit order | The order chosen, and the band: DC to the file's highest frequency |
+| Fit error | RMS of \|S_fit − S\| over the file's points, relative to the RMS of \|S\|: the number the order is chosen on |
+| Largest \|ΔS\| | The largest error of any entry at any of the file's points, and where |
+| σmax fitted | σmax(S) of the fit as fitted, on the check grid and at s → ∞, and where it peaks |
+| σmax passive | σmax after enforcement and where; "passive as fitted" when nothing changed; "not enforced" when the fit missed its tolerance |
+| Change | What enforcement did to S, as a relative RMS over the points; only when it did something |
+
+Points extrapolated to DC or held to the top are fitted but not counted in either error.
+
+**The fit's passivity is not the data's.** `TouchstoneHealth` (and `circuitrf check`) measures σmax
+of the DATA at its own points. The fit is measured between the points and above the band as well, so a
+passive file can fit to a model that is not (an overshoot between two points), and a file that makes
+energy fits to one that does, which enforcement then corrects at a reported cost. Neither report
+stands in for the other, and the window keeps them on separate cards.
+
+| Code | Severity | When |
+|---|---|---|
+| `snp.fit.too-few-points` | Error | Fewer points than any order needs, or none above DC |
+| `snp.fit.mixed-reference` | Error | Ports referred to different impedances: the model and its subcircuit take one Z0 |
+| `snp.fit.failed` | Error | The file cannot be read, or the fitter refuses it (its own sentence) |
+| `snp.fit.dc-extrapolated` | Info | The file starts above DC; the DC value is extrapolated, as a run does |
+| `snp.fit.tolerance-missed` | Error | No order reached the tolerance. The best fit is reported, not enforced and not exported |
+| `snp.fit.not-passive` | Error | Enforcement did not reach σmax ≤ 1. Not exported |
+| `snp.fit.passivity-change` | Warning | Enforcement changed S by more than the tolerance |
+
+A fit that misses its tolerance, or that could not be made passive, is never exported: the repository
+writes a model exactly or refuses it, and a subcircuit that grows without bound in a transient
+simulator is not a model.
+
+### The subcircuit
+
+`SpiceDeckWriter.WriteSubcircuit` writes `.subckt <file name> p1 … pN ref`: one pin per port, and one
+reference every port and every internal node is referred to, so the subcircuit floats with its
+reference and never touches ground. Only R, C, E and G are used — no current-controlled source, no
+behavioural source — so any SPICE reads it, and circuitRF's own import translates it into linear R,
+C, VCVS and VCCS.
+
+The realisation is in voltage-scaled waves. With one Z0 for every port, uᵢ = Vᵢ + Z0·Iᵢ and
+eᵢ = Vᵢ − Z0·Iᵢ are 2√Z0 times the incident and reflected waves, so e = S·u.
+
+- Port i: a resistor Z0 from pᵢ to wᵢ, and an E holding wᵢ at eᵢ. The current in is (Vᵢ − eᵢ)/Z0,
+  which is the definition of eᵢ.
+- uⱼ = 2·V(pⱼ) − V(wⱼ), on a 1 Ω node fed by two G's.
+- Each pole a of each input port j is a state x = |a|·uⱼ/(s − a): a node with C = 1/|a| and
+  R = |a|/(−Re a) to the reference, driven by a G from uⱼ. A conjugate pair is two such nodes coupled by
+  G's of ±Im a/|a|, driven by 2·uⱼ, which together carry 2|a|·uⱼ/(s − a) as x_a − j·x_b. Scaling the
+  state by |a| keeps every element value near one whatever the frequency.
+- eᵢ is a 1 Ω node fed by G's: Dᵢⱼ from uⱼ, and residue/|a| from each state (the real part on x_a,
+  the imaginary part on x_b).
+
+That is N·n states for N ports and order n. The header names the file (never its path), the circuitRF
+version, the ports, Z0, the order and band, the error and the largest |ΔS|, and the passivity before
+and after. The gate reads the file back through `SpiceNetlistReader.ReadDeck` and
+`SpiceModelNetlist.DeckBench` — what the SpiceModel component and Copy to Workspace as Cell use —
+places it between two terminations and runs an S-parameter analysis, which reproduces the fit.
+
 ## Headless
 
 `circuitrf snp` reports the file pane's own lines, draws the four plots through `RenderDataDisplay`
-and writes the `.cdd` the window saves. Exit 1 when the file has a defect, after anything asked for
-was written: a picture of a broken file is still the picture the window shows. Detail in `cli.md` §33.
+and writes the `.cdd` the window saves. `--fit` adds the fit's lines, and `-o x.cir` writes the
+subcircuit. Exit 1 when the file has a defect, after anything asked for was written: a picture of a
+broken file is still the picture the window shows. A fit that is refused writes no subcircuit and exits
+1. Detail in `cli.md` §33.
 
 ## Out of scope, on purpose
 
 A mixed-mode view: a Touchstone 2 `[Mixed-Mode Order]` file is read as its single-ended matrix and
 shown as one; the traces address the file's S(i,j), and **Save as Data Display** references the file,
 so a mixed-mode toggle would need mixed-mode network traces first. Passivity, reciprocity and
-causality, which `circuitrf check` already reports.
+causality of the data, which `circuitrf check` already reports. Plotting the fit over the data, a
+choice of order or tolerance, and a fit to a band other than DC to the file's top: the fit is the one a
+transient run makes, and a second set of knobs would make it a different fit.

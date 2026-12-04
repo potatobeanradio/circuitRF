@@ -4782,6 +4782,8 @@ circuitrf snp amp.s2p                                          # the file pane
 circuitrf snp coupler.s4p --params reflections,S21             # chosen terms
 circuitrf snp amp.s2p -o amp.svg                               # the four plots
 circuitrf snp amp.s2p -o amp.cdd                               # the Data Display the window saves
+circuitrf snp filter.s2p --fit                                 # the rational fit's lines
+circuitrf snp filter.s2p -o filter.cir                         # the passive fit as a SPICE subcircuit
 ```
 
 ### 33.1 It owns no reading, and no rendering either
@@ -4804,6 +4806,8 @@ The kind is inferred through `DocumentKinds.Classify`, and any other kind is a r
 | `--params <list>` | The terms drawn: `S21`, `S(2,1)` from ten ports up, comma-separated, plus the words `all`, `reflections` and `default`. The default is the window's own opening selection — every term up to four ports, else the reflections and each forward neighbour of the first eight ports. A term the file does not have is `touchstone.no-such-parameter`, naming the port count. |
 | `-o out.{svg,pdf,png}` | The four plots. |
 | `-o out.cdd` | The plots as a Data Display — `SParameterViewerPreset.Build`, which is what the window's Save as Data Display writes, so the two are the same bytes. |
+| `--fit` | The rational fit's lines (§33.5). |
+| `-o out.{cir,sp,sub,…}` | The passive fit as a SPICE subcircuit; implies `--fit`. Any extension `ModelCardCellBuilder.IsSpiceCellFile` takes that is not a model card's. |
 | `--size`, `--scale`/`--dpi`, `--background`, `--dark` | `plot`'s picture options, spelling for spelling and refusal for refusal. |
 
 ### 33.3 Exit codes
@@ -4815,8 +4819,11 @@ Findings card shows. The picture or the `.cdd` is written FIRST: a picture of a 
 picture the window shows of it, and refusing to write it would hide the defect. **130** on a
 cancellation, which writes nothing.
 
-Passivity, reciprocity and causality are not here. `check` measures them, and a viewer that also did
-would be a second judgement of the same numbers.
+A fit that is refused (§33.5) exits **1** and writes no subcircuit. Its info and warning exit 0.
+
+The data's passivity, reciprocity and causality are not here. `check` measures them, and a viewer
+that also did would be a second judgement of the same numbers. The fit's passivity is a different
+quantity — the model's, between the points and above the band — and §33.5 keeps the two apart.
 
 ### 33.4 The gate
 
@@ -4824,6 +4831,32 @@ would be a second judgement of the same numbers.
 `SParameterViewerPreset.FileFacts`' lines; `--json` carries `result.snp`; `-o x.cdd` run in process is
 byte for byte what `SParameterViewerPreset.Build` writes for the same file, which is what the window
 saves. Beside them: a term the file lacks, an extension the verb does not write, and a refusal by kind.
+The fit has its own gate, `tests/Ui.Tests/SParameters/RationalFitExportTests.cs` (§33.5).
+
+### 33.5 `--fit` and the subcircuit
+
+`RationalFileFit.Of` is the fit; the verb prints `SParameterViewerPreset.FitFacts`' lines under
+"Rational fit", which are the lines the window's Fit lists, reports the fit's diagnostics
+(`snp.fit.*`, `sparameter-viewer.md` "The rational fit"), and carries the numbers in `--json` as
+`result.snp.fit`: `order`, `points`, `topHz`, `relativeError`, `tolerance`, `maxError`, `maxErrorHz`,
+`sigmaFitted`, `sigmaFittedHz`, `sigmaPassive`, `sigmaPassiveHz`, `change` and `exportable`. A peak at
+infinite frequency is a null Hz, since JSON has no infinity.
+
+The fit is `TransientRealization`'s own, through `TransientRealization.FitFile` and its cache, so a
+file fitted here and the same file stepped by a transient run over DC to its top are one fit. The
+verb adds no knob to it.
+
+`-o x.cir` writes `RationalFileFit.ToSubcircuit`, which is `SpiceDeckWriter.WriteSubcircuit` under a
+five-line header: the file's name and the version, the pins and Z0, the order and the band, the error,
+and the passivity before and after. No path is written. The subcircuit is written only when the fit is
+`Exportable` — within its tolerance and passive after enforcement. Otherwise the refusal is the
+diagnostic, nothing is written, and the exit is 1: a model is written exactly or refused.
+
+The gate, `RationalFitExportTests`: every reported number recomputed from the file and the model,
+and equal to a transient run's report of the same file; a file with S21 and S12 2 % too large reported
+as not passive and made passive on the check grid and on a denser grid of the test's own; the
+subcircuit read back through `SpiceNetlistReader.ReadDeck` and `SpiceModelNetlist.DeckBench` and run as
+an S-parameter analysis against the fit; each refusal by code; and the verb as a process.
 
 ## 34. `import pdk` — File ▸ Import PDK, headless (brief-gdf-1)
 

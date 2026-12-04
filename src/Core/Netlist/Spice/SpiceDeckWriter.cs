@@ -74,7 +74,8 @@ public sealed class SpiceDeck
 /// own fit (<c>SpiceFit=yes</c>) — are written only when asked for, and each is reported.
 ///
 /// <para><b>The only writer of the dialect in circuitRF.</b> The CLI's <c>netlist -o x.cir</c>, MCP's <c>netlist</c> and
-/// <c>check</c>'s <c>check.tran.untranslatable</c> all come here; a source scan holds that shut.</para>
+/// <c>check</c>'s <c>check.tran.untranslatable</c> all come here, and so does <c>snp --fit -o x.cir</c>'s subcircuit
+/// (<see cref="WriteSubcircuit"/>); a source scan holds that shut.</para>
 /// </summary>
 public static class SpiceDeckWriter
 {
@@ -84,6 +85,80 @@ public static class SpiceDeckWriter
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     internal static string N(double v) => v.ToString("R", Inv);
+
+    /// <summary>
+    /// An N-port rational S matrix <c>S(s) = D + Σ_k R_k/(s − a_k)</c> referred to <paramref name="z0"/> (entries <c>i·N + j</c>,
+    /// complex poles in conjugate pairs, the upper member first) as a <c>.subckt</c> with pins <c>p1 … pN ref</c>, built of R,
+    /// C, E and G only, so any SPICE reads it (docs/design/sparameter-viewer.md, "The subcircuit"). It is RationalSnpModel's
+    /// realization in elements:
+    /// <list type="bullet">
+    /// <item>Port i: Z0 from p_i to w_i, and an E holding w_i at e_i = V_i − Z0·I_i, the node t_i.</item>
+    /// <item>u_j = V_j + Z0·I_j = 2·V(p_j) − V(w_j): a 1 Ω node fed by two G's.</item>
+    /// <item>Each pole's state y = |a|·u_j/(s − a): a node on 1/|a| F with |a|/(−Re a) Ω across it, fed by a G from u_j; a
+    /// conjugate pair is two such nodes, x1 = z + z* and x2 = j(z − z*), coupled by two G's of ±Im a/|a|.</item>
+    /// <item>t_i: a 1 Ω node fed by G's of D_ij from u_j and of the residues over |a| from the states.</item>
+    /// </list>
+    /// Every node is referred to <c>ref</c>, never to ground, so the block floats on its reference pin as the model does.
+    /// </summary>
+    public static string WriteSubcircuit(string name, double z0, IReadOnlyList<Complex> poles,
+                                         IReadOnlyList<IReadOnlyList<Complex>> residues, IReadOnlyList<double> d,
+                                         IEnumerable<string> comments)
+    {
+        int n = (int)Math.Round(Math.Sqrt(d.Count));
+        string sub = SpiceNameMap.Sanitize(name, null);
+        var sb = new StringBuilder();
+        void L(string s) => sb.AppendLine(s);
+        foreach (var c in comments) sb.Append("* ").AppendLine(c);
+        sb.Append(".subckt ").Append(sub);
+        for (int i = 1; i <= n; i++) sb.Append(" p").Append(i);
+        sb.AppendLine(" ref");
+        var groups = new List<int>();   // each real pole, and each pair by its upper member
+        for (int k = 0; k < poles.Count; k++) { groups.Add(k); if (poles[k].Imaginary != 0) k++; }
+
+        for (int j = 1; j <= n; j++)
+        {
+            L($"RZ{j} p{j} w{j} {N(z0)}");
+            L($"EW{j} w{j} ref t{j} ref 1");
+            L($"RU{j} u{j} ref 1");
+            L($"GU{j}P ref u{j} p{j} ref 2");
+            L($"GU{j}W ref u{j} w{j} ref -1");
+            for (int g = 1; g <= groups.Count; g++)
+            {
+                var a = poles[groups[g - 1]];
+                double m = a.Magnitude;
+                string x = $"x{j}_{g}";
+                foreach (string s in a.Imaginary == 0 ? new[] { "" } : ["a", "b"])
+                {
+                    L($"CX{j}_{g}{s} {x}{s} ref {N(1 / m)}");
+                    if (a.Real != 0) L($"RX{j}_{g}{s} {x}{s} ref {N(m / -a.Real)}");
+                }
+                if (a.Imaginary == 0) { L($"GX{j}_{g} ref {x} u{j} ref 1"); continue; }
+                L($"GX{j}_{g}a ref {x}a u{j} ref 2");
+                L($"GX{j}_{g}ab ref {x}a {x}b ref {N(a.Imaginary / m)}");
+                L($"GX{j}_{g}ba ref {x}b {x}a ref {N(-a.Imaginary / m)}");
+            }
+        }
+        for (int i = 1; i <= n; i++)
+        {
+            L($"RT{i} t{i} ref 1");
+            for (int j = 1; j <= n; j++)
+            {
+                int r = (i - 1) * n + (j - 1);
+                if (d[r] != 0) L($"GT{i}_{j} ref t{i} u{j} ref {N(d[r])}");
+                for (int g = 1; g <= groups.Count; g++)
+                {
+                    var a = poles[groups[g - 1]];
+                    var res = residues[r][groups[g - 1]] / a.Magnitude;
+                    string x = $"x{j}_{g}";
+                    if (a.Imaginary == 0) { L($"GT{i}_{j}_{g} ref t{i} {x} ref {N(res.Real)}"); continue; }
+                    L($"GT{i}_{j}_{g}a ref t{i} {x}a ref {N(res.Real)}");
+                    L($"GT{i}_{j}_{g}b ref t{i} {x}b ref {N(res.Imaginary)}");
+                }
+            }
+        }
+        sb.Append(".ends ").AppendLine(sub);
+        return sb.ToString();
+    }
 
     internal static string Hz(double hz) => hz switch
     {

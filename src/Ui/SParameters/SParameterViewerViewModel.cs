@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CircuitRF.Diagnostics;
+using CircuitRF.Engine;
 using CircuitRF.Render.DataDisplay;
 using CircuitRF.Ui;
 using CircuitRF.Ui.DataDisplay.ViewModels;
@@ -150,13 +151,18 @@ public sealed partial class SParameterViewerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(FileName), nameof(HasFile), nameof(IsEmpty))]
-    [NotifyCanExecuteChangedFor(nameof(ReloadCommand), nameof(SaveAsDataDisplayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReloadCommand), nameof(SaveAsDataDisplayCommand), nameof(FitCommand))]
     private string? _filePath;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
-    [NotifyCanExecuteChangedFor(nameof(OpenFileCommand), nameof(ReloadCommand), nameof(SaveAsDataDisplayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenFileCommand), nameof(ReloadCommand), nameof(SaveAsDataDisplayCommand), nameof(FitCommand))]
     private bool _isLoading;
+
+    /// <summary>Fit is running, off the UI thread.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(FitCommand))]
+    private bool _isFitting;
 
     /// <summary>Why the file could not be read; null while it could.</summary>
     [ObservableProperty]
@@ -196,6 +202,11 @@ public sealed partial class SParameterViewerViewModel : ObservableObject
     public ObservableCollection<string> Findings { get; } = [];
 
     public bool HasFindings => Findings.Count > 0;
+
+    /// <summary>The file's rational fit once Fit has run: <see cref="SParameterViewerPreset.FitFacts"/>' lines, the ones
+    /// <c>circuitrf snp --fit</c> prints, and what the fit said as its sentences. Cleared whenever a file is shown.</summary>
+    public ObservableCollection<SParameterFactRow> FitFacts { get; } = [];
+    public ObservableCollection<string> FitNotes { get; } = [];
 
     public ObservableCollection<SParameterTermViewModel> Terms { get; } = [];
 
@@ -250,6 +261,9 @@ public sealed partial class SParameterViewerViewModel : ObservableObject
         FilePath = full;
         Facts.Clear();
         Findings.Clear();
+        FitFacts.Clear();
+        FitNotes.Clear();
+        FitCommand.NotifyCanExecuteChanged();
         Terms.Clear();
         TermLines = [];
 
@@ -558,6 +572,29 @@ public sealed partial class SParameterViewerViewModel : ObservableObject
         }
         Status = $"Saved {Path.GetFileName(target)}.";
         OpenDataDisplay?.Invoke(target);
+    }
+
+    private bool CanFit() => _source is not null && !IsLoading && !IsFitting;
+
+    /// <summary>
+    /// Fits the file as a transient run would (<see cref="RationalFileFit"/>, off the UI thread) and lists the order, the
+    /// error and the fit's passivity before and after enforcement. The fit's passivity is the model's, not the data's.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanFit))]
+    private async Task Fit()
+    {
+        if (_source is null) return;
+        string path = _source.Path;
+        IsFitting = true;
+        var said = new List<Diagnostic>();
+        var fit = await Task.Run(() => RationalFileFit.Of(path, said));
+        IsFitting = false;
+        if (_source?.Path != path) return;   // another file was opened meanwhile
+        FitFacts.Clear();
+        FitNotes.Clear();
+        if (fit is not null)
+            foreach (var (label, value) in SParameterViewerPreset.FitFacts(fit)) FitFacts.Add(new SParameterFactRow(label, value));
+        foreach (var d in said) FitNotes.Add(d.Render());
     }
 
     /// <summary>Removes every selected marker, as Delete does in a Data Display; the four plots stay.</summary>

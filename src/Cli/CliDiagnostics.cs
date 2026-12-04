@@ -4647,8 +4647,9 @@ internal static class CliDiagnostics
 
     public static Diagnostic SnpUnknownOutputFormat(string path, string extension) => Diagnostic.Create(
         "snp.output.unknown-format", DiagnosticSeverity.Error,
-        "snp: '{path}' has extension '{extension}', which this verb does not write — it writes .svg, .pdf, .png "
-      + "and .cdd (a Data Display of the same plots).", ("path", path), ("extension", extension));
+        "snp: '{path}' has extension '{extension}', which this verb does not write — it writes .svg, .pdf, .png, "
+      + ".cdd (a Data Display of the same plots) and .cir, .sp or .sub (a SPICE subcircuit of the file's rational fit).",
+        ("path", path), ("extension", extension));
 
     public static Diagnostic SnpWriteFailed(string path, string why) => Diagnostic.Create(
         "snp.output.write-failed", DiagnosticSeverity.Error,

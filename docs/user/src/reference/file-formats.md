@@ -115,6 +115,13 @@ DOI). A two-port's noise block (frequency, NFmin in dB,
 <a href="simulations.html#sp-noise">S-parameter block uses it</a>. It is also written: a two-port
 S-parameter run with <code>Noise=yes</code> writes its noise parameters as that block after the data.</p>
 
+<p class="small"><strong>SPICE</strong> netlists and model files are read by
+<a href="spice-import.html">SPICE import</a>. One kind is also written: <code>circuitrf snp
+filter.s2p -o filter.cir</code> (or <code>.sp</code>, <code>.sub</code>) writes a Touchstone file's
+passive <a href="sparameter-viewer.html#fit">rational fit</a> as a <code>.subckt</code> with one pin per
+port and a reference pin, built from R, C, E and G elements only. A comment header names the source file,
+the fit's order and its error. See <a href="cli.html#snp-fit"><code>snp --fit</code></a>.</p>
+
 <div class="callout note">
 <span class="label">Which of these are documents you open</span>
 <p><code>.csch</code>, <code>.csym</code>, <code>.clay</code>, <code>.cdd</code>, <code>.ctech</code>,

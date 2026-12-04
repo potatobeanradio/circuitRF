@@ -196,6 +196,35 @@ public static class SParameterViewerPreset
         return rows;
     }
 
+    /// <summary>
+    /// The file's rational fit, one labelled line each — the viewer's Fit pane and <c>circuitrf snp --fit</c>'s report, as
+    /// <see cref="FileFacts"/> is for the file. The passivity here is the FIT's, not the data's.
+    /// </summary>
+    public static IReadOnlyList<(string Label, string Value)> FitFacts(CircuitRF.Engine.RationalFileFit fit)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        string G(double v) => v.ToString("G3", inv);
+        string S(double v) => v.ToString("0.######", inv);
+        // a peak's place is a check-grid point, not one of the file's: five figures say where it is
+        string At(double hz) => double.IsPositiveInfinity(hz) ? "at infinite frequency"
+                              : "at " + Hz(double.Parse(hz.ToString("G5", inv), inv));
+        var rows = new List<(string, string)>
+        {
+            ("Fit order", $"{fit.Order}, DC to {Hz(fit.TopHz)}"),
+            ("Fit error", $"{G(fit.RelativeError)} relative RMS over {fit.Points} points (tolerance {G(fit.Tolerance)})"),
+            ("Largest |ΔS|", $"{G(fit.MaxError)} at {Hz(fit.MaxErrorHz)}"),
+            ("σmax fitted", $"{S(fit.SigmaFitted)} {At(fit.SigmaFittedHz)}"),
+        };
+        if (fit.Passivity is not { } p) rows.Add(("σmax passive", "not enforced: the fit misses its tolerance"));
+        else if (p.Perturbation == 0) rows.Add(("σmax passive", "passive as fitted, nothing changed"));
+        else
+        {
+            rows.Add(("σmax passive", $"{S(p.SigmaAfter)} {At(p.WorstHz)}" + (p.Passive ? "" : ", still not passive")));
+            rows.Add(("Change", $"{G(p.Perturbation)} relative RMS of S over the points"));
+        }
+        return rows;
+    }
+
     /// <summary>How the points are spaced, in words.</summary>
     public static string Spacing(TouchstoneFacts f) => f.Grid switch
     {

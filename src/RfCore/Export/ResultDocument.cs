@@ -1023,7 +1023,17 @@ namespace RfCore.Export
         IReadOnlyList<double[]>? Z0PerPort,
         int                      NoisePoints,
         bool                     HasDcPoint,
-        IReadOnlyList<string>    Plotted);
+        IReadOnlyList<string>    Plotted,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        SnpFitJson?              Fit = null);
+
+    /// <summary><c>snp --fit</c>: the file's rational fit, the fit pane's numbers. A frequency of null is s → ∞; the passive
+    /// fields are null when the fit missed its tolerance and was not made passive.</summary>
+    /// <param name="Change">The change enforcement made, relative RMS of S over the file's points (0 when passive as fitted).</param>
+    /// <param name="Exportable">Within tolerance and passive: what <c>-o x.cir</c> writes.</param>
+    public sealed record SnpFitJson(
+        int Order, int Points, double TopHz, double RelativeError, double Tolerance, double MaxError, double MaxErrorHz,
+        double SigmaFitted, double? SigmaFittedHz, double? SigmaPassive, double? SigmaPassiveHz, double? Change, bool Exportable);
 
     // ── `opt` / MCP `run analysis=optimize`: what the optimizer found (brief-tuneopt-11 R-to11-2) ──
     //
