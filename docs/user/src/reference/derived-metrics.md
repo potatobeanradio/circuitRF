@@ -176,7 +176,7 @@ frequencies overlap the shade is one layer, not darker: what is shaded is unstab
 large to tell from a straight line is shaded as its line. At exactly |S11| = |Δ| (load: |S22| = |Δ|) there is no circle,
 and neither a line nor a shade is drawn at that frequency.
 
-<img src="../../images/smith-overlays/stability-shade.png" alt="A Smith chart of a potentially unstable amplifier from 1 to 5 GHz: the source stability circles (black) and load stability circles (blue) of every frequency, each set with its unstable side shaded lightly in its colour; the load circles' unstable side is a crescent along the right and bottom of the chart, and the middle of the chart is left clear." style="width:100%;height:auto">
+<img src="../../images/smith-overlays/stability-shade.png" alt="A Smith chart with the load stability circles of a potentially unstable amplifier at four frequencies from 1.9 to 2.2 GHz. Each circle contains the centre of the chart, so its stable side is the inside: the middle of the chart is clear, and the unstable side outside the circles is shaded lightly in the trace's blue, a crescent along the right and bottom edges." style="width:100%;height:auto">
 
 ## Passivity, σ<sub>max</sub> {#passivity}
 
