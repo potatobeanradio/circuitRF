@@ -43208,3 +43208,18 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
 - The draw tool makes a block `Enabled = true`: a block is drawn to be used. The FILE's default is unchanged (absent = off),
   so a `.c3d` that omits `Enabled` keeps its meaning; only the tool, its status line, the two menu tooltips and the user doc
   changed.
+
+## The Match Designer's Smith panel walks Term 1 to Term 2, so its end is S22 (2026-12-05)
+
+- The panel and **Open in Smith Chart** use one cascade, `SmithMatchCascade` (`src/Design/Smith/`): Term 1's resistance
+  is the generator, Term 2's the chart's Z₀, the elements in `MatchLadderLayout.DisplayOrder`. That is the orientation a
+  Copy of the network schematic pasted into the Smith Chart already takes (the paste's generator is the lowest `Num`), so
+  the button and the paste agree by construction, which the tests hold element by element.
+- The Smith tool's last node is the impedance looking back toward the generator, so the panel's end point is **S22**
+  against R2, not S11. For the lossless ladder the Designer synthesises |S22| = |S11|, which is why the end point's
+  distance from the centre is still the return loss the Rect plot shows. A test that compares the end point with S11
+  directly fails at any frequency where the ladder is not matched; compare with S22, and with |S11| in magnitude only.
+- The design frequency is `Omega0 / 2π`, the band centre the ladder resonates at, not the arithmetic band centre.
+  Band-edge rows go either side of it so it stays the median row, which is what `SmithDesign.DesignFrequencyHz` reads.
+- The node callouts are their own file, `src/Render/Smith/SmithNodeCallouts.cs`, beside `SmithChartChrome` rather than in
+  it: the tool's overlay, the `smith` verb and the panel each call it after the chrome, with the scene they already built.

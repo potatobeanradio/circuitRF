@@ -127,6 +127,10 @@ public static class SmithDesignIo
             ShowTargets  = d.Chart.ShowTargets,
             ShowLabels   = d.Chart.ShowLabels,
             ShowAdmittanceGrid = d.Chart.ShowAdmittanceGrid,
+            // Both absent at their defaults, so a document that never turned callouts on re-saves
+            // byte-identical to what it was before they existed.
+            Callouts       = d.Chart.Callouts == SmithNodeCallout.Off ? null : d.Chart.Callouts,
+            CalloutsInOhms = d.Chart.CalloutsInOhms ? true : null,
         },
         Generator = new CsmithGenerator
         {
@@ -254,6 +258,8 @@ public static class SmithDesignIo
                 // Absent is OFF — a `.csmith` written before the admittance grid existed opens on
                 // the picture it was saved as.
                 ShowAdmittanceGrid = f.Chart?.ShowAdmittanceGrid ?? false,
+                Callouts           = f.Chart?.Callouts ?? SmithNodeCallout.Off,
+                CalloutsInOhms     = f.Chart?.CalloutsInOhms ?? false,
             },
             ConstantQ = new SmithConstantQ
             {
@@ -454,6 +460,8 @@ public static class SmithDesignIo
         public bool?         ShowTargets       { get; set; }
         public bool?         ShowLabels        { get; set; }
         public bool?         ShowAdmittanceGrid { get; set; }
+        public SmithNodeCallout? Callouts       { get; set; }
+        public bool?         CalloutsInOhms    { get; set; }
     }
 
     /// <summary>Γ extents — dimensionless, so there is no unit to get wrong here.</summary>

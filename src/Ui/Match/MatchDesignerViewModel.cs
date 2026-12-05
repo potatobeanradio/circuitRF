@@ -78,6 +78,7 @@ public sealed partial class MatchDesignerViewModel : ObservableObject, IDisposab
             () => _schematicVm?.UndoRedo.Redo(), () => _schematicVm?.UndoRedo.CanRedo ?? false);
 
         BuildPlotHost();   // the two response containers — see MatchDesignerViewModel.Response.cs
+        BuildSmithPlot();  // the Smith panel's container — see MatchDesignerViewModel.Smith.cs
 
         Term1 = new MatchTerminationViewModel(this, 1);
         Term2 = new MatchTerminationViewModel(this, 2);
@@ -1636,6 +1637,7 @@ public sealed partial class MatchDesignerViewModel : ObservableObject, IDisposab
 
         if (_isDragging) _plotsStaleFromDrag = true;
         else UpdatePlots();
+        UpdateSmith();     // live, drags included — see MatchDesignerViewModel.Smith.cs
 
         OnPropertyChanged(nameof(Design));
         OnPropertyChanged(nameof(Rebuild));

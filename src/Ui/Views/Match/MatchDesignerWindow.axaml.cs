@@ -13,6 +13,7 @@ using Avalonia.Platform.Storage;
 using Avalonia;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CircuitRF.Design.Smith;
 using CircuitRF.Ui.Clipboard;
 using CircuitRF.Ui.Controls;
 using CircuitRF.Ui.DataDisplay;
@@ -658,6 +659,8 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
         WireButton("RemoveTransformButton", (_, _) => Vm.RemoveLastTransform());
         WireButton("AddTransformButton", (s, _) => ShowAddTransformMenu(s as Control));
         WireButton("ExportButton", (s, _) => ShowExportMenu(s as Control));
+        WireButton("OpenInSmithButton", (_, _) => OpenInSmithChart());
+        WireButton("SmithOptionsButton", (s, _) => ShowSmithMenu(s as Control));
         WireButton("SettingsButton", (s, _) => ShowSettingsMenu(s as Control));
         // No wiring for SolutionsFilterButton: it carries a Button.Flyout of CheckBoxes bound
         // straight to Filter, exactly as the Project Tree's category filter does (owner, 2026-08-28).
@@ -1335,10 +1338,12 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
         // frame for two controls that cannot change is the kind of cost that only shows up later.
         _magnitudePlot   = this.FindControl<PlotControl>("MagnitudePlotControl");
         _phasePlot       = this.FindControl<PlotControl>("PhasePlotControl");
+        _smithPlot       = this.FindControl<PlotControl>("SmithPlotControl");
         _markerInfoLayer = this.FindControl<ItemsControl>("MarkerInfoBoxLayer");
 
         Bind(_magnitudePlot, Vm.MagnitudeContainer);
         Bind(_phasePlot,     Vm.PhaseContainer);
+        Bind(_smithPlot,     Vm.SmithContainer);
 
         SyncPlotTheme();
         ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
@@ -1385,6 +1390,7 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
 
     private PlotControl?  _magnitudePlot;
     private PlotControl?  _phasePlot;
+    private PlotControl?  _smithPlot;
     private ItemsControl? _markerInfoLayer;
 
     private void SyncPlotTheme()
@@ -1395,6 +1401,7 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
             : RenderTheme.Light;
         _magnitudePlot?.SetValue(PlotControl.PlotThemeProperty, Vm.PlotHost.Theme);
         _phasePlot?.SetValue(PlotControl.PlotThemeProperty, Vm.PlotHost.Theme);
+        _smithPlot?.SetValue(PlotControl.PlotThemeProperty, Vm.PlotHost.Theme);
     }
 
     private void SyncPlotContainers()
@@ -1402,6 +1409,7 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
         if (Vm is null || _markerInfoLayer is not { } layer) return;
         Place(_magnitudePlot, Vm.MagnitudeContainer);
         Place(_phasePlot,     Vm.PhaseContainer);
+        Place(_smithPlot,     Vm.SmithContainer);
 
         void Place(PlotControl? plot, PlotContainerViewModel container)
         {
@@ -1514,6 +1522,58 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
     /// the solutions panel's own filter, made in front of the list it changes and costing nothing to
     /// flip because the candidates are always computed.
     /// </remarks>
+    /// <summary>
+    /// The Smith panel's chrome is an <see cref="IPlotOverlay"/>, and <c>PlotControl.Overlay</c> is a
+    /// plain property — so it is set here, when the view-model arrives, rather than in
+    /// <see cref="OnLoaded"/>: a figure that captures the window's content never loads the window.
+    /// The container's copy is what a Copy or an export of the chart draws.
+    /// </summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (Vm is not { } vm || this.FindControl<PlotControl>("SmithPlotControl") is not { } plot) return;
+        plot.Overlay = vm.SmithOverlay;
+        vm.SmithContainer.Overlay = vm.SmithOverlay;
+    }
+
+    /// <summary>Open in Smith Chart — the applied solution as a new Smith Chart document, opened the
+    /// way File ▸ New Smith Chart opens one.</summary>
+    private void OpenInSmithChart()
+    {
+        if (Vm?.SmithChartDocumentDesign() is { } design)
+            WorkspaceLocator.For(this)?.OpenSmithChart(design);
+    }
+
+    /// <summary>The Smith panel's options: band-edge paths, what a node callout says, and in what
+    /// units. Display state, like Settings — not part of the design and not on the undo stack.</summary>
+    private void ShowSmithMenu(Control? anchor)
+    {
+        if (Vm is not { } vm || anchor is null) return;
+
+        var items = new List<Control>
+        {
+            Item("Paths at the band edges", vm.SmithBandEdges, () => vm.SmithBandEdges = !vm.SmithBandEdges),
+            new Separator(),
+            Item("Callouts off",     vm.SmithCallouts == SmithNodeCallout.Off,   () => vm.SmithCallouts = SmithNodeCallout.Off),
+            Item("Callouts: Z",      vm.SmithCallouts == SmithNodeCallout.Z,     () => vm.SmithCallouts = SmithNodeCallout.Z),
+            Item("Callouts: Z and Y", vm.SmithCallouts == SmithNodeCallout.ZAndY, () => vm.SmithCallouts = SmithNodeCallout.ZAndY),
+            new Separator(),
+            Item("Normalised to Term 2", !vm.SmithCalloutsInOhms, () => vm.SmithCalloutsInOhms = false),
+            Item("In ohms",              vm.SmithCalloutsInOhms,  () => vm.SmithCalloutsInOhms = true),
+        };
+
+        var menu = new ContextMenu { ItemsSource = items };
+        menu.PlacementTarget = anchor;
+        menu.Open(anchor);
+
+        static MenuItem Item(string header, bool on, Action act)
+        {
+            var item = new MenuItem { Header = header, Icon = on ? new TextBlock { Text = "✓" } : null };
+            item.Click += (_, _) => act();
+            return item;
+        }
+    }
+
     private void ShowSettingsMenu(Control? anchor)
     {
         if (Vm is null || anchor is null) return;

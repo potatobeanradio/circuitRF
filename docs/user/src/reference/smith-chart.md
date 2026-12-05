@@ -62,6 +62,7 @@ scratch chart opens with nothing else loaded, and **Save As** gives it a home la
 | **The source combo** (left) | Chooses the **data the next overlay is drawn from**. Overlays put reference data under your matching network &mdash; a transistor's measured S11 or S22, an antenna's measured impedance, a simulated result, a stability circle &mdash; so you can see whether the network actually reaches it. **Choosing an entry draws nothing by itself**: the overlay appears when you right-click the chart &rsaquo; **Plot Properties&hellip;** &rsaquo; **Add**. What the list holds, and how to get a file into it, is in [Overlays and markers](#overlays). |
 | **Copy** | Puts the chart on the clipboard as PDF, SVG and a bitmap at once. |
 | **Save**, **Save As&hellip;** | Write the `.csmith`. |
+| **Node callouts** | Puts a box at each node with the impedance there, or the impedance and the admittance, normalised to Z<sub>0</sub> or in ohms. Its menu chooses which; the button is lit while they are on. See [Node callouts](#callouts). |
 | **Constant Q** | Draws the pair of constant-Q arcs; drag either arc to change Q. See [Constant Q and the swept band](#q). |
 
 <div class="callout note">
@@ -341,6 +342,25 @@ Three details you will meet:
   negative R, puts a node outside the unit circle and the chart grows to show it. Clamping it back
   inside would be a lie about a stability result.
 
+### Node callouts {#callouts}
+
+The **Node callouts** button on the top strip labels every node of the walk &mdash; the generator and
+each element's output &mdash; with what the network looks like there, at the design frequency:
+
+| Menu | Each box says |
+|---|---|
+| **Z** | the impedance, `z = r + jx`, normalised to the chart's Z<sub>0</sub> |
+| **Z and Y** | the admittance as well, `y = g + jb`, on a second line |
+| **In ohms** | `Z = R + jX Ω` and `Y = G + jB mS` instead |
+
+{{ui: smith-callouts}}
+
+Each box sits beside its node, tied to it by a short leader in the node's own colour, and moves out
+of the way of the other nodes and boxes. The callouts are drawn with the chart, so a Copy, an export
+and `circuitrf smith` carry them too. **They are off by default and saved with the document only when
+on**, so a `.csmith` that never used them saves exactly as it did before they existed; each change of
+the menu is one undo step.
+
 ## Dragging a gripper {#drag}
 
 There is a gripper at **every node of the walk** &mdash; N+1 of them for N elements, drawn as a small
@@ -595,6 +615,14 @@ The generator table itself is **not** touched by a paste. What is replaced is th
 that told the reader which end was which are then discarded. Overwriting a table you may have imported
 from an `.s1p` with a single number, on the strength of a paste you made to change the network, would
 be the wrong answer.
+
+### From the Match Designer
+
+The Match Designer's **Open in Smith Chart** button opens a new chart holding the Designer's applied
+solution: Term 1 as the generator, at the band centre and the two outer band edges, Term 2's
+resistance as the chart's Z<sub>0</sub>, and the ladder's elements in order at their exact values. It
+is the cascade the Designer's own Smith panel draws, with the panel's callout choice, ready to drag.
+See [the Match Designer's Smith panel](match.html#smith).
 
 ## Running it headless {#headless}
 

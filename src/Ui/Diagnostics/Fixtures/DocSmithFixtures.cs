@@ -84,6 +84,14 @@ public static class DocSmithFixtures
     /// <summary>The same design with the constant-Q pair drawn.</summary>
     public static FigureScene ConstantQ() => Document(ThreeElements(q: true));
 
+    /// <summary>The same walk with the node callouts on, impedance and admittance.</summary>
+    public static FigureScene Callouts()
+    {
+        var d = ThreeElements(q: false);
+        d.Chart.Callouts = SmithNodeCallout.ZAndY;
+        return Document(d);
+    }
+
     // ── scenes ───────────────────────────────────────────────────────────────
 
     private static FigureScene Document(SmithDesign design)

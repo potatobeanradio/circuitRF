@@ -699,6 +699,15 @@ thicker is work with a side effect and no reason. The **load points, the band, t
 the user's own overlays are untouched**: fading the reference data because a component was clicked
 would hide the very thing the cascade is being matched to.
 
+**Node callouts** (`SmithChartSettings.Callouts`, `CalloutsInOhms`) put a box at each node with its
+impedance, or its impedance and admittance, normalised to Z₀ or in ohms. The drawing is
+`SmithNodeCallouts` in `src/Render/Smith/`, called by the gripper overlay, by the `smith` verb and by the
+Match Designer's Smith panel, so the three cannot disagree. Placement is a fixed search: eight
+directions around the node, starting away from the chart's centre, at a few distances, taking the first
+spot inside the plot and clear of every node and every placed box, with a leader in the node's colour.
+One top-strip button toggles them; its menu picks the content and units. Each change is one undo
+entry, and both fields are written only when not at their defaults (§7).
+
 ### 5.5 The network strip
 
 The network is drawn by **`SchematicRenderer`** — the renderer the schematic editor draws every frame
@@ -1139,6 +1148,10 @@ next save.
 The extension is registered with the shell like every other document type, so a double-click opens it;
 `project-file-formats.md` gains a row.
 
+**Fields that arrived after the format** are written only when not at their default, so a document
+that never used them re-saves byte-identical: `Chart.Callouts` (absent is off) and
+`Chart.CalloutsInOhms` (absent is normalised).
+
 ---
 
 ## 8. Architecture
@@ -1155,6 +1168,8 @@ The rule is `ui-architecture.md`: nothing below `src/Ui` may reference a UI fram
 | the gripper / Q-arc overlay | `src/Ui/Smith/` (draw callback) + the seam on `PlotControl` | Transient chrome. The overlay *description* is framework-free; the input handling is not. |
 | `SmithChartDocument`, the view model, the window content, the clipboard wiring | `src/Ui/Smith/`, `src/Ui/Views/Smith/` | The only part that docks, undoes, or observes a canvas. |
 | the `smith` CLI verb | `src/Cli/Smith.cs` | P3. Argument parsing, refusals and reporting only — `Authoring.cs`' standing rule. |
+| `SmithMatchCascade` — a Match Designer network as a `SmithDesign` | `src/Design/Smith/` | Shared by the Designer's Smith panel and its Open in Smith Chart button, so the panel and the opened document are one cascade. |
+| `SmithNodeCallouts` | `src/Render/Smith/` | Drawn once, for the tool's overlay, the verb and the Designer's panel. |
 
 **Naming, to avoid a collision that would otherwise be discovered late:** the model is `SmithDesign`
 (mirroring `MatchDesign`) and the Dock document is `SmithChartDocument` (mirroring `DataDisplayDocument`).

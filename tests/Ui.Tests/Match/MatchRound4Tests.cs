@@ -514,7 +514,7 @@ public sealed class MatchRound4Tests(ITestOutputHelper output)
     {
         var (_, _, d) = Open();
 
-        Assert.Equal(2, d.PlotHost.Plots.Count);
+        Assert.Equal(3, d.PlotHost.Plots.Count);   // |S|, phase, and the Smith panel
         Assert.Same(d.MagnitudePlot, d.MagnitudeContainer.PlotVM.Plot);
         Assert.Same(d.PhasePlot,     d.PhaseContainer.PlotVM.Plot);
         Assert.NotSame(d.MagnitudeContainer, d.PhaseContainer);
@@ -604,8 +604,9 @@ public sealed class MatchRound4Tests(ITestOutputHelper output)
     public void DeletePlotAndPlotProperties_AreDisabledHere_AndReReadOnEveryOpen()
     {
         string xaml = Xaml();
-        Assert.Equal(2, Regex.Matches(xaml, @"CanDeletePlot=""False""").Count);
-        Assert.Equal(2, Regex.Matches(xaml, @"CanEditPlotProperties=""False""").Count);
+        // Three plots: |S|, phase, and the Smith panel.
+        Assert.Equal(3, Regex.Matches(xaml, @"CanDeletePlot=""False""").Count);
+        Assert.Equal(3, Regex.Matches(xaml, @"CanEditPlotProperties=""False""").Count);
 
         // Both halves go through ONE method now (owner, 2026-08-20: "the Plot Properties context menu
         // item is not greyed out, at least on macOS"), called at BUILD time as well as on every open —

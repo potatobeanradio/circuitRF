@@ -460,7 +460,18 @@ public sealed class SmithChartSettings
     /// one of them rather than a second implementation of one.
     /// </remarks>
     public bool ShowAdmittanceGrid { get; set; }
+
+    /// <summary>The impedance callout at each node of the cascade (<c>SmithNodeCallouts</c> in the
+    /// render layer). <b>Off by default</b>, and stored only when on, so a document written before
+    /// callouts existed opens and re-saves unchanged.</summary>
+    public SmithNodeCallout Callouts { get; set; }
+
+    /// <summary>Callouts in ohms and siemens rather than normalised to <see cref="Z0Ohm"/>.</summary>
+    public bool CalloutsInOhms { get; set; }
 }
+
+/// <summary>What a node callout says: nothing, the impedance, or the impedance and the admittance.</summary>
+public enum SmithNodeCallout { Off, Z, ZAndY }
 
 /// <summary>The constant-Q arc pair (§4.4). <c>Q</c> is |x|/r on the drawn samples.</summary>
 /// <summary>

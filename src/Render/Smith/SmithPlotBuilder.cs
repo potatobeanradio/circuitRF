@@ -460,6 +460,54 @@ public static class SmithPlotBuilder
     }
 
     /// <summary>
+    /// Adds the cascade's element paths at one more frequency, as thin dashed traces in each
+    /// element's own colour — the Match Designer's band-edge fan. Call after <see cref="Fill"/>.
+    /// </summary>
+    /// <remarks>
+    /// The paths are <see cref="SmithCascade.Trajectories"/>' own, sampled against the plot's current
+    /// window, so the fan is the same walk the solid paths are, only at another frequency. They are
+    /// annotations: no marker lands on one, and they take no part in the fit.
+    /// </remarks>
+    /// <returns>The paths added, in element order.</returns>
+    public static IReadOnlyList<SmithTrajectory> AddPathsAt(
+        Plot plot, SmithDesign design, double frequencyHz, (double W, double H) canvas)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        ArgumentNullException.ThrowIfNull(design);
+
+        var tf = PlotRenderer.BuildTransforms(plot, canvas);
+        IReadOnlyList<SmithTrajectory> curves;
+        try
+        {
+            curves = SmithCascade.Trajectories(design, frequencyHz, g =>
+            {
+                var p = tf.PrimaryToCanvas(g.Real, g.Imaginary);
+                return (p.X, p.Y);
+            });
+        }
+        catch (Exception)
+        {
+            return [];  // the solid paths and the status say what is wrong; a fan adds nothing to that
+        }
+
+        string at = FrequencyLabel(frequencyHz);
+        using var batch = plot.BeginTraceBatch();
+        foreach (var curve in curves)
+        {
+            var props = Style(ColorIndexFor(curve.ElementIndex), LineType.Dashed, width: 0.75);
+            props.LineOpacity = 0.7;
+            props.Custom      = false;
+            var trace = CubeTrace($"{ElementLabel(design.Elements[curve.ElementIndex], curve.ElementIndex)} @ {at}", props);
+            trace.IsAnnotation         = true;
+            trace.ExcludeFromAutoscale = true;
+            trace.Z0 = new Complex(design.Chart.Z0Ohm, 0);
+            SetGamma(trace, curve.Gamma);
+            plot.Traces.Add(trace);
+        }
+        return curves;
+    }
+
+    /// <summary>
     /// One branch of the constant-Q pair, as a thin dashed chrome trace.
     /// </summary>
     /// <remarks>

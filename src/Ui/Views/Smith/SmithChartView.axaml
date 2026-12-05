@@ -679,6 +679,37 @@
                                 <mi:MaterialIcon Kind="ContentSaveEdit" Width="16" Height="16"/>
                             </Button>
 
+                            <!-- ── Node callouts ───────────────────────────────────────────────
+                                 ONE button: lit while callouts are on, and its menu chooses what
+                                 each node's box says and in what units. The drawing is
+                                 SmithNodeCallouts', below the firewall, so a copy, an export and a
+                                 headless render carry the boxes too. -->
+                            <Button Name="CalloutsButton" Classes="SelectionBtn" Padding="6,3"
+                                    Classes.ToolActive="{Binding ViewModel.CalloutsOn}"
+                                    ToolTip.Tip="Node callouts — a box at each node of the cascade with the impedance there, or the impedance and the admittance, normalised to Z₀ or in ohms.">
+                                <mi:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16"/>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Off" Command="{Binding ViewModel.SetCalloutsCommand}" CommandParameter="Off">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding ViewModel.IsCalloutsOff}"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Z" Command="{Binding ViewModel.SetCalloutsCommand}" CommandParameter="Z">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding ViewModel.IsCalloutsZ}"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Z and Y" Command="{Binding ViewModel.SetCalloutsCommand}" CommandParameter="ZAndY">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding ViewModel.IsCalloutsZAndY}"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <Separator/>
+                                        <MenuItem Header="Normalised" Command="{Binding ViewModel.SetCalloutsInOhmsCommand}" CommandParameter="False">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding !ViewModel.CalloutsInOhms}"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="In ohms" Command="{Binding ViewModel.SetCalloutsInOhmsCommand}" CommandParameter="True">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding ViewModel.CalloutsInOhms}"/></MenuItem.Icon>
+                                        </MenuItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+
                             <!-- ── The constant-Q toggle (owner instruction, 2026-09-19) ────────
                                  A square toolbar button with a Q glyph, the schematic editor's own
                                  SelectionBtn/ToolActive pair, so "on" reads the way every other
