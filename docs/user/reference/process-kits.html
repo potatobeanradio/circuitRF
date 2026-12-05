@@ -93,6 +93,11 @@ exactly as before.</p>
 <td>The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it</td>
 <td>Ranges are consistent; the model exists, loads and has the declared terminals</td>
 </tr>
+<tr>
+<td><code>PartLayouts</code></td>
+<td>circuitRF's own parts the process draws with its own cells: a part's generator id (<code>MIMCAP</code>, <code>TFR</code>, <code>VIAGND</code>, ...) and the generator that replaces it</td>
+<td>Each key is a built-in part</td>
+</tr>
 </tbody>
 </table>
 <p><strong>A path</strong> names properties by their JSON names, separated by dots, and selects a list element by its
@@ -702,6 +707,14 @@ via grounds itself, and Update Layout places no ground via beside it.</li>
 on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
 was transcribed too broadly: narrow the rule, not the cell.</li>
 </ol>
+<p><strong>A built-in passive drawn by the kit's cell.</strong> A MIM capacitor, thin-film resistor or ground via is
+circuitRF's own part, not a kit device, so it has no <code>Devices</code> entry to name a generator. Name it in
+<code>PartLayouts</code> instead: <code>&quot;PartLayouts&quot;: { &quot;MIMCAP&quot;: &quot;KIT_MIM&quot;, &quot;TFR&quot;: &quot;KIT_TFR&quot;, &quot;VIAGND&quot;: &quot;KIT_VIA&quot; }</code>.
+The generator is handed the part's own parameters (<code>W</code>, <code>L</code>, <code>N</code>, <code>FromLayer</code>, ...) and returns the
+part's pins: <code>1</code> and <code>2</code> in the part's order, <code>A</code> for a ground via, which grounds itself. A part the
+generator does not cover is drawn by circuitRF's own, and Update Layout says so when the generator is not
+registered in the workspace. LVS reads the cell as the part it replaces, so it compares as a MIM, a
+resistor or a ground via.</p>
 <p>Setting <code>Layout</code> back to <code>FET</code> draws the generic cell again. A smaller cell is a user's edit: flatten the
 placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them
 in the kit, and share the kit only as that licence allows.</p>

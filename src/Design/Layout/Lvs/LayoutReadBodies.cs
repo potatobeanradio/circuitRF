@@ -115,7 +115,7 @@ internal sealed class LayoutReadBodies
             if (LvsHierarchy.IsComparableCell(dir)) continue;
 
             if (!byCell.TryGetValue(dir, out bool body))
-                byCell[dir] = body = IsGroundVia(sub) || OwnCopperJoinsTerminals(dir, sub, tech) || DrawsOnlyPins(sub, tech);
+                byCell[dir] = body = IsGroundVia(sub, tech) || OwnCopperJoinsTerminals(dir, sub, tech) || DrawsOnlyPins(sub, tech);
             if (!body) continue;
 
             instances.Add(i);
@@ -132,8 +132,11 @@ internal sealed class LayoutReadBodies
     /// partition, A is read at its pin, and the ground terminal is added where the device is assembled
     /// (<see cref="LayoutRead"/>), as the schematic's own extraction binds it.
     /// </summary>
-    internal static bool IsGroundVia(LayoutView? cell)
-        => string.Equals(cell?.PCellOrigin?.GeneratorId, PCells.ViaPCell.GroundGeneratorId, StringComparison.OrdinalIgnoreCase);
+    /// <remarks>A generator the technology's <c>PartLayouts</c> draws VIAGND with is a ground via too: a process kit's own
+    /// back-side via cell is the same device, and read as interconnect its via would short its pad to ground.</remarks>
+    internal static bool IsGroundVia(LayoutView? cell, Technology? tech = null)
+        => string.Equals(DeviceTypes.AsPart(cell?.PCellOrigin?.GeneratorId, tech), PCells.ViaPCell.GroundGeneratorId,
+                         StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A cell of pins and no copper — MGAP (brief-sdl-9), whose layout is the two line ends either side of the

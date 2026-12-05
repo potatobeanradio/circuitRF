@@ -354,7 +354,7 @@ public static class LayoutRead
                 notes.Add(TerminalDiagnostics.DerivedByOrder(
                     new DirectoryInfo(positional).Name, map.Terminals.Count));
 
-            var type = DeviceTypes.OfLayout(inst, resolvedDir, subView);
+            var type = DeviceTypes.OfLayout(inst, resolvedDir, subView, tech);
             var (parameters, parameterFacts) = ParametersOf(subView, resolvedDir, tech);
             devicePaths.Add(LayoutDesignFlatten.PathOf(inst, instIndex));
 
@@ -387,11 +387,14 @@ public static class LayoutRead
 
                 // A VIAGND's far end is the plane, not a pin: the copper under its landing pad — a drawn plane or pour —
                 // else the undrawn reference, which is what the schematic's ground is.
-                if (LayoutReadBodies.IsGroundVia(subView) && terminals.Count > 0)
+                if (LayoutReadBodies.IsGroundVia(subView, tech) && terminals.Count > 0)
                 {
                     // ViaPCell draws the drill first, then the pad A sits on and the landing pad, when the two layers
-                    // differ: discs round a round drill, rectangles round a rectangular one.
-                    var pads2 = subView!.Shapes.Skip(1).Where(s => s is CircleShape or RectShape).ToList();
+                    // differ: discs round a round drill, rectangles round a rectangular one. Another generator drawing
+                    // VIAGND for the technology has no landing pad that order finds; its far end is the reference.
+                    bool ownVia = string.Equals(subView!.PCellOrigin?.GeneratorId, PCells.ViaPCell.GroundGeneratorId,
+                                                StringComparison.OrdinalIgnoreCase);
+                    var pads2 = ownVia ? subView.Shapes.Skip(1).Where(s => s is CircleShape or RectShape).ToList() : [];
                     int piece = pads2.Count > 1 ? pieces.IndexAt(x, y, pads2[^1].Layer) : -1;
                     int ground = piece >= 0 ? nets.Of(pieces.NetOfPiece(piece)) : nets.Ground();
                     terminals.Add(new LvsTerminal(terminals.Max(t => t.Port) + 1, "", ground));
@@ -420,7 +423,7 @@ public static class LayoutRead
                     CrossedMembers = !isArray && crossed.Contains(instIndex) ? [path] : [],
                     Interchangeable = terminals.Count == 2
                                       && kindOf is not null && TurnedParts.IsSymmetric(kindOf(instIndex)),
-                    Generator = DeviceTypes.TryGetSymbolKind(subView?.PCellOrigin?.GeneratorId, out var drawnAs)
+                    Generator = DeviceTypes.TryGetSymbolKind(DeviceTypes.AsPart(subView?.PCellOrigin?.GeneratorId, tech), out var drawnAs)
                         ? drawnAs.ToString() : type.Generator ?? "",
                 });
             }

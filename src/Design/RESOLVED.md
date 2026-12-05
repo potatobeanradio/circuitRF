@@ -33697,3 +33697,28 @@ resolver scans those too, de-duplicated, so a kit stored under `kits/` is not de
 the `.cws` names each folder. Consent is unchanged; the kit is asked about like any other. Gate:
 `tests/Ui.Tests/ProcessKits/ProcessKitGeneratorDiscoveryTests.cs`. Docs: `process-kits.md` §kit-cells, and one line in
 the MCP server's instructions pointing to it.
+
+## A technology can draw circuitRF's own parts with a process kit's cells (`PartLayouts`, 2026-12-05)
+
+A kit device names its generator in its `Devices` entry, but a MIM capacitor, a thin-film resistor or a ground via is a
+built-in part with no entry to carry one, so a process whose foundry cells may be used still drew them with circuitRF's
+generic generators. `Technology.PartLayouts` maps a built-in part's generator id to a replacement generator id. The
+planner swaps it in when the generator is registered and the part is not a kit part (`kitGeneratorId` wins), and says so
+as a plan line when it is not registered — the part is then drawn by its own generator rather than left out.
+`TechValidation` warns `tech.part-layout-invalid` on a key that is no built-in part.
+
+Two LVS readings had to follow, and each was wrong silently until they did:
+- **The layout side typed the cell by its generator id**, so a MIM drawn by the kit's generator read as an unknown cell
+  that "states L, W" — a `lvs.property.missing` warning per schematic parameter, each calling the two sides different
+  generators. `DeviceTypes.AsPart(generatorId, tech)` maps a replacement back to the part it replaces, and both
+  `OfLayout` and the device's `Generator` go through it.
+- **A ground via was recognised by the id `VIAGND` alone** (`LayoutReadBodies.IsGroundVia`). A kit's back-side via read
+  as interconnect: its via shorted its own pad to the ground net — an LVS short on every shunt to ground. It now asks
+  `AsPart` too. The landing-pad lookup beside it assumes `ViaPCell`'s shape order (drill, pad, landing pad), so for
+  another generator the far end is the reference ground, never a shape found by position.
+
+Gate: `tests/Ui.Tests/SchematicSync/PartLayoutsTests.cs` — the swap, the unregistered fallback and its line, the
+validation warning, and the two LVS readings (the second on F16's ground vias, through a stand-in that draws what VIAGND
+draws under another id; F24's single via did not show the short without the fix, so it could not be the test).
+Docs: `process-kits.md` (`PartLayouts` in the field table, and the passives paragraph in §kit-cells), and the MCP
+server's instructions line.

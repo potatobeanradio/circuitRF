@@ -45,6 +45,7 @@ exactly as before.
 | `Stated` | Values a document states that circuitRF can also derive: a capacitance density, a sheet resistance, a thickness | The derived value agrees within the tolerance |
 | `UncheckedRules` | Design rules no DRC rule kind expresses, kept as text with a reason | The reason is known; the layers exist |
 | `Devices` | The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it | Ranges are consistent; the model exists, loads and has the declared terminals |
+| `PartLayouts` | circuitRF's own parts the process draws with its own cells: a part's generator id (`MIMCAP`, `TFR`, `VIAGND`, ...) and the generator that replaces it | Each key is a built-in part |
 
 **A path** names properties by their JSON names, separated by dots, and selects a list element by its
 `Name` in brackets - never by its position, so reordering a list does not move a source onto a different
@@ -430,6 +431,15 @@ generator script that the kit carries ([PDK Authoring](pdk-authoring.html#python
 4. **Check every validated size.** `check` on a layout holding the cell runs the design rules, and `lvs`
    on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
    was transcribed too broadly: narrow the rule, not the cell.
+
+**A built-in passive drawn by the kit's cell.** A MIM capacitor, thin-film resistor or ground via is
+circuitRF's own part, not a kit device, so it has no `Devices` entry to name a generator. Name it in
+`PartLayouts` instead: `"PartLayouts": { "MIMCAP": "KIT_MIM", "TFR": "KIT_TFR", "VIAGND": "KIT_VIA" }`.
+The generator is handed the part's own parameters (`W`, `L`, `N`, `FromLayer`, ...) and returns the
+part's pins: `1` and `2` in the part's order, `A` for a ground via, which grounds itself. A part the
+generator does not cover is drawn by circuitRF's own, and Update Layout says so when the generator is not
+registered in the workspace. LVS reads the cell as the part it replaces, so it compares as a MIM, a
+resistor or a ground via.
 
 Setting `Layout` back to `FET` draws the generic cell again. A smaller cell is a user's edit: flatten the
 placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them

@@ -380,7 +380,9 @@ internal sealed class McpServer
                 "with the kit's pcell-generators.json, and name it in the device's Layout in the kit's .ctech; a workspace " +
                 "referencing the kit finds it, and its scripts run once the user allows them (this server asks). Pins 1..n " +
                 "in the part's terminal order. Check each size with check on a layout holding it and with lvs after Update " +
-                "Layout. 'reference process-kits' (#kit-cells) has the steps.\n" +
+                "Layout. A built-in passive (MIMCAP, TFR, VIAGND, ...) is named instead in the .ctech's PartLayouts, part id " +
+                "to generator; the generator takes the part's own parameters and returns its pins (1, 2; A for a ground via). " +
+                "'reference process-kits' (#kit-cells) has the steps.\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
                 "same number as its symbol's pin count; 'reference component-index' lists every type " +

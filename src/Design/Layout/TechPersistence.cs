@@ -77,6 +77,9 @@ public sealed class CtechFile
     /// <summary>brief-pk-1 — the process's transistors and diodes: terminals, parameters with validated ranges,
     /// validated sizes, the .cmodel implementing each and the measurements behind it. Omitted when null.</summary>
     public List<ProcessDevice>? Devices { get; set; }
+
+    /// <summary>Built-in parts this process draws with another generator, part id → generator id; omitted when null.</summary>
+    public Dictionary<string, string>? PartLayouts { get; set; }
 }
 
 /// <summary>Reads and writes .ctech files. Framework-free (no Avalonia / Skia).</summary>
@@ -348,6 +351,7 @@ public static class TechPersistence
         Stated               = tech.Stated is { Count: > 0 } st ? [.. st] : null,
         UncheckedRules       = tech.UncheckedRules is { Count: > 0 } ur ? [.. ur] : null,
         Devices              = tech.Devices is { Count: > 0 } dv ? [.. dv] : null,
+        PartLayouts          = tech.PartLayouts is { Count: > 0 } pl ? new(pl, StringComparer.Ordinal) : null,
     };
 
     private static Technology FromFileModel(CtechFile file)
@@ -400,5 +404,6 @@ public static class TechPersistence
         Stated               = file.Stated is { Count: > 0 } fst ? [.. fst] : null,
         UncheckedRules       = file.UncheckedRules is { Count: > 0 } fur ? [.. fur] : null,
         Devices              = file.Devices is { Count: > 0 } fdv ? [.. fdv] : null,
+        PartLayouts          = file.PartLayouts is { Count: > 0 } fpl ? new(fpl, StringComparer.Ordinal) : null,
     };
 }

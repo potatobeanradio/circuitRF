@@ -976,6 +976,14 @@ public sealed class Technology
     public List<ProcessDevice>? Devices { get; set; }
 
     /// <summary>
+    /// Built-in parts this process draws with another generator: the part's own generator id (<c>MIMCAP</c>, <c>TFR</c>,
+    /// <c>VIAGND</c>, as the palette names it) to the id of the generator that draws it here — typically one the process
+    /// kit carries, so a capacitor is the foundry's capacitor. The generator is handed the part's own parameters. A part
+    /// not named, or one whose generator is not registered, draws with its own (Update Layout says which).
+    /// </summary>
+    public Dictionary<string, string>? PartLayouts { get; set; }
+
+    /// <summary>
     /// Renames the stackup entry <paramref name="oldName"/> and every reference this technology holds
     /// to it — a via's <see cref="StackupLayer.SpanFromLayer"/>/<see cref="StackupLayer.SpanToLayer"/>,
     /// a dielectric's <see cref="StackupLayer.PresentWithLayer"/> and a body's

@@ -492,8 +492,28 @@ public static class TechValidation
         ValidateMaterials(tech, problems);
         ValidateBodies(tech, knownLayers, problems);
         TechProcessValidation.Validate(tech, ctechPath, problems);
+        ValidatePartLayouts(tech, problems);
 
         return problems;
+    }
+
+    /// <summary>
+    /// A <see cref="Technology.PartLayouts"/> key that names no built-in part would redirect nothing, and an empty generator
+    /// names none: both are said, because a capacitor drawn with the generic cell after a typo looks entirely normal.
+    /// </summary>
+    private static void ValidatePartLayouts(Technology tech, List<TechProblem> problems)
+    {
+        foreach (var (part, generator) in tech.PartLayouts ?? [])
+        {
+            if (!CircuitRF.Design.Layout.PCells.PCellRegistry.IsBuiltIn(part))
+                problems.Add(new(TechProblemArea.Stackup,
+                    $"PartLayouts: \"{part}\" is not a built-in part's generator, so nothing is drawn with \"{generator}\". " +
+                    "Use the part's id as the palette names it (MIMCAP, TFR, VIAGND, …).",
+                    Id: Ids.PartLayoutInvalid, Severity: DiagnosticSeverity.Warning));
+            if (string.IsNullOrWhiteSpace(generator))
+                problems.Add(new(TechProblemArea.Stackup, $"PartLayouts: \"{part}\" names no generator.",
+                    Id: Ids.PartLayoutInvalid, Severity: DiagnosticSeverity.Warning));
+        }
     }
 
     // ── Named materials and 3D bodies (brief-em3d-2 R-em3d2-4) ─────────────────────────────────
@@ -566,6 +586,8 @@ public static class TechValidation
         public const string DeviceParameterRange      = "tech.process.device-parameter-range";
         /// <summary>A device's .cmodel missing or not loading (error).</summary>
         public const string DeviceModelMissing        = "tech.process.device-model-missing";
+        /// <summary>A PartLayouts entry naming no built-in part, or no generator (warning).</summary>
+        public const string PartLayoutInvalid         = "tech.part-layout-invalid";
         /// <summary>A device's terminal count differing from its .cmodel's (error).</summary>
         public const string DeviceModelTerminals      = "tech.process.device-model-terminals";
         /// <summary>A device's fit or validation data path missing on this machine (warning).</summary>

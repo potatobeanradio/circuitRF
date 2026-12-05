@@ -1655,6 +1655,18 @@ public static partial class SchematicLayoutPlanner
 
         string reference = kitGeneratorId
                         ?? ComponentTypeRegistry.EngineReference(comp.Symbol, comp.PortCount);
+
+        // A built-in part the technology draws with another generator (Technology.PartLayouts) — the process kit's own cell.
+        // One that is not registered here is drawn with the part's own generator, and said, rather than skipped.
+        string? partLayoutNote = null;
+        if (kitGeneratorId is null && technology?.PartLayouts is { Count: > 0 } partLayouts
+            && partLayouts.TryGetValue(reference, out string? partGenerator) && partGenerator is { Length: > 0 }
+            && !string.Equals(partGenerator, reference, StringComparison.Ordinal))
+        {
+            if (PCellRegistry.TryGet(partGenerator, out _)) reference = partGenerator;
+            else partLayoutNote = $"the technology draws {reference} with the generator \"{partGenerator}\", which is not registered " +
+                                  $"in this workspace; drawn with {reference}";
+        }
         if (!PCellRegistry.TryGet(reference, out var generator))
             return null; // no PCell generator and no CellRef — an ordinary electrical-only component
 
@@ -1928,6 +1940,7 @@ public static partial class SchematicLayoutPlanner
         // Said alongside the generator's own diagnostics, on the instance that has the row — not as a
         // failure, because the artwork was still produced. See TextForDeclaredString for why an
         // unevaluable row is worth a line rather than silence.
+        if (partLayoutNote is not null) (paramNotes ??= []).Insert(0, partLayoutNote);
         if (paramNotes is { Count: > 0 })
             pcellDiagnostics = pcellDiagnostics is null ? paramNotes : [.. paramNotes, .. pcellDiagnostics];
 

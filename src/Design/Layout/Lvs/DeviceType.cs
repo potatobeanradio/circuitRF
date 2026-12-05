@@ -200,6 +200,20 @@ public static class DeviceTypes
     }
 
     /// <summary>
+    /// The built-in generator <paramref name="technology"/>'s <c>PartLayouts</c> draws with <paramref name="generatorId"/>,
+    /// else <paramref name="generatorId"/> itself: a built-in part a process kit's own cell draws is still that part, so
+    /// both sides of a comparison read it as one. A generator standing in for more than one part answers the first by id.
+    /// </summary>
+    public static string? AsPart(string? generatorId, Technology? technology)
+    {
+        if (generatorId is not { Length: > 0 } g || GeneratorKinds.ContainsKey(g) || technology?.PartLayouts is not { Count: > 0 } map)
+            return generatorId;
+        foreach (var (part, replacement) in map.OrderBy(p => p.Key, StringComparer.Ordinal))
+            if (string.Equals(replacement, g, StringComparison.Ordinal) && GeneratorKinds.ContainsKey(part)) return part;
+        return generatorId;
+    }
+
+    /// <summary>
     /// The canonical type of a layout placement — R-lvs4-5b's precedence, layout side.
     /// </summary>
     /// <param name="inst">The placement.</param>
@@ -207,7 +221,8 @@ public static class DeviceTypes
     /// not.</param>
     /// <param name="resolvedView">The resolved cell's primary layout, or null — read only for its
     /// <c>PCellOrigin</c>, which is the generator that drew it.</param>
-    public static DeviceType OfLayout(LayoutInstance inst, string? resolvedCellDir, LayoutView? resolvedView)
+    /// <param name="technology">Its technology, read for the parts its <c>PartLayouts</c> draws with another generator.</param>
+    public static DeviceType OfLayout(LayoutInstance inst, string? resolvedCellDir, LayoutView? resolvedView, Technology? technology = null)
     {
         ArgumentNullException.ThrowIfNull(inst);
         // brief-sdl-10 D3 — a variant is its cell at one placement's values: the same part.
@@ -222,7 +237,8 @@ public static class DeviceTypes
         // DeviceType.CouldBe reads the directory first and falls back to the kind.
         var kind = DeviceKind.Unknown;
 
-        if (TryGetSymbolKind(resolvedView?.PCellOrigin?.GeneratorId, out var generated))
+        string? drawnBy = AsPart(resolvedView?.PCellOrigin?.GeneratorId, technology);
+        if (TryGetSymbolKind(drawnBy, out var generated))
             kind = Of(generated);
         else if (LayoutPartKind.Of(inst) is { } declared)
             kind = Of(declared);
@@ -230,7 +246,7 @@ public static class DeviceTypes
             kind = DeviceKind.Cell;
 
         // brief-icf-2 R-icf2-3 — a cell another generator drew (a kit's) is that generator's part; a built-in's kind already says it.
-        string? origin = resolvedView?.PCellOrigin?.GeneratorId is { Length: > 0 } g && !TryGetSymbolKind(g, out _) ? g : null;
+        string? origin = drawnBy is { Length: > 0 } g && !TryGetSymbolKind(g, out _) ? g : null;
         return new DeviceType(kind, resolvedCellDir, origin ?? name) { Generator = origin };
     }
 
