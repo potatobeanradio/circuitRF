@@ -662,6 +662,8 @@ public sealed class PlanarAimGeometry
         var sq0 = new int[N];
         for (int i = 0; i < N; i++) { sp0[i] = Stencils[i].P0; sq0[i] = Stencils[i].Q0; }
         (RowPtr, ColIdx) = AimProjection.NearSet(N, M, centres, spans, sp0, sq0, NearRadiusM, H);
+        if (band is not null && !CrossLevelBandNearOffForTest)
+            (RowPtr, ColIdx, CrossLevelBandNearEntries) = WithCrossLevelBandPairs(band, N, RowPtr, ColIdx);
         NearSetMs = sw.Elapsed.TotalMilliseconds;
 
         // ── the singular cores of every near pair, ONCE ───────────────────────────────────────
@@ -672,6 +674,7 @@ public sealed class PlanarAimGeometry
         EntryCores = new PlanarEntryCores(cores);
         var entry = EntryCores;
         var gridOf = band?.GridBasisOf;
+        if (NearCoresOffForTest) return;
         PlanarFill.ForRowsOf(cores.Settings, N, i =>
         {
             for (int k = RowPtr[i]; k < RowPtr[i + 1]; k++)
@@ -687,6 +690,75 @@ public sealed class PlanarAimGeometry
     }
 
     internal static int NextPow2(int n) { int p = 1; while (p < n) p <<= 1; return p; }
+
+    /// <summary>Restores the near set before BST-14 Part D (radius and stencil overlap only); the measurement seam for
+    /// RESOLVED.md §BST-14 §8. Process-wide; its tests run alone.</summary>
+    internal static bool CrossLevelBandNearOffForTest;
+
+    /// <summary>Skips the near pairs' singular cores, so a near set can be COUNTED on a mesh too large to prepare (BST-14
+    /// Part D's F3). A geometry built with it set solves nothing correctly. Process-wide; spike use only.</summary>
+    internal static bool NearCoresOffForTest;
+
+    /// <summary>BST-14 Part D — how many entries (both triangles) the cross-level band pairs added to the near set.</summary>
+    public long CrossLevelBandNearEntries { get; }
+
+    /// <summary>
+    /// <b>BST-14 Part D — every cross-level pair the band fill integrates as touching or near apart
+    /// (<see cref="PlanarBandFill.RuleOf"/>) is near here too.</b> The radius is about each basis's CENTRE, so a small band
+    /// element 3 µm over a large one on the other level was FAR whenever the large one's centre was distant, and the grid
+    /// cannot resolve a peak 3 µm wide: B3 read 1.31e-3 against the dense solve once BST-13 made the band's cross-level
+    /// entries right. Every horizontal basis with a half on either support of such a pair is joined to every one on the
+    /// other. Only pairs on DIFFERENT levels are added, so a single-level mesh's near set is unchanged; the grid's own pairs
+    /// were never short of it.
+    /// </summary>
+    private static (int[] RowPtr, int[] ColIdx, long Added) WithCrossLevelBandPairs(PlanarBandCores band, int n, int[] rowPtr, int[] colIdx)
+    {
+        var st = band.Settings;
+        var extra = new HashSet<long>();
+        void Bases(int support, List<int> into)
+        {
+            into.Clear();
+            for (int k = band.HalfStart[support]; k < band.HalfStart[support + 1]; k++)
+            {
+                int b = band.Halves[band.HalfOf[k]].Basis;
+                if (b < n && !into.Contains(b)) into.Add(b);
+            }
+        }
+        var ba = new List<int>(); var bc = new List<int>();
+        for (int r = 0; r < band.Rows.Length; r++)
+        {
+            int a = band.Rows[r];
+            var sa = band.Supports[a];
+            for (int q = band.NearStart[r]; q < band.NearStart[r + 1]; q++)
+            {
+                int c = band.NearPartner[q];
+                var sc = band.Supports[c];
+                if (sa.Layer == sc.Layer || PlanarBandFill.RuleOf(sa, sc, false, st) > PlanarBandFill.PairRule.NearApart) continue;
+                Bases(a, ba); Bases(c, bc);
+                foreach (int i in ba) foreach (int j in bc) { extra.Add((long)i * n + j); extra.Add((long)j * n + i); }
+            }
+        }
+        if (extra.Count == 0) return (rowPtr, colIdx, 0);
+        var add = new List<int>[n];
+        foreach (long key in extra)
+        {
+            int i = (int)(key / n), j = (int)(key % n);
+            if (Array.BinarySearch(colIdx, rowPtr[i], rowPtr[i + 1] - rowPtr[i], j) >= 0) continue;
+            (add[i] ??= []).Add(j);
+        }
+        var newPtr = new int[n + 1];
+        for (int i = 0; i < n; i++) newPtr[i + 1] = newPtr[i] + (rowPtr[i + 1] - rowPtr[i]) + (add[i]?.Count ?? 0);
+        if (newPtr[n] == colIdx.Length) return (rowPtr, colIdx, 0);
+        var newCol = new int[newPtr[n]];
+        for (int i = 0; i < n; i++)
+        {
+            var row = new List<int>(rowPtr[i + 1] - rowPtr[i] + (add[i]?.Count ?? 0));
+            for (int k = rowPtr[i]; k < rowPtr[i + 1]; k++) row.Add(colIdx[k]);
+            if (add[i] is { } more) { row.AddRange(more); row.Sort(); }
+            row.CopyTo(newCol, newPtr[i]);
+        }
+        return (newPtr, newCol, newPtr[n] - colIdx.Length);
+    }
 
     /// <summary>
     /// <b>The support span the pitch and the near radius are sized from</b>: the largest on a tensor grid, as P5–P8

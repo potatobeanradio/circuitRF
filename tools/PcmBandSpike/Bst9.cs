@@ -184,7 +184,7 @@ internal static class Bst9
         return -1 / r.Y[0, 1].Real;
     }
 
-    private static void Dc(string cell, string cfg)
+    internal static void Dc(string cell, string cfg)
     {
         var l = Bst.Load(cell);
         var b = Build(l, Parse(cfg), deembed: false, out _);
@@ -193,7 +193,7 @@ internal static class Bst9
             foreach (var t in PlanarDcSolve.Solve(b.Meshed, b.Mesh, PlanarPorts.ResolveAll(b.Mesh, l.Ports)).Notes) Console.WriteLine("   " + t);
     }
 
-    private static void Solve(string cell, string cfg, string ghz)
+    internal static void Solve(string cell, string cfg, string ghz, string? tag = null)
     {
         var l = Bst.Load(cell);
         var c = Parse(cfg);
@@ -208,7 +208,7 @@ internal static class Bst9
         var m = b.Mesh;
         var rec = new Dictionary<string, object?>
         {
-            ["cell"] = cell, ["cfg"] = cfg, ["N"] = r.UnknownCount, ["deembed"] = deembed,
+            ["cell"] = cell, ["cfg"] = tag ?? cfg, ["N"] = r.UnknownCount, ["deembed"] = deembed,
             ["bandElements"] = m.Cells.Count(x => x.IsBand),
             ["gridVerticals"] = m.Bases.Count(x => x.Direction == PlanarBasisDirection.Z && !PlanarBandMesh.IsBandVertical(m, x)),
             ["bandVerticals"] = m.Bases.Count(x => PlanarBandMesh.IsBandVertical(m, x)),

@@ -19204,8 +19204,236 @@ elements and 320 band verticals where the staircase note fired before, N 21,218 
   element 3 µm over a 414 µm Metal1 element has its partner's centre far away. Its grid cannot resolve a peak 3 µm wide
   any better than the product rule could, which is why the two agreed before. The fix belongs to the accelerator's near
   set (a cross-level pair whose supports overlap in plan, or come within a few Δz, is near), and is not made here: B3 is skipped with that reason until BST-14 Part D.
+  **BST-14 §8 measured that diagnosis wrong**: no such pair was in the far set. B3's 1.31e-3 was two orientation defects
+  in the near entries themselves (a memo kept whichever ordered pair came first, and the accelerator integrated pairs the
+  other way round from the dense fill); fixed, B3 reads 4.01e-6.
 
 **Not measured:** 30°, 6 across, F2 4 against 6 across (gate (e)), and a clean F2 fill time (gate (d); on a loaded
 machine the cross-level-only version measured F2's first fill 34.4 → 49.8 s). A reference line at raised quadrature
 (remainder 16,16,8) was started to ask whether the 0° line itself moves, and stopped at 36 min: at those node counts a
 967-unknown line costs 22 min.
+
+
+## BST-14 — why the two-level band raises the unknown count: Part A, attribution (2026-12-05)
+
+Brief: `docs/briefs/brief-bst-14-stacked-band-unknowns.md`. Harness: `tools/PcmBandSpike --bst14 census|censusl|levers|
+notes` (`Bst14.cs`), Release, counts only: no fill, no solve. Each lever is a spike seam on `PlanarBandMesher`
+(`…ForSpike`, default off; every mesh is bit-identical with them at their defaults, and `--bst13 examples band2` still
+reads 44 shipped setups identical). `OriginProbeForSpike` tags every band element by what made it
+(`PlanarBandOrigins.cs`) and `census` gives each basis half to each side's element, so N is attributed rather than
+totalled. 4 across, the product mesh (`v2+p2`) against the staircase (`today`). Every row of every table below passes
+`PlanarBandMesh.Validate` with no severed conductor.
+
+### 1. N with one lever at a time
+
+| lever | F3 | F2 | R15 | R15_05 | R30 | R30_05 | R45 | R45_05 | R30w | R30w_05 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| staircase (today) | 21,218 | 5,415 | 2,528 | 2,198 | 4,333 | 3,774 | 5,588 | 4,656 | 5,678 | 4,890 |
+| staircase, PMS-3 off | 21,218 | 5,883 | 2,528 | 2,198 | 4,333 | 3,774 | 6,031 | 5,119 | 5,678 | 4,890 |
+| **two-level band (product)** | **23,085** | **7,451** | **2,653** | **2,529** | **3,985** | **3,868** | **5,278** | **5,165** | **4,755** | **4,661** |
+| post outline not a constraint | 15,612 | 6,881 | 2,451 | 2,333 | 3,821 | 3,739 | 5,065 | 4,964 | 4,590 | 4,515 |
+| post row moves the nearest row, never inserts | 23,085 | 7,143 | 2,633 | 2,521 | 3,951 | 3,846 | 5,229 | 5,128 | 4,698 | 4,624 |
+| no edge fan (strip rows at the bulk pitch) | 22,059 | 6,476 | 2,377 | 2,282 | 3,520 | 3,447 | 4,721 | 4,614 | 4,323 | 4,255 |
+| along pitch ×4 (stacks, chains, curved rows) | 23,085 | 7,451 | 2,443 | 2,405 | 3,780 | 3,744 | 5,073 | 5,041 | 4,555 | 4,541 |
+| triangles at the grid pitch (no c₀ field) | 23,097 | 7,399 | 2,517 | 2,393 | 3,747 | 3,626 | 4,905 | 4,784 | 4,544 | 4,455 |
+| fanned column pieces ×4 (2.5 → 10 × the thinnest row) | 22,186 | 6,399 | = | = | = | = | = | = | = | = |
+| PMS-3 off | = | = | = | = | = | = | = | = | = | = |
+| local grid off | 44,973 | 7,547 | = | = | 4,059 | 3,942 | 5,486 | 5,375 | 5,207 | 5,123 |
+| every post vertical (pv0) | 26,640 | 8,437 | 2,893 | 2,764 | 4,321 | 4,199 | 5,703 | 5,586 | = | = |
+| post verticals every λ_g/8 | 22,960 | 7,441 | 2,640 | 2,521 | 3,973 | 3,856 | 5,253 | 5,145 | = | = |
+| post crossing snaps 0.05 µm (§2) | 24,240 | = | = | = | = | = | = | = | = | = |
+| no fan + pieces ×4 | 21,503 | 6,080 | 2,377 | 2,282 | 3,520 | 3,447 | 4,721 | 4,614 | 4,323 | 4,255 |
+| no post + no fan | 13,205 | 5,966 | 2,143 | 2,084 | 3,374 | 3,309 | 4,549 | 4,478 | 4,178 | 4,119 |
+| no post + no fan + pieces ×4 | 13,205 | 5,835 | = no post + no fan | | | | | | | |
+| snap 0.05 + no fan + pieces ×4 | 17,184 | 6,080 | 2,377 | 2,282 | 3,520 | 3,447 | 4,721 | 4,614 | 4,323 | 4,255 |
+
+"=" is the product's own figure. Also measured and not in the table: along ×2 and ×8 (×8 breaks every _05 line's stacks
+into triangles: R15_05 4,264, R45_05 6,755); triangle field from c₀ ×2 and ×4 (between the product and "grid pitch");
+no wall-to-wall stacks (+2,000 to +3,300 everywhere: the wall stack is the band's cheapest form); a curved row's chord
+sag bound by 5 % of the width only (F2 8,600: fewer trapezoid columns, more triangles); an end column narrowed beside
+a veto too (F2 5,990, but by cutting the band back: band elements 420, grid verticals 427 — not a lever).
+
+### 2. F3 (+1,867): the post outline, and a band defect it exposes
+
+- **The post outline is worth 7,473 unknowns on F3** (23,085 → 15,612), the most of any lever on any fixture. Two
+  things are in it.
+- **A defect: four band regions fail triangulation in the product mesh** ("segment recovery did not converge" in
+  `PlanarMeshReport`'s band note). Where the inner ring's two 24 µm arc pairs meet, a post edge crosses a curved row's
+  PROTECTED end face 0.011 µm from that face's vertex on the post's own row line, just outside
+  `AddFilmConstraints`' 0.01 µm snap. The post's cut point then lies inside a face the triangulator may not split.
+  `FallBack` sends those regions, and every curved row in them, back to the grid. So the product's F3 mesh holds 4 of
+  its 8 arc pairs as curved rows (324 trapezoids) and staircases the rest. With the snap at 0.05 µm (lever
+  `PostCrossingSnapForSpike`) all 8 mesh (1,764 trapezoids) and **N rises to 24,240**. The failure was hiding cost, not
+  adding it. Separately, the Clipper inset leaves 135 post edges 1 nm long. Merging them
+  (`MergeShortPostEdgesForSpike`) is worth −296 and moves the smallest band element from 0.001 µm to 0.358 µm. It does
+  not cure the failure.
+- **What the outline costs where the band does mesh.** With all 8 arcs meshed and no edge fan, the census per level
+  shows 1,151 region triangles against 162 without the outline, and 692 curved-row end-column triangles against 64.
+  Of level 0's region triangles, 322 lie in the 2 µm rim between line edge and post outline. The other 829 lie inside
+  the post, 240 of them within 2.5 µm of its outline: the triangulation resolves the outline as a constraint, so its
+  refinement spreads inward. The size field does not set these triangles (moving it to the grid's pitch changes N by
+  +12); the outline's 2 µm strips and the end columns' fans set them.
+- **The end columns.** A post row 2 µm in from each edge sits beside the fan's rows and leaves rows 0.39 µm thick on the
+  24 µm arcs (rows `… 20.450 21.905 22.293 23.202 23.904`). An end column is fanned into pieces 2.5 × its thinnest row.
+- Along pitch, the triangle size field and PMS-3 do nothing on F3: it has no straight stack, and no stacked region forms
+  in either mesh. The local grid is essential (off: 44,973). Thinning reaches band verticals (pv0: 1,160 against 320).
+- **Under gate (a)'s 21,218:** dropping the outline (15,612; with no fan 13,205), or, with the defect fixed, no fan with
+  ×4 fan pieces (17,184). Without the fix, no fan with ×4 pieces reads 21,503.
+
+### 3. F2 (+2,036; gate (a) is 5,957)
+
+- **468 of the staircase's figure is PMS-3** (5,883 without it). Under rule P2 the band takes the stacked region's place,
+  and no lever brings it back (PMS-3 off leaves the band's mesh unchanged).
+- **The arc's end columns are 1,452 of the band's N** (510 triangles a level, against 100 trapezoids). The arc's ends lie
+  beside the ports' feed-window veto, so `MakeBlock` keeps them at the full angular step (~55 µm, because the curved
+  row's step is the strip's along pitch, λ_g/20) rather than half a bulk row. Each is fanned at 2.5 × the thinnest fan
+  row. Pieces ×4: −1,052.
+- Edge fan −975, post outline −570, triangles at grid pitch −52. **Under 5,957:** no post + no fan + pieces ×4 (5,835).
+  No fan + pieces ×4 alone reads 6,080.
+
+### 4. The rotated lines
+
+The band is already below the staircase on R30, R45, R30w and R30w_05. It is above on R15 (+125), R15_05 (+331),
+R30_05 (+94) and R45_05 (+509, of which the staircase's PMS-3 saving is 463). On these lines the edge fan is the
+largest lever (−247 to −557), then triangles at the grid pitch (−136 to −381), along ×4 (−120 to −210), and the post
+outline (−129 to −213). Pieces ×4 changes nothing: their stacks end in triangles, not fanned columns.
+
+### 5. What the brief's hypotheses came to
+
+| hypothesis | measured |
+|---|---|
+| the post's outline is a boundary on both levels | **the largest on F3** (and a triangulation defect, §2); 3–8 % on the lines |
+| edge rows along every oblique edge | **second everywhere**: 4–13 % |
+| triangles where runs meet | on F2 and F3 the cost is the curved rows' **fanned end columns**, not the triangulated regions' size field (§2, §3) |
+| row elements shorter than they need to be | already λ_g/20 along; ×4 is worth 3–8 % on stacks and nothing on curved rows; ×8 breaks short stacks |
+| the stacked region and the local grid | PMS-3 never forms under the band (F2/R45/R45_05 lose its 440–470 saving); the local grid is essential (off: F3 ×1.9); it keeps the positions beside the band elementary |
+| band verticals | thinning already reaches them (`IsPostVertical`); λ_g/8 saves 1–2 % |
+
+**Gate (e) on the product, found by Part B:** the curved fixtures' band already straddles the post outline under BST-13
+(F2 218 elements, 72.8 µm² on the far side of their centroids; F3 340, 1,492 µm²); every straight fixture reads 0. The
+post's flattened arc and a curved row's re-flattened chords are two polygons of one circle, and a row line carries a post
+radius only where three or more post vertices sit on it (`WithPostRadii`). Recorded, not fixed.
+
+### 6. Part B — the levers chosen, measured (2026-12-05)
+
+The owner left the choice to me. Not the post outline: gate (e) forbids a band element straddling a post, which is what
+dropping the outline does. Chosen: **coarser fanned-column pieces** (lever 21, `FanPieceOverRow` 2.5 → 10) and **no
+graded fan on a stack's strip** — first measured as lever 5, every strip, then narrowed to stacks and chains (lever 23,
+curved rows keep their fan) after F2 failed with it. With them, **the 0.05 µm crossing snap** (lever 18), the §2 defect
+fix, which without lever 21 would raise F3's N.
+
+Raw solves, `--bst14 solve`, one at a time under an RSS/swap watchdog; 69–172 s each. BST-13's product rows reproduce to
+5e-12 (R15, 20 GHz). Rotation oracle (1 mm less 0.5 mm against R0, 4 across):
+
+| | Δβ/β 10 / 20 / 30 GHz | Δα dB/mm | Z_c VSWR |
+|---|---|---|---|
+| BST-13, 15° | −0.88 / −0.46 / +0.15 % | +0.0009 / +0.0043 / +0.0115 | 1.0143 / 1.0152 / 1.0082 |
+| no stack fan, 15° | −1.05 / −0.60 / +0.05 % | −0.0011 / +0.0001 / +0.0050 | 1.0105 / 1.0109 / 1.0045 |
+| BST-13, 45° | −0.73 / −0.30 / +0.34 % | +0.0005 / +0.0032 / +0.0103 | 1.0185 / 1.0212 / 1.0169 |
+| no stack fan, 45° | −0.98 / −0.56 / +0.08 % | −0.0012 / −0.0006 / +0.0043 | 1.0141 / 1.0177 / 1.0163 |
+
+Gate (b): α and Z_c closer to the 0° line at every point; β up to 0.26 points further at 10 and 20 GHz and closer at
+30 GHz, inside the 1.1-point spread BST-13 shows between 1 mm − 0.5 mm and 1.5 mm − 1 mm (§4). The line meshes are the
+same under levers 5 and 23 (no curved row; N and DC identical), so the figures carry over. Two-level DC: 15° +0.03 %,
+45° +0.06 % against the 0° line.
+
+F2 at 10 / 20 / 30 GHz, raw S, S11 VSWR against the 6-across product (N 12,017; 302 s, 5.3 GB):
+
+| mesh | N | S11 VSWR vs 6 across | DC R12 | vs 6 across |
+|---|---|---|---|---|
+| BST-13 product | 7,451 | 1.0022 / 1.0033 / 1.0041 | 140.770 mΩ | +0.88 % |
+| fan pieces ×4 (lever 21) | 6,399 | 1.0022 / 1.0033 / 1.0041 | 140.765 mΩ | +0.88 % |
+| no edge fan, every strip (lever 5) | 6,476 | 1.0038 / 1.0069 / 1.0092 | 141.476 mΩ | +1.39 % |
+| both (5 + 21) | 6,080 | 1.0038 / 1.0069 / 1.0094 | 141.515 mΩ | +1.42 % |
+
+Lever 21 against the 2.5 mesh: |ΔS| ≤ 2.3e-6, S11 VSWR ≤ 1.000005 — free. Lever 5 fails gate (c) (1.005) at 20 and
+30 GHz and the 1 % DC gate on a curved row: the curved row's fan carries the edge current, where on a straight stack the
+post's own row line (`WithPostRows`) already sits 2 µm in. Hence lever 23. F3 is counted, never solved.
+
+### 7. Part C — built
+
+`PlanarBandMesher.PostLevel` (a level whose band reads a metal-to-metal post's outline, i.e. the two-level band on a
+level a post touches) switches on: no graded fan on a straight or chain stack's strip; `PostLevelFanPieceOverRow` = 10;
+`PostLevelCrossingSnap` = 0.05 µm in `AddFilmConstraints`. `Bst14OffForTest` restores BST-13's mesh. A level with no post
+outline never reads them, so every single-level band, every Manhattan mesh and every level the two-level band does not
+reach is bit-identical; with the two-level band on, the 44 shipped setups mesh as with it off (`--bst13 examples band2`),
+so no shipped mesh changes.
+
+| | staircase | BST-13 | BST-14 |
+|---|---|---|---|
+| F3 | 21,218 | 23,085 | **20,556** (all 8 arc pairs meshed, no failed region) |
+| F2 | 5,415 | 7,451 | **6,399** |
+| R15 / R15_05 | 2,528 / 2,198 | 2,653 / 2,529 | 2,377 / 2,282 |
+| R30 / R30_05 | 4,333 / 3,774 | 3,985 / 3,868 | 3,520 / 3,447 |
+| R45 / R45_05 | 5,588 / 4,656 | 5,278 / 5,165 | 4,721 / 4,614 |
+| R30w / R30w_05 | 5,678 / 4,890 | 4,755 / 4,661 | 4,323 / 4,255 |
+| P45 / P45_05 | 6,132 / 4,390 | 5,561 / 4,564 | 4,949 / 3,991 |
+
+Every mesh validates with no severed conductor. Straddlers: 0 on every straight fixture (P45/P45_05 6 → 0); F2 218 → 66
+(71.6 µm²); F3 340 → 432 with twice the band (1,967 µm², 0.67 % of band area against 0.89 %).
+
+**Gate (a): F3 passes, F2 does not** (6,399 against 5,957). What is left on F2 is what Part A found: the staircase's
+PMS-3 region (468) has no counterpart under the band, and the arc's end columns beside the port veto keep the full
+angular step. Dropping the post outline would close it (5,835 with no fan and ×4 pieces) and is excluded by gate (e).
+**Gate (d)**: as above. **Gate (f)**: §8. Tests: `tests/Ui.Tests/Em/Bst14BandUnknownsTests.cs` (F3 at or below the
+staircase with every region triangulated; F2 and R45 below BST-13 by 8 %, valid and conducting). `mom-engine.md`'s
+two-level band table and its unknowns sentence carry the new figures. A `.snp` stamped on a two-level band mesh before
+BST-14 is not marked stale by `EmSnpProvenance.MeshHash` (its term is the setting, not the mesher's version).
+
+### 8. Part D — the accelerator's near set, and what B3 actually was (2026-12-05)
+
+**The near-set rule is built and is inert on every mesh measured.** `PlanarAimGeometry.WithCrossLevelBandPairs` adds to
+the near set every horizontal basis pair with a half on either support of a CROSS-level band pair `RuleOf` calls Touching
+or NearApart (only different levels, so a single-level mesh's near set is untouched by construction;
+`CrossLevelBandNearOffForTest` removes it; `CrossLevelBandNearEntries` reports what it added). Counted with
+`tools/PcmBandSpike --bst14 near` on the product meshes (cfg v2+p2; `NearCoresOffForTest` skips the near-pair singular
+cores, which F3 cannot afford at 5 GB, so nothing is solved):
+
+| | N | near entries | added | near index / exact + correction per frequency | near-set build |
+|---|---|---|---|---|---|
+| F2 | 6,399 | 19,481,980 | **0** | 77.9 MB / 623 MB | 83 → 92 ms |
+| F3 | 20,556 | 109,624,086 | **0** | 438.5 MB / 3,508 MB | 383 → 486 ms |
+| R45 | 4,721 | 11,591,720 | **0** | 46.4 MB / 371 MB | 34 → 42 ms |
+| P45 | 4,949 | 12,214,144 | **0** | 48.9 MB / 391 MB | 39 → 47 ms |
+| F4a | 1,968 | 3,678,724 | **0** | 14.7 MB / 118 MB | 10 → 10 ms |
+| B3's mesh | 268 | 37,068 | **0** | | |
+
+The near radius (P8's 2h floor, 200 µm on 100 µm GaAs) and the stencil-overlap criterion already hold every such pair. The
+rule is kept as the brief states it, because nothing in the radius's sizing guarantees it: PMS-6 sizes the radius from the
+99th-percentile support, so a band element past that percentile can have a NearApart partner beyond the radius. It costs
+no memory where it adds nothing, and up to 0.1 s once per mesh.
+
+**What B3 was.** On B3's mesh the operator's entries against the dense matrix, by block: every far and border block within
+1.2e-9 of max|Z|, but the cross-level near grid × band block within **8.5e-5**, and the worst pair, a 52 µm Metal1 cell
+over a 414 µm Metal2 band element, had Im Z 41.124 against the dense 41.583. Both sides compute that entry with the same
+`PairKernel`. A fresh `BandEntryFill` gave the accelerator's value on the dense fill's own cores too, so the difference was
+the ORDER the entries were filled in:
+
+1. **`ShallowPulse`'s memo is per unordered pair (slot, depth) but the moment it caches was computed per ordered pair.**
+   `ShallowMoment` integrates the outer support on a rule and the inner in closed form. Against a 1,500² midpoint brute
+   force, the 52 µm cell outer is exact to 7 digits at the 3.16 µm image, and the 414 µm element outer is 0.25–0.32 %
+   off. Whichever orientation reached the memo first set the value for both. Now the smaller support is always outer (ties
+   to the lower index), so the memo holds the accurate value whatever order the fills run in.
+2. **`BandEntryFill.Kernel` integrated a pair in the order `At(i, j)` handed it; `FillBandRows` integrates it with the
+   band ROW outer** (the lower index of two rows). The remainder rule is not symmetric in its supports either:
+   **3.7e-7 of max|Z|** on the cross-level near pairs once (1) was fixed. The accelerated entry is now computed in the
+   dense fill's orientation and transposed, and the two agree bit for bit (no near block in the per-block comparison).
+
+**B3 is sensitive to that size of difference.** The system is ill-conditioned enough that a residual of 9.9e-7 (each
+solution under the other's operator) is 1.31e-3 in the current, and 1.7e-8 is 4.0e-6. Un-skipped at its 1e-4 gate: **4.01e-6**,
+3 iterations, near 52 % of Z_hh, against BST-13's 1.64e-5 with the band-scale threshold off.
+
+**The dense product is unchanged.** Re-solving F2 and R15 at 20 GHz against Part C's runs on the same meshes: |ΔS| 5.3e-11
+and 1.8e-10, VSWR 1.000000, DC identical, so §6–§7's figures stand. (2) does not touch a dense fill at all. (1) does only
+where the dense fill had met a pair larger support outer first, which these fixtures did not.
+
+**Gates**: (f) B3 within 1e-4 and un-skipped ✓. Bit-identity: a single-level mesh's near set is unchanged by construction,
+and the two entry fixes reach only pairs with shallow images (none on one level over one slab) or an accelerated band fill.
+`Pcm6bBandAimTests` B1 (5.96e-7) and B2 (870 grid near entries, 0 differ) unchanged. Engine `Band|Bst|Pcm10` 185 passed;
+Ui `Bst|Pcm` 215 passed, 4 skipped (image and Hertzon tests, unrelated).
+
+**Measured and left alone:** `BandVerticals.VerticalPair` (two verticals, at least one a post's on band elements) also takes
+whichever foot it is handed as the quadrature's outer. It cannot be order-dependent: nothing caches it, and the dense fill
+and the accelerator's border both call it (higher index, lower index). Putting the smaller foot outer instead moved F2 and
+R15 at 20 GHz by |ΔS| 1.3e-11 and 3.2e-12 (VSWR 1.000000), so it was not changed.
+

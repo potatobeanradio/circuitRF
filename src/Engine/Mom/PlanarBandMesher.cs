@@ -107,6 +107,40 @@ internal sealed partial class PlanarBandMesher
     /// wall-to-wall stack, as BST-12 did, so a near-parallel pair (a flank rounded to the database grid) falls back to
     /// triangles. Process-wide; its tests run alone.</summary>
     internal static bool NearParallelWallsOffForTest;
+
+    /// <summary>BST-14 Part A spike levers (tools/PcmBandSpike --bst14), each a measurement seam, never a setting; every one
+    /// at its default leaves every mesh bit-identical. Process-wide; the harness runs one configuration at a time.
+    /// <see cref="NoEdgeFanForSpike"/>: every strip is meshed with no graded fan (rows at the bulk pitch).
+    /// <see cref="AlongPitchScaleForSpike"/>: a stack's, a chain's and a curved row's pitch along the run, times this.
+    /// <see cref="TriangleC0ScaleForSpike"/>: the triangles' size field grown from c₀ times this (+∞: the grid's own pitch).
+    /// <see cref="NoWallToWallForSpike"/>: no wall-to-wall stack; each edge keeps its own fan depth of rows.
+    /// <see cref="PostRowAlwaysMovesForSpike"/>: a post offset always moves the nearest interior row onto it, never inserts.</summary>
+    internal static bool NoEdgeFanForSpike;
+    internal static double AlongPitchScaleForSpike = 1;
+    internal static double TriangleC0ScaleForSpike = 1;
+    internal static bool NoWallToWallForSpike;
+    internal static bool PostRowAlwaysMovesForSpike;
+    /// <summary>BST-14 spike lever: a post vertex within 0.01 µm of the one before it is dropped before the band reads
+    /// the post.</summary>
+    internal static bool MergeShortPostEdgesForSpike;
+    /// <summary>BST-14 spike lever: how close (µm) a post edge's crossing with a constraint must be to that constraint's
+    /// end to become it; 0.01 in every product run.</summary>
+    internal static double PostCrossingSnapForSpike = 1e-2;
+    /// <summary>BST-14 spike lever: a curved row's chords may sag 5 % of the width, not also half its first row.</summary>
+    internal static bool CurvedRowSagWidthOnlyForSpike;
+    /// <summary>BST-14 spike lever: a curved row's end column is narrowed even where the veto would cut it back.</summary>
+    internal static bool EndColumnAlwaysNarrowForSpike;
+    /// <summary>BST-14 spike lever: a fanned column's longest piece, times this (1 in every product run).</summary>
+    internal static double FanPieceScaleForSpike = 1;
+
+    /// <summary>BST-14 spike probe: every element of a finished level, its centroid and what made it (stack, wall, chain,
+    /// joint fan, film column, curved row, curved-row end column, or a region triangle with its nearest cause). Null in
+    /// every product run.</summary>
+    internal static Action<int, IReadOnlyList<(EmPoint Centroid, string Origin)>>? OriginProbeForSpike;
+
+    /// <summary>BST-14 spike probe: one line of text per decision the census cannot see (a curved row's columns kept or
+    /// cut back, and why). Null in every product run.</summary>
+    internal static Action<string>? DiagnosticForSpike;
     /// <summary>The smallest angle refinement aims for (PCM-2).</summary>
     public const double MinAngleDeg = 20.7;
 
@@ -330,7 +364,7 @@ internal sealed partial class PlanarBandMesher
         {
             ctl?.ThrowIfCancellationRequested();
             var (ysS, _) = _in.Strip(0.5 * (blk.Radii[0] + blk.Radii[^1]) * (blk.Cut[^1] - blk.Cut[0]),
-                                     blk.Radii[^1] - blk.Radii[0], true);
+                                     blk.Radii[^1] - blk.Radii[0], !NoEdgeFanForSpike);
             double bulk = MaxStep(ysS);
             double margin = 0.25 * bulk;
             var clean = new bool[blk.N];
@@ -350,6 +384,18 @@ internal sealed partial class PlanarBandMesher
                 while (e + 1 < blk.N && clean[e + 1]) e++;
                 if (e - k > bestHi - bestLo) { bestLo = k; bestHi = e; }
                 k = e + 1;
+            }
+            if (DiagnosticForSpike is { } diag)
+            {
+                int vetoed = 0, film = 0;
+                for (int k = 0; k < blk.N; k++)
+                {
+                    if (colCells[k].Any(p => _in.Veto[p])) vetoed++;
+                    else if (FilmCrosses(ColumnQuad(blk, k), blk)) film++;
+                }
+                diag($"level {_in.LayerIndex} arc pair at ({blk.C.X:F1}, {blk.C.Y:F1}) µm, radii {blk.Radii[0]:F3}–{blk.Radii[^1]:F3}, " +
+                     $"rows [{string.Join(" ", blk.Radii.Select(r => (r - blk.Radii[0]).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)))}]: " +
+                     $"{blk.N} columns, {vetoed} vetoed, {film} crossed by a film or post edge, kept {bestLo}…{bestHi}");
             }
             if (bestHi - bestLo < 2) { cutBacks++; blk.Lo = 1; blk.Hi = 0; continue; }
             if (bestLo > 0 || bestHi < blk.N - 1) cutBacks++;
@@ -411,10 +457,14 @@ internal sealed partial class PlanarBandMesher
             // a chord of a chain is part of one long edge, and its strip is as long as the chain: meshed at its own short
             // length the strip's narrow dimension is the chord, and its edge cell 3 % of THAT (4.7 µm on a 1.6 mm flank,
             // whose fan then took 565 µm to reach the bulk)
-            var (ys, xs) = _in.Strip(Math.Max(len, ruleLen), w, earns);
+            // BST-14 — on a post level the stack's rows are at the bulk pitch: the post's own offset is a row line already
+            // (WithPostRows), and on the rotation oracle the fan bought nothing (β within the run-to-run spread, α and Z_c
+            // closer to the 0° line without it) for 10 % of the unknowns. A curved row keeps its fan: without it F2 moved
+            // past the 6-across mesh (S11 VSWR 1.009 at 30 GHz) and DC by 0.5 %.
+            var (ys, xs) = _in.Strip(Math.Max(len, ruleLen), w, earns && !NoEdgeFanForSpike && !PostLevel);
             if (ys.Length < 2 || xs.Length < 2) continue;
             var (d, bulk) = RowsDepth(ys, w);
-            double pitch = MaxStep(xs);
+            double pitch = MaxStep(xs) * AlongPitchScaleForSpike;
             double rr = d + 0.25 * bulk;
             (_fieldC0[e], _fieldG[e]) = FieldOf(ys);
             var near = PositionsNear(a, b, rr);
@@ -445,7 +495,7 @@ internal sealed partial class PlanarBandMesher
             var inf = info[e];
             double len = (b - a).Len;
             BandPt s = (b - a).Unit;
-            bool canWall = inf.Opp >= 0 && info.ContainsKey(inf.Opp) && !blockEdge.Contains(inf.Opp);
+            bool canWall = inf.Opp >= 0 && info.ContainsKey(inf.Opp) && !blockEdge.Contains(inf.Opp) && !NoWallToWallForSpike;
             bool exactWall = canWall && AntiParallel(e, inf.Opp);
             // BST-13 — a wall the database grid's rounding alone kept from being exact is taken when it can be built, and
             // the edge is stacked as before when it cannot, so the tolerance changes only a mesh it improves
@@ -658,10 +708,10 @@ internal sealed partial class PlanarBandMesher
                 foreach (var (pa, pb, pr) in list)
                     if (!pr && IsWholeGridFace(pa, pb))
                         cdt.Protect(cdt.Insert(pa, input: true), cdt.Insert(pb, input: true));
-                double MaxR(BandPt p) => Math.Min(GridSize(p), Field(p).H) / Math.Sqrt(3);
+                double MaxR(BandPt p) => Math.Min(GridSize(p), Field(p, TriangleC0ScaleForSpike).H) / Math.Sqrt(3);
                 // R-pcm5b-9 — the length floor is a quarter of the LOCAL c₀ (the c₀ of the edge that sets the field
                 // there), not of the finest edge anywhere on the level
-                double Floor(BandPt p) => 0.25 * Field(p).C0;
+                double Floor(BandPt p) => 0.25 * Field(p, TriangleC0ScaleForSpike).C0;
                 try
                 {
                     cdt.Refine(InDomain, MaxR, MinAngleDeg, Floor, (int)MaxInsertionsPerRegion);
@@ -687,6 +737,14 @@ internal sealed partial class PlanarBandMesher
             }
             catch (InvalidOperationException ex)
             {
+                if (DiagnosticForSpike is { } diag)
+                {
+                    var snapped = SnapOutline(segs[c], outlineSegs[c], out _);
+                    foreach (var (src, l) in new[] { ("constraint", segs[c]), ("outline after snap", snapped) })
+                        foreach (var (pa, pb, pr) in l.OrderBy(x => (x.B - x.A).Len).Take(4))
+                            diag($"failed region {c}: {src} segment {(pb - pa).Len:G3} µm{(pr ? " (protected)" : "")} " +
+                                 $"({pa.X:F6}, {pa.Y:F6})–({pb.X:F6}, {pb.Y:F6})");
+                }
                 failed[c] = true;
                 failedRegions++;
                 _failures.Add(ex.Message);
@@ -855,6 +913,7 @@ internal sealed partial class PlanarBandMesher
             FallBack();
         }
 
+        OriginProbeForSpike?.Invoke(_in.LayerIndex, Origins(elements, stacks, comp, nComp));
         return new PlanarBandLevel
         {
             Removed = removed, Elements = elements, Bases = bases,
@@ -1289,7 +1348,7 @@ internal sealed partial class PlanarBandMesher
                             BandPt pa = ring[(at + k0) % m], pb = ring[(at + k1) % m];
                             double wk = double.PositiveInfinity;
                             for (int k = k0; k < k1; k++) wk = Math.Min(wk, width[(at + k) % m]);
-                            var (ys, _) = _in.Strip(Math.Max((pb - pa).Len, chainLen), wk, chainLen >= AttractorFractionOfExtent * RingExtentAcross(r, pa, pb));
+                            var (ys, _) = _in.Strip(Math.Max((pb - pa).Len, chainLen), wk, chainLen >= AttractorFractionOfExtent * RingExtentAcross(r, pa, pb) && !NoEdgeFanForSpike && !PostLevel);
                             if (ys.Length >= 2)
                             {
                                 var (dep, bulk) = RowsDepth(ys, wk);
@@ -1521,14 +1580,14 @@ internal sealed partial class PlanarBandMesher
         // the centre in metres, so every curved-row point is computed from it and its cuts meet there exactly
         var cM = new EmPoint(_in.OriginX + cU.X * 1e-6, _in.OriginY + cU.Y * 1e-6);
         double a0 = O.A0;
-        var (ys, xs) = _in.Strip(0.5 * (ri + ro) * phi, ro - ri, true);
+        var (ys, xs) = _in.Strip(0.5 * (ri + ro) * phi, ro - ri, !NoEdgeFanForSpike);
         if (ys.Length < 2 || xs.Length < 2) return;
         ys = WithPostRadii(cU, ri, ro, a0, phi, ys);   // BST-12 — the post's radii are row lines
         // ONE angular step for both edges. The columns are the ones a straight line as long as the arc's centre line
         // gets (its pitch along), but never so coarse that a chord of the outer edge sags by more than half the first
         // row or 5 % of the width, and never finer than the drawn flattening.
-        double sagMax = Math.Min(0.5 * (ys[1] - ys[0]), 0.05 * (ro - ri));
-        int nPitch = (int)Math.Ceiling(0.5 * (ri + ro) * phi / MaxStep(xs));
+        double sagMax = CurvedRowSagWidthOnlyForSpike ? 0.05 * (ro - ri) : Math.Min(0.5 * (ys[1] - ys[0]), 0.05 * (ro - ri));
+        int nPitch = (int)Math.Ceiling(0.5 * (ri + ro) * phi / (MaxStep(xs) * AlongPitchScaleForSpike));
         double sagStep = 2 * Math.Acos(Math.Clamp(1 - sagMax / ro, -1, 1));
         int nSag = sagStep > 0 ? (int)Math.Ceiling(phi / sagStep) : n;
         n = Math.Min(n, Math.Max(2, Math.Max(nPitch, nSag)));
@@ -1550,7 +1609,8 @@ internal sealed partial class PlanarBandMesher
             BandPt[] quad = [cU + ri * D(from), cU + ri * D(to), cU + ro * D(to), cU + ro * D(from)];
             return PositionsNear(OrientCcw(quad), 0.25 * bulkRow).All(q => !_in.Veto[q]);
         }
-        double end0 = Clear(a0, a0 + dth) ? endStep : dth, endN = Clear(a0 + phi - dth, a0 + phi) ? endStep : dth;
+        double end0 = EndColumnAlwaysNarrowForSpike || Clear(a0, a0 + dth) ? endStep : dth,
+               endN = EndColumnAlwaysNarrowForSpike || Clear(a0 + phi - dth, a0 + phi) ? endStep : dth;
         // a narrowed end is a column of its own on top of the n the step rule asked for, so no trapezoid column is
         // wider than φ/n and no chord sags further than the rule allows
         n += (end0 < dth ? 1 : 0) + (endN < dth ? 1 : 0);
@@ -2123,7 +2183,7 @@ internal sealed partial class PlanarBandMesher
     /// of bins outward from p; +∞ (and the smallest c₀ on the level) where no edge reaches below the grid's own pitch,
     /// which caps the field.
     /// </summary>
-    private (double H, double C0) Field(BandPt p)
+    private (double H, double C0) Field(BandPt p, double scale = 1)
     {
         var bins = _obliqueBins!;
         double cap = GridSize(p);
@@ -2137,6 +2197,7 @@ internal sealed partial class PlanarBandMesher
             {
                 double c0 = _fieldC0[e];
                 if (double.IsNaN(c0)) continue;
+                c0 *= scale;
                 var (a, b, _, _) = _edges[e];
                 double h = c0 + _fieldG[e] * SegPointDist(a, b, p);
                 if (h < best) best = h;
@@ -2416,7 +2477,7 @@ internal sealed partial class PlanarBandMesher
             for (int s = 0; s + 1 < raw[j].Length; s++)
             {
                 BandPt a = raw[j][s], b = raw[j][s + 1];
-                int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / (FanPieceOverRow * tMin)));
+                int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / ((PostLevel ? PostLevelFanPieceOverRow : FanPieceOverRow) * FanPieceScaleForSpike * tMin)));
                 EmPoint am = ToM(a), bm = ToM(b);
                 for (int i = 1; i < m; i++)
                 {
@@ -2485,6 +2546,25 @@ internal sealed partial class PlanarBandMesher
     /// <summary>R-pcm5b-10 — the longest piece a fanned end column cuts a row line into, as a multiple of the thinner row
     /// beside it. A right triangle with legs t and 2.5 t has a 21.8° angle, just above the 20° floor.</summary>
     public const double FanPieceOverRow = 2.5;
+
+    /// <summary>BST-14 — on a level carrying a metal-to-metal post's outline (the two-level band) a fanned column's pieces
+    /// may be this many times the thinner row (10 µm pieces where the rows are 1 µm, and a fanned column no longer
+    /// multiplies the rows the post adds): F2 −1,052 unknowns with S within 2.3e-6 of the 2.5 mesh (RESOLVED.md §BST-14).</summary>
+    public const double PostLevelFanPieceOverRow = 10;
+
+    /// <summary>BST-14 — on a level carrying a post outline, a constraint crossing an existing band segment within this
+    /// (µm) of the segment's end snaps to that end. At 0.01 µm a post edge crossing a curved row's protected end face
+    /// 0.011 µm from its vertex failed the region's triangulation and staircased the arcs beside it.</summary>
+    public const double PostLevelCrossingSnap = 0.05;
+
+    /// <summary>BST-14 — the band's reductions on a post level (no graded fan on a stack's or a chain's strip, the coarser
+    /// fan pieces and the wider crossing snap) apply. A level with no post outline — every single-level band and every
+    /// level the two-level band does not reach — never reads them.</summary>
+    private bool PostLevel => _postRings.Count > 0 && !Bst14OffForTest;
+
+    /// <summary>Restores BST-13's two-level band mesh (no BST-14 reduction); the measurement seam for RESOLVED.md §BST-14.
+    /// Process-wide; its tests run alone.</summary>
+    internal static bool Bst14OffForTest;
 
     /// <summary>R-pcm5b-10 — an end column's width, as a fraction of the curved row's thickest row (its two triangles
     /// there meet at 26.6°); a narrower column needs fewer pieces in its thin rows.</summary>

@@ -150,34 +150,6 @@ public sealed class Pcm6bBandAimTests(ITestOutputHelper output)
         var geo = PlanarAimGeometry.Build(ac, GaAs.HeightM, Narrow);
         var op = PlanarBorderedAimOperator.Build(geo, set.For(ac.GridCores), levels, Omega);
         double d = RelDiff(iDense, op.Solve(rhs));
-        {   // DBG
-            var dz = PlanarSystem.BuildMultiLevel(dc, set.For(dc.GridCores), levels, Omega).Matrix;
-            int nn = mesh.Bases.Count;
-            var cols = new Complex[nn][];
-            for (int j = 0; j < nn; j++) { var e = new Complex[nn]; e[j] = 1; cols[j] = op.Multiply(e); }
-            double zmax = 0; for (int i = 0; i < nn; i++) for (int j = 0; j < nn; j++) zmax = Math.Max(zmax, dz[i, j].Magnitude);
-            var groups = new Dictionary<string, (int n, double worst)>();
-            for (int i = 0; i < nn; i++) for (int j = 0; j < nn; j++)
-            {
-                double e = (cols[j][i] - dz[i, j]).Magnitude / zmax;
-                var bi = mesh.Bases[i]; var bj = mesh.Bases[j];
-                bool vi = bi.Direction == PlanarBasisDirection.Z, vj = bj.Direction == PlanarBasisDirection.Z;
-                string k = (vi || vj ? "border" : geo.IsNear(i, j) ? "near" : "far") + $" L{bi.LayerIndex}{bj.LayerIndex} " + (bi.IsEdge ? "b" : "g") + (bj.IsEdge ? "b" : "g");
-                var g = groups.GetValueOrDefault(k); groups[k] = (g.n + 1, Math.Max(g.worst, e));
-            }
-            foreach (var kv in groups.OrderByDescending(x => x.Value.worst).Take(6)) output.WriteLine($"DBG {kv.Key}: {kv.Value.n}, worst {kv.Value.worst:E2}");
-            var x2 = dense.Solve(rhs);
-            var dd = PlanarSystem.BuildMultiLevel(dc, set.For(dc.GridCores), levels, Omega); dd.Factor();
-            {
-                var xo = op.Solve(rhs);
-                double Res(Func<int, int, Complex> z, Vec<Complex> x) { double r = 0, b2 = 0; for (int i = 0; i < nn; i++) { Complex acc = 0; for (int j = 0; j < nn; j++) acc += z(i, j) * x[j]; r += (acc - rhs[i]).Magnitude * (acc - rhs[i]).Magnitude; b2 += rhs[i].Magnitude * rhs[i].Magnitude; } return Math.Sqrt(r / b2); }
-                output.WriteLine($"DBG residuals: dense x under dz {Res((i, j) => dz[i, j], iDense):E2}, under op {Res((i, j) => cols[j][i], iDense):E2}; op x under op {Res((i, j) => cols[j][i], xo):E2}, under dz {Res((i, j) => dz[i, j], xo):E2}; |dx| {RelDiff(iDense, xo):E2}");
-                int worstK = 0; double wv = 0; for (int k = 0; k < nn; k++) { double v = (iDense[k] - xo[k]).Magnitude; if (v > wv) { wv = v; worstK = k; } }
-                var wb = mesh.Bases[worstK];
-                output.WriteLine($"DBG worst unknown {worstK} {wb.Direction} L{wb.LayerIndex} edge {wb.IsEdge}: dense {iDense[worstK]}, op {xo[worstK]}");
-            }
-            output.WriteLine($"DBG rebuilt dense vs first dense {RelDiff(iDense, dd.Solve(rhs)):E2}; op residual {op.LastResidual:E2} its {op.LastIterations}");
-        }
         double nh = op.Report.HorizontalCount, nearFraction = op.Report.NearEntries / (nh * nh);
         output.WriteLine($"N {mesh.Bases.Count} ({mesh.Bases.Count(b => b.IsEdge)} band, {op.Report.VerticalCount} vias): " +
                          $"near {nearFraction:P0} of Z_hh, |ΔI|/max|I| {d:E2}, {op.LastIterations} iterations");

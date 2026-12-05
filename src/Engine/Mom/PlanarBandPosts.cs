@@ -27,7 +27,19 @@ internal sealed partial class PlanarBandMesher
         if (_in.Posts is not { Count: > 0 } posts) return;
         foreach (var poly in posts)
             foreach (var ring in new[] { poly.Outer }.Concat(poly.HoleRings))
-                _postRings.Add(ring.Select(ToU).ToArray());
+            {
+                var pts = ring.Select(ToU).ToList();
+                // BST-14 spike lever — a post vertex within 0.01 µm of the one before it is that vertex (the post is drawn
+                // to no finer precision); off in every product run
+                if (MergeShortPostEdgesForSpike)
+                    for (int i = pts.Count - 1; i >= 0 && pts.Count > 3; i--)
+                        if ((pts[i] - pts[(i + pts.Count - 1) % pts.Count]).Len < 1e-2) pts.RemoveAt(i);
+                if (DiagnosticForSpike is { } diag)
+                    for (int i = 0; i < pts.Count; i++)
+                        if ((pts[(i + 1) % pts.Count] - pts[i]).Len < 1e-2)
+                            diag($"post edge {(pts[(i + 1) % pts.Count] - pts[i]).Len:G3} µm long at ({pts[i].X:F4}, {pts[i].Y:F4})");
+                _postRings.Add([.. pts]);
+            }
     }
 
     /// <summary>Every post edge with metal on both sides, added to the film boundaries under an id of its own.</summary>
@@ -92,7 +104,7 @@ internal sealed partial class PlanarBandMesher
             if (j > 0 && j < r.Count - 1)
             {
                 double t = Math.Min(r[j] - r[j - 1], r[j + 1] - r[j]);
-                if (Math.Abs(r[j] - o) < 0.25 * t) { r[j] = o; continue; }
+                if (Math.Abs(r[j] - o) < 0.25 * t || PostRowAlwaysMovesForSpike) { r[j] = o; continue; }
             }
             int at = r.FindIndex(x => x > o);
             r.Insert(at, o);
@@ -124,6 +136,10 @@ internal sealed partial class PlanarBandMesher
             }
         // a radius only a few vertices sit on (a mitre, a corner) is not a concentric outline
         var counted = radii.Select(r => (R: r, N: _postRings.Sum(g => g.Count(p => Math.Abs((p - c).Len - r) < 1e-3)))).Where(t => t.N >= 3);
+        if (DiagnosticForSpike is { } diag)
+            diag($"curved row about ({c.X:F1}, {c.Y:F1}) µm, ri {ri:F3} ro {ro:F3}: post vertex radii between them " +
+                 $"{radii.Count} distinct (1e-3 µm), spread {(radii.Count > 0 ? radii.Max() - radii.Min() : 0):G3} µm, " +
+                 $"{counted.Count()} with 3 or more vertices");
         return WithRows(ys, counted.Select(t => t.R - ri));
     }
 

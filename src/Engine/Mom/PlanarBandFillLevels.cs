@@ -349,6 +349,12 @@ public static partial class PlanarBandFill
     {
         var st = cores.Settings;
         var a = cores.Supports[s]; var b = cores.Supports[c];
+        // BST-14 Part D — the moment is symmetric, its rule is not: the outer support is integrated by a rule and the inner
+        // in closed form, and with a 414 µm element outer over a 52 µm one 3 µm away the rule is 0.25-0.32 % off where the
+        // other way round is exact to 7 digits. The memo is per unordered pair, so whichever ordered call came first set
+        // the entry for both, and the dense fill and the accelerator, filling in different orders, disagreed by 1.1 % on
+        // such pairs (Pcm6bBandAimTests.B3's 1.31e-3). The smaller support is always outer (ties to the lower index).
+        if (b.Diam < a.Diam || (b.Diam == a.Diam && c < s)) (a, b) = (b, a);
         Complex v = Complex.Zero;
         foreach (var im in images)
         {
@@ -692,6 +698,18 @@ public static partial class PlanarBandFill
             long key = (long)s << 32 | (uint)c;
             if (_memo.TryGetValue(key, out var hit)) return hit;
             var cores = _cores;
+            // BST-14 Part D — the pair in the orientation the dense fill integrates it (FillBandRows: the band row outer, the
+            // lower row of two), transposed. The remainder's rule is not symmetric in the two supports, and an accelerated
+            // entry the other way round from the dense one differed by 3.7e-7 of max|Z| across levels, which B3's
+            // ill-conditioned system turned into 1.3e-3 in the current.
+            if (cores.RowOf[c] >= 0 && !(cores.RowOf[s] >= 0 && s <= c))
+            {
+                var (kt, kqt) = Kernel(c, s);
+                var t = new Complex[9];
+                for (int u = 0; u < 3; u++)
+                    for (int v = 0; v < 3; v++) t[3 * u + v] = kt[3 * v + u];
+                return _memo[key] = (t, kqt);
+            }
             int q9 = 9 * cores.Kernels;
             int? slot = CachedSlot(cores, s, c);
             double[] q;

@@ -419,7 +419,8 @@ internal sealed partial class PlanarBandMesher
                         if (Math.Abs(den) < 1e-15) continue;
                         double u = (sa - a).Cross(e) / den, v = (sa - a).Cross(d) / den;
                         var x = sa + v * e;   // ON the existing segment, or its end within 0.01 µm
-                        if ((x - sa).Len < 1e-2) x = sa; else if ((x - sb).Len < 1e-2) x = sb;
+                        double snapTol = PostLevel ? PostLevelCrossingSnap : PostCrossingSnapForSpike;
+                        if ((x - sa).Len < snapTol) x = sa; else if ((x - sb).Len < snapTol) x = sb;
                         ts.Add((u, x)); keep.Add(x);
                     }
             }
