@@ -138,7 +138,7 @@ A key circuitRF does not know is kept when it rewrites the file.
 | `Pins` | Yes | The top cell's pins, in the `.cnl`'s order. |
 | `Description` | No | One line, searched by the palette. |
 | `Parameters` | No | The top cell's parameters, each `{ "Name", "Default" }`, in the `.cnl`'s order and spelling. |
-| `Glyph` | No | `R`, `C`, `L` or `FET` to draw that glyph; empty to draw the model's own symbol. |
+| `Glyph` | No | `R`, `C`, `L`, `D` (a diode, anode first) or `FET` to draw that glyph; empty to draw the model's own symbol. |
 | `Value` | No | For a passive, its value with a unit (`10 pF`), so search by value finds it. |
 | `Frequency` | No | `{ "Low", "High" }`, the range the model is valid over. A run outside it is warned about. |
 | `Conditions` | No | The bias, temperature or other conditions the model holds at, as text. |
@@ -619,7 +619,7 @@ On the command line:
 ```
 circuitrf export part <cell folder> --library <dir> [--category a/b] [--part PN] [--description …]
     [--kind active|passive] [--value …] [--freq-low … --freq-high …] [--conditions …] [--footprint …]
-    [--doc <file>]… [--symbol own|fet|r|c|l|box] [--replace] [--include-vendor-parts]
+    [--doc <file>]… [--symbol own|fet|r|c|l|d|box] [--replace] [--include-vendor-parts]
     [--compile-models] [--build <rid>=<path>]…
     [--sweep start=… stop=… npts=…|step=… [unit=GHz] [log]]…
     [--library-name … --publisher … --license … --library-version …] [--json]

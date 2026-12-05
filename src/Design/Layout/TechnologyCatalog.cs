@@ -11,6 +11,14 @@ public enum TechnologyOrigin
 
     /// <summary>A <c>.ctech</c> the user put in <see cref="TechnologyCatalog.UserDirectory"/>.</summary>
     User,
+
+    /// <summary>
+    /// A process kit the user added: a <c>.ckit</c> link in <see cref="TechnologyCatalog.UserDirectory"/> naming the kit's
+    /// folder. The kit is REFERENCED, never copied — a workspace created from it designs on the kit in place, as
+    /// File ▸ New Workspace's "Process kit…" row does. <see cref="TechnologyCatalogEntry.FilePath"/> is the kit's own
+    /// <c>.ctech</c>, so everything that reads a catalog technology reads a kit's as it reads a user file.
+    /// </summary>
+    ProcessKit,
 }
 
 /// <summary>
@@ -27,8 +35,14 @@ public sealed record TechnologyCatalogEntry(
     string?          ResourceName,
     string?          FilePath)
 {
-    /// <summary>True for a technology the user installed, which is the only kind that can be removed.</summary>
-    public bool IsUserInstalled => Origin == TechnologyOrigin.User;
+    /// <summary>True for a technology or process kit the user added, which are the only kinds that can be removed.</summary>
+    public bool IsUserInstalled => Origin != TechnologyOrigin.Shipped;
+
+    /// <summary>The kit's folder, for a <see cref="TechnologyOrigin.ProcessKit"/> entry; null otherwise.</summary>
+    public string? KitDir { get; init; }
+
+    /// <summary>True for a process kit, which a new workspace references rather than copies.</summary>
+    public bool IsProcessKit => Origin == TechnologyOrigin.ProcessKit;
 }
 
 /// <summary>What <see cref="TechnologyCatalog.Install"/> did, or why it did nothing.</summary>
@@ -85,6 +99,9 @@ public static class TechnologyCatalog
 
     private const string Extension = ".ctech";
 
+    /// <summary>A process kit's link file: one line of JSON, <c>{ "ProcessKit": "&lt;kit folder&gt;" }</c>, named after the kit.</summary>
+    public const string KitLinkExtension = ".ckit";
+
     /// <summary>
     /// Where a user's own technologies live: <c>&lt;per-user state&gt;/technologies</c>. Not created
     /// here — <see cref="Install"/> creates it when there is something to put in it, so a machine
@@ -115,6 +132,13 @@ public static class TechnologyCatalog
             foreach (var path in UserFiles())
             {
                 if (ReadUserEntry(path) is { } entry && list.All(e => !IdEquals(e.Id, entry.Id)))
+                    list.Add(entry);
+            }
+
+            // A link whose kit cannot be read is skipped as an unreadable .ctech is; KitLinkProblems says why.
+            foreach (var path in UserFiles(KitLinkExtension))
+            {
+                if (ReadKitLink(path, out _) is { } entry && list.All(e => !IdEquals(e.Id, entry.Id)))
                     list.Add(entry);
             }
 
@@ -402,6 +426,48 @@ public static class TechnologyCatalog
     }
 
     /// <summary>
+    /// Offers the process kit at <paramref name="kitDir"/> for every new workspace from now on, by writing a link to it
+    /// in <see cref="UserDirectory"/>. The kit itself is neither copied nor changed. Its id is the kit's name (its
+    /// technology file's stem), the name its devices are placed under; an id already in the catalog is refused as
+    /// <see cref="Install"/> refuses one.
+    /// </summary>
+    public static TechnologyInstallResult InstallKit(string kitDir)
+    {
+        string dir = Path.GetFullPath(kitDir);
+        if (ProcessKits.ProcessKits.Problem(dir) is { } problem) return new TechnologyInstallResult(null, problem);
+        string id = ProcessKits.ProcessKits.NameOf(dir);
+        if (Find(id) is { } clash)
+            return new TechnologyInstallResult(null, clash.IsProcessKit
+                ? $"The process kit '{id}' is already offered, from {clash.KitDir}. Remove it first to offer this one instead."
+                : $"'{id}' is already the id of a technology here; a process kit is offered under its technology file's name, "
+                + "so two of them cannot share one. Remove or rename the other one first.");
+        try
+        {
+            Directory.CreateDirectory(UserDirectory);
+            string link = Path.Combine(UserDirectory, id + KitLinkExtension);
+            File.WriteAllText(link, JsonSerializer.Serialize(new Dictionary<string, string> { ["ProcessKit"] = dir }) + "\n");
+            return ReadKitLink(link, out string? why) is { } entry
+                ? new TechnologyInstallResult(entry, null)
+                : new TechnologyInstallResult(null, why ?? $"'{dir}' could not be read as a process kit.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new TechnologyInstallResult(null, $"A link to '{dir}' could not be written in {UserDirectory}: {e.Message}");
+        }
+    }
+
+    /// <summary>Each process-kit link in <see cref="UserDirectory"/> that is not offered, and why — a kit folder that was
+    /// moved, deleted or is on a drive not mounted. What the Settings tab reports, since <see cref="All"/> skips them.</summary>
+    public static IReadOnlyList<(string Id, string LinkPath, string Problem)> KitLinkProblems()
+    {
+        var list = new List<(string, string, string)>();
+        foreach (var path in UserFiles(KitLinkExtension))
+            if (ReadKitLink(path, out string? why) is null)
+                list.Add((Path.GetFileNameWithoutExtension(path), path, why ?? "it could not be read"));
+        return list;
+    }
+
+    /// <summary>
     /// Deletes an installed technology's file. Returns null on success, or one sentence saying why not.
     ///
     /// <para><b>Workspaces already created are untouched</b>, because each holds its own copy — that is
@@ -409,6 +475,17 @@ public static class TechnologyCatalog
     /// </summary>
     public static string? Uninstall(string id)
     {
+        // A process kit's LINK is deleted, never the kit; a link whose kit is gone is still removable.
+        string link = Path.Combine(UserDirectory, id + KitLinkExtension);
+        if (File.Exists(link))
+        {
+            try { File.Delete(link); return null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return $"'{link}' could not be deleted: {e.Message}";
+            }
+        }
+
         if (Find(id) is not { } entry)
             return $"No technology called '{id}' is installed.";
 
@@ -428,14 +505,14 @@ public static class TechnologyCatalog
 
     // ── Reading the user directory ────────────────────────────────────────────
 
-    private static IEnumerable<string> UserFiles()
+    private static IEnumerable<string> UserFiles(string extension = Extension)
     {
         string dir = UserDirectory;
         string[] paths;
         try
         {
             if (!Directory.Exists(dir)) return [];
-            paths = Directory.GetFiles(dir, "*" + Extension);
+            paths = Directory.GetFiles(dir, "*" + extension);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
 
@@ -455,6 +532,33 @@ public static class TechnologyCatalog
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
                                      or InvalidDataException or FormatException)
         {
+            return null;
+        }
+    }
+
+    private static TechnologyCatalogEntry? ReadKitLink(string path, out string? problem)
+    {
+        problem = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("ProcessKit", out var v) || v.ValueKind != JsonValueKind.String
+                || v.GetString() is not { Length: > 0 } dir)
+            {
+                problem = $"'{Path.GetFileName(path)}' names no process kit folder";
+                return null;
+            }
+            if (ProcessKits.ProcessKits.Problem(dir) is { } why) { problem = why; return null; }
+            string ctech = ProcessKits.ProcessKits.TechnologyPath(dir)!;
+            var tech = TechPersistence.Deserialize(File.ReadAllText(ctech));
+            return new TechnologyCatalogEntry(Path.GetFileNameWithoutExtension(path), tech.Name, TechnologyOrigin.ProcessKit,
+                                              ResourceName: null, ctech) { KitDir = Path.GetFullPath(dir) };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+                                     or InvalidDataException or FormatException)
+        {
+            problem = e.Message;
             return null;
         }
     }

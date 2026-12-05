@@ -202,6 +202,7 @@ string? image = null, imageTech = null;
 bool digitise = false, makeSchematic = false, stripGeometry = false;
 string? imageScalePoints = null;
 int cmcMarkers = 0;
+string? settingsTechKit = null;
 string? palette = null, paletteCategory = null, paletteSearch = null, schematic = null, select = null;
 double inspectorWidth = 360;   // --inspector-width: the Parameter Editor column beside --schematic
 bool parameterDialog = false;
@@ -340,6 +341,7 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-name" when i + 1 < args.Length: hznName = args[++i]; break;
         case "--settings-general": settingsGeneral = true; break;
         case "--settings-solvers": settingsSolvers = true; break;
+        case "--settings-technology" when i + 1 < args.Length: settingsTechKit = Path.GetFullPath(args[++i]); break;
         case "--analysis-dialog" when i + 1 < args.Length: analysisDialog = Path.GetFullPath(args[++i]); break;
         case "--em-solves-dialog" when i + 1 < args.Length: emSolvesDialog = Path.GetFullPath(args[++i]); break;
         case "--cell-exists-dialog" when i + 1 < args.Length: cellExistsDialog = args[++i]; break;
@@ -788,6 +790,28 @@ if (settingsSolvers && output is not null)
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } solverApp) solverApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return ShowSettingsSolvers(output, sizeGiven ? width : 820, sizeGiven ? height : 1000);
+}
+// --settings-technology <kit folder>: Settings ▸ Technology on a throwaway state directory, the kit added through its own
+// Add Process Kit path, then the New Workspace dialog's Technology rows printed.
+if (settingsTechKit is not null && output is not null)
+{
+    Environment.SetEnvironmentVariable("CRF_STATE_DIR", Path.Combine(Path.GetTempPath(), "crf-tech-" + Guid.NewGuid().ToString("N")[..8]));
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var techView = new CircuitRF.Ui.Views.Dialogs.TechnologySettingsView();
+    var techWindow = new Window { Width = sizeGiven ? width : 820, Height = sizeGiven ? height : 520, Content = techView, Padding = new Thickness(16) };
+    techWindow.Show();
+    void SettleTech() { for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); techWindow.UpdateLayout(); } }
+    SettleTech();
+    techView.AddKit(settingsTechKit);
+    SettleTech();
+    techWindow.CaptureRenderedFrame()!.Save(output);
+    Console.WriteLine($"wrote {output}");
+    var nw = new CircuitRF.Ui.Views.Dialogs.NewWorkspaceDialog(Path.GetTempPath());
+    var combo = nw.FindControl<ComboBox>("TechCombo")!;
+    Console.WriteLine("New Workspace Technology: " + string.Join(" | ", combo.Items.OfType<CircuitRF.Ui.Views.Dialogs.NewWorkspaceTechItem>()
+        .Select(i => i.DisplayName + (i.KitDir is null ? "" : $" [kit {i.KitDir}]"))));
+    return 0;
 }
 if (settingsGeneral && output is not null)
 {

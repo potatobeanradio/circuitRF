@@ -273,7 +273,7 @@ public static class ExportPart
         Console.Error.WriteLine(
             "Usage: circuitrf export part <cell folder|file.cmc|file.cmodel> --library <dir> [--category a/b] [--part PN]\n" +
             "         [--description …] [--kind active|passive] [--value …] [--freq-low … --freq-high …]\n" +
-            "         [--conditions …] [--footprint …] [--doc <file>]… [--symbol own|fet|r|c|l|box]\n" +
+            "         [--conditions …] [--footprint …] [--doc <file>]… [--symbol own|fet|r|c|l|d|box]\n" +
             "         [--sweep start=… stop=… npts=…|step=… [unit=GHz] [log]]…   (technology parts, and the encapsulated block;\n" +
             "              default 0-20 GHz, 1001 points)\n" +
             "         [--replace] [--include-vendor-parts]\n" +

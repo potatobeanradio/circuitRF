@@ -153,7 +153,7 @@ namespace CircuitRF.Design.VendorLibraries.ModelLibrary
         }
 
         /// <summary>
-        /// A glyph with its pins numbered onto the model's: R, C or L is the built-in two-terminal part (pin k is
+        /// A glyph with its pins numbered onto the model's: R, C, L or D is the built-in two-terminal part (pin k is
         /// model pin k); FET is the transistor glyph bound to the model's pin NAMES, by the rule a Verilog-A part's
         /// FET glyph follows (brief vendorlib-7). <paramref name="pins"/> null — the library is missing — draws
         /// the glyph with its own pin order.
@@ -166,6 +166,7 @@ namespace CircuitRF.Design.VendorLibraries.ModelLibrary
                 "R" => SymbolKind.Resistor,
                 "C" => SymbolKind.Capacitor,
                 "L" => SymbolKind.Inductor,
+                "D" => SymbolKind.Diode,
                 _   => null,
             };
             if (two is { } kind && (pins is null || count == 2)) return BuiltInSymbols.Primitives(kind, 2);

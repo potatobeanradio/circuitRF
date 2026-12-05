@@ -360,6 +360,33 @@ public static class TechValidation
                                      Severity: DiagnosticSeverity.Error));
             }
 
+            // A bridge lift is drawn on a mask under a conductor that has a conductor beneath it to bridge over.
+            if (sl.BridgeWithLayer is { Length: > 0 } lift)
+            {
+                int at = tech.Stackup.Layers.IndexOf(sl);
+                bool below = tech.Stackup.Layers.Skip(at + 1).Any(l => l.Kind == StackupKind.Conductor && !l.IsGroundReference);
+                string? why =
+                    sl.Kind != StackupKind.Conductor
+                        ? $"Stackup layer \"{sl.Name}\" is a {sl.Kind} entry bridged by \"{lift}\". Only a conductor can be " +
+                          "lifted into an air bridge, so the setting is ignored."
+                    : !below
+                        ? $"Conductor \"{sl.Name}\" is bridged by \"{lift}\" but has no signal conductor beneath it to bridge " +
+                          "over, so the setting is ignored."
+                    : null;
+                if (why is not null)
+                    problems.Add(new(TechProblemArea.Stackup, why, Id: Ids.BridgeWithLayerIgnored, Severity: DiagnosticSeverity.Warning));
+                else if (!tech.Layers.Any(l => l.Name == lift))
+                    problems.Add(new(TechProblemArea.Stackup,
+                        $"Conductor \"{sl.Name}\" is bridged by \"{lift}\", which is not one of this technology's drawing " +
+                        "layers. Name the layer the air-bridge lift is drawn on.",
+                        Id: Ids.BridgeWithLayerInvalid, Severity: DiagnosticSeverity.Error));
+                else if (sl.BridgeHeightDbu is <= 0)
+                    problems.Add(new(TechProblemArea.Stackup,
+                        $"Conductor \"{sl.Name}\" has a bridge height of {sl.BridgeHeightDbu} DBU. A bridge stands clear of " +
+                        "the metal below it: give a positive height, or none for the stackup's own gap.",
+                        Id: Ids.BridgeWithLayerInvalid, Severity: DiagnosticSeverity.Error));
+            }
+
             // PSV-1b — Conformal acts on one band: the conductor directly beneath this dielectric, when
             // R-em-4a would fill that band from above. Anywhere else it does nothing, and says so.
             if (sl.Conformal == true)
@@ -490,6 +517,10 @@ public static class TechValidation
         public const string OpenWithLayerInvalid    = "tech.stackup.open-with-layer";
         /// <summary>brief-psv-2 — <c>OpenWithLayer</c> on a non-dielectric entry, where it is ignored (warning).</summary>
         public const string OpenWithLayerIgnored    = "tech.stackup.open-with-layer-ignored";
+        /// <summary><c>BridgeWithLayer</c> naming no drawing layer, or a bridge height that is not positive (error).</summary>
+        public const string BridgeWithLayerInvalid  = "tech.stackup.bridge-with-layer";
+        /// <summary><c>BridgeWithLayer</c> on an entry that is not a conductor, or has nothing beneath to bridge (warning).</summary>
+        public const string BridgeWithLayerIgnored  = "tech.stackup.bridge-with-layer-ignored";
         public const string MaterialDisagrees       = "tech.material.disagrees";
         public const string MaterialInvalid         = "tech.material.invalid";
         /// <summary>brief-em3d-73 R-em3d73-2b — a σ(T) or k(T) table disagreeing with its own constant at 20 °C (warning).

@@ -91,7 +91,7 @@ public sealed record ModelPartManifest
     public const string KindPassive = "Passive";
 
     /// <summary>The glyphs a part may ask for; empty means the model's own symbol.</summary>
-    public static readonly IReadOnlyList<string> Glyphs = ["", "R", "C", "L", "FET"];
+    public static readonly IReadOnlyList<string> Glyphs = ["", "R", "C", "L", "D", "FET"];
 
     public string Format        { get; init; } = FormatName;
     public int    FormatVersion { get; init; } = CurrentVersion;
@@ -156,7 +156,7 @@ public sealed record ModelPartManifest
         if (m.Kind is not (KindActive or KindPassive))
             return (null, $"{ModelFolder.PartFileName}: \"Kind\" is \"{m.Kind}\"; it is \"{KindActive}\" or \"{KindPassive}\".");
         if (!Glyphs.Contains(m.Glyph, StringComparer.Ordinal))
-            return (null, $"{ModelFolder.PartFileName}: \"Glyph\" is \"{m.Glyph}\"; it is one of R, C, L, FET, or empty for the model's own symbol.");
+            return (null, $"{ModelFolder.PartFileName}: \"Glyph\" is \"{m.Glyph}\"; it is one of R, C, L, D, FET, or empty for the model's own symbol.");
         return (m, null);
     }
 

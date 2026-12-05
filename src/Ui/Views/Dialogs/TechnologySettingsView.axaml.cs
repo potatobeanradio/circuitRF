@@ -24,7 +24,7 @@ public sealed class TechnologyRowModel
 
     /// <summary>Where it came from, then its id — the id second because the NAME is what a user picks
     /// by and the id is what they need only when something refers to it.</summary>
-    public string Subtitle => (Entry.IsUserInstalled ? "Installed" : "Shipped") + "  ·  " + Entry.Id;
+    public string Subtitle => (Entry.IsProcessKit ? "Process kit" : Entry.IsUserInstalled ? "Installed" : "Shipped") + "  ·  " + Entry.Id;
 
     public bool IsUserInstalled => Entry.IsUserInstalled;
 
@@ -82,6 +82,12 @@ public partial class TechnologySettingsView : UserControl
             ?? rows.FirstOrDefault();
 
         ShowDetail();
+
+        // A kit link whose folder has gone is not offered; said here, where it can be removed.
+        var broken = TechnologyCatalog.KitLinkProblems();
+        if (broken.Count > 0)
+            Status(string.Join("  ", broken.Select(b => $"The process kit '{b.Id}' is not offered: {b.Problem}. "
+                                                       + $"Delete {Path.GetFileName(b.LinkPath)} from the folder, or add the kit again.")));
     }
 
     // ── The right-hand pane ──────────────────────────────────────────────────
@@ -106,7 +112,9 @@ public partial class TechnologySettingsView : UserControl
         DetailGrid.IsVisible = true;
         DetailName.Text      = row.Name;
         DetailId.Text        = row.Id;
-        DetailSource.Text    = row.Entry.IsUserInstalled
+        DetailSource.Text    = row.Entry.IsProcessKit
+            ? $"Process kit at {row.Entry.KitDir} (referenced in place, never copied)"
+            : row.Entry.IsUserInstalled
             ? row.Entry.FilePath ?? TechnologyCatalog.UserDirectory
             : "Shipped with circuitRF";
 
@@ -145,7 +153,11 @@ public partial class TechnologySettingsView : UserControl
         string? defaultNote = row.IsDefault
             ? "New workspaces open on this one. Every new workspace can still choose another, or None."
             : null;
-        Notice(string.Join(" ", new[] { defaultNote, libraryNote }.Where(s => s is not null)) is { Length: > 0 } text ? text : null);
+        string? kitNote = row.Entry.IsProcessKit
+            ? "A workspace created on it references the kit's technology and its devices where they are, so a change "
+            + "made to the kit reaches every workspace on it."
+            : null;
+        Notice(string.Join(" ", new[] { defaultNote, kitNote, libraryNote }.Where(s => s is not null)) is { Length: > 0 } text ? text : null);
     }
 
     private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
@@ -204,12 +216,48 @@ public partial class TechnologySettingsView : UserControl
         }.Where(s => s is { Length: > 0 })));
     }
 
+    // ── Add a process kit ────────────────────────────────────────────────────
+
+    private async void OnAddKitClick(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return;
+        var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Add a process kit folder", AllowMultiple = false,
+        });
+        if (picked.Count == 0) return;
+        AddKit(picked[0].Path.LocalPath);
+    }
+
+    /// <summary>Offers the kit at <paramref name="kitDir"/> for new workspaces, selects it and says so — or says why not.</summary>
+    public void AddKit(string kitDir)
+    {
+        var result = TechnologyCatalog.InstallKit(kitDir);
+        Load();
+        if (result.Entry is { } entry)
+        {
+            TechList.SelectedItem = (TechList.ItemsSource as IEnumerable<TechnologyRowModel>)?
+                .FirstOrDefault(r => r.Id == entry.Id) ?? TechList.SelectedItem;
+            Status($"Added the process kit {entry.Id}. File ▸ New Workspace offers it from now on.");
+        }
+        else Status(result.Refusal);
+    }
+
     // ── Remove ───────────────────────────────────────────────────────────────
 
     private async void OnRemoveClick(object? sender, RoutedEventArgs e)
     {
         if (TechList.SelectedItem is not TechnologyRowModel row) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
+
+        // A kit loses nothing: only the link is deleted, and every workspace on the kit keeps referencing it.
+        if (row.Entry.IsProcessKit)
+        {
+            if (TechnologyCatalog.Uninstall(row.Id) is { } kitRefusal) { Status(kitRefusal); return; }
+            Load();
+            Status($"New workspaces no longer offer the process kit {row.Id}. The kit and the workspaces on it are unchanged.");
+            return;
+        }
 
         // It asks first because it DELETES a file the user put there, and circuitRF is not where that
         // file came from — the copy here may be the only one left. What it does not do is put the

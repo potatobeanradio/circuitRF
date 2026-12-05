@@ -59,6 +59,17 @@ public sealed record ResolvedMmicStack(
     /// <summary>The sentence refusing a <c>Film</c> that names no film. It is never answered by another film.</summary>
     public string? FilmRefusal { get; init; }
 
+    /// <summary>
+    /// The drawing layer that lifts <see cref="BridgeMetal"/> into an air bridge (<see cref="StackupLayer.BridgeWithLayer"/>),
+    /// or null when the bridge metal stands on its own level. With one, the generators draw it under every span, keep it
+    /// clear of the posts, and start it at a capacitor's top-plate edge so the plate is exactly the drawn W×L.
+    /// </summary>
+    public LayerDef? BridgeLift { get; init; }
+
+    /// <summary>True when the capacitor's top plate is also the bridge metal: one via joins the two plates' metals, and the
+    /// top plate leaves the capacitor on the lift rather than through a via of its own.</summary>
+    public bool TopPlateIsBridge => TopPlate is not null && ReferenceEquals(TopPlate, BridgeMetal);
+
     /// <summary>True when the chosen film is contacted through vias, not by the metal's overlap.</summary>
     public bool ResistorIsViaContacted => ResistorLevel is { } level && ResistiveFilms.IsFilmLevel(level);
 
@@ -165,6 +176,30 @@ public static class MmicStackResolver
                 (hb, erb) = Gap(layers, layers.IndexOf(bridgeMetal), layers.IndexOf(baseMetal));
         }
         if (bridgeMetal is null) bridgeVia = null;
+
+        // No separate bridge metal: a conductor the stackup says is LIFTED into a bridge (BridgeWithLayer) and joined to the base
+        // metal by a via is one — the capacitor's top plate, on a process whose top-plate metal is also its bridge metal.
+        LayerDef? lift = null;
+        if (bridgeMetal is null)
+        {
+            var under = baseMetal ?? layers.LastOrDefault(l => l.Kind == StackupKind.Conductor && !l.IsGroundReference);
+            foreach (var v in layers.Where(l => l.Kind == StackupKind.Via))
+            {
+                if (under is null || !Spans(v, under.Name)) continue;
+                var other = Conductor(string.Equals(v.SpanFromLayer, under.Name, StringComparison.OrdinalIgnoreCase) ? v.SpanToLayer : v.SpanFromLayer);
+                if (other is not { IsGroundReference: false, BridgeWithLayer: { Length: > 0 } } || !Upward(v, under)) continue;
+                (bridgeMetal, bridgeVia, baseMetal) = (other, v, under);
+                (hb, erb) = Gap(layers, layers.IndexOf(other), layers.IndexOf(under));
+                break;
+            }
+        }
+        if (bridgeMetal?.BridgeWithLayer is { Length: > 0 } liftName)
+        {
+            lift = technology.Layers.FirstOrDefault(d => string.Equals(d.Name, liftName, StringComparison.OrdinalIgnoreCase));
+            // A lifted bridge stands in air at the height the stackup states for it.
+            if (lift is not null && bridgeMetal.BridgeHeightDbu is long h && h > 0) (hb, erb) = (Metres(h), 1.0);
+            else if (lift is not null) erb = 1.0;
+        }
         baseMetal ??= layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor);
 
         ResolvedSubstrate? substrate = null;
@@ -211,6 +246,7 @@ public static class MmicStackResolver
         return new ResolvedMmicStack(baseMetal, bridgeMetal, bridgeVia, hb, erb, capDielectric, topPlate, capMask,
                                      topPlateVia, resistor, resistorFilm, resistorLevel, substrate, substrateFailure)
         {
+            BridgeLift = lift,
             ResistorContactVia = contactVia,
             ResistorContactMetal = contactMetal,
             ResistorSubstrate = resistorSubstrate,

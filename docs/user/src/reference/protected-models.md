@@ -84,7 +84,7 @@ netlist; what changes with it ticked is noted.
 | **Proof bias** | The bias points the proof runs at, one per line (`g=-0.5 d=5`; pins not named are at 0 V). Left empty, the line under it lists the default set. |
 | **Builds** | Appears once a compiled export has run: one row per platform, led by the platforms the part will be unavailable on. After an encapsulated export it is **Exported**: the model folder and the proof's summary. The dialog stays open to show it; **Close** finishes. |
 | **Documents** | Files copied into the part's `docs/` folder, such as a data sheet. |
-| **Symbol** | The symbol the part is placed with: the cell's own, the FET glyph, R, C, L or a box. |
+| **Symbol** | The symbol the part is placed with: the cell's own, the FET glyph, R, C, L, a diode or a box. |
 | **Compiled into the model** | With Compile netlist: what is compiled, what stays outside, and the module's terminals. With Encapsulated netlist it is **The S-parameter block**. Unprotected, this list is **Copied into the model**: every sub-cell and file the export copies. |
 | Red lines under it | Every reason the export cannot go ahead. **Export** stays greyed while any stands. |
 | **Add this library to the workspace** | References the library from the workspace, so the part is in the palette as soon as the export finishes. |

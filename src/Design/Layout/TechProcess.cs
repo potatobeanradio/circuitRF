@@ -169,6 +169,28 @@ public sealed class ProcessDeviceArtwork
 
     /// <summary>The words <see cref="Source"/> may be.</summary>
     public static readonly IReadOnlyList<string> SourceKinds = ["Via", "Airbridge"];
+
+    /// <summary>
+    /// How the fingers are fed and the sources joined. <c>Bus</c> (absent): every finger fed from one gate bus, the sources
+    /// strapped to a pad above and below the island. <c>Pads</c>: the outer sources ARE the pads (each with its substrate
+    /// via in the <c>Via</c> variant, the inner sources too; joined by bridge-metal air bridges over the drains in the
+    /// <c>Airbridge</c> variant), each finger fed from its own tab, and the drains leaving on the base metal on the far side.
+    /// </summary>
+    public string? Topology { get; set; }
+
+    /// <summary>The words <see cref="Topology"/> may be.</summary>
+    public static readonly IReadOnlyList<string> Topologies = ["Bus", "Pads"];
+
+    /// <summary>The layer a finger's own pad (its tab, where the gate metal meets the base metal) and its far-end anchor
+    /// are drawn on, or absent to draw them on <see cref="Gate"/>. Read by the <c>Pads</c> topology.</summary>
+    public string? GateTab { get; set; }
+
+    /// <summary>A layer every gate shape must lie under (an air-bridge lift that also protects the gate), drawn over each
+    /// finger pair and its tabs, or absent. Read by the <c>Pads</c> topology.</summary>
+    public string? GateCover { get; set; }
+
+    /// <summary>True when the <c>Pads</c> topology is asked for.</summary>
+    public bool IsPads => string.Equals(Topology, "Pads", StringComparison.Ordinal);
 }
 
 /// <summary>One instance parameter of a <see cref="ProcessDevice"/>, with the range its documents validate.</summary>

@@ -84,6 +84,12 @@ public static class FetPCell
         long cw = art?.ContactWidth is { } cwu ? Um(cwu) : ohmic is { } o0 ? Rule(technology, DrcRuleKind.MinWidth, o0) ?? 3 * f : 3 * f;
         long gap = art?.ContactGap is { } cg ? Um(cg)
                  : gate is { } g1 && ohmic is { } o1 && Separation(technology, g1, o1) is { } sgo ? lg + 2 * sgo : lg + 2 * f;
+        // brief-pk-7 follow-up: a process whose outer sources are the pads, each finger on its own tab (FetPadsPCell).
+        if (device3 && art!.IsPads)
+            return FetPadsPCell.Generate(new FetPadsPCell.Inputs(technology!, stack, art, baseLayer, bridge, post, gate!.Value, ohmic!.Value,
+                active!.Value, marker, n, w, lg, gap, ResolveSource(parameters, art, SubstrateVia(technology, stack), notes),
+                SubstrateVia(technology, stack), f), notes);
+
         // The active island's margin round the contacts, the base metal's inset inside them, the post and its enclosures.
         long margin = active is { } a0 && ohmic is { } o2 ? MmicArt.Enclosure(technology, a0, o2, f / 2) : f / 2;
         long inset  = ohmic is { } o3 ? MmicArt.Enclosure(technology, o3, baseLayer, margin) : margin;
@@ -183,17 +189,8 @@ public static class FetPCell
         // Sources: one bridge-metal strap over every source post, out past the island to a source pad above and below.
         // At least the bridge metal's width (brief-pk-7: the post's own enclosure alone was narrower than a process's rule).
         long sx0 = sourcePostX0 + ps / 2 - bm / 2, sx1 = sx0 + bm;
-        string sourceWord = parameters.Text("Source").Trim();
-        if (sourceWord.Length == 0) sourceWord = art?.Source ?? "";
         var via = SubstrateVia(technology, stack);
-        bool withVia = sourceWord.Length == 0 ? via is not null : sourceWord.Equals("Via", StringComparison.OrdinalIgnoreCase);
-        if (sourceWord.Length > 0 && !ProcessDeviceArtwork.SourceKinds.Contains(sourceWord, StringComparer.OrdinalIgnoreCase))
-            notes.Add($"Source '{sourceWord}' is not Via or Airbridge; drawn as {(withVia ? "Via" : "Airbridge")}");
-        if (withVia && via is null)
-        {
-            notes.Add("the process has no substrate via, so the sources are drawn with plain pads (Airbridge)");
-            withVia = false;
-        }
+        bool withVia = ResolveSource(parameters, art, via, notes);
 
         // The source pad: a via exactly its rules' size with the base metal's enclosure round it, else a plain pad.
         long vw = 0, vl = 0, ve = 0, spW, spH;
@@ -234,12 +231,29 @@ public static class FetPCell
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
     }
 
-    private static long Um(double micrometres) => (long)Math.Round(micrometres * MmicArt.DbuPerMicron);
+    /// <summary>Whether the sources are drawn with substrate vias: the instance's Source, else the artwork's, else whether the
+    /// process has one; a word that is neither, or a via the process lacks, is drawn the other way and said.</summary>
+    internal static bool ResolveSource(IReadOnlyDictionary<string, PCellValue> parameters, ProcessDeviceArtwork? art, LayerKey? via, List<string> notes)
+    {
+        string sourceWord = parameters.Text("Source").Trim();
+        if (sourceWord.Length == 0) sourceWord = art?.Source ?? "";
+        bool withVia = sourceWord.Length == 0 ? via is not null : sourceWord.Equals("Via", StringComparison.OrdinalIgnoreCase);
+        if (sourceWord.Length > 0 && !ProcessDeviceArtwork.SourceKinds.Contains(sourceWord, StringComparer.OrdinalIgnoreCase))
+            notes.Add($"Source '{sourceWord}' is not Via or Airbridge; drawn as {(withVia ? "Via" : "Airbridge")}");
+        if (withVia && via is null)
+        {
+            notes.Add("the process has no substrate via, so the sources are drawn with plain pads (Airbridge)");
+            withVia = false;
+        }
+        return withVia;
+    }
+
+    internal static long Um(double micrometres) => (long)Math.Round(micrometres * MmicArt.DbuPerMicron);
     /// <summary>A length in database units, written in µm for a note.</summary>
-    private static string UmText(long dbu) => (dbu / (double)MmicArt.DbuPerMicron).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string UmText(long dbu) => (dbu / (double)MmicArt.DbuPerMicron).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The largest value of a rule of <paramref name="kind"/> on <paramref name="layer"/>, or null.</summary>
-    private static long? Rule(Technology? technology, DrcRuleKind kind, LayerKey layer)
+    internal static long? Rule(Technology? technology, DrcRuleKind kind, LayerKey layer)
     {
         long best = 0;
         foreach (var r in technology?.DrcRules ?? [])
@@ -265,7 +279,7 @@ public static class FetPCell
     }
 
     /// <summary>The drawing layer of a via from the base metal to a ground reference, or null.</summary>
-    private static LayerKey? SubstrateVia(Technology? technology, ResolvedMmicStack stack)
+    internal static LayerKey? SubstrateVia(Technology? technology, ResolvedMmicStack stack)
     {
         if (technology is null || stack.BaseMetal is not { } b) return null;
         var layers = technology.Stackup.Layers;

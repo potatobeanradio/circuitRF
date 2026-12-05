@@ -53,7 +53,7 @@ public static class DiodeCellExport
         ModelLibraryExport.AddPins(sch, Pins);
 
         Symbol.Symbol symbol;
-        if (symbolPath is null) symbol = AutoSymbolGenerator.Generate(cellName, Pins.Count);
+        if (symbolPath is null) symbol = DiodeSymbol(Pins);
         else
         {
             symbol = SymbolPersistence.LoadFromFile(symbolPath);
@@ -77,6 +77,16 @@ public static class DiodeCellExport
                                                  V("Cpc") > Negligible ? "Cpc" : null, V("Cp") > Negligible ? "Cp" : null }.OfType<string>());
         return new DiodeExportResult(created with { SymbolPath = symbolFile },
             [$"{cellName}: a diode fitted at {DiodeFit.G(record.TnomC)} °C, pins a and c{(parts.Length > 0 ? $", with {parts}" : "")}; Area scales the junction."]);
+    }
+
+    /// <summary>The diode's own glyph with its pins named after the cell's (anode then cathode), so a published diode reads
+    /// as a diode in the palette and on the schematic rather than as a box.</summary>
+    internal static Symbol.Symbol DiodeSymbol(IReadOnlyList<string> pins)
+    {
+        var glyph = BuiltInSymbols.Primitives(SymbolKind.Diode, 2);
+        var named = glyph.Pins.Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex,
+                                                         p.PortIndex < pins.Count ? pins[p.PortIndex] : p.Name)).ToList();
+        return new Symbol.Symbol(glyph.Primitives, named, 2);
     }
 
     private static EditableComponent Element(string name, SymbolKind kind, string parameter, NetworkElementKind ek, double value, double x)

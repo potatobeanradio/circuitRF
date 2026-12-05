@@ -1,0 +1,125 @@
+// A process whose capacitor's top-plate metal is also its bridge metal: two metals and one via between them, the upper
+// metal lifted into an air bridge wherever a lift layer is drawn (StackupLayer.BridgeWithLayer). On invented data, one test
+// per claim.
+
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Drc;
+using CircuitRF.Design.Layout.PCells;
+
+namespace CircuitRF.Ui.Tests.ProcessKits;
+
+public sealed class TwoMetalCapacitorProcessTests
+{
+    private static readonly LayerKey M1 = new(1, 0), M2 = new(2, 0), Post = new(3, 0), Lift = new(5, 0);
+    private const string Cap = "not_interacting(not(and(2/0, 1/0), 5/0), 3/0)";     // the upper metal on the lower, off the lift, no post
+    private static long Um(double v) => (long)Math.Round(v * LayoutUnits.DefaultDbuPerMicron);
+
+    private static Technology Process()
+    {
+        var tech = new Technology
+        {
+            Name = "Two-metal process",
+            Layers =
+            [
+                new LayerDef { Key = M1, Name = "Metal1" }, new LayerDef { Key = M2, Name = "Metal2" },
+                new LayerDef { Key = Post, Name = "Post" }, new LayerDef { Key = Lift, Name = "Lift" },
+            ],
+        };
+        tech.Stackup.Layers =
+        [
+            new() { Kind = StackupKind.Conductor, Name = "Metal2", ThicknessDbu = Um(2), SigmaSm = 4e7, DrawingLayers = [M2],
+                    BridgeWithLayer = "Lift", BridgeHeightDbu = Um(1.5) },
+            new() { Kind = StackupKind.Dielectric, Name = "Nitride", ThicknessDbu = Um(0.2), Epsr = 7, PresentWithLayer = "Metal2" },
+            new() { Kind = StackupKind.Conductor, Name = "Metal1", ThicknessDbu = Um(1.5), SigmaSm = 4e7, DrawingLayers = [M1],
+                    SheetAt = ConductorSheetSurface.Top },
+            new() { Kind = StackupKind.Dielectric, Name = "GaAs", ThicknessDbu = Um(75), Epsr = 12.9 },
+            new() { Kind = StackupKind.Conductor, Name = "Ground", ThicknessDbu = Um(4), SigmaSm = 4e7, IsGroundReference = true },
+            new() { Kind = StackupKind.Via, Name = "Post", DrawingLayers = [Post], SpanFromLayer = "Metal1", SpanToLayer = "Metal2" },
+        ];
+        DrcRule R(string name, DrcRuleKind kind, LayerKey layer, double um, string? a = null, string? b = null)
+            => new() { Name = name, Kind = kind, Layer = layer, RegionA = a, RegionB = b, ValueDbu = Um(um) };
+        tech.DrcRules.AddRange([
+            R("M1.W",  DrcRuleKind.MinWidth,      M1,   4),
+            R("P.W",   DrcRuleKind.MinWidth,      Post, 4),
+            R("P.E1",  DrcRuleKind.MinEnclosure,  M1,   1.6, "1/0", "not_interacting(3/0, 7/0)"),
+            R("P.E2",  DrcRuleKind.MinEnclosure,  M2,   1.1,   "2/0", "3/0"),
+            R("M2.E",  DrcRuleKind.MinEnclosure,  M1,   1.6, "1/0", "not(2/0, 5/0)"),
+            R("L.P",   DrcRuleKind.MinSeparation, Lift, 1,   "5/0", "3/0"),
+            R("L.P0",  DrcRuleKind.MustBeEmpty,   Lift, 0,   "and(5/0, 3/0)"),
+            R("B.Wmin", DrcRuleKind.MinWidth,     M2,   8,   "and(2/0, 5/0)"),
+            R("B.Wmax", DrcRuleKind.MaxWidth,     M2,   16,  "and(2/0, 5/0)"),
+            R("B.Lmax", DrcRuleKind.MaxLength,    M2,   45,  "and(2/0, 5/0)"),
+        ]);
+        return tech;
+    }
+
+    private static PCellResult Draw(string id, Technology tech, params (string Name, PCellValue Value)[] values)
+    {
+        Assert.True(PCellRegistry.TryGet(id, out var generate));
+        return generate(values.ToDictionary(v => v.Name, v => v.Value), tech, PCellLayerSelection.Default);
+    }
+
+    /// <summary>The top plate's metal, lifted by its stackup entry and joined to the bottom plate's by one via, is the bridge
+    /// metal, and the bridge models read the height the entry states, in air.</summary>
+    [Fact]
+    public void ALiftedTopPlateMetal_IsTheBridgeMetal_AtItsStatedHeightInAir()
+    {
+        var stack = MmicStackResolver.Resolve(Process());
+        Assert.True(stack.TopPlateIsBridge);
+        Assert.Equal(("Metal1", "Metal2", "Post", "Lift"), (stack.BaseMetal?.Name, stack.BridgeMetal?.Name, stack.BridgeVia?.Name, stack.BridgeLift?.Name));
+        Assert.Equal((1.5e-6, 1.0), (stack.BridgeHeightMeters, stack.BridgeEpsR));
+    }
+
+    /// <summary>The capacitor leaves its top plate on the lift from the plate's own edge, so the capacitor the rules see is
+    /// exactly the drawn W×L, and no via lands inside it.</summary>
+    [Fact]
+    public void TheCapacitor_IsExactlyWTimesL_AndExitsOnTheLift()
+    {
+        var tech = Process();
+        long area = Um(40) * Um(30);
+        tech.DrcRules.Add(new DrcRule { Name = "CAP", Kind = DrcRuleKind.MustBeEmpty, Layer = M2, RegionA = $"with_area({Cap}, {area}, {area})" });
+        var art = Draw("MIMCAP", tech, ("W", PCellValue.Real(40e-6)), ("L", PCellValue.Real(30e-6)));
+        var found = DrcEngine.Run(art.Shapes, tech).Violations;
+        Assert.Single(found, v => v.RuleName == "CAP");
+        Assert.True(found.All(v => v.RuleName == "CAP"), string.Join("; ", found.Select(v => $"{v.RuleName} at {v.Marker}")));
+        Assert.Null(art.Diagnostics);
+    }
+
+    /// <summary>Both spirals and the air bridge cross on the lift and land on posts inside pads their enclosures fit: no rule
+    /// fires, and no capacitor is formed anywhere.</summary>
+    [Theory]
+    [InlineData("SPIRAL")]
+    [InlineData("OSPIRAL")]
+    [InlineData("AIRBRIDGE")]
+    public void TheBridgedParts_MeetTheRules_AndFormNoCapacitor(string id)
+    {
+        var tech = Process();
+        tech.DrcRules.Add(new DrcRule { Name = "CAP", Kind = DrcRuleKind.MustBeEmpty, Layer = M2, RegionA = Cap });
+        var art = id == "AIRBRIDGE"
+            ? Draw(id, tech, ("L", PCellValue.Real(30e-6)), ("W", PCellValue.Real(10e-6)), ("Wu", PCellValue.Real(10e-6)))
+            : Draw(id, tech, ("N", PCellValue.Real(1.5)), ("W", PCellValue.Real(10e-6)), ("S", PCellValue.Real(10e-6)), ("Din", PCellValue.Real(60e-6)));
+        var found = DrcEngine.Run(art.Shapes, tech).Violations;
+        Assert.True(found.Count == 0, $"{id}: " + string.Join("; ", found.Select(v => $"{v.RuleName} at {v.Marker}")));
+        Assert.Contains(art.Shapes, s => s.Layer == Lift);
+    }
+
+    /// <summary>An escape longer than the process allows over its lift says so on the cell, in micrometres.</summary>
+    [Fact]
+    public void ASpiralWhoseEscapeIsTooLong_SaysSo()
+    {
+        var art = Draw("SPIRAL", Process(), ("N", PCellValue.Real(3.5)), ("W", PCellValue.Real(10e-6)), ("S", PCellValue.Real(10e-6)));
+        Assert.Contains(art.Diagnostics ?? [], d => d.Contains("longer than the process's 45 µm", StringComparison.Ordinal));
+    }
+
+    /// <summary>A lift naming no drawing layer is an error; on a dielectric it is ignored and warned.</summary>
+    [Fact]
+    public void ABridgeLift_IsValidated()
+    {
+        var tech = Process();
+        tech.Stackup.Layers[0].BridgeWithLayer = "Nowhere";
+        tech.Stackup.Layers[1].BridgeWithLayer = "Lift";
+        var ids = TechValidation.Analyze(tech).Select(p => p.Id).ToList();
+        Assert.Contains(TechValidation.Ids.BridgeWithLayerInvalid, ids);
+        Assert.Contains(TechValidation.Ids.BridgeWithLayerIgnored, ids);
+    }
+}

@@ -176,7 +176,29 @@
                        FontSize="11"
                        Margin="8,6"/>
 
+            <Panel>
+            <!-- A process kit's devices, as symbol tiles: a kit holds tens of parts, not tens of thousands, so an
+                 unvirtualized wrap panel is fine here and the list below is kept for every other library. -->
+            <ScrollViewer Classes="overlay-scroll"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          IsVisible="{Binding IsKitSelection}">
+                <ItemsControl x:Name="KitTiles" ItemsSource="{Binding VendorRows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="dockVm:VendorPartRowVm">
+                            <ctrl:VendorPartRow/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
             <ListBox x:Name="VendorList"
+                     IsVisible="{Binding ShowVendorRows}"
                      Classes="rows"
                      ItemsSource="{Binding VendorRows}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -212,6 +234,7 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            </Panel>
 
         </DockPanel>
 

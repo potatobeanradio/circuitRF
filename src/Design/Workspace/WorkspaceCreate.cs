@@ -183,6 +183,12 @@ public static class WorkspaceCreate
         // behind, and the four steps below have no rollback (the same reasoning R-sl2-13's
         // unwritable-parent refusal is placed on).
         var entry = technologyId is { Length: > 0 } id ? ResolveTechnology(id) : null;
+        // A process kit offered by Settings ▸ Technology is designed on in place, exactly as one named by folder.
+        if (entry is { IsProcessKit: true, KitDir: { } offeredKit })
+        {
+            if (ProcessKits.ProcessKits.Problem(offeredKit) is { } offeredProblem) throw new ArgumentException(offeredProblem, nameof(technologyId));
+            (processKitDir, entry) = (offeredKit, null);
+        }
         // brief-em3d-53 R-em3d53-1c: the libraries the technology names are read here too, for the same
         // reason — one that cannot be read must refuse before a folder exists.
         var libraries = entry is null ? [] : TechnologyCatalog.LibraryFiles(entry);

@@ -144,6 +144,9 @@ public static class Authoring
         if (techId is not null && TechnologyCatalog.Find(techId) is null)
             return JsonRun.Fail(CliDiagnostics.NewUnknownTechnology(
                 techId, string.Join(", ", TechnologyCatalog.All.Select(e => e.Id))));
+        // A process kit offered by Settings ▸ Technology is designed on in place, as --process-kit names one.
+        if (techId is not null && TechnologyCatalog.Find(techId) is { IsProcessKit: true, KitDir: { } offeredKit })
+            (processKit, techId) = (offeredKit, null);
 
         // brief-dfr22-1 R-dfr22-1-3: the unit the copied technology is written with — the flag spelling of
         // the GUI's preferred length unit. Absent is the technology's own, which is what the dialog does

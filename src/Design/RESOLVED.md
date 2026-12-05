@@ -33601,6 +33601,84 @@ passive model's cell. The window has the kind, its three steps and an I–V tab.
 Gates: `DiodeFitTests` (a known card recovered from synthetic MDIF with a compliance-limited reverse sweep; the exported
 cell simulates as the fit to 1e-9; Export to Library takes the cell), `MdifImportTests.ABlockNamedAfterTheDevice_…`.
 
+## A capacitor whose top-plate metal is also the bridge metal (2026-12-05)
+
+A process with two metals and one via between them makes its capacitor of the lower metal, a patterned film and the upper
+metal, and its air bridges of that same upper metal raised over a lift layer. `MmicStackResolver` drops every via spanning
+the top plate from the bridge candidates (rightly, for a three-metal process whose top plate rises through its own via to a
+separate bridge metal), so on such a process it found no bridge metal and the MIMCAP, SPIRAL, OSPIRAL, AIRBRIDGE and FET drew
+on the shipped GaAs process's layer numbers, which on that process were its diode layers.
+
+- **The stackup cannot say where a metal is lifted**, and inferring it from rule regions is guesswork, so the conductor now
+  states it: `StackupLayer.BridgeWithLayer` (the lift's drawing layer) and `BridgeHeightDbu` (the clear height over the
+  metal below). The resolver takes a conductor stating it, joined to the base metal by a via going up, as the bridge metal
+  when there is no other; `ResolvedMmicStack.BridgeLift` and `TopPlateIsBridge` say so. The bridge models get that height in
+  air. No EM extractor reads the field: a conductor still has one height in a solve.
+- **The capacitor's exit starts the lift AT the top plate's edge.** The process's capacitor is the upper metal on the lower,
+  off the lift, touching no via; an exit on the film would add its own area and break the bottom plate's enclosure of the
+  plate. Starting the lift at the edge keeps the capacitor exactly W×L, which the test measures with a `with_area` rule.
+- **Off the lift the upper metal must sit on the lower one**, enclosed by it, so a lifted span's posts sit in pads whose
+  size comes from four rules at once (the pad round the post, the bridge metal round the post, the pad round the bridge
+  metal, the lift's clearance from the post); `MmicArt.Lifted` is that arithmetic, shared by the four parts.
+- **A rule's region narrowed by a SUBTRACTED qualifier is still a rule on its layer.** `MmicArt.Enclosure` matched a rule
+  only when every layer its region read was the pair (or a named context), so "the via, except where it touches the diode
+  layer" (`not_interacting(via, diode)`) was never read and the posts were drawn with no enclosure. `MmicArt.KeptLayers`
+  drops the second operand of `not` and `not_interacting`; a positive narrowing (`and`, `interacting`) keeps its layers. No
+  shipped technology has such a rule, so nothing shipped draws differently.
+- **A lifted span has a length window** (a bridge metal over its lift, `MinLength`/`MaxLength` on `and(bridge, lift)`): a
+  spiral's escape crosses every later lap in one bridge, so a spiral of a few laps can need a longer bridge than the maximum allows. The
+  part says so in its notes rather than splitting the bridge, which has nowhere to land between laps.
+
+The FET on such a process is the next section.
+
+Gate: `TwoMetalCapacitorProcessTests`.
+
+## The transistor whose outer sources are the via pads: `Artwork.Topology = "Pads"` (2026-12-05)
+
+The `FET` generator's one layout (a gate bus, posts on every contact, a bridge-metal drain manifold, sources bridged to
+pads above and below) is not what every process draws. A two-metal process whose manual shows the outer sources AS the
+substrate-via pads, a tab per finger, the drains out on the base metal and a lift strip over each gate cell broke a
+dozen of its rules with it. `ProcessDeviceArtwork` gains `Topology` (`Bus`, the default, or `Pads`), `GateTab` and
+`GateCover`; `FetPadsPCell` draws `Pads`, validated in `TechProcessValidation`.
+
+- **An enclosure read for one structure can match a rule written for another.** `MmicArt.Enclosure(base, bridge)` returned
+  the capacitor's larger bottom-plate enclosure (its region is the two metals WITHOUT a via) where the source strip wanted
+  the smaller one that applies round a via, which pushed the bridge metal onto the lift and drew slivers. The Pads generator reads
+  it through `EnclosureWithPost`, which skips a rule whose enclosed region names the via layer at all: every overlap it
+  draws holds a via.
+- **The cover is the constraint on the inner sources, not the metals.** The strip's via has to clear the lift by its
+  separation and the bridge metal round it has to stay off the lift entirely, so the strip height is set by the cover's
+  overlap of the contact (`o`) plus those, not by the via's enclosures; the pad's ohmic grows round its metals the same way.
+- **`W` is the finger's length over the island**, as the `Bus` topology and transistor recognition both read it; the
+  contacts sit inside the island by its margin. A via pad longer than that overhangs the channel and the notes say so; an
+  `Airbridge` pad holds no via, so it is sized like a strip and does not.
+- **Two of that process's encoded rules were stricter than its own drawings,** and are narrowed in its technology, not
+  worked round here: "no base metal on the island without ohmic" is checked inside the island less the band the island's
+  margin leaves round each contact (the drain leaves across it in every figure), and "no base metal on a gate except the
+  tab" excepts the band round the tab the tab-enclosure rule itself demands. Each is recorded as an unchecked remainder.
+- **Update Layout placed a ground via beside a source that already holds one.** `GroundArtwork.Plan` put a via at every
+  grounded pin; on this process its round default via broke the via-shape rules, and it was redundant. `GroundedInCell`
+  skips a pin whose copper in the part's own artwork contains a via whose span reaches the ground reference, and a ground
+  via already placed at such a pin is removed. The `Airbridge` variant's pads hold no via, so its source still takes one.
+
+Gate: `FetPadsTopologyTests` (both variants meet an invented process's rules at two sizes; a tab per finger; vias or
+bridges as asked; an odd N drawn one more and said; a source grounded in the cell only when its pads hold a via).
+
+## The catalog offers a process kit; kit parts show as tiles with their symbols (2026-12-05)
+
+- **Settings ▸ Technology ▸ Add Process Kit…** writes `<id>.ckit` (`{"ProcessKit": "<dir>"}`) in the user technology
+  folder; `TechnologyCatalog.All` lists it as `TechnologyOrigin.ProcessKit` with `KitDir`, so New Workspace offers it and
+  `WorkspaceCreate` (and `new workspace --tech <id>`) turn the choice into the kit reference, never a copy. Removing it
+  deletes the link only. A link whose folder is gone or no longer a kit is reported by `KitLinkProblems`, not listed.
+- **A kit's palette is tiles, a vendor library's is rows.** The tile draws the part's own symbol from its folder, or the
+  built-in glyph its `part.cpart` names; the row list hid both, which is why a kit looked empty of symbols.
+- **A diode had no glyph to name**, so the exported diode drew as a box. `D` is now a glyph (anode first) on Export to
+  Library, `export part --symbol d` and in `part.cpart`, and `DiodeCellExport`'s default symbol is the built-in diode with
+  the device's pin names.
+
+Gates: `TechnologyCatalogTests.AnAddedProcessKit_…`, `KitPaletteTileTests`, `DiodeFitTests`.
+
+
 ## `UncalibratedPortTests.WhereTheCheckSaysUncalibrated_…` — the test's memory limit was sized on the wrong structure (2026-12-05)
 
 It set its limit at 1.5× the UNcalibrated site (408 unknowns, 3.0 MB). The check judges the CALIBRATED structure, whose

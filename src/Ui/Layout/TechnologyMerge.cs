@@ -548,7 +548,7 @@ public static class TechnologyMerge
         Epsr = s.Epsr, TanD = s.TanD, Mur = s.Mur, SigmaSm = s.SigmaSm,
         DrawingLayers = [.. s.DrawingLayers], IsGroundReference = s.IsGroundReference,
         SheetAt = s.SheetAt, PresentWithLayer = s.PresentWithLayer, Conformal = s.Conformal,
-        OpenWithLayer = s.OpenWithLayer,
+        OpenWithLayer = s.OpenWithLayer, BridgeWithLayer = s.BridgeWithLayer, BridgeHeightDbu = s.BridgeHeightDbu,
         Fill = s.Fill, WallThicknessDbu = s.WallThicknessDbu,
         SpanFromLayer = s.SpanFromLayer, SpanToLayer = s.SpanToLayer,
     };

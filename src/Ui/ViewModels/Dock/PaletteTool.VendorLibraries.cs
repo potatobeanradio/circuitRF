@@ -27,12 +27,36 @@ public sealed partial class VendorPartRowVm : ObservableObject
 
     public ICommand ArmCommand { get; }
 
-    internal VendorPartRowVm(string library, VendorLibraryEntry entry, Action<VendorPartRowVm> arm)
+    internal VendorPartRowVm(string library, VendorLibraryEntry entry, Action<VendorPartRowVm> arm, string? kitRoot = null)
     {
         Library    = library;
         Entry      = entry;
         ArmCommand = new RelayCommand(() => arm(this));
+        // A process kit's device is a cell folder with its own symbol: drawn as a tile, the symbol is its picture.
+        if (kitRoot is not null && entry.IsModel)
+        {
+            IsTile = true;
+            // A part that names a glyph draws it when placed, so its tile draws the same; otherwise its own symbol.
+            if (GlyphKindOf(entry.Model!.Glyph) is { } kind) GlyphKind = kind;
+            else SymbolCellDir = System.IO.Path.Combine(kitRoot, entry.File.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        }
     }
+
+    private static SymbolKind? GlyphKindOf(string glyph) => glyph.Trim().ToUpperInvariant() switch
+    {
+        "R" => SymbolKind.Resistor, "C" => SymbolKind.Capacitor, "L" => SymbolKind.Inductor,
+        "D" => SymbolKind.Diode, "FET" => SymbolKind.FetCurtice,
+        _ => null,
+    };
+
+    /// <summary>The built-in glyph the tile draws when the part names one (and <see cref="SymbolCellDir"/> is null).</summary>
+    public SymbolKind GlyphKind { get; } = SymbolKind.SpiceModel;
+
+    /// <summary>True when the part is a process kit's device, drawn as a symbol tile rather than a row.</summary>
+    public bool IsTile { get; }
+
+    /// <summary>The part's cell folder, whose symbol view the tile draws; null for a row.</summary>
+    public string? SymbolCellDir { get; }
 
     public string Part => Entry.Part;
 
@@ -137,6 +161,21 @@ public sealed partial class PaletteTool
     /// <summary>True when the selection is a vendor library or a folder or file inside one: the tile
     /// grid gives way to the part list.</summary>
     public bool IsVendorSelection => SelectedCategory?.Kind == PaletteCategoryKind.Vendor;
+
+    /// <summary>True when the selected library is a process kit: a handful of devices, each with a symbol, shown as tiles.</summary>
+    public bool IsKitSelection => IsVendorSelection && RootOf(SelectedCategory?.VendorLibrary) is { } root && IsKitRoot(root);
+
+    /// <summary>The part list's rows, for a library that is not a process kit.</summary>
+    public bool ShowVendorRows => IsVendorSelection && !IsKitSelection;
+
+    // Asked once per folder: whether a library is a kit is a fact about its folder, and the palette reads no file per keystroke.
+    private readonly Dictionary<string, bool> _isKit = new(StringComparer.OrdinalIgnoreCase);
+    private bool IsKitRoot(string root)
+    {
+        if (!_isKit.TryGetValue(root, out bool kit))
+            _isKit[root] = kit = CircuitRF.Design.ProcessKits.ProcessKits.IsKit(root);
+        return kit;
+    }
 
     /// <summary>The selected library's folder, or null — what its Help button looks in for documents.</summary>
     public string? SelectedVendorLibraryRoot => IsVendorSelection ? RootOf(SelectedCategory?.VendorLibrary) : null;
@@ -251,7 +290,8 @@ public sealed partial class PaletteTool
     {
         if (!_rowCache.TryGetValue(library, out var cache) || !ReferenceEquals(cache.Build, build))
             _rowCache[library] = cache = new LibraryRows(build,
-                [.. build.Entries.Select(e => new VendorPartRowVm(library, e, ArmRow))]);
+                [.. build.Entries.Select(e => new VendorPartRowVm(library, e, ArmRow,
+                        RootOf(library) is { } root && IsKitRoot(root) ? root : null))]);
 
         var key = (VendorSort, VendorSortDescending);
         if (!cache.Sorted.TryGetValue(key, out var sorted))

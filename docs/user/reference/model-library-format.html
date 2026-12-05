@@ -276,7 +276,7 @@ is indexed.</p>
 <tr>
 <td><code>Glyph</code></td>
 <td>No</td>
-<td><code>R</code>, <code>C</code>, <code>L</code> or <code>FET</code> to draw that glyph; empty to draw the model's own symbol.</td>
+<td><code>R</code>, <code>C</code>, <code>L</code>, <code>D</code> (a diode, anode first) or <code>FET</code> to draw that glyph; empty to draw the model's own symbol.</td>
 </tr>
 <tr>
 <td><code>Value</code></td>
@@ -884,7 +884,7 @@ Messages says <em>Exported TSTFET100 to MyLib/Amplifiers (revision 1).</em></p>
 <p>On the command line:</p>
 <pre><code>circuitrf export part &lt;cell folder&gt; --library &lt;dir&gt; [--category a/b] [--part PN] [--description …]
     [--kind active|passive] [--value …] [--freq-low … --freq-high …] [--conditions …] [--footprint …]
-    [--doc &lt;file&gt;]… [--symbol own|fet|r|c|l|box] [--replace] [--include-vendor-parts]
+    [--doc &lt;file&gt;]… [--symbol own|fet|r|c|l|d|box] [--replace] [--include-vendor-parts]
     [--compile-models] [--build &lt;rid&gt;=&lt;path&gt;]…
     [--sweep start=… stop=… npts=…|step=… [unit=GHz] [log]]…
     [--library-name … --publisher … --license … --library-version …] [--json]

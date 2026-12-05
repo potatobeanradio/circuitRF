@@ -8,16 +8,16 @@
     <UserControl.Styles>
         <!-- The resting background is a STYLE, not a local value on the Border: a local value outranks
              every style setter, and the armed and hover backgrounds below then never painted. -->
-        <Style Selector="Border#RowBody">
+        <Style Selector="Border.part">
             <Setter Property="Background" Value="Transparent"/>
         </Style>
-        <Style Selector="Border#RowBody:pointerover">
+        <Style Selector="Border.part:pointerover">
             <Setter Property="Background" Value="{DynamicResource SystemChromeMediumColor}"/>
         </Style>
-        <Style Selector="Border#RowBody.armed">
+        <Style Selector="Border.part.armed">
             <Setter Property="Background" Value="{DynamicResource SystemAccentColor}"/>
         </Style>
-        <Style Selector="Border#RowBody.armed:pointerover">
+        <Style Selector="Border.part.armed:pointerover">
             <Setter Property="Background" Value="{DynamicResource SystemAccentColorLight1}"/>
         </Style>
         <!-- The second line is dimmed at rest and both lines turn white on the accent, so an armed row
@@ -25,7 +25,7 @@
         <Style Selector="TextBlock.detail">
             <Setter Property="Foreground" Value="{DynamicResource SystemBaseMediumColor}"/>
         </Style>
-        <Style Selector="Border#RowBody.armed TextBlock">
+        <Style Selector="Border.part.armed TextBlock">
             <Setter Property="Foreground" Value="White"/>
         </Style>
     </UserControl.Styles>
@@ -34,7 +34,10 @@
          part number and value, then the description and frequency range. The palette is two glyphs
          wide by default, too narrow for four columns side by side. Single pointer owner, as a tile is:
          release without a drag arms, a drag past the threshold drops the part on a canvas. -->
+    <Panel>
     <Border x:Name="RowBody"
+            Classes="part"
+            IsVisible="{Binding !IsTile}"
             Height="32"
             Padding="4,2"
             Cursor="Hand"
@@ -51,5 +54,23 @@
                        TextTrimming="CharacterEllipsis"/>
         </StackPanel>
     </Border>
+
+    <!-- A process kit's device: its own symbol over its name, as the built-in tiles draw theirs. Wider than a built-in
+         tile because a kit's part names are long. -->
+    <Border x:Name="TileBody"
+            Classes="part"
+            IsVisible="{Binding IsTile}"
+            Width="118" Height="70" Margin="1" Padding="2"
+            CornerRadius="3"
+            Cursor="Hand"
+            Classes.armed="{Binding IsArmed}"
+            ToolTip.Tip="{Binding ToolTipText}">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Part}" FontSize="10"
+                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <ctl:PaletteGlyphControl Kind="{Binding GlyphKind}" SymbolCellDir="{Binding SymbolCellDir}" Margin="2"/>
+        </DockPanel>
+    </Border>
+    </Panel>
 
 </UserControl>

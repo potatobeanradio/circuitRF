@@ -2376,7 +2376,7 @@ warns about range.
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf export part &lt;cell folder|file.cmc|file.cmodel&gt; --library &lt;dir&gt; [--category a/b] [--part PN] [--description …]
     [--kind active|passive] [--value …] [--freq-low … --freq-high …] [--conditions …] [--footprint …]
-    [--doc &lt;file&gt;]… [--symbol own|fet|r|c|l|box] [--replace] [--include-vendor-parts]
+    [--doc &lt;file&gt;]… [--symbol own|fet|r|c|l|d|box] [--replace] [--include-vendor-parts]
     [--compile-models] [--build &lt;rid&gt;=&lt;path&gt;]…
     [--protect encapsulate|compile] [--compile-netlist] [--source-out &lt;file.va&gt;] [--check-bias "pin=V …"]…
     [--library-name … --publisher … --license … --library-version …]</code></pre>

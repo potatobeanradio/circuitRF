@@ -130,7 +130,7 @@ public sealed class DiodeFitTests : IDisposable
 
         var model = new SchematicEditModel { SchematicDirectory = lib };
         model.Components.Add(new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Generic, CellRef = "SD1", X = 0, Y = 0 });
-        var pins = AutoSymbolGenerator.Generate("SD1", 2).Pins.OrderBy(p => p.PortIndex).ToList();
+        var pins = CellSymbolResolver.Resolve("SD1", lib).Symbol!.Pins.OrderBy(p => p.PortIndex).ToList();   // the cell's own: a diode
         model.NetLabels.Add(new EditableNetLabel { X = pins[0].LocalX, Y = pins[0].LocalY, Name = "a" });
         model.NetLabels.Add(new EditableNetLabel { X = pins[1].LocalX, Y = pins[1].LocalY, Name = "b" });
         var (l, tb) = SchematicCircuit.FromSchematic(model, "top", lib);

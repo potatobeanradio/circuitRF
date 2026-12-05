@@ -250,7 +250,7 @@ public static partial class ModelLibraryExport
 
     /// <summary>The symbols a model can be exported with: the cell's own <c>.csym</c>, the FET glyph, R, C, L, or the
     /// auto-generated box.</summary>
-    public static readonly IReadOnlyList<string> SymbolChoices = [SymbolOwn, SymbolFet, "R", "C", "L", SymbolBox];
+    public static readonly IReadOnlyList<string> SymbolChoices = [SymbolOwn, SymbolFet, "R", "C", "L", "D", SymbolBox];
 
     /// <summary>The self-check's tolerance: relative, per entry, with a floor for entries that are zero on both
     /// sides (a node no source biases, an S-parameter of an ideal short).</summary>
@@ -399,8 +399,8 @@ public static partial class ModelLibraryExport
         if (!SymbolChoices.Contains(symbol, StringComparer.Ordinal))
             refusals.Add($"'{symbol}' is not a symbol a model can take; it is one of {string.Join(", ", SymbolChoices)}.");
         else if (symbol == SymbolOwn && !hasOwn)
-            refusals.Add($"'{cellName}' has no symbol of its own; choose the FET glyph, R, C, L or the box.");
-        else if (symbol is "R" or "C" or "L" && pins.Count != 2)
+            refusals.Add($"'{cellName}' has no symbol of its own; choose the FET glyph, R, C, L, D or the box.");
+        else if (symbol is "R" or "C" or "L" or "D" && pins.Count != 2)
             refusals.Add($"The {symbol} glyph has two pins and '{cellName}' has {pins.Count}.");
         else if (symbol == SymbolFet && pins.Count is not (3 or 4))
             refusals.Add($"The FET glyph has three or four pins and '{cellName}' has {pins.Count}.");

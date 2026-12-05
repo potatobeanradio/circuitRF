@@ -278,12 +278,17 @@ internal static class DocumentSchema
         so nothing above it moves; OpenWithLayer is the reverse, a mask whose shapes are holes in it;
         Conformal true makes it a coat of its own thickness over the metal below, leaving that metal's
         band air between traces. On a Via: SpanFromLayer and SpanToLayer are the two conductors it
-        joins.
+        joins. On a Conductor, BridgeWithLayer names the drawing layer that lifts it into an air
+        bridge (where that layer is drawn the metal stands BridgeHeightDbu clear of the conductor
+        below, in air); the MMIC generators then take it as the bridge metal and draw the lift under
+        every span, and no EM solve reads it.
 
         The MMIC generators (MIMCAP, SPIRAL, AIRBRIDGE, FET) take their layers from the stackup by
         role: the base metal is the capacitor's bottom plate, else the lowest signal conductor; the
         bridge metal is the conductor joined to the base metal by a via going UP from it, and that
-        via is the bridge post. A part the stackup has no layer for is drawn on the shipped GaAs
+        via is the bridge post. Where that conductor is the capacitor's own top plate (two metals and
+        one via between them), it is the bridge metal only with a BridgeWithLayer: the capacitor then
+        leaves its top plate on the lift from the plate's edge, so the plate is exactly W x L. A part the stackup has no layer for is drawn on the shipped GaAs
         process's layer numbers and the cell says so in its notes. The enclosures, widths and via
         sizes they draw come from the MinEnclosure, MinWidth and MinLength rules between those layers;
         a region rule (MustBeEmpty and the like) is not read, so run DRC on each generated device.

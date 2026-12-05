@@ -59,7 +59,9 @@ public partial class NewWorkspaceDialog : Window
         // that whole feature is FOR, and `circuitrf new workspace` reads the same two through the same
         // type rather than a headless copy of them.
         var items = TechnologyCatalog.All
-            .Select(e => new NewWorkspaceTechItem(e.Id, e.Name))
+            .Select(e => e.IsProcessKit
+                ? new NewWorkspaceTechItem(e.Id, $"Process kit: {e.Id}", e.KitDir)
+                : new NewWorkspaceTechItem(e.Id, e.Name))
             .ToList();
         items.Add(new NewWorkspaceTechItem(null, "None"));
         // brief-pk-2 R-pk2-2: a process kit is referenced, not copied — the row opens a folder picker.
@@ -133,7 +135,8 @@ public partial class NewWorkspaceDialog : Window
             return false;
         }
         var kit = new NewWorkspaceTechItem(null, $"Process kit: {CircuitRF.Design.ProcessKits.ProcessKits.NameOf(kitDir)}", kitDir);
-        _techItems.RemoveAll(i => i.KitDir is not null);
+        // Only a kit picked by folder is replaced; the kits Settings ▸ Technology offers stay in the list.
+        _techItems.RemoveAll(i => i.KitDir is not null && i.Id is null);
         _techItems.Insert(_techItems.Count - 1, kit);
         TechCombo.ItemsSource = null;
         TechCombo.ItemsSource = _techItems;

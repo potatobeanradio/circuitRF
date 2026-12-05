@@ -289,6 +289,7 @@ public sealed partial class ExportToLibraryViewModel : ObservableObject
             rows.Add(new("R", "Resistor", SymbolKind.Resistor, null, 2));
             rows.Add(new("C", "Capacitor", SymbolKind.Capacitor, null, 2));
             rows.Add(new("L", "Inductor", SymbolKind.Inductor, null, 2));
+            rows.Add(new("D", "Diode", SymbolKind.Diode, null, 2));
         }
         rows.Add(new(ModelLibraryExport.SymbolBox, "Box", SymbolKind.Generic, null, Math.Max(pins.Count, 1)));
 

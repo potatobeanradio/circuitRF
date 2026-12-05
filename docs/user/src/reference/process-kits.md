@@ -237,6 +237,15 @@ is the kit's `.ctech` and the kit's devices are a part library under the kit's n
 every design at its next open. If the kit moves, add it again under the same name (`import what=library
 path=<kit> into=<workspace> name=<kit name>`): the parts and the technology both follow.
 
+To offer a kit for every new workspace, add it under Settings ▸ Technology ▸ Add Process Kit…. It is listed
+by its name, as "Process kit: <name>" in New Workspace's Technology list, and `new workspace --tech <name>`
+takes it. It can be the default. Settings keeps only a link to the folder, a `<name>.ckit` file in its
+technologies folder, so removing the kit there deletes the link and nothing else. A kit whose folder has
+moved is not offered, and Settings says so.
+
+In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
+`part.cpart` names (`FET`, `R`, `C`, `L` or `D` for a diode, anode first), or else its own `symbol/`.
+
 Then, with your own writing of a schematic and a test bench (`reference schematic`, `reference analyses`):
 
 | Run | Tools | Done when |
@@ -371,6 +380,9 @@ The `FET` layout generator draws a multi-finger transistor from the technology a
 | `ContactWidth` (µm) | an ohmic contact's width across the fingers | the ohmic layer's minimum width, else three smallest features |
 | `ContactGap` (µm) | source-to-drain space, the gate centred in it | gate length plus twice the gate-to-ohmic separation rule |
 | `Source` | `Via` or `Airbridge`, when an instance does not say | `Via` if the process has a substrate via |
+| `Topology` | `Bus` or `Pads` (below) | `Bus` |
+| `GateTab` (`Pads`) | the layer each finger's tab and anchor are drawn on, by name | the gate layer |
+| `GateCover` (`Pads`) | a layer drawn over every gate, such as the lift an air bridge needs under it | none drawn |
 
 The generator's parameters are `N`, `W`, `Source` and `Device` (the device whose artwork it draws; a placed kit
 device passes its own name). It draws `N` fingers of length `W` across one active island, fed from a gate bus
@@ -381,6 +393,17 @@ pad come from the design rules, so the device it draws meets them; the rules a m
 feed, the contact spacing, the finger shape) are what it draws by construction - record those as `Prose`
 unchecked rules naming the generator. The pins sit on base metal at the pad edges, the plane the model was
 fitted at: 1 the gate, 2 the drain, 3 the source.
+
+`Topology: "Pads"` draws the layout a process whose outer sources ARE the via pads asks for. The two outer
+sources are pads (in the `Via` variant each holds a substrate via inside its ohmic, base-metal, via and
+bridge-metal enclosures); the inner sources are strips with a via to the bridge metal. Each finger leaves the
+island on the left into a tab of its own under the base metal, the tabs joined by a base-metal gate bus, and
+ends on the right in a small anchor. The drains leave on the right on base metal to a manifold. The `GateCover`
+layer is drawn over each source-gate-drain-gate-source cell, and in the `Airbridge` variant the sources are
+joined by bridge-metal air bridges over it, as many as the bridge's maximum width needs. `W` is the finger's
+length over the island. A unit width shorter than a via pad is drawn with the pads overhanging the channel,
+and the generator says so. Update Layout places no ground via beside a source the part already grounds
+through its own via.
 
 `lvs` reads a placed device as the generator's part, and `lvs --recognize` reads the drawn fingers back with
 the transistor `DeviceRules` entry, so the two agree on `NOF` and `UGW`.
@@ -416,6 +439,11 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
   A level the generators cannot place - an ohmic level under the first metal - is kept in the stackup as it is;
   merging it into a metal, or dropping a film, to suit a generator makes the stackup wrong for every solve.
   When a part has no layer, its generated cell says it was drawn on the shipped GaAs process's numbers.
+- **A capacitor whose top-plate metal is also the bridge metal.** Some processes have two metals and one via:
+  the upper metal is the capacitor's top plate where it lies on the capacitor film, and an air bridge where a
+  lift layer raises it. Set the upper conductor's `BridgeWithLayer` to the lift layer and `BridgeHeightDbu` to
+  the clear height over the lower metal. Without it, the process has no bridge metal and the capacitor, spiral
+  and air bridge are drawn on the shipped GaAs process's numbers.
 - **A constant in a compound unit** (a capacitance per area) has no `Unit` that names it: write it as its SI
   value with no `Unit`.
 

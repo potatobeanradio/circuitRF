@@ -133,6 +133,29 @@ public static class GroundArtwork
         return (shapes, retag);
     }
 
+    /// <summary>
+    /// True when <paramref name="cell"/>'s own artwork joins <paramref name="pin"/> to a ground reference: a drawn via whose
+    /// span reaches the ground plane lies inside the copper the pin is on.
+    /// </summary>
+    internal static bool GroundedInCell(LayoutView cell, LayoutPin pin, Technology technology)
+    {
+        var lands = cell.Shapes.Where(s => s.Layer == pin.Layer).Select(LayoutGeometry.BboxOf)
+                               .Where(b => !b.IsEmpty && b.MinX <= pin.X && pin.X <= b.MaxX && b.MinY <= pin.Y && pin.Y <= b.MaxY)
+                               .ToList();
+        if (lands.Count == 0) return false;
+        var conductors = technology.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).ToList();
+        foreach (var shape in cell.Shapes)
+        {
+            if (ViaSpanResolver.Resolve(shape.Layer, technology) is not { } span) continue;
+            int top = conductors.IndexOf(span.Top), bottom = conductors.IndexOf(span.Bottom);
+            if (top < 0 || bottom < top || !conductors.Skip(top).Take(bottom - top + 1).Any(c => c.IsGroundReference)) continue;
+            if (!span.Top.DrawingLayers.Contains(pin.Layer) && !span.Bottom.DrawingLayers.Contains(pin.Layer)) continue;
+            var box = LayoutGeometry.BboxOf(shape);
+            if (lands.Any(l => l.MinX <= box.MinX && box.MaxX <= l.MaxX && l.MinY <= box.MinY && box.MaxY <= l.MaxY)) return true;
+        }
+        return false;
+    }
+
     /// <summary>Where a generated ground via was placed, as its tag records it.</summary>
     private static (long X, long Y)? PlacedAt(LayoutShape via)
     {
@@ -184,6 +207,7 @@ public static class GroundArtwork
         var notes = new List<string>();
         var regions = new List<GroundPourRegion>();
         int placed = 0, followed = 0, removed = 0, leftDeleted = 0, leftMoved = 0;
+        var selfGrounded = new HashSet<string>(StringComparer.Ordinal);
 
         // What is wanted: a pin per key, from the schematic, or (refreshing) from the vias already there.
         var wanted = new List<(string Key, LayoutInstance Inst, LayoutView Cell, LayoutPin Pin)>();
@@ -197,6 +221,9 @@ public static class GroundArtwork
                 var pins = CellPins.Resolve(cell, technology);
                 if (SchematicLayoutOrientation.CellPinFor(g.Terminal, pins) is not { } pin) continue;
                 string key = KeyOf(g.SchematicId, pin.Name);
+                // A part whose own artwork already takes this pin to the plane (a transistor whose source pads each hold
+                // a substrate via) needs no second via beside it; one placed anyway breaks the process's via rules.
+                if (GroundedInCell(cell, pin, technology)) { selfGrounded.Add(key); continue; }
                 if (wantedKeys.Add(key)) wanted.Add((key, inst, cell, pin));
             }
         }
@@ -257,6 +284,12 @@ public static class GroundArtwork
             foreach (var (key, shapes) in existing)
             {
                 if (wantedKeys.Contains(key)) continue;
+                if (selfGrounded.Contains(key))
+                {
+                    remove.AddRange(shapes);
+                    if (view.GroundViaKeys.Contains(key)) keysRemoved.Add(key);
+                    continue;
+                }
                 int colon = key.LastIndexOf(':');
                 if (colon <= 0 || !inSchematic.Contains(key[..colon])) continue;
                 var via = DrillOf(shapes);

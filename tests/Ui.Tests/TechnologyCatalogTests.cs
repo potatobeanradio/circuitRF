@@ -286,4 +286,26 @@ public sealed class TechnologyCatalogTests : IDisposable
         Assert.Null(summary.ThicknessText);
         Assert.Contains("no stackup", summary.OneLine, StringComparison.Ordinal);
     }
+
+    // ── A process kit ─────────────────────────────────────────────────────────
+
+    /// <summary>A process kit added here is offered under its name, a workspace created from that id designs on the kit in
+    /// place (its technology referenced, not copied), and removing it deletes only the link — the kit stays.</summary>
+    [Fact]
+    public void AnAddedProcessKit_IsOffered_ReferencedInPlace_AndRemovingItKeepsTheKit()
+    {
+        var kit = CircuitRF.Design.ProcessKits.ProcessKits.Create(Path.Combine(_root, "kit"), "KitA", "pcb-2layer_FR-4_70mil_1oz");
+        var added = TechnologyCatalog.InstallKit(kit.KitDir);
+        Assert.Null(added.Refusal);
+        var entry = Assert.Single(TechnologyCatalog.All, e => e.IsProcessKit);
+        Assert.Equal(("KitA", kit.KitDir), (entry.Id, entry.KitDir));
+
+        var ws = WorkspaceCreate.Create(_root, "Ws", "KitA");
+        Assert.Equal(Path.GetFullPath(kit.CtechPath), Path.GetFullPath(ws.TechPath!));
+        Assert.False(Directory.Exists(Path.Combine(ws.WorkspaceDir, "tech")));
+
+        Assert.Null(TechnologyCatalog.Uninstall("KitA"));
+        Assert.DoesNotContain(TechnologyCatalog.All, e => e.IsProcessKit);
+        Assert.True(File.Exists(kit.CtechPath));
+    }
 }

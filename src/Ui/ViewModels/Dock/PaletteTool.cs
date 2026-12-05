@@ -615,6 +615,8 @@ public sealed partial class PaletteTool : Tool, IActivatableTool
     {
         RebuildDisplayedItems();
         OnPropertyChanged(nameof(IsVendorSelection));
+        OnPropertyChanged(nameof(IsKitSelection));
+        OnPropertyChanged(nameof(ShowVendorRows));
     }
 
     partial void OnSearchQueryChanged(string value)

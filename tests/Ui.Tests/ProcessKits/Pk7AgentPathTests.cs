@@ -223,7 +223,8 @@ public sealed class Pk7AgentPathTests : IDisposable
     {
         string page = CircuitRF.Cli.DocumentSchema.Render(CircuitRF.Cli.DocumentSchema.Find("technology")!, tables: false);
         foreach (string said in new[] { "SheetAt (Bottom", "a film's At", "PresentWithLayer names", "OpenWithLayer is", "Conformal true",
-                                        "a conductor's own Epsr", "by a via going UP", "its Layer is still required" })
+                                        "a conductor's own Epsr", "by a via going UP", "its Layer is still required",
+                                        "BridgeWithLayer names" })
             Assert.Contains(said, page, StringComparison.Ordinal);
     }
 

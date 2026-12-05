@@ -349,6 +349,13 @@ entry has <code>Layout</code> <code>FET</code> and an <code>Artwork</code> is dr
 Workspace…, Technology ▸ Process kit…). The workspace REFERENCES the kit, it never copies it: its technology
 is the kit's <code>.ctech</code> and the kit's devices are a part library under the kit's name. A fix to the kit reaches
 every design at its next open. If the kit moves, add it again under the same name (<code>import what=library path=&lt;kit&gt; into=&lt;workspace&gt; name=&lt;kit name&gt;</code>): the parts and the technology both follow.</p>
+<p>To offer a kit for every new workspace, add it under Settings ▸ Technology ▸ Add Process Kit…. It is listed
+by its name, as &quot;Process kit: <name>&quot; in New Workspace's Technology list, and <code>new workspace --tech &lt;name&gt;</code>
+takes it. It can be the default. Settings keeps only a link to the folder, a <code>&lt;name&gt;.ckit</code> file in its
+technologies folder, so removing the kit there deletes the link and nothing else. A kit whose folder has
+moved is not offered, and Settings says so.</p>
+<p>In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
+<code>part.cpart</code> names (<code>FET</code>, <code>R</code>, <code>C</code>, <code>L</code> or <code>D</code> for a diode, anode first), or else its own <code>symbol/</code>.</p>
 <p>Then, with your own writing of a schematic and a test bench (<code>reference schematic</code>, <code>reference analyses</code>):</p>
 <table>
 <thead>
@@ -635,6 +642,21 @@ misses as much; otherwise say in the device's <code>Description</code> which siz
 <td><code>Via</code> or <code>Airbridge</code>, when an instance does not say</td>
 <td><code>Via</code> if the process has a substrate via</td>
 </tr>
+<tr>
+<td><code>Topology</code></td>
+<td><code>Bus</code> or <code>Pads</code> (below)</td>
+<td><code>Bus</code></td>
+</tr>
+<tr>
+<td><code>GateTab</code> (<code>Pads</code>)</td>
+<td>the layer each finger's tab and anchor are drawn on, by name</td>
+<td>the gate layer</td>
+</tr>
+<tr>
+<td><code>GateCover</code> (<code>Pads</code>)</td>
+<td>a layer drawn over every gate, such as the lift an air bridge needs under it</td>
+<td>none drawn</td>
+</tr>
 </tbody>
 </table>
 <p>The generator's parameters are <code>N</code>, <code>W</code>, <code>Source</code> and <code>Device</code> (the device whose artwork it draws; a placed kit
@@ -646,6 +668,16 @@ pad come from the design rules, so the device it draws meets them; the rules a m
 feed, the contact spacing, the finger shape) are what it draws by construction - record those as <code>Prose</code>
 unchecked rules naming the generator. The pins sit on base metal at the pad edges, the plane the model was
 fitted at: 1 the gate, 2 the drain, 3 the source.</p>
+<p><code>Topology: &quot;Pads&quot;</code> draws the layout a process whose outer sources ARE the via pads asks for. The two outer
+sources are pads (in the <code>Via</code> variant each holds a substrate via inside its ohmic, base-metal, via and
+bridge-metal enclosures); the inner sources are strips with a via to the bridge metal. Each finger leaves the
+island on the left into a tab of its own under the base metal, the tabs joined by a base-metal gate bus, and
+ends on the right in a small anchor. The drains leave on the right on base metal to a manifold. The <code>GateCover</code>
+layer is drawn over each source-gate-drain-gate-source cell, and in the <code>Airbridge</code> variant the sources are
+joined by bridge-metal air bridges over it, as many as the bridge's maximum width needs. <code>W</code> is the finger's
+length over the island. A unit width shorter than a via pad is drawn with the pads overhanging the channel,
+and the generator says so. Update Layout places no ground via beside a source the part already grounds
+through its own via.</p>
 <p><code>lvs</code> reads a placed device as the generator's part, and <code>lvs --recognize</code> reads the drawn fingers back with
 the transistor <code>DeviceRules</code> entry, so the two agree on <code>NOF</code> and <code>UGW</code>.</p>
 <h2 id="traps">Traps</h2>
@@ -677,6 +709,11 @@ plate (else the lowest signal conductor), and the bridge metal is the conductor 
 A level the generators cannot place - an ohmic level under the first metal - is kept in the stackup as it is;
 merging it into a metal, or dropping a film, to suit a generator makes the stackup wrong for every solve.
 When a part has no layer, its generated cell says it was drawn on the shipped GaAs process's numbers.</li>
+<li><strong>A capacitor whose top-plate metal is also the bridge metal.</strong> Some processes have two metals and one via:
+the upper metal is the capacitor's top plate where it lies on the capacitor film, and an air bridge where a
+lift layer raises it. Set the upper conductor's <code>BridgeWithLayer</code> to the lift layer and <code>BridgeHeightDbu</code> to
+the clear height over the lower metal. Without it, the process has no bridge metal and the capacitor, spiral
+and air bridge are drawn on the shipped GaAs process's numbers.</li>
 <li><strong>A constant in a compound unit</strong> (a capacitance per area) has no <code>Unit</code> that names it: write it as its SI
 value with no <code>Unit</code>.</li>
 </ul>

@@ -340,6 +340,27 @@ public sealed class StackupLayer
     /// </summary>
     public string? OpenWithLayer { get; set; }
 
+    /// <summary>
+    /// The DRAWING layer that lifts this conductor into an air bridge: where it is drawn, the metal stands
+    /// <see cref="BridgeHeightDbu"/> clear of the conductor below, in air, rather than on the dielectric under its band.
+    /// It is how a process whose capacitor's top plate is also its bridge metal (the metal over the capacitor film,
+    /// joined to the metal under it by one via) says where that metal bridges: its crossings, a coil's escape, the top
+    /// plate's own exit over the bottom plate's edge.
+    ///
+    /// <para>Read by <c>MmicStackResolver</c>, which then takes this conductor as the bridge metal and draws the lift
+    /// under every span the MMIC generators make, and gives the bridge models this height in air. <b>No EM extractor
+    /// reads it</b>: an EM solve still puts this conductor at its stackup band everywhere, so a crossing there is a film
+    /// capacitor, not an air gap.</para>
+    ///
+    /// <para>Additive, nullable, no <c>.ctech</c> <c>FormatVersion</c> bump — the <see cref="OpenWithLayer"/> pattern.
+    /// Meaningless (ignored, and warned) on a non-Conductor entry.</para>
+    /// </summary>
+    public string? BridgeWithLayer { get; set; }
+
+    /// <summary>The clear height of a bridge lifted by <see cref="BridgeWithLayer"/>, from the top of the conductor below
+    /// to the bottom of this one. Null: the stackup's own gap between the two.</summary>
+    public long? BridgeHeightDbu { get; set; }
+
     // ── Via (Kind == StackupKind.Via only) — additive, nullable, no .ctech FormatVersion bump ──────
 
     /// <summary>R-via-2. Null for any non-Via entry.</summary>

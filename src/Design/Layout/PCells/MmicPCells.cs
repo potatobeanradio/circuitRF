@@ -41,20 +41,110 @@ internal static class MmicArt
     public static long Enclosure(Technology? technology, LayerKey enclosing, LayerKey enclosed, long fallback, params LayerKey[] context)
     {
         if (technology is null) return fallback;
-        static HashSet<LayerKey>? LayersOf(string? text)
-            => text is { Length: > 0 } && Drc.DrcLayerExprParser.TryParse(text, out var e, out _) && e is not null
-                ? [.. e.ReferencedLayers()] : null;
         long best = 0;
         foreach (var r in technology.DrcRules)
         {
             if (r.Kind != DrcRuleKind.MinEnclosure) continue;
             // The enclosed region may be narrowed to where it meets the enclosing one, and(via, film), so that a rule about one
             // film of a level does not read a via in its neighbour.
-            if (LayersOf(r.RegionA) is { Count: 1 } a && a.Contains(enclosing)
-                && LayersOf(r.RegionB) is { } b && b.Contains(enclosed) && b.All(k => k == enclosed || k == enclosing || context.Contains(k)))
+            if (KeptLayers(r.RegionA) is { Count: 1 } a && a.Contains(enclosing)
+                && KeptLayers(r.RegionB) is { } b && b.Contains(enclosed) && b.All(k => k == enclosed || k == enclosing || context.Contains(k)))
                 best = Math.Max(best, r.ValueDbu);
         }
         return best > 0 ? best : fallback;
+    }
+
+    /// <summary>
+    /// The layers a region's shapes are taken FROM: every layer it reads except those it only subtracts — the second operand of
+    /// <c>not</c> and of <c>not_interacting</c>. A rule on "the via, except where it meets a diode's layer" is a rule on the via,
+    /// so a generator drawing no diode honours it; a positive narrowing (<c>and</c>, <c>interacting</c>) keeps its layers.
+    /// </summary>
+    internal static HashSet<LayerKey>? KeptLayers(string? text)
+    {
+        if (text is not { Length: > 0 } || !Drc.DrcLayerExprParser.TryParse(text, out var e, out _) || e is null) return null;
+        var into = new HashSet<LayerKey>();
+        Walk(e);
+        return into;
+
+        void Walk(Drc.DrcLayerExpr x)
+        {
+            switch (x)
+            {
+                case Drc.DrcLayerExpr.Layer l: into.Add(l.Key); break;
+                case Drc.DrcLayerExpr.Not n: Walk(n.A); break;
+                case Drc.DrcLayerExpr.Select { Op: Drc.DrcSelectOp.NotInteracting } sel: Walk(sel.A); break;
+                case Drc.DrcLayerExpr.Select sel: Walk(sel.A); Walk(sel.B); break;
+                case Drc.DrcLayerExpr.And a: Walk(a.A); Walk(a.B); break;
+                case Drc.DrcLayerExpr.Or o: Walk(o.A); Walk(o.B); break;
+                default: foreach (var k in x.ReferencedLayers()) into.Add(k); break;
+            }
+        }
+    }
+
+    /// <summary>The largest minimum separation between <paramref name="a"/> and <paramref name="b"/>, else
+    /// <paramref name="fallback"/>.</summary>
+    public static long Separation(Technology? technology, LayerKey a, LayerKey b, long fallback)
+    {
+        long best = 0;
+        foreach (var r in technology?.DrcRules ?? [])
+        {
+            if (r.Kind != DrcRuleKind.MinSeparation) continue;
+            var ra = r.RegionA is { Length: > 0 } ? KeptLayers(r.RegionA) ?? [] : [r.Layer];
+            var rb = KeptLayers(r.RegionB) ?? [];
+            if ((ra.Contains(a) && rb.Contains(b)) || (ra.Contains(b) && rb.Contains(a))) best = Math.Max(best, r.ValueDbu);
+        }
+        return best > 0 ? best : fallback;
+    }
+
+    /// <summary>A width or length rule measured on where <paramref name="a"/> and <paramref name="b"/> overlap —
+    /// <c>and(a, b)</c>, a bridge metal over its lift. The largest of a minimum, the smallest of a maximum, else null.</summary>
+    public static long? OnOverlap(Technology? technology, DrcRuleKind kind, LayerKey a, LayerKey b)
+    {
+        bool max = kind is DrcRuleKind.MaxWidth or DrcRuleKind.MaxLength;
+        long? best = null;
+        foreach (var r in technology?.DrcRules ?? [])
+        {
+            if (r.Kind != kind || KeptLayers(r.RegionA) is not { Count: 2 } k || !k.Contains(a) || !k.Contains(b)) continue;
+            best = best is { } v ? (max ? Math.Min(v, r.ValueDbu) : Math.Max(v, r.ValueDbu)) : r.ValueDbu;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A span on a LIFTED bridge metal (<see cref="ResolvedMmicStack.BridgeLift"/>): the post at each end, the base-metal pad
+    /// holding it, the bridge metal's neck round the post, and the lift. Off the lift the bridge metal lies on the base metal
+    /// and the pad encloses it; on the lift it is <see cref="Width"/> wide, within the lift's own width rules; the lift stops
+    /// <see cref="PostToLift"/> short of each post, which keeps it off the via and lands the bridge on its pad.
+    /// </summary>
+    /// <param name="Post">The post's side.</param>
+    /// <param name="PadHalf">Half the base-metal pad's width round the post (its extent past the post on every side but the
+    /// lift's is <c>PadHalf − Post/2</c>).</param>
+    /// <param name="PadPastLift">How far the pad runs past the lift's edge, the bridge metal's enclosure by the pad.</param>
+    /// <param name="Neck">The bridge metal's width round the post, off the lift.</param>
+    /// <param name="PostToLift">The clear distance from a post to the lift.</param>
+    /// <param name="Width">The bridge metal's width on the lift.</param>
+    /// <param name="Margin">The lift's margin beyond the bridge metal on each side.</param>
+    /// <param name="MinLength">The shortest span the lift may be, or 0.</param>
+    internal sealed record LiftedSpan(long Post, long PadHalf, long PadPastLift, long Neck, long PostToLift, long Width,
+                                      long Margin, long MinLength);
+
+    /// <summary>The <see cref="LiftedSpan"/> for a run <paramref name="w"/> wide on base metal, the bridge as wide as it may be up
+    /// to <paramref name="bridgeWidth"/>.</summary>
+    internal static LiftedSpan Lifted(Technology? technology, LayerKey baseLayer, LayerKey bridge, LayerKey post, LayerKey lift,
+                                      long f, long w, long bridgeWidth)
+    {
+        long pe1 = Enclosure(technology, baseLayer, post, f / 2);       // the pad round the post
+        long pe2 = Enclosure(technology, bridge, post, f / 2);          // the bridge metal round the post
+        long eB  = Enclosure(technology, baseLayer, bridge, 0);         // the pad round the bridge metal, off the lift
+        long gap = Math.Max(Separation(technology, lift, post, 0), pe2);
+        long side = Math.Max(pe1, Math.Max(pe2 + eB, gap + eB));        // the pad past the post, on its widest-needing side
+        long psMin = Math.Max(MinWidth(technology, post) ?? f, (MinWidth(technology, bridge) ?? 0) - 2 * pe2);
+        long ps = Math.Max(psMin, w - 2 * side);
+        long wb = Math.Max(bridgeWidth, OnOverlap(technology, DrcRuleKind.MinWidth, bridge, lift) ?? 0);
+        wb = Math.Max(Math.Min(wb, OnOverlap(technology, DrcRuleKind.MaxWidth, bridge, lift) ?? long.MaxValue), ps + 2 * pe2);
+        long margin = Enclosure(technology, lift, bridge, f);
+        long minLen = OnOverlap(technology, DrcRuleKind.MinLength, bridge, lift) ?? 0;
+        return new LiftedSpan(ps, ps / 2 + side, eB, ps + 2 * pe2, gap, wb, margin, minLen);
     }
 
     /// <summary>The largest MinWidth rule on <paramref name="layer"/>, or null.</summary>
@@ -107,6 +197,8 @@ public static class MimCapPCell
         long f = MmicArt.MinFeature(technology, baseLayer);
         long w = Math.Max(MmicArt.Dbu(parameters.Real("W", 50e-6)), f);
         long l = Math.Max(MmicArt.Dbu(parameters.Real("L", 50e-6)), f);
+        if (stack.TopPlateIsBridge && stack.BridgeLift is { } lift)
+            return TwoMetal(technology, stack, baseLayer, top, post, lift.Key, f, w, l);
         // Every enclosure is the technology's MinEnclosure rule for that pair, else the fallback the drawing always used
         // (brief-pk-7: one minimum feature, and the posts flush with their metals, broke a process's enclosure rules).
         long e   = MmicArt.Enclosure(technology, baseLayer, top, f);                // the bottom plate round the top plate
@@ -158,6 +250,49 @@ public static class MimCapPCell
         // electrical model needs no bridge, so this is the artwork's note, not MmicStackResolver.Why's.
         if (technology is not null && notes.Count == 0 && MmicStackResolver.Why(stack, MmicPart.Airbridge, technology.Name) is { } noBridge)
             notes.Add($"{noBridge}; the top plate's strap is drawn on the shipped GaAs process's layer numbers");
+        return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
+    }
+
+    /// <summary>
+    /// The capacitor of a process whose top-plate metal is also its bridge metal: the W×L top plate on the bottom plate, and
+    /// the top plate's exit on that metal over the lift, from the plate's own edge across the bottom plate's edge to a post on
+    /// a base-metal landing pad (pin 1). The lift starts AT the top plate's edge, so the metal over the bottom plate and off
+    /// the lift is exactly W×L and the exit adds no capacitance.
+    /// </summary>
+    private static PCellResult TwoMetal(Technology? technology, ResolvedMmicStack stack, LayerKey baseLayer, LayerKey top,
+                                        LayerKey post, LayerKey lift, long f, long w, long l)
+    {
+        long e = MmicArt.Enclosure(technology, baseLayer, top, f);       // the bottom plate round the top plate
+        var span = MmicArt.Lifted(technology, baseLayer, top, post, lift, f, 0, w);
+        long ps = span.Post, ph = span.PadHalf, half = w / 2;
+        long lead = Math.Max(2 * f, ph - ps / 2);                        // the pad's run-in before the post
+        long px0 = lead, px1 = lead + ps;                                // the post
+        long xL0 = px1 + span.PostToLift;                                // the lift's start
+        long padX1 = xL0 + span.PadPastLift;                             // the pad's far edge
+        long xb = padX1 + 2 * f;                                         // the bottom plate, clear of the pad by 2 spacings
+        long topX1 = xb + e;
+        if (topX1 - xL0 < span.MinLength) { topX1 = xL0 + span.MinLength; xb = topX1 - e; }
+        long topX2 = topX1 + l, xEnd = topX2 + e;
+        long wb = Math.Min(span.Width, w), bh = wb / 2, nh = span.Neck / 2;
+
+        var shapes = new List<LayoutShape>
+        {
+            MmicArt.Rect(baseLayer, xb, -half - e, xEnd, w - half + e),                         // bottom plate
+            MmicArt.Rect(top,       topX1, -half, topX2, w - half),                             // top plate
+            MmicArt.Rect(lift,      xL0, -bh - span.Margin, topX1, wb - bh + span.Margin),      // the lift, ending at the plate
+            MmicArt.Rect(top,       xL0, -bh, topX1, wb - bh),                                  // the exit on the lift
+            MmicArt.Rect(top,       px0 - (span.Neck - ps) / 2, -nh, xL0, span.Neck - nh),      // the neck round the post
+            MmicArt.Rect(post,      px0, -ps / 2, px1, ps - ps / 2),
+            MmicArt.Rect(baseLayer, 0, -ph, padX1, 2 * ph - ph),                                // landing pad
+        };
+        var pins = new[]
+        {
+            new PCellPin("1", 0,    0, baseLayer, 2 * ph,    180.0),
+            new PCellPin("2", xEnd, 0, baseLayer, w + 2 * e, 0.0),
+        };
+        var notes = MmicArt.Notes(technology, stack, MmicPart.MimCap);
+        if (wb < span.Width)
+            notes.Add("the top plate is narrower than the bridge metal's minimum width over its lift; its exit is the plate's width");
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
     }
 }
@@ -320,32 +455,72 @@ public static class SpiralPCell
         // lap's bottom side, a second post clear of the lowest one by a spacing, and the landing pad.
         long ix = -a0;
         long yE = -a0 - crossings * p - w - s;          // the second post's centre
-        long lead = 2 * w;
-        shapes.Add(MmicArt.Rect(post,   ix - half, -a0 - half, ix - half + w, -a0 - half + w));
-        shapes.Add(MmicArt.Rect(bridge, ix - half, yE - half,  ix - half + w, -a0 - half + w));
-        shapes.Add(MmicArt.Rect(post,   ix - half, yE - half,  ix - half + w, yE - half + w));
-        shapes.Add(MmicArt.Rect(coil,   ix - half, yE - half - lead, ix - half + w, yE - half + w));
+        var notes = MmicArt.Notes(technology, stack, MmicPart.Spiral);
+        var (p2x, p2y, p2w) = Escape(shapes, notes, technology, stack, coil, bridge, post, f, ix, -a0, yE, w);
 
         // Pin 1 on the outer end's metal edge, facing along the last side.
         var last = dirs[(sides - 1) % 4];
         var (ex, ey) = pts[^1];
         long p1x = ex + last.Dx * half, p1y = ey + last.Dy * half;
         double p1deg = (sides - 1) % 4 * 90.0;
-        long p2x = ix, p2y = yE - half - lead;
 
         // Translate so pin 1 is the origin.
         foreach (var shape in shapes) Translate(shape, -p1x, -p1y);
         var pins = new[]
         {
             new PCellPin("1", 0, 0, coil, w, p1deg),
-            new PCellPin("2", p2x - p1x, p2y - p1y, coil, w, 270.0),
+            new PCellPin("2", p2x - p1x, p2y - p1y, coil, p2w, 270.0),
         };
 
-        var notes = MmicArt.Notes(technology, stack, MmicPart.Spiral);
         if (Math.Abs(4 * turns - sides) > 1e-9)
             notes.Add($"N = {turns:G6} is drawn as {sides / 4.0:G6} turns: the coil is drawn in whole quarter turns");
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
     }
+
+    /// <summary>
+    /// The coil's escape: a post on the inner end at (<paramref name="ix"/>, <paramref name="yTop"/>), the bridge metal straight
+    /// down (−Y) across every later lap, a second post at <paramref name="yE"/> clear of the lowest lap by a spacing, and the
+    /// base-metal landing pad below it. Returns pin 2: the landing pad's bottom edge and its width. On a lifted bridge metal
+    /// (<see cref="ResolvedMmicStack.BridgeLift"/>) the posts sit inside pads their enclosures fit, and the lift runs from
+    /// post to post under the bridge.
+    /// </summary>
+    internal static (long X, long Y, long W) Escape(List<LayoutShape> shapes, List<string> notes, Technology? technology,
+        ResolvedMmicStack stack, LayerKey coil, LayerKey bridge, LayerKey post, long f, long ix, long yTop, long yE, long w)
+    {
+        long half = w / 2, lead = 2 * w;
+        if (stack.BridgeLift is not { } lift)
+        {
+            shapes.Add(MmicArt.Rect(post,   ix - half, yTop - half, ix - half + w, yTop - half + w));
+            shapes.Add(MmicArt.Rect(bridge, ix - half, yE - half,   ix - half + w, yTop - half + w));
+            shapes.Add(MmicArt.Rect(post,   ix - half, yE - half,   ix - half + w, yE - half + w));
+            shapes.Add(MmicArt.Rect(coil,   ix - half, yE - half - lead, ix - half + w, yE - half + w));
+            return (ix, yE - half - lead, w);
+        }
+
+        var sp = MmicArt.Lifted(technology, coil, bridge, post, lift.Key, f, w, w);
+        long ps = sp.Post, pq = ps / 2, pe2 = (sp.Neck - ps) / 2;
+        foreach (long yc in new[] { yTop, yE })
+            shapes.Add(MmicArt.Rect(post, ix - pq, yc - pq, ix - pq + ps, yc - pq + ps));
+        long l1 = yTop - pq - sp.PostToLift, l0 = yE - pq + ps + sp.PostToLift;
+        long nx = ix - pq - pe2, bx = ix - sp.Width / 2;
+        shapes.Add(MmicArt.Rect(bridge, nx, yE - pq - pe2, nx + sp.Neck, yTop - pq + ps + pe2));               // the neck, end to end
+        shapes.Add(MmicArt.Rect(bridge, bx, l0, bx + sp.Width, l1));                                            // the bridge on the lift
+        shapes.Add(MmicArt.Rect(lift.Key, bx - sp.Margin, l0, bx + sp.Width + sp.Margin, l1));
+        // The pads: the coil's own width where it holds the post, else widened round it.
+        bool wide = sp.PadHalf > half;
+        long padX = wide ? ix - sp.PadHalf : ix - half, padW = wide ? 2 * sp.PadHalf : w, ph = padW / 2;
+        if (wide) shapes.Add(MmicArt.Rect(coil, padX, yTop - ph, padX + padW, yTop - ph + padW));
+        shapes.Add(MmicArt.Rect(coil, padX, yE - ph - lead, padX + padW, yE - ph + padW));
+        if (OverLength(technology, bridge, lift.Key, l1 - l0) is { } over) notes.Add(over);
+        return (ix, yE - ph - lead, padW);
+    }
+
+    /// <summary>A note when a lifted bridge is longer than the process allows over its lift, else null.</summary>
+    internal static string? OverLength(Technology? technology, LayerKey bridge, LayerKey lift, long length)
+        => MmicArt.OnOverlap(technology, DrcRuleKind.MaxLength, bridge, lift) is { } max && length > max
+            ? $"the escape's bridge is {length / (double)MmicArt.DbuPerMicron:0.##} µm long over its lift, longer than the " +
+              $"process's {max / (double)MmicArt.DbuPerMicron:0.##} µm: fewer turns, a narrower W or S, or a smaller Din"
+            : null;
 
     /// <summary>
     /// A rectilinear centreline of width <paramref name="w"/> as ONE polygon — the coil is one
@@ -449,11 +624,8 @@ public static class OctSpiralPCell
         // across every later lap's bottom flat, a second post clear of the lowest one by a spacing, and
         // the landing pad.
         long yE = -a0 - crossings * p - w - s;
-        long lead = 2 * w;
-        shapes.Add(MmicArt.Rect(post,   ix - half, -a0 - half, ix - half + w, -a0 - half + w));
-        shapes.Add(MmicArt.Rect(bridge, ix - half, yE - half,  ix - half + w, -a0 - half + w));
-        shapes.Add(MmicArt.Rect(post,   ix - half, yE - half,  ix - half + w, yE - half + w));
-        shapes.Add(MmicArt.Rect(coil,   ix - half, yE - half - lead, ix - half + w, yE - half + w));
+        var notes = MmicArt.Notes(technology, stack, MmicPart.Spiral);
+        var (p2x, p2y, p2w) = SpiralPCell.Escape(shapes, notes, technology, stack, coil, bridge, post, f, ix, -a0, yE, w);
 
         // Pin 1 on the outer end's metal edge, facing along the last side — axial or diagonal.
         var (qx, qy) = pts[^1];
@@ -463,16 +635,14 @@ public static class OctSpiralPCell
         long p1x = (long)Math.Round(qx + ux * w / 2.0), p1y = (long)Math.Round(qy + uy * w / 2.0);
         double p1deg = (Math.Atan2(uy, ux) * 180 / Math.PI + 360) % 360;
         p1deg = Math.Round(p1deg / 45) * 45 % 360;
-        long p2x = ix, p2y = yE - half - lead;
 
         foreach (var shape in shapes) SpiralPCell.Translate(shape, -p1x, -p1y);
         var pins = new[]
         {
             new PCellPin("1", 0, 0, coil, w, p1deg),
-            new PCellPin("2", p2x - p1x, p2y - p1y, coil, w, 270.0),
+            new PCellPin("2", p2x - p1x, p2y - p1y, coil, p2w, 270.0),
         };
 
-        var notes = MmicArt.Notes(technology, stack, MmicPart.Spiral);
         if (Math.Abs(8 * turns - sides) > 1e-9)
             notes.Add($"N = {turns:G6} is drawn as {sides / 8.0:G6} turns: the coil is drawn in whole eighth turns");
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
@@ -545,6 +715,8 @@ public static class AirbridgePCell
         long span = Math.Max(MmicArt.Dbu(parameters.Real("L", 30e-6)), f);
         long w  = Math.Max(MmicArt.Dbu(parameters.Real("W", 10e-6)), f);
         long wu = Math.Max(MmicArt.Dbu(parameters.Real("Wu", 10e-6)), f);
+        if (stack.BridgeLift is { } lift)
+            return Lifted(technology, stack, baseLayer, bridge, post, lift.Key, f, span, w, wu);
         long lead = 2 * f, pl = Math.Max(f, w / 2);
         long half = w / 2;
         long xA = lead + pl, xB = xA + span;            // the posts' inner edges
@@ -571,6 +743,50 @@ public static class AirbridgePCell
         var notes = MmicArt.Notes(technology, stack, MmicPart.Airbridge);
         if (span < wu + 2 * f)
             notes.Add("the span is too short to clear the crossed line by a minimum spacing on each side");
+        return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
+    }
+
+    /// <summary>
+    /// The air bridge on a LIFTED bridge metal: each post in a base-metal pad its enclosures fit, the bridge metal's neck
+    /// round the posts, and the lift between them, short of each post by its clearance. The clear span between the posts is
+    /// still L; the bridge over the lift is W wide within the process's width rules.
+    /// </summary>
+    private static PCellResult Lifted(Technology? technology, ResolvedMmicStack stack, LayerKey baseLayer, LayerKey bridge,
+                                      LayerKey post, LayerKey lift, long f, long span, long w, long wu)
+    {
+        var sp = MmicArt.Lifted(technology, baseLayer, bridge, post, lift, f, 0, w);
+        long ps = sp.Post, ph = sp.PadHalf, pq = ps / 2, pe2 = (sp.Neck - ps) / 2;
+        long lead = Math.Max(2 * f, ph - pq);
+        long xA = lead + ps, xB = xA + span;                         // the posts' inner edges
+        long xEnd = xB + ps + lead;
+        long l0 = xA + sp.PostToLift, l1 = xB - sp.PostToLift;       // the lift
+        long bh = sp.Width / 2, nh = sp.Neck / 2;
+        long cx = (xA + xB) / 2, uHalf = wu / 2;
+        long ext = Math.Max(w, bh + sp.Margin);                      // the crossed segment reaches past the lift
+
+        var shapes = new List<LayoutShape>
+        {
+            MmicArt.Rect(baseLayer, 0,              -ph, l0 + sp.PadPastLift, 2 * ph - ph),
+            MmicArt.Rect(post,      lead,           -pq, xA,               ps - pq),
+            MmicArt.Rect(bridge,    lead - pe2,     -nh, xB + ps + pe2,    sp.Neck - nh),
+            MmicArt.Rect(bridge,    l0,             -bh, l1,               sp.Width - bh),
+            MmicArt.Rect(lift,      l0, -bh - sp.Margin, l1,               sp.Width - bh + sp.Margin),
+            MmicArt.Rect(post,      xB,             -pq, xB + ps,          ps - pq),
+            MmicArt.Rect(baseLayer, l1 - sp.PadPastLift, -ph, xEnd,        2 * ph - ph),
+            MmicArt.Rect(baseLayer, cx - uHalf, -ext, cx - uHalf + wu, ext),     // the line crossed
+        };
+        var pins = new[]
+        {
+            new PCellPin("1", 0,    0,    baseLayer, 2 * ph, 180.0),
+            new PCellPin("2", xEnd, 0,    baseLayer, 2 * ph,   0.0),
+            new PCellPin("3", cx,   -ext, baseLayer, wu,     270.0),
+            new PCellPin("4", cx,    ext, baseLayer, wu,      90.0),
+        };
+        var notes = MmicArt.Notes(technology, stack, MmicPart.Airbridge);
+        if (l1 - l0 - 2 * sp.PadPastLift < wu + 2 * f)
+            notes.Add("the span is too short to clear the crossed line by a minimum spacing on each side");
+        if (l1 - l0 < sp.MinLength || MmicArt.OnOverlap(technology, DrcRuleKind.MaxLength, bridge, lift) is { } max && l1 - l0 > max)
+            notes.Add($"the bridge is {(l1 - l0) / (double)MmicArt.DbuPerMicron:0.##} µm long over its lift, outside the process's length rules");
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
     }
 }

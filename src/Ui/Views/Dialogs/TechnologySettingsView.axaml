@@ -24,7 +24,7 @@
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
             <TextBlock Text="Technologies" FontSize="11" FontWeight="SemiBold" Opacity="0.55"/>
             <TextBlock FontSize="11" Opacity="0.7" TextWrapping="Wrap"
-                       Text="The technologies File &#9656; New Workspace offers, and the one it opens on. Add your own .ctech - a fab's stackup, or one saved from the technology editor - and it is offered from then on. A new workspace gets its own copy of whichever you choose, so removing one here never changes a design that already exists."/>
+                       Text="The technologies File &#9656; New Workspace offers, and the one it opens on. Add your own .ctech - a fab's stackup, or one saved from the technology editor - and it is offered from then on. A new workspace gets its own copy of whichever you choose, so removing one here never changes a design that already exists. A process kit is offered the same way, but referenced where it is rather than copied."/>
         </StackPanel>
 
         <!-- The list, and what the selected one is -->
@@ -115,6 +115,9 @@
             <Button Name="AddButton" Content="Add..." FontSize="12" Padding="8,4"
                     Click="OnAddClick"
                     ToolTip.Tip="Copies a .ctech file into circuitRF's own technologies folder, so it is offered for every new workspace from now on. The file name becomes the technology's id, which is what a workspace records - so it cannot be one a technology already uses."/>
+            <Button Name="AddKitButton" Content="Add Process Kit..." FontSize="12" Padding="8,4"
+                    Click="OnAddKitClick"
+                    ToolTip.Tip="Offers a process kit folder for every new workspace from now on. The kit is not copied: a workspace created on it references the kit's technology and its devices where they are."/>
             <Button Name="RemoveButton" Content="Remove" FontSize="12" Padding="8,4"
                     Click="OnRemoveClick"
                     ToolTip.Tip="Stops offering a technology you added, and deletes circuitRF's copy of it. Workspaces already created keep their own copy and are unaffected. The technologies circuitRF ships cannot be removed."/>
