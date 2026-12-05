@@ -184,8 +184,8 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>
         /// Linear (the default) or base-10 Log for the PRIMARY (left) Y axis — a probability that spans
         /// decades (a CCDF) is unreadable on a linear one. The secondary Y axis stays linear, and a log
-        /// left axis does not drive it through a shared grid. Not persisted: it is set by code that
-        /// builds a plot for one purpose, not yet by the Axes Limits flyout.
+        /// left axis does not drive it through a shared grid. Set from the Axes Limits flyout and the
+        /// plot inspector (Plot.SetYScale), and saved in the `.cdd` when it is Log.
         /// </summary>
         public AxisScale YScale
         {
@@ -374,15 +374,18 @@ namespace CircuitRF.Render.DataDisplay
         public void Translate(double dx, double dy)
         {
             if (LockedPanning) return;
+            // A log left Y slides by decades the same way (discussion #52): dy is decades there too.
+            double y = WindowState.Y - dy, h = Window.Height;
+            if (_yScale == AxisScale.Log) { double g = Math.Pow(10.0, -dy); y = WindowState.Y * g; h = WindowState.Height * g; }
             if (_xScale == AxisScale.Log)
             {
                 double f = Math.Pow(10.0, -dx);
-                Window = new PlotRect(WindowState.X * f, WindowState.Y - dy,
-                                      WindowState.Width * f, Window.Height);
+                Window = new PlotRect(WindowState.X * f, y,
+                                      WindowState.Width * f, h);
                 return;
             }
-            Window = new PlotRect(WindowState.X - dx, WindowState.Y - dy,
-                              Window.Width, Window.Height);
+            Window = new PlotRect(WindowState.X - dx, y,
+                              Window.Width, h);
         }
 
         public void TranslateSecondary(double dx, double dy)

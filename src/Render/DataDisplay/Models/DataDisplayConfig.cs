@@ -332,6 +332,12 @@ public sealed class AxesConfig
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public AxisScale XScale { get; set; } = AxisScale.Linear;
 
+    /// <summary>The left Y axis's scale (<c>Axes.YScale</c>, discussion #52). <b>Linear is not written</b>, so a display
+    /// that never turned log Y on saves the bytes it saved before; read with <see cref="XScale"/>, before the windows.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public AxisScale YScale { get; set; } = AxisScale.Linear;
+
     /// <summary>One world unit as many pixels along X as along Y (<c>Axes.EqualAspect</c>, brief NZ-8). <b>Off is not
     /// written</b>, so a display that never turned it on saves the bytes it saved before. Read in
     /// <c>PlotConfigLoader.RestoreAxes</c>, written in <c>DataDisplayViewModel.BuildPlotContainerConfig</c>.</summary>
@@ -773,6 +779,10 @@ public sealed class MarkerConfig
     // Multi-marker / delta mode flags.
     public bool IsMulti { get; set; }
     public bool IsDelta { get; set; }
+
+    /// <summary>The name of the marker on the same plot this one reads Δ from (<c>Marker.DeltaTo</c>); written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeltaTo { get; set; }
 
     // For stability-circle markers: snapped world position.
     public float PositionStaticX { get; set; }

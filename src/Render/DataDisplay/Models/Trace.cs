@@ -3815,6 +3815,7 @@ namespace CircuitRF.Render.DataDisplay
                 foreach (var other in plotTraces)
                     if (!Equals(other) && !other.IsAnnotation)
                         lines.Add((GetMultiMarkerLine(m, other), false));
+            AddReferenceDeltaLines(lines, m, freqUnit);
 
             return lines;
         }
@@ -4659,6 +4660,7 @@ namespace CircuitRF.Render.DataDisplay
                 foreach (var other in plotTraces)
                     if (!Equals(other) && !other.IsAnnotation)
                         standardLines.Add((GetMultiMarkerLine(m, other), false));
+            AddReferenceDeltaLines(standardLines, m, freqUnit);
 
             return standardLines;
         }

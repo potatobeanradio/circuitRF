@@ -86,7 +86,7 @@ namespace CircuitRF.Render.DataDisplay
                         // the polyline BREAKS rather than being bridged, so the curve never claims a
                         // segment between a point that is drawn and one that is not; the count is
                         // reported on the X-axis label (Plot.LogXHiddenPointNote).
-                        if (!tf.XIsPlottable(pt.X)) { line.Break(); continue; }
+                        if (!tf.IsPlottable(pt.X, pt.Y, useSecond)) { line.Break(); continue; }
                         line.Add(tf.ToCanvas(pt.X, pt.Y, useSecond));
                     }
                     canvas.DrawPath(p, paint);
@@ -574,7 +574,7 @@ namespace CircuitRF.Render.DataDisplay
             for (int i = 0; i < n; i++)
             {
                 var pt = pts[i];
-                if (!tf.XIsPlottable(pt.X) || !float.IsFinite(pt.Y)) { side[i] = 2; continue; }
+                if (!tf.IsPlottable(pt.X, pt.Y, useSecondary) || !float.IsFinite(pt.Y)) { side[i] = 2; continue; }
                 var c = tf.ToCanvas(pt.X, pt.Y, useSecondary);
                 cx[i] = c;
                 side[i] = c.X < -2 ? (sbyte)-1 : c.X > w + 2 ? (sbyte)1 : (sbyte)0;
@@ -651,7 +651,7 @@ namespace CircuitRF.Render.DataDisplay
                 {
                     // See the family-curve loop above: an unplottable X breaks the polyline rather
                     // than being bridged across.
-                    if (!tf.XIsPlottable(pt.X)) { line.Break(); continue; }
+                    if (!tf.IsPlottable(pt.X, pt.Y, useSecondary)) { line.Break(); continue; }
                     line.Add(tf.ToCanvas(pt.X, pt.Y, useSecondary));
                 }
             }

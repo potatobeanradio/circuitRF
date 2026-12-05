@@ -433,6 +433,7 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
     {
         _getClipboardTextAction = a;
         PasteCommand.NotifyCanExecuteChanged();
+        PasteWithDisplaySourceCommand.NotifyCanExecuteChanged();
     }
     public void SetRichCopyAction(Func<IReadOnlyList<PlotContainerViewModel>, RenderTheme, Task> a)
         => _richCopyAction = a;
@@ -1030,21 +1031,38 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
     /// unsaved one included — never enabled Ctrl/Cmd+V at all.) A clipboard with no plots on it pastes nothing.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPaste))]
-    private async Task Paste()
+    private Task Paste() => PasteFromClipboardAsync(useDisplaySource: false);
+
+    /// <summary>
+    /// Ctrl/Cmd+Shift+V, and the canvas menu's Paste with Display Source: pastes as <see cref="Paste"/> does, but every
+    /// pasted trace that names a file reads the source selected in THIS display's toolbar instead — what the Plot
+    /// inspector's Use display source does after an ordinary paste, in one step. With no source selected it is the
+    /// ordinary paste.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPaste))]
+    private Task PasteWithDisplaySource() => PasteFromClipboardAsync(useDisplaySource: true);
+
+    private async Task PasteFromClipboardAsync(bool useDisplaySource)
     {
         if (_getClipboardTextAction is null) return;
         var display = DataDisplay;
         if (display is null) return;
         var text = await ReadClipboardTextAsync();
         if (!TryParseDataDisplayConfig(text, out var config) || config is null) return;
+        await PasteConfigAsync(display, config, useDisplaySource, offset: 20);
+    }
 
-        var added = await display.PasteFromConfigAsync(config);
+    /// <summary>Puts <paramref name="config"/>'s plots, annotations and controls on <paramref name="display"/>, moved by
+    /// <paramref name="offset"/>, as one undo step: new marker and control names where theirs are taken, new ids.</summary>
+    private async Task PasteConfigAsync(DataDisplayViewModel display, DataDisplayConfig config, bool useDisplaySource, double offset)
+    {
+        var added = await display.PasteFromConfigAsync(config, useDisplaySource, offset);
         var commands = new List<IUndoableCommand>();
         if (added.Count > 0) commands.Add(new PasteCommand(added, display));
         if (config.Annotations is { } annotations)
             foreach (var annotation in annotations)
             {
-                var command = new AddAnnotationCommand(display, display.Annotations.Count, AnnotationRenderer.Translate(annotation, 20, 20));
+                var command = new AddAnnotationCommand(display, display.Annotations.Count, AnnotationRenderer.Translate(annotation, offset, offset));
                 command.Execute();
                 commands.Add(command);
             }
@@ -1059,7 +1077,7 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
                 var copy = model.Clone();
                 copy.Id = Guid.NewGuid().ToString("D");
                 if (taken.Any(c => c.Name == copy.Name)) copy.Name = DisplayControl.NextName(copy.KindName, taken);
-                copy.Left += 20; copy.Top += 20;
+                copy.Left += offset; copy.Top += offset;
                 taken.Add(copy);
                 var vm = new ControlContainerViewModel(copy, display);
                 var command = new AddControlCommand(display, display.Controls.Count, vm);
@@ -1314,6 +1332,41 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
     {
         var config = DataDisplayTemplate.MakeTemplate(ParseConfig(json, templateName));
         await LoadConfigAsync(config, configDir: "", restoreSources: false);
+        RaiseDirtyChanged();
+    }
+
+    /// <summary>
+    /// Adds a Data Display template's tabs after this display's own (Insert Template…), every trace reading the source
+    /// this display has selected. Each comes in as a paste does — a marker or control name the display already has is
+    /// renamed, every id is new — and keeps the template's layout; the tabs already here are not touched. One undo step
+    /// takes them all away. A template tab whose name is taken gets a number after it.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The text is not a readable Data Display.</exception>
+    public async Task InsertTemplateAsync(string json, string templateName)
+    {
+        var config = DataDisplayTemplate.MakeTemplate(ParseConfig(json, templateName));
+        List<TabConfig> tabConfigs = config.Tabs.Count > 0 ? config.Tabs
+            : [new TabConfig { Name = "Tab 1", Plots = config.Plots, Annotations = config.Annotations, Controls = config.Controls,
+                               ZoomLevel = config.ZoomLevel, ViewOffsetX = config.ViewOffsetX, ViewOffsetY = config.ViewOffsetY }];
+        var added = new List<IUndoableCommand>();
+        foreach (var tc in tabConfigs)
+        {
+            string name = tc.Name;
+            for (int n = 2; Tabs.Any(t => t.Name == name); n++) name = $"{tc.Name} ({n})";
+            var tab = CreateNewTab(name);
+            InternalAddTab(tab, Tabs.Count, makeActive: added.Count == 0);
+            var display = tab.DataDisplay;
+            await PasteConfigAsync(display, new DataDisplayConfig { Plots = tc.Plots, Annotations = tc.Annotations, Controls = tc.Controls },
+                                   useDisplaySource: false, offset: 0);
+            display.ZoomLevel   = tc.ZoomLevel > 0 ? tc.ZoomLevel : 1.0;
+            display.ViewOffsetX = tc.ViewOffsetX;
+            display.ViewOffsetY = tc.ViewOffsetY;
+            display.DeselectAll();
+            display.UndoRedo.Clear();   // the tab is one step on the window's stack, not a paste on its own
+            added.Add(new AddTabCommand(tab, this));
+        }
+        if (added.Count > 0) TabUndoRedo.Push(new CompositeCommand(added));
+        ResolveLinks();
         RaiseDirtyChanged();
     }
 

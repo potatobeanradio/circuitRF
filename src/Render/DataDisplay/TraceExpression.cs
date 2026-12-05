@@ -495,6 +495,13 @@ public static class TraceExpression
             }
         }
 
+        // A Table shows one number as one cell, as it shows a scalar cube: no X, which is how the caller knows.
+        if (plotType == PlotType.Table && result.Kind is ValueKind.Real or ValueKind.Complex)
+        {
+            if (result.Kind == ValueKind.Complex) complexValues = [result.AsComplex()];
+            else                                  realValues    = [result.AsReal()];
+            return true;
+        }
         if (result.Kind != ValueKind.Cube)
         {
             error = $"'{expression}' is one number, not a curve — every axis it read was reduced away.";

@@ -1225,6 +1225,8 @@ namespace CircuitRF.Render.DataDisplay
                 // second row lands off the page. The same line is also the right PLACE for it — the
                 // note is about the axis the label names.
                 string? logNote = plot.LogXHiddenPointNote;
+                // A log left Y's dropped points are said on the same row: no other row fits (discussion #52).
+                if (plot.LogYHiddenPointNote is { } yNote) logNote = logNote is null ? yNote : logNote + "   " + yNote;
                 string WithNote(string lbl) =>
                     logNote is null ? lbl
                     : string.IsNullOrEmpty(lbl) ? logNote

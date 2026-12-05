@@ -63,6 +63,7 @@ public partial class MarkerEditorViewModel : ViewModelBase
     {
         if (!MarkerIsLive) return;
         _marker.Name = value;
+        foreach (var follower in _deltaFollowers) follower.DeltaTo = _marker.Name;   // a rename takes its Δ readers along
         NotifyParent();
     }
 
@@ -259,6 +260,30 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _marker.IsDelta = value;
         NotifyParent();
     }
+
+    // ---- Δ to a reference marker (discussion #52) ------------------------
+
+    /// <summary>"Off", then the name of every other marker on this plot — the markers this one can read its Δ from.</summary>
+    public IReadOnlyList<string> DeltaToChoices { get; }
+
+    /// <summary>The position in <see cref="DeltaToChoices"/> of the reference; 0 is Off.</summary>
+    [ObservableProperty]
+    private int _deltaToIndex;
+
+    partial void OnDeltaToIndexChanged(int value)
+    {
+        if (!MarkerIsLive) return;
+        _marker.DeltaTo = value > 0 && value < DeltaToChoices.Count ? DeltaToChoices[value] : null;
+        NotifyParent();
+    }
+
+    /// <summary>The markers on this plot reading their Δ from this one when the editor opened: renaming it renames their
+    /// reference with it, a letter at a time, without ever passing to another marker that has the name for a moment.</summary>
+    private readonly IReadOnlyList<Marker> _deltaFollowers = [];
+
+    /// <summary>Δ to shows where the readout has it: an ordinary marker on a Rect, Smith or Polar plot.</summary>
+    public bool ShowDeltaToControls => _parent is not null && !IsContour && !IsSpectrum && !_marker.FreePosition
+        && _parent.PlotType is PlotType.Rect or PlotType.Smith or PlotType.Polar;
 
     // ---- ShowInfoBox toggle ---------------------------------------------
 
@@ -483,6 +508,7 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _isDelta         = marker.IsDelta;
         ReferenceItems   = BuildReferenceItems(null, marker);
         _selectedReference = ItemFor(marker);
+        DeltaToChoices   = ["Off"];
     }
 
     public MarkerEditorViewModel(MarkerInfoBoxViewModel parent)
@@ -511,6 +537,10 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _selectedReference = ItemFor(_marker);
         _readAdmittance = _marker.ReadAdmittance;
         _referenceValueText = ComplexStringHelper.Format(_marker.ImpedanceReferenceValue);
+        var others      = parent.Container.PlotVM.Plot.Traces.SelectMany(t => t.Markers).Where(m => m.Id != _marker.Id).ToList();
+        DeltaToChoices  = ["Off", .. others.Select(m => m.Name).Distinct(StringComparer.Ordinal)];
+        _deltaToIndex   = _marker.DeltaTo is { } to ? Math.Max(0, DeltaToChoices.ToList().IndexOf(to)) : 0;
+        _deltaFollowers = others.Where(m => m.DeltaTo == _marker.Name).ToList();
         SyncImpedanceText();
     }
 

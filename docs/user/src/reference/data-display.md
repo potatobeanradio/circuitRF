@@ -85,6 +85,11 @@ selection like the plots already there. To make a pasted plot show this display'
 **Use display source** (the database button with circling arrows, at the top of its Plot Inspector, beside the frequency unit): every trace then reads the source selected in the
 toolbar and follows it from then on. It is one undo step.
 
+**Paste with Display Source** (Ctrl/Cmd+Shift+V, or right-click the empty canvas) does both in one step: every
+pasted trace reads the source selected in this display's toolbar and follows it, as if **Use display source**
+had been pressed on each pasted plot. A "plot versus" trace keeps the file its X comes from. With no source
+selected it pastes as Ctrl/Cmd+V does. Ctrl/Cmd+V itself is unchanged.
+
 There are four plot types, and which one will accept which data is the single most important rule in the
 Data Display. It has its own page: [Plot Types](plot-types.html).
 
@@ -236,7 +241,8 @@ and editing it rewrites every control. The grammar is:
 | `3` | fix to index 3 |
 
 A bare `CubeName` with no brackets means *the whole cube* — every axis `:`. A spec with no `:` and no
-`~` at all is a **scalar**, valid on a Table: `DC1.V["Vout"]`.
+`~` at all is a **scalar**, valid on a Table: `DC1.V["Vout"]`. So is an expression that reduces every axis
+it reads, such as `max_over(dB(SP1.S(2,1)))` or `value_at(dB(SP1.S(2,1)), 2.45GHz)`: on a Table it is one cell.
 
 <div class="callout warn">
 <span class="label">Port numbers are 1-based; every other index is 0-based</span>
@@ -330,6 +336,14 @@ the axis's own units, such as 10 for every 10 dB. Leave it empty for automatic s
 **Auto** on as well, and on a linear axis only. A step that would draw more than 200 lines across the plot
 is ignored until the limits are narrower. It is saved in the `.cdd`.
 
+**Log Y**, below **Log X** in a rectangular plot's **Axes** section (and in **Axes Limits**), maps the left Y
+axis in decades. A level that spans several decades, such as a probability or a noise floor, becomes
+readable. With **Auto** on, the axis is fitted to the enclosing decades of the left-axis traces. A value at
+or below zero has no place on a log axis. The curve breaks there instead of being drawn across the gap,
+and a note beside the X-axis label says how many points are hidden. A limit typed at or below zero is
+ignored, as it is for **Log X**, and **Step** does not apply. The right-hand axis stays linear. Log Y is
+saved in the `.cdd` only when it is on.
+
 **Equal X and Y scale (1:1)**, in a rectangular plot's **Axes Limits**, draws one unit as long along X as
 along Y. The plot box narrows to keep it and the limits stay as they are. A constellation needs it, so
 that a circle of error looks like a circle. It is off by default, applies to linear axes only, and is
@@ -417,6 +431,15 @@ Marker** menu is already selected, so the arrows move it straight away.
 
 **To read every trace at one x**, turn on **Multi** in the marker's properties. The marker becomes a
 vertical line across the plot, and its info box lists each trace's value at that x.
+
+**To read one marker against another**, choose the other in **Δ to** in the marker's properties. The info
+box and the marker table add a `Δ to m1` row, followed by the difference in frequency and in value: this
+marker minus the reference, in this marker's format. On a rectangular plot that is the plotted value, such
+as `ΔS(2,1) dB20=-3.02 dB`. On a Smith or polar plot it is the complex difference `ΔS(1,1)`. In
+magnitude/angle or dB format it is also the difference of the magnitudes and of the angles, the angle taken
+the short way round. The reference may sit on another trace of the same plot. Renaming the reference
+keeps the Δ. Deleting it turns the Δ off, and undoing the delete turns it back on. Choose **Off** to stop
+reading it. The choice is saved in the `.cdd` only when one is set.
 
 **A marker's value carries its unit** when the trace says what it plots: `V(Vout)=19.67 dBV` on the spectrum of a
 voltage, `P(Iout)=12.3 dBm`, `dB(S(2,1))=-0.42 dB`, `V(Vin)=1.98 V` on a waveform. The unit comes from the quantity a
@@ -673,6 +696,12 @@ manager does the same. The template file is never changed.
 templates folder unless the workspace has a `templates` folder, which comes first; either way it is then
 listed in the menu. The display itself is unchanged. Traces keep their quantity, transform, appearance and
 markers, and the plots keep their limits and layout.
+
+**File ▸ Insert Data Display Template** adds a template's tabs to the active display, after its own, and
+lists the same templates. Every inserted trace reads the source selected in that display's toolbar. A
+marker or control whose name the display already uses is renamed, as when pasting, and a tab whose name is
+taken gets a number after it. The tabs already there are not changed, and one undo removes everything
+that was inserted.
 
 <p class="small">See also: <a href="plot-types.html">Plot types</a> ·
 <a href="npy-export.html">Results &amp; data export</a> ·

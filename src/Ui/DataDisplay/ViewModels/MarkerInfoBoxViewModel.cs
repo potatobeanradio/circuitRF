@@ -60,6 +60,9 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
     public void OnMarkerMoved()
     {
         RefreshAfterMove();
+        // A marker reading its Δ from this one reads it again (discussion #52).
+        foreach (var box in _parent.MarkerInfoBoxes)
+            if (box != this && box.Container == Container && box.Marker.DeltaTo is not null) box.RefreshAfterMove();
         // Every plot that follows this marker follows it (brief-ddl-2 R-ddl2-3), coalesced to one per frame.
         Container.RequestLinkFollow();
     }
@@ -160,6 +163,7 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
         {
             Id                     = marker.Id,
             Name                   = marker.Name,
+            DeltaTo                = marker.DeltaTo,
             Style                  = marker.Style,
             MatrixFormat           = marker.MatrixFormat,
             MaximumFractionDigits  = marker.MaximumFractionDigits,

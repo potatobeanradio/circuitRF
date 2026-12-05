@@ -128,6 +128,24 @@ public partial class AxesLimitsViewModel : ViewModelBase
         }
     }
 
+    // ---- Y axis scale (Linear | Log) — the left axis, Rect only (discussion #52) ----
+
+    /// <summary>True when the left Y axis is logarithmic: <see cref="XLogScale"/> for Y, through <see cref="Plot.SetYScale"/>.
+    /// The right axis stays linear.</summary>
+    [ObservableProperty] private bool _yLogScale;
+
+    /// <summary>Rect only, as <see cref="ShowXScale"/>.</summary>
+    public bool ShowYScale => IsRect;
+
+    partial void OnYLogScaleChanged(bool value)
+    {
+        if (_suppressApply) return;
+        _plot.SetYScale(value ? AxisScale.Log : AxisScale.Linear);
+        OnPropertyChanged(nameof(YStepEnabled));
+        RefreshYText();
+        RaiseRedraw();
+    }
+
     // ---- Y2 axis (secondary right) ---------------------------------------
 
     [ObservableProperty] private string _y2MinText = "";
@@ -163,6 +181,9 @@ public partial class AxesLimitsViewModel : ViewModelBase
     /// <summary>The X step does nothing on a log axis, whose lines are its decades.</summary>
     public bool XStepEnabled => !XLogScale;
 
+    /// <summary>Nor the Y step on a log left axis.</summary>
+    public bool YStepEnabled => !YLogScale;
+
     partial void OnXStepTextChanged(string value)  => TryApplyStep(value, v => _plot.Axes.XStep  = v);
     partial void OnYStepTextChanged(string value)  => TryApplyStep(value, v => _plot.Axes.YStep  = v);
     partial void OnY2StepTextChanged(string value) => TryApplyStep(value, v => _plot.Axes.Y2Step = v);
@@ -197,6 +218,7 @@ public partial class AxesLimitsViewModel : ViewModelBase
             _yAutoscale  = IsComplex ? _plot.AutoscaleMag    : _plot.AutoscaleY;
             _y2Autoscale = _plot.AutoscaleRightY;
             _xLogScale   = _plot.Axes.XScale == AxisScale.Log;
+            _yLogScale   = _plot.Axes.YScale == AxisScale.Log;
             _equalAspect = _plot.Axes.EqualAspect;
             _xMinText    = FormatValue(_plot.Axes.Window.Left);
             _xMaxText    = FormatValue(_plot.Axes.Window.Right);
@@ -229,6 +251,7 @@ public partial class AxesLimitsViewModel : ViewModelBase
             YAutoscale  = IsComplex ? _plot.AutoscaleMag : _plot.AutoscaleY;
             Y2Autoscale = _plot.AutoscaleRightY;
             XLogScale   = _plot.Axes.XScale == AxisScale.Log;
+            YLogScale   = _plot.Axes.YScale == AxisScale.Log;
             EqualAspect = _plot.Axes.EqualAspect;
             XStepText   = FormatStep(_plot.Axes.XStep);
             YStepText   = FormatStep(_plot.Axes.YStep);
@@ -244,6 +267,7 @@ public partial class AxesLimitsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowY2));
         OnPropertyChanged(nameof(XUnitLabel));
         OnPropertyChanged(nameof(XStepEnabled));
+        OnPropertyChanged(nameof(YStepEnabled));
     }
 
     // ---- Private apply logic ---------------------------------------------
@@ -297,6 +321,7 @@ public partial class AxesLimitsViewModel : ViewModelBase
         if (_suppressApply || YAutoscale) return;
         if (!TryParse(YMinText, out double yMin) || !TryParse(YMaxText, out double yMax)) return;
         if (Math.Abs(yMax - yMin) < 1e-15) return;
+        if (IsRect && _plot.Axes.YScale == AxisScale.Log && (yMin <= 0 || yMax <= 0)) return;   // as TryApplyX
 
         if (IsComplex)
         {

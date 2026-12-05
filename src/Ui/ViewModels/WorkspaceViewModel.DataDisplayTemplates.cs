@@ -8,6 +8,8 @@
 //  one — or opening any `.cddt` — makes a NEW, UNSAVED Data Display from
 //  it; the template file is never the document being edited.
 //  File ▸ Save Data Display As Template… writes the active display as one.
+//  File ▸ Insert Data Display Template adds a template's tabs to the active
+//  display, bound to the source it has selected (discussion #52).
 // ================================================================
 
 using System;
@@ -80,22 +82,41 @@ public partial class WorkspaceViewModel
 
     private ObservableCollection<Control>? _dataDisplayTemplateMenuItems;
 
-    /// <summary>Refills <see cref="DataDisplayTemplateMenuItems"/> from <see cref="DataDisplayTemplates"/>.</summary>
+    /// <summary>File ▸ Insert Data Display Template's rows: the same templates, for <see cref="InsertDataDisplayTemplateCommand"/>.</summary>
+    public ObservableCollection<Control> DataDisplayInsertTemplateMenuItems
+    {
+        get
+        {
+            if (_dataDisplayInsertTemplateMenuItems is null)
+            {
+                _dataDisplayInsertTemplateMenuItems = new();
+                RebuildDataDisplayTemplateMenuItems();
+            }
+            return _dataDisplayInsertTemplateMenuItems;
+        }
+    }
+
+    private ObservableCollection<Control>? _dataDisplayInsertTemplateMenuItems;
+
+    /// <summary>Refills <see cref="DataDisplayTemplateMenuItems"/> and <see cref="DataDisplayInsertTemplateMenuItems"/> from
+    /// <see cref="DataDisplayTemplates"/>.</summary>
     public void RebuildDataDisplayTemplateMenuItems()
     {
-        var items = _dataDisplayTemplateMenuItems ??= new();
-        items.Clear();
-        foreach (var t in DataDisplayTemplates)
+        var templates = DataDisplayTemplates;
+        void Fill(ObservableCollection<Control> items, System.Windows.Input.ICommand command)
         {
-            var item = new MenuItem { Header = t.Name, Command = NewDataDisplayFromTemplateCommand, CommandParameter = t.Key };
-            if (!t.Key.StartsWith(BuiltInTemplateKey, StringComparison.Ordinal)) ToolTip.SetTip(item, t.Key);
-            items.Add(item);
+            items.Clear();
+            foreach (var t in templates)
+            {
+                var item = new MenuItem { Header = t.Name, Command = command, CommandParameter = t.Key };
+                if (!t.Key.StartsWith(BuiltInTemplateKey, StringComparison.Ordinal)) ToolTip.SetTip(item, t.Key);
+                items.Add(item);
+            }
+            items.Add(new Separator());
+            items.Add(new MenuItem { Header = "Browse…", Command = command, CommandParameter = BrowseTemplateKey });
         }
-        items.Add(new Separator());
-        items.Add(new MenuItem
-        {
-            Header = "Browse…", Command = NewDataDisplayFromTemplateCommand, CommandParameter = BrowseTemplateKey,
-        });
+        Fill(_dataDisplayTemplateMenuItems ??= new(), NewDataDisplayFromTemplateCommand);
+        Fill(_dataDisplayInsertTemplateMenuItems ??= new(), InsertDataDisplayTemplateCommand);
     }
 
     /// <summary>
@@ -119,26 +140,7 @@ public partial class WorkspaceViewModel
     /// template that will not read is reported, and no display is left behind.</summary>
     internal async Task OpenDataDisplayTemplateAsync(string key)
     {
-        string name, json;
-        try
-        {
-            if (key.StartsWith(BuiltInTemplateKey, StringComparison.Ordinal))
-            {
-                string stem = key[BuiltInTemplateKey.Length..];
-                name = TemplateTitle(stem);
-                json = ShippedDataDisplayTemplates.LoadJson(stem);
-            }
-            else
-            {
-                name = TemplateTitle(Path.GetFileNameWithoutExtension(key));
-                json = await File.ReadAllTextAsync(key);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            Messages.Error($"Cannot open the template '{Path.GetFileName(key)}': {ex.Message}");
-            return;
-        }
+        if (await ReadDataDisplayTemplateAsync(key) is not ({ } name, { } json)) return;
 
         var title = NextDataDisplayTitle();
         var vm    = new DataDisplayDocumentViewModel();
@@ -164,13 +166,58 @@ public partial class WorkspaceViewModel
         _factory.OpenDocument(doc);
     }
 
-    private async Task<string?> PickDataDisplayTemplateAsync()
+    /// <summary>A template's title and text — a shipped one by <c>builtin:</c> key, or a file — or null, the reason
+    /// reported, when it cannot be read.</summary>
+    private async Task<(string Name, string Json)?> ReadDataDisplayTemplateAsync(string key)
+    {
+        try
+        {
+            if (key.StartsWith(BuiltInTemplateKey, StringComparison.Ordinal))
+            {
+                string stem = key[BuiltInTemplateKey.Length..];
+                return (TemplateTitle(stem), ShippedDataDisplayTemplates.LoadJson(stem));
+            }
+            return (TemplateTitle(Path.GetFileNameWithoutExtension(key)), await File.ReadAllTextAsync(key));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Messages.Error($"Cannot open the template '{Path.GetFileName(key)}': {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// File ▸ Insert Data Display Template: a template's tabs added to the ACTIVE display after its own, every trace
+    /// reading the source that display has selected; a marker or control name it already has is renamed, as a paste
+    /// renames it. The keys are <see cref="NewDataDisplayFromTemplate"/>'s. One undo step.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsDataDisplayDocumentActive))]
+    private async Task InsertDataDisplayTemplate(string? key)
+    {
+        if (key is null || ResolveActiveDocumentForCommands() is not DataDisplayDocument doc) return;
+        if (key == BrowseTemplateKey)
+        {
+            if (await PickDataDisplayTemplateAsync("Insert Data Display Template") is not { } picked) return;
+            key = picked;
+        }
+        if (await ReadDataDisplayTemplateAsync(key) is not ({ } name, { } json)) return;
+        try
+        {
+            await doc.ViewModel.Window.InsertTemplateAsync(json, name + DataDisplayTemplate.Extension);
+        }
+        catch (InvalidDataException ex)
+        {
+            Messages.Error($"Cannot open the template '{name}': {ex.Message}");
+        }
+    }
+
+    private async Task<string?> PickDataDisplayTemplateAsync(string title = "New Data Display from Template")
     {
         if (ResolveOwner(null) is not { } window) return null;
         var start = await TemplatesFolderAsync(window);
         var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title                  = "New Data Display from Template",
+            Title                  = title,
             AllowMultiple          = false,
             SuggestedStartLocation = start,
             FileTypeFilter =

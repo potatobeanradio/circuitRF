@@ -2356,6 +2356,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 WindowSecondaryWidth    = Finite(plot.Axes.WindowSecondary.Width),
                 WindowSecondaryHeight   = Finite(plot.Axes.WindowSecondary.Height),
                 XScale                  = plot.Axes.XScale,
+                YScale                  = plot.Axes.YScale,
                 EqualAspect             = plot.Axes.EqualAspect,
                 XStep                   = Finite(plot.Axes.XStep),
                 YStep                   = Finite(plot.Axes.YStep),
@@ -2578,6 +2579,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 MaximumFractionDigits = m.MaximumFractionDigits,
                 IsMulti               = m.IsMulti,
                 IsDelta               = m.IsDelta,
+                DeltaTo               = m.DeltaTo,
                 // Guard every persisted floating-point field to a finite value. System.Text.Json
                 // throws on NaN/±∞ (JsonOpts sets no NumberHandling), and the dirty-check serializes
                 // on every redraw — so a single non-finite marker number would crash the app. The
@@ -2640,9 +2642,15 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         return ComputeSourceKey(full, lib);
     }
 
-    public async Task<IReadOnlyList<PlotContainerViewModel>> PasteFromConfigAsync(DataDisplayConfig config)
+    /// <param name="useDisplaySource">Paste with Display Source: every trace that names a file reads this display's
+    /// selected source instead (<see cref="BindToDisplaySource"/>), as Use display source would make it. With no
+    /// source selected the paste is the ordinary one.</param>
+    /// <param name="offset">How far the copy lands from where it was, in logical pixels — 0 for a template's layout.</param>
+    public async Task<IReadOnlyList<PlotContainerViewModel>> PasteFromConfigAsync(DataDisplayConfig config,
+        bool useDisplaySource = false, double offset = 20.0)
     {
-        const double PasteOffset = 20.0;
+        double PasteOffset = offset;
+        useDisplaySource &= Library?.SelectedDataSourceAbs is not null;
 
         // Seed with every marker name already in the display; updated as new names are assigned
         // so intra-paste collisions (two source plots both having "m1") are also resolved.
@@ -2682,10 +2690,12 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 tc.SourcePath  = PastedSourceRef(tc.SourcePath);
                 tc.XSourcePath = PastedSourceRef(tc.XSourcePath, followSelection: false);
             }
+            if (useDisplaySource) BindToDisplaySource(pc);
 
             var container = await LoadPlotContainerConfigAsync(pc, configDir: "");
 
             // Dedup marker names against pre-paste set (incl. names already assigned this paste).
+            var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var trace in container.PlotVM.Plot.Traces)
             {
                 foreach (var marker in trace.Markers)
@@ -2696,11 +2706,15 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                         for (int n = 2; ; n++)
                         {
                             string candidate = $"{name}_{n}";
-                            if (usedMarkerNames.Add(candidate)) { marker.Name = candidate; break; }
+                            if (usedMarkerNames.Add(candidate)) { marker.Name = candidate; renamed[name] = candidate; break; }
                         }
                     }
                 }
             }
+            // A Δ reference inside the plot follows its marker's new name (Marker.DeltaTo names a marker of the same plot).
+            foreach (var trace in container.PlotVM.Plot.Traces)
+                foreach (var marker in trace.Markers)
+                    if (marker.DeltaTo is { } d && renamed.TryGetValue(d, out var to)) marker.DeltaTo = to;
 
             pastedContainers.Add(container);
         }

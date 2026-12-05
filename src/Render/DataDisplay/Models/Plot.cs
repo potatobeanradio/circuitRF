@@ -1042,10 +1042,31 @@ namespace CircuitRF.Render.DataDisplay
         /// </remarks>
         public Marker ResolveMarker(Trace trace, Marker marker)
         {
+            if (marker.DeltaTo is not null) return ResolveDeltaReference(trace, marker);
             if (marker.Function is not (MarkerFunction.Minimum or MarkerFunction.Maximum)) return marker;
             var resolved = new Marker(marker) { Id = marker.Id };
             resolved.Unavailable = PlotType != PlotType.Rect ||
                 !trace.TrySetVisibleExtremum(resolved, Axes.Window, marker.Function == MarkerFunction.Maximum);
+            return resolved;
+        }
+
+        /// <summary>
+        /// A marker reading its Δ from another (<see cref="Marker.DeltaTo"/>): a copy, resolved as any marker is, that
+        /// carries the reference this plot has under that name — itself resolved, so a Max reference reads the
+        /// maximum. No marker of that name (deleted, renamed away) leaves the reference null and the Δ rows out.
+        /// </summary>
+        private Marker ResolveDeltaReference(Trace trace, Marker marker)
+        {
+            var resolved = ResolveMarker(trace, new Marker(marker) { DeltaTo = null });
+            resolved.DeltaTo = marker.DeltaTo;
+            foreach (var t in Traces)
+            foreach (var m in t.Markers)
+            {
+                if (m.Id == marker.Id || m.Name != marker.DeltaTo) continue;
+                // Its own Δ is not followed: a reference that names this marker back would never end.
+                resolved.DeltaReference = (t, ResolveMarker(t, m.DeltaTo is null ? m : new Marker(m) { DeltaTo = null }), PlotType);
+                return resolved;
+            }
             return resolved;
         }
 
@@ -1452,6 +1473,8 @@ namespace CircuitRF.Render.DataDisplay
             double xTick  = Axes.CalcInterval(primary.Width);
             double yTick  = Axes.CalcInterval(primary.Height);
             double y2Tick = Axes.CalcInterval(secondary.Height);
+            // A log left axis keeps the enclosing decades framed above; rounding them to a linear step would not.
+            if (Axes.YScale == AxisScale.Log && PlotType.IsRect()) yTick = 0;
 
             switch (axes.ToLowerInvariant())
             {
@@ -1541,6 +1564,37 @@ namespace CircuitRF.Render.DataDisplay
             if (_autoscaleX) RunAutoscale("x");
             Axes.WindowState          = Axes.Window;
             Axes.WindowSecondaryState = Axes.WindowSecondary;
+        }
+
+        /// <summary>
+        /// Linear or base-10 Log for the LEFT Y axis — <see cref="SetXScale"/> for Y (discussion #52): with Autoscale Y on
+        /// it re-autoscales to enclosing decades; with it off the pinned window is kept, repaired only as far as log
+        /// needs. The right axis stays linear. Rect only.
+        /// </summary>
+        public void SetYScale(AxisScale scale)
+        {
+            if (!PlotType.IsRect() || Axes.YScale == scale) return;
+            Axes.YScale = scale;                  // repairs the window through its own setter
+            if (_autoscaleY) RunAutoscale("y");
+            Axes.WindowState = Axes.Window;
+        }
+
+        /// <summary>The Y counterpart of <see cref="LogXHiddenPointNote"/>: the left-axis points at Y ≤ 0 a log left axis
+        /// cannot place, said rather than dropped. Null when there are none or the axis is linear.</summary>
+        public string? LogYHiddenPointNote
+        {
+            get
+            {
+                if (!PlotType.IsRect() || Axes.YScale != AxisScale.Log) return null;
+                int hidden = 0;
+                foreach (var t in LeftAxisTraces)
+                    foreach (var pt in t.IsFamily ? t.FamilyCurves.SelectMany(c => c.Points) : t.Points)
+                        if (float.IsFinite(pt.Y) && pt.Y <= 0) hidden++;
+                if (hidden == 0) return null;
+                return hidden == 1
+                    ? "— 1 point at Y ≤ 0 hidden by the log axis"
+                    : $"— {hidden} points at Y ≤ 0 hidden by the log axis";
+            }
         }
 
         /// <summary>

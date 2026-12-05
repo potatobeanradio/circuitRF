@@ -125,6 +125,7 @@ public static class PlotConfigLoader
         // each mode (the linear zero-nudge is the log map's undefined point), so a log document
         // whose mode arrived second would have had its left edge nudged to −1e-6 on the way in.
         if (plot.PlotType.IsRect()) plot.Axes.XScale = savedAxes.XScale;
+        if (plot.PlotType.IsRect()) plot.Axes.YScale = savedAxes.YScale;
         plot.Axes.EqualAspect = savedAxes.EqualAspect;
         plot.Axes.XStep  = savedAxes.XStep;
         plot.Axes.YStep  = savedAxes.YStep;
@@ -214,6 +215,7 @@ public static class PlotConfigLoader
                     // one is right, because nothing can have linked to that marker.
                     Id                     = Guid.TryParse(mc.Id, out var id) ? id : Guid.NewGuid(),
                     Name                   = mc.Name,
+                    DeltaTo                = mc.DeltaTo,
                     MatrixFormat           = mc.MatrixFormat,
                     MatrixFormatImpedance  = mc.MatrixFormatImpedance,
                     Style                  = mc.Style,

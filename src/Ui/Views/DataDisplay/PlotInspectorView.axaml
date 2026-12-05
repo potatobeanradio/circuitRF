@@ -2533,7 +2533,7 @@
                  run and every edit; off, it keeps the limits typed here. Fit now fits once. -->
             <StackPanel Spacing="6" IsVisible="{Binding IsAxesSection}" Margin="0,4,0,2">
                 <Grid DataContext="{Binding Limits}" x:DataType="vm:AxesLimitsViewModel"
-                      ColumnDefinitions="30,*,14,*,6,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                      ColumnDefinitions="30,*,14,*,6,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
 
                     <TextBlock Grid.Row="0" Grid.Column="1" Text="Min"  FontSize="10" Opacity="0.7" Margin="2,0,0,2"/>
                     <TextBlock Grid.Row="0" Grid.Column="3" Text="Max"  FontSize="10" Opacity="0.7" Margin="2,0,0,2"/>
@@ -2566,9 +2566,9 @@
                     <TextBox   Grid.Row="2" Grid.Column="3" Classes="sec" Margin="0,0,0,6"
                                Text="{Binding YMaxText, Mode=TwoWay}" IsEnabled="{Binding YFieldsEnabled}"
                                ToolTip.Tip="Maximum"/>
-                    <TextBox   Grid.Row="2" Grid.Column="5" Classes="sec" Margin="0,0,0,6" IsVisible="{Binding ShowStep}"
+                    <TextBox   Grid.Row="2" Grid.Column="5" Classes="sec" Margin="0,0,0,6" IsEnabled="{Binding YStepEnabled}" IsVisible="{Binding ShowStep}"
                                Text="{Binding YStepText, Mode=TwoWay}" PlaceholderText="Auto"
-                               ToolTip.Tip="Spacing of the numbered grid lines along Y, in the axis's units. Empty is automatic."/>
+                               ToolTip.Tip="Spacing of the numbered grid lines along Y, in the axis's units. Empty is automatic. Linear axis only."/>
                     <CheckBox  Grid.Row="2" Grid.Column="6" Classes="sec" Content="Auto" Margin="8,0,0,6"
                                IsChecked="{Binding YAutoscale, Mode=TwoWay}"
                                ToolTip.Tip="Fit this axis to the data after every run and every edit"/>
@@ -2599,6 +2599,15 @@
                                      IsChecked="{Binding XLogScale, Mode=TwoWay}"/>
                         <CheckBox Classes="sec" Content="1:1" IsChecked="{Binding EqualAspect, Mode=TwoWay}"
                                   ToolTip.Tip="One unit as long along X as along Y: the plot box narrows to keep it. Linear axes only."/>
+                    </StackPanel>
+                    <!-- The left Y axis's mapping: Rect only; the right-hand axis stays linear. -->
+                    <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="6" Margin="0,4,0,0"
+                                Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowYScale}">
+                        <RadioButton Content="Linear Y" FontSize="11" MinHeight="0"
+                                     IsChecked="{Binding !YLogScale}"/>
+                        <RadioButton Content="Log Y" FontSize="11" MinHeight="0"
+                                     IsChecked="{Binding YLogScale, Mode=TwoWay}"
+                                     ToolTip.Tip="Decades on the left Y axis. Values at or below zero are not drawn; the X label says how many."/>
                     </StackPanel>
                 </Grid>
 

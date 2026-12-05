@@ -321,6 +321,15 @@
                 </ToggleButton>
             </StackPanel>
 
+            <!-- Δ to: another marker on this plot this one reads its difference from — Rect, Smith and Polar -->
+            <StackPanel Spacing="3" IsVisible="{Binding ShowDeltaToControls}">
+                <TextBlock Text="Δ to" Classes="label"/>
+                <ComboBox ItemsSource="{Binding DeltaToChoices}"
+                          SelectedIndex="{Binding DeltaToIndex}"
+                          Width="80" MinWidth="0" HorizontalAlignment="Left"
+                          ToolTip.Tip="Read this marker's Δfrequency and Δvalue from another marker on the plot"/>
+            </StackPanel>
+
             <!-- Show Info Box — locked on for Table plots (no on-canvas way to re-open a hidden box) — and its card -->
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <ToggleButton Classes="seg-btn"

@@ -902,6 +902,7 @@ public partial class WorkspaceWindow : Window
 
     // The XAML-declared native submenu, found once by header walk (a NativeMenuItem gets no x:Name field).
     private NativeMenu? _templatesNativeMenu;
+    private NativeMenu? _insertTemplateNativeMenu;   // File ▸ Insert Data Display Template
 
     /// <summary>Finds File ▸ New ▸ New Data Display from Template on the native bar and refills it each time New is
     /// about to show — NeedsUpdate, the macOS counterpart of the in-window item's SubmenuOpened — so a template saved
@@ -912,6 +913,12 @@ public partial class WorkspaceWindow : Window
         foreach (var top in rootMenu.Items)
         {
             if (top is not NativeMenuItem { Header: "File", Menu: { } file }) continue;
+            foreach (var sub in file.Items)
+                if (sub is NativeMenuItem { Header: "Insert Data Display Template", Menu: { } insert })
+                {
+                    _insertTemplateNativeMenu = insert;
+                    file.NeedsUpdate += (_, _) => RebuildNativeDataDisplayTemplatesMenu();
+                }
             foreach (var sub in file.Items)
             {
                 if (sub is not NativeMenuItem { Header: "New", Menu: { } newMenu }) continue;
@@ -928,18 +935,19 @@ public partial class WorkspaceWindow : Window
 
     private void RebuildNativeDataDisplayTemplatesMenu()
     {
-        if (_vm is null || _templatesNativeMenu is not { } menu) return;
-        menu.Items.Clear();
-        foreach (var t in _vm.DataDisplayTemplates)
-            menu.Items.Add(new NativeMenuItem(t.Name)
-            {
-                Command = _vm.NewDataDisplayFromTemplateCommand, CommandParameter = t.Key,
-            });
-        menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(new NativeMenuItem("Browse…")
+        if (_vm is not { } vm) return;
+        var templates = vm.DataDisplayTemplates;
+        void Fill(NativeMenu? menu, System.Windows.Input.ICommand command)
         {
-            Command = _vm.NewDataDisplayFromTemplateCommand, CommandParameter = "browse",
-        });
+            if (menu is null) return;
+            menu.Items.Clear();
+            foreach (var t in templates)
+                menu.Items.Add(new NativeMenuItem(t.Name) { Command = command, CommandParameter = t.Key });
+            menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(new NativeMenuItem("Browse…") { Command = command, CommandParameter = "browse" });
+        }
+        Fill(_templatesNativeMenu, vm.NewDataDisplayFromTemplateCommand);
+        Fill(_insertTemplateNativeMenu, vm.InsertDataDisplayTemplateCommand);
     }
 
     /// <summary>The in-window item opening: its rows are re-read, so a template saved since is listed. Only its own

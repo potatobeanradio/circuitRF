@@ -2430,7 +2430,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             var beforeWindow    = _plot.Axes.Window;
             var beforeSecondary = _plot.Axes.WindowSecondary;
 
-            _plot.Axes.Window               = ZoomedWindow(_plot.Axes.Window,          wxP, wyP, factor, tf.XLog);
+            _plot.Axes.Window               = ZoomedWindow(_plot.Axes.Window,          wxP, wyP, factor, tf.XLog, tf.YLog);
             _plot.Axes.WindowSecondary      = ZoomedWindow(_plot.Axes.WindowSecondary, wxS, wyS, factor, tf.XLog);
             _plot.Axes.WindowState          = _plot.Axes.Window;
             _plot.Axes.WindowSecondaryState = _plot.Axes.WindowSecondary;
@@ -2641,8 +2641,18 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         /// same precision. Y is linear in both.</para>
         /// </summary>
         private static PlotRect ZoomedWindow(PlotRect window, double wx, double wy, double factor,
-                                             bool logX)
+                                             bool logX, bool logY = false)
         {
+            if (logY)
+            {
+                // A log left Y zooms by decades about the cursor, as a log X does (discussion #52).
+                double b = Math.Log10(window.Top), t = Math.Log10(window.Bottom), c = Math.Log10(wy);
+                if (!double.IsFinite(b) || !double.IsFinite(t) || !double.IsFinite(c) || !(t > b)) return window;
+                double lo = Math.Pow(10.0, c - (c - b) * factor), hi = Math.Pow(10.0, c + (t - c) * factor);
+                var x = ZoomedWindow(window, wx, wy, factor, logX);
+                return double.IsFinite(hi) && hi > lo && (t - b) * factor > 1e-9
+                    ? new PlotRect(x.X, lo, x.Width, hi - lo) : window;
+            }
             double newH = window.Height * factor;
             if (newH < 1e-12) return window;
 

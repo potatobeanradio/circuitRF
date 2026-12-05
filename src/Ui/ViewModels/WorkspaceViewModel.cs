@@ -17822,6 +17822,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         SaveLooseSchematicCommand.NotifyCanExecuteChanged();
         SaveLooseLayoutCommand.NotifyCanExecuteChanged();
         SaveDataDisplayAsTemplateCommand.NotifyCanExecuteChanged();
+        InsertDataDisplayTemplateCommand.NotifyCanExecuteChanged();
         SaveLooseSymbolCommand.NotifyCanExecuteChanged();
         SaveAllDocumentsCommand.NotifyCanExecuteChanged();
         RefreshReadOnlyMenuState(); // SL2 R-sl2-7: the Save item's tooltip changes with it
@@ -18166,6 +18167,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         SaveLooseSchematicCommand.NotifyCanExecuteChanged();
         SaveLooseLayoutCommand.NotifyCanExecuteChanged();
         SaveDataDisplayAsTemplateCommand.NotifyCanExecuteChanged();
+        InsertDataDisplayTemplateCommand.NotifyCanExecuteChanged();
         SaveLooseSymbolCommand.NotifyCanExecuteChanged();
         SaveAllDocumentsCommand.NotifyCanExecuteChanged();
         RefreshReadOnlyMenuState(); // SL2 R-sl2-7: the Save item's tooltip changes with it

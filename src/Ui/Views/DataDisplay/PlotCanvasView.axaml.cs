@@ -14,6 +14,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using CircuitRF.Ui.Controls;
 using CircuitRF.Ui.DataDisplay.Controls;
 using CircuitRF.Ui.DataDisplay.ViewModels;
@@ -69,6 +70,7 @@ public partial class PlotCanvasView : UserControl
             PointerPressedEvent,
             OnCanvasPointerPressed,
             RoutingStrategies.Bubble);
+        InitializeGroundMenu();
 
         // Middle-button pan — also on ContentGrid so pan works when the
         // cursor is over the InfoBox overlay (a sibling of PlotCanvas).
@@ -262,6 +264,34 @@ public partial class PlotCanvasView : UserControl
         Cursor = Display is { AnyToolArmed: true } ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
 
     // Helper to reach the active DataDisplayViewModel.
+    /// <summary>
+    /// Right-click on the empty canvas: Paste, and Paste with Display Source — the second binds every pasted trace to
+    /// the source selected in this display's toolbar. The commands are the window's, found when the menu opens.
+    /// </summary>
+    private void InitializeGroundMenu()
+    {
+        if (this.FindControl<Border>("CanvasGround") is not { } ground) return;
+        var paste = new MenuItem
+        {
+            Header = "Paste", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control),
+            Icon = new Material.Icons.Avalonia.MaterialIcon { Kind = Material.Icons.MaterialIconKind.ContentPaste },
+        };
+        var pasteSource = new MenuItem
+        {
+            Header = "Paste with Display Source", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control | KeyModifiers.Shift),
+        };
+        ToolTip.SetTip(pasteSource, "Paste, every pasted trace reading the source selected in this display's toolbar");
+        var menu = new ContextMenu { Items = { paste, pasteSource } };
+        menu.Opening += (_, _) =>
+        {
+            var window = (this.FindAncestorOfType<DataDisplayView>()?.DataContext as CircuitRF.Ui.DataDisplay.DataDisplayDocument)
+                ?.ViewModel.Window;
+            paste.Command       = window?.PasteCommand;
+            pasteSource.Command = window?.PasteWithDisplaySourceCommand;
+        };
+        ground.ContextMenu = menu;
+    }
+
     private DataDisplayViewModel? Display => (DataContext as TabViewModel)?.DataDisplay;
 
     // ---- Canvas background click → deselect + begin drag-select ----

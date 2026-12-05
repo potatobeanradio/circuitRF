@@ -205,6 +205,22 @@ namespace CircuitRF.Render.DataDisplay
                 ? MarkerImpedanceReference.Chart
                 : MarkerImpedanceReference.Port;
 
+        // ---- Delta to a reference marker (discussion #52) ---------------
+
+        /// <summary>
+        /// The NAME of another marker on the same plot this one reads its difference from — Δfrequency and Δvalue in
+        /// this marker's format — or null for none. By name, as a user picks it; renaming the reference follows it,
+        /// and a name no marker on the plot has any more turns the delta off without a word.
+        /// </summary>
+        public string? DeltaTo { get; set; }
+
+        /// <summary>
+        /// The marker <see cref="DeltaTo"/> names and its trace, as <see cref="Plot.ResolveMarker"/> found them for one
+        /// readout, and the plot's type, which a network trace does not keep. Never saved; null when there is no
+        /// reference or it is gone.
+        /// </summary>
+        public (Trace Trace, Marker Marker, PlotType PlotType)? DeltaReference { get; set; }
+
         // ---- Display strings (no Trace access needed) -------------------
 
         public string MarkerString => Name;
@@ -246,6 +262,7 @@ namespace CircuitRF.Render.DataDisplay
         public Marker(Marker src)
         {
             Id                     = src.Id;
+            DeltaTo                = src.DeltaTo;
             Name                   = src.Name;
             Index                  = src.Index;
             Freq                   = src.Freq;

@@ -158,6 +158,16 @@ each carry their own log arm, because a log axis pans and zooms in the RATIO, no
 
 Detail, the decisions and the traps: `src/Render/DataDisplay/RESOLVED.md` §LOGX.
 
+**The left Y axis can be Log too (discussion #52).** `Axes.YScale` already mapped a log left axis for
+code that built a plot for one purpose (the Signal Designer's CCDF); it is now a user setting —
+`Plot.SetYScale`, from the Axes section of the Plot Inspector and from Axes Limits, Rect only, one undo
+step. It follows the X rules above: Autoscale frames enclosing decades (the "y" autoscale no longer rounds
+them to a linear step), the ticks are the same lattice, a non-positive typed limit is refused, `Translate`
+and `ZoomedWindow` work in the ratio, and a point at Y ≤ 0 is dropped VISIBLY —
+`TransformSet.IsPlottable` breaks the polyline there and `Plot.LogYHiddenPointNote` joins the X note on the
+X-label row (no other row fits). The secondary axis stays linear. `AxesConfig.YScale` is written only
+when Log, so a display that never used it saves the bytes it saved before.
+
 ### 2.5 Persistence
 The authored display serializes to a circuitRF display-config file with extension **`.cdd`** ("circuitRF
 data display", locked). splotRF's `.splot` is the structural template: tabs → plot containers → traces →
@@ -866,9 +876,20 @@ reference); off-grid driveup synthesis matches the reference within tolerance.
 **Action:** start 7.4f — request 1–2 `.spl`/`.lpcwave` test files copied into `circuitRF/testdata/` for the
 reader's regression tests.
 
-### 7.5 — Data Display templates (DEFERRED)
-A saved display reused as a starting point with re-pointed data sources. Out of scope for now; recorded
-so 7.1 persistence is designed to not preclude it.
+### 7.5 — Data Display templates
+A saved display reused as a starting point with re-pointed data sources: the `.cddt`
+(`DataDisplayTemplate.MakeTemplate` points every trace at the selected source). File ▸ New ▸ Data Display
+from Template opens one as a new display. **File ▸ Insert Data Display Template** (discussion #52) adds a
+template's tabs to the active display instead — `DisplayWindowViewModel.InsertTemplateAsync`. Each template
+tab becomes a NEW tab, filled through the paste path (`PasteFromConfigAsync`, offset 0), so marker and
+control names the document already has are renamed and every id is new. Tabs rather than plots into the
+current tab, because a template's plots are laid out for a page of their own: dropped into an occupied tab
+they would land on top of the plots already there, and the tab's own zoom and view would not be the
+template's. The tabs are one step on the window's tab undo stack.
+
+**Paste with Display Source** (Ctrl/Cmd+Shift+V, and the empty canvas's context menu) is the clipboard
+paste with `DataDisplayViewModel.BindToDisplaySource` applied to every pasted plot. That is the step the
+Plot Inspector's Use display source takes, so a pasted plot reads this display's selected source.
 
 ---
 

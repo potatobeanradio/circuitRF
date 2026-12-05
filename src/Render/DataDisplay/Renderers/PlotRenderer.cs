@@ -89,6 +89,12 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public bool XIsPlottable(double wx) => !XLog || (wx > 0 && double.IsFinite(wx));
 
+        /// <summary><see cref="XIsPlottable"/>, and on a log left Y axis a positive finite y too (discussion #52): a trace
+        /// breaks there rather than diving off the plot, and <see cref="Plot.LogYHiddenPointNote"/> says so. The
+        /// secondary axis is never log.</summary>
+        public bool IsPlottable(double wx, double wy, bool secondary)
+            => XIsPlottable(wx) && (secondary || !YLog || (wy > 0 && double.IsFinite(wy)));
+
         private double MapYPrimary(double wy) =>
             YLog ? (wy > 0 ? Math.Log10(wy) * Primary.YScale + Primary.YOffset : CanvasSize.H * 4)
                  : wy * Primary.YScale + Primary.YOffset;
