@@ -3021,7 +3021,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         // brief-icp-10 — and as the run decides it: past memory only for its calibration, its drawn ports go Uncalibrated.
         return PlanarMemoryCheck.PriceStandardsAsRun(
             ComputeBarePlanarMesh(problem, mesh, control), problem, _pendingPlanarPorts, _pendingFrequencies,
-            mesh, Working.AcceleratedSolve, control);
+            mesh, Working.AcceleratedSolve, control, Working.ReuseViaWeights);
     }
 
     private double[] _pendingFrequencies = [];

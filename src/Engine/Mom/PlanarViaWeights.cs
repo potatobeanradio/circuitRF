@@ -13,7 +13,8 @@
 // one short dot product. A pair with no near half keeps the direct path: its rule is already cheaper than the dot product.
 //
 // THE SWITCH. PlanarFillSettings.ReuseViaWeights, default OFF: with it off nothing here is built and the fill is the
-// direct path bit for bit.
+// direct path bit for bit. With it on, a run is charged for the weights before they exist (ViaWeightBytes, an upper
+// bound counted from the cells' boxes), so the memory check asks about a run they would push past its limit.
 
 using System.Numerics;
 
@@ -21,6 +22,14 @@ namespace CircuitRF.Engine.Mom;
 
 public static partial class PlanarFill
 {
+    /// <summary>
+    /// What <see cref="PlanarFillSettings.ReuseViaWeights"/> holds for <paramref name="mesh"/>'s grid vias from the first
+    /// frequency to the last, as an upper bound counted without integrating anything; 0 with the setting off or no via.
+    /// The memory check charges a run with it (<see cref="PlanarMeshReport.ViaWeightBytes"/>).
+    /// </summary>
+    public static long ViaWeightBytes(PlanarMesh mesh, PlanarFillSettings? settings)
+        => settings is { ReuseViaWeights: true } st ? ViaWeights.EstimateBytes(mesh, st) : 0;
+
     /// <summary>What <see cref="MixedHalf{TSink}"/> does with each quadrature sample: its two weights, ρ and the
     /// direction factor (u − u′)/ρ.</summary>
     private interface IMixedSink
@@ -136,6 +145,55 @@ public static partial class PlanarFill
                     }
                 }, _ => { });
             return new ViaWeights(row, n, first, w, grid.Spacing, grid.SampleCount);
+        }
+
+        /// <summary>
+        /// An upper bound on <see cref="Bytes"/> for the weights <see cref="Build"/> makes on <paramref name="mesh"/>, with
+        /// nothing integrated. Every quadrature node of a pair lies inside the via cell's and the rooftop cell's bounding
+        /// boxes, so the pair's ρ, and with it the run of table samples it touches, lies between the two boxes' nearest and
+        /// farthest points. On a band mesh the weights cover the grid block only, so a basis on a band element is skipped.
+        /// </summary>
+        public static long EstimateBytes(PlanarMesh mesh, PlanarFillSettings st)
+        {
+            if (!PlanarBandMesh.HasBand(mesh)) mesh = PlanarLocalGridFill.ForFill(mesh);   // the mesh BuildCores fills
+            int n = mesh.Bases.Count;
+            var verticals = new List<int>();
+            for (int b = 0; b < n; b++)
+                if (mesh.Bases[b].Direction == PlanarBasisDirection.Z) verticals.Add(b);
+            if (verticals.Count == 0) return 0;
+
+            // MixedTable's grid, as RadialRemainderTable.BuildFrom sizes it.
+            var (minEdge, extent, _) = MeshGeometry(mesh, st);
+            double h = st.TableCellFraction * minEdge, rhoMax = Math.Max(extent, h * 8);
+            int samples = (int)Math.Ceiling(rhoMax / h) + 4;
+            if (samples > st.MaxTableSamples) { samples = st.MaxTableSamples; h = rhoMax / (samples - 4); }
+            samples = Math.Max(samples, 8);
+
+            long bytes = 4L * (n + (long)verticals.Count * n) + 8L * verticals.Count * n;
+            foreach (var bh in mesh.Bases)
+            {
+                if (bh.Direction == PlanarBasisDirection.Z || mesh.Cells[bh.CellA].IsBand || mesh.Cells[bh.CellB].IsBand) continue;
+                var (ha, hb) = PlanarBasisFunctions.Halves(mesh, bh);
+                var ca = mesh.Cells[ha.CellIndex];
+                var cb = mesh.Cells[hb.CellIndex];
+                foreach (int vb in verticals)
+                {
+                    var v = mesh.Cells[mesh.Bases[vb].CellA];
+                    if (!(SeparationRatio(v, ca) < st.NearRatio || SeparationRatio(v, cb) < st.NearRatio)) continue;
+                    double lo = Math.Min(Nearest(v, ca), Nearest(v, cb)), hi = Math.Max(Farthest(v, ca), Farthest(v, cb));
+                    int first = Math.Min(Math.Max((int)(lo / h) - 1, 0), samples - 1);   // MixedWeightSink's i − 1 … i + 2
+                    int last = Math.Min((int)(hi / h) + 2, samples - 1);
+                    bytes += 24 + 8L * (last - first + 1);
+                }
+            }
+            return bytes;
+
+            static double Nearest(PlanarCell a, PlanarCell b)
+                => Math.Sqrt(Sq(Math.Max(0, Math.Max(a.XMin - b.XMax, b.XMin - a.XMax)))
+                           + Sq(Math.Max(0, Math.Max(a.YMin - b.YMax, b.YMin - a.YMax))));
+            static double Farthest(PlanarCell a, PlanarCell b)
+                => Math.Sqrt(Sq(Math.Max(a.XMax - b.XMin, b.XMax - a.XMin)) + Sq(Math.Max(a.YMax - b.YMin, b.YMax - a.YMin)));
+            static double Sq(double x) => x * x;
         }
 
         /// <summary>The mixed entry of <paramref name="vertical"/> and <paramref name="horizontal"/> as Σ W_t·dG_t on

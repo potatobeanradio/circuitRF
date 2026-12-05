@@ -492,7 +492,8 @@ public static class EmRunService
         // alone is the conduction solve: no standard and no dense matrix, so nothing is priced and no memory is judged.
         bool conductionOnly = !(fMax > 0);
         if (!conductionOnly)
-            report = PlanarMemoryCheck.PriceStandardsAsRun(report, meshed, ports.Ports, freqs, preMesh, setup.AcceleratedSolve, control);
+            report = PlanarMemoryCheck.PriceStandardsAsRun(report, meshed, ports.Ports, freqs, preMesh, setup.AcceleratedSolve, control,
+                                                            setup.ReuseViaWeights);
 
         // MIM-13 item 3 — AllFindings, not AsNotes(Notes): the mesher classes its own sentences
         // now, and flattening them here is what put a warning at the weight of the core count.

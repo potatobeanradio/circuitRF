@@ -55,11 +55,20 @@ public static class PlanarMemoryCheck
     /// </summary>
     /// <param name="control">PMS-1 — the run's or the panel's control: the pricing opens its own stage and stops on its
     /// cancellation.</param>
+    /// <param name="reuseViaWeights">The setup's <c>ReuseViaWeights</c>: a dense run that keeps its grid vias' weights is
+    /// charged for them (<see cref="PlanarMeshReport.ViaWeightBytes"/>), as the run charges itself.</param>
     public static PlanarMeshReport PriceStandards(PlanarMeshReport report, PlanarProblem meshed,
                                                   IReadOnlyList<PlanarPort> ports, IReadOnlyList<double> freqsHz,
-                                                  PlanarMeshSettings mesh, bool accelerated, RunControl? control = null)
+                                                  PlanarMeshSettings mesh, bool accelerated, RunControl? control = null,
+                                                  bool reuseViaWeights = false)
     {
         ArgumentNullException.ThrowIfNull(report);
+        if (!accelerated && reuseViaWeights)
+            report = report with
+            {
+                ViaWeightBytes = PlanarFill.ViaWeightBytes(report.Mesh,
+                    (PlanarSolveSettings.Default.Fill ?? PlanarFillSettings.Default) with { ReuseViaWeights = true }),
+            };
         if (accelerated || ports.Count == 0) return report;
         // PMS-1 R-pms1-2 — the verdict is already decided; pricing could only refine a figure past the limit.
         if (report.MatrixAlonePastLimit) return PlanarRunMemory.NotPriced(report);
@@ -82,9 +91,9 @@ public static class PlanarMemoryCheck
     /// </summary>
     public static PlanarMeshReport PriceStandardsAsRun(PlanarMeshReport report, PlanarProblem meshed, IReadOnlyList<PlanarPort> ports,
                                                        IReadOnlyList<double> freqsHz, PlanarMeshSettings mesh, bool accelerated,
-                                                       RunControl? control = null)
+                                                       RunControl? control = null, bool reuseViaWeights = false)
     {
-        var priced = PriceStandards(report, meshed, ports, freqsHz, mesh, accelerated, control);
+        var priced = PriceStandards(report, meshed, ports, freqsHz, mesh, accelerated, control, reuseViaWeights);
         if (accelerated || priced.StandardResidentBytes <= 0 || mesh.MemoryLimitBytes is not { } limit) return priced;
         var switchable = ports.Where(p => p.Kind == PlanarPortKind.Edge && !p.Uncalibrated && !p.IsConductorReferenced).Select(p => p.Number).ToList();
         if (switchable.Count == 0) return priced;

@@ -466,9 +466,13 @@ public sealed class PlanarKernel
         else if (report.MatrixAlonePastLimit && !aimOn)
             report = PlanarRunMemory.NotPriced(report);
         else if (meshSettings.MemoryLimitBytes is not null || st.Admit is not null)
+        {
+            // The grid vias' weights, when the run keeps them, are held beside the cores from the first point on.
+            if (!aimOn) report = report with { ViaWeightBytes = PlanarFill.ViaWeightBytes(report.Mesh, st.Fill) };
             report = PlanarRunMemory.WithStandards(
                 report, PlanarRunMemory.StandardBytes(meshed, resolved, freqsHz, st, report.Mesh, control),
                 meshSettings, aimOn);
+        }
 
         // D5 — the heat map rides along with the sweep the panel already pays for: default to port 1
         // at the lowest swept frequency, which is where a user starts looking. Both are selectable
