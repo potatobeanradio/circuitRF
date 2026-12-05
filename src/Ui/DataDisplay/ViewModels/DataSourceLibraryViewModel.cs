@@ -286,7 +286,8 @@ public partial class DataSourceLibraryViewModel : ViewModelBase
             return;
         }
 
-        if (CircuitRF.Render.DataDisplay.PlotSourceFile.IsBinaryDataset(path))
+        // A binary dataset, or an MDIF file (brief PK-4): both read through PlotSourceFile, the loader the CLI uses.
+        if (CircuitRF.Render.DataDisplay.PlotSourceFile.IsBinaryDataset(path) || RfCore.Mdif.MdifReader.IsMdifExtension(ext))
         {
             await LoadBinaryDatasetAsync(path);
             return;
@@ -349,7 +350,7 @@ public partial class DataSourceLibraryViewModel : ViewModelBase
             return;
         }
 
-        if (CircuitRF.Render.DataDisplay.PlotSourceFile.IsBinaryDataset(path))
+        if (CircuitRF.Render.DataDisplay.PlotSourceFile.IsBinaryDataset(path) || RfCore.Mdif.MdifReader.IsMdifExtension(ext))
         {
             await LoadBinaryDatasetAsync(path);
             return;

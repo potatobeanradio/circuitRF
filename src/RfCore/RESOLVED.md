@@ -1700,3 +1700,31 @@ negative — the `.spl` reader, `LoadpullDerivedFields` and the simulated post-p
 must not change sign with the file format); and `Pdc_W` needs the drain's V and I but adds the gate's V·I only when the
 file states both, since some `.lpcwave` files log no gate current and leaving PAE out over the negligible term would
 discard it.
+
+## PK-4 — multi-bias MDIF and the scalar power sweep (2026-12-04)
+
+- **MDIF** (`Mdif/MdifReader.cs`). `VAR name(type)=value` sets the bias for every block after it until a variable is
+  set again; `BEGIN`/`END` match in any case, and a block also closes at a `VAR` line, the next `BEGIN` or the end of
+  the file. A `(string)` column or variable is text and is never read as a number. Only `ACDATA` (network) and
+  `DCIV`/`DCDATA`/`DC` blocks are read; any other kind is listed in `MdifFile.Skipped`. Comments since the previous
+  block are kept on the block, with every `name = number unit` they state (`MdifStated`) — a measured current at that
+  bias is not lost.
+- **A network block reads through `TouchstoneIO.Read`**: its own option line plus its number tokens reordered into
+  Touchstone order by the column names (`n11x n11y …`; positional when the names are not that shape). Rebuilding the
+  text from the original tokens, rather than converting MA/DB numbers here, is what makes an MDIF block and a
+  Touchstone file of the same numbers give bit-identical matrices.
+- **`.sat` is `SatwaveReader`'s format.** The scalar power sweep has the `.satwave` header and `! TITLES:` line and no
+  wave columns, so it needed the extension, five dialect entries (`Pin[dBm]`→`PavlDbm`, `Pout[dBm]`→`Pout_dBm`,
+  `Gain[dB]`→`Gt_dB`, `PAEff[%]`→`PAE`, `OutEff[%]`→`Efficiency`) and the drive rule: `Pin[dBm]` is the device-plane
+  drive, taken as `PinWaves` is (so `Psource` is not the axis) and only when there is no `PinWaves`. In the format,
+  `Gain = Pout − Pin`, which is why `Gain` maps to Gt. A scalar column gives way to a wave column naming the same
+  quantity (`LoadpullFomDialect.ScalarNames`).
+- **Harmonic terminations from the header**, in both `.sat` and `.satwave`: `Load/Source Impedances (Polar) = F0: …
+  F1: …`, the harmonic number from `Load/Source Frequencies` (Fk = (k+1)·f0 when unstated; a frequency that is not a
+  whole multiple of f0 is not taken). A stated harmonic load becomes `GammaLoad_<n>f0` only where the waves did not
+  measure one; a stated harmonic source is `ZSource_<n>f0` over {freq}. The header lines above `TITLES`, the
+  reference plane among them, are the provenance cube (`LoadpullFiles.StatedReferencePlane`).
+- **A set of loads**: `LoadpullFiles.ReadSet` reads several one-load files as one grid point each through
+  `LpcwaveReader.BuildBlock`; they must share columns, frequency and reference plane.
+- **Pout at compression** (`PowerSweepCompression`) is `LoadpullSurface.Reduce` at `AtCompression(dB)` — Gt from its
+  peak over the sweep, linear between the drives either side, NaN when the sweep never compresses that far.

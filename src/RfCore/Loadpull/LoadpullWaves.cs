@@ -75,6 +75,9 @@ namespace RfCore.Loadpull
         public static string HarmonicPinDelName(int n) => $"PinDel_{n}f0_dBm";
         /// <summary><c>GammaLoad_2f0</c>, … — the per-load measured load reflection at harmonic <paramref name="n"/> ≥ 2.</summary>
         public static string HarmonicGammaName(int n)  => $"GammaLoad_{n}f0";
+        /// <summary><c>ZSource_2f0</c>, … — the source termination a file states at harmonic <paramref name="n"/> ≥ 2, Ω, over
+        /// {freq} like <c>ZSource</c> (brief PK-4).</summary>
+        public static string HarmonicSourceZName(int n) => $"ZSource_{n}f0";
 
         /// <summary>True for a harmonic power metric name this derivation writes (<c>Pout_3f0_dBm</c>, <c>PinDel_2f0_dBm</c>).</summary>
         public static bool IsHarmonicPowerMetric(string name)

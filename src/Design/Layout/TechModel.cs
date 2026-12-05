@@ -886,6 +886,25 @@ public sealed class Technology
     /// </summary>
     public List<TechBody> Bodies { get; set; } = [];
 
+    // ── The process fields (brief-pk-1 R-pk1-1) — TechProcess.cs. All four null when absent, so a
+    // technology that uses none of them writes exactly as before. ──
+
+    /// <summary>Where each value came from: a value's path → the document, page and table it was read from.
+    /// A path names properties by their JSON names and selects a list element by its <c>Name</c>, never its
+    /// index (<c>Stackup.Layers[SiN].ThicknessDbu</c>, <c>DrcRules[M1.W.1].ValueDbu</c>); a path ending at an
+    /// element (<c>Materials[GaAs]</c>) sources the whole element. <c>explain --sources</c> lists what is sourced
+    /// and what is not.</summary>
+    public Dictionary<string, string>? Sources { get; set; }
+
+    /// <summary>Values a document states that circuitRF can also derive, compared by <c>check</c>.</summary>
+    public List<StatedValue>? Stated { get; set; }
+
+    /// <summary>Design rules kept as text because no <see cref="DrcRule"/> expresses them.</summary>
+    public List<UncheckedRule>? UncheckedRules { get; set; }
+
+    /// <summary>The process's transistors and diodes: their interface, validated sizes and model.</summary>
+    public List<ProcessDevice>? Devices { get; set; }
+
     /// <summary>
     /// Renames the stackup entry <paramref name="oldName"/> and every reference this technology holds
     /// to it — a via's <see cref="StackupLayer.SpanFromLayer"/>/<see cref="StackupLayer.SpanToLayer"/>,

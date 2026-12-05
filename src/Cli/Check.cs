@@ -1208,7 +1208,7 @@ internal static class Check
         }
         raw.LibraryMaterials = tech.LibraryMaterials;
 
-        foreach (var p in TechValidation.Analyze(tech).Concat(TechValidation.AnalyzeRaw(raw)))
+        foreach (var p in TechValidation.Analyze(tech, path).Concat(TechValidation.AnalyzeRaw(raw)))
             f.Add(CliDiagnostics.CheckTechProblem(path, p.Area.ToString(), p.Message, p.Severity, p.Id));
     }
 

@@ -257,6 +257,16 @@ internal static class DocumentSchema
         are drawn-only layers that exist for recognition — a line is otherwise indistinguishable from
         any other copper. `reference technologies mmic-GaAs_2LM_100um` lists every rule with its keys.
 
+        A technology may also describe a semiconductor PROCESS (`reference process-kits` has the method):
+        Sources maps a value's path to where it came from; Stated holds values a document states that
+        circuitRF also derives (CapacitanceDensity, SheetResistance, Thickness), which `check` compares;
+        UncheckedRules keeps rules no DrcRule expresses, with a Reason; Devices declares the transistors
+        and diodes with their parameters, validated sizes and .cmodel. A path names properties by JSON
+        name separated by dots and selects a list element by its Name in brackets, never its index:
+        Stackup.Layers[SiN].ThicknessDbu, DrcRules[M1.W.1].ValueDbu, Devices[FET-A].Parameters[NOF].Max.
+        A path ending at an element sources all of it. `explain <file.ctech> --sources` lists what is
+        sourced and what is not.
+
         Every field the reader understands follows, with its default.
         """;
 

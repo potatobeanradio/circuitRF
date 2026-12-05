@@ -85,6 +85,14 @@ public static class PlotSourceFile
             if (RfCore.Loadpull.LoadpullFiles.IsLoadpullExtension(Path.GetExtension(path)))
                 return (RfCore.Loadpull.LoadpullFiles.Read(path), null, null, []);
 
+            // Brief PK-4 — a multi-bias MDIF file: S over {bias, freq, i, j}, DC columns in the group DC, and every block
+            // it did not read said once each.
+            if (RfCore.Mdif.MdifReader.IsMdifExtension(Path.GetExtension(path)))
+            {
+                var mdif = RfCore.Mdif.MdifReader.ReadFile(path);
+                return (mdif.ToDataSet(), null, null, mdif.SkippedSentences);
+            }
+
             // anything else the importer recognizes.
             var (other, _) = DataSetImporter.Import(path);
             other.BindsAnalysisNamesToFlatCubes = true;     // a CLI -o .mat, as the .npy above

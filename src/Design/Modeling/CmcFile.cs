@@ -598,10 +598,20 @@ public static class CmcFile
                             ? $"T is in °C (C, degC) or K; '{unit}' is neither." : $"'{unit}' is not a unit circuitRF knows.");
                 }
                 break;
+            case ImportSettings.Mdif:
+                if (s.Kind is not (DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SParams or DataSetKind.PulsedSParams))
+                    throw new CmcFormatException($"{f}.Format", $"an MDIF file is read as DC-IV or S-parameters; a {s.Kind} set is not read from one.");
+                foreach (var key in (im.Arrays ?? new Dictionary<string, string>()).Keys)
+                    if (!PointQuantities.Contains(key))
+                        throw new CmcFormatException($"{f}.Arrays.{key}", $"'{key}' is not one of {string.Join(", ", PointQuantities)}.");
+                foreach (var (key, unit) in im.ArrayUnits ?? new Dictionary<string, string>())
+                    if (key == "T" ? unit.Trim() is not ("C" or "°C" or "degC" or "K") : UnitScale(unit) is null)
+                        throw new CmcFormatException($"{f}.ArrayUnits.{key}", $"'{unit}' is not a unit circuitRF knows.");
+                break;
             case ImportSettings.Loadpull:
                 throw new CmcFormatException($"{f}.Format", $"a loadpull file holds large-signal data; a {s.Kind} set is not read from one.");
             default:
-                throw new CmcFormatException($"{f}.Format", $"'{im.Format}' is not touchstone, csv, npy, mat, npz or loadpull.");
+                throw new CmcFormatException($"{f}.Format", $"'{im.Format}' is not touchstone, csv, mdif, npy, mat, npz or loadpull.");
         }
         Positive(im.FrequencyHz, $"{f}.FrequencyHz");
         Positive(im.Z0, $"{f}.Z0");

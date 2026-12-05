@@ -590,12 +590,13 @@ public static class ModelValidation
 
     /// <summary>
     /// A loadpull file read through RfCore's <c>LoadpullFiles</c> — the call the Data Display and <c>render</c> make, so
-    /// validation reads the same figures they draw — at one frequency, with the frequency it states.
+    /// validation reads the same figures they draw — at one frequency, with the frequency it states. Several one-load power
+    /// sweeps are one set of loads (brief PK-4).
     /// </summary>
-    private static (DataSet Data, double? Hz) ReadLoadpull(string src, CmcDataSet set, double? hz)
+    private static (DataSet Data, double? Hz) ReadLoadpull(IReadOnlyList<string> srcs, CmcDataSet set, double? hz)
     {
         DataSet meas;
-        try { meas = LoadpullFiles.Read(src); }
+        try { meas = LoadpullFiles.ReadSet(srcs); }
         catch (Exception ex) when (ex is FormatException or IOException or InvalidDataException)
         { throw new ModelingException(set.Sources[0], $"it is not a readable loadpull file ({ex.Message})."); }
         if (!meas.Contains("GammaLoad") || !meas.Contains("PavlDbm"))
@@ -606,15 +607,15 @@ public static class ModelValidation
     /// <summary>
     /// A PowerSweep set read from a loadpull file of ONE load (a <c>.satwave</c>, a one-block <c>.cst</c>): the sweep is
     /// the load's drive-up — available power, Pout, Gt, PAE and drain efficiency as the file reads them — and the
-    /// conditions it does not state come from the file: frequency, bias, source and load terminations, and the load's
-    /// harmonic terminations where the waves measured them.
+    /// conditions it does not state come from the file: frequency, bias, source and load terminations, the load's
+    /// harmonic terminations where the waves measured or the header states them, and the source's where the header states them.
     /// </summary>
     private static (LargeSignalConditions C, double[] Pin, Dictionary<string, double[]> Columns) SweepFromLoadpull(Context ctx, CmcDataSet set)
     {
         var c = set.Conditions.LargeSignal!;
         string src = DataImport.ResolveSource(ctx.Dir, set.Sources[0]);
         if (!File.Exists(src)) throw new ModelingException(set.Sources[0], "the file does not exist.");
-        var (lp, fFile) = ReadLoadpull(src, set, c.FrequencyHz);
+        var (lp, fFile) = ReadLoadpull([src], set, c.FrequencyHz);
         var gamma = lp["GammaLoad"].ComplexValues;
         if (gamma.Length != 1)
             throw new ModelingException(set.Name, $"the file holds {gamma.Length} loads; a power sweep is one load's drive-up " +
@@ -641,6 +642,13 @@ public static class ModelValidation
             }
             loadHarm = h;
         }
+        var sourceHarm = c.SourceHarmonics;
+        if (sourceHarm.Count == 0)
+        {
+            var h = new List<Complex>();
+            for (int n = 2; lp.Contains(LoadpullWaves.HarmonicSourceZName(n)); n++) h.Add(lp[LoadpullWaves.HarmonicSourceZName(n)].ComplexValues[0]);
+            sourceHarm = h;
+        }
         var filled = c with
         {
             FrequencyHz = c.FrequencyHz ?? fFile ?? throw new ModelingException(set.Name, "the frequency is not stated and the file does not carry one."),
@@ -649,6 +657,7 @@ public static class ModelValidation
             SourceZ = c.SourceZ ?? (lp.Contains("ZSource") ? lp["ZSource"].ComplexValues[0] : 50),
             LoadZ = c.LoadZ ?? (lp.Contains("ZLoad") ? lp["ZLoad"].ComplexValues[0] : Z(gamma[0])),
             LoadHarmonics = loadHarm,
+            SourceHarmonics = sourceHarm,
         };
         return (filled, cols["pin"], cols);
     }
@@ -763,9 +772,14 @@ public static class ModelValidation
     private static ValidationItem Loadpull(Context ctx, CmcDataSet set)
     {
         var c = set.Conditions.LargeSignal!;
-        string src = DataImport.ResolveSource(ctx.Dir, set.Sources[0]);
-        if (!File.Exists(src)) throw new ModelingException(set.Sources[0], "the file does not exist.");
-        var (meas, fFile) = ReadLoadpull(src, set, c.FrequencyHz);
+        var srcs = new List<string>();
+        foreach (string s in set.Sources)
+        {
+            string full = DataImport.ResolveSource(ctx.Dir, s);
+            if (!File.Exists(full)) throw new ModelingException(s, "the file does not exist.");
+            srcs.Add(full);
+        }
+        var (meas, fFile) = ReadLoadpull(srcs, set, c.FrequencyHz);
 
         double f0 = c.FrequencyHz ?? fFile ?? throw new ModelingException(set.Name, "the frequency is not stated and the file does not carry one.");
         var zSource = c.SourceZ ?? (meas.Contains("ZSource") ? meas["ZSource"].ComplexValues[0] : 50);

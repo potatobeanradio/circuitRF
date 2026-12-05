@@ -3159,10 +3159,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             FileTypeFilter =
             [
                 new FilePickerFileType("Loadpull / Data Files")
-                    { Patterns = [.. RfCore.Loadpull.LoadpullFiles.Patterns, "*.npy", "*.ds", .. CircuitRF.Ui.Controls.TouchstonePatterns.Snp] },
+                    { Patterns = [.. RfCore.Loadpull.LoadpullFiles.Patterns, "*.npy", "*.ds", "*.mdf", "*.mdif", .. CircuitRF.Ui.Controls.TouchstonePatterns.Snp] },
                 new FilePickerFileType("Loadpull (SPL)")  { Patterns = ["*.spl"] },
                 new FilePickerFileType("Loadpull (LPCW)") { Patterns = ["*.lpcwave"] },
                 new FilePickerFileType("Loadpull waves (CST, SATWAVE)") { Patterns = ["*.cst", "*.satwave"] },
+                new FilePickerFileType("Power sweep (SAT)") { Patterns = ["*.sat"] },
+                new FilePickerFileType("Multi-bias MDIF") { Patterns = ["*.mdf", "*.mdif"] },
                 new FilePickerFileType("NumPy Array")     { Patterns = ["*.npy"] },
                 new FilePickerFileType("Binary dataset (*.ds)") { Patterns = ["*.ds"] },
                 new FilePickerFileType("Touchstone")      { Patterns = CircuitRF.Ui.Controls.TouchstonePatterns.Snp },

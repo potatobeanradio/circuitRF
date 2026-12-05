@@ -1,0 +1,155 @@
+---
+title: Process Kits
+slug: reference/process-kits.html
+doc-kind: Reference Guide
+breadcrumb: Docs > Reference > Process Kits
+lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.
+keywords: process kit, PDK, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
+---
+
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#what">What a process kit is</a></li>
+<li><a href="#fields">The four process fields</a></li>
+<li><a href="#method">The method</a></li>
+<li><a href="#traps">Traps</a></li>
+</ol>
+</nav>
+
+<h2 id="what">What a process kit is</h2>
+
+A process kit is a folder holding one technology file (`.ctech`) that describes a semiconductor process
+completely, the transistor models fitted for it (`.cmodel`), and the Model Composer documents that
+produced them (`.cmc`). It is built from what a foundry gives its customers: the design manual, the
+model handbook, the readable text files in its tool kits, and the measurement data. Nothing the foundry
+encrypts or compiles is used.
+
+A kit is built from licensed documents and stays with the licensee. Each user builds their own from
+their own copy.
+
+The technology file is an ordinary `.ctech` (`reference technology` lists every field). The MMIC
+passives - MIMCAP, TFR, SPIRAL, OCTSPIRAL, AIRBRIDGE - and every EM engine read it as they read any
+technology, so a correct stackup is all they need.
+
+<h2 id="fields">The four process fields</h2>
+
+Four optional fields make a technology a process description. A technology without them reads and saves
+exactly as before.
+
+| Field | What it holds | Checked by `check` |
+|---|---|---|
+| `Sources` | Where each value came from: a value's path, and the document, page and table it was read from | Every path names a value |
+| `Stated` | Values a document states that circuitRF can also derive: a capacitance density, a sheet resistance, a thickness | The derived value agrees within the tolerance |
+| `UncheckedRules` | Design rules no DRC rule kind expresses, kept as text with a reason | The reason is known; the layers exist |
+| `Devices` | The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it | Ranges are consistent; the model exists, loads and has the declared terminals |
+
+**A path** names properties by their JSON names, separated by dots, and selects a list element by its
+`Name` in brackets - never by its position, so reordering a list does not move a source onto a different
+value:
+
+```
+Stackup.Layers[SiN].ThicknessDbu
+DrcRules[M1.W.1].ValueDbu
+Materials[GaAs].Epsr
+Devices[FET-A].Parameters[NOF].Max
+```
+
+A path that stops at an element (`Materials[GaAs]`) sources everything in it.
+
+**Stated values** are how a rounded or mistyped value is caught. For a capacitor dielectric the
+technology gives ε₀·εr/t; for a metal it gives 1/(σ·t). When the document's figure and the
+technology's differ by more than the tolerance (2 % for capacitance density, 10 % for sheet resistance,
+1 % for thickness, unless the entry sets its own), `check` warns with both numbers and the fields the
+derived one came from. It is a warning, not an error, so the file still opens while you decide which
+document to believe; record the decision in `Sources`.
+
+```json
+"Stated": [
+  { "Name": "MIM density", "Quantity": "CapacitanceDensity", "Of": "SiN",
+    "Value": 600, "Unit": "pF/mm2" }
+]
+```
+
+**Unchecked rules** carry a reason: `NoRuleKind` (a measurement no DRC rule kind makes), `Conditional`
+(applies only with an option), `Prose` (a requirement in words - often one a device's layout generator
+enforces by construction) or `NotGeometric` (electrical or assembly guidance). A DRC run never reads as
+clean on a rule it did not check.
+
+**Devices** have a `Kind` - `Fet`, `SwitchFet` or `Diode` - and parameters with `Min`, `Max` and an
+optional `Step` (2 for an even finger count). A model path and measurement paths are relative to the
+`.ctech`'s folder, or absolute; measurement data is referenced, never copied.
+
+`check <file.ctech>` ends with a one-line account: how many design rules are checked and how many are
+not, how many devices have a model, and how many process values have a source.
+`explain <file.ctech> --sources` lists every process value with its source, then every value without
+one - the list of what is still to do.
+
+<h2 id="method">The method</h2>
+
+The order an agent or a person works in. Each step names the tools that do it; steps marked *not yet
+available* are being built.
+
+1. **Inventory the delivery.** Which documents (design manual, model handbook, technology summary),
+   which readable tool-kit files (a substrate stack file, a layer tech file, a DRC deck), which
+   measurement files (DC-IV, multi-bias S-parameters, loadpull, noise). Encrypted model libraries,
+   encrypted layout-generator code, binary layout databases and compiled model libraries are not used.
+2. **Start the technology** from the shipped GaAs MMIC technology (`create what=workspace` with
+   `tech=mmic-GaAs_2LM_100um`, then copy its `.ctech`). *A dedicated "create a process kit" step is not
+   yet available.*
+3. **Layers.** From the manual's layer table: each drawing layer's name and its stream number
+   (`Key`). Source each.
+4. **Stackup and materials.** Substrate, dielectric films, metals, vias, resistive films, from the
+   manual and the handbook. Source each value.
+5. **Cross-check.** Compare every value that also appears in a readable tool-kit file; add the
+   manual's derived figures as `Stated` entries. `check` until no `stated-disagrees` warning is left
+   unexplained.
+6. **Rules.** Each rule row becomes a `DrcRule` or an `UncheckedRules` entry with its reason.
+7. **Sources.** `explain --sources` until nothing important is unsourced.
+8. **Devices.** Declare each from the handbook: terminals, parameters, validated sizes. The measurements
+   import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
+   (`.mdf`, `.mdif`) and scalar loadpull power sweeps (`.sat`, one file per load, a folder as a set of
+   loads); `reference model-data` shows each format. *Fitting each device and validating it on
+   held-out loadpull data is not yet available as a guided step.*
+9. **Prove the kit.** A workspace on it; a MIMCAP and a SPIRAL placed and simulated; an EM dry run on
+   its stackup. *Placing the kit's transistors is not yet available.*
+
+<h2 id="traps">Traps</h2>
+
+What goes wrong, how it shows, and what to do.
+
+- **A manual rounds a dielectric thickness.** The capacitance density it states will not match
+  ε₀·εr/t at the rounded thickness. Add the density as a `Stated` value; if a stack file gives a
+  thickness that reproduces it, prefer that and say so in `Sources`.
+- **A metal's conductivity disagrees with its sheet resistance.** Sheet resistance is per square,
+  thickness is per film, and 1/(σ·t) should match the stated sheet resistance within a few percent for
+  an evaporated or plated metal. A larger difference usually means the thickness in one document is a
+  different stack (with or without a plating or seed layer).
+- **One layer, two thicknesses.** A process may offer the same metal at two thicknesses as an option.
+  The option's rules are `Conditional`; the stackup describes the one the design uses.
+- **Optional layers.** A layer table may mark layers optional; rules on them apply only with the option.
+- ***min*, *max* and *fixed* share one column.** The column decides the rule's kind, not the wording of
+  its description. A *fixed* dimension is a minimum and a maximum at one value.
+- **Rule numbers often encode a stream number**, which is not a layer name. Match rules to layers by
+  name in the manual's layer table.
+- **Prose rules** ("must overlap", "forbidden without", "fingers are fed from one side") are either a
+  `MustBeEmpty` rule on a derived region or a `Prose` unchecked rule a device's layout enforces.
+- **Validated sizes are a range, not a suggestion.** A fitted model used outside them is an
+  extrapolation; record the range in the device's parameters so `check` flags an instance outside it.
+- **Model handbooks publish interfaces, not models.** Parameter names, validated sizes and
+  model-versus-measurement plots - no equations and no parameter values. The plots are images: useful to
+  eyeball a fit, not data.
+- **Bias at the instrument is not bias at the device.** Measurement files may record the bias at the
+  source, not at the device's terminals. Model Composer records where each data set's bias was measured;
+  set it before fitting.
+- **Loadpull files state harmonic loads.** A power sweep at a load that is not 50 Ω usually also states
+  the second-harmonic source and load. A comparison that leaves those at 50 Ω compares a different
+  circuit.
+- **The reference plane is stated per file.** A loadpull or S-parameter file says where its plane is
+  (at the device, or at the probe tips with pads). Two files with different planes are not comparable
+  until one is moved; check the header of each before fitting or validating.
+- **Gate current turns positive at high drive.** Near compression the gate conducts forward, and a
+  power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
+  until that point and then departs from both.
+- **A tool kit's "model accuracy" project holds a test setup**, not simulated results: data-file names
+  and bias sweeps, with nothing to compare against unless the commercial tool is run.

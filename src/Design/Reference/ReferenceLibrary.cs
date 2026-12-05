@@ -74,6 +74,9 @@ public static class ReferenceLibrary
         "cosimulation",
         // A receive chain's budget: the .cchain format, its parts and the formulas the `chain` verb applies.
         "chain-budget",
+        // brief-pk-1 R-pk1-6: a semiconductor process as a technology — the four process fields, the method of building
+        // one from a foundry's documents, and its traps.
+        "process-kits",
         ComponentNotesTopic,
     ];
 

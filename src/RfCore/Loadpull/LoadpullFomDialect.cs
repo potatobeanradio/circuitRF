@@ -119,7 +119,20 @@ namespace RfCore.Loadpull
             ["Pout_3f0_dBm"]      = new("Pout_3f0_dBm", FomScale.PassThrough),
             ["PinDel_2f0_dBm"]    = new("PinDel_2f0_dBm", FomScale.PassThrough),
             ["PinDel_3f0_dBm"]    = new("PinDel_3f0_dBm", FomScale.PassThrough),
+
+            // ── A scalar power-sweep file's columns (brief PK-4): no waves, the metrics as measured ─
+            // Pin is the drive at the device's plane and Gain = Pout − Pin, so Pin reads as the available power and Gain as
+            // Gt. Each gives way to a wave column naming the same quantity in a file that has both (ScalarNames).
+            ["Pin[dBm]"]          = new("PavlDbm",    FomScale.PassThrough),
+            ["Pout[dBm]"]         = new("Pout_dBm",   FomScale.PassThrough),
+            ["Gain[dB]"]          = new("Gt_dB",      FomScale.PassThrough),
+            ["PAEff[%]"]          = new("PAE",        FomScale.PassThrough),
+            ["OutEff[%]"]         = new("Efficiency", FomScale.PassThrough),
         };
+
+        /// <summary>The scalar power-sweep column names above: each is read only when no other column names its quantity.</summary>
+        public static readonly IReadOnlySet<string> ScalarNames =
+            new HashSet<string>(["Pin[dBm]", "Pout[dBm]", "Gain[dB]", "PAEff[%]", "OutEff[%]"], StringComparer.OrdinalIgnoreCase);
 
         public static double Apply(double v, FomScale scale) => scale switch
         {

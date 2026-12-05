@@ -58,6 +58,22 @@ public sealed class CtechFile
     /// <summary>brief-em3d-73 R-em3d73-3a — thermal boundary resistances between material pairs (additive), omitted when
     /// null.</summary>
     public List<TechThermalInterface>? ThermalInterfaces { get; set; }
+
+    /// <summary>brief-pk-1 — where each value came from: a value's path → its source. Paths name properties by JSON
+    /// name and select a list element by its Name (<c>Stackup.Layers[SiN].ThicknessDbu</c>); omitted when null.</summary>
+    public Dictionary<string, string>? Sources { get; set; }
+
+    /// <summary>brief-pk-1 — values a document states that circuitRF also derives (capacitance density, sheet
+    /// resistance, thickness), compared by <c>check</c>; omitted when null.</summary>
+    public List<StatedValue>? Stated { get; set; }
+
+    /// <summary>brief-pk-1 — design rules kept as text because no DrcRule expresses them; a DRC run reports them as
+    /// not checked. Omitted when null.</summary>
+    public List<UncheckedRule>? UncheckedRules { get; set; }
+
+    /// <summary>brief-pk-1 — the process's transistors and diodes: terminals, parameters with validated ranges,
+    /// validated sizes, the .cmodel implementing each and the measurements behind it. Omitted when null.</summary>
+    public List<ProcessDevice>? Devices { get; set; }
 }
 
 /// <summary>Reads and writes .ctech files. Framework-free (no Avalonia / Skia).</summary>
@@ -324,6 +340,10 @@ public static class TechPersistence
         Materials            = tech.Materials.Count > 0 ? [.. tech.Materials] : null,
         Bodies               = tech.Bodies.Count > 0 ? [.. tech.Bodies] : null,
         ThermalInterfaces    = tech.ThermalInterfaces is { } ti ? [.. ti] : null,
+        Sources              = tech.Sources is { Count: > 0 } src ? new(src) : null,
+        Stated               = tech.Stated is { Count: > 0 } st ? [.. st] : null,
+        UncheckedRules       = tech.UncheckedRules is { Count: > 0 } ur ? [.. ur] : null,
+        Devices              = tech.Devices is { Count: > 0 } dv ? [.. dv] : null,
     };
 
     private static Technology FromFileModel(CtechFile file)
@@ -371,5 +391,9 @@ public static class TechPersistence
         Materials            = file.Materials is { Count: > 0 } tm ? [.. tm] : [],
         Bodies               = file.Bodies is { Count: > 0 } tb ? [.. tb] : [],
         ThermalInterfaces    = file.ThermalInterfaces is { } fti ? [.. fti] : null,
+        Sources              = file.Sources is { Count: > 0 } fsrc ? new(fsrc) : null,
+        Stated               = file.Stated is { Count: > 0 } fst ? [.. fst] : null,
+        UncheckedRules       = file.UncheckedRules is { Count: > 0 } fur ? [.. fur] : null,
+        Devices              = file.Devices is { Count: > 0 } fdv ? [.. fdv] : null,
     };
 }

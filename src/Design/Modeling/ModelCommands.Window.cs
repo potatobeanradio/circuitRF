@@ -167,7 +167,7 @@ public static partial class ModelCommands
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         var raw = new List<string>();
-        if (set.Sources.Count > 0 && set.Import.Format is ImportSettings.Csv or ImportSettings.Touchstone)
+        if (set.Sources.Count > 0 && set.Import.Format is ImportSettings.Csv or ImportSettings.Touchstone or ImportSettings.Mdif)
         {
             string first = DataImport.ResolveSource(dir, set.Sources[0]);
             if (File.Exists(first))

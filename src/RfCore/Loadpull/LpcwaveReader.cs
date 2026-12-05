@@ -314,7 +314,10 @@ namespace RfCore.Loadpull
             // Both map to PavlDbm, and they are not the same power: in a measured file Psource sat 24 dB below PinWaves (a
             // driver between them), while the file's own transducer gain is PoutWaves − PinWaves. So a file stating
             // PinWaves takes it, load by load, and its Psource is not read as PavlDbm.
+            // A scalar power-sweep file (brief PK-4) states the device-plane drive as Pin[dBm], with Gain[dB] = Pout − Pin; it
+            // is taken as PinWaves is, and only when the file has no PinWaves.
             int pinWavesIdx = Col("PinWaves[dBm]"), psourceIdx = Col("Psource[dBm]");
+            if (pinWavesIdx < 0) pinWavesIdx = Col("Pin[dBm]");
             int pinRelIdx = pinWavesIdx >= 0 ? pinWavesIdx : psourceIdx;
             bool perLoadDrive = pinWavesIdx >= 0;
 
@@ -322,6 +325,9 @@ namespace RfCore.Loadpull
             for (int i = 0; i < columns.Count; i++)
                 if (LoadpullFomDialect.Map.TryGetValue(columns[i], out var entry) && !(perLoadDrive && i == psourceIdx))
                     fomCols.Add((i, entry.CanonicalName, entry.Scale));
+            // A scalar column gives way to any other column naming the same quantity (Pout[dBm] to PoutWaves[dBm]).
+            fomCols.RemoveAll(c => LoadpullFomDialect.ScalarNames.Contains(columns[c.RelIdx])
+                                   && fomCols.Exists(o => o.CanonicalName == c.CanonicalName && !LoadpullFomDialect.ScalarNames.Contains(columns[o.RelIdx])));
 
             // ── Raw derivation input columns (not in dialect Map) ────────────────
             int ginMagRelIdx  = -1, ginPhRelIdx  = -1;

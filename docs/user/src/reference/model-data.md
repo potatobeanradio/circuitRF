@@ -4,7 +4,7 @@ slug: reference/model-data.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Model Data
 lede: The data a Model Composer model is built from — what it needs, how to sample it in another simulator, and the file formats, each with an example to copy.
-keywords: Model Composer, data formats, import, .mat, .npz, .npy, .ds, binary simulation dataset, CSV, Touchstone, simulated tables, design kit, reference kit, DC I-V, Y-parameters, S-parameters, capacitance table, bias grid, array layout, dry run, MATLAB, NumPy, scipy.io.savemat, numpy.savez
+keywords: Model Composer, data formats, import, MDIF, .mdf, .mdif, multi-bias, .sat, power sweep, P1dB, P3dB, .mat, .npz, .npy, .ds, binary simulation dataset, CSV, Touchstone, simulated tables, design kit, reference kit, DC I-V, Y-parameters, S-parameters, capacitance table, bias grid, array layout, dry run, MATLAB, NumPy, scipy.io.savemat, numpy.savez
 ---
 
 <nav class="toc">
@@ -77,7 +77,7 @@ bias, and the ports, nothing else.
 | Capacitances (optional) | The core's operating-point capacitances, where the simulator reports them | The same bias grid | `cgs`, `cgd`, `cds` and optionally `cm`, or the matrix `C` |
 | Temperature | Both sweeps at two or more temperatures | Spanning the junction temperatures the circuit reaches: the ambient plus the heating | A `T` grid axis, or one value per point |
 | Pulsed I–V (optional) | Transient: hold the quiescent bias until the trap and thermal states settle, step to the pulse bias, sample the currents at the sample delay | One run per quiescent point | A CSV per quiescent point, stating `Quiescent`, `PulseWidth` and `SampleDelay` |
-| Large signal (validation) | Harmonic balance: a power sweep at the operating bias, a two-tone sweep, a loadpull | Drive up into compression | A power or two-tone sweep as a [CSV](#format-large-signal); a loadpull as `.spl`, `.lpcwave`, `.satwave` or `.cst` |
+| Large signal (validation) | Harmonic balance: a power sweep at the operating bias, a two-tone sweep, a loadpull | Drive up into compression | A power or two-tone sweep as a [CSV](#format-large-signal); a loadpull as `.spl`, `.lpcwave`, `.satwave`, `.sat` or `.cst` |
 
 **Settings on that side.** Each of these, missed, gives a model that is right at the operating point and wrong
 elsewhere:
@@ -130,9 +130,10 @@ copied, extended with more rows or arrays, and imported as shown. The
 |---|---|---|
 | I–V from a source-measure unit, a pulsed I–V system or a simulator's DC sweep | [CSV or TSV](#format-csv), one row per bias | `DcIv`, `PulsedIv` |
 | S-parameters from a network analyser, or a simulator's S at each bias | [A folder of Touchstone files](#format-touchstone), one per bias | `SParams`, `PulsedSParams` |
+| Many biases in one text file: S-parameter blocks, DC sweep blocks, or both | [MDIF](#format-mdif) (`.mdf`, `.mdif`) | `SParams`, `PulsedSParams` from its network blocks; `DcIv`, `PulsedIv` from its DC blocks |
 | A simulator's tables: currents with Y, S or capacitances, over a bias grid | [Named arrays](#format-arrays): `.mat`, `.npz`, a [binary simulation dataset](#format-ds) (`.ds`) or circuitRF's `.npy` | `SimulatedTables` (also `DcIv`) |
 | Power sweeps and two-tone sweeps | [CSV](#format-large-signal) | `LargeSignal` |
-| Loadpull | `.spl`, `.lpcwave`, `.satwave` or `.cst`; a file of one load (a `.satwave`, or a `.cst` with one block) is also a power sweep, its source and load, frequency and bias read from the file | `LargeSignal` |
+| Loadpull | `.spl`, `.lpcwave`, `.satwave`, `.sat` or `.cst`; a file of one load (a `.satwave`, a [`.sat` power sweep](#format-sat), or a `.cst` with one block) is also a power sweep, its source and load, frequency and bias read from the file | `LargeSignal` |
 
 Currents are positive **into** the terminal, in every format. Gate is port 1 and drain port 2, with the source
 grounded.
@@ -204,6 +205,53 @@ spaces:
 
 with `--pattern "Vgs = {vgs} V Vds = {vds} V Id = {id:mA} mA" --pattern-source comment`. The cold-FET points are files
 like any other, at `Vds = 0`.
+
+### Many biases in one MDIF file {#format-mdif}
+
+An MDIF file holds every bias in one text file. `VAR` lines set the bias for the blocks after them; a block opens with
+`BEGIN <kind>` and closes with `END` (any case; a new `VAR` line or the end of the file also closes one). A `%` line
+names the columns, each with an optional type, `(real)`, `(int)` or `(string)`; a string is text, never a number.
+Comment lines start with `!`. A network block (`ACDATA`) carries a Touchstone option line, and its columns are the
+frequency and the two parts of each S element in the option line's form (`MA`, `RI` or `DB`):
+
+```
+!S2P data
+VAR VGS = -0.4
+VAR VDS = 3
+!IDS= 12.3 mA; IGS= -0.001 mA
+BEGIN ACDATA
+# GHZ S MA R 50
+% F n11x n11y n21x n21y n12x n12y n22x n22y
+1	0.981	-12.5	4.10	168.2	0.012	81.0	0.612	-6.4
+2	0.962	-24.8	3.95	156.9	0.023	72.4	0.598	-12.1
+END
+```
+
+A DC block holds swept voltages and currents, one row each, with the stepped bias in its `VAR` line:
+
+```
+VAR vd(real)=3
+Begin dciv
+%vg(real) id(real) ig(real)
+-1.0	1.2E-06	-3.4E-08
+-0.5	2.1E-02	-1.0E-08
+End
+```
+
+```
+circuitrf model import fet.cmc fet.mdf --as SParams --condition ReferencePlane=device
+circuitrf model import fet.cmc fet_iv.mdf --as DcIv --condition AmbientC=25
+```
+
+Each network block is one bias point and each DC row is one. A quantity is read from the row's column first, then
+the block's variables, then a `name = value unit` its comments state — so a measured current written in a comment is
+kept. Without a map, `vgs` is found as `VGS`/`VG`, `vds` as `VDS`/`VD`, `id` as `ID`/`IDS` and `ig` as `IG`/`IGS`
+(any case), and the import says which it took; `--map VGATE=vgs` names any other. Voltages and currents in columns
+and variables are in volts and amps unless the map gives a unit (`--map vg=vgs:mV`); a comment's value carries its own.
+A set reads the blocks of its kind; every other block, and every block kind other than network data (`ACDATA`) and DC
+data (`DCIV`, `DCDATA`, `DC`), is listed in the import's notes as not read. A network block reads to exactly the
+matrices the same numbers give in a Touchstone file. The Data Display opens an MDIF file too: `S` over the biases,
+and each DC column in the group `DC`.
 
 ### Simulated tables as named arrays {#format-arrays}
 
@@ -362,6 +410,37 @@ circuitrf model import fet.cmc psweep.csv --as LargeSignal --map Pin=pin:dBm --m
 
 A two-tone sweep is the same with `--condition LargeSignal.Measurement=TwoTone`, `LargeSignal.SpacingHz` and the
 `im3`/`im5` columns.
+
+### A power sweep at one load, as a `.sat` file {#format-sat}
+
+A `.sat` file is one load's drive sweep. Its `!` header states the frequency, the reference impedances, the source
+and load terminations at the fundamental and at each harmonic (`F0`, `F1`, …, with the frequency each one is at),
+and the reference plane. A `! TITLES:` line names the columns:
+
+```
+! Frequency: 10 GHz
+! Char.Impedances = Source: 50 + 0j Ohm   Load: 50 + 0j Ohm
+! Load Frequencies = F0: 10 GHz   F1: 20 GHz
+! Load Impedances (Polar) = F0: 0.500<40.0(deg)  F1: 0.600<-170.0(deg)
+! Source Frequencies = F0: 10 GHz   F1: 20 GHz
+! Source Impedances (Polar) = F0: 0.650<60.0(deg)  F1: 0.700<-100.0(deg)
+! Reference Plane = DUT
+! TITLES:  V1[V]  V2[V]  I1[uA]  I2[mA]  Pin[dBm]  Pout[dBm]  Gain[dB]  PAEff[%]  Psource[dBm]  OutEff[%]
+  -0.40  3.50  -0.85  4.6  -15.0  -3.0  12.0  2.6  -33.0  2.8
+```
+
+```
+circuitrf model import fet.cmc sweep.sat --as LargeSignal --condition LargeSignal.Measurement=PowerSweep
+```
+
+`Pin` is the drive at the device's plane and is the sweep's input power (`Psource`, the generator's setting, is not);
+`Gain` is `Pout − Pin`. `V1`/`I1` are the gate bias and current and `V2`/`I2` the drain's. The terminations above the
+fundamental are the ones the validation simulates, source and load both, so a harmonic load that is not 50 Ω is
+reproduced. The reference plane is kept with the data. A folder of `.sat` files is a set of loads.
+
+Pout at compression is read from the sweep's **peak** gain, not its first: a class-AB bias expands before it
+compresses. P1dB and P3dB are interpolated between the two drives either side, and a sweep that never compresses
+that far has none — it is never extrapolated.
 
 ## Checking a file before importing it {#dry-run}
 

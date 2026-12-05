@@ -52,6 +52,7 @@ public static partial class DataImport
         {
             ImportSettings.Touchstone => TouchstoneSet(set, cmcDirectory, rc),
             ImportSettings.Csv        => Csv(set, cmcDirectory, rc),
+            ImportSettings.Mdif       => Mdif(set, cmcDirectory, rc, notes),
             _ when ImportSettings.IsArrayFormat(set.Import.Format) => Arrays(set, cmcDirectory, rc, notes),
             _ => throw new DataImportException(set.Name, $"'{set.Import.Format}' is not an import format."),
         };

@@ -95,7 +95,12 @@ public static class TechValidation
     /// stackup rather than three times per via (both span ends and the wall thickness) — every one
     /// of which is unfixable until the conductors exist.</para>
     /// </summary>
-    public static IReadOnlyList<TechProblem> Analyze(Technology tech)
+    public static IReadOnlyList<TechProblem> Analyze(Technology tech) => Analyze(tech, null);
+
+    /// <summary>As <see cref="Analyze(Technology)"/>, with the file's path so the process fields' paths
+    /// (a device's <c>.cmodel</c> and measurements, brief-pk-1) can be checked against the disk. Without it
+    /// those checks are skipped.</summary>
+    public static IReadOnlyList<TechProblem> Analyze(Technology tech, string? ctechPath)
     {
         var problems = new List<TechProblem>();
         var knownLayers = new HashSet<LayerKey>();
@@ -456,6 +461,7 @@ public static class TechValidation
         ValidateInterchange(tech, problems);
         ValidateMaterials(tech, problems);
         ValidateBodies(tech, knownLayers, problems);
+        TechProcessValidation.Validate(tech, ctechPath, problems);
 
         return problems;
     }
@@ -504,6 +510,34 @@ public static class TechValidation
         public const string BodySitsOnUnknown       = "tech.body.sits-on-unknown";
         public const string BodyNameClash           = "tech.body.name-clash";
         public const string BodyOutlineLayerUnknown = "tech.body.outline-layer-unknown";
+        // brief-pk-1 R-pk1-2 — the process fields (TechProcessValidation).
+        /// <summary>A Sources path that is malformed or names no value (error).</summary>
+        public const string SourceUnresolved          = "tech.process.source-unresolved";
+        /// <summary>A Sources path selecting by name in a list whose elements have no Name (error).</summary>
+        public const string SourceUnnamedList         = "tech.process.source-unnamed-list";
+        /// <summary>A stated value that cannot be compared: unknown quantity or unit, a name used twice, an Of naming
+        /// nothing, or an entry lacking what the quantity needs (error).</summary>
+        public const string StatedUnresolved          = "tech.process.stated-unresolved";
+        /// <summary>A stated value and the technology's own differing beyond the tolerance (warning).</summary>
+        public const string StatedDisagrees           = "tech.process.stated-disagrees";
+        /// <summary>An unchecked rule with an unknown reason or a name used twice (error).</summary>
+        public const string UncheckedRuleInvalid      = "tech.process.unchecked-rule-invalid";
+        /// <summary>An unchecked rule naming a layer the table lacks (warning).</summary>
+        public const string UncheckedRuleUnknownLayer = "tech.process.unchecked-rule-unknown-layer";
+        /// <summary>Two devices with one name (error).</summary>
+        public const string DeviceDuplicate           = "tech.process.device-duplicate";
+        /// <summary>A device with an unknown kind, no terminals or a parameter declared twice (error).</summary>
+        public const string DeviceInvalid             = "tech.process.device-invalid";
+        /// <summary>A device parameter's range, default or step inconsistent, or a validated size outside it (error).</summary>
+        public const string DeviceParameterRange      = "tech.process.device-parameter-range";
+        /// <summary>A device's .cmodel missing or not loading (error).</summary>
+        public const string DeviceModelMissing        = "tech.process.device-model-missing";
+        /// <summary>A device's terminal count differing from its .cmodel's (error).</summary>
+        public const string DeviceModelTerminals      = "tech.process.device-model-terminals";
+        /// <summary>A device's fit or validation data path missing on this machine (warning).</summary>
+        public const string DeviceDataMissing         = "tech.process.device-data-missing";
+        /// <summary>The one-line account of how much of the process is checked and sourced (info).</summary>
+        public const string ProcessSummary            = "tech.process.summary";
         /// <summary>AA-1 — a layer's sheet resistance stated as zero or negative.</summary>
     }
 

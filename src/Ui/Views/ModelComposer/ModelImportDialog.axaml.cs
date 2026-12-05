@@ -37,7 +37,8 @@ public partial class ModelImportDialog : Window
                     new FilePickerFileType("Data")
                     {
                         Patterns = [.. CircuitRF.Ui.Controls.TouchstonePatterns.Snp,
-                                    "*.csv", "*.tsv", "*.txt", "*.npy", "*.npz", "*.mat", "*.ds", .. RfCore.Loadpull.LoadpullFiles.Patterns],
+                                    "*.csv", "*.tsv", "*.txt", "*.npy", "*.npz", "*.mat", "*.ds", "*.mdf", "*.mdif",
+                                    .. RfCore.Loadpull.LoadpullFiles.Patterns],
                     },
                     new FilePickerFileType("All Files") { Patterns = ["*.*"] },
                 ],

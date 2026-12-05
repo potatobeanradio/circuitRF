@@ -130,6 +130,10 @@ public sealed record ImportSettings
     /// <summary>A binary simulation dataset (<c>.ds</c>): its arrays named <c>Group.Variable</c> (see
     /// <c>RfCore.Export.BinaryDatasetReader</c>).</summary>
     public const string Ds = "ds";
+    /// <summary>A multi-bias MDIF text file (<c>.mdf</c>, <c>.mdif</c>): <c>VAR</c> lines heading network or DC blocks
+    /// (brief PK-4). <see cref="Arrays"/> may name the variable, column or stated quantity each of <c>vgs</c>, <c>vds</c>,
+    /// <c>id</c>, <c>ig</c> and <c>T</c> is read from; without it the usual spellings are found by name.</summary>
+    public const string Mdif = "mdif";
 
     /// <summary>True for the formats whose sources are named arrays mapped by <see cref="Arrays"/>.</summary>
     public static bool IsArrayFormat(string format) => format is Npy or Mat or Npz or Ds;
@@ -155,7 +159,7 @@ public sealed record ImportSettings
     /// <summary>CSV/TSV: the delimiter; inferred from the first row when absent.</summary>
     public string? Delimiter { get; init; }
 
-    /// <summary>.npy/.mat/.npz: quantity → array name.</summary>
+    /// <summary>.npy/.mat/.npz: quantity → array name. MDIF: quantity → the variable, column or stated quantity it is read from.</summary>
     public IReadOnlyDictionary<string, string>? Arrays { get; init; }
 
     /// <summary>.npy/.mat/.npz: quantity → the unit its array's numbers are in, for a quantity not in SI (<c>freq</c> in

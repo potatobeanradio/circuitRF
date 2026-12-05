@@ -2,7 +2,8 @@
 //  LoadpullFiles.cs — the one way a loadpull file is opened
 //
 //  Brief LPW, R-lpw-6. Four formats read into the same canonical
-//  loadpull DataSet: .spl, .lpcwave, .satwave and .cst. Every place that
+//  loadpull DataSet: .spl, .lpcwave, .satwave (also .sat, the scalar
+//  power sweep with the same header — brief PK-4) and .cst. Every place that
 //  opens one — the Data Display's library, `render`, the Model Composer's
 //  validation — calls Read here, so a file that opens in one opens in all
 //  of them, and a fifth format is added in one place. A source scan
@@ -21,10 +22,10 @@ namespace RfCore.Loadpull
     public static class LoadpullFiles
     {
         /// <summary>The extensions this dispatcher reads, with the dot, lower case.</summary>
-        public static readonly IReadOnlyList<string> Extensions = new[] { ".spl", ".lpcwave", ".satwave", ".cst" };
+        public static readonly IReadOnlyList<string> Extensions = new[] { ".spl", ".lpcwave", ".satwave", ".sat", ".cst" };
 
         /// <summary>File-picker patterns for <see cref="Extensions"/> (<c>*.spl</c>, …).</summary>
-        public static readonly IReadOnlyList<string> Patterns = new[] { "*.spl", "*.lpcwave", "*.satwave", "*.cst" };
+        public static readonly IReadOnlyList<string> Patterns = new[] { "*.spl", "*.lpcwave", "*.satwave", "*.sat", "*.cst" };
 
         /// <summary>True when <paramref name="extension"/> (with or without the dot) is a loadpull file's.</summary>
         public static bool IsLoadpullExtension(string? extension) => FormatOfExtension(extension) is not null;
@@ -38,7 +39,7 @@ namespace RfCore.Loadpull
             {
                 ".spl"     => LoadpullFileFormat.Spl,
                 ".lpcwave" => LoadpullFileFormat.Lpcwave,
-                ".satwave" => LoadpullFileFormat.Satwave,
+                ".satwave" or ".sat" => LoadpullFileFormat.Satwave,
                 ".cst"     => LoadpullFileFormat.Cst,
                 _          => null,
             };
@@ -81,7 +82,30 @@ namespace RfCore.Loadpull
             LoadpullFileFormat.Lpcwave => LpcwaveReader.ReadLpcwave(path),
             LoadpullFileFormat.Satwave => SatwaveReader.Read(path),
             LoadpullFileFormat.Cst     => CstReader.Read(path),
-            _ => throw new FormatException($"'{Path.GetFileName(path)}' is not a loadpull file (.spl, .lpcwave, .satwave or .cst)."),
+            _ => throw new FormatException($"'{Path.GetFileName(path)}' is not a loadpull file (.spl, .lpcwave, .satwave, .sat or .cst)."),
         };
+
+        /// <summary>
+        /// Reads several files as one loadpull: one file as <see cref="Read"/>; several one-load files (<c>.sat</c>,
+        /// <c>.satwave</c>) as a set of loads, one grid point each in the order given (brief PK-4). Any other mixture is refused.
+        /// </summary>
+        public static DataSet ReadSet(IReadOnlyList<string> paths)
+        {
+            if (paths.Count == 1) return Read(paths[0]);
+            foreach (var p in paths)
+                if (Classify(p) != LoadpullFileFormat.Satwave)
+                    throw new FormatException($"'{Path.GetFileName(p)}' is not a one-load power sweep (.sat, .satwave); only those combine into a set of loads.");
+            return SatwaveReader.ReadLoads(paths);
+        }
+
+        /// <summary>The reference plane a file states (<c>! Reference Plane = DUT</c>), kept in its provenance; null when it states none.</summary>
+        public static string? StatedReferencePlane(DataSet data)
+        {
+            if (!data.Contains(LpcwaveReader.ProvenanceCube) || data[LpcwaveReader.ProvenanceCube].Axes[0].Labels is not { } lines) return null;
+            foreach (var l in lines)
+                if (l.StartsWith("Reference Plane", StringComparison.OrdinalIgnoreCase) && l.IndexOfAny(new[] { '=', ':' }) is int k and > 0)
+                    return l[(k + 1)..].Trim();
+            return null;
+        }
     }
 }

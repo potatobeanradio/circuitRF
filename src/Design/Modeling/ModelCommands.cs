@@ -92,7 +92,8 @@ public static partial class ModelCommands
             ".mat" => ImportSettings.Mat,
             ".npz" => ImportSettings.Npz,
             ".ds" => ImportSettings.Ds,
-            ".spl" or ".lpcwave" or ".satwave" or ".cst" => ImportSettings.Loadpull,   // RfCore's LoadpullFiles reads all four
+            ".mdf" or ".mdif" => ImportSettings.Mdif,
+            ".spl" or ".lpcwave" or ".satwave" or ".sat" or ".cst" => ImportSettings.Loadpull,   // RfCore's LoadpullFiles reads them all
             _ => null,
         };
     }

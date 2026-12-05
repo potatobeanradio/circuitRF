@@ -80,6 +80,7 @@ internal static class Explain
         bool wantFootprints = false, wantLook = false, wantTunables = false, wantMaterials = false, wantNets = false;
         IReadOnlyList<string>? snpEntries = null;
         bool wantComponentPorts = false;      // brief-emb-1 R-emb1-8
+        bool wantSources = false;             // brief-pk-1 R-pk1-3
         string? componentPortList = null;
         string? portAt = null;                // brief-icp-6 R-icp6-1
         ViewType? askedView = null;
@@ -151,6 +152,8 @@ internal static class Explain
                 // brief-sar-2 R-sar2-7 — a 3D setup's materials as the solver receives them, and the frequency each
                 // frequency-dependent one was evaluated at.
                 case "--materials": wantMaterials = true; continue;
+                // brief-pk-1 R-pk1-3 — a technology's process values: which have a source, and which do not yet.
+                case "--sources": wantSources = true; continue;
                 // brief-emb-1 R-emb1-8 — a 3D view's component ports as a run would build them; optionally the list to build
                 // instead of the setup's own (a following token that is an option or an existing path is not one).
                 case "--component-ports":
@@ -226,7 +229,8 @@ internal static class Explain
         int asked = (expr is null ? 0 : 1) + (reference is null ? 0 : 1) + (wantAnalyses ? 1 : 0)
                   + (wantCells ? 1 : 0) + (wantLayers ? 1 : 0) + (wantExtents ? 1 : 0)
                   + (wantFootprints ? 1 : 0) + (objectName is null ? 0 : 1) + (wantLook ? 1 : 0)
-                  + (wantTunables ? 1 : 0) + (wantMaterials ? 1 : 0) + (wantComponentPorts ? 1 : 0) + (wantNets ? 1 : 0);
+                  + (wantTunables ? 1 : 0) + (wantMaterials ? 1 : 0) + (wantComponentPorts ? 1 : 0) + (wantNets ? 1 : 0)
+                  + (wantSources ? 1 : 0);
         if (asked > 1) { JsonRun.Report(CliDiagnostics.ExplainOneQuestion()); return Usage(); }
         if (all && !wantCells) { JsonRun.Report(CliDiagnostics.ExplainAllNeedsCells()); return Usage(); }
 
@@ -269,7 +273,7 @@ internal static class Explain
                 solved = Solved.Of(Path.GetFullPath(path));          // brief-em3d-98 R-em3d98-8
                 break;
             case DocumentKind.Hertzon:         exit |= HznCli.Explain(path, designName, setupName, walks); break;
-            case DocumentKind.Technology:      exit |= ExplainTechnology(path, walks); break;
+            case DocumentKind.Technology:      exit |= ExplainTechnology(path, walks, wantSources); break;
             case DocumentKind.MaterialLibrary: ExplainMaterialLibrary(path, walks); break;
             // A circuit reports its workspace walk here; its analyses are --analysis's. (Brief 53 had put the technology case
             // between these and the walk, so every .cnl, .csch and cell was read as a .ctech — "';' is an invalid start".)
@@ -329,6 +333,10 @@ internal static class Explain
                   : kind == DocumentKind.EmSetup ? ExplainComponentPorts.WalkCem(path, componentPortList, walks, portAt)
                   : JsonRun.Fail(CliDiagnostics.ExplainOptionNotApplicable("--component-ports", DocumentKinds.Name(kind),
                                                                            "the component ports an EM setup (.c3d or .cem) builds on its layout's parts"));
+
+        if (wantSources && kind != DocumentKind.Technology)
+            exit |= JsonRun.Fail(CliDiagnostics.ExplainOptionNotApplicable("--sources", DocumentKinds.Name(kind),
+                                                                           "where a technology's process values came from"));
 
         if (wantMaterials && kind is not (DocumentKind.ThreeD or DocumentKind.EmSetup))
             exit |= JsonRun.Fail(CliDiagnostics.ExplainOptionNotApplicable("--materials", DocumentKinds.Name(kind),
@@ -449,7 +457,7 @@ internal static class Explain
         Console.Error.WriteLine("                            [--analysis [<name>]] [--ref <relative-ref>]");
         Console.Error.WriteLine("                            [--cells [--all]] [--layers] [--extents] [--nets] [--view <name>]");
         Console.Error.WriteLine("                            [--footprints] [--setup <name>] [--object <name>] [--look] [--device cpu|gpu] [--memory-limit <GB>]");
-        Console.Error.WriteLine("                            [--tunables [--snp-entries <SNP3,...|all>]] [--component-ports [\"C1,X1/Q3,cell:Seg\"|\"*\"] [--port-at pin|cell]]");
+        Console.Error.WriteLine("                            [--tunables [--snp-entries <SNP3,...|all>]] [--component-ports [\"C1,X1/Q3,cell:Seg\"|\"*\"] [--port-at pin|cell]] [--sources]");
         Console.Error.WriteLine("       circuitrf explain --pdk <kit> [<workspace>] [--python <interp>]");
         return 1;
     }
@@ -702,7 +710,7 @@ internal static class Explain
     /// contributed. A technology whose libraries refuse to load says so, with the refusal's own sentence,
     /// and exits 1.
     /// </summary>
-    private static int ExplainTechnology(string path, List<ResolutionStepJson> walks)
+    private static int ExplainTechnology(string path, List<ResolutionStepJson> walks, bool wantSources = false)
     {
         string full = Path.GetFullPath(path);
         Workspace(path, walks);
@@ -710,6 +718,24 @@ internal static class Explain
         Technology own;
         try { own = TechPersistence.LoadOwnFromFile(full); }
         catch (Exception ex) { JsonRun.Report(CliDiagnostics.ExplainUnreadable(path, ex.Message)); return 1; }
+
+        // brief-pk-1 R-pk1-3 — every process value with its source, then every one WITHOUT a source: the second list is
+        // the useful half, the to-do list of whoever is building the kit.
+        if (wantSources)
+        {
+            var values = TechSourcePaths.ProcessValues(own);
+            var missing = new List<(string Path, string Value)>();
+            foreach (var (valuePath, value) in values)
+            {
+                if (TechSourcePaths.SourceOf(own.Sources, valuePath) is { } source)
+                    walks.Add(new ResolutionStepJson($"sourced {valuePath}", full, value, source));
+                else missing.Add((valuePath, value));
+            }
+            foreach (var (valuePath, value) in missing)
+                walks.Add(new ResolutionStepJson($"unsourced {valuePath}", full, value, "no entry in Sources covers it"));
+            walks.Add(new ResolutionStepJson("sources", full, null,
+                $"{values.Count - missing.Count} of {values.Count} process values have a source"));
+        }
         if (own.MaterialLibraries is not { Count: > 0 } refs)
         {
             walks.Add(new ResolutionStepJson("material libraries", full, null,

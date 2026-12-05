@@ -431,6 +431,20 @@ voltages), and for S kinds `S[point, freq, i, j]` with one `Z0`, and a capacitan
 - **`.npy` / `.mat`**: bias arrays are per point, or the axes of a grid whose current or table array is
   shaped `[vgs, vds]` (or `[vds, vgs]`, detected from the shape). A Y table converts to S at the import's
   Z0 — exact and invertible, so one normalised form serves both.
+- **MDIF** (`.mdf`, `.mdif`, brief PK-4): `RfCore.Mdif.MdifReader` parses `VAR` sets and `BEGIN`/`END` blocks;
+  `DataImport.Mdif` takes the network (`ACDATA`) blocks into an S set, one point per block, and the DC (`DCIV`,
+  `DCDATA`, `DC`) blocks into a DC-IV set, one point per row. A quantity comes from the row's column, then the
+  block's `VAR`, then a `name = value unit` in its comments (a measured current); `Arrays` maps quantity → name,
+  else `vgs`/`vg`, `vds`/`vd`, `id`/`ids`, `ig`/`igs` are found by name and the notes say which. A network block
+  is handed to `TouchstoneIO.Read` as its own option line and number tokens in Touchstone order, so it imports to
+  the same matrices as a Touchstone file of the same numbers, bit for bit. A block of another kind, or an unknown
+  kind, is listed in the notes, never read. Point ids `<source>#<line>` and `<source>#<line>:<row>`.
+- **Loadpull** (validation only): `LoadpullFiles.ReadSet` — one file as it is, or several one-load power sweeps
+  (`.sat`, `.satwave`) as one set of loads. A `.sat` file is the `.satwave` header without wave columns
+  (`Pin`, `Pout`, `Gain`, `PAEff`, `OutEff`), read by `SatwaveReader`; its stated harmonic loads become
+  `GammaLoad_<n>f0` (a measured one stands) and its harmonic sources `ZSource_<n>f0`, which a PowerSweep set's
+  validation bench takes as `LoadHarmonics`/`SourceHarmonics` when the set states none.
+  `PowerSweepCompression` gives Pout at 1 and 3 dB below the sweep's peak Gt, NaN when not reached.
 
 `MatReader` (`src/RfCore/Export`) reads MAT v5 — numeric matrices, 1 × 1 structs of them (`s.field`),
 compressed elements, either byte order — and v7.3 through PureHDF. **Every array comes back in C order

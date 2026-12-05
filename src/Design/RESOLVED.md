@@ -33247,3 +33247,45 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
   numbers as before.
 - **A shape is hit in the order it is drawn.** Shapes draw behind wires and components, so `SchematicHitTest` tries
   them last, after net labels; a filled box otherwise took every click meant for a wire or a text inside it.
+
+## A technology as a process description: Sources, Stated, UncheckedRules, Devices (PK-1, 2026-12-04)
+
+`brief-pk-1-process-fields-and-validator.md`. Four optional fields on `Technology` and `CtechFile`
+(`TechProcess.cs`), checked by `TechProcessValidation` through `TechValidation.Analyze(tech, ctechPath)`.
+
+- **All four are null when absent and omitted on write**, like `MaterialLibraries` and `ThermalInterfaces`, so a
+  technology that uses none of them serialises exactly as before. No format-version bump.
+- **Every enumerated field is a string** (`StatedValue.Quantity`, `UncheckedRule.Reason`, `ProcessDevice.Kind`),
+  for `DeviceRule`'s reason: an unknown enum member throws in System.Text.Json and would make the whole technology
+  unloadable, where an unknown string is one `check` error listing the real values.
+- **A `Sources` path is resolved against the technology's own JSON** (`TechSourcePaths`), not by per-type code, so
+  every field the file holds is addressable, including ones added later. List elements are selected by their
+  `Name`, never their index. A path selecting by name in a list whose elements have no `Name` (`DrawingLayers`,
+  `Films`, `LvsTolerances`, `ThermalInterfaces`) is its own error, `source-unnamed-list`, rather than "names no
+  value": the fix is different (source the list as a whole). A selector may itself contain dots (`DrcRules[M1.W.1]`);
+  the parser reads brackets before separators, and `SourceOf` walks up past a bracketed selector as one segment.
+- **`Analyze` takes the file's path** because a device's `.cmodel` and measurement paths are relative to the
+  `.ctech`. Without it (the technology editor's call) those checks are skipped, not failed. `check` passes it.
+- **The terminal count of a FET's model is 3, plus 1 when the `.cmodel` has a `Thermal` network** — the
+  `ComposedFET`'s `g d s [t]`.
+- **Problems land on existing editor tabs**: `Sources` by the path's root (Layers, DrcRules → DRC, Materials,
+  otherwise Stackup), `Stated` and `Devices` on Stackup, `UncheckedRules` on DRC. A new `TechProblemArea` would have
+  had no tab and the problems would have been invisible in the editor.
+- **The brief's `DeviceUnknownKind` is `DeviceInvalid`** (`tech.process.device-invalid`), which also covers a device
+  with no terminals and a parameter declared twice.
+- **`explain --sources` reports through the walk list** (`sourced <path>` / `unsourced <path>`, then a count), so it
+  reaches both the text output and `--json` with no new record shape.
+- `reference process-kits` is an authored topic (`docs/user/src/reference/process-kits.md`); the curated topic cap in
+  `ReferenceCliVerbTests` went from 16 to 17 for it.
+
+## PK-4 — MDIF in Model Composer, and the loadpull set (2026-12-04)
+
+- **Format `mdif`** (`.mdf`, `.mdif`) reads into `DcIv`/`PulsedIv` sets from DC blocks (a point per row) and into
+  `SParams`/`PulsedSParams` sets from network blocks (a point per block); the other block kind is noted, not read.
+  `Arrays` is optional here and maps a quantity to a variable, column or comment name; unmapped, the usual spellings
+  are taken and the import's notes say which name each quantity came from. A comment-stated current is scaled with
+  `CmcFile.UnitScale` — the same factor a Touchstone bias pattern's `{id:mA}` uses — so the two import paths agree to
+  the last bit.
+- **A Loadpull set may name several one-load power sweeps** (a folder of `.sat` files): validation reads them through
+  `LoadpullFiles.ReadSet`. A PowerSweep set read from a loadpull file now also takes the header's harmonic SOURCE
+  terminations (`ZSource_<n>f0`) when it states none, beside the harmonic loads it already took.

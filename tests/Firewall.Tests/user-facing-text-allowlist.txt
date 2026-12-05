@@ -629,17 +629,31 @@ src/RfCore/Loadpull/Interp1DLinear.cs|x and y must have the same length.
 src/RfCore/Loadpull/Interp1DLinear.cs|x must be strictly ascending; x[{i - 1}]={x[i - 1]}, x[{i}]={x[i]}.
 src/RfCore/Loadpull/LoadpullExportModel.cs|DataSet has no GammaLoad/ZLoad termination cube — not a loadpull dataset.
 src/RfCore/Loadpull/LoadpullExportModel.cs|Termination cube has no 'gridPoint' axis.
-src/RfCore/Loadpull/LoadpullFiles.cs|'{Path.GetFileName(path)}' is not a loadpull file (.spl, .lpcwave, .satwave or .cst).
 src/RfCore/Loadpull/LpcwaveReader.cs|.lpcwave: no column header ('Point Gamma Phase[deg] ...') found.
 src/RfCore/Loadpull/LpcwaveReader.cs|.lpcwave: no grid points (# lines) found.
 src/RfCore/Loadpull/LpcwaveWriter.cs|Loadpull DataSet has no frequency blocks.
 src/RfCore/Loadpull/Rbf2D.cs|This factorization was built for a different set of present nodes. The kernel 
-src/RfCore/Loadpull/SatwaveReader.cs|.satwave: no '! Load Impedances (Polar)' line, so the load is not known.
-src/RfCore/Loadpull/SatwaveReader.cs|.satwave: no '! TITLES:' column line.
-src/RfCore/Loadpull/SatwaveReader.cs|.satwave: no data rows.
 src/RfCore/Loadpull/SplReader.cs|.spl Freq={freqGhz} GHz: no column header ('valid ...') found.
 src/RfCore/Loadpull/SplReader.cs|.spl: no freq/grid/pin header line found.
 src/RfCore/Loadpull/SplWriter.cs|Loadpull DataSet has no frequency blocks.
+src/RfCore/Loadpull/LoadpullFiles.cs|'{Path.GetFileName(p)}' is not a one-load power sweep (.sat, .satwave); only those combine into a set of loads.
+src/RfCore/Loadpull/LoadpullFiles.cs|'{Path.GetFileName(path)}' is not a loadpull file (.spl, .lpcwave, .satwave, .sat or .cst).
+src/RfCore/Loadpull/SatwaveReader.cs|no file is named.
+src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: it is at {f.FreqGhz:G6} GHz and {first.Name} at {first.FreqGhz:G6} GHz; a set of loads is at one frequency.
+src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: its columns differ from {first.Name}'s; a set of loads shares one set of columns.
+src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: its reference plane is '{f.Plane}' and {first.Name}'s '{first.Plane}'; a set of loads shares one plane.
+src/RfCore/Loadpull/SatwaveReader.cs|{name}: no '! Load Impedances (Polar)' line, so the load is not known.
+src/RfCore/Loadpull/SatwaveReader.cs|{name}: no '! TITLES:' column line.
+src/RfCore/Loadpull/SatwaveReader.cs|{name}: no data rows.
+src/RfCore/Mdif/MdifReader.cs|line {Line}: a {KindText} block holds no network data.
+src/RfCore/Mdif/MdifReader.cs|line {Line}: a {KindText} row has {r.Length} values for {Columns.Count} columns.
+src/RfCore/Mdif/MdifReader.cs|line {Line}: {Columns.Count} columns are not a frequency and the two parts of an N×N matrix.
+src/RfCore/Mdif/MdifReader.cs|line {ln}: '{type}' is not a type (real, int or string).
+src/RfCore/Mdif/MdifReader.cs|line {ln}: a VAR line has no '='.
+src/RfCore/Mdif/MdifReader.cs|line {net[k].Line}: a {snps[k].Ports}-port block after a {s0.Ports}-port one.
+src/RfCore/Mdif/MdifReader.cs|line {net[k].Line}: its frequencies differ from the first block's.
+src/RfCore/Mdif/MdifReader.cs|line {net[k].Line}: its reference impedance differs from the first block's.
+src/RfCore/Mdif/MdifReader.cs|the file holds no network or DC block.
 src/RfCore/RFNetwork.Interpolation.cs|Cannot interpolate an empty SNP.
 src/RfCore/RFNetwork.Interpolation.cs|targetFrequencies must not be empty.
 src/RfCore/RFNetwork.cs|De-embedding requires 2-port matrices.

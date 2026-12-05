@@ -981,6 +981,11 @@ internal static class ToolCatalog
                         new("materials", "--materials", OptKind.Flag,
                             "A 3D setup's (.c3d's or .cem's) materials as its solver receives them; a frequency-dependent "
                           + "one (a tissue, a phantom liquid) with the frequency it was evaluated at, the sweep's centre."),
+                        // brief-pk-1 R-pk1-3 — R-aut-13: reachable from the command line, so reachable here.
+                        new("sources", "--sources", OptKind.Flag,
+                            "A technology's (.ctech's) process values — layer numbers, stackup thicknesses and materials, "
+                          + "DRC values, stated values, device parameters — each with its Sources entry, then every one "
+                          + "with none: the list of values still to source when building a process kit."),
                         new("all",     "--all",     OptKind.Flag,
                             "Only with cells: include generated cells, which are hidden by default. On its own it is refused."),
                         new("view",    "--view",    OptKind.Str,
