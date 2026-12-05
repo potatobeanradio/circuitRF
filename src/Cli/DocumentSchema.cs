@@ -486,7 +486,10 @@ internal static class DocumentSchema
             current only. A ground via and a via carried on its outline take none.
             PostVerticalsPerWavelength (default 15): such a post keeps its vertical current at its ends,
             bends, joints and ports and one every guided wavelength / 15 along a run between them; write 0
-            for a vertical on every cell of its footprint.
+            for a vertical on every cell of its footprint. TwoLevelBand (default false): under Band, a line
+            drawn on two metal levels joined by a post along its length is meshed as drawn on both levels,
+            the post's outline kept as an element boundary and its vertical current on the elements inside
+            it; false staircases such a line.
 
         Every field the reader understands follows, with its default.
         """;

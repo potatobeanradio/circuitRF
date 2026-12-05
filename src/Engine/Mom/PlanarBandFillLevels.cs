@@ -204,6 +204,9 @@ public static partial class PlanarBandFill
     /// (<see cref="BandPairings.Resolve"/>); the via × band block is <see cref="AddViaBandBlock"/>'s; conductor loss as
     /// on one level. See the file header.
     /// </summary>
+    /// <summary>BST-12 spike probe: each stage of <see cref="FillMultiLevelLower"/> and its wall seconds.</summary>
+    internal static Action<string, double>? FillStageProbeForSpike;
+
     public static BlockLowerMatrix FillMultiLevelLower(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels,
                                                        double omega)
     {
@@ -211,14 +214,24 @@ public static partial class PlanarBandFill
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(levels);
         var z = new BlockLowerMatrix(cores.Mesh.Bases.Count);
+        var probe = FillStageProbeForSpike;
+        var sw = probe is null ? null : System.Diagnostics.Stopwatch.StartNew();
+        void Stage(string name) { if (sw is not null) { probe!(name, sw.Elapsed.TotalSeconds); sw.Restart(); } }
         if (cores.GridBasisCount > 0)
             CopyGridBlock(z, cores, PlanarFill.FillMultiLevelLower(cores.GridCores, set, levels, omega));
+        Stage("grid");
         var pr = BandPairings.Resolve(cores, set, levels);
+        Stage("pairings");
         FillBandRows(z, cores, pr, omega);
+        Stage("band rows");
         AddViaBandBlock(z, cores, set, levels, pr, omega);
+        Stage("via x band");
         AddWallBlock(z, cores, set, levels, pr, omega);
+        Stage("walls");
         AddBandVerticalBlock(z, cores, set, levels, pr, omega);
+        Stage("band verticals");
         AddBandSurfaceImpedance(z, cores, omega);
+        Stage("surface");
         return z;
     }
 
@@ -350,7 +363,7 @@ public static partial class PlanarBandFill
                     // this z-averaged derivative, a costly function, thousands of times for nothing.
                     if (st.UseRadialTable)
                     {
-                        double spacing = st.TableCellFraction * cores.GridCores.MinCellEdgeM;
+                        double spacing = st.TableCellFraction * cores.GridOrBandMinEdgeM;
                         raw = RadialRemainderTable.BuildFrom(raw, Math.Max(cores.ExtentM, spacing * 8), spacing,
                                                              st.MaxTableSamples).Evaluate;
                     }
@@ -438,11 +451,12 @@ public static partial class PlanarBandFill
     /// on PCM-1's geometric panels when they are near (τ &lt; NearRatio), MidNodes or FarNodes beyond. The integrand is odd
     /// in r − r′, so a node pair closer than the ρ floor contributes its limit, zero.</summary>
     internal static Complex ViaBandHalf(PlanarBandCores.Support via, PlanarBandCores cores, in PlanarBandCores.Half h,
-                                        Func<double, Complex> dG, double floor, PlanarFillSettings st)
+                                        Func<double, Complex> dG, double floor, PlanarFillSettings st,
+                                        int touchLevels = TouchingLevels, int touchNodes = TouchingNodes)
     {
         var c = cores.Supports[h.Support];
-        var (vx, vy, vw) = NodesFor(via, c, st);
-        var (cx, cy, cw) = NodesFor(c, via, st);
+        var (vx, vy, vw) = NodesFor(via, c, st, touchLevels, touchNodes);
+        var (cx, cy, cw) = NodesFor(c, via, st, touchLevels, touchNodes);
         double invAv = 1.0 / via.Area;
         Complex sum = Complex.Zero;
         for (int i = 0; i < vx.Length; i++)
@@ -468,16 +482,18 @@ public static partial class PlanarBandFill
     /// NearNodes, MidNodes or FarNodes by τ otherwise — the grid's mixed block's tiers. The band never touches a via (PCM-5's
     /// veto keeps it off the footprint and the cell around it), so in the fill the geometric rule serves the gate only.</summary>
     private static (double[] X, double[] Y, double[] W) NodesFor(PlanarBandCores.Support s, PlanarBandCores.Support other,
-                                                                 PlanarFillSettings st)
+                                                                 PlanarFillSettings st, int touchLevels = TouchingLevels,
+                                                                 int touchNodes = TouchingNodes)
     {
         double tau = Tau(s, other);
         if (tau >= st.FarRatio) return s.Nodes(st.FarNodes);
         if (tau >= st.NearRatio) return s.Nodes(st.MidNodes);
         if (!Touch(s, other)) return s.Nodes(st.NearNodes);
-        var edges = GeometricEdges(TouchingLevels);
+        if (touchLevels < 0) return s.Nodes(touchNodes);                 // BST-12 — one Gauss panel, no grading
+        var edges = GeometricEdges(touchLevels);
         var list = new List<(double X, double Y, double W)>();
         foreach (var tri in Triangles(s.Ring))
-            list.AddRange(MapNodes(tri, edges, TouchingNodes, other.Ox, other.Oy));
+            list.AddRange(MapNodes(tri, edges, touchNodes, other.Ox, other.Oy));
         return (list.Select(t => t.X).ToArray(), list.Select(t => t.Y).ToArray(), list.Select(t => t.W).ToArray());
     }
 

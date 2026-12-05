@@ -223,6 +223,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
 
     private readonly Action<long, long>? _factorProgress;
     private readonly PlanarBandFill.WallEntries? _walls;
+    private readonly PlanarBandFill.BandVerticals? _bandVerticals;
 
     private PlanarBorderedAimOperator(PlanarAimGeometry g, PlanarKernelSet set, PlanarLevels levels,
                                       double omega, PlanarFillDiagnostics? diagnostics,
@@ -243,6 +244,15 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         // dense band fill's own (PlanarBandFill.WallEntries), never the grid's, which has no form for a segment footprint
         _walls = band is not null && band.Mesh.Bases.Any(b => b.IsWall)
             ? new PlanarBandFill.WallEntries(band, set, levels, bandFill!.Pairings, omega, _viaBand, bandFill) : null;
+        // BST-12 — a post's vertical on the two-level band sits in the border too, its entries the dense band fill's own
+        // (PlanarBandFill.BandVerticals): the grid has no form for a polygon foot
+        if (band is not null && band.Mesh.Bases.Any(b => PlanarBandMesh.IsBandVertical(band.Mesh, b)))
+        {
+            if (_walls is not null)
+                throw new PlanarBandRefusedException("the two-level band",
+                    "The two-level band does not fill wall vias beside a post's verticals on band elements.");
+            _bandVerticals = new PlanarBandFill.BandVerticals(band, set, levels, bandFill!.Pairings, omega);
+        }
         _nh   = g.HorizontalCount;
         _nz   = g.VerticalCount;
         _n    = _nh + _nz;
@@ -500,12 +510,14 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
         //    grid's own, by grid index (G is the identity with no band).
         int G(int b) => _gridOf?[b] ?? b;
         bool Wall(int k) => _walls is not null && _mesh.Bases[_nh + k].IsWall;
+        bool BandV(int k) => _bandVerticals is not null && PlanarBandMesh.IsBandVertical(_mesh, _mesh.Bases[_nh + k]);
         PlanarFill.ForRowsOf(st, _nh, i =>
         {
             if (_gridOf is { } go && go[i] < 0)
             {
                 for (int k = 0; k < _nz; k++)
-                    _hz[(long)i * _nz + k] = Wall(k) ? _walls!.Entry(_nh + k, i) : _viaBand!.Entry(_nh + k, i);
+                    _hz[(long)i * _nz + k] = Wall(k) ? _walls!.Entry(_nh + k, i)
+                                           : BandV(k) ? _bandVerticals!.Entry(_nh + k, i) : _viaBand!.Entry(_nh + k, i);
                 return;
             }
             int gi = G(i);
@@ -513,6 +525,7 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
             for (int k = 0; k < _nz; k++)
             {
                 if (Wall(k)) { _hz[(long)i * _nz + k] = _walls!.Entry(_nh + k, i); continue; }
+                if (BandV(k)) { _hz[(long)i * _nz + k] = _bandVerticals!.Entry(_nh + k, i); continue; }
                 int gj = G(_nh + k);
                 var bj = _gmesh.Bases[gj];
                 Complex s = ScalarSum(div, pulse, gi, gj);
@@ -536,12 +549,24 @@ public sealed class PlanarBorderedAimOperator : IPlanarOperator
                     _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _walls!.Entry(_nh + l, _nh + k);
                 return;
             }
+            if (BandV(k))
+            {
+                for (int l = k; l < _nz; l++)
+                    _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _bandVerticals!.VerticalPair(_nh + l, _nh + k);
+                return;
+            }
             int i = G(_nh + k);
             var bi = _gmesh.Bases[i];
             int si = pr.SpanOfBasis[i];
             for (int l = k; l < _nz; l++)
             {
                 if (Wall(l)) { _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _walls!.Entry(_nh + l, _nh + k); continue; }
+                // BST-12 — band verticals follow every grid via (SurfaceMesher.AddBandVerticals), so one is at l
+                if (BandV(l) || BandV(k))
+                {
+                    _zz[(long)k * _nz + l] = _zz[(long)l * _nz + k] = _bandVerticals!.VerticalPair(_nh + l, _nh + k);
+                    continue;
+                }
                 int j = G(_nh + l);
                 var bj = _gmesh.Bases[j];
 

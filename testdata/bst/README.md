@@ -33,6 +33,8 @@ by 2 µm on every side, ends included. Every port is an edge port on Metal1, poi
 | `R0`, `R15`, `R30`, `R45` | BST-9: F1's cross-section with 350 µm feeds along x and 1 mm of line at 0°, 15°, 30° and 45° between them. Port 1 at (0, 0), port 2 at the far feed's end. Measured in `RESOLVED.md` §BST-9 and §BST-10. |
 | `R*_05` | The same with 0.5 mm of oblique line, for the rotation oracle's difference. |
 | `R*_15` | BST-10: the same with 1.5 mm of oblique line, for a second 0.5 mm difference. |
+| `P45`, `P45_05` | BST-12: `R45` and `R45_05` with a 120 µm × 125 µm plate on both levels below the far feed (x from the feed's end less 235 to less 115 µm, y from its centre-line less 130 to less 5 µm), joined to the line by its metal and stacked by a post that is the union of both inset 2 µm. A Manhattan plate that shares a post with an oblique line: PMS-3 merges the plate while the band takes the line. |
+| `R30w`, `R30w_05` | BST-12: `R30` and `R30_05` with Metal2 24 µm wide over Metal1's 20 µm; the post is still Metal1's outline inset 2 µm. |
 
 ## 3D reference
 

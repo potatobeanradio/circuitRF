@@ -79,7 +79,7 @@ internal static class Bst10
         }
     }
 
-    private static double R12(Bst.Built b, Bst.Loaded l, int model)
+    internal static double R12(Bst.Built b, Bst.Loaded l, int model)
     {
         var ports = PlanarPorts.ResolveAll(b.Mesh, l.Ports);
         return -1 / PlanarDcSolve.Solve(b.Meshed, b.Mesh, ports, bandAtoms: model != 0).Y[0, 1].Real;
@@ -127,7 +127,7 @@ internal static class Bst10
                 foreach (var (suffix, sgn) in new[] { (Pairs[0], 1.0), (Pairs[1], -1.0) })
                 {
                     var l = Bst.Load($"{family}{deg:F0}{suffix}");
-                    PlanarBandMesh.TwoLevelBandForSpike = cfg.Mode;
+                    PlanarBandMesh.PostOutlinesIgnoredForTest = cfg.NoPost;
                     var b = Bst.Build(l, model, Bst9.Settings(l, cfg), deembed: false);
                     var lay = b.Meshed.Layers[l.M1];
                     rs = 1 / (lay.SigmaSm * lay.ThicknessM);
@@ -296,7 +296,7 @@ internal static class Bst10
     {
         var l = Bst.Load(cell);
         var c = Bst9.Parse(cfg);
-        PlanarBandMesh.TwoLevelBandForSpike = c.Mode;
+        PlanarBandMesh.PostOutlinesIgnoredForTest = c.NoPost;
         var b = Bst.Build(l, Environment.GetEnvironmentVariable("BST_MODEL") ?? "m1only", Bst9.Settings(l, c), deembed: false);
         var p = b.Meshed;
         Console.WriteLine($"fmax {p.MaxFrequencyHz / 1e9} GHz, general {p.RequiresGeneralKernel}, slab h {p.Slab.HeightM}");
@@ -350,7 +350,7 @@ internal static class Bst10
     {
         var l = Bst.Load(cell);
         var c = Bst9.Parse(cfg);
-        PlanarBandMesh.TwoLevelBandForSpike = c.Mode;
+        PlanarBandMesh.PostOutlinesIgnoredForTest = c.NoPost;
         var b = Bst.Build(l, Environment.GetEnvironmentVariable("BST_MODEL") ?? "full", Bst9.Settings(l, c), deembed: true);
         var ports = PlanarPorts.ResolveAll(b.Mesh, l.Ports);
         double h = b.Meshed.RequiresGeneralKernel ? b.Meshed.EffectiveStack.TopZ : b.Meshed.Slab.HeightM;

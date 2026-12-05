@@ -493,7 +493,7 @@ public static class RooftopSpectrum
     /// <summary>
     /// <b>PCM-10 R-pcm10-5 — the LATERAL transform of one vertical basis</b>, per ampere: the mean of e^{+jk·r} over where its
     /// current flows. A via basis carries a uniform current over its footprint cell (L9c), so this is the cell's two
-    /// pulses over its area; a WALL basis (PCM-7) carries it uniformly along its outline edge, so this is the mean over that
+    /// pulses over its area (over a band element's polygon for a post's vertical on the two-level band, BST-12); a WALL basis (PCM-7) carries it uniformly along its outline edge, so this is the mean over that
     /// segment. The z half is <see cref="FarFieldElementFactors.Vertical"/>'s.
     /// </summary>
     public static Complex OfVertical(PlanarMesh mesh, PlanarBasis basis, double kx, double ky)
@@ -509,6 +509,15 @@ public static class RooftopSpectrum
             return Cis(kx * s0.X + ky * s0.Y) * Pulse(kx * (s1.X - s0.X) + ky * (s1.Y - s0.Y), 0.0, 1.0);
         }
         var c = mesh.Cells[basis.CellA];
+        if (c.IsBand && c.Shape is { } shape && !c.IsCut)
+        {
+            // BST-12 — a post's vertical on the two-level band stands on a band element: the same uniform pulse, over its
+            // polygon (PlanarPolygonSpectrum's F₀ about the centroid, moved to the origin)
+            var ring = shape.Ring;
+            var (ox, oy) = PlanarPolygonSpectrum.Centroid(ring);
+            var (f0, _, _) = PlanarPolygonSpectrum.Moments(ring, ox, oy, kx, ky);
+            return Cis(kx * ox + ky * oy) * f0 / c.Area;
+        }
         if (c.IsCut || c.Shape is not null)
             throw new ArgumentException(PlanarFarField.CutCellRefusal, nameof(basis));
         return Pulse(kx, c.XMin, c.XMax) * Pulse(ky, c.YMin, c.YMax) / (c.Width * c.Height);

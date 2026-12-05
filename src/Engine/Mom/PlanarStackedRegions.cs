@@ -55,7 +55,7 @@ internal static class PlanarStackedRegions
     public static PlanarStackedPlan? Find(
         PlanarProblem problem, double[] gx, double[] gy, IReadOnlyList<PlanarCell> cells, int[][] cellAtPerLayer,
         ViaFootprintPlan footprints, int minCells, int rimCells, IReadOnlyList<PlanarPort>? ports,
-        double minSideM = PlanarMeshSettings.DefaultStackedRegionMinSideM)
+        double minSideM = PlanarMeshSettings.DefaultStackedRegionMinSideM, bool[]? excludeAt = null)
     {
         var vias = problem.ViaList;
         int nx = gx.Length - 1, ny = gy.Length - 1;
@@ -120,10 +120,12 @@ internal static class PlanarStackedRegions
         var candidate = new int[nx * ny];
         Array.Fill(candidate, -1);
         int levels = problem.Layers.Count;
+        // BST-12 — under the two-level band, no region forms on a position the band takes (RESOLVED.md §BST-12 §1)
         for (int pos = 0; pos < nx * ny; pos++)
         {
             int c = coveredBy[pos];
             if (c < 0) continue;
+            if (excludeAt is not null && excludeAt[pos]) continue;
             if (!WholeMetalOnEvery(cells, cellAtPerLayer, pos, chainLo[c], chainHi[c])) continue;
             bool above = false;
             for (int l = chainHi[c] + 1; l < levels && !above; l++) above = cellAtPerLayer[l][pos] >= 0;

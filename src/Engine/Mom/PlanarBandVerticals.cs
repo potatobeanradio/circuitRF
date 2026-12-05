@@ -1,11 +1,11 @@
-// BST-9 Part A — a SPIKE: the fill of a post's vertical basis standing on two band elements (the two-level band).
-// Reached only when PlanarBandMesh.TwoLevelBandForSpike is set; with it off no mesh carries such a basis and nothing here
-// runs.
+// BST-12 — the fill of a post's vertical basis standing on two band elements (the two-level band,
+// PlanarMeshSettings.TwoLevelBand). With the setting off no mesh carries such a basis and nothing here runs.
 //
 // A band vertical's row against every earlier basis:
 //   - a HORIZONTAL basis (a grid rooftop or a band edge): ViaBand's two terms, the z-averaged ∂G/∂ρ against the half's
 //     affine current and the foot pulses against the half's pulse through G_q, with the foot the element's own polygon;
-//     a half that TOUCHES the foot reads the untabulated derivative (the table is spaced on the grid's cells).
+//     a half that TOUCHES the foot is integrated in the divergence form, fanned from the foot's outline nodes
+//     (PlanarBandVerticalsDivergence.cs): the product rule on the area form converged to 8e-3 and took 99 % of the time.
 //   - a VERTICAL basis (a grid via or another band vertical, itself included): the grid's ẑẑ split carried onto polygons
 //     — the bounded z-averaged terms through the band's singular moments and remainder rule, plus the singular half's
 //     closed form in z with the in-plane mean at each offset from PolygonIntegrals (ShallowMoment) — and the four foot
@@ -25,7 +25,7 @@ public static partial class PlanarBandFill
         var bandV = Enumerable.Range(0, n).Where(i => PlanarBandMesh.IsBandVertical(mesh, mesh.Bases[i])).ToArray();
         if (bandV.Length == 0) return;
         if (mesh.Bases.Any(b => b.IsWall))
-            throw new PlanarBandRefusedException("the two-level band spike", "The two-level band spike does not fill walls beside band verticals.");
+            throw new PlanarBandRefusedException("the two-level band", "The two-level band does not fill wall vias beside a post's verticals on band elements.");
         var bv = new BandVerticals(cores, set, levels, pr, omega);
         PlanarFill.ForRowsOf(cores.Settings, bandV.Length, k =>
         {
@@ -34,7 +34,7 @@ public static partial class PlanarBandFill
         });
     }
 
-    /// <summary>BST-9 spike — the entries of a vertical basis on band elements. See the file header.</summary>
+    /// <summary>BST-12 — the entries of a vertical basis on band elements. See the file header.</summary>
     internal sealed class BandVerticals
     {
         private readonly PlanarBandCores _cores;
@@ -148,8 +148,8 @@ public static partial class PlanarBandFill
 
     internal sealed partial class ViaBand
     {
-        /// <summary>BST-9 spike — <see cref="Entry"/> with the foot the support <paramref name="foot"/> (a band element's
-        /// polygon), and the untabulated derivative for a half that touches it.</summary>
+        /// <summary>BST-12 — <see cref="Entry"/> with the foot the support <paramref name="foot"/> (a band element's
+        /// polygon), and a half that touches it in the divergence form.</summary>
         public Complex EntryOnSupport(int v, int b, int foot)
         {
             var cores = _cores;
@@ -164,8 +164,11 @@ public static partial class PlanarBandFill
             Complex vec = Complex.Zero;
             foreach (var h in new[] { h0, h1 })
             {
-                var dG = Touch(vs, cores.Supports[h.Support]) ? ExactDG((si, lvl)) : _dG[(si, lvl)];
-                vec += ViaBandHalf(vs, cores, h, dG, _floor, st);
+                // BST-12 — a half that TOUCHES the foot in the divergence form, fanned from each outline node
+                // (PlanarBandVerticalsDivergence.cs, RESOLVED.md §BST-12 §2); every other half on the tabulated derivative
+                vec += Touch(vs, cores.Supports[h.Support]) && !AreaRuleForSpike
+                    ? ViaBandHalfFan(vs, cores, h, PotentialOf(si, lvl), SideNodes, FanNodes, 0.25 * sp.Length)
+                    : ViaBandHalf(vs, cores, h, Touch(vs, cores.Supports[h.Support]) ? ExactDG((si, lvl)) : _dG[(si, lvl)], _floor, st);
             }
             var (pa, pb) = PlanarBasisFunctions.Halves(mesh, vb);
             Complex sca = Complex.Zero;
@@ -178,5 +181,64 @@ public static partial class PlanarBandFill
                 }
             return _sv * sp.Length * vec + _ss * sca;
         }
+
+        /// <summary>BST-12 spike — the vector term of band vertical v's foot against one half (0 or 1) of horizontal basis b,
+        /// on a chosen touching rule (levels &lt; 0: one Gauss panel of <paramref name="nodes"/>); null when they do not touch.</summary>
+        internal Complex? TouchingHalfForSpike(int v, int b, int half, int levels, int nodes)
+        {
+            var cores = _cores;
+            var mesh = cores.Mesh;
+            var vb = mesh.Bases[v];
+            int si = _spanIndex[SpanOf(vb)];
+            var vs = cores.Supports[cores.SupportOfCell[vb.AttachesToGround ? vb.CellB : vb.CellA]];
+            var h = cores.Halves[2 * b + half];
+            if (!Touch(vs, cores.Supports[h.Support])) return null;
+            return ViaBandHalf(vs, cores, h, ExactDG((si, mesh.Bases[b].LayerIndex)), _floor, cores.Settings, levels, nodes);
+        }
+
+        private readonly Dictionary<(int, int), MixedPotentialTable> _gm = [];
+
+        /// <summary>BST-12 — G_m for (span, level), built once from the touching derivative.</summary>
+        internal MixedPotentialTable PotentialOf(int si, int lvl)
+        {
+            lock (_gm)
+            {
+                if (_gm.TryGetValue((si, lvl), out var t)) return t;
+                return _gm[(si, lvl)] = MixedPotentialTable.Build(ExactDG((si, lvl)), 1e-13, Math.Max(_cores.ExtentM, 1e-6) * 1.5);
+            }
+        }
+
+        /// <summary>BST-12 spike — the touching derivative of span si against level lvl, for probing.</summary>
+        internal Func<double, Complex> ExactDGForSpike(int v, int lvl) => ExactDG((_spanIndex[SpanOf(_cores.Mesh.Bases[v])], lvl));
+
+        /// <summary>BST-12 spike — TouchingHalfForSpike in the divergence form.</summary>
+        internal Complex? TouchingHalfDivergenceForSpike(int v, int b, int half, int cLevels, int cNodes, int edgeNodes, int edgeLevels)
+        {
+            var cores = _cores;
+            var mesh = cores.Mesh;
+            var vb = mesh.Bases[v];
+            int si = _spanIndex[SpanOf(vb)];
+            var vs = cores.Supports[cores.SupportOfCell[vb.AttachesToGround ? vb.CellB : vb.CellA]];
+            var h = cores.Halves[2 * b + half];
+            if (!Touch(vs, cores.Supports[h.Support])) return null;
+            return ViaBandHalfDivergence(vs, cores, h, PotentialOf(si, mesh.Bases[b].LayerIndex), cLevels, cNodes, edgeNodes, edgeLevels);
+        }
+
+        internal Complex? TouchingHalfFanForSpike(int v, int b, int half, int sideNodes, int fanNodes, double rho0)
+        {
+            var cores = _cores;
+            var mesh = cores.Mesh;
+            var vb = mesh.Bases[v];
+            int si = _spanIndex[SpanOf(vb)];
+            var vs = cores.Supports[cores.SupportOfCell[vb.AttachesToGround ? vb.CellB : vb.CellA]];
+            var h = cores.Halves[2 * b + half];
+            if (!Touch(vs, cores.Supports[h.Support])) return null;
+            return ViaBandHalfFan(vs, cores, h, PotentialOf(si, mesh.Bases[b].LayerIndex), sideNodes, fanNodes, rho0);
+        }
+
+        /// <summary>BST-12 — a measurement seam, set by nothing in the product: true puts a touching half on the area form's
+        /// geometric rule (BST-9's spike), for the harness's comparison (RESOLVED.md §BST-12 §2).</summary>
+        internal static bool AreaRuleForSpike;
+        internal const int FanNodes = 6, SideNodes = 4;
     }
 }

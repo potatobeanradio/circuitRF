@@ -13,6 +13,7 @@
 //   v1      the two-level band, verticals on grid cells only
 //   v2      the two-level band, verticals on band elements too (BST-8's thinning chooses among them)
 //   a<n>    Min cells across;  pv<n>  post verticals per λ_g (0 = every one)
+//   p1|p2|p3  BST-12: the band against PMS-3 (PlanarBandMesh.StackedVsBandForSpike)
 
 using System.Diagnostics;
 using System.Globalization;
@@ -104,22 +105,25 @@ internal static class Bst9
 
     // ── configurations ────────────────────────────────────────────────────────────────────────────
 
-    internal sealed record Cfg(string Text, int Mode, int Across, int Pv, bool Staircase);
+    internal sealed record Cfg(string Text, int Mode, int Across, int Pv, bool Staircase, int Rule = 0, bool NoPost = false);
 
     internal static Cfg Parse(string s)
     {
-        int mode = 0, across = 4, pv = 15; bool st = false;
+        int mode = 0, across = 4, pv = 15, rule = 0; bool st = false, nopost = false;
         foreach (var t in s.Split('+', StringSplitOptions.RemoveEmptyEntries))
         {
             if (t == "today") mode = 0;
-            else if (t == "v1") mode = 1;
+            else if (t == "v1") throw new ArgumentException("v1 was BST-9's spike; BST-12 builds V2 only");
             else if (t == "v2") mode = 2;
             else if (t == "st") st = true;
+            else if (t == "nopost") nopost = true;   // BST-12: the band ignores the post outlines
+            else if (t == "p2") rule = 2;   // BST-12: the band against PMS-3 — P2 is the rule built; P1/P3 were the spike's
+            else if (t is "p1" or "p3") throw new ArgumentException("p1/p3 were BST-12's spike; the build is P2");
             else if (t.StartsWith("pv", StringComparison.Ordinal)) pv = int.Parse(t[2..], Inv);
             else if (t[0] == 'a') across = int.Parse(t[1..], Inv);
             else throw new ArgumentException("unknown cfg token " + t);
         }
-        return new Cfg(s, mode, across, pv, st);
+        return new Cfg(s, mode, across, pv, st, rule, nopost);
     }
 
     internal static PlanarMeshSettings Settings(Bst.Loaded l, Cfg c)
@@ -132,13 +136,14 @@ internal static class Bst9
             StackedRegions = Environment.GetEnvironmentVariable("BST_PMS3") != "off",
             PostSheet = Enum.Parse<PlanarPostSheet>(Environment.GetEnvironmentVariable("BST_POST") ?? "Lower", ignoreCase: true),
             PostVerticalsPerWavelength = c.Pv,
+            TwoLevelBand = c.Mode == 2,   // BST-12: the setting replaced the BST-9 seam
             // the machine limit a run through EmRunService is handed (CAP-1), so a 6-across mesh is not held to the 10,000 fallback
             MemoryLimitBytes = 12_000_000_000,
         };
 
     internal static Bst.Built Build(Bst.Loaded l, Cfg c, bool deembed, out double meshS)
     {
-        PlanarBandMesh.TwoLevelBandForSpike = c.Mode;
+        PlanarBandMesh.PostOutlinesIgnoredForTest = c.NoPost;
         var sw = Stopwatch.StartNew();
         var b = Bst.Build(l, Environment.GetEnvironmentVariable("BST_MODEL") ?? "full", Settings(l, c), deembed);
         meshS = sw.Elapsed.TotalSeconds;

@@ -75,6 +75,17 @@ estimate of at least 5.3 GB. Such a run now warns before it starts.
   new brief (the accelerated near field, which is what does not fit).
 - **The reply to the discussion** is due now, and is not posted without the owner's approval.
 
+## Status after BST-12 (2026-12-04)
+
+**The two-level band is built and ships OFF** (`"TwoLevelBand": true` in a `.cem`; `RESOLVED.md` §BST-12). At the
+default 4 cells across on 15° and 30° it passes every oracle figure (β within 0.40 %, α within 0.009 dB/mm and closer
+than the staircase, Z_c within VSWR 1.011), DC on two levels is within 0.12 %, and F2 converges 4→6 across to S11 VSWR
+1.004 at 1.38× the staircase's N. It fails gate (a) at 6 across (α up to +0.029 dB/mm at 30 GHz) and at 45° (β up to
++1.9 %), and both grow with frequency, which is the brief's condition for doing **BST-13 before the default**. BST-13
+also needs the 45° mesher inconsistency (1 mm stacks, 0.5 mm triangles).
+
+**Order from here: 13, then turn the default on if its oracle passes at 4 and 6 across, then the reply.**
+
 ## Status after BST-9 Part A (2026-12-04)
 
 **The two-level band works where it reaches, and four things stop it shipping** (`RESOLVED.md` §BST-9). With vertical

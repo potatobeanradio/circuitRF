@@ -155,4 +155,48 @@ public sealed class Pcm6bBandAimTests(ITestOutputHelper output)
         Assert.True(nearFraction < 0.6, $"near {nearFraction:P0}: the far field is barely used");
         Assert.True(d < 1e-4, $"{d:E2}");
     }
+
+    /// <summary>
+    /// BST-12 — a post's verticals on the two-level band sit in the bordered operator's dense border with the dense band
+    /// fill's own entries, every one finite: a 45° line on two levels with a post along part of it. The line has no grid
+    /// cell, which once left the vertical derivative's table spaced on 0 and every far entry NaN. ~4 min in Debug (N 3,190,
+    /// 202 band verticals, the dense fill and the operator both).
+    /// </summary>
+    [Fact, Trait("Category", "Benchmark")]
+    public void Bst12_TheBorder_CarriesABandVertical_AsTheDenseFillDoes()
+    {
+        var stack = new LayerStack(Termination.Pec, [new MediumLayer(100e-6, new EmMaterial(12.9, 0.002))], Termination.Air);
+        static PlanarPolygon Diag(double half, double from, double to)
+        {
+            double c = Math.Sqrt(0.5);
+            EmPoint Q(double u, double v) => P(c * (u - v), c * (u + v));
+            return new([Q(from, -half), Q(to, -half), Q(to, half), Q(from, half)]);
+        }
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", [Diag(10, 0, 160)], 4.1e7, 3e-6, 100e-6),
+             new PlanarConductorLayer("Metal2", [Diag(10, 0, 160)], 4.1e7, 3e-6, 106e-6)],
+            GaAs, F, null, stack, [new PlanarVia(0, 1, [Diag(8, 60, 100)], 4.1e7)]);
+        var mesh = SurfaceMesher.Mesh(p, Coarse with { TwoLevelBand = true }, PlanarEdgeReference.LocalConductorWidth).Mesh;
+        var bandV = Enumerable.Range(0, mesh.Bases.Count).Where(b => PlanarBandMesh.IsBandVertical(mesh, mesh.Bases[b])).ToList();
+        Assert.NotEmpty(bandV);
+
+        var levels = PlanarLevels.From(p);
+        var st = PlanarFillSettings.Default;
+        var set = PlanarFrequencyKernel.Fit(p, F).Set!;
+        var dc = PlanarBandFill.BuildCores(mesh, st);
+        var dense = PlanarBandFill.FillMultiLevelLower(dc, set.For(dc.GridCores), levels, Omega);
+        var ac = PlanarBandFill.BuildCores(mesh, st, geometryOnlyGrid: true);
+        var op = PlanarBorderedAimOperator.Build(PlanarAimGeometry.Build(ac, GaAs.HeightM, Narrow), set.For(ac.GridCores), levels, Omega);
+        double worst = 0, scale = 0;
+        foreach (int v in bandV)
+            for (int j = 0; j < mesh.Bases.Count; j++)
+            {
+                Complex d = dense[v, j];
+                Assert.True(double.IsFinite(d.Real) && double.IsFinite(d.Imaginary), $"Z[{v}, {j}] = {d}");
+                scale = Math.Max(scale, d.Magnitude);
+                worst = Math.Max(worst, (op.ExactAt(v, j) - d).Magnitude);
+            }
+        output.WriteLine($"N {mesh.Bases.Count}, {bandV.Count} band verticals: worst |Δ| {worst:E2} of {scale:E2}");
+        Assert.True(worst <= 1e-12 * scale, $"{worst:E2} of {scale:E2}");
+    }
 }

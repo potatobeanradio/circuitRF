@@ -49,7 +49,8 @@ internal sealed record PlanarBandLevelInputs(
     double OriginY,
     Func<double, double, bool, (double[] Ys, double[] Xs)> Strip,
     RunControl? Control,
-    IReadOnlyList<(int Film, PlanarPolygon Polygon)>? Films = null);
+    IReadOnlyList<(int Film, PlanarPolygon Polygon)>? Films = null,
+    IReadOnlyList<PlanarPolygon>? Posts = null);
 
 /// <summary>PCM-5 — one band basis before cell indices are final: a band element (index into
 /// <see cref="PlanarBandLevel.Elements"/>) or a grid POSITION on side A, a band element on side B, and the shared edge.</summary>
@@ -285,6 +286,7 @@ internal sealed partial class PlanarBandMesher
             AddRing(poly.Outer, outer: true);
             foreach (var h in poly.HoleRings) AddRing(h, outer: false);
         }
+        ReadPosts();
         FindArcPairs();
         ReflattenChains();
         foreach (var r in _rings) _ringBox.Add((new BandPt(r.Min(p => p.X), r.Min(p => p.Y)), new BandPt(r.Max(p => p.X), r.Max(p => p.Y))));
@@ -301,6 +303,7 @@ internal sealed partial class PlanarBandMesher
         }
 
         BuildFilmEdges();
+        BuildPostEdges();
         var oblique = new List<int>();
         for (int e = 0; e < _edges.Count; e++)
             if (!_interior[e] && IsOblique(_edges[e].A, _edges[e].B)) oblique.Add(e);
@@ -327,7 +330,7 @@ internal sealed partial class PlanarBandMesher
                 colCells[k] = PositionsNear(ColumnQuad(blk, k), margin);
                 clean[k] = colCells[k].All(p => !_in.Veto[p]);
                 // BST-4 — a trapezoid has no way to follow a film boundary across it: that column stays on the grid
-                if (clean[k] && FilmCrosses(ColumnQuad(blk, k))) clean[k] = false;
+                if (clean[k] && FilmCrosses(ColumnQuad(blk, k), blk)) clean[k] = false;
             }
             int bestLo = -1, bestHi = -2;
             for (int k = 0; k < blk.N;)
@@ -440,11 +443,11 @@ internal sealed partial class PlanarBandMesher
                 var (oa, ob, _, _) = _edges[inf.Opp];
                 double pa = (oa - a).Dot(s), pb = (ob - a).Dot(s);
                 u0 = Math.Max(0, Math.Min(pa, pb)); u1 = Math.Min(len, Math.Max(pa, pb));
-                rows = inf.Ys;
+                rows = WithPostRows(e, inf.Ys);   // BST-12 — the post's offsets are row lines
                 wall = true;
             }
             else if (inf.W >= 2 * inf.D + 0.5 * inf.Bulk)
-                rows = inf.Ys.Take(Array.IndexOf(inf.Ys, inf.D) + 1).ToArray();
+                rows = WithPostRows(e, inf.Ys.Take(Array.IndexOf(inf.Ys, inf.D) + 1).ToArray());
             else continue;
 
             double depth = rows[^1];
@@ -582,7 +585,7 @@ internal sealed partial class PlanarBandMesher
 
         // (e) BST-4 R-bst4-1 — each film boundary's pieces inside a region, so no triangle crosses one
         IndexStacks(stacks);
-        AddFilmConstraints(segs, removed, comp, CompAt);
+        AddFilmConstraints(segs, removed, comp, CompAt, stacks);
 
         // ── triangulate each region ─────────────────────────────────────────────────────────────────────
         IndexStacks(stacks);
@@ -990,8 +993,22 @@ internal sealed partial class PlanarBandMesher
         var ni = info[narrow];
         var baseRows = ni.Ys.Where(y => y <= ni.D + 1e-9 && y <= 0.5 * ni.W - 0.25 * ni.Bulk).ToArray();
         if (baseRows.Length < 2) return false;
+        // BST-12 — a post's outline along the chain is a row line at its offset on every chord
+        var postAt = ChainPostOffset(run, baseRows[0], baseRows[^1]);
+        int postRow = -1;
+        if (postAt is { } po)
+        {
+            baseRows = WithRows(baseRows, [po]);
+            postRow = Array.FindIndex(baseRows, y => Math.Abs(y - po) < 1e-9);
+        }
         int n = run.Count, nR = baseRows.Length - 1;
         var rowsOf = run.Select(e => baseRows.Select(y => y * info[e].W / ni.W).ToArray()).ToArray();
+        if (postRow > 0)
+            foreach (var r in rowsOf)
+            {
+                r[postRow] = postAt!.Value;
+                if (!(r[postRow] > r[postRow - 1] && r[postRow] < r[postRow + 1])) return false;
+            }
         double Depth(int i) => rowsOf[i][^1];
         double Thickest(int i) { double t = 0; for (int j = 1; j <= nR; j++) t = Math.Max(t, rowsOf[i][j] - rowsOf[i][j - 1]); return t; }
         BandPt Dir(int i) => (_edges[run[i]].B - _edges[run[i]].A).Unit;
@@ -1471,6 +1488,7 @@ internal sealed partial class PlanarBandMesher
         double a0 = O.A0;
         var (ys, xs) = _in.Strip(0.5 * (ri + ro) * phi, ro - ri, true);
         if (ys.Length < 2 || xs.Length < 2) return;
+        ys = WithPostRadii(cU, ri, ro, a0, phi, ys);   // BST-12 — the post's radii are row lines
         // ONE angular step for both edges. The columns are the ones a straight line as long as the arc's centre line
         // gets (its pitch along), but never so coarse that a chord of the outer edge sags by more than half the first
         // row or 5 % of the width, and never finer than the drawn flattening.

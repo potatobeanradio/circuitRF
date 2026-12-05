@@ -184,7 +184,7 @@ public static partial class PlanarBandFill
                     // BST-7 — DirectVerticalKernel reaches a wall's ẑẑ entries too, by the grid's own construction
                     // (PlanarFill's ZzTerms / ZzSplitTerms): a direct table already IS the remainder.
                     bool direct = st.TakesDirectVertical(si, sj);
-                    double rhoMax = Math.Max(cores.ExtentM, Math.Max(cores.GridCores.ExtentM, cores.GridCores.MinCellEdgeM * 8));
+                    double rhoMax = Math.Max(cores.ExtentM, Math.Max(cores.GridCores.ExtentM, cores.GridOrBandMinEdgeM * 8));
                     if (subI.Length == 1 && subJ.Length == 1)
                     {
                         var t = direct

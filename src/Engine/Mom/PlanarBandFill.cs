@@ -100,6 +100,10 @@ public sealed class PlanarBandCores
     /// <summary>The smallest support edge, the extent and the remainder's ρ floor (as PlanarFill's own three).</summary>
     public double MinEdgeM { get; }
 
+    /// <summary>The grid's smallest cell edge, or the band's smallest edge on a mesh with no grid cell (the grid's own
+    /// minimum is then 0, and a table spaced on it is NaN everywhere: BST-12, RESOLVED.md).</summary>
+    public double GridOrBandMinEdgeM => GridCores.MinCellEdgeM is > 0 and < double.PositiveInfinity ? GridCores.MinCellEdgeM : MinEdgeM;
+
     /// <inheritdoc cref="MinEdgeM"/>
     public double ExtentM { get; }
 
@@ -1045,7 +1049,7 @@ public static partial class PlanarBandFill
     };
 
     /// <summary>True when two convex supports share a boundary point or overlap.</summary>
-    private static bool Touch(PlanarBandCores.Support a, PlanarBandCores.Support c)
+    internal static bool Touch(PlanarBandCores.Support a, PlanarBandCores.Support c)
     {
         double tol = 1e-9 * Math.Max(a.Diam, c.Diam);
         if (a.X0 > c.X1 + tol || c.X0 > a.X1 + tol || a.Y0 > c.Y1 + tol || c.Y0 > a.Y1 + tol) return false;
@@ -1289,13 +1293,13 @@ public static partial class PlanarBandFill
 
     /// <summary>A convex polygon as the quads the bilinear map takes: itself when it has four vertices, else a fan of
     /// triangles from vertex 0.</summary>
-    private static IEnumerable<EmPoint[]> Triangles(EmPoint[] poly)
+    internal static IEnumerable<EmPoint[]> Triangles(EmPoint[] poly)
     {
         if (poly.Length is 3 or 4) { yield return poly; yield break; }
         for (int t = 1; t + 1 < poly.Length; t++) yield return [poly[0], poly[t], poly[t + 1]];
     }
 
-    private static double[] GeometricEdges(int levels)
+    internal static double[] GeometricEdges(int levels)
     {
         var e = new List<double> { 0.0 };
         for (int k = levels; k >= 1; k--) e.Add(0.5 * Math.Pow(0.25, k));
@@ -1310,7 +1314,7 @@ public static partial class PlanarBandFill
     /// <paramref name="t"/>. A triangle is the quad with one vertex repeated, collapsed at the vertex farthest from
     /// (<paramref name="awayX"/>, <paramref name="awayY"/>) — PCM-1 G2's rule.
     /// </summary>
-    private static List<(double X, double Y, double W)> MapNodes(EmPoint[] poly, double[] t, int nn,
+    internal static List<(double X, double Y, double W)> MapNodes(EmPoint[] poly, double[] t, int nn,
                                                                 double awayX, double awayY)
     {
         EmPoint[] q;

@@ -68,11 +68,12 @@ internal sealed partial class PlanarBandMesher
     }
 
     /// <summary>Whether any film boundary meets a convex quad.</summary>
-    private bool FilmCrosses(BandPt[] quad)
+    private bool FilmCrosses(BandPt[] quad, Block? blk = null)
     {
         if (_filmEdges.Count == 0) return false;
         var h = OrientCcw(quad);
-        foreach (var (a, b) in _filmEdges) if (SegmentHitsConvex(a, b, h)) return true;
+        // BST-12 — a post's concentric chord along one of the block's radii crosses nothing
+        foreach (var (a, b) in _filmEdges) if (SegmentHitsConvex(a, b, h) && !(blk is not null && OnBlockRow(blk, a, b))) return true;
         return false;
     }
 
@@ -85,10 +86,24 @@ internal sealed partial class PlanarBandMesher
         if (_filmEdges.Count == 0 || stacks.Count == 0) return;
         var result = new List<Stack>(stacks.Count);
         var dropChains = new HashSet<int>();   // membership only
-        foreach (var st in stacks)
+        foreach (var st0 in stacks)
         {
+            var st = st0;
             var h = OrientCcw(st.Hull);
-            var crossing = _filmEdges.Where(fe => SegmentHitsConvex(fe.A, fe.B, h)).ToList();
+            // BST-12 — a post's outline along one of the stack's row lines crosses nothing
+            var crossing = _filmEdges.Where(fe => SegmentHitsConvex(fe.A, fe.B, h) && !OnStackRow(st, fe.A, fe.B)).ToList();
+            // BST-12 — a post outline entering through a closed end face (a post's corner where the line turns) moves the
+            // end face past it, and the triangles take the corner
+            if (crossing.Count > 0 && _postEdges.Count > 0 && TrimAtEnds(st, crossing, chainCover, out var trimmed, out var rest))
+            {
+                foreach (var jt in _joints)
+                {
+                    if (ReferenceEquals(jt.Before, st)) jt.Before = trimmed;
+                    if (ReferenceEquals(jt.After, st)) jt.After = trimmed;
+                }
+                st = trimmed; crossing = rest;
+                h = OrientCcw(st.Hull);
+            }
             if (crossing.Count == 0) { result.Add(st); continue; }
             if (TrySplit(st, crossing, out var pieces, out var joints))
             {
@@ -113,6 +128,83 @@ internal sealed partial class PlanarBandMesher
         }
         stacks.Clear();
         stacks.AddRange(result);
+    }
+
+    /// <summary>BST-12 — the stack shortened past every post edge that enters through one of its CLOSED end faces (its
+    /// clipped piece starts within a hundredth of a row of the face) or lies wholly within three depths of one (a post's
+    /// corner entering through the inner row line), by half its thickest row beyond the piece. The edges
+    /// left are returned for <see cref="TrySplit"/>. False when nothing enters an end face, or too little stack would be
+    /// left.</summary>
+    private bool TrimAtEnds(Stack st, List<(BandPt A, BandPt B)> crossing, Dictionary<int, (double T0, double T1)> chainCover,
+                            out Stack trimmed, out List<(BandPt A, BandPt B)> rest)
+    {
+        trimmed = st; rest = crossing;
+        int nA = st.Along, nR = st.Rows;
+        BandPt R0(int j) => SP(st, 0, j);
+        BandPt R1(int j) => SP(st, nA, j);
+        double len = (R1(0) - R0(0)).Len;
+        if (!(len > 0)) return false;
+        BandPt dir = (R1(0) - R0(0)).Unit;
+        double thickest = 0;
+        for (int j = 0; j < nR; j++) thickest = Math.Max(thickest, Math.Abs((R0(j + 1) - R0(j)).Cross(dir)));
+        double depth = Math.Abs((R0(nR) - R0(0)).Cross(dir));
+        double tol = 1e-2 * thickest, gap = 0.5 * thickest, reach = Math.Min(3 * depth, 0.25 * len);
+        var hull = OrientCcw(st.Hull);
+        double us = 0, ue = len;
+        rest = [];
+        foreach (var (a, b) in crossing)
+        {
+            if (ClipToConvex(a, b, hull) is not var (t0, t1)) continue;
+            double ua = (a + t0 * (b - a) - R0(0)).Dot(dir), ub = (a + t1 * (b - a) - R0(0)).Dot(dir);
+            double lo = Math.Min(ua, ub), hi = Math.Max(ua, ub);
+            if (!st.OpenStart && (lo < tol || hi < reach)) us = Math.Max(us, hi + gap);
+            else if (!st.OpenEnd && (hi > len - tol || lo > len - reach)) ue = Math.Min(ue, lo - gap);
+            else rest.Add((a, b));
+        }
+        if (us == 0 && ue == len) { rest = crossing; return false; }
+        if (!(ue - us > Math.Max(0.1 * thickest, 0.5 * len / nA))) { rest = crossing; return false; }
+        // the edges left must lie in what is left of the stack
+        rest = rest.Where(fe => ClipToConvex(fe.A, fe.B, hull) is var (c0, c1)
+                                && Math.Max((fe.A + c0 * (fe.B - fe.A) - R0(0)).Dot(dir), (fe.A + c1 * (fe.B - fe.A) - R0(0)).Dot(dir)) > us
+                                && Math.Min((fe.A + c0 * (fe.B - fe.A) - R0(0)).Dot(dir), (fe.A + c1 * (fe.B - fe.A) - R0(0)).Dot(dir)) < ue).ToList();
+        int along = Math.Max(1, (int)Math.Round((ue - us) / (len / nA)));
+        BandPt P(int j, double u) => R0(j) + (u / len) * (R1(j) - R0(j));
+        var pts = new BandPt[along + 1, nR + 1];
+        for (int i = 0; i <= along; i++)
+            for (int j = 0; j <= nR; j++)
+                pts[i, j] = i == 0 && us == 0 ? R0(j) : i == along && ue == len ? R1(j) : P(j, us + (ue - us) * i / along);
+        var rects = new List<BandPt[]>();
+        for (int i = 0; i < along; i++)
+            for (int j = 0; j < nR; j++)
+                rects.Add([pts[i, j], pts[i + 1, j], pts[i + 1, j + 1], pts[i, j + 1]]);
+        var nh = new[] { pts[0, 0], pts[along, 0], pts[along, nR], pts[0, nR] };
+        trimmed = new Stack([.. rects], along, nR, st.Segment, st.Opposite, nh, st.Run)
+        {
+            OpenStart = st.OpenStart, OpenEnd = st.OpenEnd, Chain = st.Chain,
+        };
+        if (st.Chain >= 0 && chainCover.TryGetValue(st.Segment, out var cc))
+        {
+            var (s0, s1) = Span(st.Segment, nh[0], nh[1]);
+            chainCover[st.Segment] = (us > 0 ? Math.Min(s0, s1) : cc.T0, ue < len ? Math.Max(s0, s1) : cc.T1);
+        }
+        return true;
+    }
+
+    /// <summary>The parameter range of segment a → b inside a convex polygon (counter-clockwise), or null.</summary>
+    private static (double, double)? ClipToConvex(BandPt a, BandPt b, BandPt[] h)
+    {
+        double t0 = 0, t1 = 1;
+        BandPt d = b - a;
+        for (int i = 0; i < h.Length; i++)
+        {
+            BandPt e = h[(i + 1) % h.Length] - h[i];
+            double num = e.Cross(a - h[i]), den = e.Cross(d);      // inside: e × (p − h_i) > 0
+            if (Math.Abs(den) < 1e-15) { if (num < 0) return null; continue; }
+            double t = -num / den;
+            if (den > 0) t0 = Math.Max(t0, t); else t1 = Math.Min(t1, t);
+            if (t0 > t1) return null;
+        }
+        return (t0, t1);
     }
 
     private bool TrySplit(Stack st, List<(BandPt A, BandPt B)> crossing, out List<Stack> pieces, out List<Joint> joints)
@@ -264,10 +356,29 @@ internal sealed partial class PlanarBandMesher
     /// that line's own vertex.
     /// </summary>
     private void AddFilmConstraints(List<(BandPt A, BandPt B, bool Protected)>[] segs, bool[] removed, int[] comp,
-                                    Func<BandPt, int> compAt)
+                                    Func<BandPt, int> compAt, List<Stack> stacks)
     {
-        foreach (var (a, b) in _filmEdges)
+        // BST-12 — a post's vertex within 0.01 µm of a stack's end-face vertex is that vertex (a post edge on a row line
+        // ends where the stack ends, to the precision the post was drawn to)
+        var faceVerts = new List<BandPt>();
+        var anyVerts = new List<BandPt>();
+        if (_postEdges.Count > 0)
         {
+            foreach (var st in stacks)
+                for (int j = 0; j <= st.Rows; j++) { faceVerts.Add(SP(st, 0, j)); faceVerts.Add(SP(st, st.Along, j)); }
+            anyVerts.AddRange(faceVerts);
+            foreach (var list in segs) foreach (var (sa, sb, _) in list) { anyVerts.Add(sa); anyVerts.Add(sb); }
+        }
+        var postSet = _postEdges.ToHashSet();
+        BandPt Snap(BandPt p)
+        {
+            foreach (var q in anyVerts) if ((q - p).Len < 1e-2) return q;
+            return p;
+        }
+        foreach (var (a0, b0) in _filmEdges)
+        {
+            bool post = postSet.Contains((a0, b0));
+            var (a, b) = post ? (Snap(a0), Snap(b0)) : (a0, b0);
             var ts = new List<(double T, BandPt P)> { (0, a), (1, b) };
             if (a.X != b.X)
                 foreach (double v in Between(_gx, a.X, b.X))
@@ -288,7 +399,40 @@ internal sealed partial class PlanarBandMesher
                 double t = (x - a).Dot(d) / l2;
                 if (t > 1e-12 && t < 1 - 1e-12 && Math.Abs(d.Cross(x - a)) / Math.Sqrt(l2) < 1e-6) ts.Add((t, x));
             }
+            // BST-12 — a post edge along a row line is cut where the stack's end face meets it, at the stack's own vertex,
+            // and every post edge where it crosses a constraint already in place (a stack's face, a joint's line, a grid
+            // face), so it meets it at a shared vertex
+            var keep = new HashSet<BandPt>();
+            if (post)
+            {
+                foreach (var x in faceVerts)
+                {
+                    double t = (x - a).Dot(d) / l2;
+                    if (t > 1e-12 && t < 1 - 1e-12 && Math.Abs(d.Cross(x - a)) / Math.Sqrt(l2) < 1e-2) { ts.Add((t, x)); keep.Add(x); }
+                }
+                foreach (var list in segs)
+                    foreach (var (sa, sb, _) in list)
+                    {
+                        if (!SegmentsCross(a, b, sa, sb)) continue;
+                        BandPt e = sb - sa;
+                        double den = d.Cross(e);
+                        if (Math.Abs(den) < 1e-15) continue;
+                        double u = (sa - a).Cross(e) / den, v = (sa - a).Cross(d) / den;
+                        var x = sa + v * e;   // ON the existing segment, or its end within 0.01 µm
+                        if ((x - sa).Len < 1e-2) x = sa; else if ((x - sb).Len < 1e-2) x = sb;
+                        ts.Add((u, x)); keep.Add(x);
+                    }
+            }
             ts.Sort((u, w) => u.T.CompareTo(w.T));
+            // BST-12 — a post's cut points closer than 0.01 µm are one (the post is drawn to no finer precision)
+            if (post)
+                for (int i = ts.Count - 2; i >= 0; i--)
+                {
+                    if (!((ts[i + 1].P - ts[i].P).Len < 1e-2)) continue;
+                    bool kNext = keep.Contains(ts[i + 1].P) || i + 1 == ts.Count - 1, kThis = keep.Contains(ts[i].P) || i == 0;
+                    if (kNext && kThis && i + 1 == ts.Count - 1 && i == 0) continue;   // the edge itself is that short
+                    ts.RemoveAt(kNext && !keep.Contains(ts[i].P) ? i : !kNext ? i + 1 : keep.Contains(ts[i + 1].P) ? i : i + 1);
+                }
             // consecutive pieces in one region are one constraint: a gridline inside the region means nothing to the
             // triangles, and a vertex at every graded gridline would only refine the region around the boundary
             int runComp = -1;

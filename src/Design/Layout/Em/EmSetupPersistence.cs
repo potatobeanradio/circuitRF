@@ -137,6 +137,12 @@ public sealed class CemPlanarMesh
     public int? PostVerticalsPerWavelength { get; set; }
 
     /// <summary>
+    /// BST-12 — <see cref="PlanarMeshSettings.TwoLevelBand"/>: the conforming band on a line drawn on two metal levels joined
+    /// by a post along its length. Omitted at the PRODUCT default.
+    /// </summary>
+    public bool? TwoLevelBand { get; set; }
+
+    /// <summary>
     /// PMS-4 — <see cref="PlanarMeshSettings.LocalGrid"/>: each gridline is kept near the feature that asked for it, and
     /// a cell is a block of the shared grid elsewhere. Omitted at the PRODUCT default (on, PMS-7); only an explicit
     /// <c>false</c> is written. A file written before PMS-7 that omitted it meant off and now reads on; its mesh-hash term
@@ -2083,6 +2089,8 @@ public static class EmSetupPersistence
             PostVerticalsPerWavelength =
                 s.PlanarMesh.PostVerticalsPerWavelength == EmSetup.DefaultPlanarMesh.PostVerticalsPerWavelength
                     ? null : s.PlanarMesh.PostVerticalsPerWavelength,
+            TwoLevelBand = s.PlanarMesh.TwoLevelBand == EmSetup.DefaultPlanarMesh.TwoLevelBand
+                               ? null : s.PlanarMesh.TwoLevelBand,
         },
         Solver3D       = s.Solver3D.IsNone ? null : new Em3dSolverSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D)),
         Compare        = CircuitRF.Design.Em3d.Em3dSolvers.IsCompareSpelling(CircuitRF.Design.Em3d.Em3dSolvers.Spelling(s.Solver3D))
@@ -2218,6 +2226,7 @@ public static class EmSetupPersistence
                       ? (pv >= 0 ? pv : throw new InvalidDataException(
                           $"PlanarMesh.PostVerticalsPerWavelength is {pv}; it takes 0 (a vertical on every footprint cell) or a positive count."))
                       : EmSetup.DefaultPlanarMesh.PostVerticalsPerWavelength,
+                  TwoLevelBand = pm.TwoLevelBand ?? EmSetup.DefaultPlanarMesh.TwoLevelBand,
               }
             : EmSetup.DefaultPlanarMesh,
         Solver3D              = Solver3DOf(f),

@@ -31,7 +31,6 @@ internal static class Bst
 
     public static void Run(string which, string[] rest)
     {
-        PlanarBandMesh.StackedBandElementsForSpike = true;   // the BST-1 seam: a merged band element carries the stack's sheet
         switch (which)
         {
             case "fixtures": Fixtures(); break;

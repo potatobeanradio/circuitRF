@@ -90,16 +90,17 @@ public sealed record PlanarElementShape
         if (ring.Count != want)
             throw new ArgumentException($"A {kind} has {want} vertices, not {ring.Count}.", nameof(ring));
 
-        double a = PolygonIntegrals.Area(Ring, 0, 0);
+        // about the ring's own first vertex: about the origin, a sub-micron element a millimetre out loses seven digits
+        // of its area to cancellation, and its RWG half then fails the conformity check by 1e-9 (BST-12, RESOLVED.md)
+        double ox = Ring[0].X, oy = Ring[0].Y;
+        double a = PolygonIntegrals.Area(Ring, ox, oy);
         if (!(a > 0))
             throw new ArgumentException(
                 $"A band element's ring must be counter-clockwise with a positive area; this {kind} has area {a:G6} m².",
                 nameof(ring));
         Area = a;
-        double ox = Ring[0].X, oy = Ring[0].Y;
-        double al = PolygonIntegrals.Area(Ring, ox, oy);
-        CentroidX = ox + PolygonIntegrals.AreaMoment(Ring, ox, oy, alongX: true) / al;
-        CentroidY = oy + PolygonIntegrals.AreaMoment(Ring, ox, oy, alongX: false) / al;
+        CentroidX = ox + PolygonIntegrals.AreaMoment(Ring, ox, oy, alongX: true) / a;
+        CentroidY = oy + PolygonIntegrals.AreaMoment(Ring, ox, oy, alongX: false) / a;
 
         double scale = 0;
         foreach (var p in Ring) foreach (var q in Ring) scale = Math.Max(scale, Math.Abs(p.X - q.X) + Math.Abs(p.Y - q.Y));
@@ -328,26 +329,11 @@ public static class PlanarBandMesh
         };
     }
 
-    /// <summary>
-    /// <b>BST-1 — a spike seam, off by default and set by nothing in the product.</b> The band fill, the Gram and the DC
-    /// solve all read an element's sheet through <see cref="PlanarMesh.SheetClassOf"/>, so a band element carrying a
-    /// stack's parallel sheet is filled correctly; only this validation refused it, because stacked regions were vetoed
-    /// from the band. <c>tools/PcmBandSpike --bst</c> sets it to measure a merged stacked line under the band. A film on
-    /// a band element is allowed since BST-4, provided the element lies wholly on it.
-    /// </summary>
-    internal static bool StackedBandElementsForSpike;
+    /// <summary>BST-12 — a test seam, set by nothing in the product: the two-level band ignores the posts' outlines
+    /// (RESOLVED.md §BST-12 §3), so a gate can show that it is they that keep the two-level DC within 1 %.</summary>
+    [ThreadStatic] internal static bool PostOutlinesIgnoredForTest;
 
-    /// <summary>
-    /// <b>BST-9 Part A — a spike seam, off (0) by default and set by nothing in the product.</b> The band on both levels of a
-    /// via-stacked line: the band's veto no longer covers a metal-to-metal post's footprint (SurfaceMesher.BuildBand), a band
-    /// element inside a post that has the same element on the post's other level gets a vertical basis joining the two
-    /// (1 = V1: those are dropped again after the post sheet, so verticals stay on grid cells only; 2 = V2: they stay and
-    /// BST-8's thinning chooses among them), and a band element inside a post carries the post's sheet.
-    /// <c>tools/PcmBandSpike --bst9</c> sets it.
-    /// </summary>
-    internal static int TwoLevelBandForSpike;
-
-    /// <summary>BST-9 — a vertical basis standing on two band elements (a post's vertical on the two-level band).</summary>
+    /// <summary>BST-12 — a vertical basis standing on two band elements (a post's vertical on the two-level band).</summary>
     internal static bool IsBandVertical(PlanarMesh mesh, PlanarBasis b)
         => b.Direction == PlanarBasisDirection.Z && !b.IsWall && mesh.Cells[b.CellA].IsBand;
 
@@ -400,7 +386,9 @@ public static class PlanarBandMesh
         {
             var c = mesh.Cells[i];
             if (c.IsBand && c.IsCut) return $"cell {i} is both a band element and a cut cell";
-            if (c.IsBand && c.Stack >= 0 && !StackedBandElementsForSpike && TwoLevelBandForSpike == 0)
+            // BST-12 — a band element carries a sheet class only for a post's metal (BST-6); a PMS-3 stack keeps the band off
+            if (c.IsBand && c.Stack >= 0 && (c.Stack >= mesh.Stacks.Count || !(mesh.Stacks[c.Stack].PostSigmaSm > 0)
+                                             || mesh.Stacks[c.Stack].LowerLayerIndex != mesh.Stacks[c.Stack].UpperLayerIndex))
                 return $"band element {i} names a stack";
             if (c.IsBand && FilmStraddle(mesh, c) is { } straddle)
                 return $"band element {i} {straddle}";
@@ -421,8 +409,15 @@ public static class PlanarBandMesh
                         return $"wall basis {i}'s footprint triangles are not on the levels it joins";
                     continue;
                 }
-                if (TwoLevelBandForSpike != 0 && mesh.Cells[b.CellA].IsBand && mesh.Cells[b.CellB].IsBand)
-                    continue;   // BST-9 spike — a post's vertical on two matched band elements
+                if (mesh.Cells[b.CellA].IsBand && mesh.Cells[b.CellB].IsBand)
+                {
+                    // BST-12 — a post's vertical on the two-level band: two elements with one ring, on the levels it joins
+                    var ea = mesh.Cells[b.CellA]; var eb = mesh.Cells[b.CellB];
+                    if (b.AttachesToGround || ea.LayerIndex != b.LayerIndex || eb.LayerIndex != b.LayerIndex + 1
+                        || Math.Abs(ea.CentroidX - eb.CentroidX) > 1e-12 || Math.Abs(ea.CentroidY - eb.CentroidY) > 1e-12)
+                        return $"vertical basis {i} stands on two band elements that are not one element on the levels it joins";
+                    continue;
+                }
                 if (mesh.Cells[b.CellA].IsBand || mesh.Cells[b.CellB].IsBand)
                     return $"vertical basis {i} lands on a band element; only a wall via (PCM-7) stands on band elements";
                 continue;

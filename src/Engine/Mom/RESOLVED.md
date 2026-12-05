@@ -18898,3 +18898,233 @@ their cells' faces). They go to the staircase, and no basis throws.
   spike reaches them.
 - BST-10 §6's R45 at 6 across, de-embedded, no longer reproduces: `--bst10 lf2 R45 today+a6` solves both points
   (Δ|S21| −0.0193 dB). Whether BST-11 or an earlier change cleared it was not established.
+
+## BST-12 — the two-level band on a via-stacked line, built (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-12-two-level-band-build.md`. Harness: `tools/PcmBandSpike --bst12 filltime|quad|pms3|
+fixtures|straddle` (`Bst12.cs`) beside `--bst9` (whose configurations gain `p1|p2|p3`), Release, one solve at a time under
+the RSS watchdog. New fixtures (`testdata/bst/README.md`): `P45`, `P45_05` (R45 with a 120 µm stacked plate below its far
+feed) and `R30w`, `R30w_05` (R30 with Metal2 24 µm wide).
+
+### 1. Part A.1 — the band against PMS-3
+
+The spike seam `PlanarBandMesh.StackedVsBandForSpike` builds a band first with no stacked region and hands PMS-3 what it
+may not take: **P1** every position within an oblique edge's (or curved row's) reach, vetoed or not; **P2** every position
+that band took; **P3** every chain whose footprint that band took any of.
+
+N (band elements, band verticals) at 4 / 6 across, V2:
+
+| fixture | PMS-3 first (BST-9) | P1 | P2 | P3 |
+|---|---|---|---|---|
+| R45 | 5,588 (0, 0) staircased / 9,781 (0, 0) | 5,065 (556, 79) / **7,180** (660, 108) | 5,065 / 7,671 (660, 108) | = P2 |
+| R45_05 | 4,656 (0, 0) / 7,675 (0, 0) | 6,640 (1,358, 101) / 10,394 (1,982, 105) | = P1 | 6,640 / **10,878** |
+| F2 | 5,875 (380, 153) / 11,545 (2,362, 765) | 6,881 (1,302, 10) / 10,487 (1,650, 12) | = P1 | = P1 |
+| F3 | 15,612 / 24,102 | 15,612 / 24,145 | = P1 | 15,612 / 24,102 |
+| P45 | 6,132 (0, 0) / 10,343 (today) | 8,630 (2,308, 113) / 14,189 | = P1 | **9,257 / 15,721** |
+| P45_05 | 4,390 / 6,773 (today) | 6,141 / 8,936 | = P1 | **6,524 / 9,869** |
+
+- **Any rule bands the 45° line.** With PMS-3 first, the stacked interior takes the whole 45° run and every oblique edge
+  near it is cut back (BST-9 §2). Under P1–P3 no stacked region forms on R45 and the band takes the line.
+- **On F2 every rule gives one mesh, the mesh with stacked regions off** (N 6,881 / 10,487 is BST-9's "V2, PMS-3 off"):
+  the arc's band covers every position a region could form on. So BST-9's gate (b) figure on F2 is the figure of every rule.
+- **P3 loses PMS-3's saving on a Manhattan plate that shares a post with an oblique line** (P45: +627 unknowns at 4
+  across, +1,532 at 6), because a post drawn as one polygon is one chain. P1 and P2 keep it.
+- **P1 and P2 differ only where the band's stacks reach past the edges' own reach.** On R45 at 6 across P1 lets a region
+  form under the wall-to-wall stacks, and that region then vetoes them: the competition the brief describes, moved
+  inward. P2 excludes exactly what the band takes.
+- On F3 the rules move N by 0.2 % at 6 across: P1/P2 split a port-guarded component, and a piece away from the port then
+  qualifies.
+- **No shipped planar example forms a stacked region** (`--bst12 pms3`, 44 setups, PMS-3 on): every rule meshes every
+  example identically to today, V2 included. PMS-3's own fixture A1 keeps its whole saving under every rule (2,273 /
+  6,794 unknowns at 2 / 4 across): its octagonal pads carry backside vias, which keep the band off.
+
+**P2 is the rule taken: PMS-3 runs on what the band left.**
+
+### 2. Part A.2 — V2's fill time
+
+`--bst12 filltime` times each stage of the band fill at 30 GHz (thread-seconds where marked). On R30_05 under V2 (N 5,340,
+65 band verticals) the band-vertical block was **100 s of a 156 s point**, and of its 1,542 thread-seconds:
+
+| | entries | thread-s |
+|---|---|---|
+| band vertical × horizontal, vector term, halves that TOUCH the foot | 7,540 halves | 662 |
+| the same, near / mid / far halves | 33,128 / 58,366 / 580,346 | 4.9 / 0.5 / 1.0 |
+| band vertical × horizontal, scalar term | 339,690 entries | 6.1 |
+| band vertical × vertical (prism self and near terms) | 5,330 | 28–62 |
+
+**The time is the touching halves, and it is not the kernel**: each is integrated on the area form's touching rule,
+geometric panels on BOTH polygons (geo2×n6: 1,296 × 1,296 node pairs), ~50 ns a kernel call. Translation classes do not
+apply: the 7,540 touching pairs fall in 7,298 classes (the band's fans and triangles are not translates).
+
+**That rule is also not converged** (`--bst12 quad`, 200 sampled touching pairs, errors as a fraction of the sample's
+largest entry). The z-averaged mixed derivative against the via's own end level is bounded at ρ → 0 (≈ 1.14e4 j there on
+R30) but its DIRECTION jumps, so on a foot and a half that touch or overlap the integrand is discontinuous on the set
+r = r′ and a product rule converges slowly:
+
+| rule | worst \|Δ\| | wall (200 pairs, ~10 threads) |
+|---|---|---|
+| area, geo2×n6 (the shipped touching rule, BST-9's spike) | 8.2e-3 | 1.79 s |
+| area, geo3×n8 / geo4×n10 | 4.7e-3 / 3.0e-3 | 17.4 s / 105 s |
+| divergence form, half on geo4×n12, sides n20 | 1.6e-5 | 7.2 s |
+| **fan form, sides n6, fan n6, ρ₀ 1 µm** | **9.7e-7** | **0.13 s** |
+| fan form, sides n4, fan n6, ρ₀ 2 µm | 7.0e-6 | 0.07 s |
+
+against the fan form at sides n16, fan n16, ρ₀ 0.25 µm. Its worst for the area form is a long row element's own self
+term (302 µm², 143 µm long).
+
+- **The divergence form** (`PlanarBandVerticalsDivergence.cs`): dG(ρ)(r − r′)/ρ is ∇_r G_m(|r − r′|) with G_m the
+  ρ-antiderivative of dG, so ∫_foot ∇G_m dS = ∮ G_m n̂ dl. G_m is a cone at ρ = 0 rather than a jump. `MixedPotentialTable`
+  fits dG piecewise in Chebyshev (16 points, tail 1e-12, 4 pieces a decade from 0.1 pm, halved as needed) and integrates
+  it exactly.
+- **The fan form** puts each outline node r of the foot at the apex of a fan of triangles over the half, in polar form
+  about r, so the cone is a smooth factor ρ; ρ is panelled geometrically from ρ₀ (×4), the fan angle split at r's
+  projection on each edge, each side of the foot split at the half's vertices' projections. Two independent forms
+  agree to 1.6e-5, and the fan form converges spectrally.
+
+With touching halves on the fan form (sides n4, fan n6, ρ₀ a quarter of the via span), a frequency point at 30 GHz:
+
+| | N | band verticals | point | band-vertical block |
+|---|---|---|---|---|
+| R30, V1 | 6,743 | 0 | 76.8 s | — |
+| R30, V2 | 6,816 | 73 | 89.5 s (BST-9: 196 s against 58 s) | 12.3 s |
+| F2, V1 (P2) | 6,871 | 0 | 43.2 s | — |
+| F2, V2 (P2) | 6,881 | 10 | 43.8 s (47.3 s on the area rule) | 1.0 s |
+
+V2 is 1.17× V1 a point on R30, where it was 3.4×. What is left of the block is the vertical × vertical entries (the
+polygon prism's ShallowMoment in z, 6 ms an entry) and the touching halves (4 ms each).
+
+### 3. Part A.3 — the post outline
+
+`--bst12 straddle` judges each band element on a post's level against the post polygons at points 1 % in from its
+vertices, as BST-4 judges a film:
+
+| fixture, V2 + P2 | band elements | straddling | with a band vertical | straddlers' area on the far side of their centroid |
+|---|---|---|---|---|
+| R15, 4 / 6 across | 2,116 / 2,232 | 120 / 90 | 24 / 24 | 1,012 / 1,429 µm² of 40,739 / 30,482 |
+| R30 | 2,136 / 3,110 | 86 / 84 | 38 / 36 | 1,061 / 1,540 of 40,219 / 30,154 |
+| R45 | 556 / 660 | 132 / 136 | 58 / 72 | 2,030 / 2,446 of 40,577 / 40,311 |
+| F2 | 1,302 / 1,650 | 306 / 432 | 8 / 8 | 694 / 565 of 14,517 / 14,687 |
+| P45 | 2,308 / 3,698 | 98 / 88 | 60 / 44 | 48 / 2,524 of 39,233 / 29,052 |
+| R30w (Metal2 24 µm) | 2,116 / 3,001 | 78 / 76 | **0 band verticals at all** | 2,641 / 1,292 of 42,582 / 31,889 |
+
+- **Elements straddle the post on every fixture**, 2.5–6 % of the band's area on the wrong side. A straddler that carries
+  a band vertical takes the post's lateral sheet over its whole area (`PlanarPostSheets` gives it to the vertical's
+  cell), one that does not takes none: BST-10 §2's −1.65 % two-level DC with the post sheet on is this.
+- **With Metal2 wider than Metal1 the spike pairs nothing.** Its band vertical joins two elements with the same ring, and
+  the two levels' bands differ everywhere, so R30w's oblique run is joined between levels only through stray grid cells.
+
+**So the outline is a band constraint** (`PlanarBandPosts.cs`), placed three ways:
+
+- **A stack's rows.** The post's offset from the stack's edge becomes a row line. A row within a quarter of its thickness
+  moves onto it; otherwise one is inserted. On a curved row, every post radius about the arc's centre that at least
+  three post vertices share becomes a row line. On a chain, it is the post vertices' mean offset when they agree to a
+  tenth of the depth, because a re-flattened chord sags against the post's finer chords. An outline edge along a row
+  line crosses nothing.
+- **BST-4's film machinery for the rest.** Each post edge with metal on both sides is a film boundary under an id below
+  −1, which no element is given.
+- **The stack ends.** A post corner where the line turns enters a stack through its closed end face, or through its
+  inner row line within three depths of an end. It moves that end face past it by half a row, and the triangles take
+  the corner. Without this, `TrySplit` refuses the bend inside the stack, every stack goes to the triangles, and R15
+  meshes at N 43,845 instead of 5,807.
+
+In the triangles each post edge is cut where it crosses a constraint already in place (a stack face, a joint line, a
+grid face), at that constraint's own vertex. Points closer than 0.01 µm count as one point, because the post is drawn
+to no finer precision. Before that, nanometre segments stopped segment recovery and sent R45's whole band back to the
+grid.
+
+| fixture, V2 + P2, 4 / 6 across | N without / with the outline | straddling with the outline |
+|---|---|---|
+| R15 | 5,462 / 5,807 · — / 7,376 | 0 / 0 |
+| R30 | 6,816 / 6,751 · — / 11,636 | 0 / 0 |
+| R45 | 5,065 / 5,278 · 7,180 / 7,905 | 0 / 0 |
+| R45_05 | 6,640 / 6,815 · 10,394 / 10,542 | 0 / 0 |
+| F2 | 6,881 / 7,451 · 10,487 / 12,017 | 218 / 434 (72.8 / 80.6 µm², 0.5 % of the band, a chord's sag) |
+| P45 | 8,630 / 8,817 · 14,189 / 14,375 | 0 / 0 |
+| R30w | 7,598 / 7,604 · 12,665 / 12,890 | 0 / 0 |
+
+**The outline is what puts two-level DC within 1 %.** These figures are from BST-10's oracle on two levels (`--bst10
+oracle R full`): the 1 mm line less the 0.5 mm one, against the same line at 0°, under the atoms model.
+
+| | 15° | 30° | 45° |
+|---|---|---|---|
+| 4 across, outline | +0.03 % | +0.12 % | +0.06 % |
+| 4 across, no outline | −0.76 % | −0.67 % | −2.22 % |
+| 6 across, outline | +0.48 % | +0.03 % | −0.08 % |
+| 6 across, no outline | −0.63 % | −1.19 % | −1.50 % |
+| staircase (today), 4 across | +32.90 % | +32.23 % | +28.97 % |
+
+F2's DC at 4 across is 140.77 mΩ, against 139.54 mΩ at 6 across (+0.88 %). The staircase reads 156.05 against
+148.62 (+5.0 %). F4a has no oblique post and is unchanged (159.590 / 159.586 mΩ).
+
+**Limit: a wider top metal pairs almost nothing.** On R30w the outline is a row line on both levels, but the other rows
+differ, so the two levels' elements inside the post differ. 13 of the band's elements pair at 4 across and 5 at 6.
+The oblique run is joined by the grid verticals of the line's interior (349), not by band verticals, and no element
+inside the post carries the post's sheet. A band vertical between two different polygons is not a prism, which is
+what the fill integrates.
+
+### 4. Part B: the setting, and what the gates read
+
+**`PlanarMeshSettings.TwoLevelBand`, off by default.** On, a line drawn on two levels joined by a post is banded on
+both, with the post outline as a constraint (§3), rule P2 (§1), and a vertical basis on each pair of band elements
+inside the post (V2, fan-form touching halves, §2). The `.cem` omits the key at the product default.
+`EmSnpProvenance.MeshHash` carries `band2` only where `SurfaceMesher.TwoLevelBandActsOn` (a non-ground via on a level
+with an oblique edge). A Manhattan stacked line, and a layout with no metal-to-metal post, mesh bit-identically with it
+on. The far field (`RooftopSpectrum.OfVertical` on a polygon foot: a rectangle against the grid via to 1e-12, a
+triangle against 24×24 Duffy quadrature to 1e-12) and the accelerated solve's dense border (the dense fill's entries
+exactly, `Pcm6bBandAimTests.Bst12_…`, Benchmark) take a band vertical. The post sheet now reaches band elements, and
+`Validate` refuses a band vertical between elements that do not share a centroid or are not on adjacent levels.
+`StackedBandElementsForSpike` and `TwoLevelBandForSpike` are gone. `InternalsVisibleTo PcmBandSpike` stays: the
+harness reads the band mesher's and fill's internals for every BST measurement, not only the BST-1 seam it was added
+for.
+
+**Two defects found on the way, both fixed:**
+- **A band element's area was taken about the origin.** A 0.5 µm triangle 1 mm out lost seven digits to cancellation,
+  and its RWG half failed the 1e-9 conformity check (R45's mesh at 4 and 6 across). Now about the ring's first vertex,
+  as the centroid already was. No digest reads it; the 198 band-related Engine tests pass.
+- **A band mesh with no grid cell** left `GridCores.MinCellEdgeM` at 0, and the vertical-derivative table spaced on it
+  was NaN at every far entry. `PlanarBandCores.GridOrBandMinEdgeM` falls back to the band's smallest edge. A product
+  mesh always has a grid feed, so no shipped run reached it.
+
+**Gate (a) fails, so the default stays off and BST-13 comes first** (the brief's own condition: the miss grows with
+frequency). Rotation oracle, 1 mm less 0.5 mm, raw S, against the same line at 0°:
+
+| | Δβ/β 10 / 20 / 30 GHz | Δα dB/mm, worst | Z_c VSWR, worst |
+|---|---|---|---|
+| band, 4 across, 15° and 30° | −0.17 / +0.13 / +0.40 % | +0.009 (30 GHz) | 1.0108 |
+| band, 6 across, 15° and 30° | +0.56 / +0.68 / +0.86 % | +0.029 (30 GHz) | 1.0127 |
+| band, 45°, 1.5 mm less 1 mm (both stacks), 4 across | +0.37 / +1.07 / +1.86 % | −0.017 | 1.0071 |
+| staircase, 4 across | +0.84 to +1.22 % | −0.013 | 1.0136 |
+| staircase, 6 across | +0.27 to +0.50 % | −0.010 | 1.0121 |
+
+At 4 across on 15° and 30° every figure passes, and α is closer than the staircase's. At 6 across α reads high and
+grows with frequency (+0.003, +0.013, +0.029 dB/mm), while the 0° line holds its α at both meshes: the cross-level
+entries BST-9 §4 found unconverged at 6 µm spacing, worse as elements shrink. At 45° the 1 mm and 1.5 mm runs mesh as
+long rotated-rectangle stacks and the 0.5 mm run as triangles (with or without the post outline), so R45 less R45_05
+mixes two meshes and reads β +4.3 %. That is a mesher inconsistency for BST-13 as well; the stacks-only difference is
+the row above, and it also grows with frequency.
+
+**Gate (b) passes.** F2, raw S, band 4→6 across S11 VSWR 1.0019 / 1.0033 / 1.0041 at 10 / 20 / 30 GHz (max |ΔS|
+0.0009 / 0.0015 / 0.0018); staircase 4→6 1.0049 / 1.0092 / 1.0125. Pairwise at 30 GHz (S11 VSWR / max |ΔS|):
+
+| | today 4 | today 6 | band 4 | band 6 |
+|---|---|---|---|---|
+| today 4 | — | 1.0125 / 0.0054 | 1.0324 / 0.0137 | 1.0365 / 0.0155 |
+| today 6 | | — | 1.0201 / 0.0100 | 1.0241 / 0.0108 |
+| band 4 | | | — | 1.0041 / 0.0018 |
+
+**Gate (c) passes.** Bit-identity as above; DC on two levels within 0.12 % at 4 across and 0.48 % at 6 (§3); F2
+140.77 / 139.54 mΩ (+0.88 %), F4a unchanged.
+
+**Gate (d) passes.** F2 N 7,451 against 8,122. Wall time for three points: band 130 s, the staircase product mesh
+325 s (its PMS-3 regions); per point the V2 fill costs 1.17× V1 (§2).
+
+**F2's 3D column** (Palace, BST-1's reference; ranks, does not measure), S11 VSWR at 10 / 20 / 30 GHz: band 4 across
+1.0601 / 1.1381 / 1.3285, band 6 across 1.0617 / 1.1376 / 1.3246, staircase 4 across 1.0481 / 1.1403 / 1.3545,
+staircase 6 across 1.0508 / 1.1368 / 1.3412. The band sits nearer at 30 GHz and further at 10.
+
+**BST-11's F2 gate changed meaning.** Its second half showed the region check catching the overlap where the band met a
+stacked region PMS-3 formed first. Under P2 F2 forms no stacked region, and with the domain fixes off F2, F3 and P45
+mesh identically, so the test now asserts that. The check remains gated by `Bst11BandRegionCheckTests`.
+
+**Not done:** the UiSnapshot of F2's mesh and the summary row.
+

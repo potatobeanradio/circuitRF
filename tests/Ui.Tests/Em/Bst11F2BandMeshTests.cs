@@ -25,7 +25,7 @@ public sealed class Bst11F2BandMeshTests
         return dir;
     }
 
-    /// <summary>F2 as the BST harness meshes it: two levels, the band on, PMS-3 on, the lower post sheet, no feed.</summary>
+    /// <summary>F2 as the BST harness meshes it: two levels, the band on both (BST-12's setting), PMS-3 on, the lower post sheet, no feed.</summary>
     private static PlanarMeshReport Mesh(int across, bool fixesOff)
     {
         string ws = Path.Combine(RepoRoot(), "testdata", "bst");
@@ -43,13 +43,11 @@ public sealed class Bst11F2BandMeshTests
         var settings = setup.PlanarMesh with
         {
             Auto = false, BoundaryCells = PlanarBoundaryCells.Band, MinCellsAcrossConductor = across,
-            LocalGrid = true, StackedRegions = true, PostSheet = PlanarPostSheet.Lower,
+            LocalGrid = true, StackedRegions = true, PostSheet = PlanarPostSheet.Lower, TwoLevelBand = true,
         };
-        int was = PlanarBandMesh.TwoLevelBandForSpike;
-        PlanarBandMesh.TwoLevelBandForSpike = 2;
         PlanarBandMesher.DomainFixesOffForTest = fixesOff;
         try { return new PlanarKernel().Mesh(grounded, settings, ports: ports); }
-        finally { PlanarBandMesh.TwoLevelBandForSpike = was; PlanarBandMesher.DomainFixesOffForTest = false; }
+        finally { PlanarBandMesher.DomainFixesOffForTest = false; }
     }
 
     private static int Throwing(PlanarMesh m)
@@ -68,12 +66,13 @@ public sealed class Bst11F2BandMeshTests
         => r.AllFindings.Any(f => f.ToString()!.Contains("BST-11", StringComparison.Ordinal));
 
     /// <summary>
-    /// Gate (a): at 4 and 6 across no edge basis throws and the region check refuses nothing. With the two domain
-    /// defects put back, the same layout's overlapping regions are refused by the check and sent to the staircase, so
-    /// nothing throws there either: the check, not luck, is what holds the mesh together.
+    /// Gate (a): at 4 and 6 across no edge basis throws and the region check refuses nothing. BST-11's F2 overlap was where
+    /// the band met a stacked region that PMS-3 had formed first; under BST-12's rule P2 PMS-3 runs on what the band leaves,
+    /// so F2 forms no stacked region and the old domain meshes identically (RESOLVED.md §BST-12). The check itself is gated
+    /// by tests/Engine.Tests/Mom/Bst11BandRegionCheckTests.cs.
     /// </summary>
     [Fact]
-    public void F2WithTheTwoLevelBand_HasNoThrowingBasis_AndTheCheckCatchesTheOldDomain()
+    public void F2WithTheTwoLevelBand_HasNoThrowingBasis_AndNoStackedRegionForTheOldOverlap()
     {
         foreach (int across in new[] { 4, 6 })
         {
@@ -81,10 +80,11 @@ public sealed class Bst11F2BandMeshTests
             Assert.Contains(fixedMesh.Mesh.Cells, c => c.IsBand);
             Assert.Equal(0, Throwing(fixedMesh.Mesh));
             Assert.False(Refused(fixedMesh), $"{across} across: a region was refused");
+            Assert.Equal(0, fixedMesh.StackedRegionCount);
 
             var old = Mesh(across, fixesOff: true);
-            Assert.True(Refused(old), $"{across} across: the old domain's overlap was not caught");
             Assert.Equal(0, Throwing(old.Mesh));
+            Assert.Equal(fixedMesh.Mesh.Bases.Count, old.Mesh.Bases.Count);
         }
     }
 }

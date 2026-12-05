@@ -313,6 +313,27 @@ public static class SurfaceMesher
         return s.PostVerticalsPerWavelength > 0 && HasSolidMetalPost(problem, s, ports);
     }
 
+    /// <summary>
+    /// BST-12 — whether <see cref="PlanarMeshSettings.TwoLevelBand"/> can change <paramref name="problem"/>'s mesh: it is
+    /// on, the band is, and some via joining two METAL levels has a level with an oblique edge (the band's own test,
+    /// <see cref="PlanarBandMesher.HasOblique"/>) on either side. What the provenance hash reads, so a result on artwork
+    /// with no such post stays current when it is turned on. Conservative: a post far from the oblique edge answers true.
+    /// </summary>
+    public static bool TwoLevelBandActsOn(PlanarProblem problem, PlanarMeshSettings? settings,
+                                          IReadOnlyList<PlanarPort>? ports = null)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        if (!s.TwoLevelBand || s.BoundaryCells != PlanarBoundaryCells.Band) return false;
+        foreach (var v in problem.ViaList)
+        {
+            if (v.ToGround) continue;
+            foreach (int li in new[] { v.LowerLayerIndex, v.UpperLayerIndex })
+                if (li >= 0 && li < problem.Layers.Count && PlanarBandMesher.HasOblique(problem.Layers[li].Polygons)) return true;
+        }
+        return false;
+    }
+
     private static bool HasSolidMetalPost(PlanarProblem problem, PlanarMeshSettings s, IReadOnlyList<PlanarPort>? ports)
     {
         var vias = problem.ViaList;
@@ -1158,6 +1179,24 @@ public static class SurfaceMesher
             mergedAfterLayer[li] = conformal.Merged;
         }
 
+        // ── PCM-7 — WALL VIAS: what the oblique band must leave alone ───────────────────────────────────────────
+        //
+        // The walls are built after the local grid (below), on whatever cells it leaves, so their regions are made of the
+        // coarse blocks a footprint touches rather than of the elementary grid every other feature's lines cut fine. The
+        // band, which runs first, is kept off each footprint's positions and two rings round them.
+        bool[]? wallKeep = null;
+        if (wallPlan.Any)
+        {
+            wallKeep = new bool[nx * ny];
+            foreach (var wv in wallPlan.Walls)
+            {
+                double bx0 = wv.Ring.Min(p => p.X), bx1 = wv.Ring.Max(p => p.X), by0 = wv.Ring.Min(p => p.Y), by1 = wv.Ring.Max(p => p.Y);
+                int ix0 = Math.Max(0, LowerCell(gx, bx0) - 2), ix1 = Math.Min(nx - 1, LowerCell(gx, bx1) + 2);
+                int iy0 = Math.Max(0, LowerCell(gy, by0) - 2), iy1 = Math.Min(ny - 1, LowerCell(gy, by1) + 2);
+                for (int iy = iy0; iy <= iy1; iy++) for (int ix = ix0; ix <= ix1; ix++) wallKeep[iy * nx + ix] = true;
+            }
+        }
+
         // ── PMS-3 — STACKED REGIONS: decided once every level's cells exist, applied before any rooftop ────────
         //
         // Off, the plan is still found so the budget can say what turning it on would save; nothing is removed and
@@ -1165,9 +1204,22 @@ public static class SurfaceMesher
         // on the cell lists, and the kept level's cell names the stack — so R-msh-2's (LayerIndex, IY, IX) order and
         // R-via-5's horizontal-then-vertical order hold unchanged on what remains.
         control?.SetStageLabel("finding via-joined stacked regions");
+        // BST-12 — under the two-level band, PMS-3 runs on what the band leaves (RESOLVED.md §BST-12 §1, rule P2): a band
+        // built first, with no stacked region, says which positions a stacked region may not take
+        bool[]? stackExclude = null;
+        if (s.TwoLevelBand && s.StackedRegions && s.BoundaryCells == PlanarBoundaryCells.Band
+            && TwoLevelBandActsOn(gridProblem, s, ports))
+        {
+            var dry = BuildBand(gridProblem, s, gx, gy, x0, y0, cells, cellAtPerLayer, footprints, null, ports, leads,
+                                edgeReference, edgeCap, null, wallKeep);
+            stackExclude = new bool[nx * ny];
+            foreach (var bl in dry)
+                if (bl is not null)
+                    for (int p = 0; p < bl.Removed.Length; p++) if (bl.Removed[p]) stackExclude[p] = true;
+        }
         var stacked = PlanarStackedRegions.Find(gridProblem, gx, gy, cells, cellAtPerLayer, footprints,
                                                 s.StackedRegionMinCells, s.StackedRegionRimCells, ports,
-                                                s.StackedRegionMinSideM);
+                                                s.StackedRegionMinSideM, stackExclude);
         bool stackApplied = s.StackedRegions && stacked is { Any: true };
         if (stackApplied)
         {
@@ -1188,24 +1240,6 @@ public static class SurfaceMesher
                     if (at[k] >= 0) at[k] = oldToNew[at[k]];
             cells.Clear();
             cells.AddRange(kept);
-        }
-
-        // ── PCM-7 — WALL VIAS: what the oblique band must leave alone ───────────────────────────────────────────
-        //
-        // The walls are built after the local grid (below), on whatever cells it leaves, so their regions are made of the
-        // coarse blocks a footprint touches rather than of the elementary grid every other feature's lines cut fine. The
-        // band, which runs first, is kept off each footprint's positions and two rings round them.
-        bool[]? wallKeep = null;
-        if (wallPlan.Any)
-        {
-            wallKeep = new bool[nx * ny];
-            foreach (var wv in wallPlan.Walls)
-            {
-                double bx0 = wv.Ring.Min(p => p.X), bx1 = wv.Ring.Max(p => p.X), by0 = wv.Ring.Min(p => p.Y), by1 = wv.Ring.Max(p => p.Y);
-                int ix0 = Math.Max(0, LowerCell(gx, bx0) - 2), ix1 = Math.Min(nx - 1, LowerCell(gx, bx1) + 2);
-                int iy0 = Math.Max(0, LowerCell(gy, by0) - 2), iy1 = Math.Min(ny - 1, LowerCell(gy, by1) + 2);
-                for (int iy = iy0; iy <= iy1; iy++) for (int ix = ix0; ix <= ix1; ix++) wallKeep[iy * nx + ix] = true;
-            }
         }
 
         // ── PCM-5 — THE CONFORMING BAND: metal near an oblique or curved edge leaves the grid ─────────────────────
@@ -1588,13 +1622,14 @@ public static class SurfaceMesher
                     wallBases++;
                 }
             }
-        // ── BST-9 spike — a post's verticals on the two-level band: a band element inside a metal-to-metal post whose own
+        // ── BST-12 — a post's verticals on the two-level band: a band element inside a metal-to-metal post whose own
         // copy stands on the post's other level (same ring) is joined to it by a vertical basis, after every other one.
         int bandVerticals = 0;
-        if (PlanarBandMesh.TwoLevelBandForSpike != 0 && band is not null)
+        if (s.TwoLevelBand && band is not null)
             bandVerticals = AddBandVerticals(gridProblem, band, bandFirstElement, cells, bases);
         if (bandVerticals > 0)
-            notes.Add($"Two-level band (BST-9 spike): {bandVerticals:N0} band element pair(s) inside a post are joined by a vertical basis.");
+            notes.Add($"Two-level band: {bandVerticals:N0} band element pair(s) inside a metal-to-metal post are joined by a " +
+                      "vertical basis, so a line drawn on two levels joined by a post is banded on both rather than staircased.");
         if (wallPlan.Any || wallPlan.Declined > 0 || wallPlan.Ineligible.Count > 0)
             notes.Add($"Wall vias: {wallPlan.Walls.Count:N0} via footprint(s) carry their vertical current on their outline — " +
                       $"{wallBases:N0} wall basis function(s), one per outline edge, and no gridline of their own" +
@@ -1646,12 +1681,6 @@ public static class SurfaceMesher
         // moves; None (the engine default) returns the mesh by reference.
         var (postMesh, postCells) = PlanarPostSheets.Apply(mesh, problem, s.PostSheet);
         mesh = postMesh;
-        // BST-9 spike V1 — the band elements keep the post's sheet, and their verticals go: verticals on grid cells only
-        if (PlanarBandMesh.TwoLevelBandForSpike == 1 && bandVerticals > 0)
-        {
-            var m0 = mesh;
-            mesh = mesh with { Bases = m0.Bases.Where(b => !PlanarBandMesh.IsBandVertical(m0, b)).ToList() };
-        }
         if (postCells > 0)
             notes.Add($"{postCells:N0} via footprint cell(s) carry their solid post's own metal sideways, in parallel with " +
                       $"the level's sheet ({s.PostSheet switch { PlanarPostSheet.Lower => "on the lower level", PlanarPostSheet.Upper => "on the upper level", _ => "half on each level" }}).");
@@ -2428,8 +2457,8 @@ public static class SurfaceMesher
         for (int gvi = 0; gvi < footprints.Vias.Count; gvi++)
         {
             var group = footprints.Vias[gvi];
-            // BST-9 spike — a metal-to-metal post no longer keeps the band off: both its levels take the band there
-            if (PlanarBandMesh.TwoLevelBandForSpike != 0 && gvi < problem.ViaList.Count && !problem.ViaList[gvi].ToGround) continue;
+            // BST-12 — under the two-level band a metal-to-metal post no longer keeps the band off: both its levels take it
+            if (s.TwoLevelBand && gvi < problem.ViaList.Count && !problem.ViaList[gvi].ToGround) continue;
             foreach (var box in group.Boxes)
                 for (int iy = box.Y0; iy <= box.Y1; iy++)
                     for (int ix = box.X0; ix <= box.X1; ix++)
@@ -2507,8 +2536,14 @@ public static class SurfaceMesher
                 for (int f = 0; f < layer.Films.Count; f++)
                     foreach (var fp in layer.Films[f].Polygons) films.Add((first + f, fp));
             }
+            // BST-12 — the outlines of the metal-to-metal posts on this level: no band element straddles one
+            List<PlanarPolygon>? posts = null;
+            if (s.TwoLevelBand && !PlanarBandMesh.PostOutlinesIgnoredForTest)
+                foreach (var via in problem.ViaList)
+                    if (!via.ToGround && (via.LowerLayerIndex == li || via.UpperLayerIndex == li))
+                        (posts ??= []).AddRange(via.Polygons);
             var built = PlanarBandMesher.Build(new PlanarBandLevelInputs(
-                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films));
+                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films, posts));
             // BST-4 R-bst4-2 — a band element on a film carries the film, read at its centroid as a grid cell's is
             if (films is not null)
                 for (int k = 0; k < built.Elements.Count; k++)
@@ -2524,7 +2559,7 @@ public static class SurfaceMesher
         return result;
     }
 
-    /// <summary>BST-9 spike — the vertical bases of every metal-to-metal post on the band elements it covers: an element of
+    /// <summary>BST-12 — the vertical bases of every metal-to-metal post on the band elements it covers: an element of
     /// the post's lower level whose centroid lies inside the post, matched to the element of the upper level with the same
     /// ring. Returns how many were added.</summary>
     private static int AddBandVerticals(PlanarProblem problem, PlanarBandLevel?[] band, int[] firstElement,

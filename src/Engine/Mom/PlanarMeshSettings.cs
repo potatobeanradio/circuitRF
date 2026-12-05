@@ -383,6 +383,16 @@ public sealed record PlanarMeshSettings(
     public const int DefaultPostVerticalsPerWavelength = 15;
 
     /// <summary>
+    /// <b>BST-12 — the conforming band on a line drawn on two metal levels joined by a post along its length.</b> Off (the
+    /// engine default) keeps every pre-BST-12 mesh bit for bit: a metal-to-metal post keeps the band off, and such a line is
+    /// staircased. On, the band takes both levels over the post; the post's outline is a band constraint (no element lies
+    /// partly inside it), its vertical bases stand on the band elements inside it (thinned as
+    /// <see cref="PostVerticalsPerWavelength"/> says), and a stacked region (PMS-3) forms only on what the band leaves.
+    /// Needs <see cref="PlanarBoundaryCells.Band"/>. Hashed only where it acts (<see cref="SurfaceMesher.TwoLevelBandActsOn"/>).
+    /// </summary>
+    public bool TwoLevelBand { get; init; }
+
+    /// <summary>
     /// <b>PMS-7 — how wide, in metres and in BOTH axes, a stacked region must be before it is merged</b>, as well as
     /// <see cref="StackedRegionMinCells"/> cells. A cell count measures the mesh rather than the artwork, so on a fine
     /// grid a post can reach it; this floor keeps a post whole whatever the mesh. Engine-only: no <c>.cem</c> key.
@@ -628,6 +638,7 @@ public sealed record PlanarMeshSettings(
               StackedRegionParallelSheet = StackedRegionParallelSheet,
               PostSheet             = PostSheet,
               PostVerticalsPerWavelength = PostVerticalsPerWavelength,
+              TwoLevelBand          = TwoLevelBand,
           }
         : this with
         {
