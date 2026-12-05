@@ -429,6 +429,23 @@ public sealed class MarkerImpedanceReferenceTests : IDisposable
         Assert.Contains(" m", t.GetMarkerImpedanceString(eng));
     }
 
+    /// <summary>A Table plot's tab-delimited export with Engineering: the frequency and the cells carry prefixes. It used to
+    /// build "S3" as a .NET format and the export failed.</summary>
+    [Fact]
+    public void TableTextExport_WithEngineering_WritesPrefixedValues()
+    {
+        var s = new Mat<Complex>(1, 1);
+        s[0, 0] = new Complex(1.5e-4, 0);
+        var plot = new Plot(PlotType.Table, FreqUnit.Hz) { FormatString = PrecisionFormat.S, MaximumFractionDigits = 3 };
+        plot.Traces.Add(new Trace(new SNP([F], [s], MatrixType.S, MatrixFormat.RI, 50), MatrixType.S, 0, 0, DependentVarFormat.Mag)
+        {
+            FormatString = PrecisionFormat.S, MaximumFractionDigits = 3,
+        });
+        string path = Path.Combine(_dir, "table.txt");
+        CircuitRF.Ui.DataDisplay.PlotExporter.WriteTabText(path, plot, showFilePrefix: false);
+        Assert.Equal("2.440 G\t150.000 µ", File.ReadAllLines(path)[1]);
+    }
+
     // ---- persistence, copy, editor, undo ------------------------------------------------------
 
     private static readonly string[] NewKeys =
