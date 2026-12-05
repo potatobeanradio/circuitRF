@@ -102,7 +102,7 @@ public sealed partial class SmithChartViewModel
             if (e.PropertyName == nameof(PlotInspectorViewModel.SmithLook) && !_rebuildingChart)
                 SetChartLook(ChartPlot.SmithLook);
         };
-        ChartContainer.MarkerEdited += (_, _) => HarvestMarkers(edited: true);
+        ChartContainer.MarkerEdited += marker => HarvestMarkers(edited: marker);
     }
 
     /// <summary>

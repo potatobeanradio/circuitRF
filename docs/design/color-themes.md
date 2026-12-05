@@ -99,8 +99,10 @@ hardcoded `Light`/`Dark` statics. Change it from *source of truth* to *projectio
   dark 100 100 100 — the theme's own grid grey) and `Smith.AdmittanceGrid` (198 64 64 in both — the faded red
   the admittance grid had as a literal). `RenderTheme.SmithImpedanceGridColor`/`SmithAdmittanceGridColor` read
   them from `ThemeService.Active` in the theme's own variant, so every Smith chart, the CLI's included, follows
-  a recoloured theme; with the built-in values the chart is the one drawn before they were roles. The rest of
-  `RenderTheme` is still its two presets.
+  a recoloured theme; with the built-in values the chart is the one drawn before they were roles. While
+  `Smith.ImpedanceGrid` is at its built-in value the impedance grid takes the `RenderTheme`'s own `GridColor`,
+  which is what keeps a host with a palette of its own (harmonicaRF's Smith panel) drawing as before. The rest
+  of `RenderTheme` is still its two presets.
 
 ## Layer 3 — selection, preference & workspace tracking
 

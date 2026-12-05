@@ -212,6 +212,9 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
             new Dictionary<string, Rgba>(light) { [ColorRole.SmithAdmittanceGrid] = new(10, 20, 30) },
             new Dictionary<string, Rgba>(dark));
         Assert.Equal(new SKColor(10, 20, 30), RenderTheme.SmithGridColor(custom, ColorRole.SmithAdmittanceGrid, dark: false));
+
+        // A host's own grid colour (harmonicaRF's panel) is kept while the role is at its built-in value.
+        Assert.Equal(new SKColor(1, 2, 3), (RenderTheme.Dark with { GridColor = new SKColor(1, 2, 3) }).SmithImpedanceGridColor);
     }
 
     // ═════════════════════════════════════════════════════════════════════════

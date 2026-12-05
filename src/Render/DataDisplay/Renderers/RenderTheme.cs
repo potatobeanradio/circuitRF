@@ -55,11 +55,21 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>
         /// The Smith chart's impedance grid: the colour theme's <c>Smith.ImpedanceGrid</c> role, in this
-        /// theme's variant. Its built-in value is <see cref="GridColor"/>, so a chart nobody recoloured is
-        /// the one drawn before the role existed. Read from <see cref="ThemeService.Active"/> at draw
-        /// time, so a recoloured theme reaches every Smith chart, the headless ones included.
+        /// theme's variant, when the theme recolours it; otherwise this theme's own <see cref="GridColor"/>,
+        /// which is what the grid was drawn in before the role existed. The role's built-in value equals the
+        /// Data Display's grid grey, but a host with a palette of its own (harmonicaRF's panel) passes a
+        /// different <see cref="GridColor"/>, and the built-in value must not replace it. Read from
+        /// <see cref="ThemeService.Active"/> at draw time, so a recoloured theme reaches every Smith chart,
+        /// the headless ones included.
         /// </summary>
-        public SKColor SmithImpedanceGridColor => SmithGridColor(ThemeService.Active, ColorRole.SmithImpedanceGrid, DarkMode);
+        public SKColor SmithImpedanceGridColor
+        {
+            get
+            {
+                var c = SmithGridColor(ThemeService.Active, ColorRole.SmithImpedanceGrid, DarkMode);
+                return c == SmithGridColor(ColorTheme.BuiltIn, ColorRole.SmithImpedanceGrid, DarkMode) ? GridColor : c;
+            }
+        }
 
         /// <summary>The Smith chart's admittance grid: the <c>Smith.AdmittanceGrid</c> role — built in, the
         /// faded red that grid has always been drawn in.</summary>

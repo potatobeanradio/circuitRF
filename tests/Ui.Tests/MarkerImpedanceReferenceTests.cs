@@ -643,11 +643,12 @@ public sealed class MarkerImpedanceReferenceTests : IDisposable
                      (back[1].ImpedanceReference, back[1].ImpedanceReferenceValue, back[1].ReadAdmittance, back[1].Readouts));
     }
 
-    /// <summary>In the Smith Chart tool a change made in a marker's editor is the document's: one undo step each, kept
-    /// by the next rebuild (which every element edit ends in), and the open editor goes on editing the marker that is
-    /// drawn — the tool rebuilds its markers from the document, so a change that never reached it came undone.</summary>
+    /// <summary>In the Smith Chart tool a change made in a marker's editor is the document's: an undo step, kept by the
+    /// next rebuild (which every element edit ends in), and the open editor goes on editing the marker that is drawn —
+    /// the tool rebuilds its markers from the document, so a change that never reached it came undone. Quick changes to
+    /// one marker join one step, as on a Data Display; a save ends it.</summary>
     [Fact]
-    public void SmithChartTool_EachEditorChangeIsOneUndoStep_AndSurvivesTheNextRebuild()
+    public void SmithChartTool_EditorChangesAreUndoSteps_AndSurviveTheNextRebuild()
     {
         var design = new CircuitRF.Design.Smith.SmithDesign();
         design.Generator.Rows.Add(new CircuitRF.Design.Smith.SmithGeneratorRow(2e9, 25.0, 10.0));
@@ -666,20 +667,24 @@ public sealed class MarkerImpedanceReferenceTests : IDisposable
         int before = vm.UndoRedo.Entries.Count();
         var format = Live().MatrixFormat == MatrixFormat.RI ? MatrixFormat.MA : MatrixFormat.RI;
 
+        editor.Name            = "i";   // typed a letter at a time
+        editor.Name            = "in";
         editor.ReadAdmittance  = true;
         editor.ShowQ           = true;
         editor.MatrixFormat    = format;
+        Assert.Equal(before + 1, vm.UndoRedo.Entries.Count());
+        vm.MarkSaved();
         editor.SelectedReference = editor.ReferenceItems.First(i => i.Reference == MarkerImpedanceReference.Chart);
-        Assert.Equal(before + 4, vm.UndoRedo.Entries.Count());
+        Assert.Equal(before + 2, vm.UndoRedo.Entries.Count());
 
         vm.RebuildChart();
-        Assert.Equal((true, MarkerReadouts.Q, format, MarkerImpedanceReference.Chart),
-                     (Live().ReadAdmittance, Live().Readouts, Live().MatrixFormat, Live().ImpedanceReference));
+        Assert.Equal(("in", true, MarkerReadouts.Q, format, MarkerImpedanceReference.Chart),
+                     (Live().Name, Live().ReadAdmittance, Live().Readouts, Live().MatrixFormat, Live().ImpedanceReference));
 
         vm.UndoRedo.Undo();
+        Assert.Equal(("in", true, MarkerImpedanceReference.Port), (Live().Name, Live().ReadAdmittance, Live().ImpedanceReference));
         vm.UndoRedo.Undo();
-        Assert.Equal((true, MarkerReadouts.Q, MarkerImpedanceReference.Port),
-                     (Live().ReadAdmittance, Live().Readouts, Live().ImpedanceReference));
+        Assert.Equal(("m1", false, MarkerReadouts.None), (Live().Name, Live().ReadAdmittance, Live().Readouts));
         Assert.NotEqual(format, Live().MatrixFormat);
     }
 

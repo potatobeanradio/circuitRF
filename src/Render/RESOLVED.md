@@ -6004,3 +6004,13 @@ and a ZY chart written now opens with its admittance grid in a build that has ne
 **The Normal density is the old code path, not a re-implementation of it.** `DrawSmithGrid` keeps its tables, masks
 and draws for Normal and hands every other level to `SmithChartPaper`; the default look is compared byte for byte
 against SVGs written by the tree before the change. Gate: `SmithChartLookTests`.
+
+## A colour role whose built-in value copies a preset must not replace the caller's colour (2026-12-05)
+
+`Smith.ImpedanceGrid`'s built-in value is the Data Display's grid grey, so the default chart hashed byte for byte the
+same — but the impedance grid used to be drawn in the `RenderTheme`'s own `GridColor`, and harmonicaRF's Smith panel
+passes its own dark green. Reading the role unconditionally drew that panel's grid in the Data Display's grey, and
+`HarmonicaInverseDragTests.Tier10`'s pixel probe, which tells a marker's outline from the grid by its contrast with the
+background, then counted grid lines as outline. While the role is at
+its built-in value, `RenderTheme.SmithImpedanceGridColor` now returns the theme's `GridColor`; a recoloured role still
+reaches every Smith chart. The admittance grid's red was a literal for every caller, so its role needs no such rule.

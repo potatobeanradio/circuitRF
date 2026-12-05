@@ -515,8 +515,8 @@ cube slice, and the trace's own markers. Remove one with the card's trash button
 
 **Markers** are the Data Display's own markers, which means placement, drag, the info box, the context
 menu and the editor all behave exactly as they do on a plot &mdash; including the constant-VSWR circle
-about a marker. A change made in a marker's editor is one undo step and is saved with the document. A
-marker remembers which curve it is a reading *on*, by that curve's label, so deleting an element cannot
+about a marker. A change made in a marker's editor is one undo step (changes in quick succession, such as a
+name typed a letter at a time, make one) and is saved with the document. A marker remembers which curve it is a reading *on*, by that curve's label, so deleting an element cannot
 silently move a reading onto the next one.
 
 **Markers here are placed freely**, because on a matching chart a marker is usually a *target* you are

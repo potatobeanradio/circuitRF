@@ -27,7 +27,7 @@ internal sealed class SmithSnapshotCommand : IUiCommand
 {
     private readonly SmithChartViewModel _owner;
     private readonly string _beforeJson;
-    private readonly string _afterJson;
+    private string _afterJson;
 
     public string Description { get; }
 
@@ -52,4 +52,7 @@ internal sealed class SmithSnapshotCommand : IUiCommand
         _owner.ApplySnapshot(_afterJson);
     }
     public void Undo()    => _owner.ApplySnapshot(_beforeJson);
+
+    /// <summary>A further change joins this entry: Undo still goes back to before the first one.</summary>
+    internal void ExtendTo(string afterJson) => _afterJson = afterJson;
 }

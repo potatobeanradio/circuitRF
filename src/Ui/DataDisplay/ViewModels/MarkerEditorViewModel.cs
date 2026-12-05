@@ -616,7 +616,7 @@ public partial class MarkerEditorViewModel : ViewModelBase
     private void NotifyParent()
     {
         _parent?.OnMarkerMoved();
-        _parent?.Container.OnMarkerEdited();   // every field of the editor comes through here
+        _parent?.Container.OnMarkerEdited(_marker);   // every field of the editor comes through here
         MarkerChanged?.Invoke(this, EventArgs.Empty);
         OnPropertyChanged(nameof(OwnDataLine));
         OnPropertyChanged(nameof(HasMultiLines));

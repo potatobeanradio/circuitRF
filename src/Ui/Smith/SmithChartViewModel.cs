@@ -137,7 +137,8 @@ public sealed partial class SmithChartViewModel : ObservableObject
     /// </remarks>
     /// <param name="alreadyOnChart">The change is already drawn — a marker's editor wrote the live
     /// marker — so it is recorded and nothing is rebuilt.</param>
-    internal void Edit(string description, Action mutate, bool alreadyOnChart = false)
+    /// <returns>The entry made, or null when nothing changed.</returns>
+    internal SmithSnapshotCommand? Edit(string description, Action mutate, bool alreadyOnChart = false)
     {
         // A NOTE lives until the next committed edit and no longer. It says what the tool decided
         // about the edit before it — a line's reference frequency left behind by a retune, a name
@@ -170,10 +171,12 @@ public sealed partial class SmithChartViewModel : ObservableObject
                 RebuildRows();
                 RefreshDerived();
             }
-            return;
+            return null;
         }
 
-        UndoRedo.Execute(new SmithSnapshotCommand(this, before, after, description, alreadyOnChart));
+        var command = new SmithSnapshotCommand(this, before, after, description, alreadyOnChart);
+        UndoRedo.Execute(command);
+        return command;
     }
 
     /// <summary>

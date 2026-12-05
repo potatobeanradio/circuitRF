@@ -218,7 +218,7 @@ internal sealed class PlotEditCommand : IUndoableCommand
 {
     /// <summary>How long after the last change an edit of the same thing still joins it: one step for a
     /// title typed a letter at a time, or a slider dragged.</summary>
-    private static readonly TimeSpan ExtendWindow = TimeSpan.FromSeconds(1.5);
+    internal static readonly TimeSpan ExtendWindow = TimeSpan.FromSeconds(1.5);
 
     private readonly DataDisplayViewModel _display;
     private readonly Dictionary<PlotContainerViewModel, string> _before;

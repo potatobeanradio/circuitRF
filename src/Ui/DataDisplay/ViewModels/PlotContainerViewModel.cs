@@ -317,9 +317,9 @@ public partial class PlotContainerViewModel : ViewModelBase
     /// redraw that comes with it; a host whose document is not the plot (the Smith Chart tool) writes the
     /// marker back on this, or the next rebuild puts the old settings back.
     /// </summary>
-    public event EventHandler? MarkerEdited;
+    public event Action<Marker>? MarkerEdited;
 
-    internal void OnMarkerEdited() => MarkerEdited?.Invoke(this, EventArgs.Empty);
+    internal void OnMarkerEdited(Marker marker) => MarkerEdited?.Invoke(marker);
 
     // ---- Reference to owning DataDisplayViewModel ------------------
 
