@@ -93,14 +93,29 @@ internal static class ValidationBench
     /// Tuner with its own drain tee, probes at both device terminals; the HB analysis wrapped in a sweep over <c>Pin</c>
     /// (dBm). <c>circuitrf hb</c> runs it as written.
     /// </summary>
-    internal static string PowerSweep(string set, string device, double ambientC, LargeSignalConditions c, double[] pin, int maxHarm)
+    /// <para>With <paramref name="pads"/> (brief-pk-5a R-pk5a-2) the terminations are at the probe plane: each side's pad, a
+    /// 2-port Touchstone file with port 1 at the probe, stands between the termination and the device, the bias comes in on
+    /// the device side of it, and <c>IPO</c> reads the output power where the load is.</para>
+    internal static string PowerSweep(string set, string device, double ambientC, LargeSignalConditions c, double[] pin, int maxHarm,
+                                      (string Gate, string Drain)? pads = null)
     {
         var sb = new StringBuilder(Header("power sweep", set));
         sb.Append($"temp = {R(ambientC)}\nf0 = {R(c.FrequencyHz!.Value)}\nVgs = {R(c.Vgs!.Value)}\nVds = {R(c.Vds!.Value)}\nPin = {R(pin[0])}\n\n");
         sb.Append($"P1Tone:PS ps 0 Pavl=Pin dBm Freq=f0 {Harmonics(c.SourceZ ?? 50, c.SourceHarmonics, maxHarm)}\n");
-        sb.Append("C:CG ps g C=1\nVdc:VG vg 0 V=Vgs\nL:LG vg g L=1\nIProbe:IPG g gx\n");
-        sb.Append(device);
-        sb.Append($"IProbe:IPD dx ld\nTuner:TL ld 0 {Harmonics(c.LoadZ ?? 50, c.LoadHarmonics, maxHarm)} BiasTee=on Vbias=Vds\n\n");
+        string load = Harmonics(c.LoadZ ?? 50, c.LoadHarmonics, maxHarm);
+        if (pads is { } p)
+        {
+            sb.Append($"C:CG ps pg C=1\n{Pad("PADG", "pg", "g", p.Gate)}Vdc:VG vg 0 V=Vgs\nL:LG vg g L=1\nIProbe:IPG g gx\n");
+            sb.Append(device);
+            sb.Append($"IProbe:IPD dx ld\nVdc:VD vd 0 V=Vds\nL:LD vd ld L=1\n{Pad("PADD", "pd", "ld", p.Drain)}C:CD pd ox C=1\n");
+            sb.Append($"IProbe:IPO ox lo\nTuner:TL lo 0 {load}\n\n");
+        }
+        else
+        {
+            sb.Append("C:CG ps g C=1\nVdc:VG vg 0 V=Vgs\nL:LG vg g L=1\nIProbe:IPG g gx\n");
+            sb.Append(device);
+            sb.Append($"IProbe:IPD dx ld\nTuner:TL ld 0 {load} BiasTee=on Vbias=Vds\n\n");
+        }
         sb.Append($"analysis HB1 type=hb Tone=f0 MaxHarm={maxHarm} {HbKeys}\n");
         sb.Append($"analysis SW1 type=parametric_sweep Var=Pin Values={string.Join(",", pin.Select(R))} Inner=HB1\n");
         return sb.ToString();
@@ -128,6 +143,10 @@ internal static class ValidationBench
         sb.Append($"PinStart={R(pinStart)} PinStep={R(pinStep)} PinMax={R(pinMax)} {HbKeys}\n");
         return sb.ToString();
     }
+
+    /// <summary>A pad: port 1 on the probe side, port 2 on the device's.</summary>
+    private static string Pad(string name, string probe, string deviceSide, string file) =>
+        $"SnP:{name} {probe} {deviceSide} NumPorts=2 File=\"{file.Replace('\\', '/')}\" Type=\"touchstone\" InterpMode=\"linear\" InterpDomain=\"RI\" ExtrapMode=\"clamp\"\n";
 
     /// <summary>Two equal tones <see cref="LargeSignalConditions.SpacingHz"/> apart about the centre, each at <c>Pin</c>.</summary>
     internal static string TwoTone(string set, string device, double ambientC, LargeSignalConditions c, double[] pin, int maxHarm)

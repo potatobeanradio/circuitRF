@@ -146,7 +146,8 @@ public static class CmodelFile
                 {
                     "Global" => ExtrapolationMode.Global,
                     "Local" => ExtrapolationMode.Local,
-                    _ => throw new CmodelFormatException("Extrapolation.Mode", $"'{m}' is not a law; it is Global or Local."),
+                    "Tangent" => ExtrapolationMode.Tangent,
+                    _ => throw new CmodelFormatException("Extrapolation.Mode", $"'{m}' is not a law; it is Global, Local or Tangent."),
                 };
             }
             extrapolation = new ModelExtrapolation(gx) { Mode = exMode };
@@ -1046,7 +1047,7 @@ public static class CmodelFile
             {
                 w.WriteStartObject("Extrapolation");
                 // A global-law model is written as every model before the local law was (brief-modelcomposer-29).
-                if (ex.Mode == ExtrapolationMode.Local) w.WriteString("Mode", "Local");
+                if (ex.Mode != ExtrapolationMode.Global) w.WriteString("Mode", ex.Mode.ToString());
                 w.WriteStartObject("Gx");
                 foreach (string key in ModelExtrapolation.Keys)
                     if (ex.Gx.TryGetValue(key, out double gx)) w.WriteNumber(key, gx);

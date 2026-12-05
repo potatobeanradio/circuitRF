@@ -33361,3 +33361,38 @@ Direction-only enclosures ("in X") were not added either; they sit inside fixed 
   are the source; with an odd count the first is taken and `lvs.recognize.source-drain-undecided` says
   so. Pieces of one terminal on several nets are reported as `lvs.recognize.contacts-split` and read on
   the first piece's net.
+
+## PK-5a — large-signal validation, and the extrapolation wall (2026-12-04)
+
+**The guided extrapolation's added conductance is a wall, and a drain swing walks into it.** Outside its hull a table or
+ANN current is `f(p_b) + ∇f·(p − p_b) + G·Δv_own·d/d₀`, with `d₀` 5 % of the domain's extent. The last term is
+quadratic in distance by design: it holds a Newton iterate near the data (MC-2, MC-25). A class-AB drain swings to about
+twice its supply, and kit DC data commonly stops a little above the supply. A 1 GHz large-drain-swing HB run on a fitted
+model showed it plainly: at fixed gate bias the model drew a few tens of mA inside the data and amperes a few volts past
+the last measured `vds`. Under drive the model's drain current rose too fast and its power and PAE came out low.
+- **`ExtrapolationMode.Tangent`** drops the term (`GuidedExtrapolation` takes no own-branch combination, as for a
+  charge). The `.cmc` chooses it with `Steps.Current.Settings.Extrapolation`, export writes `Extrapolation.Mode:
+  "Tangent"`, and the Verilog-A export passes no guide, so it writes the charges' continuation.
+- **The default stays `Local`.** Its wall is load-bearing for convergence when an iterate wanders (MC-25's bench), and
+  moving it would move every shipped model.
+- Under the tangent law the same power sweep converged at every drive, and the drain current stayed physical through
+  the whole swing.
+
+**A dispersion model inherits the wall twice.** The slow state relaxes to the cycle average of `IdDC − IdRF`, so a wall
+in `IdRF` shifts the entire drain waveform, by hundreds of mA in the case that found it, which showed as compression
+about 20 dB early. `Tangent` removes it. What is left is in the brief: convergence at a few drives, and the `IdRF` fit's
+accuracy.
+
+**Pads were in the data digest unconditionally.** `CmcStamps.DataDigest` hashed `Pads` whenever present. Stating pads
+for a probe-plane loadpull, with every fitted set at the device plane, therefore staled every step, although no fit
+reads them. The digest now includes pads only when a set the fits read is at the `instrument` or `probe` plane
+(`CmcStamps.ReadsPads`). A document that carried pads no fitted set read reports its steps stale once, after which a
+refit stamps the new digest.
+
+**Large-signal benches.**
+- `ValidationBench.PowerSweep` takes the pads as Touchstone files: termination, DC block, pad, bias choke, device.
+  The pad carries no DC, so it needs no 0 Hz row. Output power is read at `IPO`, outside the drain pad;
+  `ModelValidation.Powers` uses it when present.
+- PAE is formed with the file's `Pin` as available power, as the bench drives it and as the file's own PAE column is.
+  The delivered power it used before compared a different quantity at a mismatched source.
+- `IdQuiescent` is found by bracketing from the stated gate voltage and bisecting DC solves of the model.

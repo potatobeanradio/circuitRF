@@ -94,8 +94,9 @@ public static class CmodelExport
         var stale = CmcStamps.StaleSteps(cmcPath, doc);
         if (stale.Count > 0) throw new ModelingException("Steps", CmcStamps.Describe(stale));
 
-        var current = Fitted(CurrentFit.Record(doc), CurrentFit.Load(cmcPath, doc), CurrentFit.StepName, "Id and Ig");
-        var charge = Fitted(ChargeFit.Record(doc), ChargeFit.Load(cmcPath, doc), ChargeFit.StepName, "Qg and Qd");
+        string cache = Path.GetFileName(cmcPath) + CmcCache.FolderSuffix[".cmc".Length..];
+        var current = Fitted(CurrentFit.Record(doc), CurrentFit.Load(cmcPath, doc), CurrentFit.StepName, "Id and Ig", cache);
+        var charge = Fitted(ChargeFit.Record(doc), ChargeFit.Load(cmcPath, doc), ChargeFit.StepName, "Qg and Qd", cache);
         if (TrapFit.Settings(doc).Modelled && TrapFit.Record(doc) is null)
             throw new ModelingException(TrapFit.StepName, "traps are modelled and the step has not been run.");
         var heating = ThermalFit.Heating(doc);
@@ -131,7 +132,7 @@ public static class CmodelExport
                 Dispersion = r.Tau is { } tau ? new ModelDispersion(tau) : null,
                 Noise = NoiseFit.CoreNoise(doc),
             },
-            Extrapolation = r.Gx.Count > 0 ? ModelExtrapolation.Local(r.Gx) : null,
+            Extrapolation = r.Gx.Count > 0 ? new ModelExtrapolation(r.Gx) { Mode = current.Settings.Extrapolation } : null,
             Symbol = SymbolFor(symbol ?? Settings(doc).Symbol, cmcDir, outDir, thermal is not null),
             Provenance = Provenance(cmcPath, doc, created) with
             {
@@ -144,10 +145,13 @@ public static class CmodelExport
         return model;
     }
 
-    private static T Fitted<T>(object? record, T? loaded, string step, string what) where T : class =>
+    // A .cmc copied without its cache folder still records a fit whose arrays are nowhere to be read (brief-pk-5a R-pk5a-6):
+    // the refusal names the folder, so the copy is mended by copying it rather than by refitting.
+    private static T Fitted<T>(object? record, T? loaded, string step, string what, string cache) where T : class =>
         loaded ?? throw new ModelingException(step, record is null
             ? $"{what} are not fitted; run the {step} step."
-            : $"the fitted arrays are not in the cache; run the {step} step again.");
+            : $"the fitted arrays are not in {cache} beside the .cmc (a .cmc copied without that folder has none); copy it from " +
+              $"the original's, or run the {step} step again.");
 
     /// <summary>The network block as <c>model.json</c> carries it: the six-pin define block at the values in use, and every
     /// variable's rule that is not <c>fixed</c>. No network: each pin joined to its intrinsic one through 1 µΩ.</summary>

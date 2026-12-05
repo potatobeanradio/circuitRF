@@ -442,6 +442,17 @@ Pout at compression is read from the sweep's **peak** gain, not its first: a cla
 compresses. P1dB and P3dB are interpolated between the two drives either side, and a sweep that never compresses
 that far has none — it is never extrapolated.
 
+**Terminations at the probe tips.** When a sweep's terminations are stated at the probe tips, with a short feed line
+between each probe and the device, set the set's `ReferencePlane` to `probe` and give the document `Pads` of kind
+`TwoPorts`: a 2-port Touchstone file per side, port 1 at the probe. Validation then puts the model between the two pads
+and reads the output power at the load. Only `TwoPorts` pads go into a large-signal bench; with other pads the item
+says they were not used. The pads stale no fit unless a set the fits read is measured before them.
+
+**Bias by quiescent current.** `--condition LargeSignal.IdQuiescent=0.03` states the drain current with no drive, in
+amps. Validation then biases the model at the gate voltage that draws that current at the stated `Vds`, and reports
+that voltage beside the stated one. Use it when the sweep comes from a different wafer than the DC and S data: the same
+quiescent current then sits at a different gate voltage.
+
 ## Checking a file before importing it {#dry-run}
 
 `model import --dry-run` reads the sources exactly as an import would and writes nothing: no data set is added, no

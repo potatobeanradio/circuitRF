@@ -299,6 +299,7 @@ digest of the network values the fit was made through (a later network fit makes
 | `Symmetry` | `Exchange`: fit `vds ≥ 0` only, for a model with drain–source symmetry. |
 | `SmallestSwing` | 0.05 V: a table whose step is more than twice this warns that low-level intermodulation is unreliable. |
 | `Seed`, `Restarts`, `HeldOutFraction` | 1, 3 and 0.1: the same seed gives the same model; each network is trained from that many starts; that fraction of the points, spread over the domain, is never trained on and reports the error. |
+| `Extrapolation` | `Local` (the default) or `Tangent`: how the exported model continues a table or ANN current outside its data — with an added conductance that grows with distance from the edge, or along its slope there with nothing added. See [`.cmodel`](cmodel.html) `Extrapolation.Mode`. |
 | `Dispersion` | Present to fit `IdRF`: `Tau` (1e-6 s), `DataSets` (absent: every S-parameter set), `Reference` (`[vgs, vds]` where `IdRF` equals `Id`; absent: the S point nearest the middle) and `Hidden`. |
 
 `Result` holds the fitted constituents exactly as the `.cmodel` will (`Constituents`), their `Gx`, `Tau`, and

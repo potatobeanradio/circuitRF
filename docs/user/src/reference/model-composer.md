@@ -190,6 +190,12 @@ The Current step reports that conductance at each current's lowest and highest `
 will reach, because beyond it the current is a continuation, not the device's. A run that goes there says so: it names
 the instance, the input and how far past the data it went (see [`.cmodel` › Training domain](cmodel.html#domain)).
 
+The added conductance grows with distance, so it is also a wall. A large-signal swing that legitimately passes the data's
+edge meets it as current the device does not draw: a drain that swings to twice its supply, fitted from data that stops a
+little above the supply, draws amperes at the top of each cycle, and the model's power and efficiency come out low. When
+the data cannot be widened, set the Current step's `Extrapolation` to `Tangent`. The current then continues along its
+slope at the edge with nothing added. The wall exists to keep Newton near the data, so check that the runs still converge.
+
 ## How an ANN is trained {#ann-training}
 
 An ANN constituent is a small network, two hidden layers of 8 `tanh` neurons by default, trained by circuitRF's own
@@ -1108,6 +1114,13 @@ MXP and MXE are compared too, by their Pout or efficiency and by their load, as 
 compared, and only at loads the measurement drives that far; a file that reaches the compression at no load says so and
 is not graded. `circuitrf model validate --compression 2` changes it for one run. **Show testbench** writes each item's generated `.cnl` beside the `.cmc` and shows
 it in the file manager.
+
+A power sweep is compared drive by drive (Pout and PAE as RMS errors) and at its compression point. That point is P3dB
+when the measured sweep falls 3 dB below its peak gain, and P1dB when it falls only 1 dB. The comparison reports three
+errors: the small-signal gain, at the lowest drive, and the output power and PAE at the compression point. Each has a tolerance: power in dB,
+PAE in points. `model validate --json` gives each number and its tolerance in the item's `values`. Gain and PAE both
+use the file's `Pin`, which the bench drives as available power. A sweep at the probe plane is simulated through the
+document's pads, and one that states `IdQuiescent` is biased for it (see [Model data › A power sweep](model-data.html#format-sat)).
 
 | Plot tab | Shows |
 |---|---|

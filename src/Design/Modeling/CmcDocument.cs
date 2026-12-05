@@ -84,6 +84,10 @@ public sealed record LargeSignalConditions
     public IReadOnlyList<System.Numerics.Complex> SourceHarmonics { get; init; } = [];
     /// <summary>The load termination at 2f0, 3f0, …; a harmonic beyond the list is shorted.</summary>
     public IReadOnlyList<System.Numerics.Complex> LoadHarmonics { get; init; } = [];
+    /// <summary>The drain current with no drive, amps (brief-pk-5a R-pk5a-3): validation biases the model at the gate voltage
+    /// that draws it at <see cref="Vds"/>, rather than at <see cref="Vgs"/>, because data taken on another wafer reaches the
+    /// same current at another gate voltage.</summary>
+    public double? IdQuiescent { get; init; }
 }
 
 /// <summary>An instrument's current limits, in amps — what the compliance flag reads (R-mc3-5).</summary>

@@ -187,9 +187,12 @@ public sealed record ModelExtrapolation(IReadOnlyDictionary<string, double> Gx)
 /// <summary>
 /// The law guided extrapolation adds its conductance by (<see cref="GuidedExtrapolation"/>). <see cref="Global"/>: <c>G_x</c>
 /// at every edge (MC-2). <see cref="Local"/>: ten times the constituent's own-branch conductance at the edge it leaves, with
-/// a floor, capped by <c>G_x</c> (brief-modelcomposer-29).
+/// a floor, capped by <c>G_x</c> (brief-modelcomposer-29). <see cref="Tangent"/>: no added conductance — a current continues
+/// by its value and slope at the edge, as a charge does (brief-pk-5a). The added term grows with distance, which keeps a
+/// Newton iterate near the data; a large-signal swing that legitimately passes the data's edge (a drain swing past the last
+/// measured <c>vds</c>) meets it as current that is not there.
 /// </summary>
-public enum ExtrapolationMode { Global, Local }
+public enum ExtrapolationMode { Global, Local, Tangent }
 
 /// <summary>
 /// One constituent: its method, the inputs it may read, and the method's payload, held in

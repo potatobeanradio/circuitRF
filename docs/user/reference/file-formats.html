@@ -488,6 +488,10 @@ digest of the network values the fit was made through (a later network fit makes
 <td>1, 3 and 0.1: the same seed gives the same model; each network is trained from that many starts; that fraction of the points, spread over the domain, is never trained on and reports the error.</td>
 </tr>
 <tr>
+<td><code>Extrapolation</code></td>
+<td><code>Local</code> (the default) or <code>Tangent</code>: how the exported model continues a table or ANN current outside its data — with an added conductance that grows with distance from the edge, or along its slope there with nothing added. See <a href="cmodel.html"><code>.cmodel</code></a> <code>Extrapolation.Mode</code>.</td>
+</tr>
+<tr>
 <td><code>Dispersion</code></td>
 <td>Present to fit <code>IdRF</code>: <code>Tau</code> (1e-6 s), <code>DataSets</code> (absent: every S-parameter set), <code>Reference</code> (<code>[vgs, vds]</code> where <code>IdRF</code> equals <code>Id</code>; absent: the S point nearest the middle) and <code>Hidden</code>.</td>
 </tr>

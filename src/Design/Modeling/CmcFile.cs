@@ -259,7 +259,7 @@ public static class CmcFile
     private static LargeSignalConditions ParseLargeSignal(JsonElement e, string f)
     {
         if (e.ValueKind != JsonValueKind.Object) throw new CmcFormatException(f, "it is not an object.");
-        Only(e, f, ["Measurement", "FrequencyHz", "SpacingHz", "Vgs", "Vds", "SourceZ", "LoadZ", "SourceHarmonics", "LoadHarmonics"]);
+        Only(e, f, ["Measurement", "FrequencyHz", "SpacingHz", "Vgs", "Vds", "SourceZ", "LoadZ", "SourceHarmonics", "LoadHarmonics", "IdQuiescent"]);
         Complex? Z(string name) => Has(e, name, out var z) ? ComplexOf(z, $"{f}.{name}") : null;
         IReadOnlyList<Complex> Zs(string name)
         {
@@ -278,6 +278,7 @@ public static class CmcFile
             LoadZ           = Z("LoadZ"),
             SourceHarmonics = Zs("SourceHarmonics"),
             LoadHarmonics   = Zs("LoadHarmonics"),
+            IdQuiescent     = OptNum(e, "IdQuiescent", $"{f}.IdQuiescent"),
         };
     }
 
@@ -503,6 +504,7 @@ public static class CmcFile
             throw new CmcFormatException($"{f}.SpacingHz", "two tones need their spacing.");
         Positive(ls.FrequencyHz, $"{f}.FrequencyHz");
         Positive(ls.SpacingHz, $"{f}.SpacingHz");
+        Positive(ls.IdQuiescent, $"{f}.IdQuiescent");
         foreach (var (z, name) in new[] { (ls.SourceZ, "SourceZ"), (ls.LoadZ, "LoadZ") })
             if (z is { Real: < 0 }) throw new CmcFormatException($"{f}.{name}", "its resistance is negative.");
     }
@@ -786,6 +788,7 @@ public static class CmcFile
                     foreach (var z in list) { w.WriteStartArray(); w.WriteNumberValue(z.Real); w.WriteNumberValue(z.Imaginary); w.WriteEndArray(); }
                     w.WriteEndArray();
                 }
+                Opt(w, "IdQuiescent", ls.IdQuiescent);
                 w.WriteEndObject();
             }
             if (c.Note is { } note) w.WriteString("Note", note);

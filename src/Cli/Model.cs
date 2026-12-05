@@ -520,13 +520,26 @@ internal static class Model
             settings = settings with { Compression = v };
         }
         var result = ModelValidation.RunFile(cmc, model, settings, rc);
-        var items = result.Items.Select(i => new ModelItemJson("validation", i.Set, i.Line, i.Passed))
+        var items = result.Items.Select(i => new ModelItemJson("validation", i.Set, i.Line, i.Passed, MetricValues(i)))
                           .Concat(result.Notes.Select(n => new ModelItemJson("note", "", n))).ToList();
         Emit("validate", cmc, items);
         if (result.Passed) return 0;
         JsonRun.Report(CliDiagnostics.ModelCheckFailed("validate",
             $"{result.Items.Count(i => !i.Passed)} of {result.Items.Count} item(s) are outside their tolerances"));
         return 3;
+    }
+
+    /// <summary>A validation item's metrics as the line's numbers (brief-pk-5a R-pk5a-1): each by its name, and its tolerance
+    /// as "&lt;name&gt; tolerance". A metric the model never reached has no number and is left out; the line says why.</summary>
+    private static Dictionary<string, double>? MetricValues(ValidationItem item)
+    {
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var m in item.Metrics)
+        {
+            if (double.IsFinite(m.Value)) values[m.Name] = m.Value;
+            if (double.IsFinite(m.Tolerance)) values[$"{m.Name} tolerance"] = m.Tolerance;
+        }
+        return values.Count > 0 ? values : null;
     }
 
     private static int ReportNoun(string path, Args a, RunControl rc)
@@ -632,8 +645,19 @@ internal static class Model
             refused = JsonRun.Fail(CliDiagnostics.ModelFlagValue("--fingers", fingers, "a whole number of fingers, 1 or more"));
             return false;
         }
-        periphery = new BasePeriphery(n, width);
+        periphery = new BasePeriphery(n, SpacedWidth(width));
         return true;
+    }
+
+    /// <summary>
+    /// "50um" as the document spells it, "50 um" — every other number on this verb takes its unit attached ("2GHz"),
+    /// and the periphery was the one that refused it (brief-pk-5). Text that is not a number and a unit is passed on
+    /// unchanged for the document's own check to refuse.
+    /// </summary>
+    internal static string SpacedWidth(string width)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(width.Trim(), @"^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([A-Za-zµ]+)$");
+        return m.Success ? $"{m.Groups[1].Value} {m.Groups[2].Value}" : width;
     }
 
     /// <summary>A number, with a unit when it has one ("2GHz", "1us"), in base SI.</summary>

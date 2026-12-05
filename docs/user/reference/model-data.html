@@ -32,7 +32,7 @@
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Model Data</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="model-composer.html" title="Previous: Model Composer"><span class="arrow">‹</span><span class="name">Model Composer</span></a>
-      <a class="next" href="cmodel.html" title="Next: Writing a .cmodel"><span class="name">Writing a .cmodel</span><span class="arrow">›</span></a>
+      <a class="next" href="process-kits.html" title="Next: Process Kits"><span class="name">Process Kits</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -234,7 +234,7 @@ bias, and the ports, nothing else.</p>
 <td>Large signal (validation)</td>
 <td>Harmonic balance: a power sweep at the operating bias, a two-tone sweep, a loadpull</td>
 <td>Drive up into compression</td>
-<td>A power or two-tone sweep as a <a href="#format-large-signal">CSV</a>; a loadpull as <code>.spl</code>, <code>.lpcwave</code>, <code>.satwave</code> or <code>.cst</code></td>
+<td>A power or two-tone sweep as a <a href="#format-large-signal">CSV</a>; a loadpull as <code>.spl</code>, <code>.lpcwave</code>, <code>.satwave</code>, <code>.sat</code> or <code>.cst</code></td>
 </tr>
 </tbody>
 </table>
@@ -313,6 +313,11 @@ copied, extended with more rows or arrays, and imported as shown. The
 <td><code>SParams</code>, <code>PulsedSParams</code></td>
 </tr>
 <tr>
+<td>Many biases in one text file: S-parameter blocks, DC sweep blocks, or both</td>
+<td><a href="#format-mdif">MDIF</a> (<code>.mdf</code>, <code>.mdif</code>)</td>
+<td><code>SParams</code>, <code>PulsedSParams</code> from its network blocks; <code>DcIv</code>, <code>PulsedIv</code> from its DC blocks</td>
+</tr>
+<tr>
 <td>A simulator's tables: currents with Y, S or capacitances, over a bias grid</td>
 <td><a href="#format-arrays">Named arrays</a>: <code>.mat</code>, <code>.npz</code>, a <a href="#format-ds">binary simulation dataset</a> (<code>.ds</code>) or circuitRF's <code>.npy</code></td>
 <td><code>SimulatedTables</code> (also <code>DcIv</code>)</td>
@@ -324,7 +329,7 @@ copied, extended with more rows or arrays, and imported as shown. The
 </tr>
 <tr>
 <td>Loadpull</td>
-<td><code>.spl</code>, <code>.lpcwave</code>, <code>.satwave</code> or <code>.cst</code>; a file of one load (a <code>.satwave</code>, or a <code>.cst</code> with one block) is also a power sweep, its source and load, frequency and bias read from the file</td>
+<td><code>.spl</code>, <code>.lpcwave</code>, <code>.satwave</code>, <code>.sat</code> or <code>.cst</code>; a file of one load (a <code>.satwave</code>, a <a href="#format-sat"><code>.sat</code> power sweep</a>, or a <code>.cst</code> with one block) is also a power sweep, its source and load, frequency and bias read from the file</td>
 <td><code>LargeSignal</code></td>
 </tr>
 </tbody>
@@ -379,6 +384,43 @@ spaces:</p>
 </code></pre>
 <p>with <code>--pattern &quot;Vgs = {vgs} V Vds = {vds} V Id = {id:mA} mA&quot; --pattern-source comment</code>. The cold-FET points are files
 like any other, at <code>Vds = 0</code>.</p>
+<h3 id="format-mdif">Many biases in one MDIF file</h3>
+<p>An MDIF file holds every bias in one text file. <code>VAR</code> lines set the bias for the blocks after them; a block opens with
+<code>BEGIN &lt;kind&gt;</code> and closes with <code>END</code> (any case; a new <code>VAR</code> line or the end of the file also closes one). A <code>%</code> line
+names the columns, each with an optional type, <code>(real)</code>, <code>(int)</code> or <code>(string)</code>; a string is text, never a number.
+Comment lines start with <code>!</code>. A network block (<code>ACDATA</code>) carries a Touchstone option line, and its columns are the
+frequency and the two parts of each S element in the option line's form (<code>MA</code>, <code>RI</code> or <code>DB</code>):</p>
+<pre><code>!S2P data
+VAR VGS = -0.4
+VAR VDS = 3
+!IDS= 12.3 mA; IGS= -0.001 mA
+BEGIN ACDATA
+# GHZ S MA R 50
+% F n11x n11y n21x n21y n12x n12y n22x n22y
+1	0.981	-12.5	4.10	168.2	0.012	81.0	0.612	-6.4
+2	0.962	-24.8	3.95	156.9	0.023	72.4	0.598	-12.1
+END
+</code></pre>
+<p>A DC block holds swept voltages and currents, one row each, with the stepped bias in its <code>VAR</code> line:</p>
+<pre><code>VAR vd(real)=3
+Begin dciv
+%vg(real) id(real) ig(real)
+-1.0	1.2E-06	-3.4E-08
+-0.5	2.1E-02	-1.0E-08
+End
+</code></pre>
+<pre><code>circuitrf model import fet.cmc fet.mdf --as SParams --condition ReferencePlane=device
+circuitrf model import fet.cmc fet_iv.mdf --as DcIv --condition AmbientC=25
+</code></pre>
+<p>Each network block is one bias point and each DC row is one. A quantity is read from the row's column first, then
+the block's variables, then a <code>name = value unit</code> its comments state — so a measured current written in a comment is
+kept. Without a map, <code>vgs</code> is found as <code>VGS</code>/<code>VG</code>, <code>vds</code> as <code>VDS</code>/<code>VD</code>, <code>id</code> as <code>ID</code>/<code>IDS</code> and <code>ig</code> as <code>IG</code>/<code>IGS</code>
+(any case), and the import says which it took; <code>--map VGATE=vgs</code> names any other. Voltages and currents in columns
+and variables are in volts and amps unless the map gives a unit (<code>--map vg=vgs:mV</code>); a comment's value carries its own.
+A set reads the blocks of its kind; every other block, and every block kind other than network data (<code>ACDATA</code>) and DC
+data (<code>DCIV</code>, <code>DCDATA</code>, <code>DC</code>), is listed in the import's notes as not read. A network block reads to exactly the
+matrices the same numbers give in a Touchstone file. The Data Display opens an MDIF file too: <code>S</code> over the biases,
+and each DC column in the group <code>DC</code>.</p>
 <h3 id="format-arrays">Simulated tables as named arrays</h3>
 <p>A simulator's tables are a few arrays over a bias grid. Write them as a MATLAB <code>.mat</code> (version 5, 7 or 7.3, from
 MATLAB, <code>scipy.io.savemat</code> or h5py) or as a NumPy <code>.npz</code> (<code>numpy.savez</code>). The names are yours: the map says which
@@ -550,6 +592,38 @@ measurement, the frequency, the bias and the terminations.</p>
 </code></pre>
 <p>A two-tone sweep is the same with <code>--condition LargeSignal.Measurement=TwoTone</code>, <code>LargeSignal.SpacingHz</code> and the
 <code>im3</code>/<code>im5</code> columns.</p>
+<h3 id="format-sat">A power sweep at one load, as a <code>.sat</code> file</h3>
+<p>A <code>.sat</code> file is one load's drive sweep. Its <code>!</code> header states the frequency, the reference impedances, the source
+and load terminations at the fundamental and at each harmonic (<code>F0</code>, <code>F1</code>, …, with the frequency each one is at),
+and the reference plane. A <code>! TITLES:</code> line names the columns:</p>
+<pre><code>! Frequency: 10 GHz
+! Char.Impedances = Source: 50 + 0j Ohm   Load: 50 + 0j Ohm
+! Load Frequencies = F0: 10 GHz   F1: 20 GHz
+! Load Impedances (Polar) = F0: 0.500&lt;40.0(deg)  F1: 0.600&lt;-170.0(deg)
+! Source Frequencies = F0: 10 GHz   F1: 20 GHz
+! Source Impedances (Polar) = F0: 0.650&lt;60.0(deg)  F1: 0.700&lt;-100.0(deg)
+! Reference Plane = DUT
+! TITLES:  V1[V]  V2[V]  I1[uA]  I2[mA]  Pin[dBm]  Pout[dBm]  Gain[dB]  PAEff[%]  Psource[dBm]  OutEff[%]
+  -0.40  3.50  -0.85  4.6  -15.0  -3.0  12.0  2.6  -33.0  2.8
+</code></pre>
+<pre><code>circuitrf model import fet.cmc sweep.sat --as LargeSignal --condition LargeSignal.Measurement=PowerSweep
+</code></pre>
+<p><code>Pin</code> is the drive at the device's plane and is the sweep's input power (<code>Psource</code>, the generator's setting, is not);
+<code>Gain</code> is <code>Pout − Pin</code>. <code>V1</code>/<code>I1</code> are the gate bias and current and <code>V2</code>/<code>I2</code> the drain's. The terminations above the
+fundamental are the ones the validation simulates, source and load both, so a harmonic load that is not 50 Ω is
+reproduced. The reference plane is kept with the data. A folder of <code>.sat</code> files is a set of loads.</p>
+<p>Pout at compression is read from the sweep's <strong>peak</strong> gain, not its first: a class-AB bias expands before it
+compresses. P1dB and P3dB are interpolated between the two drives either side, and a sweep that never compresses
+that far has none — it is never extrapolated.</p>
+<p><strong>Terminations at the probe tips.</strong> When a sweep's terminations are stated at the probe tips, with a short feed line
+between each probe and the device, set the set's <code>ReferencePlane</code> to <code>probe</code> and give the document <code>Pads</code> of kind
+<code>TwoPorts</code>: a 2-port Touchstone file per side, port 1 at the probe. Validation then puts the model between the two pads
+and reads the output power at the load. Only <code>TwoPorts</code> pads go into a large-signal bench; with other pads the item
+says they were not used. The pads stale no fit unless a set the fits read is measured before them.</p>
+<p><strong>Bias by quiescent current.</strong> <code>--condition LargeSignal.IdQuiescent=0.03</code> states the drain current with no drive, in
+amps. Validation then biases the model at the gate voltage that draws that current at the stated <code>Vds</code>, and reports
+that voltage beside the stated one. Use it when the sweep comes from a different wafer than the DC and S data: the same
+quiescent current then sits at a different gate voltage.</p>
 <h2 id="dry-run">Checking a file before importing it</h2>
 <p><code>model import --dry-run</code> reads the sources exactly as an import would and writes nothing: no data set is added, no
 cache is touched, and the <code>.cmc</code> need not exist yet. It prints what the first file holds, the map it used (given, or
@@ -625,7 +699,7 @@ hundred or more for nonlinear ones. Without it, the capacitances are typed (a da
 
 <nav class="page-nav">
   <a class="prev" href="model-composer.html"><span class="dir">Previous</span><span class="name">Model Composer</span></a>
-  <a class="next" href="cmodel.html"><span class="dir">Next</span><span class="name">Writing a .cmodel</span></a>
+  <a class="next" href="process-kits.html"><span class="dir">Next</span><span class="name">Process Kits</span></a>
 </nav>
 </main>
 

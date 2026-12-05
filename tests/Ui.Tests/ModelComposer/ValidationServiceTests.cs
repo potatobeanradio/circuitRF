@@ -87,6 +87,81 @@ public sealed class ValidationServiceTests(ITestOutputHelper output)
         Assert.Equal(0, CliEntry.Run(["hb", bench]));
     }
 
+    /// <summary>
+    /// brief-pk-5a R-pk5a-2/3: a power sweep measured at the probe plane, through a pad each side, on a device biased for a
+    /// quiescent current. The set states a gate voltage 0.2 V off and the quiescent current; with the document's TwoPorts
+    /// pads, validation embeds the model in them, finds the gate voltage that draws that current, and matches.
+    /// </summary>
+    [Fact]
+    public void PowerSweep_AtTheProbePlane_EmbedsThePads_AndBiasesForTheQuiescentCurrent()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        // An invented pad: 4 Ω in series, flat in frequency, port 1 at the probe.
+        string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+        double s11 = 4.0 / 104, s21 = 100.0 / 104;
+        File.WriteAllLines(Path.Combine(dir, "pad.s2p"),
+            ["# GHz S RI R 50", .. new[] { 0.1, 50.0 }.Select(f => $"{R(f)} {R(s11)} 0 {R(s21)} 0 {R(s21)} 0 {R(s11)} 0")]);
+        var truthCond = new LargeSignalConditions
+        {
+            Measurement = LargeSignalMeasurement.PowerSweep, FrequencyHz = 2e9, Vgs = -0.6, Vds = 6,
+            SourceZ = 25, LoadZ = new System.Numerics.Complex(40, 10),
+        };
+        double[] pin = [-15, -10, -5, 0];
+        string pad = Path.Combine(dir, "pad.s2p");
+        var truth = CircuitEvaluation.Evaluate(
+            PreparedCircuit.FromText(ValidationBench.PowerSweep("pwr", ExportFixture.Truth("gx", "dx"), 25, truthCond, pin, 5, (pad, pad)), dir, dir),
+            new CircuitEvaluationRequest { Measurements = false });
+        var (pout, _, id, _, pdc) = ModelValidation.Powers(truth.Results.First(r => r.Data.Contains("V")).Data, 1);
+        File.WriteAllLines(Path.Combine(dir, "pwr.csv"),
+            ["Pin,Pout,PAE", .. pin.Select((p, k) => $"{R(p)},{R(ModelValidation.Dbm(pout[k]))},{R(100 * (pout[k] - 1e-3 * Math.Pow(10, p / 10)) / pdc[k])}")]);
+
+        var doc = CmcFile.Read(cmc);
+        CmcFile.Write(cmc, doc with
+        {
+            Pads = System.Text.Json.Nodes.JsonNode.Parse("""{"Kind": "TwoPorts", "Gate": "pad.s2p", "Drain": "pad.s2p"}"""),
+            DataSets = [.. doc.DataSets, new CmcDataSet
+            {
+                Name = "pwr", Kind = DataSetKind.LargeSignal, Sources = ["pwr.csv"],
+                Conditions = new DataConditions
+                {
+                    AmbientC = 25, ReferencePlane = ReferencePlane.Probe,
+                    LargeSignal = truthCond with { Vgs = -0.4, IdQuiescent = id[0] },
+                },
+                Import = new ImportSettings
+                {
+                    Format = ImportSettings.Csv,
+                    Columns = [new("Pin", "pin", "dBm"), new("Pout", "pout", "dBm"), new("PAE", "pae", "%")],
+                },
+            }],
+        });
+
+        var item = Assert.Single(ModelValidation.RunFile(cmc, settings: ValidationSettings.Default with { DataSets = ["pwr"] }).Items);
+        output.WriteLine(item.Line);
+        foreach (string c in item.Conditions) output.WriteLine(c);
+        Assert.True(item.Passed, item.Line);
+        string quiescent = Assert.Single(item.Conditions, c => c.StartsWith("Quiescent:", StringComparison.Ordinal));
+        double vgs = double.Parse(quiescent["Quiescent: Vgs ".Length..].Split(' ')[0], CultureInfo.InvariantCulture);
+        Assert.InRange(vgs, -0.61, -0.59);
+        Assert.Contains(item.Conditions, c => c.StartsWith("Pads:", StringComparison.Ordinal));
+    }
+
+    /// <summary>brief-pk-5a R-pk5a-1: compression is found from the PEAK gain, so a sweep that expands first is not read as
+    /// compressed early, and P3dB is chosen when the sweep reaches it.</summary>
+    [Fact]
+    public void PowerSweepCompression_IsReferencedToThePeakGain()
+    {
+        double[] pin = [0, 2, 4, 6, 8, 10];
+        double[] gain = [10, 10.5, 11, 10, 8, 6];
+        double[] pout = [.. pin.Select((p, k) => p + gain[k])];
+        Assert.Equal(3, PowerSweepCompression.Level(gain));
+        var at = PowerSweepCompression.At(pin, pout, gain, 3)!.Value;
+        Assert.Equal(8.0, at.Pin, 12);       // 11 − 3 = 8 dB, reached at 8 dBm
+        Assert.Equal(16.0, at.Pout, 12);
+        Assert.Equal(1, PowerSweepCompression.Level([10, 10.5, 11, 9.8]));
+        Assert.Equal(0, PowerSweepCompression.Level([10, 10.2, 10.1]));
+    }
+
     [Fact]
     public void Loadpull_MatchesTheTruthsLoadpull_AndItsTestbenchRunsThroughTheLpVerb()
     {

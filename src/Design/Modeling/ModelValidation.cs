@@ -561,7 +561,9 @@ public static class ModelValidation
         {
             Complex V(string node, int h) => Cell(v, k, nodeAx, Label(v, nodeAx, node), h);
             Complex I(string probe, int h) => Cell(i, k, branchAx, Label(i, branchAx, probe), h);
-            pout[k] = 0.5 * (V("dx", spectral) * Complex.Conjugate(I("IPD", spectral))).Real;
+            // With pads the output is read at the load, outside the drain pad (ValidationBench.PowerSweep).
+            bool outside = Array.IndexOf(i.Axes[branchAx].Labels ?? [], "IPO") >= 0;
+            pout[k] = 0.5 * (V(outside ? "ox" : "dx", spectral) * Complex.Conjugate(I(outside ? "IPO" : "IPD", spectral))).Real;
             pin[k] = 0.5 * (V("gx", spectral) * Complex.Conjugate(I("IPG", spectral))).Real;
             id[k] = -I("IPD", 0).Real;
             ig[k] = I("IPG", 0).Real;
@@ -668,15 +670,20 @@ public static class ModelValidation
         double[] pin; Dictionary<string, double[]> cols;
         if (set.Import.Format == ImportSettings.Loadpull) (c, pin, cols) = SweepFromLoadpull(ctx, set);
         else (pin, cols) = Sweep(ctx, set);
-        ctx.Rc?.BeginStage($"Validating power sweep {set.Name}", 1);
         double t = set.Conditions.AmbientC ?? 25;
-        string cnl = ValidationBench.PowerSweep(set.Name, ctx.Device(false, "gx", "dx"), t, c, pin, ctx.Settings.MaxHarmonic);
-        var (pout, pinDel, id, ig, pdc) = Powers(RunHb(ctx, cnl), 1);
+        var notes = new List<string>();
+        c = Quiescent(ctx, set, c, t, notes);
+        var pads = LargeSignalPads(ctx, set, notes);
+        ctx.Rc?.BeginStage($"Validating power sweep {set.Name}", 1);
+        string cnl = ValidationBench.PowerSweep(set.Name, ctx.Device(false, "gx", "dx"), t, c, pin, ctx.Settings.MaxHarmonic, pads);
+        var (pout, _, id, ig, pdc) = Powers(RunHb(ctx, cnl), 1);
         ctx.Rc?.TickStage();
 
+        // Gain and PAE both take the file's Pin, which the bench drives as available power: a measured PAE column is formed
+        // with that Pin, and a delivered power here compared a different quantity (brief-pk-5a R-pk5a-4).
         double[] poutDbm = [.. pout.Select(Dbm)];
         double[] gain = [.. poutDbm.Select((p, k) => p - pin[k])];
-        double[] pae = [.. pout.Select((p, k) => 100 * (p - pinDel[k]) / pdc[k])];
+        double[] pae = [.. pout.Select((p, k) => 100 * (p - 1e-3 * Math.Pow(10, pin[k] / 10)) / pdc[k])];
         double[] de = [.. pout.Select((p, k) => 100 * p / pdc[k])];
         var axis = new Axis("Pin", pin, "dBm");
         var ds = new DataSet();
@@ -715,10 +722,46 @@ public static class ModelValidation
                 break;
             }
         if (parts.Count == 0) throw new ModelingException(set.Name, "it has no pout, gain, pae or de column to compare.");
+
+        // The compression comparison (R-pk5a-1): small-signal gain, and Pout and PAE at the measured sweep's compression point.
+        double[]? measGain = cols.TryGetValue("gain", out var cg) ? cg
+                           : cols.TryGetValue("pout", out var cp) ? [.. cp.Select((p, k) => p - pin[k])] : null;
+        if (measGain is not null && cols.TryGetValue("pout", out var measPout))
+        {
+            double ssErr = gain[0] - measGain[0];
+            bool ssPass = Math.Abs(ssErr) <= ctx.Tol.PowerDb;
+            pass &= ssPass;
+            parts.Add($"small-signal gain {Signed(ssErr)} dB");
+            metrics.Add(new("Small-signal gain error", ssErr, ctx.Tol.PowerDb, "dB"));
+            int level = PowerSweepCompression.Level(measGain);
+            var m = level > 0 ? PowerSweepCompression.At(pin, measPout, measGain, level) : null;
+            var s = level > 0 ? PowerSweepCompression.At(pin, poutDbm, gain, level) : null;
+            if (m is null) parts.Add("compression not reached in the measurement");
+            else if (s is null)
+            {
+                pass = false;
+                parts.Add($"P{level}dB measured at {G(m.Value.Pout)} dBm, not reached by the model");
+                metrics.Add(new($"P{level}dB error", double.NaN, ctx.Tol.PowerDb, "dB"));
+            }
+            else
+            {
+                double pErr = s.Value.Pout - m.Value.Pout;
+                pass &= Math.Abs(pErr) <= ctx.Tol.PowerDb;
+                parts.Add($"P{level}dB {Signed(pErr)} dB");
+                metrics.Add(new($"P{level}dB error", pErr, ctx.Tol.PowerDb, "dB"));
+                if (cols.TryGetValue("pae", out var measPae))
+                {
+                    double eErr = PowerSweepCompression.Interpolate(pin, pae, s.Value.Pin) - PowerSweepCompression.Interpolate(pin, measPae, m.Value.Pin);
+                    pass &= Math.Abs(eErr) <= ctx.Tol.EfficiencyPoints;
+                    parts.Add($"PAE at P{level}dB {Signed(eErr)} pp");
+                    metrics.Add(new($"PAE at P{level}dB error", eErr, ctx.Tol.EfficiencyPoints, "pp"));
+                }
+            }
+        }
         return new ValidationItem(set.Name, ValidationKind.PowerSweep, pass,
                                   $"Power {set.Name}: {string.Join(" · ", parts)} {Mark(pass)}", ds, cnl)
         {
-            Conditions = LargeSignalConditionsText(ctx, c, pin, t, twoTone: false),
+            Conditions = [.. LargeSignalConditionsText(ctx, c, pin, t, twoTone: false), .. notes],
             Metrics = metrics,
             Failed = Unconverged(pout), Count = pin.Length,
         };
@@ -1188,6 +1231,62 @@ public static class ModelValidation
         ];
     }
 
+    /// <summary>
+    /// The conditions biased for the set's quiescent drain current when it states one (R-pk5a-3): the gate voltage at which a
+    /// DC solve of the model draws it at the set's Vds, found by bracketing from the stated gate voltage and bisecting.
+    /// </summary>
+    private static LargeSignalConditions Quiescent(Context ctx, CmcDataSet set, LargeSignalConditions c, double ambientC, List<string> notes)
+    {
+        if (c.IdQuiescent is not { } target) return c;
+        double vds = c.Vds!.Value;
+        string device = ctx.Device(false, "g", "d");
+        var settings = HbCircuitRun.Settings();
+        double Id(double vgs)
+        {
+            var (lib, tb) = Read(ValidationBench.Dc(set.Name, device, ambientC, vgs, vds));
+            using var nl = new Elaborator(lib).Elaborate(tb);
+            var r = NonlinearDcEngine.Run(nl, settings);
+            return r.Converged ? r.ProbeCurrents["IPD"] : double.NaN;
+        }
+        double start = c.Vgs ?? 0, lo = start, hi = start, step = 0.05;
+        double fLo = Id(lo) - target, fHi = fLo;
+        for (int k = 0; k < 40 && !(fLo <= 0 && fHi >= 0); k++)
+        {
+            if (!(fLo <= 0)) { lo -= step; fLo = Id(lo) - target; }
+            if (!(fHi >= 0)) { hi += step; fHi = Id(hi) - target; }
+            step *= 1.5;
+        }
+        if (!(fLo <= 0 && fHi >= 0))
+            throw new ModelingException(set.Name, $"the model draws no {G(target * 1e3)} mA at Vds {G(vds)} V between Vgs {G(lo)} and {G(hi)} V.");
+        for (int k = 0; k < 40 && hi - lo > 1e-5; k++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (Id(mid) - target <= 0) lo = mid; else hi = mid;
+        }
+        double vgs = 0.5 * (lo + hi);
+        notes.Add($"Quiescent: Vgs {G(vgs)} V draws the stated {G(target * 1e3)} mA at Vds {G(vds)} V" +
+                  (c.Vgs is { } stated ? $"; the stated Vgs is {G(stated)} V" : ""));
+        return c with { Vgs = vgs };
+    }
+
+    /// <summary>
+    /// The pads a large-signal bench embeds the device in (R-pk5a-2): the document's TwoPorts files, when the set's plane is
+    /// before the pads (probe or instrument, probe when unstated, as for S). Other pads are not embedded, and the item says so.
+    /// </summary>
+    private static (string Gate, string Drain)? LargeSignalPads(Context ctx, CmcDataSet set, List<string> notes)
+    {
+        var plane = set.Conditions.ReferencePlane ?? ReferencePlane.Probe;
+        var p = CmcExtrinsic.Pads(ctx.Doc);
+        if (p.Kind == PadsKind.None || plane is not (ReferencePlane.Instrument or ReferencePlane.Probe)) return null;
+        if (p.Kind != PadsKind.TwoPorts)
+        {
+            notes.Add($"Pads: not embedded — a large-signal bench embeds TwoPorts pads only, and these are {p.Kind}");
+            return null;
+        }
+        notes.Add($"Pads: the device between {p.Gate} and {p.Drain}, the terminations at the {Plane(plane)} plane");
+        return (DataImport.ResolveSource(ctx.Dir, p.Gate!), DataImport.ResolveSource(ctx.Dir, p.Drain!));
+    }
+
     /// <summary>The drive levels a sweep produced no output at — where HB did not converge.</summary>
     private static int Unconverged(double[] pout) => pout.Count(p => !(p > 0));
 
@@ -1242,4 +1341,54 @@ public static class ModelValidation
     }
     private static string Pct(double v) => (100 * v).ToString("G3", CultureInfo.InvariantCulture) + " %";
     internal static string Mark(bool pass) => pass ? "✓" : "✗";
+
+    private static string Signed(double v) => (v >= 0 ? "+" : "") + G(v);
+}
+
+/// <summary>
+/// A power sweep's compression point (brief-pk-5a R-pk5a-1): where the gain, falling from the sweep's PEAK gain, first
+/// crosses the peak less 1 or 3 dB — 3 when the measured sweep reaches it, 1 when it reaches only that, none otherwise.
+/// Referencing the peak rather than the first point keeps a sweep that expands before it compresses honest.
+/// </summary>
+public static class PowerSweepCompression
+{
+    /// <summary>3, 1 or 0: the deepest of P3dB and P1dB the gain reaches after its peak.</summary>
+    public static int Level(IReadOnlyList<double> gain)
+    {
+        int k0 = Peak(gain);
+        double drop = 0;
+        for (int k = k0; k < gain.Count; k++) if (double.IsFinite(gain[k])) drop = Math.Max(drop, gain[k0] - gain[k]);
+        return drop >= 3 ? 3 : drop >= 1 ? 1 : 0;
+    }
+
+    /// <summary>The input and output power where the gain first falls <paramref name="level"/> dB below its peak, by
+    /// linear interpolation between the two points either side; null when it never does.</summary>
+    public static (double Pin, double Pout)? At(IReadOnlyList<double> pin, IReadOnlyList<double> pout, IReadOnlyList<double> gain, int level)
+    {
+        int k0 = Peak(gain);
+        double target = gain[k0] - level;
+        for (int k = k0; k + 1 < gain.Count; k++)
+        {
+            if (!(gain[k] >= target && gain[k + 1] <= target)) continue;
+            double w = gain[k] == gain[k + 1] ? 0 : (gain[k] - target) / (gain[k] - gain[k + 1]);
+            return (pin[k] + w * (pin[k + 1] - pin[k]), pout[k] + w * (pout[k + 1] - pout[k]));
+        }
+        return null;
+    }
+
+    /// <summary><paramref name="y"/> at <paramref name="x0"/>, linearly between the samples of an increasing <paramref name="x"/>.</summary>
+    public static double Interpolate(IReadOnlyList<double> x, IReadOnlyList<double> y, double x0)
+    {
+        if (x0 <= x[0]) return y[0];
+        for (int k = 0; k + 1 < x.Count; k++)
+            if (x0 <= x[k + 1]) return y[k] + (x0 - x[k]) / (x[k + 1] - x[k]) * (y[k + 1] - y[k]);
+        return y[^1];
+    }
+
+    private static int Peak(IReadOnlyList<double> gain)
+    {
+        int k0 = 0;
+        for (int k = 1; k < gain.Count; k++) if (double.IsFinite(gain[k]) && !(gain[k] <= gain[k0])) k0 = k;
+        return k0;
+    }
 }

@@ -368,6 +368,11 @@ The Current step reports that conductance at each current's lowest and highest <
 <code>IgGs 2e-09 S at −6 V, 4.9 S at 1 V</code>. The data is still the better answer: keep it wider than the voltages the circuit
 will reach, because beyond it the current is a continuation, not the device's. A run that goes there says so: it names
 the instance, the input and how far past the data it went (see <a href="cmodel.html#domain"><code>.cmodel</code> › Training domain</a>).</p>
+<p>The added conductance grows with distance, so it is also a wall. A large-signal swing that legitimately passes the data's
+edge meets it as current the device does not draw: a drain that swings to twice its supply, fitted from data that stops a
+little above the supply, draws amperes at the top of each cycle, and the model's power and efficiency come out low. When
+the data cannot be widened, set the Current step's <code>Extrapolation</code> to <code>Tangent</code>. The current then continues along its
+slope at the edge with nothing added. The wall exists to keep Newton near the data, so check that the runs still converge.</p>
 <h2 id="ann-training">How an ANN is trained</h2>
 <p>An ANN constituent is a small network, two hidden layers of 8 <code>tanh</code> neurons by default, trained by circuitRF's own
 trainer. It trains on two kinds of target, alone or together:</p>
@@ -2919,6 +2924,12 @@ MXP and MXE are compared too, by their Pout or efficiency and by their load, as 
 compared, and only at loads the measurement drives that far; a file that reaches the compression at no load says so and
 is not graded. <code>circuitrf model validate --compression 2</code> changes it for one run. <strong>Show testbench</strong> writes each item's generated <code>.cnl</code> beside the <code>.cmc</code> and shows
 it in the file manager.</p>
+<p>A power sweep is compared drive by drive (Pout and PAE as RMS errors) and at its compression point. That point is P3dB
+when the measured sweep falls 3 dB below its peak gain, and P1dB when it falls only 1 dB. The comparison reports three
+errors: the small-signal gain, at the lowest drive, and the output power and PAE at the compression point. Each has a tolerance: power in dB,
+PAE in points. <code>model validate --json</code> gives each number and its tolerance in the item's <code>values</code>. Gain and PAE both
+use the file's <code>Pin</code>, which the bench drives as available power. A sweep at the probe plane is simulated through the
+document's pads, and one that states <code>IdQuiescent</code> is biased for it (see <a href="model-data.html#format-sat">Model data › A power sweep</a>).</p>
 <table>
 <thead>
 <tr>

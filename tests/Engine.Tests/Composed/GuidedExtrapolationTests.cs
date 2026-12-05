@@ -20,6 +20,10 @@ public sealed class GuidedExtrapolationTests(ITestOutputHelper output)
     private static readonly ComposedCoreModel MixedLocal = RuntimeTestModels.Core(RuntimeTestModels.MixedModel() is var m
         ? m with { Extrapolation = ModelExtrapolation.Local(m.Extrapolation!.Gx) } : null!);
 
+    /// <summary>The same model under the tangent law (brief-pk-5a): no added conductance.</summary>
+    private static readonly ComposedCoreModel MixedTangent = RuntimeTestModels.Core(RuntimeTestModels.MixedModel() is var t
+        ? t with { Extrapolation = new ModelExtrapolation(t.Extrapolation!.Gx) { Mode = ExtrapolationMode.Tangent } } : null!);
+
     private static (double[] I, double[] Q, double[,] Dg, double[,] Dc) At(ComposedCoreModel core, double vgs, double vds)
     {
         var r = core.Evaluate(new PortVoltages([vgs, vds]));
@@ -60,7 +64,7 @@ public sealed class GuidedExtrapolationTests(ITestOutputHelper output)
     [InlineData(-4.0, 5.0)]      // beyond the low-vgs edge, where the gate's own conductance is all but zero
     public void OutsideTheDomain_TheJacobian_IsTheExactDerivative(double vgs, double vds)
     {
-        foreach (var core in (ComposedCoreModel[])[Mixed, MixedLocal]) Jacobian(core, vgs, vds);
+        foreach (var core in (ComposedCoreModel[])[Mixed, MixedLocal, MixedTangent]) Jacobian(core, vgs, vds);
     }
 
     private static void Jacobian(ComposedCoreModel core, double vgs, double vds)
@@ -96,6 +100,18 @@ public sealed class GuidedExtrapolationTests(ITestOutputHelper output)
         output.WriteLine($"Ig at (−4, 5): local {local:E3} A, global {global:E3} A");
         Assert.True(Math.Abs(local) < 1e-6, $"local {local:E3} A");
         Assert.True(Math.Abs(global) > 1e-3, $"global {global:E3} A");
+    }
+
+    /// <summary>brief-pk-5a: past an edge the tangent law continues a current by its value and slope there — a straight line,
+    /// where the local law's added conductance grows with distance. Straight out of the bottom edge, so p_b stays put.</summary>
+    [Fact]
+    public void TheTangentLaw_ContinuesACurrentInAStraightLine()
+    {
+        double Bend(ComposedCoreModel core) => At(core, -1, -1).I[1] - 2 * At(core, -1, -2).I[1] + At(core, -1, -3).I[1];
+        double tangent = Bend(MixedTangent), local = Bend(MixedLocal), slope = At(MixedTangent, -1, -1).I[1] - At(MixedTangent, -1, -2).I[1];
+        output.WriteLine($"second difference of Id over 1 V steps below the edge: tangent {tangent:E3} A, local {local:E3} A; slope {slope:E3} A/V");
+        Assert.True(Math.Abs(tangent) <= 1e-12 * Math.Abs(slope) + 1e-18, $"tangent {tangent:E3}");
+        Assert.True(Math.Abs(local) > 1e3 * Math.Abs(tangent) + 1e-12, $"local {local:E3}");
     }
 
     [Fact]

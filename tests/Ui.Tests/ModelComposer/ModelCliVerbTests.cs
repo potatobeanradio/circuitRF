@@ -120,6 +120,16 @@ public sealed class ModelCliVerbTests(ITestOutputHelper output) : IDisposable
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    /// <summary>brief-pk-5: the unit gate width takes its unit attached, as every other number on the verb does.</summary>
+    [Fact]
+    public void New_TakesTheUnitWidthWithItsUnitAttached()
+    {
+        string a = Path.Combine(_root, "attached");
+        Directory.CreateDirectory(a);
+        Cli(a, 0, "model", "new", "fet.cmc", "--kind", "active", "--fingers", "4", "--unit-width", "50um");
+        Assert.Equal("50 um", CmcFile.Read(Path.Combine(a, "fet.cmc")).BasePeriphery!.UnitWidth);
+    }
+
     private (int ExitCode, string StdOut, string StdErr) Cli(string cwd, int expected, params string[] args)
     {
         var run = ModelCliFixture.Run(cwd, args);

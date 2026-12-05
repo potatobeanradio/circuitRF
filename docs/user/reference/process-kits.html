@@ -151,8 +151,26 @@ diodes to <code>DeviceRules</code> so <code>lvs --recognize</code> reads them ou
 import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
 (<code>.mdf</code>, <code>.mdif</code>) and scalar loadpull power sweeps (<code>.sat</code>, one file per load, a folder as a set of
 loads); <code>reference model-data</code> shows each format. Keep the <code>.cmc</code> in <code>fits/</code> and export the model to
-<code>models/</code>. <em>Fitting each device and validating it on held-out loadpull data is not yet available as
-a guided step.</em></li>
+<code>models/</code>. Fit one device size at a time, through the <code>model</code> tool (or <code>circuitrf model</code>):
+<ul>
+<li><code>model noun=new path=fits/fet.cmc kind=active network=classic-shell fingers=&lt;N0&gt; unitWidth=&lt;W0&gt;</code> -
+N0 and W0 of the measured device.</li>
+<li><code>model noun=import path=fits/fet.cmc source=&lt;file&gt; as=DcIv condition=[&quot;AmbientC=25&quot;,&quot;ReferencePlane=device&quot;]</code>
+for each DC file, <code>as=SParams</code> for each multi-bias S file, and <code>as=LargeSignal condition=[&quot;LargeSignal.Measurement=PowerSweep&quot;]</code> for each loadpull file, which is kept for validation only.
+Run each with <code>dryRun=true</code> first.</li>
+<li><code>model noun=fit step=network</code> - <code>method=ColdFetThenMultiBias</code> when the S data has a forward-gate point at
+Vds = 0, <code>MultiBias</code> otherwise. Read the report: a value reported poorly determined or at a bound is
+locked in the <code>.cmc</code> (<code>Network.Variables.&lt;name&gt;.Lock</code>) only from independent evidence.</li>
+<li><code>model noun=fit step=current</code>, then <code>step=charge</code>, then <code>noun=check-charge</code>. When the DC data stops below the
+drain swing the circuit will reach, set <code>Steps.Current.Settings.Extrapolation</code> to <code>Tangent</code> first (see the traps).</li>
+<li>Before validating a loadpull file, state where it was measured: <code>ReferencePlane</code> <code>probe</code> and the feed lines as
+<code>TwoPorts</code> pads when the kit says the plane is at the probe tips, and <code>LargeSignal.IdQuiescent</code> when the sweep was
+taken at a stated quiescent current.</li>
+<li><code>model noun=export output=models/fet.cmodel</code>, then <code>noun=validate</code> against every data set. Each power sweep reports
+its small-signal gain, and its output power and PAE at P3dB (P1dB if the sweep stops short of 3 dB), with the
+numbers in <code>--json</code>.</li>
+</ul>
+</li>
 <li><strong>Publish each device</strong> so a schematic can place it: Model Composer's Export to Library, or
 <code>create what=libraryPart cell=&lt;model.cmodel&gt; library=&lt;kit&gt; category=Devices part=&lt;device&gt;</code>
 (<code>export part</code> on the command line). Publish again after a refit; every design on the kit picks it up.
@@ -332,8 +350,12 @@ draws, or a two-region rule with its regions swapped, checks nothing and reports
 <li><strong>Validated sizes are a range, not a suggestion.</strong> A fitted model used outside them is an
 extrapolation; record the range in the device's parameters so <code>check</code> flags an instance outside it.</li>
 <li><strong>Model handbooks publish interfaces, not models.</strong> Parameter names, validated sizes and
-model-versus-measurement plots - no equations and no parameter values. The plots are images: useful to
-eyeball a fit, not data.</li>
+model-versus-measurement plots - no equations and no parameter values. The plots are images, not data, but they
+show how close the kit's own model comes, and that is a fair bar for a fitted one. Read off the image, a measured curve
+that agrees with the kit's measurement file to a few hundredths of a dB confirms the reading. Compare your model with
+the kit's model as well as with the measurement: where both miss the same way, the data does not hold what is missing.
+Hold output power at compression to 0.25 dB of the measurement, and accept a larger miss only where the kit's own
+model misses by as much.</li>
 <li><strong>Bias at the instrument is not bias at the device.</strong> Measurement files may record the bias at the
 source, not at the device's terminals. Model Composer records where each data set's bias was measured;
 set it before fitting.</li>
@@ -343,6 +365,38 @@ circuit.</li>
 <li><strong>The reference plane is stated per file.</strong> A loadpull or S-parameter file says where its plane is
 (at the device, or at the probe tips with pads). Two files with different planes are not comparable
 until one is moved; check the header of each before fitting or validating.</li>
+<li><strong>A file's own reference plane can disagree with the kit's measurement notes.</strong> A loadpull header may say
+the device while the kit documents a probe-tip plane with a short feed line each side. The kit's note wins.
+A sweep at a strongly mismatched load shows which is right: its small-signal gain is off by decibels at
+the wrong plane. State it as <code>ReferencePlane</code> <code>probe</code>, with each feed line as a <code>TwoPorts</code> pad.</li>
+<li><strong>Data sets from different wafers differ in threshold.</strong> A loadpull taken on one wafer at a stated quiescent
+current, and DC and S-parameters from another, disagree at the same gate voltage. Bias the model for the
+loadpull's quiescent current with <code>LargeSignal.IdQuiescent</code>; validation reports the gate voltage it found.</li>
+<li><strong>A multi-bias S grid that stops short of forward gate conduction has no cold forward point.</strong> The cold-FET
+network fit refuses, and the multi-bias fit cannot separate the source and drain resistances from the
+channel; it reports them poorly determined or at zero. The DC on-resistance extrapolated to full gate drive
+bounds their sum, never their split.</li>
+<li><strong>DC that stops below gate turn-on leaves the gate diode unseen.</strong> An ANN gate current is continued
+linearly past its data, which turns the diode into a weak resistor. Fit <code>Ig</code> with the <code>Diode</code> equation
+(<code>Steps.Current.Settings.Ig</code>: <code>{&quot;Method&quot;: &quot;Equation&quot;, &quot;Template&quot;: &quot;Diode&quot;}</code>), and compare the gate current
+in the loadpull files: it is the first quantity to show a diode the data never reached.</li>
+<li><strong>DC and S that stop below the drain swing</strong> leave the high-voltage half of a large-signal swing
+extrapolated. Kits commonly measure to a little above the supply, while a class-AB swing reaches about twice it.
+The default extrapolation adds a conductance that grows with distance from the data, which keeps Newton near the
+data. At the top of such a swing it draws amperes the device does not, so output power and efficiency come out low
+and the drain current rises too fast with drive. Set <code>Steps.Current.Settings.Extrapolation</code> to <code>Tangent</code> and
+export again: the current then continues along its slope. A large drain swing at 1 GHz with fixed gate bias shows
+the difference in one harmonic-balance run.</li>
+<li><strong>DC transconductance is not RF transconductance.</strong> When the model's S21 is high and its S22 large at the
+operating bias across the whole band, the DC currents carry a dispersion the RF does not have. A <code>Dispersion</code> fit
+addresses it, but under drive it needs the <code>Tangent</code> extrapolation too: the slow term follows the average of
+<code>IdDC − IdRF</code>, so a wall in <code>IdRF</code> shifts the whole waveform. Check that its harmonic-balance runs converge at
+every drive.</li>
+<li><strong>VSWR between two near-open reflections is ill-conditioned.</strong> At low frequency a transistor's input is close
+to |Γ| = 1, and a fraction of a degree reads as a large VSWR. Compare reflections at the operating frequency
+and its harmonics.</li>
+<li><strong>A loadpull file states the harmonics it controlled.</strong> Validation terminates the ones it does not state
+with a short; a comparison past the first few harmonics is only as good as that assumption.</li>
 <li><strong>Gate current turns positive at high drive.</strong> Near compression the gate conducts forward, and a
 power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
 until that point and then departs from both.</li>

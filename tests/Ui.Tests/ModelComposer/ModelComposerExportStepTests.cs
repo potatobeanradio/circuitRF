@@ -101,6 +101,39 @@ public sealed class ModelComposerExportStepTests
         Assert.Equal(File.ReadAllBytes(r.Path), File.ReadAllBytes(written));
     }
 
+    /// <summary>brief-pk-5a R-pk5a-6: a fit whose arrays are not beside the .cmc — the state of a .cmc copied without its
+    /// cache folder — is refused naming that folder, so the copy can be mended by copying it.</summary>
+    [Fact]
+    public void AFitWhoseArraysAreMissing_IsRefusedNamingTheCacheFolder()
+    {
+        string cmc = ExportFixture.Document();
+        var doc = CmcFile.Read(cmc);
+        var current = CurrentFit.Record(doc)!;
+        doc = CurrentFit.Apply(doc, new CurrentFitResult(CurrentFitSettings.Default,
+            current with { Id = Constituent.Table("Id", [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds],
+                                                  CircuitRF.Engine.Tests.Composed.RuntimeTestModels.Pentagon), Arrays = "missing" },
+            new Dictionary<string, DataCube>()));
+        doc = CmcStamps.Stamp(doc, CurrentFit.StepName, CmcStamps.DataDigest(cmc, doc));
+        CmcFile.Write(cmc, doc);
+        var ex = Assert.Throws<ModelingException>(() => CmodelExport.Assemble(cmc, doc, Path.GetDirectoryName(cmc)!));
+        Assert.Contains("fet.cmc-cache", ex.Message);
+    }
+
+    /// <summary>brief-pk-5a: pads are data only to a fit that removes them. With every fitted set at the device plane, pads
+    /// stated for a probe-plane loadpull leave the steps current; with a set at the probe plane, they stale it.</summary>
+    [Fact]
+    public void Pads_StaleTheSteps_OnlyWhenAFittedSetIsMeasuredBeforeThem()
+    {
+        string cmc = ExportFixture.Document();
+        var doc = CmcFile.Read(cmc);
+        var withPads = doc with { Pads = System.Text.Json.Nodes.JsonNode.Parse("""{"Kind": "TwoPorts", "Gate": "a.s2p", "Drain": "b.s2p"}""") };
+        Assert.Equal(CmcStamps.DataDigest(cmc, doc), CmcStamps.DataDigest(cmc, withPads));
+
+        var probe = withPads with { DataSets = [.. withPads.DataSets.Select(s => s with { Conditions = s.Conditions with { ReferencePlane = ReferencePlane.Probe } })] };
+        var probeNoPads = probe with { Pads = null };
+        Assert.NotEqual(CmcStamps.DataDigest(cmc, probeNoPads), CmcStamps.DataDigest(cmc, probe));
+    }
+
     [Fact]
     public async Task ATableConstituent_BlocksExportVerilogA_WithOneLine_AndNotExport()
     {

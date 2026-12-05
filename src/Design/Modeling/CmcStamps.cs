@@ -27,6 +27,11 @@ public static class CmcStamps
     /// <summary>Whether a data set is read by the fits — everything but validation-only large-signal data.</summary>
     public static bool FeedsFits(CmcDataSet set) => set.Kind != DataSetKind.LargeSignal;
 
+    /// <summary>Whether the pads stand between a set and the device: its plane is the instrument's or the probes' (the
+    /// default, as every step reads it).</summary>
+    public static bool ReadsPads(CmcDataSet set) =>
+        (set.Conditions.ReferencePlane ?? ReferencePlane.Probe) is ReferencePlane.Instrument or ReferencePlane.Probe;
+
     /// <summary>
     /// The digest of the data the steps of <paramref name="doc"/> read. Source hashes come from the cache index when it has
     /// them (an open has just made it current), else from the files themselves.
@@ -36,7 +41,10 @@ public static class CmcStamps
         var known = new CmcCache(cmcPath).SourceHashes();
         string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        if (doc.Pads is { } pads) h.AppendData(Encoding.UTF8.GetBytes(pads.ToJsonString()));
+        // The pads are data only to a fit that removes them: a set measured before them (brief-pk-5a). Pads stated for a
+        // probe-plane loadpull, with every fitted set at the device, stale nothing.
+        if (doc.Pads is { } pads && doc.DataSets.Any(s => FeedsFits(s) && ReadsPads(s)))
+            h.AppendData(Encoding.UTF8.GetBytes(pads.ToJsonString()));
         foreach (var set in doc.DataSets.Where(FeedsFits))
         {
             h.AppendData(CmcFile.ToBytes(new CmcDocument { Kind = doc.Kind, DataSets = [set] }));

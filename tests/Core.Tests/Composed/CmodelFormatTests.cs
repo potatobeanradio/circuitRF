@@ -108,6 +108,8 @@ public sealed class CmodelFormatTests
         Assert.Equal(ExtrapolationMode.Local, read.Extrapolation!.Mode);
         Assert.Equal(first, Bytes(read));
         Assert.Equal(ExtrapolationMode.Global, CmodelFile.Read(new MemoryStream(Bytes(global))).Extrapolation!.Mode);
+        var tangent = global with { Extrapolation = global.Extrapolation! with { Mode = ExtrapolationMode.Tangent } };
+        Assert.Equal(ExtrapolationMode.Tangent, CmodelFile.Read(new MemoryStream(Bytes(tangent))).Extrapolation!.Mode);
 
         // the same file with an unknown law in its place
         using var s = new MemoryStream();

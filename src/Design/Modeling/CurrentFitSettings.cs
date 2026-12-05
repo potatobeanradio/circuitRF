@@ -276,12 +276,16 @@ public sealed record CurrentFitSettings
     public double HeldOutFraction { get; init; } = DefaultHeldOut;
     /// <summary>Null: no dispersion (the default).</summary>
     public DispersionFitSettings? Dispersion { get; init; }
+    /// <summary>How a table or ANN current continues outside its data, written to the model at export: <c>Local</c> (the
+    /// default) adds a conductance that grows with distance from the edge, which holds Newton near the data; <c>Tangent</c>
+    /// continues by value and slope only, for a large-signal swing that passes the data's edge (brief-pk-5a).</summary>
+    public ExtrapolationMode Extrapolation { get; init; } = ExtrapolationMode.Local;
 
     public static CurrentFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
         ["DataSets", "Id", "Ig", "IdFloor", "IgFloor", "GateSplit", "Symmetry", "SmallestSwing", "Seed", "Restarts",
-         "HeldOutFraction", "Dispersion"];
+         "HeldOutFraction", "Dispersion", "Extrapolation"];
 
     public static CurrentFitSettings Parse(JsonNode node, string f)
     {
@@ -301,7 +305,10 @@ public sealed record CurrentFitSettings
             Restarts = (int)(Num(o, "Restarts", $"{f}.Restarts") ?? DefaultRestarts),
             HeldOutFraction = Num(o, "HeldOutFraction", $"{f}.HeldOutFraction") ?? DefaultHeldOut,
             Dispersion = o["Dispersion"] is { } dn ? DispersionFitSettings.Parse(dn, $"{f}.Dispersion") : null,
+            Extrapolation = CurrentConstituentSettings.Enum<ExtrapolationMode>(o, "Extrapolation", f) ?? ExtrapolationMode.Local,
         };
+        if (s.Extrapolation == ExtrapolationMode.Global)
+            throw new CmcFormatException($"{f}.Extrapolation", "'Global' is the law of models written before the local one; a fit is Local or Tangent.");
         if (!(s.IdFloor > 0)) throw new CmcFormatException($"{f}.IdFloor", "it is not above 0.");
         if (!(s.IgFloor > 0)) throw new CmcFormatException($"{f}.IgFloor", "it is not above 0.");
         if (!(s.SmallestSwing > 0)) throw new CmcFormatException($"{f}.SmallestSwing", "it is not a positive swing in volts.");
@@ -325,6 +332,7 @@ public sealed record CurrentFitSettings
         if (Restarts != DefaultRestarts) o["Restarts"] = Restarts;
         if (HeldOutFraction != DefaultHeldOut) o["HeldOutFraction"] = HeldOutFraction;
         if (Dispersion is { } d) o["Dispersion"] = d.ToJson();
+        if (Extrapolation != ExtrapolationMode.Local) o["Extrapolation"] = Extrapolation.ToString();
         return o;
     }
 

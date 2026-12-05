@@ -276,7 +276,10 @@ public static class ReportGrades
         validity.Add(large.Count > 0
             ? $"Large signal checked against measurement: {string.Join("; ", large.Select(LargeText))}."
             : "No large-signal measurement was compared: the PA sections' power, efficiency and convergence are the model's predictions, not comparisons.");
-        if (model.Extrapolation is { Gx.Count: > 0 } ex)
+        if (model.Extrapolation is { Mode: ExtrapolationMode.Tangent })
+            validity.Add("Outside the training range, a table or network continues from the nearest edge of its domain along its slope " +
+                         "there: its values are an extrapolation, not a prediction backed by data.");
+        else if (model.Extrapolation is { Gx.Count: > 0 } ex)
             validity.Add("Outside the training range, a table or network continues from the nearest edge of its domain with an added " +
                          (ex.Mode == ExtrapolationMode.Local
                              ? "conductance of ten times its own at that edge, at most "

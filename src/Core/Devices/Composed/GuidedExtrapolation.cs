@@ -231,7 +231,8 @@ public sealed class GuidedExtrapolation
         _f = f;
         _domain = new DomainGeometry(domain, inputs);
         _gx = gx;
-        _own = ownBranch;
+        // The tangent law adds no conductance: the continuation is the charges' (brief-pk-5a).
+        _own = mode == ExtrapolationMode.Tangent ? null : ownBranch;
         _local = mode == ExtrapolationMode.Local;
     }
 
