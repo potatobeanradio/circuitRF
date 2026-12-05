@@ -130,6 +130,12 @@ export CrfBuildVmImage=true
 #   CRF_SIGN_IDENTITY   use this identity verbatim, ask nothing (CI, scripts)
 #   CRF_SIGN=never      force an ad-hoc build even on a machine that could sign
 #   CRF_NOTARY_PROFILE  the notarytool keychain profile to notarise with
+#   CRF_NOTARY_KEY      an App Store Connect API key (.p8) to notarise with instead; with
+#   CRF_NOTARY_KEY_ID   its key ID (read off an AuthKey_<id>.p8 file name when unset) and
+#   CRF_NOTARY_ISSUER   its issuer ID. With none set, a key installed where Apple's tools look for
+#                       it (~/.appstoreconnect/private_keys/AuthKey_<id>.p8, issuer ID in
+#                       ~/.appstoreconnect/issuer_id) is used. A key is not in the keychain, so a
+#                       locked screen cannot stop it.
 #   CRF_NOTARIZE=never  sign, but do not notarise
 #
 # WHY THIS MATTERS AT ALL: an ad-hoc signature has no identity behind it, so Gatekeeper cannot trust
@@ -241,14 +247,59 @@ crf_apple_id_hints() {
 NOTARY_PROFILE="${CRF_NOTARY_PROFILE:-circuitrf-notary}"
 NOTARISE=0
 
+# AN API KEY NEEDS NO KEYCHAIN, so it is preferred whenever one is installed: a build that notarises
+# with it carries on through a locked screen, which the keychain profile cannot (see pass 2). An
+# App Store Connect team key (Users and Access, Integrations, role Developer) is a .p8 file plus two
+# IDs; Apple's tools look for the file in ~/.appstoreconnect/private_keys/ under the name
+# AuthKey_<key id>.p8. The issuer ID is not in the file, so it is read from
+# ~/.appstoreconnect/issuer_id. NOTARY_AUTH is what every notarytool call below authenticates with.
+NOTARY_KEY="${CRF_NOTARY_KEY:-}"
+NOTARY_KEY_ID="${CRF_NOTARY_KEY_ID:-}"
+NOTARY_ISSUER="${CRF_NOTARY_ISSUER:-}"
+NOTARY_KEY_NOTE=""
+if [ -z "$NOTARY_KEY" ] && [ -z "${CRF_NOTARY_PROFILE:-}" ]; then
+    INSTALLED_KEYS=( "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 )
+    if [ -f "${INSTALLED_KEYS[0]}" ]; then
+        if [ "${#INSTALLED_KEYS[@]}" -gt 1 ]; then
+            NOTARY_KEY_NOTE="${#INSTALLED_KEYS[@]} API keys are installed in ~/.appstoreconnect/private_keys; name one with CRF_NOTARY_KEY."
+        else
+            NOTARY_KEY="${INSTALLED_KEYS[0]}"
+        fi
+    fi
+fi
+if [ -n "$NOTARY_KEY" ]; then
+    if [ -z "$NOTARY_KEY_ID" ]; then
+        NOTARY_KEY_ID="$(basename "$NOTARY_KEY" .p8)"; NOTARY_KEY_ID="${NOTARY_KEY_ID#AuthKey_}"
+    fi
+    if [ -z "$NOTARY_ISSUER" ] && [ -f "$HOME/.appstoreconnect/issuer_id" ]; then
+        NOTARY_ISSUER="$(tr -d '[:space:]' < "$HOME/.appstoreconnect/issuer_id")"
+    fi
+    if [ ! -f "$NOTARY_KEY" ]; then
+        NOTARY_KEY_NOTE="The API key ${NOTARY_KEY} does not exist."; NOTARY_KEY=""
+    elif [ -z "$NOTARY_ISSUER" ]; then
+        NOTARY_KEY_NOTE="The API key $(basename "$NOTARY_KEY") has no issuer ID. Put it (App Store Connect, Users and Access, Integrations: Issuer ID) in ~/.appstoreconnect/issuer_id, or set CRF_NOTARY_ISSUER."
+        NOTARY_KEY=""
+    fi
+fi
+if [ -n "$NOTARY_KEY" ]; then
+    NOTARY_AUTH=( --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" )
+    NOTARY_WITH="the API key $(basename "$NOTARY_KEY")"
+else
+    NOTARY_AUTH=( --keychain-profile "$NOTARY_PROFILE" )
+    NOTARY_WITH="the keychain profile '${NOTARY_PROFILE}'"
+fi
+[ -n "$NOTARY_KEY_NOTE" ] && echo "⚠️  ${NOTARY_KEY_NOTE} Notarising with ${NOTARY_WITH} instead."
+
 # The profile is looked up by asking notarytool ITSELF, never `security find-generic-password`.
 # notarytool keeps it in the data-protection keychain, which `security` cannot see: that lookup
 # reported "no credentials" for a profile notarytool was reading perfectly well, and the build then
 # asked for credentials that were already stored. `history` is one small authenticated request,
 # which also catches a revoked app-specific password here rather than after pass 1.
 if [ "$SIGN_IDENTITY" != "-" ] && [ "${CRF_NOTARIZE:-}" != never ]; then
-    if NOTARY_PROBE=$(xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" 2>&1); then
+    if NOTARY_PROBE=$(xcrun notarytool history "${NOTARY_AUTH[@]}" 2>&1); then
         NOTARISE=1
+    elif [ -n "$NOTARY_KEY" ]; then
+        :   # a key that does not authenticate is refused below; the prompts are the profile's
     elif [ "$INTERACTIVE" = 1 ]; then
         echo ""
         echo "Signing as: ${SIGN_IDENTITY}"
@@ -333,8 +384,15 @@ fi
 # is something you say: CRF_NOTARIZE=never.
 if [ "$SIGN_IDENTITY" != "-" ] && [ "${CRF_NOTARIZE:-}" != never ] && [ "$NOTARISE" != 1 ]; then
     echo ""
-    echo "❌ Signing as ${SIGN_IDENTITY}, but the notary profile '${NOTARY_PROFILE}' cannot be used:"
+    echo "❌ Signing as ${SIGN_IDENTITY}, but ${NOTARY_WITH} cannot be used to notarise:"
     [ -n "${NOTARY_PROBE:-}" ] && printf "%s\n" "$NOTARY_PROBE" | sed 's/^/    /'
+    if [ -n "$NOTARY_KEY" ]; then
+        echo "   Disk images signed but not notarised are refused by macOS on first launch, so none"
+        echo "   are built. A 401 means the key ID, the issuer ID or the key itself is wrong, or the"
+        echo "   key was revoked (App Store Connect, Users and Access, Integrations). To build"
+        echo "   without notarising anyway, set CRF_NOTARIZE=never."
+        exit 1
+    fi
     echo "   Disk images signed but not notarised are refused by macOS on first launch, so none"
     echo "   are built. If the credentials ARE stored, the screen is locked: the keychain item is"
     echo "   unreadable until it is unlocked. Unlock it and run again. Otherwise store them once,"
@@ -349,7 +407,7 @@ if [ "$PREFLIGHT" = 1 ]; then
     if [ "$SIGN_IDENTITY" = "-" ]; then
         echo "macOS preflight: no Developer ID Application certificate; the disk images will be ad-hoc signed."
     elif [ "$NOTARISE" = 1 ]; then
-        echo "macOS preflight: signing as ${SIGN_IDENTITY}, notarising with '${NOTARY_PROFILE}'."
+        echo "macOS preflight: signing as ${SIGN_IDENTITY}, notarising with ${NOTARY_WITH}."
     else
         echo "macOS preflight: signing as ${SIGN_IDENTITY}, NOT notarising (CRF_NOTARIZE=never)."
     fi
@@ -584,9 +642,12 @@ done
 # lock during the first submission's wait therefore passes unnoticed, and the NEXT one fails with
 # "No Keychain password item found" for credentials that are stored and correct. caffeinate holds the
 # display awake, which stops an idle lock, until this script exits; a lock by hand still breaks the
-# run, and crf_notarise names that cause when it happens.
-if [ "$NOTARISE" = 1 ]; then
+# run, and crf_notarise names that cause when it happens. An API KEY reads no keychain, so with one the
+# screen may lock; caffeinate then only keeps the machine itself from sleeping.
+if [ "$NOTARISE" = 1 ] && [ -z "$NOTARY_KEY" ]; then
     caffeinate -di -w $$ &
+elif [ "$NOTARISE" = 1 ]; then
+    caffeinate -i -w $$ &
 fi
 
 # Submits one file and waits. On failure it says whether the keychain was unreadable (the screen
@@ -594,7 +655,7 @@ fi
 crf_notarise() {
     local file="$1" label="$2" out
     out="$(mktemp)"
-    if xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1 | tee "$out"; then
+    if xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait 2>&1 | tee "$out"; then
         rm -f "$out"
         return 0
     fi
@@ -604,7 +665,7 @@ crf_notarise() {
         echo "   almost always because the screen locked. Unlock it and run the build again."
     else
         echo "❌ Notarisation of ${label} failed. For the reasons:"
-        echo "     xcrun notarytool log <submission-id> --keychain-profile $NOTARY_PROFILE"
+        echo "     xcrun notarytool log <submission-id> ${NOTARY_AUTH[*]}"
     fi
     rm -f "$out"
     return 1

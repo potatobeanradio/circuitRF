@@ -902,9 +902,16 @@ public class PackagingScriptTests
         string sign    = File.ReadAllText(RepoFile("packaging", "sign-release.sh"));
 
         Assert.Contains("if [ \"$SIGN_IDENTITY\" != \"-\" ] && [ \"${CRF_NOTARIZE:-}\" != never ] && [ \"$NOTARISE\" != 1 ]; then", mac);
-        Assert.Contains("CRF_PREFLIGHT=1 \"$ROOT/packaging/macos/build-macos.sh\" || exit 1", release);
+        Assert.Contains("MAC_PREFLIGHT=\"$(CRF_PREFLIGHT=1 \"$ROOT/packaging/macos/build-macos.sh\")\" || { printf \"%s\\n\" \"$MAC_PREFLIGHT\"; exit 1; }", release);
         Assert.Contains("caffeinate -di -w $$ &", release);
         Assert.Contains("xcrun stapler validate \"$f\"", sign);
+
+        // An API key needs no keychain, so with one the screen may lock: the release script lets it,
+        // keyed on the sentence the macOS preflight prints, and every notarytool call uses one auth list.
+        Assert.Contains("notarising with ${NOTARY_WITH}.", mac);
+        Assert.Contains("NOTARY_WITH=\"the API key $(basename \"$NOTARY_KEY\")\"", mac);
+        Assert.Contains("grep -q \"notarising with the API key\"", release);
+        Assert.DoesNotContain("--keychain-profile \"$NOTARY_PROFILE\" --wait", mac);
     }
 
     // -- the AppImage (brief APPIMG) ---------------------------------------------------------------

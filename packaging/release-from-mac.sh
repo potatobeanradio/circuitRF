@@ -128,8 +128,10 @@ COMMIT="$(git rev-parse --short HEAD)"
 # The macOS leg's signing and notary credentials are checked HERE, before the VM legs' hour, by the
 # macOS script itself (CRF_PREFLIGHT=1 builds nothing). Finding a missing notary profile at the end
 # cost two releases their notarisation; finding it at the start costs a few seconds.
+MAC_PREFLIGHT=""
 if wants macos; then
-    CRF_PREFLIGHT=1 "$ROOT/packaging/macos/build-macos.sh" || exit 1
+    MAC_PREFLIGHT="$(CRF_PREFLIGHT=1 "$ROOT/packaging/macos/build-macos.sh")" || { printf "%s\n" "$MAC_PREFLIGHT"; exit 1; }
+    printf "%s\n" "$MAC_PREFLIGHT"
 fi
 
 # THE SCREEN MUST NOT LOCK BEFORE THE macOS LEG. The notary profile lives in the data-protection
@@ -138,8 +140,15 @@ fi
 # VM legs, the macOS leg found "no notary profile", and both shipped un-notarised. Holding the display
 # awake for the whole run stops an idle lock; build-macos.sh refuses outright if the profile still
 # cannot be read.
+# AN APP STORE CONNECT API KEY reads no keychain, so when the preflight chose one the screen may lock
+# and the run carries on: only the machine itself is kept from sleeping (signing reads the login
+# keychain, which a screen lock leaves unlocked).
 if wants macos && [ "$CHECK" = "0" ]; then
-    caffeinate -di -w $$ &
+    if printf "%s" "$MAC_PREFLIGHT" | grep -q "notarising with the API key"; then
+        caffeinate -i -w $$ &
+    else
+        caffeinate -di -w $$ &
+    fi
 fi
 
 # Only a run of all three legs starts a new dist/. A narrowed run (--only) adds to the existing one,

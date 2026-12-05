@@ -1784,3 +1784,22 @@ Held by `PackagingScriptTests.AnUnnotarisedDiskImage_IsRefusedAtTheBuildThePrefl
 A notarised file is accepted by Gatekeeper online even without its ticket stapled, so `notarytool
 submit` on an already-published image also helps; only stapling makes it work offline, and stapling
 changes the bytes the update manifest hashes.
+
+## Notarising with the screen locked: an App Store Connect API key (2026-12-05)
+
+The keychain profile lives in the data-protection keychain, which is unreadable while the screen is
+locked, so a release had to keep the display awake for its whole ~2.5 h. `build-macos.sh` now prefers
+an API key when one is installed (`~/.appstoreconnect/private_keys/AuthKey_<id>.p8`, issuer ID in
+`~/.appstoreconnect/issuer_id`, or `CRF_NOTARY_KEY`/`_KEY_ID`/`_ISSUER`). Every notarytool call takes
+one argument list, `NOTARY_AUTH`, so the probe, the submissions and the log hint cannot disagree.
+
+- **Signing needs nothing more.** The Developer ID identity is in the login keychain, which the
+  screen lock leaves unlocked (it locks on its own timeout or on sleep; this one has neither).
+- **A key needs its issuer ID**, which is not in the `.p8`. Without it notarytool answers a plain
+  401, the same as a wrong key. An installed key with no issuer is skipped with a warning and the
+  profile used, so installing the file alone never breaks a working setup; a key Apple refuses is a
+  refusal, never a fallback, because the profile it would fall back to is the thing that fails when
+  the screen locks.
+- **`release-from-mac.sh` reads the preflight's sentence** ("notarising with the API key …") to
+  choose `caffeinate -i` over `-di`. With a key the display may sleep and lock; the machine must
+  not, or the VM legs stop.

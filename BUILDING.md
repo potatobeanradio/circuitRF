@@ -498,10 +498,40 @@ xcrun notarytool store-credentials circuitrf-notary \
 It prompts for the password, validates against Apple before saving, and only writes the keychain
 entry when the three agree. Once it succeeds, builds notarise without asking again.
 
-**Don't lock the screen while a build is notarising.** notarytool can only read its stored profile
-while the Mac is unlocked, and every submission reads it again. The script keeps the display awake
-(`caffeinate`) so the screen can't lock on its own, but locking it yourself stops the next submission
-with "No Keychain password item found". Unlock the Mac and run the build again.
+**With the keychain profile, don't lock the screen while a build is notarising.** notarytool can only
+read its stored profile while the Mac is unlocked, and every submission reads it again. The script
+keeps the display awake (`caffeinate`) so the screen can't lock on its own, but locking it yourself
+stops the next submission with "No Keychain password item found". Unlock the Mac and run the build
+again.
+
+**To build with the screen locked, notarise with an App Store Connect API key instead.** A key is a
+file, not a keychain item, so a locked screen can't stop it, and signing reads the login keychain,
+which stays unlocked while the screen is locked. Set it up once:
+
+1. In App Store Connect, **Users and Access ▸ Integrations ▸ App Store Connect API ▸ Team Keys**,
+   generate a key with the **Developer** role and download it (`AuthKey_<KEY ID>.p8`; Apple lets
+   you download it only once).
+2. Put it where Apple's tools look, readable only by you:
+
+   ```bash
+   mkdir -p ~/.appstoreconnect/private_keys
+   mv ~/Downloads/AuthKey_*.p8 ~/.appstoreconnect/private_keys/
+   chmod 600 ~/.appstoreconnect/private_keys/AuthKey_*.p8
+   ```
+
+3. Save the **Issuer ID** shown above the key list (a UUID, not a secret):
+
+   ```bash
+   echo <ISSUER ID> > ~/.appstoreconnect/issuer_id
+   ```
+
+4. Check it: `CRF_PREFLIGHT=1 packaging/macos/build-macos.sh` should end "notarising with the API key
+   AuthKey_….p8".
+
+From then on the build uses the key whenever it is installed, and only keeps the Mac from sleeping,
+not the display. A key that is installed but has no issuer ID is skipped with a warning and the
+keychain profile is used; a key that Apple refuses stops the build. Setting `CRF_NOTARY_PROFILE`
+chooses the profile even when a key is installed.
 
 **Notarising is not optional if you want the prompt gone.** A Developer ID signature *without*
 notarisation is still refused on first launch, so a signed-but-unnotarised build reports that plainly
@@ -514,6 +544,7 @@ Overrides, for CI and for when you want the other behaviour:
 | `CRF_SIGN_IDENTITY="Developer ID Application: NAME (TEAMID)"` | use this identity, ask nothing |
 | `CRF_SIGN=never` | ad-hoc build even on a machine that could sign |
 | `CRF_NOTARY_PROFILE=<name>` | use this notarytool keychain profile (default `circuitrf-notary`) |
+| `CRF_NOTARY_KEY=<path.p8>` | notarise with this API key; `CRF_NOTARY_KEY_ID` (read off an `AuthKey_<id>.p8` name when unset) and `CRF_NOTARY_ISSUER` (default `~/.appstoreconnect/issuer_id`) go with it |
 | `CRF_NOTARIZE=never` | sign, but skip notarisation |
 
 Nothing prompts unless the shell is interactive: a scripted run with several certificates installed
