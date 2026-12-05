@@ -98,6 +98,38 @@ public static class ProcessKits
         }
     }
 
+    /// <summary>
+    /// Every process kit the workspace at <paramref name="workspaceRoot"/> references, as full paths in <c>.cws</c> order: each
+    /// part library that is a kit, then the folder of a default technology that is one. A kit lives outside the workspace that
+    /// uses it (decision A), so anything the kit carries beside its technology — its PCell generators — is found through this.
+    /// Empty for a workspace with no <c>.cws</c> or one this build cannot read.
+    /// </summary>
+    public static IReadOnlyList<string> ReferencedBy(string workspaceRoot)
+    {
+        var found = new List<string>();
+        CwsFile cws;
+        try { cws = WorkspacePersistence.LoadFromFile(Path.Combine(workspaceRoot, WorkspacePersistence.FileName)); }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { return found; }
+
+        void Add(string? dir)
+        {
+            if (dir is null) return;
+            try
+            {
+                dir = Path.GetFullPath(dir);
+                if (IsKit(dir) && !found.Contains(dir, StringComparer.OrdinalIgnoreCase)) found.Add(dir);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
+
+        foreach (var r in cws.VendorLibraries ?? [])
+            Add(WorkspaceRefs.ResolveExternalRef(r.Path, workspaceRoot));
+        if (cws.DefaultTechRef is { Length: > 0 } tech)
+            try { Add(Path.GetDirectoryName(WorkspaceRefs.ResolveExternalRef(tech, workspaceRoot) ?? CircuitRF.Core.RefPath.Resolve(workspaceRoot, tech))); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+        return found;
+    }
+
     // ── Creating one (R-pk2-1) ───────────────────────────────────────────────────────────────────
 
     /// <summary>

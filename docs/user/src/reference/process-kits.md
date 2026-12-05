@@ -408,6 +408,33 @@ through its own via.
 `lvs` reads a placed device as the generator's part, and `lvs --recognize` reads the drawn fingers back with
 the transistor `DeviceRules` entry, so the two agree on `NOF` and `UGW`.
 
+<h3 id="kit-cells">A device drawn by the kit's own cells</h3>
+
+When the process's own cells may be used, draw the devices with them rather than with the `FET` generator:
+the device is then the one the foundry draws and its checks expect. A kit's cells are drawn by a Python
+generator script that the kit carries ([PDK Authoring](pdk-authoring.html#python) gives the contract):
+
+1. **Put the script in the kit folder** and declare it with a `pcell-generators.json` at the kit's top level
+   ([declaring](pdk-authoring.html#declaring)). A workspace finds the generators of every kit its `.cws`
+   references, as a part library or as the default technology's folder, wherever the kit lives. The kit
+   runs only once it is allowed to: the application asks when the workspace opens; `check --trust-kit <kit>`
+   allows it for one headless run.
+2. **Name the generator in the device's `Layout`.** It is handed the placed part's own parameters - `N`
+   and `W`, `W` in database units when declared as a length - and `Device`, the device's name, so one
+   generator can serve a family and a fixed-size part can read its size from its name. A device published
+   once per size (a diode per measured cell) needs one `Devices` entry per part, each naming the generator:
+   a placed part finds its entry by name.
+3. **Return the pins in the order of the part's terminals** - `1`, `2`, `3` for the `define` line's
+   `g d s` - each on the edge of the cell's own pad and facing outward. A source pad holding a substrate
+   via grounds itself, and Update Layout places no ground via beside it.
+4. **Check every validated size.** `check` on a layout holding the cell runs the design rules, and `lvs`
+   on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
+   was transcribed too broadly: narrow the rule, not the cell.
+
+Setting `Layout` back to `FET` draws the generic cell again. A smaller cell is a user's edit: flatten the
+placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them
+in the kit, and share the kit only as that licence allows.
+
 <h2 id="traps">Traps</h2>
 
 What goes wrong, how it shows, and what to do, grouped by the step of [the method](#method) they belong to.

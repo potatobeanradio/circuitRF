@@ -680,6 +680,31 @@ and the generator says so. Update Layout places no ground via beside a source th
 through its own via.</p>
 <p><code>lvs</code> reads a placed device as the generator's part, and <code>lvs --recognize</code> reads the drawn fingers back with
 the transistor <code>DeviceRules</code> entry, so the two agree on <code>NOF</code> and <code>UGW</code>.</p>
+<h3 id="kit-cells">A device drawn by the kit's own cells</h3>
+<p>When the process's own cells may be used, draw the devices with them rather than with the <code>FET</code> generator:
+the device is then the one the foundry draws and its checks expect. A kit's cells are drawn by a Python
+generator script that the kit carries (<a href="pdk-authoring.html#python">PDK Authoring</a> gives the contract):</p>
+<ol>
+<li><strong>Put the script in the kit folder</strong> and declare it with a <code>pcell-generators.json</code> at the kit's top level
+(<a href="pdk-authoring.html#declaring">declaring</a>). A workspace finds the generators of every kit its <code>.cws</code>
+references, as a part library or as the default technology's folder, wherever the kit lives. The kit
+runs only once it is allowed to: the application asks when the workspace opens; <code>check --trust-kit &lt;kit&gt;</code>
+allows it for one headless run.</li>
+<li><strong>Name the generator in the device's <code>Layout</code>.</strong> It is handed the placed part's own parameters - <code>N</code>
+and <code>W</code>, <code>W</code> in database units when declared as a length - and <code>Device</code>, the device's name, so one
+generator can serve a family and a fixed-size part can read its size from its name. A device published
+once per size (a diode per measured cell) needs one <code>Devices</code> entry per part, each naming the generator:
+a placed part finds its entry by name.</li>
+<li><strong>Return the pins in the order of the part's terminals</strong> - <code>1</code>, <code>2</code>, <code>3</code> for the <code>define</code> line's
+<code>g d s</code> - each on the edge of the cell's own pad and facing outward. A source pad holding a substrate
+via grounds itself, and Update Layout places no ground via beside it.</li>
+<li><strong>Check every validated size.</strong> <code>check</code> on a layout holding the cell runs the design rules, and <code>lvs</code>
+on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
+was transcribed too broadly: narrow the rule, not the cell.</li>
+</ol>
+<p>Setting <code>Layout</code> back to <code>FET</code> draws the generic cell again. A smaller cell is a user's edit: flatten the
+placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them
+in the kit, and share the kit only as that licence allows.</p>
 <h2 id="traps">Traps</h2>
 <p>What goes wrong, how it shows, and what to do, grouped by the step of <a href="#method">the method</a> they belong to.</p>
 <h3 id="traps-1">Inventory (step 1)</h3>

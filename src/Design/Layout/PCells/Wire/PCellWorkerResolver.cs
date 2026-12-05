@@ -110,8 +110,9 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
     private bool _disposed;
 
     /// <param name="rootDirectory">Workspace root — searched itself and one level down, matching the
-    /// device manifest's own search shape. Deliberately shallow: the further out it goes, the less
-    /// the territory has to do with the kit, and it would eventually match by accident.</param>
+    /// device manifest's own search shape, and then each process kit its <c>.cws</c> references. Deliberately
+    /// shallow: the further out it goes, the less the territory has to do with the kit, and it would
+    /// eventually match by accident — a referenced kit is not a wider search, it is named.</param>
     /// <param name="findInterpreter">How to turn a manifest into an interpreter to run. A seam, so
     /// that real discovery (a later phase) replaces the default without touching this class.</param>
     /// <param name="report">Where a problem with a manifest goes. Null discards — a headless caller
@@ -302,8 +303,11 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
             _contentKeys.Clear();
             _manifests.Clear();
 
+            // A referenced kit can also sit inside the workspace, where the walk above has already met it.
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string dir in CandidateDirectories())
             {
+                if (!seen.Add(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))) continue;
                 var manifest = PCellGeneratorManifest.TryRead(dir, out var problem);
                 if (problem is not null) _report?.Invoke(problem);
                 if (manifest is not null) _manifests.Add((dir, manifest));
@@ -445,6 +449,11 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
 
             yield return child;
         }
+
+        // A process kit the workspace references lives outside it, and the generators its devices name live in the kit.
+        // Named by the workspace's own .cws, so this is no wider search: it is where the workspace says its process is.
+        foreach (string kit in CircuitRF.Design.ProcessKits.ProcessKits.ReferencedBy(_rootDirectory))
+            yield return kit;
     }
 
     /// <summary>

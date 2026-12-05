@@ -375,6 +375,12 @@ internal sealed class McpServer
                 "A FET model of your own (equations, a table, an ANN): reference topic=cmodel gives the format and complete " +
                 "Python and MATLAB scripts; write and run your script with your own tools, then check path=<f.cmodel>, " +
                 "then place it as above.\n" +
+                // A process kit's devices drawn with the process's own cells rather than the generic FET generator.
+                "A process kit's device drawn with the kit's own cells: write a Python generator in the kit folder, declare it " +
+                "with the kit's pcell-generators.json, and name it in the device's Layout in the kit's .ctech; a workspace " +
+                "referencing the kit finds it, and its scripts run once the user allows them (this server asks). Pins 1..n " +
+                "in the part's terminal order. Check each size with check on a layout holding it and with lvs after Update " +
+                "Layout. 'reference process-kits' (#kit-cells) has the steps.\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
                 "same number as its symbol's pin count; 'reference component-index' lists every type " +

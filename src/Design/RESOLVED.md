@@ -33686,3 +33686,14 @@ grown feed leads make it 597 unknowns and 13.7 MB, so that structure alone was p
 standards were never priced, and the "will be solved as Uncalibrated Ports" prediction could not fire. Nothing in the
 product was wrong. The limit is now the calibrated structure plus half its standards (20.4 MB against 13.7 + 13.3), which
 is the case the test describes: the structure fits, the standards do not.
+
+## A process kit's own PCell generators are found from the workspace that references it (2026-12-05)
+
+A kit device whose `Layout` names a generator the kit itself carries (a `pcell-generators.json` at the kit's top level)
+was reported as "not registered in this workspace": `PCellWorkerResolver` scanned only the workspace root, its children
+and `kits/<kit>/`, and a process kit lives outside the workspace that uses it. `ProcessKits.ReferencedBy` now lists every
+kit the `.cws` names — a part-library reference that is a kit, then a default technology's folder that is one — and the
+resolver scans those too, de-duplicated, so a kit stored under `kits/` is not declared twice. It is not a wider search:
+the `.cws` names each folder. Consent is unchanged; the kit is asked about like any other. Gate:
+`tests/Ui.Tests/ProcessKits/ProcessKitGeneratorDiscoveryTests.cs`. Docs: `process-kits.md` §kit-cells, and one line in
+the MCP server's instructions pointing to it.
