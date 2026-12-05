@@ -124,7 +124,7 @@ public class FileMenuRestructureTests
         // merged into one command: a restore point is a safety-net entry nobody else ever sees, and a
         // version is what the designer titles and sends out. §5's whole argument is that one history
         // cannot serve both, so one menu item cannot either.
-        "{Binding SaveMenuHeader}", "Save A_ll", "Save Schematic _As…", "Save S_ymbol As…", "Save _Layout As…", "Save Data Display As Te_mplate…", "Save Workspace _As…", "_Keep This State…", "Keep This _Version…", "---",
+        "{Binding SaveMenuHeader}", "Save A_ll", "Save Schematic _As…", "Save S_ymbol As…", "Save _Layout As…", "Save Data Display As Te_mplate…", "I_nsert Data Display Template", "Save Workspace _As…", "_Keep This State…", "Keep This _Version…", "---",
         // Sharing a workspace with someone on another machine (owner request, 2026-08-15) — placed
         // under Save Workspace As… behind its own separator, because it is a different KIND of
         // save: it writes one portable file, not the workspace itself.
@@ -158,7 +158,7 @@ public class FileMenuRestructureTests
     [
         "New", "New Workspace…", "New Window", "---",
         "Open Workspace…", "Open Workspace in New Window…", "Open Recent", "Open", "---",
-        "Save", "Save All", "Save Schematic As…", "Save Symbol As…", "Save Layout As…", "Save Data Display As Template…", "Save Workspace As…", "Keep This State…", "Keep This Version…", "---",
+        "Save", "Save All", "Save Schematic As…", "Save Symbol As…", "Save Layout As…", "Save Data Display As Template…", "Insert Data Display Template", "Save Workspace As…", "Keep This State…", "Keep This Version…", "---",
         "Add Cell to Workspace…", "Reference Workspace…", "---",
         "Clone Workspace…", "Pull Changes", "Push Changes", "---",
         "Archive Workspace…", "Unarchive Workspace…", "---",
@@ -522,6 +522,7 @@ public class FileMenuRestructureTests
         yield return ["Save S_ymbol As…", true];
         yield return ["Save _Layout As…", true];
         yield return ["Save Data Display As Te_mplate…", true];
+        yield return ["I_nsert Data Display Template", false];   // a submenu of templates, not a dialog
         yield return ["Save Workspace _As…", true];
         yield return ["_Import", false];
         yield return ["_Export", false];

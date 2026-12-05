@@ -337,6 +337,9 @@ public sealed class SmithOverlaysTests : IDisposable
     }
 
     [Fact]
+    // Wall-clock: it read 1.2 s inside a loaded full Ui.Tests run, so it belongs to the opt-in tier with the other
+    // timing gates rather than the routine one.
+    [Trait("Category", "Benchmark")]
     public void Map_BuildsWellUnderASecond()
     {
         var net = Snp(PotentiallyUnstable);
