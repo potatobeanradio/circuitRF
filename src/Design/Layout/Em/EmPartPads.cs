@@ -7,6 +7,7 @@
 // means in a planar run what it means in a 3D one, and a refusal reads the same in both.
 
 using System.Globalization;
+using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout.Interchange;
 using CircuitRF.Design.ThreeD;
 
@@ -48,6 +49,10 @@ public static class EmPartPads
     /// what it means there. Reads the footprints' files; writes nothing.
     /// </summary>
     public static PlacedParts Project(LayoutView view, string clayPath, Technology? tech, C3dTransform world)
+        => Project(view, clayPath, tech, world, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0);
+
+    private static PlacedParts Project(LayoutView view, string clayPath, Technology? tech, C3dTransform world,
+                                       HashSet<string> visiting, int depth)
     {
         var projection = BoardCompanions.Project(view, clayPath, tech);
         if (projection.Refusal is { } refusal) return new PlacedParts([], refusal, []);
@@ -103,7 +108,63 @@ public static class EmPartPads
                         "across a gap along x or y, so the part must be placed at a multiple of 90°.";
             parts.Add(new PlacedPart(rd, pads, why, model) { SchematicId = inst.SchematicId });
         }
-        return new PlacedParts(parts, null, [.. projection.Notes]);
+        var notes = new List<string>(projection.Notes);
+        Nested(view, clayPath, tech, world, visiting, depth, parts, notes);
+        return new PlacedParts(parts, null, notes);
+    }
+
+    /// <summary>
+    /// Issue 116 — the parts placed inside a copper sub-cell (a pad, a matching section, any drawn block Update Layout placed), at any
+    /// depth, each named by its instance path (<c>X1/R1</c>, LVS's spelling, as a cut instance is named). The sub-cell's layout is
+    /// projected on its own terms, so its parts' nets are the ones its own schematic gives, and its pads are carried into
+    /// <paramref name="world"/> through the placement. A footprint or a device is not walked into: its insides are its own.
+    /// Such a part's model is in the sub-cell's schematic, not the board's, so it reads as having none here.
+    /// </summary>
+    private static void Nested(LayoutView view, string clayPath, Technology? tech, C3dTransform world, HashSet<string> visiting, int depth,
+                               List<PlacedPart> parts, List<string> notes)
+    {
+        if (view.Instances.Count == 0 || depth + 1 >= CellHierarchy.MaxDepth) return;
+        var tree = EmCellInstances.Project(view, clayPath, tech, world, null);
+        string layoutDir = Path.GetDirectoryName(Path.GetFullPath(clayPath)) ?? "";
+        double per = C3dLowering.Metres(1, view.DbuPerMicron);
+        for (int i = 0; i < view.Instances.Count; i++)
+        {
+            var inst = view.Instances[i];
+            string at = LayoutDesignFlatten.PathOf(inst, i);
+            if (tree.At(at) is not { Kind: EmInstanceKind.Copper }) continue;
+            if (inst.Rows > 1 || inst.Cols > 1 || inst.Side != PlacementSide.Top || inst.RotationDegrees % 90 != 0) continue;
+            var res = CellLayoutResolver.Resolve(inst, layoutDir, tech);
+            if (res is not { State: CellLayoutState.Resolved, View: { Instances.Count: > 0 } sub, ResolvedCellDir: { } cellDir }) continue;
+            string? primary;
+            try { primary = CellFolder.ResolvePrimary(cellDir, ViewType.Layout).ResolvedName; }
+            catch (Exception) { continue; }
+            if (primary is null || !visiting.Add(cellDir)) continue;
+            try
+            {
+                // The placement as a map from the sub-cell's metres to this layout's, probed at a large offset so the rounding of
+                // TransformPoint's DBU result does not reach the matrix.
+                const long K = 1L << 20;
+                var o = LayoutInstanceTransform.TransformPoint(0, 0, inst, 0, 0);
+                var ex = LayoutInstanceTransform.TransformPoint(K, 0, inst, 0, 0);
+                var ey = LayoutInstanceTransform.TransformPoint(0, K, inst, 0, 0);
+                double f = per / C3dLowering.Metres(1, sub.DbuPerMicron) / K;
+                var placement = new C3dTransform((ex.X - o.X) * f, (ey.X - o.X) * f, 0,
+                                                 (ex.Y - o.Y) * f, (ey.Y - o.Y) * f, 0,
+                                                 0, 0, 1, o.X * per, o.Y * per, 0);
+                string subPath = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Layout), primary);
+                var inner = Project(sub, subPath, tech, placement.Then(world), visiting, depth + 1);
+                if (inner.Refusal is { } refusal) { notes.Add($"{at}: {refusal}"); continue; }
+                notes.AddRange(inner.Notes.Select(n => $"{at}: {n}"));
+                foreach (var p in inner.Parts)
+                {
+                    // A footprint only: a device or a block placed with a designator is a cell instance, which the cut takes by path.
+                    string path = $"{at}/{p.Refdes}";
+                    if (tree.At(path) is not { Kind: EmInstanceKind.Footprint }) continue;
+                    parts.Add(new PlacedPart(path, [.. p.Pads.Select(d => d with { Refdes = path })], p.Why, false));
+                }
+            }
+            finally { visiting.Remove(cellDir); }
+        }
     }
 
     /// <summary>Why a refdes that two placed parts share gets no component port.</summary>
@@ -299,6 +360,12 @@ public static class EmPartPads
             if (list.FirstOrDefault(o => EmCellInstanceSet.IsInside(inner.Instance.Path, o.Instance.Path)) is { } outer)
                 return new([], $"ComponentPorts selects {outer.Instance.Path} and {inner.Instance.Path}, which is inside it; an instance inside " +
                                "a cut one is already left out of the problem.");
+        // Issue 116 — a part placed inside a sub-cell: "*" leaves it to the cut when its sub-cell is cut out; naming both is D8 again.
+        foreach (var w in wanted.Where(w => overrides.ContainsKey(w.Refdes)))
+            if (list.FirstOrDefault(o => EmCellInstanceSet.IsInside(w.Refdes, o.Instance.Path)) is { } cutAround)
+                return new([], $"ComponentPorts selects {cutAround.Instance.Path} and {w.Refdes}, which is inside it; a part inside " +
+                               "a cut instance is already left out of the problem.");
+        wanted.RemoveAll(w => list.Any(o => EmCellInstanceSet.IsInside(w.Refdes, o.Instance.Path)));
 
         if (wanted.Count == 0 && list.Count == 0 && unplaced.Count == 0)
             return new([], NothingToTake(where, instances));

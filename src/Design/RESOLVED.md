@@ -33448,3 +33448,20 @@ conductor.
 - A contact too narrow to hold a post with its enclosures is widened, and the generator says so. Without that, the
   rules decide the contact width and the post rules then fail inside the generator's own artwork.
 
+
+## Issue 116 — "*" found no footprint part inside a copper sub-cell (2026-12-04)
+
+- `EmPartPads.Project` read the board projection of the TOP layout only, and the `"*"` walk over `EmCellInstances` collects
+  devices and passes over a footprint it meets below a copper instance. So a board placing a pad cell twice (the Hierarchy
+  example) had no component port at all, while the pad's own `.cem` found all three resistors.
+- Fix: `Project` now projects each top-side, unarrayed, 90°-placed copper instance's own layout on its own terms
+  (`BoardCompanions.Project` of the sub-cell, so its pads carry the sub-cell schematic's nets) and carries the pads through
+  the placement into the caller's world frame. Only instances the instance tree classes as `Footprint` are kept: keeping a
+  nested cell instance with a designator (`X1/Q3`) turned an explicit cut entry into a footprint entry and broke
+  `PlanarCellCutoutTests`' nested cases.
+- A nested part is named by its instance path (`X1/R1`), the spelling a cut instance already has. `"*"` drops a nested
+  part whose sub-cell is cut out; naming both is refused like ICP-0 D8.
+- Its model lives in the sub-cell's schematic, so it reads as having none on the board's and the co-simulation netlist
+  carries a placeholder. A path is no instance name: `Closures` names the placeholder through `EmCoSimCuts.Names`
+  (`X1_R1`), and `Placeholder` picks the kind from the last path segment.
+- Gate: `tests/Ui.Tests/Em/NestedFootprintPortTests.cs`.

@@ -388,7 +388,10 @@ resistor too, laid out as the kit's PCell — is a device, so `"*"` cuts it and 
 MIM capacitor in the solved problem, list the parts you want cut by name instead of `"*"`. A sub-cell whose own layout
 places the parts its schematic places (each instance carrying its part's designator, as Update Layout from Schematic
 writes) is copper, and `"*"` walks into it to those parts: a cascode with one transistor inside a sub-block cuts both. A
-device with no layout pins and nothing inside it is passed over with a warning naming it.
+footprint part inside a sub-cell takes its gap port too, named by its path: the [Hierarchy](../examples/hierarchy/index.html)
+board's two pads give `X1/R1` … `X2/R3`. Its value is in the sub-cell's schematic, not the board's, so the co-simulation
+netlist carries a placeholder for it. A device with no layout pins and nothing inside it is passed over with a warning
+naming it.
 
 **Where the ports sit: Port at Pin or Cell.**
 

@@ -406,10 +406,15 @@ public static class EmCoSimNetlist
             // No model, or one this wiring cannot read: a placeholder per port, named in a comment.
             string why = model is null ? "the board's schematic gives no model for it"
                        : $"its model has {model.NetBindings.Count} terminal(s) and its footprint {cp.PartPins.Count} pad(s)";
+            // Issue 116 — a part inside a sub-cell is named by its path (X1/R1), which is no instance name: made legal as a cut's is.
+            string own = cp.Refdes.Contains('/')
+                ? (names ??= new EmCoSimCuts.Names(ports.Where(q => q.Component is { Cut: null } c && !c.Refdes.Contains('/')).Select(q => q.Component!.Refdes)))
+                  .For(cp.Refdes)
+                : cp.Refdes;
             foreach (var q in mine)
             {
                 var (kind, pkey, value, unit) = Placeholder(cp.Refdes);
-                string name = mine.Count == 1 ? cp.Refdes : $"{cp.Refdes}_{q.Component!.Pin}";
+                string name = mine.Count == 1 ? own : $"{own}_{q.Component!.Pin}";
                 string variable = name + "_value";
                 list.Add(new EmCoSimClose(EmCoSimCloseKind.Placeholder, q, cp.Refdes,
                     new Instance(name, kind, [Node(q.Number), "0"], [new ParameterAssignment(pkey, variable)]),
@@ -434,7 +439,7 @@ public static class EmCoSimNetlist
         => new(model.InstanceName, model.Reference, nets, model.Overrides);
 
     internal static (string Kind, string Key, string Value, string Unit) Placeholder(string refdes)
-        => char.ToUpperInvariant(refdes.FirstOrDefault()) switch
+        => char.ToUpperInvariant(refdes[(refdes.LastIndexOf('/') + 1)..].FirstOrDefault()) switch
         {
             'C' => ("C", "C", "1", "pF"),
             'L' => ("L", "L", "1", "nH"),
