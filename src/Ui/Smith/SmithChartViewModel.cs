@@ -135,7 +135,9 @@ public sealed partial class SmithChartViewModel : ObservableObject
     /// and a stack full of no-ops is how "eight edits took fourteen undos" happens (the Match
     /// Designer's slider write-back defect, <c>src/Ui/RESOLVED.md</c>).
     /// </remarks>
-    internal void Edit(string description, Action mutate)
+    /// <param name="alreadyOnChart">The change is already drawn — a marker's editor wrote the live
+    /// marker — so it is recorded and nothing is rebuilt.</param>
+    internal void Edit(string description, Action mutate, bool alreadyOnChart = false)
     {
         // A NOTE lives until the next committed edit and no longer. It says what the tool decided
         // about the edit before it — a line's reference frequency left behind by a retune, a name
@@ -162,13 +164,16 @@ public sealed partial class SmithChartViewModel : ObservableObject
         if (string.Equals(before, after, StringComparison.Ordinal))
         {
             // Nothing changed, but the control that was typed into may be showing text the model does
-            // not hold. Re-read everything so it snaps back.
-            RebuildRows();
-            RefreshDerived();
+            // not hold. Re-read everything so it snaps back. Not for a change the chart made itself.
+            if (!alreadyOnChart)
+            {
+                RebuildRows();
+                RefreshDerived();
+            }
             return;
         }
 
-        UndoRedo.Execute(new SmithSnapshotCommand(this, before, after, description));
+        UndoRedo.Execute(new SmithSnapshotCommand(this, before, after, description, alreadyOnChart));
     }
 
     /// <summary>

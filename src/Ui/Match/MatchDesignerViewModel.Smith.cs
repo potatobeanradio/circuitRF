@@ -98,6 +98,7 @@ public sealed partial class MatchDesignerViewModel
         if (!CanOpenInSmithChart || BuildSmithDesign(bandEdges: true) is not { } d) return null;
         d.Chart.Callouts       = SmithCallouts;
         d.Chart.CalloutsInOhms = SmithCalloutsInOhms;
+        if (SmithContainer is not null) d.Chart.Look = SmithPlot.SmithLook;   // and the panel's look
         return d;
     }
 
@@ -118,6 +119,8 @@ public sealed partial class MatchDesignerViewModel
         {
             // No grippers: the panel shows the walk, and the Smith Chart tool is where it is dragged.
             d.Chart.ShowGrippers = false;
+            // The look is the panel's own (Plot Properties, the chart's menu); Fill puts the design's on.
+            d.Chart.Look = plot.SmithLook;
             var canvas = (Math.Max(SmithContainer.Width, 100.0), Math.Max(SmithContainer.Height, 100.0));
             var scene  = SmithPlotBuilder.BuildScene(d, null, canvas, plot.Traces.Count > 0 ? plot.Axes.Window : null);
             SmithPlotBuilder.Fill(plot, scene, d, autoscale: true);

@@ -643,6 +643,46 @@ public sealed class MarkerImpedanceReferenceTests : IDisposable
                      (back[1].ImpedanceReference, back[1].ImpedanceReferenceValue, back[1].ReadAdmittance, back[1].Readouts));
     }
 
+    /// <summary>In the Smith Chart tool a change made in a marker's editor is the document's: one undo step each, kept
+    /// by the next rebuild (which every element edit ends in), and the open editor goes on editing the marker that is
+    /// drawn — the tool rebuilds its markers from the document, so a change that never reached it came undone.</summary>
+    [Fact]
+    public void SmithChartTool_EachEditorChangeIsOneUndoStep_AndSurvivesTheNextRebuild()
+    {
+        var design = new CircuitRF.Design.Smith.SmithDesign();
+        design.Generator.Rows.Add(new CircuitRF.Design.Smith.SmithGeneratorRow(2e9, 25.0, 10.0));
+        design.Elements.Add(new CircuitRF.Design.Smith.SmithElement
+        {
+            Kind = CircuitRF.Design.Smith.SmithElementKind.L, Placement = CircuitRF.Design.Smith.SmithPlacement.Series,
+            Name = "L1", Values = { LHenry = 3.3e-9 },
+        });
+        var vm = new CircuitRF.Ui.Smith.SmithChartViewModel(design);
+        var placed = vm.ChartPlot.Traces.First(t => !t.IsAnnotation && t.Points.Count > 1);
+        placed.Markers.Add(new Marker(placed, 0.0, false, false, 1) { FreePosition = true, PositionStatic = new Vector2(0.37f, -0.21f) });
+        vm.HarvestMarkers();   // the placement: a step of its own, after which the chart's traces are new objects
+        Marker Live() => vm.ChartPlot.Traces.SelectMany(t => t.Markers).Single();
+        var trace = vm.ChartPlot.Traces.Single(t => t.Markers.Count > 0);
+        var editor = new MarkerEditorViewModel(vm.ChartContainer.GetOrCreateInfoBoxVm(Live(), trace));
+        int before = vm.UndoRedo.Entries.Count();
+        var format = Live().MatrixFormat == MatrixFormat.RI ? MatrixFormat.MA : MatrixFormat.RI;
+
+        editor.ReadAdmittance  = true;
+        editor.ShowQ           = true;
+        editor.MatrixFormat    = format;
+        editor.SelectedReference = editor.ReferenceItems.First(i => i.Reference == MarkerImpedanceReference.Chart);
+        Assert.Equal(before + 4, vm.UndoRedo.Entries.Count());
+
+        vm.RebuildChart();
+        Assert.Equal((true, MarkerReadouts.Q, format, MarkerImpedanceReference.Chart),
+                     (Live().ReadAdmittance, Live().Readouts, Live().MatrixFormat, Live().ImpedanceReference));
+
+        vm.UndoRedo.Undo();
+        vm.UndoRedo.Undo();
+        Assert.Equal((true, MarkerReadouts.Q, MarkerImpedanceReference.Port),
+                     (Live().ReadAdmittance, Live().Readouts, Live().ImpedanceReference));
+        Assert.NotEqual(format, Live().MatrixFormat);
+    }
+
     [Fact]
     public void RePointingAMarker_KeepsItsReferenceAndRows()
     {

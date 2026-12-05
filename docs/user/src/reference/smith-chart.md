@@ -515,8 +515,9 @@ cube slice, and the trace's own markers. Remove one with the card's trash button
 
 **Markers** are the Data Display's own markers, which means placement, drag, the info box, the context
 menu and the editor all behave exactly as they do on a plot &mdash; including the constant-VSWR circle
-about a marker. A marker remembers which curve it is a reading *on*, by that curve's label, so deleting
-an element cannot silently move a reading onto the next one.
+about a marker. A change made in a marker's editor is one undo step and is saved with the document. A
+marker remembers which curve it is a reading *on*, by that curve's label, so deleting an element cannot
+silently move a reading onto the next one.
 
 **Markers here are placed freely**, because on a matching chart a marker is usually a *target* you are
 aiming the network at rather than a sample of a swept curve. **The glyph says which it is:**
@@ -623,7 +624,7 @@ be the wrong answer.
 The Match Designer's **Open in Smith Chart** button opens a new chart holding the Designer's applied
 solution: Term 1 as the generator, at the band centre and the two outer band edges, Term 2's
 resistance as the chart's Z<sub>0</sub>, and the ladder's elements in order at their exact values. It
-is the cascade the Designer's own Smith panel draws, with the panel's callout choice, ready to drag.
+is the cascade the Designer's own Smith panel draws, with the panel's callout choice and chart look, ready to drag.
 See [the Match Designer's Smith panel](match.html#smith).
 
 ## The chart paper: grid, rings and rulers {#chart}

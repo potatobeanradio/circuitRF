@@ -1422,6 +1422,7 @@ public partial class PlotInspectorViewModel : ViewModelBase
     {
         RebuildTraces();
         OnPropertyChanged(nameof(IsSummaryTable));
+        NotifySmithLook();   // the host may have put a different look on the plot (an undo)
         RefreshAddCommand();
         PlotStructureChanged?.Invoke(this, EventArgs.Empty);
     }

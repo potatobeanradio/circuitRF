@@ -31,15 +31,25 @@ internal sealed class SmithSnapshotCommand : IUiCommand
 
     public string Description { get; }
 
+    /// <summary>True until the first Execute when the edit is already on the chart (a marker's editor
+    /// changed the live marker): applying the snapshot then would rebuild the markers under the open
+    /// editor, which would go on editing one that is no longer drawn.</summary>
+    private bool _alreadyApplied;
+
     public SmithSnapshotCommand(SmithChartViewModel owner, string beforeJson, string afterJson,
-                                string description)
+                                string description, bool alreadyApplied = false)
     {
-        _owner      = owner;
-        _beforeJson = beforeJson;
-        _afterJson  = afterJson;
-        Description = description;
+        _owner          = owner;
+        _beforeJson     = beforeJson;
+        _afterJson      = afterJson;
+        Description     = description;
+        _alreadyApplied = alreadyApplied;
     }
 
-    public void Execute() => _owner.ApplySnapshot(_afterJson);
+    public void Execute()
+    {
+        if (_alreadyApplied) { _alreadyApplied = false; return; }
+        _owner.ApplySnapshot(_afterJson);
+    }
     public void Undo()    => _owner.ApplySnapshot(_beforeJson);
 }

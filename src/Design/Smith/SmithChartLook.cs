@@ -114,11 +114,14 @@ public sealed record SmithChartLook
 
     /// <summary>
     /// The look a document's two fields describe: <paramref name="stored"/> (null when the file has none)
-    /// and the older admittance-grid flag. An outer |Γ| a file cannot mean is read as 1.
+    /// and the older admittance-grid flag. An outer |Γ| a file cannot mean is read as 1, and a grid or a
+    /// density this build has no name for (a number the reader accepts) as the default.
     /// </summary>
     public static SmithChartLook FromFile(SmithChartLook? stored, bool admittanceGrid)
     {
         var look = stored ?? Default;
+        if (!Enum.IsDefined(look.Grid))    look = look with { Grid = Default.Grid };
+        if (!Enum.IsDefined(look.Density)) look = look with { Density = Default.Density };
         if (admittanceGrid && look.Grid == SmithGridFamily.Z) look = look with { Grid = SmithGridFamily.ZY };
         if (!(look.OuterGamma >= 1.0 && look.OuterGamma <= MaxOuterGamma)) look = look with { OuterGamma = 1.0 };
         return look;

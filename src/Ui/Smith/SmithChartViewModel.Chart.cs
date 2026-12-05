@@ -93,6 +93,16 @@ public sealed partial class SmithChartViewModel
         PlotHost.SelectOnly((PlotContainerViewModel?)null);
 
         ChartOverlay = new SmithGripperOverlay(this);
+
+        // TWO EDITS OF THE CHART'S OWN SETTINGS RAISE NO PlotChanged, and each rebuild puts back what the
+        // document holds — so each is written into the document here, as one undo step: the look rows
+        // of Plot Properties, and a marker's editor (its reference, rows, format, name …).
+        ChartContainer.Inspector.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlotInspectorViewModel.SmithLook) && !_rebuildingChart)
+                SetChartLook(ChartPlot.SmithLook);
+        };
+        ChartContainer.MarkerEdited += (_, _) => HarvestMarkers(edited: true);
     }
 
     /// <summary>
@@ -178,8 +188,10 @@ public sealed partial class SmithChartViewModel
         // step does not carry a pan with it.
         var look = ChartPlot.SmithLook;
 
+        // A window the last rebuild framed is not a pan, and storing it would pin a fit nobody made: a
+        // new outer |Γ| from the chart's own menu is applied (and re-fitted) before this runs.
         var w = ChartPlot.Axes.Window;
-        if (w.Width > 0 && w.Height > 0)
+        if (w.Width > 0 && w.Height > 0 && w != _lastWindow)
         {
             _design.Chart.Window = new SmithWindow
             {

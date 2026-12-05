@@ -216,6 +216,8 @@ in that element's own colour, with an arrowhead saying which way the walk runs.
 - **It follows every change as it happens** — a transform slider while it is being dragged, a typed
   value, Q-adjust, a different solution from the list. A Norton transform moves the middle of the path
   and leaves its end where it was, which is the clearest way there is to see what one does.
+- **The chart's look** — grid, rings, rulers, outer |Γ|, set from its right-click **Chart** menu or Plot
+  Properties — stays through every change, and **Open in Smith Chart** takes it along.
 
 The panel draws with the [Smith Chart](smith-chart.html) tool's own code, so the two show one network
 the same way. To **tune** it there — drag a node, try a discrete value, add a part — press **Open in

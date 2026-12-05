@@ -13,7 +13,10 @@ using CircuitRF.Design.Theming;
 using CircuitRF.Render;
 using CircuitRF.Render.DataDisplay;
 using CircuitRF.Render.Smith;
+using CircuitRF.Ui.Matching;
+using CircuitRF.Ui.Smith;
 using SkiaSharp;
+using Sch = CircuitRF.Design.Schematic;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -343,6 +346,25 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
     public void AnOuterRadiusAFileCannotMeanIsReadAsOne(double g)
         => Assert.Equal(1.0, SmithChartLook.FromFile(SmithChartLook.Default with { OuterGamma = g }, false).OuterGamma);
 
+    /// <summary><b>A grid or a density a file gives as a number this build has no value for reads as the
+    /// default</b> — the reader takes numbers as well as names, and the grid drawer would otherwise throw
+    /// on every frame.</summary>
+    [Fact]
+    public void AGridOrDensityAFileCannotMeanIsReadAsTheDefault()
+    {
+        var cfg = JsonSerializer.Deserialize<PlotContainerConfig>(
+            """{ "SmithChart": { "Grid": 7, "Density": 9, "RulerVswr": true } }""", DataDisplayJson.Options)!;
+        var look = SmithChartLook.FromFile(cfg.SmithChart, admittanceGrid: true);
+        Assert.Equal(SmithChartLook.Default with { Grid = SmithGridFamily.ZY, RulerVswr = true }, look);
+        Assert.Contains("VSWR", Svg(SmithPlot(look: look), RenderTheme.Light));
+
+        var d = new SmithDesign();
+        d.Generator.Rows.Add(new SmithGeneratorRow(2e9, 50.0, 0.0));
+        d.Chart.Look = Busy;
+        string csmith = Regex.Replace(SmithDesignIo.SerializeUnvalidated(d), "\"Paper\"", "9");
+        Assert.Equal(Busy with { Density = SmithGridDensity.Normal }, SmithDesignIo.Deserialize(csmith).Chart.Look);
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  B2 — the λ rays
     // ═════════════════════════════════════════════════════════════════════════
@@ -446,6 +468,62 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
         Assert.Equal(Busy, plot.SmithLook);
         Assert.Equal(new PlotRect(-3.16, -3.16, 6.32, 6.32), plot.Axes.Window);
         Assert.Equal(scene.NodeGamma[^1], Assert.Single(plot.SmithRulerCursors));
+    }
+
+    /// <summary><b>In the Smith Chart tool a look set in Plot Properties is the document's</b>: one undo
+    /// step, kept by the next rebuild (which every edit ends in), and shown again by the rows after an undo.
+    /// The chart's own menu goes through the same setter and then PlotChanged, and is still one step, with
+    /// a new outer |Γ| leaving the chart fitting rather than pinned.</summary>
+    [Fact]
+    public void ALookSetInTheToolsPlotPropertiesIsOneUndoStepAndSurvivesARebuild()
+    {
+        var d = new SmithDesign();
+        d.Generator.Rows.Add(new SmithGeneratorRow(2e9, 25.0, 10.0));
+        var vm = new SmithChartViewModel(d);
+        var rows = vm.ChartContainer.Inspector;
+
+        rows.SmithDensityIndex = 4;   // Paper, as the Density row writes it
+        Assert.Equal(SmithGridDensity.Paper, vm.Design.Chart.Look.Density);
+        Assert.Equal("Undo \"Change the chart's look\"", vm.UndoRedo.UndoDescription);
+        vm.RebuildChart();
+        Assert.Equal(SmithGridDensity.Paper, vm.ChartPlot.SmithLook.Density);
+
+        vm.UndoRedo.Undo();
+        Assert.Equal(SmithChartLook.Default, vm.ChartPlot.SmithLook);
+        Assert.Equal(2, rows.SmithDensityIndex);
+        Assert.False(vm.UndoRedo.CanUndo);
+
+        rows.SmithLook = SmithChartLook.Default with { OuterGamma = 2.0 };
+        vm.CaptureChartWindow();
+        Assert.Equal(2.0, vm.Design.Chart.Look.OuterGamma);
+        Assert.Null(vm.Design.Chart.Window);
+        vm.UndoRedo.Undo();
+        Assert.Equal(1.0, vm.ChartPlot.SmithLook.OuterGamma);
+        Assert.False(vm.UndoRedo.CanUndo);
+    }
+
+    /// <summary><b>The Match Designer's Smith panel keeps its look through a refill</b> (every change to
+    /// the design is one) <b>and Open in Smith Chart takes it along.</b></summary>
+    [Fact]
+    public void TheMatchDesignersPanelKeepsItsLookAndHandsItOn()
+    {
+        var model = new Sch.SchematicEditModel();
+        var comp  = new Sch.EditableComponent { InstanceName = "MN1", Symbol = Sch.SymbolKind.Match };
+        foreach (var dp in Sch.ComponentTypeRegistry.DefaultParameters(Sch.SymbolKind.Match, 0))
+            comp.Parameters.Add(new Sch.EditableParameter
+            {
+                Name = dp.Name, Expression = dp.Expression, Unit = dp.Unit,
+                ShowOnSchematic = dp.ShowOnSchematic, Dimension = dp.Dimension,
+            });
+        model.Components.Add(comp);
+        var designer = new MatchDesignerViewModel();
+        designer.SetTarget(new CircuitRF.Ui.ViewModels.SchematicViewModel(model), comp);
+        designer.WaitForAnalysis();
+
+        designer.SmithContainer.Inspector.SmithLook = Busy;
+        designer.UpdateSmith();
+        Assert.Equal(Busy, designer.SmithPlot.SmithLook);
+        Assert.Equal(Busy, designer.SmithChartDocumentDesign()!.Chart.Look);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
