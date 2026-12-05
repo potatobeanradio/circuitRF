@@ -124,7 +124,8 @@ document to believe; record the decision in <code>Sources</code>.</p>
 (applies only with an option), <code>Prose</code> (a requirement in words - often one a device's layout generator
 enforces by construction) or <code>NotGeometric</code> (electrical or assembly guidance). A DRC run never reads as
 clean on a rule it did not check.</p>
-<p><strong>Devices</strong> have a <code>Kind</code> - <code>Fet</code>, <code>SwitchFet</code> or <code>Diode</code> - and parameters with <code>Min</code>, <code>Max</code> and an
+<p><strong>Devices</strong> have a <code>Kind</code> - <code>Fet</code>, <code>SwitchFet</code>, <code>Diode</code> or <code>Passive</code> (one of the process's own passives,
+<a href="#kit-passives">drawn by its cell</a>) - and parameters with <code>Min</code>, <code>Max</code> and an
 optional <code>Step</code> (2 for an even finger count). A model path and measurement paths are relative to the
 <code>.ctech</code>'s folder, or absolute; measurement data is referenced, never copied.</p>
 <p><code>check &lt;file.ctech&gt;</code> ends with a one-line account: how many design rules are checked and how many are
@@ -715,6 +716,26 @@ part's pins: <code>1</code> and <code>2</code> in the part's order, <code>A</cod
 generator does not cover is drawn by circuitRF's own, and Update Layout says so when the generator is not
 registered in the workspace. LVS reads the cell as the part it replaces, so it compares as a MIM, a
 resistor or a ground via.</p>
+<h3 id="kit-passives">The process's own passives</h3>
+<p>A process offers passives circuitRF has no part for - a spiral with the process's underpass, a mesa
+resistor, a probe pad, a capacitor over a back-side via - and others whose cell takes parameters circuitRF's
+part does not. Each is a kit part of its own, taking the cell's own parameters and drawn by the kit's cell:</p>
+<ol>
+<li><strong>A generator for the cell</strong>, in the kit's generator script, declaring the cell's own parameter names
+(<code>W</code>, <code>S</code>, <code>N</code>, <code>L2</code>, ...) and returning one pin per terminal on the terminal's top metal, on the edge
+nearest the cell's outline. A pad's pin is at its centre.</li>
+<li><strong>A model part in the kit's library</strong> (<a href="model-library-format.html">model library format</a>): <code>part.cpart</code> with
+<code>Kind</code> <code>Passive</code>, a <code>.ccell</code> whose parameters have the same names (a length with <code>Unit</code> <code>um</code>), and a
+<code>.cnl</code> <code>define</code> block whose components are the part's lumped estimate - <code>SPIRAL</code>, <code>MIMCAP</code>, <code>TFR</code>,
+<code>R</code> or <code>C</code> - with the process's thickness, conductivity and sheet resistance written out on the line.
+Write the part's files rather than exporting a schematic: <code>export part</code> turns a <code>SPIRAL</code>, <code>MIMCAP</code> or
+<code>TFR</code> into S-parameters at fixed values, and the part's parameters would then change nothing.</li>
+<li><strong>A <code>Devices</code> entry</strong> with <code>Kind</code> <code>Passive</code>, the part's terminals, and the generator in <code>Layout</code>. A
+placed part finds its entry by name, as a transistor's does, and is handed its own values.</li>
+</ol>
+<p>A back-side via's part is drawn by the generator <code>PartLayouts</code> maps <code>VIAGND</code> to and names its pin <code>A</code>, so
+LVS reads it as a ground via: its pad reaching ground is the device, not a short. A lumped estimate stays
+an estimate - run the part with <code>model=em</code> on the analysis line for its drawn geometry.</p>
 <p>Setting <code>Layout</code> back to <code>FET</code> draws the generic cell again. A smaller cell is a user's edit: flatten the
 placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them
 in the kit, and share the kit only as that licence allows.</p>

@@ -86,15 +86,18 @@ public sealed class UncheckedRule
 }
 
 /// <summary>
-/// A device the process offers that needs a model beyond the MMIC passives — a transistor, a switch
-/// transistor, a diode — with the interface its documents declare and the model that implements it.
+/// A device the process offers — a transistor, a switch transistor, a diode, or one of the process's own passives (a
+/// spiral, a capacitor, a resistor, a pad, a via drawn by the process's cell) — with the interface its documents declare
+/// and the model that implements it.
 /// </summary>
 public sealed class ProcessDevice
 {
     /// <summary>The device's name. Unique.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary><c>Fet</c>, <c>SwitchFet</c> or <c>Diode</c>. An unknown kind is a <c>check</c> error listing these.</summary>
+    /// <summary><c>Fet</c>, <c>SwitchFet</c>, <c>Diode</c> or <c>Passive</c>. An unknown kind is a <c>check</c> error listing
+    /// these. A <c>Passive</c> is a kit part whose model is its own schematic (no <c>.cmodel</c>) and whose
+    /// <see cref="Layout"/> names the process's cell for it.</summary>
     public string Kind { get; set; } = "";
 
     /// <summary>The terminals, in order (a FET: gate, drain, source).</summary>
@@ -129,7 +132,7 @@ public sealed class ProcessDevice
     public ProcessDeviceArtwork? Artwork { get; set; }
 
     /// <summary>The kinds <see cref="Kind"/> may name.</summary>
-    public static readonly IReadOnlyList<string> Kinds = ["Fet", "SwitchFet", "Diode"];
+    public static readonly IReadOnlyList<string> Kinds = ["Fet", "SwitchFet", "Diode", "Passive"];
 }
 
 /// <summary>

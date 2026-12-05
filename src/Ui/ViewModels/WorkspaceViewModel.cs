@@ -7277,9 +7277,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         _pcellGeneratorKits.Clear();
         _pcellGeneratorModels.Clear();
         _pcellGeneratorParameters.Clear();
+        _processKitGenerators.Clear();
         foreach (var kv in reading.KitNames)
             if (!builtIn.Contains(kv.Key))
                 _pcellGeneratorKits[kv.Key] = kv.Value;
+        _processKitGenerators.UnionWith(ProcessKitGenerators(_pcellGeneratorKits.Keys, reading.KitDirectories));
         foreach (var kv in reading.Models)
             _pcellGeneratorModels[kv.Key] = kv.Value;
         foreach (var kv in reading.ParameterNames)
@@ -7312,6 +7314,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         foreach (var (generatorId, kitName) in _pcellGeneratorKits)
         {
+            if (_processKitGenerators.Contains(generatorId)) continue;
             string? kitDir = reading.KitDirectories.GetValueOrDefault(generatorId);
             var declared   = reading.Parameters.GetValueOrDefault(generatorId);
 
@@ -7384,8 +7387,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             : [.. _pdkPaletteItems,
                .. _pcellKitPaletteItems.Where(i => !claimed.Contains((i.Pdk!.KitName, i.Pdk.PartId)))];
 
+        // A process kit's generators draw its parts (a device's Layout, the technology's PartLayouts); the parts are
+        // the kit's components, listed under the kit's own library, so the generators get no tiles of their own.
+        var generatorKits = _processKitGenerators.Count == 0
+            ? (IReadOnlyDictionary<string, string>)_pcellGeneratorKits
+            : _pcellGeneratorKits.Where(kv => !_processKitGenerators.Contains(kv.Key))
+                                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
         var composed = KitPaletteMerge.Compose(
-            parts, _pcellGeneratorKits, _pcellGeneratorModels, _pcellGeneratorParameters);
+            parts, generatorKits, _pcellGeneratorModels, _pcellGeneratorParameters);
         // The same answer, published for Update-Layout-from-Schematic, so a part that places one view
         // from its tile places the other from the design.
         KitLayoutGenerators.Publish(CurrentWorkspaceRoot, composed);
@@ -7404,6 +7413,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <see cref="_pdkPaletteItems"/> so a kit re-import rebuilds one without discarding the other,
     /// and merged into one tile per part at publish time.</summary>
     private readonly Dictionary<string, string> _pcellGeneratorKits = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Which of <paramref name="generators"/> came from a process kit's folder: they draw the kit's parts and get
+    /// no palette tiles of their own (<see cref="PublishKitPaletteItems"/>).</summary>
+    internal static IReadOnlySet<string> ProcessKitGenerators(
+        IEnumerable<string> generators, IReadOnlyDictionary<string, string> kitDirectories)
+        => generators.Where(g => kitDirectories.GetValueOrDefault(g) is { Length: > 0 } dir
+                                 && CircuitRF.Design.ProcessKits.ProcessKits.IsKit(dir))
+                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The generators that came from a process kit (<see cref="CircuitRF.Design.ProcessKits.ProcessKits.IsKit"/>):
+    /// registered and drawn like any other, but never palette parts of their own.</summary>
+    private readonly HashSet<string> _processKitGenerators = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Settled settings per loaded kit, for the provider resolver.</summary>
     private readonly List<(string Kit, DeviceWorkerManifest Manifest)> _kitManifests = [];

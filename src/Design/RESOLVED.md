@@ -33722,3 +33722,16 @@ validation warning, and the two LVS readings (the second on F16's ground vias, t
 draws under another id; F24's single via did not show the short without the fix, so it could not be the test).
 Docs: `process-kits.md` (`PartLayouts` in the field table, and the passives paragraph in §kit-cells), and the MCP
 server's instructions line.
+
+## A process's own passives are a device kind (`Passive`, 2026-12-05)
+
+`ProcessDevice.Kinds` gains `Passive`: a kit part for one of the process's own cells (a spiral with its underpass, a mesa
+resistor, a pad, a capacitor over a via) whose model is its own `define` block, so it has no `.cmodel`, and whose `Layout`
+names the generator that runs the process's cell at the part's own parameters. Nothing else changes: the planner already
+hands a kit part's `.ccell` parameters to its device's generator, and LVS already reads a kit device by its entry.
+- `export part` converts circuitRF's process parts (`SPIRAL`, `MIMCAP`, `TFR`) to S-parameters at the values in the
+  schematic, which freezes a parameterised part. A kit passive's files are written, not exported; the user doc says so.
+- A ground via drawn as a kit part is read by LVS as a ground via only through `PartLayouts`: its generator is the one
+  `VIAGND` maps to and its pin is `A`. Under a generator of its own, its pad reaching ground through the stackup is
+  reported as the pin on the wrong net.
+Gate: `Pk1ProcessFieldsTests.APassiveDevice_WithNoModel_ChecksClean`.

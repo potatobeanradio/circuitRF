@@ -116,6 +116,37 @@ public sealed class VendorPaletteTests : IDisposable
         Assert.Equal("Lib ▸ top ▸ caps ▸ x", skipped.Children[1].Children[1].Entry!.Breadcrumb);
     }
 
+    // 4b — a library whose only choice would be "All in" (a process kit: one folder of models) is one item, its name.
+    [Fact]
+    public void ALibraryOfModelsAlone_IsOneItem_NamedForIt()
+    {
+        string root = Path.Combine(_dir, "kit");
+        foreach (string part in new[] { "TSTA", "TSTB" })
+        {
+            string dir = Path.Combine(root, "Devices", part);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "part.cpart"), $$"""
+                { "Format": "circuitrf-model", "FormatVersion": 1, "Part": "{{part}}", "Cell": "{{part}}", "Kind": "Passive",
+                  "Pins": ["1", "2"], "Glyph": "R", "Revision": 1, "PublishedHash": "" }
+                """);
+            File.WriteAllText(Path.Combine(dir, part + ".cnl"), $"define {part} (a b)\n  R:R1 a b R=50 Ohm\nend {part}\n");
+        }
+
+        var menu = VendorMenuTree.Build("Kit", VendorLibraryIndex.Build(root));
+        Assert.Empty(menu.Children);
+        Assert.Equal("Kit", menu.Header);
+        Assert.Equal("Kit", menu.Entry!.Breadcrumb);
+    }
+
+    // 4c — a kit's tile captions drop the prefix every part shares, at a separator, so trimmed captions still differ.
+    [Theory]
+    [InlineData("KIT_10_A,KIT_10_BB", "KIT_10_")]
+    [InlineData("KIT_ALPHA,KIT_ALBUM", "KIT_")]
+    [InlineData("ALPHA,BETA", "")]
+    [InlineData("KIT_A", "")]
+    public void AKitsSharedPrefix_EndsAtASeparator(string names, string prefix)
+        => Assert.Equal(prefix, PaletteTool.SharedPrefix(names.Split(',')));
+
     // 5 — arming one part lights that row and no other: every vendor part shares one kind.
     [Fact]
     public void ArmingAPart_ArmsThatRowAlone()

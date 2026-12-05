@@ -64,6 +64,20 @@ public sealed class PaletteColumnWidthTests
     /// The opening window width the default proportion is derived against is the one
     /// <c>WorkspaceWindow.axaml</c> actually opens at.
     /// </summary>
+    /// <summary>A process kit's part tile takes the built-in tile's slot: wider, it fit one kit part per row at the
+    /// palette's default two columns.</summary>
+    [Fact]
+    public void AKitPartsTile_TakesTheGlyphSlot()
+    {
+        string xaml = Src("src/Ui/Controls/VendorPartRow.axaml");
+        var tile = Regex.Match(xaml, @"<Border x:Name=""TileBody""[^>]*?Width=""(?<w>[\d.]+)""[^>]*?Margin=""(?<m>[\d.]+)""",
+                               RegexOptions.Singleline);
+        Assert.True(tile.Success, "VendorPartRow.axaml no longer declares the kit tile's Width and Margin.");
+        Assert.Equal(PaletteColumnWidth.GlyphSlotWidth,
+                     double.Parse(tile.Groups["w"].Value)
+                     + 2 * double.Parse(tile.Groups["m"].Value));
+    }
+
     [Fact]
     public void OpeningWindowWidth_IsTheWindowsDeclaredWidth()
     {

@@ -43223,3 +43223,21 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   Band-edge rows go either side of it so it stays the median row, which is what `SmithDesign.DesignFrequencyHz` reads.
 - The node callouts are their own file, `src/Render/Smith/SmithNodeCallouts.cs`, beside `SmithChartChrome` rather than in
   it: the tool's overlay, the `smith` verb and the panel each call it after the chrome, with the scene they already built.
+
+## A process kit's parts are in one Library palette entry, in two columns (2026-12-05)
+
+- A process kit referenced as a part library showed twice in the Type menu: once as the library (its `Devices/` model
+  parts, named by the library) and once as a generator kit (its PCell generators, named by the folder), with the generic
+  generator glyphs and no parameters to edit. A generator in a folder `ProcessKits.IsKit` recognises draws the kit's
+  devices from their `Devices` entries; it is not a part to place. `WorkspaceViewModel.ProcessKitGenerators` names those,
+  and neither `MountPCellSchematicParts` nor `PublishKitPaletteItems` offers them. Gate:
+  `tests/Ui.Tests/ProcessKits/ProcessKitGeneratorPaletteTests.cs`. A test that constructs a `WorkspaceViewModel` races
+  Avalonia's property registry under the parallel group run ("An item with the same key has already been added"); the
+  gate tests the static helper instead.
+- A library with no categories of its own is one Type menu item named for it (`VendorMenuTree.Build`), not a submenu
+  holding only All: an Avalonia `MenuItem` with children raises no Click, so the parent could not be chosen.
+- A kit part's tile is the built-in glyph slot (60 + 2 x 1 = 62 px, `PaletteColumnWidthTests`), so the default panel
+  width shows two columns. The caption drops the prefix every part of the library shares, ended at a separator
+  (`VendorPartRowVm.SharedPrefix`), and what is still too long is trimmed in the MIDDLE, keeping two leading characters
+  (`TextLeadingPrefixTrimming`), because a kit's parts differ at the END of the name (`..._2x25`, `..._4x50`). The full
+  name is the tooltip.

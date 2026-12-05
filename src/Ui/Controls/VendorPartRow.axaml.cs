@@ -21,9 +21,17 @@ public partial class VendorPartRow : UserControl
     public static readonly Avalonia.Data.Converters.IValueConverter PlaceableOpacity =
         new Avalonia.Data.Converters.FuncValueConverter<bool, double>(placeable => placeable ? 1.0 : 0.45);
 
+    /// <summary>Keeps a tile caption's first <see cref="CaptionHead"/> characters and as much of its end as fits.</summary>
+    internal static readonly Avalonia.Media.TextTrimming MiddleEllipsis =
+        new Avalonia.Media.TextLeadingPrefixTrimming("…", CaptionHead);
+
+    internal const int CaptionHead = 2;
+
     public VendorPartRow()
     {
         InitializeComponent();
+        // The start and the end of the name, an ellipsis between: the family and the size both stay readable.
+        TileCaption.TextTrimming = MiddleEllipsis;
         // handledEventsToo: the ListBoxItem around the row claims the press for its own selection.
         AddHandler(PointerPressedEvent,  OnRowPointerPressed,  handledEventsToo: true);
         AddHandler(PointerMovedEvent,    OnRowPointerMoved,    handledEventsToo: true);

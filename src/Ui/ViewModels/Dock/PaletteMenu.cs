@@ -82,10 +82,19 @@ public static class VendorMenuTree
         var top = root;
         while (top.Files.Count == 0 && top.Models == 0 && top.Subs.Count == 1) top = top.Subs.Values.First();
 
+        // A library with nothing to choose between (a process kit's devices, one folder of models) is one item named for
+        // it: an "All in" sub-menu holding nothing else is a step that offers no choice.
+        var children = ChildrenOf(library, top).ToList();
+        if (children.Count == 0)
+            return new PaletteMenuNode
+            {
+                Header = library,
+                Entry  = PaletteCategoryEntry.ForVendor(library, "", BreadcrumbFor(library, "")),
+            };
         return new PaletteMenuNode
         {
             Header   = library,
-            Children = [AllIn(library, library, ""), .. ChildrenOf(library, top)],
+            Children = [AllIn(library, library, ""), .. children],
         };
     }
 

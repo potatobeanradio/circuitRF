@@ -79,7 +79,8 @@ document to believe; record the decision in `Sources`.
 enforces by construction) or `NotGeometric` (electrical or assembly guidance). A DRC run never reads as
 clean on a rule it did not check.
 
-**Devices** have a `Kind` - `Fet`, `SwitchFet` or `Diode` - and parameters with `Min`, `Max` and an
+**Devices** have a `Kind` - `Fet`, `SwitchFet`, `Diode` or `Passive` (one of the process's own passives,
+[drawn by its cell](#kit-passives)) - and parameters with `Min`, `Max` and an
 optional `Step` (2 for an even finger count). A model path and measurement paths are relative to the
 `.ctech`'s folder, or absolute; measurement data is referenced, never copied.
 
@@ -440,6 +441,28 @@ part's pins: `1` and `2` in the part's order, `A` for a ground via, which ground
 generator does not cover is drawn by circuitRF's own, and Update Layout says so when the generator is not
 registered in the workspace. LVS reads the cell as the part it replaces, so it compares as a MIM, a
 resistor or a ground via.
+
+<h3 id="kit-passives">The process's own passives</h3>
+
+A process offers passives circuitRF has no part for - a spiral with the process's underpass, a mesa
+resistor, a probe pad, a capacitor over a back-side via - and others whose cell takes parameters circuitRF's
+part does not. Each is a kit part of its own, taking the cell's own parameters and drawn by the kit's cell:
+
+1. **A generator for the cell**, in the kit's generator script, declaring the cell's own parameter names
+   (`W`, `S`, `N`, `L2`, ...) and returning one pin per terminal on the terminal's top metal, on the edge
+   nearest the cell's outline. A pad's pin is at its centre.
+2. **A model part in the kit's library** ([model library format](model-library-format.html)): `part.cpart` with
+   `Kind` `Passive`, a `.ccell` whose parameters have the same names (a length with `Unit` `um`), and a
+   `.cnl` `define` block whose components are the part's lumped estimate - `SPIRAL`, `MIMCAP`, `TFR`,
+   `R` or `C` - with the process's thickness, conductivity and sheet resistance written out on the line.
+   Write the part's files rather than exporting a schematic: `export part` turns a `SPIRAL`, `MIMCAP` or
+   `TFR` into S-parameters at fixed values, and the part's parameters would then change nothing.
+3. **A `Devices` entry** with `Kind` `Passive`, the part's terminals, and the generator in `Layout`. A
+   placed part finds its entry by name, as a transistor's does, and is handed its own values.
+
+A back-side via's part is drawn by the generator `PartLayouts` maps `VIAGND` to and names its pin `A`, so
+LVS reads it as a ground via: its pad reaching ground is the device, not a short. A lumped estimate stays
+an estimate - run the part with `model=em` on the analysis line for its drawn geometry.
 
 Setting `Layout` back to `FET` draws the generic cell again. A smaller cell is a user's edit: flatten the
 placed one and redraw it. A foundry's cells are licensed to its licensee - keep the scripts that draw them

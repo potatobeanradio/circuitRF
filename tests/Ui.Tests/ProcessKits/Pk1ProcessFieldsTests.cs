@@ -63,6 +63,17 @@ public sealed class Pk1ProcessFieldsTests : IDisposable
         Assert.Contains("1 with a model", summary.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A process's own passive — a kit part with no .cmodel, its schematic being its model, drawn by the process's
+    /// cell — is a device kind of its own and checks clean.</summary>
+    [Fact]
+    public void APassiveDevice_WithNoModel_ChecksClean()
+    {
+        var tech = Invented();
+        tech.Devices!.Add(new() { Name = "SPIRAL-A", Kind = "Passive", Terminals = ["1", "2"], Layout = "INVENTED_SPIRAL" });
+        Assert.DoesNotContain(Analyze(tech), p => p.Message.Contains("SPIRAL-A", StringComparison.Ordinal)
+                                                  && p.Severity != DiagnosticSeverity.Info);
+    }
+
     public static TheoryData<string, string> Mutations => new()
     {
         { "source-path",      TechValidation.Ids.SourceUnresolved },

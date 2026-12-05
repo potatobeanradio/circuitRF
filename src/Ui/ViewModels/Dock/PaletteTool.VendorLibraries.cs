@@ -27,8 +27,12 @@ public sealed partial class VendorPartRowVm : ObservableObject
 
     public ICommand ArmCommand { get; }
 
-    internal VendorPartRowVm(string library, VendorLibraryEntry entry, Action<VendorPartRowVm> arm, string? kitRoot = null)
+    internal VendorPartRowVm(string library, VendorLibraryEntry entry, Action<VendorPartRowVm> arm, string? kitRoot = null,
+                             string sharedPrefix = "")
     {
+        Caption    = sharedPrefix.Length > 0 && entry.Part.Length > sharedPrefix.Length
+                     && entry.Part.StartsWith(sharedPrefix, StringComparison.Ordinal)
+            ? entry.Part[sharedPrefix.Length..] : entry.Part;
         Library    = library;
         Entry      = entry;
         ArmCommand = new RelayCommand(() => arm(this));
@@ -59,6 +63,10 @@ public sealed partial class VendorPartRowVm : ObservableObject
     public string? SymbolCellDir { get; }
 
     public string Part => Entry.Part;
+
+    /// <summary>A tile's caption: the part's name less the prefix every part of its kit shares (a kit names each part
+    /// after itself, and trimmed to a tile's width every caption would read the same). The tooltip carries the name.</summary>
+    public string Caption { get; }
 
     public string Value => _value ??= Entry.Header.ValueText();
     private string? _value;
@@ -285,13 +293,30 @@ public sealed partial class PaletteTool
 
     private readonly Dictionary<string, LibraryRows> _rowCache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The leading run every name shares, ended at a separator (<c>_</c>, <c>-</c>, <c>.</c> or a space) so a
+    /// caption never starts mid-word; empty for fewer than two names.</summary>
+    internal static string SharedPrefix(IEnumerable<string> names)
+    {
+        var list = names.ToList();
+        if (list.Count < 2) return "";
+        int n = list.Min(p => p.Length);
+        foreach (string p in list)
+            for (int i = 0; i < n; i++)
+                if (p[i] != list[0][i]) { n = i; break; }
+        int cut = list[0].LastIndexOfAny(['_', '-', '.', ' '], Math.Max(0, n - 1));
+        return n == 0 || cut < 0 ? "" : list[0][..(cut + 1)];
+    }
+
     /// <summary>The library's rows in the current sort — built once per index, sorted once per order.</summary>
     private VendorPartRowVm[] RowsOf(string library, VendorLibraryBuild build)
     {
         if (!_rowCache.TryGetValue(library, out var cache) || !ReferenceEquals(cache.Build, build))
+        {
+            string? kitRoot = RootOf(library) is { } root && IsKitRoot(root) ? root : null;
+            string prefix = kitRoot is null ? "" : SharedPrefix(build.Entries.Where(e => e.IsModel).Select(e => e.Part));
             _rowCache[library] = cache = new LibraryRows(build,
-                [.. build.Entries.Select(e => new VendorPartRowVm(library, e, ArmRow,
-                        RootOf(library) is { } root && IsKitRoot(root) ? root : null))]);
+                [.. build.Entries.Select(e => new VendorPartRowVm(library, e, ArmRow, kitRoot, prefix))]);
+        }
 
         var key = (VendorSort, VendorSortDescending);
         if (!cache.Sorted.TryGetValue(key, out var sorted))

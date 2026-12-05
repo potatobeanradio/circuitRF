@@ -383,6 +383,15 @@ internal sealed class McpServer
                 "Layout. A built-in passive (MIMCAP, TFR, VIAGND, ...) is named instead in the .ctech's PartLayouts, part id " +
                 "to generator; the generator takes the part's own parameters and returns its pins (1, 2; A for a ground via). " +
                 "'reference process-kits' (#kit-cells) has the steps.\n" +
+                // A process kit's own passives as kit parts with the kit's parameters, not only its transistors and diodes.
+                "A process kit's own passives (spirals, mesa and thin-film resistors, MIM and other capacitors, pads, back " +
+                "vias): make a kit part for EVERY passive cell the kit has, each taking that cell's own parameters and drawn by " +
+                "a generator that runs the kit's own drawing routine for it — a model part in the kit's library (part.cpart " +
+                "Kind Passive, a .ccell whose parameters have the cell's names, and a .cnl define block whose components are " +
+                "the lumped estimate with the process's values written out) and a .ctech Devices entry Kind=Passive naming the " +
+                "generator in Layout. Write those files: export part turns a SPIRAL, MIMCAP or TFR into fixed S-parameters, " +
+                "and the part's parameters would then change nothing. A ground via's part is drawn by the generator " +
+                "PartLayouts maps VIAGND to, so lvs reads it as a ground via. 'reference process-kits' (#kit-passives).\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
                 "same number as its symbol's pin count; 'reference component-index' lists every type " +
