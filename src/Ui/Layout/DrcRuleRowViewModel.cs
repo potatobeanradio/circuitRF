@@ -61,7 +61,8 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
     // than after a commit. A field that does not apply is HIDDEN, not disabled: a disabled box for
     // "second region" on a width rule invites the question of what it would have meant.
     public bool ShowRegionB   => StagedKind is DrcRuleKind.MinSeparation or DrcRuleKind.MinEnclosure
-                                            or DrcRuleKind.MinOverlap or DrcRuleKind.AntennaRatio;
+                                            or DrcRuleKind.MinOverlap or DrcRuleKind.AntennaRatio
+                                            or DrcRuleKind.MaxEnclosure;
     public bool ShowValue     => StagedKind is not (DrcRuleKind.Density or DrcRuleKind.AntennaRatio
                                                 or DrcRuleKind.MustBeEmpty);
     public bool ShowDensity   => StagedKind is DrcRuleKind.Density;

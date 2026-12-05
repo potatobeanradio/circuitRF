@@ -179,6 +179,8 @@ public static class LvsFindingIds
         "lvs.recognize.not-stated",
         "lvs.recognize.component-ambiguous",
         "lvs.recognize.film-open",
+        "lvs.recognize.source-drain-undecided",
+        "lvs.recognize.contacts-split",
 
         // the assembly's bond wires (brief 13)
         "lvs.wbond.wires-read",

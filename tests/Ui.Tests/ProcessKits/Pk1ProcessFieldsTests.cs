@@ -18,51 +18,8 @@ public sealed class Pk1ProcessFieldsTests : IDisposable
     public Pk1ProcessFieldsTests() => Directory.CreateDirectory(Path.Combine(_dir, "models"));
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* best effort */ } }
 
-    /// <summary>
-    /// The invented process. Derived values from the shipped stackup: the MIM dielectric (εr 6.8, 0.2 µm) gives
-    /// 301 pF/mm²; Metal1 (4.1e7 S/m, 3 µm) gives 8.13 mΩ/sq; the resistor film states 50 Ω/sq. "Metal1 sheet" is
-    /// planted at 9.5 mΩ/sq — 14 % from the derived value, beyond the 10 % tolerated — and is the one disagreement.
-    /// </summary>
-    private static Technology Invented()
-    {
-        var tech = ShippedTechnologies.Load("mmic-GaAs_2LM_100um");
-        tech.Name = "Example process";
-        tech.Sources = new()
-        {
-            ["Layers[Metal1].Key"]                  = "Example design manual §1, layer table",
-            ["Stackup.Layers[GaAs]"]                = "Example design manual §7, substrate table",
-            ["Materials[Gold].Sigma20"]             = "Example model handbook §12, metal table",
-            ["DrcRules[Metal1 Min Width].ValueDbu"] = "Example design manual §5, table Metal 1, row M1.1",
-            ["Stated[MIM density]"]                 = "Example design manual §6, capacitor table",
-        };
-        tech.Stated =
-        [
-            new() { Name = "MIM density",    Quantity = "CapacitanceDensity", Of = "MIM Dielectric", Value = 301,    Unit = "pF/mm2" },
-            new() { Name = "Resistor sheet", Quantity = "SheetResistance",    Of = "Resistor",       Value = 50,     Unit = "Ohm/sq" },
-            new() { Name = "Metal1 sheet",   Quantity = "SheetResistance",    Of = "Metal1",         Value = 0.0095, Unit = "Ohm/sq" },
-        ];
-        tech.UncheckedRules =
-        [
-            new() { Name = "TF.9", Text = "Resistor squares (length over width) 0.5 min.",   Layers = ["Resistor"], Reason = "NoRuleKind" },
-            new() { Name = "M2.4", Text = "Where the second resistor film is used, Metal2 spacing to it 6 min.", Layers = ["Metal2"], Reason = "Conditional" },
-            new() { Name = "GA.5", Text = "Each gate finger is fed from the gate bus on one side only.", Reason = "Prose" },
-        ];
-        tech.Devices =
-        [
-            new()
-            {
-                Name = "FET-A", Kind = "Fet", Terminals = ["G", "D", "S", "T"],
-                Parameters =
-                [
-                    new() { Name = "NOF", Default = 4,  Min = 2,  Max = 8,   Step = 2, Description = "Number of fingers" },
-                    new() { Name = "UGW", Default = 50, Min = 25, Max = 100, Unit = "um", Description = "Unit gate width" },
-                ],
-                ValidatedSizes = [new() { ["NOF"] = 2, ["UGW"] = 50 }, new() { ["NOF"] = 4, ["UGW"] = 100 }],
-                Model = "models/fet-a.cmodel",
-            },
-        ];
-        return tech;
-    }
+    /// <summary>The invented process — <see cref="InventedProcess.Base"/>, shared with PK-3.</summary>
+    private static Technology Invented() => InventedProcess.Base();
 
     private string Write(Technology tech)
     {

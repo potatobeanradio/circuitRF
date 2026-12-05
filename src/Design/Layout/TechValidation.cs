@@ -806,6 +806,20 @@ public static class TechValidation
             for (int i = 0; i < rule.Terminals.Count; i++)
                 ValidateDeviceRegion(name, rule.Terminals[i], $"terminal {i + 1}", knownLayers, problems);
 
+            // brief-pk-3 R-pk3-4: a fingered device — a transistor or a diode, gate then contacts.
+            bool fingered = rule.Fingers is { Length: > 0 };
+            if (fingered)
+            {
+                ValidateDeviceRegion(name, rule.Fingers, "fingers", knownLayers, problems);
+                if (Lvs.DeviceRecognition.TryParseKind(rule.Kind, out var fingeredKind) && !Lvs.DeviceRecognition.IsFingeredKind(fingeredKind))
+                    problems.Add(new(TechProblemArea.Drc,
+                        $"Device rule \"{name}\" names fingers, which only a Transistor or a Diode has."));
+                if (rule.Terminals.Count != 2)
+                    problems.Add(new(TechProblemArea.Drc,
+                        $"Device rule \"{name}\" names fingers and {rule.Terminals.Count} terminal region(s); a fingered " +
+                        "rule names two — the gate, then the ohmic contacts."));
+            }
+
             foreach (var (parameter, formula) in rule.Parameters)
             {
                 Core.Expressions.Expr ast;
@@ -821,7 +835,8 @@ public static class TechValidation
                 // measured quantities, and the constants this technology declares. A typo caught
                 // here is a typo that never becomes a device with no value and no explanation.
                 foreach (string reference in Core.Expressions.AstWalker.CollectRefs(ast))
-                    if (!Lvs.DeviceRecognition.Measured.Contains(reference) && !declared.Contains(reference))
+                    if (!Lvs.DeviceRecognition.Measured.Contains(reference) && !declared.Contains(reference)
+                        && !(fingered && Lvs.DeviceRecognition.FingerMeasured.Contains(reference)))
                         problems.Add(new(TechProblemArea.Drc,
                             $"Device rule \"{name}\" parameter {parameter} refers to \"{reference}\", " +
                             $"which is neither a measured quantity ({Lvs.DeviceRecognition.MeasuredNames}) " +

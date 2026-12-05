@@ -4,7 +4,7 @@ slug: reference/process-kits.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Process Kits
 lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.
-keywords: process kit, PDK, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
+keywords: process kit, PDK, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
 ---
 
 <nav class="toc">
@@ -13,6 +13,7 @@ keywords: process kit, PDK, foundry, design manual, model handbook, technology, 
 <li><a href="#what">What a process kit is</a></li>
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
+<li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#traps">Traps</a></li>
 </ol>
 </nav>
@@ -104,7 +105,10 @@ available* are being built.
 5. **Cross-check.** Compare every value that also appears in a readable tool-kit file; add the
    manual's derived figures as `Stated` entries. `check` until no `stated-disagrees` warning is left
    unexplained.
-6. **Rules.** Each rule row becomes a `DrcRule` or an `UncheckedRules` entry with its reason.
+6. **Rules.** Each rule row becomes a `DrcRule` or an `UncheckedRules` entry with its reason - see
+   [Design rules from a manual](#rules). Draw one small layout per rule that breaks it once and run
+   `check` on it: a rule that catches nothing is a rule written wrong. Add the process's transistors and
+   diodes to `DeviceRules` so `lvs --recognize` reads them out of hand-drawn artwork.
 7. **Sources.** `explain --sources` until nothing important is unsourced.
 8. **Devices.** Declare each from the handbook: terminals, parameters, validated sizes. The measurements
    import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
@@ -126,6 +130,80 @@ available* are being built.
 11. **Prove the kit.** On a workspace on it, a MIMCAP and a SPIRAL placed and simulated, a device placed
     and a DC run converging, and an EM dry run reporting the kit's stackup.
 
+<h2 id="rules">Design rules from a manual</h2>
+
+A manual states its rules as numbered rows: a description, a value, and a column saying *min*, *max* or
+*fixed*. Keep the manual's rule number as the rule's `Name`, so a DRC report and the manual use one name.
+Every row becomes one of three things.
+
+**A rule kind, on a layer.** The column decides the kind:
+
+| The row says | Kind |
+|---|---|
+| width *min* / *max* | `MinWidth` / `MaxWidth` |
+| length *min* / *max* | `MinLength` / `MaxLength` |
+| spacing *min*, one layer | `MinSpacing` (`NetScope` for "different net only") |
+| spacing *min*, two layers | `MinSeparation` |
+| X enclosed by Y *min* / *max*, Y extends beyond X | `MinEnclosure` / `MaxEnclosure`, region A = Y, region B = X |
+| overlap *min* | `MinOverlap` |
+| area *min* | `MinArea` |
+
+A *fixed* value is two rules under the one name: the minimum and the maximum at the same value. A
+"dimension 20 x 40 fixed" is four: `MinWidth` and `MaxWidth` at 20, `MinLength` and `MaxLength` at 40.
+
+```json
+{ "Name": "BV.1", "Kind": "MinWidth",  "Layer": { "Layer": 8, "Datatype": 0 }, "ValueDbu": 20000 },
+{ "Name": "BV.1", "Kind": "MaxWidth",  "Layer": { "Layer": 8, "Datatype": 0 }, "ValueDbu": 20000 },
+{ "Name": "BV.1", "Kind": "MinLength", "Layer": { "Layer": 8, "Datatype": 0 }, "ValueDbu": 40000 },
+{ "Name": "BV.1", "Kind": "MaxLength", "Layer": { "Layer": 8, "Datatype": 0 }, "ValueDbu": 40000 }
+```
+
+**A rule on a derived region.** Most rules written in words are `MustBeEmpty` on a region built with the
+layer-expression grammar (`reference technology`):
+
+| The row says | Region that must be empty |
+|---|---|
+| no overlap between X and Y | `and(X, Y)` |
+| X must overlap Y | `not_interacting(X, Y)` |
+| X forbidden on Y without Z | `not(and(X, Y), Z)` |
+| X only inside Y, X fully enveloped by Y | `not(X, Y)` |
+| each Y touches at most one X | `interacting(Y, X, 2, )` |
+| no holes in X | `holes(X)` |
+
+A rule about part of a layer measures a region too. A transistor's gate length is the width of
+`and(gate, active)`; a resistor's length between its contacts is the length of `not(resistor, metal)`;
+"spacing 8 where the metal is wider than 40" is a `MinSeparation` from the wide metal,
+`interacting(M, sized(sized(M, -20000), 20000))`, to `M`: shrinking by half of 40 and growing back keeps
+exactly the parts wider than 40.
+
+**An unchecked rule**, with its reason:
+
+| Reason | Typical rows |
+|---|---|
+| `NoRuleKind` | a fixed spacing; a corner radius or chamfer; an aspect ratio; an area ratio; an enclosure stated in one direction only; a grid or an angle |
+| `Conditional` | a rule that applies only with a process option, or only to a device that has no layer of its own ("except a capacitor on a via") |
+| `Prose` | "each gate finger is fed from one side", "the gate layer draws gates and nothing else" - usually drawn right by a device's layout generator; say which in `Note` |
+| `NotGeometric` | how the artwork is submitted, naming, references to another document |
+
+A DRC run on the technology ends its report with every unchecked rule by name and reason, in the Messages
+panel and in `check`. A clean run then means the layout meets the rules that were checked, and says which
+were not.
+
+**Devices for LVS.** A transistor or a Schottky diode is a `DeviceRules` entry with a `Fingers` region.
+The terminals are the gate, then the ohmic contacts, and the formulas may use `Fingers`, `FingerWidth`
+(each finger's length across the active region, in metres) and `FingerLength`:
+
+```json
+{ "Name": "FET", "Kind": "Transistor", "Body": "interacting(30/0, 32/0)",
+  "Terminals": ["32/0", "31/0"], "Fingers": "and(32/0, 30/0)",
+  "Parameters": { "NOF": "Fingers", "UGW": "FingerWidth * 1e6" } }
+```
+
+The contacts alternate source and drain along the channel. With an even finger count the outer ones are
+the source; with an odd count the artwork does not say, and the run reports which it took. For the gate
+and the contacts to reach the metal drawn over them, list the ohmic and gate layers as drawing layers of
+the first metal's stackup conductor: two drawing layers of one conductor are one net where they overlap.
+
 <h2 id="traps">Traps</h2>
 
 What goes wrong, how it shows, and what to do.
@@ -146,6 +224,18 @@ What goes wrong, how it shows, and what to do.
   name in the manual's layer table.
 - **Prose rules** ("must overlap", "forbidden without", "fingers are fed from one side") are either a
   `MustBeEmpty` rule on a derived region or a `Prose` unchecked rule a device's layout enforces.
+- **Length is the longer side.** `MinLength` and `MaxLength` measure each polygon's longer side. A
+  resistor shorter than it is wide has its current-carrying length on the short side, and its length rule
+  then measures its width. Where that can happen, keep the rule unchecked or measure a region whose long
+  side is the length.
+- **A maximum enclosure measures the whole enclosing polygon.** `MaxEnclosure` from a metal to a via fails
+  wherever the metal runs on as a line. Use it where the enclosing layer is drawn only around the enclosed
+  one, such as a pad layer or an opening.
+- **Rules qualified "except ..." are about the exception.** A rule checked without its exception reports
+  every excepted device. If the exception has a layer of its own, subtract it from the region; if it does
+  not, the rule is `Conditional`.
+- **Check every rule against a layout that breaks it.** A rule whose region names a layer the design never
+  draws, or a two-region rule with its regions swapped, checks nothing and reports nothing.
 - **Validated sizes are a range, not a suggestion.** A fitted model used outside them is an
   extrapolation; record the range in the device's parameters so `check` flags an instance outside it.
 - **Model handbooks publish interfaces, not models.** Parameter names, validated sizes and

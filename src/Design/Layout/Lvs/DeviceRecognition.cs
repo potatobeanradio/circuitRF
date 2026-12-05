@@ -80,6 +80,16 @@ internal static class DeviceRecognition
     /// <summary>The same names, for a sentence.</summary>
     public static string MeasuredNames => string.Join(", ", Measured.Order(StringComparer.Ordinal));
 
+    /// <summary>
+    /// What a FINGERED rule's formulas may also name (<see cref="DeviceRule.Fingers"/>, brief-pk-3 R-pk3-4): the
+    /// finger count, and each finger's long side (the unit gate width) and short side (the gate length), in metres.
+    /// </summary>
+    public static readonly IReadOnlySet<string> FingerMeasured =
+        new HashSet<string>(StringComparer.Ordinal) { "Fingers", "FingerWidth", "FingerLength" };
+
+    /// <summary>The kinds a fingered rule may declare.</summary>
+    public static bool IsFingeredKind(DeviceKind kind) => kind is DeviceKind.Transistor or DeviceKind.Diode;
+
     /// <summary>Every <see cref="DeviceKind"/> a rule may declare, for the refusal that lists
     /// them.</summary>
     public static string KindNames => string.Join(
@@ -118,7 +128,7 @@ internal static class DeviceRecognition
 
         var bodies = new List<DrcLayerExpr>();
         foreach (var rule in tech.DeviceRules)
-            if (rule.CopperBody && TryCompile(rule, out _, out var body, out _, out _))
+            if (rule.CopperBody && TryCompile(rule, out _, out var body, out _, out _, out _))
                 bodies.Add(body!);
 
         return bodies.Count == 0 ? null : DeviceCandidates.CutOf(copper, tech, bodies);
@@ -158,7 +168,7 @@ internal static class DeviceRecognition
         {
             string ruleName = rule.Name is { Length: > 0 } n ? n : "(unnamed)";
 
-            if (!TryCompile(rule, out var kind, out var body, out var terminals, out string? why))
+            if (!TryCompile(rule, out var kind, out var body, out var terminals, out var fingers, out string? why))
             {
                 notes.Add(LvsDiagnostics.RecognizeRuleInvalid(ruleName, why!));
                 continue;
@@ -177,7 +187,7 @@ internal static class DeviceRecognition
             }
             var constants = ConstantsOf(tech, bodyFilm);
 
-            var candidates = DeviceCandidates.Find(copper, tech, body!, terminals!, out var missing, cut);
+            var candidates = DeviceCandidates.Find(copper, tech, body!, terminals!, out var missing, cut, fingers);
 
             // A layer the TECHNOLOGY does not define — not merely one this design has nothing on,
             // which is the ordinary state of most layers of any process. The rule cannot be applied
@@ -199,6 +209,15 @@ internal static class DeviceRecognition
             foreach (var candidate in candidates)
             {
                 string where = naming.Format.Point(candidate.X, candidate.Y);
+
+                // brief-pk-3 R-pk3-4: a transistor or diode drawn as fingers between contacts.
+                if (fingers is not null)
+                {
+                    if (EmitFingered(rule, ruleName, kind, candidate, where, constants, pieces, nets,
+                                     devices, padGeometry, notes, naming, document))
+                        recognised++;
+                    continue;
+                }
 
                 // R-lvs14-3b. A candidate whose terminal count is not the rule's is NOT a device —
                 // and it is reported, because a recognition pass that quietly dropped half the
@@ -333,10 +352,11 @@ internal static class DeviceRecognition
     /// </remarks>
     private static bool TryCompile(
         DeviceRule rule, out DeviceKind kind,
-        out DrcLayerExpr? body, out IReadOnlyList<DrcLayerExpr>? terminals, out string? why)
+        out DrcLayerExpr? body, out IReadOnlyList<DrcLayerExpr>? terminals, out DrcLayerExpr? fingers, out string? why)
     {
         body = null;
         terminals = null;
+        fingers = null;
         why = null;
 
         if (!TryParseKind(rule.Kind, out kind))
@@ -369,6 +389,99 @@ internal static class DeviceRecognition
         }
 
         terminals = compiled;
+
+        if (rule.Fingers is { Length: > 0 } fingerText)
+        {
+            if (!IsFingeredKind(kind))
+            {
+                why = $"it names fingers, which only a Transistor or a Diode has, and it is a {kind}.";
+                return false;
+            }
+            if (compiled.Count != 2)
+            {
+                why = "a fingered rule names two terminal regions — the gate, then the ohmic contacts.";
+                return false;
+            }
+            if (!DrcLayerExprParser.TryParse(fingerText, out fingers, out string? fingerError) || fingers is null)
+            {
+                why = $"its fingers region does not read: {fingerError}";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ── A fingered device (brief-pk-3 R-pk3-4) ───────────────────────────────────────────────
+
+    /// <summary>
+    /// One transistor or Schottky diode out of a body with fingers across it: the gate pieces are one terminal,
+    /// the contacts alternate along the channel. False, with the reason in <paramref name="notes"/>, where the
+    /// body is not one.
+    /// </summary>
+    private static bool EmitFingered(
+        DeviceRule rule, string ruleName, DeviceKind kind, DeviceCandidate candidate, string where, Scope constants,
+        CopperPieces pieces, LayoutRead.NetTable nets, List<LvsDevice> devices, List<LvsPadGeometry> padGeometry,
+        List<Diagnostic> notes, LvsGeometryNaming naming, string document)
+    {
+        int count = candidate.Fingers.Count;
+        var gates = candidate.Terminals.Where(t => t.Slot == 0).ToList();
+        var contacts = candidate.Terminals.Where(t => t.Slot == 1).ToList();
+
+        // One contact more than there are fingers: every finger sits between two of them.
+        if (count == 0 || gates.Count == 0 || contacts.Count != count + 1)
+        {
+            notes.Add(LvsDiagnostics.RecognizeTerminalCount(ruleName, where, contacts.Count, count + 1));
+            return false;
+        }
+
+        // Along the channel: across the fingers' long side.
+        double cx = -candidate.Fingers[0].AxisY, cy = candidate.Fingers[0].AxisX;
+        contacts.Sort((a, b) => (a.X * cx + a.Y * cy).CompareTo(b.X * cx + b.Y * cy));
+
+        string path = PathOf(kind, candidate, naming);
+        int deviceIndex = devices.Count;
+
+        // The groups that become terminals, in the device's own terminal order.
+        var even = contacts.Where((_, i) => i % 2 == 0).ToList();
+        var odd  = contacts.Where((_, i) => i % 2 == 1).ToList();
+        var groups = kind == DeviceKind.Transistor
+            ? new List<(string Name, List<DeviceTerminalCandidate> Pieces)> { ("G", gates), ("D", odd), ("S", even) }
+            : [("A", gates), ("C", contacts)];
+
+        if (kind == DeviceKind.Transistor && count % 2 == 1)
+            notes.Add(LvsDiagnostics.RecognizeSourceDrainUndecided(ruleName, path, where, count));
+
+        var wired = new List<LvsTerminal>(groups.Count);
+        for (int t = 0; t < groups.Count; t++)
+        {
+            var (name, group) = groups[t];
+            var groupNets = group.Select(piece => NetUnder(piece, pieces, nets, notes, naming, path, deviceIndex, t, padGeometry))
+                                 .Distinct().ToList();
+            if (groupNets.Count > 1)
+                notes.Add(LvsDiagnostics.RecognizeContactsSplit(ruleName, path, name, groupNets.Count));
+            wired.Add(new LvsTerminal(t + 1, name, groupNets[0]));
+            nets.Attach(groupNets[0], deviceIndex, t);
+        }
+
+        var measured = Measure(candidate, naming.Format.DbuPerMicron);
+        double perMetre = 1e6 * Math.Max(1, naming.Format.DbuPerMicron);
+        measured["Fingers"] = count;
+        measured["FingerLength"] = candidate.Fingers.Average(f => f.WidthDbu) / perMetre;
+        // Fingers of different widths have no ONE unit width; a formula reading it claims nothing.
+        if (candidate.Fingers.Max(f => f.LengthDbu) - candidate.Fingers.Min(f => f.LengthDbu) <= 1.0)
+            measured["FingerWidth"] = candidate.Fingers.Average(f => f.LengthDbu) / perMetre;
+
+        var (values, _) = Evaluate(rule, ruleName, path, constants, measured, axisAmbiguous: false, notes);
+
+        string designator = candidate.Components.Count == 1 ? candidate.Components[0] : "";
+        devices.Add(new LvsDevice(
+            path, designator, new DeviceType(kind, null, ruleName), wired, values,
+            new LvsProvenance(document, path, candidate.X, candidate.Y))
+        {
+            ParameterFacts = values.ToDictionary(
+                p => p.Key, p => new LvsParameterFact(UnitDimension.None, Computed: true), StringComparer.Ordinal),
+            Recognized = true,
+        });
         return true;
     }
 

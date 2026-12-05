@@ -826,6 +826,27 @@ public static class LvsDiagnostics
         ("rule", rule), ("where", where), ("found", found), ("expected", expected));
 
     /// <summary>
+    /// brief-pk-3 R-pk3-4. A transistor with an odd number of fingers has a contact at each end that is not the
+    /// same kind: nothing in the artwork says which end is the source, so the first contact along the channel is.
+    /// </summary>
+    public static Diagnostic RecognizeSourceDrainUndecided(string rule, string path, string where, int fingers) => Diagnostic.Create(
+        "lvs.recognize.source-drain-undecided", DiagnosticSeverity.Info,
+        "'{path}' ({rule}) at {where} has {fingers} finger(s), an odd number, so its two end contacts are a source "
+        + "and a drain and the artwork does not say which is which. The first along the channel was taken as the "
+        + "source; a schematic that has them the other way round reports its drain and source nets swapped.",
+        ("rule", rule), ("path", path), ("where", where), ("fingers", fingers));
+
+    /// <summary>
+    /// brief-pk-3 R-pk3-4. One terminal of a fingered device whose pieces — its sources, its drains, its gate
+    /// fingers — are not joined: the device is read on the first one's net, and the rest is the finding.
+    /// </summary>
+    public static Diagnostic RecognizeContactsSplit(string rule, string path, string terminal, int nets) => Diagnostic.Create(
+        "lvs.recognize.contacts-split", DiagnosticSeverity.Warning,
+        "'{path}' ({rule}): the pieces of its terminal {terminal} land on {nets} different nets. A device's "
+        + "fingers or contacts of one kind are joined in the artwork; this one was read on the first piece's net.",
+        ("rule", rule), ("path", path), ("terminal", terminal), ("nets", nets));
+
+    /// <summary>
     /// A via-contacted film short of a contact via: nothing joins it to the metal at that end, so it is an open, which is
     /// what an EM run of the same artwork reads.
     /// </summary>

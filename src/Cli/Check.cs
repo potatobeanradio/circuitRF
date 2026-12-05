@@ -1139,6 +1139,10 @@ internal static class Check
 
         foreach (var v in result.Violations)
             f.Add(DrcViolationDiagnostic(path, view, tech, v));
+
+        // brief-pk-3 R-pk3-3: the rules this run could not check, by name — the GUI's own sentence.
+        if (result.UncheckedSentence is { } notChecked)
+            f.Add(CliDiagnostics.CheckDrcUnchecked(path, notChecked));
     }
 
     /// <summary>

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Process Kits</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/reference/process-kits.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Reference Guide</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Process Kits</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="model-data.html" title="Previous: Model Data"><span class="arrow">‹</span><span class="name">Model Data</span></a>
+      <a class="next" href="cmodel.html" title="Next: Writing a .cmodel"><span class="name">Writing a .cmodel</span><span class="arrow">›</span></a>
+    </nav>
+  </div>
+
+  <h1>Process Kits</h1>
+  <p class="lede">A semiconductor process described in a technology file, built from the foundry&#39;s own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.</p>
+
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#what">What a process kit is</a></li>
+<li><a href="#fields">The four process fields</a></li>
+<li><a href="#method">The method</a></li>
+<li><a href="#rules">Design rules from a manual</a></li>
+<li><a href="#traps">Traps</a></li>
+</ol>
+</nav>
+<h2 id="what">What a process kit is</h2>
+<p>A process kit is a folder holding one technology file (<code>.ctech</code>) that describes a semiconductor process
+completely, the transistor models fitted for it (<code>.cmodel</code>, in <code>models/</code>), the Model Composer documents
+that produced them (<code>.cmc</code>, in <code>fits/</code>), and each device published as a part (in <code>Devices/</code>). It is built from what a foundry gives its customers: the design manual, the
+model handbook, the readable text files in its tool kits, and the measurement data. Nothing the foundry
+encrypts or compiles is used.</p>
+<p>A kit is built from licensed documents and stays with the licensee. Each user builds their own from
+their own copy.</p>
+<p>The technology file is an ordinary <code>.ctech</code> (<code>reference technology</code> lists every field). The MMIC
+passives - MIMCAP, TFR, SPIRAL, OCTSPIRAL, AIRBRIDGE - and every EM engine read it as they read any
+technology, so a correct stackup is all they need.</p>
+<h2 id="fields">The four process fields</h2>
+<p>Four optional fields make a technology a process description. A technology without them reads and saves
+exactly as before.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it holds</th>
+<th>Checked by <code>check</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Sources</code></td>
+<td>Where each value came from: a value's path, and the document, page and table it was read from</td>
+<td>Every path names a value</td>
+</tr>
+<tr>
+<td><code>Stated</code></td>
+<td>Values a document states that circuitRF can also derive: a capacitance density, a sheet resistance, a thickness</td>
+<td>The derived value agrees within the tolerance</td>
+</tr>
+<tr>
+<td><code>UncheckedRules</code></td>
+<td>Design rules no DRC rule kind expresses, kept as text with a reason</td>
+<td>The reason is known; the layers exist</td>
+</tr>
+<tr>
+<td><code>Devices</code></td>
+<td>The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it</td>
+<td>Ranges are consistent; the model exists, loads and has the declared terminals</td>
+</tr>
+</tbody>
+</table>
+<p><strong>A path</strong> names properties by their JSON names, separated by dots, and selects a list element by its
+<code>Name</code> in brackets - never by its position, so reordering a list does not move a source onto a different
+value:</p>
+<pre><code>Stackup.Layers[SiN].ThicknessDbu
+DrcRules[M1.W.1].ValueDbu
+Materials[GaAs].Epsr
+Devices[FET-A].Parameters[NOF].Max
+</code></pre>
+<p>A path that stops at an element (<code>Materials[GaAs]</code>) sources everything in it.</p>
+<p><strong>Stated values</strong> are how a rounded or mistyped value is caught. For a capacitor dielectric the
+technology gives ε₀·εr/t; for a metal it gives 1/(σ·t). When the document's figure and the
+technology's differ by more than the tolerance (2 % for capacitance density, 10 % for sheet resistance,
+1 % for thickness, unless the entry sets its own), <code>check</code> warns with both numbers and the fields the
+derived one came from. It is a warning, not an error, so the file still opens while you decide which
+document to believe; record the decision in <code>Sources</code>.</p>
+<pre><code class="language-json">&quot;Stated&quot;: [
+  { &quot;Name&quot;: &quot;MIM density&quot;, &quot;Quantity&quot;: &quot;CapacitanceDensity&quot;, &quot;Of&quot;: &quot;SiN&quot;,
+    &quot;Value&quot;: 600, &quot;Unit&quot;: &quot;pF/mm2&quot; }
+]
+</code></pre>
+<p><strong>Unchecked rules</strong> carry a reason: <code>NoRuleKind</code> (a measurement no DRC rule kind makes), <code>Conditional</code>
+(applies only with an option), <code>Prose</code> (a requirement in words - often one a device's layout generator
+enforces by construction) or <code>NotGeometric</code> (electrical or assembly guidance). A DRC run never reads as
+clean on a rule it did not check.</p>
+<p><strong>Devices</strong> have a <code>Kind</code> - <code>Fet</code>, <code>SwitchFet</code> or <code>Diode</code> - and parameters with <code>Min</code>, <code>Max</code> and an
+optional <code>Step</code> (2 for an even finger count). A model path and measurement paths are relative to the
+<code>.ctech</code>'s folder, or absolute; measurement data is referenced, never copied.</p>
+<p><code>check &lt;file.ctech&gt;</code> ends with a one-line account: how many design rules are checked and how many are
+not, how many devices have a model, and how many process values have a source.
+<code>explain &lt;file.ctech&gt; --sources</code> lists every process value with its source, then every value without
+one - the list of what is still to do.</p>
+<h2 id="method">The method</h2>
+<p>The order an agent or a person works in. Each step names the tools that do it; steps marked <em>not yet
+available</em> are being built.</p>
+<ol>
+<li><strong>Inventory the delivery.</strong> Which documents (design manual, model handbook, technology summary),
+which readable tool-kit files (a substrate stack file, a layer tech file, a DRC deck), which
+measurement files (DC-IV, multi-bias S-parameters, loadpull, noise). Encrypted model libraries,
+encrypted layout-generator code, binary layout databases and compiled model libraries are not used.</li>
+<li><strong>Create the kit</strong> with File ▸ New ▸ Process Kit…, or <code>create what=processKit path=&lt;folder&gt; name=&lt;process&gt; from=mmic-GaAs_2LM_100um</code> (<code>new process-kit</code> on the command line). The folder must be
+empty or not exist; the technology starts as a copy of the one named, renamed to the process.</li>
+<li><strong>Layers.</strong> From the manual's layer table: each drawing layer's name and its stream number
+(<code>Key</code>). Source each.</li>
+<li><strong>Stackup and materials.</strong> Substrate, dielectric films, metals, vias, resistive films, from the
+manual and the handbook. Source each value.</li>
+<li><strong>Cross-check.</strong> Compare every value that also appears in a readable tool-kit file; add the
+manual's derived figures as <code>Stated</code> entries. <code>check</code> until no <code>stated-disagrees</code> warning is left
+unexplained.</li>
+<li><strong>Rules.</strong> Each rule row becomes a <code>DrcRule</code> or an <code>UncheckedRules</code> entry with its reason - see
+<a href="#rules">Design rules from a manual</a>. Draw one small layout per rule that breaks it once and run
+<code>check</code> on it: a rule that catches nothing is a rule written wrong. Add the process's transistors and
+diodes to <code>DeviceRules</code> so <code>lvs --recognize</code> reads them out of hand-drawn artwork.</li>
+<li><strong>Sources.</strong> <code>explain --sources</code> until nothing important is unsourced.</li>
+<li><strong>Devices.</strong> Declare each from the handbook: terminals, parameters, validated sizes. The measurements
+import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
+(<code>.mdf</code>, <code>.mdif</code>) and scalar loadpull power sweeps (<code>.sat</code>, one file per load, a folder as a set of
+loads); <code>reference model-data</code> shows each format. Keep the <code>.cmc</code> in <code>fits/</code> and export the model to
+<code>models/</code>. <em>Fitting each device and validating it on held-out loadpull data is not yet available as
+a guided step.</em></li>
+<li><strong>Publish each device</strong> so a schematic can place it: Model Composer's Export to Library, or
+<code>create what=libraryPart cell=&lt;model.cmodel&gt; library=&lt;kit&gt; category=Devices part=&lt;device&gt;</code>
+(<code>export part</code> on the command line). Publish again after a refit; every design on the kit picks it up.
+A device parameter spelled differently on the part (the finger count is <code>N</code> on a published FET) names
+it in <code>Instance</code>, and <code>check</code> on a schematic reports a placed device outside its validated range.</li>
+<li><strong>Design on the kit.</strong> File ▸ New Workspace…, Technology ▸ Process kit…, or <code>create what=workspace processKit=&lt;kit&gt;</code>. The workspace REFERENCES the kit, it never copies it: its technology is the kit's
+<code>.ctech</code> and the kit's devices are a part library under the kit's name. A fix to the kit reaches every
+design at its next open. If the kit moves, add it again under the same name (File ▸ Add Vendor
+Library…, or <code>import library &lt;kit&gt; --into &lt;workspace&gt; --name &lt;kit name&gt;</code>): the parts and the
+technology both follow, with no schematic edited.</li>
+<li><strong>Prove the kit.</strong> On a workspace on it, a MIMCAP and a SPIRAL placed and simulated, a device placed
+and a DC run converging, and an EM dry run reporting the kit's stackup.</li>
+</ol>
+<h2 id="rules">Design rules from a manual</h2>
+<p>A manual states its rules as numbered rows: a description, a value, and a column saying <em>min</em>, <em>max</em> or
+<em>fixed</em>. Keep the manual's rule number as the rule's <code>Name</code>, so a DRC report and the manual use one name.
+Every row becomes one of three things.</p>
+<p><strong>A rule kind, on a layer.</strong> The column decides the kind:</p>
+<table>
+<thead>
+<tr>
+<th>The row says</th>
+<th>Kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>width <em>min</em> / <em>max</em></td>
+<td><code>MinWidth</code> / <code>MaxWidth</code></td>
+</tr>
+<tr>
+<td>length <em>min</em> / <em>max</em></td>
+<td><code>MinLength</code> / <code>MaxLength</code></td>
+</tr>
+<tr>
+<td>spacing <em>min</em>, one layer</td>
+<td><code>MinSpacing</code> (<code>NetScope</code> for &quot;different net only&quot;)</td>
+</tr>
+<tr>
+<td>spacing <em>min</em>, two layers</td>
+<td><code>MinSeparation</code></td>
+</tr>
+<tr>
+<td>X enclosed by Y <em>min</em> / <em>max</em>, Y extends beyond X</td>
+<td><code>MinEnclosure</code> / <code>MaxEnclosure</code>, region A = Y, region B = X</td>
+</tr>
+<tr>
+<td>overlap <em>min</em></td>
+<td><code>MinOverlap</code></td>
+</tr>
+<tr>
+<td>area <em>min</em></td>
+<td><code>MinArea</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <em>fixed</em> value is two rules under the one name: the minimum and the maximum at the same value. A
+&quot;dimension 20 x 40 fixed&quot; is four: <code>MinWidth</code> and <code>MaxWidth</code> at 20, <code>MinLength</code> and <code>MaxLength</code> at 40.</p>
+<pre><code class="language-json">{ &quot;Name&quot;: &quot;BV.1&quot;, &quot;Kind&quot;: &quot;MinWidth&quot;,  &quot;Layer&quot;: { &quot;Layer&quot;: 8, &quot;Datatype&quot;: 0 }, &quot;ValueDbu&quot;: 20000 },
+{ &quot;Name&quot;: &quot;BV.1&quot;, &quot;Kind&quot;: &quot;MaxWidth&quot;,  &quot;Layer&quot;: { &quot;Layer&quot;: 8, &quot;Datatype&quot;: 0 }, &quot;ValueDbu&quot;: 20000 },
+{ &quot;Name&quot;: &quot;BV.1&quot;, &quot;Kind&quot;: &quot;MinLength&quot;, &quot;Layer&quot;: { &quot;Layer&quot;: 8, &quot;Datatype&quot;: 0 }, &quot;ValueDbu&quot;: 40000 },
+{ &quot;Name&quot;: &quot;BV.1&quot;, &quot;Kind&quot;: &quot;MaxLength&quot;, &quot;Layer&quot;: { &quot;Layer&quot;: 8, &quot;Datatype&quot;: 0 }, &quot;ValueDbu&quot;: 40000 }
+</code></pre>
+<p><strong>A rule on a derived region.</strong> Most rules written in words are <code>MustBeEmpty</code> on a region built with the
+layer-expression grammar (<code>reference technology</code>):</p>
+<table>
+<thead>
+<tr>
+<th>The row says</th>
+<th>Region that must be empty</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no overlap between X and Y</td>
+<td><code>and(X, Y)</code></td>
+</tr>
+<tr>
+<td>X must overlap Y</td>
+<td><code>not_interacting(X, Y)</code></td>
+</tr>
+<tr>
+<td>X forbidden on Y without Z</td>
+<td><code>not(and(X, Y), Z)</code></td>
+</tr>
+<tr>
+<td>X only inside Y, X fully enveloped by Y</td>
+<td><code>not(X, Y)</code></td>
+</tr>
+<tr>
+<td>each Y touches at most one X</td>
+<td><code>interacting(Y, X, 2, )</code></td>
+</tr>
+<tr>
+<td>no holes in X</td>
+<td><code>holes(X)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A rule about part of a layer measures a region too. A transistor's gate length is the width of
+<code>and(gate, active)</code>; a resistor's length between its contacts is the length of <code>not(resistor, metal)</code>;
+&quot;spacing 8 where the metal is wider than 40&quot; is a <code>MinSeparation</code> from the wide metal,
+<code>interacting(M, sized(sized(M, -20000), 20000))</code>, to <code>M</code>: shrinking by half of 40 and growing back keeps
+exactly the parts wider than 40.</p>
+<p><strong>An unchecked rule</strong>, with its reason:</p>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>Typical rows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NoRuleKind</code></td>
+<td>a fixed spacing; a corner radius or chamfer; an aspect ratio; an area ratio; an enclosure stated in one direction only; a grid or an angle</td>
+</tr>
+<tr>
+<td><code>Conditional</code></td>
+<td>a rule that applies only with a process option, or only to a device that has no layer of its own (&quot;except a capacitor on a via&quot;)</td>
+</tr>
+<tr>
+<td><code>Prose</code></td>
+<td>&quot;each gate finger is fed from one side&quot;, &quot;the gate layer draws gates and nothing else&quot; - usually drawn right by a device's layout generator; say which in <code>Note</code></td>
+</tr>
+<tr>
+<td><code>NotGeometric</code></td>
+<td>how the artwork is submitted, naming, references to another document</td>
+</tr>
+</tbody>
+</table>
+<p>A DRC run on the technology ends its report with every unchecked rule by name and reason, in the Messages
+panel and in <code>check</code>. A clean run then means the layout meets the rules that were checked, and says which
+were not.</p>
+<p><strong>Devices for LVS.</strong> A transistor or a Schottky diode is a <code>DeviceRules</code> entry with a <code>Fingers</code> region.
+The terminals are the gate, then the ohmic contacts, and the formulas may use <code>Fingers</code>, <code>FingerWidth</code>
+(each finger's length across the active region, in metres) and <code>FingerLength</code>:</p>
+<pre><code class="language-json">{ &quot;Name&quot;: &quot;FET&quot;, &quot;Kind&quot;: &quot;Transistor&quot;, &quot;Body&quot;: &quot;interacting(30/0, 32/0)&quot;,
+  &quot;Terminals&quot;: [&quot;32/0&quot;, &quot;31/0&quot;], &quot;Fingers&quot;: &quot;and(32/0, 30/0)&quot;,
+  &quot;Parameters&quot;: { &quot;NOF&quot;: &quot;Fingers&quot;, &quot;UGW&quot;: &quot;FingerWidth * 1e6&quot; } }
+</code></pre>
+<p>The contacts alternate source and drain along the channel. With an even finger count the outer ones are
+the source; with an odd count the artwork does not say, and the run reports which it took. For the gate
+and the contacts to reach the metal drawn over them, list the ohmic and gate layers as drawing layers of
+the first metal's stackup conductor: two drawing layers of one conductor are one net where they overlap.</p>
+<h2 id="traps">Traps</h2>
+<p>What goes wrong, how it shows, and what to do.</p>
+<ul>
+<li><strong>A manual rounds a dielectric thickness.</strong> The capacitance density it states will not match
+ε₀·εr/t at the rounded thickness. Add the density as a <code>Stated</code> value; if a stack file gives a
+thickness that reproduces it, prefer that and say so in <code>Sources</code>.</li>
+<li><strong>A metal's conductivity disagrees with its sheet resistance.</strong> Sheet resistance is per square,
+thickness is per film, and 1/(σ·t) should match the stated sheet resistance within a few percent for
+an evaporated or plated metal. A larger difference usually means the thickness in one document is a
+different stack (with or without a plating or seed layer).</li>
+<li><strong>One layer, two thicknesses.</strong> A process may offer the same metal at two thicknesses as an option.
+The option's rules are <code>Conditional</code>; the stackup describes the one the design uses.</li>
+<li><strong>Optional layers.</strong> A layer table may mark layers optional; rules on them apply only with the option.</li>
+<li><strong><em>min</em>, <em>max</em> and <em>fixed</em> share one column.</strong> The column decides the rule's kind, not the wording of
+its description. A <em>fixed</em> dimension is a minimum and a maximum at one value.</li>
+<li><strong>Rule numbers often encode a stream number</strong>, which is not a layer name. Match rules to layers by
+name in the manual's layer table.</li>
+<li><strong>Prose rules</strong> (&quot;must overlap&quot;, &quot;forbidden without&quot;, &quot;fingers are fed from one side&quot;) are either a
+<code>MustBeEmpty</code> rule on a derived region or a <code>Prose</code> unchecked rule a device's layout enforces.</li>
+<li><strong>Length is the longer side.</strong> <code>MinLength</code> and <code>MaxLength</code> measure each polygon's longer side. A
+resistor shorter than it is wide has its current-carrying length on the short side, and its length rule
+then measures its width. Where that can happen, keep the rule unchecked or measure a region whose long
+side is the length.</li>
+<li><strong>A maximum enclosure measures the whole enclosing polygon.</strong> <code>MaxEnclosure</code> from a metal to a via fails
+wherever the metal runs on as a line. Use it where the enclosing layer is drawn only around the enclosed
+one, such as a pad layer or an opening.</li>
+<li><strong>Rules qualified &quot;except ...&quot; are about the exception.</strong> A rule checked without its exception reports
+every excepted device. If the exception has a layer of its own, subtract it from the region; if it does
+not, the rule is <code>Conditional</code>.</li>
+<li><strong>Check every rule against a layout that breaks it.</strong> A rule whose region names a layer the design never
+draws, or a two-region rule with its regions swapped, checks nothing and reports nothing.</li>
+<li><strong>Validated sizes are a range, not a suggestion.</strong> A fitted model used outside them is an
+extrapolation; record the range in the device's parameters so <code>check</code> flags an instance outside it.</li>
+<li><strong>Model handbooks publish interfaces, not models.</strong> Parameter names, validated sizes and
+model-versus-measurement plots - no equations and no parameter values. The plots are images: useful to
+eyeball a fit, not data.</li>
+<li><strong>Bias at the instrument is not bias at the device.</strong> Measurement files may record the bias at the
+source, not at the device's terminals. Model Composer records where each data set's bias was measured;
+set it before fitting.</li>
+<li><strong>Loadpull files state harmonic loads.</strong> A power sweep at a load that is not 50 Ω usually also states
+the second-harmonic source and load. A comparison that leaves those at 50 Ω compares a different
+circuit.</li>
+<li><strong>The reference plane is stated per file.</strong> A loadpull or S-parameter file says where its plane is
+(at the device, or at the probe tips with pads). Two files with different planes are not comparable
+until one is moved; check the header of each before fitting or validating.</li>
+<li><strong>Gate current turns positive at high drive.</strong> Near compression the gate conducts forward, and a
+power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
+until that point and then departs from both.</li>
+<li><strong>A kit with no published device adds only its technology</strong> to a new workspace: there is no part
+library to reference yet. Publish, then add the kit again.</li>
+<li><strong>A tool kit's &quot;model accuracy&quot; project holds a test setup</strong>, not simulated results: data-file names
+and bias sweeps, with nothing to compare against unless the commercial tool is run.</li>
+</ul>
+
+<nav class="page-nav">
+  <a class="prev" href="model-data.html"><span class="dir">Previous</span><span class="name">Model Data</span></a>
+  <a class="next" href="cmodel.html"><span class="dir">Next</span><span class="name">Writing a .cmodel</span></a>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

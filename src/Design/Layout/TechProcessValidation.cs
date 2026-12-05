@@ -448,9 +448,11 @@ internal static class TechProcessValidation
         var devices = tech.Devices ?? [];
         var values = TechSourcePaths.ProcessValues(tech);
         int sourced = values.Count(v => TechSourcePaths.SourceOf(tech.Sources, v.Path) is not null);
+        // By NAME: a manual's fixed rule is a minimum and a maximum under its one rule number (brief-pk-3).
+        int checkedRules = tech.DrcRules.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count();
         string rules = unchecked_.Count == 0
-            ? $"{tech.DrcRules.Count} design rules checked, none kept unchecked"
-            : $"{tech.DrcRules.Count} design rules checked, {unchecked_.Count} NOT checked ({string.Join(", ", byReason)})";
+            ? $"{checkedRules} design rules checked, none kept unchecked"
+            : $"{checkedRules} design rules checked, {unchecked_.Count} NOT checked ({string.Join(", ", byReason)})";
         return P(TechProblemArea.Stackup, TechValidation.Ids.ProcessSummary, DiagnosticSeverity.Info,
             $"Process: {rules}; {devices.Count} devices, {devices.Count(d => d.Model is { Length: > 0 })} with a model; " +
             $"{sourced} of {values.Count} process values have a source (explain --sources lists the rest).");

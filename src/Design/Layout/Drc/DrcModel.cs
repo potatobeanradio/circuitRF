@@ -170,4 +170,20 @@ public sealed record DrcRunResult(
 
     /// <summary>True when nothing outstanding remains — waived violations do not count.</summary>
     public bool IsClean => ErrorCount == 0 && WarningCount == 0;
+
+    /// <summary>
+    /// The technology's <see cref="Technology.UncheckedRules"/> — the process's rules no
+    /// <see cref="DrcRule"/> expresses, which this run therefore did not check (brief-pk-3 R-pk3-3). Empty for
+    /// a technology that states none.
+    /// </summary>
+    public IReadOnlyList<UncheckedRule> Unchecked { get; init; } = [];
+
+    /// <summary>
+    /// What every surface ends its report with when <see cref="Unchecked"/> is not empty — "N rule(s) not
+    /// checked", each by name and reason — so a clean run never reads as "meets the process's rules". Null
+    /// when every stated rule was a <see cref="DrcRule"/>.
+    /// </summary>
+    public string? UncheckedSentence => Unchecked.Count == 0 ? null :
+        $"{Unchecked.Count} rule(s) of \"{TechnologyName}\" not checked: " +
+        string.Join(", ", Unchecked.Select(u => $"{u.Name} ({(u.Reason is { Length: > 0 } r ? r : "no reason given")})")) + ".";
 }

@@ -466,6 +466,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.cmodel.summary",
         "check.drc.info",
         "check.drc.note",
+        "check.drc.unchecked",   // brief-pk-3 R-pk3-3
         "check.elaboration.failed",
         "check.elaboration.note",
         "check.elaboration.warning",
@@ -522,6 +523,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.picture.no-drawing",
         "check.plugin.cannot-run-here",
         "check.plugin.summary",
+        "check.process-device.range",   // brief-pk-2: a placed process device outside its validated range
         "check.rail.no-reference-layer",
         "check.rail.order",
         "check.rail.summary",

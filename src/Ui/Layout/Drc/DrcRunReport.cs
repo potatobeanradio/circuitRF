@@ -39,5 +39,9 @@ public static class DrcRunReport
             messages.Warning($"DRC{tech}: {result.ErrorCount} error(s), {result.WarningCount} warning(s)" +
                              (result.WaivedCount > 0 ? $", {result.WaivedCount} waived" : "") +
                              " — see the DRC panel.");
+
+        // brief-pk-3 R-pk3-3: the LAST line, so a clean verdict is never the last word on a process
+        // whose rules were not all checked.
+        if (result.UncheckedSentence is { } notChecked) messages.Warning($"DRC — {notChecked}");
     }
 }

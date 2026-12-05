@@ -113,6 +113,19 @@ public static class DrcEngine
         DrcRunSettings?            settings = null,
         WBondCheckContext?         wires = null)
     {
+        // brief-pk-3 R-pk3-3: whatever the run did, the rules it could not check ride on its result, so
+        // every surface that reports it can say so — including the early returns below.
+        var result = RunRules(shapes, tech, waivers, settings, wires);
+        return tech?.UncheckedRules is { Count: > 0 } notChecked ? result with { Unchecked = notChecked } : result;
+    }
+
+    private static DrcRunResult RunRules(
+        IReadOnlyList<LayoutShape> shapes,
+        Technology?                tech,
+        IEnumerable<DrcWaiver>?    waivers,
+        DrcRunSettings?            settings,
+        WBondCheckContext?         wires)
+    {
         settings ??= DrcRunSettings.Default;
 
         // A design with wires but no technology still has assembly rules worth checking — the wires
@@ -264,6 +277,10 @@ public static class DrcEngine
                 case DrcRuleKind.Density:       CheckDensity(rule, regionA, violations);                break;
                 case DrcRuleKind.AntennaRatio:  CheckAntennaRatio(rule, regionA, regionB, netPieces, violations); break;
                 case DrcRuleKind.MustBeEmpty:   CheckMustBeEmpty(rule, regionA, violations);            break;
+                case DrcRuleKind.MaxWidth:      CheckMaxWidth(rule, regionA, violations);               break;
+                case DrcRuleKind.MinLength:
+                case DrcRuleKind.MaxLength:     CheckLength(rule, regionA, violations);                 break;
+                case DrcRuleKind.MaxEnclosure:  CheckMaxEnclosure(rule, regionA, regionB, violations);  break;
             }
         }
 
@@ -787,6 +804,74 @@ public static class DrcEngine
         foreach (var region in DrcRegions.Components(short_))
             if (Math.Abs(Clipper.Area(region)) > 0)
                 into.Add(Make(rule, region, netA: null, netB: null));
+    }
+
+    // ── Maximum enclosure (A may reach no further than e beyond B) ─────────────────────────────
+
+    /// <summary>
+    /// Each polygon of A that meets B must lie inside B grown by the value; what lies outside is the
+    /// marker. Grown SQUARE (mitred), because a drawn enclosure is a rectangle around a rectangle: grown
+    /// round, B would lose its corners and every correct enclosure would report four corner slivers. One
+    /// DBU of backoff, so an enclosure drawn exactly at the value passes — the width check's convention.
+    /// </summary>
+    private static void CheckMaxEnclosure(
+        DrcRule rule, Paths64 enclosing, Paths64 enclosed, List<DrcViolation> into)
+    {
+        if (enclosing.Count == 0 || enclosed.Count == 0) return;
+
+        var allowed = Clipper.InflatePaths(enclosed, rule.ValueDbu + WidthRadiusBackoffDbu, JoinType.Miter, EndType.Polygon, MiterLimit);
+        var enclosedBounds = DrcRegions.BoundsOf(enclosed);
+
+        foreach (var component in DrcRegions.Components(enclosing))
+        {
+            if (!DrcRegions.BoundsOf(component).Intersects(enclosedBounds)) continue;
+            if (Clipper.BooleanOp(ClipType.Intersection, component, enclosed, LayoutClipper.Rule).Count == 0) continue;
+
+            var beyond = Clipper.BooleanOp(ClipType.Difference, component, allowed, LayoutClipper.Rule);
+            foreach (var region in DrcRegions.Components(beyond))
+                if (Math.Abs(Clipper.Area(region)) > 0)
+                    into.Add(Make(rule, region, netA: null, netB: null));
+        }
+    }
+
+    // ── Maximum width ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The parts of the region wider than the value: what survives an erosion by half the value (plus the
+    /// backoff, so a shape drawn exactly at the value erodes to nothing), grown back and clipped to the
+    /// region so the marker is the too-wide part and not more.
+    /// </summary>
+    private static void CheckMaxWidth(DrcRule rule, Paths64 union, List<DrcViolation> into)
+    {
+        double radius = rule.ValueDbu / 2.0 + WidthRadiusBackoffDbu;
+        var eroded = Clipper.InflatePaths(union, -radius, JoinType.Miter, EndType.Polygon, MiterLimit);
+        if (eroded.Count == 0) return;
+
+        var grown = Clipper.InflatePaths(eroded, radius + WidthDilateOvershootDbu, JoinType.Miter, EndType.Polygon, MiterLimit);
+        var wide = Clipper.BooleanOp(ClipType.Intersection, grown, union, LayoutClipper.Rule);
+        foreach (var region in DrcRegions.Components(wide))
+            if (Math.Abs(Clipper.Area(region)) > 0)
+                into.Add(Make(rule, region, netA: null, netB: null));
+    }
+
+    // ── Minimum and maximum length ─────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Each polygon's length — the longer side of its smallest enclosing rectangle, the measurement LVS
+    /// recognition takes of a device body — against the value. The whole polygon is the marker, and the
+    /// length is reported as measured.
+    /// </summary>
+    private static void CheckLength(DrcRule rule, Paths64 region, List<DrcViolation> into)
+    {
+        bool max = rule.Kind == DrcRuleKind.MaxLength;
+        foreach (var component in DrcRegions.Components(region))
+        {
+            double length = Extraction.DeviceCandidates.MinimumAreaRectangle(component).Length;
+            // Half a DBU each way: a flattened or rotated rectangle drawn at the value must pass.
+            bool fails = max ? length > rule.ValueDbu + 0.5 : length < rule.ValueDbu - 0.5;
+            if (fails)
+                into.Add(Make(rule, component, netA: null, netB: null) with { MeasuredDbu = (long)Math.Round(length) });
+        }
     }
 
     // ── Minimum overlap ─────────────────────────────────────────────────────────────────────────

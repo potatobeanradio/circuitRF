@@ -584,6 +584,47 @@ public enum DrcRuleKind
     /// sort by the enum's value.</para>
     /// </summary>
     MustBeEmpty,
+
+    /// <summary>
+    /// Maximum width of the region: nowhere may it be wider than <see cref="DrcRule.ValueDbu"/>.
+    ///
+    /// <para>Width is <see cref="MinWidth"/>'s width — the diameter of the largest circle that fits inside
+    /// the shape at that place — so a 15 × 30 rectangle is 15 wide, and an L of two 10-wide arms is 10 wide
+    /// everywhere but the corner. A shape drawn exactly at the value passes. The marker is the part that is
+    /// too wide. A manual's <i>fixed</i> width is this rule and a <see cref="MinWidth"/> at one value,
+    /// both under the manual's rule number.</para>
+    /// </summary>
+    MaxWidth,
+
+    /// <summary>
+    /// Minimum LENGTH of each polygon of the region: the longer side of its smallest enclosing
+    /// rectangle, at whatever angle that rectangle lies (the measurement LVS recognition calls a
+    /// device's length).
+    ///
+    /// <para><b>Length is the longer side, always.</b> A resistor whose current-carrying length is its
+    /// SHORTER side — a short, wide body — measures its width here. Where a manual's length can be the
+    /// shorter side, measure a region whose long side is the length, or keep the rule unchecked. The
+    /// marker is the whole polygon.</para>
+    /// </summary>
+    MinLength,
+
+    /// <summary>
+    /// Maximum length of each polygon of the region — <see cref="MinLength"/>'s measurement, bounded from
+    /// above. A manual's <i>fixed</i> length is this rule and a <see cref="MinLength"/> at one value; a
+    /// <i>dimension</i> stated as one number for both sides ("pad dimension 20 max") is this rule alone,
+    /// since no side can exceed the longer one.
+    /// </summary>
+    MaxLength,
+
+    /// <summary>
+    /// Maximum margin by which region A may extend beyond region B: the enclosing region A, wherever it
+    /// meets B, must lie within B grown by <see cref="DrcRule.ValueDbu"/>.
+    ///
+    /// <para>Only the polygons of A that touch B are measured — an A nowhere near B is not this rule's
+    /// question. The marker is the part of A that reaches too far. A manual's <i>fixed</i> enclosure is
+    /// this rule and a <see cref="MinEnclosure"/> at one value.</para>
+    /// </summary>
+    MaxEnclosure,
 }
 
 /// <summary>
@@ -679,7 +720,7 @@ public sealed class DrcRule
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NeedsSecondRegion =>
         Kind is DrcRuleKind.MinSeparation or DrcRuleKind.MinEnclosure or DrcRuleKind.MinOverlap
-             or DrcRuleKind.AntennaRatio;
+             or DrcRuleKind.AntennaRatio or DrcRuleKind.MaxEnclosure;
 }
 
 /// <summary>
@@ -1300,6 +1341,25 @@ public sealed class DeviceRule
     /// already answers that.
     /// </remarks>
     public Dictionary<string, string> Parameters { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <b>A fingered device</b> — a transistor or a Schottky diode drawn as gate fingers across an active
+    /// region between ohmic contacts (brief-pk-3 R-pk3-4). The region whose connected components inside each
+    /// body are its FINGERS, in the same grammar: typically the gate where it crosses the active region,
+    /// <c>and(gate, active)</c>. Absent: an ordinary two-terminal rule.
+    /// </summary>
+    /// <remarks>
+    /// <para>With it, <see cref="Terminals"/> names two regions — the gate first, then the ohmic contacts —
+    /// and a body needs one more contact than it has fingers. A <c>Transistor</c> gets three terminals in the
+    /// order G, D, S: its contacts alternate along the channel, and with an even finger count the two outer
+    /// ones are the source; with an odd count nothing in the artwork tells source from drain, the first
+    /// contact is taken as source and the run says so. A <c>Diode</c> gets two: the gate is the anode and
+    /// every contact together the cathode.</para>
+    /// <para>A formula may then also use <c>Fingers</c> (the count), <c>FingerWidth</c> (each finger's
+    /// length across the active region — the unit gate width, in metres) and <c>FingerLength</c> (its
+    /// narrow side — the gate length). Fingers of different widths claim no <c>FingerWidth</c>.</para>
+    /// </remarks>
+    public string? Fingers { get; set; }
 
     /// <summary>
     /// <b>The body is metal that IS the device</b> — a microstrip line, a spiral, a via barrel

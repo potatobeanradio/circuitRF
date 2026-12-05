@@ -33324,3 +33324,40 @@ New Workspace and `circuitrf new process-kit` / `new workspace --process-kit`.
   elaboration.
 - Not done: a device declared with no `Model` does not appear greyed in the palette — an unpublished device has no
   part, so it is not listed at all.
+
+## Design rules as a manual states them, and a fingered device in LVS (PK-3, 2026-12-04)
+
+`brief-pk-3-design-rules-from-a-manual.md`. Four rule kinds, a "not checked" line on every DRC report, and
+LVS recognition of a transistor or Schottky diode drawn as fingers.
+
+**The invented manual, classified** (`tests/Ui.Tests/ProcessKits/InventedProcess.Manual`, 23 rows): 8 with a
+kind that already existed, 7 with one of the four added, 3 `NoRuleKind`, 2 `Conditional`, 2 `Prose`,
+1 `NotGeometric`. A manual's row shapes sort as follows. Width, spacing, enclosure and overlap minima are the
+old kinds. Most rules written in words are `MustBeEmpty` on a derived region. Width-dependent spacing ("where
+wider than N") is an opening, `interacting(M, sized(sized(M, -N/2), N/2))`, so it needed no new operator.
+What remained was maxima, lengths and *fixed* values, which is why the kinds added are `MaxWidth`,
+`MinLength`, `MaxLength` and `MaxEnclosure`. A fixed value is the min and max rule under one `Name`. A fixed
+SPACING was not added: "too far apart" needs a statement of which pairs count, and manuals never give one.
+Direction-only enclosures ("in X") were not added either; they sit inside fixed device constructions.
+
+- **`MaxEnclosure` grows B SQUARE, not round.** Round, a rectangle's corners sit e·√2 out and every correct
+  rectangle-in-rectangle enclosure reported four corner slivers.
+- **Length is the longer side of the minimum-area rectangle** (`DeviceCandidates.MinimumAreaRectangle`,
+  now internal so DRC and LVS measure one number). A short, wide resistor's length rule measures its width.
+  This is a trap on the `reference process-kits` page, not fixed: the artwork alone does not say which way
+  the current runs.
+- **Two drawing layers of ONE stackup conductor did not join where they overlapped.** The partition makes
+  pieces per drawing layer and joined them only through vias, so ohmic metal under the first metal, and a
+  gate under its pad, were separate nets. `DrcConnectivity.Compute` now unions overlapping pieces of a
+  conductor's different drawing layers. The join kind is `SameLayerTouch`, reported as a "touch". No
+  committed technology has a conductor with two drawing layers, so nothing existing changes.
+- **A comb defeats `InteriorPointOf`'s grid.** A gate, with its fingers joined by a bus, can miss the centre
+  and every point of the 7 × 7 grid. The fallback is a vertex of the piece eroded by one DBU.
+- **`DrcEngine.Run` wraps the rule loop** so `Unchecked` rides on every result, the early returns
+  included. `DrcRunResult.UncheckedSentence` is the one sentence: the Messages panel posts it last, and
+  `check` reports it as `check.drc.unchecked` (Warning, exit unchanged).
+- **A fingered rule** (`DeviceRule.Fingers`) needs one contact more than it has fingers. Contacts alternate
+  along the channel, which runs across the first finger's long side. With an even count the outer contacts
+  are the source; with an odd count the first is taken and `lvs.recognize.source-drain-undecided` says
+  so. Pieces of one terminal on several nets are reported as `lvs.recognize.contacts-split` and read on
+  the first piece's net.

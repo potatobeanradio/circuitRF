@@ -341,7 +341,15 @@ public sealed partial class DrcViolationRow : ObservableObject
             var    model  = _owner.Model;
             string value  = $"{LayoutUnits.Format(dbu, model.DisplayUnit, model.DbuPerMicron)} " +
                             $"{LayoutUnits.Suffix(model.DisplayUnit)}";
-            string kind   = Violation.Kind == DrcRuleKind.MinWidth ? "narrower than" : "closer than";
+            string kind   = Violation.Kind switch
+            {
+                DrcRuleKind.MinWidth     => "narrower than",
+                DrcRuleKind.MaxWidth     => "wider than",
+                DrcRuleKind.MinLength    => "shorter than",
+                DrcRuleKind.MaxLength    => "longer than",
+                DrcRuleKind.MaxEnclosure => "enclosed by more than",
+                _                        => "closer than",
+            };
             string nets   = Violation.Kind == DrcRuleKind.MinSpacing
                 ? $"  ({Violation.NetA ?? "unnamed"} ↔ {Violation.NetB ?? "unnamed"})"
                 : "";

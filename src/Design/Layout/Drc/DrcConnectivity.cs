@@ -30,7 +30,8 @@ internal sealed record DrcNetPiece(LayerKey Layer, Paths64 Paths, Bbox Bounds, i
 /// <summary>What joined two pieces — brief-lvs-2-shared-extraction.md R-lvs2-4a.</summary>
 public enum JoinKind
 {
-    /// <summary>Two pieces of metal meeting on one drawing layer.</summary>
+    /// <summary>Two pieces of metal meeting on one drawing layer — or overlapping on two drawing layers of one
+    /// stackup conductor, which draw the same metal.</summary>
     SameLayerTouch,
 
     /// <summary>A via barrel bridging a piece on one conductor to a piece on another.</summary>
@@ -323,6 +324,34 @@ internal static class DrcConnectivity
         {
             conductorLayers[c.StackupName] = c.DrawingLayers;
             conductorOrder.Add(c.StackupName);
+        }
+
+        // ── Two drawing layers of ONE conductor are one metal where they overlap ─────────────────
+        // brief-pk-3: a compound-semiconductor process draws its first metal over an ohmic contact and over
+        // a gate's pad with no via between them, so a stackup states that by giving the conductor all three
+        // drawing layers. Overlap (area, not an abutting edge) joins them, exactly as a same-layer overlap
+        // does inside one region. A conductor with one drawing layer — every shipped technology's — skips this.
+        foreach (var c in stackupConductors)
+        {
+            for (int i = 0; i < c.DrawingLayers.Count; i++)
+            for (int j = i + 1; j < c.DrawingLayers.Count; j++)
+            {
+                if (c.DrawingLayers[i] == c.DrawingLayers[j]) continue;
+                if (!byLayer.TryGetValue(c.DrawingLayers[i], out var onA) ||
+                    !byLayer.TryGetValue(c.DrawingLayers[j], out var onB)) continue;
+
+                foreach (int pa in onA)
+                foreach (int pb in onB)
+                {
+                    if (!pieces[pa].Bounds.Intersects(pieces[pb].Bounds)) continue;
+                    var meet = Clipper.BooleanOp(ClipType.Intersection, pieces[pa].Paths, pieces[pb].Paths, LayoutClipper.Rule);
+                    if (meet.Count == 0 || meet.Sum(r => Math.Abs(Clipper.Area(r))) <= 0) continue;
+                    if (!uf.Union(pa, pb)) continue;
+                    var box = DrcRegions.BoundsOf(meet);
+                    joins.Add(new PieceJoin(pa, pb, JoinKind.SameLayerTouch,
+                        (box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2, pieces[pa].Layer));
+                }
+            }
         }
 
         foreach (var via in tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Via))

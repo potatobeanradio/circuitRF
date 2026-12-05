@@ -2150,6 +2150,12 @@ internal static class CliDiagnostics
         "check.drc.note", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));
 
+    /// <summary>brief-pk-3 R-pk3-3 — the process's rules the design-rule check could not check, by name and reason. A
+    /// warning: a run that passes every checked rule has still not shown the layout meets these.</summary>
+    public static Diagnostic CheckDrcUnchecked(string path, string text) => Diagnostic.Create(
+        "check.drc.unchecked", DiagnosticSeverity.Warning,
+        "{path}: {text}", ("path", path), ("text", text));
+
     /// <summary>What the design-rule check says about what it checked (the labels it skips), which is not a finding.</summary>
     public static Diagnostic CheckDrcInfo(string path, string text) => Diagnostic.Create(
         "check.drc.info", DiagnosticSeverity.Info,

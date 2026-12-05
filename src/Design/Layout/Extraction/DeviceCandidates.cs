@@ -89,7 +89,17 @@ public sealed record DeviceCandidate(
     /// artwork gave this device, where it gave one.
     /// </summary>
     public IReadOnlyList<string> Components { get; init; } = [];
+
+    /// <summary>The fingers inside this body, where the rule names a <c>Fingers</c> region (brief-pk-3 R-pk3-4) —
+    /// in order along the channel. Empty otherwise.</summary>
+    public IReadOnlyList<DeviceFinger> Fingers { get; init; } = [];
 }
+
+/// <summary>
+/// One finger of a fingered device: its smallest enclosing rectangle's long side (the unit gate width) and
+/// short side (the gate length), in DBU, the unit direction of the long side, and its centre.
+/// </summary>
+public readonly record struct DeviceFinger(double LengthDbu, double WidthDbu, double AxisX, double AxisY, long X, long Y);
 
 /// <summary>The geometric half of tier-3 recognition — R-lvs14-3.</summary>
 public static class DeviceCandidates
@@ -134,7 +144,7 @@ public static class DeviceCandidates
     public static IReadOnlyList<DeviceCandidate> Find(
         IReadOnlyList<LayoutShape> copper, Technology? tech,
         DrcLayerExpr body, IReadOnlyList<DrcLayerExpr> terminals,
-        out IReadOnlyCollection<LayerKey> missingLayers, CopperCut? cut = null)
+        out IReadOnlyCollection<LayerKey> missingLayers, CopperCut? cut = null, DrcLayerExpr? fingers = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(terminals);
@@ -179,6 +189,9 @@ public static class DeviceCandidates
             foreach (var component in DrcRegions.Components(terminalEval.Evaluate(terminals[slot])))
                 terminalPieces.Add((slot, component, layers));
         }
+
+        // brief-pk-3 R-pk3-4: a fingered rule's fingers, evaluated once on the uncut layers like the bodies.
+        List<Paths64> fingerPieces = fingers is null ? [] : DrcRegions.Components(eval.Evaluate(fingers));
 
         missingLayers = ReferenceEquals(terminalEval, eval)
             ? eval.MissingLayers
@@ -238,6 +251,7 @@ public static class DeviceCandidates
                 DrcRegions.ToRings(component))
             {
                 Components = NamesInside(named, component, bounds),
+                Fingers = FingersIn(fingerPieces, component, bounds),
             });
         }
 
@@ -296,6 +310,25 @@ public static class DeviceCandidates
         return new CopperCut(byLayer);
     }
 
+    /// <summary>The finger pieces that lie in this body, each measured, in order along the channel — the
+    /// direction across the first finger's long side.</summary>
+    private static IReadOnlyList<DeviceFinger> FingersIn(List<Paths64> pieces, Paths64 body, Bbox bounds)
+    {
+        if (pieces.Count == 0) return [];
+        var found = new List<DeviceFinger>();
+        foreach (var piece in pieces)
+        {
+            var box = BoundsOf(piece);
+            if (!box.Intersects(bounds)) continue;
+            if (Clipper.Intersect(body, piece, LayoutClipper.Rule).Count == 0) continue;
+            var (length, width, ax, ay) = MinimumAreaRectangle(piece);
+            found.Add(new DeviceFinger(length, width, ax, ay, (box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2));
+        }
+        if (found.Count < 2) return found;
+        double cx = -found[0].AxisY, cy = found[0].AxisX;
+        return [.. found.OrderBy(f => f.X * cx + f.Y * cy)];
+    }
+
     /// <summary>The distinct Components of <paramref name="named"/> whose centre is inside the
     /// body — <c>Regions.Contains</c> decides, the partition's own containment test.</summary>
     private static IReadOnlyList<string> NamesInside(List<LayoutShape> named, Paths64 component, Bbox bounds)
@@ -342,6 +375,12 @@ public static class DeviceCandidates
             if (Regions.Contains(component, x, y)) return (x, y);
         }
 
+        // A comb — a transistor's gate, fingers joined by a bus — can miss every grid point. A vertex of the
+        // shape eroded by a DBU lies inside it whatever its outline.
+        foreach (var ring in Clipper.InflatePaths(component, -1, JoinType.Miter, EndType.Polygon))
+            foreach (var p in ring)
+                if (Regions.Contains(component, p.X, p.Y)) return (p.X, p.Y);
+
         return (cx, cy);   // reported as "on no copper" by the caller, which is the honest answer
     }
 
@@ -358,8 +397,11 @@ public static class DeviceCandidates
     /// <para>An axis-aligned bounding box would have been one line and would be wrong for exactly
     /// the artwork this is for: a NiCr resistor drawn at 30° measures longer and much wider than it
     /// is, and R = ρ·L/W would come out low by a factor of several with nothing saying so.</para>
+    ///
+    /// <para>Also what the DRC's length kinds measure (<c>DrcRuleKind.MinLength</c>/<c>MaxLength</c>), so a
+    /// rule's "length" and a recognised device's are one number.</para>
     /// </remarks>
-    private static (double Length, double Width, double AxisX, double AxisY)
+    internal static (double Length, double Width, double AxisX, double AxisY)
         MinimumAreaRectangle(Paths64 component)
     {
         var hull = ConvexHull(component);
