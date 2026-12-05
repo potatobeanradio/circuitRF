@@ -39,6 +39,37 @@ public sealed class ValidationServiceTests(ITestOutputHelper output)
         Assert.False(perturbed.Passed);
     }
 
+    /// <summary>brief-pk-5a R-pk5a-7: S judged at stated biases over a stated band, with S11 and S22 as the complex VSWR
+    /// between model and measurement; a bias the data does not hold is refused naming the nearest.</summary>
+    [Fact]
+    public void SParams_AtStatedBiasesAndBand_ReportTheReflectionsAsAVswr()
+    {
+        string cmc = ExportFixture.Document();
+        var settings = ValidationSettings.Default with
+        {
+            SBiases = [(-0.6, 6.0)], SBand = (1e9, 6e9),
+            Tolerances = ValidationTolerances.Default with { SVswr = 1.05 },
+        };
+        var item = Assert.Single(ModelValidation.RunFile(cmc, settings: settings).Items);
+        output.WriteLine(item.Line);
+        Assert.Equal(1, item.Count);
+        Assert.Contains(item.Conditions, c => c.Contains("2 point(s) of the data's 4"));
+        var s11 = Assert.Single(item.Metrics, m => m.Name == "S11 VSWR max");
+        Assert.InRange(s11.Value, 1, 1.05);
+        Assert.True(item.Passed, item.Line);
+
+        // The settings survive the document, and a stated signed error is graded by its size.
+        var back = ValidationSettings.Parse(settings.ToJson(), "Settings");
+        Assert.Equal(settings.SBiases, back.SBiases);
+        Assert.Equal(settings.SBand, back.SBand);
+        Assert.Equal(1.05, back.Tolerances.SVswr);
+        Assert.NotEqual(Grade.Green, ReportGrades.Of(-0.3, 0.25));
+
+        var refused = ModelValidation.RunFile(cmc, settings: ValidationSettings.Default with { SBiases = [(-0.5, 6.0)] });
+        Assert.Empty(refused.Items);
+        Assert.Contains(refused.Notes, n => n.Contains("the nearest is Vgs -0.6 V, Vds 6 V"));
+    }
+
     [Fact]
     public void PowerSweep_MatchesTheTruthsHb_AndItsTestbenchRunsThroughTheHbVerb()
     {

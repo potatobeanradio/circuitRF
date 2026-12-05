@@ -1122,6 +1122,18 @@ PAE in points. `model validate --json` gives each number and its tolerance in th
 use the file's `Pin`, which the bench drives as available power. A sweep at the probe plane is simulated through the
 document's pads, and one that states `IdQuiescent` is biased for it (see [Model data › A power sweep](model-data.html#format-sat)).
 
+An S-parameter set is compared over every bias and frequency it holds unless `Steps.Validate.Settings` narrows it.
+`SBiases` lists the `[Vgs, Vds]` pairs to judge, each matching one of the data's biases within 1 mV. Use it to
+judge a model where a circuit runs it, as a kit's own model report does. `SBand` gives `[low, high]` in Hz. Beside
+|ΔS| the item reports S11 and S22 as the VSWR between model and measurement: the median, and the largest over the
+biases and band judged. The VSWR is graded only when `Tolerances.SVswr` is set. Over a whole grid, a reflection near
+the edge of the Smith chart makes the largest VSWR unbounded however good the fit.
+
+```json
+"Validate": { "Settings": { "SBiases": [[-0.8, 6], [-0.4, 6]], "SBand": [1e9, 18e9],
+                            "Tolerances": { "SVswr": 2 } } }
+```
+
 | Plot tab | Shows |
 |---|---|
 | S, Smith | S at the measurement plane at the cursor's bias, measured (symbols) against model (lines) |

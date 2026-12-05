@@ -2930,6 +2930,15 @@ errors: the small-signal gain, at the lowest drive, and the output power and PAE
 PAE in points. <code>model validate --json</code> gives each number and its tolerance in the item's <code>values</code>. Gain and PAE both
 use the file's <code>Pin</code>, which the bench drives as available power. A sweep at the probe plane is simulated through the
 document's pads, and one that states <code>IdQuiescent</code> is biased for it (see <a href="model-data.html#format-sat">Model data › A power sweep</a>).</p>
+<p>An S-parameter set is compared over every bias and frequency it holds unless <code>Steps.Validate.Settings</code> narrows it.
+<code>SBiases</code> lists the <code>[Vgs, Vds]</code> pairs to judge, each matching one of the data's biases within 1 mV. Use it to
+judge a model where a circuit runs it, as a kit's own model report does. <code>SBand</code> gives <code>[low, high]</code> in Hz. Beside
+|ΔS| the item reports S11 and S22 as the VSWR between model and measurement: the median, and the largest over the
+biases and band judged. The VSWR is graded only when <code>Tolerances.SVswr</code> is set. Over a whole grid, a reflection near
+the edge of the Smith chart makes the largest VSWR unbounded however good the fit.</p>
+<pre><code class="language-json">&quot;Validate&quot;: { &quot;Settings&quot;: { &quot;SBiases&quot;: [[-0.8, 6], [-0.4, 6]], &quot;SBand&quot;: [1e9, 18e9],
+                            &quot;Tolerances&quot;: { &quot;SVswr&quot;: 2 } } }
+</code></pre>
 <table>
 <thead>
 <tr>

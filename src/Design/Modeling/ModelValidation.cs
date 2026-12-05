@@ -50,6 +50,9 @@ public sealed record ValidationTolerances
     public double AmPmDegrees { get; init; } = 5;
     /// <summary>The mismatch between measured and model impedances — Zin at compression, the MXP and MXE loads — as a VSWR.</summary>
     public double ImpedanceVswr { get; init; } = 1.5;
+    /// <summary>The largest S11 and S22 complex VSWR between model and measurement over the S item's biases and band (brief-pk-5a
+    /// R-pk5a-7). Null: reported, not graded — over a whole grid two near-open reflections read as an unbounded VSWR.</summary>
+    public double? SVswr { get; init; }
 
     public static ValidationTolerances Default { get; } = new();
 }
@@ -68,11 +71,16 @@ public sealed record ValidationSettings
     /// <summary>Where <see cref="Compression"/> is measured from: the gain's running maximum (the default) or its
     /// small-signal value at the lowest drive.</summary>
     public CompressionType CompressionType { get; init; } = CompressionType.Gmax;
+    /// <summary>The biases an S item is judged at, each the data's own (Vgs, Vds) to 1 mV (brief-pk-5a R-pk5a-7). Empty: every
+    /// bias. A kit judges its model at a few operating biases, not over the whole grid.</summary>
+    public IReadOnlyList<(double Vgs, double Vds)> SBiases { get; init; } = [];
+    /// <summary>The band, Hz, an S item is judged over; null: every frequency.</summary>
+    public (double Low, double High)? SBand { get; init; }
 
     public static ValidationSettings Default { get; } = new();
 
-    private static readonly string[] Keys = ["Tolerances", "DataSets", "MaxHarmonic", "Compression", "CompressionReference", "CompressionType"];
-    private static readonly string[] ToleranceKeys = ["SMedian", "S95", "IvRelative", "PowerDb", "EfficiencyPoints", "AmPmDegrees", "ImpedanceVswr"];
+    private static readonly string[] Keys = ["Tolerances", "DataSets", "MaxHarmonic", "Compression", "CompressionReference", "CompressionType", "SBiases", "SBand"];
+    private static readonly string[] ToleranceKeys = ["SMedian", "S95", "IvRelative", "PowerDb", "EfficiencyPoints", "AmPmDegrees", "ImpedanceVswr", "SVswr"];
 
     public static ValidationSettings Parse(JsonNode node, string f)
     {
@@ -94,6 +102,9 @@ public sealed record ValidationSettings
                 PowerDb = P("PowerDb", t.PowerDb), EfficiencyPoints = P("EfficiencyPoints", t.EfficiencyPoints),
                 AmPmDegrees = P("AmPmDegrees", t.AmPmDegrees), ImpedanceVswr = P("ImpedanceVswr", t.ImpedanceVswr) is var w && w > 1 ? w
                     : throw new CmcFormatException($"{f}.Tolerances.ImpedanceVswr", $"{w} is not a VSWR above 1."),
+                SVswr = CmcExtrinsic.Num(to, "SVswr", $"{f}.Tolerances.SVswr") is { } sv
+                    ? sv > 1 ? sv : throw new CmcFormatException($"{f}.Tolerances.SVswr", $"{sv} is not a VSWR above 1.")
+                    : null,
             };
         }
         int harm = (int)(CmcExtrinsic.Num(o, "MaxHarmonic", $"{f}.MaxHarmonic") ?? 5);
@@ -114,8 +125,24 @@ public sealed record ValidationSettings
             ctype = r == "Gmax" ? CompressionType.Gmax : r == "Gss" ? CompressionType.Gss
                 : throw new CmcFormatException($"{f}.CompressionType", $"'{r}' is not Gmax or Gss.");
         }
+        var biases = new List<(double, double)>();
+        if (o["SBiases"] is { } bn)
+        {
+            if (bn is not JsonArray ba) throw new CmcFormatException($"{f}.SBiases", "it is not a list of [Vgs, Vds] pairs.");
+            for (int i = 0; i < ba.Count; i++)
+                biases.Add(ba[i] is JsonArray { Count: 2 } pair && Real(pair[0]) is { } bg && Real(pair[1]) is { } bd ? (bg, bd)
+                    : throw new CmcFormatException($"{f}.SBiases[{i}]", "it is not a [Vgs, Vds] pair of numbers."));
+        }
+        (double, double)? band = null;
+        if (o["SBand"] is { } fn)
+        {
+            band = fn is JsonArray { Count: 2 } fa && Real(fa[0]) is { } lo && Real(fa[1]) is { } hi && lo >= 0 && hi > lo ? (lo, hi)
+                : throw new CmcFormatException($"{f}.SBand", "it is not a [low, high] pair of frequencies in Hz, low below high.");
+        }
         return new ValidationSettings
         {
+            SBiases = biases,
+            SBand = band,
             Tolerances = t,
             DataSets = o["DataSets"] is { } d ? CurrentFitSettings.Names(d, $"{f}.DataSets") : [],
             MaxHarmonic = harm,
@@ -125,17 +152,26 @@ public sealed record ValidationSettings
         };
     }
 
+    private static double? Real(JsonNode? n) =>
+        n is JsonValue v && v.TryGetValue<double>(out double x) && double.IsFinite(x) ? x : null;
+
     public JsonNode ToJson()
     {
         var o = new JsonObject();
         var t = Tolerances;
         if (t != ValidationTolerances.Default)
-            o["Tolerances"] = new JsonObject
+        {
+            var to = new JsonObject
             {
                 ["SMedian"] = t.SMedian, ["S95"] = t.S95, ["IvRelative"] = t.IvRelative,
                 ["PowerDb"] = t.PowerDb, ["EfficiencyPoints"] = t.EfficiencyPoints,
                 ["AmPmDegrees"] = t.AmPmDegrees, ["ImpedanceVswr"] = t.ImpedanceVswr,
             };
+            if (t.SVswr is { } sv) to["SVswr"] = sv;
+            o["Tolerances"] = to;
+        }
+        if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
+        if (SBand is { } sb) o["SBand"] = new JsonArray(sb.Low, sb.High);
         if (DataSets.Count > 0) o["DataSets"] = new JsonArray([.. DataSets.Select(n => (JsonNode)n)]);
         if (MaxHarmonic != 5) o["MaxHarmonic"] = MaxHarmonic;
         if (Compression != 3) o["Compression"] = Compression;
@@ -342,6 +378,7 @@ public static class ModelValidation
         double[] f = nd.FrequenciesHz!;
         var points = Enumerable.Range(0, nd.Count).Where(k => !nd.Points[k].Excluded).ToArray();
         if (points.Length == 0) throw new ModelingException(set.Name, "every bias point is excluded.");
+        points = SelectedBiases(ctx, set, nd, points);
         ctx.Rc?.BeginStage($"Validating S of {set.Name}", points.Length);
 
         int nf = f.Length;
@@ -367,22 +404,41 @@ public static class ModelValidation
         if (plane is ReferencePlane.Instrument or ReferencePlane.Probe)
             modelData = PadDeembedding.Load(CmcExtrinsic.Pads(ctx.Doc), ctx.Dir).Embed(modelData, set.Name, ctx.Rc);
 
+        // The band judged (R-pk5a-7): every frequency, or the settings' SBand.
+        var band = Enumerable.Range(0, nf).Where(q => ctx.Settings.SBand is not { } sb || (f[q] >= sb.Low && f[q] <= sb.High)).ToArray();
+        if (band.Length == 0)
+            throw new ModelingException(set.Name, $"no frequency of the data ({GHz(f[0])} – {GHz(f[^1])} GHz) is inside the validation's SBand.");
+
         var all = new List<double>();
+        var vswr11 = new List<double>();
+        var vswr22 = new List<double>();
         var perBias = Enumerable.Repeat(double.NaN, nd.Count).ToArray();
         foreach (int k in points)
         {
             double ss = 0;
-            for (int q = 0; q < nf * 4; q++)
+            foreach (int q in band)
             {
-                double d = Complex.Abs(modelData.S![k * nf * 4 + q] - nd.S[k * nf * 4 + q]);
-                all.Add(d);
-                ss += d * d;
+                int o = (k * nf + q) * 4;
+                for (int e = 0; e < 4; e++)
+                {
+                    double d = Complex.Abs(modelData.S![o + e] - nd.S[o + e]);
+                    all.Add(d);
+                    ss += d * d;
+                }
+                // The complex VSWR between the two answers, the repository's rule for comparing reflections.
+                vswr11.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o], modelData.S![o]));
+                vswr22.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o + 3], modelData.S![o + 3]));
             }
-            perBias[k] = Math.Sqrt(ss / (nf * 4));
+            perBias[k] = Math.Sqrt(ss / (band.Length * 4));
         }
         all.Sort();
         double median = Quantile(all, 0.5), p95 = Quantile(all, 0.95);
         bool pass = median <= ctx.Tol.SMedian && p95 <= ctx.Tol.S95;
+        double Worst(List<double> v) => v.Any(x => !double.IsFinite(x)) ? double.PositiveInfinity : v.Max();
+        vswr11.Sort(); vswr22.Sort();
+        double max11 = Worst(vswr11), max22 = Worst(vswr22);
+        double vswrTol = ctx.Tol.SVswr ?? double.NaN;
+        if (ctx.Tol.SVswr is { } sv) pass &= max11 <= sv && max22 <= sv;
 
         var point = PointAxis(nd);
         // i and j, not two axes called "port": a Data Display slice binds to an axis by NAME, so two of one name pin together.
@@ -394,7 +450,8 @@ public static class ModelValidation
         ds.Add("dS", new DataCube([point], perBias));
         ds.Add("Vgs", new DataCube([point], [.. nd.Points.Select(p => p.Vgs)]));
         ds.Add("Vds", new DataCube([point], [.. nd.Points.Select(p => p.Vds)]));
-        string line = $"S {set.Name}: |ΔS| median {G(median)}, 95 % {G(p95)} {Mark(pass)}";
+        string line = $"S {set.Name}: |ΔS| median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
+                      $"max {G(max11)} · S22 median {G(Quantile(vswr22, 0.5))}, max {G(max22)} {Mark(pass)}";
         int k0 = points[0];
         var ambient = points.Select(k => AmbientOf(set, nd.Points[k])).ToList();
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
@@ -403,15 +460,40 @@ public static class ModelValidation
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
-                $"Frequency: {GHz(f[0])} – {GHz(f[^1])} GHz, {f.Length} point(s)",
+                $"Frequency: {GHz(f[band[0]])} – {GHz(f[band[^1]])} GHz, {band.Length} point(s)" +
+                (band.Length < nf ? $" of the data's {nf}, the validation's SBand" : ""),
                 $"Ports: {G(nd.Z0)} Ω, bias through ideal tees (1 H, 1 F)" +
                 (plane is ReferencePlane.Instrument or ReferencePlane.Probe ? $"; the model's S re-embedded in the pads to the {Plane(plane)} plane" : ""),
                 Ambient(ctx, ambient),
                 "Solver: linear S-parameters at the DC operating point of each bias",
             ],
-            Metrics = [new("|ΔS| median", median, ctx.Tol.SMedian, ""), new("|ΔS| 95th percentile", p95, ctx.Tol.S95, "")],
+            Metrics =
+            [
+                new("|ΔS| median", median, ctx.Tol.SMedian, ""), new("|ΔS| 95th percentile", p95, ctx.Tol.S95, ""),
+                new("S11 VSWR max", max11, vswrTol, ""), new("S22 VSWR max", max22, vswrTol, ""),
+            ],
             Count = points.Length,
         };
+    }
+
+    /// <summary>
+    /// The S points the item is judged at (R-pk5a-7): every one, or each of the settings' SBiases, matched to the data's own
+    /// bias within 1 mV. A stated bias the data does not hold is a refusal naming the nearest it does.
+    /// </summary>
+    private static int[] SelectedBiases(Context ctx, CmcDataSet set, NormalisedData nd, int[] points)
+    {
+        if (ctx.Settings.SBiases.Count == 0) return points;
+        var chosen = new List<int>();
+        foreach (var (g, d) in ctx.Settings.SBiases)
+        {
+            int best = points.MinBy(k => Math.Abs(nd.Points[k].Vgs - g) + Math.Abs(nd.Points[k].Vds - d));
+            var p = nd.Points[best];
+            if (Math.Abs(p.Vgs - g) > 1e-3 || Math.Abs(p.Vds - d) > 1e-3)
+                throw new ModelingException(set.Name, $"it holds no S at Vgs {G(g)} V, Vds {G(d)} V (the validation's SBiases); " +
+                                                      $"the nearest is Vgs {G(p.Vgs)} V, Vds {G(p.Vds)} V.");
+            if (!chosen.Contains(best)) chosen.Add(best);
+        }
+        return [.. chosen.Order()];
     }
 
     // ── DC I–V ────────────────────────────────────────────────────────────────

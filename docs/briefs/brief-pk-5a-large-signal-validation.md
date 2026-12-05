@@ -49,7 +49,7 @@ and reports that voltage beside the stated one. **Done** for power sweeps, same 
 
 Gain is `Pout − Pin` with the file's `Pin`; PAE uses the same `Pin`, as the file's own PAE column does. **Done.**
 
-### R-pk5a-5 — A dispersion-fitted model under drive
+### R-pk5a-5 — A dispersion-fitted model under drive (deferred)
 
 A model fitted with `Dispersion` compressed about 20 dB early in harmonic balance. **Cause found:** the wall of
 R-pk5a-0 in `IdRF`. The slow term follows the cycle average of `IdDC − IdRF`, so a wall in `IdRF` shifts the whole
@@ -58,7 +58,10 @@ waveform by hundreds of milliamps. Under `Tangent` the average current is right.
 - The `IdRF` fit's own accuracy at the operating bias: its S21 error there was no smaller than without dispersion.
 - Under drive at the knee it draws negative current.
 
-Each needs one test on invented data before it is called fixed.
+Each needs one test on invented data before it is called fixed. **Deferred by the owner.** Rerun through the verb with
+the tangent law, the probe-plane pads and the quiescent bias, the dispersion model still never reaches P3dB, and its
+small-signal gain is 1.3–1.7 dB low. The formulation is the one MC-7 specifies, so a fix belongs to the fit, not to the
+equation.
 
 ### R-pk5a-6 — A copied `.cmc`
 
@@ -71,7 +74,11 @@ The export's refusal now names the folder and both remedies. **Done**,
 A kit's model handbook compares S at a handful of operating biases, not over the whole measured grid, and a fit is
 judged there. `model validate` gives one |ΔS| median and 95th percentile over every bias and frequency. Add a bias and
 frequency selection to the S item (stated in the `.cmc`'s validation settings), and report S11/S22 as the complex VSWR
-between model and measurement beside |ΔS|, per the repository's benchmarking rule. **Open.**
+between model and measurement beside |ΔS|, per the repository's benchmarking rule. **Done**: `Steps.Validate.Settings`
+`SBiases` (each matched to a data bias within 1 mV, else refused naming the nearest), `SBand`, and `Tolerances.SVswr`.
+Without that tolerance the VSWR is reported and not graded, because over a whole grid a near-open reflection makes the
+largest VSWR unbounded. The verb's six-bias VSWR matched an independent script to three figures.
+`ValidationServiceTests.SParams_AtStatedBiasesAndBand_ReportTheReflectionsAsAVswr`.
 
 ## The P3dB gate
 

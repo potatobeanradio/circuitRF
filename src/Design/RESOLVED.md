@@ -33396,3 +33396,14 @@ refit stamps the new digest.
 - PAE is formed with the file's `Pin` as available power, as the bench drives it and as the file's own PAE column is.
   The delivered power it used before compared a different quantity at a mismatched source.
 - `IdQuiescent` is found by bracketing from the stated gate voltage and bisecting DC solves of the model.
+
+**S judged where a circuit runs the model (R-pk5a-7).** `Steps.Validate.Settings` takes `SBiases`, `SBand` and
+`Tolerances.SVswr`. S11 and S22 are reported as the complex VSWR between model and measurement
+(`RfHelpers.VswrFromGamma`), median and largest. The largest is **not graded unless `SVswr` is set**: on a whole grid a
+pinched-off input sits near |Γ| = 1, where a fraction of a degree reads as a VSWR in the hundreds or thousands.
+- A metric with no finite tolerance is reported, not graded (`ReportGrades` skips it).
+- `ReportGrades.Of` now grades `|value|`. The compression metrics are signed, and a negative miss used to grade Green
+  however large.
+- A refused S item, such as an `SBiases` pair the data does not hold, becomes a "not validated" note. Like every refused
+  item, it does not fail the run's `Passed`; that is the existing behaviour for all refusals.
+

@@ -146,7 +146,9 @@ public static class ReportGrades
 
     /// <summary>A measure against its tolerance: within, Green; within <see cref="WarnFactor"/> of it, Yellow; beyond, Red.</summary>
     public static Grade Of(double value, double tolerance) =>
-        !double.IsFinite(value) ? Grade.Red : value <= tolerance ? Grade.Green : value <= WarnFactor * tolerance ? Grade.Yellow : Grade.Red;
+        // A signed error (a compression point's, brief-pk-5a) is graded by its size.
+        !double.IsFinite(value) ? Grade.Red : Math.Abs(value) <= tolerance ? Grade.Green
+        : Math.Abs(value) <= WarnFactor * tolerance ? Grade.Yellow : Grade.Red;
 
     /// <summary>Points that did not converge: none, Green; up to <see cref="ConvergenceWarn"/>, Yellow; more, Red.</summary>
     public static Grade Convergence(int failed, int count) =>
@@ -159,9 +161,12 @@ public static class ReportGrades
     /// <summary>A validation item's row: its worst measure, and its convergence.</summary>
     public static ScoreRow Row(string section, ValidationItem item)
     {
-        var grades = item.Metrics.Select(m => Of(m.Value, m.Tolerance)).Append(Convergence(item.Failed, item.Count)).ToArray();
+        // A metric with no tolerance is reported, not graded (an S item's VSWR unless SVswr is set).
+        var grades = item.Metrics.Where(m => double.IsFinite(m.Tolerance)).Select(m => Of(m.Value, m.Tolerance))
+                                 .Append(Convergence(item.Failed, item.Count)).ToArray();
         var grade = Worst(grades);
-        string result = string.Join(" · ", item.Metrics.Select(m => $"{m.Name} {G(m.Value)}{Unit(m.Unit)} (tolerance {G(m.Tolerance)}{Unit(m.Unit)})"));
+        string result = string.Join(" · ", item.Metrics.Select(m => $"{m.Name} {G(m.Value)}{Unit(m.Unit)}" +
+            (double.IsFinite(m.Tolerance) ? $" (tolerance {G(m.Tolerance)}{Unit(m.Unit)})" : " (reported)")));
         if (item.Failed > 0) result += $" · {item.Failed} of {item.Count} did not converge";
         string what = item.Kind switch
         {
