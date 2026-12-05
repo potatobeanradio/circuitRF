@@ -398,6 +398,9 @@ programmer — MATLAB/Python scripting experience plus an AI assistant is plenty
 - **Every numerical change needs a `testdata/` regression test** within the tolerance the PRD states.
 - The core is **MIT** — never ingest GPL code.
 - Each subsystem has a `CLAUDE.md` with its local conventions; read the relevant one before diving in.
+- **Every commit is authored by the person responsible for it.** An AI assistant may write the code and be credited
+  as a co-author, but it is never a commit's author. A pull request with such a commit fails the *PR authors* check,
+  which prints the command that rewrites the author, and is not merged until it passes.
 
 Substantial issues or new features should be discussed before a large PR, so we can point you at the right design
 note (and save you rework).

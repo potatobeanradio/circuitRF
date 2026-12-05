@@ -1,0 +1,37 @@
+# Fails a pull request any of whose commits has an AI assistant (Claude) as its AUTHOR. Every merged commit is
+# authored by the human responsible for it; crediting the assistant as a co-author is allowed. The failure prints
+# the commits and the command that rewrites their author. A pull request whose commits cannot be changed is not
+# merged.
+#
+# WHY pull_request_target: the check runs from main's copy of this file and of the script, so a pull request
+# cannot edit the check to pass it. It only READS the pull request's commits (git log) and never checks out,
+# builds or runs their content, which is what makes pull_request_target safe here.
+name: PR authors
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-authors-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  human-authors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the pull request's commits (read only)
+        run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/remotes/pr/head"
+
+      - name: Every commit is authored by a human
+        run: python3 .github/scripts/check_pr_authors.py "$(git merge-base ${{ github.event.pull_request.base.sha }} refs/remotes/pr/head)" refs/remotes/pr/head
