@@ -1670,9 +1670,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // technology, which is how every new layout and placed line in it follows the preference.
             // brief vendorlib-1 R-vl1-4c: the user's own vendor libraries (each one ticked Use in new
             // workspaces), passed as an argument — WorkspaceCreate reads no preference.
+            // brief-pk-2 R-pk2-2: on a process kit, the kit's technology and devices are referenced, never copied, so the
+            // preferred unit is the kit's own and is not written into it.
             cwsPath = WorkspaceCreate.Create(result.ParentDir, result.Name, result.TechnologyId,
-                                             PreferredUnits.Length,
-                                             UserVendorLibraries.ForNewWorkspace()).CwsPath;
+                                             result.ProcessKitDir is null ? PreferredUnits.Length : null,
+                                             UserVendorLibraries.ForNewWorkspace(), result.ProcessKitDir).CwsPath;
 
             // Update tracked location to the chosen parent (seeds the next New Workspace dialog).
             _lastWorkspaceParentDir = result.ParentDir;
@@ -7661,6 +7663,35 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             report, outcome, workspaceOpen: CurrentWorkspacePath is not null);
         if (placeable) Messages.Success($"Import PDK — {sentence}");
         else           Messages.Warning($"Import PDK — {sentence}");
+    }
+
+    /// <summary>
+    /// File ▸ New ▸ Process Kit… (brief-pk-2 R-pk2-1): the dialog, then <see cref="CircuitRF.Design.ProcessKits.ProcessKits.Create"/> —
+    /// the function <c>circuitrf new process-kit</c> calls. Needs no open workspace: a kit is not part of one.
+    /// </summary>
+    [RelayCommand]
+    private async Task NewProcessKit(Window? owner)
+    {
+        var window = ResolveOwner(owner);
+        if (window is null) return;
+        string? parent = CurrentWorkspacePath is { } cws ? Path.GetDirectoryName(Path.GetDirectoryName(cws)) : _lastWorkspaceParentDir;
+        var result = await new NewProcessKitDialog(parent).ShowDialog<NewProcessKitResult?>(window);
+        if (result is null) return;
+        if (UnwritableParentRefusal(result.ParentDir, "The process kit was not created") is { } refusal)
+        {
+            Messages.Error(refusal);
+            return;
+        }
+        try
+        {
+            var kit = CircuitRF.Design.ProcessKits.ProcessKits.Create(result.KitDir, result.Name, result.StartFrom);
+            Messages.Success($"New Process Kit — created '{result.Name}' at {kit.KitDir}. Fill in its technology, then design on it "
+                           + "with File ▸ New Workspace… ▸ Technology ▸ Process kit.", kit.CtechPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Messages.Error($"New Process Kit — {ex.Message}");
+        }
     }
 
     /// <summary>

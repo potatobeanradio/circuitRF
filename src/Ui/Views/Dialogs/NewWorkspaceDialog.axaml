@@ -53,6 +53,7 @@
             <TextBlock x:Name="TechNoneHint"
                        Text="None: layouts in this workspace draw with fallback colors; microstrip components generate artwork but can't simulate until a technology is added later (Technology Editor)."
                        FontSize="10" Opacity="0.65" TextWrapping="Wrap" IsVisible="False"/>
+            <TextBlock x:Name="KitHint" FontSize="10" Opacity="0.65" TextWrapping="Wrap" IsVisible="False"/>
         </StackPanel>
 
         <StackPanel Grid.Row="1"

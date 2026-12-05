@@ -427,7 +427,7 @@ internal static class TechProcessValidation
         return OutsideRange(q, q.Default) is { } why ? $"the default {N(q.Default)} is {why}" : null;
     }
 
-    private static string? OutsideRange(ProcessDeviceParameter q, double v)
+    internal static string? OutsideRange(ProcessDeviceParameter q, double v)
     {
         if (q.Min is { } mn && v < mn) return $"below the validated minimum {N(mn)}.";
         if (q.Max is { } mx && v > mx) return $"above the validated maximum {N(mx)}.";

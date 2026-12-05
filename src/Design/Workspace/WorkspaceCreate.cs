@@ -99,16 +99,24 @@ public static class WorkspaceCreate
         string techPath = Path.Combine(techDir, entry.Id + ".ctech");
         string raw = TechnologyCatalog.LoadRawJson(entry);
         File.WriteAllText(techPath, displayUnit is { } u ? WithDisplayUnit(raw, u) : raw);
-        // Each named library lands where the copied .ctech's own reference says, so the copy
-        // resolves from disk exactly as the original did. From here on it is the workspace's own
-        // file: a later release's library never reaches it (R-em3d53-8d).
+        WriteMaterialLibraries(techPath, libraries);
+        return techPath;
+    }
+
+    /// <summary>
+    /// Each library a copied technology names, written where the copy's own reference says, so the copy resolves from disk
+    /// exactly as the original did. From here on it is the copy's own file: a later release's library never reaches it
+    /// (R-em3d53-8d). A file already there is left alone. Shared with <c>ProcessKits.Create</c>, which copies a technology
+    /// into a kit rather than a workspace.
+    /// </summary>
+    internal static void WriteMaterialLibraries(string techPath, IReadOnlyList<(string Reference, string Json)> libraries)
+    {
         foreach (var (reference, json) in libraries)
         {
             string libPath = MaterialLibraries.ResolvePath(techPath, reference);
             Directory.CreateDirectory(Path.GetDirectoryName(libPath)!);
             if (!File.Exists(libPath)) File.WriteAllText(libPath, json);
         }
-        return techPath;
     }
 
     private static readonly Regex DisplayUnitProperty =
@@ -153,13 +161,23 @@ public static class WorkspaceCreate
     /// file. Nothing is read from the libraries — the reference is written, and the index is built
     /// when the workspace opens. A name given twice keeps its first path.
     /// </param>
+    /// <param name="processKitDir">
+    /// brief-pk-2 R-pk2-2: a process kit to design on, in place of <paramref name="technologyId"/> (which must then be
+    /// null). The kit is REFERENCED, never copied: the workspace's default technology is the kit's own <c>.ctech</c> and
+    /// the kit's published devices are a part library under the kit's name (<see cref="ProcessKits.ProcessKits.ApplyTo"/>).
+    /// </param>
     public static WorkspaceCreateResult Create(string parentDir, string name, string? technologyId,
                                                LayoutUnit? displayUnit = null,
-                                               IReadOnlyList<(string Name, string Path)>? vendorLibraries = null)
+                                               IReadOnlyList<(string Name, string Path)>? vendorLibraries = null,
+                                               string? processKitDir = null)
     {
         string workspaceDir = Path.Combine(parentDir, name);
         if (Directory.Exists(workspaceDir))
             throw new IOException($"A folder named '{name}' already exists at that location.");
+        if (processKitDir is not null && technologyId is { Length: > 0 })
+            throw new ArgumentException("A workspace on a process kit takes the kit's technology; name a technology or a kit, not both.");
+        string? kitProblem = processKitDir is null ? null : ProcessKits.ProcessKits.Problem(processKitDir);
+        if (kitProblem is not null) throw new ArgumentException(kitProblem, nameof(processKitDir));
 
         // Resolved BEFORE anything is created: an unknown id must not leave a half-made workspace
         // behind, and the four steps below have no rollback (the same reasoning R-sl2-13's
@@ -192,6 +210,9 @@ public static class WorkspaceCreate
                 Path = WorkspaceRefs.ToStoredRef(libPath, workspaceDir),
             });
         }
+
+        if (processKitDir is not null)
+            techPath = ProcessKits.ProcessKits.ApplyTo(cws, workspaceDir, processKitDir, out _);
 
         WorkspacePersistence.SaveToFileAtomic(cwsPath, cws);
 

@@ -187,14 +187,15 @@ public class FileMenuRestructureTests
     // workspace-scoped document alongside the technology it reads, so it belongs beside it. These
     // two lists stay EXACT and ORDERED on purpose: that is what keeps the hand-mirrored in-window
     // and macOS menus from drifting apart, so an addition updates them rather than loosening them.
+    // brief-pk-2 added "New Process Kit…" after "New Technology…": a kit is a process's technology and its devices.
     // Examples joined LAST, after a separator (field feedback round 1, 2026-10-15) — moved here from
     // Tools; its rows are filled in at run time from what is on disk. A separator reads as "".
     private static readonly string[] ExpectedNewSubmenuInWindow =
         ["New _Cell…", "New _Schematic", "New S_ymbol", "New _Layout", "New _3D Design…", "New Phased _Array…", "New _Data Display",
-         "New Data Display from Te_mplate", "New _Technology…", "New _EM Setup…", "", "_Examples"];
+         "New Data Display from Te_mplate", "New _Technology…", "New _Process Kit…", "New _EM Setup…", "", "_Examples"];
     private static readonly string[] ExpectedNewSubmenuNative =
         ["New Cell…", "New Schematic", "New Symbol", "New Layout", "New 3D Design…", "New Phased Array…", "New Data Display",
-         "New Data Display from Template", "New Technology…", "New EM Setup…", "", "Examples"];
+         "New Data Display from Template", "New Technology…", "New Process Kit…", "New EM Setup…", "", "Examples"];
 
     [Fact]
     public void InWindowNewSubmenu_ExactOrder()
@@ -507,6 +508,7 @@ public class FileMenuRestructureTests
         yield return ["New _Data Display", false];
         yield return ["New Data Display from Te_mplate", false];   // a submenu, not a dialog
         yield return ["New _Technology…", true];
+        yield return ["New _Process Kit…", true];
         yield return ["New _Workspace…", true];
         yield return ["Open _Workspace…", true];
         yield return ["Open _Recent", false];

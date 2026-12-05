@@ -94,6 +94,9 @@ public partial class WorkspaceViewModel
         {
             var latest = TryLoadCws(cwsPath);
             latest.VendorLibraries = refs.Count == 0 ? null : refs;
+            // brief-pk-2 R-pk2-8: a process kit added again after it moved takes the workspace's technology with it.
+            if (CircuitRF.Design.ProcessKits.ProcessKits.Follow(latest, Path.GetDirectoryName(cwsPath)!))
+                Messages.Info($"The workspace's technology now resolves to {latest.DefaultTechRef}, in the process kit's new folder.");
             if (!WorkspacePersistence.SaveToFileAtomic(cwsPath, latest))
                 Messages.Info(
                     $"'{Path.GetFileName(Path.GetDirectoryName(cwsPath))}' is read-only on this machine, so " +

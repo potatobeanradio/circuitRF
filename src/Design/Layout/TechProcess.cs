@@ -131,8 +131,14 @@ public sealed class ProcessDevice
 /// <summary>One instance parameter of a <see cref="ProcessDevice"/>, with the range its documents validate.</summary>
 public sealed class ProcessDeviceParameter
 {
-    /// <summary>The parameter's name, as the device's instances spell it. Unique within the device.</summary>
+    /// <summary>The parameter's name, as the documents spell it. Unique within the device.</summary>
     public string Name { get; set; } = "";
+
+    /// <summary>
+    /// The placed part's parameter it is checked against, when that is spelled differently — a published Model Composer
+    /// device places its finger count as <c>N</c> whatever the documents call it. Absent: the same as <see cref="Name"/>.
+    /// </summary>
+    public string? Instance { get; set; }
 
     /// <summary>Its unit (<c>um</c>, <c>degC</c>), or absent for a count.</summary>
     public string? Unit { get; set; }

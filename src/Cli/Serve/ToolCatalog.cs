@@ -1017,7 +1017,8 @@ internal static class ToolCatalog
         new("create",
             "Create a correct initial document — a workspace, a cell folder with its view files, a 3D view of a cell's layout, "
           + "a copy of a shipped example workspace to run and change, a filter synthesised from its specification as a netlist, an LC ladder from the LC Filter Designer, "
-          + "or a model in a model library exported from a cell or a Model Composer model (Export to Library).",
+          + "or a model in a model library exported from a cell or a Model Composer model (Export to Library), "
+          + "or a process kit (a semiconductor process's technology, models and fits).",
             "what",
             "What to create.",
             [
@@ -1028,8 +1029,17 @@ internal static class ToolCatalog
                         new("tech", "--tech", OptKind.Str,  "A technology id, or none. Default: the one the New Workspace dialog pre-selects."),
                         new("lengthUnit", "--length-unit", OptKind.Str, "um, mm or mil: the copied technology's display unit. Default: the technology's own."),
                         new("vendorLibrary", "--vendor-library", OptKind.StrRepeat, "<name>=<folder>: a vendor part library to reference from the start. None by default."),
+                        new("processKit", "--process-kit", OptKind.Path, "A process kit folder to design on, in place of tech: the workspace references the kit's technology and its published devices, never a copy."),
                     ],
-                    "A workspace, with a technology copied in."),
+                    "A workspace, with a technology copied in, or referencing a process kit."),
+                // brief-pk-2 R-pk2-1: File ▸ New ▸ Process Kit, headless. 'reference process-kits' is the method.
+                new("processKit", ["new", "process-kit"],
+                    [new("path", true, "The kit folder: empty, or not there yet.")],
+                    [
+                        new("name", "--name", OptKind.Str, "The kit's name: its technology file's name and the library name its devices are placed under. Default: the folder's name."),
+                        new("from", "--from", OptKind.Str, "The technology the kit starts from: a technology id, or none. Default: the one the New Workspace dialog pre-selects."),
+                    ],
+                    "A process kit folder: <name>.ctech copied from a starting technology, models/ and fits/. 'reference process-kits' gives the method of filling it in."),
                 new("cell", ["new", "cell"],
                     [
                         new("workspace", true,  "The workspace the cell is created in."),

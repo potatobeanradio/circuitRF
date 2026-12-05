@@ -1,0 +1,283 @@
+using System.Globalization;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using CircuitRF.Design.Cells;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Schematic;
+using CircuitRF.Design.VendorLibraries;
+using CircuitRF.Design.VendorLibraries.ModelLibrary;
+using CircuitRF.Design.Workspace;
+
+namespace CircuitRF.Design.ProcessKits;
+
+// ──────────────────────────────────────────────────────────────────────────────
+//  ProcessKits — a semiconductor process as a folder (brief-pk-2-process-kit-folder.md).
+//
+//      <kit>/
+//        <name>.ctech      the process: layers, stackup, rules, Sources, Stated, UncheckedRules, Devices
+//        models/           the .cmodel files the Devices entries name
+//        fits/             the Model Composer .cmc documents that produced them
+//        Devices/<name>/   each device published as a library part (`export part … --library <kit>
+//                          --category Devices --part <name>`), which is what a schematic places
+//
+//  A WORKSPACE REFERENCES A KIT; IT NEVER COPIES ONE (R-pk2-2, decision A). Its default technology is the
+//  kit's own .ctech, and the kit folder is one of its part libraries under the kit's name — the
+//  vendor-library reference, unchanged, so a placed device is `vendormodel://<kit>/Devices/<name>` and
+//  resolves by NAME. A device is refitted after a design starts; a copied .ctech would go on naming
+//  models it no longer describes, and every copy of a fixed rule would stay unfixed.
+//
+//  ONE function for each operation, called by File ▸ New ▸ Process Kit, New Workspace and `circuitrf new`
+//  (root CLAUDE.md: an operation that lives only in a view model is not a capability).
+// ──────────────────────────────────────────────────────────────────────────────
+
+/// <summary>What a created process kit is, in paths.</summary>
+public sealed record ProcessKitCreateResult(string KitDir, string CtechPath, string ModelsDir, string FitsDir);
+
+/// <summary>A placed kit device whose parameter is outside the range its process validates.</summary>
+/// <param name="Instance">The schematic instance.</param>
+/// <param name="Message">The sentence, naming the parameter, its value and the validated range.</param>
+public sealed record ProcessDeviceFinding(string Instance, string Message);
+
+public static class ProcessKits
+{
+    /// <summary>The kit's fitted models.</summary>
+    public const string ModelsFolder = "models";
+
+    /// <summary>The Model Composer documents the models were fitted with.</summary>
+    public const string FitsFolder = "fits";
+
+    /// <summary>The category a device is published under, so a placed device is <c>Devices/&lt;name&gt;</c> in the kit.</summary>
+    public const string DevicesCategory = "Devices";
+
+    /// <summary>A technology file's extension.</summary>
+    public const string TechExtension = ".ctech";
+
+    /// <summary>The <c>startFrom</c> that asks for an empty technology.</summary>
+    public const string StartFromNone = "none";
+
+    // ── What a kit is (R-pk2-1) ──────────────────────────────────────────────────────────────────
+
+    /// <summary>The one <c>.ctech</c> directly in <paramref name="dir"/>, or null when there is none or more than one.</summary>
+    public static string? TechnologyPath(string dir)
+    {
+        if (!Directory.Exists(dir)) return null;
+        var found = Directory.GetFiles(dir, "*" + TechExtension, SearchOption.TopDirectoryOnly);
+        return found.Length == 1 ? Path.GetFullPath(found[0]) : null;
+    }
+
+    /// <summary>The kit's name: its technology file's stem. The name its devices are placed under.</summary>
+    public static string NameOf(string kitDir)
+        => Path.GetFileNameWithoutExtension(TechnologyPath(kitDir) ?? kitDir.TrimEnd('/', '\\'));
+
+    /// <summary>
+    /// Is <paramref name="dir"/> a process kit — exactly one <c>.ctech</c>, which either carries process fields
+    /// (<see cref="TechProcess.IsProcess"/>) or sits beside the <c>models/</c> and <c>fits/</c> folders
+    /// <see cref="Create"/> makes. The one rule, used everywhere a kit is recognised.
+    /// </summary>
+    public static bool IsKit(string dir) => Problem(dir) is null;
+
+    /// <summary>Why <paramref name="dir"/> is not a process kit, or null when it is.</summary>
+    public static string? Problem(string dir)
+    {
+        if (!Directory.Exists(dir)) return $"'{dir}' is not a folder.";
+        var techs = Directory.GetFiles(dir, "*" + TechExtension, SearchOption.TopDirectoryOnly);
+        if (techs.Length == 0) return $"'{dir}' holds no technology file ({TechExtension}), so it is not a process kit.";
+        if (techs.Length > 1)
+            return $"'{dir}' holds {techs.Length} technology files ({string.Join(", ", techs.Select(Path.GetFileName))}); a process kit holds one.";
+        if (Directory.Exists(Path.Combine(dir, ModelsFolder)) && Directory.Exists(Path.Combine(dir, FitsFolder))) return null;
+        try
+        {
+            return TechProcess.IsProcess(TechPersistence.LoadFromFile(techs[0])) ? null
+                : $"'{dir}' holds a technology with no process description (Devices or Sources) and no {ModelsFolder}/ and {FitsFolder}/ folders, so it is not a process kit.";
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return $"'{Path.GetFileName(techs[0])}' could not be read ({ex.Message}).";
+        }
+    }
+
+    // ── Creating one (R-pk2-1) ───────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Creates a process kit in <paramref name="kitDir"/>: <c>&lt;name&gt;.ctech</c>, <c>models/</c> and <c>fits/</c>.
+    /// The technology is the shipped (or installed) entry <paramref name="startFrom"/> names — its own bytes with the name
+    /// changed, and the material libraries it names beside it, as New Workspace copies one — or an empty technology for
+    /// <see cref="StartFromNone"/>. Null is the catalog's default.
+    /// </summary>
+    /// <exception cref="IOException">The folder is already a process kit, or holds anything at all.</exception>
+    /// <exception cref="ArgumentException">The name cannot name a kit, or <paramref name="startFrom"/> names no technology.</exception>
+    public static ProcessKitCreateResult Create(string kitDir, string name, string? startFrom = null)
+    {
+        kitDir = Path.GetFullPath(kitDir);
+        name = (name ?? "").Trim();
+        if (NameValidator.Validate(name) is { } bad) throw new ArgumentException($"'{name}' cannot name a process kit: {bad}", nameof(name));
+        if (VendorLibraryRefs.NameProblem(name) is { } badLib) throw new ArgumentException(badLib, nameof(name));
+
+        if (Directory.Exists(kitDir))
+        {
+            if (IsKit(kitDir)) throw new IOException($"'{kitDir}' is already a process kit ({NameOf(kitDir)}).");
+            var inside = Directory.EnumerateFileSystemEntries(kitDir).Select(Path.GetFileName).Take(6).ToList();
+            if (inside.Count > 0)
+                throw new IOException($"'{kitDir}' is not empty and is not a process kit — it holds "
+                    + string.Join(", ", inside.Take(5)) + (inside.Count > 5 ? ", …" : "") + ". Choose an empty folder.");
+        }
+
+        // Resolved before anything is written, so an unknown id leaves no half-made kit behind.
+        bool none = string.Equals(startFrom, StartFromNone, StringComparison.OrdinalIgnoreCase);
+        var entry = none ? null : WorkspaceCreate.ResolveTechnology(startFrom is { Length: > 0 } s ? s : WorkspaceCreate.DefaultTechnologyId);
+        var libraries = entry is null ? [] : TechnologyCatalog.LibraryFiles(entry);
+
+        Directory.CreateDirectory(kitDir);
+        string models = Directory.CreateDirectory(Path.Combine(kitDir, ModelsFolder)).FullName;
+        string fits = Directory.CreateDirectory(Path.Combine(kitDir, FitsFolder)).FullName;
+        string techPath = Path.Combine(kitDir, name + TechExtension);
+        if (entry is null)
+            File.WriteAllText(techPath, TechPersistence.Serialize(new Technology { Name = name }));
+        else
+        {
+            File.WriteAllText(techPath, WithName(TechnologyCatalog.LoadRawJson(entry), name));
+            WorkspaceCreate.WriteMaterialLibraries(techPath, libraries);
+        }
+        return new ProcessKitCreateResult(kitDir, techPath, models, fits);
+    }
+
+    private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>
+    /// <paramref name="json"/> (a <c>.ctech</c>) with its top-level <c>Name</c> set to <paramref name="name"/>. The one value
+    /// is replaced in place, so every other byte is the original's — the reasoning <see cref="WorkspaceCreate"/>'s display
+    /// unit takes; a file whose first <c>Name</c> is not the top-level one is re-serialized instead.
+    /// </summary>
+    internal static string WithName(string json, string name)
+    {
+        if (JsonNode.Parse(json) is not JsonObject root) return json;
+        var first = new Regex(@"(""Name""\s*:\s*)""(?:[^""\\]|\\.)*""", RegexOptions.CultureInvariant).Match(json);
+        if (first.Success)
+        {
+            string replaced = json[..first.Index] + first.Groups[1].Value + JsonSerializer.Serialize(name, Relaxed)
+                            + json[(first.Index + first.Length)..];
+            if (JsonNode.Parse(replaced) is JsonObject check && check["Name"]?.GetValue<string>() == name) return replaced;
+        }
+        root["Name"] = name;
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    }
+
+    // ── A workspace on a kit (R-pk2-2) ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Points <paramref name="cws"/> at the kit: its default technology becomes the kit's <c>.ctech</c> (stored relative
+    /// inside the workspace, absolute outside it — <see cref="WorkspaceRefs.ToStoredRef"/>), and the kit becomes a part
+    /// library named <see cref="NameOf"/> once it holds a published device. A kit with none yet is noted, not refused: its
+    /// passives work from the technology alone (R-pk2-4), and adding the kit again after publishing adds the library.
+    /// Returns the kit's <c>.ctech</c>.
+    /// </summary>
+    public static string ApplyTo(CwsFile cws, string workspaceDir, string kitDir, out IReadOnlyList<string> notes)
+    {
+        kitDir = Path.GetFullPath(kitDir);
+        if (Problem(kitDir) is { } why) throw new ArgumentException(why, nameof(kitDir));
+        string techPath = TechnologyPath(kitDir)!;
+        var said = new List<string>();
+        cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(techPath, workspaceDir);
+
+        string name = NameOf(kitDir);
+        var refs = cws.VendorLibraries ?? [];
+        if (VendorLibraryRefs.AddOrRepair(workspaceDir, refs, kitDir, name, out string? problem) is null)
+            said.Add($"The process kit '{name}' has no published device yet, so it adds no parts — only its technology. "
+                   + "Publish a device (export part <model> --library <kit> --category Devices --part <device>) and add the kit again.");
+        else
+            cws.VendorLibraries = refs;
+        _ = problem;
+        notes = said;
+        return techPath;
+    }
+
+    /// <summary>
+    /// After a part-library reference changed — the kit moved and was added again under its name — re-points a default
+    /// technology that no longer resolves at the kit that now holds a technology of the same file name. Returns true when
+    /// it changed anything. A default that still resolves is the workspace's own choice and is never touched.
+    /// </summary>
+    public static bool Follow(CwsFile cws, string workspaceDir)
+    {
+        if (cws.DefaultTechRef is not { Length: > 0 } stored || cws.VendorLibraries is not { Count: > 0 } refs) return false;
+        string wanted;
+        try
+        {
+            string resolved = WorkspaceRefs.ResolveExternalRef(stored, workspaceDir) ?? CircuitRF.Core.RefPath.Resolve(workspaceDir, stored);
+            if (File.Exists(resolved)) return false;
+            wanted = Path.GetFileName(resolved);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+
+        foreach (var r in refs)
+        {
+            if (WorkspaceRefs.ResolveExternalRef(r.Path, workspaceDir) is not { } root || !IsKit(root)) continue;
+            string tech = TechnologyPath(root)!;
+            if (!string.Equals(Path.GetFileName(tech), wanted, StringComparison.OrdinalIgnoreCase)) continue;
+            cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(tech, workspaceDir);
+            return true;
+        }
+        return false;
+    }
+
+    // ── A placed device inside its validated range (R-pk2-3) ─────────────────────────────────────
+
+    /// <summary>
+    /// Every placed kit device whose parameter is outside the range or step its kit's <c>Devices</c> entry validates. A
+    /// device is a placed model part (<c>vendormodel://&lt;library&gt;/…/&lt;device&gt;</c>) of a library that is a process
+    /// kit; the parameter checked is <see cref="ProcessDeviceParameter.Instance"/> (or its <c>Name</c>). Only a value
+    /// written as a plain number is checked: an expression is the design's, resolved at elaboration. A library that does
+    /// not resolve is reported by the part's own resolution, not here.
+    /// </summary>
+    public static IReadOnlyList<ProcessDeviceFinding> InstanceProblems(IEnumerable<EditableComponent> components, string schematicDir)
+    {
+        var findings = new List<ProcessDeviceFinding>();
+        string? wsRoot = WorkspaceRootFinder.WorkspaceDirOf(schematicDir);
+        if (wsRoot is null) return findings;
+        var techs = new Dictionary<string, Technology?>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var comp in components)
+        {
+            if (!VendorModelRefs.TryParse(comp.CellRef, out string library, out string rel, out _)) continue;
+            if (!techs.TryGetValue(library, out var tech))
+            {
+                tech = null;
+                if (VendorLibraryRefs.ResolveLibraryRoot(wsRoot, library, out _) is { } root && IsKit(root))
+                    try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
+                    catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { tech = null; }
+                techs[library] = tech;
+            }
+            string deviceName = rel.Split('/')[^1];
+            if (tech?.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase)) is not { } device)
+                continue;
+
+            string who = comp.InstanceName is { Length: > 0 } n ? n : comp.Id;
+            foreach (var p in device.Parameters ?? [])
+            {
+                string param = p.Instance is { Length: > 0 } i ? i : p.Name;
+                var placed = comp.Parameters.FirstOrDefault(x => string.Equals(x.Name, param, StringComparison.OrdinalIgnoreCase));
+                if (placed is null || !double.TryParse(placed.Expression?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                    continue;
+                if (TechProcessValidation.OutsideRange(p, v) is { } why)
+                    findings.Add(new ProcessDeviceFinding(who,
+                        $"{who} ({library} {device.Name}): {param} = {v.ToString("G6", CultureInfo.InvariantCulture)} is {why} "
+                        + $"The process validates {param} over {Range(p)}; a value outside it is an extrapolation of the model."));
+            }
+        }
+        return findings;
+    }
+
+    private static string Range(ProcessDeviceParameter p)
+    {
+        static string F(double x) => x.ToString("G6", CultureInfo.InvariantCulture);
+        string span = (p.Min, p.Max) switch
+        {
+            ({ } a, { } b) => $"{F(a)} to {F(b)}",
+            ({ } a, null)  => $"{F(a)} and above",
+            (null, { } b)  => $"up to {F(b)}",
+            _              => "any value",
+        };
+        return p.Step is { } st ? $"{span} in steps of {F(st)}" : span;
+    }
+}

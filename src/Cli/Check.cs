@@ -674,6 +674,11 @@ internal static class Check
                     path, who, stored, resolution.PadCount, comp.EffectivePortCount));
         }
 
+        // brief-pk-2 R-pk2-3: a placed process-kit device inside the range its kit validates — the kit's Devices entry,
+        // through the function the schematic editor's own check would call.
+        foreach (var finding in CircuitRF.Design.ProcessKits.ProcessKits.InstanceProblems(model.Components, baseDir))
+            f.Add(CliDiagnostics.CheckProcessDeviceRange(path, finding.Message));
+
         // Extraction is the schematic's own "does this make a netlist?" It reports naming conflicts
         // — two different labels on one physical net — which nothing else in the tree reports.
         //

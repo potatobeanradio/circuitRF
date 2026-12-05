@@ -54,6 +54,7 @@ public static class Authoring
             "view3d"    => NewView3d(args[1..]),
             "layout"    => NewLayout(args[1..]),
             "example"   => NewExample(args[1..]),
+            "process-kit" => NewProcessKit(args[1..]),
             _           => UnknownNoun(noun),
         };
     }
@@ -72,7 +73,7 @@ public static class Authoring
     /// </summary>
     private static int NewWorkspace(string[] args)
     {
-        string? dir = null, name = null, tech = null, lengthUnitText = null;
+        string? dir = null, name = null, tech = null, lengthUnitText = null, processKit = null;
         bool techStated = false;
         var vendorLibraries = new List<(string Name, string Path)>();
 
@@ -83,6 +84,8 @@ public static class Authoring
                 case "--name" when i + 1 < args.Length: name = args[++i]; break;
                 case "--tech" when i + 1 < args.Length: tech = args[++i]; techStated = true; break;
                 case "--length-unit" when i + 1 < args.Length: lengthUnitText = args[++i]; break;
+                // brief-pk-2 R-pk2-2: a workspace on a process kit references the kit's technology and devices.
+                case "--process-kit" when i + 1 < args.Length: processKit = Path.GetFullPath(args[++i]); break;
                 // brief vendorlib-1 R-vl1-4c: the GUI passes the user's own list; headless there is no
                 // user list, so nothing is referenced unless it is named here.
                 case "--vendor-library" when i + 1 < args.Length:
@@ -127,7 +130,11 @@ public static class Authoring
 
         // R-aut3-3: no --tech is the DIALOG's pre-selected entry, not "none" and not the first in the
         // list. `--tech none` is how a caller asks for the dialog's own "None" row.
-        string? techId = techStated
+        if (processKit is not null && techStated) return JsonRun.Fail(CliDiagnostics.NewProcessKitWithTech());
+        if (processKit is not null && CircuitRF.Design.ProcessKits.ProcessKits.Problem(processKit) is { } kitProblem)
+            return JsonRun.Fail(CliDiagnostics.NewRefused(kitProblem));
+        string? techId = processKit is not null ? null
+            : techStated
             ? (tech!.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : tech)
             : WorkspaceCreate.DefaultTechnologyId;
 
@@ -147,7 +154,7 @@ public static class Authoring
             string unitWord = lengthUnitText.ToLowerInvariant();
             lengthUnit = LengthUnitWords.TryGetValue(unitWord == "µm" ? "um" : unitWord, out var unit) ? unit : null;
             if (lengthUnit is null) return JsonRun.Fail(CliDiagnostics.NewUnknownLengthUnit(lengthUnitText));
-            if (techId is null) return JsonRun.Fail(CliDiagnostics.NewLengthUnitWithoutTechnology());
+            if (techId is null || processKit is not null) return JsonRun.Fail(CliDiagnostics.NewLengthUnitWithoutTechnology());
         }
 
         // R-aut11-4: a missing PARENT is created, rather than refused. The refusal it replaces was
@@ -177,7 +184,16 @@ public static class Authoring
 
         try
         {
-            var created = WorkspaceCreate.Create(parentDir, wsName, techId, lengthUnit, vendorLibraries);
+            var created = WorkspaceCreate.Create(parentDir, wsName, techId, lengthUnit, vendorLibraries, processKit);
+            if (processKit is not null && !(WorkspacePersistence.LoadFromFile(created.CwsPath).VendorLibraries?
+                    .Any(r => string.Equals(r.Name, CircuitRF.Design.ProcessKits.ProcessKits.NameOf(processKit), StringComparison.OrdinalIgnoreCase)) ?? false))
+            {
+                const string note = "The process kit has no published device yet, so the workspace takes only its technology. Publish a device "
+                                  + "(export part <model.cmodel> --library <kit> --category Devices --part <device>), then add the kit as a library "
+                                  + "(import library <kit> --into <workspace>).";
+                Console.Error.WriteLine("[circuitRF] " + note);
+                JsonRun.Note(CliDiagnostics.NewProcessKitNote(note));
+            }
 
             // R-aut1-3 / the brief's §1: a caller's next step is usually to read or rewrite one of
             // these, so the PATHS are the result and they go to stdout.
@@ -195,6 +211,57 @@ public static class Authoring
                 Console.Error.WriteLine(
                     "[circuitRF] no technology — the workspace resolves to the fallback palette until one is added.");
             }
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return JsonRun.Fail(CliDiagnostics.NewRefused(ex.Message));
+        }
+    }
+
+    // ── new process-kit ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// brief-pk-2 R-pk2-1: <c>new process-kit &lt;dir&gt; [--name N] [--from &lt;tech-id&gt;|none]</c> — File ▸ New ▸ Process
+    /// Kit, headlessly, through <see cref="CircuitRF.Design.ProcessKits.ProcessKits.Create"/>, the one function the dialog
+    /// calls. <c>&lt;dir&gt;</c> IS the kit folder; the name defaults to the folder's.
+    /// </summary>
+    private static int NewProcessKit(string[] args)
+    {
+        string? dir = null, name = null, from = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--name" when i + 1 < args.Length: name = args[++i]; break;
+                case "--from" when i + 1 < args.Length: from = args[++i]; break;
+                default:
+                    if (args[i].StartsWith('-')) { JsonRun.Report(CliDiagnostics.NewUnknownOption(args[i])); return NewUsage(); }
+                    if (dir is not null) { JsonRun.Report(CliDiagnostics.NewMultipleDirectories()); return NewUsage(); }
+                    dir = args[i];
+                    break;
+            }
+        }
+        if (dir is null) { JsonRun.Report(CliDiagnostics.NewProcessKitDirRequired()); return NewUsage(); }
+        JsonRun.InputPath = dir;
+        string kitDir = Path.GetFullPath(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        name ??= Path.GetFileName(kitDir);
+
+        if (from is not null && !from.Equals(CircuitRF.Design.ProcessKits.ProcessKits.StartFromNone, StringComparison.OrdinalIgnoreCase)
+            && TechnologyCatalog.Find(from) is null)
+            return JsonRun.Fail(CliDiagnostics.NewUnknownTechnology(from, string.Join(", ", TechnologyCatalog.All.Select(e => e.Id))));
+        if (WorkspaceCreate.UnwritableParentRefusal(Path.GetDirectoryName(kitDir), "The process kit was not created") is { } refusal)
+            return JsonRun.Fail(CliDiagnostics.NewRefused(refusal));
+
+        try
+        {
+            var kit = CircuitRF.Design.ProcessKits.ProcessKits.Create(kitDir, name, from);
+            Console.WriteLine(kit.CtechPath);
+            JsonRun.AddOutput("kit", kit.KitDir);
+            JsonRun.AddOutput("ctech", kit.CtechPath);
+            JsonRun.AddOutput("models", kit.ModelsDir);
+            JsonRun.AddOutput("fits", kit.FitsDir);
+            Console.Error.WriteLine($"[circuitRF] process kit '{name}' — next: fill in the technology, then 'reference process-kits' for the method.");
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
@@ -968,7 +1035,8 @@ public static class Authoring
 
     private static int NewUsage()
     {
-        Console.Error.WriteLine("Usage: circuitrf new workspace <dir> [--name N] [--tech <id>|none] [--length-unit um|mm|mil] [--vendor-library <name>=<folder>]...");
+        Console.Error.WriteLine("Usage: circuitrf new workspace <dir> [--name N] [--tech <id>|none] [--process-kit <kit>] [--length-unit um|mm|mil] [--vendor-library <name>=<folder>]...");
+        Console.Error.WriteLine("       circuitrf new process-kit <dir> [--name N] [--from <tech-id>|none]");
         Console.Error.WriteLine("       circuitrf new cell <workspace-or-dir> <cellName> [--views schematic,symbol,layout,3d]");
         Console.Error.WriteLine("       circuitrf new view3d <cell-dir> --from-layout [--name N]");
         Console.Error.WriteLine("       circuitrf new layout <cell-dir-or-.csch> --from-schematic [--no-connect] [--em-setup]");

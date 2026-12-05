@@ -770,6 +770,10 @@ src/Design/Layout/ShippedTechnologies.cs|Embedded technology resource \"{entry.R
 src/Design/Layout/ShippedTechnologies.cs|No shipped technology named \"{id}\".
 src/Design/Workspace/WorkspaceCreate.cs|A folder named '{name}' already exists at that location.
 src/Design/Workspace/WorkspaceCreate.cs|No technology named '{id}'. The available technologies are: 
+src/Design/ProcessKits/ProcessKits.cs|'{kitDir}' is already a process kit ({NameOf(kitDir)}).
+src/Design/ProcessKits/ProcessKits.cs|'{kitDir}' is not empty and is not a process kit — it holds 
+src/Design/ProcessKits/ProcessKits.cs|'{name}' cannot name a process kit: {bad}
+src/Design/Workspace/WorkspaceCreate.cs|A workspace on a process kit takes the kit's technology; name a technology or a kit, not both.
 
 # ReferenceLibrary's one sentence is the SAME case as ShippedTechnologies' first, one brief later
 # (brief-automation-6-reference-and-components.md R-aut6-5): a missing embedded stream means the

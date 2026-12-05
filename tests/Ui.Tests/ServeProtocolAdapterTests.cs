@@ -983,7 +983,8 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["create/workspace"]  = ["path"],
             ["create/cell"]       = ["workspace", "name"],
             ["create/view3d"]     = ["cell"],          // brief-emb-1 R-emb1-1
-            ["create/example"]    = ["path", "name"],  // File ▸ New ▸ Examples
+            ["create/example"]    = ["path", "name"],
+            ["create/processKit"] = ["path"],                   // File ▸ New ▸ Process Kit (brief-pk-2)  // File ▸ New ▸ Examples
             ["create/filter"]     = [],                // filter synthesis: a spec, no positional
             ["create/lcFilter"]   = [],                // `filter lc`: a spec, no positional
             ["create/layout"]     = ["cell"],          // `new layout --from-schematic`

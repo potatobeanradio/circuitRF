@@ -218,6 +218,7 @@ bool pluginShiftCheck = false;
 int? pluginTab = null; double? pluginDragMarker = null, pluginDragHandle = null;   // brief-plg-3
 string? pluginAction = null;   // brief-plg-4
 string? settingsPlugins = null; bool pluginAddressDialog = false, pluginInstallProgress = false;   // brief-plg-6
+string? processKitDialog = null;   // brief-pk-2
 string? analysisBody = null;   // LP-1: lp | lpp; R-hbv-1: hb
 string? phasedArray = null, paBlock = null, paColor = "amplitude", paTab = "beam";   // brief-paa-9
 string? filterDesigner = null; bool fdBusy = false, fdEm = false, fdTips = false; double? fdLeft = null, fdBottom = null;
@@ -352,6 +353,7 @@ for (int i = 0; i < args.Length; i++)
         case "--plugins-menu" when i + 1 < args.Length: pluginsMenu = args[++i]; break;
         case "--plugin-trust" when i + 1 < args.Length: pluginTrust = Path.GetFullPath(args[++i]); break;
         case "--settings-plugins" when i + 1 < args.Length: settingsPlugins = args[++i]; break;
+        case "--process-kit-dialog" when i + 1 < args.Length: processKitDialog = args[++i]; break;
         case "--analysis-body" when i + 1 < args.Length: analysisBody = args[++i]; break;
         case "--phased-array" when i + 1 < args.Length: phasedArray = Path.GetFullPath(args[++i]); break;
         case "--filter-designer" when i + 1 < args.Length: filterDesigner = args[++i].ToLowerInvariant(); break;
@@ -704,6 +706,15 @@ if (analysisBody is not null && output is not null)
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } bodyApp) bodyApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return AnalysisBodySnapshot.Run(analysisBody, output, sizeGiven ? width : 520, sizeGiven ? height : 900);
+}
+// brief-pk-2 — File ▸ New ▸ Process Kit (--process-kit-dialog new) and New Workspace with a kit chosen
+// (--process-kit-dialog workspace <kit folder>, the folder passed as the next argument).
+if (processKitDialog is not null && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    if (dark && Application.Current is { } pkApp) pkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+    return ProcessKitDialogSnapshot.Run(processKitDialog, output);
 }
 // brief-plg-6 — Settings ▸ Plugins (--settings-plugins empty|full|outside|policy|dialog), the install-from-a-link dialog
 // (--plugin-address-dialog) and an install in progress (--plugin-install-progress). Nothing is fetched.

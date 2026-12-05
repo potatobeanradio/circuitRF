@@ -33289,3 +33289,38 @@ leaves those unmarked. Gate: `ExpressionsGateTests.Gate6e_AVarWrittenWithAUnit_T
 - **A Loadpull set may name several one-load power sweeps** (a folder of `.sat` files): validation reads them through
   `LoadpullFiles.ReadSet`. A PowerSweep set read from a loadpull file now also takes the header's harmonic SOURCE
   terminations (`ZSource_<n>f0`) when it states none, beside the harmonic loads it already took.
+
+## A process kit folder, and a workspace designing on one (PK-2, 2026-12-04)
+
+`brief-pk-2-process-kit-folder.md`. `ProcessKits` (`src/Design/ProcessKits/`), called by File ▸ New ▸ Process Kit…,
+New Workspace and `circuitrf new process-kit` / `new workspace --process-kit`.
+
+- **Reference, not copy (R-pk2-2, decision A).** Measured on the invented kit:
+  - *Referencing* needed no new resolution code. `DefaultTechRef` already accepts an absolute path (`RefPath.Resolve`
+    lets a rooted ref win), so every consumer — `TechnologyResolver`, the microstrip/MMIC substrate injection,
+    `CnlTechnologyBinding`, `check`, `find` — reads the kit's `.ctech` unchanged.
+  - *Copying* breaks the devices: a `Devices[].Model` path is relative to the `.ctech`, so a copy in `tech/` names a
+    `models/` folder that is not there unless the models are copied too — and then a refit reaches no existing design.
+- **The kit is also a part library, and that is how devices are placed.** A published device is an ordinary
+  model-library part (`export part <model.cmodel> --library <kit> --category Devices --part <device>`), and the
+  workspace references the kit folder as a vendor library under the kit's name. A placed device is therefore
+  `vendormodel://<kit>/Devices/<device>` and resolves BY NAME, so a moved kit is one re-add away from working
+  again with no schematic edited — the repair a vendor library already had. Nothing new was built for placement,
+  palette or repair.
+- **A moved kit carries the technology with it** through `ProcessKits.Follow`, called where a library reference is
+  saved (`import library`, the GUI's vendor-library save): a default technology that no longer resolves is
+  re-pointed at the re-added kit when that kit holds a `.ctech` of the same file name. A default that still
+  resolves is never touched.
+- **A kit with no published device adds no library**: `VendorLibraryIndex.Build` refuses a folder with no readable
+  part, and a workspace that referenced it would report that refusal on every open. The workspace takes the
+  technology and the creation notes what to do.
+- **What makes a folder a kit** (`ProcessKits.IsKit`): exactly one `.ctech`, carrying process fields or sitting beside
+  `models/` and `fits/`. The folders are the marker rather than a manifest: an empty `Devices` list is dropped on
+  save (`WhenWritingNull` maps an empty list to null), so a just-created kit would stop being one after its first
+  save in the technology editor.
+- **`ProcessDeviceParameter.Instance`** names the placed part's parameter when the documents spell it differently:
+  a published Model Composer FET exposes its finger count as `N`. `check` on a schematic reports a placed kit device
+  whose plain-number value is outside the range or step (`check.process-device.range`); an expression is left to
+  elaboration.
+- Not done: a device declared with no `Model` does not appear greyed in the palette — an unpublished device has no
+  part, so it is not listed at all.

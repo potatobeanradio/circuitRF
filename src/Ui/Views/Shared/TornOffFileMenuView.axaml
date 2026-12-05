@@ -58,6 +58,12 @@
                           CommandParameter="{Binding $parent[Window]}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="LayersOutline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="New _Process Kit…"
+                          Command="{Binding NewProcessKitCommand}"
+                          CommandParameter="{Binding $parent[Window]}"
+                          ToolTip.Tip="Create a folder describing a semiconductor process: its technology, fitted device models and fitting documents.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="Chip" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
             </MenuItem>
             <MenuItem Header="New _Workspace…"
                       Command="{Binding NewWorkspaceCommand}"

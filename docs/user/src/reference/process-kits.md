@@ -20,8 +20,8 @@ keywords: process kit, PDK, foundry, design manual, model handbook, technology, 
 <h2 id="what">What a process kit is</h2>
 
 A process kit is a folder holding one technology file (`.ctech`) that describes a semiconductor process
-completely, the transistor models fitted for it (`.cmodel`), and the Model Composer documents that
-produced them (`.cmc`). It is built from what a foundry gives its customers: the design manual, the
+completely, the transistor models fitted for it (`.cmodel`, in `models/`), the Model Composer documents
+that produced them (`.cmc`, in `fits/`), and each device published as a part (in `Devices/`). It is built from what a foundry gives its customers: the design manual, the
 model handbook, the readable text files in its tool kits, and the measurement data. Nothing the foundry
 encrypts or compiles is used.
 
@@ -94,9 +94,9 @@ available* are being built.
    which readable tool-kit files (a substrate stack file, a layer tech file, a DRC deck), which
    measurement files (DC-IV, multi-bias S-parameters, loadpull, noise). Encrypted model libraries,
    encrypted layout-generator code, binary layout databases and compiled model libraries are not used.
-2. **Start the technology** from the shipped GaAs MMIC technology (`create what=workspace` with
-   `tech=mmic-GaAs_2LM_100um`, then copy its `.ctech`). *A dedicated "create a process kit" step is not
-   yet available.*
+2. **Create the kit** with File ▸ New ▸ Process Kit…, or `create what=processKit path=<folder>
+   name=<process> from=mmic-GaAs_2LM_100um` (`new process-kit` on the command line). The folder must be
+   empty or not exist; the technology starts as a copy of the one named, renamed to the process.
 3. **Layers.** From the manual's layer table: each drawing layer's name and its stream number
    (`Key`). Source each.
 4. **Stackup and materials.** Substrate, dielectric films, metals, vias, resistive films, from the
@@ -109,10 +109,22 @@ available* are being built.
 8. **Devices.** Declare each from the handbook: terminals, parameters, validated sizes. The measurements
    import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
    (`.mdf`, `.mdif`) and scalar loadpull power sweeps (`.sat`, one file per load, a folder as a set of
-   loads); `reference model-data` shows each format. *Fitting each device and validating it on
-   held-out loadpull data is not yet available as a guided step.*
-9. **Prove the kit.** A workspace on it; a MIMCAP and a SPIRAL placed and simulated; an EM dry run on
-   its stackup. *Placing the kit's transistors is not yet available.*
+   loads); `reference model-data` shows each format. Keep the `.cmc` in `fits/` and export the model to
+   `models/`. *Fitting each device and validating it on held-out loadpull data is not yet available as
+   a guided step.*
+9. **Publish each device** so a schematic can place it: Model Composer's Export to Library, or
+   `create what=libraryPart cell=<model.cmodel> library=<kit> category=Devices part=<device>`
+   (`export part` on the command line). Publish again after a refit; every design on the kit picks it up.
+   A device parameter spelled differently on the part (the finger count is `N` on a published FET) names
+   it in `Instance`, and `check` on a schematic reports a placed device outside its validated range.
+10. **Design on the kit.** File ▸ New Workspace…, Technology ▸ Process kit…, or `create what=workspace
+    processKit=<kit>`. The workspace REFERENCES the kit, it never copies it: its technology is the kit's
+    `.ctech` and the kit's devices are a part library under the kit's name. A fix to the kit reaches every
+    design at its next open. If the kit moves, add it again under the same name (File ▸ Add Vendor
+    Library…, or `import library <kit> --into <workspace> --name <kit name>`): the parts and the
+    technology both follow, with no schematic edited.
+11. **Prove the kit.** On a workspace on it, a MIMCAP and a SPIRAL placed and simulated, a device placed
+    and a DC run converging, and an EM dry run reporting the kit's stackup.
 
 <h2 id="traps">Traps</h2>
 
@@ -151,5 +163,7 @@ What goes wrong, how it shows, and what to do.
 - **Gate current turns positive at high drive.** Near compression the gate conducts forward, and a
   power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
   until that point and then departs from both.
+- **A kit with no published device adds only its technology** to a new workspace: there is no part
+  library to reference yet. Publish, then add the kit again.
 - **A tool kit's "model accuracy" project holds a test setup**, not simulated results: data-file names
   and bias sweeps, with nothing to compare against unless the commercial tool is run.

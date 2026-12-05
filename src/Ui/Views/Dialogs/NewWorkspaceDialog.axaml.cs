@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Avalonia.Controls;
@@ -16,7 +17,7 @@ namespace CircuitRF.Ui.Views.Dialogs;
 /// user-installed alike) or the synthetic "None" entry (<see cref="Id"/> = null, R-misc-12).
 /// <see cref="ToString"/> is what the ComboBox displays — its own authored <c>.ctech</c> <c>Name</c>
 /// for a real entry, "None" for the synthetic one.</summary>
-public sealed record NewWorkspaceTechItem(string? Id, string DisplayName)
+public sealed record NewWorkspaceTechItem(string? Id, string DisplayName, string? KitDir = null, bool PicksKit = false)
 {
     public override string ToString() => DisplayName;
 }
@@ -28,7 +29,7 @@ public sealed record NewWorkspaceTechItem(string? Id, string DisplayName)
 /// TechnologyId is the chosen technology's <see cref="TechnologyCatalogEntry.Id"/>, or null for
 /// "None" (docs/sonnet-briefs/brief-misc-termg-units-technologies.md §4, R-misc-11/12).
 /// </summary>
-public sealed record NewWorkspaceResult(string ParentDir, string Name, string? TechnologyId);
+public sealed record NewWorkspaceResult(string ParentDir, string Name, string? TechnologyId, string? ProcessKitDir = null);
 
 /// <summary>
 /// Custom "New Workspace" modal.  Returns NewWorkspaceResult via ShowDialog, or null on cancel.
@@ -39,6 +40,8 @@ public sealed record NewWorkspaceResult(string ParentDir, string Name, string? T
 public partial class NewWorkspaceDialog : Window
 {
     private string? _parentDir;
+    private List<NewWorkspaceTechItem> _techItems = [];
+    private NewWorkspaceTechItem? _lastTechItem;
     private string? _suggestedName;
     private bool _settingSuggested;
     private bool _userOverrodeName;
@@ -59,6 +62,9 @@ public partial class NewWorkspaceDialog : Window
             .Select(e => new NewWorkspaceTechItem(e.Id, e.Name))
             .ToList();
         items.Add(new NewWorkspaceTechItem(null, "None"));
+        // brief-pk-2 R-pk2-2: a process kit is referenced, not copied — the row opens a folder picker.
+        items.Add(new NewWorkspaceTechItem(null, "Process kit…", PicksKit: true));
+        _techItems = items;
         TechCombo.ItemsSource = items;
 
         string defaultId = TechnologyCatalog.DefaultId;
@@ -95,9 +101,51 @@ public partial class NewWorkspaceDialog : Window
         UpdateView();
     }
 
-    private void OnTechSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnTechSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        TechNoneHint.IsVisible = (TechCombo.SelectedItem as NewWorkspaceTechItem)?.Id is null;
+        var item = TechCombo.SelectedItem as NewWorkspaceTechItem;
+        if (item is { PicksKit: true })
+        {
+            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "Choose a process kit folder",
+                AllowMultiple = false,
+            });
+            string? kitDir = picked.Count == 0 ? null : picked[0].Path.LocalPath;
+            if (kitDir is null || !UseKit(kitDir)) TechCombo.SelectedItem = _lastTechItem;
+            return;
+        }
+        _lastTechItem = item;
+        if (item?.KitDir is { } dir) ShowKitHint($"Referenced in place, never copied: {dir}");
+        else ShowKitHint(null);
+        TechNoneHint.IsVisible = item is { Id: null, KitDir: null };
+    }
+
+    /// <summary>
+    /// Offers <paramref name="kitDir"/> as the workspace's technology — a row of its own, selected — or, when it is not a
+    /// process kit, says why under the picker and returns false. What the Process kit… row does with the folder it picks.
+    /// </summary>
+    public bool UseKit(string kitDir)
+    {
+        if (CircuitRF.Design.ProcessKits.ProcessKits.Problem(kitDir) is { } problem)
+        {
+            ShowKitHint(problem);
+            return false;
+        }
+        var kit = new NewWorkspaceTechItem(null, $"Process kit: {CircuitRF.Design.ProcessKits.ProcessKits.NameOf(kitDir)}", kitDir);
+        _techItems.RemoveAll(i => i.KitDir is not null);
+        _techItems.Insert(_techItems.Count - 1, kit);
+        TechCombo.ItemsSource = null;
+        TechCombo.ItemsSource = _techItems;
+        TechCombo.SelectedItem = kit;
+        return true;
+    }
+
+    private void ShowKitHint(string? text)
+    {
+        TechNoneHint.IsVisible = false;
+        KitHint.Text = text ?? "";
+        KitHint.IsVisible = text is not null;
     }
 
     private void OnOkClick(object? sender, RoutedEventArgs e) => TryCommit();
@@ -121,9 +169,10 @@ public partial class NewWorkspaceDialog : Window
         if (File.Exists(Path.Combine(_parentDir, ".cws"))) return;
         if (Directory.Exists(Path.Combine(_parentDir, name))) return;
 
-        string? techId = (TechCombo.SelectedItem as NewWorkspaceTechItem)?.Id;
+        var item = TechCombo.SelectedItem as NewWorkspaceTechItem;
+        if (item is { PicksKit: true }) return;
 
-        Close(new NewWorkspaceResult(_parentDir, name, techId));
+        Close(new NewWorkspaceResult(_parentDir, name, item?.KitDir is null ? item?.Id : null, item?.KitDir));
     }
 
     // Sets NameBox.Text to the next free Untitled-Workspace-N for _parentDir,

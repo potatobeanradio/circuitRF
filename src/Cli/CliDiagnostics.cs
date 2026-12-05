@@ -888,6 +888,20 @@ internal static class CliDiagnostics
     public static Diagnostic NewRefused(string reason) => Diagnostic.Create(
         "new.refused", DiagnosticSeverity.Error, "{reason}", ("reason", reason));
 
+    /// <summary>brief-pk-2: <c>new process-kit</c> without its folder.</summary>
+    public static Diagnostic NewProcessKitDirRequired() => new(
+        "new.args.process-kit-required", DiagnosticSeverity.Error,
+        "new process-kit: a folder for the kit is required (it must be empty or not exist yet).");
+
+    /// <summary>brief-pk-2: <c>--process-kit</c> and <c>--tech</c> together — a workspace on a kit takes the kit's technology.</summary>
+    public static Diagnostic NewProcessKitWithTech() => new(
+        "new.process-kit.with-tech", DiagnosticSeverity.Error,
+        "A workspace on a process kit takes the kit's own technology; pass --process-kit or --tech, not both.");
+
+    /// <summary>brief-pk-2: what creating a workspace on a kit noted (a kit with no published device yet).</summary>
+    public static Diagnostic NewProcessKitNote(string text) => Diagnostic.Create(
+        "new.process-kit.note", DiagnosticSeverity.Info, "{text}", ("text", text));
+
     /// <summary><c>new example</c> without its two arguments.</summary>
     public static Diagnostic NewExampleArgsRequired() => new(
         "new.args.example-args-required", DiagnosticSeverity.Error,
@@ -1797,6 +1811,10 @@ internal static class CliDiagnostics
     // not enforce, so a design would pass headlessly and be refused when somebody opened it.
 
     /// <summary>A stored <c>Footprint</c> that resolves to nothing.</summary>
+    /// <summary>brief-pk-2 R-pk2-3: a placed process-kit device with a parameter outside the range its kit validates.</summary>
+    public static Diagnostic CheckProcessDeviceRange(string path, string message) => Diagnostic.Create(
+        "check.process-device.range", DiagnosticSeverity.Error, "{path}: {message}", ("path", path), ("message", message));
+
     public static Diagnostic CheckFootprintUnresolved(
         string path, string component, string stored, string why) => Diagnostic.Create(
         "check.footprint.unresolved", DiagnosticSeverity.Warning,

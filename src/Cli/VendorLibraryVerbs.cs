@@ -54,6 +54,9 @@ internal static class VendorLibraryVerbs
         if (build is null) return JsonRun.Fail(CliDiagnostics.ImportLibraryRefused(problem ?? "The library could not be added."));
 
         cws.VendorLibraries = refs;
+        // brief-pk-2 R-pk2-8: a process kit added again after it moved takes the workspace's technology with it.
+        if (CircuitRF.Design.ProcessKits.ProcessKits.Follow(cws, wsRoot))
+            Console.Error.WriteLine($"[circuitRF] the default technology now resolves to {cws.DefaultTechRef}");
         if (!WorkspacePersistence.SaveToFileAtomic(cwsPath, cws))
             return JsonRun.Fail(CliDiagnostics.NewRefused(
                 $"The library was not added — '{wsRoot}' is read-only on this machine."));
