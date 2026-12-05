@@ -1636,7 +1636,8 @@ row sets the port's reference impedance **Z₀**, its kind (`Ports3D`) and, for 
 Lumped and wave ports may be **mixed** in one setup. A row whose port the layout no longer labels is leftover
 settings, and only that kind of row can be removed.
 
-<a id="port-return"></a>**Return** is the plane a lumped port's sheet runs to. **Automatic**, the default, walks the
+<a id="port-return"></a>**Return** is the metal a lumped port's sheet runs to: a plane, or, for an internal port, a pad
+of another layer. **Automatic**, the default, walks the
 layout from the port down and up, layer by layer, and takes the nearer side's first plane with metal under the port's
 end (a pad-to-plane port: across its sheet). A layer the technology marks as a ground reference is preferred. A
 technology that marks none returns through the nearest metal. A plane with an opening at the port is passed through.

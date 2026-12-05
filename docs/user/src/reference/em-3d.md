@@ -162,14 +162,16 @@ full description.
   slivers between the two that the mesher has to resolve. The run cuts the pad flat across the sheet's width, at
   the sheet, and its notes say how much metal that removed.
 
-  An **internal** port, placed inside a pad rather than at a line's end, is a **pad-to-plane port**: a
+  <a id="pad-to-plane"></a>An **internal** port, placed inside a pad rather than at a line's end, is a **pad-to-plane port**: a
   vertical lumped sheet from the pad to the nearest ground-reference plane, above or below, that has
   metal across the whole sheet. A plane with an opening under the pad is passed through, so a cut-out
   under a test pad moves the port's return to the next plane down, which is what the cut-out does to
   the real pad. The sheet is centred on the label and is as wide as the pad is across it. When a via
   stands at the label (a test point's through via), the sheet stands beside the barrel instead, on the
   side away from the trace that feeds the pad, and moves out to where the plane's clearance round the
-  via ends. A port whose **Return** states a layer lands on that layer only. Metal of
+  via ends. A port whose **Return** states a layer lands on that layer only, and the layer need not be a plane: a
+  pad of that layer above or below, across the sheet's whole width, makes the port one between the two pads. That is
+  the port for a part connected between metal on two levels. Metal of
   another layer across the sheet's path is refused, naming that layer. A delta-gap port (a cut across a
   line) is planar only.
 

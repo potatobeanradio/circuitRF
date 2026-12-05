@@ -387,6 +387,11 @@ ordinary layout label with its port flag set, which is why a layout carrying por
    the conductor and putting something across the break — an **internal delta-gap port**. Down to
    ground means an **internal port**, placed on the metal at the point that goes to ground.
 
+**A part between metal on two levels** — a capacitor from a pad on the top level to a pad on a buried
+level — needs a port whose two terminals are those two pads. The full-wave planar kernel does not build
+that port. A [3D setup](em-3d.html#pad-to-plane) does: an internal port on one pad, with its **Return**
+set to the other pad's layer.
+
 <div class="callout note">
 <span class="label">You do not have to draw the via</span>
 <p>An internal port's second terminal is the ground plane, so its current has to <em>get</em> there —
@@ -407,6 +412,9 @@ part of what the port sees, so sizing it from the mesh would make your answer mo
 the mesh — which is the one thing refining a mesh must never do.</p>
 <p>Either way the path is <strong>in the answer</strong>. If its size matters to you, draw the via and
 the solver will use yours.</p>
+<p>The built path runs straight down to the plane. Metal of a lower level under the port is not joined to
+it, so an internal port on a pad that has another level's metal beneath it is not a port between those
+two pads.</p>
 </div>
 
 <div class="callout note">
@@ -698,11 +706,11 @@ result, not a property of the geometry — the solve does not change.
 
 ### The ground reference — every port's negative terminal
 
-**Get this wrong and everything downstream is wrong**, and there is no per-port control for it.
+**Get this wrong and everything downstream is wrong.**
 
-**Every port in a full-wave run returns through the same plane: the stackup's ground.** That is the
-negative terminal of every edge port and of every internal delta gap, and it is not something you set
-on a port — it comes from the *technology*, by one rule:
+**Every edge port and every internal port in a full-wave run returns through the same plane: the
+stackup's ground.** It is not something you set on a port — it comes from the *technology*, by one
+rule:
 
 > the **top surface of the highest conductor marked as a ground reference that lies below the signal
 > level**. If no conductor is marked, the stackup's bottom boundary condition is used instead, and the
@@ -714,7 +722,14 @@ in the analysis is yours to choose (the EM Setup panel's analysis-level checkbox
 the ground reference in the technology editor.** The run's notes name the plane it resolved, its height,
 and the signal level it sits below.
 
-Two consequences of it being the stackup's plane:
+**An internal delta gap may return through drawn metal instead.** Set its **Return** in the port's
+Properties to **Coplanar ground** or **Second conductor**, click **Pick**, then click the conductor it
+returns through. The port then cuts that conductor too, at the same station, and drives the two cuts
+against each other, so what it measures is the loop between the two conductors rather than the loop
+down to the plane. The return conductor may be on another level. The two cuts are two series sources,
+one in each conductor: it is not a port from one level's metal to the other's.
+
+Two consequences of the plane being the stackup's:
 
 - **It is modelled as laterally infinite.** A finite ground pour is not that, and a via to a
   ground-designated conductor that is *not* the resolved reference is dropped by name rather than
@@ -725,8 +740,9 @@ Two consequences of it being the stackup's plane:
   your board before you trust a result that assumed it. On a plane that is a fraction of a wavelength
   across it is not, and the errors all run the same way: no back radiation at all, and a gain and
   directivity that read high.
-- **Any other reference is refused, not approximated** — a coplanar ground, a second signal conductor,
-  a differential pair, or a port driven between two levels at a via. Each is named in the refusal.
+- **Any other reference is refused, not approximated** — an edge port returning through drawn metal,
+  an internal port returning anywhere but the plane, a differential pair, or a port driven between two
+  levels at a via. Each is named in the refusal.
 
 Coplanar waveguide is the case people expect to work and it does not: its return is the adjacent
 coplanar conductors, which is a different port model rather than a different layer, and this kernel
@@ -1940,6 +1956,13 @@ Two practical notes, for either kind of internal port:
 - **Use it for anything the gap can carry**: a series R, L or C, a measured 2-port of a real part, or a
   device terminal. The EM run models the artwork; the schematic models the part. Neither approximates
   the other, which is the whole point of splitting them.
+
+### Putting a component between metal on two levels
+
+Use a [3D setup](em-3d.html#pad-to-plane) of the layout: an internal port on one pad, with its
+**Return** set to the layer of the pad above or below it. Connect the component across that port in the
+schematic, as for the series gap: its − terminal is the other pad, and the shared ground the schematic
+draws is bookkeeping.
 
 ### Everything else about co-simulation
 

@@ -234,14 +234,16 @@ the port is on that layer. A port on the layer's largest piece, the plane itself
 <p><strong>A port on a curved edge.</strong> A port on a round pad's arc has a flat sheet against a curved outline, which leaves
 slivers between the two that the mesher has to resolve. The run cuts the pad flat across the sheet's width, at
 the sheet, and its notes say how much metal that removed.</p>
-<p>An <strong>internal</strong> port, placed inside a pad rather than at a line's end, is a <strong>pad-to-plane port</strong>: a
+<p><a id="pad-to-plane"></a>An <strong>internal</strong> port, placed inside a pad rather than at a line's end, is a <strong>pad-to-plane port</strong>: a
 vertical lumped sheet from the pad to the nearest ground-reference plane, above or below, that has
 metal across the whole sheet. A plane with an opening under the pad is passed through, so a cut-out
 under a test pad moves the port's return to the next plane down, which is what the cut-out does to
 the real pad. The sheet is centred on the label and is as wide as the pad is across it. When a via
 stands at the label (a test point's through via), the sheet stands beside the barrel instead, on the
 side away from the trace that feeds the pad, and moves out to where the plane's clearance round the
-via ends. A port whose <strong>Return</strong> states a layer lands on that layer only. Metal of
+via ends. A port whose <strong>Return</strong> states a layer lands on that layer only, and the layer need not be a plane: a
+pad of that layer above or below, across the sheet's whole width, makes the port one between the two pads. That is
+the port for a part connected between metal on two levels. Metal of
 another layer across the sheet's path is refused, naming that layer. A delta-gap port (a cut across a
 line) is planar only.</p>
 <p><a id="component-ports"></a><strong>Ports a component carries.</strong> A port label inside a placed part is that
