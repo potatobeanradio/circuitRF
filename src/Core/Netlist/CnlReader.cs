@@ -2512,8 +2512,10 @@ public sealed class CnlReader
     /// Given the right-hand side of "name = rhs", split into (expression, unit?).
     /// Strips inline comments (from the first bare ';' not inside quotes).
     /// The unit, if present, is the last token if it matches a known unit.
+    /// Public because a schematic VAR read in memory (the co-simulation netlist resolving a part inside a sub-cell) must mean what
+    /// it means once written to a .cnl and read back: one rule, not a second copy of it.
     /// </summary>
-    private static (string Expression, string? Unit) SplitExprUnit(string rhs)
+    public static (string Expression, string? Unit) SplitExprUnit(string rhs)
     {
         // Strip inline comment: first ';' not inside a quoted string.
         var stripped = StripInlineComment(rhs);

@@ -23,6 +23,10 @@ public sealed record PlacedPart(string Refdes, IReadOnlyList<PartPad> Pads, stri
 {
     /// <summary>The placement's <c>SchematicId</c>.</summary>
     public string? SchematicId { get; init; }
+
+    /// <summary>Issue 116 — for a part inside a sub-cell, the <c>SchematicId</c> of each placement from the board down to the part
+    /// (<c>X1</c>, then <c>R1</c> in the pad's schematic), null where a level has none; null for a part on the board itself.</summary>
+    public IReadOnlyList<string?>? SchematicChain { get; init; }
 }
 
 /// <summary>brief-icp-1 R-icp1-6 — one cell instance a setup's component ports cut out, with the entry whose options it takes (its
@@ -118,7 +122,9 @@ public static class EmPartPads
     /// depth, each named by its instance path (<c>X1/R1</c>, LVS's spelling, as a cut instance is named). The sub-cell's layout is
     /// projected on its own terms, so its parts' nets are the ones its own schematic gives, and its pads are carried into
     /// <paramref name="world"/> through the placement. A footprint or a device is not walked into: its insides are its own.
-    /// Such a part's model is in the sub-cell's schematic, not the board's, so it reads as having none here.
+    /// Such a part's model is in the sub-cell's schematic, not the board's: it carries the chain of placements down to it, which
+    /// the co-simulation netlist follows as it follows a nested cut instance's, and has a model when every level is linked and
+    /// the sub-cell's schematic gives it one.
     /// </summary>
     private static void Nested(LayoutView view, string clayPath, Technology? tech, C3dTransform world, HashSet<string> visiting, int depth,
                                List<PlacedPart> parts, List<string> notes)
@@ -160,7 +166,10 @@ public static class EmPartPads
                     // A footprint only: a device or a block placed with a designator is a cell instance, which the cut takes by path.
                     string path = $"{at}/{p.Refdes}";
                     if (tree.At(path) is not { Kind: EmInstanceKind.Footprint }) continue;
-                    parts.Add(new PlacedPart(path, [.. p.Pads.Select(d => d with { Refdes = path })], p.Why, false));
+                    IReadOnlyList<string?> chain = [inst.SchematicId, .. p.SchematicChain ?? [p.SchematicId]];
+                    bool linked = chain.All(s => s is { Length: > 0 });
+                    parts.Add(new PlacedPart(path, [.. p.Pads.Select(d => d with { Refdes = path })], p.Why, linked && p.HasModel == true)
+                              { SchematicChain = chain });
                 }
             }
             finally { visiting.Remove(cellDir); }

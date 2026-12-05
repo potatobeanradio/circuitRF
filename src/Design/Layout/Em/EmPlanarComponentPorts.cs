@@ -65,6 +65,10 @@ public sealed record EmPlanarComponentPort(
     /// <summary>brief-lcp-7 — the placement's <c>SchematicId</c>: the board schematic's instance the part's model is read from.</summary>
     public string? SchematicId { get; init; }
 
+    /// <summary>Issue 116 — for a part inside a sub-cell, the <c>SchematicId</c> of each placement from the board down to the part
+    /// (<c>X1</c>, then <c>R1</c> in the pad's schematic), null where a level has none; null for a part on the board itself.</summary>
+    public IReadOnlyList<string?>? SchematicChain { get; init; }
+
     /// <summary>brief-lcp-7 — the layout the part is placed on.</summary>
     public string? ClayPath { get; init; }
 
@@ -446,7 +450,7 @@ public static class EmPlanarComponentPorts
                     Conductor = source.Technology?.Stackup.Layers
                         .FirstOrDefault(l => l.Kind == StackupKind.Conductor && pos.Pad.Layer is { } pl && l.DrawingLayers.Contains(pl))?.Name,
                     Nets = (pos.Pad.Net, neg.Pad.Net),
-                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId,
+                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId, SchematicChain = part.SchematicChain,
                     ClayPath = source.AbsolutePath, Connector = connector,
                 });
                 if (ReferenceEquals(pos.Region, neg.Region))

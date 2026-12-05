@@ -119,15 +119,19 @@ public sealed record EmCoSimPart(string Refdes, string? Pin, string? ReferencePi
 {
     /// <summary>A <c>.c3d</c>'s component port.</summary>
     public static EmCoSimPart Of(C3dComponentPort p)
-        => new(p.Refdes, p.Pin, p.ReferencePin, p.PartPins, p.SchematicId, p.ClayPath, p.Nets, p.Connector) { Cut = p.CutPart };
+        => new(p.Refdes, p.Pin, p.ReferencePin, p.PartPins, p.SchematicId, p.ClayPath, p.Nets, p.Connector) { Cut = p.CutPart, SchematicChain = p.SchematicChain };
 
     /// <summary>A layout's Planar component port.</summary>
     public static EmCoSimPart Of(EmPlanarComponentPort p)
-        => new(p.Refdes, p.Pin, p.ReferencePin, p.PartPins, p.SchematicId, p.ClayPath, p.Nets, p.Connector) { Cut = p.CutPart };
+        => new(p.Refdes, p.Pin, p.ReferencePin, p.PartPins, p.SchematicId, p.ClayPath, p.Nets, p.Connector) { Cut = p.CutPart, SchematicChain = p.SchematicChain };
 
     /// <summary>brief-icp-5 R-icp5-1 — a cut instance's pin port: the instance, its schematic chain and every pin by name, with
     /// <see cref="Refdes"/> its path and <see cref="Pin"/> the pin. Null for a footprint part.</summary>
     public EmCoSimCut? Cut { get; init; }
+
+    /// <summary>Issue 116 — for a part inside a sub-cell, the <c>SchematicId</c> of each placement from the board down to the part
+    /// (<c>X1</c>, then <c>R1</c> in the pad's schematic), null where a level has none; null for a part on the board itself.</summary>
+    public IReadOnlyList<string?>? SchematicChain { get; init; }
 }
 
 /// <summary>The board schematic's parts: each instance by name, and what a netlist of them needs alongside.</summary>
@@ -196,7 +200,9 @@ public static class EmCoSimNetlist
     /// <summary>brief-icp-5 R-icp5-5 — the run's cell must be drawn from the netlist rather than from the top schematic: a cut instance
     /// is nested (its model is in a sub-cell's schematic) or abuts another (its node is not a net of the schematic).</summary>
     public static bool DrawnFromNetlist(IReadOnlyList<EmCoSimPort> ports)
-        => ports.Any(p => p.Component?.Cut is { } c && (c.Nested || c.SchematicChain.Count != 1 || c.Pins.Any(q => q.Class == EmPinClass.Abutting)));
+        => ports.Any(p => p.Component?.Cut is { } c && (c.Nested || c.SchematicChain.Count != 1 || c.Pins.Any(q => q.Class == EmPinClass.Abutting))
+                          // Issue 116 — a part inside a sub-cell is not on the top schematic either.
+                          || p.Component is { Cut: null, SchematicChain.Count: > 1 });
 
     /// <summary>The port node a result port is wired at.</summary>
     public static string Node(int number) => "p" + number.ToString(CultureInfo.InvariantCulture);
@@ -373,10 +379,28 @@ public static class EmCoSimNetlist
                 list.AddRange(EmCoSimCuts.Close(cp, mine, layoutModels?.Invoke(cp.ClayPath) ?? models, names));
                 continue;
             }
-            var model = models.Instances.GetValueOrDefault(cp.SchematicId ?? cp.Refdes) ?? models.Instances.GetValueOrDefault(cp.Refdes);
+            // Issue 116 — a part inside a sub-cell is named by its path (X1/R1), which is no instance name: made legal as a cut's is.
+            string own = cp.Refdes.Contains('/')
+                ? (names ??= new EmCoSimCuts.Names(ports.Where(q => q.Component is { Cut: null } c && !c.Refdes.Contains('/')).Select(q => q.Component!.Refdes)))
+                  .For(cp.Refdes)
+                : cp.Refdes;
+            Instance? model;
+            string? nestedNote = null, nestedWhy = null;
+            bool nested = cp.SchematicChain is { Count: > 1 };
+            if (nested)
+            {
+                // Issue 116 — its model is in the sub-cell's schematic, followed down the chain as a nested cut instance's is, with each
+                // parameter written as the value the design gives it there (X1's R1 at X1's dB), under the part's own legal name.
+                model = EmCoSimCuts.NestedModel(cp.SchematicChain!, models, out nestedNote, out string why1) is { } m
+                    ? new Instance(own, m.Reference, m.NetBindings, m.Overrides) : null;
+                if (model is null) nestedWhy = why1;
+            }
+            else model = models.Instances.GetValueOrDefault(cp.SchematicId ?? cp.Refdes) ?? models.Instances.GetValueOrDefault(cp.Refdes);
+            string? NestedComment() => nested && nestedNote is not null ? $"{own} is {cp.Refdes}. {nestedNote}" : null;
             if (mine.Count == 1 && model is not null && TwoTerminal(model))
             {
-                list.Add(new EmCoSimClose(EmCoSimCloseKind.Model, p, cp.Refdes, Rewired(model, [Node(p.Number), "0"]), SchematicName: model.InstanceName));
+                list.Add(new EmCoSimClose(EmCoSimCloseKind.Model, p, cp.Refdes, Rewired(model, [Node(p.Number), "0"]), Comment: NestedComment(),
+                                          SchematicName: nested ? null : model.InstanceName));
                 continue;
             }
             if (model is not null && mine.Count > 1 && model.NetBindings.Count == cp.PartPins.Count)
@@ -386,7 +410,8 @@ public static class EmCoSimNetlist
                     mine.FirstOrDefault(q => q.Component!.Pin == pin) is { } own ? Node(own.Number)
                     : mine.Any(q => q.Component!.ReferencePin == pin) ? "0"
                     : $"nc_{cp.Refdes}_{pin}").ToList();
-                list.Add(new EmCoSimClose(EmCoSimCloseKind.Model, p, cp.Refdes, Rewired(model, nets), SchematicName: model.InstanceName));
+                list.Add(new EmCoSimClose(EmCoSimCloseKind.Model, p, cp.Refdes, Rewired(model, nets), Comment: NestedComment(),
+                                          SchematicName: nested ? null : model.InstanceName));
                 continue;
             }
             // Marked in the schematic as not fitted, or as a link: the part is no value to guess at.
@@ -404,13 +429,8 @@ public static class EmCoSimNetlist
                 continue;
             }
             // No model, or one this wiring cannot read: a placeholder per port, named in a comment.
-            string why = model is null ? "the board's schematic gives no model for it"
+            string why = model is null ? nestedWhy ?? "the board's schematic gives no model for it"
                        : $"its model has {model.NetBindings.Count} terminal(s) and its footprint {cp.PartPins.Count} pad(s)";
-            // Issue 116 — a part inside a sub-cell is named by its path (X1/R1), which is no instance name: made legal as a cut's is.
-            string own = cp.Refdes.Contains('/')
-                ? (names ??= new EmCoSimCuts.Names(ports.Where(q => q.Component is { Cut: null } c && !c.Refdes.Contains('/')).Select(q => q.Component!.Refdes)))
-                  .For(cp.Refdes)
-                : cp.Refdes;
             foreach (var q in mine)
             {
                 var (kind, pkey, value, unit) = Placeholder(cp.Refdes);
@@ -419,7 +439,7 @@ public static class EmCoSimNetlist
                 list.Add(new EmCoSimClose(EmCoSimCloseKind.Placeholder, q, cp.Refdes,
                     new Instance(name, kind, [Node(q.Number), "0"], [new ParameterAssignment(pkey, variable)]),
                     new Variable(variable, value, unit),
-                    $"{name}: {why}, so {variable} is a placeholder; set it to the part's value.", model?.InstanceName));
+                    $"{name}: {why}, so {variable} is a placeholder; set it to the part's value.", nested ? null : model?.InstanceName));
             }
         }
         // brief-icf-2 R-icf2-1 — a cut instance with no port is placed too, by the same rule, each terminal on its pin class's node.

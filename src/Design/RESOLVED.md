@@ -33461,7 +33461,17 @@ conductor.
   `PlanarCellCutoutTests`' nested cases.
 - A nested part is named by its instance path (`X1/R1`), the spelling a cut instance already has. `"*"` drops a nested
   part whose sub-cell is cut out; naming both is refused like ICP-0 D8.
-- Its model lives in the sub-cell's schematic, so it reads as having none on the board's and the co-simulation netlist
-  carries a placeholder. A path is no instance name: `Closures` names the placeholder through `EmCoSimCuts.Names`
-  (`X1_R1`), and `Placeholder` picks the kind from the last path segment.
+- A path is no instance name: `Closures` names a nested part through `EmCoSimCuts.Names` (`X1_R1`), and `Placeholder`
+  picks the kind from the last path segment.
+- **Its model is in the sub-cell's schematic, and the co-simulation netlist now takes it from there** (follow-up, 2026-12-05;
+  the first cut gave all six resistors a 50 Ω placeholder). A nested part carries `SchematicChain`, the `SchematicId` of
+  each placement from the board down (`X1`, then `R1`), through `PlacedPart`, both port builders and `EmCoSimPart`.
+  `Closures` resolves it with `EmCoSimCuts.NestedModel`, the walk a nested cut instance already took, so each level's
+  parameters are evaluated in its parent's scope and the part is written at the value the design gives it there (X1's R1
+  at dB=3, X2's at dB=6). Such a part is not on the top schematic, so `DrawnFromNetlist` draws the `_sch` cell from the
+  netlist, as for a nested cut.
+- Two things that walk had never met, both of which made it fall back to a placeholder: a VAR read in memory still
+  carries its `; comment` and inline unit (`K = 10^(dB/20)  ; voltage ratio`), so it is now read with
+  `CnlReader.SplitExprUnit` (made public: one rule, the one a simulation sees); and `Footprint` (`smt:0402`) was
+  evaluated, so `ArtworkParameters.IsArtworkOnly` parameters now stay as written. Both fixes apply to nested cut instances too.
 - Gate: `tests/Ui.Tests/Em/NestedFootprintPortTests.cs`.

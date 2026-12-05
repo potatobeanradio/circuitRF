@@ -94,6 +94,10 @@ public sealed record C3dComponentPort(
     /// <summary>The placement's <c>SchematicId</c>: the board schematic's instance the part's model is read from.</summary>
     public string? SchematicId { get; init; }
 
+    /// <summary>Issue 116 — for a part inside a sub-cell, the <c>SchematicId</c> of each placement from the board down to the part
+    /// (<c>X1</c>, then <c>R1</c> in the pad's schematic), null where a level has none; null for a part on the board itself.</summary>
+    public IReadOnlyList<string?>? SchematicChain { get; init; }
+
     /// <summary>The layout the part is placed on.</summary>
     public string? ClayPath { get; init; }
 
@@ -292,7 +296,8 @@ public static class C3dComponentPorts
                 results.Add(new C3dComponentPort(rd, pos.Pad.Pin, neg.Pad.Pin, null, draft.GapM, draft.WidthM, draft.AlongX, draft.Landings,
                                                  null, connector)
                 {
-                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId, ClayPath = part.Frame.DocumentPath,
+                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId,
+                    SchematicChain = part.Placed.SchematicChain, ClayPath = part.Frame.DocumentPath,
                 });
             }
             if (part.HasModel == false && !connector) noModel.Add(rd);

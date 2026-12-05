@@ -296,7 +296,7 @@ internal static class EmCoSimCuts
         var chain = cut.SchematicChain;
         if (chain.Count > 0 && chain.All(s => s is { Length: > 0 }))
         {
-            if (Counterpart(cut, models, out why) is { } found) return found;
+            if (Counterpart(chain, models, out why) is { } found) return found;
         }
         else if (chain.Count > 0 && chain.Any(s => s is { Length: > 0 }))
             why = $"a level above it in the layout is not linked to the schematic, so its schematic counterpart cannot be followed";
@@ -319,10 +319,27 @@ internal static class EmCoSimCuts
         return null;
     }
 
-    /// <summary>Step 1 — the schematic counterpart: the top schematic's instance, or down the chain through each sub-cell's own.</summary>
-    private static Found? Counterpart(EmCoSimCut cut, EmCoSimModels models, out string why)
+    /// <summary>
+    /// Issue 116 — a footprint part placed inside a sub-cell: its model down <paramref name="chain"/>, found and written exactly as a
+    /// nested cut instance's is (each level's parameters evaluated in its parent's scope). Null with the reason when a level is not
+    /// linked, is missing, or does not evaluate; <paramref name="note"/> says where the model came from.
+    /// </summary>
+    internal static Instance? NestedModel(IReadOnlyList<string?> chain, EmCoSimModels models, out string? note, out string why)
     {
-        var chain = cut.SchematicChain;
+        note = null;
+        if (chain.Count == 0 || !chain.All(s => s is { Length: > 0 }))
+        {
+            why = "a level above it in the layout is not linked to the schematic, so its schematic counterpart cannot be followed";
+            return null;
+        }
+        var found = Counterpart(chain, models, out why);
+        note = found?.Note;
+        return found?.Model;
+    }
+
+    /// <summary>Step 1 — the schematic counterpart: the top schematic's instance, or down the chain through each sub-cell's own.</summary>
+    private static Found? Counterpart(IReadOnlyList<string?> chain, EmCoSimModels models, out string why)
+    {
         why = "";
         if (!models.Instances.TryGetValue(chain[0]!, out var top))
         {
@@ -370,7 +387,7 @@ internal static class EmCoSimCuts
         why = "";
         var evaluator = new Evaluator();
         var scope = new Scope("global");
-        foreach (var v in models.Variables) scope.Bind(v.Name, v.Expression, v.Unit);
+        foreach (var v in models.Variables) Bind(scope, v);
         string path = "";
         try
         {
@@ -379,10 +396,10 @@ internal static class EmCoSimCuts
                 path = path.Length == 0 ? inst.InstanceName : $"{path}.{inst.InstanceName}";
                 var child = new Scope(path, scope) { InstancePath = path };
                 foreach (var pd in cell.Parameters) child.Bind(pd.Name, pd.DefaultExpression, pd.Unit);
-                foreach (var v in cell.Variables) child.Bind(v.Name, v.Expression, v.Unit);
+                foreach (var v in cell.Variables) Bind(child, v);
                 foreach (var ov in inst.Overrides)
                 {
-                    if (Verbatim(ov.Expression)) continue;
+                    if (Verbatim(ov.Expression) || ArtworkParameters.IsArtworkOnly(ov.Name)) continue;
                     var value = evaluator.EvalParameter(ov.Expression, scope, ov.Unit, $"{inst.InstanceName}.{ov.Name}");
                     child.Bind(ov.Name, "__resolved__");
                     evaluator.InjectResolved(path, ov.Name, value);
@@ -392,7 +409,9 @@ internal static class EmCoSimCuts
             var overrides = new List<ParameterAssignment>();
             foreach (var ov in target.Overrides)
             {
-                if (Verbatim(ov.Expression) || double.TryParse(ov.Expression.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                // A footprint is artwork, never a value: it travels in the netlist as written and is never evaluated.
+                if (Verbatim(ov.Expression) || ArtworkParameters.IsArtworkOnly(ov.Name)
+                    || double.TryParse(ov.Expression.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 {
                     overrides.Add(ov);
                     continue;
@@ -408,6 +427,14 @@ internal static class EmCoSimCuts
         {
             why = $"its parameters could not be read from the design at {string.Join("/", levels.Select(l => l.Inst.InstanceName).Append(target.InstanceName))}: {e.Message}";
             return null;
+        }
+
+        // A schematic VAR read in memory still carries what its .cnl line would: a trailing "; comment" and an inline unit
+        // ("K = 10^(dB/20)  ; voltage ratio"). Read as the .cnl reader reads it, since that is what a simulation of it sees.
+        static void Bind(Scope s, Variable v)
+        {
+            var (expression, unit) = CircuitRF.Core.Netlist.CnlReader.SplitExprUnit(v.Expression);
+            s.Bind(v.Name, expression, unit ?? v.Unit);
         }
 
         // A quoted word or a path is a value as written, never an expression (Elaborator's string-parameter rule).

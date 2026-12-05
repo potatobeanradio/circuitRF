@@ -841,8 +841,9 @@ public static class EmRunService
         // brief-icp-5 R-icp5-5 — a nested cut instance is not in the top schematic, and an abutting pin's node is not one of its
         // nets: the cell is drawn from the co-simulation netlist, which holds both, and the run says so.
         if (setup.IncludeSchematicComponents && result.CoSim is { Text: not null } && ports is not null && EmCoSimNetlist.DrawnFromNetlist(ports))
-            fallback = $"The cell is drawn from {EmCoSimNetlist.FileNameFor(setup)} rather than from the schematic: a cell instance cut out of " +
-                       "the run is inside a sub-cell, or joins another cut instance directly, and the top schematic holds neither.";
+            fallback = $"The cell is drawn from {EmCoSimNetlist.FileNameFor(setup)} rather than from the schematic: a part on a component port " +
+                       "or a cell instance cut out of the run is inside a sub-cell, or a cut instance joins another directly, and the top " +
+                       "schematic holds neither.";
         else if (setup.IncludeSchematicComponents)
         {
             if (!hasSnp)

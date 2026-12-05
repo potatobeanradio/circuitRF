@@ -389,8 +389,8 @@ MIM capacitor in the solved problem, list the parts you want cut by name instead
 places the parts its schematic places (each instance carrying its part's designator, as Update Layout from Schematic
 writes) is copper, and `"*"` walks into it to those parts: a cascode with one transistor inside a sub-block cuts both. A
 footprint part inside a sub-cell takes its gap port too, named by its path: the [Hierarchy](../examples/hierarchy/index.html)
-board's two pads give `X1/R1` … `X2/R3`. Its value is in the sub-cell's schematic, not the board's, so the co-simulation
-netlist carries a placeholder for it. A device with no layout pins and nothing inside it is passed over with a warning
+board's two pads give `X1/R1` … `X2/R3`. The co-simulation netlist takes its value from the sub-cell's schematic, at the
+parameters that placement gives it: `X1`'s resistors at 3 dB, `X2`'s at 6 dB. A device with no layout pins and nothing inside it is passed over with a warning
 naming it.
 
 **Where the ports sit: Port at Pin or Cell.**
