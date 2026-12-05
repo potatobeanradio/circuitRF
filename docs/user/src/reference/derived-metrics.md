@@ -168,6 +168,16 @@ circuitRF also decides, per frequency, whether the stable region is **inside or 
 renders it accordingly — that is not a cosmetic choice, and reading a circle without it is how a
 "stable" design gets built around the unstable half of the chart.
 
+**Shade unstable side.** On a Smith chart a stability circle's card has a **Shade unstable side** switch, off by
+default. On, it fills the unstable side of every frequency's circle inside the chart, lightly, in the trace's colour:
+the side the centre is on when |S11| < 1 (load plane) or |S22| < 1 (source plane), and the other side when it is not, so
+a circle around the centre, or a device whose |S11| is above 1, is shaded the right way. Where circles of several
+frequencies overlap the shade is one layer, not darker: what is shaded is unstable at one frequency or more. A circle too
+large to tell from a straight line is shaded as its line. At exactly |S11| = |Δ| (load: |S22| = |Δ|) there is no circle,
+and neither a line nor a shade is drawn at that frequency.
+
+<img src="../../images/smith-overlays/stability-shade.png" alt="A Smith chart of a potentially unstable amplifier from 1 to 5 GHz: the source stability circles (black) and load stability circles (blue) of every frequency, each set with its unstable side shaded lightly in its colour; the load circles' unstable side is a crescent along the right and bottom of the chart, and the middle of the chart is left clear." style="width:100%;height:auto">
+
 ## Passivity, σ<sub>max</sub> {#passivity}
 
 ```
@@ -398,7 +408,40 @@ point of a load one |Γin| = 1.
 
 A gain above `max_gain` has no circle at that frequency. Its points are NaN, and the run says once which frequencies
 had none (`measure.circle.none`). A network that is not a two-port is refused naming its shape
-(`measure.circle.not-two-port`). On a Smith chart, a `stab_circle` trace shades its unstable side inside the chart.
+(`measure.circle.not-two-port`). On a Smith chart, a `stab_circle` trace shades its unstable side inside the chart. An
+`ns_circle` trace's card on a Smith chart has **Shade inside**, off by default, which fills the circle: the source
+reflections that keep the noise figure below that circle's.
+
+### Gain maps {#gain-maps}
+
+A gain circle is one level of a gain; a **gain map** is all of them at once, coloured over the whole chart. On a
+Smith chart, **Add Map** on the plot's right-click menu offers four, for each two-port the plot draws:
+
+| Map | Over | The other port |
+|---|---|---|
+| **Ga over Γs** | the source plane | conjugately matched, Γ<sub>L</sub> = Γ<sub>out</sub>* |
+| **Gp over ΓL** | the load plane | conjugately matched, Γ<sub>S</sub> = Γ<sub>in</sub>* |
+| **Gt over Γs (ΓL = 0)** | the source plane | the reference impedance |
+| **Gt over ΓL (Γs = 0)** | the load plane | the reference impedance |
+
+```
+Gt = |S21|² (1 − |ΓS|²)(1 − |ΓL|²) / |(1 − S11·ΓS)(1 − S22·ΓL) − S12·S21·ΓS·ΓL|²
+```
+
+Ga and Gp are Gt with the other port conjugately matched. Γ is on port 1's real reference with both ports
+renormalised to it, the stability circles' plane, so a map and a stability circle of the same source line up. The map
+is drawn at one frequency: the plot's first marker's, else the middle of the sweep; its card's Freq picker lists the
+source's frequencies.
+
+A map is blank wherever it is not defined: where either port sees |Γ| ≥ 1 with the map's own terminations, so the
+unstable side of a stability circle is left uncoloured. Ga and Gp rise without bound towards a stability circle, so a
+map tops out at the two-port's maximum gain (MAG, or MSG where it is not unconditionally stable) and shows the 20 dB
+below its top; a marker on it reads the exact gain. It opens as a heat map with labelled lines every dB for the six dB
+below the top. It is a contour trace: its card sets the levels, the fill, the colour map and the labels as a load-pull
+contour's does, and removes it the same way. On a plot that is not over Γ, or for a source that is not a two-port, the
+card says why the map is empty (`display.gain-map.not-gamma-plane`, `display.gain-map.not-two-port`).
+
+<img src="../../images/smith-overlays/gain-map.png" alt="A Smith chart of an amplifier's source plane at 4 GHz: the available gain as a heat map from black at the rim through red and yellow to white, with labelled contour lines one dB apart from 9 to 14 dB closing around the optimum source reflection near the top of the chart." style="width:100%;height:auto">
 
 ### The Noise and gain circles chart {#lna-circles}
 

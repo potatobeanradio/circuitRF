@@ -2490,6 +2490,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             // Set only in code until the Smith Chart tool's overlays needed to persist it, and false
             // in every `.cdd` written before — which is the framing those files already had.
             ExcludeFromAutoscale = t.ExcludeFromAutoscale,
+            ShadeRegion          = t.ShadeRegion,
         };
 
         // Contour trace authoring state (7.4e).
@@ -2507,6 +2508,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 FreqLink             = cd.FreqLink,
                 FreqLinkName         = cd.FreqLinkName,
                 LoadpullGroup        = cd.LoadpullGroup,
+                Map                  = cd.Map,
                 LevelMode            = cd.LevelMode,
                 LevelStart           = cd.LevelStart,
                 LevelStep            = cd.LevelStep,

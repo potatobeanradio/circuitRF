@@ -320,6 +320,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private MenuItem? _addMarkerMenuItem;
         private MenuItem? _markerTableMenuItem;
         private MenuItem? _addAsGoalMenuItem;
+        private MenuItem? _addMapMenuItem;
         private MenuItem? _trialMenuItem;
         private MenuItem? _selectAllMarkersMenuItem;
         private MenuItem? _plotPropertiesMenuItem;
@@ -804,6 +805,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             icon = new MaterialIcon { Kind = MaterialIconKind.Target };
             _addAsGoalMenuItem = new MenuItem { Header = "Add as Goal", Icon = icon };
 
+            _addMapMenuItem = new MenuItem { Header = "Add Map", Icon = new MaterialIcon { Kind = MaterialIconKind.Palette }, IsVisible = false };
+
             icon = new MaterialIcon { Kind = MaterialIconKind.Dice5Outline };
             _trialMenuItem = new MenuItem { Header = "Trial", Icon = icon, IsVisible = false };
 
@@ -867,6 +870,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             menu.Items.Add(item4);
             menu.Items.Add(_markerTableMenuItem);
             menu.Items.Add(_addAsGoalMenuItem);
+            menu.Items.Add(_addMapMenuItem);
             menu.Items.Add(_trialMenuItem);
             menu.Items.Add(itemSelectAll);
             menu.Items.Add(itemPositionLock);
@@ -1244,6 +1248,37 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             var reasons = items.Select(i => ToolTip.GetTip(i) as string).Distinct().ToList();
             ToolTip.SetTip(_addAsGoalMenuItem, any ? null : reasons.Count == 1 ? reasons[0] : null);
             ToolTip.SetShowOnDisabled(_addAsGoalMenuItem, true);
+        }
+
+        /// <summary>
+        /// "Add Map" on a Smith chart: a gain map (<see cref="GammaMap"/>) of one of the four gains of a two-port this
+        /// plot draws. One row per gain; with more than one such source, one submenu per source. Shown only where the
+        /// plot has a two-port to map and an inspector to add the trace through, which is what makes it one undo step.
+        /// </summary>
+        private void RefreshAddMapSubmenu()
+        {
+            if (_addMapMenuItem is null) return;
+            _addMapMenuItem.Items.Clear();
+            var inspector = ContainerProvider?.Invoke()?.Inspector;
+            var sources = new LibraryDataSources(_library);
+            var nets = _plot?.PlotType != PlotType.Smith || inspector is null ? []
+                : _plot.Traces.Where(t => !t.IsContourTrace && t.SourcePath is not null)
+                      .GroupBy(t => t.SourcePath!, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                      .Select(t => (Trace: t, Net: sources.NetworkFor(t.SourcePath!)))
+                      .Where(x => x.Net is { IsEmpty: false, Ports: >= 2 }).ToList();
+            _addMapMenuItem.IsVisible = nets.Count > 0;
+            foreach (var (t, net) in nets)
+            {
+                var parent = nets.Count == 1 ? _addMapMenuItem
+                    : new MenuItem { Header = sources.DisplayNameFor(t.SourcePath!) ?? System.IO.Path.GetFileName(t.SourcePath) };
+                if (parent != _addMapMenuItem) _addMapMenuItem.Items.Add(parent);
+                foreach (var m in GammaMap.All)
+                {
+                    var item = new MenuItem { Header = GammaMap.Label(m) };
+                    item.Click += (_, _) => inspector!.AddGammaMap(t.SourcePath!, t.SourceRef, net!, m);
+                    parent.Items.Add(item);
+                }
+            }
         }
 
         /// <summary>
@@ -2316,6 +2351,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     _contextMenu ??= BuildContextMenu();
                     RefreshAddMarkerSubmenu();
                     RefreshAddAsGoalSubmenu();
+                    RefreshAddMapSubmenu();
                     RefreshTrialSubmenu();
                     RefreshContextMenuState();
                     _contextMenu.Open(this);

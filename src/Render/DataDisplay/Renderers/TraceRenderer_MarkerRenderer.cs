@@ -165,7 +165,8 @@ namespace CircuitRF.Render.DataDisplay
         /// inside it when <see cref="Trace.StableSide"/> is −1 and the rest of the unit circle when it is 1, in the line's
         /// colour at <see cref="UnstableShadeOpacity"/>, clipped to |Γ| ≤ 1. Nothing when a point is not finite.
         /// </summary>
-        public static void ShadeUnstableSide(SKCanvas canvas, Trace trace, TransformSet tf, RenderTheme theme)
+        /// <param name="inside">Shade the inside of the loop whatever its side: a noise circle's (<see cref="Trace.ShadeRegion"/>).</param>
+        public static void ShadeUnstableSide(SKCanvas canvas, Trace trace, TransformSet tf, RenderTheme theme, bool inside = false)
         {
             if (trace.Points.Count < 3) return;
             using var loop = new SKPath();
@@ -184,7 +185,7 @@ namespace CircuitRF.Render.DataDisplay
             disk.AddCircle((float)o.X, (float)o.Y, r);
 
             using var region = new SKPath { FillType = SKPathFillType.EvenOdd };
-            if (trace.StableSide > 0) region.AddPath(disk);   // stable inside: the disk outside the loop is unstable
+            if (!inside && trace.StableSide > 0) region.AddPath(disk);   // stable inside: the disk outside the loop is unstable
             region.AddPath(loop);
 
             using var paint = new SKPaint
@@ -197,6 +198,62 @@ namespace CircuitRF.Render.DataDisplay
             canvas.ClipPath(disk, antialias: true);
             canvas.DrawPath(region, paint);
             canvas.Restore();
+        }
+
+        /// <summary>Above this radius (in units of Γ) a stability circle is shaded as its straight-line limit: the half-plane
+        /// past the tangent nearest its centre. Within the chart the two differ by under 0.1 % of its radius.</summary>
+        internal const double ShadeLineRadius = 1e3;
+
+        /// <summary>
+        /// Shades the unstable side of a derived stability-circle trace (<see cref="Trace.ShadeRegion"/>), clipped to
+        /// |Γ| ≤ 1. Every frequency's region is drawn opaque into one layer laid down at <see cref="UnstableShadeOpacity"/>,
+        /// so where they overlap the shade is their union, not a darker stack: Γ that is unstable at any frequency drawn.
+        /// The side comes from <see cref="Trace.StabilityCircleStableInside"/>. A circle with no radius (the exact
+        /// straight-line case) shades nothing, as its line draws nothing.
+        /// </summary>
+        public static void ShadeUnstableCircles(SKCanvas canvas, Trace trace, TransformSet tf, RenderTheme theme)
+        {
+            bool sec = trace.UseSecondaryAxis;
+            var o = tf.ToCanvasPrecise(0, 0, sec);
+            double px = Math.Abs(tf.ToCanvasPrecise(1, 0, sec).X - o.X);   // pixels per unit of Γ
+            using var disk = new SKPath();
+            disk.AddCircle((float)o.X, (float)o.Y, (float)px);
+            using var paint = new SKPaint { Color = theme.ToSKColor(trace.Properties.LineColor, 1), Style = SKPaintStyle.Fill, IsAntialias = true };
+            using var layer = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * UnstableShadeOpacity)) };
+
+            canvas.Save();
+            canvas.ClipPath(disk, antialias: true);
+            canvas.SaveLayer(layer);
+            for (int i = 0; i < trace.StabilityCircleCentres.Count && i < trace.StabilityCircleStableInside.Count; i++)
+            {
+                var c = trace.StabilityCircleCentres[i];
+                double r = trace.StabilityCircleRadii[i];
+                if (!float.IsFinite(c.X) || !float.IsFinite(c.Y) || !double.IsFinite(r)) continue;
+                bool unstableInside = !trace.StabilityCircleStableInside[i];
+                using var region = new SKPath { FillType = SKPathFillType.EvenOdd };
+                if (r <= ShadeLineRadius)
+                {
+                    var cp = tf.ToCanvasPrecise(c.X, c.Y, sec);
+                    region.AddCircle((float)cp.X, (float)cp.Y, (float)(r * px));
+                    if (!unstableInside) region.AddPath(disk);   // the disk with the circle taken out
+                }
+                else
+                {
+                    // The half-plane {Γ·n ≥ |C| − r} the circle tends to, n towards its centre, or its complement.
+                    double len = Math.Sqrt((double)c.X * c.X + (double)c.Y * c.Y);
+                    double nx = len > 0 ? c.X / len : 1, ny = len > 0 ? c.Y / len : 0, d = len - r, far = 4;
+                    double a0 = unstableInside ? d : d - far, a1 = unstableInside ? d + far : d;
+                    foreach (var (a, t) in new[] { (a0, -far), (a1, -far), (a1, far), (a0, far) })
+                    {
+                        var p = tf.ToCanvasPrecise(a * nx - t * ny, a * ny + t * nx, sec);
+                        if (region.PointCount == 0) region.MoveTo((float)p.X, (float)p.Y); else region.LineTo((float)p.X, (float)p.Y);
+                    }
+                    region.Close();
+                }
+                canvas.DrawPath(region, paint);
+            }
+            canvas.Restore();   // the layer
+            canvas.Restore();   // the clip
         }
 
         /// <summary>One trace's (or one family curve's) point markers, in its marker colour.</summary>

@@ -1862,6 +1862,21 @@ public partial class PlotInspectorViewModel : ViewModelBase
         PlotStructureChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Adds a gain map (<see cref="GammaMap"/>) of <paramref name="metric"/> over the two-port at
+    /// <paramref name="sourcePath"/>, at the plot's first marker frequency or the middle of the sweep — the Smith plot's
+    /// Add Map menu. One edit, so one undo step; the trace card edits and removes it like any other trace.
+    /// </summary>
+    public void AddGammaMap(string sourcePath, string? sourceRef, SNP network, GammaMapMetric metric)
+    {
+        var trace = GammaMap.NewTrace(sourcePath, sourceRef, network, metric, GammaMap.DefaultFrequencyIndex(network, _plot));
+        _plot.Traces.Add(trace);
+        Traces.Add(new TraceRowViewModel(trace, this));
+        RefreshAddCommand();
+        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+        PlotStructureChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void AddSummaryTrace()
     {
         var entry = _library?.SelectedEntry;

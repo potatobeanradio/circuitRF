@@ -606,6 +606,10 @@ can be shown, and it is worth doing at least once: **a contour is an interpolate
 only be trusted where the grid actually surrounds it.** Contours that run off the edge of the
 constellation are extrapolation.
 
+A two-port's small-signal gain has a contour of its own that needs no load-pull: **Add Map** on a Smith chart's
+right-click menu draws Ga, Gp or Gt over Γ from the S-parameters the plot already draws, as a heat map with lines. See
+[Gain maps](derived-metrics.html#gain-maps).
+
 ### Measured load-pull files {#loadpull-files}
 
 A measured load-pull opens like a simulated one: `.spl`, `.lpcwave`, `.satwave` (one load's drive-up) and

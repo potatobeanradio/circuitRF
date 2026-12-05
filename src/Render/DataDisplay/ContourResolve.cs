@@ -109,20 +109,7 @@ public static class ContourResolve
             : null;
         var scatter = surface.Reduce(freqIdx, cd.MetricName, constraint, plane, z0);
 
-        ContourLevelSet levels;
-        if (cd.LevelMode == ContourLevelMode.Range)
-        {
-            double step = cd.LevelStep > 0 ? cd.LevelStep : 0.5;
-            var    raw  = ContourExtractor.LevelsByStep(grid, step, cd.LevelStart);
-            double lo   = Math.Min(cd.LevelStart, cd.LevelStop);
-            double hi   = Math.Max(cd.LevelStart, cd.LevelStop);
-            double[] filtered = Array.FindAll(raw.Levels, l => l >= lo && l <= hi);
-            levels = new ContourLevelSet(filtered);
-        }
-        else
-        {
-            levels = ContourExtractor.LevelsBetween(grid, Math.Max(1, cd.LevelCount));
-        }
+        var levels = LevelsFor(grid, cd);
 
         cd.Grid       = grid;
         cd.FillGrid   = fillGrid;
@@ -172,6 +159,19 @@ public static class ContourResolve
         return true;
     }
 
+    /// <summary>The contour's level set over <paramref name="grid"/>: every step from Start that lies within Start…Stop
+    /// (Range), or Count levels strictly inside the grid's range (Count).</summary>
+    internal static ContourLevelSet LevelsFor(SurfaceGrid grid, ContourData cd)
+    {
+        if (cd.LevelMode != ContourLevelMode.Range)
+            return ContourExtractor.LevelsBetween(grid, Math.Max(1, cd.LevelCount));
+        double step = cd.LevelStep > 0 ? cd.LevelStep : 0.5;
+        var    raw  = ContourExtractor.LevelsByStep(grid, step, cd.LevelStart);
+        double lo   = Math.Min(cd.LevelStart, cd.LevelStop);
+        double hi   = Math.Max(cd.LevelStart, cd.LevelStop);
+        return new ContourLevelSet(Array.FindAll(raw.Levels, l => l >= lo && l <= hi));
+    }
+
     /// <summary>Empties every derived field, so a trace whose source cannot produce a surface draws nothing rather than the previous source's contours.</summary>
     public static void ClearGrid(ContourData cd)
     {
@@ -184,6 +184,8 @@ public static class ContourResolve
         cd.EvaluateMetric = null;
         cd.NearestNode    = null;
         cd.GammaPlane     = false;
+        cd.FillLevels     = null;
+        cd.MapFrequency   = null;
     }
 
 }

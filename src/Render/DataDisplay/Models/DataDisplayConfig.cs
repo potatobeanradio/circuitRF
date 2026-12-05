@@ -600,6 +600,11 @@ public sealed class TraceConfig
     /// </remarks>
     public bool ExcludeFromAutoscale { get; set; }
 
+    /// <summary>On a Smith chart, a stability circle's unstable side, or a noise circle's inside, is shaded. Not written
+    /// when off, the default, so a display saved before it re-saves unchanged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShadeRegion { get; set; }
+
     /// <summary>Non-null when this trace draws a WSProbe metric (WSP-4, R-wsp4-11). The trace is
     /// still cube-bound — <see cref="CubeName"/> names the run's own <c>…wsp</c> matrix and
     /// <see cref="CubeSlice"/> is authored against the METRIC's axes — so a reader that does not
@@ -826,6 +831,12 @@ public sealed class ContourTraceConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FreqLinkName        { get; set; }
     public string? LoadpullGroup       { get; set; }
+
+    /// <summary>The gain a map shows (<see cref="GammaMap"/>); omitted for a loadpull contour, so every file written
+    /// before maps reads back and re-saves unchanged.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GammaMapMetric? Map         { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public ContourLevelMode LevelMode  { get; set; } = ContourLevelMode.Range;

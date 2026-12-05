@@ -851,6 +851,11 @@ namespace CircuitRF.Render.DataDisplay
         /// companion: 1 inside, −1 outside, 0 when the trace is not one. A Smith chart shades the other side.</summary>
         public int StableSide { get; set; }
 
+        /// <summary>On a Smith chart, shade a stability circle's unstable side (<see cref="IsStabilityCircle"/>), or a noise
+        /// circle's inside. Off by default; the <c>stab_circle</c> expression's own shading (<see cref="StableSide"/>) is not
+        /// switched by it.</summary>
+        public bool ShadeRegion { get; set; }
+
         /// <summary>Data source the <see cref="XSpec"/> resolves against. Null ⇒ the same source as
         /// the Y side (<see cref="SourcePath"/>) — the ordinary case. Set only for a cross-source X
         /// (measured Pout against simulated Gain, say), where the point-count gate is what keeps the
@@ -1919,6 +1924,7 @@ namespace CircuitRF.Render.DataDisplay
             ShownByName     = src.ShownByName;
             ExpressionFreqPin   = src.ExpressionFreqPin;
             StableSide          = src.StableSide;
+            ShadeRegion         = src.ShadeRegion;
             XSourcePath     = src.XSourcePath;
             XSourceAlias    = src.XSourceAlias;
             ExpressionError = src.ExpressionError;

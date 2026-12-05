@@ -278,6 +278,7 @@ public static class PlotConfigLoader
                 FreqLink              = ct.FreqLink,
                 FreqLinkName          = ct.FreqLinkName,
                 LoadpullGroup         = ct.LoadpullGroup,
+                Map                   = ct.Map,
                 LevelMode             = ct.LevelMode,
                 LevelStart            = ct.LevelStart,
                 LevelStep             = ct.LevelStep,
@@ -400,6 +401,7 @@ public static class PlotConfigLoader
         // reference material is what carries it, and a stability circle far outside the disc
         // is why it has to be carried at all.
         trace.ExcludeFromAutoscale = traceConfig.ExcludeFromAutoscale;
+        trace.ShadeRegion          = traceConfig.ShadeRegion;
 
         if (isCubeBound)
             TraceResolve.ResolveCubeTrace(trace, sources, plotType, freqUnit);
@@ -433,6 +435,11 @@ public static class PlotConfigLoader
         foreach (var t in plot.Traces)
         {
             if (t.ContourData is not { } cd) continue;
+            if (cd.Map is not null)
+            {
+                GammaMap.Rebuild(t, t.SourcePath is { } p ? sources.NetworkFor(p) : null, plot.PlotType);
+                continue;
+            }
             if (t.SourcePath is not { } path || sources.DataFor(path) is not { } ds)
             {
                 ContourResolve.ClearGrid(cd);

@@ -445,6 +445,9 @@ namespace CircuitRF.Render.DataDisplay
                     case ContourFillType.HeatMap:
                         if (cd.Scatter is { } sc)
                             ContourRenderer.DrawHeatMapFill(canvas, canvasSize, sc, tf, cd.ColorMap);
+                        // A gain map has no scatter: its heat map is the value itself, in fine bands (GammaMap).
+                        else if (cd.FillLevels is { } fine)
+                            ContourRenderer.DrawTopoMapFill(canvas, cd.FillGrid ?? cd.Grid, fine, tf, cd.ColorMap, SurfacePlane.Gamma);
                         break;
                 }
             }
@@ -525,6 +528,12 @@ namespace CircuitRF.Render.DataDisplay
                     // brief NZ-2: a stability circle (stab_circle) shades its unstable side, under the line.
                     if (plot.PlotType == PlotType.Smith && trace.StableSide != 0)
                         TraceRenderer.ShadeUnstableSide(canvas, trace, tf, theme);
+                    // A stability circle's unstable side, or a noise circle's inside, where the trace asks for it.
+                    else if (plot.PlotType == PlotType.Smith && trace.ShadeRegion)
+                    {
+                        if (trace.IsStabilityCircle) TraceRenderer.ShadeUnstableCircles(canvas, trace, tf, theme);
+                        else TraceRenderer.ShadeUnstableSide(canvas, trace, tf, theme, inside: true);
+                    }
                     TraceRenderer.Draw(canvas, canvasSize, trace, tf, theme,
                         stemMode: plotIsRect && (trace.IsHarmonicStem || trace.IsMixIndexStem));
                 }

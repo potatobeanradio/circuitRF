@@ -326,6 +326,7 @@ public partial class TraceRowViewModel : ViewModelBase
     internal void RefreshContourAfterReload()
     {
         if (!IsContourTrace || _trace.ContourData is null) return;
+        if (IsGammaMap) { RebuildGammaMap(); return; }
         _loadpullSurface   = null;
         _surfaceSourcePath = null;
         _surfaceGroup      = null;
@@ -583,6 +584,7 @@ public partial class TraceRowViewModel : ViewModelBase
     {
         var cd = _trace.ContourData;
         if (cd is null) return;
+        if (cd.Map is not null) { RebuildGammaMap(); return; }
 
         // The lookup and the pickers are this view model's; the geometry is ContourResolve's
         // (RND-4 R-rnd4-2) — the same function `circuitrf render` calls, so a headless contour is
@@ -2425,7 +2427,7 @@ public partial class TraceRowViewModel : ViewModelBase
     /// impedance grid does not move — so this is false there even if the trace carries a stale Z0
     /// override from a prior Smith/Polar view.</summary>
     public bool ShowContourZ0Control =>
-        _trace.IsContourTrace && (_parent.PlotType is PlotType.Smith or PlotType.Polar);
+        _trace.IsContourTrace && !IsGammaMap && (_parent.PlotType is PlotType.Smith or PlotType.Polar);
 
     /// <summary>
     /// True when the source has non-uniform-across-ports or complex port normalization. §2
@@ -2887,8 +2889,9 @@ public partial class TraceRowViewModel : ViewModelBase
             _contourLineColor         = cd.LineColor;
             _contourFadeLineOpacity   = cd.FadeLineOpacity;
             _contourStrokeWidth       = cd.StrokeWidth;
-            // Build surface and populate metric/frequency lists; trigger initial fit.
-            if (EnsureLoadpullSurface())
+            // Build surface and populate metric/frequency lists; trigger initial fit. A gain map has no surface.
+            if (cd.Map is not null) RebuildContour();
+            else if (EnsureLoadpullSurface())
             {
                 // A brand-new contour (or one whose saved metric is absent — e.g. after a cube rename)
                 // defaults to the first available metric (priority order → Pout_dBm) so the +Contour
@@ -4162,6 +4165,7 @@ public partial class TraceRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(TraceLabelWatermark));
         RefreshWspSection();   // WSP-4: the probe pickers and the readout are card state like the rest
         RefreshExpressionFreq();   // brief NZ-2: a circle expression's frequency picker
+        RaiseShadeRegion();        // a stability or noise circle's Shade switch
         OnPropertyChanged(nameof(IsContourTrace));
         OnPropertyChanged(nameof(IsSummaryColumn));
         OnPropertyChanged(nameof(IsStandardTrace));

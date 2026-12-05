@@ -984,6 +984,12 @@
                                                    TextWrapping="Wrap"/>
                                     </StackPanel>
 
+                                    <!-- A stability circle's unstable side, or a noise circle's inside, shaded on a Smith chart. -->
+                                    <CheckBox Content="{Binding ShadeRegionLabel}"
+                                              IsChecked="{Binding ShadeRegion, Mode=TwoWay}"
+                                              IsVisible="{Binding ShowShadeRegion}"
+                                              FontSize="{StaticResource FontSize}"/>
+
                                     <!-- ── Contour trace body (Phase 7.4e) ─────────────────── -->
                                     <StackPanel Spacing="4"
                                                 IsVisible="{Binding IsContourTrace}">
@@ -1002,7 +1008,7 @@
                                         </Grid>
 
                                         <!-- Metric row -->
-                                        <Grid ColumnDefinitions="50,*">
+                                        <Grid ColumnDefinitions="50,*" IsVisible="{Binding IsLoadpullContour}">
                                             <TextBlock Grid.Column="0" Text="Metric"
                                                        Classes="label"/>
                                             <ComboBox Grid.Column="1"
@@ -1012,11 +1018,22 @@
                                                       ToolTip.Tip="FOM metric to contour"/>
                                         </Grid>
 
+                                        <!-- A gain map's metric: the gain and the plane it is drawn over -->
+                                        <Grid ColumnDefinitions="50,*" IsVisible="{Binding IsGammaMap}">
+                                            <TextBlock Grid.Column="0" Text="Metric"
+                                                       Classes="label"/>
+                                            <ComboBox Grid.Column="1"
+                                                      ItemsSource="{x:Static vm:TraceRowViewModel.GammaMapMetrics}"
+                                                      SelectedItem="{Binding SelectedGammaMapMetric, Mode=TwoWay}"
+                                                      HorizontalAlignment="Stretch"
+                                                      ToolTip.Tip="Gain to map over the source or load plane"/>
+                                        </Grid>
+
                                         <!-- Constraint row: kind toggle + value, then (Comp only) the gain the compression
                                              is measured on and where from (brief LPW R-lpw-7). A WrapPanel so a narrow card
                                              wraps the pair to a second line; the pair is AFTER every always-shown control,
                                              so toggling Comp/Const moves nothing on the row. -->
-                                        <Grid ColumnDefinitions="50,*">
+                                        <Grid ColumnDefinitions="50,*" IsVisible="{Binding IsLoadpullContour}">
                                             <TextBlock Grid.Column="0" Text="At"
                                                        Classes="label" VerticalAlignment="Top" Margin="0,4,0,0"/>
                                             <WrapPanel Grid.Column="1" Orientation="Horizontal">
@@ -1143,7 +1160,7 @@
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>
-                                            <Panel Grid.Column="2" Width="29" IsVisible="{Binding CanLinkFreq}">
+                                            <Panel Grid.Column="2" Width="29" IsVisible="{Binding CanLinkContourFreq}">
                                                 <ToggleButton Classes="seg-btn"
                                                               x:DataType="vm:FreqLinkViewModel"
                                                               DataContext="{Binding $parent[Grid].((vm:TraceRowViewModel)DataContext).ContourFreqLink}"
@@ -1271,7 +1288,7 @@
                                                     IsVisible="{Binding ContourOptionsExpanded}">
 
                                             <!-- MXP / MXE markers -->
-                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding IsLoadpullContour}">
                                                 <Button Classes="seg-btn"
                                                         Classes.active="{Binding ContourDisplayMxp}"
                                                         Command="{Binding ToggleMxpCommand}"
@@ -1345,7 +1362,7 @@
                                             </StackPanel>
 
                                             <!-- Grid points row: §12 single "Grid" toggle + color swatch + size NUD -->
-                                            <Grid ColumnDefinitions="Auto,Auto,Auto">
+                                            <Grid ColumnDefinitions="Auto,Auto,Auto" IsVisible="{Binding IsLoadpullContour}">
                                                 <Button Grid.Column="0" Classes="seg-btn"
                                                         Classes.active="{Binding ContourDisplayGridPoints}"
                                                         Command="{Binding ToggleDisplayGridPtsCommand}"
@@ -1411,7 +1428,7 @@
                                             </StackPanel>
 
                                             <!-- Interp kernel -->
-                                            <Grid ColumnDefinitions="50,*">
+                                            <Grid ColumnDefinitions="50,*" IsVisible="{Binding IsLoadpullContour}">
                                                 <TextBlock Grid.Column="0" Text="Kernel"
                                                            Classes="label"/>
                                                 <ComboBox Grid.Column="1"
@@ -1422,7 +1439,7 @@
                                             </Grid>
 
                                             <!-- Smooth + Epsilon -->
-                                            <Grid ColumnDefinitions="50,Auto,Auto,Auto">
+                                            <Grid ColumnDefinitions="50,Auto,Auto,Auto" IsVisible="{Binding IsLoadpullContour}">
                                                 <TextBlock Grid.Column="0" Text="Smooth"
                                                            Classes="label"/>
                                                 <NumericUpDown Grid.Column="1"
