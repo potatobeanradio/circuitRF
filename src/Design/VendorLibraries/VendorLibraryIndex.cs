@@ -76,6 +76,10 @@ public sealed record VendorModelInfo(
     /// vendorlib-15 R-vl15-1b). Empty for a model with source, which runs anywhere.</summary>
     public IReadOnlyList<string> Builds { get; init; } = [];
 
+    /// <summary><c>part.cpart</c>'s <c>Estimates</c>: what Component Parameters shows the part's value to be at an instance's
+    /// parameters (<see cref="CircuitRF.Design.Cells.CellEstimates"/>). Null when it states none.</summary>
+    public List<CircuitRF.Design.Cells.CcellEstimate>? Estimates { get; init; }
+
     /// <summary>
     /// Why this model cannot be placed on this machine — it is compiled-only and the publisher ships no build for
     /// this platform (D3) — or null when it can. The palette shows the part greyed with this sentence rather than
@@ -521,7 +525,7 @@ public static class VendorLibraryIndex
         };
         return new VendorLibraryEntry(folder, rel, categories, folder, 0, 0, [.. m.Pins], header)
         {
-            Model = new VendorModelInfo(m.Cell, m.Kind, m.Glyph, [.. m.Parameters]) { Builds = [.. m.Builds ?? []] },
+            Model = new VendorModelInfo(m.Cell, m.Kind, m.Glyph, [.. m.Parameters]) { Builds = [.. m.Builds ?? []], Estimates = m.Estimates },
         };
     }
 

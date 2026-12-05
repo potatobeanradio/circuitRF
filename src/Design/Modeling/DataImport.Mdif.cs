@@ -24,7 +24,8 @@ public static partial class DataImport
 {
     private static readonly Dictionary<string, string[]> MdifSpellings = new(StringComparer.Ordinal)
     {
-        ["vgs"] = ["vgs", "vg", "va"], ["vds"] = ["vds", "vd", "vc"], ["id"] = ["id", "ids", "ia"], ["ig"] = ["ig", "igs"],
+        ["vgs"] = ["vgs", "vg", "va"], ["vds"] = ["vds", "vd", "vc"], ["id"] = ["id", "ids", "ia", "idg"], ["ig"] = ["ig", "igs"],
+        ["vsg"] = ["vsg"], ["vdg"] = ["vdg"], ["is"] = ["is", "isg"],
     };
 
     private static NormalisedData Mdif(CmcDataSet set, string dir, RunControl? rc, List<string> notes)
@@ -65,18 +66,13 @@ public static partial class DataImport
                     for (int r = 0; r < b.Rows.Count; r++)
                     {
                         double Q(string q) => MdifValue(b, r, q, im, where, found);
-                        double vgs = Q("vgs"), vds = Q("vds");
-                        if (double.IsNaN(vgs) || double.IsNaN(vds))
-                            throw new DataImportException(where, MdifMissing(b, double.IsNaN(vgs) ? "vgs" : "vds"));
-                        points.Add(new BiasPoint($"{where}:{r + 1}", vgs, vds, Q("ig"), Q("id")) { AmbientC = Q("T") });
+                        points.Add(Biased(set, $"{where}:{r + 1}", Q, where, q => MdifMissing(b, q)) with { AmbientC = Q("T") });
                     }
                 }
                 else
                 {
                     double Q(string q) => MdifValue(b, -1, q, im, where, found);
-                    double vgs = Q("vgs"), vds = Q("vds");
-                    if (double.IsNaN(vgs) || double.IsNaN(vds))
-                        throw new DataImportException(where, MdifMissing(b, double.IsNaN(vgs) ? "vgs" : "vds"));
+                    var biased = Biased(set, where, Q, where, q => MdifMissing(b, q));
                     RfCore.SNP snp;
                     try { snp = b.ToSnp(); }
                     catch (FormatException ex) { throw new DataImportException(where, $"its network data does not read ({ex.Message})."); }
@@ -87,7 +83,7 @@ public static partial class DataImport
                     if (freqs is null) freqs = snp.Frequencies;
                     else if (!SameAxis(freqs, snp.Frequencies))
                         throw new DataImportException(where, "its frequencies differ from the set's first block; one data set shares one frequency axis.");
-                    points.Add(new BiasPoint(where, vgs, vds, Q("ig"), Q("id")) { AmbientC = Q("T") });
+                    points.Add(biased with { AmbientC = Q("T") });
                     foreach (var m in snp.Matrices)
                         for (int i = 0; i < 2; i++)
                             for (int j = 0; j < 2; j++)

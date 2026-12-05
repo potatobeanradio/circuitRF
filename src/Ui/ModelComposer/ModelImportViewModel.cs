@@ -60,6 +60,10 @@ public sealed partial class ModelImportViewModel : ObservableObject
 
     public IReadOnlyList<DataSetKind> Kinds { get; }
     public IReadOnlyList<string> Planes { get; } = ["instrument", "probe", "device", "intrinsic"];
+
+    /// <summary>brief-mc-cg R-mccg-8: the terminal the two-port was measured with as common. Common source is the default;
+    /// common gate is how a switch transistor is usually measured.</summary>
+    public IReadOnlyList<string> Configurations { get; } = ["common source", "common gate"];
     public IReadOnlyList<string> PatternSources { get; } = ["name", "comment"];
 
     [ObservableProperty] private DataSetKind _kind;
@@ -71,6 +75,7 @@ public sealed partial class ModelImportViewModel : ObservableObject
     [ObservableProperty] private string _map = "";
     [ObservableProperty] private bool _header = true;
     [ObservableProperty] private string _ambientC = "25";
+    [ObservableProperty] private string _measuredAs = "common source";
     [ObservableProperty] private string _plane = "device";
     [ObservableProperty] private string _quiescentVgs = "";
     [ObservableProperty] private string _quiescentVds = "";
@@ -161,6 +166,16 @@ public sealed partial class ModelImportViewModel : ObservableObject
     partial void OnMapChanged(string value) => UpdatePreview();
     partial void OnHeaderChanged(bool value) => UpdatePreview();
 
+    /// <summary>brief-mc-cg: a common-gate file is named by its gate-referred biases, so an untouched default pattern follows
+    /// the choice; a pattern the user wrote is kept.</summary>
+    partial void OnMeasuredAsChanged(string value)
+    {
+        const string sourceDefault = "Vgs{vgs}_Vds{vds}", gateDefault = "Vsg{vsg}_Vdg{vdg}";
+        if (value == "common gate" && Pattern == sourceDefault) Pattern = gateDefault;
+        else if (value != "common gate" && Pattern == gateDefault) Pattern = sourceDefault;
+        else UpdatePreview();
+    }
+
     /// <summary>Re-reads the first sources with the current settings: the raw first lines, the first points, one line.</summary>
     public void UpdatePreview()
     {
@@ -224,6 +239,7 @@ public sealed partial class ModelImportViewModel : ObservableObject
         var conditions = new JsonObject();
         if (Num(AmbientC) is { } t) conditions["AmbientC"] = t;
         if (Plane.Length > 0) conditions["ReferencePlane"] = Plane;
+        if (MeasuredAs == "common gate") conditions["Configuration"] = "common-gate";
         if (Num(QuiescentVgs) is { } qg && Num(QuiescentVds) is { } qd)
             conditions["Quiescent"] = new JsonObject { ["Vgs"] = qg, ["Vds"] = qd };
         foreach (string c in MoreConditions.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))

@@ -129,7 +129,8 @@ public static class DataHygiene
         if (d.S is null || d.Ports != 2 || d.FrequenciesHz is not { Length: > 0 }) return;
         var conducting = Enumerable.Range(0, d.Count).Where(p => d.Points[p].Vds > 0.5 && d.Points[p].Id > 1e-6).ToList();
         int swapped = conducting.Count(p => d.SAt(p, 0, 0, 1).Magnitude > d.SAt(p, 0, 1, 0).Magnitude);
-        if (conducting.Count >= 3 && 2 * swapped > conducting.Count)
+        // The check knows the gate as port 1; a common-gate set's ports are the source and the drain (brief-mc-cg).
+        if (conducting.Count >= 3 && 2 * swapped > conducting.Count && set.Conditions.MeasuredAs == MeasuredConfiguration.CommonSource)
             Flag(HygieneKind.PortOrder, $"|S12| > |S21| at {swapped} of {conducting.Count} conducting biases. The gate is port 1 and the drain " +
                                         "port 2: were the ports swapped, or the table transposed?");
         bool mappedS = set.Import.Arrays is { } map && (map.ContainsKey("S") || map.ContainsKey("S11"));

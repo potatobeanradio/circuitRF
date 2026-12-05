@@ -1058,6 +1058,29 @@
                                Foreground="{DynamicResource CrfWarningBrush}"/>
                 </Grid>
 
+                <!-- A library cell that states estimates in its .ccell (a process kit's passive): each one at this
+                     instance's values, a readout, not an input (ParameterEditorViewModel.MmicReadout.cs). -->
+                <ItemsControl IsVisible="{Binding HasCellEstimates}" ItemsSource="{Binding CellEstimateRows}" Margin="4,2">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CellEstimateRow">
+                            <Grid RowDefinitions="Auto,Auto">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="ParamName" Width="Auto" MinWidth="40"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" FontSize="11" Padding="4,3"
+                                                     VerticalAlignment="Center"
+                                                     Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                                     ToolTip.Tip="{Binding Tip}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Note}" IsVisible="{Binding HasNote}"
+                                           FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource CrfWarningBrush}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
                 <!-- MWPD only: what the specs come out to on the workspace's technology — the plan the model and
                      the layout use (ParameterEditorViewModel.DividerReadout.cs). A readout, not an input. -->
                 <StackPanel IsVisible="{Binding IsDividerReadoutTarget}" Margin="4,2">

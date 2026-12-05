@@ -37,8 +37,34 @@ public partial class ParameterEditorViewModel
 
     public bool HasMmicResistance => MmicResistanceText.Length > 0;
 
+    /// <summary>A library cell's own estimates (its .ccell's Estimates — a process kit's passive), one row each.</summary>
+    public IReadOnlyList<CellEstimateRow> CellEstimateRows { get; private set; } = [];
+
+    public bool HasCellEstimates => CellEstimateRows.Count > 0;
+
+    private void RefreshCellEstimates()
+    {
+        IReadOnlyList<CellEstimateRow> rows = [];
+        if (_target?.CellRef is { Length: > 0 } cellRef && _schematicVm is { } svm)
+        {
+            try
+            {
+                var ccell = CellSymbolResolver.ResolveCcell(cellRef, svm.EditModel.SchematicDirectory ?? "", svm.KitWorkspaceRoot);
+                rows = [.. CircuitRF.Design.Cells.CellEstimates.Evaluate(ccell, _target.Parameters)
+                          .Select(r => new CellEstimateRow(r.Name, r.Text, r.Note ?? "",
+                                       r.Description is { Length: > 0 } d ? $"{d} Estimated from the geometry — a readout, not an input."
+                                                                          : "Estimated from the geometry — a readout, not an input."))];
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { rows = []; }
+        }
+        CellEstimateRows = rows;
+        OnPropertyChanged(nameof(CellEstimateRows));
+        OnPropertyChanged(nameof(HasCellEstimates));
+    }
+
     private void RefreshMmicReadout()
     {
+        RefreshCellEstimates();
         string text = "", note = "", resistance = "";
         if (IsMmicReadoutTarget)
         {
@@ -59,4 +85,10 @@ public partial class ParameterEditorViewModel
         OnPropertyChanged(nameof(MmicResistanceText));
         OnPropertyChanged(nameof(HasMmicResistance));
     }
+}
+
+/// <summary>One estimate row: the name, "≈ value unit" (empty with a note when there is none), and the tooltip.</summary>
+public sealed record CellEstimateRow(string Name, string Text, string Note, string Tip)
+{
+    public bool HasNote => Note.Length > 0;
 }

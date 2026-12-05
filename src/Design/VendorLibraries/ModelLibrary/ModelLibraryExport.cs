@@ -244,6 +244,17 @@ public sealed record ExportResult
 /// </summary>
 public static partial class ModelLibraryExport
 {
+    /// <summary>The source cell's <c>.ccell</c> Estimates, or null (none, or no readable <c>.ccell</c>).</summary>
+    private static List<CircuitRF.Design.Cells.CcellEstimate>? SourceEstimates(string cellDir)
+    {
+        try
+        {
+            string path = Path.Combine(cellDir, CircuitRF.Design.Cells.CellFolder.CcellFileName);
+            return File.Exists(path) && CircuitRF.Design.Cells.CellPersistence.LoadFromFile(path).Estimates is { Count: > 0 } e ? e : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+    }
+
     public const string SymbolOwn = "own";
     public const string SymbolBox = "box";
     public const string SymbolFet = "FET";
@@ -561,6 +572,8 @@ public static partial class ModelLibraryExport
                 Builds = plan.Protect is not null ? BuildsOfWrapper(tmp) : built.Builds.Count == 0 ? null : [.. built.Builds],
                 CompiledFrom = plan.Protect?.Hash,
                 Proved = plan.Protect is not null || plan.FetSites.Count > 0 ? [CircuitRF.Core.Devices.External.OsdiBuilds.CurrentRid] : null,
+                // The cell's own estimates travel with it, so the part shows what the cell showed.
+                Estimates = SourceEstimates(plan.CellDir),
             };
             ModelPartManifest.Write(partPath, manifest);
 

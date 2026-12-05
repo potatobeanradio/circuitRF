@@ -146,6 +146,7 @@ A key circuitRF does not know is kept when it rewrites the file.
 | `CaseMetric`, `CaseImperial` | No | The case size (`1005`, `0402`), which also gives the footprint. |
 | `Revision` | No | How many times this part number has been exported. |
 | `PublishedHash` | No | Written by Export ([below](#hash)). Empty or absent in a hand-made model. |
+| `Estimates` | No | Values Component Parameters shows at an instance's parameters: each `Name` (`R`, `L`, `C`), `Expression` over the part's parameters in base SI, `Unit`, and an optional `Description`. See [The process's own passives](process-kits.html#kit-passives). |
 | `Builds` | No | For a [compiled-only](#compiled) model, the platforms it has a build for, as runtime identifiers (`["osx-arm64", "win-x64"]`). Absent for a model with source. |
 | `Converted` | No | The parts Export replaced by S-parameter files ([below](#converted)): each one's instance, the cell that placed it, its type, its file, its parameters as written, the technology's name, the frequency plan and the circuitRF version. Provenance; nothing reads it to run. |
 | `Protection` | No | `encapsulated` for a model Export published as one S-parameter block with its devices ([Encapsulated netlist](protected-models.html#encapsulated)). Absent otherwise. |

@@ -1509,6 +1509,31 @@ public static partial class SchematicLayoutPlanner
         return resolved;
     }
 
+    /// <summary>
+    /// What a library part dropped straight onto a layout is drawn with: the generator and parameters <see cref="Plan"/>
+    /// resolves for the same part placed in a schematic at its own defaults — a process kit's device through its
+    /// technology's Devices entry, a kit cell through its generator — so a drop and an Update Layout of one part give one
+    /// cell. False, with <paramref name="warning"/> saying why, when the part has no layout generator.
+    /// </summary>
+    public static bool TryResolveLibraryPartDrop(
+        string cellRef, string layoutBaseDir, string workspaceRootDir, LayoutView target,
+        Technology? technology, string? techIdentity, KitLayoutGeneratorLookup? kitLayoutGenerator,
+        out string? generatorId, out IReadOnlyDictionary<string, PCellValue>? parameters, out string? warning)
+    {
+        var comp = new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Generic, CellRef = cellRef };
+        foreach (var cp in CellSymbolResolver.ResolveCcell(cellRef, layoutBaseDir, workspaceRootDir)?.Parameters ?? [])
+            comp.Parameters.Add(new EditableParameter { Name = cp.Name, Expression = cp.DefaultExpression, Unit = cp.Unit, Dimension = cp.Dimension });
+        var model = new SchematicEditModel();
+        model.Components.Add(comp);
+        string? cell = ResolveComponentLayout(comp, model, layoutBaseDir, workspaceRootDir, layoutBaseDir,
+            new Ledger(target, kitLayoutGenerator), technology, techIdentity, new Scope("global"), new Evaluator(),
+            out parameters, out generatorId, out warning, out _, out string? refusal);
+        warning ??= refusal;
+        if (cell is not null && generatorId is { Length: > 0 } && parameters is not null) return true;
+        warning ??= "it has no layout generator";
+        return false;
+    }
+
     // ── Per-component layout resolution ──────────────────────────────────────
 
     /// <summary>Resolves what <paramref name="comp"/> should instance in the target layout: an

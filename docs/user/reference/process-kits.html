@@ -721,17 +721,30 @@ resistor or a ground via.</p>
 resistor, a probe pad, a capacitor over a back-side via - and others whose cell takes parameters circuitRF's
 part does not. Each is a kit part of its own, taking the cell's own parameters and drawn by the kit's cell:</p>
 <ol>
-<li><strong>A generator for the cell</strong>, in the kit's generator script, declaring the cell's own parameter names
+<li><p><strong>A generator for the cell</strong>, in the kit's generator script, declaring the cell's own parameter names
 (<code>W</code>, <code>S</code>, <code>N</code>, <code>L2</code>, ...) and returning one pin per terminal on the terminal's top metal, on the edge
-nearest the cell's outline. A pad's pin is at its centre.</li>
-<li><strong>A model part in the kit's library</strong> (<a href="model-library-format.html">model library format</a>): <code>part.cpart</code> with
+nearest the cell's outline. A pad's pin is at its centre.</p>
+</li>
+<li><p><strong>A model part in the kit's library</strong> (<a href="model-library-format.html">model library format</a>): <code>part.cpart</code> with
 <code>Kind</code> <code>Passive</code>, a <code>.ccell</code> whose parameters have the same names (a length with <code>Unit</code> <code>um</code>), and a
 <code>.cnl</code> <code>define</code> block whose components are the part's lumped estimate - <code>SPIRAL</code>, <code>MIMCAP</code>, <code>TFR</code>,
 <code>R</code> or <code>C</code> - with the process's thickness, conductivity and sheet resistance written out on the line.
 Write the part's files rather than exporting a schematic: <code>export part</code> turns a <code>SPIRAL</code>, <code>MIMCAP</code> or
-<code>TFR</code> into S-parameters at fixed values, and the part's parameters would then change nothing.</li>
-<li><strong>A <code>Devices</code> entry</strong> with <code>Kind</code> <code>Passive</code>, the part's terminals, and the generator in <code>Layout</code>. A
-placed part finds its entry by name, as a transistor's does, and is handed its own values.</li>
+<code>TFR</code> into S-parameters at fixed values, and the part's parameters would then change nothing.</p>
+</li>
+<li><p><strong>A <code>Devices</code> entry</strong> with <code>Kind</code> <code>Passive</code>, the part's terminals, and the generator in <code>Layout</code>. A
+placed part finds its entry by name, as a transistor's does, and is handed its own values.</p>
+</li>
+<li><p><strong>Its estimates</strong>, in <code>part.cpart</code>'s <code>Estimates</code>: for each value the part's geometry sets, a <code>Name</code> (<code>R</code>, <code>L</code>
+or <code>C</code>), an <code>Expression</code> over the part's own parameters giving it in base SI (<code>W</code> and <code>L</code> in metres), and a
+<code>Unit</code> (<code>Ohm</code>, <code>H</code> or <code>F</code>). Component Parameters shows each one, marked estimated, at the placed part's values,
+so a designer sizes the part without a simulation, as the built-in TFR, MIMCAP and spiral do. Use the values
+the <code>.cnl</code> block uses: sheet resistance × <code>L/W</code>, capacitance density × <code>W × L</code>, a spiral's closed-form
+inductance.</p>
+<pre><code class="language-json">&quot;Estimates&quot;: [ { &quot;Name&quot;: &quot;R&quot;, &quot;Expression&quot;: &quot;37*L/W&quot;, &quot;Unit&quot;: &quot;Ohm&quot;, &quot;Description&quot;: &quot;37 ohm/sq times L/W.&quot; } ]
+</code></pre>
+<p>An ordinary library cell states the same list in its <code>.ccell</code>, and <code>export part</code> carries it into the part.</p>
+</li>
 </ol>
 <p>A back-side via's part is drawn by the generator <code>PartLayouts</code> maps <code>VIAGND</code> to and names its pin <code>A</code>, so
 LVS reads it as a ground via: its pad reaching ground is the device, not a short. A lumped estimate stays

@@ -304,6 +304,10 @@ except temperatures, in °C.</p>
 <td>Where the bias voltages were measured: <code>instrument</code>, <code>probe</code>, <code>device</code> or <code>intrinsic</code>. <code>BiasPathOhms</code> (<code>Gate</code>, <code>Drain</code>, <code>Source</code>) goes with <code>instrument</code>.</td>
 </tr>
 <tr>
+<td><code>Configuration</code></td>
+<td>The terminal common to both ports: <code>common-gate</code> for a set measured with the gate common (port 1 the source, port 2 the drain). Absent means common source, and it is written only when it is not. See <a href="model-composer.html#common-gate">Data measured common gate</a>.</td>
+</tr>
+<tr>
 <td><code>PulseWidth</code>, <code>Period</code>, <code>SampleDelay</code></td>
 <td>Pulsed sets: the pulse, its repetition and when in the pulse the sample is taken, in seconds.</td>
 </tr>
@@ -802,8 +806,11 @@ port, its <code>Name</code> and the <code>LayoutPin</code> that is it; see <a hr
 <strong><code>LayoutGenerator</code></strong>, the PCell that draws the cell wherever it is placed (see
 <a href="pcells.html#library-cell">A library cell drawn by a PCell</a>). It may also carry <strong><code>Limits</code></strong>, the cell's
 device limits in the netlist's own spelling (<code>&quot;Limits&quot;: &quot;Vce_max=4 V Ic_max=60m A&quot;</code>), which every extraction
-writes as the <code>limits</code> line of the cell's <code>define</code> (see <a href="netlist.html#w-limits">Netlist › Device limits</a>). All
-three are optional and left out of the file when unset.</p>
+writes as the <code>limits</code> line of the cell's <code>define</code> (see <a href="netlist.html#w-limits">Netlist › Device limits</a>), and
+<strong><code>Estimates</code></strong>, the values Component Parameters shows beside the cell's geometry: each a <code>Name</code>, an <code>Expression</code>
+over the cell's parameters in base SI, a <code>Unit</code> and an optional <code>Description</code> (see
+<a href="process-kits.html#kit-passives">The process's own passives</a>). All four are optional and left out of the file when
+unset.</p>
 <pre><code class="language-json">{
   &quot;FormatVersion&quot;: 1,
   &quot;NumPorts&quot;: 2,

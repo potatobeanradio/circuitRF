@@ -355,7 +355,7 @@ public static class ModelValidation
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;
         public IntrinsicResult Intrinsic => _intrinsic ??= new IntrinsicExtraction(CmcPath).Run(Doc, Data, rc: Rc);
-        public string Device(bool intrinsic, string g, string d) => ValidationBench.Device(ModelPath, N, intrinsic, g, d, w: W);
+        public string Device(bool intrinsic, string g, string d, string s = "0") => ValidationBench.Device(ModelPath, N, intrinsic, g, d, s, w: W);
     }
 
     private static NormalisedData DataOf(Context ctx, CmcDataSet set) =>
@@ -396,11 +396,14 @@ public static class ModelValidation
 
         int nf = f.Length;
         var model = new Complex[nd.Count * nf * 4];
-        string device = ctx.Device(intrinsic, "g", "d");
+        // R-mccg-7: a set is compared in the configuration it was measured in; the data is never converted.
+        var measuredAs = set.Conditions.MeasuredAs;
+        if (measuredAs == MeasuredConfiguration.CommonDrain) throw new ModelingException(set.Name, TerminalConfiguration.CommonDrainRefusal);
+        string device = measuredAs == MeasuredConfiguration.CommonGate ? ctx.Device(intrinsic, "0", "d", "s") : ctx.Device(intrinsic, "g", "d");
         System.Threading.Tasks.Parallel.ForEach(points, Parallel(ctx), k =>
         {
             var p = nd.Points[k];
-            var (lib, tb) = Read(ValidationBench.SParams(set.Name, device, AmbientOf(set, p), vgs[k], vds[k], f, nd.Z0));
+            var (lib, tb) = Read(ValidationBench.SParams(set.Name, device, AmbientOf(set, p), vgs[k], vds[k], f, nd.Z0, measuredAs));
             using var nl = new Elaborator(lib).Elaborate(tb);
             var s = SParameterEngine.Run(nl, lib, tb, null, f, HbCircuitRun.Settings())["S"];
             for (int q = 0; q < nf; q++)
@@ -463,12 +466,12 @@ public static class ModelValidation
         ds.Add("dS", new DataCube([point], perBias));
         ds.Add("Vgs", new DataCube([point], [.. nd.Points.Select(p => p.Vgs)]));
         ds.Add("Vds", new DataCube([point], [.. nd.Points.Select(p => p.Vds)]));
-        string line = $"S {set.Name}: |ΔS| median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
+        string line = $"S {set.Name}{(measuredAs == MeasuredConfiguration.CommonSource ? "" : $" ({TerminalConfiguration.Spelling(measuredAs)})")}: |ΔS| median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
                       $"max {G(max11)} · S22 median {G(Quantile(vswr22, 0.5))}, max {G(max22)} {Mark(pass)}";
         int k0 = points[0];
         var ambient = points.Select(k => AmbientOf(set, nd.Points[k])).ToList();
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
-            ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0], f, nd.Z0))
+            ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0], f, nd.Z0, measuredAs))
         {
             Conditions =
             [

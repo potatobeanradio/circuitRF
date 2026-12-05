@@ -33735,3 +33735,45 @@ hands a kit part's `.ccell` parameters to its device's generator, and LVS alread
   `VIAGND` maps to and its pin is `A`. Under a generator of its own, its pad reaching ground through the stackup is
   reported as the pin on the wrong net.
 Gate: `Pk1ProcessFieldsTests.APassiveDevice_WithNoModel_ChecksClean`.
+
+## MC-CG — a FET measured common gate (2026-12-05)
+
+`DataConditions.Configuration` (`MeasuredConfiguration`, absent = common source, written only when not) marks a set
+measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.cs`) is the one conversion, through the
+3 × 3 indefinite admittance matrix, plus the bias map (Vgs = −Vsg, Vds = Vdg − Vsg, Ig = −(Is + Id)).
+
+- **Where the conversion sits.** After the pads (they go to the probe's ground, the common terminal), before the
+  six-pin network, in `IntrinsicExtraction.Compute` and in `NetworkFit`, the only two readers of raw S besides
+  `DataHygiene`. Everything downstream sees common source. Validation is the exception: `ValidationBench.SParamsCommonGate`
+  grounds the gate and drives source and drain, so a set is compared as measured.
+- **Four places knew "common source" without saying so**, each found by the gate test: the `.cmc` validator's
+  "pattern needs {vgs} and {vds}", the import cache's settings key (the configuration changes what a file reads as, so it
+  is in the key; empty for common source, so no existing cache is invalidated), `DataHygiene`'s port-order flag (it names
+  the gate as port 1; a switch is near-reciprocal, so it would fire at random), and the network fit.
+- **The validation bench is accurate to about 1e-4 in S, not to rounding.** Its tees are 1 F in series and 1 H in shunt;
+  at 10 GHz the capacitor is a 6e10 S admittance beside femtofarad device elements, and the solve loses about that many
+  digits. Replacing the device by a passive delta, with and without the tees, shows it in common source as much as common
+  gate, independent of the choke's value. Common-source validation reads 1e-9 against the export fixture only because the
+  fixture's truth was simulated in the same bench, and its rounding cancels. Measured data's noise is orders of
+  magnitude above it, so nothing was changed; a bench that needs better would use smaller ideal values or a DC-only
+  source element.
+- `switch-gate-bias` is the fourth stock network: the classic shell plus `Rgb` in the gate lead.
+
+## Cell estimates, and a library part dropped on a layout (2026-12-05)
+
+- **`Estimates` (a `.ccell`'s, and a `part.cpart`'s) is how a library cell shows R, L or C in Component Parameters.**
+  The built-in TFR, MIMCAP and spiral readout (`MmicPassiveInjection.Readout`) is computed from the technology for
+  those symbols only; a process kit's passive is a library cell with its own `.cnl` model, so it STATES its values as
+  expressions over its own parameters, evaluated by the one expression engine (`Cells/CellEstimates.cs`). A
+  `vendormodel://` part's `.ccell` is synthesised from its `part.cpart` (`VendorModelSymbolProvider.Ccell`), never read
+  from the folder's `.ccell`, so the field had to be on the manifest and carried through the index's
+  `VendorModelInfo`; a `.ccell`-only field was invisible on every kit part. `export part` copies the source cell's
+  list into the manifest. A stated value with no unit is read in the cell's unit for it.
+- **A kit part dragged onto a layout is resolved by `SchematicLayoutPlanner.TryResolveLibraryPartDrop`**, the same
+  `ResolveComponentLayout` an Update Layout runs for that part placed at its defaults, so the drop and the update
+  give one content-addressed cell (the same `techIdentity`, the layout's `ResolvedTechPath`). The layout canvas
+  dispatches only a generator-id payload or a built-in kind; a vendor payload carries neither, which is why the drop
+  was refused. The view model's `CanDropLibraryPart` / `UpdateLibraryPartDragGhost` / `CommitLibraryPartDrop` are in
+  place; the canvas's dispatch to them (`LayoutCanvas.OnPaletteDragOver` / `OnPaletteDrop`, a `payload.Vendor`
+  branch) is not yet written.
+

@@ -15,6 +15,7 @@ keywords: model extraction, device modeling, FET model, GaN HEMT, extrinsic netw
 <li><a href="#kinds">Data kinds and their conditions</a></li>
 <li><a href="#preparing">Preparing the data</a></li>
 <li><a href="#planes">Reference planes</a></li>
+<li><a href="#common-gate">Data measured common gate</a></li>
 <li><a href="#six-pin">The six-pin network</a></li>
 <li><a href="#defaults">Methods and their defaults</a></li>
 <li><a href="#ann-training">How an ANN is trained</a></li>
@@ -126,6 +127,7 @@ step that needs one names it when it is missing.
 |---|---|
 | `AmbientC` | The chuck temperature, °C |
 | `ReferencePlane` | Where the bias voltages were measured: `instrument`, `probe`, `device` or `intrinsic` ([below](#planes)) |
+| `Configuration` | The terminal common to both ports: `common-source` (the default) or `common-gate` ([below](#common-gate)) |
 | `BiasPathOhms` | For `instrument`: the bias-path resistance at the gate, drain and source |
 | `Quiescent` | A pulsed set's quiescent bias (`Vgs`, `Vds`, and `Id` when it conducts) |
 | `PrePulse` | A double pulse's trap-setting pulse: its `Vgs`, `Vds`, width and gap before the measuring pulse |
@@ -161,15 +163,53 @@ therefore do not lie on a grid, even when the measured ones do. ANNs train on th
 A simulated table that also carries intrinsic voltages gets the computed ones checked against them. `model deembed`
 reports the largest difference, for example `max |ΔV| 3.1e-10 V between its intrinsic voltages and the computed ones`.
 
+## Data measured common gate {#common-gate}
+
+A fitted model is written **common source**: ports gate and drain, the source common, biases `Vgs` and `Vds`. That is
+how an amplifier transistor is measured, and every data set is taken to be measured that way unless it says otherwise.
+
+A switch transistor is usually measured **common gate**: port 1 on the source, port 2 on the drain, and the gate common,
+normally through the device's own large gate-bias resistor. Set the data set's `Configuration` condition to
+`common-gate` (**Measured as** in the importer). The condition belongs to the set, so common-source DC and common-gate
+S-parameters can be fitted together. Common drain is refused.
+
+A common-gate set's biases are stated against the gate. Any two of `Vsg`, `Vdg` and `Vds` are enough, and a third that
+disagrees with them by more than 1 mV is refused. They are read as the model's:
+
+| Model | From a common-gate measurement |
+|---|---|
+| `Vgs` | `−Vsg` |
+| `Vds` | `Vdg − Vsg` |
+| `Id` | the drain current |
+| `Ig` | `−(Is + Id)`, every current flowing into its terminal |
+
+An MDIF file names them `VSG`, `VDG` and `VDS` in its blocks, and `vsg vdg isg idg` in its DC columns. A Touchstone
+pattern names two of `{vsg}`, `{vdg}` and `{vds}`, for example `Vsg{vsg}_Vdg{vdg}`. A file that states `Vsg` in a set
+without the condition is refused, and the refusal names the condition.
+
+The S-parameters stay as measured, ports source and drain; do not convert the file. The pads come off as measured,
+since they go to the probe's ground, which is the gate. The set is then converted to common source **exactly**, through
+the device's three-terminal admittance matrix, and it is fitted as any other set. The conversion is exact, but it can
+be noisy. Behind a large gate-bias resistor, the gate's admittance becomes a small difference of large numbers. `model
+deembed` reports how small, and below 1 % the gate-side quantities of that set carry correspondingly more of the
+measurement's noise. Put the resistor in the network (the **Switch: gate-bias resistor** stock network) so that it is
+removed with the network and not fitted into the intrinsic capacitances.
+
+Validation compares each set in its own configuration: the bench grounds the model's gate and drives its source and
+drain, so the set's S11 is the source's reflection. The Validate step labels the set's line `(common-gate)`.
+
+A switch is used at `Vds` near zero in both polarities. Give the data on-state and off-state points there.
+
 ## The six-pin network {#six-pin}
 
 The extrinsic network is an ordinary schematic with **six numbered pins**: 1, 2 and 3 are the extrinsic gate, drain and
-source, and 4, 5 and 6 are the intrinsic gate, drain and source. Pin 3 is the ground the data is referenced to. Each
-pin is numbered once. A network that breaks this rule is refused, and nothing is written.
+source, and 4, 5 and 6 are the intrinsic gate, drain and source. Pin 3 is the ground the data is referenced to; a
+[common-gate](#common-gate) set is converted to that reference after its pads are removed. Each pin is numbered once. A network that breaks this rule is refused, and nothing is written.
 
-The network's values are its variables. Each one can be locked, bounded, tied to another (`rd × 1.2`) and fitted. Three
+The network's values are its variables. Each one can be locked, bounded, tied to another (`rd × 1.2`) and fitted. Four
 stock networks are provided: **GaN two-shell** (outer pad capacitances, inductances with a gate–drain mutual, inner
-capacitances, then the series resistances), **classic single shell**, and **series only**. The network is fitted
+capacitances, then the series resistances), **classic single shell**, **series only**, and **Switch: gate-bias
+resistor**, the classic shell with a switch's large gate-bias resistor `Rgb` in the gate lead. The network is fitted
 cold-FET (a pinched-off and a forward-gate point), multi-bias (the intrinsic capacitances made flat in frequency at
 every chosen bias), or both. After a fit, each value has a standard error, and a value the data barely determines is
 marked with the partner it is correlated with.
@@ -933,7 +973,7 @@ happens off the user interface, which stays responsive: the status strip shows t
 | Source | Files, or a folder — a Touchstone set is a folder of files |
 | Pattern | Touchstone: how each file name (or its comments) states its bias, e.g. `Vgs{vgs}_Vds{vds}_Id{id:mA}` |
 | Map | CSV, `.mat`, `.npz`, `.ds`, `.npy`: what each column or array holds, `name=quantity[:unit]`; a leading `-` reads an array negated (`-DC1.VD.i=id`). For an array file it is filled in from the array names |
-| Conditions | Ambient °C, the reference plane, the quiescent point, and any other condition as `Key=Value` |
+| Conditions | Ambient °C, the reference plane, **Measured as** (common source or [common gate](#common-gate)), the quiescent point, and any other condition as `Key=Value` |
 
 The right side previews the first lines of the first file — for an array file, each array it holds with its shape —
 and the first points as they will be read; the line at the bottom is what the import will read, how it read any array

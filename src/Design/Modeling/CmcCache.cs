@@ -184,11 +184,14 @@ public sealed class CmcCache
         {
             Kind = set.Kind == DataSetKind.PassiveSParams ? CmcKind.Passive : CmcKind.Active,
             // The plane stays: a capacitance table is valid at the intrinsic plane only (R-mc20-2). The key reads no condition.
-            DataSets = [set with { Name = "_", Conditions = DataConditions.None with { ReferencePlane = set.Conditions.ReferencePlane }, Exclusions = [] }],
+            // The configuration stays too: it decides how the biases are read (brief-mc-cg R-mccg-2), and it is in the key.
+            DataSets = [set with { Name = "_", Conditions = DataConditions.None with { ReferencePlane = set.Conditions.ReferencePlane,
+                                                                                     Configuration = set.Conditions.Configuration }, Exclusions = [] }],
         };
         using var doc = JsonDocument.Parse(CmcFile.ToBytes(probe));
         var e = doc.RootElement.GetProperty("DataSets")[0];
-        return $"{e.GetProperty("Kind").GetString()} {e.GetProperty("Sources").GetRawText()} {e.GetProperty("Import").GetRawText()}"
+        string measuredAs = set.Conditions.MeasuredAs == MeasuredConfiguration.CommonSource ? "" : $" {TerminalConfiguration.Spelling(set.Conditions.MeasuredAs)}";
+        return $"{e.GetProperty("Kind").GetString()} {e.GetProperty("Sources").GetRawText()} {e.GetProperty("Import").GetRawText()}{measuredAs}"
             .Replace("\n", "").Replace("  ", "");
     }
 

@@ -193,6 +193,7 @@ namespace CircuitRF.Design.VendorLibraries.ModelLibrary
             if (VendorModelRefs.Resolve(cellRef, baseDir, workspaceRoot, out _) is not { } r) return null;
             var ccell = new CcellFile();
             foreach (var p in r.Entry.Model!.Parameters) ccell.Parameters.Add(ParameterOf(p));
+            ccell.Estimates = r.Entry.Model.Estimates;
             return ccell;
         }
 

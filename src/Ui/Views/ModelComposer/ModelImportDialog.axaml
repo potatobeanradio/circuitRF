@@ -94,6 +94,11 @@
                             <TextBlock Classes="lbl" Text="Plane"/>
                             <ComboBox Grid.Column="1" ItemsSource="{Binding Planes}" SelectedItem="{Binding Plane}" HorizontalAlignment="Stretch"/>
                         </Grid>
+                        <Grid ColumnDefinitions="90,*">
+                            <TextBlock Classes="lbl" Text="Measured as"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Configurations}" SelectedItem="{Binding MeasuredAs}" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="The terminal common to both ports. A switch transistor is usually measured common gate: port 1 on the source, port 2 on the drain."/>
+                        </Grid>
                         <Grid ColumnDefinitions="90,*,6,*" IsVisible="{Binding HasQuiescent}">
                             <TextBlock Classes="lbl" Text="Quiescent"/>
                             <TextBox Grid.Column="1" Text="{Binding QuiescentVgs}" PlaceholderText="Vgs"/>

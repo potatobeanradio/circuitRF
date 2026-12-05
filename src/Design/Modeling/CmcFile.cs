@@ -56,7 +56,7 @@ public static class CmcFile
 
     /// <summary>The fields a Touchstone bias pattern may name.</summary>
     /// <summary>The fields a bias pattern may name; <c>{geometry}</c> is a passive block's geometry value (MC-12).</summary>
-    public static readonly IReadOnlyList<string> PatternFields = ["vgs", "vds", "T", "id", "ig", "geometry"];
+    public static readonly IReadOnlyList<string> PatternFields = ["vgs", "vds", "T", "id", "ig", "geometry", "vsg", "vdg", "is"];
 
     /// <summary>A pre-pulse dissipating at least this (W) is warned about — its heating is not modelled.</summary>
     public const double DissipatingPrePulseW = 1e-3;
@@ -203,7 +203,7 @@ public static class CmcFile
     {
         if (c.ValueKind != JsonValueKind.Object) throw new CmcFormatException(f, "it is not an object.");
         Only(c, f, ["AmbientC", "ReferencePlane", "BiasPathOhms", "PulseWidth", "Period", "Quiescent", "SampleDelay",
-                    "TrapState", "PrePulse", "SoakTime", "Compliance", "LargeSignal", "Note"]);
+                    "TrapState", "PrePulse", "SoakTime", "Compliance", "LargeSignal", "Note", "Configuration"]);
 
         BiasPathOhms? bias = null;
         if (Has(c, "BiasPathOhms", out var b))
@@ -243,6 +243,11 @@ public static class CmcFile
             LargeSignal    = large,
             AmbientC       = OptNum(c, "AmbientC", $"{f}.AmbientC"),
             ReferencePlane = Has(c, "ReferencePlane", out _) ? Enum<ReferencePlane>(c, "ReferencePlane", $"{f}.ReferencePlane") : null,
+            Configuration  = Has(c, "Configuration", out var cfg)
+                ? TerminalConfiguration.Parse(cfg.ValueKind == JsonValueKind.String ? cfg.GetString() : null) is { } mc
+                    ? (mc == MeasuredConfiguration.CommonSource ? null : mc)
+                    : throw new CmcFormatException($"{f}.Configuration", "it is not one of common-source, common-gate, common-drain.")
+                : null,
             BiasPathOhms   = bias,
             PulseWidth     = OptNum(c, "PulseWidth", $"{f}.PulseWidth"),
             Period         = OptNum(c, "Period", $"{f}.Period"),
@@ -550,8 +555,13 @@ public static class CmcFile
                     throw new CmcFormatException($"{f}.PatternSource", $"'{im.PatternSource}' is not name or comment.");
                 if (string.IsNullOrEmpty(im.Pattern)) throw new CmcFormatException($"{f}.Pattern", "a Touchstone set needs a bias pattern.");
                 var pattern = BiasPattern.Parse(im.Pattern, $"{f}.Pattern", s.Kind == DataSetKind.PassiveSParams);
-                if (s.Kind != DataSetKind.PassiveSParams && !(pattern.Scales.ContainsKey("vgs") && pattern.Scales.ContainsKey("vds")))
+                // R-mccg-2: a common-gate set names any two of {vsg}, {vdg} and {vds} ({vgs} counts for {vsg}).
+                bool commonGate = s.Conditions.MeasuredAs == MeasuredConfiguration.CommonGate;
+                int stated = new[] { "vsg", "vdg", "vds", "vgs" }.Count(pattern.Scales.ContainsKey) - (pattern.Scales.ContainsKey("vgs") && pattern.Scales.ContainsKey("vsg") ? 1 : 0);
+                if (s.Kind != DataSetKind.PassiveSParams && !commonGate && !(pattern.Scales.ContainsKey("vgs") && pattern.Scales.ContainsKey("vds")))
                     throw new CmcFormatException($"{f}.Pattern", "the pattern needs {vgs} and {vds}.");
+                if (s.Kind != DataSetKind.PassiveSParams && commonGate && stated < 2)
+                    throw new CmcFormatException($"{f}.Pattern", "a common-gate pattern needs two of {vsg}, {vdg} and {vds}.");
                 if (s.Kind != DataSetKind.PassiveSParams && pattern.Scales.ContainsKey("geometry"))
                     throw new CmcFormatException($"{f}.Pattern", "{geometry} belongs to a passive data set.");
                 break;
@@ -735,6 +745,8 @@ public static class CmcFile
             w.WriteStartObject("Conditions");
             Opt(w, "AmbientC", c.AmbientC);
             if (c.ReferencePlane is { } rp) w.WriteString("ReferencePlane", rp.ToString().ToLowerInvariant());
+            if (c.Configuration is { } mc && mc != MeasuredConfiguration.CommonSource)
+                w.WriteString("Configuration", TerminalConfiguration.Spelling(mc));
             if (c.BiasPathOhms is { } b)
             {
                 w.WriteStartObject("BiasPathOhms");

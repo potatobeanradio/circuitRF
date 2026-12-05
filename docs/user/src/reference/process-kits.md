@@ -459,6 +459,18 @@ part does not. Each is a kit part of its own, taking the cell's own parameters a
    `TFR` into S-parameters at fixed values, and the part's parameters would then change nothing.
 3. **A `Devices` entry** with `Kind` `Passive`, the part's terminals, and the generator in `Layout`. A
    placed part finds its entry by name, as a transistor's does, and is handed its own values.
+4. **Its estimates**, in `part.cpart`'s `Estimates`: for each value the part's geometry sets, a `Name` (`R`, `L`
+   or `C`), an `Expression` over the part's own parameters giving it in base SI (`W` and `L` in metres), and a
+   `Unit` (`Ohm`, `H` or `F`). Component Parameters shows each one, marked estimated, at the placed part's values,
+   so a designer sizes the part without a simulation, as the built-in TFR, MIMCAP and spiral do. Use the values
+   the `.cnl` block uses: sheet resistance × `L/W`, capacitance density × `W × L`, a spiral's closed-form
+   inductance.
+
+   ```json
+   "Estimates": [ { "Name": "R", "Expression": "37*L/W", "Unit": "Ohm", "Description": "37 ohm/sq times L/W." } ]
+   ```
+
+   An ordinary library cell states the same list in its `.ccell`, and `export part` carries it into the part.
 
 A back-side via's part is drawn by the generator `PartLayouts` maps `VIAGND` to and names its pin `A`, so
 LVS reads it as a ground via: its pad reaching ground is the device, not a short. A lumped estimate stays

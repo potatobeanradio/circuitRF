@@ -280,6 +280,15 @@ public sealed class CcellFile
     public string? LayoutGenerator { get; set; }
 
     /// <summary>
+    /// What the cell's value comes out to, SHOWN in Component Parameters beside its geometry: each a name (R, L, C), an
+    /// expression over the cell's own parameters giving it in base SI, and its unit (<see cref="CellEstimates"/>). A
+    /// process kit's passive states the lumped values its model uses, so a designer sizes it without a simulation. Null
+    /// — every cell written before this field — shows nothing, and the field is omitted from the file.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<CcellEstimate>? Estimates { get; set; }
+
+    /// <summary>
     /// brief-pcd-0 §4.1: this cell is a designed cell (PCell Designer). Its presence is the marker; null on every other
     /// cell, and omitted from the file.
     /// </summary>

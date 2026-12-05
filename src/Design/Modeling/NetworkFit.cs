@@ -229,6 +229,10 @@ internal sealed class NetworkFitProblem
             var d = plane is ReferencePlane.Instrument or ReferencePlane.Probe ? pads.Remove(nd, set.Name) : nd;
             double[] f = d.FrequenciesHz!;
             string axis = string.Join(",", f.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
+            // brief-mc-cg R-mccg-5: as the extraction does, a set measured common gate is converted to common source once its
+            // pads are off, so the network is fitted to one device whichever way each set was measured.
+            var measuredAs = set.Conditions.MeasuredAs;
+            if (measuredAs == MeasuredConfiguration.CommonDrain) throw new ModelingException(set.Name, TerminalConfiguration.CommonDrainRefusal);
             for (int p = 0; p < d.Count; p++)
             {
                 var bp = d.Points[p];
@@ -238,6 +242,11 @@ internal sealed class NetworkFitProblem
                 {
                     s[k] = new C2(d.SAt(p, k, 0, 0), d.SAt(p, k, 0, 1), d.SAt(p, k, 1, 0), d.SAt(p, k, 1, 1));
                     y[k] = NetworkAlgebra.SToY(s[k], d.Z0);
+                    if (measuredAs != MeasuredConfiguration.CommonSource)
+                    {
+                        y[k] = TerminalConfiguration.Convert(y[k], measuredAs, MeasuredConfiguration.CommonSource);
+                        s[k] = NetworkAlgebra.YToS(y[k], d.Z0);
+                    }
                 }
                 points.Add(new FitPoint { Ref = new PointRef(set.Name, bp.PointId), Bias = bp, F = f, AxisKey = axis, S = s, Y = y, Z0 = d.Z0 });
             }

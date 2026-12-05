@@ -48,6 +48,13 @@ public static partial class DataImport
     {
         rc?.BeginStage($"Importing {set.Name}", set.Sources.Count, "file(s)");
         var notes = new List<string>();
+        // R-mccg-2: a common-gate set states its biases against the gate, which MDIF and Touchstone patterns can name.
+        if (set.Conditions.MeasuredAs == MeasuredConfiguration.CommonDrain)
+            throw new DataImportException(set.Name, TerminalConfiguration.CommonDrainRefusal);
+        if (set.Conditions.MeasuredAs == MeasuredConfiguration.CommonGate
+            && set.Import.Format is not (ImportSettings.Mdif or ImportSettings.Touchstone))
+            throw new DataImportException(set.Name, $"it is measured common gate, which is read from MDIF or Touchstone files; a " +
+                                                    $"{set.Import.Format} set states the model's own Vgs and Vds and is imported as common source.");
         var data = set.Import.Format switch
         {
             ImportSettings.Touchstone => TouchstoneSet(set, cmcDirectory, rc),
@@ -111,7 +118,7 @@ public static partial class DataImport
                            ? $"the file name does not match the pattern '{im.Pattern}'."
                            : $"no comment line matches the pattern '{im.Pattern}'.");
             }
-            points.Add(new BiasPoint(src, Get(f, "vgs"), Get(f, "vds"), Get(f, "ig"), Get(f, "id"))
+            points.Add(Biased(set, src, q => Get(f, q), src, _ => null, allowMissing: true) with
             {
                 AmbientC = Get(f, "T"), Geometry = Get(f, "geometry"),
                 Geometries = f.Keys.All(CmcFile.PatternFields.Contains) ? BiasPoint.NoGeometries
@@ -127,6 +134,44 @@ public static partial class DataImport
     }
 
     private static double Get(IReadOnlyDictionary<string, double> f, string name) => f.TryGetValue(name, out var v) ? v : double.NaN;
+
+    /// <summary>
+    /// R-mccg-2: one point's model biases and currents from the quantities <paramref name="q"/> reads, in the set's
+    /// configuration. Common source reads Vgs, Vds, Ig, Id as stated. Common gate takes any two of Vsg, Vdg and Vds (a stated
+    /// Vgs is the model's own and wins), refuses a third that disagrees by more than 1 mV, reads Id as the drain current and
+    /// forms Ig = −(Is + Id) when the gate current is not stated. <paramref name="missing"/> words a refusal for a bias
+    /// nothing gives (null: none, the point keeps NaN, as a Touchstone set without a pattern does).
+    /// </summary>
+    private static BiasPoint Biased(CmcDataSet set, string id, Func<string, double> q, string where, Func<string, string?> missing,
+                                    bool allowMissing = false)
+    {
+        double vgs, vds, ig = q("ig"), idrain = q("id");
+        if (set.Conditions.MeasuredAs == MeasuredConfiguration.CommonGate)
+        {
+            var (g, d) = TerminalConfiguration.FromCommonGate(q("vsg"), q("vdg"), q("vds"), out double off);
+            if (off != 0)
+                throw new DataImportException(where, $"its Vdg − Vsg differs from its Vds by {G(off * 1e3)} mV; a common-gate point " +
+                                                     "states two independent biases, and the third must agree with them.");
+            vgs = double.IsNaN(q("vgs")) ? g : q("vgs");
+            vds = d;
+            if (double.IsNaN(ig) && !double.IsNaN(q("is")) && !double.IsNaN(idrain)) ig = TerminalConfiguration.GateCurrent(q("is"), idrain);
+            if (!allowMissing && (double.IsNaN(vgs) || double.IsNaN(vds)))
+                throw new DataImportException(where, missing(double.IsNaN(vgs) ? "vsg" : "vdg") ?? "it states fewer than two of Vsg, Vdg and Vds.");
+        }
+        else
+        {
+            vgs = q("vgs"); vds = q("vds");
+            if (!allowMissing && (double.IsNaN(vgs) || double.IsNaN(vds)))
+            {
+                string sentence = missing(double.IsNaN(vgs) ? "vgs" : "vds") ?? "it does not state Vgs and Vds.";
+                if (!double.IsNaN(q("vsg")) || !double.IsNaN(q("vdg")))
+                    sentence += " It states Vsg or Vdg, the biases of a common-gate measurement: if it is one, set the data set's " +
+                                "condition Configuration=common-gate.";
+                throw new DataImportException(where, sentence);
+            }
+        }
+        return new BiasPoint(id, vgs, vds, ig, idrain);
+    }
 
     private static bool SameAxis(double[] a, double[] b)
     {

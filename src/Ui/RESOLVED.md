@@ -43241,3 +43241,11 @@ Gates: `RunKeptCopyTests`, `ThermalEditorTests.AfterAThermalRun_TheTemperatureIs
   (`VendorPartRowVm.SharedPrefix`), and what is still too long is trimmed in the MIDDLE, keeping two leading characters
   (`TextLeadingPrefixTrimming`), because a kit's parts differ at the END of the name (`..._2x25`, `..._4x50`). The full
   name is the tooltip.
+
+## Kit tiles on the built-in tile's card (2026-12-05)
+
+A kit part's tile drew its symbol and caption on a bare background, the whole 60 × 70 box lighting on hover, where a
+built-in tile is a 52 px bordered card (`CrfTileBorderBrush`) with the caption under it. `VendorPartRow`'s tile is now
+that card and caption in the same 62 px slot; the card is what lights. `PaletteColumnWidthTests`' slot gate reads the
+new markup.
+

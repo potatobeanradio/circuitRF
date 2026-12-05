@@ -210,6 +210,7 @@ A data set's `Kind` is `DcIv`, `PulsedIv`, `SParams` (CW multi-bias), `PulsedSPa
 |---|---|
 | `AmbientC` | The chuck temperature, °C. |
 | `ReferencePlane` | Where the bias voltages were measured: `instrument`, `probe`, `device` or `intrinsic`. `BiasPathOhms` (`Gate`, `Drain`, `Source`) goes with `instrument`. |
+| `Configuration` | The terminal common to both ports: `common-gate` for a set measured with the gate common (port 1 the source, port 2 the drain). Absent means common source, and it is written only when it is not. See [Data measured common gate](model-composer.html#common-gate). |
 | `PulseWidth`, `Period`, `SampleDelay` | Pulsed sets: the pulse, its repetition and when in the pulse the sample is taken, in seconds. |
 | `Quiescent` | Pulsed sets: `Vgs`, `Vds` and optionally `Ig`, `Id` of the bias the pulses start from. |
 | `PrePulse` | Double-pulse sets: `Vgs`, `Vds`, `Width`, `Gap` (from its end to the measuring pulse) and optionally `Id`. A pre-pulse whose current dissipates is a warning: its heating is not modelled. |
@@ -473,8 +474,11 @@ port, its `Name` and the `LayoutPin` that is it; see [Terminal maps](lvs.html#te
 **`LayoutGenerator`**, the PCell that draws the cell wherever it is placed (see
 [A library cell drawn by a PCell](pcells.html#library-cell)). It may also carry **`Limits`**, the cell's
 device limits in the netlist's own spelling (`"Limits": "Vce_max=4 V Ic_max=60m A"`), which every extraction
-writes as the `limits` line of the cell's `define` (see [Netlist › Device limits](netlist.html#w-limits)). All
-three are optional and left out of the file when unset.
+writes as the `limits` line of the cell's `define` (see [Netlist › Device limits](netlist.html#w-limits)), and
+**`Estimates`**, the values Component Parameters shows beside the cell's geometry: each a `Name`, an `Expression`
+over the cell's parameters in base SI, a `Unit` and an optional `Description` (see
+[The process's own passives](process-kits.html#kit-passives)). All four are optional and left out of the file when
+unset.
 
 ```json
 {

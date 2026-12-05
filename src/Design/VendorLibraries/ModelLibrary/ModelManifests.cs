@@ -103,6 +103,13 @@ public sealed record ModelPartManifest
     public string Description   { get; init; } = "";
     public List<string> Pins    { get; init; } = [];
     public List<ModelPartParameter> Parameters { get; init; } = [];
+
+    /// <summary>What the part's value comes out to at an instance's parameters, shown in Component Parameters — a process
+    /// kit's passive states R, L or C from its geometry (<see cref="CircuitRF.Design.Cells.CellEstimates"/>). Omitted when
+    /// absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<CircuitRF.Design.Cells.CcellEstimate>? Estimates { get; init; }
+
     public string Glyph         { get; init; } = "";
     public string Value         { get; init; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

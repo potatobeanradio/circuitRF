@@ -68,13 +68,31 @@ internal static class ValidationBench
 
     /// <summary>S-parameters at one bias through ideal tees, ports at <paramref name="z0"/>. A non-uniform axis is written
     /// as its span and count, and validation runs the data's own frequencies.</summary>
-    internal static string SParams(string set, string device, double ambientC, double vgs, double vds, double[] f, double z0)
+    internal static string SParams(string set, string device, double ambientC, double vgs, double vds, double[] f, double z0,
+                                   MeasuredConfiguration measuredAs = MeasuredConfiguration.CommonSource)
     {
+        if (measuredAs == MeasuredConfiguration.CommonGate) return SParamsCommonGate(set, device, ambientC, vgs, vds, f, z0);
         var sb = new StringBuilder(Header("S-parameters", set));
         sb.Append($"temp = {R(ambientC)}\nVgs = {R(vgs)}\nVds = {R(vds)}\n\n");
         sb.Append("Vdc:VG vg 0 V=Vgs\nIProbe:IPG vg lg\nL:LG lg g L=1\nC:CG pa g C=1\n");
         sb.Append($"Port:P1 pa 0 Num=1 Z={R(z0)} Ohm\n").Append(device);
         sb.Append("Vdc:VD vd 0 V=Vds\nIProbe:IPD vd ld\nL:LD ld d L=1\nC:CD pb d C=1\n");
+        sb.Append($"Port:P2 pb 0 Num=2 Z={R(z0)} Ohm\n\n");
+        sb.Append($"analysis SP1 type=sparam start={R(f[0])} stop={R(f[^1])} npts={f.Length}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>R-mccg-7: the same measurement taken common gate — the gate is node 0, port 1 on the source and port 2 on the
+    /// drain, each biased through its own tee so the device sits at the model's Vgs and Vds (Vs = −Vgs, Vd = Vds − Vgs).
+    /// The device line must put its gate on 0 and its source on <c>s</c>. A gate-bias resistor in the model is in the bench
+    /// because it is in the model: the bench is the measurement.</summary>
+    internal static string SParamsCommonGate(string set, string device, double ambientC, double vgs, double vds, double[] f, double z0)
+    {
+        var sb = new StringBuilder(Header("S-parameters, measured common gate", set));
+        sb.Append($"temp = {R(ambientC)}\nVgs = {R(vgs)}\nVds = {R(vds)}\n\n");
+        sb.Append("Vdc:VS vs 0 V=-Vgs\nIProbe:IPS vs ls\nL:LS ls s L=1\nC:CS pa s C=1\n");
+        sb.Append($"Port:P1 pa 0 Num=1 Z={R(z0)} Ohm\n").Append(device);
+        sb.Append("Vdc:VD vd 0 V=Vds-Vgs\nIProbe:IPD vd ld\nL:LD ld d L=1\nC:CD pb d C=1\n");
         sb.Append($"Port:P2 pb 0 Num=2 Z={R(z0)} Ohm\n\n");
         sb.Append($"analysis SP1 type=sparam start={R(f[0])} stop={R(f[^1])} npts={f.Length}\n");
         return sb.ToString();

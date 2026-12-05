@@ -34,6 +34,9 @@ public static class StockNetworks
         new("gan-two-shell", "GaN two-shell", Rules("rg", "rd rs", "Cpgi Cpdi Cpdgi")),
         new("classic-shell", "Classic single shell", Rules("Rg", "Rd Rs", "")),
         new("series-only", "Series only", Rules("Rg", "Rd Rs", "")),
+        // brief-mc-cg R-mccg-6: a switch transistor's cell carries a large gate-bias resistor in the gate lead (Rgb); without
+        // it in the network, a fit to common-gate data puts its effect into the intrinsic capacitances. It does not scale.
+        new("switch-gate-bias", "Switch: gate-bias resistor", Rules("Rg", "Rd Rs", "")),
     ];
 
     public static StockNetwork Find(string id) =>

@@ -1986,7 +1986,7 @@ internal static class ToolCatalog
                     [new("path", true, "The .cmc to create.")],
                     [
                         new("kind",      "--kind",       OptKind.Str,        "active (a FET), passive (an N-port) or diode (a two-terminal junction: DcIv and SParams, anode on port 1)."),
-                        new("network",   "--network",    OptKind.PathOrName, "Active: a stock network id (gan-two-shell, classic-shell, series-only) or a six-pin .csch."),
+                        new("network",   "--network",    OptKind.PathOrName, "Active: a stock network id (gan-two-shell, classic-shell, series-only, switch-gate-bias) or a six-pin .csch."),
                         new("fingers",   "--fingers",    OptKind.Integer,    "Active: N0, the measured device's finger count."),
                         new("unitWidth", "--unit-width", OptKind.Str,        "Active: W0, its unit gate width with a unit (125 um)."),
                     ],
@@ -2003,7 +2003,7 @@ internal static class ToolCatalog
                         new("pattern",       "--pattern",        OptKind.Str,        "Touchstone: the bias pattern, fields {vgs} {vds} {T} {id} {ig} {geometry} (Vgs{vgs}_Vds{vds}); a passive family's parameters by name, up to four (spiral_n{turns}_w{w:um})."),
                         new("patternSource", "--pattern-source", OptKind.Str,        "Touchstone: name (default) or comment."),
                         new("map",           "--map",            OptKind.StrRepeat,  "CSV: column=quantity[:unit] (Vg=vgs:V); npy/mat/npz/ds: array=quantity[:unit] (f=freq:GHz), a ds array named Group.Variable (SP1.S), a leading - reading it negated (-DC1.VD.i=id). Optional for an array file: omitted, the map comes from the array names and is reported."),
-                        new("condition",     "--condition",      OptKind.StrRepeat,  "A measurement condition as the .cmc names it: ReferencePlane=device, AmbientC=25, Quiescent.Vds=28."),
+                        new("condition",     "--condition",      OptKind.StrRepeat,  "A measurement condition as the .cmc names it: ReferencePlane=device, AmbientC=25, Quiescent.Vds=28, Configuration=common-gate (a switch measured with the gate common)."),
                         new("noHeader",      "--no-header",      OptKind.Flag,       "CSV: the first row is data."),
                         new("delimiter",     "--delimiter",      OptKind.Str,        "CSV: the delimiter. Default: inferred."),
                         new("z0",            "--z0",             OptKind.Number,     "The reference impedance a Y table converts to S at, ohms."),

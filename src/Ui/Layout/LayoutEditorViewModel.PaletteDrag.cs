@@ -104,6 +104,65 @@ public sealed partial class LayoutEditorViewModel
         RebuildOverlay();
     }
 
+    // A library part dragged from the palette — a process kit's device or passive (2026-12-05): resolved once per drag,
+    // through the planner's own resolution, so it lands as the cell Update Layout would draw for it.
+    private (string Key, string? GeneratorId, IReadOnlyDictionary<string, PCellValue>? Parameters, string? Warning)? _libraryDrop;
+
+    private (string? GeneratorId, IReadOnlyDictionary<string, PCellValue>? Parameters, string? Warning) ResolveLibraryDrop(VendorPartRef part)
+    {
+        string key = part.Serialize();
+        if (_libraryDrop is { } cached && cached.Key == key) return (cached.GeneratorId, cached.Parameters, cached.Warning);
+        string? gen = null; IReadOnlyDictionary<string, PCellValue>? pars = null; string? warning;
+        if (part.ModelRef is not { } cellRef) warning = "it is a model with no artwork";
+        else if (WorkspaceRootDir is not { Length: > 0 } root) warning = "no workspace is open";
+        else
+        {
+            try
+            {
+                SchematicLayoutPlanner.TryResolveLibraryPartDrop(cellRef, InstanceBaseDir, root, Model, Technology, ResolvedTechPath,
+                    CircuitRF.Ui.Schematic.KitLayoutGenerators.For, out gen, out pars, out warning);
+            }
+            catch (Exception ex) { gen = null; pars = null; warning = ex.Message; }
+        }
+        _libraryDrop = (key, gen, pars, warning);
+        return (gen, pars, warning);
+    }
+
+    /// <summary>True when a library part has a layout generator here — the drag-over cursor's yes/no.</summary>
+    public bool CanDropLibraryPart(VendorPartRef part) => ResolveLibraryDrop(part).GeneratorId is not null;
+
+    /// <summary>The drag ghost of a library part: its own artwork at its own defaults.</summary>
+    public void UpdateLibraryPartDragGhost(VendorPartRef part, long x, long y)
+    {
+        var (gen, pars, _) = ResolveLibraryDrop(part);
+        if (gen is null || pars is null || !PCellRegistry.TryGet(gen, out var generator)) { CancelPaletteDragGhost(); return; }
+        string ghostKey = gen + "|" + part.Serialize();
+        if (_paletteDragGhostView is null || !string.Equals(_paletteDragGeneratorId, ghostKey, StringComparison.Ordinal))
+        {
+            var result = _paletteDragGeometryCache.GetOrGenerate(gen, generator, pars, Technology, PCellLayerSelection.Default);
+            var ghostView = new LayoutView();
+            ghostView.Shapes.AddRange(result.Shapes);
+            _paletteDragGhostView = ghostView;
+            _paletteDragGeneratorId = ghostKey;
+        }
+        _paletteDragPoint = (x, y);
+        RebuildOverlay();
+    }
+
+    /// <summary>Commits a library part's drop; a part with no layout generator says why.</summary>
+    public bool CommitLibraryPartDrop(VendorPartRef part, long x, long y)
+    {
+        CancelPaletteDragGhost();
+        var (gen, pars, warning) = ResolveLibraryDrop(part);
+        _libraryDrop = null;
+        if (gen is null || pars is null)
+        {
+            _messageSink?.Warning($"\"{part.Part}\" was not placed: {warning ?? "it has no layout generator"}.");
+            return false;
+        }
+        return PlacePCell(gen, pars, x, y);
+    }
+
     /// <summary>Commits a drop of a generator dragged by id, at its own declared defaults.</summary>
     public bool CommitPCellDrop(string generatorId, long x, long y)
     {

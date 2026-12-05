@@ -70,7 +70,8 @@ public sealed class PaletteColumnWidthTests
     public void AKitPartsTile_TakesTheGlyphSlot()
     {
         string xaml = Src("src/Ui/Controls/VendorPartRow.axaml");
-        var tile = Regex.Match(xaml, @"<Border x:Name=""TileBody""[^>]*?Width=""(?<w>[\d.]+)""[^>]*?Margin=""(?<m>[\d.]+)""",
+        // The tile is the built-in tile's card and caption in a StackPanel; its horizontal margin is the Margin's first value.
+        var tile = Regex.Match(xaml, @"x:Name=""TileBody""[^>]*?Width=""(?<w>[\d.]+)""[^>]*?Margin=""(?<m>[\d.]+)",
                                RegexOptions.Singleline);
         Assert.True(tile.Success, "VendorPartRow.axaml no longer declares the kit tile's Width and Margin.");
         Assert.Equal(PaletteColumnWidth.GlyphSlotWidth,

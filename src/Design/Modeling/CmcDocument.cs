@@ -114,6 +114,12 @@ public sealed record DataConditions
     /// <summary>A <see cref="DataSetKind.LargeSignal"/> set's measurement (MC-11); required there and nowhere else.</summary>
     public LargeSignalConditions? LargeSignal { get; init; }
     public string? Note { get; init; }
+    /// <summary>The terminal the two-port was measured with as common (brief-mc-cg R-mccg-1); absent is common source.
+    /// The S-matrix is kept as measured; biases and DC currents are read onto the model's Vgs, Vds, Ig, Id.</summary>
+    public MeasuredConfiguration? Configuration { get; init; }
+
+    /// <summary>The configuration, absent read as common source.</summary>
+    public MeasuredConfiguration MeasuredAs => Configuration ?? MeasuredConfiguration.CommonSource;
 
     public static DataConditions None { get; } = new();
 }

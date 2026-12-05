@@ -326,17 +326,22 @@ public static class SyntheticFetData
     /// probes. <paramref name="intrinsic"/> names the nets whose voltages are the intrinsic ones (gate, drain, source), or
     /// null when the device's terminals are its intrinsic plane.
     /// </summary>
+    /// <para>With <paramref name="commonGate"/> the same device is measured common gate (brief-mc-cg): its instance line is on
+    /// <c>0 d s</c>, port 1 on the source and port 2 on the drain, each through the same tees, so S is in (source, drain)
+    /// order; the points keep the model's Vgs, Vds, Ig and Id.</para>
     public static NormalisedData BiasedS(string device, double[] vgsList, double[] vdsList, double[] freqs,
-                                         (string G, string D, string S)? intrinsic = null)
+                                         (string G, string D, string S)? intrinsic = null, bool commonGate = false)
     {
         var points = new List<BiasPoint>();
         var flat = new List<Complex>();
         foreach (double vgs in vgsList)
             foreach (double vds in vdsList)
             {
-                string cnl = device +
-                    $"Vdc:VG vg 0 V={R(vgs)}\nIProbe:IPG vg lg\nL:LG lg g L=1\nC:CG pa g C=1\nPort:P1 pa 0 Num=1 Z=50 Ohm\n" +
-                    $"Vdc:VD vd 0 V={R(vds)}\nIProbe:IPD vd ld\nL:LD ld d L=1\nC:CD pb d C=1\nPort:P2 pb 0 Num=2 Z=50 Ohm\n";
+                string cnl = device + (commonGate
+                    ? $"Vdc:VG vg 0 V={R(-vgs)}\nIProbe:IPS vg lg\nL:LG lg s L=1\nC:CG pa s C=1\nPort:P1 pa 0 Num=1 Z=50 Ohm\n" +
+                      $"Vdc:VD vd 0 V={R(vds - vgs)}\nIProbe:IPD vd ld\nL:LD ld d L=1\nC:CD pb d C=1\nPort:P2 pb 0 Num=2 Z=50 Ohm\n"
+                    : $"Vdc:VG vg 0 V={R(vgs)}\nIProbe:IPG vg lg\nL:LG lg g L=1\nC:CG pa g C=1\nPort:P1 pa 0 Num=1 Z=50 Ohm\n" +
+                      $"Vdc:VD vd 0 V={R(vds)}\nIProbe:IPD vd ld\nL:LD ld d L=1\nC:CD pb d C=1\nPort:P2 pb 0 Num=2 Z=50 Ohm\n");
                 var (lib, tb) = new CnlReader().Read(cnl);
                 using var nl = new Elaborator(lib).Elaborate(tb);
                 var dc = NonlinearDcEngine.Run(nl);
@@ -344,8 +349,9 @@ public static class SyntheticFetData
                 var (rows, names) = nl.Nodes.ResultRows(excludeInternal: false);
                 var v = new Dictionary<string, double>(StringComparer.Ordinal) { ["0"] = 0 };
                 for (int k = 0; k < rows.Length; k++) v[names[k]] = dc.NodeVoltages[rows[k] - 1];
-                var (gi, di, si) = intrinsic ?? ("g", "d", "0");
-                points.Add(new BiasPoint($"Vgs{R(vgs)}_Vds{R(vds)}", vgs, vds, dc.ProbeCurrents["IPG"], dc.ProbeCurrents["IPD"])
+                var (gi, di, si) = intrinsic ?? (commonGate ? ("0", "d", "s") : ("g", "d", "0"));
+                double ig = commonGate ? -(dc.ProbeCurrents["IPS"] + dc.ProbeCurrents["IPD"]) : dc.ProbeCurrents["IPG"];
+                points.Add(new BiasPoint($"Vgs{R(vgs)}_Vds{R(vds)}", vgs, vds, ig, dc.ProbeCurrents["IPD"])
                 {
                     VgsIntrinsic = v[gi] - v[si],
                     VdsIntrinsic = v[di] - v[si],

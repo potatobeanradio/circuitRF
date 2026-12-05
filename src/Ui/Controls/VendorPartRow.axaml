@@ -58,22 +58,29 @@
     <!-- A process kit's device: its own symbol over its name, as the built-in tiles draw theirs, in the built-in tile's
          62 px slot (Width + Margin) so the palette's whole glyph columns hold kit parts too. A long name is trimmed; the
          tooltip carries it whole. -->
-    <Border x:Name="TileBody"
-            Classes="part"
-            IsVisible="{Binding IsTile}"
-            Width="60" Height="70" Margin="1" Padding="2"
-            CornerRadius="3"
-            Cursor="Hand"
-            Classes.armed="{Binding IsArmed}"
-            ToolTip.Tip="{Binding ToolTipText}">
-        <DockPanel>
-            <!-- Trimmed in the MIDDLE (VendorPartRow.axaml.cs): a kit's names differ at both ends — the family at the
-                 start, the size at the end — so an ellipsis at either end would leave two tiles reading the same. -->
-            <TextBlock x:Name="TileCaption" DockPanel.Dock="Bottom" Text="{Binding Caption}" FontSize="10"
-                       HorizontalAlignment="Center"/>
-            <ctl:PaletteGlyphControl Kind="{Binding GlyphKind}" SymbolCellDir="{Binding SymbolCellDir}" Margin="2"/>
-        </DockPanel>
-    </Border>
+    <!-- The built-in tile's own look (PaletteTile.axaml): a 52 px bordered card holding the glyph, the caption under it,
+         in the same 62 px slot (Width + Margin), so kit parts sit in the palette's glyph columns as the built-ins do. The
+         card is the part that lights on hover and when armed. -->
+    <StackPanel x:Name="TileBody"
+                IsVisible="{Binding IsTile}"
+                Spacing="3" Width="60" Margin="1,2,1,2"
+                Cursor="Hand"
+                Background="Transparent"
+                ToolTip.Tip="{Binding ToolTipText}">
+        <Border Classes="part"
+                Width="52" Height="52" Padding="4"
+                HorizontalAlignment="Center"
+                BorderBrush="{DynamicResource CrfTileBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="3"
+                Classes.armed="{Binding IsArmed}">
+            <ctl:PaletteGlyphControl Kind="{Binding GlyphKind}" SymbolCellDir="{Binding SymbolCellDir}" Width="44" Height="44"/>
+        </Border>
+        <!-- Trimmed in the MIDDLE (VendorPartRow.axaml.cs): a kit's names differ at both ends — the family at the
+             start, the size at the end — so an ellipsis at either end would leave two tiles reading the same. -->
+        <TextBlock x:Name="TileCaption" Text="{Binding Caption}" FontSize="10"
+                   HorizontalAlignment="Center" MaxWidth="60"/>
+    </StackPanel>
     </Panel>
 
 </UserControl>

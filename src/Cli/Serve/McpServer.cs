@@ -363,6 +363,23 @@ internal sealed class McpServer
                 "Steps.<Step>.Settings first to change a step; 'reference cmc'). 5. model noun=check-charge -> exit 3 above " +
                 "threshold. 6. model noun=export output=<f.cmodel>. 7. model noun=validate -> exit 3 when a tolerance is " +
                 "missed. Place it as ComposedFET:X1 g d s File=<f.cmodel> in a .cnl and run analysis=hb.\n" +
+                // brief-mc-cg-common-gate-data: a switch transistor's data is measured common gate.
+                "A composed FET measured COMMON GATE (a switch transistor: port 1 the source, port 2 the drain, the gate " +
+                "common): the steps above, with three differences. 1. network=switch-gate-bias, the classic shell plus Rgb, " +
+                "the switch's gate-bias resistor in the gate lead (set it to the cell's value, bounds 1 kOhm-1 MOhm); without " +
+                "it the fit puts the resistor into the intrinsic capacitances. 2. Import each set measured that way with " +
+                "condition=[Configuration=common-gate, ReferencePlane=device, AmbientC=25]; the condition is per set, so " +
+                "common-source DC and common-gate S mix in one .cmc. Biases are read against the gate: an MDIF's VAR VSG/VDG/" +
+                "VDS (any two; a third disagreeing by over 1 mV is refused) and DC columns vsg vdg isg idg; a Touchstone " +
+                "pattern names two of {vsg} {vdg} {vds} (Vsg{vsg}_Vdg{vdg}). They map to the model's Vgs = -Vsg, Vds = Vdg - " +
+                "Vsg, Id the drain current, Ig = -(Is + Id), every current INTO its terminal. Keep S as measured, ports " +
+                "(source, drain): never convert the file yourself. A VSG in a set without the condition is refused, naming " +
+                "it. 3. deembed takes the pads off as measured, then converts the set to common source exactly (indefinite " +
+                "admittance matrix) for the network and intrinsic fits; it notes how far the gate admittance cancels, and below " +
+                "1e-2 the gate-side quantities carry that much more noise. validate compares each set in its own " +
+                "configuration (the bench's gate is ground), and its S line says (common-gate). A switch runs at Vds near 0 " +
+                "in both polarities: give the data on and off states there. Common drain is refused. The model places as " +
+                "any other: ComposedFET:X1 g d s File=<f.cmodel>.\n" +
                 // A model sampled from another simulator's design kit: the data is produced there, then checked here before
                 // anything is written.
                 "Model from another simulator's data: 1. reference topic=model-data -> the runs to make there (DC I-V, " +
@@ -391,7 +408,13 @@ internal sealed class McpServer
                 "the lumped estimate with the process's values written out) and a .ctech Devices entry Kind=Passive naming the " +
                 "generator in Layout. Write those files: export part turns a SPIRAL, MIMCAP or TFR into fixed S-parameters, " +
                 "and the part's parameters would then change nothing. A ground via's part is drawn by the generator " +
-                "PartLayouts maps VIAGND to, so lvs reads it as a ground via. 'reference process-kits' (#kit-passives).\n" +
+                "PartLayouts maps VIAGND to, so lvs reads it as a ground via. Give each part ESTIMATES whenever its value has " +
+                "a closed form: part.cpart Estimates [{Name: R|L|C, Expression over the part's own parameters in base SI " +
+                "(W, L in metres), Unit: Ohm|H|F, Description}] — sheet resistance x L/W, capacitance density x W x L, a " +
+                "spiral's closed-form inductance — the same values its .cnl block uses. Component Parameters shows each as " +
+                "'~ value' at the instance's values, so a designer sizes the part without a simulation; an ordinary library " +
+                "cell states them in its .ccell, and export part carries them into the part. 'reference process-kits' " +
+                "(#kit-passives).\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
                 "same number as its symbol's pin count; 'reference component-index' lists every type " +

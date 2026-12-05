@@ -246,7 +246,9 @@ circuitrf model import fet.cmc fet_iv.mdf --as DcIv --condition AmbientC=25
 Each network block is one bias point and each DC row is one. A quantity is read from the row's column first, then
 the block's variables, then a `name = value unit` its comments state — so a measured current written in a comment is
 kept. Without a map, `vgs` is found as `VGS`/`VG`, `vds` as `VDS`/`VD`, `id` as `ID`/`IDS` and `ig` as `IG`/`IGS`
-(any case) — and a diode's `VA`, `VC` and `IA` as `vgs`, `vds` and `id` — and the import says which it took; `--map VGATE=vgs` names any other. Voltages and currents in columns
+(any case) — and a diode's `VA`, `VC` and `IA` as `vgs`, `vds` and `id`; in a set measured
+[common gate](model-composer.html#common-gate), `VSG`, `VDG` and `IS`/`ISG`, with `IDG` as the drain current — and the
+import says which it took; `--map VGATE=vgs` names any other. Voltages and currents in columns
 and variables are in volts and amps unless the map gives a unit (`--map vg=vgs:mV`); a comment's value carries its own.
 A block named after the device rather than its kind is network data when its columns say so: a frequency, then one
 complex column per S element, each two numbers, real then imaginary

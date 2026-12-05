@@ -67,7 +67,8 @@ public sealed record DataSetRow(string Name, string Kind, string Ambient, string
             set.Name,
             set.Kind.ToString(),
             c.AmbientC is { } t ? $"{ModelValueFormat.G(t)} °C" : "—",
-            c.ReferencePlane?.ToString().ToLowerInvariant() ?? "—",
+            (c.ReferencePlane?.ToString().ToLowerInvariant() ?? "—")
+                + (c.MeasuredAs == MeasuredConfiguration.CommonSource ? "" : $" · {TerminalConfiguration.Spelling(c.MeasuredAs).Replace('-', ' ')}"),
             c.Quiescent is { } q ? $"{ModelValueFormat.G(q.Vgs)}, {ModelValueFormat.G(q.Vds)} V" : "—",
             c.PrePulse is { } p ? $"{ModelValueFormat.G(p.Vgs)}, {ModelValueFormat.G(p.Vds)} V" : "",
             data is null ? "—" : data.Count.ToString(CultureInfo.InvariantCulture),

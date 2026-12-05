@@ -112,6 +112,9 @@ public sealed class IntrinsicExtraction
     /// One data set's intrinsic data — the pure computation <see cref="Run"/> caches. <paramref name="blocks"/>, when
     /// given, shares the network's solve between sets on one frequency axis.
     /// </summary>
+    /// <summary>Below this share of the summed admittances, a converted set's gate-side quantities are reported as noisy.</summary>
+    public const double CancellationWarning = 1e-2;
+
     public static DataSet Compute(CmcDataSet set, NormalisedData data, PadDeembedding pads, SixPinNetwork? network,
                                   IReadOnlyDictionary<string, double>? values, (double Lo, double Hi)? band,
                                   List<string> notes, RunControl? rc = null, Dictionary<string, NetworkBlocks[]>? blocks = null)
@@ -160,6 +163,12 @@ public sealed class IntrinsicExtraction
             }
         }
 
+        // R-mccg-5: pads come off the two-port AS MEASURED (they go to the probe's ground, the set's common terminal); a set
+        // measured in another configuration is then converted to common source, exactly, through the indefinite admittance
+        // matrix, and goes through the network as any other. How much of the gate's admittance survives that sum is reported.
+        var measuredAs = set.Conditions.MeasuredAs;
+        if (measuredAs == MeasuredConfiguration.CommonDrain) throw new ModelingException(set.Name, TerminalConfiguration.CommonDrainRefusal);
+        double worstCancellation = 1;
         var y = new Complex[np * nf * 4];
         var cond = new double[np * nf];
         var flagged = new double[np * nf];
@@ -173,6 +182,12 @@ public sealed class IntrinsicExtraction
             {
                 int o = (p * nf + k) * 4, c = p * nf + k;
                 var yext = NetworkAlgebra.SToY(new C2(d.S![o], d.S[o + 1], d.S[o + 2], d.S[o + 3]), d.Z0);
+                if (measuredAs != MeasuredConfiguration.CommonSource)
+                {
+                    worstCancellation = Math.Min(worstCancellation,
+                        TerminalConfiguration.Cancellation(yext, measuredAs, MeasuredConfiguration.CommonSource));
+                    yext = TerminalConfiguration.Convert(yext, measuredAs, MeasuredConfiguration.CommonSource);
+                }
                 C2 yint;
                 if (nb is null) { yint = yext; cond[c] = 1; }
                 else
@@ -188,6 +203,13 @@ public sealed class IntrinsicExtraction
             }
             rc?.TickStage();
         }
+        if (measuredAs != MeasuredConfiguration.CommonSource)
+            notes.Add(worstCancellation < CancellationWarning
+                ? $"{set.Name}: measured {TerminalConfiguration.Spelling(measuredAs)}; converted to common source for extraction. The gate's " +
+                  $"admittance is as little as {worstCancellation:G2} of the admittances it is summed from, so the measurement's noise is " +
+                  $"amplified up to {1 / worstCancellation:G2}× in the gate-side quantities (a gate behind a large bias resistor). " +
+                  "Weigh the gate-side fits on this set accordingly; its validation is compared as measured."
+                : $"{set.Name}: measured {TerminalConfiguration.Spelling(measuredAs)}; converted to common source for extraction.");
         int flaggedFreqs = anyFlagged.Count(b => b);
         if (flaggedFreqs > 0)
             notes.Add($"{set.Name}: {flaggedFreqs} of {nf} frequencies flagged (condition above {NetworkAlgebra.ConditionLimit:G3}); left out of averaging.");

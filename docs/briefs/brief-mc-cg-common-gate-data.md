@@ -2,7 +2,21 @@
 
 **Tag:** `R-mccg-<n>`. One brief, four phases; no series overview.
 
-**Status (2026-12-05): written, not started.**
+**Status (2026-12-05): phases 1-3 implemented; phase 4 (off-repo) and R-mccg-9's measurement open.**
+
+Deviations, stated:
+- **R-mccg-5 converts the DATA, after the pads, not the model's response.** Every fit reads the intrinsic extraction, and
+  the network fit reads S itself; converting the pad-de-embedded two-port to common source once, exactly, in
+  `IntrinsicExtraction.Compute` and `NetworkFit` keeps one code path for both configurations. The ill-conditioning this
+  brief warns of is measured and reported (`TerminalConfiguration.Cancellation`, a note below 1e-2), and the gate-bias
+  resistor belongs in the network (R-mccg-6), where it is removed before the sum. Validation (R-mccg-7) compares as
+  measured, never converted.
+- **Gate (b) is an extraction-exactness gate, not a fit-recovery gate**: common-gate data converted from the export
+  fixture's common-source data extracts the same intrinsic Y to 1.3e-13. A perturbed-start fit was not added.
+- **Gate (d) is held to the bench's accuracy, not 1e-6.** The validation bench's 1 F / 1 H tees cost about 1e-4 in S at
+  10 GHz in either configuration; common source reads 1e-9 only because its truth data shares the bench's structure.
+  The truth simulated common gate validates at median 2.3e-6, 95 % 1.7e-4, VSWR 1.02 (`src/Design/RESOLVED.md`).
+- R-mccg-9 (whether the templates fit a switch's on and off states) is not measured yet; it needs phase 4's data.
 
 Read:
 - `docs/user/src/reference/model-composer.md` (the steps, data sets and their conditions) and

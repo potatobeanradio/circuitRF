@@ -195,6 +195,7 @@ var yieldExclude = new List<string>();
 string? ctech = null;
 bool optimize = false;
 string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null;
+bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
 // File ▸ Export Data… over a results folder (its .npy files are the datasources); --button picks a format.
 string? exportData = null;
@@ -311,6 +312,7 @@ for (int i = 0; i < args.Length; i++)
         case "--strip-geometry": stripGeometry = true; break;
         case "--scale-points" when i + 1 < args.Length: imageScalePoints = args[++i]; break;
         case "--import" when i + 1 < args.Length: cmcImport = Path.GetFullPath(args[++i]); break;
+        case "--common-gate": cmcCommonGate = true; break;
         case "--export-data" when i + 1 < args.Length: exportData = Path.GetFullPath(args[++i]); break;
         case "--step" when i + 1 < args.Length: cmcStep = args[++i]; break;
         // A bare --run (nothing after it, or another flag) is the Yield panel's Run; with a value, the composer's key.
@@ -1303,6 +1305,7 @@ else if (cmc is not null)
         // The importer as Import a data set opens it: the document's path, or null for an unsaved document.
         var importer = new CircuitRF.Ui.ModelComposer.ModelImportViewModel(composer.DocumentPath, composer.Document);
         importer.SetSources([cmcImport]);
+        if (cmcCommonGate) importer.MeasuredAs = "common gate";
         Console.WriteLine($"importer: .cmc {importer.CmcPath} (provisional {importer.IsProvisional}); sources {string.Join(", ", importer.Sources)}");
         Console.WriteLine($"importer: pattern '{importer.Pattern}', refused {importer.Refused}: {importer.Line}");
         host = new CircuitRF.Ui.Views.ModelComposer.ModelImportDialog(importer);
