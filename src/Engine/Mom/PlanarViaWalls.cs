@@ -135,8 +135,22 @@ internal sealed class PlanarViaWallPlan
             for (int vi = 0; vi < problem.ViaList.Count; vi++)
             {
                 var via = problem.ViaList[vi];
-                if (!via.ToGround || (port.LayerIndex is int l && l != via.UpperLayerIndex)) continue;
-                double len = levels.AttachmentLengthOf(via.UpperLayerIndex);
+                double len;
+                if (port.IsBetweenLevels)
+                {
+                    // LVP-1 — a port between two levels stands on the interior via joining them, which stays solid for
+                    // the reason a ground via under an internal port does.
+                    // LVP-2 — between levels further apart, every segment of the chain joining them.
+                    int lo = Math.Min(port.LayerIndex!.Value, port.NegativeLayerIndex!.Value);
+                    int hi = Math.Max(port.LayerIndex!.Value, port.NegativeLayerIndex!.Value);
+                    if (via.ToGround || via.LowerLayerIndex < lo || via.UpperLayerIndex > hi) continue;
+                    len = levels.LengthOf(via.LowerLayerIndex);
+                }
+                else
+                {
+                    if (!via.ToGround || (port.LayerIndex is int l && l != via.UpperLayerIndex)) continue;
+                    len = levels.AttachmentLengthOf(via.UpperLayerIndex);
+                }
                 for (int pi = 0; pi < via.Polygons.Count; pi++)
                 {
                     var poly = via.Polygons[pi];

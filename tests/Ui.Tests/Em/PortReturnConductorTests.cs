@@ -426,8 +426,10 @@ public class PortReturnConductorTests(ITestOutputHelper output) : IDisposable
         Assert.False(r.Ok);
         _out.WriteLine(r.Refusal);
 
-        Assert.Contains("negative terminal is the ground plane by construction", r.Refusal!, StringComparison.Ordinal);
-        Assert.Contains("'Internal delta gap' in the EM setup's port list", r.Refusal!, StringComparison.Ordinal);
+        // LVP-1 — the sentence also names the other thing an internal port's negative terminal can be: another layer's metal.
+        Assert.Contains("nothing for a second cut to be", r.Refusal!, StringComparison.Ordinal);
+        Assert.Contains("or the metal of another layer when its Return names that layer", r.Refusal!, StringComparison.Ordinal);
+        Assert.Contains("Set its type to 'Internal delta gap'", r.Refusal!, StringComparison.Ordinal);
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

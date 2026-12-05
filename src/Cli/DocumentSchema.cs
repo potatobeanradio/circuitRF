@@ -343,6 +343,12 @@ internal static class DocumentSchema
             false) makes an edge port an Uncalibrated Port on a planar run: driven against the ground
             plane at its cut and never de-embedded, so it needs no clear feed. Every port a cut cell
             instance gets is one. A 3D run reads no difference: its edge ports are lumped sheets.
+          * An internal port ("PortKind": "Internal", the label inside a pad rather than on its edge)
+            returns through the ground plane. PortReturnLevel names a stackup conductor instead (for
+            example "M1"), and the port is then between the pad it stands on (+) and that conductor's
+            pad (-): the port for a part connected between metal on two levels. On a planar run the run
+            builds the via between them when none is drawn, through any levels between (which need a
+            clearance there); a 3D run reads it as the port's Return.
           * Net, Component and Pin on a shape are optional labels, and none of them changes what is
             connected — copper is connected by touching. Net stamps a net NAME on the copper the shape
             belongs to: `lvs` reads it as a name to match against the schematic's net of that name,

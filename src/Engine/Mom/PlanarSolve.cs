@@ -3116,6 +3116,7 @@ public static class PlanarSolve
             var uncalibrated = new List<int>();
             var gapPorts     = new List<int>();
             var groundPorts  = new List<int>();
+            var levelPorts   = new List<int>();   // LVP-1
             var faceUncal    = new List<int>();
             for (int i = 0; i < ports.Count; i++)
             {
@@ -3126,8 +3127,9 @@ public static class PlanarSolve
                 // brief-icp-2a — an Uncalibrated Port: an edge port, said in its own sentence below.
                 if (ports[i].Uncalibrated) { faceUncal.Add(ports[i].Number); continue; }
                 uncalibrated.Add(ports[i].Number);
-                (ports[i].Kind == PlanarPortKind.Internal ? groundPorts : gapPorts)
-                    .Add(ports[i].Number);
+                (ports[i].Kind == PlanarPortKind.Internal
+                    ? ports[i].Reference == PlanarPortReference.ViaBetweenLevels ? levelPorts : groundPorts
+                    : gapPorts).Add(ports[i].Number);
             }
 
             // The two internal kinds share the sentence that matters — nothing outside the cut, so
@@ -3144,6 +3146,10 @@ public static class PlanarSolve
                     (groundPorts.Count > 0
                         ? $"Port(s) {string.Join(", ", groundPorts)} are internal ports — between the " +
                           "metal and the ground plane, at the foot of the via that gets there. "
+                        : "") +
+                    (levelPorts.Count > 0
+                        ? $"Port(s) {string.Join(", ", levelPorts)} are internal ports between two levels — a gap in " +
+                          "the via joining the metal on one level to the metal on the next. "
                         : "") +
                     $"They are NOT de-embedded: there is no port " +
                     "discontinuity outside such a cut to remove and no line impedance to reference to. Their " +

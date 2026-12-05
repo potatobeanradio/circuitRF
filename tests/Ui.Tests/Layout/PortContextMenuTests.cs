@@ -58,7 +58,7 @@ public class PortContextMenuTests
         var items = canvas.BuildContextMenuItems(port.X, port.Y);
 
         Assert.Equal(
-            ["Port Type: Edge", "Port Type: Internal delta gap", "Port Type: Internal (to ground)"],
+            ["Port Type: Edge", "Port Type: Internal delta gap", "Port Type: Internal (via)"],
             Headers(items));
 
         // …and no separators either: three rows is the whole menu, not a section of one.
@@ -73,7 +73,7 @@ public class PortContextMenuTests
 
         var ticked = Assert.Single(canvas.BuildContextMenuItems(port.X, port.Y)
                                          .OfType<MenuItem>(), m => m.IsChecked);
-        Assert.Equal("Port Type: Internal (to ground)", ticked.Header);
+        Assert.Equal("Port Type: Internal (via)", ticked.Header);
 
         // Radio, not a checkbox: the user is choosing among three states.
         Assert.All(canvas.BuildContextMenuItems(port.X, port.Y).OfType<MenuItem>(),
@@ -85,7 +85,7 @@ public class PortContextMenuTests
         vm.Model.NotifyChanged();
         var inferred = Assert.Single(canvas.BuildContextMenuItems(port.X, port.Y)
                                            .OfType<MenuItem>(), m => m.IsChecked);
-        Assert.Equal("Port Type: Internal (to ground)", inferred.Header);   // mid-metal
+        Assert.Equal("Port Type: Internal (via)", inferred.Header);   // mid-metal
     }
 
     [Fact]

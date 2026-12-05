@@ -102,19 +102,19 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// it different from the delta gap beside it.</para>
     /// </summary>
     public static string[] PortKindOptions { get; } =
-        ["Edge", "Internal delta gap", "Internal (to ground)"];
+        ["Edge", "Internal delta gap", "Internal (via)"];
 
     private static PlanarPortKind KindOfOption(string? option) => option switch
     {
         "Internal delta gap"   => PlanarPortKind.InternalDeltaGap,
-        "Internal (to ground)" => PlanarPortKind.Internal,
+        "Internal (via)" => PlanarPortKind.Internal,
         _                      => PlanarPortKind.Edge,
     };
 
     private static string OptionOfKind(PlanarPortKind kind) => kind switch
     {
         PlanarPortKind.InternalDeltaGap => "Internal delta gap",
-        PlanarPortKind.Internal         => "Internal (to ground)",
+        PlanarPortKind.Internal         => "Internal (via)",
         _                               => "Edge",
     };
 
@@ -838,6 +838,28 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// <see cref="PortKindOptions"/>.</summary>
     [ObservableProperty] private string? _portKindValue;
 
+    /// <summary>
+    /// <b>LVP-1 R-lvp1-5 — an INTERNAL port's Return</b>: "Ground plane" (the default, writing nothing) or a conductor of
+    /// the technology by stackup name (<see cref="LabelShape.PortReturnLevel"/>), which puts the port between the metal it
+    /// stands on and that conductor's metal. It takes the Return row's place for an internal port, whose return is never a
+    /// coplanar or second conductor; the edge and delta-gap ports keep <see cref="PortReferenceValue"/>.
+    /// </summary>
+    [ObservableProperty] private string? _portReturnLevelValue;
+
+    /// <summary>The Return rows an internal port offers: "Ground plane", then each conductor of the technology that is not
+    /// a ground reference and not the port's own, top to bottom. Replaced only when the list changes, so the combo's
+    /// selection is not re-raised by an identical list.</summary>
+    [ObservableProperty] private string[] _portReturnLevelOptions = [GroundPlaneReturn];
+
+    /// <summary>True when the selection is entirely internal ports: the Return row is <see cref="PortReturnLevelValue"/>'s.</summary>
+    [ObservableProperty] private bool _showPortReturnLevel;
+
+    /// <summary>True when the Return row is <see cref="PortReferenceValue"/>'s: a port selection that is not all internal.</summary>
+    [ObservableProperty] private bool _showPortReference;
+
+    /// <summary>The row an internal port's Return shows for the ground plane, and what it writes (nothing).</summary>
+    public const string GroundPlaneReturn = "Ground plane";
+
     /// <summary>True when the selected port(s) name a return conductor, i.e. when there is a return
     /// POINT to show and pick. False for a ground-referenced port, which has no second terminal to
     /// place.</summary>
@@ -872,6 +894,16 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             (s, v) => ((LabelShape)s).PortKind = v, KindOfOption(newValue),
             s => s is LabelShape { IsPort: true });
 
+        RefreshFromVm();
+    }
+
+    partial void OnPortReturnLevelValueChanged(string? oldValue, string? newValue)
+    {
+        if (_isRefreshing || newValue is null || oldValue == newValue) return;
+        if (DragBlocksEdits()) return;
+        string? wanted = newValue == GroundPlaneReturn ? null : newValue;
+        ApplyToEach<string?>("Port return", s => ((LabelShape)s).PortReturnLevel,
+            (s, v) => ((LabelShape)s).PortReturnLevel = v, wanted, s => s is LabelShape { IsPort: true });
         RefreshFromVm();
     }
 
@@ -1062,13 +1094,46 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var uncal = labels.Select(l => l.PortUncalibrated).Distinct().ToList();
         PortUncalibratedValue = uncal.Count == 1 ? uncal[0] : null;
         PortUncalibratedEditable = kinds is [PlanarPortKind.Edge];
+
+        // LVP-1 — an all-internal selection takes the level Return row in place of the reference one. Items first, then
+        // the selection, in this one code path (src/Ui/CLAUDE.md's ComboBox rule).
+        // An internal port still carrying an RP-2b return conductor keeps the reference row, so it can be set back to the
+        // ground plane (the extraction refuses that combination and says so).
+        ShowPortReturnLevel = kinds is [PlanarPortKind.Internal] && labels.All(l => l.PortReference is null);
+        ShowPortReference   = !ShowPortReturnLevel;
+        if (ShowPortReturnLevel)
+        {
+            var own = labels.Select(l => OwnConductorName(l)).Distinct().ToList();
+            var rows = new System.Collections.Generic.List<string> { GroundPlaneReturn };
+            if (_vm?.Technology is { } tech)
+                foreach (var layer in tech.Stackup.Layers)
+                    if (layer.Kind == StackupKind.Conductor && !layer.IsGroundReference &&
+                        !(own.Count == 1 && own[0] == layer.Name) && !rows.Contains(layer.Name))
+                        rows.Add(layer.Name);
+            // A level the label states that this technology does not list still shows, so the combo is never blank.
+            foreach (var l in labels)
+                if (l.PortReturnLevel is { Length: > 0 } stated && !rows.Contains(stated)) rows.Add(stated);
+            if (!rows.SequenceEqual(PortReturnLevelOptions)) PortReturnLevelOptions = [.. rows];
+            var levels = labels.Select(l => l.PortReturnLevel ?? GroundPlaneReturn).Distinct().ToList();
+            PortReturnLevelValue = levels.Count == 1 ? levels[0] : null;
+        }
+    }
+
+    /// <summary>The stackup conductor a port label stands on — its committed PortLayer, else its drawing layer.</summary>
+    private string? OwnConductorName(LabelShape label)
+    {
+        if (_vm?.Technology is not { } tech) return null;
+        foreach (var key in new[] { label.PortLayer, (LayerKey?)label.Layer })
+            if (key is { } k && tech.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Contains(k)) is { } c)
+                return c.Name;
+        return null;
     }
 
     private void RefreshPortReturn(System.Collections.Generic.List<LabelShape> labels)
     {
         var refs = labels.Select(l => l.PortReference).Distinct().ToList();
         PortReferenceValue = refs.Count == 1 ? OptionOf(refs[0]) : null;
-        ShowPortReturn     = refs.Count == 1 && refs[0] is not null;
+        ShowPortReturn     = refs.Count == 1 && refs[0] is not null && !ShowPortReturnLevel;
 
         if (!ShowPortReturn || _vm is null) { PortReturnText = ""; return; }
 
@@ -2916,6 +2981,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         {
             ShowPortDirection = false;
             ShowPortReturn    = false;
+            ShowPortReturnLevel = false;
+            ShowPortReference   = false;
         }
         OnPropertyChanged(nameof(LabelHeightCaption));
         OnPropertyChanged(nameof(ShowLabelPenWidth));

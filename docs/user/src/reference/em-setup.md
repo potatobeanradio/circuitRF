@@ -1659,6 +1659,12 @@ key on the port's entry, written only when stated:
 A `.cem` that states `GroundStackupLayerName` sends every lumped port of a 3D setup to that plane, unless the port's
 own Return states another. The panel shows that field for a planar setup only.
 
+<a id="label-return"></a>**An internal port's Return on its label.** An internal port's Properties in the layout have a
+**Return** row too: **Ground plane**, or another conductor of the technology, which makes the port one between the pad
+it stands on and that layer's pad ([a part between two levels](mom-engine.html#two-level-part)). It is stored on the
+label (`"PortReturnLevel": "M1"`), so a planar and a 3D setup of the layout read the same port. A 3D setup whose port
+table leaves Return automatic takes the label's; one that states a different layer is refused, naming both.
+
 ```
 "Ports3D": [ { "Port": 1, "Kind": "Wave" }, { "Port": 2, "Kind": "Wave", "OffsetUm": 500 } ]
 ```

@@ -511,7 +511,7 @@ public sealed partial class EmResultRecord
                 names[n] = m.Groups[2].Value;
                 string rest = m.Groups[3].Value;
                 if (rest.Contains(", wave", StringComparison.Ordinal)) kinds[n] = EmResultPort.Wave;
-                else if (rest.Contains("delta gap", StringComparison.Ordinal)) kinds[n] = EmResultPort.Gap;
+                else if (rest.Contains("delta gap", StringComparison.Ordinal) || rest.Contains("between levels", StringComparison.Ordinal)) kinds[n] = EmResultPort.Gap;
                 else if (rest.Contains("edge,", StringComparison.Ordinal) || rest.Contains("to the ground plane", StringComparison.Ordinal)) kinds[n] = EmResultPort.Plane;
             }
         }

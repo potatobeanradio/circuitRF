@@ -90,7 +90,8 @@
     "Layer": 2,
     "Datatype": 0
    },
-   "PortKind": "Internal"
+   "PortKind": "Internal",
+   "PortReturnLevel": "M1"
   }
  ],
  "Instances": []

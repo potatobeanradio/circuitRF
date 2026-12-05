@@ -157,10 +157,8 @@ public enum PlanarPortReference
     /// </summary>
     SecondConductor,
     /// <summary>
-    /// <b>L9d — a port driven BETWEEN the two levels a via joins</b>, i.e. §0.2 item 2's option (b).
-    /// Named so the refusal can be worded against it; see <see cref="PlanarPorts"/> for the
-    /// argument and for where the capability actually arrives (§10.6's co-simulation ports, which
-    /// are not L9's).
+    /// <b>A port driven BETWEEN two levels, across the via (or LVP-2's via chain) joining them</b> — built at LVP-1 on an
+    /// <see cref="PlanarPortKind.Internal"/> port with <see cref="PlanarPort.NegativeLayerIndex"/> the − level.
     /// </summary>
     ViaBetweenLevels,
 }
@@ -265,6 +263,16 @@ public sealed record PlanarPort(
     public bool IsConductorReferenced =>
         Reference is PlanarPortReference.CoplanarGround or PlanarPortReference.SecondConductor;
 
+    /// <summary>
+    /// <b>LVP-1 — an internal port between metal on two levels</b>: <see cref="LayerIndex"/> is its + terminal,
+    /// <see cref="NegativeLayerIndex"/> its −, and it drives the interior via joining them at <see cref="Location"/>. Both
+    /// levels must be stated; a level port never infers either. Every vertical basis carries its current +z, so the
+    /// incidence sign is +1 when the label's level is the upper one and −1 when it is the lower.
+    /// </summary>
+    public bool IsBetweenLevels =>
+        Kind == PlanarPortKind.Internal && Reference == PlanarPortReference.ViaBetweenLevels &&
+        LayerIndex is not null && NegativeLayerIndex is not null;
+
     /// <summary>The basis direction the port's row is drawn from. <b>Z for an
     /// <see cref="PlanarPortKind.Internal"/> port</b>, whose current leaves the plane down a
     /// via rather than running along the metal — which is why <see cref="Side"/> means nothing to
@@ -295,7 +303,8 @@ public sealed record PlanarPort(
     /// that is easy to write down backwards, so it is gated
     /// (<c>InternalPortTests.ASmallStructureAtLowFrequencyIsATHREEWAYNODE…</c>).</para>
     public double IncidenceSign =>
-        Kind == PlanarPortKind.Internal ? +1.0
+        IsBetweenLevels ? (LayerIndex > NegativeLayerIndex ? +1.0 : -1.0)
+        : Kind == PlanarPortKind.Internal ? +1.0
         : Side is PlanarPortSide.MinX or PlanarPortSide.MinY ? +1.0 : -1.0;
 
     /// <summary>
@@ -955,8 +964,14 @@ public sealed record PlanarPortResolution(
     /// how much of the via's footprint the mesh actually resolved, which is the quantity a coarse
     /// mesh silently shrinks.
     /// </summary>
-    private string DescribeInternal() =>
-        $"Port {Number} is an internal port: a gap at the foot of the via under it, between " +
+    private string DescribeInternal() => Reference == PlanarPortReference.ViaBetweenLevels
+        ? $"Port {Number} is an internal port between two levels: a gap, next to its own level, in the via joining them under it. It drives " +
+          $"{BasisCount} via basis function(s) over {FootprintAreaM2 * 1e6:0.###} mm² of via footprint. Its + terminal is the " +
+          $"metal on level {LayerIndex} and its − terminal the metal on the other level, so positive port current flows " +
+          $"{(IncidenceSign > 0 ? "UP" : "DOWN")} the via into the + side. It is NOT de-embedded: there is metal on both sides " +
+          "of the gap and no feed line outside it to remove. Its s-parameters are reported at the gap, in the reference " +
+          "impedance you declared for it."
+        : $"Port {Number} is an internal port: a gap at the foot of the via under it, between " +
         $"the metal and the ground plane. It drives {BasisCount} ground-attachment basis " +
         $"function(s) over {FootprintAreaM2 * 1e6:0.###} mm² of via footprint. Its + terminal is the " +
         "metal and its − terminal is the plane, so positive port current flows UP the via into the " +
@@ -1144,6 +1159,10 @@ public static class PlanarPorts
         // ── RP-2a — a port referenced to DRAWN metal is two cuts, and it has its own routine ─────
         if (port.IsConductorReferenced)
             return TryResolveTwoCut(mesh, port, out resolution, out refusal);
+
+        // ── LVP-1 — an internal port between two levels drives the interior via joining them ───────
+        if (port.IsBetweenLevels)
+            return TryResolveBetweenLevels(mesh, port, out resolution, out refusal);
 
         // ── D3: the plane is still the only reference the MEDIUM can provide ─────────────────────
         if (port.Reference != PlanarPortReference.GroundPlane)
@@ -1619,8 +1638,8 @@ public static class PlanarPorts
         "is no cell beyond the cut to reference against — so there is nothing for a delta gap to " +
         "act across. Driving the horizontal metal at the same (x, y) instead is a legitimate port " +
         "and is what a GroundPlane-referenced port there already does, but it is a DIFFERENT port " +
-        "and is not substituted silently. A port truly between two levels is an internal " +
-        "(co-simulation) port; §10.6 lists those as later work, and nothing in this repository provides one.";
+        "and is not substituted silently. A port between two levels is an INTERNAL port that states both " +
+        "levels — its own and the one its negative terminal is on — and drives the via joining them (LVP-1).";
 
     /// <summary>
     /// <b>AN INTERNAL VIA PORT: the gap is at the foot of the via under the label, not anywhere in the
@@ -1638,6 +1657,72 @@ public static class PlanarPorts
     /// label is in, over cells that carry an attachment basis on this level.</para>
     /// </summary>
     private static bool TryResolveInternal(PlanarMesh mesh, PlanarPort port, int layerIndex,
+                                        out PlanarPortResolution? resolution, out string? refusal)
+        => TryResolveInternal(mesh, port, layerIndex, otherLevel: null, out resolution, out refusal);
+
+    /// <summary>
+    /// <b>LVP-1 — a port between two levels.</b> The same object as <see cref="TryResolveInternal(PlanarMesh,
+    /// PlanarPort, int, out PlanarPortResolution?, out string?)"/> one via over: the footprint walk runs over the INTERIOR via
+    /// bases joining the port's two levels instead of the ground attachments of one, with the same incidence row and the same
+    /// <c>Y = BᵀZ⁻¹B</c>. LVP-2: levels further apart are joined by a chain, one via per gap, and the port drives the segment
+    /// next to its own (+) level. Refused by name: a level out of range, the two levels equal, and any segment of the chain
+    /// missing under the label.
+    /// </summary>
+    private static bool TryResolveBetweenLevels(PlanarMesh mesh, PlanarPort port,
+                                                out PlanarPortResolution? resolution, out string? refusal)
+    {
+        resolution = null;
+        int plus = port.LayerIndex!.Value, minus = port.NegativeLayerIndex!.Value;
+        int levels = Math.Max(mesh.LayerNames.Count, mesh.Cells.Count == 0 ? 0 : mesh.Cells.Max(c => c.LayerIndex) + 1);
+        string Name(int li) => LayerName(mesh, li);
+        if (plus < 0 || minus < 0 || plus >= levels || minus >= levels)
+        {
+            refusal = $"Port {port.Number} is a port between two levels and names a level this mesh does not have " +
+                      $"(levels {plus} and {minus}; the mesh has {levels}).";
+            return false;
+        }
+        if (plus == minus)
+        {
+            refusal = $"Port {port.Number} is a port between two levels, and both of its terminals name level " +
+                      $"{plus}{Name(plus)}. A port between metal on one level is an internal delta gap with a return " +
+                      "conductor; a port between levels needs the other level's name as its return.";
+            return false;
+        }
+        // LVP-2 — levels further apart are joined by a CHAIN, one via per gap, as the extractor builds a drawn via spanning
+        // several levels. The port is the gap in the segment at its own (+) level: the part's terminal is the pad the label
+        // stands on, and the rest of the chain is the lead to the other pad. Every other segment must be there too.
+        int toward = plus > minus ? plus - 1 : plus + 1;
+        int lo = Math.Min(plus, minus), hi = Math.Max(plus, minus);
+        for (int i = lo; i < hi; i++)
+        {
+            if (i == Math.Min(plus, toward)) continue;
+            if (!ChainSegmentAt(mesh, i, port.Location))
+            {
+                refusal = $"Port {port.Number} is a port between level {plus}{Name(plus)} and level {minus}{Name(minus)}, " +
+                          $"and nothing in the mesh joins level {i}{Name(i)} to level {i + 1}{Name(i + 1)} under the label. " +
+                          "Its current runs through a via from one level to the other, so the via has to reach the whole " +
+                          "way: draw it between the two pads, or leave it out and the run builds it.";
+                return false;
+            }
+        }
+        return TryResolveInternal(mesh, port, plus, otherLevel: toward, out resolution, out refusal);
+    }
+
+    /// <summary>LVP-2 — whether an interior via basis joins <paramref name="lower"/> to the level above it at <paramref name="at"/>:
+    /// its upper foot's cell (a wall's grid neighbourhood is not asked; the chain under a level port is kept solid).</summary>
+    private static bool ChainSegmentAt(PlanarMesh mesh, int lower, EmPoint at)
+    {
+        foreach (var bs in mesh.Bases)
+        {
+            if (bs.Direction != PlanarBasisDirection.Z || bs.AttachesToGround || bs.IsWall || bs.LayerIndex != lower) continue;
+            var c = mesh.Cells[bs.CellB];
+            if (c.LayerIndex == lower + 1 && at.X >= c.XMin - 1e-12 && at.X <= c.XMax + 1e-12 &&
+                at.Y >= c.YMin - 1e-12 && at.Y <= c.YMax + 1e-12) return true;
+        }
+        return false;
+    }
+
+    private static bool TryResolveInternal(PlanarMesh mesh, PlanarPort port, int layerIndex, int? otherLevel,
                                         out PlanarPortResolution? resolution, out string? refusal)
     {
         resolution = null;
@@ -1657,7 +1742,14 @@ public static class PlanarPorts
         for (int b = 0; b < mesh.Bases.Count; b++)
         {
             var bs = mesh.Bases[b];
-            if (!bs.AttachesToGround || bs.LayerIndex != layerIndex) continue;
+            if (otherLevel is { } other)
+            {
+                // LVP-1 — an interior via basis's LayerIndex is its LOWER level; CellA is the lower foot, CellB the upper.
+                if (bs.Direction != PlanarBasisDirection.Z || bs.AttachesToGround || bs.IsWall) continue;
+                if (bs.LayerIndex != Math.Min(layerIndex, other) ||
+                    mesh.Cells[bs.CellB].LayerIndex != Math.Max(layerIndex, other)) continue;
+            }
+            else if (!bs.AttachesToGround || bs.LayerIndex != layerIndex) continue;
             var cell = mesh.Cells[bs.CellB];
             // §PCM review — a WALL stands on footprint triangles, which are no grid position (IX = IY = −1). The mesher keeps
             // the via a port stands on solid, so a wall here is another via, and it has nothing to put in this map.
@@ -1683,6 +1775,19 @@ public static class PlanarPorts
             // The two ways this fails are genuinely different and a user can act on only one of
             // them at a time, so they are worded apart: nothing on this level goes to ground at
             // all, versus a via that is there but is not under the label.
+            if (otherLevel is { } ol)
+            {
+                refusal = $"Port {port.Number} at ({SurfaceMesher.Eng(port.Location.X)}m, " +
+                          $"{SurfaceMesher.Eng(port.Location.Y)}m) is a port between level {layerIndex}" +
+                          $"{LayerName(mesh, layerIndex)} and level {ol}{LayerName(mesh, ol)}, and " +
+                          (attachments == 0
+                              ? "nothing in the mesh joins those two levels. "
+                              : $"the {attachments} meshed via cell(s) joining them are not under the label. ") +
+                          "Its current runs between the two levels through a via at the label, so there has to be one " +
+                          "there: put the label where both levels have metal, so the run can build the via, or on the " +
+                          "via you drew.";
+                return false;
+            }
             refusal = attachments == 0
                 ? $"Port {port.Number} at ({SurfaceMesher.Eng(port.Location.X)}m, " +
                   $"{SurfaceMesher.Eng(port.Location.Y)}m) is an internal port, and nothing on layer " +
@@ -1754,7 +1859,8 @@ public static class PlanarPorts
             LongitudinalRunM:  [],
             LayerIndex:        layerIndex,
             Kind:              PlanarPortKind.Internal,
-            FootprintAreaM2:   area);
+            FootprintAreaM2:   area,
+            Reference:         otherLevel is null ? PlanarPortReference.GroundPlane : PlanarPortReference.ViaBetweenLevels);
 
         refusal = null;
         return true;

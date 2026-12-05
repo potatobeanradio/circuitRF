@@ -678,6 +678,18 @@ public sealed class LabelShape : LayoutShape
     public LayoutPortReturn? PortReturn { get; set; }
 
     /// <summary>
+    /// <b>LVP-1 R-lvp1-1 — the conductor an INTERNAL port's negative terminal is, when it is not the ground plane.</b> The
+    /// stackup conductor's NAME (the port's "Return" row in its Properties). Null — every port before LVP-1 — returns to the
+    /// ground plane. Set, the port is between metal on two levels: + on the label's own level, − on this one, across a via
+    /// joining the two at the label (drawn, or grown by the run at the technology's default via size; through any levels
+    /// between, since LVP-2). A 3D run reads it as the port's stated Return when its port table states none.
+    /// Meaningful only on an <see cref="PlanarPortKind.Internal"/> port, and never inferred. Additive: no <c>.clay</c>
+    /// <c>FormatVersion</c> bump, omitted from the file when null.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortReturnLevel { get; set; }
+
+    /// <summary>
     /// <b>brief-dfr32-2 R-dfr32-2-2 — how wide an edge port's 3D sheet is, when the port states it.</b> DBU, along the
     /// conductor edge the port sits on, centred on the port's own point and clipped to that edge. Meaningful only with
     /// <see cref="IsPort"/>.

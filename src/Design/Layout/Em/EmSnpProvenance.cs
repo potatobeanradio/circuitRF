@@ -197,7 +197,7 @@ public static class EmSnpProvenance
                                ? $" on '{levelNames[lv]}'" : "";
             lines.Add(
                 $"{EmProvenanceStamp.PortPrefixNumbered}{p.Number}: '{name}'{level} at " +
-                $"{AsciiCoord(labels, i, dbuPerMicron, displayUnit)}, {(p.Uncalibrated ? "edge, uncalibrated (not de-embedded)" : KindWord(p.Kind))}, " +
+                $"{AsciiCoord(labels, i, dbuPerMicron, displayUnit)}, {(p.Uncalibrated ? "edge, uncalibrated (not de-embedded)" : KindWord(p, levelNames))}, " +
                 $"{AsciiOhms(p.Z0)}");
         }
 
@@ -224,12 +224,17 @@ public static class EmSnpProvenance
                $"{LayoutUnits.Format(labels[i].Y, unit, dbuPerMicron)} {suffix})";
     }
 
-    private static string KindWord(PlanarPortKind kind) => kind switch
+    // LVP-1 — a port between two levels names both; "between levels" is what EmResultRecord reads back as a gap port.
+    private static string KindWord(PlanarPort p, IReadOnlyList<string> levelNames) => p.Kind switch
     {
+        PlanarPortKind.Internal when p.IsBetweenLevels =>
+            $"internal, between levels '{LevelName(levelNames, p.LayerIndex!.Value)}' (+) and '{LevelName(levelNames, p.NegativeLayerIndex!.Value)}' (-)",
         PlanarPortKind.Internal           => "internal, to the ground plane",
         PlanarPortKind.InternalDeltaGap   => "internal delta gap",
         _                                 => "edge, de-embedded",
     };
+
+    private static string LevelName(IReadOnlyList<string> names, int i) => i >= 0 && i < names.Count ? names[i] : $"level {i}";
 
     /// <summary><see cref="EmPortExtraction"/>'s own spelling with the ohm sign written out.</summary>
     private static string AsciiOhms(Complex z)
@@ -661,6 +666,8 @@ public static class EmSnpProvenance
             if (p.Kind != PlanarPortKind.Edge) sb.Append(":K=").Append(p.Kind);
             // brief-icp-2a — an Uncalibrated Port is a different answer at that port; appended only then (same rule).
             if (p.Uncalibrated) sb.Append(":U");
+            // LVP-1 — a port between levels: which level is its negative terminal. Appended only then (same rule).
+            if (p.IsBetweenLevels) sb.Append(":N=").Append(p.NegativeLayerIndex);
 
             sb.Append('|');
         }

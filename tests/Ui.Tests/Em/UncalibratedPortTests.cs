@@ -82,8 +82,12 @@ public sealed class UncalibratedPortTests(UncalibratedPortTests.Fixture fx, ITes
     [Fact]
     public void WhereTheCheckSaysUncalibrated_TheRunAgrees_RatherThanRefusingTheFeeds()
     {
-        long structure = fx.Preflight("site-size", Site(uncalibrated: true), Points(1)).PlanarMesh!.RunResidentBytes;
-        long ceiling = structure * 3 / 2;
+        // The limit sits between the calibrated structure (feed leads included, which can be several times the uncalibrated
+        // one) and that structure with its standards: half the standards' figure over the structure.
+        var priced = fx.Preflight("site-size", Site(uncalibrated: false), Points(1)).PlanarMesh!;
+        Assert.True(priced.StandardResidentBytes > 0, "the calibrated site prices no standards");
+        long ceiling = priced.RunResidentBytes - priced.StandardResidentBytes / 2;
+        output.WriteLine($"structure {priced.RunResidentBytes - priced.StandardResidentBytes} B, standards {priced.StandardResidentBytes} B, limit {ceiling} B");
         var check = fx.Preflight("site-check", Site(uncalibrated: false), Points(1), ceiling);
         foreach (var w in check.Warnings) output.WriteLine("check: " + w);
         Assert.Contains(check.Warnings, w => w.Contains("will be solved as Uncalibrated Ports", StringComparison.Ordinal));

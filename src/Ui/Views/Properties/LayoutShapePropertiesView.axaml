@@ -297,14 +297,24 @@
                              the first one: it is what every port drawn before this field carries and
                              what the Port tool still places, so naming a drawn conductor instead is a
                              deliberate act rather than a default. -->
+                        <!-- LVP-1 — an internal port's Return is a LEVEL: the ground plane or another conductor's metal. The
+                             two combos share one cell, so the row never moves when the port's type changes. -->
                         <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
                             <TextBlock Grid.Column="0" Text="Return" VerticalAlignment="Center" FontSize="11"
-                                       ToolTip.Tip="What this port's negative terminal is. The ground plane is analytic and laterally infinite; a drawn conductor is meshed metal, cut a second time at the same station and driven against the signal cut."
+                                       ToolTip.Tip="What this port's negative terminal is. The ground plane is analytic and laterally infinite; a drawn conductor is meshed metal, cut a second time at the same station and driven against the signal cut. An internal port may instead return through the metal of another layer, which puts it between the two layers' metal."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <ComboBox Grid.Column="1"
+                                      IsVisible="{Binding ShowPortReference}"
                                       ItemsSource="{x:Static vm:LayoutShapePropertiesViewModel.PortReferenceOptions}"
                                       SelectedItem="{Binding PortReferenceValue, Mode=TwoWay}"
                                       HorizontalAlignment="Stretch"
+                                      FontSize="11" Padding="4,2"/>
+                            <ComboBox Grid.Column="1"
+                                      IsVisible="{Binding ShowPortReturnLevel}"
+                                      ItemsSource="{Binding PortReturnLevelOptions}"
+                                      SelectedItem="{Binding PortReturnLevelValue, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="Ground plane, or the layer whose metal this port's negative terminal is. Another layer puts the port between the pad it stands on and that layer's metal, for a part connected between two layers."
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
                         <!-- The return POINT is picked by clicking the metal, never typed and never

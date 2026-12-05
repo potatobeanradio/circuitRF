@@ -406,6 +406,16 @@ public static class PlanarDcSolve
 
                 switch (port.Kind)
                 {
+                    case PlanarPortKind.Internal when port.Reference == PlanarPortReference.ViaBetweenLevels:
+                        // LVP-1 — the gap is the via BETWEEN two levels: + is the label's level, − the other, and the via's
+                        // own metal is in series between them. Every interior via basis runs lower → upper, so the label's
+                        // level is the UPPER foot exactly when the incidence sign is +1. LVP-2: on a chain the − foot is the
+                        // level next to the label's, and the rest of the chain reaches the − level as ordinary via branches.
+                        net._plus[p]  = net.Tie(mesh, nodeOf, port.BasisIndices, wantLow: port.IncidenceSign < 0);
+                        net._minus[p] = net.Tie(mesh, nodeOf, port.BasisIndices, wantLow: port.IncidenceSign > 0);
+                        net.SeriesOhms[p] = ViaSeries(problem, mesh, levels, port);
+                        break;
+
                     case PlanarPortKind.Internal:
                         // The gap is at the FOOT of the via: + is the metal it lands on, − is the
                         // plane, and the via's own metal is in series between them.

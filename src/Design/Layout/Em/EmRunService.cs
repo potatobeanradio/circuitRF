@@ -1194,7 +1194,8 @@ public static class EmRunService
     /// <summary>Each Planar port as its header line says it (<see cref="EmPortHeader"/>): a component port by what it is built on, a
     /// drawn port by its label, with the net the layout's schematic gives it.</summary>
     private static List<EmPortHeaderRow> PlanarHeaderRows(IReadOnlyList<PlanarPort> ports, IReadOnlyList<LabelShape> labels,
-                                                          EmPlanarComponentPortBuild? build, string clayPath)
+                                                          EmPlanarComponentPortBuild? build, string clayPath,
+                                                          IReadOnlyList<string>? levelNames = null)
     {
         var nets = EmPortHeader.SchematicNets(clayPath);
         return [.. ports.Select((p, i) =>
@@ -1207,7 +1208,10 @@ public static class EmRunService
                         : c.Cutout ? (c.Refdes.Contains('/') ? null : nets(c.SchematicId, c.Pin))
                         : c.Nets.Positive;
             string reference = c is { ReferencePin: { } rp } ? $"{c.Refdes}.{rp}"
-                             : p.IsConductorReferenced ? "second conductor" : "ground";
+                             : p.IsConductorReferenced ? "second conductor"
+                             : p.IsBetweenLevels && levelNames is not null && p.NegativeLayerIndex is int neg && neg < levelNames.Count
+                                 ? $"level {levelNames[neg]}"
+                             : "ground";
             return new EmPortHeaderRow(p.Number, what, net, reference, p.Kind == PlanarPortKind.Edge && !p.Uncalibrated);
         })];
     }
@@ -1604,7 +1608,8 @@ public static class EmRunService
                 Number = p.Number,
                 Name = i < ports.SourceLabels.Count && ports.SourceLabels[i].Text is { Length: > 0 } label ? label : $"P{p.Number}",
                 Z0Re = p.Z0.Real, Z0Im = p.Z0.Imaginary,
-                Kind = p.Kind == PlanarPortKind.InternalDeltaGap ? EmResultPort.Gap : EmResultPort.Plane,
+                // LVP-1 — a port between two levels has a pad for its negative end, as a delta gap does.
+                Kind = p.Kind == PlanarPortKind.InternalDeltaGap || p.IsBetweenLevels ? EmResultPort.Gap : EmResultPort.Plane,
                 Uncalibrated = p.Uncalibrated,
                 // brief-paa-2 R-paa2-8 — where the run placed the port, in the layout's metres.
                 Position = new EmResultPortPosition { X = p.Location.X, Y = p.Location.Y },
@@ -1619,7 +1624,7 @@ public static class EmRunService
                                [.. EmSnpProvenance.PortMap([.. problem.Layers.Select(l => l.Name)],
                                                            ports.Ports, ports.SourceLabels,
                                                            source.DbuPerMicron, source.View.DisplayUnit),
-                                .. EmPortHeader.Lines(PlanarHeaderRows(ports.Ports, ports.SourceLabels, portLabels.ComponentBuild, source.AbsolutePath),
+                                .. EmPortHeader.Lines(PlanarHeaderRows(ports.Ports, ports.SourceLabels, portLabels.ComponentBuild, source.AbsolutePath, [.. problem.Layers.Select(l => l.Name)]),
                                                       EmPortHeader.FrequenciesOf(solved.Data))], stamp);
                 return null;
             })

@@ -180,7 +180,8 @@ public class PlanarPortTests(ITestOutputHelper output)
 
     /// <summary>
     /// L9d/§0.2 item 2's refusal is untouched by RP-2a — a port driven BETWEEN the two levels a via
-    /// joins is a different OBJECT, not an unbuilt reference, and it still names §10.6.
+    /// joins is a different OBJECT, not an unbuilt reference. LVP-1: an EDGE port asking for it is still refused, and the
+    /// refusal names the internal port that is built.
     /// </summary>
     [Fact]
     public void T0_6b_AViaBetweenLevelsReferenceIsStillRefusedByName()
@@ -193,7 +194,7 @@ public class PlanarPortTests(ITestOutputHelper output)
 
         Assert.False(ok);
         Assert.Contains("BETWEEN two levels", refusal);
-        Assert.Contains("10.6", refusal);
+        Assert.Contains("INTERNAL port that states both levels", refusal);
         _out.WriteLine(refusal!);
     }
 

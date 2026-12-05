@@ -325,8 +325,138 @@ public static class EmPortExtraction
             // TYPE no longer needs this rule at all — it is on the label, and a label cannot slide.)
             int slot = number - 1;
 
+            // LVP-1 — a port between two levels: resolves both levels, the via between them, and adds the port. Returns the
+            // refusal, or null once the port is added.
+            string? LevelPort(int number, LabelShape label, double x, double y, string returnName, PlanarPortKind kind)
+            {
+                string at = $"Port {number} ('{Describe(label)}') at {Coord(label.X, label.Y, dbuPerMicron, displayUnit)}";
+                int neg = -1;
+                for (int i = 0; i < problem.Layers.Count; i++)
+                    if (string.Equals(problem.Layers[i].Name, returnName, StringComparison.OrdinalIgnoreCase)) { neg = i; break; }
+                string levelsList = string.Join(", ", problem.Layers.Select(l => $"'{l.Name}'"));
+                if (neg < 0)
+                    return $"{at} returns through '{returnName}', which is not one of this EM setup's conductor levels " +
+                           $"({levelsList}). A port between two levels drives metal on both, so both have to be meshed" +
+                           (analysisLevelsApply ? ": add '" + returnName + "' to this setup's analysis levels, " : ": ") +
+                           "or set the port's Return back to the ground plane.";
+
+                int? ownLevel = OwnLevel(label, problem, technology);
+                if (ownLevel is null)
+                {
+                    var (p0, l0, c0) = NearestPolygon(problem, x, y);
+                    var others = c0.Where(li => li != neg).ToList();
+                    if (others.Count == 1) ownLevel = others[0];
+                    else
+                        return others.Count == 0
+                            ? $"{at} returns through '{problem.Layers[neg].Name}' and is not on the metal of any other level " +
+                              "of this EM setup. Its + terminal is the metal it stands on: move it onto the pad you mean."
+                            : $"{at} sits on metal on {others.Count} levels besides its return (" +
+                              string.Join(", ", others.Select(i => $"'{problem.Layers[i].Name}'")) + "), and its own layer names " +
+                              "none of them. Put the port on the drawing layer of the pad it stands on.";
+                }
+                int pos = ownLevel.Value;
+                if (pos == neg)
+                    return $"{at} is on '{problem.Layers[pos].Name}' and returns through the same level. A port between two " +
+                           "levels needs the OTHER level as its return; for metal on one level use an internal delta gap " +
+                           "with a return conductor.";
+                if (PolygonOn(problem, pos, x, y) is null)
+                    return $"{at} is a port between '{problem.Layers[pos].Name}' and '{problem.Layers[neg].Name}', and it " +
+                           $"is not on the metal of '{problem.Layers[pos].Name}'. Its + terminal is the metal it stands on: " +
+                           "move it onto the pad.";
+                int lo = Math.Min(pos, neg), hi = Math.Max(pos, neg);
+
+                // The via under the label: drawn (it must join exactly these two levels — LVP-2: every gap between them,
+                // as the extractor chains a drawn via spanning several), or grown at the default size.
+                var under = problem.ViaList.Where(v => v.Polygons.Any(pg => pg.Contains(x, y))).ToList();
+                if (under.FirstOrDefault(v => v.ToGround || v.LowerLayerIndex < lo || v.UpperLayerIndex > hi) is { } other)
+                {
+                    string joins = other.ToGround
+                        ? $"'{problem.Layers[other.UpperLayerIndex].Name}' to the ground plane"
+                        : $"'{problem.Layers[other.LowerLayerIndex].Name}' and '{problem.Layers[other.UpperLayerIndex].Name}'";
+                    return $"{at} is a port between '{problem.Layers[pos].Name}' and '{problem.Layers[neg].Name}', and it " +
+                           $"stands on a via that joins {joins}. The port is the gap in the via between its two levels, so " +
+                           "it cannot stand on a via joining a different pair. Move the port, or change its Return.";
+                }
+                var missing = Enumerable.Range(lo, hi - lo).Where(i => !under.Any(v => v.LowerLayerIndex == i)).ToList();
+                bool grow = missing.Count == hi - lo;
+                if (!grow && missing.Count > 0)
+                    return $"{at} is a port between '{problem.Layers[pos].Name}' and '{problem.Layers[neg].Name}', and the via " +
+                           "drawn under it does not reach the whole way: nothing joins " +
+                           string.Join(" and ", missing.Select(i => $"'{problem.Layers[i].Name}' to '{problem.Layers[i + 1].Name}'")) +
+                           ". Draw the via between the two pads, or delete it and the run builds one.";
+                double? width = null;
+                if (grow)
+                {
+                    width = groundPathWidthM ?? (problem.Slab.HeightM > 0 ? 0.25 * problem.Slab.HeightM : null);
+                    if (width is not { } w0 || !(w0 > 0))
+                        return $"{at} is a port between two levels with no via under it, and there is nothing to build one " +
+                               "from: the technology declares no default via size and the substrate has no height. Draw the " +
+                               "via between the two pads under the port.";
+                    var foot = PlanarGroundPathSquare(x, y, w0);
+                    // LVP-2 — a via through a level between them connects to any metal it meets there, so the part would
+                    // be connected to that metal too: what was drawn is a clearance, and the run does not invent one.
+                    var crossed = PlanarGroundPath.LevelsCrossedToGround(problem, foot, hi).Where(li => li > lo).ToList();
+                    if (crossed.Count > 0)
+                        return $"{at} is a port between '{problem.Layers[pos].Name}' and '{problem.Layers[neg].Name}', and " +
+                               string.Join(" and ", crossed.Select(li => $"'{problem.Layers[li].Name}'")) +
+                               $" {(crossed.Count == 1 ? "has" : "have")} metal where the {w0 * 1e6:0.##} µm via the run would " +
+                               "build between them passes. A via there connects to that metal, so the part would be connected " +
+                               "to it as well. Clear the metal round the port on that layer, as a real via would need, or " +
+                               "draw the via yourself if it does connect there.";
+                    foreach (int li in new[] { pos, neg })
+                        if (!foot.Outer.All(c => problem.Layers[li].Polygons.Any(pg => pg.Contains(
+                                c.X + 1e-6 * (x - c.X), c.Y + 1e-6 * (y - c.Y)))))
+                            return $"{at} is a port between '{problem.Layers[pos].Name}' and '{problem.Layers[neg].Name}', " +
+                                   $"and '{problem.Layers[li].Name}' does not have metal across the whole " +
+                                   $"{w0 * 1e6:0.##} µm via the run would build at the port. The port's current runs between " +
+                                   "the two levels through that via, so both need metal there: move the port to where the two " +
+                                   "pads overlap, or draw the via yourself.";
+                    if (groundPathWidthM is null)
+                        notes.Add($"Port {number}'s technology declares no default via size, so the via the run builds under " +
+                                  $"it between the two levels is {w0 * 1e6:0.##} µm square — a quarter of the substrate " +
+                                  "height, a rule of thumb rather than this process's own number. Draw the via where you " +
+                                  "want a size you chose.");
+                }
+
+                var z0 = z0For?.Invoke(slot) ?? new Complex(50, 0);
+                ports.Add(new PlanarPort(number, new EmPoint(x, y), PlanarPortSide.MinX, z0, pos,
+                                         Reference: PlanarPortReference.ViaBetweenLevels,
+                                         Kind: PlanarPortKind.Internal,
+                                         GroundPathWidthM: width,
+                                         NegativeLayerIndex: neg));
+                owners.Add(label);
+                rows.Add(new EmPortRow(number, label, ports[^1], null, kind));
+                notes.Add($"{at} is an INTERNAL port between two levels: its + terminal is the metal on " +
+                          $"'{problem.Layers[pos].Name}' and its − terminal the metal on '{problem.Layers[neg].Name}', at " +
+                          $"{FormatOhms(z0)}. " +
+                          (grow ? "There is no via between them under it, so the run builds one and reports its size; the " +
+                                  "port is the gap in that via and its inductance is part of what the port sees. "
+                                : "It stands on the via you drew between them and drives it. ") +
+                          "A part connected across this port connects the two pads. It is not de-embedded.");
+                return null;
+            }
+
             // The ONE answer, shared with everything that draws this port. See LayoutPortDirection.KindOf.
             var kind = LayoutPortDirection.KindOf(conductorAt, label);
+
+            // ── LVP-1 — A PORT BETWEEN METAL ON TWO LEVELS ────────────────────────────────────
+            //
+            // An internal port whose label names a Return level is driven across a via joining the label's level and that
+            // one: + on the label's level, − on the other. Its own block because everything below it is about a port whose
+            // − terminal is the plane. A 3D setup reads the same field as its sheet's return (Em3dGenerator).
+            if (kind != PlanarPortKind.Internal && label.PortReturnLevel is { Length: > 0 } unread)
+                notes.Add($"Port {number} ('{Describe(label)}')'s label states a Return of '{unread}', which only an internal port " +
+                          $"reads; as {(kind == PlanarPortKind.Edge ? "an edge port" : "an internal delta gap")} it is not read. Make it " +
+                          "an internal port to put it between two levels, or clear its Return.");
+            if (kind == PlanarPortKind.Internal && !padToPlane && label.PortReturnLevel is { Length: > 0 } returnName)
+            {
+                if (LevelPort(number, label, x, y, returnName, kind) is { } levelProblem)
+                {
+                    firstProblem ??= levelProblem;
+                    rows.Add(new EmPortRow(number, label, null, levelProblem, kind));
+                }
+                continue;
+            }
 
             // ── A SHUNT PORT STANDS ON A VIA, AND THE VIA IS WHAT IT DRIVES ───────────────────
             //
@@ -474,6 +604,31 @@ public static class EmPortExtraction
                 continue;
             }
 
+            // ── LVP-1 R-lvp1-4 — A PATH TO THE PLANE MUST NOT PASS THROUGH ANOTHER LEVEL'S METAL ───────────
+            //
+            // A grown path is a ground attachment: nothing joins it to metal it crosses on the way down, so its current
+            // would run straight through that metal without touching it, and the port would measure a structure that is
+            // not the one drawn. Refused by name, with the remedy: the nearest of those levels as its Return.
+            if (kind == PlanarPortKind.Internal && !padToPlane && grownPath &&
+                (groundPathWidthM ?? assumedWidthM) is { } pathW && pathW > 0 &&
+                PlanarGroundPath.LevelsCrossedToGround(problem, PlanarGroundPathSquare(x, y, pathW), level) is { Count: > 0 } crossed)
+            {
+                var names = crossed.Select(li => $"'{problem.Layers[li].Name}'").ToList();
+                int nearest = crossed[^1];
+                string portProblem =
+                    $"Port {number} ('{Describe(label)}') at {Coord(label.X, label.Y, dbuPerMicron, displayUnit)} " +
+                    $"is an internal port to the ground plane on '{problem.Layers[level].Name}', and {string.Join(" and ", names)} " +
+                    $"{(crossed.Count == 1 ? "has" : "have")} metal under it. The path the run builds down to the plane " +
+                    "would pass through that metal without connecting to it, so the answer would be for a structure that " +
+                    "was not drawn. " +
+                    $"If the part connects between this metal and the metal on '{problem.Layers[nearest].Name}', set the " +
+                    $"port's Return to '{problem.Layers[nearest].Name}' in its Properties. " +
+                    "If it goes to ground, draw the via to the plane and clear the metal around it, or move the port.";
+                firstProblem ??= portProblem;
+                rows.Add(new EmPortRow(number, label, null, portProblem, kind));
+                continue;
+            }
+
             // The label's OWN direction wins when it has one, and it says so in the note. A port
             // placed by the Port tool has carried one since 2026-08-09 (seeded from the artwork,
             // then the user's to rotate); a null one is every .clay written before that field
@@ -581,12 +736,12 @@ public static class EmPortExtraction
                               "'Internal delta gap' in the EM setup's port list — an interior cut has no " +
                               "feed, no error box and needs no standard — or clear its return conductor " +
                               "so it returns through the ground plane."
-                            : "is an internal (to-ground) port that also names a return conductor. Its " +
-                              "negative terminal is the ground plane by construction — that is what the " +
-                              "port IS, a gap at the foot of a via that reaches the plane — so there is " +
-                              "nothing for a second cut to be. Set this port's type to 'Internal delta " +
-                              "gap' in the EM setup's port list if you meant a port between two pieces " +
-                              "of drawn metal, or clear its return conductor.");
+                            : "is an internal port that also names a return conductor to cut. An internal " +
+                              "port is a gap in a via, so there is nothing for a second cut to be: its " +
+                              "negative terminal is the ground plane, or the metal of another layer when " +
+                              "its Return names that layer. Set its type to 'Internal delta gap' if you " +
+                              "meant a port between two pieces of metal on one layer, or set it back to " +
+                              "Ground plane and choose the other layer as its Return.");
                     firstProblem ??= portProblem;
                     rows.Add(new EmPortRow(number, label, null, portProblem, kind));
                     continue;
@@ -819,6 +974,14 @@ public static class EmPortExtraction
     /// path between two meshed conductors, and a port across it is refused by name in the engine
     /// (<c>PlanarPorts.ViaPortRefusal</c>) for reasons that have nothing to do with this.
     /// </summary>
+    /// <summary>LVP-1 — the square footprint a grown path takes (<c>PlanarGroundPath.Square</c>'s), centred on the port.</summary>
+    private static PlanarPolygon PlanarGroundPathSquare(double x, double y, double w)
+    {
+        double h = 0.5 * w;
+        return new PlanarPolygon([new EmPoint(x - h, y - h), new EmPoint(x + h, y - h),
+                                  new EmPoint(x + h, y + h), new EmPoint(x - h, y + h)]);
+    }
+
     private static int? GroundViaLevelAt(PlanarProblem problem, double x, double y)
     {
         foreach (var via in problem.ViaList)

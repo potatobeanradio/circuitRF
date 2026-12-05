@@ -171,8 +171,9 @@ full description.
   side away from the trace that feeds the pad, and moves out to where the plane's clearance round the
   via ends. A port whose **Return** states a layer lands on that layer only, and the layer need not be a plane: a
   pad of that layer above or below, across the sheet's whole width, makes the port one between the two pads. That is
-  the port for a part connected between metal on two levels. Metal of
-  another layer across the sheet's path is refused, naming that layer. A delta-gap port (a cut across a
+  the port for a part connected between metal on two levels. The Return comes from the setup's port table or from the
+  port label's own **Return** ([An internal port's Return on its label](em-setup.html#label-return)); the two must
+  agree. Metal of another layer across the sheet's path is refused, naming that layer. A delta-gap port (a cut across a
   line) is planar only.
 
   <a id="component-ports"></a>**Ports a component carries.** A port label inside a placed part is that

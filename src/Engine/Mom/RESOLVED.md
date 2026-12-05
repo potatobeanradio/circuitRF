@@ -19437,3 +19437,112 @@ whichever foot it is handed as the quadrature's outer. It cannot be order-depend
 and the accelerator's border both call it (higher index, lower index). Putting the smaller foot outer instead moved F2 and
 R15 at 20 GHz by |ΔS| 1.3e-11 and 3.2e-12 (VSWR 1.000000), so it was not changed.
 
+
+## LVP-1 — an internal port between metal on two adjacent levels (2026-12-05)
+
+`docs/briefs/brief-lvp-1-port-between-levels.md`. Decided: D1 (a) the label carries the Return (`LabelShape.PortReturnLevel`),
+D2 (a) a 3D setup reads it and refuses a `Ports3D` Return that disagrees, D3 (a) adjacent analysis levels only, D4 a drawn
+ground via crossing another analysis level's metal is refused.
+
+**What the port is.** `PlanarPortKind.Internal` with `Reference = ViaBetweenLevels`, `LayerIndex` the + level (the label's)
+and `NegativeLayerIndex` the − level. It drives the INTERIOR vertical bases of the via joining the two levels at the label —
+a gap in that via, exactly as the to-ground internal port is a gap in the via to the plane. An interior basis carries
+current +z from its lower foot to its upper, so the incidence sign is +1 when the + level is the upper one and −1 when
+it is the lower; the same port stated from the other side resolves to the same bases with the sign reversed. With no
+via drawn at the label `PlanarGroundPath.Extend` grows one (a square at the technology's default via size, else 0.25·h),
+`PlanarViaWalls.UnderInternalPorts` keeps it solid, and `PlanarDcSolve` ties + and − to the upper and lower feet with the
+via's series ohms. Nothing else in the solve changed: the port is one more row of the incidence matrix.
+
+**Fixture** `testdata/em-lvp/level-port` (ground, 100 µm εᵣ 3, M1, 200 µm εᵣ 3, M2; 200 µm lines, 300 µm pads; port 3 on
+the M2 pad returning through M1). Planar `gap/em/planar.cem`: 1,299 unknowns (8 vertical), 40 s, 273 MB peak.
+
+| | 1 GHz | 5 GHz | 10 GHz |
+|---|---|---|---|
+| Planar Z3 | 100.17 + 1.33j Ω | 102.59 + 6.37j Ω | 110.24 + 11.43j Ω |
+| Planar vs EMerge fine, worst \|ΔS\| (VSWR S33) | 0.0024 (1.0021) | 0.0118 (1.0128) | 0.0226 (1.0256) |
+| Planar vs EMerge Accurate | 0.0052 (1.0068) | 0.0252 (1.0363) | 0.0478 (1.0698) |
+| EMerge Accurate vs fine | 0.0027 (1.0047) | 0.0134 (1.0232) | 0.0252 (1.0437) |
+
+Closer to EMerge fine than EMerge's two meshes are to each other, on every entry. Reciprocity 4e-9 (the file's digits),
+σ_max ≤ 0.99999. With a capacitor across port 3, |S21| planar / EMerge fine: 0.5 pF −10.13 / −10.12, −0.94 / −0.98,
+−0.05 / −0.07 dB; 1 pF −5.28 / −5.28, −0.17 / −0.19, −0.06 / −0.06 dB.
+
+**Before LVP-1** the same label ran as a port to the ground plane: a via grown from the M2 pad through the M1 pad without
+touching it. S33 = 0.002 + 0.026j (Z = 50.1 Ω, only the M2 line), |S21| = 0.005, VSWR on S33 2.00 and worst |ΔS| 0.67
+against EMerge fine at 1 GHz — a complete, plausible answer for a structure that was not drawn. That is why R-lvp1-4 now
+refuses an internal port whose grown path crosses lower-level metal, naming the layer to set as its Return.
+
+**Engine gates** (`tests/Engine.Tests/Mom/LevelPortTests.cs`, a hand-built copy with Uncalibrated edge ports): S33 = 1/3,
+S31 = −2/3, S32 = +2/3 to 0.01 at 0 Hz and 1 GHz (the series closed form: port 3 sees both 50 Ω terminations through the
+plane), reciprocity ≤ 1e-9, and shorting port 3 on a DRAWN via reproduces the via two-port to 1.1e-16. The two solves
+take 9-20 s in Debug and are `Category=Benchmark`; the growth, refusals and footprint test stay routine.
+
+**Audit for D4 / R-lvp1-4.** `check` over all 122 `.cem` files in `examples/` and `testdata/` (143 s): no drawn ground via
+and no grown path crosses another analysis level's metal, so both refusals change no existing result.
+
+**Three things that were easy to get wrong.**
+- A two-cut delta-gap port on a multi-level problem already sets `NegativeLayerIndex` (the return conductor's level). The
+  port hash appends the negative level only when `IsBetweenLevels`; keyed on `NegativeLayerIndex` alone it would have
+  marked every such existing `.sNp` stale.
+- `EmResultRecord` reads a port's kind back from the Touchstone port line. A level port's line says "between levels", read
+  as `Gap` (its − end is a pad, as a delta gap's is), and the `.cemr` records it as `Gap`; "to the ground plane" would
+  have made it `Plane` and hidden it from the gap-port bridge check.
+- The port-type row "Internal (to ground)" is now "Internal (via)": a port with a Return level is not to ground, and the
+  inspector shows its Return as a level picker (Ground plane, then the technology's other conductors top to bottom)
+  in place of the reference row, in the same cell so nothing moves.
+
+**LVP-2** followed the same day and removed D3's adjacency limit (§LVP-2).
+
+
+## LVP-2 — a port between levels that are not adjacent (2026-12-05)
+
+LVP-1's D3 (b), expected to be the case users want. Same port object (`Reference = ViaBetweenLevels`), same label field.
+
+**What changed.** Levels further apart are joined by a CHAIN, one interior via per gap, exactly as `PlanarExtractor.AddSpan`
+already builds a drawn via spanning several levels (the barrel's footprint added to each intermediate level's polygons and
+one `PlanarVia(i, i + 1)` per gap).
+- `PlanarPorts.TryResolveBetweenLevels` drives the segment NEXT TO THE + LEVEL — the part's terminal is the pad the label
+  stands on and the rest of the chain is the lead to the other pad — and refuses, naming the gap, when any other segment
+  has no via basis at the label. The sign rule is LVP-1's, applied to that segment, so a port stated from the other side
+  drives the other end segment with the sign reversed.
+- `PlanarGroundPath.Extend` grows the chain: a via per gap not already drawn, and the 150 µm barrel square added to each
+  intermediate level. The note names the levels it passes.
+- `PlanarViaWalls.UnderInternalPorts` keeps every segment between the two levels solid.
+- `PlanarDcSolve` needed nothing: the port's feet are its own segment's, and the rest of the chain conducts as ordinary via
+  branches, so the 0 Hz closed form holds (the engine test asserts S33 = 1/3 there).
+- Extraction (`EmPortExtraction`'s `LevelPort`): the adjacency refusal is gone. A built chain is refused when a level
+  between has metal where it passes, naming that level — a via there would connect to it, so the part would be connected
+  to it too, and the run does not invent a clearance. A drawn via under the label must reach the whole way; one that stops
+  at a level between is refused naming the missing gap. R-lvp1-4's remedy now names the nearest crossed level whether or
+  not it is adjacent.
+
+**Fixture** `testdata/em-lvp/chain` (`level-port` with a third level: ground, 100 µm, M1, 100 µm, M2, 100 µm, M3, all
+εᵣ 3; M2 carries a floating square away from the port). Release, 1/5/10 GHz:
+
+| | 1 GHz | 5 GHz | 10 GHz |
+|---|---|---|---|
+| Planar vs EMerge fine, `gap`, worst \|ΔS\| (VSWR S33) | 0.0020 (1.003) | 0.0097 (1.016) | 0.0185 (1.042) |
+| Planar vs EMerge fine, `via` (VSWR S11) | 0.0019 (1.004) | 0.0090 (1.019) | 0.0133 (1.028) |
+| EMerge Accurate vs fine, `gap` | 0.0027 (1.005) | 0.0130 (1.023) | 0.0244 (1.043) |
+| Planar `gap` with port 3 shorted vs planar `via` | < 5e-5 | < 5e-5 | < 5e-5 |
+
+With 0.5 pF, 1 pF or a short across port 3, |S21| agrees with EMerge fine within 0.09 dB. **Open, it does not**: |S21|
+0.0148 against 0.0112 at 1 GHz and 0.160 against 0.119 at 10 GHz (2.5 dB), where `level-port`'s open row agrees to
+0.4 dB. The planar structure has metal 3D's has not — the chain's piece on M2 conducts to the M1 pad and sits 105 µm under
+the M3 pad, where 3D's lumped port is a sheet from M3 to M1 with nothing in it. That is the likely cause; it was NOT
+isolated (it needs a 3D run of the same broken chain, which the 3D port cannot express).
+
+**Cost.** 4,329 unknowns and 520 s for `gap` against `level-port`'s 1,299 and 40 s; 3,137 and 389 s for `via`. The barrel
+square on M2 is a CONDUCTOR polygon there, so it is the narrowest metal in the setup (150 µm, finest cell 37.5 µm), the
+edge mesh grades round it, and each segment carries 61–63 vertical unknowns where LVP-1's one via carried 8. A drawn
+via through several levels is meshed exactly the same way, so this is the existing cost of a chained via, not something
+LVP-2 added; meshing a barrel as a via footprint (hard gridlines, no rim grading) rather than as level metal would be the
+lever, and it touches every drawn multi-level via, so it was not taken here.
+
+**Gates.** Engine (`LevelPortTests`): the grown chain and its barrel, the driven segment and sign from both sides, a missing
+segment refused naming it, and (Benchmark) the three-level series closed form at 0 Hz and 1 GHz with shorting the port
+reproducing the drawn chain to 1e-9. Ui (`LevelPortExtractionTests`): the chain fixture preflights, metal on M2 at the
+footprint is refused naming M2, a drawn via stopping at M2 is refused naming the M1–M2 gap. Unchanged and green:
+`InternalPortTests`, `MultiLevelPortTests`, `PlanarPortTests`, `TwoCutPortTests`, `Pcm7ViaWallTests`,
+`Pcm10VerticalFarFieldTests`, `PlanarDcPointTests`, `ConformalConductionTests` (106), `PortReturnConductorTests`,
+`PortContextMenuTests`.

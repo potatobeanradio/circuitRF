@@ -377,7 +377,7 @@ ordinary layout label with its port flag set, which is why a layout carrying por
 |---|---|---|---|
 | **Edge port** *(the default)* | One mesh cell in from a conductor's **end face**, referenced to the ground plane | **Yes** — the [two-line calibration](#deembedding) removes the port discontinuity, so what you get back is your structure's own response | Anything power flows **into or out of**: a line, a bend, a filter, a matching network, a coupler — every structure you would measure on a fixture or a probe station |
 | **Internal delta-gap port** | An **interior cut** of a conductor, with metal on both sides, at the mesh gridline nearest where you put the label | **No, and it cannot be** — there is no feed outside the cut to remove. Its S-parameters are reported at the gap, in the reference impedance you set | A **series** element embedded in the metal (a series R, L or C you will attach in the schematic), or a **device terminal in the middle of a structure** |
-| **Internal port** | Between the metal **and the ground plane**, at the point you put the label. It does not cut the trace | **No, and it cannot be**, for the same reason. Its S-parameters are reported there, in the reference impedance you set | Anything that returns to **ground**: a bypass capacitor, a grounded resistor, a device terminal that returns to ground |
+| **Internal port** | Between the metal **and the ground plane**, at the point you put the label. It does not cut the trace. With its **Return** set to another layer, between the metal it stands on and that layer's metal | **No, and it cannot be**, for the same reason. Its S-parameters are reported there, in the reference impedance you set | Anything that returns to **ground**: a bypass capacitor, a grounded resistor, a device terminal that returns to ground. With a Return layer: a part **between two levels** |
 
 **The decision rule is two questions.**
 
@@ -388,9 +388,8 @@ ordinary layout label with its port flag set, which is why a layout carrying por
    ground means an **internal port**, placed on the metal at the point that goes to ground.
 
 **A part between metal on two levels** — a capacitor from a pad on the top level to a pad on a buried
-level — needs a port whose two terminals are those two pads. The full-wave planar kernel does not build
-that port. A [3D setup](em-3d.html#pad-to-plane) does: an internal port on one pad, with its **Return**
-set to the other pad's layer.
+level — is an **internal port** on one pad with its **Return** set to the other pad's layer. See
+[Putting a component between metal on two levels](#two-level-part).
 
 <div class="callout note">
 <span class="label">You do not have to draw the via</span>
@@ -1957,12 +1956,34 @@ Two practical notes, for either kind of internal port:
   device terminal. The EM run models the artwork; the schematic models the part. Neither approximates
   the other, which is the whole point of splitting them.
 
-### Putting a component between metal on two levels
+### Putting a component between metal on two levels {#two-level-part}
 
-Use a [3D setup](em-3d.html#pad-to-plane) of the layout: an internal port on one pad, with its
-**Return** set to the layer of the pad above or below it. Connect the component across that port in the
-schematic, as for the series gap: its − terminal is the other pad, and the shared ground the schematic
-draws is bookkeeping.
+Put an **internal** port on one pad, and in its Properties set **Return** to the layer of the pad above or
+below it. The port's + terminal is the pad it stands on and its − terminal the other pad. Connect the
+component across that port in the schematic, as for the series gap: its − terminal is the other pad, and
+the shared ground the schematic draws is bookkeeping.
+
+- **The port is a gap in the via joining the two pads.** Draw that via if you want its size; otherwise
+  the run builds one at the technology's default via size, at the label, and says so. The two pads have
+  to overlap across it. The via's inductance is part of what the port sees, as a part's own leads would be.
+- **The two levels need not be next to each other.** With analysis levels between them the via runs through
+  them, with its own cross-section on each, as a drawn via through several levels does. The port is the gap
+  next to the pad it stands on. A built via needs a clearance on each level between: metal there is refused,
+  naming the level, because a via through it would connect to it. A via you draw is used as drawn, and it
+  has to reach the whole way.
+- **A 3D setup of the same layout reads the same Return**, so the two solvers build the same port. A 3D
+  port table that states a different Return for it is refused, naming both.
+- **An internal port with no Return set, over metal on a lower level**, is refused: the path the run would
+  build to the ground plane would pass through that metal without connecting to it. The refusal names the
+  layer to set as its Return when that is the adjacent one.
+
+A two-level fixture solved both ways (pads 300 µm square, 100 µm and 200 µm of εᵣ 3) agrees with 3D to a
+worst |ΔS| of 0.002 at 1 GHz and 0.023 at 10 GHz, closer than 3D's own two mesh densities agree with each
+other; with 0.5 pF across the port, |S21| agrees within 0.04 dB. With a third level between the two pads
+the agreement is the same, 0.002 to 0.019, and a capacitor or a short across the port agrees as closely. With
+the port left open the two lines couple more strongly in the planar run than in 3D (|S21| 0.16 against 0.12
+at 10 GHz). The planar via's piece on the level between stays joined to the − pad, closer to the + pad than
+anything in 3D's port, which is a sheet with no metal in it.
 
 ### Everything else about co-simulation
 

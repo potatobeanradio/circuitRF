@@ -318,7 +318,8 @@ public sealed class MultiLevelPortTests
             out _, out string? refusal);
         Assert.False(ok);
         Assert.Contains("via", refusal, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("10.6", refusal);
+        // LVP-1 — an EDGE port asked to sit between levels is still this refusal; it now names the port that is built.
+        Assert.Contains("INTERNAL port that states both levels", refusal);
 
         // The legitimate neighbour at the SAME place, and the measurement: every basis it drives is
         // horizontal, so the vertical basis is genuinely not what a "port on a via" would have got.

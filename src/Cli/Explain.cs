@@ -1396,7 +1396,7 @@ internal static class Explain
         if (EmPortExtraction.NumberGap([.. ports.Rows.Select(r => r.Number)]) is { } gap)
             walks.Add(new ResolutionStepJson("port numbers", null, null, gap));
 
-        if (!ports.Rows.Any(r => r.Port?.IsConductorReferenced == true)) return;
+        if (!ports.Rows.Any(r => r.Port is { IsConductorReferenced: true } or { IsBetweenLevels: true })) return;
 
         foreach (var row in ports.Rows)
         {
@@ -1406,6 +1406,17 @@ internal static class Explain
             {
                 walks.Add(new ResolutionStepJson(step, PortFrom(row.Label), null,
                     row.Problem ?? "this port did not resolve"));
+                continue;
+            }
+
+            // LVP-1 — a port between two levels: + on the label's level, − on the other, across the via joining them.
+            if (port.IsBetweenLevels)
+            {
+                string Name(int li) => li < problem.Layers.Count ? $"'{problem.Layers[li].Name}'" : $"level {li}";
+                walks.Add(new ResolutionStepJson(step, PortFrom(row.Label),
+                    $"the metal on {Name(port.NegativeLayerIndex!.Value)}",
+                    $"an internal port between two levels: its + terminal is the metal on {Name(port.LayerIndex!.Value)} and its " +
+                    $"− terminal the metal on {Name(port.NegativeLayerIndex!.Value)}, across the via joining them at the label"));
                 continue;
             }
 

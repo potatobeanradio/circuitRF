@@ -33600,3 +33600,11 @@ passive model's cell. The window has the kind, its three steps and an I–V tab.
 
 Gates: `DiodeFitTests` (a known card recovered from synthetic MDIF with a compliance-limited reverse sweep; the exported
 cell simulates as the fit to 1e-9; Export to Library takes the cell), `MdifImportTests.ABlockNamedAfterTheDevice_…`.
+
+## `UncalibratedPortTests.WhereTheCheckSaysUncalibrated_…` — the test's memory limit was sized on the wrong structure (2026-12-05)
+
+It set its limit at 1.5× the UNcalibrated site (408 unknowns, 3.0 MB). The check judges the CALIBRATED structure, whose
+grown feed leads make it 597 unknowns and 13.7 MB, so that structure alone was past the limit (`MatrixAlonePastLimit`), the
+standards were never priced, and the "will be solved as Uncalibrated Ports" prediction could not fire. Nothing in the
+product was wrong. The limit is now the calibrated structure plus half its standards (20.4 MB against 13.7 + 13.3), which
+is the case the test describes: the structure fits, the standards do not.

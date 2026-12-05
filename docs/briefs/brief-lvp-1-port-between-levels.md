@@ -2,6 +2,11 @@
 
 **Tag:** `R-lvp1-<n>`. One brief; no series overview.
 
+**Status (2026-12-05): built.** (a), (b), (d), (e) and (g) pass on the fixture. (c) passes on a hand-built copy of it in
+`LevelPortTests` (1.1e-16) rather than a `gap-via/` fixture. (f) is held by the existing internal, delta-gap, via-wall and
+DC-point test classes, all green, not by re-running every fixture. Measured tables in `src/Engine/Mom/RESOLVED.md` §LVP-1.
+**LVP-2 (2026-12-05): built** — non-adjacent levels, through a via chain; `RESOLVED.md` §LVP-2, fixture `testdata/em-lvp/chain`.
+
 Read:
 - `src/Engine/Mom/CLAUDE.md` §3.4 (ports: the three kinds, the two-cut port, the internal via port) and §7 ("A port ON a
   via" under refused-by-name);

@@ -36,7 +36,9 @@ namespace CircuitRF.Engine.Mom;
 /// <param name="PortNumber">The port it was grown for.</param>
 /// <param name="WidthM">The side of the square footprint.</param>
 /// <param name="LayerIndex">The conductor level it attaches to.</param>
-public readonly record struct PlanarGrownGroundPath(int PortNumber, double WidthM, int LayerIndex);
+/// <param name="OtherLayerIndex">LVP-1 — for a port between two levels, the other level the via joins; null for a path to
+/// the ground plane.</param>
+public readonly record struct PlanarGrownGroundPath(int PortNumber, double WidthM, int LayerIndex, int? OtherLayerIndex = null);
 
 public static class PlanarGroundPath
 {
@@ -51,6 +53,7 @@ public static class PlanarGroundPath
         ArgumentNullException.ThrowIfNull(ports);
 
         List<PlanarVia>? added = null;
+        Dictionary<int, List<PlanarPolygon>>? barrels = null;   // LVP-2 — a grown chain's footprint on the levels it passes
         var grown = new List<PlanarGrownGroundPath>();
         var notes = new List<string>();
 
@@ -58,6 +61,35 @@ public static class PlanarGroundPath
         {
             if (port.Kind != PlanarPortKind.Internal) continue;
             if (port.GroundPathWidthM is not { } w || !(w > 0)) continue;
+
+            // LVP-1 — a port between two levels grows the via BETWEEN them, on the same three rules: a drawn via joining
+            // that pair at the label wins, the width is the caller's (the technology's default via), and it is reported.
+            // LVP-2 — between levels that are not adjacent it is a CHAIN, as the extractor builds a drawn via spanning
+            // several levels: one via per gap, and the barrel's own cross-section on each level it passes.
+            if (port.IsBetweenLevels)
+            {
+                int lo = Math.Min(port.LayerIndex!.Value, port.NegativeLayerIndex!.Value);
+                int hi = Math.Max(port.LayerIndex!.Value, port.NegativeLayerIndex!.Value);
+                if (lo < 0 || hi >= problem.Layers.Count) continue;
+                bool any = false;
+                for (int i = lo; i < hi; i++)
+                {
+                    if (CoveredByAVia(problem, i, i + 1, port.Location)) continue;
+                    added ??= [.. problem.ViaList];
+                    added.Add(new PlanarVia(i, i + 1, [Square(port.Location, w)], problem.Layers[port.LayerIndex!.Value].SigmaSm));
+                    any = true;
+                }
+                if (!any) continue;
+                for (int i = lo + 1; i < hi; i++)
+                {
+                    barrels ??= new Dictionary<int, List<PlanarPolygon>>();
+                    if (!barrels.TryGetValue(i, out var list)) barrels[i] = list = [];
+                    list.Add(Square(port.Location, w));
+                }
+                grown.Add(new PlanarGrownGroundPath(port.Number, w, port.LayerIndex!.Value, port.NegativeLayerIndex));
+                continue;
+            }
+
             if (CoveredByAGroundVia(problem, port.Location)) continue;
 
             // WHICH LEVEL the path attaches to. An explicit one is honoured as given; otherwise the
@@ -82,6 +114,21 @@ public static class PlanarGroundPath
         if (added is null) return (problem, grown, notes);
 
         foreach (var g in grown)
+            if (g.OtherLayerIndex is { } other)
+            {
+                int lo = Math.Min(g.LayerIndex, other), hi = Math.Max(g.LayerIndex, other);
+                string through = hi - lo == 1 ? "" :
+                    " passing through " + string.Join(" and ", Enumerable.Range(lo + 1, hi - lo - 1)
+                        .Select(i => $"'{problem.Layers[i].Name}'")) + " with its own cross-section there,";
+                notes.Add(
+                    $"Port {g.PortNumber} is a port between '{problem.Layers[g.LayerIndex].Name}' and " +
+                    $"'{problem.Layers[other].Name}' and the artwork has no via joining them under it, so one was built " +
+                    $"for it: a {SurfaceMesher.Eng(g.WidthM)}m square between the two levels,{through} the size this " +
+                    "technology's own vias are. The port is the gap in that via at the port's own level, and the via's " +
+                    "inductance is part of what the port sees. Draw a via yourself where you want a different size or " +
+                    "shape, and the port stands on yours.");
+            }
+            else
             notes.Add(
                 $"Port {g.PortNumber} is an internal port and the artwork has no via to the " +
                 $"ground plane under it, so one was built for it: a " +
@@ -91,7 +138,70 @@ public static class PlanarGroundPath
                 "to get there somehow. Draw a via yourself where you want a different size or shape, " +
                 "and it is used instead of this one.");
 
-        return (problem with { Vias = added }, grown, notes);
+        if (barrels is null) return (problem with { Vias = added }, grown, notes);
+        var layers = problem.Layers.Select((l, i) => barrels.TryGetValue(i, out var extra)
+            ? l with { Polygons = [.. l.Polygons, .. extra] } : l).ToList();
+        return (problem with { Vias = added, Layers = layers }, grown, notes);
+    }
+
+    /// <summary>The square footprint a grown path takes, centred on the port.</summary>
+    internal static PlanarPolygon Square(EmPoint at, double w)
+    {
+        double h = 0.5 * w;
+        return new PlanarPolygon([
+            new EmPoint(at.X - h, at.Y - h), new EmPoint(at.X + h, at.Y - h),
+            new EmPoint(at.X + h, at.Y + h), new EmPoint(at.X - h, at.Y + h)]);
+    }
+
+    /// <summary>
+    /// <b>LVP-1 R-lvp1-4 — the levels whose metal a vertical path from <paramref name="fromLevel"/> down to the ground plane
+    /// would pass through</b>, lowest first. A path to the plane is a ground attachment, which nothing joins to the metal it
+    /// crosses: its current would run through that metal without touching it. Overlap is asked of the footprint's corners
+    /// and centre against each polygon, and of each polygon's vertices against the footprint.
+    /// </summary>
+    public static IReadOnlyList<int> LevelsCrossedToGround(PlanarProblem problem, PlanarPolygon footprint, int fromLevel)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        ArgumentNullException.ThrowIfNull(footprint);
+        var found = new List<int>();
+        if (fromLevel < 0 || fromLevel >= problem.Layers.Count) return found;
+        double zFrom = problem.LevelZ(fromLevel);
+        var probe = new List<EmPoint>(footprint.Outer);
+        double cx = 0, cy = 0;
+        foreach (var v in footprint.Outer) { cx += v.X; cy += v.Y; }
+        if (footprint.Outer.Count > 0) probe.Add(new EmPoint(cx / footprint.Outer.Count, cy / footprint.Outer.Count));
+        // A corner exactly on a neighbour's edge is not an overlap: pull every probe a part in 10⁶ toward the centre.
+        var c = probe[^1];
+        for (int i = 0; i < probe.Count - 1; i++)
+            probe[i] = new EmPoint(probe[i].X + 1e-6 * (c.X - probe[i].X), probe[i].Y + 1e-6 * (c.Y - probe[i].Y));
+
+        for (int li = 0; li < problem.Layers.Count; li++)
+        {
+            if (li == fromLevel || !(problem.LevelZ(li) < zFrom)) continue;
+            bool hit = false;
+            foreach (var poly in problem.Layers[li].Polygons)
+            {
+                if (probe.Any(q => poly.Contains(q.X, q.Y)) ||
+                    poly.Outer.Any(v => footprint.Contains(v.X, v.Y)))
+                { hit = true; break; }
+            }
+            if (hit) found.Add(li);
+        }
+        found.Sort((a, b) => problem.LevelZ(a).CompareTo(problem.LevelZ(b)));
+        return found;
+    }
+
+    /// <summary>LVP-1 — whether a drawn (or already grown) via joining exactly <paramref name="lo"/> and
+    /// <paramref name="hi"/> covers the point.</summary>
+    internal static bool CoveredByAVia(PlanarProblem problem, int lo, int hi, EmPoint at)
+    {
+        foreach (var via in problem.ViaList)
+        {
+            if (via.ToGround || via.LowerLayerIndex != lo || via.UpperLayerIndex != hi) continue;
+            foreach (var poly in via.Polygons)
+                if (poly.Contains(at.X, at.Y)) return true;
+        }
+        return false;
     }
 
     private static bool CoveredByAGroundVia(PlanarProblem problem, EmPoint at)

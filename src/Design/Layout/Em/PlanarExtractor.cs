@@ -1584,6 +1584,31 @@ public static class PlanarExtractor
                 ? new PlanarGroundOutline(groundBand?.Layer.Name, groundOutlinePolys)
                 : null);
 
+        // ── LVP-1 D4 — A DRAWN VIA TO THE PLANE MUST NOT PASS THROUGH ANOTHER LEVEL'S METAL ──────────────
+        //
+        // A via to ground is one attachment from its level to the plane, and nothing joins it to metal on a level it
+        // passes: its current would run through that metal without touching it, a structure that was not drawn. In a
+        // real process the barrel shorts to that metal. Refused by name rather than chained, for now (LVP-1 D4); the
+        // audit at LVP-1 found no shipped example or test fixture that draws one.
+        foreach (var via in vias)
+        {
+            if (!via.ToGround) continue;
+            foreach (var poly in via.Polygons)
+            {
+                if (PlanarGroundPath.LevelsCrossedToGround(problem, poly, via.UpperLayerIndex) is not { Count: > 0 } crossedLv)
+                    continue;
+                double vx = poly.Outer.Average(q => q.X), vy = poly.Outer.Average(q => q.Y);
+                string through = string.Join(" and ", crossedLv.Select(li => $"'{levels[li].Layer.Name}'"));
+                return PlanarExtractionResult.No(
+                    $"A via from '{levels[via.UpperLayerIndex].Layer.Name}' to the ground plane at " +
+                    $"({vx * 1e6:0.#}, {vy * 1e6:0.#}) µm passes through metal on {through}, which this EM setup also meshes. " +
+                    "This solver models a via to the plane as one path from its level straight down, so it would pass through " +
+                    "that metal without connecting to it, and the answer would be for a structure that was not drawn. Clear the " +
+                    "metal around the via on that level, draw the via from that level instead, or take that level out of the " +
+                    "analysis if nothing on it is near the via.", notes);
+            }
+        }
+
         if (levels.Count > 1)
             // MIM-6 — the z is printed WITH the surface of the band it sits on. A level's z is
             // otherwise unreadable against the process data: 103 µm for a Metal1 whose band runs

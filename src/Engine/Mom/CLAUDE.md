@@ -469,9 +469,11 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   `LineCalibrationTests` scans for it — because the 3D wall port calls the same code.
 - **Port cut**: reference plane = the shared edge of the two outermost cells, **one cell in** from
   the drawn metal; the half-cell beyond is error box. **Nothing user-positionable.** Ground reference
-  is always the slab's ground plane. `PlanarPort.LayerIndex` is `int?` — null infers **one** candidate
+  is the slab's ground plane unless the port names a return conductor (RP-2a). `PlanarPort.LayerIndex` is `int?` — null infers **one** candidate
   or refuses by name.
-- **`PlanarPortKind` — TWO port types, the same object cut in two places.** `Edge` is the above.
+- **`PlanarPortKind` — three port types.** `Internal` is a gap in a via under the label: to the plane, or
+  (`Reference = ViaBetweenLevels`, LVP-1/2) between two levels, driving the chain segment next to the + level.
+  `Edge` is the above.
   `InternalDeltaGap` cuts an INTERIOR gridline of a conductor (metal both sides), nearest the placed
   point, and reports `GapOffsetM` — how far the snap moved it, bounded by half a cell. Same basis,
   same incidence matrix, same `Y = BᵀZ⁻¹B`. **An internal port is NOT de-embedded and cannot be**:
@@ -1478,7 +1480,7 @@ frequency-dependent modal matrices; inhomogeneous-medium modal theory beyond qua
 roughness (absent from the model rather than accepted and ignored); a sloped or vertical dielectric
 boundary (outside the 2.5D premise — "layered" means N **horizontal** layers); triangles and rotated cells EVERYWHERE
 (the band is O(perimeter) by design — PCM's D1 — so the interior keeps the grid's classes and consumers) and a
-general-purpose quality mesher; coplanar or differential ground reference;
+general-purpose quality mesher;
 differential/multi-mode ports; a via with more than one degree of freedom in z (subdivide across
 intermediate levels instead).
 

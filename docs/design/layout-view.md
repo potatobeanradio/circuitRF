@@ -337,7 +337,7 @@ is not "is it useful to draw?" but "what exactly ships when this is exported?"
 | `Curve` | layer, closed edge list (see §3.2), optional inner rings | A filled region whose boundary edges may be lines, circular arcs, or cubic Béziers. Spiral inductors, tapers, curved guard structures. |
 | `Path` | layer, centerline **edge list**, width, end style (flush / round / square / extended) | Keeps a trace *parametric*: change the width of a 40-segment route in one edit. The centerline uses the same edge vocabulary as `Curve`, so a **curved trace** — a swept bend, a radiused corner — is a `Path`, not a hand-built polygon. Maps to GDSII PATH and to Gerber D01 stroking. |
 | `Via` | layer(s), position, pad size, drill size | PCB needs a drill file, and a drill is not a polygon. Carrying it explicitly is what makes Excellon export possible without heuristics. |
-| `Label` | layer, position, text, size, rotation, font and pen width (§3.1c), `IsPort`, and — for a port — `PortDirection`, `PortLayer`, `PortReference`, `PortReturn` | Two roles: annotation, and the port/pin marker that §9 and §10.6 key on. The four port fields are all additive and all **null-means-the-old-behaviour**: infer the direction, work out the conductor, return through the stackup's ground plane. |
+| `Label` | layer, position, text, size, rotation, font and pen width (§3.1c), `IsPort`, and — for a port — `PortDirection`, `PortLayer`, `PortReference`, `PortReturn`, `PortReturnLevel` | Two roles: annotation, and the port/pin marker that §9 and §10.6 key on. The port fields are all additive and all **null-means-the-old-behaviour**: infer the direction, work out the conductor, return through the stackup's ground plane. `PortReturnLevel` (LVP-1) names a stackup conductor an INTERNAL port returns through, making it a port between the metal on two levels (any two since LVP-2); a 3D setup reads it as the port's Return. |
 | `Bitmap` | layer, placement rect, image **path reference**, opacity, locked | A reference image — a scanned drawing, a die photo, a datasheet figure — to trace over. See §3.1b; it is the one primitive that is not geometry at all. |
 | `Instance` | cell ref, transform (translate + R0/R90/R180/R270 + mirror-X + magnification), optional array (rows, cols, pitch) | §7. Arrays matter enormously for MMIC. |
 
@@ -590,7 +590,13 @@ array.
     { "$type": "Label", "X": 6000000, "Y": 700000, "Text": "P2", "Height": 500000,
       "Rotation": "R0", "IsPort": true, "PortDirection": "R0",
       "PortReference": "CoplanarGround", "PortReturn": { "X": 6000000, "Y": -700000 },
-      "Layer": { "Layer": 1, "Datatype": 0 } }
+      "Layer": { "Layer": 1, "Datatype": 0 } },
+
+    // An INTERNAL port between the metal on two levels (LVP-1): + on the label's own level, − on
+    // the named stackup conductor's. Omitted for a port to the ground plane.
+    { "$type": "Label", "X": 3000000, "Y": 0, "Text": "P3", "Height": 500000, "Rotation": "R0",
+      "IsPort": true, "PortKind": "Internal", "PortReturnLevel": "M1",
+      "Layer": { "Layer": 2, "Datatype": 0 } }
   ],
   "Instances": [
     { "CellRef": "../../inductor_2n5", "X": 100000, "Y": 0, "Rot": "R90", "MirrorX": false,

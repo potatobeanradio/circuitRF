@@ -1056,7 +1056,7 @@ public static class Em3dGenerator
             }
             else offsets.Add(0);
 
-            if (ReturnStated(p.Number, out var stated) is { } unknown) return unknown;
+            if (ReturnStated(p.Number, padPort: true, out var stated) is { } unknown) return unknown;
             string? named = stated?.Layer;
             if (named == EmPort3D.SameLayerReturn)
                 return $"Port {p.Number} at {at} is a pad-to-plane port, and its Return states the same layer. A coplanar return " +
@@ -1167,7 +1167,7 @@ public static class Em3dGenerator
 
         /// <summary>A return the setup states rather than one the walk finds: the layer, and whether the port's own
         /// Return states it (R-dfr28-4-5) or the setup's legacy return plane names it (R-dfr28-4-3, D2).</summary>
-        private sealed record StatedReturn(string Layer, bool PerPort, int Port);
+        private sealed record StatedReturn(string Layer, bool PerPort, int Port, bool FromLabel = false);
 
         private static bool AnyGroundReference(IReadOnlyList<PlanarExtractor.StackBand> bands)
             => bands.Any(b => b.Layer.Kind == StackupKind.Conductor && b.Layer.IsGroundReference);
@@ -1178,9 +1178,26 @@ public static class Em3dGenerator
         /// carries it, so a result does not move silently. Null for Automatic. Returns a refusal for a layer the
         /// technology does not have.
         /// </summary>
-        private string? ReturnStated(int port, out StatedReturn? stated)
+        private string? ReturnStated(int port, out StatedReturn? stated) => ReturnStated(port, padPort: false, out stated);
+
+        /// <summary>
+        /// <inheritdoc cref="ReturnStated(int, out StatedReturn?)"/> <b>LVP-1 R-lvp1-6</b>: a pad-to-plane port also reads
+        /// its layout label's Return level (<see cref="LabelShape.PortReturnLevel"/>) when its port table states none, and a
+        /// port table that states a different layer is refused, naming both (D2).
+        /// </summary>
+        private string? ReturnStated(int port, bool padPort, out StatedReturn? stated)
         {
-            var s = setup.PortReturn3D(port) is { } own ? new StatedReturn(own, true, port)
+            string? labelLevel = padPort && _labelOf.TryGetValue(port, out var lbl) && lbl.PortReturnLevel is { Length: > 0 } ll ? ll : null;
+            if (labelLevel is not null && setup.PortReturn3D(port) is { } table &&
+                !string.Equals(table, labelLevel, StringComparison.OrdinalIgnoreCase))
+            {
+                stated = null;
+                return $"Port {port}'s layout label says it returns through '{labelLevel}', and this setup's 3D port table says " +
+                       $"'{table}'. One port has one return, so the two are not reconciled by a rule: clear the Return in the " +
+                       "port table to use the label's, or change the label's Return in the port's Properties.";
+            }
+            var s = labelLevel is not null && setup.PortReturn3D(port) is null ? new StatedReturn(labelLevel, true, port, FromLabel: true)
+                  : setup.PortReturn3D(port) is { } own ? new StatedReturn(own, true, port)
                   : setup.GroundStackupLayerName is { Length: > 0 } named ? new StatedReturn(named, false, port)
                   : null;
             stated = s;
@@ -1215,6 +1232,7 @@ public static class Em3dGenerator
         /// <summary>Why a port returns where it does, for its note.</summary>
         private string ReturnReason(StatedReturn? stated) => stated switch
         {
+            { FromLabel: true } s => $"as port {s.Port}'s layout label states",
             { PerPort: true } when CutPorts => "as its cut entry's Return states",
             { PerPort: true } s => $"as port {s.Port}'s Return states",
             not null            => "as this setup names",

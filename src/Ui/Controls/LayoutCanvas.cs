@@ -1261,7 +1261,7 @@ public sealed class LayoutCanvas : Control
             {
                 Header = kind switch
                 {
-                    PlanarPortKind.Internal         => "Port Type: Internal (to ground)",
+                    PlanarPortKind.Internal         => "Port Type: Internal (via)",
                     PlanarPortKind.InternalDeltaGap => "Port Type: Internal delta gap",
                     _                               => "Port Type: Edge",
                 },
