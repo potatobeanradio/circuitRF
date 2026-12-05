@@ -44,7 +44,21 @@ public static partial class PlanarBandFill
         public required Func<double, Complex> RemQFar;
         /// <summary>The images <see cref="Q"/> has had subtracted; empty when nothing was shallow.</summary>
         public required IReadOnlyList<ComplexImage> Shallow;
+        /// <summary>BST-13 — where the band's elements are larger than the grid's cells, the vector kernel with its images
+        /// shallower than half an element (across levels MIM-12a's transmitted chain, which is the direct term; on one level
+        /// a cover's images; and any shallow fitted image) taken out of the remainder, for the near and mid pairs; null when
+        /// nothing was taken out.</summary>
+        public PlanarKernelTerms? ANear;
+        public Func<double, Complex>? RemANear;
+        /// <summary>BST-13 — the images <see cref="ANear"/> has had subtracted, put back in closed form.</summary>
+        public ComplexImage[] ADirect = [];
     }
+
+    /// <summary>BST-13 — a measurement seam, not a setting: true gives every pairing BST-12's arithmetic (the grid's shallow
+    /// threshold, and the product rule on the vector kernel's whole remainder), so what the band-scale threshold replaced
+    /// stays measurable (tools/PcmBandSpike --bst13, and <c>Bst13CrossLevelBandTests</c>, which run alone because this is
+    /// process-wide).</summary>
+    internal static bool BandScaleImagesOffForTest;
 
     /// <summary>PCM-6b — every pairing a band mesh's supports meet, by level.</summary>
     internal sealed class BandPairings
@@ -69,6 +83,9 @@ public static partial class PlanarBandFill
             if (ga < 0 || gc < 0) return null;
             return gp(ga, gc) * (sa.Area * sc.Area);
         }
+
+        /// <summary>BST-13 harness: replace one pairing (both orders).</summary>
+        internal void SetForSpike(int la, int lb, BandPairing p) { _p[la, lb] = p; _p[lb, la] = p; }
 
         /// <summary>The pairing of two levels.</summary>
         public BandPairing At(int la, int lb) => _p[la, lb] ?? throw new InvalidOperationException(
@@ -127,6 +144,10 @@ public static partial class PlanarBandFill
                     layerCell[cell.LayerIndex] = Math.Max(layerCell[cell.LayerIndex], Math.Max(cell.Width, cell.Height));
             }
 
+            var bandDiam = new double[layers];
+            foreach (var sp in cores.Supports)
+                if (sp.Cell >= 0 && cores.Mesh.Cells[sp.Cell].IsBand) bandDiam[sp.Layer] = Math.Max(bandDiam[sp.Layer], sp.Diam);
+
             var r = new BandPairings(layers)
             {
                 GridP = cores.GridCellCount > 0 ? PlanarFill.GridPotential(cores.GridCores, set, levels) : null,
@@ -140,6 +161,13 @@ public static partial class PlanarBandFill
                     if (!has[lb]) continue;
                     double za = levels.Of(la), zb = levels.Of(lb);
                     double shallow = st.ShallowImageCells * Math.Max(layerCell[la], layerCell[lb]);
+                    // BST-13 — the band's own elements set the threshold too, as the grid's cells set the grid's: a 143 µm
+                    // row 6 µm under its partner (or 3 µm beside it) is what the remainder's product rule cannot resolve,
+                    // in the scalar kernel as in the vector. Where no band element is larger than the grid's cells, nothing
+                    // changes.
+                    double thrBand = st.ShallowImageCells * Math.Max(bandDiam[la], bandDiam[lb]);
+                    bool banded = !BandScaleImagesOffForTest && thrBand > shallow;
+                    if (banded) shallow = thrBand;
 
                     ShallowImageSplit split;
                     PlanarKernelTerms tq;
@@ -181,11 +209,85 @@ public static partial class PlanarBandFill
                         A = ta, RemA = RemainderOf(ta, cores),
                         Q = tq, RemQ = rq, QFar = tqFar, RemQFar = rqFar, Shallow = split.Removed,
                     };
+                    if (banded)
+                    {
+                        var (near, removed) = NearVectorSplit(set, za, zb, shallow, st, cores);
+                        if (removed.Length > 0) { p.ANear = near; p.RemANear = RemainderOf(near, cores); p.ADirect = removed; }
+                    }
                     r._p[la, lb] = r._p[lb, la] = p;
                 }
             }
             return r;
         }
+    }
+
+    /// <summary>
+    /// BST-13 — a pairing's vector kernel for the band's near and mid pairs, where its elements are larger than the grid's cells: MIM-8's shallow-image split
+    /// (<see cref="PlanarKernelSet.GetMinusShallowImages"/>, which peels MIM-12a's transmitted chain across a region
+    /// thinner than <paramref name="thr"/> before fitting, and strips every fitted image shallower than it), and an extracted
+    /// asymptote of real depth under the threshold taken out the same way. What is left of each removed piece in the
+    /// terms is its wave correction, which is O(k) and carries no peak.
+    /// </summary>
+    internal static (PlanarKernelTerms Near, ComplexImage[] Removed) NearVectorSplit(
+        PlanarKernelSet set, double za, double zb, double thr, PlanarFillSettings st, PlanarBandCores cores)
+    {
+        var split = set.GetMinusShallowImages(GreensKernel.VectorPotential, za, zb, thr);
+        var t = split.Terms.With(st.Order, cores.RhoFloorM);
+        var removed = new List<ComplexImage>(split.Removed);
+        var pieces = set.Model(GreensKernel.VectorPotential, za, zb).AsymptotePieces
+                        .Where(x => x.Coefficient != Complex.Zero && x.Depth > 0 && x.Depth < thr).ToArray();
+        if (pieces.Length > 0)
+        {
+            Complex constant = t.Constant;
+            foreach (var (c, d) in pieces) constant -= c / (4.0 * Math.PI * d);
+            var whole = t;
+            Complex Reduced(double rho)
+            {
+                Complex v = whole.Evaluate(rho);
+                foreach (var (c, d) in pieces) v -= c / (4.0 * Math.PI * Math.Sqrt(rho * rho + d * d));
+                return v;
+            }
+            t = new PlanarKernelTerms(Reduced, t.Inverse, t.Log, constant, t.Linear, t.Order, t.RhoFloor, t.SmallestImageDepth);
+            foreach (var (c, d) in pieces) removed.Add(new ComplexImage(c, d));
+        }
+        return (t, [.. removed]);
+    }
+
+    /// <summary>BST-13 — <c>∫_a ∫_c φ^a_i φ^c_j dS dS′ / √(ρ² + depth²)</c>, the 3×3 the vector rows read, for one ordered
+    /// pair: the inner integral in closed form over the polygon (<see cref="PolygonIntegrals.InverseMomentsAtOffset"/>) and
+    /// the outer on the rule <see cref="SingularMoments"/> takes for the same pair, as <see cref="ShallowMoment"/> does for
+    /// the pulse.</summary>
+    internal static void DirectMoments(PlanarBandCores.Support a, PlanarBandCores.Support c, bool self,
+                                       PlanarFillSettings st, Complex depth, Span<Complex> m)
+    {
+        var rule = RuleOf(a, c, self, st);
+        void At(double x, double y, double w, Span<Complex> q)
+        {
+            Complex i0, gx, gy;
+            if (depth.Imaginary == 0) (i0, gx, gy) = PolygonIntegrals.InverseMomentsAtOffset(c.Ring, x, y, Math.Abs(depth.Real));
+            else (i0, gx, gy) = PolygonIntegrals.InverseMomentsAtComplexOffset(c.Ring, x, y, depth);
+            Complex j0 = i0, j1 = gx + (x - c.Ox) * i0, j2 = gy + (y - c.Oy) * i0;
+            double p0 = w, p1 = w * (x - a.Ox), p2 = w * (y - a.Oy);
+            q[0] += p0 * j0; q[1] += p0 * j1; q[2] += p0 * j2;
+            q[3] += p1 * j0; q[4] += p1 * j1; q[5] += p1 * j2;
+            q[6] += p2 * j0; q[7] += p2 * j1; q[8] += p2 * j2;
+        }
+        if (rule is PairRule.Mid or PairRule.Far)
+        {
+            var (xs, ys, ws) = a.Nodes(rule == PairRule.Mid ? st.MidNodes : st.FarNodes);
+            for (int t = 0; t < xs.Length; t++) At(xs[t], ys[t], ws[t], m);
+            return;
+        }
+        var pieces = new List<EmPoint[]>();
+        if (!self && BoxesOverlap(a, c) && Clip(a.Ring, c.Ring) is { Length: >= 3 } inter
+            && PolygonIntegrals.Area(inter, inter[0].X, inter[0].Y) > 1e-9 * Math.Min(a.Area, c.Area))
+            pieces = CutAlong(a.Ring, c.Ring);
+        else pieces.Add(a.Ring);
+        var edges = GeometricEdges(TouchingLevels);
+        foreach (var piece in pieces)
+            foreach (var tri in Triangles(piece))
+                foreach (var (x, y, w) in MapNodes(tri, edges, TouchingNodes, c.Ox, c.Oy))
+                    At(x, y, w, m);
     }
 
     /// <summary>PCM-6b — the general kernel's pairings for a band mesh (what the fill, the pulse and the reciprocity

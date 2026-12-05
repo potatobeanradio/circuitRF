@@ -9,6 +9,7 @@ using Xunit.Abstractions;
 
 namespace CircuitRF.Engine.Tests.Mom;
 
+[Collection(Bst13SeamCollection.Name)]   // TheResistanceOfAnObliqueRun sets a process-wide mesher seam
 public sealed class Bst10BandDcNetworkTests(ITestOutputHelper output)
 {
     private const double W = 20, Feed = 350, Sigma = 4.1e7, T = 3e-6;
@@ -49,9 +50,18 @@ public sealed class Bst10BandDcNetworkTests(ITestOutputHelper output)
 
     /// <summary>Gate (a) — the resistance 500 µm of oblique line adds is Rs·500/W within 1 % at 15°, 30° and 45°, at 4
     /// and 6 cells across; and on at least one of those meshes the one-node-per-cell network was more than 10 % off,
-    /// so the comparison is not vacuous.</summary>
+    /// so the comparison is not vacuous. On BST-12's mesh form: since BST-13 A.3 these nearly parallel (rounded) sides mesh
+    /// wall to wall as a stack, which hands out no strips and never had the defect, so the triangulated form that did is
+    /// kept through <see cref="PlanarBandMesher.NearParallelWallsOffForTest"/>.</summary>
     [Fact]
     public void TheResistanceOfAnObliqueRun_IsRsLengthOverWidth()
+    {
+        PlanarBandMesher.NearParallelWallsOffForTest = true;
+        try { ResistanceOfAnObliqueRun(); }
+        finally { PlanarBandMesher.NearParallelWallsOffForTest = false; }
+    }
+
+    private void ResistanceOfAnObliqueRun()
     {
         double exact = 1 / (Sigma * T) * 500 / W;
         double worstOld = 0;

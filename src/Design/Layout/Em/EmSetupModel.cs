@@ -424,6 +424,11 @@ public sealed class EmSetup
             // BST-8 — a solid post keeps its vertical bases at its ends, bends, joints and ports and one every λ_g/15
             // between: S within VSWR 1.0004 of the full post on every fixture, the fill 2–6× faster. The engine keeps 0.
             PostVerticalsPerWavelength = PlanarMeshSettings.DefaultPostVerticalsPerWavelength,
+            // BST-13 — an oblique or curved line drawn on two levels joined by a post is meshed by the band on both levels
+            // (owner decision, on gates loosened from the brief's). A 20 µm stacked line on 100 µm GaAs at 15°, four cells
+            // across, against the same line along x at 10 / 20 / 30 GHz: β −0.88 / −0.46 / +0.15 %, loss within
+            // 0.012 dB/mm, Z_c within VSWR 1.015 — the staircase's β is 1.09 / 1.15 / 1.22 % high. The engine keeps false.
+            TwoLevelBand = true,
         };
 
     /// <summary>Display name — the file stem by default.</summary>

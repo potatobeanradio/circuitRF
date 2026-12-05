@@ -52,7 +52,7 @@ internal sealed partial class PlanarBandMesher
     /// <summary>The post outline's offsets from edge <paramref name="e"/> (along its inward normal, µm) of every post edge
     /// parallel to it, at a constant offset strictly between <paramref name="lo"/> and <paramref name="hi"/>, and overlapping
     /// it along its length.</summary>
-    private List<double> PostOffsets(int e, double lo, double hi)
+    private List<double> PostOffsets(int e, double lo, double hi, double slack = 0)
     {
         var list = new List<double>();
         if (_postEdges.Count == 0) return list;
@@ -63,9 +63,11 @@ internal sealed partial class PlanarBandMesher
         {
             BandPt d = q - p;
             double dl = d.Len;
-            if (!(dl > 0) || Math.Abs(s.Cross(d)) > 1e-5 * dl) continue;
+            // BST-13 — on a near wall (slack > 0) a post edge drawn parallel to the opposite edge is off parallel to this
+            // one by as much as the two edges are
+            if (!(dl > 0) || Math.Abs(s.Cross(d)) > (1e-5 + slack / len) * dl) continue;
             double o0 = (p - a).Dot(n), o1 = (q - a).Dot(n);
-            if (Math.Abs(o0 - o1) > 1e-2) continue;
+            if (Math.Abs(o0 - o1) > 1e-2 + slack) continue;
             double o = 0.5 * (o0 + o1);
             if (o <= lo + 1e-6 || o >= hi - 1e-6) continue;
             double t0 = (p - a).Dot(s), t1 = (q - a).Dot(s);
@@ -99,8 +101,8 @@ internal sealed partial class PlanarBandMesher
     }
 
     /// <summary>A stack's rows along edge <paramref name="e"/>, with the post's parallel offsets made row lines.</summary>
-    private double[] WithPostRows(int e, double[] rows) =>
-        _postEdges.Count == 0 ? rows : WithRows(rows, PostOffsets(e, rows[0], rows[^1]));
+    private double[] WithPostRows(int e, double[] rows, double slack = 0) =>
+        _postEdges.Count == 0 ? rows : WithRows(rows, PostOffsets(e, rows[0], rows[^1], slack));
 
     /// <summary>A curved row's offsets from its inner radius <paramref name="ri"/>, with every post vertex radius about
     /// <paramref name="c"/> strictly between ri and ro, within the arc's angle, made a row line (vertices within 1e-3 µm of
@@ -160,6 +162,7 @@ internal sealed partial class PlanarBandMesher
             double l = d.Len;
             if (!(l > 0)) continue;
             double tol = Math.Max(1e-4, (st.Chain >= 0 ? 0.25 : 1e-2) * RowThickness(st, j));
+            tol += st.Drift;   // BST-13 — on a near wall an outline drawn parallel to the far edge leaves a row by its drift
             if (Math.Abs(d.Cross(a - p)) / l < tol && Math.Abs(d.Cross(b - p)) / l < tol) return true;
         }
         return false;

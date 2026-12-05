@@ -180,7 +180,7 @@ internal sealed partial class PlanarBandMesher
         var nh = new[] { pts[0, 0], pts[along, 0], pts[along, nR], pts[0, nR] };
         trimmed = new Stack([.. rects], along, nR, st.Segment, st.Opposite, nh, st.Run)
         {
-            OpenStart = st.OpenStart, OpenEnd = st.OpenEnd, Chain = st.Chain,
+            OpenStart = st.OpenStart, OpenEnd = st.OpenEnd, Chain = st.Chain, Drift = st.Drift,
         };
         if (st.Chain >= 0 && chainCover.TryGetValue(st.Segment, out var cc))
         {
@@ -303,7 +303,7 @@ internal sealed partial class PlanarBandMesher
             {
                 OpenStart = q == 0 ? st.OpenStart : true,
                 OpenEnd = q == ends.Count - 1 ? st.OpenEnd : true,
-                Chain = st.Chain,
+                Chain = st.Chain, Drift = st.Drift,
             });
         }
 

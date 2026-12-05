@@ -377,6 +377,81 @@ public static class PolygonIntegrals
         return sum;
     }
 
+    /// <summary>
+    /// <b>BST-13 — <c>∫∫ (1, x′ − ox, y′ − oy) dS′/√(ρ² + c²)</c> over the polygon at a COMPLEX offset c</b>: the zeroth
+    /// moment is <see cref="InverseAtComplexOffset"/>, and the two first moments come from <c>∇′R = (r′ − r)/R</c> by the
+    /// gradient theorem, <c>∫∫ (r′ − r)/R dS′ = ∮ R n̂ dl′</c>, with n̂ the outward normal and, along an edge at distance p
+    /// from the point, <c>∫ √(t² + e²) dt = ½[t·R + e²·asinh(t/e)]</c>, e² = p² + c², every root on the branch with
+    /// positive real part as the zeroth moment takes it. What the band's cross-level vector rows need for the near images
+    /// they take out of the remainder (RESOLVED.md §BST-13).
+    /// </summary>
+    public static (Complex I0, Complex Ix, Complex Iy) InverseMomentsAtComplexOffset(IReadOnlyList<EmPoint> ring,
+                                                                                     double ox, double oy, Complex c)
+    {
+        Complex gx = Complex.Zero, gy = Complex.Zero, c2 = c * c;
+        int n = ring.Count;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            double ax = ring[j].X - ox, ay = ring[j].Y - oy;
+            double bx = ring[i].X - ox, by = ring[i].Y - oy;
+            double ex = bx - ax, ey = by - ay;
+            double len = double.Hypot(ex, ey);
+            if (!(len > 0)) continue;
+            double sx = ex / len, sy = ey / len;
+            double p = -(ax * -sy + ay * sx);
+            double tA = ax * sx + ay * sy, tB = bx * sx + by * sy;
+            Complex e2 = p * p + c2;
+            Complex fr;
+            if (e2 == Complex.Zero) fr = 0.5 * (tB * Math.Abs(tB) - tA * Math.Abs(tA));
+            else
+            {
+                Complex e = PositiveRoot(e2);
+                Complex rA = PositiveRoot(tA * tA + e2), rB = PositiveRoot(tB * tB + e2);
+                fr = 0.5 * (tB * rB - tA * rA + e2 * (Asinh(tB / e) - Asinh(tA / e)));
+            }
+            gx += sy * fr;                                  // the outward normal (sy, −sx) of a counter-clockwise ring
+            gy += -sx * fr;
+        }
+        return (InverseAtComplexOffset(ring, ox, oy, c), gx, gy);
+    }
+
+    /// <summary>BST-13 — <see cref="InverseMomentsAtComplexOffset"/> at a REAL offset c ≥ 0, in real arithmetic: the
+    /// crossing image MIM-12a peels has a real depth, and this is the band's cross-level fill's inner loop.</summary>
+    public static (double I0, double Ix, double Iy) InverseMomentsAtOffset(IReadOnlyList<EmPoint> ring, double ox,
+                                                                          double oy, double c)
+    {
+        double i0 = 0, gx = 0, gy = 0, c2 = c * c;
+        int n = ring.Count;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            double ax = ring[j].X - ox, ay = ring[j].Y - oy;
+            double bx = ring[i].X - ox, by = ring[i].Y - oy;
+            double ex = bx - ax, ey = by - ay;
+            double len = double.Hypot(ex, ey);
+            if (!(len > 0)) continue;
+            double sx = ex / len, sy = ey / len;
+            double p = -(ax * -sy + ay * sx);
+            double tA = ax * sx + ay * sy, tB = bx * sx + by * sy;
+            double e2 = p * p + c2, e = Math.Sqrt(e2);
+            double rA = Math.Sqrt(tA * tA + e2), rB = Math.Sqrt(tB * tB + e2);
+            double fr;
+            if (e > 0)
+            {
+                double asB = Math.Asinh(tB / e), asA = Math.Asinh(tA / e);
+                if (p != 0)
+                {
+                    i0 += p * (asB - asA);
+                    if (c != 0) i0 -= c * (Math.Atan(p * tB / (e2 + c * rB)) - Math.Atan(p * tA / (e2 + c * rA)));
+                }
+                fr = 0.5 * (tB * rB - tA * rA + e2 * (asB - asA));
+            }
+            else fr = 0.5 * (tB * Math.Abs(tB) - tA * Math.Abs(tA));
+            gx += sy * fr;
+            gy += -sx * fr;
+        }
+        return (i0, gx, gy);
+    }
+
     private static Complex PositiveRoot(Complex z)
     {
         var r = Complex.Sqrt(z);

@@ -141,6 +141,10 @@ public sealed class PlanarBandCores
     /// so it is integrated once per mesh and image depth whatever the frequency.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentDictionary<(int Slot, Complex Depth), Complex> ShallowMemo = new();
 
+    /// <summary>BST-13 — the cross-level direct term's 3×3 moments of an ordered support pair (outer, inner), per depth:
+    /// geometry only, so integrated once per mesh whatever the frequency.</summary>
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<(int S, int C, Complex Depth), Complex[]> DirectMemo = new();
+
     internal PlanarBandCores(PlanarMesh mesh, PlanarMesh grid, PlanarFillCores gridCores, PlanarFillSettings settings,
                              int gridCells, int gridBases, Support[] supports, Half[] halves, int[] supportOfCell,
                              int[] halfStart, int[] halfOf, int kernels, int[] rows, int[] rowOf,
@@ -689,7 +693,7 @@ public static partial class PlanarBandFill
     /// kernel's 3×3 into <paramref name="ka"/> and the scalar kernel's pulse entry returned, each the extracted terms plus
     /// the remainder.
     /// </summary>
-    private static Complex PairKernel(PlanarBandCores cores, int s, int c, BandPairings pr, int slot,
+    internal static Complex PairKernel(PlanarBandCores cores, int s, int c, BandPairings pr, int slot,
                                       ReadOnlySpan<double> Q, Span<Complex> ka)
     {
         var st = cores.Settings;
@@ -705,7 +709,24 @@ public static partial class PlanarBandFill
         var tq = near ? p.Q : p.QFar;
         bool wantRad = cores.Kernels > 2;
         Span<Complex> ra = stackalloc Complex[9];
-        Complex rq = RemainderMoments(a, sc, RemainderNodes(rule, st), p.RemA, near ? p.RemQ : p.RemQFar, ra);
+        // BST-13 — where the band's elements are larger than the grid's cells, near and mid pairs take the vector kernel with
+        // its images shallower than half an element out of the remainder, and those back in closed form over the two polygons
+        bool direct = p.ANear is not null && rule <= PairRule.Mid;
+        if (direct) ta = p.ANear!;
+        Complex rq = RemainderMoments(a, sc, RemainderNodes(rule, st), direct ? p.RemANear! : p.RemA,
+                                      near ? p.RemQ : p.RemQFar, ra);
+        if (direct)
+            foreach (var im in p.ADirect)
+            {
+                var m = cores.DirectMemo.GetOrAdd((s, c, im.Depth), _ =>
+                {
+                    var d = new Complex[9];
+                    DirectMoments(a, sc, s == c, st, im.Depth, d);
+                    return d;
+                });
+                Complex k4 = im.Amplitude / (4.0 * Math.PI);
+                for (int k = 0; k < 9; k++) ra[k] += k4 * m[k];
+            }
 
         double aa = a.Area * sc.Area;
         for (int k = 0; k < 9; k++)
@@ -1205,7 +1226,7 @@ public static partial class PlanarBandFill
     }
 
     /// <summary>The remainder evaluator: a radial table on the band's own smallest edge, or the kernel itself.</summary>
-    private static Func<double, Complex> RemainderOf(PlanarKernelTerms terms, PlanarBandCores cores)
+    internal static Func<double, Complex> RemainderOf(PlanarKernelTerms terms, PlanarBandCores cores)
     {
         var st = cores.Settings;
         if (!st.UseRadialTable) return terms.Remainder;

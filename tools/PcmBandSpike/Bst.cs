@@ -526,6 +526,12 @@ internal static class Bst
             var q = rm.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
             fill = fill with { RemainderNodesNear = q[0], RemainderNodesMid = q[1], RemainderNodesFar = q[2] };
         }
+        // BST-13 — BST_SING=near,mid,far: the singular (outer) rule's node counts
+        if (Environment.GetEnvironmentVariable("BST_SING") is { Length: > 0 } sg)
+        {
+            var q = sg.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            fill = fill with { NearNodes = q[0], MidNodes = q[1], FarNodes = q[2] };
+        }
         return PlanarSolveSettings.Default with
         {
             Deembed = deembed,

@@ -19128,3 +19128,84 @@ mesh identically, so the test now asserts that. The check remains gated by `Bst1
 
 **Not done:** the UiSnapshot of F2's mesh and the summary row.
 
+
+## BST-13 — the band's remainder on long elements, and the two-level band on by default (2026-12-04)
+
+Brief: `docs/briefs/brief-bst-13-cross-level-band-remainder.md`. Harness: `tools/PcmBandSpike --bst13 examples|
+examples band2|walls|reach` (`Bst13.cs`) beside `--bst9 solve|count` (`BST13_WALLTOL=off`, `BST13_METHOD=0` select the
+two seams below; `BST_REM`/`BST_SING` set the remainder and singular node counts), Release, one solve at a time under
+the RSS watchdog. Gates: `tests/Engine.Tests/Mom/Bst13CrossLevelBandTests.cs` and
+`Bst12TwoLevelBandTests.At45Degrees_BothLengths_MeshInStacks`.
+
+**§1 — The remainder's product rule could not resolve a long band element 6 µm from its partner.** A.1/A.2, PCM-6b's
+Crossing at 30 GHz, the longest Metal2 band element over a Metal1 support, against `GetWhole` with the remainder on
+Δz/2 panels:
+
+| Δz | product rule (BST-12) | closed form | panels, 6 µm |
+|---|---|---|---|
+| 3 µm | 3.5e-1 | 1.6e-6 | |
+| 6 µm | 1.0e-1 | 9.3e-7 | 7.3e-5 |
+| 20 µm | 1.4e-3 | 2.3e-8 | |
+
+The closed form: every image shallower than `ShallowImageCells` × the largest band element on either level (MIM-12a's
+transmitted chain across the levels, which is the direct term, and any shallow fitted image) is taken out of the
+remainder for near and mid pairs and put back as `Amplitude/(4π) × DirectMoments` over the two polygons
+(`PolygonIntegrals.InverseMomentsAtOffset`, memoised in `cores.DirectMemo`); the scalar kernel's shallow images take the
+same threshold. `PlanarBandFill.BandScaleImagesOffForTest` restores BST-12's arithmetic.
+
+**§2 — The threshold applies to every pairing, not only cross-level ones.** With it on cross-level pairs only, the A.3
+mesh (below) put a false resonance into R15 near 21 GHz: Δβ/β +5.1 %, Δα +0.48 dB/mm, Z_c VSWR 1.04 at 20 GHz. Its
+stacks are rotated rectangles 142.5 µm by 1.4 µm (aspect ~100); the mid remainder tier's 4×4 nodes on one panel of such
+an element under-resolve its SAME-level neighbours too. Taking the band-scale threshold on every pairing whose band
+elements are larger than the grid's cells removed it: σ_min(S) 0.988 at 21 GHz, S within 0.002 of the run at
+remainder 8,8,4. Where no band element is larger than the grid's cells nothing changes — every grid entry is
+bit-identical (`TheBandScaleThreshold_MovesOnlyBandEntries`), and all 44 shipped planar setups mesh identically.
+
+**§3 — A.3: near-parallel walls.** BST-12 took only exactly anti-parallel opposite edges as a wall-to-wall stack, so
+R45_05 meshed as triangles while R45 meshed as stacks and R45 less R45_05 read β +4.3 %. `PlanarBandMesher.WallOpposite`
+now accepts edges anti-parallel within the stack's drift (`Stack.Drift`, added to `OnStackRow`'s tolerance and to the
+post offsets' slack); `NearParallelWallsOffForTest` restores BST-12's rule. Both 45° lengths mesh in stacks. All 44
+shipped setups are bit-identical; straddlers 0 except P45/P45_05 at 6 across (0.01 µm², as at BST-12); severed 0.
+**R30w's coverage limit:** with Metal2 24 µm wide over a 20 µm Metal1, 12 band verticals at 4 across (13 on R30w_05)
+against R30's 65 — the two levels' elements differ and few pairs are joined; the run's notes give the count.
+
+**§4 — Line figures, rotation oracle** (1 mm less 0.5 mm, raw S, against the same line at 0°, 4 across):
+
+| | Δβ/β 10 / 20 / 30 GHz | Δα dB/mm | Z_c VSWR |
+|---|---|---|---|
+| BST-13, 15° | −0.88 / −0.46 / +0.15 % | +0.0009 / +0.0043 / +0.0115 | 1.0143 / 1.0152 / 1.0082 |
+| BST-13, 15°, 1.5 mm less 1 mm | −0.30 / +0.67 / +1.86 % | +0.0005 / +0.0017 / −0.0197 | 1.0165 / 1.0088 / 1.0164 |
+| BST-13, 45°, 20 GHz | −0.30 % | +0.0032 | 1.0212 |
+| BST-12 as shipped, 15° | −0.09 / +0.13 / +0.40 % | −0.0003 / +0.0028 / +0.0088 | 1.0017 / 1.0050 / 1.0060 |
+| BST-12, 45° (two meshes), 20 GHz | +4.44 % | +0.0039 | 1.0073 |
+| staircase, 45°, 20 GHz | +0.95 % | −0.0089 | 1.0005 |
+| staircase, 15° | +1.09 / +1.15 / +1.22 % | −0.0033 / −0.0066 / −0.0102 | 1.0136 / 1.0047 / 1.0006 |
+
+The new mesh with the closed form is further from the 0° line at 15° than BST-12's mesh with the product rule, though
+its entries are four to five decades closer to the reference (§1); BST-12's mesh with the closed form read −0.67 % /
++0.0032 / 1.0097 at 20 GHz. BST-12's 15° agreement was therefore partly a cancellation. The brief's gate (b) — β within
+0.5 %, α within 0.005 dB/mm, Z_c within VSWR 1.012 — fails at 10 and 20 GHz on β and Z_c, and at 45° on Z_c (1.021). At 45° the A.3 mesh makes both lengths
+stacks, and β is now −0.30 % where BST-12's two meshes read +4.4 %. **The owner judged these figures usable, loosened the
+gates and turned the two-level band on by default** (`EmSetup.DefaultPlanarMesh.TwoLevelBand = true`; the engine keeps
+false). Z_c is where it is weakest: no closer to the 0° line than the staircase at any angle measured. No shipped example changes mesh (`--bst13 examples band2`: 44
+identical), so no committed `.snp` goes stale. On F3 (the stacked Wilkinson) the default bands every line: 3,701 band
+elements and 320 band verticals where the staircase note fired before, N 21,218 → 23,085.
+
+**§5 — Two tests the change reaches.**
+- **`Bst10BandDcNetworkTests.TheResistanceOfAnObliqueRun`'s non-vacuity half.** Its line rounds vertices to 1 nm, so
+  its sides are nearly parallel: BST-12 triangulated them (the form that had the one-node-per-cell defect), A.3 meshes
+  them wall to wall as a stack, which hands out no strips (both networks within 0.22 %). The test now runs on BST-12's
+  form through `NearParallelWallsOffForTest`.
+- **`Pcm6bBandAimTests.B3` — the accelerated solve no longer agrees with the dense one on a two-level band: 1.31e-3 in
+  the current against 1.64e-5 with the threshold off.** Pair by pair on B3's mesh the change is 3–6e-6 on Mid pairs and
+  1e-4 on same-level near pairs, but 19–28 % on cross-level NearApart and Touching pairs — the pairs §1 shows the product
+  rule had wrong. The accelerator keeps its near set exact through the same `PairKernel`, so the difference is pairs it
+  places in its FAR set: its near set is a radius about each basis centre plus stencil overlap, and a small Metal2
+  element 3 µm over a 414 µm Metal1 element has its partner's centre far away. Its grid cannot resolve a peak 3 µm wide
+  any better than the product rule could, which is why the two agreed before. The fix belongs to the accelerator's near
+  set (a cross-level pair whose supports overlap in plan, or come within a few Δz, is near), and is not made here: B3 is skipped with that reason until BST-14 Part D.
+
+**Not measured:** 30°, 6 across, F2 4 against 6 across (gate (e)), and a clean F2 fill time (gate (d); on a loaded
+machine the cross-level-only version measured F2's first fill 34.4 → 49.8 s). A reference line at raised quadrature
+(remainder 16,16,8) was started to ask whether the 0° line itself moves, and stopped at 36 min: at those node counts a
+967-unknown line costs 22 min.

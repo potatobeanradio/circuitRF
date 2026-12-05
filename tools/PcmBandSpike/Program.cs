@@ -36,6 +36,7 @@ internal static class Spike
         if (args.Contains("--bst11hash")) { Bst11Hash.Run(); return 0; }
         if (args.SkipWhile(a => a != "--bst11").Skip(1).FirstOrDefault() is { } bst11) { Bst11.Run(bst11); return 0; }
         if (args.SkipWhile(a => a != "--bst10").Skip(1).FirstOrDefault() is { } bst10) { Bst10.Run(bst10, args.SkipWhile(a => a != "--bst10").Skip(2).ToArray()); return 0; }
+        if (args.SkipWhile(a => a != "--bst13").Skip(1).FirstOrDefault() is { } bst13) { Bst13.Run(bst13, args.SkipWhile(a => a != "--bst13").Skip(2).ToArray()); return 0; }
         if (args.SkipWhile(a => a != "--bst12").Skip(1).FirstOrDefault() is { } bst12) { Bst12.Run(bst12, args.SkipWhile(a => a != "--bst12").Skip(2).ToArray()); return 0; }
         if (args.SkipWhile(a => a != "--bst9").Skip(1).FirstOrDefault() is { } bst9) { Bst9.Run(bst9, args.SkipWhile(a => a != "--bst9").Skip(2).ToArray()); return 0; }
         if (args.SkipWhile(a => a != "--bst8").Skip(1).FirstOrDefault() is { } bst8) { Bst8.Run(bst8, args.SkipWhile(a => a != "--bst8").Skip(2).ToArray()); return 0; }

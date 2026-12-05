@@ -144,6 +144,9 @@ internal static class Bst9
     internal static Bst.Built Build(Bst.Loaded l, Cfg c, bool deembed, out double meshS)
     {
         PlanarBandMesh.PostOutlinesIgnoredForTest = c.NoPost;
+        // BST-13 — BST13_WALLTOL=off: exactly anti-parallel walls only (BST-12's mesh); BST13_METHOD=0: the product rule
+        PlanarBandMesher.NearParallelWallsOffForTest = Environment.GetEnvironmentVariable("BST13_WALLTOL") == "off";
+        PlanarBandFill.BandScaleImagesOffForTest = Environment.GetEnvironmentVariable("BST13_METHOD") == "0";
         var sw = Stopwatch.StartNew();
         var b = Bst.Build(l, Environment.GetEnvironmentVariable("BST_MODEL") ?? "full", Settings(l, c), deembed);
         meshS = sw.Elapsed.TotalSeconds;
@@ -162,6 +165,7 @@ internal static class Bst9
 
     private static void Count(string cell, string cfg)
     {
+        PlanarBandMesher.NearParallelWallsOffForTest = Environment.GetEnvironmentVariable("BST13_WALLTOL") == "off";
         var l = Bst.Load(cell);
         var c = Parse(cfg);
         var b = Build(l, c, deembed: false, out double meshS);
@@ -580,6 +584,8 @@ internal static class Bst9
     private static void QuadCheck(string cell, string cfg, double f)
     {
         Environment.SetEnvironmentVariable("BST_LOCAL", "off");
+        // BST-13 — BST13_METHOD=0 takes BST-12's product rule on the cross-level remainder
+        PlanarBandFill.BandScaleImagesOffForTest = Environment.GetEnvironmentVariable("BST13_METHOD") == "0";
         var l = Bst.Load(cell);
         var b = Build(l, Parse(cfg), deembed: false, out _);
         var mesh = b.Mesh;

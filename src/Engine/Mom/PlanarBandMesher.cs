@@ -103,6 +103,10 @@ internal sealed class PlanarBandLevel
 
 internal sealed partial class PlanarBandMesher
 {
+    /// <summary>BST-13 A.3 — a measurement seam, not a setting: true takes only exactly anti-parallel opposite edges as a
+    /// wall-to-wall stack, as BST-12 did, so a near-parallel pair (a flank rounded to the database grid) falls back to
+    /// triangles. Process-wide; its tests run alone.</summary>
+    internal static bool NearParallelWallsOffForTest;
     /// <summary>The smallest angle refinement aims for (PCM-2).</summary>
     public const double MinAngleDeg = 20.7;
 
@@ -124,6 +128,12 @@ internal sealed partial class PlanarBandMesher
 
         /// <summary>The chain this stack belongs to, or −1.</summary>
         public int Chain { get; init; } = -1;
+
+        /// <summary>BST-13 — on a wall-to-wall stack whose opposite edge is anti-parallel only to within the database
+        /// grid's rounding (<see cref="WallOpposite"/>), the furthest that edge lies from the stack's far row line, µm; 0
+        /// on every other stack. What compares the far row with the drawn edge (a post outline along it, the region's
+        /// area) allows this much.</summary>
+        public double Drift { get; init; }
     }
 
     /// <summary>
@@ -434,21 +444,33 @@ internal sealed partial class PlanarBandMesher
             var (a, b, _, _) = _edges[e];
             var inf = info[e];
             double len = (b - a).Len;
-            bool wall = false;
+            BandPt s = (b - a).Unit;
+            bool canWall = inf.Opp >= 0 && info.ContainsKey(inf.Opp) && !blockEdge.Contains(inf.Opp);
+            bool exactWall = canWall && AntiParallel(e, inf.Opp);
+            // BST-13 — a wall the database grid's rounding alone kept from being exact is taken when it can be built, and
+            // the edge is stacked as before when it cannot, so the tolerance changes only a mesh it improves
+            bool nearWall = canWall && !exactWall && !NearParallelWallsOffForTest && WallOpposite(e, inf.Opp, inf.C0);
+            if (exactWall || !nearWall || !TryStack(e, inf, len, s, wall: true, countCutBack: false, near: true))
+                TryStack(e, inf, len, s, wall: exactWall, countCutBack: true, near: false);
+        }
+
+        bool TryStack(int e, (double W, int Opp, double[] Ys, double D, double Bulk, double Pitch, double C0) inf, double len,
+                      BandPt s, bool wall, bool countCutBack, bool near)
+        {
+            var (a, _, _, _) = _edges[e];
             double u0 = 0, u1 = len;
             double[] rows;
-            BandPt s = (b - a).Unit;
-            if (inf.Opp >= 0 && info.ContainsKey(inf.Opp) && !blockEdge.Contains(inf.Opp) && AntiParallel(e, inf.Opp))
+            if (wall)
             {
                 var (oa, ob, _, _) = _edges[inf.Opp];
                 double pa = (oa - a).Dot(s), pb = (ob - a).Dot(s);
                 u0 = Math.Max(0, Math.Min(pa, pb)); u1 = Math.Min(len, Math.Max(pa, pb));
-                rows = WithPostRows(e, inf.Ys);   // BST-12 — the post's offsets are row lines
-                wall = true;
+                // BST-12 — the post's offsets are row lines
+                rows = near ? WithPostRows(e, inf.Ys, WallDrift(e, inf.Opp)) : WithPostRows(e, inf.Ys);
             }
             else if (inf.W >= 2 * inf.D + 0.5 * inf.Bulk)
                 rows = WithPostRows(e, inf.Ys.Take(Array.IndexOf(inf.Ys, inf.D) + 1).ToArray());
-            else continue;
+            else return false;
 
             double depth = rows[^1];
             double t0 = TrimAt(e, atStart: true, depth), t1 = TrimAt(e, atStart: false, depth);
@@ -458,7 +480,7 @@ internal sealed partial class PlanarBandMesher
                 t1 = Math.Max(t1, TrimAt(inf.Opp, atStart: true, depth));
             }
             double us = Math.Max(u0, t0), ue = Math.Min(u1, len - t1);
-            if (ue - us < Math.Max(depth, 0.5 * inf.Pitch)) continue;
+            if (ue - us < Math.Max(depth, 0.5 * inf.Pitch)) return false;
             int along = Math.Max(1, (int)Math.Round((ue - us) / inf.Pitch));
             var pts = new BandPt[along + 1, rows.Length];
             for (int i = 0; i <= along; i++)
@@ -471,15 +493,23 @@ internal sealed partial class PlanarBandMesher
                 for (int j = 0; j + 1 < rows.Length; j++)
                     rects.Add([pts[i, j], pts[i + 1, j], pts[i + 1, j + 1], pts[i, j + 1]]);
             var hull = new[] { pts[0, 0], pts[along, 0], pts[along, rows.Length - 1], pts[0, rows.Length - 1] };
-            if (StackCollides(hull, e, wall ? inf.Opp : -1, stacks)) continue;
+            if (StackCollides(hull, e, wall ? inf.Opp : -1, stacks)) return false;
             // every grid position the stack overlaps (with a quarter-pitch margin) leaves the grid too: a wall-to-wall
             // stack spans more than either edge's own fan depth
             var under = PositionsUnder(hull, 0.25 * inf.Bulk);
-            if (under.Any(p => _in.Veto[p])) { cutBacks++; continue; }
+            if (under.Any(p => _in.Veto[p])) { if (countCutBack) cutBacks++; return false; }
             foreach (int p in under) removed[p] = true;
-            stacks.Add(new Stack([.. rects], along, rows.Length - 1, e, wall ? inf.Opp : -1, hull, stacks.Count));
+            double drift = 0;
+            if (near)
+            {
+                var (oa, ob, _, _) = _edges[inf.Opp];
+                BandPt od = (ob - oa).Unit;
+                drift = Math.Max(Math.Abs(od.Cross(hull[2] - oa)), Math.Abs(od.Cross(hull[3] - oa)));
+            }
+            stacks.Add(new Stack([.. rects], along, rows.Length - 1, e, wall ? inf.Opp : -1, hull, stacks.Count) { Drift = drift });
             used.Add(e);
             if (wall) { used.Add(inf.Opp); wallToWall++; }
+            return true;
         }
 
         // BST-4 R-bst4-1 — a film boundary across a stack splits it with a fanned column
@@ -605,6 +635,11 @@ internal sealed partial class PlanarBandMesher
             try
             {
                 var list = SplitAtVertices([.. segs[c], .. SnapOutline(segs[c], outlineSegs[c], out snapAllowance[c])]);
+                // BST-13 — a near wall's far row stands in for the drawn edge: the sliver between them, at most its length
+                // times its drift
+                for (int si = 0; si < stacks.Count; si++)
+                    if (stackComp[si] == c && stacks[si].Drift > 0)
+                        snapAllowance[c] += (stacks[si].Hull[2] - stacks[si].Hull[3]).Len * stacks[si].Drift;
                 double minX = list.Min(p => Math.Min(p.A.X, p.B.X)), maxX = list.Max(p => Math.Max(p.A.X, p.B.X));
                 double minY = list.Min(p => Math.Min(p.A.Y, p.B.Y)), maxY = list.Max(p => Math.Max(p.A.Y, p.B.Y));
                 double snap = Math.Max(1e-6, 1e-9 * Math.Max(maxX - minX, maxY - minY));   // 1 pm, or 1e-9 of the extent
@@ -1911,6 +1946,28 @@ internal sealed partial class PlanarBandMesher
     {
         BandPt s = (_edges[e].B - _edges[e].A).Unit, t = (_edges[o].B - _edges[o].A).Unit;
         return Math.Abs(s.Cross(t)) < 1e-9 && s.Dot(t) < 0;
+    }
+
+    /// <summary>BST-13 — whether a stack can run wall to wall between edge <paramref name="e"/> and the edge across the metal
+    /// from it: anti-parallel to within what the outline snap (R-pcm5b-9) absorbs. Two flanks drawn parallel are rarely
+    /// parallel to 1e-9 once their vertices sit on the database grid — a 45° run's do so at some lengths and not at others
+    /// (R45 and R45_15 exactly, R45_05 at 1.4e-6) — and the exact test sent the 0.5 mm run to the triangles while the 1 and
+    /// 1.5 mm runs took stacks. The stack is built off <paramref name="e"/> at the width measured at its middle, so its far
+    /// row leaves the drawn flank by at most sin θ times the longer edge; within half the snap's reach of the first row
+    /// <paramref name="c0"/> the outline's ends move onto the stack's corners and the region meets it face to face.</summary>
+    private bool WallOpposite(int e, int o, double c0)
+    {
+        if (AntiParallel(e, o)) return true;
+        BandPt s = (_edges[e].B - _edges[e].A).Unit, t = (_edges[o].B - _edges[o].A).Unit;
+        return s.Dot(t) < 0 && WallDrift(e, o) <= 0.5 * OutlineSnapFraction * c0;
+    }
+
+    /// <summary>BST-13 — sin θ between two edges times the longer: how far the one drifts from a line parallel to the other
+    /// along it, µm.</summary>
+    private double WallDrift(int e, int o)
+    {
+        BandPt de = _edges[e].B - _edges[e].A, dob = _edges[o].B - _edges[o].A;
+        return Math.Abs(de.Unit.Cross(dob.Unit)) * Math.Max(de.Len, dob.Len);
     }
 
     /// <summary>The nearest boundary edge a ray from <paramref name="from"/> along <paramref name="dir"/> meets, and how

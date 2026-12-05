@@ -75,6 +75,15 @@ estimate of at least 5.3 GB. Such a run now warns before it starts.
   new brief (the accelerated near field, which is what does not fit).
 - **The reply to the discussion** is due now, and is not posted without the owner's approval.
 
+## Status after BST-13 (2026-12-04)
+
+**The two-level band is ON by default** (owner decision, on gates loosened from BST-13's; `RESOLVED.md` §BST-13). The
+cross-level entries now match a reference to 8e-8, the 45° run meshes the same way at every length, and β is within
+0.9 % of the 0° line at 15° and 0.3 % at 45° (the staircase: 0.9–1.2 % high). Z_c is no closer than the staircase's
+(VSWR up to 1.015 at 15°, 1.021 at 45°). On the stacked Wilkinson (F3) every line is now banded, but N rises 21,218 →
+23,085. **Next: BST-14**, which attributes that increase and looks for reductions, and fixes the accelerated solve's near set on a
+two-level band (`Pcm6bBandAimTests.B3` reads 1.31e-3 and is skipped until then).
+
 ## Status after BST-12 (2026-12-04)
 
 **The two-level band is built and ships OFF** (`"TwoLevelBand": true` in a `.cem`; `RESOLVED.md` §BST-12). At the
@@ -208,6 +217,7 @@ unknowns, to remove a 1.02–1.04 VSWR staircase error on a curve".
 | `brief-bst-11-band-triangulation-overlap.md` | Two band triangulations overlapping where the band meets a stacked region's edge; a validator that refuses it before the fill | Spike + build | — |
 | `brief-bst-12-two-level-band-build.md` | The two-level band (V2) built, with gates in dB/mm and VSWR; the band against PMS-3 at 45°; V2's fill time | Spike + build | 9, 10, 11 |
 | `brief-bst-13-cross-level-band-remainder.md` | The band's cross-level vector entries at close level spacing: a closed-form direct term or Δz-sized panels | Spike + build | 12 (or 9) |
+| `brief-bst-14-stacked-band-unknowns.md` | Why the two-level band raises a stacked design's unknown count (F3 +9 %), attributed by cause from mesh counts, then the reductions the owner picks, measured on short runs; and the accelerator's near set on a two-level band (`Pcm6bBandAimTests.B3`, skipped until then) | Investigation + build | 13 |
 
 **Order from here: 7, then 8, then the reply.** (Was: 6, then 3 and 4 in either order, then 5; all landed.) Briefs 3 and 4 are independent of 1, 2 and 6 and of each
 other. Each can be dropped without touching the rest.

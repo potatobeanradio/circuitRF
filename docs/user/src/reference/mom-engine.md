@@ -1291,10 +1291,9 @@ hundred vias meshed 7.5 % smaller.
   edge is refused with the edge named; draw a short feed square to the port's side at that end, or set
   Boundary cells to Staircase.
 - **Vias on their outline need the band.** On Staircase and Conformal every via is solid.
-- **A line drawn on two metal levels joined along its length stays on the grid.** See
-  [Lines on two levels](#stacked-lines). On such artwork Band and Staircase give the same mesh where the line is stacked,
-  unless `"TwoLevelBand": true` is set in the `.cem`; the band still meshes the single-level metal, the films and the
-  round vias around it.
+- **A line drawn on two metal levels joined along its length is banded on both levels.** See
+  [Lines on two levels](#stacked-lines). `"TwoLevelBand": false` in the `.cem` staircases it instead; the band still
+  meshes the single-level metal, the films and the round vias around it.
 
 Where a port's calibration reads the metal beside its feed (a passive neighbour, or a coupled port) and
 the band lies in that window, the run solves on the staircase instead and says so in its notes.
@@ -1474,10 +1473,9 @@ as drawn, on two levels:
   well as their own, so the line's DC resistance is all three metals in parallel. Without that a full-width post on
   3 µm gold would read a stacked line's resistance about 40 % high; at RF it moves the answer by a VSWR of about 1.001.
 - **A port on a stacked feed is referenced to the ground plane at every frequency**, and the run's notes say so.
-- **A stacked line is not meshed by the band, and is not a stacked region** (it is too narrow for one): its curves and
-  angled edges are staircased. `"TwoLevelBand": true` in the `.cem`'s planar mesh settings bands it on both levels, with
-  the post's outline followed by the elements and a vertical current on each pair of elements inside the post (see
-  below). Meshing the two levels as one sheet was measured and rejected: on a 20 µm line over
+- **A stacked line is meshed by the band on both levels, and is not a stacked region** (it is too narrow for one): the
+  post's outline is followed by the elements and a vertical current stands on each pair of elements inside the post (see
+  below). `"TwoLevelBand": false` in the `.cem`'s planar mesh settings staircases its curves and angled edges instead. Meshing the two levels as one sheet was measured and rejected: on a 20 µm line over
   100 µm of GaAs it put the line's impedance 4.5 % and its propagation constant 2.5 % high, because a line that narrow is
   mostly fringing field, part of which stays between the two levels. On a curved 20 µm stacked line the staircase's own
   error measured a reflection VSWR of 1.02 to 1.04.
@@ -1486,26 +1484,25 @@ as drawn, on two levels:
   plane. Past that range, and for a backside via far from the posts or from another backside via, those pairs of vias
   take the kernel from direct numerical integration instead (see [Vias far apart](#vias-far-apart)).
 
-To see what the staircase costs on your own stacked artwork, solve it once more with **Boundary cells** set to
-**Staircase** and compare: where only stacked lines are curved, the two meshes are the same.
+To see what the band changes on your own stacked artwork, solve it once more with **Boundary cells** set to
+**Staircase** and compare.
 
-**The two-level band** (`"TwoLevelBand": true`, off by default) meshes an oblique or curved stacked line as drawn on
+**The two-level band** (`"TwoLevelBand": true`, on by default) meshes an oblique or curved stacked line as drawn on
 both levels. On a 20 µm stacked line over 100 µm of GaAs, against the same line along x, at the default four cells
 across:
 
-| | Two-level band, 15° and 30° | Two-level band, 45° | Staircase |
+| | Two-level band, 15° | Two-level band, 45° (20 GHz) | Staircase |
 |---|---|---|---|
-| Propagation constant, 10 / 20 / 30 GHz | within 0.17 / 0.13 / 0.40 % | 0.4 / 1.1 / 1.9 % high | 0.8–1.2 % high |
-| Loss, 10–30 GHz | within 0.009 dB/mm | within 0.018 dB/mm | 0.003–0.013 dB/mm low |
-| Characteristic impedance, VSWR | within 1.011 | within 1.007 | within 1.014 |
-| DC resistance | within 0.12 % | within 0.06 % | about 30 % high |
+| Propagation constant, 10 / 20 / 30 GHz | −0.88 / −0.46 / +0.15 % | −0.30 % | 0.9–1.2 % high |
+| Loss | within 0.012 dB/mm | within 0.004 dB/mm | 0.003–0.010 dB/mm low |
+| Characteristic impedance, VSWR | within 1.015 | 1.021 | within 1.014 |
+| DC resistance | within 0.02 % | within 0.3 % | about 30 % high |
 
-On a curved stacked line the band at four cells across agrees with the band at six to a reflection VSWR of 1.004 at
-30 GHz, where the staircase moves by 1.013, at 1.4 times the staircase's unknowns. **It is off by default because its
-error grows with frequency**: at 45°, and at six cells across on every angle, where it reads the loss up to
-0.03 dB/mm high at 30 GHz. The coupling between the two levels' elements is not yet integrated finely enough for
-long or small elements 6 µm apart. Where the top metal is wider than the bottom, the two levels' elements differ and
-few pairs are joined; the run's notes give how many.
+The band follows the line's direction, so its propagation constant stays near the straight line's at every angle. Its
+characteristic impedance does not improve on the staircase's: at 45° it reads a VSWR of 1.021 against the straight line
+where the staircase reads 1.0005. A stacked line meshed by the band has more unknowns than the staircase's, about 9 % more
+on a stacked Wilkinson divider. Where the top metal is wider than the bottom, the two levels' elements differ and few
+pairs are joined by a vertical current; the run's notes give how many.
 
 ### Vias far apart {#vias-far-apart}
 

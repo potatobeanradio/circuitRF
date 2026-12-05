@@ -152,6 +152,28 @@ public sealed class Bst12TwoLevelBandTests
         Assert.True(p45.StackedRegionCount > 0);
     }
 
+    /// <summary>BST-13 A.3 — at 45° the 1 mm and the 0.5 mm line mesh the same form: stacks of rotated rectangles along the
+    /// flanks. The 0.5 mm line's flanks are anti-parallel only to 1e-6 after the database grid; taking exactly anti-parallel
+    /// edges alone (BST-12's rule) triangulated it.</summary>
+    [Fact]
+    public void At45Degrees_BothLengths_MeshInStacks()
+    {
+        static double Area(IReadOnlyList<EmPoint> r)
+        {
+            double a = 0;
+            for (int i = 0; i < r.Count; i++) { var u = r[i]; var v = r[(i + 1) % r.Count]; a += u.X * v.Y - v.X * u.Y; }
+            return Math.Abs(a) / 2;
+        }
+        // the share of the band's area in rotated rectangles (stacks) rather than triangles
+        static double Stacked(PlanarMesh m)
+        {
+            var band = m.Cells.Where(c => c.IsBand).ToList();
+            return band.Where(c => c.Shape!.Ring.Count == 4).Sum(c => Area(c.Shape!.Ring)) / band.Sum(c => Area(c.Shape!.Ring));
+        }
+        double r45 = Stacked(Mesh("R45").Mesh), r45s = Stacked(Mesh("R45_05").Mesh);
+        Assert.True(r45 > 0.5 && r45s > 0.5, $"band area in stacks: R45 {r45:P1}, R45_05 {r45s:P1}");
+    }
+
     /// <summary>Gate (c) — the two-level DC at 45° within 1 % of the same line at 0° (each the 1 mm line less the 0.5 mm
     /// one); with the post outline ignored it misses by more, the straddling elements' post sheet.</summary>
     [Fact]
