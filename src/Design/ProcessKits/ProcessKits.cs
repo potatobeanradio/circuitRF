@@ -268,6 +268,22 @@ public static class ProcessKits
         return findings;
     }
 
+    /// <summary>
+    /// The process device a placed model part is, when it is one: <c>vendormodel://&lt;library&gt;/…/&lt;device&gt;</c> of a
+    /// library that is a process kit whose <c>Devices</c> has an entry of that name. Null for any other reference, and for
+    /// a library or technology that does not resolve (the part's own resolution reports that).
+    /// </summary>
+    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot)
+    {
+        if (workspaceRoot is null || !VendorModelRefs.TryParse(cellRef, out string library, out string rel, out _)) return null;
+        if (VendorLibraryRefs.ResolveLibraryRoot(workspaceRoot, library, out _) is not { } root || !IsKit(root)) return null;
+        Technology tech;
+        try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { return null; }
+        string deviceName = rel.Split('/')[^1];
+        return tech.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static string Range(ProcessDeviceParameter p)
     {
         static string F(double x) => x.ToString("G6", CultureInfo.InvariantCulture);

@@ -47,6 +47,7 @@ internal static class Model
         ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive one as a cell (--cell)."),
         ("validate",     "Compares a model with the document's data at the measurement plane; exit 3 when a tolerance is missed."),
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
+        ("scale",        "Chooses each network variable's periphery scaling rule from the other sizes' fitted documents (--sizes) and writes it; --dry-run writes nothing."),
         ("sweep",        "Builds a passive family from a --bench: evaluates it over each --vary key (by EM when its analysis runs by EM), writes each point's Touchstone beside the .cmc and imports them."),
     ];
 
@@ -67,7 +68,8 @@ internal static class Model
         ("--no-header",      "",                          ["import"]),
         ("--delimiter",      "c",                         ["import"]),
         ("--z0",             "ohms",                      ["import"]),
-        ("--dry-run",        "",                          ["import", "sweep"]),
+        ("--dry-run",        "",                          ["import", "sweep", "scale"]),
+        ("--sizes",          "a.cmc,b.cmc",               ["scale"]),
         ("--step",           "step|all",                  ["fit"]),
         ("--method",         "method",                    ["fit"]),
         ("--seed",           "n",                         ["fit", "sweep"]),
@@ -101,7 +103,7 @@ internal static class Model
         ("--analysis",       "name",                      ["sweep"]),
         ("--em",             "on|off",                    ["sweep"]),
         ("--em-max-solves",  "N",                         ["sweep"]),
-        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "sweep"]),
+        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "sweep", "scale"]),
     ];
 
     private sealed class Args
@@ -187,6 +189,7 @@ internal static class Model
                 "export"       => Export(path, a, rc),
                 "validate"     => Validate(path, a, rc),
                 "sweep"        => Sweep(path, a, rc),
+                "scale"        => Scale(path, a),
                 _              => ReportNoun(path, a, rc),
             };
         }
@@ -378,6 +381,19 @@ internal static class Model
             return Missing("fit", "--fingers", "the base finger count N0 is not set; give --fingers N0 --unit-width W0 for the measured device");
         var options = new FitOptions(a["--method"], seed, a["--topology"], periphery);
         return Report("fit", path, ModelCommands.Fit(path, step.ToLowerInvariant(), options, rc), written: [path]);
+    }
+
+    /// <summary>The periphery scaling rules chosen from other sizes (PK-6 R-pk6-1); writes the base document unless --dry-run.</summary>
+    private static int Scale(string path, Args a)
+    {
+        if (a["--sizes"] is not { } sizesText)
+            return Missing("scale", "--sizes", "name the other sizes' fitted documents: --sizes a.cmc,b.cmc");
+        var sizes = sizesText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                             .Select(Path.GetFullPath).ToList();
+        bool dry = a.Given.Contains("--dry-run");
+        var lines = PeripheryScalingFit.Scale(path, sizes, dry);
+        bool wrote = !dry && lines.Any(l => l.Kind == "result" && l.Text.Contains("written", StringComparison.Ordinal));
+        return Report("scale", path, lines, written: wrote ? [path] : null);
     }
 
     private static int CheckCharge(string path, Args a, RunControl rc)

@@ -812,8 +812,26 @@ public static class ComponentModelFactory
         // Temp is the device's own temperature (a ComposedFET passes its instance's); Dtemp is deliberately not read.
         double deviceC = parameters.TryGetValue(Temperature.AbsoluteParamName, out var tv) && tv.Kind == ValueKind.Real ? tv.AsReal() : ambientC;
         double Thermal(string name) => parameters.TryGetValue(name, out var v) && v.Kind == ValueKind.Real ? v.AsReal() : double.NaN;
+        double ratio = parameters.TryGetValue(ComposedWidthParam, out var wv) ? ComposedWidthRatio(wv, loaded.W0) : 1.0;
         return new Composed.ComposedCoreModel(loaded, n, deviceC, Composed.ComposedSwitches.Read(parameters),
-                                              Thermal(Elaboration.Elaborator.RthParam), Thermal(Elaboration.Elaborator.CthParam));
+                                              Thermal(Elaboration.Elaborator.RthParam), Thermal(Elaboration.Elaborator.CthParam), ratio);
+    }
+
+    /// <summary>A composed FET's unit gate width parameter (PK-6 R-pk6-1); blank is the model's own <c>W0</c>.</summary>
+    public const string ComposedWidthParam = "W";
+
+    /// <summary>
+    /// <c>W</c>, a unit gate width in metres, over <paramref name="w0"/>: refused unless it is a positive length below a
+    /// centimetre, with a sentence saying a width is stated with its unit — a bare <c>W=75</c> is 75 m.
+    /// </summary>
+    public static double ComposedWidthRatio(Value wv, double w0)
+    {
+        double w = wv.Kind == ValueKind.Real ? wv.AsReal() : double.NaN;
+        if (!double.IsFinite(w) || w <= 0 || w >= 1e-2)
+            throw new ParameterRefusalException(
+                $"W={(double.IsNaN(w) ? wv.ToString() : w.ToString("G6", CultureInfo.InvariantCulture) + " m")} " +
+                "is not a unit gate width; W is one finger's width, a positive length with its unit (75 um).");
+        return w / w0;
     }
 
     /// <summary>

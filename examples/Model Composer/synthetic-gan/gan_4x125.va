@@ -1,14 +1,15 @@
-// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.5.0, from gan_4x125.cmodel.
+// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.10.1, from gan_4x125.cmodel.
 // Model created 2026-10-20T00:00:00Z by circuitRF 1.0.14; model.json SHA-256 a03a7c198155c45045d664860a1681ff81cad19865f683bbf044f43420a24d3d.
 //
 // Terminals: g (gate), d (drain), s (source), t (thermal: its temperature is the channel's rise above the
 // ambient, K). Leave t unconnected and the model heats on its own network; wire it and whatever is attached
 // sits in parallel with that network. Every current, charge and network value scales from the
-// measured device's N0 = 4 fingers to N; the host's own device multiplier (m) multiplies the whole
+// measured device's N0 = 4 fingers of W0 = 125 um to N of W; the host's own device multiplier (m) multiplies the whole
 // device, so the module declares none.
 //
 // Parameters: name, unit, default, meaning.
 //   N            -       4                       finger count, a whole number; the model was measured at N0 = 4 (125 um each)
+//   W            m       0.000125                unit gate width, one finger's; the model was measured at W0 = 125 um
 //   Temp         degC    unset                   the device's temperature; unset follows the simulator's, clamped to the model's 25.0 to 125.0 degC; a self-heating device's channel rises above it
 //   Rth          degC/W  unset                   the device's own DC thermal resistance at N fingers; unset (0) is the model's, x N0/N
 //   Cth          J/degC  unset                   the device's own total thermal capacitance at N fingers; unset (0) is the model's, x N/N0
@@ -81,6 +82,7 @@ module gan_4x125(g, d, s, t);
 
   // Parameters (the header lists them with their units)
   parameter integer N = 4 from [1:inf);
+  parameter real W = 0.000125 from (0:inf);
   parameter real Temp = -273.15 from [-273.15:inf);
   parameter real Rth = 0.0 from [0:inf);
   parameter real Cth = 0.0 from [0:inf);
@@ -2890,8 +2892,8 @@ module gan_4x125(g, d, s, t);
   real Cpgi_N, Cpdi_N, Cpdgi_N, rg_N, rd_N, rs_N;
 
   analog begin
-    // Periphery: N fingers of a device measured at N0 = 4
-    kN = N/4.0;
+    // Periphery: N fingers of W of a device measured at N0 = 4 of W0
+    kN = (N/4.0)*(W/0.000125);
     Cpgi_N = Cpgi*(N/4.0);
     Cpdi_N = Cpdi*(N/4.0);
     Cpdgi_N = Cpdgi*(N/4.0);
@@ -2907,9 +2909,9 @@ module gan_4x125(g, d, s, t);
         $warning("gan_4x125.cmodel covers 25.0 to 125.0 degC; the device is at %g degC, so the model is evaluated at %g degC.", Tdev, Tamb);
     end
 
-    // Thermal: Rth x N0/N, its slope taken at the ambient, and Cth x N/N0 - or the instance's own Rth and Cth
-    th_rf = (Rth > 0.0) ? Rth/25.0 : (25.0 + 0.0*(Tamb - 25.0))/25.0*(4.0/N);
-    th_cf = (Cth > 0.0) ? Cth/4.0000000000000003e-07 : N/4.0;
+    // Thermal: Rth x N0*W0/(N*W), its slope taken at the ambient, and Cth x N*W/(N0*W0) - or the instance's own Rth and Cth
+    th_rf = (Rth > 0.0) ? Rth/25.0 : (25.0 + 0.0*(Tamb - 25.0))/25.0*(4.0/N)*(0.000125/W);
+    th_cf = (Cth > 0.0) ? Cth/4.0000000000000003e-07 : (N/4.0)*(W/0.000125);
     T = Tamb + ((SelfHeating) ? potential(ti) : 0.0);
     // the terminal joins ti only when it is wired; left unconnected it is grounded on its own, and the
     // network, which stays on the internal node, keeps heating
@@ -2933,7 +2935,7 @@ module gan_4x125(g, d, s, t);
     I(n1, n3) <+ ddt(Cpdgi_N*V(n1, n3));   // C3
     I(n3, n2) <+ ddt(Cpdi_N*V(n3, n2));   // C5
 
-    // The core, on (gi, si) and (di, si), times N/N0
+    // The core, on (gi, si) and (di, si), times N*W/(N0*W0)
     vgs = V(gi, si);
     vds = V(di, si);
     ugs = vgs;

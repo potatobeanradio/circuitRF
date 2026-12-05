@@ -338,11 +338,17 @@ public static class ModelValidation
                                    string ModelPath, ComposedModel Model, ValidationSettings Settings, string Work, RunControl? Rc)
     {
         public string Dir => Path.GetDirectoryName(CmcPath)!;
-        public int N => Model.BasePeriphery.Fingers;
+        /// <summary>The device validated: the DOCUMENT's periphery, which is the measured device's, when it has one — so a
+        /// family model validated against another size's data is placed at that size (PK-6 R-pk6-1) — else the model's.</summary>
+        public int N => Doc.BasePeriphery?.Fingers ?? Model.BasePeriphery.Fingers;
+
+        /// <summary>The unit width placed, metres, or null when it is the model's own W0.</summary>
+        public double? W => Doc.BasePeriphery is { } bp && CmodelFile.UnitWidthMetres(bp.UnitWidth) is { } w
+                            && CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) is { } w0 && Math.Abs(w / w0 - 1) > 1e-12 ? w : null;
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;
         public IntrinsicResult Intrinsic => _intrinsic ??= new IntrinsicExtraction(CmcPath).Run(Doc, Data, rc: Rc);
-        public string Device(bool intrinsic, string g, string d) => ValidationBench.Device(ModelPath, N, intrinsic, g, d);
+        public string Device(bool intrinsic, string g, string d) => ValidationBench.Device(ModelPath, N, intrinsic, g, d, w: W);
     }
 
     private static NormalisedData DataOf(Context ctx, CmcDataSet set) =>

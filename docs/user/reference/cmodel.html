@@ -188,8 +188,8 @@ each table's grid against its coefficients, each ANN's layer sizes, the training
 network and its scaling rules. The first rule broken is the one refused.</li>
 <li><strong>The network</strong> is parsed as <code>.cnl</code> text, and each of its variables is evaluated to a number.</li>
 <li><strong>Per instance</strong>, the device is built as a small circuit: the network's elements with their values scaled to the
-instance's <code>N</code>, and the core on the intrinsic nets <code>gi</code>, <code>di</code>, <code>si</code>. The core's currents and charges are
-multiplied by <code>N/N0</code>.</li>
+instance's <code>N</code> and <code>W</code>, and the core on the intrinsic nets <code>gi</code>, <code>di</code>, <code>si</code>. The core's currents and charges are
+multiplied by <code>N·W/(N0·W0)</code>.</li>
 </ol>
 <p><code>circuitrf check</code> and a placed <code>ComposedFET</code> call the same reader, so a file that <code>check</code> passes is a file that loads,
 and the refusal sentence is the same in both.</p>
@@ -241,7 +241,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>Thermal</code></td>
-<td>Self-heating, on a <code>Range</code> model only: <code>{ &quot;Rth&quot;: …, &quot;Cth&quot;: … }</code> in °C/W and J/°C, or a <code>Ladder</code> of up to five such poles, at the base periphery; optionally <code>RthSlope</code> (°C/W per °C) and <code>Tref</code> (°C) for a thermal resistance that varies with the ambient. The device then has a thermal node <code>t</code> whose voltage is the temperature rise, into which it puts its dissipated power, with <code>Rth ∥ Cth</code> (or the ladder) from it to ground; every constituent is evaluated at the run's temperature plus that rise. A symbol's pin 4 is that node, so a heatsink network attached there is in parallel with the model's own. <code>Rth</code> scales by N0/N and <code>Cth</code> by N/N0.</td>
+<td>Self-heating, on a <code>Range</code> model only: <code>{ &quot;Rth&quot;: …, &quot;Cth&quot;: … }</code> in °C/W and J/°C, or a <code>Ladder</code> of up to five such poles, at the base periphery; optionally <code>RthSlope</code> (°C/W per °C) and <code>Tref</code> (°C) for a thermal resistance that varies with the ambient. The device then has a thermal node <code>t</code> whose voltage is the temperature rise, into which it puts its dissipated power, with <code>Rth ∥ Cth</code> (or the ladder) from it to ground; every constituent is evaluated at the run's temperature plus that rise. A symbol's pin 4 is that node, so a heatsink network attached there is in parallel with the model's own. <code>Rth</code> scales by N0·W0/(N·W) and <code>Cth</code> by N·W/(N0·W0).</td>
 </tr>
 <tr>
 <td><code>Traps</code></td>
@@ -249,7 +249,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>Network</code></td>
-<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code> or <code>perFingerInverse</code>. See <a href="#network">The extrinsic network</a>.</td>
+<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>. See <a href="#network">The extrinsic network</a>.</td>
 </tr>
 <tr>
 <td><code>Core.Constituents</code></td>
@@ -353,8 +353,8 @@ The capacitances are the charges' derivatives, which circuitRF takes for you:</p
 </table>
 <p>Constant <code>Cgs</code>, <code>Cgd</code> and <code>Cds</code> are <code>Qg = Cgs·vgs + Cgd·(vgs − vds)</code> and <code>Qd = Cds·vds − Cgd·(vgs − vds)</code>, which is
 what the example writes. <code>Cm</code>, a transcapacitance, is allowed and kept; it makes <code>∂Qd/∂vgs</code> differ from <code>∂Qg/∂vds</code>.</p>
-<p><strong>Every constituent describes the base periphery</strong>: the device of <code>BasePeriphery.Fingers</code> fingers. An instance's <code>N</code>
-multiplies all four by <code>N/N0</code>. Write the currents and charges of the device you measured or simulated, not of one
+<p><strong>Every constituent describes the base periphery</strong>: the device of <code>BasePeriphery.Fingers</code> fingers of
+<code>BasePeriphery.UnitWidth</code>. An instance's <code>N</code> and <code>W</code> multiply all four by <code>N·W/(N0·W0)</code>. Write the currents and charges of the device you measured or simulated, not of one
 finger.</p>
 <h2 id="equation">Equation constituents</h2>
 <pre><code class="language-json">&quot;Id&quot;: {
@@ -394,9 +394,11 @@ name and the pin names are yours; inside the device the last three are always ca
 named <code>0</code> is refused, and <code>0</code> inside the block is ground.</li>
 <li><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
 line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</li>
-<li><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0) or <code>perFingerInverse</code>
-(× N0/N). The usual choice is series resistances <code>perFingerInverse</code>, intrinsic capacitances <code>perFinger</code>, and pad
-capacitances and inductances <code>fixed</code>. A rule naming no variable is refused.</li>
+<li><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
+(× N0/N), <code>perPeriphery</code> (× N·W/(N0·W0)), <code>perPeripheryInverse</code> (× N0·W0/(N·W)) or <code>perWidthPerFingerInverse</code>
+(× W·N0/(W0·N)), with <code>W</code> the instance's unit gate width and <code>W0</code> the base periphery's. The usual choice is the gate
+resistance <code>perWidthPerFingerInverse</code>, source and drain resistances <code>perPeripheryInverse</code>, intrinsic capacitances
+<code>perPeriphery</code>, and pad capacitances and inductances <code>fixed</code>. A rule naming no variable is refused.</li>
 <li><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
 element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</li>
 <li><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first

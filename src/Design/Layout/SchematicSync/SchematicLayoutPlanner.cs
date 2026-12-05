@@ -1590,6 +1590,21 @@ public static partial class SchematicLayoutPlanner
 
             kitGeneratorId = kitGenerator;
         }
+        else if (CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef, workspaceRootDir) is { Layout: { Length: > 0 } deviceGenerator } device)
+        {
+            // A process kit's device whose Devices entry names its layout generator (brief-pk-6 R-pk6-3) is placed as that
+            // generator, drawing that device: the model part's own parameters (N, W) as the cell's, and the device's name.
+            if (!PCellRegistry.TryGet(deviceGenerator, out _))
+            {
+                resolveWarning = $"its process device \"{device.Name}\" is drawn by the generator \"{deviceGenerator}\", which is not " +
+                                 "registered in this workspace";
+                return null;
+            }
+            kitGeneratorId = deviceGenerator;
+            cellParameters = [.. CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelSymbolProvider.Ccell(comp.CellRef!, schematicDir, workspaceRootDir)?.Parameters ?? [],
+                              new CcellParameter { Name = FetPCell.DeviceParam, DefaultExpression = $"\"{device.Name}\"" }];
+            generatorCellDir = CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.Resolve(comp.CellRef, schematicDir, workspaceRootDir, out _)?.ModelDir;
+        }
         else if (comp.CellRef is not null)
         {
             if (ExternalCellRef.ResolveCellDir(comp.CellRef, schematicDir) is not { } cellAbsDir)

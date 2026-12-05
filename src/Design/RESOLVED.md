@@ -26475,6 +26475,8 @@ ones flag — the per-port numbers themselves are the finding. Gate: `PortLossLi
   `perFinger` and `perFingerInverse` cannot express. Adding a rule changes three files together: the `.cmc` network
   scaling (`CmcExtrinsic` / its settings), the `.cmodel` writer and reader (`CmodelFile`), and the Verilog-A export
   (`src/Design/Modeling/VerilogA/CmodelVerilogA.cs`, where each value's scaling is written). Deferred to its own brief.
+  **Partly resolved (PK-6, 2026-12-04):** unit-width rules were added, one per variable — see the PK-6 section at the
+  end. A value that is a SUM of a fixed and a per-finger part is still not expressible.
 
 ## DFR32-1 — the default air box: R-1 measured, and it is a No-go (2026-10-30)
 
@@ -33406,4 +33408,43 @@ pinched-off input sits near |Γ| = 1, where a fraction of a degree reads as a VS
   however large.
 - A refused S item, such as an `SBiases` pair the data does not hold, becomes a "not validated" note. Like every refused
   item, it does not fail the run's `Passed`; that is the existing behaviour for all refusals.
+
+## PK-6 — unit-width scaling, rules chosen from sizes, and the FET generator (2026-12-04)
+
+**`W` is an instance parameter of ComposedFET.** Blank is the model's `W0`, so every design placed before it is unchanged:
+the elaborator snaps a ratio within 1e-12 of 1 to exactly 1, and the synthesized cell's name gains `,W=…` only when the
+ratio is not 1. That keeps the cell cache key, and every netlist written before, identical. A value outside (0, 1 cm) is
+refused: a bare `W=75` (75 m) is the expected mistake.
+- The ratio reaches four places that each scaled by `N/N0` on their own: `ComposedCoreModel._scale`,
+  `ComposedNetworkTemplate.Synthesize` (variables and the thermal R and C), `ComposedDcPoint.ThermalResistance` in
+  Harmonica, and the Verilog-A writer (`kN`, `th_rf`, `th_cf`). A fifth copy would scale the core and leave the thermal
+  network at the base width without any visible failure. The engine test compares a non-base `N` and `W` against a
+  hand-scaled netlist to 1e-12, which catches that.
+- `ModelValidation` used `Model.BasePeriphery.Fingers` as the bench's `N`. Validating a family model against another
+  size's document therefore placed it at the model's own size. It now reads the document's periphery and passes `W`.
+- Writing `W` into the `.va` changes the shipped example's bytes, so `gan_4x125.va` was regenerated from its `.cmodel`
+  (the shipped-example test compares them byte for byte).
+
+**`model scale` chooses rules from per-size values, not from a joint refit.** A joint fit would make every step
+periphery-aware. Choosing one rule per variable from separately fitted sizes uses the existing fits unchanged and
+reports which rules the data cannot separate. Ties are detected from the factors at the measured sizes, not from equal
+errors: two rules can both have a large error and still be distinguishable.
+
+**The FET generator (`FetPCell`, generator id `FET`).** It reads a process device's new `Artwork` (layers by name, the
+prose dimensions) and takes every other dimension from the DRC rules through `MmicArt` and `MmicStackResolver`, the
+same resolution the MMIC passives use. A substrate via is the stackup Via spanning the base metal to a ground-reference
+conductor.
+- A built-in generator had no declared interface, so the planner pushed every row of a placed cell through the numeric
+  resolver. A kit device's rows include `Temp` (a word, `temp`) and the generator needs `Source` and `Device` as words.
+  `PCellRegistry` now gives built-ins an optional declared interface (`_builtInDeclared`); the FET's is the first.
+  Built-ins without one behave as before.
+- A placed kit device (`vendormodel://<kit>/Devices/<name>`) is placed as the generator its `Devices` entry names
+  (`SchematicLayoutPlanner`, ahead of the plain cell branch) and typed as that generator's part in LVS
+  (`DeviceTypes.OfSchematic`). With only one of the two, LVS reports the device as a type mismatch ("FET-A" against
+  "FET"). Both read the device through `ProcessKits.DeviceOf`, the identity `InstanceProblems` already used: the
+  library is a process kit, and the last path segment is the device name.
+- `LayoutDesignFlatten.Flatten` takes the CELL folder as its root and appends `layout/` itself. Passing the layout
+  folder resolves nothing, and the result reports every instance as unresolved.
+- A contact too narrow to hold a post with its enclosures is widened, and the generator says so. Without that, the
+  rules decide the contact width and the post rules then fail inside the generator's own artwork.
 

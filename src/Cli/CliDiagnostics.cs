@@ -5492,7 +5492,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ModelNoun(string noun) => Diagnostic.Create(
         "cli.model.noun", DiagnosticSeverity.Error,
-        "model: expected new, import, deembed, fit, check-charge, explain, export, validate or report before the path, got '{noun}'.",
+        "model: expected new, import, deembed, fit, check-charge, explain, export, validate, report, sweep or scale before the path, got '{noun}'.",
         ("noun", noun));
 
     public static Diagnostic ModelUnknownOption(string option) => Diagnostic.Create(

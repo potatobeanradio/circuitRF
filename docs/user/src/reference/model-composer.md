@@ -745,18 +745,35 @@ not combined, in either coupling.
 ## Periphery scaling {#scaling}
 
 A model records the measured device's finger count `N0` and unit gate width `W0`. Export needs both. An instance's `N`
-scales the model:
+and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the model:
 
 | What | Scales by |
 |---|---|
-| The core (`Id`, `Ig`, `Qg`, `Qd`) | `N/N0` |
-| A network value, by its rule | `fixed`, `perFinger` (`N/N0`) or `perFingerInverse` (`N0/N`) |
-| `Rth`, `Cth` | `N0/N`, `N/N0` |
+| The core (`Id`, `Ig`, `Qg`, `Qd`) | `N·W/(N0·W0)` |
+| A network value, by its rule | see below |
+| `Rth`, `Cth` | `N0·W0/(N·W)`, `N·W/(N0·W0)` |
 | Trap time constants | Not scaled |
 
-For the GaN two-shell network the series resistances are `perFingerInverse`, the inner capacitances `perFinger`, and the
-pad capacitances, inductances and mutual `fixed`. Every rule can be changed per value. `m` places whole devices in
-parallel, so `m=2 N=8` is two 8-finger devices.
+| Rule | Factor | Typically |
+|---|---|---|
+| `fixed` | 1 | pad capacitances, inductances, mutuals |
+| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
+| `perFingerInverse` | `N0/N` | a per-finger resistance |
+| `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
+| `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
+| `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
+
+A new document's stock network starts with the gate resistance `perWidthPerFingerInverse`, the source and drain
+resistances `perPeripheryInverse`, and (GaN two-shell) the inner capacitances `perPeriphery`; everything else is
+`fixed`. Every rule can be changed per value. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
+
+**Rules from several sizes.** Fit each measured size as its own `.cmc` (the network step at least), then
+`model scale <base.cmc> --sizes <a.cmc>,<b.cmc>` (`model noun=scale path=… sizes=[…]`) chooses each network value's
+rule from the sizes and writes it into the base document. The report gives each value's rule, its RMS error across the
+sizes and the next-best rule; `--dry-run` writes nothing. Sizes that share a width cannot tell `perFinger` from
+`perPeriphery`, and the report says so. Export again, then validate the family model against each other size:
+`model validate <size.cmc> --model <family.cmodel>` places it at that document's own size. The core's scaling with
+total periphery is checked there; nothing fits it.
 
 ## Passive models {#passive-models}
 

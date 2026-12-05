@@ -22,7 +22,7 @@ public static class ComposedDcPoint
 
     /// <summary>
     /// <c>Rth,DC</c>, K/W: the sum of the model's Foster ladder at the device's ambient (clamped to the model's range as the
-    /// elaborator clamps it), scaled to <c>N</c> fingers. Zero for a model that does not self-heat.
+    /// elaborator clamps it), scaled to <c>N</c> fingers of unit width <c>W</c>. Zero for a model that does not self-heat.
     /// </summary>
     public static double ThermalResistance(ComposedCoreModel core, double ambientC)
     {
@@ -30,7 +30,7 @@ public static class ComposedDcPoint
         if (model.Thermal is not { } thermal) return 0.0;
         var t = model.Temperature;
         double ambient = t.Mode == TemperatureMode.Range ? Math.Clamp(ambientC, t.Tmin, t.Tmax) : ambientC;
-        return thermal.RthAt(ambient) * PeripheryScaling.Factor(PeripheryScaling.PerFingerInverse, core.N, core.Loaded.N0);
+        return thermal.RthAt(ambient) * PeripheryScaling.Factor(PeripheryScaling.PerPeripheryInverse, core.N, core.Loaded.N0, core.WidthRatio);
     }
 
     /// <summary>

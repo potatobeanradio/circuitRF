@@ -15,6 +15,9 @@ public sealed class LoadedComposedModel
     /// <summary>The base finger count <c>N0</c>.</summary>
     public int N0 => Model.BasePeriphery.Fingers;
 
+    /// <summary>The base unit gate width <c>W0</c>, metres.</summary>
+    public double W0 => CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) ?? double.NaN;
+
     internal LoadedComposedModel(string path, ComposedModel model)
     {
         Path    = path;

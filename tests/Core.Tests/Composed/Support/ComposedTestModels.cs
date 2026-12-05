@@ -120,12 +120,12 @@ public static class ComposedTestModels
     /// on <c>gi si di si</c>.
     /// </summary>
     public static string ReferenceCell(string name, double coreScale = 1.0,
-                                       double resistorScale = 1.0, double innerCapScale = 1.0)
+                                       double resistorScale = 1.0, double innerCapScale = 1.0, double? gateResistorScale = null)
     {
         string k = coreScale.ToString("R");
         string elements = GanElements
             .Replace("P4", "gi").Replace("P5", "di").Replace("P6", "si")
-            .Replace("R=rg", $"R={(5.2 * resistorScale):R}").Replace("R=rd", $"R={(9.2 * resistorScale):R}")
+            .Replace("R=rg", $"R={(5.2 * (gateResistorScale ?? resistorScale)):R}").Replace("R=rd", $"R={(9.2 * resistorScale):R}")
             .Replace("R=rs", $"R={(6.6 * resistorScale):R}")
             .Replace("C=Cpgi", $"C={(4.9e-15 * innerCapScale):R}").Replace("C=Cpdi", $"C={(21e-15 * innerCapScale):R}")
             .Replace("C=Cpdgi", $"C={(1e-15 * innerCapScale):R}");

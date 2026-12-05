@@ -2844,13 +2844,13 @@ public sealed partial class Elaborator
 
     /// <summary>The cell each distinct (<c>.cmodel</c>, <c>N</c>, <c>m</c>) elaborates as, built once
     /// per elaboration. Never added to a library, the palette or a file.</summary>
-    private readonly Dictionary<(string Path, long Stamp, int N, double M, bool ThermalPin, double DeviceC, ComposedSwitches Switches,
+    private readonly Dictionary<(string Path, long Stamp, int N, double W, double M, bool ThermalPin, double DeviceC, ComposedSwitches Switches,
                                  double Rth, double Cth), Cell> _composedCells = [];
 
     /// <summary>What a ComposedFET line may carry: its model, size and multiplier, and the instance switches
     /// (brief-modelcomposer-21). <c>Symbol</c> is the schematic's alone and is read by nothing here.</summary>
     private static readonly string[] ComposedParams =
-        ["File", "N", MultiplierParamName, "M", "Symbol", RthParam, CthParam, TempParam, .. ComposedSwitches.Names];
+        ["File", "N", ComponentModelFactory.ComposedWidthParam, MultiplierParamName, "M", "Symbol", RthParam, CthParam, TempParam, .. ComposedSwitches.Names];
 
     /// <summary>A placed device's own thermal resistance (°C/W) and capacitance (J/°C), at its finger count, in place of the
     /// model's scaled ones. Blank is the model's.</summary>
@@ -2880,7 +2880,7 @@ public sealed partial class Elaborator
         foreach (var ov in inst.Overrides)
             if (!ComposedParams.Contains(ov.Name, StringComparer.Ordinal))
                 throw new InvalidOperationException(
-                    $"{who}: '{ov.Name}' is not a parameter of a ComposedFET; it takes File, N, m, Rth, Cth, Temp, " +
+                    $"{who}: '{ov.Name}' is not a parameter of a ComposedFET; it takes File, N, W, m, Rth, Cth, Temp, " +
                     string.Join(", ", ComposedSwitches.Names.SkipLast(1)) + " and " + ComposedSwitches.Names[^1] + ".");
 
         try { switches = ComposedSwitches.Read(inst.Overrides, ov => EvalOverride(inst, ov, parentScope)); }
@@ -2924,6 +2924,16 @@ public sealed partial class Elaborator
             catch (ParameterRefusalException ex) { throw new ParameterRefusalException($"'{childPath}': {ex.Message}"); }
         }
 
+        // W, the unit gate width (PK-6 R-pk6-1): blank is the model's W0, so a model placed before W existed is unchanged.
+        double widthRatio = 1.0;
+        if (inst.Overrides.FirstOrDefault(o => o.Name == ComponentModelFactory.ComposedWidthParam) is { } wOv
+            && !string.IsNullOrWhiteSpace(wOv.Expression))
+        {
+            try { widthRatio = ComponentModelFactory.ComposedWidthRatio(EvalOverride(inst, wOv, parentScope), loaded.W0); }
+            catch (ParameterRefusalException ex) { throw new ParameterRefusalException($"'{childPath}': {ex.Message}"); }
+            if (Math.Abs(widthRatio - 1.0) < 1e-12) widthRatio = 1.0;
+        }
+
         double m = 1.0;
         foreach (string mName in (string[])[MultiplierParamName, "M"])
             if (inst.Overrides.FirstOrDefault(o => o.Name == mName) is { } mOv)
@@ -2962,7 +2972,7 @@ public sealed partial class Elaborator
         }
 
         long stamp = File.GetLastWriteTimeUtc(file).Ticks;
-        var key = (file, stamp, n, m, thermalPin, deviceC, switches, rth, cth);
+        var key = (file, stamp, n, widthRatio, m, thermalPin, deviceC, switches, rth, cth);
         if (_composedCells.TryGetValue(key, out var cached)) return cached;
 
         var coreParams = new List<ParameterAssignment>
@@ -2970,6 +2980,8 @@ public sealed partial class Elaborator
             new("File", $"\"{file}\""),
             new("N", n.ToString(CultureInfo.InvariantCulture)),
         };
+        if (widthRatio != 1.0)
+            coreParams.Add(new(ComponentModelFactory.ComposedWidthParam, ComposedNetworkTemplate.Literal(widthRatio * loaded.W0)));
         if (deviceC != _ambientC) coreParams.Add(new(TempParam, deviceC.ToString("R", CultureInfo.InvariantCulture)));
         if (m != 1.0) coreParams.Add(new(MultiplierParamName, ComposedNetworkTemplate.Literal(m)));
         // The cell's R and C stamp the thermal network; the core is told an instance's own values only to report its pole.
@@ -2988,7 +3000,9 @@ public sealed partial class Elaborator
         var t = loaded.Model.Temperature;
         double ambient = t.Mode == TemperatureMode.Range ? Math.Clamp(deviceC, t.Tmin, t.Tmax) : deviceC;
         var cell = loaded.Network.Synthesize(
-            $"ComposedFET({Path.GetFileName(file)},N={n})", n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth);
+            widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
+                              : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
+            n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio);
         _composedCells[key] = cell;
         return cell;
     }

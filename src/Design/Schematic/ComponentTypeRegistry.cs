@@ -1907,6 +1907,8 @@ public static class ComponentTypeRegistry
         "File"   => "The .cmodel to place — a model the Model Composer exported.",
         "N"      => "The finger count. Blank is the model's own base finger count; the intrinsic device "
                   + "and each network element scale from it by the rule the model records.",
+        "W"      => "The unit gate width: one finger's width. Blank is the model's own; the intrinsic device scales with the "
+                  + "total periphery N·W, and each network element by the rule the model records.",
         "Symbol" => "The symbol drawn: a library symbol's name or a .csym path relative to the .cmodel. "
                   + "Blank is the model's own. Its pins 1, 2 and 3 are g, d and s; a pin 4 is the thermal node t.",
         "Rth"    => "This device's thermal resistance, °C/W, at its finger count. Blank is the model's own, scaled to N. "
@@ -3891,7 +3893,7 @@ public static class ComponentTypeRegistry
             // design full of such devices, swept over a few hundred points, carries thousands of
             // result names, and a user studying one device can stop paying for the rest. Absent means
             // true as well, so a schematic saved before this existed behaves identically.
-            // A composed FET: the .cmodel, the finger count (blank = the model's own N0) and the symbol
+            // A composed FET: the .cmodel, the finger count (blank = the model's own N0), the unit width W (blank = W0) and the symbol
             // (blank = the model's own). Symbol is artwork and never reaches the engine. Rth and Cth (blank = the
             // model's, scaled to N) set this device's own thermal network; Temp (blank = the design's temp) its temperature.
             // The ten instance switches (brief-modelcomposer-21, -22) follow, seeded at their defaults — the model as fitted —
@@ -3900,6 +3902,7 @@ public static class ComponentTypeRegistry
                 return [
                     new("File",   "",     "", true,  UnitDimension.None),
                     new("N",      "",     "", true,  UnitDimension.None),
+                    new("W",      "",     "um", false, UnitDimension.Length),
                     new("Symbol", "",     "", false, UnitDimension.None),
                     new("Rth",    "",     "", false, UnitDimension.None),
                     new("Cth",    "",     "", false, UnitDimension.None),

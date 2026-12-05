@@ -4,7 +4,7 @@ slug: reference/process-kits.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Process Kits
 lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.
-keywords: process kit, PDK, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
+keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout, airbridge, substrate via, Artwork, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
 ---
 
 <nav class="toc">
@@ -14,6 +14,7 @@ keywords: process kit, PDK, foundry, design manual, model handbook, technology, 
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
+<li><a href="#families">Transistor families and their layout</a></li>
 <li><a href="#traps">Traps</a></li>
 </ol>
 </nav>
@@ -132,11 +133,14 @@ available* are being built.
    - `model noun=export output=models/fet.cmodel`, then `noun=validate` against every data set. Each power sweep reports
      its small-signal gain, and its output power and PAE at P3dB (P1dB if the sweep stops short of 3 dB), with the
      numbers in `--json`.
+   - A family measured at several sizes: see [Transistor families](#families).
 9. **Publish each device** so a schematic can place it: Model Composer's Export to Library, or
    `create what=libraryPart cell=<model.cmodel> library=<kit> category=Devices part=<device>`
    (`export part` on the command line). Publish again after a refit; every design on the kit picks it up.
-   A device parameter spelled differently on the part (the finger count is `N` on a published FET) names
-   it in `Instance`, and `check` on a schematic reports a placed device outside its validated range.
+   A device parameter spelled differently on the part (the finger count is `N` and the unit width `W` on a
+   published FET) names it in `Instance`, and `check` on a schematic reports a placed device outside its validated
+   range. A transistor whose `Devices` entry has `Layout` `FET` and an `Artwork` is drawn by the FET generator
+   when Update Layout places it (see [its layout](#fet-layout)).
 10. **Design on the kit.** File ▸ New Workspace…, Technology ▸ Process kit…, or `create what=workspace
     processKit=<kit>`. The workspace REFERENCES the kit, it never copies it: its technology is the kit's
     `.ctech` and the kit's devices are a part library under the kit's name. A fix to the kit reaches every
@@ -219,6 +223,68 @@ The contacts alternate source and drain along the channel. With an even finger c
 the source; with an odd count the artwork does not say, and the run reports which it took. For the gate
 and the contacts to reach the metal drawn over them, list the ohmic and gate layers as drawing layers of
 the first metal's stackup conductor: two drawing layers of one conductor are one net where they overlap.
+
+<h2 id="families">Transistor families and their layout</h2>
+
+A handbook declares each transistor family scalable in finger count `N` and unit gate width `W`, and measures
+it at a few sizes. A family is one model, fitted at one size and scaled to the rest:
+
+1. **Fit every measured size** as its own `.cmc` in `fits/`, each with its own `fingers` and `unitWidth`, as in
+   step 8 of [the method](#method). The network step at least; the base size (the one with the most data,
+   usually the one with loadpull) all the way to export.
+2. **Choose the scaling rules from the sizes:** `model noun=scale path=fits/fet-4x50.cmc
+   sizes=["fits/fet-2x50.cmc","fits/fet-4x100.cmc"]` (`model scale … --sizes a,b` on the command line). Each
+   network value gets the rule that carries the base value to every other size with the smallest error:
+
+   | Rule | Factor | Typically |
+   |---|---|---|
+   | `fixed` | 1 | pad capacitances, inductances |
+   | `perFinger` | `N/N0` | per-finger manifold parasitics |
+   | `perFingerInverse` | `N0/N` | a per-finger resistance |
+   | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
+   | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
+   | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
+
+   Run it with `dryRun=true` first and read each line: the rule, its RMS error across the sizes, the next
+   best, and any rules the sizes cannot tell apart. Then export the base size again.
+3. **Validate the family at every other size:** `model noun=validate path=fits/fet-2x50.cmc
+   model=models/fet.cmodel` places the family model at that document's size and compares it with that size's
+   DC, S-parameters and loadpull. The core's currents and charges scale with `N·W` by construction; this is
+   where that is checked.
+4. **Record what misses.** A size outside the tolerances stays in `ValidatedSizes` only if the kit's own model
+   misses as much; otherwise say in the device's `Description` which sizes miss and by how much.
+
+<h3 id="fet-layout">The transistor's layout</h3>
+
+The `FET` layout generator draws a multi-finger transistor from the technology alone. Name it in the device's
+`Layout` and give the device an `Artwork`:
+
+```json
+{ "Name": "FET-A", "Kind": "Fet", "Layout": "FET",
+  "Artwork": { "Gate": "Gate", "Ohmic": "Ohmic", "Active": "Mesa", "ContactGap": 8 } }
+```
+
+| Artwork field | Meaning | Absent |
+|---|---|---|
+| `Gate`, `Ohmic`, `Active` | the drawing layers, by their names in the layer table | required |
+| `Marker` | a recognition layer drawn over the device | none drawn |
+| `GateLength` (µm) | the gate finger's width | the gate layer's minimum width |
+| `ContactWidth` (µm) | an ohmic contact's width across the fingers | the ohmic layer's minimum width, else three smallest features |
+| `ContactGap` (µm) | source-to-drain space, the gate centred in it | gate length plus twice the gate-to-ohmic separation rule |
+| `Source` | `Via` or `Airbridge`, when an instance does not say | `Via` if the process has a substrate via |
+
+The generator's parameters are `N`, `W`, `Source` and `Device` (the device whose artwork it draws; a placed kit
+device passes its own name). It draws `N` fingers of length `W` across one active island, fed from a gate bus
+on one side only; `N + 1` ohmic contacts alternating source and drain, each with base metal inside it; the
+drains joined on the bridge metal to a drain manifold; and the sources joined by an air bridge to a pad
+above and below the island, each with a substrate via in the `Via` variant. Enclosures, the via's size and its
+pad come from the design rules, so the device it draws meets them; the rules a manual states in words (one-sided
+feed, the contact spacing, the finger shape) are what it draws by construction - record those as `Prose`
+unchecked rules naming the generator. The pins sit on base metal at the pad edges, the plane the model was
+fitted at: 1 the gate, 2 the drain, 3 the source.
+
+`lvs` reads a placed device as the generator's part, and `lvs --recognize` reads the drawn fingers back with
+the transistor `DeviceRules` entry, so the two agree on `NOF` and `UGW`.
 
 <h2 id="traps">Traps</h2>
 
@@ -305,6 +371,15 @@ What goes wrong, how it shows, and what to do.
 - **Gate current turns positive at high drive.** Near compression the gate conducts forward, and a
   power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
   until that point and then departs from both.
+- **Sizes of one width cannot separate the width rules.** With 2×50 and 4×50 µm only, `perFinger` and
+  `perPeriphery` predict the same thing, and `model scale` reports a tie and keeps the current rule. A size
+  of another width (4×100) settles it; without one, the rule for `W` is an assumption, and the device's
+  `Description` should say so.
+- **A per-size network fit that is poorly determined poisons the rule choice.** A resistance at its bound
+  at one size (zero, for lack of a cold forward point) reads as a rule nothing explains. Lock it to the
+  same evidence at every size, or leave that value out of the choice by tying it.
+- **The validated sizes of the PCell are the model's.** The generator draws any `N` and `W`; outside the
+  device's parameter range `check` reports the placed instance, and the model there is an extrapolation.
 - **A kit with no published device adds only its technology** to a new workspace: there is no part
   library to reference yet. Publish, then add the kit again.
 - **A tool kit's "model accuracy" project holds a test setup**, not simulated results: data-file names

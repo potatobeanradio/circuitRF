@@ -247,6 +247,7 @@ public static class CmodelVerilogA
         private const string ThermalPin = ComposedNetworkTemplate.ThermalNet, ThermalNode = "ti", DispersionNode = "x";
 
         private readonly int _n0 = model.BasePeriphery.Fingers;
+        private readonly double _w0 = CmodelFile.UnitWidthMetres(model.BasePeriphery.UnitWidth) ?? double.NaN;
         private readonly bool _range = model.Temperature.Mode == TemperatureMode.Range;
         private readonly bool _exchange = model.Core.Symmetry == DrainSourceSymmetry.Exchange;
         private readonly bool _drift = model.Core.Qg.Method == Constituent.DriftMethod;
@@ -314,6 +315,7 @@ public static class CmodelVerilogA
             names.Own("qh", "the module's function 'qh'");
 
             names.OwnParameter("N", "the finger count N");
+            names.OwnParameter("W", "the unit gate width W");
             names.OwnParameter("Temp", "the device temperature Temp");
             names.OwnParameter(ElaborationNames.Rth, "the thermal resistance Rth");
             names.OwnParameter(ElaborationNames.Cth, "the thermal capacitance Cth");
@@ -322,6 +324,8 @@ public static class CmodelVerilogA
 
             Parameter("N", "integer", Num0(_n0), "from [1:inf)", "-",
                       $"finger count, a whole number; the model was measured at N0 = {_n0} ({Ascii(model.BasePeriphery.UnitWidth)} each)");
+            Parameter("W", "real", Num(_w0), "from (0:inf)", "m",
+                      $"unit gate width, one finger's; the model was measured at W0 = {Ascii(model.BasePeriphery.UnitWidth)}");
             Parameter("Temp", "real", Num(TempUnset), $"from [{Num(TempUnset)}:inf)", "degC",
                       "the device's temperature; unset follows the simulator's" +
                       (_range ? $", clamped to the model's {Num(model.Temperature.Tmin)} to {Num(model.Temperature.Tmax)} degC"
@@ -347,6 +351,9 @@ public static class CmodelVerilogA
                               {
                                   PeripheryScaling.PerFinger => ", scaled x N/N0 (perFinger)",
                                   PeripheryScaling.PerFingerInverse => ", scaled x N0/N (perFingerInverse)",
+                                  PeripheryScaling.PerPeriphery => ", scaled x N*W/(N0*W0) (perPeriphery)",
+                                  PeripheryScaling.PerPeripheryInverse => ", scaled x N0*W0/(N*W) (perPeripheryInverse)",
+                                  PeripheryScaling.PerWidthPerFingerInverse => ", scaled x W*N0/(W0*N) (perWidthPerFingerInverse)",
                                   _ => "",
                               });
                 }
@@ -791,7 +798,7 @@ public static class CmodelVerilogA
                   "// ambient, K). Leave t unconnected and the model heats on its own network; wire it and whatever is attached\n" +
                   "// sits in parallel with that network.");
             sb.Append(" Every current, charge and network value scales from the\n");
-            sb.Append($"// measured device's N0 = {_n0} fingers to N; the host's own device multiplier (m) multiplies the whole\n");
+            sb.Append($"// measured device's N0 = {_n0} fingers of W0 = {Ascii(model.BasePeriphery.UnitWidth)} to N of W; the host's own device multiplier (m) multiplies the whole\n");
             sb.Append("// device, so the module declares none.\n");
             sb.Append("//\n");
             sb.Append("// Parameters: name, unit, default, meaning.\n");
@@ -823,9 +830,9 @@ public static class CmodelVerilogA
 
         private void Periphery(StringBuilder sb)
         {
-            sb.Append($"    // Periphery: N fingers of a device measured at N0 = {_n0}\n");
-            sb.Append($"    kN = N/{Num0(_n0)}.0;\n");
-            foreach (string s in network!.ScalingStatements(_n0)) sb.Append($"    {s}\n");
+            sb.Append($"    // Periphery: N fingers of W of a device measured at N0 = {_n0} of W0\n");
+            sb.Append($"    kN = (N/{Num0(_n0)}.0)*(W/{Operand(_w0)});\n");
+            foreach (string s in network!.ScalingStatements(_n0, Operand(_w0))) sb.Append($"    {s}\n");
         }
 
         private void Temperature(StringBuilder sb)
@@ -867,9 +874,10 @@ public static class CmodelVerilogA
             if (_thermal is not { } th) return;
             double rSum = th.Rth, cSum = th.Poles.Sum(p => p.Cth);
             string n0 = Num0(_n0) + ".0";
-            sb.Append("\n    // Thermal: Rth x N0/N, its slope taken at the ambient, and Cth x N/N0 - or the instance's own Rth and Cth\n");
-            sb.Append($"    th_rf = ({ElaborationNames.Rth} > 0.0) ? {ElaborationNames.Rth}/{Operand(rSum)} : ({Operand(rSum)} + {Operand(th.RthSlope)}*(Tamb - {Operand(th.Tref)}))/{Operand(rSum)}*({n0}/N);\n");
-            sb.Append($"    th_cf = ({ElaborationNames.Cth} > 0.0) ? {ElaborationNames.Cth}/{Operand(cSum)} : N/{n0};\n");
+            string w0 = Operand(_w0);
+            sb.Append("\n    // Thermal: Rth x N0*W0/(N*W), its slope taken at the ambient, and Cth x N*W/(N0*W0) - or the instance's own Rth and Cth\n");
+            sb.Append($"    th_rf = ({ElaborationNames.Rth} > 0.0) ? {ElaborationNames.Rth}/{Operand(rSum)} : ({Operand(rSum)} + {Operand(th.RthSlope)}*(Tamb - {Operand(th.Tref)}))/{Operand(rSum)}*({n0}/N)*({w0}/W);\n");
+            sb.Append($"    th_cf = ({ElaborationNames.Cth} > 0.0) ? {ElaborationNames.Cth}/{Operand(cSum)} : (N/{n0})*(W/{w0});\n");
             sb.Append($"    {T} = Tamb + ((SelfHeating) ? potential({ThermalNode}) : 0.0);\n");
             sb.Append($"    // the terminal joins {ThermalNode} only when it is wired; left unconnected it is grounded on its own, and the\n");
             sb.Append("    // network, which stays on the internal node, keeps heating\n");
@@ -887,7 +895,7 @@ public static class CmodelVerilogA
 
         private void Core(StringBuilder sb)
         {
-            sb.Append("\n    // The core, on (gi, si) and (di, si), times N/N0\n");
+            sb.Append("\n    // The core, on (gi, si) and (di, si), times N*W/(N0*W0)\n");
             sb.Append("    vgs = V(gi, si);\n");
             sb.Append("    vds = V(di, si);\n");
             sb.Append("    ugs = vgs;\n");

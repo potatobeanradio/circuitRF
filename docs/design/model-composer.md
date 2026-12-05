@@ -263,16 +263,51 @@ the FET family's arrangement and the elaborator's same three-to-four net expansi
 
 ### 4.3 Periphery scaling (R-mc1-7, D9)
 
-`PeripheryScaling` holds the rules by name: `fixed` (×1, the default), `perFinger` (×N/N0),
-`perFingerInverse` (×N0/N). A later rule adds a name and a factor. `N` must be a positive whole number;
-anything else is refused with a sentence saying `N` is a finger count.
+A device is `N` fingers of unit gate width `W`; the model was measured at `N0 × W0` (`BasePeriphery`). `W` is an instance
+parameter beside `N`: blank is `W0`, so every design placed before it existed elaborates exactly as before, and a value
+that is not a positive length below a centimetre is refused with a sentence saying `W` is one finger's width, stated
+with its unit (a bare `W=75` is 75 m).
+
+`PeripheryScaling` holds the rules by name (PK-6 R-pk6-1). They are the parts of an affine periphery law — each part of
+a network value either fixed, or proportional to one of `N`, `1/N`, `N·W`, `1/(N·W)` or `W/N`:
+
+| Rule | Factor | Typically |
+|---|---|---|
+| `fixed` (the default) | 1 | pad capacitances, feed and manifold inductances, mutuals |
+| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
+| `perFingerInverse` | `N0/N` | a per-finger resistance in parallel |
+| `perPeriphery` | `N·W/(N0·W0)` | the intrinsic capacitances, which grow with the gate's total periphery |
+| `perPeripheryInverse` | `N0·W0/(N·W)` | the source and drain access resistances |
+| `perWidthPerFingerInverse` | `W·N0/(W0·N)` | the gate resistance: a finger's own grows with its length, and the fingers are in parallel |
+
+Every rule is 1 at the base periphery; the three that read no `W` are the finger-count rules they always were, so a
+`.cmodel` written before PK-6 means what it meant. The stock networks choose the periphery rules for a new document:
+gate resistance `perWidthPerFingerInverse`, access resistances `perPeripheryInverse`, the GaN two-shell's inner
+capacitances `perPeriphery`. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
+a finger count.
+
+**The core** scales by `N·W/(N0·W0)` — its currents and charges with total periphery — by construction. Whether that
+holds for a family is a validation question, not a fitting one: `model validate <size.cmc> --model <family.cmodel>`
+places the family model at that document's own `N0 × W0` (`ModelValidation` reads the document's periphery and hands the
+bench an instance `W` when it differs from the model's), so the fit-data errors at another size are the family's
+scaling error there.
+
+**Choosing the network rules from data (`model scale`, `PeripheryScalingFit`).** Each measured size is fitted as its own
+`.cmc`, the network step at least, so every network variable has a value at every size. `model scale <base.cmc> --sizes
+a.cmc,b.cmc` scores every rule by the RMS of `ln(measured / predicted)` over the other sizes, carrying the base value
+by the rule's factor, and writes the best into the base document (`--dry-run` writes nothing). The fit is joint in the
+only sense the data allows: one rule per variable, explaining every size at once; per-size values are not refitted
+under a shared law. Two rules whose factors coincide at every measured size (sizes of one width cannot tell
+`perFinger` from `perPeriphery`) are a tie: the variable keeps its rule if it is among them, and the report names
+them. A variable with a non-positive value at any size, missing from a size, or tied to another is left alone and said
+so. A best rule above 25 % RMS is reported as not explaining the variable. Export again to use the rules.
 
 **The multiplier.** `m` identical devices in parallel multiplies every admittance by `m`. Inductors and
 mutuals are branch elements, which the device multiplier refuses, so their values (`L`, `M`) are divided
 by `m` instead; every other element, and the core, carries `m` and the engine's multiplier applies it.
 
-**The thermal network (MC-9)** scales like any other element: `Rth × N0/N`, `Cth × N/N0` (D9), and both carry `m`. The
-core's power scales by `N/N0` and by `m`, so `ΔT` depends on neither.
+**The thermal network (MC-9)** scales with the periphery: `Rth × N0·W0/(N·W)`, `Cth × N·W/(N0·W0)` (D9), and both carry
+`m`. The core's power scales by `N·W/(N0·W0)` and by `m`, so `ΔT` depends on neither.
 
 ### 4.4 Temperature (R-mc1-8, D8)
 
@@ -1731,10 +1766,11 @@ Each departure from the briefs, with its reason. The detail of each is in the `R
 
 ## 21. Open items
 
-- **Power-law and unit-width scaling.** Periphery scaling is by finger count only. The power law of [P1] eq. 5.9,
-  unit-width scaling ([T20]), and the affine rules of [L26] eqs. 21–30 (fixed parts plus parts proportional to `N`,
-  `1/N`, `W·N`, `W/N`, `1/(W·N)` and a source-via term) need data from two or three device sizes, which no step reads.
-  Rule names are a refusal-checked list, so they can be added without a format change.
+- **Power-law scaling and a source-via term.** The affine rules of §4.3 cover fixed, `N`, `1/N`, `N·W`, `1/(N·W)` and
+  `W/N` parts, one per variable. The power law of [P1] eq. 5.9, a variable that is a SUM of two parts (a fixed pad plus
+  a per-finger manifold), and a source-via inductance term are not rules; each is a name and a factor in
+  `PeripheryScaling` (a sum would need two factors per variable, a format change). The core's scaling with total
+  periphery is by construction and is validated, never fitted.
 - **Multi-time-constant traps.** `CaptureEmission` has one capture and one emission time per state; a measured
   recovery spanning decades needs a ladder of states per mechanism.
 - **Trap estimation from transient data.** The time constants are typed. A step that fits them to a drain-current

@@ -2076,6 +2076,13 @@ internal static class ToolCatalog
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the report's display as a PDF, one page per section."),
                     ],
                     "Write the Model Validation Report folder and its Data Display document."),
+                new("scale", ["model", "scale"],
+                    [new("path", true, "The base size's .cmc: its network variables take the rules chosen.")],
+                    [
+                        new("sizes",  "--sizes",   OptKind.StrList, "The other sizes' .cmc documents, each fitted (the network step at least) with its own N0 and W0."),
+                        new("dryRun", "--dry-run", OptKind.Flag,    "Report the choice and write nothing."),
+                    ],
+                    "Choose each network variable's periphery scaling rule (fixed, perFinger, perFingerInverse, perPeriphery, perPeripheryInverse, perWidthPerFingerInverse) from fitted documents of the same family at other sizes, and write it into the base document. Export again to use it; validate the family model against another size with validate path=<size.cmc> model=<family.cmodel>."),
                 new("sweep", ["model", "sweep"],
                     [new("path", true, "The passive .cmc the family is imported into.")],
                     [

@@ -267,16 +267,26 @@ public static class DeviceTypes
             return new DeviceType(kitKind == DeviceKind.Unknown ? DeviceKind.Cell : kitKind, null, generator) { Generator = generator };
         }
 
+        // A library cell its .ccell says a generator draws is that generator's part, as a kit part is: Update Layout places
+        // the generated cell, never the library folder. A built-in generator is its kind, as OfLayout reads the cell it drew.
+        DeviceType DrawnBy(string generator)
+            => TryGetSymbolKind(generator, out var builtIn)
+                ? new DeviceType(Of(builtIn), null, generator)
+                : new DeviceType(Of(comp.Symbol) is var k && k != DeviceKind.Unknown ? k : DeviceKind.Cell, null, generator) { Generator = generator };
+
+        // A process kit's device whose Devices entry names its generator is that generator's part too (brief-pk-6 R-pk6-3):
+        // Update Layout draws it with the generator, not as the published model folder.
+        if (CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.IsRef(comp.CellRef)
+            && CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef,
+                   CircuitRF.Design.Workspace.WorkspaceRootFinder.WorkspaceDirOf(schematicDir ?? "")) is { Layout: { Length: > 0 } deviceGenerator })
+            return DrawnBy(deviceGenerator);
+
         string? cellDir = comp.CellRef is { Length: > 0 } cellRef
             ? CircuitRF.Design.Workspace.ExternalCellRef.ResolveCellDir(cellRef, schematicDir)
             : null;
 
-        // A library cell its .ccell says a generator draws is that generator's part, as a kit part is: Update Layout places
-        // the generated cell, never the library folder. A built-in generator is its kind, as OfLayout reads the cell it drew.
         if (CircuitRF.Design.Cells.CellFolder.LayoutGeneratorOf(cellDir) is { } drawnBy)
-            return TryGetSymbolKind(drawnBy, out var builtIn)
-                ? new DeviceType(Of(builtIn), null, drawnBy)
-                : new DeviceType(Of(comp.Symbol) is var k && k != DeviceKind.Unknown ? k : DeviceKind.Cell, null, drawnBy) { Generator = drawnBy };
+            return DrawnBy(drawnBy);
 
         string? name = cellDir is { Length: > 0 } dir
             ? new System.IO.DirectoryInfo(dir).Name

@@ -41,6 +41,48 @@ public sealed class PeripheryScalingTests
         Assert.Equal(39.5e-12, Value("X1.L1", "L"), 1e-24);
     }
 
+    /// <summary>
+    /// PK-6 R-pk6-1: a device of a size between two measured ones — 6 fingers of 100 µm from a model measured at 4 × 125 µm —
+    /// is the hand-scaled netlist: the core × N·W/(N0·W0) = 1.2, the gate resistor × W·N0/(W0·N), the access resistors
+    /// × N0·W0/(N·W), the inner capacitors × N·W/(N0·W0), the rest unchanged.
+    /// </summary>
+    [Fact]
+    public void AFingerCountAndUnitWidthBetweenSizes_EqualsTheHandScaledNetlist()
+    {
+        var model = ComposedTestModels.Model(n0: 4) with
+        {
+            Network = new Core.Devices.Composed.ExtrinsicNetwork(ComposedTestModels.GanNetwork,
+            [
+                new("rg", Core.Devices.Composed.PeripheryScaling.PerWidthPerFingerInverse),
+                new("rd", Core.Devices.Composed.PeripheryScaling.PerPeripheryInverse),
+                new("rs", Core.Devices.Composed.PeripheryScaling.PerPeripheryInverse),
+                new("Cpgi", Core.Devices.Composed.PeripheryScaling.PerPeriphery),
+                new("Cpdi", Core.Devices.Composed.PeripheryScaling.PerPeriphery),
+                new("Cpdgi", Core.Devices.Composed.PeripheryScaling.PerPeriphery),
+            ]),
+        };
+        string path = ComposedTestModels.WriteTemp(model, "family.cmodel");
+        const double periphery = 6.0 * 100 / (4 * 125);
+        string composed = $"ComposedFET:X1 g d 0 File=\"{path}\" N=6 W=100 um\n";
+        string byHand   = ComposedTestModels.SddGlobals
+                        + ComposedTestModels.ReferenceCell("ref", coreScale: periphery, resistorScale: 1 / periphery,
+                                                           innerCapScale: periphery, gateResistorScale: 100.0 / 125 * 4 / 6)
+                        + "ref:X1 g d 0\n";
+
+        var a = Dc(Bench(-0.6, 6) + composed);
+        var b = Dc(Bench(-0.6, 6) + byHand);
+        foreach (string node in (string[])["X1.gi", "X1.di", "X1.si"])
+            Assert.True(Math.Abs(a[node] - b[node]) <= 1e-12 * Math.Max(Math.Abs(b[node]), 1e-3), $"{node}: {a[node]:R} vs {b[node]:R}");
+
+        double[] f = [1e9, 10e9];
+        var sa = Sp(Bench(-0.6, 6) + composed, f);
+        var sb = Sp(Bench(-0.6, 6) + byHand, f);
+        for (int k = 0; k < f.Length; k++)
+            for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++)
+                    Assert.True(((Complex)sa[k, i, j] - (Complex)sb[k, i, j]).Magnitude < 1e-9);
+    }
+
     [Fact]
     public void ANonIntegerFingerCount_IsRefused()
     {

@@ -7,6 +7,7 @@
 // button and `circuitrf export part <file.cmc|file.cmodel>`.
 
 using System.Globalization;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Modeling;
@@ -206,6 +207,7 @@ public static class ModelCellFromModel
                  {
                      (ComposedFetSymbolProvider.FileParameter, cmodelPath.Replace('\\', '/')),
                      ("N", "N"),
+                     (ComponentModelFactory.ComposedWidthParam, ComponentModelFactory.ComposedWidthParam),
                      (ComposedFetSymbolProvider.SymbolParameter, model.Thermal is null ? nameof(SymbolKind.FetCurtice) : ComposedFetSymbolProvider.ThermalGlyph),
                      (TempParameter, TempParameter),
                  })
@@ -228,6 +230,14 @@ public static class ModelCellFromModel
         {
             Name = "N", DefaultExpression = model.BasePeriphery.Fingers.ToString(CultureInfo.InvariantCulture), ShowOnSchematic = true,
             Description = $"Finger count; the model was measured at N0 = {model.BasePeriphery.Fingers}.",
+        });
+        // W, the unit gate width (PK-6 R-pk6-1), at the model's own W0: the number and its unit, as the Inspector shows a length.
+        var w0 = model.BasePeriphery.UnitWidth.Trim().Split((char[])[' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        ccell.Parameters.Add(new CcellParameter
+        {
+            Name = ComponentModelFactory.ComposedWidthParam, DefaultExpression = w0[0], Unit = w0.Length > 1 ? w0[1] : "",
+            ShowOnSchematic = true,
+            Description = $"Unit gate width; the model was measured at W0 = {model.BasePeriphery.UnitWidth}.",
         });
         ccell.Parameters.Add(new CcellParameter
         {

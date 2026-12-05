@@ -121,11 +121,54 @@ public sealed class ProcessDevice
     /// <summary>The measurement files or folders the model was checked against and NOT fitted to.</summary>
     public List<string>? ValidationData { get; set; }
 
-    /// <summary>The layout generator that draws the device, once one exists.</summary>
+    /// <summary>The layout generator that draws the device, once one exists (<c>FET</c> for a transistor).</summary>
     public string? Layout { get; set; }
+
+    /// <summary>What <see cref="Layout"/> draws the device on and with: its layers and the dimensions the documents fix
+    /// (PK-6 R-pk6-3). Absent until the device has artwork.</summary>
+    public ProcessDeviceArtwork? Artwork { get; set; }
 
     /// <summary>The kinds <see cref="Kind"/> may name.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["Fet", "SwitchFet", "Diode"];
+}
+
+/// <summary>
+/// The artwork of a <see cref="ProcessDevice"/>: the drawing layers a multi-finger transistor is made of, named as the layer
+/// table names them, and the dimensions its documents fix as prose or as a fixed value rather than as a rule. A dimension
+/// left out is taken from the design rules (a minimum width, an enclosure, a separation) and else from the smallest
+/// feature, so a device drawn from rules alone is drawn at the minimums.
+/// </summary>
+public sealed class ProcessDeviceArtwork
+{
+    /// <summary>The gate layer: the fingers and the bus that feeds them from one side.</summary>
+    public string Gate { get; set; } = "";
+
+    /// <summary>The ohmic layer: the source and drain contacts between the fingers.</summary>
+    public string Ohmic { get; set; } = "";
+
+    /// <summary>The active layer the fingers cross (a mesa, an implant): one island under the whole device.</summary>
+    public string Active { get; set; } = "";
+
+    /// <summary>A recognition layer drawn over the device (a diode's marker), or absent.</summary>
+    public string? Marker { get; set; }
+
+    /// <summary>The gate length, µm. Absent: the gate layer's minimum width over the active layer.</summary>
+    public double? GateLength { get; set; }
+
+    /// <summary>A contact's width across the fingers, µm. Absent: the ohmic layer's minimum width, else three smallest
+    /// features.</summary>
+    public double? ContactWidth { get; set; }
+
+    /// <summary>The space between a source and a drain contact, the gate centred in it, µm. Absent: the gate length plus
+    /// twice the gate-to-ohmic separation rule, else plus two smallest features.</summary>
+    public double? ContactGap { get; set; }
+
+    /// <summary><c>Via</c> or <c>Airbridge</c>: how the sources reach ground when an instance does not say. Absent:
+    /// <c>Via</c> when the process has a substrate via, else <c>Airbridge</c>.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>The words <see cref="Source"/> may be.</summary>
+    public static readonly IReadOnlyList<string> SourceKinds = ["Via", "Airbridge"];
 }
 
 /// <summary>One instance parameter of a <see cref="ProcessDevice"/>, with the range its documents validate.</summary>

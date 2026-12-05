@@ -233,7 +233,7 @@ namespace RfCore.Export
     /// <summary>What a <c>model</c> noun did (brief-modelcomposer-13 R-mc13-3): the same lines stdout carries, one item
     /// each, with what each is about.</summary>
     /// <param name="Noun"><c>new</c>, <c>import</c>, <c>deembed</c>, <c>fit</c>, <c>check-charge</c>, <c>explain</c>,
-    /// <c>export</c>, <c>validate</c> or <c>report</c>.</param>
+    /// <c>export</c>, <c>validate</c>, <c>report</c>, <c>sweep</c> or <c>scale</c>.</param>
     /// <param name="Document">The <c>.cmc</c> (or <c>.cnl</c>, <c>.cmodel</c>) the noun read.</param>
     /// <param name="VerilogA"><c>export -o x.va</c>: the module written (brief-modelcomposer-28 R-mc28-2).</param>
     public sealed record ModelReportJson(

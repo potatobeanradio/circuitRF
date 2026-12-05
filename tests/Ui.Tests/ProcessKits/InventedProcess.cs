@@ -61,8 +61,8 @@ internal static class InventedProcess
                 Name = "FET-A", Kind = "Fet", Terminals = ["G", "D", "S", "T"],
                 Parameters =
                 [
-                    new() { Name = "NOF", Default = 4,  Min = 2,  Max = 8,   Step = 2, Description = "Number of fingers" },
-                    new() { Name = "UGW", Default = 50, Min = 25, Max = 100, Unit = "um", Description = "Unit gate width" },
+                    new() { Name = "NOF", Instance = "N", Default = 4,  Min = 2,  Max = 8,   Step = 2, Description = "Number of fingers" },
+                    new() { Name = "UGW", Instance = "W", Default = 50, Min = 25, Max = 100, Unit = "um", Description = "Unit gate width" },
                 ],
                 ValidatedSizes = [new() { ["NOF"] = 2, ["UGW"] = 50 }, new() { ["NOF"] = 4, ["UGW"] = 100 }],
                 Model = "models/fet-a.cmodel",
@@ -164,6 +164,12 @@ internal static class InventedProcess
                 _                => null,
             },
         })];
+
+        // The FET's artwork (brief-pk-6 R-pk6-3): its three layers, and the source-to-drain space the manual fixes in prose (OH.5).
+        var fet = tech.Devices!.Single(d => d.Name == "FET-A");
+        fet.Layout = "FET";
+        fet.Artwork = new ProcessDeviceArtwork { Gate = "Gate", Ohmic = "Ohmic", Active = "Mesa", ContactGap = 8 };
+        tech.Sources!["Devices[FET-A].Artwork.ContactGap"] = "Example design manual §5, table Ohmic, row OH.5";
 
         tech.DeviceRules.Add(new DeviceRule
         {

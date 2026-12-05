@@ -5,7 +5,7 @@ namespace CircuitRF.Core.Devices.Composed;
 
 /// <summary>
 /// The nonlinear core of a composed FET (D3, R-mc1-6): <c>Ig</c>, <c>Id</c>, <c>Qg</c> and <c>Qd</c> of the
-/// intrinsic device on the nets <c>gi di si</c>, scaled by <c>N/N0</c>.
+/// intrinsic device on the nets <c>gi di si</c>, scaled by the periphery <c>N·W/(N0·W0)</c> (PK-6 R-pk6-1).
 ///
 /// <para><b>Ports.</b> Two, sharing the source: port 0 = (gate, source), port 1 = (drain, source), so
 /// <c>v[0]</c> is <c>vgs</c> and <c>v[1]</c> is <c>vds</c> — <see cref="Fet.FetModelBase"/>'s
@@ -93,6 +93,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     /// <summary>The instance's finger count.</summary>
     public int N { get; }
 
+    /// <summary>The instance's unit gate width over the model's, <c>W/W0</c>.</summary>
+    public double WidthRatio { get; }
+
     /// <summary>The switches this instance evaluates the model with.</summary>
     public ComposedSwitches Switches { get; }
 
@@ -108,8 +111,10 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
 
     /// <param name="rth">The instance's own <c>Rth</c>, °C/W, or NaN for the model's; with <paramref name="cth"/>, only what
     /// <see cref="SlowestTimeConstant"/> reports, since the cell's thermal network is stamped by the cell's R and C.</param>
+    /// <param name="widthRatio">The instance's unit gate width over the model's, <c>W/W0</c>: currents and charges scale
+    /// with the total periphery.</param>
     public ComposedCoreModel(LoadedComposedModel loaded, int n, double ambientC, ComposedSwitches? switches = null,
-                             double rth = double.NaN, double cth = double.NaN)
+                             double rth = double.NaN, double cth = double.NaN, double widthRatio = 1.0)
     {
         _rth = rth;
         _cth = cth;
@@ -118,7 +123,8 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         Switches = switches ?? ComposedSwitches.Default;
         _branches = Switches.LinearC ? ChargeBranches.None : Switches.FrozenBranches;
         _p     = loaded.Program;
-        _scale = (double)n / loaded.N0;
+        WidthRatio = widthRatio;
+        _scale = (double)n / loaded.N0 * widthRatio;
         _exchange = _p.Symmetry == DrainSourceSymmetry.Exchange;
         _tau = _p.DispersionTau ?? 0.0;
         _dispersive = _p.IdRF is not null && Switches.Dispersion;

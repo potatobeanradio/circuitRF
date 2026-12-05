@@ -4565,7 +4565,7 @@ Gate: `tests/Ui.Tests/SchematicImport/SchematicImportEntryPointTests.cs` — the
 ## 31. `model` — the Model Composer, headless (brief-modelcomposer-13)
 
 ```
-circuitrf model new|import|deembed|fit|check-charge|explain|export|validate|report <doc.cmc> [flags]
+circuitrf model new|import|deembed|fit|check-charge|explain|export|validate|report|sweep|scale <doc.cmc> [flags]
 ```
 
 The Model Composer with no display — **one verb with nouns** (the `new`/`history` rule: `new` is a noun of `model`,
@@ -4628,6 +4628,15 @@ every table constituent, an illegal module name, a network or equation it cannot
 `cli.model.refused` diagnostic, one line each, exit 1. `--json` adds `result.model.verilogA` (`path`, `module`,
 `parameters`, `inertSwitches`), and the written file's output kind is `veriloga`. The MCP `model` tool's `export` takes
 the same `output`, `module` and a `.cmodel` `path`. Gates: `ModelExportVerilogACliTests`, `ModelMcpToolTests`.
+
+### 31.5a `scale`: the periphery rules from several sizes (brief-pk-6 R-pk6-1)
+
+`model scale <base.cmc> --sizes a.cmc,b.cmc [--dry-run]` calls `PeripheryScalingFit.Scale` (`src/Design/Modeling`) and
+reports one line per network variable: the rule chosen, its RMS error across the sizes in log space, the next best,
+and the rules the sizes cannot tell apart. Without `--dry-run` it writes the changed rules into the base document and
+nothing else; the model is exported again by `export`. Every document must be Active, with its base periphery and a
+network; two documents of one size are a refusal naming both. Over MCP it is the `model` tool's `scale` mode. Gate:
+`Pk6TransistorFamiliesTests`.
 
 ### 31.6 The gate
 

@@ -1367,7 +1367,7 @@ src/Core/Devices/Composed/RuntimeEvaluators.cs|an ANN's output layer has one neu
 src/Core/Devices/Composed/RuntimeEvaluators.cs|layer {k + 1}'s weights are not {outputs} × {_widths[k]}.
 src/Core/Devices/Composed/RuntimeEvaluators.cs|the coefficients hold {coefficients.Length} values; the grid needs {size}.
 src/Core/Elaboration/Elaborator.cs|{who}: '{file}' cannot be read — {ex.Message}
-src/Core/Elaboration/Elaborator.cs|{who}: '{ov.Name}' is not a parameter of a ComposedFET; it takes File, N, m, Rth, Cth, Temp, 
+src/Core/Elaboration/Elaborator.cs|{who}: '{ov.Name}' is not a parameter of a ComposedFET; it takes File, N, W, m, Rth, Cth, Temp, 
 src/Core/Elaboration/Elaborator.cs|'{childPath}': {name}={v} is not a thermal {(name == RthParam ? 
 src/Core/Elaboration/Elaborator.cs|'{childPath}': {TempParam}={v} is not a temperature; give the device's temperature in °C, 
 src/Core/Elaboration/Elaborator.cs|{who}: Rth and Cth set a self-heating model's thermal network, and '{Path.GetFileName(file)}' does not 
@@ -1782,6 +1782,7 @@ src/Design/Em3d/FieldCosimulation.Array.cs|{who}: '{name}' lists {pa.Record.Port
 src/Design/Em3d/FieldCosimulation.cs|{who}: '{fa.Block}' is a {block.ComponentType}, not an {EmFieldDataRecord.DisplayName} block 
 src/Engine/ParametricSweepEngine.cs|Parametric sweep '{sweep.Name}': {structural}
 src/Core/Devices/ComponentModelFactory.cs|Bits={bits} is not a number of bits: it is a whole number from 0 (continuous) to 24.
+src/Core/Devices/ComponentModelFactory.cs|W={(double.IsNaN(w) ? wv.ToString() : w.ToString(
 src/Core/Devices/PhasedArrayModel.cs|a {rows} × {cols} array has {rows * cols} elements, and Feed mode takes at most {FeedLimit} (64 × 64).
 src/Core/Elaboration/Elaborator.PhasedArray.cs|'{childPath}': AttenStep={step} is not a step: it is 0 (continuous) or a positive number of dB.
 src/Core/Elaboration/Elaborator.PhasedArray.cs|'{childPath}': Channel={channelName} names a cell with {channel.Ports.Count} port

@@ -54,3 +54,17 @@ diode DC-IV and S-parameters.
 
 `reference process-kits`: fitting a family, the scaling rules, the PCell's parameters.
 `docs/design/model-composer.md`: the unit-width scaling section.
+
+## Status (2026-12-04)
+
+- **R-pk6-1 done.** Three rules (`perPeriphery`, `perPeripheryInverse`, `perWidthPerFingerInverse`), an instance `W`
+  through elaboration, Harmonica and the Verilog-A writer, and `model scale`, which chooses each network value's rule
+  from separately fitted sizes. `model validate <size.cmc> --model <family.cmodel>` validates at that size.
+- **R-pk6-3 done.** `FetPCell` (`FET`), drawn from a device's `Artwork` and the design rules, in the `Via` and
+  `Airbridge` variants. A placed kit device whose `Devices` entry names it is drawn by it, and LVS types it as its part.
+- **R-pk6-5 met on the invented process** (`Pk6TransistorFamiliesTests`): 4 × 75 µm, between the validated 2 × 50 and
+  4 × 100, simulates; the scaling test passes; the layout is DRC- and LVS-clean. UiSnapshot of the placed FET inspected.
+- **R-pk6-4 partly done.** A switch FET is the FET generator plus Model Composer's existing `Symmetry: Exchange` fit. No
+  diode fit exists: Model Composer fits three-terminal devices only, so a diode fitted to DC-IV and S-parameters needs a
+  fitter of its own. **Deferred by the owner.**
+- **R-pk6-2 (private fits of every family and size) not started.**

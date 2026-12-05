@@ -409,6 +409,21 @@ internal static class TechProcessValidation
                 }
             }
 
+            if (d.Artwork is { } art)
+            {
+                foreach (var (role, name) in new[] { ("Gate", art.Gate), ("Ohmic", art.Ohmic), ("Active", art.Active), ("Marker", art.Marker ?? "") })
+                    if ((role != "Marker" || name.Length > 0)
+                        && !tech.Layers.Any(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
+                        Add(TechValidation.Ids.DeviceInvalid, DiagnosticSeverity.Error,
+                            name.Length == 0 ? $"its artwork names no {role} layer." : $"its artwork's {role} layer \"{name}\" is not in the layer table.");
+                foreach (var (what, v) in new[] { ("GateLength", art.GateLength), ("ContactWidth", art.ContactWidth), ("ContactGap", art.ContactGap) })
+                    if (v is { } x && !(x > 0))
+                        Add(TechValidation.Ids.DeviceInvalid, DiagnosticSeverity.Error, $"its artwork's {what} is {N(x)} µm; a dimension is positive.");
+                if (art.Source is { } src && !ProcessDeviceArtwork.SourceKinds.Contains(src, StringComparer.Ordinal))
+                    Add(TechValidation.Ids.DeviceInvalid, DiagnosticSeverity.Error,
+                        $"its artwork's Source \"{src}\" is not one of {string.Join(", ", ProcessDeviceArtwork.SourceKinds)}.");
+            }
+
             if (folder is not null)
                 foreach (var data in (d.FitData ?? []).Concat(d.ValidationData ?? []))
                 {

@@ -15,19 +15,25 @@ public static class StockNetworks
 {
     private const string Prefix = "CircuitRF.Design.Modeling.StockNetworks.";
 
-    private static Dictionary<string, string> Rules(string inverse, string perFinger) =>
-        inverse.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => (v, PeripheryScaling.PerFingerInverse))
-               .Concat(perFinger.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => (v, PeripheryScaling.PerFinger)))
-               .ToDictionary(p => p.v, p => p.Item2, StringComparer.Ordinal);
+    // A finger's gate resistance grows with its length and the fingers are in parallel, W/N; the source and drain access
+    // resistances are in parallel along the whole periphery, 1/(N·W); the inner capacitances grow with it, N·W (PK-6
+    // R-pk6-1). At the base unit width each is the finger-count rule D9 set.
+    private static Dictionary<string, string> Rules(string gate, string inverse, string perPeriphery) =>
+        Words(gate).Select(v => (v, PeripheryScaling.PerWidthPerFingerInverse))
+                   .Concat(Words(inverse).Select(v => (v, PeripheryScaling.PerPeripheryInverse)))
+                   .Concat(Words(perPeriphery).Select(v => (v, PeripheryScaling.PerPeriphery)))
+                   .ToDictionary(p => p.v, p => p.Item2, StringComparer.Ordinal);
+
+    private static string[] Words(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>The stock networks, in the order a chooser lists them. "None" — data already intrinsic — is the
     /// absence of a network, not an entry here.</summary>
     public static IReadOnlyList<StockNetwork> All { get; } =
     [
-        // D9's defaults: the series resistors scale inversely, the inner capacitors with the fingers, the rest fixed.
-        new("gan-two-shell", "GaN two-shell", Rules("rg rd rs", "Cpgi Cpdi Cpdgi")),
-        new("classic-shell", "Classic single shell", Rules("Rg Rd Rs", "")),
-        new("series-only", "Series only", Rules("Rg Rd Rs", "")),
+        // D9's defaults, by periphery: the series resistors inversely, the inner capacitors with it, the rest fixed.
+        new("gan-two-shell", "GaN two-shell", Rules("rg", "rd rs", "Cpgi Cpdi Cpdgi")),
+        new("classic-shell", "Classic single shell", Rules("Rg", "Rd Rs", "")),
+        new("series-only", "Series only", Rules("Rg", "Rd Rs", "")),
     ];
 
     public static StockNetwork Find(string id) =>

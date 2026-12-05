@@ -260,7 +260,7 @@ A pad file must cover the data's frequencies; one that does not is refused, nami
 | Field | What it holds |
 |---|---|
 | `Schematic` | The network, a `.csch` with exactly six pins: 1, 2, 3 the extrinsic gate, drain and source, 4, 5, 6 the intrinsic ones. Its VAR block's variables are its element values. |
-| `Variables` | Per variable: `Min`, `Max`, `Lock` (`true` holds it at its value), `Tie` (`To` another variable, times `Factor`), `Scaling` (`fixed`, `perFinger` or `perFingerInverse`) and `Value`, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value. |
+| `Variables` | Per variable: `Min`, `Max`, `Lock` (`true` holds it at its value), `Tie` (`To` another variable, times `Factor`), `Scaling` (`fixed`, `perFinger`, `perFingerInverse`, `perPeriphery`, `perPeripheryInverse` or `perWidthPerFingerInverse`; `model scale` chooses them from several sizes) and `Value`, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value. |
 | `FlatnessBand` | `[low, high]` in Hz: the band the frequency flatness of the intrinsic elements is measured over. Absent: 1/10 to 1/2 of the data's highest frequency. |
 | `Fit` | How the network is fitted — see below. Every field is optional. |
 | `Result` | What the last fit found: `Method`, `Cost`, per fitted variable its `StdError`, `Spread` across the starts and `AtBound` (`Min` or `Max`), the `Report` lines, and a `Digest` of the values. Written by the fit. |

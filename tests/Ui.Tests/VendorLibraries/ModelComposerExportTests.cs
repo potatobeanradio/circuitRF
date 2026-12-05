@@ -86,7 +86,7 @@ public sealed class ModelComposerExportTests : IDisposable
         foreach (string f in new[] { Path.Combine("schematic", "TSTFET100.csch"), CellFolder.CcellFileName })
             Assert.Equal(File.ReadAllBytes(Path.Combine(a, f)), File.ReadAllBytes(Path.Combine(b, f)));
         var ccell = CellPersistence.LoadFromFile(Path.Combine(a, CellFolder.CcellFileName));
-        Assert.Equal([("N", plain.BasePeriphery.Fingers.ToString()), ("Temp", "temp")],
+        Assert.Equal([("N", plain.BasePeriphery.Fingers.ToString()), ("W", plain.BasePeriphery.UnitWidth.Split(' ')[0]), ("Temp", "temp")],
                      ccell.Parameters.Select(p => (p.Name, p.DefaultExpression)));
         Assert.Empty(Directory.EnumerateFiles(CellFolder.SubFolderPath(a, ViewType.Symbol)));
 

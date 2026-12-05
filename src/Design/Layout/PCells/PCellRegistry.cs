@@ -68,6 +68,19 @@ public static class PCellRegistry
             { OctSpiralPCell.GeneratorId, OctSpiralPCell.Generate },
             { TfrPCell.GeneratorId,       TfrPCell.Generate       },
             { AirbridgePCell.GeneratorId, AirbridgePCell.Generate },
+            // A process's multi-finger transistor (brief-pk-6 R-pk6-3), drawn from its technology's Devices artwork.
+            { FetPCell.GeneratorId,       FetPCell.Generate       },
+        };
+
+    /// <summary>
+    /// The built-in generators that declare their interface as a script-backed one does, so a library cell drawn by one
+    /// hands over only the parameters it declares, words as words. A process device's published cell carries the
+    /// model's own rows (<c>Temp</c>, <c>File</c>) beside the artwork's, and the generator must not be fed those.
+    /// </summary>
+    private static readonly Dictionary<string, IReadOnlyDictionary<string, PCellValue>> _builtInDeclared =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            { FetPCell.GeneratorId, FetPCell.Declared },
         };
 
     // ── Resolvers: generators that are not built in ────────────────────────────
@@ -206,7 +219,7 @@ public static class PCellRegistry
         // MLIN gets its cell listed under its own kit, never asked about a built-in id. Without this
         // the two disagree, and a caller reading the declaration to decide how to feed the generator
         // would describe one cell while generating another.
-        if (_generators.ContainsKey(generatorId)) return null;
+        if (_generators.ContainsKey(generatorId)) return _builtInDeclared.GetValueOrDefault(generatorId);
         lock (_resolverGate)
             foreach (var resolver in _resolvers)
                 try { if (resolver.DeclaredDefaults(generatorId) is { } d) return d; }

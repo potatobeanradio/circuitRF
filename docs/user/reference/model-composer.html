@@ -1107,7 +1107,7 @@ and output conductance, and the model follows <code>Id</code> at DC and <code>Id
 not combined, in either coupling.</p>
 <h2 id="scaling">Periphery scaling</h2>
 <p>A model records the measured device's finger count <code>N0</code> and unit gate width <code>W0</code>. Export needs both. An instance's <code>N</code>
-scales the model:</p>
+and <code>W</code> (one finger's width, with its unit, <code>75 um</code>; blank is <code>W0</code>) scale the model:</p>
 <table>
 <thead>
 <tr>
@@ -1118,15 +1118,15 @@ scales the model:</p>
 <tbody>
 <tr>
 <td>The core (<code>Id</code>, <code>Ig</code>, <code>Qg</code>, <code>Qd</code>)</td>
-<td><code>N/N0</code></td>
+<td><code>N·W/(N0·W0)</code></td>
 </tr>
 <tr>
 <td>A network value, by its rule</td>
-<td><code>fixed</code>, <code>perFinger</code> (<code>N/N0</code>) or <code>perFingerInverse</code> (<code>N0/N</code>)</td>
+<td>see below</td>
 </tr>
 <tr>
 <td><code>Rth</code>, <code>Cth</code></td>
-<td><code>N0/N</code>, <code>N/N0</code></td>
+<td><code>N0·W0/(N·W)</code>, <code>N·W/(N0·W0)</code></td>
 </tr>
 <tr>
 <td>Trap time constants</td>
@@ -1134,9 +1134,57 @@ scales the model:</p>
 </tr>
 </tbody>
 </table>
-<p>For the GaN two-shell network the series resistances are <code>perFingerInverse</code>, the inner capacitances <code>perFinger</code>, and the
-pad capacitances, inductances and mutual <code>fixed</code>. Every rule can be changed per value. <code>m</code> places whole devices in
-parallel, so <code>m=2 N=8</code> is two 8-finger devices.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Factor</th>
+<th>Typically</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fixed</code></td>
+<td>1</td>
+<td>pad capacitances, inductances, mutuals</td>
+</tr>
+<tr>
+<td><code>perFinger</code></td>
+<td><code>N/N0</code></td>
+<td>per-finger manifold and pad parasitics</td>
+</tr>
+<tr>
+<td><code>perFingerInverse</code></td>
+<td><code>N0/N</code></td>
+<td>a per-finger resistance</td>
+</tr>
+<tr>
+<td><code>perPeriphery</code></td>
+<td><code>N·W/(N0·W0)</code></td>
+<td>inner capacitances</td>
+</tr>
+<tr>
+<td><code>perPeripheryInverse</code></td>
+<td><code>N0·W0/(N·W)</code></td>
+<td>source and drain resistances</td>
+</tr>
+<tr>
+<td><code>perWidthPerFingerInverse</code></td>
+<td><code>W·N0/(W0·N)</code></td>
+<td>gate resistance</td>
+</tr>
+</tbody>
+</table>
+<p>A new document's stock network starts with the gate resistance <code>perWidthPerFingerInverse</code>, the source and drain
+resistances <code>perPeripheryInverse</code>, and (GaN two-shell) the inner capacitances <code>perPeriphery</code>; everything else is
+<code>fixed</code>. Every rule can be changed per value. <code>m</code> places whole devices in parallel, so <code>m=2 N=8</code> is two 8-finger devices.</p>
+<p><strong>Rules from several sizes.</strong> Fit each measured size as its own <code>.cmc</code> (the network step at least), then
+<code>model scale &lt;base.cmc&gt; --sizes &lt;a.cmc&gt;,&lt;b.cmc&gt;</code> (<code>model noun=scale path=… sizes=[…]</code>) chooses each network value's
+rule from the sizes and writes it into the base document. The report gives each value's rule, its RMS error across the
+sizes and the next-best rule; <code>--dry-run</code> writes nothing. Sizes that share a width cannot tell <code>perFinger</code> from
+<code>perPeriphery</code>, and the report says so. Export again, then validate the family model against each other size:
+<code>model validate &lt;size.cmc&gt; --model &lt;family.cmodel&gt;</code> places it at that document's own size. The core's scaling with
+total periphery is checked there; nothing fits it.</p>
 <h2 id="passive-models">Passive models</h2>
 <p>A passive document holds one N-port block, or a <strong>family</strong> of blocks over a geometry value such as the turns of a
 spiral. <strong>Analyse</strong> reports the block's reciprocity, passivity, symmetry, low-frequency asymptotes and self-resonances, and fits a rational model. <strong>Propose</strong> ranks a library of
