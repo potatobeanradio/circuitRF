@@ -887,6 +887,26 @@ public class PackagingScriptTests
                 $"packaging/release-from-mac.sh contains '{step}'. Build steps belong in the platform scripts it runs.");
     }
 
+    /// <summary>
+    /// <b>No disk image is released un-notarised without someone saying so.</b> 1.10.1 and 1.10.2 shipped
+    /// signed but not notarised from the scripts that notarised 1.10.0: the screen locked during the VM
+    /// legs, the notary profile read as missing, and the macOS script only warned. So the macOS script
+    /// refuses (unless <c>CRF_NOTARIZE=never</c>), the release script checks that before the VM legs and
+    /// holds the display awake, and the upload refuses a disk image with no stapled ticket.
+    /// </summary>
+    [Fact]
+    public void AnUnnotarisedDiskImage_IsRefusedAtTheBuildThePreflightAndTheUpload()
+    {
+        string mac     = File.ReadAllText(RepoFile("packaging", "macos", "build-macos.sh"));
+        string release = File.ReadAllText(RepoFile("packaging", "release-from-mac.sh"));
+        string sign    = File.ReadAllText(RepoFile("packaging", "sign-release.sh"));
+
+        Assert.Contains("if [ \"$SIGN_IDENTITY\" != \"-\" ] && [ \"${CRF_NOTARIZE:-}\" != never ] && [ \"$NOTARISE\" != 1 ]; then", mac);
+        Assert.Contains("CRF_PREFLIGHT=1 \"$ROOT/packaging/macos/build-macos.sh\" || exit 1", release);
+        Assert.Contains("caffeinate -di -w $$ &", release);
+        Assert.Contains("xcrun stapler validate \"$f\"", sign);
+    }
+
     // -- the AppImage (brief APPIMG) ---------------------------------------------------------------
 
     /// <summary>

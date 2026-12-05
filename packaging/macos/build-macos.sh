@@ -64,15 +64,22 @@ esac
 source "${ROOT}/packaging/version.sh"
 VERSION="$CRF_VERSION"
 
-echo "🎨 Building icons..."
-dotnet run --project "${ROOT}/tools/IconGen" -- "$APP"
+# CRF_PREFLIGHT=1 resolves the signing identity and the notary credentials, refuses as a real build
+# would, and stops before building anything. packaging/release-from-mac.sh runs it before its hour of
+# VM builds, so a Mac that cannot notarise is found out at the start rather than at the end.
+PREFLIGHT="${CRF_PREFLIGHT:-0}"
+
+if [ "$PREFLIGHT" != 1 ]; then
+    echo "🎨 Building icons..."
+    dotnet run --project "${ROOT}/tools/IconGen" -- "$APP"
+fi
 
 # The packaging smoke check (brief-automation-13-installed-cli.md) — circuitRF only: the command
 # line is dispatched from circuitRF's Program.Main, and harmonicaRF and wBond have none by design.
 # Built once, Release, so it shares the libraries the publishes build. See pass 1 for what it runs.
 SMOKE_DLL=""
 UNSMOKED=""
-if [ "$APP" = circuitrf ]; then
+if [ "$APP" = circuitrf ] && [ "$PREFLIGHT" != 1 ]; then
     echo "🔎 Building the packaging smoke check..."
     dotnet build "${ROOT}/tools/CliSmoke" -c Release -v quiet
     SMOKE_DLL="${ROOT}/tools/CliSmoke/bin/Release/net10.0/CliSmoke.dll"
@@ -317,6 +324,36 @@ if [ "$SIGN_IDENTITY" != "-" ] && [ "${CRF_NOTARIZE:-}" != never ]; then
                 ;;
         esac
     fi
+fi
+
+# A SIGNED BUILD THAT CANNOT BE NOTARISED IS A REFUSAL, NOT A WARNING. Such a disk image looks
+# finished and is refused by Gatekeeper on first launch just as an unsigned one is. 1.10.1 and 1.10.2
+# both shipped that way, from the same scripts that notarised 1.10.0: built overnight, the screen had
+# locked, the profile read as missing, and the only sign of it was a warning in a long log. Opting out
+# is something you say: CRF_NOTARIZE=never.
+if [ "$SIGN_IDENTITY" != "-" ] && [ "${CRF_NOTARIZE:-}" != never ] && [ "$NOTARISE" != 1 ]; then
+    echo ""
+    echo "❌ Signing as ${SIGN_IDENTITY}, but the notary profile '${NOTARY_PROFILE}' cannot be used:"
+    [ -n "${NOTARY_PROBE:-}" ] && printf "%s\n" "$NOTARY_PROBE" | sed 's/^/    /'
+    echo "   Disk images signed but not notarised are refused by macOS on first launch, so none"
+    echo "   are built. If the credentials ARE stored, the screen is locked: the keychain item is"
+    echo "   unreadable until it is unlocked. Unlock it and run again. Otherwise store them once,"
+    echo "   in Terminal (it prompts for the password):"
+    echo "       xcrun notarytool store-credentials ${NOTARY_PROFILE}"
+    echo "   or set CRF_NOTARY_PROFILE to the profile you use. To build without notarising"
+    echo "   anyway, set CRF_NOTARIZE=never."
+    exit 1
+fi
+
+if [ "$PREFLIGHT" = 1 ]; then
+    if [ "$SIGN_IDENTITY" = "-" ]; then
+        echo "macOS preflight: no Developer ID Application certificate; the disk images will be ad-hoc signed."
+    elif [ "$NOTARISE" = 1 ]; then
+        echo "macOS preflight: signing as ${SIGN_IDENTITY}, notarising with '${NOTARY_PROFILE}'."
+    else
+        echo "macOS preflight: signing as ${SIGN_IDENTITY}, NOT notarising (CRF_NOTARIZE=never)."
+    fi
+    exit 0
 fi
 
 NOTARISED=0
@@ -722,8 +759,8 @@ fi
 if [ "$NOTARISED" = 1 ]; then
     echo "   Signed and notarised. These open with no prompt, on any Mac, offline."
 elif [ "$SIGN_IDENTITY" != "-" ]; then
-    echo "   Signed but NOT notarised — Gatekeeper still refuses these on first launch."
-    echo "   Set CRF_NOTARY_PROFILE and run again; see BUILDING.md."
+    echo "   Signed but NOT notarised (CRF_NOTARIZE=never) — Gatekeeper still refuses these on"
+    echo "   first launch. Not for release; sign-release.sh will not upload them."
 elif [ -n "$(security find-identity -v -p codesigning 2>/dev/null | grep -v "Developer ID Application")" ] \
   && [ -z "$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application")" ]; then
     echo "   AD-HOC SIGNED — no Developer ID Application certificate is installed."

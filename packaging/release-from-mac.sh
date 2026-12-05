@@ -125,6 +125,23 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "${CRF_ALLOW_DIR
 fi
 COMMIT="$(git rev-parse --short HEAD)"
 
+# The macOS leg's signing and notary credentials are checked HERE, before the VM legs' hour, by the
+# macOS script itself (CRF_PREFLIGHT=1 builds nothing). Finding a missing notary profile at the end
+# cost two releases their notarisation; finding it at the start costs a few seconds.
+if wants macos; then
+    CRF_PREFLIGHT=1 "$ROOT/packaging/macos/build-macos.sh" || exit 1
+fi
+
+# THE SCREEN MUST NOT LOCK BEFORE THE macOS LEG. The notary profile lives in the data-protection
+# keychain, which is unreadable while the session is locked, and the VM legs take about an hour - far
+# past the display's sleep. 1.10.1 and 1.10.2 were both built overnight: the screen locked during the
+# VM legs, the macOS leg found "no notary profile", and both shipped un-notarised. Holding the display
+# awake for the whole run stops an idle lock; build-macos.sh refuses outright if the profile still
+# cannot be read.
+if wants macos && [ "$CHECK" = "0" ]; then
+    caffeinate -di -w $$ &
+fi
+
 # Only a run of all three legs starts a new dist/. A narrowed run (--only) adds to the existing one,
 # so a leg that failed can be run again on its own without losing what the others produced.
 FULL_RUN=0; wants linux && wants windows && wants macos && FULL_RUN=1
@@ -363,7 +380,7 @@ if wants windows; then windows_leg; done_with "$WINDOWS_VM"; fi
 
 if [ "$CHECK" = "1" ]; then
     echo "Check done: every VM asked for was reached over SSH."
-    wants macos && echo "(The macOS leg has nothing to check; it runs packaging/macos/build-macos.sh here.)"
+    wants macos && echo "The macOS leg's signing and notary credentials were checked above."
     exit 0
 fi
 

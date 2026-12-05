@@ -1756,3 +1756,31 @@ Traps found while building it:
 - **This Windows VM ignores `utmctl stop --request`** (minutes, every time), so after its leg it stayed up, 8 GB, through
   the macOS build. Once the script has reached Windows over SSH, `stop_vm` also runs `shutdown /s /t 0` there - the same
   clean shutdown; it stopped in about a minute.
+
+## 1.10.1 and 1.10.2 shipped signed but NOT notarised; 1.10.0 was notarised (2026-12-05)
+
+**Symptom:** the published `.dmg`s for 1.10.1 and 1.10.2 had no stapled ticket (`xcrun stapler validate`:
+"does not have a ticket stapled to it"; `spctl`: "Unnotarized Developer ID"), so macOS refused them on
+first launch. 1.10.0, built two days earlier by the same scripts, was notarised. The macOS leg's log said
+"No Keychain password item found for profile: circuitrf-notary", and the build went on.
+
+**Cause.** The profile was stored and correct the whole time; `notarytool history` later listed 1.10.0's
+accepted submissions under it. Both bad releases were cut with `release-from-mac.sh` overnight. Its Linux
+and Windows legs take about an hour before the macOS leg, far past the 20-minute display sleep, so the
+screen locked. The profile lives in the data-protection keychain, which is unreadable while the session
+is locked, and notarytool reports that exactly as it reports a profile that does not exist. Run
+non-interactively, `build-macos.sh` then built signed images and only WARNED, and the warning sat in a
+long log. `caffeinate` was started only in the notarising pass, after the profile had already been read.
+
+**Fix.** Three refusals, each at a point where the cause can still be acted on:
+- `build-macos.sh` refuses a signed build it cannot notarise (`CRF_NOTARIZE=never` is the opt-out), and
+  names the locked screen as the first thing to check.
+- `release-from-mac.sh` runs `CRF_PREFLIGHT=1 build-macos.sh` before the VM legs (it resolves the
+  identity and the notary profile, and builds nothing), then holds the display awake with
+  `caffeinate -di -w $$` for the whole run.
+- `sign-release.sh` uploads no `.dmg` without a stapled ticket (`CRF_ALLOW_UNNOTARISED=1` overrides).
+
+Held by `PackagingScriptTests.AnUnnotarisedDiskImage_IsRefusedAtTheBuildThePreflightAndTheUpload`.
+A notarised file is accepted by Gatekeeper online even without its ticket stapled, so `notarytool
+submit` on an already-published image also helps; only stapling makes it work offline, and stapling
+changes the bytes the update manifest hashes.

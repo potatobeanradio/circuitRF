@@ -418,6 +418,12 @@ It asks for your **Apple ID**, your **Team ID**, and an **app-specific password*
 puts them in the keychain, so this script never reads, holds or echoes a password, and nothing lands
 in your shell history. It is a one-time step; later builds notarise without asking.
 
+A signed build that cannot notarise is **refused**, not built with a warning; set `CRF_NOTARIZE=never`
+to build one anyway. If the credentials are stored and the build still says *"No Keychain password item
+found"*, the screen is locked: the keychain item can't be read until it is unlocked.
+`release-from-mac.sh` keeps the display awake for this reason, and `sign-release.sh` will not upload a
+`.dmg` with no stapled ticket.
+
 ##### The three values, and the two that go wrong
 
 `notarytool` asks for an Apple ID, a Team ID and a password, and returns the same unhelpful 401 —

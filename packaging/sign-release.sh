@@ -158,6 +158,28 @@ publish_to_github() {
         find "$DIST" -maxdepth 1 -type f ! -name '.*' ! -name '*.rejected' | sort)
     local total=${#files[@]}
 
+    # NO DISK IMAGE GOES UP WITHOUT A NOTARY TICKET STAPLED TO IT. One without is refused by macOS
+    # on first launch, and once a release is published it is in front of users with no error
+    # anywhere: 1.10.1 and 1.10.2 both went out that way. build-macos.sh refuses to build one unless
+    # told CRF_NOTARIZE=never; this is the same rule at the last point it can be applied.
+    # CRF_ALLOW_UNNOTARISED=1 uploads them anyway, knowingly.
+    local f unnotarised=()
+    for f in "${files[@]}"; do
+        case "$f" in *.dmg) ;; *) continue ;; esac
+        if ! command -v xcrun >/dev/null 2>&1 || ! xcrun stapler validate "$f" >/dev/null 2>&1; then
+            unnotarised+=("$(basename "$f")")
+        fi
+    done
+    if [ "${#unnotarised[@]}" -gt 0 ] && [ "${CRF_ALLOW_UNNOTARISED:-}" != "1" ]; then
+        echo ""
+        echo "  Not uploaded: these disk images have no notary ticket stapled to them (or this machine"
+        echo "  has no xcrun to check), and macOS refuses them on first launch:"
+        printf '    %s\n' "${unnotarised[@]}"
+        echo "  Rebuild them notarised (packaging/macos/build-macos.sh), then run this again."
+        echo "  CRF_ALLOW_UNNOTARISED=1 uploads them anyway."
+        return 1
+    fi
+
     if [ "${CRF_PUBLISH:-}" != "1" ]; then
         if [ ! -t 0 ]; then return 0; fi
         echo ""
