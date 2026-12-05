@@ -6,6 +6,7 @@
 //  inlined as the golden ratio constant (≈ 1.618033988749895).
 // ================================================================
 
+using CircuitRF.Design.Smith;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -367,7 +368,26 @@ namespace CircuitRF.Render.DataDisplay
         /// type changes, so a per-type setting would silently revert on a trip through another type
         /// and back. This is a property of the PLOT.
         /// </remarks>
-        public bool ShowSmithAdmittanceGrid { get; set; }
+        public bool ShowSmithAdmittanceGrid
+        {
+            get => SmithLook.Grid != SmithGridFamily.Z;
+            set => SmithLook = SmithLook.WithAdmittanceGrid(value);
+        }
+
+        /// <summary>
+        /// How the Smith chart is drawn: grid families and density, rim rings, rulers and outer |Γ|
+        /// (docs/design/smith-chart.md §5.4a). <b>The default is the chart every plot drew before this
+        /// existed.</b> A property of the plot for <see cref="ShowSmithAdmittanceGrid"/>'s reason, of which
+        /// that flag is now a view; immutable and replaced whole, so <see cref="RenderSnapshot"/>'s copy
+        /// is a frame's own. Ignored on every plot type but <see cref="PlotType.Smith"/>.
+        /// </summary>
+        public SmithChartLook SmithLook { get; set; } = SmithChartLook.Default;
+
+        /// <summary>
+        /// Points (Γ) the rulers under a Smith chart mark besides its selected markers — the Smith Chart
+        /// tool's load point or selected node. Set by the host on every rebuild; not saved.
+        /// </summary>
+        public IReadOnlyList<System.Numerics.Complex> SmithRulerCursors { get; set; } = [];
 
         /// <summary>
         /// The legend — one entry per trace, its line beside its name (R-dfr26-6-2). <b>Off by default
@@ -1042,10 +1062,31 @@ namespace CircuitRF.Render.DataDisplay
         /// </remarks>
         public Marker ResolveMarker(Trace trace, Marker marker)
         {
+            if (marker.DeltaTo is not null) return ResolveDeltaReference(trace, marker);
             if (marker.Function is not (MarkerFunction.Minimum or MarkerFunction.Maximum)) return marker;
             var resolved = new Marker(marker) { Id = marker.Id };
             resolved.Unavailable = PlotType != PlotType.Rect ||
                 !trace.TrySetVisibleExtremum(resolved, Axes.Window, marker.Function == MarkerFunction.Maximum);
+            return resolved;
+        }
+
+        /// <summary>
+        /// A marker reading its Δ from another (<see cref="Marker.DeltaTo"/>): a copy, resolved as any marker is, that
+        /// carries the reference this plot has under that name — itself resolved, so a Max reference reads the
+        /// maximum. No marker of that name (deleted, renamed away) leaves the reference null and the Δ rows out.
+        /// </summary>
+        private Marker ResolveDeltaReference(Trace trace, Marker marker)
+        {
+            var resolved = ResolveMarker(trace, new Marker(marker) { DeltaTo = null });
+            resolved.DeltaTo = marker.DeltaTo;
+            foreach (var t in Traces)
+            foreach (var m in t.Markers)
+            {
+                if (m.Id == marker.Id || m.Name != marker.DeltaTo) continue;
+                // Its own Δ is not followed: a reference that names this marker back would never end.
+                resolved.DeltaReference = (t, ResolveMarker(t, m.DeltaTo is null ? m : new Marker(m) { DeltaTo = null }), PlotType);
+                return resolved;
+            }
             return resolved;
         }
 
@@ -1413,7 +1454,9 @@ namespace CircuitRF.Render.DataDisplay
             {
                 if (UnityMinimumApplies)
                 {
-                    var unity = new PlotRect(-1, -1, 2, 2);
+                    // A COMPRESSED Smith chart's floor is its own rim (SmithChartLook.OuterGamma).
+                    double rim   = PlotType == PlotType.Smith ? SmithLook.OuterGamma : 1.0;
+                    var    unity = new PlotRect(-rim, -rim, 2 * rim, 2 * rim);
                     if (primary.Width / unity.Width > 1.05)
                     {
                         primary   = primary.Union(unity);
@@ -1452,6 +1495,8 @@ namespace CircuitRF.Render.DataDisplay
             double xTick  = Axes.CalcInterval(primary.Width);
             double yTick  = Axes.CalcInterval(primary.Height);
             double y2Tick = Axes.CalcInterval(secondary.Height);
+            // A log left axis keeps the enclosing decades framed above; rounding them to a linear step would not.
+            if (Axes.YScale == AxisScale.Log && PlotType.IsRect()) yTick = 0;
 
             switch (axes.ToLowerInvariant())
             {
@@ -1541,6 +1586,37 @@ namespace CircuitRF.Render.DataDisplay
             if (_autoscaleX) RunAutoscale("x");
             Axes.WindowState          = Axes.Window;
             Axes.WindowSecondaryState = Axes.WindowSecondary;
+        }
+
+        /// <summary>
+        /// Linear or base-10 Log for the LEFT Y axis — <see cref="SetXScale"/> for Y (discussion #52): with Autoscale Y on
+        /// it re-autoscales to enclosing decades; with it off the pinned window is kept, repaired only as far as log
+        /// needs. The right axis stays linear. Rect only.
+        /// </summary>
+        public void SetYScale(AxisScale scale)
+        {
+            if (!PlotType.IsRect() || Axes.YScale == scale) return;
+            Axes.YScale = scale;                  // repairs the window through its own setter
+            if (_autoscaleY) RunAutoscale("y");
+            Axes.WindowState = Axes.Window;
+        }
+
+        /// <summary>The Y counterpart of <see cref="LogXHiddenPointNote"/>: the left-axis points at Y ≤ 0 a log left axis
+        /// cannot place, said rather than dropped. Null when there are none or the axis is linear.</summary>
+        public string? LogYHiddenPointNote
+        {
+            get
+            {
+                if (!PlotType.IsRect() || Axes.YScale != AxisScale.Log) return null;
+                int hidden = 0;
+                foreach (var t in LeftAxisTraces)
+                    foreach (var pt in t.IsFamily ? t.FamilyCurves.SelectMany(c => c.Points) : t.Points)
+                        if (float.IsFinite(pt.Y) && pt.Y <= 0) hidden++;
+                if (hidden == 0) return null;
+                return hidden == 1
+                    ? "— 1 point at Y ≤ 0 hidden by the log axis"
+                    : $"— {hidden} points at Y ≤ 0 hidden by the log axis";
+            }
         }
 
         /// <summary>

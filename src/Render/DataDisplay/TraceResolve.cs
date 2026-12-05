@@ -485,6 +485,15 @@ public static class TraceResolve
                 // A histogram's own bin width, which its bars are drawn at (R-ya8-1).
                 if (companions.TryGetValue("width", out var w) && w.RealValues is { Length: > 0 } wv && wv[0] > 0)
                     t.BarWidth = wv[0];
+                // One number (max_over, value_at… on a Table): one cell, as a scalar cube is.
+                if (xVals.Length == 0 && (cz?.Length ?? rz?.Length) == 1)
+                {
+                    if (RejectVersusOnScalar(t)) return;
+                    t.ExpressionError = null;
+                    t.InvalidSpecText = null;
+                    t.SetScalarCubeData(cz?[0], rz?[0], plotType, freqUnit);
+                    return;
+                }
                 if (t.IsVersus)
                 {
                     int yN = cz?.Length ?? rz?.Length ?? 0;

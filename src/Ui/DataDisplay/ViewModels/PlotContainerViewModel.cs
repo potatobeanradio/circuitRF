@@ -312,6 +312,15 @@ public partial class PlotContainerViewModel : ViewModelBase
 
     public event EventHandler? PlotNeedsRedraw;
 
+    /// <summary>
+    /// A marker's editor changed one of the marker's settings. The Data Display records it through the
+    /// redraw that comes with it; a host whose document is not the plot (the Smith Chart tool) writes the
+    /// marker back on this, or the next rebuild puts the old settings back.
+    /// </summary>
+    public event Action<Marker>? MarkerEdited;
+
+    internal void OnMarkerEdited(Marker marker) => MarkerEdited?.Invoke(marker);
+
     // ---- Reference to owning DataDisplayViewModel ------------------
 
     private readonly DataDisplayViewModel _parent;

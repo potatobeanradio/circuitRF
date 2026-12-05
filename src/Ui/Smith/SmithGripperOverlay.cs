@@ -309,8 +309,18 @@ public sealed class SmithGripperOverlay : IPlotOverlay
     /// only thing a live frame knows that an exported one does not.
     /// </remarks>
     public void Draw(SKCanvas canvas, TransformSet tf, RenderTheme theme)
-        => SmithChartChrome.Draw(canvas, tf, theme, _vm.Scene, _vm.Design,
-                                 new SmithChromeState(_hoverNode, _dragNode, _hoverQ, _dragQ));
+    {
+        SmithChartChrome.Draw(canvas, tf, theme, _vm.Scene, _vm.Design,
+                              new SmithChromeState(_hoverNode, _dragNode, _hoverQ, _dragQ));
+        DrawCallouts(canvas, tf, theme, _vm.Scene, _vm.Design.Chart);
+    }
+
+    /// <summary>The node callouts, over the chrome — <see cref="SmithNodeCallouts"/>' drawing, with a
+    /// dot on each node only when no gripper ring is already there.</summary>
+    private static void DrawCallouts(SKCanvas canvas, TransformSet tf, RenderTheme theme,
+                                     SmithChartScene scene, SmithChartSettings chart)
+        => SmithNodeCallouts.Draw(canvas, tf, theme, scene, chart.Z0Ohm, chart.Callouts,
+                                  chart.CalloutsInOhms, markNodes: !chart.ShowGrippers);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -325,6 +335,15 @@ public sealed class SmithGripperOverlay : IPlotOverlay
         var scene  = _vm.Scene;
         var inputs = SmithChromeInputs.From(scene, _vm.Design);
         var state  = new SmithChromeState(_hoverNode, _dragNode, _hoverQ, _dragQ);
-        return (canvas, tf, theme) => SmithChartChrome.Draw(canvas, tf, theme, scene, inputs, state);
+        var chart  = new SmithChartSettings
+        {
+            Z0Ohm = _vm.Design.Chart.Z0Ohm, ShowGrippers = _vm.Design.Chart.ShowGrippers,
+            Callouts = _vm.Design.Chart.Callouts, CalloutsInOhms = _vm.Design.Chart.CalloutsInOhms,
+        };
+        return (canvas, tf, theme) =>
+        {
+            SmithChartChrome.Draw(canvas, tf, theme, scene, inputs, state);
+            DrawCallouts(canvas, tf, theme, scene, chart);
+        };
     }
 }

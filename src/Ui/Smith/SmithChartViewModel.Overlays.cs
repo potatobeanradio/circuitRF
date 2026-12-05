@@ -439,37 +439,60 @@ public sealed partial class SmithChartViewModel
     /// </summary>
     internal IReadOnlyList<SmithTraceKey> ChartTraceKeys => _traceKeys;
 
+    /// <summary>The last marker-editor step, which a further change to the same marker may join — see
+    /// <see cref="HarvestMarkers"/>.</summary>
+    private (SmithSnapshotCommand Command, long Stamp, Marker Marker, DateTime At)? _markerEdit;
+
     /// <summary>
     /// Writes the markers now on the chart back into the document.
     /// </summary>
     /// <remarks>
-    /// <b>Called from the view on every marker event</b>, because the Data Display's own gestures
-    /// are what place, move and edit them — this window adds no marker code of its own and only has
-    /// to notice the result.
+    /// <b>Called from the view on every marker event, and on the chart container's
+    /// <c>MarkerEdited</c></b>, because the Data Display's own gestures and editor are what place, move
+    /// and edit them — this window adds no marker code of its own and only has to notice the result.
     ///
-    /// <para><b>A placement or a removal is one undo entry; a DRAG is not.</b> That split is the
-    /// splitters' and the chart window's own rule (<c>R-smith4-3</c>): <c>PlotControl</c> raises
+    /// <para><b>A placement, a removal or a change in the editor is one undo entry; a DRAG is not.</b>
+    /// That split is the splitters' and the chart window's own rule (<c>R-smith4-3</c>): <c>PlotControl</c> raises
     /// <c>MarkerMoved</c> on every pointer move and has no drag-finished event to push against, so
     /// an entry per move would be the Match Designer's "eight edits took fourteen undos" defect by a
     /// slower route. A move therefore rides along on the next real save, and the count of markers —
     /// which is what a placement or a removal changes — is what makes the difference here.</para>
     /// </remarks>
-    public void HarvestMarkers()
+    /// <param name="edited">The marker whose editor changed one of its settings — one undo step, recorded
+    /// without a rebuild, so the open editor goes on editing the marker that is drawn. A further change to
+    /// the same marker within the Data Display's join window, with nothing pushed, undone or saved in
+    /// between, joins that step, so a name typed a letter at a time is one step there and here.</param>
+    public void HarvestMarkers(Marker? edited = null)
     {
         if (_traceKeys.Count == 0) return;
 
         var harvested = SmithPlotBuilder.HarvestMarkers(_traceKeys);
 
-        // A PLACEMENT or a REMOVAL changes the count and is one undo entry. A drag, a VSWR toggle or
-        // a format change does not, and rides along on the next real save — the splitters' and the
-        // chart window's own rule (R-smith4-3), taken here because PlotControl raises MarkerMoved on
-        // every pointer move and has no drag-finished event to push against. An entry per move would
-        // be the Match Designer's "eight edits took fourteen undos" defect by a slower route.
+        // A PLACEMENT or a REMOVAL changes the count and is one undo entry, and so is a change made in
+        // a marker's editor. A drag or a VSWR toggle is not, and rides along on the next real save —
+        // the splitters' and the chart window's own rule (R-smith4-3), taken here because PlotControl
+        // raises MarkerMoved on every pointer move and has no drag-finished event to push against. An
+        // entry per move would be the Match Designer's "eight edits took fourteen undos" defect by a
+        // slower route.
         if (harvested.Count != _design.Markers.Count)
             Edit(harvested.Count > _design.Markers.Count ? "Add marker" : "Remove marker",
                  () => Replace(harvested));
-        else
+        else if (edited is null)
             Replace(harvested);
+        else if (_markerEdit is { } last && ReferenceEquals(last.Marker, edited) && last.Stamp == UndoRedo.TopUndoStamp
+                 && UndoRedo.IsModified && DateTime.UtcNow - last.At < PlotEditCommand.ExtendWindow)
+        {
+            Replace(harvested);
+            last.Command.ExtendTo(SmithDesignIo.SerializeUnvalidated(_design));
+            _markerEdit = last with { At = DateTime.UtcNow };
+        }
+        else
+        {
+            long was = UndoRedo.TopUndoStamp;
+            var command = Edit("Change marker", () => Replace(harvested), alreadyOnChart: true);
+            _markerEdit = command is not null && UndoRedo.TopUndoStamp != was
+                        ? (command, UndoRedo.TopUndoStamp, edited, DateTime.UtcNow) : null;
+        }
 
         void Replace(List<SmithMarker> markers)
         {

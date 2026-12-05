@@ -912,8 +912,9 @@ public sealed class MatchRound8Tests(ITestOutputHelper output)
     public void DeletePlot_IsDisabledOnTheResponsePlots_AtBuildTimeAndOnEveryChange()
     {
         string xaml = Xaml();
-        Assert.Equal(2, Regex.Matches(xaml, @"CanDeletePlot=""False""").Count);
-        Assert.Equal(2, Regex.Matches(xaml, @"CanEditPlotProperties=""False""").Count);
+        // Three plots: |S|, phase, and the Smith panel.
+        Assert.Equal(3, Regex.Matches(xaml, @"CanDeletePlot=""False""").Count);
+        Assert.Equal(3, Regex.Matches(xaml, @"CanEditPlotProperties=""False""").Count);
 
         string plot = Src("src", "Ui", "DataDisplay", "Controls", "PlotControl.cs");
 

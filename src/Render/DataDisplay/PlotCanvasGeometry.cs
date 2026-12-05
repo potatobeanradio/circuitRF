@@ -141,10 +141,12 @@ public static class PlotCanvasGeometry
             return (0.0, 0.0, Math.Max(0.0, canvasWidth), Math.Max(0.0, canvasHeight));
 
         var vp = PlotRenderer.BuildTransforms(plot, (canvasWidth, canvasHeight)).Viewport;
-        return (Math.Max(0.0, vp.X * canvasWidth),
-                Math.Max(0.0, vp.Y * canvasHeight),
-                Math.Max(0.0, vp.Width  * canvasWidth),
-                Math.Max(0.0, vp.Height * canvasHeight));
+        // A Smith chart's rim rings are part of the chart, so a strip goes outside them (zero without rings).
+        double ring = SmithChartPaper.RingMargin(plot) * Math.Min(canvasWidth, canvasHeight);
+        return (Math.Max(0.0, vp.X * canvasWidth - ring),
+                Math.Max(0.0, vp.Y * canvasHeight - ring),
+                Math.Max(0.0, vp.Width  * canvasWidth + 2 * ring),
+                Math.Max(0.0, vp.Height * canvasHeight + 2 * ring));
     }
 
     /// <summary>
@@ -193,7 +195,8 @@ public static class PlotCanvasGeometry
             // (AxesRenderer.PolarBearingDropPx, which the renderer places the rows from). Without
             // this the canvas is sized for rows that start at the ring and the last line falls off
             // the bottom of a plot with "Angles" on.
-            double bearingDrop = AxesRenderer.PolarBearingDropPx(plot, (float)lw);
+            double bearingDrop = AxesRenderer.PolarBearingDropPx(plot, (float)lw)
+                               + SmithChartPaper.BottomDropPx(plot, (float)lw);   // rings and rulers
             double rowsH = bearingDrop + lineH * (n - 0.2) + fontSizePx * 0.5 + 2.0 * lw;
 
             // Compute the natural bottom space below the chart circle for a square canvas.
@@ -202,9 +205,11 @@ public static class PlotCanvasGeometry
             // leaves more room underneath it than the no-bearings case does.
             double bearings = plot.PlotType == PlotType.Polar && plot.ShowPolarAngleLabels
                 ? PlotRenderer.ComplexAngleLabelMargin : 0.0;
+            bearings += SmithChartPaper.RingMargin(plot);           // as ComputeViewportCore
+            double rulers  = SmithChartPaper.RulerMargin(plot);
             double availW  = width * (1.0 - 2.0 * PlotRenderer.ComplexSideMargin - 2.0 * bearings);
             double availH  = width * (1.0 - PlotRenderer.ComplexTopMarginBase - PlotRenderer.ComplexBottomMargin
-                                          - 2.0 * bearings);
+                                          - 2.0 * bearings - rulers);
             double side    = Math.Min(availW, availH);
             double natural = width * (1.0 - PlotRenderer.ComplexTopMarginBase - bearings) - side;
 

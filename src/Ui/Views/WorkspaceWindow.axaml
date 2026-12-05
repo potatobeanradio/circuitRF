@@ -113,6 +113,12 @@
                         <NativeMenuItem Header="Save Symbol As…"     Command="{Binding SaveLooseSymbolCommand}"    CommandParameter="{Binding $parent[Window]}"/>
                         <NativeMenuItem Header="Save Layout As…"     Command="{Binding SaveLooseLayoutCommand}"     CommandParameter="{Binding $parent[Window]}"/>
                         <NativeMenuItem Header="Save Data Display As Template…" Command="{Binding SaveDataDisplayAsTemplateCommand}" CommandParameter="{Binding $parent[Window]}"/>
+                        <!-- Filled by RebuildNativeDataDisplayTemplatesMenu, as New Data Display from Template is. -->
+                        <NativeMenuItem Header="Insert Data Display Template">
+                            <NativeMenuItem.Menu>
+                                <NativeMenu/>
+                            </NativeMenuItem.Menu>
+                        </NativeMenuItem>
                         <NativeMenuItem Header="Save Workspace As…"  Command="{Binding SaveWorkspaceAsCommand}"   CommandParameter="{Binding $parent[Window]}" Gesture="Meta+Shift+S"/>
                         <NativeMenuItem Header="Keep This State…"    Command="{Binding KeepThisStateCommand}"     CommandParameter="{Binding $parent[Window]}"/>
                         <NativeMenuItem Header="Keep This Version…"  Command="{Binding KeepThisVersionCommand}"   CommandParameter="{Binding $parent[Window]}"/>
@@ -948,6 +954,13 @@
                           CommandParameter="{Binding $parent[Window]}"
                           ToolTip.Tip="Save the active Data Display's layout as a template (.cddt). Its traces will show whatever source a display made from it selects. Requires an active Data Display.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ContentSaveOutline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <!-- Rebuilt on SubmenuOpened with the New ▸ list beside it; mirrored in the macOS File menu. -->
+                <MenuItem Header="I_nsert Data Display Template"
+                          SubmenuOpened="OnDataDisplayTemplatesMenuOpened"
+                          ItemsSource="{Binding DataDisplayInsertTemplateMenuItems}"
+                          ToolTip.Tip="Add a template's tabs to the active Data Display, showing the source it has selected. Requires an active Data Display.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ChartLine" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Save Workspace _As…"
                           Command="{Binding SaveWorkspaceAsCommand}"

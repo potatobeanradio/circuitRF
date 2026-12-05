@@ -1037,6 +1037,11 @@ public static class FigureCatalog
           + "arcs has |x|/r = Q, so a joint inside them is a wider-band network and a joint outside "
           + "them is a narrower one."),
 
+        new("smith-callouts", DocSmithFixtures.Callouts, 1400, 920, null,
+            "The same walk with the node callouts on: at each node a box with the impedance and the "
+          + "admittance there, normalised to the chart's 50 ohms, tied to its node by a leader in "
+          + "the colour of the element that ends there."),
+
         new("smith-network-strip", DocSmithFixtures.NetworkStrip, 820, 260, null,
             "The network strip as the example draws it: the generator on the left, the cascade "
           + "growing rightward, one ground under each shunt column, and the load at the far end."),

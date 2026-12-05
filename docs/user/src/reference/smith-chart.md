@@ -19,6 +19,7 @@ keywords: Smith chart, matching, impedance match, narrowband, L match, gripper, 
 <li><a href="#q">Constant Q and the swept band</a></li>
 <li><a href="#overlays">Overlays and markers</a></li>
 <li><a href="#clipboard">Out to a schematic, and back</a></li>
+<li><a href="#chart">The chart paper: grid, rings and rulers</a></li>
 <li><a href="#headless">Running it headless</a></li>
 <li><a href="#limits">What it will not do</a></li>
 </ol>
@@ -62,7 +63,9 @@ scratch chart opens with nothing else loaded, and **Save As** gives it a home la
 | **The source combo** (left) | Chooses the **data the next overlay is drawn from**. Overlays put reference data under your matching network &mdash; a transistor's measured S11 or S22, an antenna's measured impedance, a simulated result, a stability circle &mdash; so you can see whether the network actually reaches it. **Choosing an entry draws nothing by itself**: the overlay appears when you right-click the chart &rsaquo; **Plot Properties&hellip;** &rsaquo; **Add**. What the list holds, and how to get a file into it, is in [Overlays and markers](#overlays). |
 | **Copy** | Puts the chart on the clipboard as PDF, SVG and a bitmap at once. |
 | **Save**, **Save As&hellip;** | Write the `.csmith`. |
+| **Node callouts** | Puts a box at each node with the impedance there, or the impedance and the admittance, normalised to Z<sub>0</sub> or in ohms. Its menu chooses which; the button is lit while they are on. See [Node callouts](#callouts). |
 | **Constant Q** | Draws the pair of constant-Q arcs; drag either arc to change Q. See [Constant Q and the swept band](#q). |
+| **Chart** | How the chart itself is drawn: the grid and its density, scales round the rim, rulers under the chart, a compressed chart, and the &lambda; rays. See [The chart paper](#chart). |
 
 <div class="callout note">
 <span class="label">This tool and the Match Designer answer different questions</span>
@@ -341,6 +344,25 @@ Three details you will meet:
   negative R, puts a node outside the unit circle and the chart grows to show it. Clamping it back
   inside would be a lie about a stability result.
 
+### Node callouts {#callouts}
+
+The **Node callouts** button on the top strip labels every node of the walk &mdash; the generator and
+each element's output &mdash; with what the network looks like there, at the design frequency:
+
+| Menu | Each box says |
+|---|---|
+| **Z** | the impedance, `z = r + jx`, normalised to the chart's Z<sub>0</sub> |
+| **Z and Y** | the admittance as well, `y = g + jb`, on a second line |
+| **In ohms** | `Z = R + jX Ω` and `Y = G + jB mS` instead |
+
+{{ui: smith-callouts}}
+
+Each box sits beside its node, tied to it by a short leader in the node's own colour, and moves out
+of the way of the other nodes and boxes. The callouts are drawn with the chart, so a Copy, an export
+and `circuitrf smith` carry them too. **They are off by default and saved with the document only when
+on**, so a `.csmith` that never used them saves exactly as it did before they existed; each change of
+the menu is one undo step.
+
 ## Dragging a gripper {#drag}
 
 There is a gripper at **every node of the walk** &mdash; N+1 of them for N elements, drawn as a small
@@ -493,8 +515,9 @@ cube slice, and the trace's own markers. Remove one with the card's trash button
 
 **Markers** are the Data Display's own markers, which means placement, drag, the info box, the context
 menu and the editor all behave exactly as they do on a plot &mdash; including the constant-VSWR circle
-about a marker. A marker remembers which curve it is a reading *on*, by that curve's label, so deleting
-an element cannot silently move a reading onto the next one.
+about a marker. A change made in a marker's editor is one undo step (changes in quick succession, such as a
+name typed a letter at a time, make one) and is saved with the document. A marker remembers which curve it is a reading *on*, by that curve's label, so deleting an element cannot
+silently move a reading onto the next one.
 
 **Markers here are placed freely**, because on a matching chart a marker is usually a *target* you are
 aiming the network at rather than a sample of a swept curve. **The glyph says which it is:**
@@ -595,6 +618,36 @@ The generator table itself is **not** touched by a paste. What is replaced is th
 that told the reader which end was which are then discarded. Overwriting a table you may have imported
 from an `.s1p` with a single number, on the strength of a paste you made to change the network, would
 be the wrong answer.
+
+### From the Match Designer
+
+The Match Designer's **Open in Smith Chart** button opens a new chart holding the Designer's applied
+solution: Term 1 as the generator, at the band centre and the two outer band edges, Term 2's
+resistance as the chart's Z<sub>0</sub>, and the ladder's elements in order at their exact values. It
+is the cascade the Designer's own Smith panel draws, with the panel's callout choice and chart look, ready to drag.
+See [the Match Designer's Smith panel](match.html#smith).
+
+## The chart paper: grid, rings and rulers {#chart}
+
+The chart can be as plain as the default or as full as printed chart paper. The settings are on the
+**Chart** button in the top strip, and on **Chart** in the chart's right-click menu &mdash; the same
+submenu every Smith chart in a Data Display has, where the Plot Inspector carries them too.
+
+| | |
+|---|---|
+| **Grid** | **Impedance (Z)**, **Admittance (Y)** or **Both (ZY)**. ZY is the older **Show Admittance Grid**. Each grid has its own colour, `Smith.ImpedanceGrid` and `Smith.AdmittanceGrid`, in **Settings &rsaquo; Colors**. |
+| **Density** | **Normal** is the standard grid and the default. **Coarse** draws three circles and three arcs each way. **Fine** adds lines. **Paper** is chart-paper density: the step changes from region to region &mdash; 0.01 below 0.2, then 0.02, 0.05, 0.1, 0.2, 1, 2 and 10 &mdash; with heavier lines at the region bounds 0.2, 0.5, 1, 2, 5, 10, 20 and 50. **Auto** goes from Coarse to Paper as you zoom in. |
+| **Rings** | Scales round the rim. **Wavelengths toward generator** starts at 0 at the short-circuit point on the left, reads 0.25 &lambda; at the open-circuit point on the right, and increases clockwise. **Wavelengths toward load** is the same scale increasing anticlockwise. **Angle of reflection coefficient** is &ang;&Gamma; in degrees. |
+| **Rulers** | Scales under the chart: **VSWR**, **Return loss (dB)**, **\|&Gamma;\|** and **Mismatch loss (dB)**. They are drawn at the chart's own radius, from the rim at the left end to the centre at the right end, so a distance taken from the centre with dividers reads straight off them. A cursor crosses all of them at each marker, and in this tool at the end of the network, or at the selected component's own node. |
+| **Outer \|&Gamma;\|** | **1** is the ordinary chart. **2** and **3.16** draw a **compressed chart** that reaches past the unit circle into negative resistance; 3.16 is 10 dB of reflection gain at the rim. It sets the fitted view, so zooming does not change it. |
+| **&lambda; rays** | This tool only. For each transmission line and stub, rays from the centre through the two ends of its curve, with its electrical length at the design frequency in a box, in wavelengths. A 90&deg; line at its reference frequency reads 0.250 &lambda;. |
+
+The chart shrinks to make room for rings and rulers, so they never cover the legend, the rows under the
+chart or a marker box. Each change is one undo step, and a `.csmith` or `.cdd` stores the settings only
+when they differ from the default, so a file written before they existed opens as it always did.
+
+**A blank chart is chart paper.** Set Paper, the rings and the rulers on an empty chart and **Copy** it,
+or write it with [`circuitrf smith`](#headless) as SVG or PDF: it is drawn as vectors, not pixels.
 
 ## Running it headless {#headless}
 

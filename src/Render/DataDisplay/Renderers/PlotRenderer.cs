@@ -89,6 +89,12 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public bool XIsPlottable(double wx) => !XLog || (wx > 0 && double.IsFinite(wx));
 
+        /// <summary><see cref="XIsPlottable"/>, and on a log left Y axis a positive finite y too (discussion #52): a trace
+        /// breaks there rather than diving off the plot, and <see cref="Plot.LogYHiddenPointNote"/> says so. The
+        /// secondary axis is never log.</summary>
+        public bool IsPlottable(double wx, double wy, bool secondary)
+            => XIsPlottable(wx) && (secondary || !YLog || (wy > 0 && double.IsFinite(wy)));
+
         private double MapYPrimary(double wy) =>
             YLog ? (wy > 0 ? Math.Log10(wy) * Primary.YScale + Primary.YOffset : CanvasSize.H * 4)
                  : wy * Primary.YScale + Primary.YOffset;
@@ -293,9 +299,14 @@ namespace CircuitRF.Render.DataDisplay
                 double bearings = plot.PlotType == PlotType.Polar && plot.ShowPolarAngleLabels
                     ? ComplexAngleLabelMargin : 0.0;
 
+                // A Smith chart's rim RINGS take a band on every side, as the bearings do, and its
+                // RULERS take rows below it (SmithChartPaper) — both zero unless they are switched on.
+                bearings += SmithChartPaper.RingMargin(plot);
+                double rulers = SmithChartPaper.RulerMargin(plot);
+
                 double availW = canvasSize.W * (1 - 2 * ComplexSideMargin - 2 * bearings);
                 double availH = effectiveH   * (1 - ComplexTopMarginBase - ComplexBottomMargin
-                                                  - 2 * bearings);
+                                                  - 2 * bearings - rulers);
                 double side   = Math.Min(availW, availH);
                 double fracW  = side / canvasSize.W;
                 double fracH  = side / canvasSize.H;
@@ -407,7 +418,10 @@ namespace CircuitRF.Render.DataDisplay
                     break;
                 case PlotType.Smith:
                     AxesRenderer.DrawSmithGrid(canvas, canvasSize, plot.Axes, tf, theme,
-                                               plot.ShowSmithAdmittanceGrid);
+                                               plot.ShowSmithAdmittanceGrid, plot.SmithLook);
+                    // The rim rings and the rulers under the chart, and the rulers' cursor at each
+                    // marker (SmithChartPaper; nothing unless the look switches them on).
+                    SmithChartPaper.DrawChrome(canvas, canvasSize, plot, tf, theme);
                     break;
             }
 
@@ -445,6 +459,9 @@ namespace CircuitRF.Render.DataDisplay
                     case ContourFillType.HeatMap:
                         if (cd.Scatter is { } sc)
                             ContourRenderer.DrawHeatMapFill(canvas, canvasSize, sc, tf, cd.ColorMap);
+                        // A gain map has no scatter: its heat map is the value itself, in fine bands (GammaMap).
+                        else if (cd.FillLevels is { } fine)
+                            ContourRenderer.DrawTopoMapFill(canvas, cd.FillGrid ?? cd.Grid, fine, tf, cd.ColorMap, SurfacePlane.Gamma);
                         break;
                 }
             }
@@ -525,6 +542,12 @@ namespace CircuitRF.Render.DataDisplay
                     // brief NZ-2: a stability circle (stab_circle) shades its unstable side, under the line.
                     if (plot.PlotType == PlotType.Smith && trace.StableSide != 0)
                         TraceRenderer.ShadeUnstableSide(canvas, trace, tf, theme);
+                    // A stability circle's unstable side, or a noise circle's inside, where the trace asks for it.
+                    else if (plot.PlotType == PlotType.Smith && trace.ShadeRegion)
+                    {
+                        if (trace.IsStabilityCircle) TraceRenderer.ShadeUnstableCircles(canvas, trace, tf, theme);
+                        else TraceRenderer.ShadeUnstableSide(canvas, trace, tf, theme, inside: true);
+                    }
                     TraceRenderer.Draw(canvas, canvasSize, trace, tf, theme,
                         stemMode: plotIsRect && (trace.IsHarmonicStem || trace.IsMixIndexStem));
                 }

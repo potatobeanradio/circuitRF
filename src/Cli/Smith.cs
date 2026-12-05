@@ -538,7 +538,11 @@ internal static class Smith
             plot, left: 0, top: 0, width: ChartBox, height: ChartBox, FreqUnit.GHz,
             hasMultipleSources: false, aliasFor: null,
             overlay: (canvas, tf, theme) =>
-                SmithChartChrome.Draw(canvas, tf, theme, scene, design, SmithChromeState.None));
+            {
+                SmithChartChrome.Draw(canvas, tf, theme, scene, design, SmithChromeState.None);
+                SmithNodeCallouts.Draw(canvas, tf, theme, scene, design.Chart.Z0Ohm, design.Chart.Callouts,
+                                       design.Chart.CalloutsInOhms, markNodes: !design.Chart.ShowGrippers);
+            });
 
         var req = new RenderDataDisplay.Request(
             o.Output!, FormatName(o.Output!), Data: [], Tab: null, PlotIndex: null, AllTabs: false,

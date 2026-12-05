@@ -76,6 +76,16 @@ namespace CircuitRF.Render.DataDisplay
         /// built from when the source carries more than one. Null/empty = the first loadpull view.</summary>
         public string?        LoadpullGroup         { get; set; }
 
+        // ---- Gain map (GammaMap.cs) ------------------------------------------
+
+        /// <summary>Non-null when this contour is a two-port's gain mapped over Γ (<see cref="GammaMap"/>), read
+        /// from the trace's own source rather than fitted to loadpull data. Persisted; null for a loadpull contour.</summary>
+        public GammaMapMetric? Map          { get; set; }
+        /// <summary>The frequency a map is drawn at, for its title. Set by <c>GammaMap.Rebuild</c>; not persisted.</summary>
+        public double?        MapFrequency          { get; set; }
+        /// <summary>The fine bands a map's heat-map fill is drawn in. Set by <c>GammaMap.Rebuild</c>; not persisted.</summary>
+        public ContourLevelSet? FillLevels          { get; set; }
+
         // ---- Level-set authoring -------------------------------------------
 
         public ContourLevelMode LevelMode  { get; set; } = ContourLevelMode.Count;
@@ -172,6 +182,9 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>Builds a human-readable title for this contour trace (used by Plot.Title default).</summary>
         public string TitleString()
         {
+            if (Map is { } map)
+                return MapFrequency is { } f ? $"{GammaMap.Label(map)} (dB) at {f / 1e9:G4} GHz" : $"{GammaMap.Label(map)} (dB)";
+
             string displayName = MetricDisplayName(MetricName);
             string unit        = MetricUnit(MetricName);
 
@@ -308,6 +321,7 @@ namespace CircuitRF.Render.DataDisplay
             FreqLink              = FreqLink,
             FreqLinkName          = FreqLinkName,
             LoadpullGroup         = LoadpullGroup,
+            Map                   = Map,
             LevelMode             = LevelMode,
             LevelStart            = LevelStart,
             LevelStep             = LevelStep,

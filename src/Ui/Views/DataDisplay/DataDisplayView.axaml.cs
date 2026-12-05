@@ -142,6 +142,8 @@ public partial class DataDisplayView : UserControl
             (KeyModifiers.Control or KeyModifiers.Meta, Key.C) => window.CopyCommand,
             (KeyModifiers.Control or KeyModifiers.Meta, Key.X) => window.CutCommand,
             (KeyModifiers.Control or KeyModifiers.Meta, Key.V) => window.PasteCommand,
+            (KeyModifiers.Control | KeyModifiers.Shift, Key.V) => window.PasteWithDisplaySourceCommand,
+            (KeyModifiers.Meta | KeyModifiers.Shift, Key.V) => window.PasteWithDisplaySourceCommand,
             (KeyModifiers.Control or KeyModifiers.Meta, Key.Z) => window.UndoCommand,
             (KeyModifiers.Control, Key.Y) => window.RedoCommand,
             (KeyModifiers.Control | KeyModifiers.Shift, Key.Z) => window.RedoCommand,

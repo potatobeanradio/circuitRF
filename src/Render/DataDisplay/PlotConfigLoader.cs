@@ -90,7 +90,7 @@ public static class PlotConfigLoader
         plot.PolarDbReferenceValue       = pc.PolarDbReferenceValue;
         plot.PolarDbUnit                 = pc.PolarDbUnit ?? "";
         plot.ShowPolarAngleLabels        = pc.PolarAngleLabels;
-        plot.ShowSmithAdmittanceGrid     = pc.SmithAdmittanceGrid;
+        plot.SmithLook                   = CircuitRF.Design.Smith.SmithChartLook.FromFile(pc.SmithChart, pc.SmithAdmittanceGrid);
         plot.Legend                      = pc.Legend;
         plot.LegendPos                   = pc.Legend == LegendPlacement.Floating && pc.LegendLeft is { } ll && pc.LegendTop is { } lt
                                            ? new PlotPoint(ll, lt) : new PlotPoint(double.NaN, double.NaN);
@@ -125,6 +125,7 @@ public static class PlotConfigLoader
         // each mode (the linear zero-nudge is the log map's undefined point), so a log document
         // whose mode arrived second would have had its left edge nudged to −1e-6 on the way in.
         if (plot.PlotType.IsRect()) plot.Axes.XScale = savedAxes.XScale;
+        if (plot.PlotType.IsRect()) plot.Axes.YScale = savedAxes.YScale;
         plot.Axes.EqualAspect = savedAxes.EqualAspect;
         plot.Axes.XStep  = savedAxes.XStep;
         plot.Axes.YStep  = savedAxes.YStep;
@@ -214,6 +215,7 @@ public static class PlotConfigLoader
                     // one is right, because nothing can have linked to that marker.
                     Id                     = Guid.TryParse(mc.Id, out var id) ? id : Guid.NewGuid(),
                     Name                   = mc.Name,
+                    DeltaTo                = mc.DeltaTo,
                     MatrixFormat           = mc.MatrixFormat,
                     MatrixFormatImpedance  = mc.MatrixFormatImpedance,
                     Style                  = mc.Style,
@@ -231,6 +233,11 @@ public static class PlotConfigLoader
                     VswrEnabled            = mc.VswrEnabled,
                     VswrValue              = mc.VswrValue,
                 };
+                marker.ImpedanceReference = mc.ImpedanceReference ?? Marker.NormZReference(marker, isContourTrace);
+                if (ComplexStringHelper.TryParse(mc.ImpedanceReferenceValue, out var zv)) marker.ImpedanceReferenceValue = zv;
+                marker.ImpedanceReferencePort = mc.ImpedanceReferencePort ?? 0;
+                marker.ReadAdmittance         = mc.ReadAdmittance;
+                marker.Readouts               = mc.Readouts ?? MarkerReadouts.None;
                 tr.Markers.Add(marker);
             }
         }
@@ -273,6 +280,7 @@ public static class PlotConfigLoader
                 FreqLink              = ct.FreqLink,
                 FreqLinkName          = ct.FreqLinkName,
                 LoadpullGroup         = ct.LoadpullGroup,
+                Map                   = ct.Map,
                 LevelMode             = ct.LevelMode,
                 LevelStart            = ct.LevelStart,
                 LevelStep             = ct.LevelStep,
@@ -395,6 +403,7 @@ public static class PlotConfigLoader
         // reference material is what carries it, and a stability circle far outside the disc
         // is why it has to be carried at all.
         trace.ExcludeFromAutoscale = traceConfig.ExcludeFromAutoscale;
+        trace.ShadeRegion          = traceConfig.ShadeRegion;
 
         if (isCubeBound)
             TraceResolve.ResolveCubeTrace(trace, sources, plotType, freqUnit);
@@ -428,6 +437,11 @@ public static class PlotConfigLoader
         foreach (var t in plot.Traces)
         {
             if (t.ContourData is not { } cd) continue;
+            if (cd.Map is not null)
+            {
+                GammaMap.Rebuild(t, t.SourcePath is { } p ? sources.NetworkFor(p) : null, plot.PlotType);
+                continue;
+            }
             if (t.SourcePath is not { } path || sources.DataFor(path) is not { } ds)
             {
                 ContourResolve.ClearGrid(cd);

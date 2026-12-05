@@ -11601,6 +11601,22 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <summary>
+    /// Opens <paramref name="design"/> as a new scratch Smith Chart, where and how
+    /// <see cref="NewSmithChart"/> opens an empty one — the Match Designer's "Open in Smith Chart".
+    /// </summary>
+    public void OpenSmithChart(SmithDesign design)
+    {
+        bool docked = DockedDocumentRegionFitsStandardWindow();
+
+        var doc = new SmithChartDocument(NextSmithChartTitle(), new SmithChartViewModel(design));
+        WireSmithChartSources(doc);
+        _scratchSmithCharts.Add(doc);
+        _factory.OpenDocument(doc);
+
+        if (!docked) OpenDocumentInOwnWindow(doc);
+    }
+
+    /// <summary>
     /// Tells an open Smith Chart where the workspace's data lives, so a CUBE overlay has something
     /// to resolve against (<c>brief-smith-8-overlays-markers.md</c> <c>R-smith8-2</c>).
     /// </summary>
@@ -17806,6 +17822,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         SaveLooseSchematicCommand.NotifyCanExecuteChanged();
         SaveLooseLayoutCommand.NotifyCanExecuteChanged();
         SaveDataDisplayAsTemplateCommand.NotifyCanExecuteChanged();
+        InsertDataDisplayTemplateCommand.NotifyCanExecuteChanged();
         SaveLooseSymbolCommand.NotifyCanExecuteChanged();
         SaveAllDocumentsCommand.NotifyCanExecuteChanged();
         RefreshReadOnlyMenuState(); // SL2 R-sl2-7: the Save item's tooltip changes with it
@@ -18150,6 +18167,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         SaveLooseSchematicCommand.NotifyCanExecuteChanged();
         SaveLooseLayoutCommand.NotifyCanExecuteChanged();
         SaveDataDisplayAsTemplateCommand.NotifyCanExecuteChanged();
+        InsertDataDisplayTemplateCommand.NotifyCanExecuteChanged();
         SaveLooseSymbolCommand.NotifyCanExecuteChanged();
         SaveAllDocumentsCommand.NotifyCanExecuteChanged();
         RefreshReadOnlyMenuState(); // SL2 R-sl2-7: the Save item's tooltip changes with it

@@ -53,6 +53,35 @@ namespace CircuitRF.Render.DataDisplay
         public static SKColor SelectionColorFallback = new SKColor(33, 150, 175);
         public static byte SelectionAlpha = 175;
 
+        /// <summary>
+        /// The Smith chart's impedance grid: the colour theme's <c>Smith.ImpedanceGrid</c> role, in this
+        /// theme's variant, when the theme recolours it; otherwise this theme's own <see cref="GridColor"/>,
+        /// which is what the grid was drawn in before the role existed. The role's built-in value equals the
+        /// Data Display's grid grey, but a host with a palette of its own (harmonicaRF's panel) passes a
+        /// different <see cref="GridColor"/>, and the built-in value must not replace it. Read from
+        /// <see cref="ThemeService.Active"/> at draw time, so a recoloured theme reaches every Smith chart,
+        /// the headless ones included.
+        /// </summary>
+        public SKColor SmithImpedanceGridColor
+        {
+            get
+            {
+                var c = SmithGridColor(ThemeService.Active, ColorRole.SmithImpedanceGrid, DarkMode);
+                return c == SmithGridColor(ColorTheme.BuiltIn, ColorRole.SmithImpedanceGrid, DarkMode) ? GridColor : c;
+            }
+        }
+
+        /// <summary>The Smith chart's admittance grid: the <c>Smith.AdmittanceGrid</c> role — built in, the
+        /// faded red that grid has always been drawn in.</summary>
+        public SKColor SmithAdmittanceGridColor => SmithGridColor(ThemeService.Active, ColorRole.SmithAdmittanceGrid, DarkMode);
+
+        /// <summary><paramref name="role"/> of <paramref name="colors"/> as a Skia colour, in the dark or light variant.</summary>
+        internal static SKColor SmithGridColor(ColorTheme colors, string role, bool dark)
+        {
+            var c = colors.Resolve(role, dark ? ColorVariant.Dark : ColorVariant.Light);
+            return new SKColor(c.R, c.G, c.B, c.A);
+        }
+
         /// <summary>The colour a goal's limit is drawn in — a spec line (brief-yield-8 R-ya8-3).</summary>
         public SKColor LimitColor => DarkMode ? new SKColor(240, 110, 90) : new SKColor(200, 40, 40);
 

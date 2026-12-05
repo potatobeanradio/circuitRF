@@ -216,6 +216,7 @@ public partial class PlotInspectorViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowLegendControl));
         OnPropertyChanged(nameof(CanEditPolarDbReference));
         OnPropertyChanged(nameof(PolarAngleLabels));
+        NotifySmithLook();
         RefreshPolarDbUnitOptions();
         OnPropertyChanged(nameof(PolarDbUnitSelection));
         NotifySurfaceCameraChanged();
@@ -506,6 +507,88 @@ public partial class PlotInspectorViewModel : ViewModelBase
             OnPropertyChanged();
             ApplyRadialChange();
         }
+    }
+
+    // ── The Smith chart's look (SmithChartLook, docs/design/smith-chart.md §5.4a) ───────────────
+    //
+    //  The same settings as the chart's right-click Chart submenu, which comes through SmithLook below.
+    //  ONE setter, so each change is one undo step (the display's edit recorder sees one redraw), and a
+    //  new outer |Γ| re-frames as the radial controls do; rings and rulers only change the drawing.
+
+    /// <summary>The whole look; every control below is a view of it.</summary>
+    public CircuitRF.Design.Smith.SmithChartLook SmithLook
+    {
+        get => _plot.SmithLook;
+        set
+        {
+            if (_plot.SmithLook == value) return;
+            bool reframe = _plot.SmithLook.OuterGamma != value.OuterGamma;
+            _plot.SmithLook = value;
+            NotifySmithLook();
+            if (reframe) ApplyRadialChange();
+            else         PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>The grid choices, in <see cref="CircuitRF.Design.Smith.SmithGridFamily"/>'s order.</summary>
+    public IReadOnlyList<string> SmithGridNames { get; } = ["Z", "Y", "ZY"];
+
+    public int SmithGridIndex
+    {
+        get => (int)SmithLook.Grid;
+        set { if (value >= 0) SmithLook = SmithLook with { Grid = (CircuitRF.Design.Smith.SmithGridFamily)value }; }
+    }
+
+    private static readonly CircuitRF.Design.Smith.SmithGridDensity[] SmithDensityOrder =
+    [
+        CircuitRF.Design.Smith.SmithGridDensity.Auto,   CircuitRF.Design.Smith.SmithGridDensity.Coarse,
+        CircuitRF.Design.Smith.SmithGridDensity.Normal, CircuitRF.Design.Smith.SmithGridDensity.Fine,
+        CircuitRF.Design.Smith.SmithGridDensity.Paper,
+    ];
+
+    /// <summary>The density choices, coarsest first after Auto.</summary>
+    public IReadOnlyList<string> SmithDensityNames { get; } = ["Auto", "Coarse", "Normal", "Fine", "Paper"];
+
+    public int SmithDensityIndex
+    {
+        get => Array.IndexOf(SmithDensityOrder, SmithLook.Density);
+        set { if (value >= 0 && value < SmithDensityOrder.Length) SmithLook = SmithLook with { Density = SmithDensityOrder[value] }; }
+    }
+
+    /// <summary>The outer |Γ| choices (<see cref="CircuitRF.Design.Smith.SmithChartLook.OuterGammaChoices"/>).</summary>
+    public IReadOnlyList<string> SmithOuterNames { get; } = ["1", "2", "3.16"];
+
+    public int SmithOuterIndex
+    {
+        get
+        {
+            var choices = CircuitRF.Design.Smith.SmithChartLook.OuterGammaChoices;
+            for (int i = 0; i < choices.Count; i++) if (choices[i] == SmithLook.OuterGamma) return i;
+            return -1;
+        }
+        set
+        {
+            var choices = CircuitRF.Design.Smith.SmithChartLook.OuterGammaChoices;
+            if (value >= 0 && value < choices.Count) SmithLook = SmithLook with { OuterGamma = choices[value] };
+        }
+    }
+
+    public bool SmithRingTowardGenerator { get => SmithLook.RingTowardGenerator; set => SmithLook = SmithLook with { RingTowardGenerator = value }; }
+    public bool SmithRingTowardLoad      { get => SmithLook.RingTowardLoad;      set => SmithLook = SmithLook with { RingTowardLoad = value }; }
+    public bool SmithRingAngle           { get => SmithLook.RingAngle;           set => SmithLook = SmithLook with { RingAngle = value }; }
+    public bool SmithRulerVswr           { get => SmithLook.RulerVswr;           set => SmithLook = SmithLook with { RulerVswr = value }; }
+    public bool SmithRulerReturnLoss     { get => SmithLook.RulerReturnLoss;     set => SmithLook = SmithLook with { RulerReturnLoss = value }; }
+    public bool SmithRulerGamma          { get => SmithLook.RulerGamma;          set => SmithLook = SmithLook with { RulerGamma = value }; }
+    public bool SmithRulerMismatchLoss   { get => SmithLook.RulerMismatchLoss;   set => SmithLook = SmithLook with { RulerMismatchLoss = value }; }
+
+    private void NotifySmithLook()
+    {
+        foreach (var name in new[] { nameof(SmithLook), nameof(SmithGridIndex), nameof(SmithDensityIndex),
+                                     nameof(SmithOuterIndex), nameof(SmithRingTowardGenerator),
+                                     nameof(SmithRingTowardLoad), nameof(SmithRingAngle), nameof(SmithRulerVswr),
+                                     nameof(SmithRulerReturnLoss), nameof(SmithRulerGamma),
+                                     nameof(SmithRulerMismatchLoss) })
+            OnPropertyChanged(name);
     }
 
     /// <summary>
@@ -1339,6 +1422,7 @@ public partial class PlotInspectorViewModel : ViewModelBase
     {
         RebuildTraces();
         OnPropertyChanged(nameof(IsSummaryTable));
+        NotifySmithLook();   // the host may have put a different look on the plot (an undo)
         RefreshAddCommand();
         PlotStructureChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1857,6 +1941,21 @@ public partial class PlotInspectorViewModel : ViewModelBase
         Traces.Add(new TraceRowViewModel(trace, this));
         // Re-autoscale after RebuildContour() in the VM ctor has populated the grid.
         _plot.Autoscale(force: true);
+        RefreshAddCommand();
+        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+        PlotStructureChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Adds a gain map (<see cref="GammaMap"/>) of <paramref name="metric"/> over the two-port at
+    /// <paramref name="sourcePath"/>, at the plot's first marker frequency or the middle of the sweep — the Smith plot's
+    /// Add Map menu. One edit, so one undo step; the trace card edits and removes it like any other trace.
+    /// </summary>
+    public void AddGammaMap(string sourcePath, string? sourceRef, SNP network, GammaMapMetric metric)
+    {
+        var trace = GammaMap.NewTrace(sourcePath, sourceRef, network, metric, GammaMap.DefaultFrequencyIndex(network, _plot));
+        _plot.Traces.Add(trace);
+        Traces.Add(new TraceRowViewModel(trace, this));
         RefreshAddCommand();
         PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
         PlotStructureChanged?.Invoke(this, EventArgs.Empty);

@@ -25,6 +25,12 @@ public readonly record struct SmithLoadPoint(Complex Gamma, string Label, bool I
 public readonly record struct SmithGeneratorPoint(int RowIndex, Complex Gamma);
 
 /// <summary>
+/// One line's or stub's λ rays (docs/design/smith-chart.md §5.4a): rays from the centre through the two
+/// ends of its curve, and its electrical length at the design frequency in wavelengths.
+/// </summary>
+public readonly record struct SmithLambdaRay(int ElementIndex, Complex Start, Complex End, double Wavelengths);
+
+/// <summary>
 /// Everything one frame of the chart is drawn from, evaluated once (<c>brief-smith-5-chart.md</c>
 /// <c>R-smith5-2</c>).
 /// </summary>
@@ -83,6 +89,9 @@ public sealed class SmithChartScene
     /// not be drawn, with the frequency in the strip's own spelling. Null when there is nothing to
     /// say, which is the ordinary case.</summary>
     public string? Note { get; init; }
+
+    /// <summary>The λ rays — empty unless the document turns them on (<c>SmithChartSettings.ShowLambdaRays</c>).</summary>
+    public IReadOnlyList<SmithLambdaRay> LambdaRays { get; init; } = [];
 
     /// <summary>True when the evaluation produced something to draw.</summary>
     public bool HasContent => NodeGamma.Count > 0;

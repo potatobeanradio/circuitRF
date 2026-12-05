@@ -208,6 +208,17 @@ public static class SmithPlotBuilder
         // ── the swept band (R-smith9-4) ──────────────────────────────────────
         var band = SmithBand.Evaluate(design, documentDirectory);
 
+        // ── the λ rays (§5.4a) — a line's or stub's curve, and its length in wavelengths ──
+        var rays = new List<SmithLambdaRay>();
+        if (design.Chart.ShowLambdaRays)
+            foreach (var c in curves)
+                if (c.Kind is SmithElementKind.Tline or SmithElementKind.StubOpen or SmithElementKind.StubShorted)
+                {
+                    var v = design.Elements[c.ElementIndex].Values;
+                    rays.Add(new SmithLambdaRay(c.ElementIndex, c.Gamma[0], c.Gamma[^1],
+                        SmithChartPaper.LineWavelengths(v.ElectricalLengthDeg, f, v.ReferenceFrequencyHz)));
+                }
+
         return new SmithChartScene
         {
             Nodes            = nodes,
@@ -218,6 +229,7 @@ public static class SmithPlotBuilder
             QArcInductive    = qInd,
             QArcCapacitive   = qCap,
             Band             = band.Gamma,
+            LambdaRays       = rays,
             Note             = dropped.Count > 0 ? DroppedRowNote(dropped) : null,
         };
     }
@@ -318,7 +330,10 @@ public static class SmithPlotBuilder
         // works on any Smith chart — so this is the one line that keeps the `.csmith`'s own copy and
         // the plot in step, and it is what makes a headless `circuitrf smith` draw the grid the
         // document was saved with.
-        plot.ShowSmithAdmittanceGrid = design.Chart.ShowAdmittanceGrid;
+        // The whole LOOK now (§5.4a), of which the admittance grid is one setting, and the rulers' cursor
+        // at the load point — the network's answer. The window moves it to a selected component's node.
+        plot.SmithLook         = design.Chart.Look;
+        plot.SmithRulerCursors = RulerCursor(scene, -1);
 
         // ONE BATCH OVER THE WHOLE REFILL (owner report, 2026-09-19 — the drag glitch). Clearing and
         // re-adding raises CollectionChanged once per trace, and Plot's handler AUTOSCALES on each
@@ -457,6 +472,54 @@ public static class SmithPlotBuilder
             plot.Autoscale(force: true);
 
         return keys;
+    }
+
+    /// <summary>
+    /// Adds the cascade's element paths at one more frequency, as thin dashed traces in each
+    /// element's own colour — the Match Designer's band-edge fan. Call after <see cref="Fill"/>.
+    /// </summary>
+    /// <remarks>
+    /// The paths are <see cref="SmithCascade.Trajectories"/>' own, sampled against the plot's current
+    /// window, so the fan is the same walk the solid paths are, only at another frequency. They are
+    /// annotations: no marker lands on one, and they take no part in the fit.
+    /// </remarks>
+    /// <returns>The paths added, in element order.</returns>
+    public static IReadOnlyList<SmithTrajectory> AddPathsAt(
+        Plot plot, SmithDesign design, double frequencyHz, (double W, double H) canvas)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        ArgumentNullException.ThrowIfNull(design);
+
+        var tf = PlotRenderer.BuildTransforms(plot, canvas);
+        IReadOnlyList<SmithTrajectory> curves;
+        try
+        {
+            curves = SmithCascade.Trajectories(design, frequencyHz, g =>
+            {
+                var p = tf.PrimaryToCanvas(g.Real, g.Imaginary);
+                return (p.X, p.Y);
+            });
+        }
+        catch (Exception)
+        {
+            return [];  // the solid paths and the status say what is wrong; a fan adds nothing to that
+        }
+
+        string at = FrequencyLabel(frequencyHz);
+        using var batch = plot.BeginTraceBatch();
+        foreach (var curve in curves)
+        {
+            var props = Style(ColorIndexFor(curve.ElementIndex), LineType.Dashed, width: 0.75);
+            props.LineOpacity = 0.7;
+            props.Custom      = false;
+            var trace = CubeTrace($"{ElementLabel(design.Elements[curve.ElementIndex], curve.ElementIndex)} @ {at}", props);
+            trace.IsAnnotation         = true;
+            trace.ExcludeFromAutoscale = true;
+            trace.Z0 = new Complex(design.Chart.Z0Ohm, 0);
+            SetGamma(trace, curve.Gamma);
+            plot.Traces.Add(trace);
+        }
+        return curves;
     }
 
     /// <summary>
@@ -642,6 +705,20 @@ public static class SmithPlotBuilder
 
     /// <summary>What an UNSELECTED trajectory fades to while another one is selected.</summary>
     public const double ElementLineOpacityFaded  = 0.35;
+
+    /// <summary>
+    /// Where the rulers' cursor goes: Γ of the node <paramref name="selectedElementIndex"/> produced, or
+    /// of the last node — the load point at the design frequency — when nothing is selected.
+    /// </summary>
+    public static IReadOnlyList<Complex> RulerCursor(SmithChartScene scene, int selectedElementIndex)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        if (scene.NodeGamma.Count == 0) return [];
+        for (int k = 0; k < scene.Nodes.Count && k < scene.NodeGamma.Count; k++)
+            if (selectedElementIndex >= 0 && scene.Nodes[k].ElementIndex == selectedElementIndex)
+                return [scene.NodeGamma[k]];
+        return [scene.NodeGamma[^1]];
+    }
 
     /// <summary>
     /// Draws the selected element's trajectory as the one being looked at: thicker, at full opacity,

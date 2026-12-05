@@ -135,7 +135,10 @@ public sealed partial class SmithChartViewModel : ObservableObject
     /// and a stack full of no-ops is how "eight edits took fourteen undos" happens (the Match
     /// Designer's slider write-back defect, <c>src/Ui/RESOLVED.md</c>).
     /// </remarks>
-    internal void Edit(string description, Action mutate)
+    /// <param name="alreadyOnChart">The change is already drawn — a marker's editor wrote the live
+    /// marker — so it is recorded and nothing is rebuilt.</param>
+    /// <returns>The entry made, or null when nothing changed.</returns>
+    internal SmithSnapshotCommand? Edit(string description, Action mutate, bool alreadyOnChart = false)
     {
         // A NOTE lives until the next committed edit and no longer. It says what the tool decided
         // about the edit before it — a line's reference frequency left behind by a retune, a name
@@ -162,13 +165,18 @@ public sealed partial class SmithChartViewModel : ObservableObject
         if (string.Equals(before, after, StringComparison.Ordinal))
         {
             // Nothing changed, but the control that was typed into may be showing text the model does
-            // not hold. Re-read everything so it snaps back.
-            RebuildRows();
-            RefreshDerived();
-            return;
+            // not hold. Re-read everything so it snaps back. Not for a change the chart made itself.
+            if (!alreadyOnChart)
+            {
+                RebuildRows();
+                RefreshDerived();
+            }
+            return null;
         }
 
-        UndoRedo.Execute(new SmithSnapshotCommand(this, before, after, description));
+        var command = new SmithSnapshotCommand(this, before, after, description, alreadyOnChart);
+        UndoRedo.Execute(command);
+        return command;
     }
 
     /// <summary>
@@ -528,6 +536,7 @@ public sealed partial class SmithChartViewModel : ObservableObject
         // UNDO of a Q drag move the button's latched state as well as the arcs.
         OnPropertyChanged(nameof(ConstantQEnabled));
         OnPropertyChanged(nameof(ConstantQEntry));
+        NotifyCallouts();
 
         // The discrete-value toggle (§5.6a), on the same channel and for the same reason: an undo of
         // "Snap to preferred values" has to take the button's latched state back with the values.

@@ -610,6 +610,15 @@
                         ToolTip.Tip="Export — Touchstone of the design response, the component listing, or the prototype g-values">
                     <mi:MaterialIcon Kind="ExportVariant" Width="16" Height="16"/>
                 </Button>
+                <!-- Open in Smith Chart: the applied solution as a new Smith Chart document — Term 1
+                     the generator (at the band centre and both outer edges), Term 2 the chart's Z0,
+                     the elements in this drawing's order — to tune by dragging there. -->
+                <Button Name="OpenInSmithButton" Padding="6,3"
+                        IsEnabled="{Binding CanOpenInSmithChart}"
+                        ToolTip.Tip="Open in Smith Chart — the applied solution as a new Smith Chart document, Term 1 as the generator and Term 2 as the chart's Z₀, to tune by dragging. Needs a solution with no negative values.">
+                    <ddc:PlotTypeGlyphControl Kind="Smith" Width="16" Height="16"
+                        Stroke="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+                </Button>
                 <Button Name="HelpButton" Padding="6,3"
                         ToolTip.Tip="Help — the Match chapter of the circuitRF reference">
                     <mi:MaterialIcon Kind="HelpCircleOutline" Width="16" Height="16"/>
@@ -1374,7 +1383,7 @@
                    of room. Scroll rather than squash: a golden-ratio plot that has been squashed is
                    not a golden-ratio plot. -->
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
                     <!-- The Response pane's own expander is gone with the network pane's (owner,
                          2026-09-20) — the toolbar lamp for this column is the same control, and
                          turning it off is the state the network pane's expander used to reach. -->
@@ -1397,7 +1406,28 @@
                                          Library="{Binding PlotHost.Library}"
                                          CanDeletePlot="False" CanEditPlotProperties="False"/>
                     </ctl:AspectRatioPanel>
-                    <ctl:AspectRatioPanel Grid.Row="2" Margin="0,2">
+                    <!-- ── The Smith panel ──
+                         The applied solution's walk from Term 1 to Term 2, one curve per element in
+                         the element's own colour, drawn by the Smith Chart tool's own builder and
+                         chrome. Between the two Rect plots: return loss and the path that produces it
+                         are read together. Square, because a Smith chart is a disc. Its overlay is
+                         set in code (OnDataContextChanged): PlotControl.Overlay is not bindable. -->
+                    <StackPanel Grid.Row="2">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                            <TextBlock Classes="cardhdr" Text="Smith chart" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Name="SmithOptionsButton" Padding="4,1"
+                                    ToolTip.Tip="Smith chart options — paths at the band edges, and what the node callouts show">
+                                <mi:MaterialIcon Kind="DotsHorizontal" Width="14" Height="14"/>
+                            </Button>
+                        </Grid>
+                        <ctl:AspectRatioPanel Ratio="1" Margin="0,2">
+                            <ddc:PlotControl Name="SmithPlotControl"
+                                             Plot="{Binding SmithPlot}"
+                                             Library="{Binding PlotHost.Library}"
+                                             CanDeletePlot="False" CanEditPlotProperties="False"/>
+                        </ctl:AspectRatioPanel>
+                    </StackPanel>
+                    <ctl:AspectRatioPanel Grid.Row="3" Margin="0,2">
                         <ddc:PlotControl Name="PhasePlotControl"
                                          Plot="{Binding PhasePlot}"
                                          Library="{Binding PlotHost.Library}"
@@ -1409,7 +1439,7 @@
                          update the frequency response plots"). They only ever had a LostFocus
                          handler, so a user who typed a number and pressed Return saw nothing move
                          and had no reason to think the value had not been taken. -->
-                    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,*" Margin="0,4">
+                    <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,*" Margin="0,4">
                         <TextBlock Classes="detailLabel" Text="± band "/>
                         <TextBox Grid.Column="1" Classes="num" Name="BandFractionBox"/>
                         <TextBlock Grid.Column="2" Classes="detailLabel" Text=" points "/>
@@ -1429,7 +1459,7 @@
                          Unlike the solutions list, nothing here is a click target: this card sits in
                          a plain ScrollViewer, so SelectableTextBlock's pointer capture takes no
                          gesture away and no tunnelling handler is needed. -->
-                    <Border Grid.Row="4" Classes="card">
+                    <Border Grid.Row="5" Classes="card">
                         <StackPanel Spacing="2">
                             <SelectableTextBlock Text="{Binding Status.QText}" FontSize="11"/>
                             <SelectableTextBlock Text="{Binding Status.ReturnLossText}" FontSize="11"/>
@@ -1506,7 +1536,7 @@
                         is why MatchDesignerWindow.SyncPlotContainers keeps each container's
                         Left/Top/Width/Height equal to its PlotControl's rectangle in the same space.
                     -->
-                    <ItemsControl Name="MarkerInfoBoxLayer" Grid.Row="0" Grid.RowSpan="5"
+                    <ItemsControl Name="MarkerInfoBoxLayer" Grid.Row="0" Grid.RowSpan="6"
                                   ItemsSource="{Binding PlotHost.MarkerInfoBoxes}"
                                   Background="{x:Null}">
                         <ItemsControl.ItemsPanel>

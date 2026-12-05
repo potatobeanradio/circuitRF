@@ -58,7 +58,11 @@ public static class SmithMarkerBridge
             ContourSnapped         = m.ContourSnapped,
             VswrEnabled            = m.VswrEnabled,
             VswrValue              = m.VswrValue,
+            ImpedanceReference     = Parse(m.ImpedanceReference, MarkerImpedanceReference.Port),
+            ReadAdmittance         = m.ReadAdmittance,
+            Readouts               = Parse(m.Readouts, MarkerReadouts.None),
         };
+        if (ComplexStringHelper.TryParse(m.ImpedanceReferenceValue, out var zv)) marker.ImpedanceReferenceValue = zv;
 
         return marker;
     }
@@ -100,6 +104,12 @@ public static class SmithMarkerBridge
             ContourSnapped         = m.ContourSnapped,
             VswrEnabled            = m.VswrEnabled,
             VswrValue              = Finite(m.VswrValue, fallback: 2.0),
+            // Every marker here is free, so its stored Norm Z switch never names a reference: Port is the default.
+            ImpedanceReference     = m.ImpedanceReference == MarkerImpedanceReference.Port ? null : m.ImpedanceReference.ToString(),
+            ImpedanceReferenceValue= m.ImpedanceReference == MarkerImpedanceReference.Value
+                                   ? ComplexStringHelper.Format(m.ImpedanceReferenceValue, "R") : null,
+            ReadAdmittance         = m.ReadAdmittance,
+            Readouts               = m.Readouts == MarkerReadouts.None ? null : m.Readouts.ToString(),
         };
     }
 

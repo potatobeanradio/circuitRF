@@ -353,6 +353,27 @@ public partial class SmithChartView : UserControl
         => DocLauncher.Open("reference/smith-chart.html");
 
     /// <summary>
+    /// The Chart button's menu (§5.4a), rebuilt from the document each time it opens: the look every
+    /// Smith chart's context menu offers, from the same builder, and this window's λ rays.
+    /// </summary>
+    private void OnChartLookFlyoutOpening(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout flyout || _doc is null) return;
+        var vm    = _doc.ViewModel;
+        var items = SmithChartLookMenu.Items(vm.ChartLook, vm.SetChartLook);
+
+        var rays = new MenuItem
+        {
+            Header = "λ rays", ToggleType = MenuItemToggleType.CheckBox, IsChecked = vm.ShowLambdaRays,
+        };
+        ToolTip.SetTip(rays, "For each transmission line and stub, rays from the centre through the ends of its curve, with its electrical length in wavelengths");
+        rays.Click += (_, _) => vm.SetShowLambdaRays(!vm.ShowLambdaRays);
+        items.Add(new Separator());
+        items.Add(rays);
+        flyout.ItemsSource = items;
+    }
+
+    /// <summary>
     /// The preferred-value list editor (§5.6a) — the discrete-values button's context menu.
     /// </summary>
     /// <remarks>

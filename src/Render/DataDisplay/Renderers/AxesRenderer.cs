@@ -7,6 +7,7 @@
 //  (IBM Plex).
 // ================================================================
 
+using CircuitRF.Design.Smith;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -659,19 +660,13 @@ namespace CircuitRF.Render.DataDisplay
         //  Smith chart grid
         // ================================================================
 
-        /// <summary>
-        /// The admittance grid's colour — <b>a faded red</b>, and a literal rather than a theme
-        /// role (owner instruction, 2026-09-19).
-        /// </summary>
-        /// <remarks>
-        /// The impedance family is drawn in the theme's grid colour because it IS the chart; the
-        /// admittance family is a second reading laid over it, and what makes it legible is that it
-        /// is a DIFFERENT colour from everything else on the plot rather than a themed one. It is
-        /// stroked at the same transparency the impedance arcs carry, in one path and one draw, for
-        /// the reason recorded below — two 50% strokes crossing read 75% and the grid goes dark
-        /// exactly where it is busiest.
-        /// </remarks>
-        private static readonly SKColor SmithAdmittanceColor = new(198, 64, 64);
+        // THE ADMITTANCE GRID'S COLOUR is a faded red (owner instruction, 2026-09-19): the impedance family
+        // is the chart, and the admittance family is a second reading laid over it, legible because it is
+        // a different colour from everything else on the plot. Both are theme roles now —
+        // RenderTheme.SmithImpedanceGridColor / SmithAdmittanceGridColor — whose built-in values are the
+        // grid grey and this red, so an unrecoloured chart is the one drawn before. The admittance family
+        // is stroked at the impedance arcs' transparency, in one path and one draw, for the reason
+        // recorded below: two 50% strokes crossing read 75% and the grid goes dark where it is busiest.
 
         public static void DrawSmithGrid(
             SKCanvas             canvas,
@@ -679,10 +674,19 @@ namespace CircuitRF.Render.DataDisplay
             Axes                 axes,
             TransformSet         tf,
             RenderTheme          theme,
-            bool                 admittance = false)
+            bool                 admittance = false,
+            SmithChartLook?      look       = null)
         {
             float lw     = LineWidth(canvasSize);
             float gridSw = lw * (float)axes.GridThicknessFactor;
+
+            // THE LOOK (docs/design/smith-chart.md §5.4a). A caller that passes none gets the chart this
+            // method always drew, with the older flag's admittance grid. Which families are drawn, and
+            // how dense, is all that changes below; the NORMAL density is this method's own grid,
+            // untouched, and every other one is SmithChartPaper's.
+            look ??= SmithChartLook.Default.WithAdmittanceGrid(admittance);
+            bool impedance = look.Grid != SmithGridFamily.Y;
+            admittance     = look.Grid != SmithGridFamily.Z;
 
             // The OUTLINE is separated from the grid it bounds, rather than the clip being widened
             // to fit it. Both are needed and they want opposite things: the constant-R and
@@ -716,6 +720,22 @@ namespace CircuitRF.Render.DataDisplay
                 canvas.ClipPath(unitPath, SKClipOperation.Intersect, antialias: true);
             }
 
+            // A COMPRESSED chart framed on its own rim is clipped to that rim, as the ordinary chart is
+            // to the unit circle: what is outside |Γ| = OuterGamma is not part of the chart.
+            double rim      = look.OuterGamma;
+            bool   clipToRim = !clipToUnit && rim > 1.0
+                            && Math.Abs(axes.Window.Width - 2 * rim) < 1e-9 * rim
+                            && Math.Abs(axes.Window.X + rim) < 1e-9 * rim
+                            && Math.Abs(axes.Window.Y + rim) < 1e-9 * rim;
+            if (clipToRim)
+            {
+                using var rimPath = new SKPath();
+                rimPath.AddCircle(unitCtr.X, unitCtr.Y, (float)(unitPxR * rim));
+                canvas.ClipPath(rimPath, SKClipOperation.Intersect, antialias: true);
+            }
+
+            var density = SmithChartPaper.Resolve(look.Density, unitPxR);
+
             using var smithPaint = StrokePaint(theme.GridColor, gridSw);
 
             // WHAT THE WHOLE FAMILY IS PAINTED WITH, in ONE stroked draw: the grid colour at the
@@ -729,7 +749,7 @@ namespace CircuitRF.Render.DataDisplay
             // a square cap would push it half a stroke past the circle it was cut at.
             using var arcPaint = new SKPaint
             {
-                Color       = theme.GridColor.WithAlpha(
+                Color       = theme.SmithImpedanceGridColor.WithAlpha(
                     (byte)Math.Clamp(axes.MinorTransparencyScale * 255.0, 0, 255)),
                 StrokeWidth = gridSw,
                 Style       = SKPaintStyle.Stroke,
@@ -979,6 +999,8 @@ namespace CircuitRF.Render.DataDisplay
                 }
             }
 
+            if (density == SmithGridDensity.Normal)
+            {
             AccumulateFamily(family, rCircles, xCircles);
 
             // THE ADMITTANCE FAMILY GOES DOWN FIRST, under the impedance one: it is the reference
@@ -991,7 +1013,7 @@ namespace CircuitRF.Render.DataDisplay
 
                 using var yPaint = new SKPaint
                 {
-                    Color       = SmithAdmittanceColor.WithAlpha(
+                    Color       = theme.SmithAdmittanceGridColor.WithAlpha(
                         (byte)Math.Clamp(axes.MinorTransparencyScale * 255.0, 0, 255)),
                     StrokeWidth = gridSw,
                     Style       = SKPaintStyle.Stroke,
@@ -1001,7 +1023,14 @@ namespace CircuitRF.Render.DataDisplay
                 canvas.DrawPath(yFamily, yPaint);
             }
 
-            canvas.DrawPath(family, arcPaint);
+            if (impedance) canvas.DrawPath(family, arcPaint);
+            }
+            else
+            {
+                SmithChartPaper.DrawGrid(canvas, tf, density, impedance, admittance,
+                                         theme.SmithImpedanceGridColor, theme.SmithAdmittanceGridColor,
+                                         gridSw, axes.MinorTransparencyScale, outside: !clipToUnit);
+            }
 
             canvas.DrawPath(realAxis, smithPaint);
 
@@ -1012,9 +1041,11 @@ namespace CircuitRF.Render.DataDisplay
             // disc clip halved it everywhere.
             canvas.Restore();
             canvas.Save();
-            canvas.ClipRect(clipToUnit ? SKRect.Inflate(exactClip, gridSw, gridSw) : exactClip);
+            canvas.ClipRect(clipToUnit || clipToRim ? SKRect.Inflate(exactClip, gridSw, gridSw) : exactClip);
             if (unitPxR > 0 && float.IsFinite(unitPxR))
                 canvas.DrawCircle(unitCtr.X, unitCtr.Y, unitPxR, smithPaint);
+            if (rim > 1.0 && unitPxR > 0 && float.IsFinite(unitPxR))
+                canvas.DrawCircle(unitCtr.X, unitCtr.Y, (float)(unitPxR * rim), smithPaint);
 
             // ---- The grid numbers ----------------------------------------------------------
             //
@@ -1074,16 +1105,27 @@ namespace CircuitRF.Render.DataDisplay
 
                 if (numbered)
                 {
-                    foreach (double rVal in constantRLabelValues)
+                    // The other densities number more of their own lines (SmithChartPaper.LabelValues).
+                    // A Y-ONLY chart numbers its own family: the same values at the reflected anchors
+                    // (Γ → −Γ), hung the other way so they still fall inside the disc.
+                    IReadOnlyList<double> rLabels = density == SmithGridDensity.Normal
+                        ? constantRLabelValues : SmithChartPaper.LabelValues(density);
+                    IReadOnlyList<double> xLabels = density == SmithGridDensity.Normal
+                        ? constantXLabelValues : SmithChartPaper.LabelValues(density);
+
+                    foreach (double rVal in rLabels)
                     {
                         var g  = RfHelpers.Z2G(new Complex(rVal, 0));
+                        if (!impedance) g = -g;
                         var pt = tf.PrimaryToCanvas(g.Real, g.Imaginary);
-                        Place(" " + rVal.ToString("G4"), pt.X, pt.Y - metrics.Ascent);
+                        string text = impedance ? " " + rVal.ToString("G4") : rVal.ToString("G4") + " ";
+                        Place(text, impedance ? pt.X : pt.X - lblFont.MeasureText(text), pt.Y - metrics.Ascent);
                     }
 
-                    foreach (double xVal in constantXLabelValues)
+                    foreach (double xVal in xLabels)
                     {
                         var g   = RfHelpers.Z2G(new Complex(0, xVal));
+                        if (!impedance) g = -g;
                         var ptU = tf.PrimaryToCanvas( g.Real,  g.Imaginary);
                         var ptD = tf.PrimaryToCanvas( g.Real, -g.Imaginary);
 
@@ -1092,11 +1134,12 @@ namespace CircuitRF.Render.DataDisplay
 
                         // Past x = 1 the label would run off the right of the disc, so it hangs
                         // from the anchor's left instead. Unchanged from before the thinning.
-                        float leftU = xVal <= 1.0 ? ptU.X : ptU.X - lblFont.MeasureText(textU);
-                        float leftD = xVal <= 1.0 ? ptD.X : ptD.X - lblFont.MeasureText(textD);
+                        bool  hangRight = (xVal <= 1.0) == impedance;
+                        float leftU = hangRight ? ptU.X : ptU.X - lblFont.MeasureText(textU);
+                        float leftD = hangRight ? ptD.X : ptD.X - lblFont.MeasureText(textD);
 
-                        Place(textU, leftU, ptU.Y - metrics.Ascent);
-                        Place(textD, leftD, ptD.Y - metrics.Descent);
+                        Place(textU, leftU, impedance ? ptU.Y - metrics.Ascent  : ptU.Y - metrics.Descent);
+                        Place(textD, leftD, impedance ? ptD.Y - metrics.Descent : ptD.Y - metrics.Ascent);
                     }
                 }
             }
@@ -1118,8 +1161,10 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>The margin a title is centred in: everything above the axes but a reserved band (Plot.TopBandPx), which
         /// sits between the title and the axes.</summary>
-        private static float TitleMargin(Plot plot, float vpTop) =>
-            plot.PlotType == PlotType.Rect ? Math.Max(0f, vpTop - (float)plot.TopBandPx) : vpTop;
+        private static float TitleMargin(Plot plot, float vpTop, (double W, double H) canvasSize) =>
+            plot.PlotType == PlotType.Rect ? Math.Max(0f, vpTop - (float)plot.TopBandPx)
+            // A Smith chart's rim rings sit above the disc; the title is centred above them (zero without rings).
+          : vpTop - (float)(SmithChartPaper.RingMargin(plot) * Math.Min(canvasSize.W, canvasSize.H));
 
         /// <summary>True when <paramref name="plot"/>'s title is the first row of its top band (Plot.TitleInTopBand).</summary>
         private static bool TitleInBand(Plot plot) => plot.TitleInTopBand && plot.PlotType == PlotType.Rect && plot.TopBandPx > 0;
@@ -1192,7 +1237,7 @@ namespace CircuitRF.Render.DataDisplay
                 }
                 float tw = RendererText.MeasureTextWithFallback(title, font, titleFallback);
                 float tx = vpCenterX - tw / 2f;
-                float ty = TitleMargin(plot, vpTop) / 2f + font.Size * 0.35f;
+                float ty = TitleMargin(plot, vpTop, canvasSize) / 2f + font.Size * 0.35f;
                 if (TitleInBand(plot))
                 {
                     // The band's first row, over the axes' left edge (the band is above the axes by its own height).
@@ -1225,6 +1270,8 @@ namespace CircuitRF.Render.DataDisplay
                 // second row lands off the page. The same line is also the right PLACE for it — the
                 // note is about the axis the label names.
                 string? logNote = plot.LogXHiddenPointNote;
+                // A log left Y's dropped points are said on the same row: no other row fits (discussion #52).
+                if (plot.LogYHiddenPointNote is { } yNote) logNote = logNote is null ? yNote : logNote + "   " + yNote;
                 string WithNote(string lbl) =>
                     logNote is null ? lbl
                     : string.IsNullOrEmpty(lbl) ? logNote
@@ -1395,7 +1442,8 @@ namespace CircuitRF.Render.DataDisplay
             float vpCenterX = (float)((tf.Viewport.X + tf.Viewport.Width / 2.0) * w);
 
             string title = plot.Title;
-            if (!string.IsNullOrEmpty(title) && vpTop > 4f)
+            float titleRoom = TitleMargin(plot, vpTop, canvasSize);   // above a Smith chart's rings, if any
+            if (!string.IsNullOrEmpty(title) && titleRoom > 4f)
             {
                 float titleSz = (float)(plot.Axes.FontSizeLabel * 1.4f * lw);
                 using var tf2 = new SKFont(SkiaFonts.PlexRegular, titleSz);
@@ -1408,7 +1456,7 @@ namespace CircuitRF.Render.DataDisplay
                     tf2.Size = Math.Max(titleSz * (availT / measT), titleSz * 0.5f);
                 float tw2 = tf2.MeasureText(title);
                 canvas.DrawText(title, vpCenterX - tw2 / 2f,
-                    vpTop / 2f + tf2.Size * 0.35f, SKTextAlign.Left, tf2, tp2);
+                    titleRoom / 2f + tf2.Size * 0.35f, SKTextAlign.Left, tf2, tp2);
             }
 
             // ── ANT-7 §4 — a pattern plot states what it is, and the freq row is not what it is ──
@@ -1503,7 +1551,8 @@ namespace CircuitRF.Render.DataDisplay
                         : theme.TextColor;
                 }
 
-                float ty = vpBottom + lineH * (i + 0.8f) + 2f * lw;
+                // Below a Smith chart's rings and rulers (SmithChartPaper.BottomDropPx; zero without them).
+                float ty = vpBottom + SmithChartPaper.BottomDropPx(plot, lw) + lineH * (i + 0.8f) + 2f * lw;
                 if (ty > h) break;
 
                 float tw = font.MeasureText(label);
@@ -1543,7 +1592,7 @@ namespace CircuitRF.Render.DataDisplay
             {
                 float tw = ApproxWidth(plot.Title, titleSzPx);
                 float tx = vpCenterX - tw / 2f;
-                float ty = TitleMargin(plot, vpTop) / 2f + titleSzPx * 0.35f;
+                float ty = TitleMargin(plot, vpTop, canvasSize) / 2f + titleSzPx * 0.35f;
                 rects.Title = new SKRect(tx, ty - titleSzPx * 1.2f, tx + tw, ty + titleSzPx * 0.5f);
             }
 

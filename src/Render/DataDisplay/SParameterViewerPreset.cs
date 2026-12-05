@@ -295,7 +295,8 @@ public static class SParameterViewerPreset
             body = "Z=" + body[1..].TrimStart();
         else
             body = "Z " + body;
-        if (!body.EndsWith("Ω", StringComparison.Ordinal))
+        // A row that names its reference ("… Ω (port 1: 50 Ω)") already carries its unit.
+        if (!body.Contains('Ω'))
             body += " Ω";
         return body;
     }

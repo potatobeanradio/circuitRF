@@ -457,10 +457,38 @@ public sealed class SmithChartSettings
     /// It is a <c>Plot</c> setting (<c>Plot.ShowSmithAdmittanceGrid</c>) and is carried here so a
     /// <c>.csmith</c> reopens with it, exactly as a <c>.cdd</c> does. The toggle is the chart's own
     /// context menu, which is generic: every Smith chart in circuitRF has it, and this document is
-    /// one of them rather than a second implementation of one.
+    /// one of them rather than a second implementation of one. <b>It is a view of <see cref="Look"/></b>
+    /// now — on is a Y grid drawn — and the file keeps writing it, which is how ZY is stored.
     /// </remarks>
-    public bool ShowAdmittanceGrid { get; set; }
+    public bool ShowAdmittanceGrid
+    {
+        get => Look.Grid != SmithGridFamily.Z;
+        set => Look = Look.WithAdmittanceGrid(value);
+    }
+
+    /// <summary>
+    /// How the chart is drawn — grid and density, rim rings, rulers, outer |Γ| (§5.4a). The same record
+    /// a Data Display Smith plot carries; <c>SmithPlotBuilder.Fill</c> copies it onto the plot.
+    /// </summary>
+    public SmithChartLook Look { get; set; } = SmithChartLook.Default;
+
+    /// <summary>
+    /// The λ rays: for each line and stub, rays from the centre through the two ends of its curve and
+    /// its electrical length in wavelengths, boxed (§5.4a). <b>Off by default.</b>
+    /// </summary>
+    public bool ShowLambdaRays { get; set; }
+
+    /// <summary>The impedance callout at each node of the cascade (<c>SmithNodeCallouts</c> in the
+    /// render layer). <b>Off by default</b>, and stored only when on, so a document written before
+    /// callouts existed opens and re-saves unchanged.</summary>
+    public SmithNodeCallout Callouts { get; set; }
+
+    /// <summary>Callouts in ohms and siemens rather than normalised to <see cref="Z0Ohm"/>.</summary>
+    public bool CalloutsInOhms { get; set; }
 }
+
+/// <summary>What a node callout says: nothing, the impedance, or the impedance and the admittance.</summary>
+public enum SmithNodeCallout { Off, Z, ZAndY }
 
 /// <summary>The constant-Q arc pair (§4.4). <c>Q</c> is |x|/r on the drawn samples.</summary>
 /// <summary>
@@ -675,6 +703,14 @@ public sealed class SmithMarker
     /// here because this tool invites the same mistake.</summary>
     public bool   VswrEnabled { get; set; }
     public double VswrValue   { get; set; } = 2.0;
+
+    // Issue #100: what the impedance row is read against and the extra reflection rows — Marker's
+    // ImpedanceReference (a member name), ImpedanceReferenceValue ("75", "57+j19"), ReadAdmittance and Readouts.
+    // Null and false are the defaults, and are not written.
+    public string? ImpedanceReference      { get; set; }
+    public string? ImpedanceReferenceValue { get; set; }
+    public bool    ReadAdmittance          { get; set; }
+    public string? Readouts                { get; set; }
 }
 
 // ── the document ─────────────────────────────────────────────────────────────

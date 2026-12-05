@@ -38,7 +38,7 @@
             <!-- The X axis's own mapping. Its own row rather than squeezed onto the header row
                  beside Autoscale: at this flyout's 300 px the header already carries "X Axis", the
                  unit and the Autoscale box. Rect only — a Smith or Polar X carries Re(Γ), which is
-                 signed, and the Y blocks below are deliberately untouched (there is no log Y). -->
+                 signed. The left Y axis has its own row below; the right-hand axis stays linear. -->
             <StackPanel Orientation="Horizontal" Spacing="10"
                         IsVisible="{Binding ShowXScale}">
                 <TextBlock Text="Scale"
@@ -106,6 +106,24 @@
                           FontSize="11"
                           VerticalAlignment="Center"/>
             </Grid>
+            <!-- The left Y axis's mapping (discussion #52), as the X row above. -->
+            <StackPanel Orientation="Horizontal" Spacing="10"
+                        IsVisible="{Binding ShowYScale}">
+                <TextBlock Text="Scale"
+                           VerticalAlignment="Center"
+                           FontSize="11"
+                           Width="32"/>
+                <RadioButton
+                             Content="Linear"
+                             FontSize="11"
+                             IsChecked="{Binding !YLogScale}"
+                             VerticalAlignment="Center"/>
+                <RadioButton
+                             Content="Log"
+                             FontSize="11"
+                             IsChecked="{Binding YLogScale, Mode=TwoWay}"
+                             VerticalAlignment="Center"/>
+            </StackPanel>
             <Grid ColumnDefinitions="32,*,8,32,*"
                   IsEnabled="{Binding YFieldsEnabled}">
                 <TextBlock Grid.Column="0" Text="Min"
@@ -132,6 +150,7 @@
                            FontSize="11"/>
                 <TextBox   Grid.Column="1"
                            Text="{Binding YStepText, Mode=TwoWay}"
+                           IsEnabled="{Binding YStepEnabled}"
                            PlaceholderText="Auto"
                            FontSize="11"
                            Height="24"

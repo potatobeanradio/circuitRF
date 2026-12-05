@@ -158,6 +158,16 @@ each carry their own log arm, because a log axis pans and zooms in the RATIO, no
 
 Detail, the decisions and the traps: `src/Render/DataDisplay/RESOLVED.md` §LOGX.
 
+**The left Y axis can be Log too (discussion #52).** `Axes.YScale` already mapped a log left axis for
+code that built a plot for one purpose (the Signal Designer's CCDF); it is now a user setting —
+`Plot.SetYScale`, from the Axes section of the Plot Inspector and from Axes Limits, Rect only, one undo
+step. It follows the X rules above: Autoscale frames enclosing decades (the "y" autoscale no longer rounds
+them to a linear step), the ticks are the same lattice, a non-positive typed limit is refused, `Translate`
+and `ZoomedWindow` work in the ratio, and a point at Y ≤ 0 is dropped VISIBLY —
+`TransformSet.IsPlottable` breaks the polyline there and `Plot.LogYHiddenPointNote` joins the X note on the
+X-label row (no other row fits). The secondary axis stays linear. `AxesConfig.YScale` is written only
+when Log, so a display that never used it saves the bytes it saved before.
+
 ### 2.5 Persistence
 The authored display serializes to a circuitRF display-config file with extension **`.cdd`** ("circuitRF
 data display", locked). splotRF's `.splot` is the structural template: tabs → plot containers → traces →
@@ -866,9 +876,20 @@ reference); off-grid driveup synthesis matches the reference within tolerance.
 **Action:** start 7.4f — request 1–2 `.spl`/`.lpcwave` test files copied into `circuitRF/testdata/` for the
 reader's regression tests.
 
-### 7.5 — Data Display templates (DEFERRED)
-A saved display reused as a starting point with re-pointed data sources. Out of scope for now; recorded
-so 7.1 persistence is designed to not preclude it.
+### 7.5 — Data Display templates
+A saved display reused as a starting point with re-pointed data sources: the `.cddt`
+(`DataDisplayTemplate.MakeTemplate` points every trace at the selected source). File ▸ New ▸ Data Display
+from Template opens one as a new display. **File ▸ Insert Data Display Template** (discussion #52) adds a
+template's tabs to the active display instead — `DisplayWindowViewModel.InsertTemplateAsync`. Each template
+tab becomes a NEW tab, filled through the paste path (`PasteFromConfigAsync`, offset 0), so marker and
+control names the document already has are renamed and every id is new. Tabs rather than plots into the
+current tab, because a template's plots are laid out for a page of their own: dropped into an occupied tab
+they would land on top of the plots already there, and the tab's own zoom and view would not be the
+template's. The tabs are one step on the window's tab undo stack.
+
+**Paste with Display Source** (Ctrl/Cmd+Shift+V, and the empty canvas's context menu) is the clipboard
+paste with `DataDisplayViewModel.BindToDisplaySource` applied to every pasted plot. That is the step the
+Plot Inspector's Use display source takes, so a pasted plot reads this display's selected source.
 
 ---
 
@@ -1051,3 +1072,27 @@ resize handle auto-fits the column.
   in-situ renormalised design forms) and `wsp_ymatrix` over an ordered probe set — the pair blocks on
   demand when the card's "with probe" picker names the pair, because N probes have N(N−1) ordered
   pairs. Detail and the traps in `trace-card.md` §9a and `src/Render/RESOLVED.md`.
+- **Smith overlays — the unstable-side shade and gain maps (2026-12-05).** Two things a Data Display Smith chart
+  draws on top of its traces. Neither touches the Smith Chart tool, which has no gain to map.
+
+  **Shade.** `Trace.ShadeRegion` (saved as `TraceConfig.ShadeRegion` only when set) fills a derived stability
+  circle's unstable side (`TraceRenderer.ShadeUnstableCircles`) or an `ns_circle` expression's inside (the NZ-2
+  `ShadeUnstableSide` path with `inside: true`). The side is `StabilityCircleStableInside`, which `TwoPortCircles`
+  already decides from |S11| or |S22| and whether the centre is inside the circle; the renderer adds no rule of its
+  own. Every frequency's region is drawn opaque into ONE layer composited at `UnstableShadeOpacity`, so an overlap
+  is a union rather than a darker stack. Above `ShadeLineRadius` (10³) a circle is drawn as its half-plane: Skia's
+  single-precision coordinates lose the edge of a circle millions of pixels across, and its radius grows without
+  bound as |S11| approaches |Δ|. The exact line (|S11| = |Δ|) has no
+  circle and shades nothing, as its stroke draws nothing. A `stab_circle` expression keeps its always-on NZ-2 shade.
+
+  **Gain maps** (`GammaMap`). A map is a contour trace with `ContourData.Map` set: no loadpull surface, no RBF fit;
+  the grid is evaluated in closed form from the trace's source S at `FreqIndex` (81² points; the test holds four maps under 0.4 s),
+  on port 1's real reference like the stability circles. The renderer, levels, labels, fill kinds and marker
+  readout (`EvaluateMetric`) are the contour machinery's, unchanged; the one addition is the HeatMap fill of a
+  trace with no scatter, which draws `DrawTopoMapFill` over 32 fine bands (`ContourData.FillLevels`) — the
+  loadpull HeatMap is a scatter bloom with nothing to bloom here. Ga and Gp have a pole on the stability circle,
+  so the grid is held at MAG/MSG and to `SpanDb` (20 dB) below its top, which keeps Count-mode levels and the
+  colour scale usable; the blank where |Γin| or |Γout| ≥ 1 is NaN, which every contour path already skips. Built
+  in the GUI by `TraceRowViewModel.RebuildGammaMap` and headless by `PlotConfigLoader.ResolveDerived`; the card
+  hides the loadpull-only rows (`IsLoadpullContour`). Added from the Smith plot's context menu (**Add Map**,
+  `PlotControl.RefreshAddMapSubmenu` → `PlotInspectorViewModel.AddGammaMap`), one undo step.

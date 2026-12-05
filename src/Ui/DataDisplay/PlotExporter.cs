@@ -513,11 +513,10 @@ namespace CircuitRF.Ui.DataDisplay
 
         // ---- Tab-delimited text writer (Table plots only) ---------------
 
-        private static void WriteTabText(string path, Plot plot, bool showFilePrefix)
+        internal static void WriteTabText(string path, Plot plot, bool showFilePrefix)
         {
             var    sb        = new StringBuilder();
             double freqScale = plot.FreqUnits.Scale();
-            string freqFmt   = $"{plot.FormatString}{plot.MaximumFractionDigits}";
 
             sb.Append($"Freq ({plot.FreqUnits.Description()})");
             foreach (var trace in plot.Traces)
@@ -529,7 +528,8 @@ namespace CircuitRF.Ui.DataDisplay
 
             foreach (double freq in TableRenderer.GetSortedFrequencies(plot))
             {
-                sb.Append((freq * freqScale).ToString(freqFmt));
+                // As the table draws it: "S3" is no .NET specifier, so Engineering threw here and the export failed.
+                sb.Append(plot.FormatString.Format(freq * freqScale, plot.MaximumFractionDigits));
                 foreach (var trace in plot.Traces)
                 {
                     sb.Append('\t');

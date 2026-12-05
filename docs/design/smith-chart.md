@@ -699,6 +699,65 @@ thicker is work with a side effect and no reason. The **load points, the band, t
 the user's own overlays are untouched**: fading the reference data because a component was clicked
 would hide the very thing the cascade is being matched to.
 
+**Node callouts** (`SmithChartSettings.Callouts`, `CalloutsInOhms`) put a box at each node with its
+impedance, or its impedance and admittance, normalised to Z₀ or in ohms. The drawing is
+`SmithNodeCallouts` in `src/Render/Smith/`, called by the gripper overlay, by the `smith` verb and by the
+Match Designer's Smith panel, so the three cannot disagree. Placement is a fixed search: eight
+directions around the node, starting away from the chart's centre, at a few distances, taking the first
+spot inside the plot and clear of every node and every placed box, with a leader in the node's colour.
+One top-strip button toggles them; its menu picks the content and units. Each change is one undo
+entry, and both fields are written only when not at their defaults (§7).
+
+### 5.4a The chart's look — grid density, rings, rulers, compression
+
+How the chart is DRAWN, as opposed to what is on it, is one immutable record, `SmithChartLook`
+(`src/Design/Smith/SmithChartLook.cs`): the grid families (Z, Y, ZY), the density (Normal, Auto, Coarse,
+Fine, Paper), three rim rings, four rulers and the outer |Γ|. **It is the same record on every Smith
+chart** — `Plot.SmithLook` on a Data Display plot, `SmithChartSettings.Look` here, copied onto the plot
+by `SmithPlotBuilder.Fill` — and one menu builder (`SmithChartLookMenu`) serves the context menu's
+**Chart** submenu and this window's **Chart** button, so the two cannot offer different things.
+
+- **Normal is the grid that existed before, unchanged** — the same tables, masks and single-path draws
+  in `AxesRenderer.DrawSmithGrid`. The default look renders byte for byte what the code before it did
+  (`SmithChartLookTests` compares against SVGs the old tree wrote). The other densities are
+  `SmithChartPaper`'s.
+- **Paper is regional**, after the chart-paper scheme of py-microwave's `Smithpaper`: regions bounded
+  at 0, 0.2, 0.5, 1, 2, 5, 10, 20, 50 with steps 0.01, 0.02, 0.05, 0.1, 0.2, 1, 2, 10; a value runs on
+  into the next region only while it is a multiple of that region's coarser step, and the region bounds
+  are heavier MAJOR lines drawn the whole way. The same rule makes the r-circles and the x-arcs. Fine is
+  the same scheme with coarser steps; Coarse is r, x ∈ {0.5, 1, 2}; Auto picks Coarse, Normal, Fine or
+  Paper from the unit disc's radius in pixels (110, 380, 900).
+- **Each level's arcs are built once, in the Γ plane, and cached** per (level, family). A frame maps
+  them to the canvas with one matrix, so panning a Paper chart costs a path transform, not a rebuild.
+  Minor and major lines are one path and one draw each, for the stippling reason in §5.4's renderer.
+- **Z, Y and ZY** are one setting, and the families have their own colour roles,
+  `Smith.ImpedanceGrid` and `Smith.AdmittanceGrid`, whose built-in values are the colours the grid was
+  drawn in before (the theme's grid grey, the faded red). **ZY is still stored as the older admittance
+  flag** (`ShowAdmittanceGrid` / `SmithAdmittanceGrid`) and never in the look, so a file another build
+  reads means the same chart.
+- **Rings** (λ toward generator, λ toward load, ∠Γ) are one routine: ticks every 0.002 λ or 2°, numbers
+  thinned until they fit, a caption at the bottom of each ring. λ_gen = (180° − ∠Γ)/720°, so the short
+  circuit is 0 λ and the open circuit 0.25 λ.
+- **Rulers** (VSWR, RL, |Γ|, mismatch loss) run from the rim to the centre at the FITTED chart's radius,
+  so a pair of dividers carries a distance from chart to ruler; zooming does not stretch them. The
+  cursor is a line through every ruler at each marker on a shown trace and at `Plot.SmithRulerCursors` — here,
+  the network's last node or the selected component's node.
+- **Rings and rulers come out of the viewport**, rings on every side as the polar bearings do and
+  rulers below, so the disc shrinks and the label rows, the legend and the marker boxes are never
+  covered. `PlotCanvasGeometry.BottomLabelExtraLogical` mirrors it, `PlotCanvasGeometry.ChartRect`
+  (where every side label strip is placed from) grows by the rings, and a complex plot's title is
+  centred in the room above them.
+- **The compressed chart** (outer |Γ| 2 or 3.16) moves the autoscale floor and the disc clip out to that
+  radius and reuses the negative-resistance arcs the zoomed-out chart already draws. It is part of the
+  look, not of the window, so it survives a zoom.
+- **λ rays** (this window only, `SmithChartSettings.ShowLambdaRays`): for each TLIN and stub, two rays
+  from the centre through its curve's ends and its electrical length E·f/F_ref/360 in a box. They are
+  `SmithChartScene.LambdaRays`, drawn by `SmithChartChrome`, so an export and `circuitrf smith` carry
+  them.
+
+Every setting is stored only when it differs from the default (`SmithChartLook.ForFile`), and each change
+is one undo step — through the Plot Inspector's setter on a Data Display, through `Edit` here.
+
 ### 5.5 The network strip
 
 The network is drawn by **`SchematicRenderer`** — the renderer the schematic editor draws every frame
@@ -1086,7 +1145,8 @@ textbook, at four conversion sites.
 ```
 SmithDesign
   FormatVersion, Name
-  Chart        : Z0Ohm, Window (Γ extents), ShowGrippers/Targets/Labels/AdmittanceGrid
+  Chart        : Z0Ohm, Window (Γ extents), ShowGrippers/Targets/Labels/AdmittanceGrid,
+                 Look (§5.4a; only when not the default), ShowLambdaRays (only when on)
   Generator    : Rows[ { FrequencyHz, ResistanceOhm, ReactanceOhm } ], SourcePath (provenance only)
   Elements[]   : Kind, Placement, Name, Enabled, ActiveParameter,
                  Values{ ROhm, LHenry, CFarad, Z0Ohm, ElectricalLengthDeg, ReferenceFrequencyHz,
@@ -1139,6 +1199,10 @@ next save.
 The extension is registered with the shell like every other document type, so a double-click opens it;
 `project-file-formats.md` gains a row.
 
+**Fields that arrived after the format** are written only when not at their default, so a document
+that never used them re-saves byte-identical: `Chart.Callouts` (absent is off) and
+`Chart.CalloutsInOhms` (absent is normalised).
+
 ---
 
 ## 8. Architecture
@@ -1155,6 +1219,8 @@ The rule is `ui-architecture.md`: nothing below `src/Ui` may reference a UI fram
 | the gripper / Q-arc overlay | `src/Ui/Smith/` (draw callback) + the seam on `PlotControl` | Transient chrome. The overlay *description* is framework-free; the input handling is not. |
 | `SmithChartDocument`, the view model, the window content, the clipboard wiring | `src/Ui/Smith/`, `src/Ui/Views/Smith/` | The only part that docks, undoes, or observes a canvas. |
 | the `smith` CLI verb | `src/Cli/Smith.cs` | P3. Argument parsing, refusals and reporting only — `Authoring.cs`' standing rule. |
+| `SmithMatchCascade` — a Match Designer network as a `SmithDesign` | `src/Design/Smith/` | Shared by the Designer's Smith panel and its Open in Smith Chart button, so the panel and the opened document are one cascade. |
+| `SmithNodeCallouts` | `src/Render/Smith/` | Drawn once, for the tool's overlay, the verb and the Designer's panel. |
 
 **Naming, to avoid a collision that would otherwise be discovered late:** the model is `SmithDesign`
 (mirroring `MatchDesign`) and the Dock document is `SmithChartDocument` (mirroring `DataDisplayDocument`).

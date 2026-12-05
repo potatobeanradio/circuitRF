@@ -224,6 +224,12 @@ public sealed class PlotContainerConfig
     /// default</b>, for <see cref="PolarAngleLabels"/>'s reason.</summary>
     public bool                 SmithAdmittanceGrid   { get; set; }
 
+    /// <summary>The rest of the Smith chart's look (<c>Plot.SmithLook</c>: density, rings, rulers, outer
+    /// |Γ|). <b>Absent when it is the default</b>, and the ZY grid is never written here but as
+    /// <see cref="SmithAdmittanceGrid"/> — see <c>SmithChartLook.ForFile</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Design.Smith.SmithChartLook? SmithChart { get; set; }
+
     /// <summary>The legend (<c>Plot.Legend</c>, R-dfr26-6-2). <b>Off is not written</b>, so a display
     /// that never turned one on saves the bytes it saved before.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -331,6 +337,12 @@ public sealed class AxesConfig
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public AxisScale XScale { get; set; } = AxisScale.Linear;
+
+    /// <summary>The left Y axis's scale (<c>Axes.YScale</c>, discussion #52). <b>Linear is not written</b>, so a display
+    /// that never turned log Y on saves the bytes it saved before; read with <see cref="XScale"/>, before the windows.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public AxisScale YScale { get; set; } = AxisScale.Linear;
 
     /// <summary>One world unit as many pixels along X as along Y (<c>Axes.EqualAspect</c>, brief NZ-8). <b>Off is not
     /// written</b>, so a display that never turned it on saves the bytes it saved before. Read in
@@ -600,6 +612,11 @@ public sealed class TraceConfig
     /// </remarks>
     public bool ExcludeFromAutoscale { get; set; }
 
+    /// <summary>On a Smith chart, a stability circle's unstable side, or a noise circle's inside, is shaded. Not written
+    /// when off, the default, so a display saved before it re-saves unchanged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShadeRegion { get; set; }
+
     /// <summary>Non-null when this trace draws a WSProbe metric (WSP-4, R-wsp4-11). The trace is
     /// still cube-bound — <see cref="CubeName"/> names the run's own <c>…wsp</c> matrix and
     /// <see cref="CubeSlice"/> is authored against the METRIC's axes — so a reader that does not
@@ -742,6 +759,23 @@ public sealed class MarkerConfig
     public MarkerStyle Style { get; set; } = MarkerStyle.Medium;
 
     public bool   UseNormalizedImpedance  { get; set; } = true;
+
+    // Issue #100: what the impedance row is read against, and the extra reflection rows. Each is written only when
+    // it says something UseNormalizedImpedance does not (Marker.NormZReference), so a file from before re-saves as
+    // it was. Loaded markers take the reference the stored Norm Z switch stands for.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MarkerImpedanceReference? ImpedanceReference { get; set; }
+    /// <summary>Zv for a Value reference, as "50" or "57+j19".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ImpedanceReferenceValue { get; set; }
+    /// <summary>The number of the port a Port reference reads against, when it is not the marker's own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int?   ImpedanceReferencePort  { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool   ReadAdmittance          { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MarkerReadouts? Readouts       { get; set; }
+
     public int    MaximumFractionDigits   { get; set; } = 4;
 
     // Info-box position in logical pixels relative to the PlotContainerView.
@@ -751,6 +785,10 @@ public sealed class MarkerConfig
     // Multi-marker / delta mode flags.
     public bool IsMulti { get; set; }
     public bool IsDelta { get; set; }
+
+    /// <summary>The name of the marker on the same plot this one reads Δ from (<c>Marker.DeltaTo</c>); written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeltaTo { get; set; }
 
     // For stability-circle markers: snapped world position.
     public float PositionStaticX { get; set; }
@@ -809,6 +847,12 @@ public sealed class ContourTraceConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FreqLinkName        { get; set; }
     public string? LoadpullGroup       { get; set; }
+
+    /// <summary>The gain a map shows (<see cref="GammaMap"/>); omitted for a loadpull contour, so every file written
+    /// before maps reads back and re-saves unchanged.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GammaMapMetric? Map         { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public ContourLevelMode LevelMode  { get; set; } = ContourLevelMode.Range;

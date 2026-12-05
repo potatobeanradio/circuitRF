@@ -5986,3 +5986,31 @@ piece left keeps its own, so its bounds stay the pad's. Gate: `PlatedViaAndPersp
 The title was shrunk to fit the axes' width but centred over the axes, which sit right of the y-axis labels, so a
 title as wide as the space still ran past the canvas's right edge. `AxesRenderer` now fits it to the width it is
 centred in and keeps its box on the canvas. Gate: `PlotTitleFitTests`.
+
+## The Smith chart's look is one record on the Plot, and ZY stays the older flag (2026-12-05)
+
+Grid family and density, the rim rings, the rulers and the outer |Γ| are `SmithChartLook`, an immutable record held by
+`Plot.SmithLook` and by the Smith Chart tool's `SmithChartSettings.Look`. **On the Plot, not on `Axes`**, for
+`ShowSmithAdmittanceGrid`'s documented reason: a plot keeps one `Axes` per plot type and swaps it on a type change,
+so a per-type setting would silently revert after a trip through Rect and back. **Replaced whole**, so a frame recorded
+on one thread and drawn on another reads the instance it was handed, as `RenderSnapshot`'s memberwise copy expects.
+
+`ShowSmithAdmittanceGrid` (and the tool's `ShowAdmittanceGrid`) became views of the look: on means a Y grid is drawn
+(ZY or Y), and setting it adds or removes the Y family from a Z or ZY chart. In files **ZY is written only as the older
+flag** (`SmithAdmittanceGrid` in a `.cdd`, `ShowAdmittanceGrid` in a `.csmith`) and the look itself only when it is
+not the default (`SmithChartLook.ForFile`), so a file without the new settings reads, draws and re-saves as before,
+and a ZY chart written now opens with its admittance grid in a build that has never heard of the look.
+
+**The Normal density is the old code path, not a re-implementation of it.** `DrawSmithGrid` keeps its tables, masks
+and draws for Normal and hands every other level to `SmithChartPaper`; the default look is compared byte for byte
+against SVGs written by the tree before the change. Gate: `SmithChartLookTests`.
+
+## A colour role whose built-in value copies a preset must not replace the caller's colour (2026-12-05)
+
+`Smith.ImpedanceGrid`'s built-in value is the Data Display's grid grey, so the default chart hashed byte for byte the
+same — but the impedance grid used to be drawn in the `RenderTheme`'s own `GridColor`, and harmonicaRF's Smith panel
+passes its own dark green. Reading the role unconditionally drew that panel's grid in the Data Display's grey, and
+`HarmonicaInverseDragTests.Tier10`'s pixel probe, which tells a marker's outline from the grid by its contrast with the
+background, then counted grid lines as outline. While the role is at
+its built-in value, `RenderTheme.SmithImpedanceGridColor` now returns the theme's `GridColor`; a recoloured role still
+reaches every Smith chart. The admittance grid's red was a literal for every caller, so its role needs no such rule.

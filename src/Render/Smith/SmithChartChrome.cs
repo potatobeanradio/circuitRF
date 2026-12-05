@@ -186,6 +186,7 @@ public static class SmithChartChrome
         if (!scene.HasContent) return;
 
         DrawArrowheads(canvas, tf, theme, scene);
+        DrawLambdaRays(canvas, tf, theme, scene);
         DrawQValue(canvas, tf, theme, inputs);
         if (inputs.ShowLabels)   DrawLoadLabels(canvas, tf, theme, scene);
         if (inputs.ShowGrippers) DrawGrippers(canvas, tf, theme, scene, inputs, state);
@@ -570,6 +571,73 @@ public static class SmithChartChrome
                 stroke.Color = colour.WithAlpha(hovered ? (byte)255 : (byte)165);
                 canvas.DrawCircle(at.X, at.Y, RingRadius, stroke);
             }
+        }
+    }
+
+    /// <summary>
+    /// The λ rays (docs/design/smith-chart.md §5.4a): for each line and stub, a dashed ray from the
+    /// centre out to the rim through each end of its curve, in the element's colour, and its electrical
+    /// length in wavelengths in a box on the end ray — so the length is read where a printed chart's
+    /// wavelength ring would read it. Under the handles; nothing unless the document turns them on.
+    /// </summary>
+    private static void DrawLambdaRays(SKCanvas canvas, TransformSet tf, RenderTheme theme, SmithChartScene scene)
+    {
+        if (scene.LambdaRays.Count == 0) return;
+
+        var   ctr  = tf.PrimaryToCanvas(0.0, 0.0);
+        float unit = tf.PrimaryToCanvas(1.0, 0.0).X - ctr.X;
+        if (!(unit > 0)) return;
+
+        using var ray = new SKPaint
+        {
+            Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true,
+            PathEffect = SKPathEffect.CreateDash([5f, 3f], 0f),
+        };
+        using var font     = new SKFont(SkiaFonts.PlexRegular, LabelFontSize);
+        using var fallback = new SKFont(SkiaFonts.DejaVuRegular, LabelFontSize);
+        using var ink      = new SKPaint { IsAntialias = true, Color = theme.TextColor };
+        using var box      = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.BackgroundColor.WithAlpha(230) };
+        using var edge     = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f };
+
+        var placed = new List<SKRect>();
+        foreach (var r in scene.LambdaRays)
+        {
+            var colour = theme.TraceColor(SmithPlotBuilder.ColorFor(r.ElementIndex));
+            ray.Color  = colour.WithAlpha(190);
+            edge.Color = colour;
+
+            SKPoint? Rim(Complex g)
+            {
+                double m = g.Magnitude;
+                if (!(m > 1e-6)) return null;                 // the centre has no direction
+                return tf.PrimaryToCanvas(g.Real / m, g.Imaginary / m);
+            }
+
+            var a = Rim(r.Start);
+            var b = Rim(r.End);
+            if (a is { } pa) canvas.DrawLine(ctr, pa, ray);
+            if (b is { } pb) canvas.DrawLine(ctr, pb, ray);
+
+            var at = b ?? a;
+            if (at is not { } end || !double.IsFinite(r.Wavelengths)) continue;
+
+            string text = r.Wavelengths.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " λ";
+            float  w    = RendererText.MeasureTextWithFallback(text, font, fallback);
+            font.GetFontMetrics(out var fm);
+            float  h    = fm.Descent - fm.Ascent;
+            // Two lines can end on nearly the same ray; the later box moves in along its ray until it is clear.
+            SKPoint c; SKRect rect; float along = 0.82f;
+            do
+            {
+                c    = new SKPoint(ctr.X + (end.X - ctr.X) * along, ctr.Y + (end.Y - ctr.Y) * along);
+                rect = SKRect.Create(c.X - w / 2f - 3f, c.Y - h / 2f - 2f, w + 6f, h + 4f);
+                along -= 0.06f;
+            }
+            while (along > 0.2f && placed.Exists(q => q.IntersectsWith(rect)));
+            placed.Add(rect);
+            canvas.DrawRect(rect, box);
+            canvas.DrawRect(rect, edge);
+            RendererText.DrawLeftTextWithFallback(canvas, text, c.X - w / 2f, c.Y - h / 2f - fm.Ascent, font, fallback, ink);
         }
     }
 }

@@ -45,6 +45,12 @@ chart's Γ-plane.
 
 {{ui: plot-smith-data}}
 
+Right-click the chart &rsaquo; **Chart** chooses how it is drawn: the impedance grid, the admittance
+grid or both, the grid's density up to printed chart paper, scales round the rim in wavelengths and
+degrees, VSWR and return-loss rulers under it, and a compressed chart that reaches past |Γ| = 1. The
+Plot Inspector's **Smith** row has the same settings.
+{{anchor: smith-chart#chart|The Smith Chart chapter}} says what each one draws.
+
 ## Polar {#polar}
 
 A magnitude-and-angle plot on concentric circles. **Complex data only.** Use it when you care

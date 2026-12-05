@@ -935,6 +935,34 @@ renormalises unbidden.
 Default traces: |S11| and |S21| on the first plot; phase and group delay on the second. The plot band
 defaults to the design band ±10 % and is user-settable.
 
+### 9.6a The Smith panel, and Open in Smith Chart
+
+A third `PlotControl`, in `PlotType.Smith`, between the two Rect plots: the applied solution's walk
+from Term 1 to Term 2, one curve per element. **It is the Smith Chart tool's model and renderer, not a
+second one** — `SmithMatchCascade` (`src/Design/Smith/`) turns the network into a `SmithDesign`, and
+`SmithPlotBuilder`'s scene, traces and band-edge paths plus `SmithChartChrome`'s arrowheads and labels
+and `SmithNodeCallouts` draw it. The view model (`MatchDesignerViewModel.Smith.cs`) only chooses rows
+and options.
+
+- **Orientation is the copy-and-paste route's.** Term 1's resistance is the generator, Term 2's is the
+  chart's Z₀, and the elements go in `MatchLadderLayout.DisplayOrder`. The last node is then the
+  impedance Term 2 looks into: its Γ against R2 is S22, and |S22| = |S11| for the lossless ladder.
+- **The design frequency is the band centre**, `Omega0 / 2π`. The band-edge option adds the outer
+  edges as generator rows either side of it (so the centre stays the median row) and draws the paths
+  there dashed through `SmithPlotBuilder.AddPathsAt`.
+- **A DC-blocked shunt inductor is the tool's shunt `Slc`** — the series L–C branch the element's
+  `DcBlock` describes (§22.2).
+- **Rebuilt in `RefreshCore` on every rebuild, drags included**: the walk is closed-form, unlike the
+  response sweep the Rect plots hold for the gesture.
+- **The options are display state** — band edges, callout content, callout units — and live with the
+  window like `MatchDesignerSettings`; they are not part of `MatchDesign`.
+
+**Open in Smith Chart** builds the same cascade with the band centre and both outer edges as generator
+rows, and hands it to the workspace's own new-Smith-Chart path (`WorkspaceViewModel.OpenSmithChart`).
+It is greyed while there is no network or a value is negative or non-finite. The new document is not
+linked back to the Designer: the Smith tool is synthesis-free, and a link would make it a second editor
+of the Designer's design.
+
 ### 9.7 Status and refusals
 
 The status strip states Q1, Q2, worst in-band return loss, insertion loss and ripple, and the achieved

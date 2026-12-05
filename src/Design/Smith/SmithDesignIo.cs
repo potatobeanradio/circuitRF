@@ -127,6 +127,13 @@ public static class SmithDesignIo
             ShowTargets  = d.Chart.ShowTargets,
             ShowLabels   = d.Chart.ShowLabels,
             ShowAdmittanceGrid = d.Chart.ShowAdmittanceGrid,
+            // Absent at the default, so a document nobody changed the look of is the file it was.
+            Look           = d.Chart.Look.ForFile(),
+            ShowLambdaRays = d.Chart.ShowLambdaRays ? true : null,
+            // Both absent at their defaults, so a document that never turned callouts on re-saves
+            // byte-identical to what it was before they existed.
+            Callouts       = d.Chart.Callouts == SmithNodeCallout.Off ? null : d.Chart.Callouts,
+            CalloutsInOhms = d.Chart.CalloutsInOhms ? true : null,
         },
         Generator = new CsmithGenerator
         {
@@ -225,6 +232,10 @@ public static class SmithDesignIo
         ContourSnapped         = m.ContourSnapped,
         VswrEnabled            = m.VswrEnabled,
         VswrValue              = m.VswrValue,
+        ImpedanceReference     = m.ImpedanceReference,
+        ImpedanceReferenceValue= m.ImpedanceReferenceValue,
+        ReadAdmittance         = m.ReadAdmittance ? true : null,
+        Readouts               = m.Readouts,
     };
 
     // ── convert: file → design ────────────────────────────────────────────────
@@ -249,7 +260,10 @@ public static class SmithDesignIo
                 ShowLabels        = f.Chart?.ShowLabels   ?? true,
                 // Absent is OFF — a `.csmith` written before the admittance grid existed opens on
                 // the picture it was saved as.
-                ShowAdmittanceGrid = f.Chart?.ShowAdmittanceGrid ?? false,
+                Look              = SmithChartLook.FromFile(f.Chart?.Look, f.Chart?.ShowAdmittanceGrid ?? false),
+                ShowLambdaRays    = f.Chart?.ShowLambdaRays ?? false,
+                Callouts           = f.Chart?.Callouts ?? SmithNodeCallout.Off,
+                CalloutsInOhms     = f.Chart?.CalloutsInOhms ?? false,
             },
             ConstantQ = new SmithConstantQ
             {
@@ -367,6 +381,10 @@ public static class SmithDesignIo
         ContourSnapped         = m.ContourSnapped ?? false,
         VswrEnabled            = m.VswrEnabled ?? false,
         VswrValue              = m.VswrValue   ?? 2.0,
+        ImpedanceReference     = m.ImpedanceReference,
+        ImpedanceReferenceValue= m.ImpedanceReferenceValue,
+        ReadAdmittance         = m.ReadAdmittance ?? false,
+        Readouts               = m.Readouts,
     };
 
     /// <summary>
@@ -446,6 +464,10 @@ public static class SmithDesignIo
         public bool?         ShowTargets       { get; set; }
         public bool?         ShowLabels        { get; set; }
         public bool?         ShowAdmittanceGrid { get; set; }
+        public SmithChartLook? Look            { get; set; }
+        public bool?         ShowLambdaRays    { get; set; }
+        public SmithNodeCallout? Callouts       { get; set; }
+        public bool?         CalloutsInOhms    { get; set; }
     }
 
     /// <summary>Γ extents — dimensionless, so there is no unit to get wrong here.</summary>
@@ -559,6 +581,10 @@ public static class SmithDesignIo
         public bool?   ContourSnapped         { get; set; }
         public bool?   VswrEnabled            { get; set; }
         public double? VswrValue              { get; set; }
+        public string? ImpedanceReference     { get; set; }
+        public string? ImpedanceReferenceValue { get; set; }
+        public bool?   ReadAdmittance         { get; set; }
+        public string? Readouts               { get; set; }
     }
 
     private sealed class CsmithView

@@ -130,7 +130,19 @@ public partial class DataDisplayViewModel
         CheckpointEdits();   // anything edited before this is its own step
 
         var pc = JsonSerializer.Deserialize<PlotContainerConfig>(SavedFormOf(c), JsonOpts);
-        if (pc is null) return;
+        if (pc is null || !BindToDisplaySource(pc)) return;
+
+        RestorePlot(c, JsonSerializer.Serialize(pc, JsonOpts));
+        // Owner-data and summary traces keep their own data: RestorePlot reloaded only the traces whose saved form
+        // moved, and theirs did not.
+        RaiseContentChanged();   // records it as one undo step and refreshes the window's dirty state
+    }
+
+    /// <summary>Every trace of <paramref name="pc"/> that names a file of its own reads the display's selected source
+    /// instead — Use display source, and Paste with Display Source. A trace with no source (owner data, a summary
+    /// column) and a "plot versus" X source are left as they are. True when anything changed.</summary>
+    internal static bool BindToDisplaySource(PlotContainerConfig pc)
+    {
         bool changed = false;
         foreach (var tc in pc.Traces)
         {
@@ -138,12 +150,7 @@ public partial class DataDisplayViewModel
             tc.SourcePath = DataSourceRef.Selected;
             changed = true;
         }
-        if (!changed) return;
-
-        RestorePlot(c, JsonSerializer.Serialize(pc, JsonOpts));
-        // Owner-data and summary traces keep their own data: RestorePlot reloaded only the traces whose saved form
-        // moved, and theirs did not.
-        RaiseContentChanged();   // records it as one undo step and refreshes the window's dirty state
+        return changed;
     }
 
     /// <summary>
@@ -211,7 +218,7 @@ internal sealed class PlotEditCommand : IUndoableCommand
 {
     /// <summary>How long after the last change an edit of the same thing still joins it: one step for a
     /// title typed a letter at a time, or a slider dragged.</summary>
-    private static readonly TimeSpan ExtendWindow = TimeSpan.FromSeconds(1.5);
+    internal static readonly TimeSpan ExtendWindow = TimeSpan.FromSeconds(1.5);
 
     private readonly DataDisplayViewModel _display;
     private readonly Dictionary<PlotContainerViewModel, string> _before;

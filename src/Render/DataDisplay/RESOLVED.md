@@ -1377,3 +1377,34 @@ first. Versus markers now resolve in two dimensions; a file saved before keeps i
 `Link` id, so a file with `"LinkName": "selected"` and no `Link` loads unlinked. A saved `@selected` pin carries
 `"Link": "selected"` (bound by `LinkCommit`), which is what to write by hand.
 
+
+## A marker's Δ to a reference marker is held by NAME (discussion #52, 2026-12-05)
+
+**By name, not by id, because the name is what the user picked and what the readout prints.** `Marker.DeltaTo`
+names another marker on the same plot; `Plot.ResolveMarker` finds it on every readout and hands it over as the
+transient `Marker.DeltaReference`, so the info box, the marker table and every other reader of a resolved marker
+get the same rows from `Trace.AddReferenceDeltaLines`. The cost of a name is that it can stop naming anything:
+deleting the reference leaves `DeltaTo` as it was and the rows simply stop, which is what makes undoing the delete
+bring them back with nothing to repair. A marker later given that name becomes the reference again.
+
+**A rename follows, a letter at a time, without passing to another marker.** The name box applies per
+keystroke, so typing `m2` → `m22` over a plot that has an `m2` passes through a name another marker owns. The
+editor therefore takes the markers reading their Δ from this one ONCE, when it opens, and renames their
+reference with every keystroke — a set fixed at open cannot pick up a marker that only shared the name for a
+moment. A paste renames a clashing reference with the marker it names (`PasteFromConfigAsync`). The reference
+is resolved with its own `DeltaTo` cleared, so two markers naming each other read one Δ each and never recurse.
+Gate: `DataDisplayExtrasTests.RenamingTheReference_TakesTheDeltaAlong_DeletingIt_TurnsTheDeltaOff`.
+
+**The plot type travels with the reference.** A network trace never records the plot it is drawn on (only the cube
+and family paths set `_lastPlotType`), so on a Smith chart it still says Rect, and the Δ read the plotted scalar of a
+complex trace: NaN. `Marker.DeltaReference` carries the plot's own `PlotType` from `Plot.ResolveDeltaReference`
+instead. Gate: `DataDisplayExtrasTests.DeltaToReference_OnSmith_ReadsTheComplexDifference_AndTheMagnitudeAndAngleDifferences`.
+
+## A reduction typed as a Table trace was refused as "one number, not a curve" (discussion #52, 2026-12-05)
+
+`max_over(dB(SP1.S(2,1)))`, `value_at(…)` and every other axis function that reduces all the axes it reads go
+through `TraceExpression.TryEvaluateWhole`, which refused any non-cube result on every plot type — a Table
+included, though one number is exactly a Table cell and a rank-0 cube already showed as one. On a Table the one
+number now comes back with no X, and `TraceResolve` hands it to `Trace.SetScalarCubeData`, the scalar-cube path,
+so it is the same one-column cell with the same `vs` refusal. Rect, Smith and Polar keep the refusal.
+Gate: `DataDisplayExtrasTests.Reductions_AsTableTraces_OnATouchstoneFile_EqualTheFile`.

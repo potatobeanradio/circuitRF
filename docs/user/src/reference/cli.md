@@ -1830,6 +1830,10 @@ coefficient, and a two-port built from it would be three quarters invented.
 The picture takes the same options [`plot`](#plot) takes — `--size`, `--scale`/`--dpi`,
 `--background`, `--dark`.
 
+The chart is drawn the way the document says: its grid, density, rings, rulers and outer |Γ|
+(see {{anchor: smith-chart#chart|the chart paper}}). There is no flag for them; set them in the window
+and save.
+
 ### What it will not guess {#smith-refusals}
 
 `--set` is **refused**. A `.csmith` states every element value as a number, with no expressions and no

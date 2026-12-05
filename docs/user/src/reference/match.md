@@ -170,7 +170,8 @@ Four regions, left to right and top to bottom:
   |S21| on the first — S21 against the **right-hand axis**, because the two live decades apart and one
   shared scale renders the insertion loss as a flat line on the ceiling; phase and group delay on the
   second. Markers, their info boxes and the plot's own Copy work exactly as they do in a Data Display.
-  The plot band defaults to the design band ±10%.
+  The plot band defaults to the design band ±10%. Between the two plots, a **Smith chart** draws the
+  same network as a path, one element at a time — see [The Smith chart panel](#smith).
 - **Transforms** — the linked Norton slider rack, and below everything the **status strip**: Q1, Q2,
   worst in-band return loss, insertion loss, ripple, and the achieved-versus-required Π N².
 
@@ -195,6 +196,38 @@ deciding what is buildable stays with the person who knows the process.</p>
 **Refusals appear in the status strip, with numbers.** "No real root at this order", "the far end is not
 absorbable", "the transforms cannot reach the target" — each names the quantity that failed, and the
 affected termination turns red.
+
+## The Smith chart panel {#smith}
+
+The Response pane's Smith chart shows **how** the network gets from one termination to the other: the
+impedance at every node of the ladder, and the path each element takes it along, one curve per element
+in that element's own colour, with an arrowhead saying which way the walk runs.
+
+- **The walk starts at Term 1 and ends where Term 2 looks in.** Term 1's resistance is the first
+  point, and the chart is normalised to Term 2's resistance, so a perfect match ends at the centre.
+  How far the last point lands from the centre is the return loss the plot above reads: for the
+  lossless ladder the Designer synthesises, the last point's |Γ| is |S11|.
+- **It is drawn at the band centre**, the frequency the ladder resonates at. **Paths at the band
+  edges** (the panel's **⋯** menu) adds the same walk at the two outer band edges, dashed, with a
+  labelled load point at each — the spread between the three end points is the bandwidth, seen.
+- **Each node carries a callout** with its impedance, normalised to Term 2 by default. The menu
+  switches the callouts off, adds the admittance as a second line, or shows them in ohms and
+  millisiemens.
+- **It follows every change as it happens** — a transform slider while it is being dragged, a typed
+  value, Q-adjust, a different solution from the list. A Norton transform moves the middle of the path
+  and leaves its end where it was, which is the clearest way there is to see what one does.
+- **The chart's look** — grid, rings, rulers, outer |Γ|, set from its right-click **Chart** menu or Plot
+  Properties — stays through every change, and **Open in Smith Chart** takes it along.
+
+The panel draws with the [Smith Chart](smith-chart.html) tool's own code, so the two show one network
+the same way. To **tune** it there — drag a node, try a discrete value, add a part — press **Open in
+Smith Chart** on the toolbar. It opens a new Smith Chart document holding this solution: Term 1 as the
+generator, at the band centre and at both outer band edges; Term 2's resistance as the chart's Z₀; the
+elements in the order the schematic draws them, at their exact values, a DC-blocked shunt inductor as
+the series L–C branch it is. It is the cascade a **Copy** of the network schematic pasted into the
+Smith Chart gives you, without the clipboard and without the rounding to displayed digits. The button is
+greyed while the design has no solution, or one with a negative or undefined value, which no Smith
+chart can draw. The new document is not linked back: what you change there stays there.
 
 ## The specification pane {#spec}
 
@@ -880,6 +913,9 @@ Three files, from the **Export** button:
 - **Component listing (`.csv`)** — instance, type, value, unit: the same rows as the grid view.
 - **Prototype g-values (`.csv`)**, for anyone checking the synthesis against a published table.
 
+**Open in Smith Chart** on the toolbar puts the solution into a new Smith Chart document to tune by
+hand — see [The Smith chart panel](#smith).
+
 **And copy and paste works, from all four views** — which is usually the faster route, because nothing
 lands on disk and nothing has to be re-imported.
 
@@ -887,7 +923,7 @@ lands on disk and nothing has to be re-imported.
 |---|---|
 | the **network schematic**, or the **value grid** | **Copy** — the ladder as a real schematic selection. It pastes into a circuitRF schematic page as live components and wires, and into a document or slide as **vector** art (SVG and PDF, plus a PNG; on Windows an enhanced metafile, which is the vector form an office suite pastes). |
 | the **value grid** | **Copy as CSV** as well — the same rows as the file export, straight onto the clipboard. |
-| either **plot** | the Data Display's own **Copy**, which puts the chart on the clipboard as vector art with its markers and info boxes. |
+| any of the three **plots** | the Data Display's own **Copy**, which puts the chart on the clipboard as vector art with its markers and info boxes — on the Smith chart, its arrowheads and callouts too. |
 
 Pasting the network into a schematic page is worth knowing about on its own, when what you want is the
 ladder inside a bench you already have open rather than a new cell beside it. **It is not the same
