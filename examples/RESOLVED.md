@@ -1257,3 +1257,33 @@ view model, so the files are what a user's Apply, parameter table, Stretch by Pa
 - **The real Planar runs:** `em=correct` stops after one solve, because the open pad gives `Lpad` no slope in the circuit
   model; `em=direct` (pattern, 8 solves, about nine minutes) moves `X1.Lpad` from 200 µm to its 600 µm Maximum:
   `docs/design/pcell-designer.md` §5.
+
+## Process Kit (brief-pk-8, 2026-12-05)
+
+Written by `ProcessKitExampleAuthoring` (run with `CRF_AUTHOR_PROCESS_KIT=1`), through the functions File ▸ New ▸
+Process Kit…, Model Composer, Export to Library and Update Layout from Schematic call. It keeps `README.md`,
+`delivery/design-manual.md` and `pictures/` across a rebuild; everything else is regenerated, the measurements included
+(`SyntheticPhemt`).
+
+- **The DC-IV has to reach the swing.** With I–V data over the S-parameters' bias range only, the fit met every
+  small-signal check and read the held-out sweep's output power at 3 dB compression 0.62 dB high. Gate −3 to +1 V and
+  drain 0 to 14 V brought it to +0.02 dB.
+- **A cell named `Amp` was simulated as the built-in amplifier**: `src/Core/RESOLVED.md`. **The amplifier's RF pins
+  read as opens in LVS**, being on the ends of lines: `src/Design/Layout/Lvs/RESOLVED.md`. **The capacitor mask failed
+  the maximum enclosure**: `src/Design/RESOLVED.md`, PK-8.
+- **Ground vias are round** (`ViaShape` is a disc), so the process's backside-via rule is a round 40 µm via: a 40 µm
+  maximum and a 36 µm minimum, because DRC measures the disc as the polygon export writes, narrower across its flats. A
+  rule of exactly 40 µm fails every via. The kit's default drill and pad are set from it.
+- **The planner joins parts pin to pin only on a two-pin net.** The first stage had shunt branches meeting on one node
+  and was left mostly as ratsnest; the stage is a tree of `MLIN`s and `MTEE`s, every line on `Metal1`
+  (`SignalLayer=Metal1`; the default is the top metal). 15 of 16 connections are copper; the ground returns through the
+  vias.
+- **The schematic is hand-placed** (`ExactPlacement`, auto-routed). The router walls off component text, so a tee's
+  stub, its text in the stub's column, was joined by label; the authoring moves each tee's text aside and draws that
+  wire, as a designer would. The stage's inner nets are left unlabelled (`QuietNets`).
+- **The kit is a library inside the workspace**, the first example with one. `ExampleWorkspacesTests` skips the folders
+  a `.cws` lists as libraries in its two design-document gates: a published part carries its `.cnl` and names its model
+  from its own folder, and a `.cmc`'s network sits beside it in `fits/`.
+- **`check` reports 9 warnings**, each explained in the README (unchecked rules, the 25 °C benches, sub-cells checked at
+  the nominal temperature, cells that are not benches). Running one analysis of `Amp Bench` alone (`circuitrf dc`) also
+  reports the measures of the analyses not run, as the CLI does by design.

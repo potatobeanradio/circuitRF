@@ -348,7 +348,10 @@ public sealed class SchematicNetlistTests : IDisposable
     [Fact]
     public void EveryRegisteredGeneratorHasASymbolKind()
     {
+        // A built-in that declares its interface as a kit's script does (FET, placed only through a process device) is typed
+        // as a kit generator is, by its origin (brief-icf-2 R-icf2-3), so it has no symbol kind to map.
         var missing = PCellRegistry.KnownGeneratorIds
+            .Where(id => PCellRegistry.DeclaredDefaults(id) is null)
             .Where(id => !DeviceTypes.TryGetSymbolKind(id, out _))
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToList();

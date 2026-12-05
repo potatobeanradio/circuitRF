@@ -138,8 +138,16 @@ public static class MmicStackResolver
                         && !ResistiveFilms.IsFilmLevel(Conductor(l.SpanFromLayer)!) && !ResistiveFilms.IsFilmLevel(Conductor(l.SpanToLayer)!)
                         && (topPlate is null || !Spans(l, topPlate.Name)))
             .ToList();
+        // brief-pk-7: the one going UP from the bottom plate. A via reaching it from below (an ohmic or gate level under the
+        // first metal) joins it to a lower conductor, which is no bridge, and taking it left the process with none.
+        bool Upward(StackupLayer via, StackupLayer from)
+        {
+            var other = Conductor(string.Equals(via.SpanFromLayer, from.Name, StringComparison.OrdinalIgnoreCase) ? via.SpanToLayer : via.SpanFromLayer);
+            return other is not null && layers.IndexOf(other) < layers.IndexOf(from);   // top to bottom: above has the smaller index
+        }
         var bridgeVia = bottomPlate is not null
-            ? bridgeCandidates.FirstOrDefault(v => Spans(v, bottomPlate.Name)) ?? bridgeCandidates.FirstOrDefault()
+            ? bridgeCandidates.FirstOrDefault(v => Spans(v, bottomPlate.Name) && Upward(v, bottomPlate))
+              ?? bridgeCandidates.FirstOrDefault(v => Spans(v, bottomPlate.Name)) ?? bridgeCandidates.FirstOrDefault()
             : bridgeCandidates.FirstOrDefault();
 
         StackupLayer? baseMetal = bottomPlate, bridgeMetal = null;

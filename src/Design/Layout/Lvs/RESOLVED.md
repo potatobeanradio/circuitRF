@@ -532,3 +532,12 @@ collector Metal1 fingers are 0.2 µm apart, so in the device's own reading they 
 pin by its whole piece put the collector's trace on it too. An area pin whose piece holds another terminal's pin is
 read at its point. Gate: `LayoutNetlistTests.AreaPinsSharingOnePieceOfMetal_AreReadAtTheirPoints`. The 1 µm close itself
 is left as it is; on a sub-micron process it also joins two parent traces drawn closer than 1 µm.
+
+## A cell pin on the end of a line was read as an open (brief-pk-8, 2026-12-05)
+
+A cell whose ports sit on the ends of a microstrip line (an amplifier's RF input and output) failed LVS with both pins
+open. A line, tee or spiral is a BODY: `LayoutReadBodies` takes its copper out of the partition and reads its pins at
+its ends. `LayoutRead.BoundaryNetsOf` looked a cell pin up only in the partition (`IndexAtPin`), so a pin standing on a
+body's end found no copper there and its net was -1. `BoundaryNetsOf` now asks the bodies too
+(`LayoutReadBodies.TryResolveAt`: a body pad on the pin's layer at the pin's point) when the partition has nothing.
+Gate: `LayoutNetlistTests.ACellPinOnALinesEnd_IsThatEndsNet`. Every other example's LVS result is unchanged.

@@ -71,6 +71,11 @@ trained elsewhere: [Writing a .cmodel](cmodel.html).
 kit](../app-notes/an04-model-from-a-reference-kit.html) walks the whole flow with block diagrams: which runs to make in
 the source simulator, the plane to sample at, what each step does with the result, and how to validate against the kit.
 
+**Fitting the transistors of a process kit?** [AN-05 — Building a process kit from a foundry's
+documents](../app-notes/an05-process-kit-from-foundry-documents.html) places this fit in the whole kit: the foundry's
+measurements imported as delivered, validated against the power sweeps held out of the fit, and the model published as
+the kit's part.
+
 ## The steps {#steps}
 
 An active document runs through the steps below, in order. Each step's result is stored in the `.cmc` and stamped with

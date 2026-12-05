@@ -46,7 +46,8 @@ namespace RfCore.Loadpull
         }
 
         /// <summary>
-        /// Which reader a file needs: by extension, and for an unknown one by its first lines. Null when neither says.
+        /// Which reader a file needs: by extension, and for an unknown one by its first lines. Null when neither says. A file
+        /// named as MDIF (<c>.mdf</c>) that holds a power sweep under a loadpull header is classified by its lines too.
         /// </summary>
         public static LoadpullFileFormat? Classify(string path)
         {
@@ -55,9 +56,13 @@ namespace RfCore.Loadpull
             try
             {
                 using var r = new StreamReader(path);
+                bool statesLoad = false;
                 for (int i = 0; i < 200 && r.ReadLine() is { } line; i++)
                 {
                     var t = line.Trim();
+                    // A scalar power sweep written as an MDIF block (brief-pk-7): the .sat header, then "BEGIN powersweep".
+                    if (t.StartsWith('!') && t.Contains("Load Impedances", StringComparison.OrdinalIgnoreCase)) statesLoad = true;
+                    if (statesLoad && t.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)) return LoadpullFileFormat.Satwave;
                     if (t.StartsWith("#MEASUREMENT TYPE", StringComparison.OrdinalIgnoreCase)
                         || t.StartsWith("#FUNDAMENTAL FREQUENCY", StringComparison.OrdinalIgnoreCase)) return LoadpullFileFormat.Cst;
                     if (t.StartsWith("! TITLES:", StringComparison.OrdinalIgnoreCase)) return LoadpullFileFormat.Satwave;

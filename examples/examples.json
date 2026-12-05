@@ -67,6 +67,11 @@
       "Summary": "Device models built from data: a GaN FET from synthetic DC, pulsed and two-temperature S data, with a fitted network, ANN currents and charges, self-heating and drain lag, placed as an 8-finger device in a power sweep and a loadpull; a spiral-inductor family placed between two measured turn counts; and a model from a simulator's tables."
     },
     {
+      "Folder": "Process Kit",
+      "Title": "Process Kit",
+      "Summary": "A process kit for an invented two-metal GaAs process, built from its design manual and its transistor's measurements: every value sourced, stated values checked, unexpressible rules listed, a pHEMT fitted to DC-IV and multi-bias S-parameters and validated against a held-out power sweep, and a 10 GHz amplifier stage with MMIC passives and a clean layout."
+    },
+    {
       "Folder": "Symbolically Defined Device (SDD)",
       "Title": "Symbolically Defined Device (SDD)",
       "Summary": "A nonlinear GaN FET model written as SDD equations and built up bench by bench: the drain current, the gate's diode and breakdown, 1D charges on the weight-1 path, 2D charges, and the gate-drain capacitor as an SDD block of its own, each under the same loadpull with its MXP and MXE contours and summary tables. A sixth bench's SDD reads the drain supply's current to hold the quiescent current against a threshold shift."
@@ -277,7 +282,7 @@
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
     { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "Pulsed Radar", "Loadpull"] },
-    { "Title": "Models", "Examples": ["Model Composer", "Symbolically Defined Device (SDD)"] },
+    { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },
     { "Title": "Planar EM and Boards", "Examples": ["Klopfenstein Taper", "Dividers and Couplers", "Planar Filters", "MMIC Wilkinson", "RFIC Branch-Line", "PCB Component Ports", "MMIC Component Ports", "Via Contact Resistor", "Passivated Pad"] },

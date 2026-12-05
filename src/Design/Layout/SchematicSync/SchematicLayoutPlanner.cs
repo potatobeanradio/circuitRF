@@ -2210,6 +2210,13 @@ public static partial class SchematicLayoutPlanner
     {
         string normalized = UnitNormalizer.ToEngineUnit(unit);
         string? engineUnit = normalized.Length > 0 ? normalized : null;
+        // A row with no unit of its own may carry one INLINE ("50 um"), as the extraction reads it (brief-pk-7: the artwork
+        // refused what the circuit accepted). The rule is Units.LiftInlineUnit's, the one the extraction calls.
+        if (engineUnit is null && !string.IsNullOrWhiteSpace(expression))
+        {
+            var (lifted, inline) = Units.LiftInlineUnit(expression.Trim());
+            if (inline is not null) (expression, engineUnit, unit) = (lifted, inline, inline);
+        }
         try
         {
             if (string.IsNullOrWhiteSpace(expression))

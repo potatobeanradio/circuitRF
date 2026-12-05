@@ -329,6 +329,12 @@ public static class PCellRegistry
             // and inductive sections are resized (shorter where the conductor loss dominates), and a cell on disk carries
             // the old lengths.
             { "MDLY", 2 }, { "MSPS", 2 }, { "MGPD", 2 }, { "MBPD", 2 }, { "MTPD", 2 }, { "MRRC", 2 }, { "MCLC", 2 },
+            // v2 (brief-pk-7): on a technology with enclosure rules the capacitor's posts and MIM via sit inside their metals
+            // by those rules, the strap is at least the bridge metal's width, and a top plate that is the capacitor mask is
+            // not drawn again over the bottom plate. Unchanged with no technology.
+            { "MIMCAP", 2 },
+            // v2 (brief-pk-7): the source strap is at least the bridge metal's width.
+            { "FET", 2 },
         };
 
     public static int GeneratorVersion(string generatorId)

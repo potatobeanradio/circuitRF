@@ -1,0 +1,1158 @@
+{
+  "FormatVersion": 1,
+  "Name": "ExampleGaAs",
+  "DefaultDisplayUnit": "Um",
+  "DefaultSnapDbu": 5,
+  "DefaultFlattenTolDbu": 10,
+  "DefaultLabelHeightDbu": 5000,
+  "DefaultViaPadDbu": 56000,
+  "DefaultViaDrillDbu": 40000,
+  "Layers": [
+    {
+      "Key": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Name": "Metal1",
+      "Color": {
+        "r": 224,
+        "g": 176,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 8,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "Name": "Metal2",
+      "Color": {
+        "r": 192,
+        "g": 128,
+        "b": 32,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 9,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 3,
+        "Datatype": 0
+      },
+      "Name": "Via",
+      "Color": {
+        "r": 144,
+        "g": 144,
+        "b": 144,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 7,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "Name": "Resistor",
+      "Color": {
+        "r": 96,
+        "g": 64,
+        "b": 160,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 6,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 5,
+        "Datatype": 0
+      },
+      "Name": "Cap Dielectric",
+      "Color": {
+        "r": 48,
+        "g": 144,
+        "b": 176,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 5,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 6,
+        "Datatype": 0
+      },
+      "Name": "Nitride",
+      "Color": {
+        "r": 64,
+        "g": 112,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 4,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 7,
+        "Datatype": 0
+      },
+      "Name": "Substrate",
+      "Color": {
+        "r": 80,
+        "g": 80,
+        "b": 80,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 1,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "Name": "Backside Via",
+      "Color": {
+        "r": 32,
+        "g": 32,
+        "b": 96,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 2,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 9,
+        "Datatype": 0
+      },
+      "Name": "MIM Metal",
+      "Color": {
+        "r": 208,
+        "g": 96,
+        "b": 112,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 10,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 10,
+        "Datatype": 0
+      },
+      "Name": "MIM Via",
+      "Color": {
+        "r": 112,
+        "g": 48,
+        "b": 56,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 3,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 20,
+        "Datatype": 0
+      },
+      "Name": "Line Marker",
+      "Color": {
+        "r": 0,
+        "g": 170,
+        "b": 170,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 11,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 21,
+        "Datatype": 0
+      },
+      "Name": "Inductor Marker",
+      "Color": {
+        "r": 200,
+        "g": 120,
+        "b": 0,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 12,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 30,
+        "Datatype": 0
+      },
+      "Name": "Mesa",
+      "Color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0
+    },
+    {
+      "Key": {
+        "Layer": 31,
+        "Datatype": 0
+      },
+      "Name": "Ohmic",
+      "Color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0
+    },
+    {
+      "Key": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "Name": "Gate",
+      "Color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0
+    },
+    {
+      "Key": {
+        "Layer": 33,
+        "Datatype": 0
+      },
+      "Name": "Diode Marker",
+      "Color": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0
+    }
+  ],
+  "Stackup": {
+    "Top": "Open",
+    "Bottom": "Ground",
+    "Layers": [
+      {
+        "Kind": "Conductor",
+        "Name": "Metal2",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 2,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "Air",
+        "ThicknessDbu": 2550,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "MIM Metal",
+        "ThicknessDbu": 250,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 9,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "MIM Dielectric",
+        "ThicknessDbu": 200,
+        "Epsr": 6.8,
+        "TanD": 0.001,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "PresentWithLayer": "Nitride"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Metal1",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 1,
+            "Datatype": 0
+          },
+          {
+            "Layer": 31,
+            "Datatype": 0
+          },
+          {
+            "Layer": 32,
+            "Datatype": 0
+          }
+        ],
+        "Films": [
+          {
+            "Layer": {
+              "Layer": 4,
+              "Datatype": 0
+            },
+            "SheetResistanceOhmPerSq": 50,
+            "At": "Bottom"
+          }
+        ],
+        "IsGroundReference": false,
+        "SheetAt": "Top"
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "GaAs",
+        "ThicknessDbu": 100000,
+        "Epsr": 12.9,
+        "TanD": 0.0006,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [
+          {
+            "Layer": 7,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Backside Metal",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [],
+        "IsGroundReference": true
+      },
+      {
+        "Kind": "Via",
+        "Name": "Backside Via",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 8,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Plated",
+        "WallThicknessDbu": 3000,
+        "SpanFromLayer": "Metal1",
+        "SpanToLayer": "Backside Metal"
+      },
+      {
+        "Kind": "Via",
+        "Name": "Metal1-Metal2 Post",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 3,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Solid",
+        "SpanFromLayer": "Metal1",
+        "SpanToLayer": "Metal2"
+      },
+      {
+        "Kind": "Via",
+        "Name": "MIM Via",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 10,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Solid",
+        "SpanFromLayer": "MIM Metal",
+        "SpanToLayer": "Metal2"
+      }
+    ]
+  },
+  "DrcRules": [
+    {
+      "Name": "M1.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "M1.2",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "M2.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "M2.2",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "TF.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "ValueDbu": 2000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "TF.4",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "ValueDbu": 2000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "ME.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 30,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "OH.1",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 31,
+        "Datatype": 0
+      },
+      "ValueDbu": 3000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "OH.2",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 31,
+        "Datatype": 0
+      },
+      "RegionA": "30/0",
+      "RegionB": "31/0",
+      "ValueDbu": 2000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "GA.1",
+      "Kind": "MaxLength",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "and(32/0, 30/0)",
+      "ValueDbu": 100000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "GA.2",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "and(32/0, 30/0)",
+      "ValueDbu": 1000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "GA.2",
+      "Kind": "MaxWidth",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "and(32/0, 30/0)",
+      "ValueDbu": 1000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "GA.3",
+      "Kind": "MustBeEmpty",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "not_interacting(32/0, 30/0)",
+      "ValueDbu": 0,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "GA.4",
+      "Kind": "MustBeEmpty",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "and(32/0, 31/0)",
+      "ValueDbu": 0,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "M1.3",
+      "Kind": "MustBeEmpty",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "RegionA": "not(and(1/0, 30/0), 31/0)",
+      "ValueDbu": 0,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "M1.4",
+      "Kind": "MinSeparation",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "RegionA": "interacting(1/0, sized(sized(1/0, -20000), 20000))",
+      "RegionB": "1/0",
+      "ValueDbu": 8000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "TF.2",
+      "Kind": "MinLength",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "RegionA": "not(4/0, 1/0)",
+      "ValueDbu": 10000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "TF.3",
+      "Kind": "MaxLength",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "RegionA": "not(4/0, 1/0)",
+      "ValueDbu": 300000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.2",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "RegionA": "1/0",
+      "RegionB": "8/0",
+      "ValueDbu": 8000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "CA.2",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 6,
+        "Datatype": 0
+      },
+      "RegionA": "6/0",
+      "RegionB": "9/0",
+      "ValueDbu": 2000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "CA.2",
+      "Kind": "MaxEnclosure",
+      "Layer": {
+        "Layer": 6,
+        "Datatype": 0
+      },
+      "RegionA": "6/0",
+      "RegionB": "9/0",
+      "ValueDbu": 2000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "DI.1",
+      "Kind": "MaxLength",
+      "Layer": {
+        "Layer": 32,
+        "Datatype": 0
+      },
+      "RegionA": "and(and(32/0, 30/0), 33/0)",
+      "ValueDbu": 20000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 36000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.1",
+      "Kind": "MaxWidth",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 40000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    }
+  ],
+  "DeviceRules": [
+    {
+      "Name": "Thin-film resistor",
+      "Kind": "Resistor",
+      "Body": "not(4/0, 1/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "R": "TfrSheetResistance * Length / Width"
+      }
+    },
+    {
+      "Name": "MIM capacitor",
+      "Kind": "Capacitor",
+      "Body": "and(and(9/0, 6/0), 1/0)",
+      "Terminals": [
+        "1/0",
+        "9/0"
+      ],
+      "Parameters": {
+        "C": "MimCapDensity * Area"
+      }
+    },
+    {
+      "Name": "Microstrip line (Metal1)",
+      "Kind": "TransmissionLine",
+      "Body": "and(1/0, 20/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
+    },
+    {
+      "Name": "Microstrip line (Metal2)",
+      "Kind": "TransmissionLine",
+      "Body": "and(2/0, 20/0)",
+      "Terminals": [
+        "2/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
+    },
+    {
+      "Name": "Spiral inductor",
+      "Kind": "Inductor",
+      "Body": "and(or(or(1/0, 2/0), 3/0), 21/0)",
+      "Terminals": [
+        "or(1/0, 2/0)"
+      ],
+      "Parameters": {},
+      "CopperBody": true
+    },
+    {
+      "Name": "Backside via to ground",
+      "Kind": "Via",
+      "Body": "8/0",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {},
+      "CopperBody": true,
+      "GroundTerminal": true
+    },
+    {
+      "Name": "FET",
+      "Kind": "Transistor",
+      "Body": "interacting(not(30/0, 33/0), 32/0)",
+      "Terminals": [
+        "32/0",
+        "31/0"
+      ],
+      "Parameters": {
+        "NOF": "Fingers",
+        "UGW": "FingerWidth * 1e6"
+      },
+      "Fingers": "and(32/0, 30/0)"
+    },
+    {
+      "Name": "Schottky diode",
+      "Kind": "Diode",
+      "Body": "interacting(and(30/0, 33/0), 32/0)",
+      "Terminals": [
+        "32/0",
+        "31/0"
+      ],
+      "Parameters": {
+        "N": "Fingers",
+        "W": "FingerWidth * 1e6"
+      },
+      "Fingers": "and(and(32/0, 30/0), 33/0)"
+    }
+  ],
+  "MaterialLibraries": [
+    "generic-materials.cmat"
+  ],
+  "Materials": [
+    {
+      "Name": "Gold",
+      "Sigma20": 41000000,
+      "Alpha20": 0.0034,
+      "SigmaVsTemp": [
+        {
+          "TempC": 20,
+          "Value": 41000000
+        },
+        {
+          "TempC": 25.05,
+          "Value": 40320210
+        },
+        {
+          "TempC": 26.85,
+          "Value": 40083326
+        },
+        {
+          "TempC": 76.85,
+          "Value": 34378403
+        },
+        {
+          "TempC": 85,
+          "Value": 33584219
+        },
+        {
+          "TempC": 125,
+          "Value": 30164193
+        },
+        {
+          "TempC": 126.85,
+          "Value": 30022791
+        },
+        {
+          "TempC": 226.85,
+          "Value": 23821985
+        },
+        {
+          "TempC": 326.85,
+          "Value": 19612446
+        },
+        {
+          "TempC": 426.85,
+          "Value": 16556832
+        },
+        {
+          "TempC": 526.85,
+          "Value": 14221104
+        },
+        {
+          "TempC": 626.85,
+          "Value": 12367356
+        },
+        {
+          "TempC": 726.85,
+          "Value": 10857996
+        },
+        {
+          "TempC": 826.85,
+          "Value": 9601718
+        },
+        {
+          "TempC": 926.85,
+          "Value": 8539853
+        },
+        {
+          "TempC": 1026.85,
+          "Value": 7646544
+        }
+      ],
+      "ThermalK": 318.202,
+      "ThermalKVsTemp": [
+        {
+          "TempC": 20,
+          "Value": 318.202
+        },
+        {
+          "TempC": 25.05,
+          "Value": 318
+        },
+        {
+          "TempC": 26.85,
+          "Value": 317
+        },
+        {
+          "TempC": 76.85,
+          "Value": 314
+        },
+        {
+          "TempC": 85,
+          "Value": 313.511
+        },
+        {
+          "TempC": 125,
+          "Value": 311.111
+        },
+        {
+          "TempC": 126.85,
+          "Value": 311
+        },
+        {
+          "TempC": 226.85,
+          "Value": 304
+        },
+        {
+          "TempC": 326.85,
+          "Value": 298
+        },
+        {
+          "TempC": 426.85,
+          "Value": 291
+        },
+        {
+          "TempC": 526.85,
+          "Value": 284
+        },
+        {
+          "TempC": 626.85,
+          "Value": 277
+        },
+        {
+          "TempC": 726.85,
+          "Value": 270
+        },
+        {
+          "TempC": 826.85,
+          "Value": 262
+        },
+        {
+          "TempC": 926.85,
+          "Value": 255
+        },
+        {
+          "TempC": 1026.85,
+          "Value": 247
+        }
+      ],
+      "DensityKgM3": 19300,
+      "SpecificHeat": 129,
+      "Appearance": {
+        "BaseColor": "#FFE39D",
+        "Metallic": 1,
+        "Roughness": 0.25
+      }
+    },
+    {
+      "Name": "GaAs",
+      "Epsr": 12.9,
+      "TanD": 0.0006,
+      "Mur": 1,
+      "ThermalK": 46,
+      "DensityKgM3": 5320,
+      "SpecificHeat": 350
+    },
+    {
+      "Name": "MIM Dielectric",
+      "Epsr": 6.8,
+      "TanD": 0.001,
+      "Mur": 1
+    },
+    {
+      "Name": "Air",
+      "Epsr": 1,
+      "TanD": 0,
+      "Mur": 1
+    }
+  ],
+  "Sources": {
+    "Layers": "Design manual (delivery/design-manual.md) \u00A71, layer table",
+    "Stackup.Layers[GaAs]": "Design manual (delivery/design-manual.md) \u00A72, substrate",
+    "Stackup.Layers[Backside Metal]": "Design manual (delivery/design-manual.md) \u00A72, substrate",
+    "Stackup.Layers[Backside Via]": "Design manual (delivery/design-manual.md) \u00A72, substrate",
+    "DefaultViaDrillDbu": "Design manual (delivery/design-manual.md) \u00A75, rule BV.1",
+    "DefaultViaPadDbu": "Design manual (delivery/design-manual.md) \u00A75, rules BV.1 and BV.2",
+    "Stackup.Layers[Metal1]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Stackup.Layers[Metal2]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Stackup.Layers[Air]": "Design manual (delivery/design-manual.md) \u00A73, metal table (air bridge height)",
+    "Stackup.Layers[Metal1-Metal2 Post]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Stackup.Layers[MIM Metal]": "Design manual (delivery/design-manual.md) \u00A74, capacitor table",
+    "Stackup.Layers[MIM Dielectric]": "Design manual (delivery/design-manual.md) \u00A74, capacitor table",
+    "Stackup.Layers[MIM Via]": "Design manual (delivery/design-manual.md) \u00A74, capacitor table",
+    "Materials[Gold]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Materials[GaAs]": "Design manual (delivery/design-manual.md) \u00A72, substrate",
+    "Materials[MIM Dielectric]": "Design manual (delivery/design-manual.md) \u00A74, capacitor table",
+    "Materials[Air]": "Design manual (delivery/design-manual.md) \u00A73, metal table (air bridge)",
+    "Stated[Metal1 sheet]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Stated[Metal2 sheet]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
+    "Stated[Resistor sheet]": "Design manual (delivery/design-manual.md) \u00A73, resistor film",
+    "Stated[MIM density]": "Design manual (delivery/design-manual.md) \u00A74, capacitor table",
+    "DrcRules": "Design manual (delivery/design-manual.md) \u00A75, rule tables",
+    "UncheckedRules": "Design manual (delivery/design-manual.md) \u00A75, rule tables",
+    "Devices[FET-A]": "Design manual (delivery/design-manual.md) \u00A76, device table",
+    "Devices[FET-A].Artwork.ContactGap": "Design manual (delivery/design-manual.md) \u00A75, rule OH.5"
+  },
+  "Stated": [
+    {
+      "Name": "MIM density",
+      "Quantity": "CapacitanceDensity",
+      "Of": "MIM Dielectric",
+      "Value": 301,
+      "Unit": "pF/mm2"
+    },
+    {
+      "Name": "Resistor sheet",
+      "Quantity": "SheetResistance",
+      "Of": "Resistor",
+      "Value": 50,
+      "Unit": "Ohm/sq"
+    },
+    {
+      "Name": "Metal1 sheet",
+      "Quantity": "SheetResistance",
+      "Of": "Metal1",
+      "Value": 0.0081,
+      "Unit": "Ohm/sq"
+    },
+    {
+      "Name": "Metal2 sheet",
+      "Quantity": "SheetResistance",
+      "Of": "Metal2",
+      "Value": 0.0081,
+      "Unit": "Ohm/sq"
+    }
+  ],
+  "UncheckedRules": [
+    {
+      "Name": "OH.5",
+      "Text": "Space between source and drain contacts: exactly 8.",
+      "Reason": "NoRuleKind",
+      "Note": "Drawn by the FET\u0027s layout generator."
+    },
+    {
+      "Name": "DI.3",
+      "Text": "Diode contact margin inside the mesa: 1 across the fingers, 0.5 along them.",
+      "Reason": "NoRuleKind",
+      "Note": "A direction-only enclosure; drawn by the diode\u0027s layout generator."
+    },
+    {
+      "Name": "M2.4",
+      "Text": "Where the second resistor film is used, minimum Metal2 space to it: 6.",
+      "Reason": "Conditional"
+    },
+    {
+      "Name": "CA.3",
+      "Text": "A capacitor on a backside via: Metal2 covers at least half the via.",
+      "Reason": "Conditional"
+    },
+    {
+      "Name": "GA.5",
+      "Text": "Each gate finger is fed from the gate bus on one side only.",
+      "Reason": "Prose",
+      "Note": "Drawn by the FET\u0027s layout generator."
+    },
+    {
+      "Name": "GN.1",
+      "Text": "The gate layer draws gates and nothing else.",
+      "Reason": "Prose"
+    },
+    {
+      "Name": "GN.2",
+      "Text": "Every cell name is unique across the submitted library.",
+      "Reason": "NotGeometric"
+    }
+  ],
+  "Devices": [
+    {
+      "Name": "FET-A",
+      "Kind": "Fet",
+      "Terminals": [
+        "G",
+        "D",
+        "S"
+      ],
+      "Description": "A depletion-mode pHEMT. Model fitted at 4 x 50 um to the DC-IV and multi-bias S-parameters (25 C, device plane); validated against the held-out 10 GHz power sweep: small-signal gain \u002B0.00 dB, P3dB \u002B0.02 dB, PAE at P3dB \u002B0.16 points; S11 and S22 within VSWR 1.05 at the sweep\u0027s bias. Other sizes are scaled from the one measured.",
+      "Parameters": [
+        {
+          "Name": "NOF",
+          "Instance": "N",
+          "Default": 4,
+          "Min": 2,
+          "Max": 8,
+          "Step": 2,
+          "Description": "Number of fingers"
+        },
+        {
+          "Name": "UGW",
+          "Instance": "W",
+          "Unit": "um",
+          "Default": 50,
+          "Min": 25,
+          "Max": 100,
+          "Description": "Unit gate width"
+        }
+      ],
+      "ValidatedSizes": [
+        {
+          "NOF": 4,
+          "UGW": 50
+        }
+      ],
+      "Model": "models/fet-a.cmodel",
+      "FitData": [
+        "../delivery/measurements/fet-a_4x50_dciv.mdf",
+        "../delivery/measurements/fet-a_4x50_s.mdf"
+      ],
+      "ValidationData": [
+        "../delivery/measurements/fet-a_4x50_10GHz.sat"
+      ],
+      "Layout": "FET",
+      "Artwork": {
+        "Gate": "Gate",
+        "Ohmic": "Ohmic",
+        "Active": "Mesa",
+        "ContactGap": 8
+      }
+    }
+  ]
+}

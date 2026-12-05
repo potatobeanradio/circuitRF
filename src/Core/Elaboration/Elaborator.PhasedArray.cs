@@ -427,7 +427,7 @@ public sealed partial class Elaborator
         foreach (var inst in cell.Instances)
         {
             foreach (var ov in inst.Overrides.Where(o => Reads(o.Expression))) sites.Add($"{prefix}{inst.InstanceName}.{ov.Name}={ov.Expression}");
-            if (!ComponentModelFactory.IsPrimitive(inst.Reference) && FindCell(inst.Reference) is { } child)
+            if (!IsPrimitiveHere(inst.Reference) && FindCell(inst.Reference) is { } child)
                 sites.AddRange(ElementNameSites(child, $"{prefix}{inst.InstanceName}.", visiting));
         }
         visiting.Remove(cell.Name);

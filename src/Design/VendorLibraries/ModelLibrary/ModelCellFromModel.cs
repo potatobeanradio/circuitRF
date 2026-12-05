@@ -94,7 +94,10 @@ public static class ModelCellFromModel
         string cmodel = Path.GetFullPath(cmodelPath ?? DefaultCmodelPath(cmcPath));
         string name = Path.GetFileName(cmodel);
         if (!File.Exists(cmodel))
-            return $"The model has not been exported to {name} yet; run the Export step first.";
+            return cmodelPath is null
+                // brief-pk-7: a model exported under another name (a kit's models/<device>.cmodel) is published from that file.
+                ? $"The model has not been exported to {name} beside the document yet; run the Export step, or publish the .cmodel it was exported to."
+                : $"The model has not been exported to {name} yet; run the Export step first.";
         if (IsStale(doc, cmcPath, cmodel))
             return $"{name} is older than {Path.GetFileName(cmcPath)}; run the Export step again so the library gets the model as it is now.";
         return null;

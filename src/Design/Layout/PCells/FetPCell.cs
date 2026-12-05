@@ -53,6 +53,9 @@ public static class FetPCell
         var bridge    = ResolvedMmicStack.Key(stack.BridgeMetal, MmicStackResolver.FallbackLayers.Bridge);
         var post      = ResolvedMmicStack.Key(stack.BridgeVia, MmicStackResolver.FallbackLayers.BridgeVia);
         if (technology is null) notes.Add("no technology resolved; only the pads and manifolds are drawn");
+        // brief-pk-7: the drain manifold and the source bridge run on the bridge metal; without one they fall back, and say so.
+        else if (MmicStackResolver.Why(stack, MmicPart.Airbridge, technology.Name) is { } noBridge)
+            notes.Add($"{noBridge}; the bridges are drawn on the shipped GaAs process's layer numbers");
 
         // The device: the one named, else the first transistor whose artwork is recorded.
         string deviceName = parameters.Text("Device").Trim();
@@ -93,7 +96,7 @@ public static class FetPCell
         if (m1 < ps + 2 * pe1)
         {
             long need = ps + 2 * pe1 + 2 * inset;
-            notes.Add($"the contacts are widened from {Um(cw)} to {Um(need)} µm to hold a post");
+            notes.Add($"the contacts are widened from {UmText(cw)} to {UmText(need)} µm to hold a post");
             cw = need;
             m1 = cw - 2 * inset;
         }
@@ -178,7 +181,8 @@ public static class FetPCell
         long xEnd = xdp0 + padD;
 
         // Sources: one bridge-metal strap over every source post, out past the island to a source pad above and below.
-        long sx0 = sourcePostX0 - pe2, sx1 = sourcePostX0 + ps + pe2;
+        // At least the bridge metal's width (brief-pk-7: the post's own enclosure alone was narrower than a process's rule).
+        long sx0 = sourcePostX0 + ps / 2 - bm / 2, sx1 = sx0 + bm;
         string sourceWord = parameters.Text("Source").Trim();
         if (sourceWord.Length == 0) sourceWord = art?.Source ?? "";
         var via = SubstrateVia(technology, stack);
@@ -231,6 +235,8 @@ public static class FetPCell
     }
 
     private static long Um(double micrometres) => (long)Math.Round(micrometres * MmicArt.DbuPerMicron);
+    /// <summary>A length in database units, written in µm for a note.</summary>
+    private static string UmText(long dbu) => (dbu / (double)MmicArt.DbuPerMicron).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The largest value of a rule of <paramref name="kind"/> on <paramref name="layer"/>, or null.</summary>
     private static long? Rule(Technology? technology, DrcRuleKind kind, LayerKey layer)

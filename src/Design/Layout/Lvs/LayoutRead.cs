@@ -461,7 +461,7 @@ public static class LayoutRead
         }
 
         // ── The boundary: this cell's own ports, in port order ─────────────────────────────────
-        var boundary = BoundaryNetsOf(view, cellDir, tech, pieces, nets, hierarchy);
+        var boundary = BoundaryNetsOf(view, cellDir, tech, pieces, nets, hierarchy, bodies);
 
         nets.ReportLabelDisagreements(notes);
 
@@ -625,7 +625,7 @@ public static class LayoutRead
     /// </remarks>
     private static IReadOnlyList<int> BoundaryNetsOf(
         LayoutView view, string cellDir, Technology? tech, CopperPieces pieces, NetTable nets,
-        LvsHierarchyContext? hierarchy = null)
+        LvsHierarchyContext? hierarchy = null, LayoutReadBodies? bodies = null)
     {
         // brief-sdl-10 D4 — a layout made from its schematic STATES no pins; the pins CellPins reads off its port labels are
         // how a PARENT joins to it, while the cell's own comparison reads its Ports as it always has.
@@ -647,6 +647,10 @@ public static class LayoutRead
                 if (hierarchy is not null) hierarchy.Counters.PinQueries++;
                 int index = IndexAtPin(pieces, pins[i].X, pins[i].Y, pins[i].Layer, tech);
                 if (index >= 0) { net = nets.Of(pieces.NetOfPiece(index)); break; }
+                // A pin on a line's end: the line is a body and its copper left the partition, so the pin is read at the
+                // line's own pin, as a part placed there is (LayoutReadBodies). Read only on the copper, a cell whose
+                // port is the end of its feed line compared that port as open (brief-pk-8).
+                if (bodies is not null && bodies.TryResolveAt(pins[i].X, pins[i].Y, pins[i].Layer, nets, out int bodyNet)) { net = bodyNet; break; }
             }
             boundary.Add(net >= 0 ? net : nets.Open());
         }

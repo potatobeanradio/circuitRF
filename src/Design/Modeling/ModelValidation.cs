@@ -53,6 +53,9 @@ public sealed record ValidationTolerances
     /// <summary>The largest S11 and S22 complex VSWR between model and measurement over the S item's biases and band (brief-pk-5a
     /// R-pk5a-7). Null: reported, not graded — over a whole grid two near-open reflections read as an unbounded VSWR.</summary>
     public double? SVswr { get; init; }
+    /// <summary>Output power at a power sweep's compression point (P1dB or P3dB), dB (brief-pk-7). Null: <see cref="PowerDb"/>.
+    /// A process kit holds compression tighter than the sweep's RMS power error.</summary>
+    public double? CompressionDb { get; init; }
 
     public static ValidationTolerances Default { get; } = new();
 }
@@ -80,7 +83,7 @@ public sealed record ValidationSettings
     public static ValidationSettings Default { get; } = new();
 
     private static readonly string[] Keys = ["Tolerances", "DataSets", "MaxHarmonic", "Compression", "CompressionReference", "CompressionType", "SBiases", "SBand"];
-    private static readonly string[] ToleranceKeys = ["SMedian", "S95", "IvRelative", "PowerDb", "EfficiencyPoints", "AmPmDegrees", "ImpedanceVswr", "SVswr"];
+    private static readonly string[] ToleranceKeys = ["SMedian", "S95", "IvRelative", "PowerDb", "EfficiencyPoints", "AmPmDegrees", "ImpedanceVswr", "SVswr", "CompressionDb"];
 
     public static ValidationSettings Parse(JsonNode node, string f)
     {
@@ -104,6 +107,9 @@ public sealed record ValidationSettings
                     : throw new CmcFormatException($"{f}.Tolerances.ImpedanceVswr", $"{w} is not a VSWR above 1."),
                 SVswr = CmcExtrinsic.Num(to, "SVswr", $"{f}.Tolerances.SVswr") is { } sv
                     ? sv > 1 ? sv : throw new CmcFormatException($"{f}.Tolerances.SVswr", $"{sv} is not a VSWR above 1.")
+                    : null,
+                CompressionDb = CmcExtrinsic.Num(to, "CompressionDb", $"{f}.Tolerances.CompressionDb") is { } cd
+                    ? cd > 0 ? cd : throw new CmcFormatException($"{f}.Tolerances.CompressionDb", $"{cd} is not positive.")
                     : null,
             };
         }
@@ -168,6 +174,7 @@ public sealed record ValidationSettings
                 ["AmPmDegrees"] = t.AmPmDegrees, ["ImpedanceVswr"] = t.ImpedanceVswr,
             };
             if (t.SVswr is { } sv) to["SVswr"] = sv;
+            if (t.CompressionDb is { } cdb) to["CompressionDb"] = cdb;
             o["Tolerances"] = to;
         }
         if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
@@ -821,6 +828,13 @@ public static class ModelValidation
             pass &= ssPass;
             parts.Add($"small-signal gain {Signed(ssErr)} dB");
             metrics.Add(new("Small-signal gain error", ssErr, ctx.Tol.PowerDb, "dB"));
+            // brief-pk-7: decibels of small-signal gain at the measured terminations are rarely the model's — a model whose S
+            // matches its S data misses them when the terminations are not where the comparison puts them.
+            if (Math.Abs(ssErr) >= SmallSignalPlaneHintDb)
+                notes.Add($"The small-signal gain misses by {G(Math.Abs(ssErr))} dB. When the model's S matches the S data at this bias, a miss " +
+                          "this size usually means the stated terminations are at another plane than the comparison assumes: a loadpull " +
+                          "taken at the probe tips with a feed line each side (ReferencePlane probe, the lines as TwoPorts pads), " +
+                          "whatever the file's own header says. A kit's measurement notes say where each kind of data was measured.");
             int level = PowerSweepCompression.Level(measGain);
             var m = level > 0 ? PowerSweepCompression.At(pin, measPout, measGain, level) : null;
             var s = level > 0 ? PowerSweepCompression.At(pin, poutDbm, gain, level) : null;
@@ -829,14 +843,15 @@ public static class ModelValidation
             {
                 pass = false;
                 parts.Add($"P{level}dB measured at {G(m.Value.Pout)} dBm, not reached by the model");
-                metrics.Add(new($"P{level}dB error", double.NaN, ctx.Tol.PowerDb, "dB"));
+                metrics.Add(new($"P{level}dB error", double.NaN, ctx.Tol.CompressionDb ?? ctx.Tol.PowerDb, "dB"));
             }
             else
             {
                 double pErr = s.Value.Pout - m.Value.Pout;
-                pass &= Math.Abs(pErr) <= ctx.Tol.PowerDb;
+                double compTol = ctx.Tol.CompressionDb ?? ctx.Tol.PowerDb;
+                pass &= Math.Abs(pErr) <= compTol;
                 parts.Add($"P{level}dB {Signed(pErr)} dB");
-                metrics.Add(new($"P{level}dB error", pErr, ctx.Tol.PowerDb, "dB"));
+                metrics.Add(new($"P{level}dB error", pErr, compTol, "dB"));
                 if (cols.TryGetValue("pae", out var measPae))
                 {
                     double eErr = PowerSweepCompression.Interpolate(pin, pae, s.Value.Pin) - PowerSweepCompression.Interpolate(pin, measPae, m.Value.Pin);
@@ -854,6 +869,9 @@ public static class ModelValidation
             Failed = Unconverged(pout), Count = pin.Length,
         };
     }
+
+    /// <summary>The small-signal gain miss, dB, at which a power sweep's comparison says where to look first (brief-pk-7).</summary>
+    internal const double SmallSignalPlaneHintDb = 1.0;
 
     private static ValidationItem TwoTone(Context ctx, CmcDataSet set)
     {

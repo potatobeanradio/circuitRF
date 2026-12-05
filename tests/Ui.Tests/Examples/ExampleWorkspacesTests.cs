@@ -447,6 +447,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
         foreach (string csch in Directory.EnumerateFiles(example.Directory, "*.csch",
                                                          SearchOption.AllDirectories))
         {
+            if (IsInALibrary(example.Directory, csch)) continue;
             var (model, _, _) = SchematicPersistence.LoadFromFile(csch);
             model.SchematicDirectory = Path.GetDirectoryName(csch);
 
@@ -513,6 +514,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
         foreach (string csch in Directory.EnumerateFiles(example.Directory, "*.csch",
                                                          SearchOption.AllDirectories))
         {
+            if (IsInALibrary(example.Directory, csch)) continue;
             var (model, _, _) = SchematicPersistence.LoadFromFile(csch);
             if (!model.Components.Any(c => systemBlocks.Contains(c.Symbol))) continue;
             model.SchematicDirectory = Path.GetDirectoryName(csch);
@@ -610,6 +612,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
         foreach (string csch in Directory.EnumerateFiles(example.Directory, "*.csch",
                                                          SearchOption.AllDirectories))
         {
+            if (IsInALibrary(example.Directory, csch)) continue;
             var (model, _, _) = SchematicPersistence.LoadFromFile(csch);
 
             foreach (var comp in model.Components)
@@ -765,6 +768,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
         {
             string where = Path.GetRelativePath(example.Directory, doc);
             if (doc.Contains(GeneratedCellStore.ReservedFolderName, StringComparison.Ordinal)) continue;
+            if (IsInALibrary(example.Directory, doc)) continue;
             Assert.False(Path.GetExtension(doc).Equals(".cnl", StringComparison.OrdinalIgnoreCase),
                 $"'{example.Title}' ships the netlist {where}: draw it as a test bench's schematic.");
             if (!views.TryGetValue(Path.GetExtension(doc), out string? folder)) continue;
@@ -779,6 +783,21 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
 
         Assert.True(docs >= 40, $"only {docs} design document(s) were checked");
         output.WriteLine($"{docs} design document(s) are views of cells");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="file"/> is inside a library the workspace references (a process kit, in the Process Kit
+    /// example), rather than one of the workspace's own designs. A library keeps its own layout: a Model Composer
+    /// document's network beside it, and each published part as a folder with its netlist and a model named from the part's
+    /// own folder. The workspace's checks reach those through the library; the two gates above are about the designs.
+    /// </summary>
+    private static bool IsInALibrary(string workspace, string file)
+    {
+        var libraries = WorkspacePersistence.LoadFromFile(Path.Combine(workspace, ".cws")).VendorLibraries ?? [];
+        return libraries.Any(l => !string.IsNullOrEmpty(l.Path) && !Path.IsPathRooted(l.Path)
+                                  && Path.GetFullPath(file).StartsWith(
+                                         Path.GetFullPath(Path.Combine(workspace, l.Path)) + Path.DirectorySeparatorChar,
+                                         StringComparison.OrdinalIgnoreCase));
     }
 
     // ══ 5. Both menu surfaces ═══════════════════════════════════════════════

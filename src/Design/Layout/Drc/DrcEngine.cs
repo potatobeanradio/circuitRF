@@ -206,8 +206,7 @@ public static class DrcEngine
         if (needsNets)
         {
             int netCount = netPieces.Count == 0 ? 0 : netPieces.Max(p => p.Net) + 1;
-            diagnostics.Add($"Net extraction found {netCount:N0} net(s) across {netPieces.Count:N0} " +
-                            "connected piece(s) of metal.");
+            diagnostics.Add($"Net extraction found {netCount:N0} net(s) across {netPieces.Count:N0}" + NetCountTail);
         }
 
         // ── Rules, in the technology's own stated order ─────────────────────────────────────────
@@ -1091,5 +1090,10 @@ public static class DrcEngine
     public static string SkippedAnnotation(int count) => count.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + SkippedAnnotationTail;
 
     /// <summary>Whether a run's diagnostic is information (<see cref="SkippedAnnotation"/>) rather than something to look at.</summary>
-    public static bool IsInformational(string diagnostic) => diagnostic.EndsWith(SkippedAnnotationTail, StringComparison.Ordinal);
+    public static bool IsInformational(string diagnostic)
+        => diagnostic.EndsWith(SkippedAnnotationTail, StringComparison.Ordinal) || diagnostic.EndsWith(NetCountTail, StringComparison.Ordinal);
+
+    /// <summary>The tail of the net count a run with net-scoped rules reports: what was read, never a finding (brief-pk-7:
+    /// `check` reported it as a warning on every such layout).</summary>
+    private const string NetCountTail = " connected piece(s) of metal.";
 }

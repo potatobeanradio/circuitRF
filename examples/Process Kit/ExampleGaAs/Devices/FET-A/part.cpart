@@ -1,0 +1,36 @@
+{
+  "Format": "circuitrf-model",
+  "FormatVersion": 1,
+  "Part": "FET-A",
+  "Cell": "FET-A",
+  "Kind": "Active",
+  "Description": "",
+  "Pins": [
+    "g",
+    "d",
+    "s"
+  ],
+  "Parameters": [
+    {
+      "Name": "N",
+      "Default": "4"
+    },
+    {
+      "Name": "W",
+      "Default": "50 um"
+    },
+    {
+      "Name": "Temp",
+      "Default": "temp"
+    }
+  ],
+  "Glyph": "FET",
+  "Value": "",
+  "Conditions": "",
+  "Footprint": "",
+  "CaseMetric": "",
+  "CaseImperial": "",
+  "Revision": 1,
+  "PublishedHash": "sha256:ad7243f63db6b1fa07f158241ed4912a6d7dd81e6b050d4b29b7d68238fa7aae",
+  "Converted": []
+}

@@ -36,8 +36,9 @@ internal static class MmicArt
     }
 
     /// <summary>The technology's enclosure of <paramref name="enclosed"/> by <paramref name="enclosing"/>: its MinEnclosure rule
-    /// over those two layers, else <paramref name="fallback"/>.</summary>
-    public static long Enclosure(Technology? technology, LayerKey enclosing, LayerKey enclosed, long fallback)
+    /// over those two layers, else <paramref name="fallback"/>. A rule whose enclosed region is also narrowed by a
+    /// <paramref name="context"/> layer (a via where it meets the capacitor's top plate) counts as well.</summary>
+    public static long Enclosure(Technology? technology, LayerKey enclosing, LayerKey enclosed, long fallback, params LayerKey[] context)
     {
         if (technology is null) return fallback;
         static HashSet<LayerKey>? LayersOf(string? text)
@@ -50,10 +51,19 @@ internal static class MmicArt
             // The enclosed region may be narrowed to where it meets the enclosing one, and(via, film), so that a rule about one
             // film of a level does not read a via in its neighbour.
             if (LayersOf(r.RegionA) is { Count: 1 } a && a.Contains(enclosing)
-                && LayersOf(r.RegionB) is { } b && b.Contains(enclosed) && b.All(k => k == enclosed || k == enclosing))
+                && LayersOf(r.RegionB) is { } b && b.Contains(enclosed) && b.All(k => k == enclosed || k == enclosing || context.Contains(k)))
                 best = Math.Max(best, r.ValueDbu);
         }
         return best > 0 ? best : fallback;
+    }
+
+    /// <summary>The largest MinWidth rule on <paramref name="layer"/>, or null.</summary>
+    public static long? MinWidth(Technology? technology, LayerKey layer)
+    {
+        long best = 0;
+        foreach (var r in technology?.DrcRules ?? [])
+            if (r.Layer == layer && r.RegionA is null && r.Kind == DrcRuleKind.MinWidth) best = Math.Max(best, r.ValueDbu);
+        return best > 0 ? best : null;
     }
 
     public static RectShape Rect(LayerKey layer, long x1, long y1, long x2, long y2)
@@ -97,41 +107,57 @@ public static class MimCapPCell
         long f = MmicArt.MinFeature(technology, baseLayer);
         long w = Math.Max(MmicArt.Dbu(parameters.Real("W", 50e-6)), f);
         long l = Math.Max(MmicArt.Dbu(parameters.Real("L", 50e-6)), f);
-        long e = f;                                     // bottom plate / mask enclosure of the top plate
+        // Every enclosure is the technology's MinEnclosure rule for that pair, else the fallback the drawing always used
+        // (brief-pk-7: one minimum feature, and the posts flush with their metals, broke a process's enclosure rules).
+        long e   = MmicArt.Enclosure(technology, baseLayer, top, f);                // the bottom plate round the top plate
+        long eTv = MmicArt.Enclosure(technology, top, mimVia, e);                   // the top plate round the MIM via
+        long eSv = MmicArt.Enclosure(technology, strap, mimVia, 0, top);            // the strap round the MIM via
+        long pe1 = MmicArt.Enclosure(technology, baseLayer, post, 0);              // the landing pad round the post
+        long pe2 = MmicArt.Enclosure(technology, strap, post, 0);                  // the strap round the post
         long half = w / 2;
 
-        // The strap is the top plate's width less the enclosure each side, so the MIM via under it can
-        // cover most of the plate (a low-resistance contact) and the strap still encloses it.
-        long sw = Math.Max(w - 2 * e, f);
-        long sHalf = sw / 2;
+        long topX1, topX2, xEnd, xb;
         long lead = 2 * f, postLen = f;
-        long a1 = lead + postLen;                       // the landing pad's inner end
-        long xb = a1 + 2 * f;                           // the bottom plate, clear of the pad by 2 spacings
-        long topX1 = xb + e, topX2 = xb + e + l;
-        long xEnd = xb + l + 2 * e;
+        long a1 = lead + postLen + pe1;                 // the landing pad's inner end
+        xb = a1 + 2 * f;                                // the bottom plate, clear of the pad by 2 spacings
+        topX1 = xb + e; topX2 = topX1 + l;
+        xEnd = topX2 + e;
 
-        // The MIM via: the top plate inset by one enclosure, or one minimum feature centred on a plate
-        // too small for that.
-        long vx1 = topX1 + e, vx2 = topX2 - e;
+        // The MIM via: the top plate inset by its enclosure, or one minimum feature centred on a plate too small for that.
+        long vx1 = topX1 + eTv, vx2 = topX2 - eTv;
         if (vx2 - vx1 < f) { long c = (topX1 + topX2) / 2; vx1 = c - f / 2; vx2 = vx1 + f; }
+        long vh = Math.Max(w - 2 * eTv, f), vHalf = vh / 2;
+        // The strap holds the MIM via with its enclosure, and is at least the bridge metal's minimum width.
+        long sw = Math.Max(vh + 2 * eSv, MmicArt.MinWidth(technology, strap) ?? 0), sHalf = sw / 2;
+        long pHalf = sHalf - Math.Max(pe1, pe2);        // the post, inside both the strap and the pad
+        if (pHalf * 2 < f) { pHalf = f / 2; sHalf = Math.Max(sHalf, pHalf + Math.Max(pe1, pe2)); sw = 2 * sHalf; }
+        long padHalf = pHalf + pe1;
 
         var shapes = new List<LayoutShape>
         {
             MmicArt.Rect(baseLayer, xb, -half - e, xEnd, w - half + e),                          // bottom plate
-            MmicArt.Rect(mask,      xb, -half - e, xEnd, w - half + e),                          // capacitor mask
             MmicArt.Rect(top,       topX1, -half, topX2, w - half),                              // top plate
-            MmicArt.Rect(mimVia,    vx1, -sHalf, vx2, sw - sHalf),
-            MmicArt.Rect(strap,     a1 - postLen, -sHalf, vx2, sw - sHalf),
-            MmicArt.Rect(post,      a1 - postLen, -sHalf, a1, sw - sHalf),
-            MmicArt.Rect(baseLayer, 0, -sHalf, a1, sw - sHalf),                                  // landing pad
+            MmicArt.Rect(mimVia,    vx1, -vHalf, vx2, vh - vHalf),
+            MmicArt.Rect(strap,     lead - pe2, -sHalf, vx2 + eSv, sw - sHalf),
+            MmicArt.Rect(post,      lead, -pHalf, lead + postLen, pHalf),
+            MmicArt.Rect(baseLayer, 0, -padHalf, a1, padHalf),                                   // landing pad
         };
+        // A capacitor mask that is a layer of its own encloses the top plate by its own enclosure rule, else as the bottom plate
+        // does (brief-pk-8: a process that fixes the mask's margin failed its maximum at the bottom plate's); when the top plate
+        // IS the mask, drawing it again over the bottom plate would make the top plate the bottom plate's size.
+        long em = MmicArt.Enclosure(technology, mask, top, e);
+        if (mask != top) shapes.Insert(1, MmicArt.Rect(mask, topX1 - em, -half - em, topX2 + em, w - half + em));
 
         var pins = new[]
         {
-            new PCellPin("1", 0,    0, baseLayer, sw,        180.0),
+            new PCellPin("1", 0,    0, baseLayer, 2 * padHalf, 180.0),
             new PCellPin("2", xEnd, 0, baseLayer, w + 2 * e,   0.0),
         };
         var notes = MmicArt.Notes(technology, stack, MmicPart.MimCap);
+        // The top plate's strap runs on the bridge metal: without one it falls back, and says so (brief-pk-7). The capacitor's
+        // electrical model needs no bridge, so this is the artwork's note, not MmicStackResolver.Why's.
+        if (technology is not null && notes.Count == 0 && MmicStackResolver.Why(stack, MmicPart.Airbridge, technology.Name) is { } noBridge)
+            notes.Add($"{noBridge}; the top plate's strap is drawn on the shipped GaAs process's layer numbers");
         return new PCellResult(shapes, pins, Diagnostics: notes.Count > 0 ? notes : null);
     }
 }

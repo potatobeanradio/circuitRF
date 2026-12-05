@@ -1,0 +1,10 @@
+{
+  "Format": "circuitrf-model-library",
+  "FormatVersion": 1,
+  "Name": "ExampleGaAs",
+  "Publisher": "",
+  "LibraryVersion": "1.0.0",
+  "License": "",
+  "Url": "",
+  "ReadOnly": false
+}

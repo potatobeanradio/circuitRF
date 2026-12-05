@@ -515,6 +515,32 @@ public sealed class LayoutNetlistTests : IDisposable
     }
 
     /// <summary>
+    /// A cell whose ports are the ends of its feed line: its own pins sit on the line's pins. The line is a body and its copper
+    /// left the partition, so a boundary pin read on the copper alone found none and each port compared as an open.
+    /// </summary>
+    [Fact]
+    public void ACellPinOnALinesEnd_IsThatEndsNet()
+    {
+        var tech = TwoLayerTech(groundReference: false);
+        string line = LineCell("Feed2mm", Mm(2), Um(500));
+        var board = MakeBoard(tech, (view, layoutDir) =>
+        {
+            view.Instances.Add(Place(line, layoutDir, Mm(1), Mm(5), 0, false, "A"));
+            view.Pins.Add(new LayoutPin { Name = "IN",  X = Mm(1), Y = Mm(5), WidthDbu = Um(500), OutwardDeg = 180, Layer = Top });
+            view.Pins.Add(new LayoutPin { Name = "OUT", X = Mm(3), Y = Mm(5), WidthDbu = Um(500), OutwardDeg = 0,   Layer = Top });
+        });
+        string ccellPath = Path.Combine(board.CellDir, CellFolder.CcellFileName);
+        var ccell = CellPersistence.LoadFromFile(ccellPath);
+        ccell.NumPorts = 2;
+        ccell.Terminals = [new CcellTerminal { Port = 1, Name = "IN", LayoutPin = ["IN"] },
+                           new CcellTerminal { Port = 2, Name = "OUT", LayoutPin = ["OUT"] }];
+        CellPersistence.SaveToFile(ccellPath, ccell);
+
+        var netlist = Read(board);
+        Assert.Equal([NetOf(netlist, "A", "1"), NetOf(netlist, "A", "2")], netlist.BoundaryNets);
+    }
+
+    /// <summary>
     /// The same board with the lines' pins on a PIN-purpose layer (<c>Top.pin</c>), as a kit's generator draws them: the
     /// lines are still bodies and the same five nets come out. Looked up on the purpose layer, no pin found its own line's
     /// copper, so no line was a body: A and B's metal stayed in the partition, joined with P1's pad, and every terminal of

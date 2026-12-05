@@ -267,6 +267,30 @@ internal static class DocumentSchema
         A path ending at an element sources all of it. `explain <file.ctech> --sources` lists what is
         sourced and what is not.
 
+        Stackup.Layers is listed TOP to BOTTOM, each entry resting on the one after it.
+        On a Conductor: SheetAt (Bottom, the default, or Top) is the face of its band an EM solve puts
+        the metal's sheet on, Top for a capacitor's lower plate so the plates are the dielectric apart;
+        where no metal is drawn the band is filled by the dielectric next to that face's other side
+        (above for Bottom, below for Top), so a conductor's own Epsr and TanD are not what fills it;
+        Films are its resistive films, each on its drawing layer, and a film's At is the face it sits
+        on, its level's SheetAt when null. On a Dielectric: PresentWithLayer names the drawing layer
+        (or the conductor above) the film exists under, and elsewhere it is air of the same thickness,
+        so nothing above it moves; OpenWithLayer is the reverse, a mask whose shapes are holes in it;
+        Conformal true makes it a coat of its own thickness over the metal below, leaving that metal's
+        band air between traces. On a Via: SpanFromLayer and SpanToLayer are the two conductors it
+        joins.
+
+        The MMIC generators (MIMCAP, SPIRAL, AIRBRIDGE, FET) take their layers from the stackup by
+        role: the base metal is the capacitor's bottom plate, else the lowest signal conductor; the
+        bridge metal is the conductor joined to the base metal by a via going UP from it, and that
+        via is the bridge post. A part the stackup has no layer for is drawn on the shipped GaAs
+        process's layer numbers and the cell says so in its notes. The enclosures, widths and via
+        sizes they draw come from the MinEnclosure, MinWidth and MinLength rules between those layers;
+        a region rule (MustBeEmpty and the like) is not read, so run DRC on each generated device.
+
+        A DrcRule with RegionA measures that region; its Layer is still required, as the layer its
+        violations are marked on: set it to one of the region's layers.
+
         Every field the reader understands follows, with its default.
         """;
 

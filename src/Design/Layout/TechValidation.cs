@@ -409,8 +409,11 @@ public static class TechValidation
         foreach (var rule in tech.DrcRules)
         {
             if (!knownLayers.Contains(rule.Layer))
-                problems.Add(new(TechProblemArea.Drc,
-                    $"DRC rule \"{rule.Name}\" references unknown layer ({rule.Layer.Layer},{rule.Layer.Datatype})."));
+                problems.Add(new(TechProblemArea.Drc, rule.RegionA is null
+                    ? $"DRC rule \"{rule.Name}\" references unknown layer ({rule.Layer.Layer},{rule.Layer.Datatype})."
+                    // brief-pk-7: a rule measuring a region still needs Layer, which is where its violations are marked.
+                    : $"DRC rule \"{rule.Name}\" references unknown layer ({rule.Layer.Layer},{rule.Layer.Datatype}) as its Layer. " +
+                      "The rule measures its region; Layer is the layer its violations are marked on — set it to one of the region's layers."));
 
             // A rule may measure a DERIVED region, so the layers it actually reads are inside its
             // expressions. Validating them here — where every other technology-consistency problem
@@ -770,8 +773,13 @@ public static class TechValidation
             try { new Core.Expressions.Evaluator().Resolve(constant.Name, scope); }
             catch (Exception ex)
             {
+                // brief-pk-7: a compound unit (F/m2) is not a unit the table knows; the way to state one is SI with no Unit.
+                bool unknownUnit = constant.Unit is { Length: > 0 } u && !Core.Expressions.Units.IsRecognizedUnit(NormalizeUnit(u) ?? u);
                 problems.Add(new(TechProblemArea.Drc,
-                    $"Technology constant \"{constant.Name}\" does not evaluate: {ex.Message}"));
+                    $"Technology constant \"{constant.Name}\" does not evaluate: {ex.Message}" + (unknownUnit
+                        ? " A Unit is one unit the expression is written in (Ohm, F, um); a compound one such as F/m2 is " +
+                          "written as its SI value with no Unit."
+                        : "")));
             }
         }
 

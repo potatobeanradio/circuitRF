@@ -893,7 +893,7 @@ public sealed partial class Elaborator
             }
             foreach (var sub in cell.Instances.Select(i => i.Reference).Distinct(StringComparer.Ordinal))
             {
-                if (ComponentModelFactory.IsPrimitive(sub) || FindCell(sub) is not { } child) continue;
+                if (IsPrimitiveHere(sub) || FindCell(sub) is not { } child) continue;
                 if (NamesReadIn(child, visiting) is not { } below) { names = null; break; }
                 names.UnionWith(below);
             }
@@ -979,7 +979,7 @@ public sealed partial class Elaborator
             // brief-sdl-6 D9: an instance that names an EM cell (EmCell=) is either simulated by EM at this point's
             // values — the provider's Touchstone, placed as an SnP — or, with Model=Circuit, an ordinary cell instance
             // with the reserved keys taken off so they reach no scope.
-            if (!ComponentModelFactory.IsPrimitive(inst.Reference) && ParametricSwitch(inst, out bool byEm, out var plain))
+            if (!IsPrimitiveHere(inst.Reference) && ParametricSwitch(inst, out bool byEm, out var plain))
             {
                 if (byEm)
                 {
@@ -1045,7 +1045,7 @@ public sealed partial class Elaborator
                 continue;
             }
 
-            if (ComponentModelFactory.IsPrimitive(inst.Reference))
+            if (IsPrimitiveHere(inst.Reference))
             {
                 if (_limitOverrides.ContainsKey(childPath))
                     throw new InvalidOperationException(DeviceLimits.OnPrimitive(childPath, inst.Reference).Render());
@@ -3403,6 +3403,15 @@ public sealed partial class Elaborator
         name.StartsWith("Nc[", StringComparison.OrdinalIgnoreCase);
 
     // ── Library lookup ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Whether <paramref name="reference"/> is placed as a built-in component: it names one, and the netlist defines no cell of
+    /// that name. A cell the netlist defines is the user's own statement of what the name means, so it wins — a schematic cell
+    /// called Amp, Filter or Switch drawn as a sub-circuit was otherwise simulated as the built-in block of that name, on the
+    /// same nets, with nothing said (brief-pk-8: a stage's bias supplies were joined by a 50 Ω behavioural amplifier).
+    /// </summary>
+    private bool IsPrimitiveHere(string reference)
+        => ComponentModelFactory.IsPrimitive(reference) && FindCell(reference) is null;
 
     private Cell? FindCell(string name)
     {

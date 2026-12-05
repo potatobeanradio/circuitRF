@@ -113,6 +113,11 @@ A layer's colour is **literal user data**, not a theme role: "M2 is teal" is a f
 that must survive a light/dark switch and must match what you see in your other tools. The editor's own
 chrome — background, grid, rulers, selection, handles — does follow the theme.
 
+**A semiconductor process** is a technology too, with fields that say where each value came from, what the
+documents state, which rules could not be checked and which transistors it has: [Process Kits](process-kits.html), and
+[AN-05 — Building a process kit from a foundry's documents](../app-notes/an05-process-kit-from-foundry-documents.html)
+for the steps.
+
 **A missing technology does not block you.** Layers render from a generated fallback palette keyed by
 their (layer, datatype) pair, a warning is posted, and editing proceeds. The one thing it *does* block
 is an EM run, which refuses rather than inventing a stackup.

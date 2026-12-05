@@ -643,7 +643,7 @@ src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: it is at {f.FreqGhz:G6} GHz and {
 src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: its columns differ from {first.Name}'s; a set of loads shares one set of columns.
 src/RfCore/Loadpull/SatwaveReader.cs|{f.Name}: its reference plane is '{f.Plane}' and {first.Name}'s '{first.Plane}'; a set of loads shares one plane.
 src/RfCore/Loadpull/SatwaveReader.cs|{name}: no '! Load Impedances (Polar)' line, so the load is not known.
-src/RfCore/Loadpull/SatwaveReader.cs|{name}: no '! TITLES:' column line.
+src/RfCore/Loadpull/SatwaveReader.cs|{name}: no column line ('! TITLES:', or '%' in a BEGIN block).
 src/RfCore/Loadpull/SatwaveReader.cs|{name}: no data rows.
 src/RfCore/Mdif/MdifReader.cs|line {Line}: a {KindText} block holds no network data.
 src/RfCore/Mdif/MdifReader.cs|line {Line}: a {KindText} row has {r.Length} values for {Columns.Count} columns.
@@ -2159,3 +2159,17 @@ src/Engine/Mom/PlanarViaWalls.cs|A wall region triangulated to nothing.
 src/Engine/Mom/PlanarViaWalls.cs|A wall region's triangulation has an edge three triangles share.
 src/Engine/Mom/PlanarViaWalls.cs|A wall's outline edge has no footprint triangle.
 src/Engine/Mom/PlanarWallFill.cs|A wall pair's bounded ẑẑ terms carry a 1/ρ on a shared segment.
+
+# ── The two-level band (BST-12/13, 2026-12-04) ──────────────────────────────────────────────────
+# Internal invariants of the band's vertical bases and their fill, and band refusals: a PlanarBandRefusedException's
+# first argument is the consumer's name, and EmRunService forwards its sentence as a mesh diagnostic (PCM-6).
+src/Engine/Mom/PlanarAimBordered.cs|the two-level band
+src/Engine/Mom/PlanarBandVerticals.cs|the two-level band
+src/Engine/Mom/PlanarBandVerticals.cs|the two-level band spike
+src/Engine/Mom/PlanarBasisFunctions.cs|Not a wall basis.
+src/Engine/Mom/PlanarBasisFunctions.cs|Wall foot {p.CellIndex} is not a band element.
+src/Engine/Mom/PlanarFarField.cs|A vertical basis has no in-plane transform; it radiates through 
+src/Engine/Mom/PlanarFarField.cs|A vertical current is carried only by the general kernel: a via makes PlanarProblem.RequiresGeneralKernel true.
+src/Engine/Mom/PlanarFarField.cs|Not a vertical basis; use RooftopSpectrum.Vector.
+src/Engine/Mom/PlanarPowerBudget.cs|A vertical current needs the general kernel, and a via is what selects it (PlanarProblem.RequiresGeneralKernel).
+src/Engine/Mom/PlanarWallFill.cs|No mixed derivative for a vertical span against level {level}.

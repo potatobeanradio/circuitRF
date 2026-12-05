@@ -154,7 +154,7 @@ one kit version, and their licence covers that tool.</p>
 <tbody>
 <tr>
 <td><code>find path=&lt;delivery&gt;</code> for the folders; your own file reading for documents and text; <code>reference model-data</code> for the measurement formats circuitRF reads; <code>model noun=import … dryRun=true</code> to see whether one measurement file reads, and as what</td>
-<td>Every file is in one of the three lists or named as not used, and each device in the handbook has the measurement files that belong to it</td>
+<td>Every file is in one of the three lists or named as not used, every document inside a measurement archive has been read (its notes say where each kind of data was measured, with what pads and at what quiescent current), and each device in the handbook has the measurement files that belong to it</td>
 </tr>
 </tbody>
 </table>
@@ -275,8 +275,10 @@ as <code>TwoPorts</code> pads when the kit says the plane is at the probe tips, 
 sweep was taken at a stated quiescent current.</li>
 <li><code>model noun=export output=models/fet.cmodel</code>, then <code>model noun=validate</code> against every data set. Each
 power sweep reports its small-signal gain and its output power and PAE at P3dB (P1dB if the sweep stops
-short of 3 dB), with the numbers in the tool's result. S-parameters are compared at chosen biases and band with
-<code>Steps.Validate.Settings</code> <code>SBiases</code> and <code>SBand</code>, and graded with <code>Tolerances.SVswr</code>.</li>
+short of 3 dB), with the numbers in the tool's result. Set the tolerances in <code>Steps.Validate.Settings</code>
+<code>Tolerances</code> to the table below: <code>CompressionDb</code> 0.25 (output power at compression; <code>PowerDb</code> grades it when
+unset), <code>PowerDb</code> 0.5 (gain), <code>EfficiencyPoints</code> 3 and <code>SVswr</code> 1.2. S-parameters are compared at the biases in <code>SBiases</code>
+(the terminal voltages Vgs and Vds of the S data, the loadpull's bias among them) over the band in <code>SBand</code>.</li>
 <li>A family measured at several sizes: see <a href="#families">Transistor families</a>.</li>
 <li>Record the result in the device: its <code>Model</code>, the files it was fitted to and validated against, and in
 its <code>Description</code> what misses and by how much.</li>
@@ -332,7 +334,7 @@ its <code>Description</code> what misses and by how much.</li>
 </thead>
 <tbody>
 <tr>
-<td><code>create what=libraryPart cell=&lt;kit&gt;/fits/&lt;device&gt;.cmc library=&lt;kit&gt; category=Devices part=&lt;device&gt;</code> (Model Composer's Export to Library)</td>
+<td><code>create what=libraryPart cell=&lt;kit&gt;/models/&lt;device&gt;.cmodel library=&lt;kit&gt; category=Devices part=&lt;device&gt;</code> (Model Composer's Export to Library) - the <code>.cmodel</code> the export wrote; a <code>.cmc</code> publishes only a model exported beside it</td>
 <td>The part is listed under <code>Devices/</code> in the kit folder</td>
 </tr>
 </tbody>
@@ -670,6 +672,13 @@ numbers from the manual's layer table only.</li>
 <li><strong>One layer, two thicknesses.</strong> A process may offer the same metal at two thicknesses as an option. The
 option's rules are <code>Conditional</code>; the stackup describes the one the design uses.</li>
 <li><strong>Optional layers.</strong> A layer table may mark layers optional; rules on them apply only with the option.</li>
+<li><strong>The MMIC generators take their layers by role</strong>, not by name: the base metal is the capacitor's bottom
+plate (else the lowest signal conductor), and the bridge metal is the conductor a via joins to it from ABOVE.
+A level the generators cannot place - an ohmic level under the first metal - is kept in the stackup as it is;
+merging it into a metal, or dropping a film, to suit a generator makes the stackup wrong for every solve.
+When a part has no layer, its generated cell says it was drawn on the shipped GaAs process's numbers.</li>
+<li><strong>A constant in a compound unit</strong> (a capacitance per area) has no <code>Unit</code> that names it: write it as its SI
+value with no <code>Unit</code>.</li>
 </ul>
 <h3 id="traps-4">Cross-check (step 4)</h3>
 <ul>
@@ -700,6 +709,9 @@ such as a pad layer or an opening.</li>
 excepted device. If the exception has a layer of its own, subtract it from the region; if it does not, the
 rule is <code>Conditional</code>.</li>
 <li><strong>Rules stated in one direction only</strong> (&quot;in X-direction&quot;) have no rule kind; keep them <code>NoRuleKind</code>.</li>
+<li><strong>A rule written as a region still needs <code>Layer</code>.</strong> The region is what is measured; <code>Layer</code> is where its
+violations are marked. Left out it reads as layer (0,0), and <code>check</code> warns once per rule - a deck of a hundred
+region rules with no <code>Layer</code> fills the whole of <code>check</code>'s answer with that one warning.</li>
 <li><strong>Check every rule against a layout that breaks it.</strong> A rule whose region names a layer the design never
 draws, or a two-region rule with its regions swapped, checks nothing and reports nothing.</li>
 <li><strong>A DRC deck is a cross-check, not the source.</strong> A tool's deck restates the rules in its own language and
@@ -772,6 +784,12 @@ point and then departs from both.</li>
 <li><strong>VSWR between two near-open reflections is ill-conditioned.</strong> At low frequency a transistor's input is close
 to |Γ| = 1, and a fraction of a degree reads as a large VSWR. Compare reflections at the operating frequency
 and its harmonics.</li>
+<li><strong>Never conjugate a stated termination to make the gain agree.</strong> A small-signal gain that misses by
+decibels at a mismatched load is almost always the plane (see <em>Before fitting</em>); validation says so when it
+sees it. A load written as its conjugate agrees by accident at one point and is a different circuit
+everywhere else.</li>
+<li><strong>An exclusion names a point by its id</strong>: in a multi-bias MDIF file <code>&lt;source&gt;#&lt;line&gt;</code>, the source as the data
+set lists it and the line its block begins on, with <code>:&lt;row&gt;</code> added for a row of a DC block. <code>model noun=explain</code> reports an exclusion that names no point, with an id of that set to copy the form from.</li>
 <li><strong>Compare with the kit's own model as well as with the measurement.</strong> Where both miss the same way, the data
 does not hold what is missing. Hold output power at compression to 0.25 dB of the measurement, and accept a
 larger miss only where the kit's own model misses by as much.</li>
@@ -781,6 +799,11 @@ larger miss only where the kit's own model misses by as much.</li>
 <li><strong>The validated sizes of the layout generator are the model's.</strong> The generator draws any <code>N</code> and <code>W</code>;
 outside the device's parameter range <code>check</code> reports the placed instance, and the model there is an
 extrapolation.</li>
+<li><strong>Run DRC on each generated device in a design on the kit.</strong> The generators read the <code>MinWidth</code>,
+<code>MinLength</code> and <code>MinEnclosure</code> rules between their own layers; a process's region rules about a device (what
+a backside via must sit under, what a gate must not cross) are not read, and a device that breaks one is
+reported there.</li>
+<li><strong>An impedance is a complex expression</strong>: <code>25 + j*19</code> or <code>complex(25, 19)</code> (<code>reference expressions</code>).</li>
 <li><strong>A kit with no published device adds only its technology</strong> to a new workspace: there is no part library to
 reference yet. Publish, then add the kit again.</li>
 </ul>

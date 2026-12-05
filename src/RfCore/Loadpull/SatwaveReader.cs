@@ -111,6 +111,13 @@ namespace RfCore.Loadpull
                         plane = body[(k + 1)..].Trim();
                     continue;
                 }
+                // brief-pk-7: the same sweep written as an MDIF block — "BEGIN powersweep", a "%" column line, "END".
+                if (t.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase) || t.Equals("END", StringComparison.OrdinalIgnoreCase)) continue;
+                if (t.StartsWith('%'))
+                {
+                    if (titles is null) titles = Array.ConvertAll(t[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), MdifColumnTitle);
+                    continue;
+                }
                 if (titles is null) continue;
                 var parts = t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 var row = new double[parts.Length];
@@ -119,7 +126,7 @@ namespace RfCore.Loadpull
                 rows.Add(row);
             }
 
-            if (titles is null) throw new FormatException($"{name}: no '! TITLES:' column line.");
+            if (titles is null) throw new FormatException($"{name}: no column line ('! TITLES:', or '%' in a BEGIN block).");
             if (load is null) throw new FormatException($"{name}: no '! Load Impedances (Polar)' line, so the load is not known.");
             if (rows.Count == 0) throw new FormatException($"{name}: no data rows.");
             return new Parsed(name, lines, titles, load.Value, rows, freqGhz, provenance, loads, loadF, sources, sourceF, plane);
@@ -165,6 +172,20 @@ namespace RfCore.Loadpull
                 if (Harmonic(k, first.SourceF, first.FreqGhz) is int n and >= 2)
                     ds.Add(LoadpullWaves.HarmonicSourceZName(n), new DataCube(new[] { fa }, new[] { header.Z0Source * (1 + g) / (1 - g) }));
             return ds;
+        }
+
+        private static readonly Regex MdifUnitSuffix = new(@"^(.*)_(dBm|dB|V|mV|A|mA|uA|W|mW|deg|GHz|MHz|Hz)$", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// An MDIF column name as the TITLES dialect spells it: the type suffix dropped (<c>Pout_dBm(real)</c> → <c>Pout[dBm]</c>),
+        /// a trailing <c>_unit</c> written <c>[unit]</c>, and an efficiency, which MDIF writes with no unit, in percent.
+        /// </summary>
+        internal static string MdifColumnTitle(string column)
+        {
+            string c = Regex.Replace(column, @"\((real|int|integer|string|complex)\)$", "", RegexOptions.IgnoreCase);
+            if (c is "PAEff" or "OutEff" or "DrainEff") return c + "[%]";
+            var m = MdifUnitSuffix.Match(c);
+            return m.Success ? $"{m.Groups[1].Value}[{m.Groups[2].Value}]" : c;
         }
 
         private static readonly Regex PolarEntry = new(@"F(\d+)\s*:\s*([-+0-9.eE]+)\s*[<,]\s*([-+0-9.eE]+)\s*\(deg\)",

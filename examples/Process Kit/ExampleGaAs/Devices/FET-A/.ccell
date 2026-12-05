@@ -1,0 +1,34 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [
+    {
+      "Name": "N",
+      "DefaultExpression": "4",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true,
+      "Description": "Finger count; the model was measured at N0 = 4."
+    },
+    {
+      "Name": "W",
+      "DefaultExpression": "50",
+      "Unit": "um",
+      "Dimension": "None",
+      "ShowOnSchematic": true,
+      "Description": "Unit gate width; the model was measured at W0 = 50 um."
+    },
+    {
+      "Name": "Temp",
+      "DefaultExpression": "temp",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": false,
+      "Description": "The device\u0027s temperature in \u00B0C; temp follows the design\u0027s."
+    }
+  ],
+  "PrimarySchematic": "FET-A.csch",
+  "PrimarySymbol": "FET-A.csym",
+  "IsTestBench": false,
+  "Terminals": [],
+  "NumPorts": 3
+}

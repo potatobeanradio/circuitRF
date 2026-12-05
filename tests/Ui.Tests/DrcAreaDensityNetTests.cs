@@ -213,6 +213,8 @@ public class DrcAreaDensityNetTests
         }));
 
         Assert.Contains(result.Diagnostics, d => d.Contains("Net extraction found"));
+        // brief-pk-7: the count is what was read, reported as information and never as a finding.
+        Assert.True(DrcEngine.IsInformational(result.Diagnostics.Single(d => d.Contains("Net extraction found"))));
     }
 
     /// <summary>

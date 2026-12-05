@@ -80,4 +80,34 @@ public sealed class ScalarPowerSweepTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// <summary>
+    /// Brief PK-7 — the same sweep delivered as an MDIF block (<c>BEGIN powersweep</c>, a <c>%</c> column line with the units
+    /// as suffixes, <c>END</c>) in a <c>.mdf</c> file: classified by its lines, it reads to the same loadpull as the TITLES form.
+    /// </summary>
+    [Fact]
+    public void TheSweepAsAnMdifBlock_ReadsAsTheTitlesForm()
+    {
+        string dir = Directory.CreateTempSubdirectory("crf-pk7-mdf").FullName;
+        try
+        {
+            string titles = Path.Combine(dir, "sweep.sat"), mdf = Path.Combine(dir, "sweep.mdf");
+            File.WriteAllText(titles, Sat(Gain.Length));
+            var lines = Sat(Gain.Length).Split('\n').ToList();
+            int t = lines.FindIndex(l => l.StartsWith("! TITLES:", StringComparison.Ordinal));
+            lines[t] = "BEGIN powersweep";
+            lines[t + 1] = "% V1_V(real) V2_V(real) I1_uA(real) I2_mA(real) Pin_dBm(real) Pout_dBm(real) Gain_dB(real) PAEff(real) " +
+                           "Psource_dBm(real) |GL@F0|(real) PhiL@F0_deg(real) |GL@F1|(real) PhiL@F1_deg(real) OutEff(real)";
+            File.WriteAllText(mdf, string.Join("\n", lines).TrimEnd() + "\nEND\n");
+
+            Assert.Equal(LoadpullFileFormat.Satwave, LoadpullFiles.Classify(mdf));
+            var a = LoadpullFiles.Read(titles);
+            var b = LoadpullFiles.Read(mdf);
+            foreach (string cube in new[] { "PavlDbm", "Pout_dBm", "PAE" })
+                Assert.Equal(a[cube].RealValues, b[cube].RealValues);
+            Assert.Equal(a["GammaLoad"].ComplexValues, b["GammaLoad"].ComplexValues);
+            Assert.Equal(PowerSweepCompression.Of(a).P3dB, PowerSweepCompression.Of(b).P3dB);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

@@ -115,6 +115,7 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
             { "AIRBRIDGE", (2, "2327f8e71ab15d8a") },
             { "BCLIN",     (1, "b370447e6f8f97a1") },
             { "CPWG",      (1, "e730cfa94852b2bc") },
+            { "FET",       (2, "f325a053466ccbee") },
             { "GSGPAD",    (1, "b82e14468afbcc83") },
             { "MBCLIN",    (1, "b370447e6f8f97a1") },
             { "MBEND",     (4, "80f9396ad325bd7e") },
@@ -132,7 +133,7 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
             { "MGAP",      (1, "172ae1178f52e588") },
             { "MGPD",      (2, "f554ca4859b5a4e7") },
             { "MIDC",      (1, "8bc50ab93b0f5640") },
-            { "MIMCAP",    (1, "737cbbe2de2e2d49") },
+            { "MIMCAP",    (2, "737cbbe2de2e2d49") },
             { "MKLOPF",    (2, "536d3e0bcb7fdf36") },
             { "MLAD",      (1, "b323ccfa9e072250") },
             { "MLIN",      (1, "d959192817a03f9f") },
@@ -158,9 +159,12 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
         var report = new List<string>();
         foreach (var id in PCellRegistry.KnownGeneratorIds.OrderBy(i => i, StringComparer.Ordinal))
         {
-            Assert.True(LayoutToSchematicGenerator.TryGetSymbolKind(id, out var kind), id);
             Assert.True(PCellRegistry.TryGet(id, out var generate), id);
-            var art = generate(SchematicLayoutPlanner.ResolveDefaultParameters(kind, 0), null, PCellLayerSelection.Default);
+            // A generator placed through a process device (FET) has no symbol of its own: its declared defaults stand in.
+            var defaults = LayoutToSchematicGenerator.TryGetSymbolKind(id, out var kind)
+                ? SchematicLayoutPlanner.ResolveDefaultParameters(kind, 0)
+                : PCellRegistry.DeclaredDefaults(id) ?? throw new Xunit.Sdk.XunitException($"{id}: no symbol kind and no declared defaults");
+            var art = generate(defaults, null, PCellLayerSelection.Default);
             string fingerprint = Fingerprint(art);
             int version = PCellRegistry.GeneratorVersion(id);
             if (!recorded.TryGetValue(id, out var r) || r.Version != version || r.Fingerprint != fingerprint)

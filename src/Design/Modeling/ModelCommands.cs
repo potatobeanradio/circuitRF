@@ -92,7 +92,9 @@ public static partial class ModelCommands
             ".mat" => ImportSettings.Mat,
             ".npz" => ImportSettings.Npz,
             ".ds" => ImportSettings.Ds,
-            ".mdf" or ".mdif" => ImportSettings.Mdif,
+            // A power sweep under a loadpull header, written as an MDIF block, is a loadpull file whatever its name (brief-pk-7).
+            ".mdf" or ".mdif" => RfCore.Loadpull.LoadpullFiles.Classify(path) == RfCore.Loadpull.LoadpullFileFormat.Satwave
+                ? ImportSettings.Loadpull : ImportSettings.Mdif,
             ".spl" or ".lpcwave" or ".satwave" or ".sat" or ".cst" => ImportSettings.Loadpull,   // RfCore's LoadpullFiles reads them all
             _ => null,
         };
@@ -182,7 +184,7 @@ public static partial class ModelCommands
                                       .Select(s => new ModelLine("note", set.Name, s)));
         }
         else
-            lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {set.Kind}, {set.Sources.Count} source(s), validation only."));
+            lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {set.Kind}, {set.Sources.Count} source(s), validation only{ValidationOnlyRead(cmcPath, set)}."));
         rc?.ThrowIfCancellationRequested();
         CmcFile.Write(cmcPath, next);
         return lines;
@@ -225,7 +227,7 @@ public static partial class ModelCommands
 
         if (!CmcStamps.FeedsFits(set))
         {
-            lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {set.Kind}, {set.Sources.Count} source(s), validation only; read when it is validated."));
+            lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {set.Kind}, {set.Sources.Count} source(s), validation only{ValidationOnlyRead(cmcPath, set)}."));
         }
         else
         {
@@ -241,6 +243,22 @@ public static partial class ModelCommands
         }
         lines.Add(new ModelLine("dryRun", set.Name, "nothing written (dry run)."));
         return lines;
+    }
+
+    /// <summary>
+    /// A validation-only set read from loadpull files is read once here, so an import refuses what validation would
+    /// (brief-pk-7) instead of accepting a file that later does not read. The clause names the plane the files state.
+    /// </summary>
+    private static string ValidationOnlyRead(string cmcPath, CmcDataSet set)
+    {
+        if (set.Import.Format != ImportSettings.Loadpull || set.Sources.Count == 0) return "";
+        string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
+        DataSet data;
+        try { data = RfCore.Loadpull.LoadpullFiles.ReadSet([.. set.Sources.Select(src => DataImport.ResolveSource(dir, src))]); }
+        catch (Exception ex) when (ex is FormatException or IOException)
+        { throw new ModelingException(set.Name, $"it is not a readable loadpull file: {ex.Message}"); }
+        return RfCore.Loadpull.LoadpullFiles.StatedReferencePlane(data) is { } plane
+            ? $"; it reads, and states its reference plane as '{plane}'" : "; it reads, and states no reference plane";
     }
 
     // ── deembed ───────────────────────────────────────────────────────────────
@@ -526,9 +544,18 @@ public static partial class ModelCommands
             if (c.AmbientC is { } t) parts.Add($"{G(t)} °C");
             if (c.Quiescent is { } q) parts.Add($"quiescent {G(q.Vgs)}, {G(q.Vds)} V");
             if (c.PrePulse is { } pp) parts.Add($"pre-pulse {G(pp.Vgs)}, {G(pp.Vds)} V");
-            if (set.Exclusions.Count > 0) parts.Add($"{set.Exclusions.Count} excluded");
+            NormalisedData? nd = data is not null && data.TryGetValue(set.Name, out var read) ? read : null;
+            if (set.Exclusions.Count > 0)
+            {
+                // brief-pk-7: an exclusion naming no point excludes nothing, and was counted as if it did.
+                var ids = nd?.Points.Select(pt => pt.PointId).ToHashSet(StringComparer.Ordinal);
+                var unmatched = ids is null ? [] : set.Exclusions.Where(x => !ids.Contains(x.Point)).ToList();
+                parts.Add(unmatched.Count == 0 ? $"{set.Exclusions.Count} excluded"
+                    : $"{set.Exclusions.Count - unmatched.Count} excluded, {unmatched.Count} exclusion(s) naming no point " +
+                      $"(e.g. '{unmatched[0].Point}'; this set's point ids are written as '{nd!.Points[0].PointId}')");
+            }
             if (DataImport.CapacitanceSource(set) is { } cs) parts.Add($"capacitances: {cs}");
-            string summary = data is not null && data.TryGetValue(set.Name, out var nd) ? " " + DataImport.Summary(nd) : "";
+            string summary = nd is not null ? " " + DataImport.Summary(nd) : "";
             lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {string.Join(", ", parts)}.{summary}"));
         }
 

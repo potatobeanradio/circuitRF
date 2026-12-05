@@ -33475,3 +33475,65 @@ conductor.
   `CnlReader.SplitExprUnit` (made public: one rule, the one a simulation sees); and `Footprint` (`smt:0402`) was
   evaluated, so `ArtworkParameters.IsArtworkOnly` parameters now stay as written. Both fixes apply to nested cut instances too.
 - Gate: `tests/Ui.Tests/Em/NestedFootprintPortTests.cs`.
+
+## PK-7 — what an agent building a process kit stalled on (2026-12-05)
+
+`brief-pk-7-the-agent-path.md`. A fresh agent with only the MCP server, a process's documents and its measurement
+data built a kit end to end. Each place it stalled or went wrong became a fix here, a trap on the method page
+(`docs/user/src/reference/process-kits.md`), or both. Gate for the fixes: `tests/Ui.Tests/ProcessKits/Pk7AgentPathTests.cs`.
+
+- **A power sweep in a `.mdf` file was imported as multi-bias data.** `ModelCommands.FormatOf` asks
+  `LoadpullFiles.Classify` for `.mdf`/`.mdif` and takes `Loadpull` when it answers `Satwave`. A validation-only
+  loadpull set is now READ at import (and dry run), which says whether it reads and the reference plane its header
+  states; a file the validation could not read was accepted until `validate` refused it, one step too late to say why.
+- **The small-signal gain of a power sweep missed by decibels and nothing said where to look.** The cause was the plane:
+  the kit's measurement notes put the loadpull at the probe tips with a feed line each side, while the file's header
+  said the device. The agent instead conjugated the source impedance until the gain agreed at one point. A gain miss of
+  `ModelValidation.SmallSignalPlaneHintDb` (1 dB) or more now adds a condition naming the plane and the `probe`
+  plane with `TwoPorts` pads. It cannot tell the plane from a bad model, so it is a note, not a verdict.
+- **Output power at compression has a tolerance of its own**, `Tolerances.CompressionDb`, null meaning `PowerDb`. The
+  method grades compression at 0.25 dB and the rest of the sweep at 0.5; one key could not say both.
+- **The bridge via was the wrong via when a level sat under the first metal.** `MmicStackResolver` took the first via
+  touching the bottom plate, which on such a process is the contact going DOWN to an ohmic level. With no bridge the
+  capacitor, spiral and transistor were drawn on the shipped GaAs process's layer numbers, which DRC and LVS then
+  skipped as another technology's. The bridge via is now the one going UP from the bottom plate. The agent's own
+  workaround, merging the ohmic level into the metal and dropping a film, made the stackup wrong for every solve, so
+  the capacitor and the transistor now say in their notes when their bridge or strap fell back.
+- **The capacitor broke a process's enclosure rules and the transistor its bridge width.** The capacitor drew its posts
+  flush with the metals each side and its MIM via flush with the strap, and its mask over the bottom plate even
+  when the mask IS the top plate (which made the top plate the bottom plate's size). Each enclosure is now the
+  technology's `MinEnclosure` for that pair (`MmicArt.Enclosure`, which now also counts a rule whose enclosed
+  region is narrowed by a context layer, `interacting(via, top plate)`), the strap is at least the bridge metal's
+  `MinWidth`, and the mask is drawn only when it is a layer of its own. The transistor's source strap is at least
+  the bridge width. Unchanged with no technology (the fingerprints held), but bumped to v2 because a technology's
+  output changed. Region rules (`MustBeEmpty` about what a device must sit under) are not read by any generator,
+  and the method page says to run DRC on each generated device.
+- **`W="50 um"` extracted for the circuit and was refused by Update Layout** ("Unexpected token 'um'").
+  `SchematicLayoutPlanner.TryResolveSiValue` now lifts a spaced unit through `Units.LiftInlineUnit`, the rule the
+  extraction already used, when the row states no unit of its own.
+- **A region rule with no `Layer` warned "unknown layer (0,0)"** and nothing said why a rule that measures a region
+  needs a layer. The warning now says `Layer` is where its violations are marked. A deck of such rules filled `check`'s whole
+  answer, past an agent's tool-result limit, with that one warning; `--summary` collapses info only, by
+  design, so the method page names the cause instead.
+- **An exclusion naming no point was counted as excluded.** `ModelCommands.Explain` now counts only those that
+  match a point and reports the rest with an id of that set to copy the form from.
+- **A constant in a compound unit** (`F/m2`) failed with "Unknown unit" alone. It now says a compound one is written
+  as its SI value with no `Unit`.
+- **The DRC net count read as a warning in `check`.** `DrcEngine.IsInformational` now covers it.
+- **Publishing a `.cmc` whose model was exported to the kit's `models/`** was refused with the GUI's sentence; with
+  no published path (the CLI) it now names the `.cmodel` route.
+- **`reference technology` listed the stackup fields with types only.** The preamble now has a sentence per field an
+  agent has to choose (`SheetAt`, a film's `At`, `PresentWithLayer`, `OpenWithLayer`, `Conformal`, what fills a
+  conductor's band), the generators' layer-role rule, and what a region rule's `Layer` is for.
+- Two tests asserted that every built-in generator has a schematic symbol kind; FET (PK-6) has none, being placed
+  only through a process device and typed for LVS by its origin as a kit's generator is. Both now exempt a built-in
+  that declares its interface (`PCellRegistry.DeclaredDefaults`), and the versioning test fingerprints FET at its
+  declared defaults.
+
+## PK-8 — the MIM capacitor's mask encloses the top plate by its own rule (2026-12-05)
+
+`MimCapPCell` grew its mask round the top plate by the BOTTOM plate's enclosure, so a process whose rules fix the
+mask's margin round the top plate (a min and a max under one rule name) failed the maximum on every capacitor. The
+mask is now the top plate grown by `MmicArt.Enclosure(technology, mask, top, …)`, falling back to the old margin, so
+with no technology the artwork and the generator's fingerprint are unchanged. Gate:
+`MmicPassiveTests.TheCapacitorMask_EnclosesTheTopPlateByItsOwnRule`.

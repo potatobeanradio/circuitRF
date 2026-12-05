@@ -1,0 +1,31 @@
+{
+  "FormatVersion": 1,
+  "DataSets": [
+    {
+      "Name": "dciv",
+      "File": "0.npy",
+      "Settings": "DcIv [\u0022../../delivery/measurements/fet-a_4x50_dciv.mdf\u0022] {\u0022Format\u0022: \u0022mdif\u0022}",
+      "Sources": [
+        {
+          "Path": "../../delivery/measurements/fet-a_4x50_dciv.mdf",
+          "Size": 12535,
+          "ModifiedTicks": 639320574929441859,
+          "Sha256": "c28cdf076ee06d5fc07baacd17806365c63af9dc5b313dc8f3e56d970b041067"
+        }
+      ]
+    },
+    {
+      "Name": "s",
+      "File": "1.npy",
+      "Settings": "SParams [\u0022../../delivery/measurements/fet-a_4x50_s.mdf\u0022] {\u0022Format\u0022: \u0022mdif\u0022}",
+      "Sources": [
+        {
+          "Path": "../../delivery/measurements/fet-a_4x50_s.mdf",
+          "Size": 65814,
+          "ModifiedTicks": 639320574930010752,
+          "Sha256": "51218f874a01074730f994d58dc7e5fcc04954e71c0f4aab79572f92047d8a05"
+        }
+      ]
+    }
+  ]
+}

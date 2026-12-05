@@ -284,6 +284,22 @@ public sealed class MmicPassiveTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    /// <summary>A process that fixes the capacitor mask's margin round the top plate gets that margin, not the bottom plate's
+    /// enclosure: the mask drawn at the bottom plate's size failed the process's maximum enclosure on every capacitor.</summary>
+    [Fact]
+    public void TheCapacitorMask_EnclosesTheTopPlateByItsOwnRule()
+    {
+        var tech = ShippedTechnologies.Load(GaAs);
+        static long Um(double um) => (long)Math.Round(um * 1000);
+        tech.DrcRules.Add(new DrcRule { Name = "CA.2", Kind = DrcRuleKind.MinEnclosure, Layer = new LayerKey(6, 0), ValueDbu = Um(2),
+                                        RegionA = "6/0", RegionB = "9/0" });
+        var mim = MimCapPCell.Generate(new Dictionary<string, PCellValue> { ["W"] = PCellValue.Real(60e-6), ["L"] = PCellValue.Real(40e-6) },
+                                       tech, PCellLayerSelection.Default);
+        var top = mim.Shapes.OfType<RectShape>().Single(r => r.Layer == new LayerKey(9, 0));
+        var mask = mim.Shapes.OfType<RectShape>().Single(r => r.Layer == new LayerKey(6, 0));
+        Assert.Equal((top.X1 - Um(2), top.Y1 - Um(2), top.X2 + Um(2), top.Y2 + Um(2)), (mask.X1, mask.Y1, mask.X2, mask.Y2));
+    }
+
     /// <summary>How many separate runs of the coil polygon cross the bridge's vertical centreline
     /// strictly between the bridge's two posts.</summary>
     private static int CrossingsUnder(PolygonShape coil, RectShape bridge)

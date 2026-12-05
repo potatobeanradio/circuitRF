@@ -1,0 +1,7 @@
+; model netlist: define blocks only; extracted from the cell's schematic
+
+define FET-A (g d s)
+  parameters N=4  W=50 um  Temp=temp
+  ComposedFET:Q1  g  d  s  File="models/fet-a.cmodel"  N=N  W=W  Temp=Temp
+end FET-A
+

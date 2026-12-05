@@ -5420,3 +5420,14 @@ Gates: `VerilogAThermalTests.UnwiredPinBehindAnUncollapsibleJoin_IsNotHeld`,
 
 **An Rth above `Temperature.ImplausibleThermalResistanceCPerW` (1e4 °C/W) is still read as no path**, so a small device
 whose own Rth is above it, unwired, is held with a warning and loses its self-heating. Raising the limit is one constant.
+
+## A defined cell named like a built-in was simulated as the built-in (brief-pk-8, 2026-12-05)
+
+A workspace cell named `Amp` was elaborated as the built-in behavioural amplifier of that name: its DC run drew a gate
+current equal and opposite to the drain current, through a part that was not in the drawing. The elaborator asked
+`ComponentModelFactory.IsPrimitive` before `FindCell` at every place an instance's reference is resolved, so a
+definition never got a look-in when its name was also a type name. `Elaborator.IsPrimitiveHere` now answers primitive
+only when no cell of that name is defined in scope. Used at all four sites (three in `Elaborator.cs`, one in
+`Elaborator.PhasedArray.cs`). The names at risk include `Amp`, `Balun`, `Coupler` and `Delay`. The Dividers and
+Couplers example's cells of the last three names are only ever reached through their EM results, so no shipped result
+moved. Gate: `CellNamedLikeAPrimitiveTests.ADefinedCell_WinsOverTheBuiltInOfItsName`.

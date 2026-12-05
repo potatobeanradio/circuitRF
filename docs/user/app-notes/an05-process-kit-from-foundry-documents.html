@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — AN-05 — Building a process kit from a foundry&#39;s documents</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/app-notes/an05-process-kit-from-foundry-documents.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Application Note</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">App Notes</a> › AN-05 A process kit from a foundry&#39;s documents</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="an04-model-from-a-reference-kit.html" title="Previous: AN-04 — A nonlinear FET model from a reference kit"><span class="arrow">‹</span><span class="name">AN-04 — A nonlinear FET model from a reference kit</span></a>
+    </nav>
+  </div>
+
+  <h1>AN-05 — Building a process kit from a foundry&#39;s documents</h1>
+  <p class="lede">A semiconductor process turned into a circuitRF process kit from what its foundry gives its customers - which parts of the delivery circuitRF uses, the steps from the design manual to a fitted and validated transistor, the check that closes each step, what the fitted transistor is and is not, and how to keep the kit private.</p>
+
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#when">When this note applies</a></li>
+<li><a href="#delivery">What a delivery holds</a></li>
+<li><a href="#result">What you end with</a></li>
+<li><a href="#steps">The steps, and the check that closes each</a></li>
+<li><a href="#transistor">What the fitted transistor is, and is not</a></li>
+<li><a href="#private">Keeping a kit private</a></li>
+<li><a href="#checklist">Checklist</a></li>
+</ol>
+</nav>
+<h2 id="when">When this note applies</h2>
+<p>You hold a foundry's documents for a process - its design manual, its model handbook and the measurements it ships
+for its transistors - and you want to design on that process in circuitRF: draw MMIC passives on its stack, check
+layouts against its rules, and simulate its transistors in harmonic balance and loadpull. The foundry's own kit is
+written for other tools and often encrypted. You do not need it, and you do not need the foundry to repackage
+anything: circuitRF builds the kit from what the documents say.</p>
+<p>The <strong>Process Kit</strong> example (File ▸ New ▸ Examples ▸ Models ▸ Process Kit) is this note worked through on an invented
+two-metal GaAs process. Its <code>delivery/</code> folder stands in for the foundry's delivery, and its <code>ExampleGaAs/</code> folder is
+the kit built from it. The numbers below are that example's.</p>
+<p>The method by tool call, for an AI agent or for a script, and the full list of traps, are in
+<a href="../reference/process-kits.html">Process Kits</a>.</p>
+<h2 id="delivery">What a delivery holds</h2>
+<table>
+<thead>
+<tr>
+<th>Part of the delivery</th>
+<th>What it holds</th>
+<th>What circuitRF uses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Design manual</strong></td>
+<td>The layer table with stream numbers; metal, dielectric and substrate thicknesses; sheet resistances; capacitance density; design rules as numbered tables</td>
+<td><strong>All of it.</strong> It is the primary source</td>
+</tr>
+<tr>
+<td><strong>Model handbook</strong></td>
+<td>Material constants; each device's terminals, instance parameters and validated sizes; plots of model against measurement</td>
+<td><strong>The device interface.</strong> A handbook publishes no model equations or parameter values, and its plots are pictures, not data</td>
+</tr>
+<tr>
+<td><strong>Tool kits</strong>, one per commercial tool</td>
+<td>Readable text: a stack file, a layer file, design-rule and layout-versus-schematic decks. Opaque files: encrypted model libraries, encrypted layout generators, binary layout databases, compiled models</td>
+<td><strong>The readable text only</strong>, as a cross-check of the manual</td>
+</tr>
+<tr>
+<td><strong>Measurement data</strong></td>
+<td>DC I–V, multi-bias S-parameters, loadpull and power sweeps, intermodulation and noise, for the transistors and some passives</td>
+<td><strong>The transistor measurements.</strong> The models are fitted to them and checked against them</td>
+</tr>
+</tbody>
+</table>
+<p>The opaque files are never read, decrypted or run. Their formats are private to one tool and one kit version, and
+their licence covers that tool.</p>
+<h2 id="result">What you end with</h2>
+<p>A process kit is a folder:</p>
+<table>
+<thead>
+<tr>
+<th>In the folder</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;process&gt;.ctech</code></td>
+<td>The technology: layers, stack, materials, films and vias, design rules and the rules that could not be written as checks, the devices - and where every value came from</td>
+</tr>
+<tr>
+<td><code>fits/</code></td>
+<td>The Model Composer documents (<code>.cmc</code>) that fitted each transistor, one per measured size</td>
+</tr>
+<tr>
+<td><code>models/</code></td>
+<td>The fitted models (<code>.cmodel</code>)</td>
+</tr>
+<tr>
+<td><code>Devices/</code></td>
+<td>Each transistor published as a part: symbol, model and layout generator</td>
+</tr>
+</tbody>
+</table>
+<p>A workspace uses a kit by reference. File ▸ New Workspace…, Technology ▸ Process kit…, makes the kit's technology
+the workspace's, and puts the kit's parts in the library palette under the kit's name. A refit published to the kit
+reaches every workspace that uses it.</p>
+<h2 id="steps">The steps, and the check that closes each</h2>
+<p>Work in this order. <code>circuitrf check &lt;process&gt;.ctech</code> (the <code>check</code> tool, to an agent) reads the technology after every
+change, and each step is done when it says so.</p>
+<p><strong>1. Sort the delivery.</strong> List every file as a document, a readable tool-kit file, a measurement file, or not used.
+Give each transistor in the handbook the measurement files that belong to it. Read every note that comes with the
+measurements: where each set was measured (the device, or the probe tips with pads), at what bias, and which sweeps
+hold power data.</p>
+<p><strong>2. Create the kit.</strong> File ▸ New ▸ Process Kit… asks for a folder and a starting technology. Start from the shipped
+technology closest to the process: the same substrate and the same number of metals. Everything it carries is replaced
+in the next steps.</p>
+<p><strong>3. Layers, stack, materials and films.</strong> Open the <code>.ctech</code> and enter what the manual's layer table and stack
+section say. Give each value a source: the document, section and table it was read from. <em>Done when</em> <code>check</code> reports
+no errors.</p>
+<p><strong>4. Cross-check.</strong> Where the manual also states a value circuitRF can work out - a capacitor's capacitance per area,
+a metal's sheet resistance - record it as a stated value, and compare every value a readable tool-kit file restates.
+<code>check</code> compares each stated value with the one the stack gives, and warns with both numbers when they differ. A
+disagreement is a finding: decide which document to believe, and write why in that value's source. <em>Done when</em> no
+disagreement is left unexplained. In the example, 0.2 µm of εr 6.8 gives 301 pF/mm², the manual's figure, and 3 µm
+of gold gives the manual's 0.0081 Ω/sq.</p>
+<p><strong>5. Design rules.</strong> Each row of the manual's rule tables becomes a design-rule check, or is kept as an <strong>unchecked
+rule</strong> with the reason it cannot be checked: no rule kind measures it, it applies only with a process option, it is
+prose, or it is not geometry. A rule is never dropped. Then draw a small layout that breaks each rule once and check
+it: a rule that catches nothing is written wrong. <em>Done when</em> every rule number is a check or an unchecked rule. In the
+example, 21 rules are checks and 7 are listed as unchecked; every design-rule run says so.</p>
+<p><strong>6. Sources.</strong> <em>Done when</em> <code>check</code> ends its account of the technology with every process value sourced (80 of 80 in
+the example). <code>circuitrf explain &lt;process&gt;.ctech --sources</code> lists what is still missing one.</p>
+<p><strong>7. The transistors.</strong> In the technology, declare each device the handbook lists: its kind, terminals, instance
+parameters with their validated ranges, and validated sizes. Then fit each one with Tools ▸ Model Composer…, one
+measured size at a time, keeping the <code>.cmc</code> in <code>fits/</code>:</p>
+<ul>
+<li><strong>Data.</strong> Import the DC I–V and the multi-bias S-parameters to fit, in the foundry's own files: the multi-bias text
+format and Touchstone sets read as they are. Import each power sweep or loadpull file as large-signal data. It is
+kept out of the fit and used only to check it. Set where each set was measured before fitting.</li>
+<li><strong>Network.</strong> Fit the access network. Type a value the handbook states rather than fitting it, and lock it only on
+independent evidence.</li>
+<li><strong>Current and Charge.</strong> The DC I–V must reach as far as the circuit will swing: the gate from below pinch-off to
+forward conduction, the drain to about twice its bias. The example's first fit stopped at the S-parameters' bias
+range, met every small-signal check, and read output power at compression 0.6 dB high. With I–V data out to the swing
+it reads 0.02 dB.</li>
+<li><strong>Validate</strong> against the held-out data, at the tolerances below, then export the model to <code>models/</code>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Tolerance</th>
+<th>The example's fit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S11 and S22 at the measured biases</td>
+<td>VSWR between model and data ≤ 1.2</td>
+<td>1.05 at most</td>
+</tr>
+<tr>
+<td>Gain</td>
+<td>±0.5 dB</td>
+<td>+0.00 dB</td>
+</tr>
+<tr>
+<td>Output power at compression (P3dB, or P1dB when the sweep stops short of 3 dB)</td>
+<td>±0.25 dB</td>
+<td>+0.02 dB</td>
+</tr>
+<tr>
+<td>PAE at compression</td>
+<td>±3 points</td>
+<td>+0.16 points</td>
+</tr>
+</tbody>
+</table>
+<p>Write the result into the device's description, misses included, and the files it was fitted to and validated
+against. <em>Done when</em> <code>check</code> reports every device with a model that loads and has the declared terminals.</p>
+<p><strong>8. Publish.</strong> Export to Library (File ▸ Export to Library…) publishes the model as a part under <code>Devices/</code> in the
+kit, with the multi-finger FET layout generator for its artwork. <em>Done when</em> the part is in the library palette of a
+workspace on the kit.</p>
+<p><strong>9. Use it.</strong> Make a workspace on the kit and design on it. A placed size outside the device's parameter ranges is
+reported by <code>check</code>, because the model is then an extrapolation. Run design rules on each layout (and LVS against its schematic):
+the layout generators follow the width, length and enclosure rules between their own layers, but not every region
+rule a process states about a device. The example's one-stage 10 GHz amplifier passes both with no error.</p>
+<h2 id="transistor">What the fitted transistor is, and is not</h2>
+<p>The fitted transistor is <strong>circuitRF's model of the foundry's measured devices</strong>. It is fitted to the measurements the
+foundry ships, scaled by fingers and unit width as the handbook declares, and checked against measurements it was not
+fitted to. Within its validated sizes and the range its data covers, it predicts what the device does, to the
+tolerances its validation reports.</p>
+<p>It is <strong>not the foundry's sign-off model.</strong> It was not made by the foundry, and it carries none of the foundry's own
+corners or statistics. Where it has no data - a temperature not measured, a size outside the validated range, a bias
+past the measured I–V - it extrapolates. Design on it; for a tape-out, check the design against the foundry's own
+model as the foundry requires. Where both models are available and they differ, compare each with the measurement. A
+miss both share is in the data, not the fit.</p>
+<h2 id="private">Keeping a kit private</h2>
+<p>A kit built from a foundry's documents carries values from licensed documents: thicknesses, rules, device data and
+fitted models. <strong>It stays with the licensee.</strong></p>
+<ul>
+<li>Keep the kit in its own folder, outside any workspace you share or publish. A workspace refers to the kit by a path;
+it does not copy the kit in. A workspace sent to a colleague without the kit opens without the parts.</li>
+<li>The device record names the measurement files rather than holding them, so they stay where the delivery put them.
+A Model Composer document's cache (<code>.cmc-cache</code>, beside it in <code>fits/</code>) does hold what it read: treat <code>fits/</code> as
+licensed data too.</li>
+<li>Each person who holds the documents builds their own kit from their own copy. Sharing a kit means sharing what the
+licence covers.</li>
+<li>When reporting a problem with a kit, report it on an invented process, as the Process Kit example is. Its manual,
+measurements and kit are free of any real process's values, and can be sent anywhere.</li>
+</ul>
+<h2 id="checklist">Checklist</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Every file in the delivery is sorted, and every measurement belongs to a device.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Every value in the technology has a source.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Every stated value agrees with the stack, or its source says why not.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Every rule number is a check or an unchecked rule with its reason, and each check catches a layout that breaks it.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Each device's fit is validated against data it was not fitted to, within the tolerances, and its description
+says how well.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Each device is published, and a test design on the kit passes design rules and LVS.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> The kit is kept out of anything shared.</li>
+</ul>
+
+<nav class="page-nav">
+  <a class="prev" href="an04-model-from-a-reference-kit.html"><span class="dir">Previous</span><span class="name">AN-04 — A nonlinear FET model from a reference kit</span></a>
+  <span></span>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

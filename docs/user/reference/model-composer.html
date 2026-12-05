@@ -97,6 +97,10 @@ trained elsewhere: <a href="cmodel.html">Writing a .cmodel</a>.</p>
 <p><strong>Starting from another simulator's design kit?</strong> <a href="../app-notes/an04-model-from-a-reference-kit.html">AN-04 — A nonlinear FET model from a reference
 kit</a> walks the whole flow with block diagrams: which runs to make in
 the source simulator, the plane to sample at, what each step does with the result, and how to validate against the kit.</p>
+<p><strong>Fitting the transistors of a process kit?</strong> <a href="../app-notes/an05-process-kit-from-foundry-documents.html">AN-05 — Building a process kit from a foundry's
+documents</a> places this fit in the whole kit: the foundry's
+measurements imported as delivered, validated against the power sweeps held out of the fit, and the model published as
+the kit's part.</p>
 <h2 id="steps">The steps</h2>
 <p>An active document runs through the steps below, in order. Each step's result is stored in the <code>.cmc</code> and stamped with
 the data and network it came from. When either changes, the step is marked stale.</p>

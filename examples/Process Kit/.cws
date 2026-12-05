@@ -1,0 +1,12 @@
+{
+  "FormatVersion": 2,
+  "LibraryRefs": [],
+  "KnownFiles": [],
+  "DefaultTechRef": "ExampleGaAs/ExampleGaAs.ctech",
+  "VendorLibraries": [
+    {
+      "Name": "ExampleGaAs",
+      "Path": "ExampleGaAs"
+    }
+  ]
+}

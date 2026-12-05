@@ -1728,3 +1728,13 @@ discard it.
   `LpcwaveReader.BuildBlock`; they must share columns, frequency and reference plane.
 - **Pout at compression** (`PowerSweepCompression`) is `LoadpullSurface.Reduce` at `AtCompression(dB)` — Gt from its
   peak over the sweep, linear between the drives either side, NaN when the sweep never compresses that far.
+
+## PK-7 — a power sweep written as an MDIF block (2026-12-05)
+
+`brief-pk-7-the-agent-path.md`. A kit can deliver its scalar power sweeps in the MDIF block form (`BEGIN` … `%`
+column line … `END`) in a `.mdf` file, with the same `!` header lines a `.sat` carries. `SatwaveReader.Parse` now
+skips `BEGIN`/`END` and reads a `%` line as the column titles, mapping the MDIF spelling (`Pin_dBm(real)`,
+`PAEff(real)`) onto the bracketed one through `MdifColumnTitle`; the rest of the reader is unchanged.
+`LoadpullFiles.Classify` calls such a file `Satwave` when a header line states load impedances AND a `BEGIN`
+follows: a multi-bias MDIF states none, so the two stay apart. Gate:
+`ScalarPowerSweepTests.TheSweepAsAnMdifBlock_ReadsAsTheTitlesForm`.

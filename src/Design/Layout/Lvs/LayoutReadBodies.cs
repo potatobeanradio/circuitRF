@@ -58,6 +58,8 @@ internal sealed class LayoutReadBodies
     private readonly List<int> _groupNet = [];         // LVS net, allocated on first use
     private readonly Dictionary<int, int> _pieceOfPad = [];
     private readonly List<(int A, int B)> _joins = [];
+    private IReadOnlyList<PlacedPin> _pads = [];
+    private IReadOnlyList<PlacedPinOrigin> _origins = [];
     private readonly LayoutView? _view;
     private readonly IReadOnlyList<PlacedCell> _placed;
     private readonly Technology? _tech;
@@ -192,6 +194,8 @@ internal sealed class LayoutReadBodies
         LvsHierarchyContext? hierarchy)
     {
         if (!Any) return;
+        _pads = pads;
+        _origins = origins;
 
         var mine = new List<int>();
         for (int p = 0; p < origins.Count; p++)
@@ -318,6 +322,20 @@ internal sealed class LayoutReadBodies
     /// The net a body pin is on, and the partition piece under it (-1 where it met only other
     /// bodies' pins, or nothing). False for a pad that is not a body's.
     /// </summary>
+    /// <summary>
+    /// The net of the body pin at (<paramref name="x"/>, <paramref name="y"/>) on <paramref name="layer"/>: the cell's own
+    /// pin drawn on a line's end, whose copper left the partition. False where no body pin is there.
+    /// </summary>
+    public bool TryResolveAt(long x, long y, LayerKey layer, LayoutRead.NetTable nets, out int net)
+    {
+        net = -1;
+        foreach (var (pad, _) in _groupOfPad)
+            if (_origins[pad].Layer == layer
+                && Math.Abs(_pads[pad].X - x) <= Coincident && Math.Abs(_pads[pad].Y - y) <= Coincident)
+                return TryResolve(pad, nets, out net, out _);
+        return false;
+    }
+
     public bool TryResolve(int pad, LayoutRead.NetTable nets, out int net, out int piece)
     {
         net = -1;
