@@ -89,66 +89,163 @@ one - the list of what is still to do.
 
 <h2 id="method">The method</h2>
 
-The order an agent or a person works in. Each step names the tools that do it; steps marked *not yet
-available* are being built.
+The order to work in, whether the work is done by a person or by an agent driving circuitRF's MCP server. Each
+step names the tool calls that do it (the MCP spelling; the command line takes the same nouns), what their
+output says when the step is done, and the traps that belong to it. Nothing here writes the `.ctech`: write
+it with your own file tools and let `check` read it after every change.
 
-1. **Inventory the delivery.** Which documents (design manual, model handbook, technology summary),
-   which readable tool-kit files (a substrate stack file, a layer tech file, a DRC deck), which
-   measurement files (DC-IV, multi-bias S-parameters, loadpull, noise). Encrypted model libraries,
-   encrypted layout-generator code, binary layout databases and compiled model libraries are not used.
-2. **Create the kit** with File ▸ New ▸ Process Kit…, or `create what=processKit path=<folder>
-   name=<process> from=mmic-GaAs_2LM_100um` (`new process-kit` on the command line). The folder must be
-   empty or not exist; the technology starts as a copy of the one named, renamed to the process.
-3. **Layers.** From the manual's layer table: each drawing layer's name and its stream number
-   (`Key`). Source each.
-4. **Stackup and materials.** Substrate, dielectric films, metals, vias, resistive films, from the
-   manual and the handbook. Source each value.
-5. **Cross-check.** Compare every value that also appears in a readable tool-kit file; add the
-   manual's derived figures as `Stated` entries. `check` until no `stated-disagrees` warning is left
-   unexplained.
-6. **Rules.** Each rule row becomes a `DrcRule` or an `UncheckedRules` entry with its reason - see
-   [Design rules from a manual](#rules). Draw one small layout per rule that breaks it once and run
-   `check` on it: a rule that catches nothing is a rule written wrong. Add the process's transistors and
-   diodes to `DeviceRules` so `lvs --recognize` reads them out of hand-drawn artwork.
-7. **Sources.** `explain --sources` until nothing important is unsourced.
-8. **Devices.** Declare each from the handbook: terminals, parameters, validated sizes. The measurements
-   import into Model Composer as they are delivered: multi-bias DC and S-parameter files in MDIF
-   (`.mdf`, `.mdif`) and scalar loadpull power sweeps (`.sat`, one file per load, a folder as a set of
-   loads); `reference model-data` shows each format. Keep the `.cmc` in `fits/` and export the model to
-   `models/`. Fit one device size at a time, through the `model` tool (or `circuitrf model`):
-   - `model noun=new path=fits/fet.cmc kind=active network=classic-shell fingers=<N0> unitWidth=<W0>` -
-     N0 and W0 of the measured device.
-   - `model noun=import path=fits/fet.cmc source=<file> as=DcIv condition=["AmbientC=25","ReferencePlane=device"]`
-     for each DC file, `as=SParams` for each multi-bias S file, and `as=LargeSignal
-     condition=["LargeSignal.Measurement=PowerSweep"]` for each loadpull file, which is kept for validation only.
-     Run each with `dryRun=true` first.
-   - `model noun=fit step=network` - `method=ColdFetThenMultiBias` when the S data has a forward-gate point at
-     Vds = 0, `MultiBias` otherwise. Read the report: a value reported poorly determined or at a bound is
-     locked in the `.cmc` (`Network.Variables.<name>.Lock`) only from independent evidence.
-   - `model noun=fit step=current`, then `step=charge`, then `noun=check-charge`. When the DC data stops below the
-     drain swing the circuit will reach, set `Steps.Current.Settings.Extrapolation` to `Tangent` first (see the traps).
-   - Before validating a loadpull file, state where it was measured: `ReferencePlane` `probe` and the feed lines as
-     `TwoPorts` pads when the kit says the plane is at the probe tips, and `LargeSignal.IdQuiescent` when the sweep was
-     taken at a stated quiescent current.
-   - `model noun=export output=models/fet.cmodel`, then `noun=validate` against every data set. Each power sweep reports
-     its small-signal gain, and its output power and PAE at P3dB (P1dB if the sweep stops short of 3 dB), with the
-     numbers in `--json`.
-   - A family measured at several sizes: see [Transistor families](#families).
-9. **Publish each device** so a schematic can place it: Model Composer's Export to Library, or
-   `create what=libraryPart cell=<model.cmodel> library=<kit> category=Devices part=<device>`
-   (`export part` on the command line). Publish again after a refit; every design on the kit picks it up.
-   A device parameter spelled differently on the part (the finger count is `N` and the unit width `W` on a
-   published FET) names it in `Instance`, and `check` on a schematic reports a placed device outside its validated
-   range. A transistor whose `Devices` entry has `Layout` `FET` and an `Artwork` is drawn by the FET generator
-   when Update Layout places it (see [its layout](#fet-layout)).
-10. **Design on the kit.** File ▸ New Workspace…, Technology ▸ Process kit…, or `create what=workspace
-    processKit=<kit>`. The workspace REFERENCES the kit, it never copies it: its technology is the kit's
-    `.ctech` and the kit's devices are a part library under the kit's name. A fix to the kit reaches every
-    design at its next open. If the kit moves, add it again under the same name (File ▸ Add Vendor
-    Library…, or `import library <kit> --into <workspace> --name <kit name>`): the parts and the
-    technology both follow, with no schematic edited.
-11. **Prove the kit.** On a workspace on it, a MIMCAP and a SPIRAL placed and simulated, a device placed
-    and a DC run converging, and an EM dry run reporting the kit's stackup.
+<h3 id="step-1">1. Inventory the delivery</h3>
+
+List what was delivered and sort it three ways:
+
+- **Documents**: the design manual (layer table, thicknesses, sheet resistances, capacitance density,
+  design-rule tables), the model handbook (device list, instance parameters, validated sizes, fit plots), and
+  any technology summary.
+- **Readable tool-kit files**: plain text a tool kit carries - a substrate stack file, a layer tech file, a
+  DRC deck, an LVS deck, a device-list text file.
+- **Measurement files**: DC-IV, multi-bias S-parameters, loadpull and power sweeps, intermodulation, noise.
+
+Encrypted model libraries, encrypted layout-generator code, binary layout databases and compiled model
+libraries are not used. They are not read, decrypted or executed: their formats are private to one tool and
+one kit version, and their licence covers that tool.
+
+| Tools | Done when |
+|---|---|
+| `find path=<delivery>` for the folders; your own file reading for documents and text; `reference model-data` for the measurement formats circuitRF reads; `model noun=import … dryRun=true` to see whether one measurement file reads, and as what | Every file is in one of the three lists or named as not used, and each device in the handbook has the measurement files that belong to it |
+
+[Traps for this step](#traps-1).
+
+<h3 id="step-2">2. Create the kit</h3>
+
+| Tools | Done when |
+|---|---|
+| `reference technologies` for a starting technology close to the process (same substrate, metal count); `create what=processKit path=<folder> name=<process> from=<technology>` (File ▸ New ▸ Process Kit…) | The call lists the paths it created: `<process>.ctech`, `models/`, `fits/` |
+
+The folder must be empty or not exist. The technology starts as a copy of the one named, renamed to the
+process; everything after this step replaces what it inherited.
+
+<h3 id="step-3">3. Layers, stackup, materials and films</h3>
+
+From the manual's layer table: each drawing layer's name and its stream number (`Key`). From the manual and
+the handbook: substrate, dielectric films, metals, vias, resistive films, their materials. Source each value
+as it is written (`Sources`), with the document, page and table.
+
+| Tools | Done when |
+|---|---|
+| `reference technology` for every field; `reference materials` for the material fields; `check path=<kit>/<process>.ctech` after each edit | `check` reports no errors, and the summary line counts the layers' and stackup's values as sourced |
+
+[Traps for this step](#traps-3).
+
+<h3 id="step-4">4. Cross-check</h3>
+
+Compare every value that also appears in a readable tool-kit file (a stack file restates thicknesses and
+permittivities with more digits). Add each derived figure the manual states - a capacitance density, a
+metal's sheet resistance - as a `Stated` entry.
+
+| Tools | Done when |
+|---|---|
+| `check path=<kit>/<process>.ctech` | No `tech.process.stated-disagrees` or `tech.process.stated-unresolved` warning is left that `Sources` does not explain |
+
+A disagreement is a finding: decide which document to believe and record why in that value's `Sources`
+entry. Never pick silently. [Traps for this step](#traps-4).
+
+<h3 id="step-5">5. Design rules and LVS devices</h3>
+
+Each rule row becomes a `DrcRule`, a `MustBeEmpty` rule on a derived region, or an `UncheckedRules` entry
+with its reason: [Design rules from a manual](#rules) has the mapping. Then draw a small layout per rule
+kind that breaks it once, and run it: a rule that catches nothing is written wrong. Add the process's
+transistors and diodes to `DeviceRules` so `lvs` reads them out of hand-drawn artwork.
+
+| Tools | Done when |
+|---|---|
+| `reference technology` (the rule kinds and the layer-expression grammar); `create what=workspace path=<scratch> name=drc processKit=<kit>` and your own writing of a `.clay` per rule (`reference layout`); `check path=<scratch .clay>` runs DRC on it; `lvs path=<cell> recognize=true` | Every rule number is in `DrcRules` or `UncheckedRules`; each test layout reports its rule once; `check` on the technology ends with *"N design rules checked, M NOT checked (…)"* and M is the count you expect |
+
+[Traps for this step](#traps-5).
+
+<h3 id="step-6">6. Check and source</h3>
+
+| Tools | Done when |
+|---|---|
+| `check path=<kit>/<process>.ctech`; `explain path=<kit>/<process>.ctech sources=true` | `check` exits with no errors; every warning left is one you can explain; `explain` lists nothing important under the values with no source |
+
+The summary line `check` ends with - *"Process: … ; D devices, K with a model; S of V process values have a
+source"* - is the progress meter for the whole kit.
+
+<h3 id="step-7">7. Devices</h3>
+
+Declare each device from the handbook in `Devices`: kind, terminals, parameters with their validated ranges
+(`Min`, `Max`, `Step`), validated sizes, and the measurement files behind it. Then fit each, one size at a
+time. The measurements import as delivered: multi-bias DC and S-parameter files in MDIF (`.mdf`, `.mdif`),
+Touchstone sets, and scalar loadpull power sweeps (`.sat`, one file per load, a folder as a set of loads).
+Keep the `.cmc` in `fits/` and export the model to `models/`.
+
+1. `model noun=new path=fits/fet.cmc kind=active network=classic-shell fingers=<N0> unitWidth="<W0> um"` -
+   N0 and W0 of the measured device.
+2. `model noun=import path=fits/fet.cmc source=<file> as=DcIv condition=["AmbientC=25","ReferencePlane=device"]`
+   for each DC file, `as=SParams` for each multi-bias S file, and `as=LargeSignal
+   condition=["LargeSignal.Measurement=PowerSweep"]` for each loadpull file, which is kept out of the fit and
+   used only to validate. Run each with `dryRun=true` first.
+3. `model noun=fit step=network` - `method=ColdFetThenMultiBias` when the S data has a forward-gate point at
+   Vds = 0, `MultiBias` otherwise. Read the report: a value reported poorly determined or at a bound is locked
+   in the `.cmc` (`Network.Variables.<name>.Lock`) only from independent evidence.
+4. `model noun=fit step=current`, then `step=charge`, then `noun=check-charge`. When the DC data stops below
+   the drain swing the circuit will reach, set `Steps.Current.Settings.Extrapolation` to `Tangent` first; when
+   it stops below gate turn-on, fit `Ig` with the `Diode` equation.
+5. Before validating a loadpull file, state where it was measured: `ReferencePlane` `probe` and the feed lines
+   as `TwoPorts` pads when the kit says the plane is at the probe tips, and `LargeSignal.IdQuiescent` when the
+   sweep was taken at a stated quiescent current.
+6. `model noun=export output=models/fet.cmodel`, then `model noun=validate` against every data set. Each
+   power sweep reports its small-signal gain and its output power and PAE at P3dB (P1dB if the sweep stops
+   short of 3 dB), with the numbers in the tool's result. S-parameters are compared at chosen biases and band with
+   `Steps.Validate.Settings` `SBiases` and `SBand`, and graded with `Tolerances.SVswr`.
+7. A family measured at several sizes: see [Transistor families](#families).
+8. Record the result in the device: its `Model`, the files it was fitted to and validated against, and in
+   its `Description` what misses and by how much.
+
+| Tools | Done when |
+|---|---|
+| `reference cmc`, `reference model-data`; the `model` tool's nouns above; `check path=<kit>/<process>.ctech` | `validate` meets the tolerances below on the held-out data, or misses by no more than the kit's own model does; `check` reports each device's model loading with its declared terminals |
+
+| Quantity, at the loadpull's bias and frequency | Tolerance |
+|---|---|
+| S11 and S22, across the measured bias grid | complex VSWR between model and measurement ≤ 1.2, with \|ΔS\| beside it |
+| Gain | ±0.5 dB |
+| Output power at compression | ±0.25 dB - P3dB when the sweep reaches 3 dB of compression, else P1dB, both down from the sweep's peak gain |
+| PAE at that point | ±3 points |
+
+[Traps for this step](#traps-7).
+
+<h3 id="step-8">8. Publish the devices</h3>
+
+| Tools | Done when |
+|---|---|
+| `create what=libraryPart cell=<kit>/fits/<device>.cmc library=<kit> category=Devices part=<device>` (Model Composer's Export to Library) | The part is listed under `Devices/` in the kit folder |
+
+Publish again after a refit; every design on the kit picks it up. A device parameter spelled differently on
+the part (the finger count is `N` and the unit width `W` on a published FET) names it in `Instance`, and
+`check` on a schematic reports a placed device outside its validated range. A transistor whose `Devices`
+entry has `Layout` `FET` and an `Artwork` is drawn by the FET generator when Update Layout places it (see
+[its layout](#fet-layout)). [Traps for this step](#traps-8).
+
+<h3 id="step-9">9. Prove the kit</h3>
+
+Design on it as a user would. `create what=workspace path=<dir> name=<name> processKit=<kit>` (File ▸ New
+Workspace…, Technology ▸ Process kit…). The workspace REFERENCES the kit, it never copies it: its technology
+is the kit's `.ctech` and the kit's devices are a part library under the kit's name. A fix to the kit reaches
+every design at its next open. If the kit moves, add it again under the same name (`import what=library
+path=<kit> into=<workspace> name=<kit name>`): the parts and the technology both follow.
+
+Then, with your own writing of a schematic and a test bench (`reference schematic`, `reference analyses`):
+
+| Run | Tools | Done when |
+|---|---|---|
+| A MIMCAP and a SPIRAL, S-parameters | `run analysis=sparam` | Converges; the capacitor's reactance agrees with the kit's capacitance density × area |
+| A placed FET, DC | `run analysis=dc` | Converges; the drain current at a measured bias agrees with the DC data |
+| The same FET, S-parameters | `run analysis=sparam` | Agrees with the multi-bias S data at that bias |
+| The same FET, a loadpull | `run analysis=lp` | Runs; its best load is near the measured one |
+| The layout, DRC | Update Layout, then `check path=<layout>` | The FET and the passives draw without a violation; the unchecked rules are named |
+| The layout, LVS | `lvs path=<cell>` | Layout and schematic agree |
+| An EM setup on the stackup | `run analysis=em dryRun=true` | Reports the kit's stackup and no refusal |
 
 <h2 id="rules">Design rules from a manual</h2>
 
@@ -230,7 +327,7 @@ A handbook declares each transistor family scalable in finger count `N` and unit
 it at a few sizes. A family is one model, fitted at one size and scaled to the rest:
 
 1. **Fit every measured size** as its own `.cmc` in `fits/`, each with its own `fingers` and `unitWidth`, as in
-   step 8 of [the method](#method). The network step at least; the base size (the one with the most data,
+   step 7 of [the method](#method). The network step at least; the base size (the one with the most data,
    usually the one with loadpull) all the way to export.
 2. **Choose the scaling rules from the sizes:** `model noun=scale path=fits/fet-4x50.cmc
    sizes=["fits/fet-2x50.cmc","fits/fet-4x100.cmc"]` (`model scale … --sizes a,b` on the command line). Each
@@ -288,99 +385,141 @@ the transistor `DeviceRules` entry, so the two agree on `NOF` and `UGW`.
 
 <h2 id="traps">Traps</h2>
 
-What goes wrong, how it shows, and what to do.
+What goes wrong, how it shows, and what to do, grouped by the step of [the method](#method) they belong to.
 
-- **A manual rounds a dielectric thickness.** The capacitance density it states will not match
-  ε₀·εr/t at the rounded thickness. Add the density as a `Stated` value; if a stack file gives a
-  thickness that reproduces it, prefer that and say so in `Sources`.
-- **A metal's conductivity disagrees with its sheet resistance.** Sheet resistance is per square,
-  thickness is per film, and 1/(σ·t) should match the stated sheet resistance within a few percent for
-  an evaporated or plated metal. A larger difference usually means the thickness in one document is a
-  different stack (with or without a plating or seed layer).
-- **One layer, two thicknesses.** A process may offer the same metal at two thicknesses as an option.
-  The option's rules are `Conditional`; the stackup describes the one the design uses.
+<h3 id="traps-1">Inventory (step 1)</h3>
+
+- **Model handbooks publish interfaces, not models.** Parameter names, validated sizes and
+  model-versus-measurement plots - no equations and no parameter values. The plots are images, not data, but
+  they show how close the kit's own model comes, and that is a fair bar for a fitted one. Read off the image, a
+  measured curve that agrees with the kit's measurement file to a few hundredths of a dB confirms the reading.
+- **A tool kit's "model accuracy" project holds a test setup**, not simulated results: data-file names and
+  bias sweeps, with nothing to compare against unless the commercial tool is run.
+- **Not every size has every measurement.** Loadpull is often taken at one or two sizes, and DC at several
+  temperatures at others. Choose the size to fit by its loadpull, because that is what validates it, and take
+  temperature from the sizes that carry it.
+- **A measurement folder mixes devices.** File names usually encode the device, its size, its variant (a
+  microstrip or a coplanar test structure) and the wafer. Group the files per device and size before
+  importing; a microstrip and a coplanar structure of one size are different reference planes.
+
+<h3 id="traps-3">Layers, stackup and materials (step 3)</h3>
+
+- **Rule numbers often encode a stream number**, which is not a layer name. Take layer names and stream
+  numbers from the manual's layer table only.
+- **One layer, two thicknesses.** A process may offer the same metal at two thicknesses as an option. The
+  option's rules are `Conditional`; the stackup describes the one the design uses.
 - **Optional layers.** A layer table may mark layers optional; rules on them apply only with the option.
-- ***min*, *max* and *fixed* share one column.** The column decides the rule's kind, not the wording of
-  its description. A *fixed* dimension is a minimum and a maximum at one value.
-- **Rule numbers often encode a stream number**, which is not a layer name. Match rules to layers by
-  name in the manual's layer table.
+
+<h3 id="traps-4">Cross-check (step 4)</h3>
+
+- **A manual rounds a dielectric thickness.** The capacitance density it states will not match ε₀·εr/t at the
+  rounded thickness. Add the density as a `Stated` value; if a stack file gives a thickness that reproduces
+  it, prefer that and say so in `Sources`.
+- **A metal's conductivity disagrees with its sheet resistance.** Sheet resistance is per square, thickness is
+  per film, and 1/(σ·t) should match the stated sheet resistance within a few percent for an evaporated or
+  plated metal. A larger difference usually means the thickness in one document is a different stack (with or
+  without a plating or seed layer).
+- **Two documents give one film two thicknesses.** A handbook's table for one structure may list a dielectric
+  thicker than the manual's capacitor dielectric: often a different film of the same material. Check which
+  layer each table is about before treating it as a disagreement.
+
+<h3 id="traps-5">Design rules (step 5)</h3>
+
+- ***min*, *max* and *fixed* share one column.** The column decides the rule's kind, not the wording of its
+  description. A *fixed* dimension is a minimum and a maximum at one value.
 - **Prose rules** ("must overlap", "forbidden without", "fingers are fed from one side") are either a
   `MustBeEmpty` rule on a derived region or a `Prose` unchecked rule a device's layout enforces.
-- **Length is the longer side.** `MinLength` and `MaxLength` measure each polygon's longer side. A
-  resistor shorter than it is wide has its current-carrying length on the short side, and its length rule
-  then measures its width. Where that can happen, keep the rule unchecked or measure a region whose long
-  side is the length.
+- **Length is the longer side.** `MinLength` and `MaxLength` measure each polygon's longer side. A resistor
+  shorter than it is wide has its current-carrying length on the short side, and its length rule then measures
+  its width. Where that can happen, keep the rule unchecked or measure a region whose long side is the length.
 - **A maximum enclosure measures the whole enclosing polygon.** `MaxEnclosure` from a metal to a via fails
-  wherever the metal runs on as a line. Use it where the enclosing layer is drawn only around the enclosed
-  one, such as a pad layer or an opening.
-- **Rules qualified "except ..." are about the exception.** A rule checked without its exception reports
-  every excepted device. If the exception has a layer of its own, subtract it from the region; if it does
-  not, the rule is `Conditional`.
+  wherever the metal runs on as a line. Use it where the enclosing layer is drawn only around the enclosed one,
+  such as a pad layer or an opening.
+- **Rules qualified "except ..." are about the exception.** A rule checked without its exception reports every
+  excepted device. If the exception has a layer of its own, subtract it from the region; if it does not, the
+  rule is `Conditional`.
+- **Rules stated in one direction only** ("in X-direction") have no rule kind; keep them `NoRuleKind`.
 - **Check every rule against a layout that breaks it.** A rule whose region names a layer the design never
   draws, or a two-region rule with its regions swapped, checks nothing and reports nothing.
-- **Validated sizes are a range, not a suggestion.** A fitted model used outside them is an
-  extrapolation; record the range in the device's parameters so `check` flags an instance outside it.
-- **Model handbooks publish interfaces, not models.** Parameter names, validated sizes and
-  model-versus-measurement plots - no equations and no parameter values. The plots are images, not data, but they
-  show how close the kit's own model comes, and that is a fair bar for a fitted one. Read off the image, a measured curve
-  that agrees with the kit's measurement file to a few hundredths of a dB confirms the reading. Compare your model with
-  the kit's model as well as with the measurement: where both miss the same way, the data does not hold what is missing.
-  Hold output power at compression to 0.25 dB of the measurement, and accept a larger miss only where the kit's own
-  model misses by as much.
-- **Bias at the instrument is not bias at the device.** Measurement files may record the bias at the
-  source, not at the device's terminals. Model Composer records where each data set's bias was measured;
-  set it before fitting.
-- **Loadpull files state harmonic loads.** A power sweep at a load that is not 50 Ω usually also states
-  the second-harmonic source and load. A comparison that leaves those at 50 Ω compares a different
-  circuit.
-- **The reference plane is stated per file.** A loadpull or S-parameter file says where its plane is
-  (at the device, or at the probe tips with pads). Two files with different planes are not comparable
-  until one is moved; check the header of each before fitting or validating.
-- **A file's own reference plane can disagree with the kit's measurement notes.** A loadpull header may say
-  the device while the kit documents a probe-tip plane with a short feed line each side. The kit's note wins.
-  A sweep at a strongly mismatched load shows which is right: its small-signal gain is off by decibels at
-  the wrong plane. State it as `ReferencePlane` `probe`, with each feed line as a `TwoPorts` pad.
+- **A DRC deck is a cross-check, not the source.** A tool's deck restates the rules in its own language and
+  often adds checks the manual does not state, or merges two rows into one check. Write rules from the
+  manual's tables and use the deck to catch a misread value.
+
+<h3 id="traps-7">Devices (step 7)</h3>
+
+*Before fitting*
+
+- **Validated sizes are a range, not a suggestion.** A fitted model used outside them is an extrapolation;
+  record the range in the device's parameters so `check` flags an instance outside it.
+- **Bias at the instrument is not bias at the device.** Measurement files may record the bias at the source,
+  not at the device's terminals. Model Composer records where each data set's bias was measured; set it before
+  fitting.
+- **The reference plane is stated per file.** A loadpull or S-parameter file says where its plane is (at the
+  device, or at the probe tips with pads). Two files with different planes are not comparable until one is
+  moved; check the header of each before fitting or validating.
+- **A file's own reference plane can disagree with the kit's measurement notes.** A loadpull header may say the
+  device while the kit documents a probe-tip plane with a short feed line each side. The kit's note wins. A
+  sweep at a strongly mismatched load shows which is right: its small-signal gain is off by decibels at the
+  wrong plane. State it as `ReferencePlane` `probe`, with each feed line as a `TwoPorts` pad.
 - **Data sets from different wafers differ in threshold.** A loadpull taken on one wafer at a stated quiescent
   current, and DC and S-parameters from another, disagree at the same gate voltage. Bias the model for the
   loadpull's quiescent current with `LargeSignal.IdQuiescent`; validation reports the gate voltage it found.
+- **A file's header can disagree with its name** about the bias or the quiescent current. Read both; the
+  header of the data block is usually the measured value.
+
+*Fitting*
+
 - **A multi-bias S grid that stops short of forward gate conduction has no cold forward point.** The cold-FET
   network fit refuses, and the multi-bias fit cannot separate the source and drain resistances from the
   channel; it reports them poorly determined or at zero. The DC on-resistance extrapolated to full gate drive
   bounds their sum, never their split.
-- **DC that stops below gate turn-on leaves the gate diode unseen.** An ANN gate current is continued
-  linearly past its data, which turns the diode into a weak resistor. Fit `Ig` with the `Diode` equation
-  (`Steps.Current.Settings.Ig`: `{"Method": "Equation", "Template": "Diode"}`), and compare the gate current
-  in the loadpull files: it is the first quantity to show a diode the data never reached.
+- **DC that stops below gate turn-on leaves the gate diode unseen.** An ANN gate current is continued linearly
+  past its data, which turns the diode into a weak resistor. Fit `Ig` with the `Diode` equation
+  (`Steps.Current.Settings.Ig`: `{"Method": "Equation", "Template": "Diode"}`), and compare the gate current in
+  the loadpull files: it is the first quantity to show a diode the data never reached.
 - **DC and S that stop below the drain swing** leave the high-voltage half of a large-signal swing
-  extrapolated. Kits commonly measure to a little above the supply, while a class-AB swing reaches about twice it.
-  The default extrapolation adds a conductance that grows with distance from the data, which keeps Newton near the
-  data. At the top of such a swing it draws amperes the device does not, so output power and efficiency come out low
-  and the drain current rises too fast with drive. Set `Steps.Current.Settings.Extrapolation` to `Tangent` and
-  export again: the current then continues along its slope. A large drain swing at 1 GHz with fixed gate bias shows
-  the difference in one harmonic-balance run.
+  extrapolated. Kits commonly measure to a little above the supply, while a class-AB swing reaches about twice
+  it. The default extrapolation adds a conductance that grows with distance from the data, which keeps Newton
+  near the data. At the top of such a swing it draws amperes the device does not, so output power and
+  efficiency come out low and the drain current rises too fast with drive. Set
+  `Steps.Current.Settings.Extrapolation` to `Tangent` and export again: the current then continues along its
+  slope. A large drain swing at 1 GHz with fixed gate bias shows the difference in one harmonic-balance run.
 - **DC transconductance is not RF transconductance.** When the model's S21 is high and its S22 large at the
-  operating bias across the whole band, the DC currents carry a dispersion the RF does not have. A `Dispersion` fit
-  addresses it, but under drive it needs the `Tangent` extrapolation too: the slow term follows the average of
-  `IdDC − IdRF`, so a wall in `IdRF` shifts the whole waveform. Check that its harmonic-balance runs converge at
-  every drive.
+  operating bias across the whole band, the DC currents carry a dispersion the RF does not have. A `Dispersion`
+  fit addresses it, but under drive it needs the `Tangent` extrapolation too: the slow term follows the average
+  of `IdDC − IdRF`, so a wall in `IdRF` shifts the whole waveform. Check that its harmonic-balance runs converge
+  at every drive.
+- **Sizes of one width cannot separate the width rules.** With two finger counts at one unit width only,
+  `perFinger` and `perPeriphery` predict the same thing, and `model scale` reports a tie and keeps the current
+  rule. A size of another width settles it; without one, the rule for `W` is an assumption, and the device's
+  `Description` should say so.
+- **A per-size network fit that is poorly determined poisons the rule choice.** A resistance at its bound at one
+  size (zero, for lack of a cold forward point) reads as a rule nothing explains. Lock it to the same evidence
+  at every size, or leave that value out of the choice by tying it.
+
+*Validating*
+
+- **Choose the model before looking at the loadpull.** When two fits differ, pick between them on the fit
+  data's own reports (network cost, current RMS, held-out DC), then validate the one chosen. A choice made by
+  looking at the held-out data makes it fit data.
+- **Loadpull files state harmonic loads.** A power sweep at a load that is not 50 Ω usually also states the
+  second-harmonic source and load. A comparison that leaves those at 50 Ω compares a different circuit.
+- **A loadpull file states the harmonics it controlled.** Validation terminates the ones it does not state with
+  a short; a comparison past the first few harmonics is only as good as that assumption.
+- **Gate current turns positive at high drive.** Near compression the gate conducts forward, and a power
+  sweep's input current changes sign. A model fitted without the gate diode follows gain and power until that
+  point and then departs from both.
 - **VSWR between two near-open reflections is ill-conditioned.** At low frequency a transistor's input is close
   to |Γ| = 1, and a fraction of a degree reads as a large VSWR. Compare reflections at the operating frequency
   and its harmonics.
-- **A loadpull file states the harmonics it controlled.** Validation terminates the ones it does not state
-  with a short; a comparison past the first few harmonics is only as good as that assumption.
-- **Gate current turns positive at high drive.** Near compression the gate conducts forward, and a
-  power sweep's input current changes sign. A model fitted without the gate diode follows gain and power
-  until that point and then departs from both.
-- **Sizes of one width cannot separate the width rules.** With 2×50 and 4×50 µm only, `perFinger` and
-  `perPeriphery` predict the same thing, and `model scale` reports a tie and keeps the current rule. A size
-  of another width (4×100) settles it; without one, the rule for `W` is an assumption, and the device's
-  `Description` should say so.
-- **A per-size network fit that is poorly determined poisons the rule choice.** A resistance at its bound
-  at one size (zero, for lack of a cold forward point) reads as a rule nothing explains. Lock it to the
-  same evidence at every size, or leave that value out of the choice by tying it.
-- **The validated sizes of the PCell are the model's.** The generator draws any `N` and `W`; outside the
-  device's parameter range `check` reports the placed instance, and the model there is an extrapolation.
-- **A kit with no published device adds only its technology** to a new workspace: there is no part
-  library to reference yet. Publish, then add the kit again.
-- **A tool kit's "model accuracy" project holds a test setup**, not simulated results: data-file names
-  and bias sweeps, with nothing to compare against unless the commercial tool is run.
+- **Compare with the kit's own model as well as with the measurement.** Where both miss the same way, the data
+  does not hold what is missing. Hold output power at compression to 0.25 dB of the measurement, and accept a
+  larger miss only where the kit's own model misses by as much.
+
+<h3 id="traps-8">Publishing and designing (steps 8 and 9)</h3>
+
+- **The validated sizes of the layout generator are the model's.** The generator draws any `N` and `W`;
+  outside the device's parameter range `check` reports the placed instance, and the model there is an
+  extrapolation.
+- **A kit with no published device adds only its technology** to a new workspace: there is no part library to
+  reference yet. Publish, then add the kit again.
