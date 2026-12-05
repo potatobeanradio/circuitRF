@@ -2565,6 +2565,14 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 MatrixFormatImpedance = m.MatrixFormatImpedance,
                 Style                 = m.Style,
                 UseNormalizedImpedance= m.UseNormalizedImpedance,
+                // Issue #100: each written only when the stored Norm Z switch does not already say it.
+                ImpedanceReference    = m.ImpedanceReference == Marker.NormZReference(m, t.IsContourTrace) ? null : m.ImpedanceReference,
+                ImpedanceReferenceValue = m.ImpedanceReference == MarkerImpedanceReference.Value
+                                        ? ComplexStringHelper.Format(m.ImpedanceReferenceValue, "R") : null,
+                ImpedanceReferencePort  = m.ImpedanceReference == MarkerImpedanceReference.Port && m.ImpedanceReferencePort > 0
+                                        ? m.ImpedanceReferencePort : null,
+                ReadAdmittance        = m.ReadAdmittance,
+                Readouts              = m.Readouts == MarkerReadouts.None ? null : m.Readouts,
                 MaximumFractionDigits = m.MaximumFractionDigits,
                 IsMulti               = m.IsMulti,
                 IsDelta               = m.IsDelta,

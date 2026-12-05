@@ -675,6 +675,14 @@ public sealed class SmithMarker
     /// here because this tool invites the same mistake.</summary>
     public bool   VswrEnabled { get; set; }
     public double VswrValue   { get; set; } = 2.0;
+
+    // Issue #100: what the impedance row is read against and the extra reflection rows — Marker's
+    // ImpedanceReference (a member name), ImpedanceReferenceValue ("75", "57+j19"), ReadAdmittance and Readouts.
+    // Null and false are the defaults, and are not written.
+    public string? ImpedanceReference      { get; set; }
+    public string? ImpedanceReferenceValue { get; set; }
+    public bool    ReadAdmittance          { get; set; }
+    public string? Readouts                { get; set; }
 }
 
 // ── the document ─────────────────────────────────────────────────────────────

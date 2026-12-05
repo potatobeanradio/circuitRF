@@ -231,6 +231,11 @@ public static class PlotConfigLoader
                     VswrEnabled            = mc.VswrEnabled,
                     VswrValue              = mc.VswrValue,
                 };
+                marker.ImpedanceReference = mc.ImpedanceReference ?? Marker.NormZReference(marker, isContourTrace);
+                if (ComplexStringHelper.TryParse(mc.ImpedanceReferenceValue, out var zv)) marker.ImpedanceReferenceValue = zv;
+                marker.ImpedanceReferencePort = mc.ImpedanceReferencePort ?? 0;
+                marker.ReadAdmittance         = mc.ReadAdmittance;
+                marker.Readouts               = mc.Readouts ?? MarkerReadouts.None;
                 tr.Markers.Add(marker);
             }
         }

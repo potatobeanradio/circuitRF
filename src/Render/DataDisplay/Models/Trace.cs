@@ -3800,7 +3800,7 @@ namespace CircuitRF.Render.DataDisplay
             lines.Add((DbFloor.Label(desc, WithValueUnit(val)), false));
 
             if (MarkerShowsImpedance(m))
-                lines.Add((GetMarkerImpedanceString(m), false));
+                foreach (var row in MarkerReflectionRows(m)) lines.Add((row, false));
 
             // Multi-marker rows: the same X sample read on every other trace in the plot.
             // Cube traces are keyed by X-index, not frequency, so this uses the cube path.
@@ -4164,7 +4164,9 @@ namespace CircuitRF.Render.DataDisplay
             if (curveIndex < 0 || curveIndex >= FamilyCurves.Count) return "";
             var fc = FamilyCurves[curveIndex];
             if (_cubeXValues is null || xIndex < 0 || xIndex >= _cubeXValues.Length) return "";
-            string f = $"{fmt}{fracDigits}";
+            // As FormatCubeCell: "S3" is no .NET specifier, so Engineering would have thrown here.
+            string f = fmt == PrecisionFormat.S ? "G6" : $"{fmt}{fracDigits}";
+            string Num(double v) => fmt.Format(v, fracDigits);
 
             if (fc.RawComplex is { } cz)
             {
@@ -4178,11 +4180,11 @@ namespace CircuitRF.Render.DataDisplay
                     CubeTransform.dB20  => DbFloor.Format(DbFloor.Db20(z.Magnitude), f),
                     CubeTransform.dB10 or CubeTransform.dB
                                         => DbFloor.Format(DbFloor.Db10(z.Magnitude), f),
-                    CubeTransform.Mag   => z.Magnitude.ToString(f),
-                    CubeTransform.Phase => (z.Phase * 180.0 / Math.PI).ToString(f),
-                    CubeTransform.Real  => z.Real.ToString(f),
-                    CubeTransform.Imag  => z.Imaginary.ToString(f),
-                    _                   => z.Magnitude.ToString(f),
+                    CubeTransform.Mag   => Num(z.Magnitude),
+                    CubeTransform.Phase => Num(z.Phase * 180.0 / Math.PI),
+                    CubeTransform.Real  => Num(z.Real),
+                    CubeTransform.Imag  => Num(z.Imaginary),
+                    _                   => Num(z.Magnitude),
                 };
             }
 
@@ -4198,7 +4200,7 @@ namespace CircuitRF.Render.DataDisplay
                     CubeTransform.Mag  => Math.Abs(v),
                     _                  => v,
                 };
-                return y.ToString(f);
+                return Num(y);
             }
 
             return "";
@@ -4317,7 +4319,6 @@ namespace CircuitRF.Render.DataDisplay
         public string MuString(Marker m)
         {
             if (IsCubeBound) return "";
-            string fmt = $"{m.FormatString.ToString()}{m.MaximumFractionDigits}";
             int fi = Array.FindIndex(Data.Frequencies, f => f == m.Freq);
             if (fi < 0) return "Stability=NaN";
 
@@ -4339,7 +4340,7 @@ namespace CircuitRF.Render.DataDisplay
             {
                 double v = RfCore.Data.NetworkMetrics.TwoPortMetric(
                     Data.Matrices, z0PerPort, metric.Value, InputPort, OutputPort)[fi];
-                return label + v.ToString(fmt);
+                return label + m.FormatString.Format(v, m.MaximumFractionDigits);
             }
             catch (ArgumentException)
             {
@@ -4352,25 +4353,91 @@ namespace CircuitRF.Render.DataDisplay
                 ? IsCubeReflectionElement
                 : Row == Col && YAxisIsComplexValue);
 
-        /// <summary>Shared impedance formula — Γ (or S(i,i)) at a reference Z0, both the plain and
-        /// normalized forms. One formatter for the network and cube-bound paths (brief-dd-z0-
-        /// renormalization.md §5: "do not add a second impedance formatter").
+        /// <summary>The input impedance a reflection Γ stands for at a port of reference <paramref name="z0"/>, the
+        /// power-wave inverse (Z0* + Z0·Γ)/(1 − Γ): what the port actually looks into. One formula for the network, cube
+        /// and derived paths (brief-dd-z0-renormalization.md §5: "do not add a second impedance formatter").</summary>
+        private static Complex PortImpedance(Complex s, Complex z0) => z0 * (z0.Conjugate() / z0 + s) / (Complex.One - s);
+
+        /// <summary>
+        /// The marker's impedance row for reflection <paramref name="gamma"/>, read against the marker's
+        /// <see cref="Marker.ImpedanceReference"/> (issue #100), and the value it prints. <paramref name="portZ"/> is the
+        /// Port reading, already computed by the caller's own formula; <paramref name="portZ0"/> and
+        /// <paramref name="portNumber"/> (0 when the Γ is not a port's) name that reference in the row.
         ///
-        /// <para><b>Spelled with <see cref="Marker.FormatImpedanceComplex"/>, not
-        /// <see cref="Marker.FormatComplex"/></b> — an impedance carries its OWN format, because it
-        /// is not the quantity the trace plots. It used to borrow the marker's Γ/S format, which on
-        /// an ordinary Rect plot of S(1,1) is dB (the marker takes its format from the y-axis), so the
-        /// termination read "33.7 dB ∠-14° Ω" — a decibel impedance, which is not a quantity. The
-        /// contour path already formatted its own Z row this way; this is the same call, in the one
-        /// place the network and cube readouts share.</para></summary>
-        private static string FormatImpedance(Complex s, Complex z0, Marker m)
+        /// <para><b>The reference is always printed</b>, because the same Γ reads 72.7−j23.2 Ω against a 57+j19 Ω
+        /// port, 1.276−j0.073 on the chart and 63.8−j3.66 Ω against 50 Ω, and a bare number does not say which.</para>
+        ///
+        /// <para><b>Spelled with <see cref="Marker.FormatImpedanceComplex"/>, not <see cref="Marker.FormatComplex"/></b>
+        /// — an impedance carries its OWN format, because it is not the quantity the trace plots. It used to borrow the
+        /// marker's Γ/S format, which on an ordinary Rect plot of S(1,1) is dB, so the termination read
+        /// "33.7 dB ∠-14° Ω" — a decibel impedance, which is not a quantity.</para>
+        /// </summary>
+        private (string Row, Complex Value) ImpedanceRow(string lead, Marker m, Complex gamma, Complex portZ,
+                                                         Complex portZ0, int portNumber)
         {
-            var Z  = z0 * (z0.Conjugate() / z0 + s) / (Complex.One - s);
-            var Zn = Z / z0;
-            return m.UseNormalizedImpedance
-                ? $"impedance=Z0*({m.FormatImpedanceComplex(Zn)})"
-                : DbFloor.Label("impedance", m.FormatImpedanceComplex(Z)) + " Ω";
+            if (double.IsNaN(gamma.Real) || double.IsNaN(gamma.Imaginary)) return ($"{lead}=NaN", gamma);
+            var chart = (Complex.One + gamma) / (Complex.One - gamma);
+            var (value, unit, reference) = m.ImpedanceReference switch
+            {
+                MarkerImpedanceReference.Chart => (chart, "", "chart"),
+                MarkerImpedanceReference.Value => (m.ImpedanceReferenceValue * chart, " Ω", Ohms(m.ImpedanceReferenceValue)),
+                // A port this trace does not have (the marker was moved onto another trace) reads at its own port.
+                _ when m.ImpedanceReferencePort is > 0 and var p && MarkerReferencePorts(m).Contains(p)
+                       && MarkerReferenceZ0(PortIndexOf(p)) is var zn
+                    => (PortImpedance(gamma, zn), " Ω", $"port {p}: {Ohms(zn)}"),
+                _ => (portZ, " Ω", portNumber > 0 ? $"port {portNumber}: {Ohms(portZ0)}" : Ohms(portZ0)),
+            };
+            if (m.ReadAdmittance)
+            {
+                value = Complex.One / value;
+                unit  = unit.Length == 0 ? "" : " S";
+                lead  = lead == "Z" ? "Y" : "admittance";
+            }
+            return (DbFloor.Label(lead, m.FormatImpedanceComplex(value)) + unit + $" ({reference})", value);
+
+            static string Ohms(Complex z) => ComplexStringHelper.Format(z, "G4") + " Ω";
         }
+
+        /// <summary>
+        /// The impedance row and the reflection rows the marker asks for (<see cref="Marker.Readouts"/>): VSWR, return
+        /// loss and mismatch loss of <paramref name="gamma"/> — the Γ the trace plots, in its own reference — and the Q
+        /// of the row's own value, |X|/R, which does depend on the chosen reference.
+        /// </summary>
+        private List<string> ReflectionRows(string lead, Marker m, Complex gamma, Complex portZ, Complex portZ0, int portNumber)
+        {
+            var (row, value) = ImpedanceRow(lead, m, gamma, portZ, portZ0, portNumber);
+            var rows = new List<string> { row };
+            if (m.Readouts == MarkerReadouts.None) return rows;
+            double g = gamma.Magnitude;
+            string Num(double v) => m.FormatString.Format(v, m.MaximumFractionDigits);
+            if (m.Readouts.HasFlag(MarkerReadouts.Vswr))
+                rows.Add("VSWR=" + Num(g < 1 ? (1 + g) / (1 - g) : double.PositiveInfinity));
+            if (m.Readouts.HasFlag(MarkerReadouts.ReturnLoss))
+                rows.Add($"RL={Num(-DbFloor.Db20(g))} dB");
+            if (m.Readouts.HasFlag(MarkerReadouts.MismatchLoss))
+                rows.Add($"ML={Num(-DbFloor.Db10(1 - g * g))} dB");
+            if (m.Readouts.HasFlag(MarkerReadouts.Q))
+                rows.Add("Q=" + Num(Math.Abs(value.Imaginary) / value.Real));
+            return rows;
+        }
+
+        /// <summary>The position in <see cref="SourceZ0PerPort"/> of port NUMBER <paramref name="port"/>.</summary>
+        private int PortIndexOf(int port) => SourcePortNumbers is { } nums ? Array.IndexOf(nums, port) : port - 1;
+
+        /// <summary>The OTHER ports a marker's impedance row can be read against, by number: those of a network or
+        /// cube-bound reflection trace, less the marker's own. Empty for a derived locus, a contour and a free marker,
+        /// which are not at a port.</summary>
+        public IReadOnlyList<int> MarkerReferencePorts(Marker m)
+        {
+            if (m.FreePosition || IsDerived || IsContourTrace || !MarkerShowsImpedance(m)) return [];
+            var ports = SourcePortNumbers ?? Enumerable.Range(1, SourceZ0PerPort?.Length ?? Data.Ports).ToArray();
+            return ports.Where(p => p != ReflectionPortNumber).ToArray();
+        }
+
+        /// <summary>The number of the port a reflection marker on this trace reads at; 0 for a derived locus.</summary>
+        private int ReflectionPortNumber => IsDerived ? 0
+            : IsCubeBound ? (IsCubeReflectionElement ? Slice!.First(s => s.AxisName == "i").Index + 1 : 0)   // pinned "i" = port NUMBER − 1
+            : SourcePortNumbers is { } nums && Row < nums.Length ? nums[Row] : Row + 1;
 
         /// <summary>The 0-based position in <see cref="SourceZ0PerPort"/> of the port a cube-bound
         /// reflection element (S(i,i)) reads; -1 when the trace is not one. The pinned "i" slice holds
@@ -4411,22 +4478,36 @@ namespace CircuitRF.Render.DataDisplay
         /// happens to mirror.</summary>
         public Complex MarkerZ0 => MarkerReferenceZ0(IsCubeBound ? CubeReflectionPortIndex : Row);
 
-        public string GetMarkerImpedanceString(Marker m)
+        public string GetMarkerImpedanceString(Marker m) => MarkerReflection(m) is { } r
+            ? ImpedanceRow("impedance", m, r.Gamma, PortImpedance(r.Gamma, r.Z0), r.Z0, r.Port).Row
+            : "";
+
+        /// <summary>The impedance row and the reflection rows of a marker on this trace; empty when it reads none.</summary>
+        private List<string> MarkerReflectionRows(Marker m) => MarkerReflection(m) is { } r
+            ? ReflectionRows("impedance", m, r.Gamma, PortImpedance(r.Gamma, r.Z0), r.Z0, r.Port)
+            : [];
+
+        /// <summary>
+        /// The Γ a reflection marker reads, the reference it is plotted in, and that port's number (0 when the Γ is not a
+        /// port's). Null when the trace has nothing to read; a NaN Γ when the marker has no sample.
+        /// </summary>
+        private (Complex Gamma, Complex Z0, int Port)? MarkerReflection(Marker m)
         {
+            var noSample = (new Complex(double.NaN, double.NaN), Complex.Zero, 0);
             if (IsCubeBound)
             {
-                if (!IsCubeReflectionElement || _cubeComplexValues is null) return "";
+                if (!IsCubeReflectionElement || _cubeComplexValues is null) return null;
                 int xIdx = _lastPlotType == PlotType.Table
                     ? NearestCubeXIndex(m.Freq) : CubeMarkerSample(m).Sample;
-                if (xIdx < 0 || xIdx >= _cubeComplexValues.Length) return "impedance=NaN";
+                if (xIdx < 0 || xIdx >= _cubeComplexValues.Length) return noSample;
                 // §1 already renormalized _cubeComplexValues upstream when Override is ON
                 // (PlotInspectorViewModel.ResolveNetworkParamCube); with Override off they are the
                 // source's own values, so the readout must use that port's own reference.
-                return FormatImpedance(_cubeComplexValues[xIdx], MarkerReferenceZ0(CubeReflectionPortIndex), m);
+                return (_cubeComplexValues[xIdx], MarkerReferenceZ0(CubeReflectionPortIndex), ReflectionPortNumber);
             }
 
             int fi = Array.FindIndex(Data.Frequencies, f => f == m.Freq);
-            if (fi < 0) return "impedance=NaN";
+            if (fi < 0) return noSample;
 
             // Derived (stability-circle) traces FIRST — the marker sits on a Γ-plane locus, so its
             // impedance comes from the marker POSITION at the locus's own uniform-real reference,
@@ -4435,8 +4516,7 @@ namespace CircuitRF.Render.DataDisplay
             // does not even move when the marker does. The per-port branch in particular used to
             // swallow every derived trace on a non-uniform source.
             if (IsDerived)
-                return FormatImpedance(new Complex(m.PositionStatic.X, m.PositionStatic.Y),
-                                       DerivedGammaReferenceZ0, m);
+                return (new Complex(m.PositionStatic.X, m.PositionStatic.Y), DerivedGammaReferenceZ0, 0);
 
             // Per-port (unusual) path: with Override ON, renormalize to the trace's Z0 before
             // reading out — §2. With Override off nothing is renormalized and the readout is against
@@ -4444,16 +4524,16 @@ namespace CircuitRF.Render.DataDisplay
             if (SourceZ0IsUnusual && SourceZ0PerPort is { } sourceZ0 && Row < sourceZ0.Length)
             {
                 if (!Z0OverrideEnabled)
-                    return FormatImpedance(Data.Matrices[fi][Row, Col], sourceZ0[Row], m);
+                    return (Data.Matrices[fi][Row, Col], sourceZ0[Row], ReflectionPortNumber);
                 Complex s = RFNetwork.SToS(Data.Matrices[fi], sourceZ0, RFNetwork.Z0Array(Z0, Data.Ports))[Row, Col];
-                return FormatImpedance(s, Z0, m);
+                return (s, Z0, ReflectionPortNumber);
             }
 
             // Uniform/legacy path (unchanged apart from the Override gate). The derived case is
             // handled above, so the element read is unconditional here.
             var refZ0 = MarkerReferenceZ0(Row);
             Mat<Complex> temp = RFNetwork.Convert(Data.Matrices[fi], Data.Type, Data.Z0, MatrixType, refZ0);
-            return FormatImpedance(temp[Row, Col], refZ0, m);
+            return (temp[Row, Col], refZ0, ReflectionPortNumber);
         }
 
         /// <param name="plotTraces">Every trace in the plot the info box belongs to, in the order they
@@ -4495,12 +4575,9 @@ namespace CircuitRF.Render.DataDisplay
                 var g = new Complex(m.PositionStatic.X, m.PositionStatic.Y);
                 var z0 = Z0 == Complex.Zero ? new Complex(50, 0) : Z0;
                 coordinateIndices?.AddRange([1, 2]);
-                return
-                [
-                    (m.MarkerString, true),
-                    (DbFloor.Label("Γ", m.FormatComplex(g)), false),
-                    (DbFloor.Label("Z", m.FormatImpedanceComplex(RfHelpers.G2Z(g) * z0)) + " Ω", false),
-                ];
+                var free = new List<(string, bool)> { (m.MarkerString, true), (DbFloor.Label("Γ", m.FormatComplex(g)), false) };
+                foreach (var row in ReflectionRows("Z", m, g, RfHelpers.G2Z(g) * z0, z0, 0)) free.Add((row, false));
+                return free;
             }
 
             if (IsContourTrace && ContourData is { } cd)
@@ -4525,13 +4602,19 @@ namespace CircuitRF.Render.DataDisplay
                 // goes into a matching network. Γ follows it only on a Γ plane (Smith/Polar), where it
                 // is a second reading of the same point; on a Rect contour the coordinate IS the
                 // impedance and a Γ row would just repeat the row above.
+                // The Γ the other references and the VSWR rows read: on a Rect contour, the coordinate's against the
+                // Z0 ContourImpedance uses on the Γ plane.
+                var cz0 = Z0 == Complex.Zero ? new Complex(50, 0) : Z0;
+                var gamma = cd.GammaPlane ? coord : RfHelpers.Z2G(coord / cz0);
+                var rows = ReflectionRows("Z", m, gamma, ContourImpedance(coord), cz0, 0);
                 coordinateIndices?.Add(lines.Count);
-                lines.Add((DbFloor.Label("Z", m.FormatImpedanceComplex(ContourImpedance(coord))) + " Ω", false));
+                lines.Add((rows[0], false));
                 if (cd.GammaPlane)
                 {
                     coordinateIndices?.Add(lines.Count);
                     lines.Add((DbFloor.Label("Γ", m.FormatComplex(coord)), false));
                 }
+                for (int r = 1; r < rows.Count; r++) lines.Add((rows[r], false));
                 return lines;
             }
 
@@ -4562,7 +4645,7 @@ namespace CircuitRF.Render.DataDisplay
             };
             coordinateIndices?.Add(1);
             if (MarkerShowsImpedance(m))
-                standardLines.Add((GetMarkerImpedanceString(m), false));
+                foreach (var row in MarkerReflectionRows(m)) standardLines.Add((row, false));
             if (IsStabilityCircle)
                 standardLines.Add((MuString(m), false));
 

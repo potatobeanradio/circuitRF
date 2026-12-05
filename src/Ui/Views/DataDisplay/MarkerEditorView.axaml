@@ -199,9 +199,9 @@
                          KeyDown="OnVswrValueKeyDown"/>
             </Grid>
 
-            <!-- Format, Impedance format and Norm Z share one row — three narrow controls that were
-                 three full-width rows, on a 250 px flyout. A horizontal StackPanel and not a Grid on
-                 purpose: each of the three has its own visibility gate and they are independent (a
+            <!-- Format, Impedance format, Reference and Y share one row — narrow controls that would be
+                 full-width rows on a 250 px flyout. A horizontal StackPanel and not a Grid on
+                 purpose: each has its own visibility gate and they are independent (a
                  Rect plot hides the Γ selector and keeps the other two), and StackPanel drops the
                  spacing of a collapsed child where an Auto column would leave its gap behind.
                  The combo boxes are as wide as "mA" / "RI" / "dB" needs — the chevron is already
@@ -242,14 +242,67 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- Normalize — bottom-aligned so it sits on the combo boxes' line, not the labels'. -->
+                <!-- What the impedance row is read against (issue #100): the port's own reference, the chart, a
+                     value or another port. Only the readout changes; Z0 Override on the trace card moves the curve. -->
+                <StackPanel Spacing="3" IsVisible="{Binding ShowImpedanceFormatSelector}">
+                    <TextBlock Text="Reference" Classes="label"/>
+                    <ComboBox ItemsSource="{Binding ReferenceItems}"
+                              SelectedItem="{Binding SelectedReference}"
+                              Width="48" MinWidth="0"
+                              HorizontalAlignment="Left"
+                              ToolTip.Tip="What the impedance row is read against: Port is the port's own reference (the true input impedance), Chart is normalised as the grid reads, Value is a chosen impedance, Port n is another port's reference">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ImpedanceReferenceItem">
+                                <TextBlock Text="{Binding Label}" FontSize="10"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+
+                <!-- Admittance — bottom-aligned so it sits on the combo boxes' line, not the labels'. -->
                 <ToggleButton Classes="seg-btn"
-                              IsChecked="{Binding UseNormalized, Mode=TwoWay}"
+                              IsChecked="{Binding ReadAdmittance, Mode=TwoWay}"
                               HorizontalAlignment="Left"
                               VerticalAlignment="Bottom"
-                              IsVisible="{Binding ShowNormZ}"
-                              ToolTip.Tip="Normalize to reference impedance">
-                    Norm Z
+                              IsVisible="{Binding ShowImpedanceFormatSelector}"
+                              ToolTip.Tip="Read the row as an admittance, Y = 1/Z">
+                    Y
+                </ToggleButton>
+            </StackPanel>
+
+            <!-- The impedance a Value reference reads against; Enter commits. -->
+            <Grid ColumnDefinitions="Auto,8,*" IsVisible="{Binding ShowReferenceValue}">
+                <TextBlock Grid.Column="0" Text="Value (Ω)" Classes="label"/>
+                <TextBox Grid.Column="2"
+                         x:Name="ReferenceValueTextBox"
+                         Text="{Binding ReferenceValueText}"
+                         KeyDown="OnReferenceValueKeyDown"
+                         ToolTip.Tip="50, 75 or a complex value such as 57+j19"/>
+            </Grid>
+
+            <!-- Extra reflection rows in the info box -->
+            <StackPanel Orientation="Horizontal" Spacing="4"
+                        IsVisible="{Binding ShowImpedanceFormatSelector}">
+                <TextBlock Text="Show" Classes="label" Margin="0,0,4,0"/>
+                <ToggleButton Classes="seg-btn"
+                              IsChecked="{Binding ShowVswrReadout, Mode=TwoWay}"
+                              ToolTip.Tip="Add the VSWR of the plotted reflection to the info box">
+                    VSWR
+                </ToggleButton>
+                <ToggleButton Classes="seg-btn"
+                              IsChecked="{Binding ShowReturnLoss, Mode=TwoWay}"
+                              ToolTip.Tip="Add the return loss of the plotted reflection to the info box">
+                    RL
+                </ToggleButton>
+                <ToggleButton Classes="seg-btn"
+                              IsChecked="{Binding ShowMismatchLoss, Mode=TwoWay}"
+                              ToolTip.Tip="Add the mismatch loss of the plotted reflection to the info box">
+                    ML
+                </ToggleButton>
+                <ToggleButton Classes="seg-btn"
+                              IsChecked="{Binding ShowQ, Mode=TwoWay}"
+                              ToolTip.Tip="Add Q = |X|/R of the impedance row to the info box">
+                    Q
                 </ToggleButton>
             </StackPanel>
 

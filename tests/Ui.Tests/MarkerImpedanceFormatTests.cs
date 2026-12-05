@@ -60,7 +60,7 @@ public class MarkerImpedanceFormatTests
         Assert.DoesNotContain("dB", readout, StringComparison.Ordinal);
         Assert.DoesNotContain("∠", readout, StringComparison.Ordinal);
         Assert.Contains("j", readout, StringComparison.Ordinal);     // "R+jX"
-        Assert.EndsWith("Ω", readout, StringComparison.Ordinal);
+        Assert.Contains("Ω (port 1: ", readout, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -116,18 +116,18 @@ public class MarkerImpedanceFormatTests
         Assert.Contains("∠", t.GetMarkerImpedanceString(marker), StringComparison.Ordinal);
     }
 
-    /// <summary>The normalized form reads the same way — it is the same number over Z0.</summary>
+    /// <summary>The normalized (chart) form reads the same way.</summary>
     [Fact]
     public void TheNormalizedFormUsesTheImpedanceFormatToo()
     {
         var t = DbRectReflectionTrace();
         var marker = new Marker(t, F, isMulti: false, isDelta: false, index: 1)
         {
-            UseNormalizedImpedance = true,
+            ImpedanceReference = MarkerImpedanceReference.Chart,
         };
 
         string readout = t.GetMarkerImpedanceString(marker);
-        Assert.StartsWith("impedance=Z0*(", readout, StringComparison.Ordinal);
+        Assert.EndsWith(" (chart)", readout, StringComparison.Ordinal);
         Assert.DoesNotContain("dB", readout, StringComparison.Ordinal);
     }
 

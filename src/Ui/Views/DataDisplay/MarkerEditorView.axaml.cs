@@ -37,6 +37,15 @@ public partial class MarkerEditorView : UserControl
         }
     }
 
+    private void OnReferenceValueKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Return && DataContext is MarkerEditorViewModel vm)
+        {
+            vm.CommitReferenceValue();
+            e.Handled = true;
+        }
+    }
+
     private void OnImpedanceKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Return && DataContext is MarkerEditorViewModel vm)

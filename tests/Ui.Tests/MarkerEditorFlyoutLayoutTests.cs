@@ -1,7 +1,7 @@
 // ================================================================
 //  MarkerEditorFlyoutLayoutTests.cs — the narrow ComboBoxes in the marker flyout
 //
-//  Format, Impedance format and Norm Z share one row, and the two combo boxes are as wide as their
+//  Format, Impedance format, Reference and Y share one row, and the two combo boxes are as wide as their
 //  two-character contents ("mA" / "RI" / "dB") need. Two things in the Fluent ComboBox theme make a
 //  combo that narrow misbehave, both measured from the live template tree rather than guessed:
 //
@@ -43,13 +43,13 @@ public class MarkerEditorFlyoutLayoutTests
                               xaml, StringComparison.Ordinal);
     }
 
-    /// <summary>Format, Impedance format and Norm Z are one row — and it is a StackPanel, which
-    /// drops the spacing of a collapsed child; each of the three has its own visibility gate.</summary>
+    /// <summary>Format, Impedance format, Reference and Y are one row — and it is a StackPanel, which
+    /// drops the spacing of a collapsed child; each has its own visibility gate.</summary>
     [Fact]
     public void TheThreeFormatControlsShareOneRow()
     {
         string xaml = Xaml();
-        int rowAt = xaml.IndexOf("Format, Impedance format and Norm Z share one row",
+        int rowAt = xaml.IndexOf("Format, Impedance format, Reference and Y share one row",
                                  StringComparison.Ordinal);
         Assert.True(rowAt >= 0, "the shared row is gone");
 
@@ -58,7 +58,8 @@ public class MarkerEditorFlyoutLayoutTests
         Assert.Contains("Orientation=\"Horizontal\"", row, StringComparison.Ordinal);
         Assert.Contains("{Binding ShowFormatSelector}", row, StringComparison.Ordinal);
         Assert.Contains("{Binding ShowImpedanceFormatSelector}", row, StringComparison.Ordinal);
-        Assert.Contains("{Binding ShowNormZ}", row, StringComparison.Ordinal);
+        Assert.Contains("{Binding ReferenceItems}", row, StringComparison.Ordinal);
+        Assert.Contains("{Binding ReadAdmittance, Mode=TwoWay}", row, StringComparison.Ordinal);
     }
 
     [Fact]

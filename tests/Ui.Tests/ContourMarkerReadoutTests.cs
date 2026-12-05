@@ -114,7 +114,7 @@ public sealed class ContourMarkerReadoutTests
         Assert.StartsWith("Pout_dBm=", lines[1]);
         Assert.StartsWith("PAE=",      lines[2]);
         Assert.StartsWith("Z=",        lines[3]);
-        Assert.EndsWith(" Ω",          lines[3]);
+        Assert.EndsWith(" Ω (50 Ω)",   lines[3]);   // the row names its reference
         Assert.StartsWith("Γ=",        lines[4]);
     }
 

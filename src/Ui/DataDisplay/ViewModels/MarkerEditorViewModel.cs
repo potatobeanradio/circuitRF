@@ -25,6 +25,13 @@ using CircuitRF.Ui.DataDisplay;
 
 namespace CircuitRF.Ui.DataDisplay.ViewModels;
 
+/// <summary>One entry of the impedance-reference picker: the port's own reference, the chart, a value, or port
+/// <paramref name="Port"/>'s reference.</summary>
+public sealed record ImpedanceReferenceItem(string Label, MarkerImpedanceReference Reference, int Port = 0)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>One row in the multi-marker section of the MarkerEditorView.</summary>
 public sealed class MultiTraceLineItem
 {
@@ -135,17 +142,86 @@ public partial class MarkerEditorViewModel : ViewModelBase
         NotifyParent();
     }
 
-    // ---- Normalized impedance -------------------------------------------
+    // ---- Impedance reference, type and reflection readouts (issue #100) --
+    //  What the impedance row is read against changes only the number in the box; the trace's Z0 Override is what
+    //  renormalises S and moves the curve.
+
+    /// <summary>Port (the port's own reference), Chart, Value, then each other port of the trace by number.</summary>
+    public IReadOnlyList<ImpedanceReferenceItem> ReferenceItems { get; }
 
     [ObservableProperty]
-    private bool _useNormalized;
+    private ImpedanceReferenceItem? _selectedReference;
 
-    partial void OnUseNormalizedChanged(bool value)
+    partial void OnSelectedReferenceChanged(ImpedanceReferenceItem? value)
     {
-        if (!MarkerIsLive) return;
-        _marker.UseNormalizedImpedance = value;
+        OnPropertyChanged(nameof(ShowReferenceValue));
+        if (!MarkerIsLive || value is null) return;
+        _marker.ImpedanceReference     = value.Reference;
+        _marker.ImpedanceReferencePort = value.Port;
+        // The stored Norm Z switch follows, so a reader that knows only the switch still reads Chart as normalised.
+        _marker.UseNormalizedImpedance = value.Reference == MarkerImpedanceReference.Chart;
         NotifyParent();
     }
+
+    public bool ShowReferenceValue =>
+        ShowImpedanceFormatSelector && SelectedReference?.Reference == MarkerImpedanceReference.Value;
+
+    [ObservableProperty]
+    private string _referenceValueText = "50";
+
+    /// <summary>Commits the typed Zv ("75", "57+j19"); anything unparseable, or a zero, snaps back.</summary>
+    public void CommitReferenceValue()
+    {
+        if (MarkerIsLive && ComplexStringHelper.TryParse(ReferenceValueText, out var z) && z != Complex.Zero)
+        {
+            _marker.ImpedanceReferenceValue = z;
+            NotifyParent();
+        }
+        ReferenceValueText = ComplexStringHelper.Format(_marker.ImpedanceReferenceValue);
+    }
+
+    [ObservableProperty]
+    private bool _readAdmittance;
+
+    partial void OnReadAdmittanceChanged(bool value)
+    {
+        if (!MarkerIsLive) return;
+        _marker.ReadAdmittance = value;
+        NotifyParent();
+    }
+
+    public bool ShowVswrReadout   { get => Has(MarkerReadouts.Vswr);         set => SetReadout(MarkerReadouts.Vswr, value); }
+    public bool ShowReturnLoss    { get => Has(MarkerReadouts.ReturnLoss);   set => SetReadout(MarkerReadouts.ReturnLoss, value); }
+    public bool ShowMismatchLoss  { get => Has(MarkerReadouts.MismatchLoss); set => SetReadout(MarkerReadouts.MismatchLoss, value); }
+    public bool ShowQ             { get => Has(MarkerReadouts.Q);            set => SetReadout(MarkerReadouts.Q, value); }
+
+    private bool Has(MarkerReadouts r) => _marker.Readouts.HasFlag(r);
+
+    private void SetReadout(MarkerReadouts r, bool on)
+    {
+        if (!MarkerIsLive || Has(r) == on) return;
+        _marker.Readouts = on ? _marker.Readouts | r : _marker.Readouts & ~r;
+        NotifyParent();
+    }
+
+    private static IReadOnlyList<ImpedanceReferenceItem> BuildReferenceItems(MarkerInfoBoxViewModel? parent, Marker marker)
+    {
+        var items = new List<ImpedanceReferenceItem>
+        {
+            new("Port", MarkerImpedanceReference.Port),
+            new("Chart", MarkerImpedanceReference.Chart),
+            new("Value", MarkerImpedanceReference.Value),
+        };
+        if (parent is not null)
+            foreach (int port in parent.Trace.MarkerReferencePorts(marker))
+                items.Add(new($"Port {port}", MarkerImpedanceReference.Port, port));
+        return items;
+    }
+
+    private ImpedanceReferenceItem? ItemFor(Marker m) =>
+        ReferenceItems.FirstOrDefault(i => i.Reference == m.ImpedanceReference
+            && (m.ImpedanceReference != MarkerImpedanceReference.Port || i.Port == m.ImpedanceReferencePort))
+        ?? ReferenceItems[0];
 
     // ---- Precision format (Auto/Fixed/Scientific) -----------------------
 
@@ -326,10 +402,6 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _parent is not null && !_parent.Trace.IsCubeBound && !_parent.Trace.IsContourTrace
         && !_parent.Trace.IsDerived;
 
-    /// <summary>Norm Z toggle shows only when the marker actually displays an impedance readout
-    /// (a reflection S-parameter, Sii, on a complex plane) — the only case the toggle affects.</summary>
-    public bool ShowNormZ => _parent is not null && _parent.Trace.MarkerShowsImpedance(_marker);
-
     /// <summary>Frequency field shown only for traces whose X axis is the network 'freq' axis
     /// (SNP/derived traces). Cube-bound traces (HB spectra, measurement expressions, families,
     /// contours) are swept on other axes and have no editable frequency.</summary>
@@ -358,7 +430,7 @@ public partial class MarkerEditorViewModel : ViewModelBase
     /// which is exactly the case that had no way to change its own format at all.
     /// </summary>
     public bool ShowImpedanceFormatSelector =>
-        _parent is null || IsContour || _parent.Trace.MarkerShowsImpedance(_marker);
+        _parent is null || IsContour || _marker.FreePosition || _parent.Trace.MarkerShowsImpedance(_marker);
 
     // ---- Design-time instance (AXAML previewer) -------------------------
     //
@@ -406,10 +478,11 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _impedanceFormat = marker.MatrixFormatImpedance;
         _style           = marker.Style;
         _digits          = marker.MaximumFractionDigits;
-        _useNormalized   = marker.UseNormalizedImpedance;
         _formatString    = marker.FormatString;
         _isMulti         = marker.IsMulti;
         _isDelta         = marker.IsDelta;
+        ReferenceItems   = BuildReferenceItems(null, marker);
+        _selectedReference = ItemFor(marker);
     }
 
     public MarkerEditorViewModel(MarkerInfoBoxViewModel parent)
@@ -431,10 +504,13 @@ public partial class MarkerEditorViewModel : ViewModelBase
         _impedanceFormat= _marker.MatrixFormatImpedance;
         _style          = _marker.Style;
         _digits         = _marker.MaximumFractionDigits;
-        _useNormalized  = _marker.UseNormalizedImpedance;
         _formatString   = _marker.FormatString;
         _isMulti        = _marker.IsMulti;
         _isDelta        = _marker.IsDelta;
+        ReferenceItems  = BuildReferenceItems(parent, _marker);
+        _selectedReference = ItemFor(_marker);
+        _readAdmittance = _marker.ReadAdmittance;
+        _referenceValueText = ComplexStringHelper.Format(_marker.ImpedanceReferenceValue);
         SyncImpedanceText();
     }
 

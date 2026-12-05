@@ -742,6 +742,23 @@ public sealed class MarkerConfig
     public MarkerStyle Style { get; set; } = MarkerStyle.Medium;
 
     public bool   UseNormalizedImpedance  { get; set; } = true;
+
+    // Issue #100: what the impedance row is read against, and the extra reflection rows. Each is written only when
+    // it says something UseNormalizedImpedance does not (Marker.NormZReference), so a file from before re-saves as
+    // it was. Loaded markers take the reference the stored Norm Z switch stands for.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MarkerImpedanceReference? ImpedanceReference { get; set; }
+    /// <summary>Zv for a Value reference, as "50" or "57+j19".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ImpedanceReferenceValue { get; set; }
+    /// <summary>The number of the port a Port reference reads against, when it is not the marker's own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int?   ImpedanceReferencePort  { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool   ReadAdmittance          { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MarkerReadouts? Readouts       { get; set; }
+
     public int    MaximumFractionDigits   { get; set; } = 4;
 
     // Info-box position in logical pixels relative to the PlotContainerView.

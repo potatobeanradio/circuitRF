@@ -339,3 +339,46 @@ The interactive constant‑VSWR locus around any Z/Γ marker (§6). Needed by co
 - **Q1 (Gate 2) — RESOLVED:** Mode‑1 uses the **RBF fit**, which is already built and cached in `LoadpullSurface._cache` (keyed by `FitKey`). The evaluator already exists: **`LoadpullSurface.MetricAtCoord(freqIdx, metricY, coord, constraint, plane, z0, nearest, kernel, smooth, epsilon)`** — `nearest:false` evaluates the RBF surface at an arbitrary Γ/Z (= Mode 1, interpolated), and `nearest:true` returns the nearest measured node value (= Mode 2, exact grid value). `ContourData` already carries every parameter the call needs (`MetricName`, `ContourConstraintKind`/`ConstraintValue`, `FreqIndex`, `InterpKernel`, `Smoothing`, `Epsilon`). **The one missing link:** a reference from the contour trace / `ContourData` back to its owning `LoadpullSurface` instance, so the marker code can call `MetricAtCoord`. Gate 2 must add/locate that reference (the VM that builds the contour already holds the surface — `TraceRowViewModel.RebuildContour`).
 - **Q2 (Gate 0) — RESOLVED:** Markers persist via `MarkerConfig` in `DataDisplayConfig.cs` (inside `TraceConfig.Markers`). It already serializes **`PositionStaticX`/`PositionStaticY`** (the stability‑circle static world position) — contour Mode‑1's free‑roaming Γ **reuses `Marker.PositionStatic`**, so **no new position field is needed**. New scalar/bool fields (`MarkerKind`, `ShowInfoBox`, `ContourSnapped`, `VswrEnabled`, `VswrValue`) are added to `MarkerConfig` as defaulted properties; per the alpha no‑back‑compat rule, defaulted/nullable additions need no migration shim.
 - **Q3 (Gate 3):** confirm the exact name/signature of the existing VSWR locus formula to reuse, and whether it already emits a polyline locus or only a radius (affects the non‑circular‑locus renderer). *Note: RfCore already has `VswrCircleZ` (Z‑plane) + `VswrBoundingBox` (Γ via Z‑plane round‑trip) as **private** helpers in `LoadpullSurface`; Gate 3 likely promotes/relocates a points‑emitting version of these into a reusable spot, since they produce the exact non‑circular Γ locus the renderer needs.*
+
+---
+
+## 13. The impedance reference and the reflection rows (issue #100)
+
+Issue #100 compared a marker on S(1,1) with another tool's and found different impedances for the same
+S-parameters. Both were right: circuitRF printed the true input impedance against the port's own complex reference,
+and the other number was the chart point read against 50 Ω. The marker now says which it is, and lets the user
+choose.
+
+**Model.** `Marker.ImpedanceReference` is `Port`, `Chart` or `Value`; `ImpedanceReferenceValue` is Zv for `Value`, and
+`ImpedanceReferencePort` (0 = the marker's own port) picks another port for `Port`. `ReadAdmittance` reads Y = 1/Z in
+the same reference. `Readouts` is a flags set: VSWR, return loss, mismatch loss, Q.
+
+| Reference | Row | Suffix |
+|---|---|---|
+| Port | (Z0* + Z0·Γ)/(1 − Γ), Z0 the port's own reference (the Override's Z0 when it is on) | `(port n: Z0 Ω)`; `(Z0 Ω)` where Γ is not a port's |
+| Port n | the same formula with port n's reference (`Trace.MarkerReferenceZ0`) | `(port n: Zn Ω)` |
+| Chart | z = (1 + Γ)/(1 − Γ), what the grid shows | `(chart)`, no unit |
+| Value | Zv·(1 + Γ)/(1 − Γ) | `(Zv Ω)` |
+
+The reference is always printed. With a real port reference, Chart is exactly the old normalised row Zin/Z0; with a
+complex one the old row did not match the grid, and Chart does.
+
+**One formatter.** `Trace.ImpedanceRow` builds the row for every path: the network and cube-bound reflection traces
+and a derived locus (through `MarkerReflection`, which resolves Γ, its reference and its port number), a free marker
+(Γ is its position, Port reads Z0·(1 + Γ)/(1 − Γ) against the trace's Z0 as before) and a contour marker (on a Rect
+contour the coordinate is Z, and its Γ is taken against the same Z0 `ContourImpedance` uses). The lead word stays
+`impedance=` (`Z=` on a free or contour marker) and becomes `admittance=`/`Y=` for Y.
+
+**Rows.** VSWR, RL = −20·log10|Γ| and ML = −10·log10(1 − |Γ|²) are of the plotted Γ, so they are in the trace's own
+reference and do not follow the marker's choice. Q = |Im|/Re of the row's own value, so it does: it is the same for
+Port, Chart and a real Value (a real scale changes neither ratio) and for Z or Y, and differs for a complex Zv.
+
+**Persistence and migration.** The old `UseNormalizedImpedance` stays in the `.cdd` and `.csmith` and is never read
+for the readout. `Marker.NormZReference` turns it into a reference on load: on is Chart for a reflection marker; a
+free or contour marker never read the switch (it always printed ohms), so for it the switch means Port. The new fields
+are written only when they say something the switch does not, so a display from before re-saves its markers unchanged. A new
+marker starts on Port with the switch off; so does the S-Parameter Viewer's Smith hover, which reads a new marker's row. The trace's Z0 Override is unchanged: it renormalises S and moves the
+curve; the reference changes only the number in the box.
+
+**Number format.** Every marker number goes through `PrecisionFormat.Format`. The readouts used to build
+`"{FormatString}{digits}"` as a .NET format string, which throws for Engineering (`S`).

@@ -428,6 +428,30 @@ the input impedance of the network at port 1, with every other port terminated i
 depend on port 1's own reference impedance, so changing that Term's `Z` moves the trace on the Smith chart but not
 this number. With a complex reference the centre of the chart is the conjugate of that reference, not 50 Ω.
 
+**The row says what it is read against, and you can choose.** **Reference** in the marker's properties sets it. The
+examples are one marker on `S(1,1)` of a circuit whose Term1 is 57+j19 Ω:
+
+| Reference | The row reads | Example |
+|---|---|---|
+| **Port** (the default) | the input impedance above, (Z0* + Z0·Γ)/(1 − Γ) with the port's own reference Z0 | `impedance=72.72-j23.17 Ω (port 1: 57+j19 Ω)` |
+| **Chart** | the normalised impedance the grid shows under the point, z = (1 + Γ)/(1 − Γ) | `impedance=1.276-j0.07315 (chart)` |
+| **Value** | the point read against an impedance you type (50, 75, or a complex value such as 57+j19): Zv·(1 + Γ)/(1 − Γ) | `impedance=63.79-j3.657 Ω (50 Ω)` |
+| **Port 2**, … | the same Γ read against another port's reference, with the formula Port uses | `impedance=63.79-j3.657 Ω (port 2: 50 Ω)` |
+
+Only the readout changes; the curve stays where it is. To move the curve, use the trace's **Z0** with **Override**,
+which renormalises S. With a real port reference, Chart is the number the old **Norm Z** button gave, and a display
+saved with Norm Z on opens on Chart. With a complex reference the two differ, and Chart is the one that matches the
+grid.
+
+**Y** reads the row as an admittance, Y = 1/Z in the same reference: in siemens, or normalised on Chart. **Show** adds
+rows to the box: **VSWR**, **RL** (return loss) and **ML** (mismatch loss) of the plotted Γ, which is in the trace's own
+reference, and **Q** = |X|/R of the impedance row, which depends on the reference chosen. A marker on a load-pull
+contour and a free marker in the [Smith Chart](smith-chart.html) tool have the same choices; their row reads `Z=`, and
+Port there is the trace's Z0.
+
+A marker's **Precision** is Auto, Fixed, Scientific or Engineering. Engineering writes an SI prefix on every row, the
+complex ones included: on Port with **Y**, the example reads 12.48+j3.98 mS as `12.484 m+j3.978 m S` at three digits.
+
 **A marker can drive another plot.** A pinned axis of any trace can follow a marker instead of a fixed index, so
 moving the marker moves the other plot with it — the drive-up at the load a marker sits on, the spectrum at a marker's
 drive. Knobs, sliders, buttons and readouts placed on the canvas do the same without a marker. See

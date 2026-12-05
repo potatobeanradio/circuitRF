@@ -164,6 +164,11 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
             MatrixFormat           = marker.MatrixFormat,
             MaximumFractionDigits  = marker.MaximumFractionDigits,
             UseNormalizedImpedance = marker.UseNormalizedImpedance,
+            ImpedanceReference     = marker.ImpedanceReference,
+            ImpedanceReferenceValue= marker.ImpedanceReferenceValue,
+            ImpedanceReferencePort = marker.ImpedanceReferencePort,
+            ReadAdmittance         = marker.ReadAdmittance,
+            Readouts               = marker.Readouts,
             FormatString           = marker.FormatString,
             InfoBoxPos             = marker.InfoBoxPos,
 

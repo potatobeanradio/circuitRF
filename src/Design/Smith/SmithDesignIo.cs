@@ -225,6 +225,10 @@ public static class SmithDesignIo
         ContourSnapped         = m.ContourSnapped,
         VswrEnabled            = m.VswrEnabled,
         VswrValue              = m.VswrValue,
+        ImpedanceReference     = m.ImpedanceReference,
+        ImpedanceReferenceValue= m.ImpedanceReferenceValue,
+        ReadAdmittance         = m.ReadAdmittance ? true : null,
+        Readouts               = m.Readouts,
     };
 
     // ── convert: file → design ────────────────────────────────────────────────
@@ -367,6 +371,10 @@ public static class SmithDesignIo
         ContourSnapped         = m.ContourSnapped ?? false,
         VswrEnabled            = m.VswrEnabled ?? false,
         VswrValue              = m.VswrValue   ?? 2.0,
+        ImpedanceReference     = m.ImpedanceReference,
+        ImpedanceReferenceValue= m.ImpedanceReferenceValue,
+        ReadAdmittance         = m.ReadAdmittance ?? false,
+        Readouts               = m.Readouts,
     };
 
     /// <summary>
@@ -559,6 +567,10 @@ public static class SmithDesignIo
         public bool?   ContourSnapped         { get; set; }
         public bool?   VswrEnabled            { get; set; }
         public double? VswrValue              { get; set; }
+        public string? ImpedanceReference     { get; set; }
+        public string? ImpedanceReferenceValue { get; set; }
+        public bool?   ReadAdmittance         { get; set; }
+        public string? Readouts               { get; set; }
     }
 
     private sealed class CsmithView

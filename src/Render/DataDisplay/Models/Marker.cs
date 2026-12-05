@@ -3,7 +3,7 @@
 //
 //  Ported from splotRF/src/Models/Marker.cs — namespace renamed to
 //  CircuitRF.Ui.DataDisplay.  ComplexStringHelper.Format (splotRF
-//  ViewModel type not ported) is inlined as FormatRI().
+//  ViewModel type not ported) is inlined in Format().
 // ================================================================
 
 using System;
@@ -21,6 +21,25 @@ namespace CircuitRF.Render.DataDisplay
     public enum MarkerKind { Polyline, Spectrum, StabilityCircle, Table, Contour }
 
     public enum MarkerFunction { Normal, Minimum, Maximum, Vertical }
+
+    /// <summary>
+    /// What a reflection marker's impedance row is read against (issue #100). The curve does not move: only the
+    /// number in the box changes. <b>Append only</b> — a <c>.cdd</c> stores the member name.
+    /// </summary>
+    public enum MarkerImpedanceReference
+    {
+        /// <summary>The port's own reference, as the trace plots Γ: the true input impedance,
+        /// (Z0* + Z0·Γ)/(1 − Γ). With <see cref="Marker.ImpedanceReferencePort"/> set, that port's reference instead.</summary>
+        Port,
+        /// <summary>Normalised, z = (1 + Γ)/(1 − Γ): what the chart's grid shows under the point.</summary>
+        Chart,
+        /// <summary>A chosen impedance Zv: Zv·(1 + Γ)/(1 − Γ).</summary>
+        Value,
+    }
+
+    /// <summary>The extra rows a reflection marker can show. Stored in a <c>.cdd</c> only when one is set.</summary>
+    [Flags]
+    public enum MarkerReadouts { None = 0, Vswr = 1, ReturnLoss = 2, MismatchLoss = 4, Q = 8 }
 
     public static class MarkerStyleExtensions
     {
@@ -77,7 +96,10 @@ namespace CircuitRF.Render.DataDisplay
         public FreqUnit       FreqUnits              { get; set; } = FreqUnit.GHz;
         public MatrixFormat   MatrixFormat           { get; set; } = MatrixFormat.MA;
         public MatrixFormat   MatrixFormatImpedance  { get; set; } = MatrixFormat.RI;
-        public bool           UseNormalizedImpedance { get; set; } = true;
+        /// <summary>The Norm Z switch from before <see cref="ImpedanceReference"/>. <b>Stored, never read for the
+        /// readout</b>: a <c>.cdd</c> and a <c>.csmith</c> carry it, and <see cref="NormZReference"/> turns it into a
+        /// reference when a file is loaded.</summary>
+        public bool           UseNormalizedImpedance { get; set; }
         public bool           IsMulti                { get; set; }
         public bool           IsDelta                { get; set; }
         public MarkerStyle    Style                  { get; set; } = MarkerStyle.Medium;
@@ -152,6 +174,37 @@ namespace CircuitRF.Render.DataDisplay
         /// </remarks>
         public bool SnappedToCurve { get; set; }
 
+        // ---- Impedance reference and reflection readouts (issue #100) ----
+
+        /// <summary>What the impedance row is read against. <see cref="MarkerImpedanceReference.Port"/>, the default, is
+        /// the true input impedance; the trace's Z0 Override is a different thing (it renormalises S and moves the
+        /// curve), and this only changes the readout.</summary>
+        public MarkerImpedanceReference ImpedanceReference { get; set; }
+
+        /// <summary>Zv for <see cref="MarkerImpedanceReference.Value"/>; 50 Ω until chosen.</summary>
+        public Complex ImpedanceReferenceValue { get; set; } = new(50, 0);
+
+        /// <summary>For <see cref="MarkerImpedanceReference.Port"/>: the number of the port whose reference the row is
+        /// read against. 0, the default, is the marker's own port.</summary>
+        public int ImpedanceReferencePort { get; set; }
+
+        /// <summary>The row reads the admittance, Y = 1/Z, in the same reference.</summary>
+        public bool ReadAdmittance { get; set; }
+
+        /// <summary>VSWR, return loss and mismatch loss of the plotted Γ, and the Q of the row's impedance.</summary>
+        public MarkerReadouts Readouts { get; set; }
+
+        /// <summary>
+        /// The reference a stored Norm Z switch stands for: on is <see cref="MarkerImpedanceReference.Chart"/>, which
+        /// equals the old normalised row whenever the port's reference is real. <b>Only a reflection marker ever read
+        /// the switch</b> — a free marker and one on a contour always printed ohms — so for them it means Port, whatever
+        /// the file says.
+        /// </summary>
+        public static MarkerImpedanceReference NormZReference(Marker m, bool onContour) =>
+            m.UseNormalizedImpedance && !m.FreePosition && !onContour
+                ? MarkerImpedanceReference.Chart
+                : MarkerImpedanceReference.Port;
+
         // ---- Display strings (no Trace access needed) -------------------
 
         public string MarkerString => Name;
@@ -206,6 +259,11 @@ namespace CircuitRF.Render.DataDisplay
             FreePosition           = src.FreePosition;
             SnappedToCurve         = src.SnappedToCurve;
             UseNormalizedImpedance = src.UseNormalizedImpedance;
+            ImpedanceReference     = src.ImpedanceReference;
+            ImpedanceReferenceValue= src.ImpedanceReferenceValue;
+            ImpedanceReferencePort = src.ImpedanceReferencePort;
+            ReadAdmittance         = src.ReadAdmittance;
+            Readouts               = src.Readouts;
             FormatString           = src.FormatString;
             Style                  = src.Style;
             MaximumFractionDigits  = src.MaximumFractionDigits;
@@ -227,18 +285,14 @@ namespace CircuitRF.Render.DataDisplay
 
         // ---- Format helper (pure, no Trace access) ----------------------
 
-        public string FormatComplex(Complex c)
-        {
-            string fmt = $"{FormatString.ToString()}{MaximumFractionDigits}";
-            return MatrixFormat switch
-            {
-                MatrixFormat.MA =>
-                    $"{c.Magnitude.ToString(fmt)}∠{(c.Phase * 180 / Math.PI).ToString(fmt)}°",
-                MatrixFormat.DB =>
-                    $"{DbFloor.Format(DbFloor.Db20(c.Magnitude), fmt)} dB ∠{(c.Phase * 180 / Math.PI).ToString(fmt)}°",
-                _ => FormatRI(c, fmt)
-            };
-        }
+        // Every number goes through PrecisionFormat.Format: concatenating the enum into a .NET format string threw
+        // for Engineering ("S4" is not a specifier).
+        private string Num(double v) => FormatString.Format(v, MaximumFractionDigits);
+
+        private string Db(double db) =>
+            DbFloor.IsAtFloor(db) ? DbFloor.FlooredPrefix + Num(DbFloor.FloorDb) : Num(db);
+
+        public string FormatComplex(Complex c) => Format(c, MatrixFormat);
 
         /// <summary>
         /// Formats an IMPEDANCE. Reads in rectangular ohms (R+jX) rather than in the marker's
@@ -247,27 +301,17 @@ namespace CircuitRF.Render.DataDisplay
         /// field uses, so the info box and the popup agree. Honours <see cref="MatrixFormatImpedance"/>,
         /// which was carried and copied but never read until this readout existed.
         /// </summary>
-        public string FormatImpedanceComplex(Complex c)
-        {
-            string fmt = $"{FormatString.ToString()}{MaximumFractionDigits}";
-            return MatrixFormatImpedance switch
-            {
-                MatrixFormat.MA =>
-                    $"{c.Magnitude.ToString(fmt)}∠{(c.Phase * 180 / Math.PI).ToString(fmt)}°",
-                MatrixFormat.DB =>
-                    $"{DbFloor.Format(DbFloor.Db20(c.Magnitude), fmt)} dB ∠{(c.Phase * 180 / Math.PI).ToString(fmt)}°",
-                _ => FormatRI(c, fmt)
-            };
-        }
+        public string FormatImpedanceComplex(Complex c) => Format(c, MatrixFormatImpedance);
 
-        // Inlined from splotRF.ViewModels.ComplexStringHelper.Format.
-        // Engineering convention: j precedes the (unsigned) imaginary magnitude, e.g.
-        // "50+j5" / "50-j5" (not "50+5j").
-        private static string FormatRI(Complex c, string fmt)
+        private string Format(Complex c, MatrixFormat format) => format switch
         {
-            string sign = c.Imaginary >= 0 ? "+" : "-";
-            return $"{c.Real.ToString(fmt)}{sign}j{Math.Abs(c.Imaginary).ToString(fmt)}";
-        }
+            MatrixFormat.MA => $"{Num(c.Magnitude)}∠{Num(c.Phase * 180 / Math.PI)}°",
+            MatrixFormat.DB => $"{Db(DbFloor.Db20(c.Magnitude))} dB ∠{Num(c.Phase * 180 / Math.PI)}°",
+            // Inlined from splotRF.ViewModels.ComplexStringHelper.Format.
+            // Engineering convention: j precedes the (unsigned) imaginary magnitude, e.g.
+            // "50+j5" / "50-j5" (not "50+5j").
+            _ => $"{Num(c.Real)}{(c.Imaginary >= 0 ? "+" : "-")}j{Num(Math.Abs(c.Imaginary))}",
+        };
 
         // ---- Equality ---------------------------------------------------
 
