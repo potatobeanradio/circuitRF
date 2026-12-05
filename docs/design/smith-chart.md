@@ -708,6 +708,56 @@ spot inside the plot and clear of every node and every placed box, with a leader
 One top-strip button toggles them; its menu picks the content and units. Each change is one undo
 entry, and both fields are written only when not at their defaults (§7).
 
+### 5.4a The chart's look — grid density, rings, rulers, compression
+
+How the chart is DRAWN, as opposed to what is on it, is one immutable record, `SmithChartLook`
+(`src/Design/Smith/SmithChartLook.cs`): the grid families (Z, Y, ZY), the density (Normal, Auto, Coarse,
+Fine, Paper), three rim rings, four rulers and the outer |Γ|. **It is the same record on every Smith
+chart** — `Plot.SmithLook` on a Data Display plot, `SmithChartSettings.Look` here, copied onto the plot
+by `SmithPlotBuilder.Fill` — and one menu builder (`SmithChartLookMenu`) serves the context menu's
+**Chart** submenu and this window's **Chart** button, so the two cannot offer different things.
+
+- **Normal is the grid that existed before, unchanged** — the same tables, masks and single-path draws
+  in `AxesRenderer.DrawSmithGrid`. The default look renders byte for byte what the code before it did
+  (`SmithChartLookTests` compares against SVGs the old tree wrote). The other densities are
+  `SmithChartPaper`'s.
+- **Paper is regional**, after the chart-paper scheme of py-microwave's `Smithpaper`: regions bounded
+  at 0, 0.2, 0.5, 1, 2, 5, 10, 20, 50 with steps 0.01, 0.02, 0.05, 0.1, 0.2, 1, 2, 10; a value runs on
+  into the next region only while it is a multiple of that region's coarser step, and the region bounds
+  are heavier MAJOR lines drawn the whole way. The same rule makes the r-circles and the x-arcs. Fine is
+  the same scheme with coarser steps; Coarse is r, x ∈ {0.5, 1, 2}; Auto picks Coarse, Normal, Fine or
+  Paper from the unit disc's radius in pixels (110, 380, 900).
+- **Each level's arcs are built once, in the Γ plane, and cached** per (level, family). A frame maps
+  them to the canvas with one matrix, so panning a Paper chart costs a path transform, not a rebuild.
+  Minor and major lines are one path and one draw each, for the stippling reason in §5.4's renderer.
+- **Z, Y and ZY** are one setting, and the families have their own colour roles,
+  `Smith.ImpedanceGrid` and `Smith.AdmittanceGrid`, whose built-in values are the colours the grid was
+  drawn in before (the theme's grid grey, the faded red). **ZY is still stored as the older admittance
+  flag** (`ShowAdmittanceGrid` / `SmithAdmittanceGrid`) and never in the look, so a file another build
+  reads means the same chart.
+- **Rings** (λ toward generator, λ toward load, ∠Γ) are one routine: ticks every 0.002 λ or 2°, numbers
+  thinned until they fit, a caption at the bottom of each ring. λ_gen = (180° − ∠Γ)/720°, so the short
+  circuit is 0 λ and the open circuit 0.25 λ.
+- **Rulers** (VSWR, RL, |Γ|, mismatch loss) run from the rim to the centre at the FITTED chart's radius,
+  so a pair of dividers carries a distance from chart to ruler; zooming does not stretch them. The
+  cursor is a line through every ruler at each marker on a shown trace and at `Plot.SmithRulerCursors` — here,
+  the network's last node or the selected component's node.
+- **Rings and rulers come out of the viewport**, rings on every side as the polar bearings do and
+  rulers below, so the disc shrinks and the label rows, the legend and the marker boxes are never
+  covered. `PlotCanvasGeometry.BottomLabelExtraLogical` mirrors it, `PlotCanvasGeometry.ChartRect`
+  (where every side label strip is placed from) grows by the rings, and a complex plot's title is
+  centred in the room above them.
+- **The compressed chart** (outer |Γ| 2 or 3.16) moves the autoscale floor and the disc clip out to that
+  radius and reuses the negative-resistance arcs the zoomed-out chart already draws. It is part of the
+  look, not of the window, so it survives a zoom.
+- **λ rays** (this window only, `SmithChartSettings.ShowLambdaRays`): for each TLIN and stub, two rays
+  from the centre through its curve's ends and its electrical length E·f/F_ref/360 in a box. They are
+  `SmithChartScene.LambdaRays`, drawn by `SmithChartChrome`, so an export and `circuitrf smith` carry
+  them.
+
+Every setting is stored only when it differs from the default (`SmithChartLook.ForFile`), and each change
+is one undo step — through the Plot Inspector's setter on a Data Display, through `Edit` here.
+
 ### 5.5 The network strip
 
 The network is drawn by **`SchematicRenderer`** — the renderer the schematic editor draws every frame
@@ -1095,7 +1145,8 @@ textbook, at four conversion sites.
 ```
 SmithDesign
   FormatVersion, Name
-  Chart        : Z0Ohm, Window (Γ extents), ShowGrippers/Targets/Labels/AdmittanceGrid
+  Chart        : Z0Ohm, Window (Γ extents), ShowGrippers/Targets/Labels/AdmittanceGrid,
+                 Look (§5.4a; only when not the default), ShowLambdaRays (only when on)
   Generator    : Rows[ { FrequencyHz, ResistanceOhm, ReactanceOhm } ], SourcePath (provenance only)
   Elements[]   : Kind, Placement, Name, Enabled, ActiveParameter,
                  Values{ ROhm, LHenry, CFarad, Z0Ohm, ElectricalLengthDeg, ReferenceFrequencyHz,

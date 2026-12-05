@@ -391,6 +391,14 @@ public static class ColorRole
     /// drawn as everywhere else in this trade.</para></summary>
     public const string RailNotFitted = "Rail.NotFitted";
 
+    /// <summary>The Smith chart's impedance grid (constant r and x) on every Smith chart — a Data Display
+    /// plot, the Smith Chart tool, an export. Built in, the plot grid's own grey.</summary>
+    public const string SmithImpedanceGrid = "Smith.ImpedanceGrid";
+
+    /// <summary>The Smith chart's admittance grid (constant g and b). Built in, a faded red: the second
+    /// reading laid over the chart has to be a different colour from everything else on it.</summary>
+    public const string SmithAdmittanceGrid = "Smith.AdmittanceGrid";
+
     /// <summary>All defined roles in a consistent order (for iteration, UI lists, etc.).</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -426,5 +434,6 @@ public static class ColorRole
         RailSource, RailLoad, RailViaFlag,
         RailClassTrace, RailClassSpreading, RailClassForced, RailCopperHighlight,
         RailPartSelection, RailNetPreview, RailNotFitted,
+        SmithImpedanceGrid, SmithAdmittanceGrid,
     ];
 }

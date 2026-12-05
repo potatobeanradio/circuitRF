@@ -130,6 +130,7 @@ public sealed partial class SmithChartViewModel
             // be put back onto them or clicking a component and then editing its value would drop
             // the very emphasis that says which curve is being edited.
             SmithPlotBuilder.ApplyElementHighlight(_traceKeys, SelectedElementIndex);
+            ChartPlot.SmithRulerCursors = SmithPlotBuilder.RulerCursor(Scene, SelectedElementIndex);
             _lastWindow = ChartPlot.Axes.Window;
 
             if (!dragging)
@@ -169,24 +170,54 @@ public sealed partial class SmithChartViewModel
     /// </remarks>
     public void CaptureChartWindow()
     {
-        // THE ADMITTANCE GRID IS HARVESTED HERE TOO, and for the same reason the window is: it is
-        // toggled from the chart's own context menu, which is PlotControl's and knows nothing about
-        // this document. PlotChanged is the one event that says "something about the plot the host
-        // may want to keep changed", so both settings come back through it. Like the window, it is
-        // NOT an edit — no undo entry and no dirty mark; it rides along on the next real save.
-        _design.Chart.ShowAdmittanceGrid = ChartPlot.ShowSmithAdmittanceGrid;
+        // THE CHART'S LOOK IS HARVESTED HERE TOO (§5.4a; the admittance grid is one of its settings): it
+        // is set from the chart's own context menu, which is PlotControl's and knows nothing about this
+        // document, and PlotChanged is the one event that says "something about the plot the host may
+        // want to keep changed". UNLIKE the window it IS an edit — one undo step per setting, the same
+        // as this window's own Chart button — so it goes through SetChartLook, after the window, so the
+        // step does not carry a pan with it.
+        var look = ChartPlot.SmithLook;
 
         var w = ChartPlot.Axes.Window;
-        if (!(w.Width > 0) || !(w.Height > 0)) return;
-
-        _design.Chart.Window = new SmithWindow
+        if (w.Width > 0 && w.Height > 0)
         {
-            MinX = w.Left, MaxX = w.Left + w.Width,
-            MinY = Math.Min(w.Top, w.Top + w.Height),
-            MaxY = Math.Max(w.Top, w.Top + w.Height),
-        };
-        _lastWindow = w;
+            _design.Chart.Window = new SmithWindow
+            {
+                MinX = w.Left, MaxX = w.Left + w.Width,
+                MinY = Math.Min(w.Top, w.Top + w.Height),
+                MaxY = Math.Max(w.Top, w.Top + w.Height),
+            };
+            _lastWindow = w;
+        }
+
+        if (look != _design.Chart.Look) SetChartLook(look);
     }
+
+    /// <summary>The chart's look, as the document holds it — what the Chart button's menu is built from.</summary>
+    internal SmithChartLook ChartLook => _design.Chart.Look;
+
+    /// <summary>
+    /// Sets the chart's look (§5.4a) as one undo step. A new outer |Γ| drops the stored window, so the
+    /// chart re-fits to its new rim.
+    /// </summary>
+    internal void SetChartLook(SmithChartLook look)
+    {
+        ArgumentNullException.ThrowIfNull(look);
+        if (look == _design.Chart.Look) return;
+        bool reframe = look.OuterGamma != _design.Chart.Look.OuterGamma;
+        Edit("Change the chart's look", () =>
+        {
+            _design.Chart.Look = look;
+            if (reframe) _design.Chart.Window = null;
+        });
+    }
+
+    /// <summary>Whether the λ rays are drawn (§5.4a).</summary>
+    internal bool ShowLambdaRays => _design.Chart.ShowLambdaRays;
+
+    /// <summary>Turns the λ rays on or off, as one undo step.</summary>
+    internal void SetShowLambdaRays(bool on)
+        => Edit(on ? "Show the λ rays" : "Hide the λ rays", () => _design.Chart.ShowLambdaRays = on);
 
     // ── the gripper drag (R-smith5-7, R-smith5-8) ────────────────────────────
 

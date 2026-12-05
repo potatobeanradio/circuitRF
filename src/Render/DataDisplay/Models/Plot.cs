@@ -6,6 +6,7 @@
 //  inlined as the golden ratio constant (≈ 1.618033988749895).
 // ================================================================
 
+using CircuitRF.Design.Smith;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -367,7 +368,26 @@ namespace CircuitRF.Render.DataDisplay
         /// type changes, so a per-type setting would silently revert on a trip through another type
         /// and back. This is a property of the PLOT.
         /// </remarks>
-        public bool ShowSmithAdmittanceGrid { get; set; }
+        public bool ShowSmithAdmittanceGrid
+        {
+            get => SmithLook.Grid != SmithGridFamily.Z;
+            set => SmithLook = SmithLook.WithAdmittanceGrid(value);
+        }
+
+        /// <summary>
+        /// How the Smith chart is drawn: grid families and density, rim rings, rulers and outer |Γ|
+        /// (docs/design/smith-chart.md §5.4a). <b>The default is the chart every plot drew before this
+        /// existed.</b> A property of the plot for <see cref="ShowSmithAdmittanceGrid"/>'s reason, of which
+        /// that flag is now a view; immutable and replaced whole, so <see cref="RenderSnapshot"/>'s copy
+        /// is a frame's own. Ignored on every plot type but <see cref="PlotType.Smith"/>.
+        /// </summary>
+        public SmithChartLook SmithLook { get; set; } = SmithChartLook.Default;
+
+        /// <summary>
+        /// Points (Γ) the rulers under a Smith chart mark besides its selected markers — the Smith Chart
+        /// tool's load point or selected node. Set by the host on every rebuild; not saved.
+        /// </summary>
+        public IReadOnlyList<System.Numerics.Complex> SmithRulerCursors { get; set; } = [];
 
         /// <summary>
         /// The legend — one entry per trace, its line beside its name (R-dfr26-6-2). <b>Off by default
@@ -1434,7 +1454,9 @@ namespace CircuitRF.Render.DataDisplay
             {
                 if (UnityMinimumApplies)
                 {
-                    var unity = new PlotRect(-1, -1, 2, 2);
+                    // A COMPRESSED Smith chart's floor is its own rim (SmithChartLook.OuterGamma).
+                    double rim   = PlotType == PlotType.Smith ? SmithLook.OuterGamma : 1.0;
+                    var    unity = new PlotRect(-rim, -rim, 2 * rim, 2 * rim);
                     if (primary.Width / unity.Width > 1.05)
                     {
                         primary   = primary.Union(unity);

@@ -208,6 +208,17 @@ public static class SmithPlotBuilder
         // ── the swept band (R-smith9-4) ──────────────────────────────────────
         var band = SmithBand.Evaluate(design, documentDirectory);
 
+        // ── the λ rays (§5.4a) — a line's or stub's curve, and its length in wavelengths ──
+        var rays = new List<SmithLambdaRay>();
+        if (design.Chart.ShowLambdaRays)
+            foreach (var c in curves)
+                if (c.Kind is SmithElementKind.Tline or SmithElementKind.StubOpen or SmithElementKind.StubShorted)
+                {
+                    var v = design.Elements[c.ElementIndex].Values;
+                    rays.Add(new SmithLambdaRay(c.ElementIndex, c.Gamma[0], c.Gamma[^1],
+                        SmithChartPaper.LineWavelengths(v.ElectricalLengthDeg, f, v.ReferenceFrequencyHz)));
+                }
+
         return new SmithChartScene
         {
             Nodes            = nodes,
@@ -218,6 +229,7 @@ public static class SmithPlotBuilder
             QArcInductive    = qInd,
             QArcCapacitive   = qCap,
             Band             = band.Gamma,
+            LambdaRays       = rays,
             Note             = dropped.Count > 0 ? DroppedRowNote(dropped) : null,
         };
     }
@@ -318,7 +330,10 @@ public static class SmithPlotBuilder
         // works on any Smith chart — so this is the one line that keeps the `.csmith`'s own copy and
         // the plot in step, and it is what makes a headless `circuitrf smith` draw the grid the
         // document was saved with.
-        plot.ShowSmithAdmittanceGrid = design.Chart.ShowAdmittanceGrid;
+        // The whole LOOK now (§5.4a), of which the admittance grid is one setting, and the rulers' cursor
+        // at the load point — the network's answer. The window moves it to a selected component's node.
+        plot.SmithLook         = design.Chart.Look;
+        plot.SmithRulerCursors = RulerCursor(scene, -1);
 
         // ONE BATCH OVER THE WHOLE REFILL (owner report, 2026-09-19 — the drag glitch). Clearing and
         // re-adding raises CollectionChanged once per trace, and Plot's handler AUTOSCALES on each
@@ -690,6 +705,20 @@ public static class SmithPlotBuilder
 
     /// <summary>What an UNSELECTED trajectory fades to while another one is selected.</summary>
     public const double ElementLineOpacityFaded  = 0.35;
+
+    /// <summary>
+    /// Where the rulers' cursor goes: Γ of the node <paramref name="selectedElementIndex"/> produced, or
+    /// of the last node — the load point at the design frequency — when nothing is selected.
+    /// </summary>
+    public static IReadOnlyList<Complex> RulerCursor(SmithChartScene scene, int selectedElementIndex)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        if (scene.NodeGamma.Count == 0) return [];
+        for (int k = 0; k < scene.Nodes.Count && k < scene.NodeGamma.Count; k++)
+            if (selectedElementIndex >= 0 && scene.Nodes[k].ElementIndex == selectedElementIndex)
+                return [scene.NodeGamma[k]];
+        return [scene.NodeGamma[^1]];
+    }
 
     /// <summary>
     /// Draws the selected element's trajectory as the one being looked at: thicker, at full opacity,

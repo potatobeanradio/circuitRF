@@ -2318,6 +2318,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             PolarDbUnit                 = plot.PolarDbUnit,
             PolarAngleLabels            = plot.ShowPolarAngleLabels,
             SmithAdmittanceGrid         = plot.ShowSmithAdmittanceGrid,
+            SmithChart                  = plot.SmithLook.ForFile(),
             Legend                      = plot.Legend,
             LegendLeft                  = FloatingLegendCoord(plot, plot.LegendPos.X),
             LegendTop                   = FloatingLegendCoord(plot, plot.LegendPos.Y),

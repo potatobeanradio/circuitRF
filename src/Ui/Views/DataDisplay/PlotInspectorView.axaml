@@ -414,6 +414,61 @@
                 </StackPanel>
             </WrapPanel>
 
+            <!-- ── §B Row 1b′: the SMITH chart's look (docs/design/smith-chart.md §5.4a) ──
+                 The same settings as the chart's right-click Chart submenu: the grid and its density,
+                 the outer |Γ|, the rim rings and the rulers under the chart. A wrap panel, for the
+                 radial row's reason: each label travels with the control it names. -->
+            <WrapPanel IsVisible="{Binding IsSmithPlot}">
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,2" VerticalAlignment="Center">
+                    <TextBlock Text="Grid" Classes="label"/>
+                    <ComboBox ItemsSource="{Binding SmithGridNames}"
+                              SelectedIndex="{Binding SmithGridIndex, Mode=TwoWay}"
+                              Width="58" Padding="5,3" FontSize="11"
+                              ToolTip.Tip="Z: the impedance grid. Y: the admittance grid. ZY: both, the admittance one in its own colour underneath."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,2" VerticalAlignment="Center">
+                    <TextBlock Text="Density" Classes="label"/>
+                    <ComboBox ItemsSource="{Binding SmithDensityNames}"
+                              SelectedIndex="{Binding SmithDensityIndex, Mode=TwoWay}"
+                              Width="76" Padding="5,3" FontSize="11"
+                              ToolTip.Tip="How many grid lines. Normal is the standard grid; Paper is printed chart paper, its step changing from region to region; Auto gets finer as you zoom in."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,2" VerticalAlignment="Center">
+                    <TextBlock Text="Outer |Γ|" Classes="label"/>
+                    <ComboBox ItemsSource="{Binding SmithOuterNames}"
+                              SelectedIndex="{Binding SmithOuterIndex, Mode=TwoWay}"
+                              Width="58" Padding="5,3" FontSize="11"
+                              ToolTip.Tip="1 is the ordinary chart. 2 and 3.16 draw a compressed chart that reaches past the unit circle into negative resistance."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,2">
+                <TextBlock Text="Rings" Classes="label" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                <CheckBox Content="λ gen" IsChecked="{Binding SmithRingTowardGenerator, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A rim scale in wavelengths toward the generator, increasing clockwise. The disc shrinks to make room."/>
+                <CheckBox Content="λ load" IsChecked="{Binding SmithRingTowardLoad, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A rim scale in wavelengths toward the load, increasing anticlockwise. The disc shrinks to make room."/>
+                <CheckBox Content="∠Γ" IsChecked="{Binding SmithRingAngle, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A rim scale of the angle of the reflection coefficient, in degrees. The disc shrinks to make room."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,2">
+                <TextBlock Text="Rulers" Classes="label" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                <CheckBox Content="VSWR" IsChecked="{Binding SmithRulerVswr, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A VSWR scale under the chart, at the chart's own radius, with a cursor at each marker."/>
+                <CheckBox Content="RL" IsChecked="{Binding SmithRulerReturnLoss, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A return-loss scale in dB under the chart, at the chart's own radius."/>
+                <CheckBox Content="|Γ|" IsChecked="{Binding SmithRulerGamma, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A reflection-coefficient magnitude scale under the chart, at the chart's own radius."/>
+                <CheckBox Content="ML" IsChecked="{Binding SmithRulerMismatchLoss, Mode=TwoWay}"
+                          FontSize="11" Margin="0,0,8,2"
+                          ToolTip.Tip="A mismatch-loss scale in dB under the chart, at the chart's own radius."/>
+                </StackPanel>
+            </WrapPanel>
+
             <!-- ── §B Row 1c: the 3D view (ANT-10 §3) ──────────────────────
                  Rotate and zoom are GESTURES on the plot itself (drag, wheel); what belongs here is
                  the part a gesture answers badly — which way am I looking — plus the reset that

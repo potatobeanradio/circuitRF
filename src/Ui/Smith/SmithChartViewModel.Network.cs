@@ -227,6 +227,7 @@ public sealed partial class SmithChartViewModel
         if (ChartContainer is null) return;
 
         SmithPlotBuilder.ApplyElementHighlight(_traceKeys, _selectedElementIndex);
+        ChartPlot.SmithRulerCursors = SmithPlotBuilder.RulerCursor(Scene, _selectedElementIndex);   // the rulers' cursor follows
         ChartContainer.RequestPlotRedraw();
     }
 

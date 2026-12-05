@@ -299,9 +299,14 @@ namespace CircuitRF.Render.DataDisplay
                 double bearings = plot.PlotType == PlotType.Polar && plot.ShowPolarAngleLabels
                     ? ComplexAngleLabelMargin : 0.0;
 
+                // A Smith chart's rim RINGS take a band on every side, as the bearings do, and its
+                // RULERS take rows below it (SmithChartPaper) — both zero unless they are switched on.
+                bearings += SmithChartPaper.RingMargin(plot);
+                double rulers = SmithChartPaper.RulerMargin(plot);
+
                 double availW = canvasSize.W * (1 - 2 * ComplexSideMargin - 2 * bearings);
                 double availH = effectiveH   * (1 - ComplexTopMarginBase - ComplexBottomMargin
-                                                  - 2 * bearings);
+                                                  - 2 * bearings - rulers);
                 double side   = Math.Min(availW, availH);
                 double fracW  = side / canvasSize.W;
                 double fracH  = side / canvasSize.H;
@@ -413,7 +418,10 @@ namespace CircuitRF.Render.DataDisplay
                     break;
                 case PlotType.Smith:
                     AxesRenderer.DrawSmithGrid(canvas, canvasSize, plot.Axes, tf, theme,
-                                               plot.ShowSmithAdmittanceGrid);
+                                               plot.ShowSmithAdmittanceGrid, plot.SmithLook);
+                    // The rim rings and the rulers under the chart, and the rulers' cursor at each
+                    // marker (SmithChartPaper; nothing unless the look switches them on).
+                    SmithChartPaper.DrawChrome(canvas, canvasSize, plot, tf, theme);
                     break;
             }
 

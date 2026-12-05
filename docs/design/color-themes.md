@@ -95,6 +95,12 @@ hardcoded `Light`/`Dark` statics. Change it from *source of truth* to *projectio
   yet can keep current defaults or become roles later; `WithAccent` still applies.
 - **Future canvases** (data display, symbol editor) get their own token structs projecting from the same
   `ColorTheme` roles — same pattern, shared role vocabulary.
+- **The data display's first two roles are the Smith chart's grids**, `Smith.ImpedanceGrid` (light 160 160 160,
+  dark 100 100 100 — the theme's own grid grey) and `Smith.AdmittanceGrid` (198 64 64 in both — the faded red
+  the admittance grid had as a literal). `RenderTheme.SmithImpedanceGridColor`/`SmithAdmittanceGridColor` read
+  them from `ThemeService.Active` in the theme's own variant, so every Smith chart, the CLI's included, follows
+  a recoloured theme; with the built-in values the chart is the one drawn before they were roles. The rest of
+  `RenderTheme` is still its two presets.
 
 ## Layer 3 — selection, preference & workspace tracking
 

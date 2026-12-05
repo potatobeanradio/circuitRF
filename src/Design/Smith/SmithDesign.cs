@@ -457,9 +457,26 @@ public sealed class SmithChartSettings
     /// It is a <c>Plot</c> setting (<c>Plot.ShowSmithAdmittanceGrid</c>) and is carried here so a
     /// <c>.csmith</c> reopens with it, exactly as a <c>.cdd</c> does. The toggle is the chart's own
     /// context menu, which is generic: every Smith chart in circuitRF has it, and this document is
-    /// one of them rather than a second implementation of one.
+    /// one of them rather than a second implementation of one. <b>It is a view of <see cref="Look"/></b>
+    /// now — on is a Y grid drawn — and the file keeps writing it, which is how ZY is stored.
     /// </remarks>
-    public bool ShowAdmittanceGrid { get; set; }
+    public bool ShowAdmittanceGrid
+    {
+        get => Look.Grid != SmithGridFamily.Z;
+        set => Look = Look.WithAdmittanceGrid(value);
+    }
+
+    /// <summary>
+    /// How the chart is drawn — grid and density, rim rings, rulers, outer |Γ| (§5.4a). The same record
+    /// a Data Display Smith plot carries; <c>SmithPlotBuilder.Fill</c> copies it onto the plot.
+    /// </summary>
+    public SmithChartLook Look { get; set; } = SmithChartLook.Default;
+
+    /// <summary>
+    /// The λ rays: for each line and stub, rays from the centre through the two ends of its curve and
+    /// its electrical length in wavelengths, boxed (§5.4a). <b>Off by default.</b>
+    /// </summary>
+    public bool ShowLambdaRays { get; set; }
 
     /// <summary>The impedance callout at each node of the cascade (<c>SmithNodeCallouts</c> in the
     /// render layer). <b>Off by default</b>, and stored only when on, so a document written before

@@ -404,8 +404,9 @@ public static class PlotComposer
             if (nLeft + nRight > 0)
             {
                 var   tf       = PlotRenderer.BuildTransforms(plot, (plotW, plotH));
-                float vpTop    = (float)(tf.Viewport.Y * plotH);
-                float vpBottom = (float)((tf.Viewport.Y + tf.Viewport.Height) * plotH);
+                float ring     = (float)(SmithChartPaper.RingMargin(plot) * Math.Min(plotW, plotH));   // outside the rim rings
+                float vpTop    = (float)(tf.Viewport.Y * plotH) - ring;
+                float vpBottom = (float)((tf.Viewport.Y + tf.Viewport.Height) * plotH) + ring;
                 float chartH   = vpBottom - vpTop;
                 float chartY   = plotY + vpTop;
 
@@ -416,8 +417,8 @@ public static class PlotComposer
                 // Y label a whole empty band away from the chart; PlotCanvasGeometry.ChartInset has
                 // the owner report it comes from.
                 float gap     = (float)PlotCanvasGeometry.StripGap(stripW);
-                float vpLeft  = (float)(tf.Viewport.X * plotW) - gap;
-                float vpRight = (float)((tf.Viewport.X + tf.Viewport.Width) * plotW) + gap;
+                float vpLeft  = (float)(tf.Viewport.X * plotW) - gap - ring;
+                float vpRight = (float)((tf.Viewport.X + tf.Viewport.Width) * plotW) + gap + ring;
 
                 for (int i = 0; i < nLeft; i++)
                 {

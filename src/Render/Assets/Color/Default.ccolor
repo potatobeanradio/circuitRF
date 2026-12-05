@@ -146,6 +146,18 @@
       "b": 129,
       "a": 255
     },
+    "Smith.AdmittanceGrid": {
+      "r": 198,
+      "g": 64,
+      "b": 64,
+      "a": 255
+    },
+    "Smith.ImpedanceGrid": {
+      "r": 160,
+      "g": 160,
+      "b": 160,
+      "a": 255
+    },
     "System.Warning": {
       "r": 206,
       "g": 74,
@@ -326,6 +338,18 @@
       "r": 214,
       "g": 122,
       "b": 178,
+      "a": 255
+    },
+    "Smith.AdmittanceGrid": {
+      "r": 198,
+      "g": 64,
+      "b": 64,
+      "a": 255
+    },
+    "Smith.ImpedanceGrid": {
+      "r": 100,
+      "g": 100,
+      "b": 100,
       "a": 255
     },
     "System.Warning": {

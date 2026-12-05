@@ -293,6 +293,10 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private MenuItem?    _admittanceMenuItem;
         private MenuItem?    _axesLabelsMenuItem;
 
+        // The Smith chart's Chart submenu (SmithChartLook, docs/design/smith-chart.md §5.4a) — rebuilt from
+        // the plot on every open, for the reason the admittance row's tick is re-read.
+        private MenuItem?    _smithChartMenuItem;
+
         // Marker symbol drag state
         private Marker? _draggingMarker;
         private Marker? _markerBeforeDrag;
@@ -795,6 +799,10 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             };
             _admittanceMenuItem = itemAdmittance;
 
+            // THE CHART SUBMENU: grid and density, rings, rulers and outer |Γ| — the Smith chart's look,
+            // Smith only. The same builder fills the Smith Chart tool's Chart button.
+            _smithChartMenuItem = new MenuItem { Header = "Chart", Icon = new MaterialIcon { Kind = MaterialIconKind.Grid } };
+
             icon = new MaterialIcon { Kind = MaterialIconKind.TriangleDown };
             var item4 = new MenuItem { Header = "Add Marker", Icon = icon };
             _addMarkerMenuItem = item4;
@@ -866,6 +874,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             menu.Items.Add(item2);
             menu.Items.Add(item3);
             menu.Items.Add(itemAdmittance);
+            menu.Items.Add(_smithChartMenuItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(item4);
             menu.Items.Add(_markerTableMenuItem);
@@ -888,6 +897,26 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             RefreshContextMenuState();
 
             return menu;
+        }
+
+        /// <summary>
+        /// One Chart-submenu choice: through the Plot Inspector where there is one, which makes it the
+        /// Data Display's undo step and re-frames a new outer |Γ|; then PlotChanged, which is how a host
+        /// with its own document — the Smith Chart tool — harvests it.
+        /// </summary>
+        private void ApplySmithLook(CircuitRF.Design.Smith.SmithChartLook look)
+        {
+            if (_plot is null) return;
+            if (ContainerProvider?.Invoke()?.Inspector is { } inspector)
+                inspector.SmithLook = look;
+            else
+            {
+                bool reframe = _plot.SmithLook.OuterGamma != look.OuterGamma;
+                _plot.SmithLook = look;
+                if (reframe) _plot.Autoscale(force: true);
+            }
+            InvalidateVisual();
+            PlotChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>
@@ -942,6 +971,12 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 _iconAdmittance.Kind = _plot?.ShowSmithAdmittanceGrid ?? false
                     ? MaterialIconKind.CheckboxOutline
                     : MaterialIconKind.CheckboxBlankOutline;
+            }
+            if (_smithChartMenuItem is not null)
+            {
+                _smithChartMenuItem.IsVisible = _plot?.PlotType == PlotType.Smith;
+                if (_plot is { PlotType: PlotType.Smith } smith)
+                    _smithChartMenuItem.ItemsSource = CircuitRF.Ui.Smith.SmithChartLookMenu.Items(smith.SmithLook, ApplySmithLook);
             }
 
             ApplyMenuAvailability();

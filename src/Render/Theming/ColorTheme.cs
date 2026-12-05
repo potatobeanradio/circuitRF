@@ -165,6 +165,11 @@ public sealed class ColorTheme
             [ColorRole.MatchNegative]  = new(198,  40,  40),
             [ColorRole.MatchBracket]   = new( 21, 101, 192),
 
+            // Smith chart grids: the plot grid's grey and the admittance grid's faded red, as they were drawn
+            // before they were roles (RenderTheme.SmithImpedanceGridColor).
+            [ColorRole.SmithImpedanceGrid]  = new(160, 160, 160),
+            [ColorRole.SmithAdmittanceGrid] = new(198,  64,  64),
+
             // ── railRF, LIGHT (railrf.md §2.4, §2.9; brief 8) ─────────────────────────────────
             // EVERY ONE OF THESE IS FULLY OPAQUE, on purpose — see ColorRole's railRF header for the
             // stackup drill-hole case that decided it. The ramp is blue → amber → red because those
@@ -281,6 +286,9 @@ public sealed class ColorTheme
             [ColorRole.MatchAbsorbed]  = new(214, 214, 222, 100),
             [ColorRole.MatchNegative]  = new(255, 118, 110),
             [ColorRole.MatchBracket]   = new(120, 178, 255),
+
+            [ColorRole.SmithImpedanceGrid]  = new(100, 100, 100),
+            [ColorRole.SmithAdmittanceGrid] = new(198,  64,  64),
 
             // ── railRF, DARK (railrf.md §2.4, §2.9; brief 8) ─────────────────────────────────
             // EVERY ONE OF THESE IS FULLY OPAQUE, on purpose — see ColorRole's railRF header for the

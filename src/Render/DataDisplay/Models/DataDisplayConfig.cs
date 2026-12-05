@@ -224,6 +224,12 @@ public sealed class PlotContainerConfig
     /// default</b>, for <see cref="PolarAngleLabels"/>'s reason.</summary>
     public bool                 SmithAdmittanceGrid   { get; set; }
 
+    /// <summary>The rest of the Smith chart's look (<c>Plot.SmithLook</c>: density, rings, rulers, outer
+    /// |Γ|). <b>Absent when it is the default</b>, and the ZY grid is never written here but as
+    /// <see cref="SmithAdmittanceGrid"/> — see <c>SmithChartLook.ForFile</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Design.Smith.SmithChartLook? SmithChart { get; set; }
+
     /// <summary>The legend (<c>Plot.Legend</c>, R-dfr26-6-2). <b>Off is not written</b>, so a display
     /// that never turned one on saves the bytes it saved before.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]

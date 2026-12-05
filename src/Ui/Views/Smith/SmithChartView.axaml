@@ -932,6 +932,17 @@
                             </Button>
                         </StackPanel>
 
+                        <!-- THE CHART'S LOOK (§5.4a): grid and density, rim rings, rulers, outer |Γ| — the
+                             same menu as the chart's right-click Chart submenu — and the λ rays, which
+                             only this window draws. Built from the document each time it opens. -->
+                        <Button Name="ChartLookButton" Classes="SelectionBtn" Padding="6,3"
+                                ToolTip.Tip="Chart — how the chart is drawn: the grid and its density up to chart paper, scales round the rim, rulers under the chart, a compressed chart, and the λ rays.">
+                            <mi:MaterialIcon Kind="Grid" Width="16" Height="16"/>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnChartLookFlyoutOpening"/>
+                            </Button.Flyout>
+                        </Button>
+
                         <!-- HELP (R-smith11-4). railRF, harmonicaRF, wBond and the Match Designer
                              each carry one of these and this window did not, so the chapter written
                              for it was reachable only by knowing it existed. A docked document has

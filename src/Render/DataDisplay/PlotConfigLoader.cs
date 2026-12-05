@@ -90,7 +90,7 @@ public static class PlotConfigLoader
         plot.PolarDbReferenceValue       = pc.PolarDbReferenceValue;
         plot.PolarDbUnit                 = pc.PolarDbUnit ?? "";
         plot.ShowPolarAngleLabels        = pc.PolarAngleLabels;
-        plot.ShowSmithAdmittanceGrid     = pc.SmithAdmittanceGrid;
+        plot.SmithLook                   = CircuitRF.Design.Smith.SmithChartLook.FromFile(pc.SmithChart, pc.SmithAdmittanceGrid);
         plot.Legend                      = pc.Legend;
         plot.LegendPos                   = pc.Legend == LegendPlacement.Floating && pc.LegendLeft is { } ll && pc.LegendTop is { } lt
                                            ? new PlotPoint(ll, lt) : new PlotPoint(double.NaN, double.NaN);
