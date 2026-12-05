@@ -68,7 +68,7 @@ public sealed partial class ModelComposerViewModel
     // ── tabs ─────────────────────────────────────────────────────────────────
 
     public const string OutputTab = "Output", TransferTab = "Transfer", BiasPlaneTab = "Bias plane", STab = "S", SmithTab = "Smith",
-                        CapacitanceTab = "C", ConductanceTab = "G", FlatnessTab = "Flatness";
+                        CapacitanceTab = "C", ConductanceTab = "G", FlatnessTab = "Flatness", DiodeIvTab = "I–V";
 
     public IReadOnlyList<string> PlotTabs { get; private set; } = [];
 
@@ -97,7 +97,7 @@ public sealed partial class ModelComposerViewModel
 
     private void RebuildPlotTabs()
     {
-        IReadOnlyList<string> tabs = IsPassive ? [STab, SmithTab] : ModelStepTabs() ?? StepName switch
+        IReadOnlyList<string> tabs = IsPassive ? [STab, SmithTab] : IsDiode ? [DiodeIvTab, STab, SmithTab] : ModelStepTabs() ?? StepName switch
         {
             "Data" => [OutputTab, TransferTab, BiasPlaneTab, STab, SmithTab],
             "Pads" => [STab, SmithTab],
@@ -263,11 +263,14 @@ public sealed partial class ModelComposerViewModel
             plot.CustomYLabelOn = false;
             _biasPlanePoints = [];
             _biasPlanePickable = [];
+            // A diode's current spans ten decades; every other tab is linear.
+            RectPlot.Axes.YScale = SelectedPlotTab == DiodeIvTab ? AxisScale.Log : AxisScale.Linear;
             try
             {
                 if (!ModelStepPlot(plot))
                 switch (SelectedPlotTab)
                 {
+                    case DiodeIvTab: DiodeIv(plot); break;
                     case OutputTab: IvFamily(plot, byVgs: true); break;
                     case TransferTab: IvFamily(plot, byVgs: false); break;
                     case BiasPlaneTab: BiasPlane(plot); break;
@@ -298,6 +301,7 @@ public sealed partial class ModelComposerViewModel
         bool keep = sameTab && !WindowIsOurs(plot);
         if (!sameTab) plot.Autoscale(force: true);
         else if (!keep) plot.Autoscale();
+        if (!keep && SelectedPlotTab == DiodeIvTab) FrameDecades(plot);
         if (!keep) _framed = (plot.Axes.Window, plot.Axes.WindowSecondary);
         var container = IsSmithTab ? SmithContainer : RectContainer;
         var hidden = IsSmithTab ? RectContainer : SmithContainer;
@@ -321,6 +325,43 @@ public sealed partial class ModelComposerViewModel
     private static bool HasIv(CmcDataSet s, NormalisedData d) => d.Points.Any(p => double.IsFinite(p.Id) && p.Id != 0);
 
     /// <summary>The output (Id against Vds, one curve per Vgs) or transfer (Id against Vgs, one per Vds) family.</summary>
+    /// <summary>The I–V tab's Y window: the enclosing decades of the DATA's current, so its floor is on the plot and the
+    /// model's line beyond the data runs off it rather than squeezing it.</summary>
+    private static void FrameDecades(Plot plot)
+    {
+        var ys = plot.Traces.Where(t => t.CubeName == "data").SelectMany(t => t.Points).Select(p => p.Y).Where(y => y > 0 && double.IsFinite(y)).ToList();
+        if (ys.Count == 0) return;
+        double lo = Math.Pow(10, Math.Floor(Math.Log10(ys.Min()))), hi = Math.Pow(10, Math.Ceiling(Math.Log10(ys.Max())));
+        if (!(hi > lo)) hi = lo * 10;
+        var w = plot.Axes.Window;
+        plot.Axes.Window = new PlotRect(w.X, lo, w.Width, hi - lo);
+    }
+
+    /// <summary>
+    /// A diode's DC I–V: |I| against the anode–cathode voltage on a log axis, the data as points and, once fitted, the model
+    /// as a line over the same range at the set's temperature.
+    /// </summary>
+    private void DiodeIv(Plot plot)
+    {
+        if (SetFor((s, d) => s.Kind == DataSetKind.DcIv) is not { } sd) return;
+        var pts = sd.Data.Points.Where(p => !p.Excluded)
+                    .Select(p => (V: p.Vgs - (double.IsFinite(p.Vds) ? p.Vds : 0), I: double.IsFinite(p.Id) ? p.Id : p.Ig))
+                    .Where(p => double.IsFinite(p.V) && double.IsFinite(p.I) && p.I != 0).OrderBy(p => p.V).ToList();
+        if (pts.Count == 0) return;
+        plot.CustomTitle = $"{sd.Set.Name} · |I|(V)";
+        var data = Xy("data", [.. pts.Select(p => p.V)], [.. pts.Select(p => Math.Abs(p.I))], "V", "V", FamilyColour, line: false, marker: MarkerType.Circle);
+        data.Properties.MarkerSize = DataMarker;
+        plot.Traces.Add(data);
+        if (CircuitRF.Design.Modeling.Diode.DiodeStep.Record(Document) is { } r)
+        {
+            double t = sd.Set.Conditions.AmbientC ?? r.TnomC, lo = pts[0].V, hi = pts[^1].V;
+            double[] v = [.. Enumerable.Range(0, 201).Select(k => lo + (hi - lo) * k / 200.0)];
+            double[] i = [.. v.Select(x => Math.Max(Math.Abs(CircuitRF.Design.Modeling.Diode.DiodeFit.Current(r.Values, t, r.TnomC, x)), 1e-15))];
+            plot.Traces.Add(Xy("model", v, i, "V", "V", 0, line: true, marker: null));
+        }
+        Labels(plot, "V (V)", "|I| (A)");
+    }
+
     private void IvFamily(Plot plot, bool byVgs)
     {
         if ((SetFor((s, d) => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SimulatedTables && HasIv(s, d))
@@ -427,7 +468,9 @@ public sealed partial class ModelComposerViewModel
         int point = passive ? Math.Max(0, Math.Min(data.Count - 1, PassiveBlockIndex(data))) : CursorPoint(data);
         if (point < 0 || data.FrequenciesHz is not { } f) return;
         var p = data.Points[point];
-        plot.CustomTitle = passive ? $"{sd.Set.Name} · {p.PointId}" : $"{sd.Set.Name} · Vgs {ModelValueFormat.G(p.Vgs)} V, Vds {ModelValueFormat.G(p.Vds)} V";
+        plot.CustomTitle = passive ? $"{sd.Set.Name} · {p.PointId}"
+            : IsDiode ? $"{sd.Set.Name} · V {ModelValueFormat.G(p.Vgs - (double.IsFinite(p.Vds) ? p.Vds : 0))} V"
+            : $"{sd.Set.Name} · Vgs {ModelValueFormat.G(p.Vgs)} V, Vds {ModelValueFormat.G(p.Vds)} V";
         var layers = new List<(string Tag, NormalisedData D, bool Dashed)>();
         if (IsPadsStep && Loaded.PadsRemoved.TryGetValue(sd.Set.Name, out var removed))
         {

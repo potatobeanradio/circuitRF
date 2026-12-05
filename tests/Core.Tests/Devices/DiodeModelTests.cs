@@ -522,4 +522,22 @@ public class DiodeModelTests
         // The loaded one at 350 K is a genuinely different device, so the test above is not vacuous.
         Assert.NotEqual(At(plain, 0.3).I, At(loaded, 0.3).I);
     }
+
+    /// <summary>
+    /// A wide-bandgap junction (Is = 1e-22 A) is still on its exponential at an argument of 45 — about 3.5 mA here — and
+    /// turns into its tangent only where its current reaches <see cref="JunctionMath.LimitCurrent"/>.
+    /// </summary>
+    [Fact]
+    public void T20_AWideBandgapJunction_FollowsItsExponential_UntilTheLimitCurrent()
+    {
+        const double is0 = 1e-22;
+        var d = new DiodeModel(saturationCurrent: is0, minimumConductance: 0.0);
+        double v = 45 * Vt300;
+        Assert.Equal(is0 * (Math.Exp(45) - 1), At(d, v).I, is0 * Math.Exp(45) * 1e-12);
+
+        double vlim = JunctionMath.ArgLimit(is0) * Vt300;
+        var lo = At(d, vlim - 1e-9);
+        Assert.Equal(JunctionMath.LimitCurrent, lo.I, JunctionMath.LimitCurrent * 1e-6);
+        Assert.Equal(lo.I + lo.G * 0.1, At(d, vlim + 0.1).I, lo.I * 1e-6);
+    }
 }

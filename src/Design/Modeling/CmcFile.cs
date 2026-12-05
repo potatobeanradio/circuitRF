@@ -7,7 +7,7 @@
 // report it missing with the typo still sitting in the file. Pads and Network are kept as JSON and carried
 // verbatim, but validated through CmcExtrinsic (MC-4), their one reader; Steps is opaque except Steps.Current (MC-7),
 // Steps.Charge (MC-8), Steps.Thermal (MC-9), Steps.Traps (MC-10), Steps.Noise (NZ-4), MC-11's Export, Validate and Report, and
-// Steps.Passive (MC-12).
+// Steps.Passive (MC-12) and Steps.Diode (PK-6).
 
 using System.Globalization;
 using System.Numerics;
@@ -353,8 +353,8 @@ public static class CmcFile
     {
         if (d.BasePeriphery is { } bp)
         {
-            if (d.Kind == CmcKind.Passive)
-                throw new CmcFormatException("BasePeriphery", "a Passive document has no base periphery.");
+            if (d.Kind != CmcKind.Active)
+                throw new CmcFormatException("BasePeriphery", $"a {d.Kind} document has no base periphery.");
             if (bp.Fingers < 1)
                 throw new CmcFormatException("BasePeriphery.Fingers", $"{bp.Fingers} is not a finger count of 1 or more.");
             if (CmodelFile.UnitWidthMetres(bp.UnitWidth) is not > 0)
@@ -372,6 +372,8 @@ public static class CmcFile
                 throw new CmcFormatException($"{f}.Kind", $"a Passive document takes PassiveSParams data sets, not {s.Kind}.");
             if (d.Kind == CmcKind.Active && s.Kind == DataSetKind.PassiveSParams)
                 throw new CmcFormatException($"{f}.Kind", "an Active document does not take PassiveSParams data sets.");
+            if (d.Kind == CmcKind.Diode && s.Kind is not (DataSetKind.DcIv or DataSetKind.SParams))
+                throw new CmcFormatException($"{f}.Kind", $"a Diode document takes DcIv and SParams data sets, not {s.Kind}.");
             if (s.Sources.Count == 0) throw new CmcFormatException($"{f}.Sources", "it names no source.");
             for (int k = 0; k < s.Sources.Count; k++)
             {
@@ -405,6 +407,7 @@ public static class CmcFile
         ModelValidation.Validate(d);
         ModelValidationReport.Validate(d);
         Passive.PassiveStep.Validate(d);
+        Diode.DiodeStep.Validate(d);
     }
 
     private static bool IsPulsed(DataSetKind k) => k is DataSetKind.PulsedIv or DataSetKind.PulsedSParams;

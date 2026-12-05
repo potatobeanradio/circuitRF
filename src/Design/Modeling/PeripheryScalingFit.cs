@@ -62,7 +62,7 @@ public static class PeripheryScalingFit
             if (!File.Exists(path)) throw new ModelingException(Path.GetFileName(path), "it does not exist.");
             var doc = CmcFile.Read(path);
             string name = Path.GetFileName(path);
-            if (doc.Kind != CmcKind.Active) throw new ModelingException(name, "a Passive document has no periphery to scale.");
+            if (doc.Kind != CmcKind.Active) throw new ModelingException(name, $"a {doc.Kind} document has no periphery to scale.");
             if (doc.BasePeriphery is not { } bp || CmodelFile.UnitWidthMetres(bp.UnitWidth) is not { } w)
                 throw new ModelingException(name, "its base periphery is not set; give its fingers and unit width (model fit --fingers --unit-width).");
             if (CmcExtrinsic.Network(doc).Schematic is null)

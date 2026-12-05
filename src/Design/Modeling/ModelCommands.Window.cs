@@ -94,7 +94,7 @@ public static partial class ModelCommands
     /// </summary>
     public static CmcDocument ChooseNetwork(CmcDocument doc, string cmcPath, string? stockId)
     {
-        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", "a Passive document has no six-pin extrinsic network.");
+        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", $"a {doc.Kind} document has no six-pin extrinsic network.");
         return stockId is null ? CmcExtrinsic.With(doc, NetworkSettings.None) : StockNetworks.Choose(doc, cmcPath, stockId);
     }
 
@@ -106,7 +106,7 @@ public static partial class ModelCommands
     /// </summary>
     public static CmcDocument InstallNetwork(CmcDocument doc, string cmcPath, string stem, string cschJson)
     {
-        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", "a Passive document has no six-pin extrinsic network.");
+        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", $"a {doc.Kind} document has no six-pin extrinsic network.");
         SixPinNetwork.FromText(stem + ".csch", cschJson);
         string folder = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         Directory.CreateDirectory(folder);
@@ -121,7 +121,7 @@ public static partial class ModelCommands
     /// defaults — the window's Open of a drawn network. The flatness band is kept.</summary>
     public static CmcDocument UseNetworkFile(CmcDocument doc, string cmcPath, string cschPath)
     {
-        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", "a Passive document has no six-pin extrinsic network.");
+        if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", $"a {doc.Kind} document has no six-pin extrinsic network.");
         string folder = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         string full = Path.GetFullPath(Path.IsPathRooted(cschPath) ? cschPath : Path.Combine(folder, cschPath));
         var network = SixPinNetwork.Load(full);

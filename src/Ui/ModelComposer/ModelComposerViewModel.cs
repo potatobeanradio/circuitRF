@@ -43,6 +43,11 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
     public static readonly IReadOnlyList<string> ActiveSteps =
         ["Data", "Pads", "Network", "Current", "Charge", "Thermal", "Traps", "Noise", "Check", "Validate", "Export"];
     public static readonly IReadOnlyList<string> PassiveSteps = ["Data", "Topology", "Fit", "Export"];
+    /// <summary>A diode's steps (brief PK-6 R-pk6-4): its DC I–V and S, one fit of the card and the extrinsics, a cell.</summary>
+    public static readonly IReadOnlyList<string> DiodeSteps = ["Data", "Fit", "Export"];
+
+    /// <summary>The steps of the document's kind.</summary>
+    private IReadOnlyList<string> KindSteps => Kind switch { CmcKind.Active => ActiveSteps, CmcKind.Diode => DiodeSteps, _ => PassiveSteps };
 
     /// <summary>A new document: the window opens on the Active / Passive chooser.</summary>
     public ModelComposerViewModel()
@@ -107,6 +112,9 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
     public CmcKind Kind => Document.Kind;
     public bool IsActive => Kind == CmcKind.Active;
     public bool IsPassive => Kind == CmcKind.Passive;
+    public bool IsDiode => Kind == CmcKind.Diode;
+    /// <summary>The kinds that export as a cell, named and placed in a library: a passive and a diode.</summary>
+    public bool IsCellExport => Kind is CmcKind.Passive or CmcKind.Diode;
 
     public string FileName => DocumentPath is { } p ? Path.GetFileName(p) : "Untitled" + CmcFile.Extension;
     public string PathTip => DocumentPath ?? "Not saved yet";
@@ -130,7 +138,9 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(Kind));
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(IsPassive));
-        if (Steps.Count != (IsActive ? ActiveSteps.Count : PassiveSteps.Count)) BuildSteps();
+        OnPropertyChanged(nameof(IsDiode));
+        OnPropertyChanged(nameof(IsCellExport));
+        if (!Steps.Select(s => s.Name).SequenceEqual(KindSteps)) BuildSteps();
         SyncPanels();
         RefreshDocumentViews();
     }
@@ -224,7 +234,7 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
     {
         _selectedStep = null;
         Steps.Clear();
-        foreach (string s in IsActive ? ActiveSteps : PassiveSteps) Steps.Add(new ModelStepItem(s, IconOf(s)));
+        foreach (string s in KindSteps) Steps.Add(new ModelStepItem(s, IconOf(s)));
         SelectedStep = Steps[0];
     }
 
@@ -252,6 +262,8 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
                 "Check" when IsActive => sData ? "" : "Needs an S-parameter data set.",
                 "Validate" or "Export" when IsActive =>
                     sData && (ivData || CurrentFit.Record(Document) is not null) ? "" : "Needs I–V and S-parameter data.",
+                "Fit" when IsDiode => ivData ? "" : "Needs a DC I–V data set.",
+                "Export" when IsDiode => CircuitRF.Design.Modeling.Diode.DiodeStep.Record(Document) is not null ? "" : "Needs a fit.",
                 "Topology" => passiveData ? "" : "Needs a passive S-parameter data set.",
                 "Fit" => passiveData ? "" : "Needs a passive S-parameter data set.",
                 "Export" => topology ? "" : "Needs a topology.",
@@ -334,6 +346,9 @@ public sealed partial class ModelComposerViewModel : ObservableObject, IDisposab
                 "Validate" => Validation is not null,
                 "Export" when IsActive => (ExportPath.Length > 0 ? ExportPath : DocumentPath is { } p ? Path.ChangeExtension(p, CmodelFile.Extension) : "")
                                           is { Length: > 0 } model && File.Exists(model),
+                "Export" when IsDiode => CircuitRF.Design.Modeling.Diode.DiodeStep.Settings(Document).Export is { } de && DocumentFolder is { } ddir
+                                         && Directory.Exists(Path.GetFullPath(Path.Combine(ddir, de.Library, de.Cell))),
+                "Fit" when IsDiode => CircuitRF.Design.Modeling.Diode.DiodeStep.Record(Document) is not null,
                 "Export" => PassiveStep.Settings(Document).Export is { } e && DocumentFolder is { } dir
                             && Directory.Exists(Path.GetFullPath(Path.Combine(dir, e.Library, e.Cell))),
                 "Topology" => PassiveStep.Settings(Document).Topology is not null,

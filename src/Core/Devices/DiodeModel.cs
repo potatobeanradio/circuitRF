@@ -177,28 +177,9 @@ public sealed class DiodeModel : ComponentModel
     public override string[] TerminalNames =>
         _rs > 0 ? ["anode", "internal", "internal", "cathode"] : ["anode", "cathode"];
 
-    /// <summary>
-    /// One saturation-current exponential and its derivative, continued by its TANGENT above the
-    /// argument limit — value and slope both stay continuous, which is what keeps Newton convergent.
-    /// A clamp keeps the value finite and puts a kink in the Jacobian, which stalls the solve in a
-    /// way that looks like a bad circuit.
-    /// </summary>
-    private static (double I, double G) Exponential(double v, double isat, double vte)
-    {
-        if (isat <= 0) return (0.0, 0.0);
-
-        double x = v / vte;
-        if (x > ExpArgLimit)
-        {
-            double eL = System.Math.Exp(ExpArgLimit);
-            double iL = isat * (eL - 1.0);
-            double gL = isat * eL / vte;
-            return (iL + gL * (v - ExpArgLimit * vte), gL);
-        }
-
-        double ex = System.Math.Exp(x);
-        return (isat * (ex - 1.0), isat * ex / vte);
-    }
+    /// <summary>One saturation-current exponential and its derivative, continued by its tangent where its current reaches
+    /// <see cref="JunctionMath.LimitCurrent"/> — the one copy every junction shares.</summary>
+    private static (double I, double G) Exponential(double v, double isat, double vte) => JunctionMath.Exponential(v, isat, vte);
 
     /// <summary>Conduction current and its derivative. Both are returned because every caller wants both.</summary>
     private (double I, double G) Conduction(double v)

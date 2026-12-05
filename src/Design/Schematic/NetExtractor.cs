@@ -2571,7 +2571,7 @@ public static class NetExtractor
             if (_names.TryGetValue(key, out var known)) return known;
 
             string name = leafName;
-            for (int n = 2; lib.Find(name) is not null || _taken.Contains(name); n++)
+            for (int n = 2; lib.Find(name) is not null || _taken.Contains(name) || NamesABuiltIn(name); n++)
                 name = $"{leafName}_{n}";
 
             _names[key] = name;
@@ -2585,11 +2585,30 @@ public static class NetExtractor
         public string Fresh(string leafName, Library lib)
         {
             string name = leafName;
-            for (int n = 2; lib.Find(name) is not null || _taken.Contains(name); n++)
+            for (int n = 2; lib.Find(name) is not null || _taken.Contains(name) || NamesABuiltIn(name); n++)
                 name = $"{leafName}_{n}";
             _taken.Add(name);
             return name;
         }
+
+        /// <summary>
+        /// Whether a netlist instance of this name would read as a built-in component. A cell may share a component's
+        /// name (a stage called Amp, a network called Coupler), but in the netlist an instance line names only a type, so a
+        /// cell defined under a built-in's name makes every placement of that name ambiguous: a placed cell would be
+        /// read as the component or a placed component as the cell. The cell is therefore defined under the next free
+        /// name, as two cells of one name are, and each placement keeps what was placed. The names the reader
+        /// rewrites or the elaborator takes before any lookup are included, in any case, because they are compared
+        /// ignoring it; a type is compared as it is spelled, because a cell is found by its exact name and the elaborator
+        /// takes a defined cell over a type that matches only ignoring case (a cell called amp beside the built-in Amp).
+        /// </summary>
+        private static bool NamesABuiltIn(string name)
+            => CircuitRF.Core.Devices.ComponentModelFactory.PrimitiveTypeNames.Contains(name, StringComparer.Ordinal)
+               || ReservedInstanceTypes.Contains(name);
+
+        private static readonly HashSet<string> ReservedInstanceTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "V", "SDD", "Z_Port", "Tuner", "Pin", "VProbe", ExtDeviceReference,
+        };
 
         /// <summary>Library name → cell key, for every cell named during this extraction.</summary>
         public Dictionary<string, string> LibraryNameToKey()

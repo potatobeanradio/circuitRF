@@ -16,8 +16,8 @@ using CircuitRF.Core.Devices.Composed;
 
 namespace CircuitRF.Design.Modeling;
 
-/// <summary>A three-terminal FET model, or an N-port passive one (D2).</summary>
-public enum CmcKind { Active, Passive }
+/// <summary>A three-terminal FET model, an N-port passive one (D2), or a two-terminal junction diode (PK-6).</summary>
+public enum CmcKind { Active, Passive, Diode }
 
 /// <summary>What a data set holds (R-mc3-2).</summary>
 public enum DataSetKind

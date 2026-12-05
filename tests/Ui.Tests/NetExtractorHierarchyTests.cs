@@ -294,17 +294,17 @@ public class NetExtractorHierarchyTests
     [Fact]
     public void TwoDifferentCellsWithTheSameLeafName_AreTwoCELLS_NotOne()
     {
-        // A/Amp is a two-port sub-cell holding R_A; B/Amp holds R_B. Name-keyed, the second
+        // A/Stage is a two-port sub-cell holding R_A; B/Stage holds R_B. Name-keyed, the second
         // instance was handed the first cell's contents and the design simulated R_A twice.
-        var ampA = new CellResolution("Amp", TwoPortSubCell("R_A"), [], "/ws/A/Amp");
-        var ampB = new CellResolution("Amp", TwoPortSubCell("R_B"), [], "/ws/B/Amp");
-        var resolver = Resolver(("Amp", ampA), ("ws://Other/Amp", ampB));
+        var ampA = new CellResolution("Stage", TwoPortSubCell("R_A"), [], "/ws/A/Stage");
+        var ampB = new CellResolution("Stage", TwoPortSubCell("R_B"), [], "/ws/B/Stage");
+        var resolver = Resolver(("Stage", ampA), ("ws://Other/Stage", ampB));
 
         var model = new SchematicEditModel();
         model.Components.Add(new EditableComponent
-        { InstanceName = "X1", Symbol = SymbolKind.Resistor, CellRef = "Amp",            X = 0, Y = 200 });
+        { InstanceName = "X1", Symbol = SymbolKind.Resistor, CellRef = "Stage",            X = 0, Y = 200 });
         model.Components.Add(new EditableComponent
-        { InstanceName = "X2", Symbol = SymbolKind.Resistor, CellRef = "ws://Other/Amp", X = 0, Y = 1000 });
+        { InstanceName = "X2", Symbol = SymbolKind.Resistor, CellRef = "ws://Other/Stage", X = 0, Y = 1000 });
 
         var result = NetExtractor.Extract(model, "tb", resolver);
 
@@ -319,7 +319,7 @@ public class NetExtractorHierarchyTests
         var names = result.TestBench.Instances
             .Where(i => i.InstanceName is "X1" or "X2").Select(i => i.Reference).ToList();
         Assert.Equal(2, names.Distinct().Count());
-        Assert.Contains("Amp", names);
+        Assert.Contains("Stage", names);
     }
 
     [Fact]
@@ -752,5 +752,27 @@ public class NetExtractorHierarchyTests
         {
             try { Directory.Delete(Path.GetDirectoryName(cellDir)!, recursive: true); } catch { /* best effort */ }
         }
+    }
+
+    // ── A cell named like a built-in component ───────────────────────────────
+
+    /// <summary>
+    /// A cell may share a built-in component's name, and each placement simulates as what was placed: the cell called R
+    /// as the cell, the resistor beside it as a resistor. The netlist defines the cell under a free name, since an
+    /// instance line names only a type.
+    /// </summary>
+    [Fact]
+    public void ACellNamedLikeABuiltIn_AndTheBuiltIn_EachSimulateAsPlaced()
+    {
+        var resolver = Resolver(("R", new CellResolution("R", TwoPortSubCell("RIN"), [])));
+        var model = new SchematicEditModel();
+        model.Components.Add(new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Resistor, CellRef = "R", X = 0, Y = 200 });
+        model.Components.Add(Resistor("R2", 1000, 200));
+
+        var result = NetExtractor.Extract(model, "tb", resolver);
+        using var netlist = new CircuitRF.Core.Elaboration.Elaborator(result.Library).Elaborate(result.TestBench);
+
+        Assert.Equal(["R2", "X1.RIN"], netlist.Components.Select(c => c.InstancePath).Order().ToArray());
+        Assert.All(netlist.Components, c => Assert.Equal("R", c.ComponentType));
     }
 }

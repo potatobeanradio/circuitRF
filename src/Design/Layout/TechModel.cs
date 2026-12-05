@@ -774,6 +774,14 @@ public sealed class Technology
     public long DefaultViaPadDbu { get; set; }
     public long DefaultViaDrillDbu { get; set; }
 
+    /// <summary>
+    /// The long side of a RECTANGULAR via (DBU), with <see cref="DefaultViaDrillDbu"/> its short side; 0, the default, or
+    /// no longer than the drill is a round via. A process whose backside via is a rectangle states it here, and the via
+    /// generators draw the drill as that rectangle on the via layer, with each pad grown from it by the pad's margin
+    /// over the drill. The via's model takes it as the round barrel of the same perimeter.
+    /// </summary>
+    public long DefaultViaSlotDbu { get; set; }
+
     public List<LayerDef> Layers { get; set; } = [];
 
     /// <summary>Names of the layers an older <c>.ctech</c> stated a sheet resistance on and which had no

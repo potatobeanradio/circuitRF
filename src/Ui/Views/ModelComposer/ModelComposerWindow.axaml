@@ -237,7 +237,7 @@
                 </Grid>
             </Grid>
 
-            <!-- ── A new document: Active or Passive ─────────────────────────────── -->
+            <!-- ── A new document: Active, Passive or Diode ──────────────────────── -->
             <StackPanel IsVisible="{Binding IsChoosingKind}" Orientation="Horizontal" Spacing="16"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Button Command="{Binding ChooseKindCommand}" CommandParameter="Active" Width="180" Height="120"
@@ -252,6 +252,13 @@
                     <StackPanel Spacing="8">
                         <mi:MaterialIcon Kind="Resistor" Width="40" Height="40"/>
                         <TextBlock Text="Passive" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding ChooseKindCommand}" CommandParameter="Diode" Width="180" Height="120"
+                        ToolTip.Tip="A diode, from its DC I–V and S-parameters">
+                    <StackPanel Spacing="8">
+                        <mi:MaterialIcon Kind="CurrentDc" Width="40" Height="40"/>
+                        <TextBlock Text="Diode" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </StackPanel>

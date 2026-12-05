@@ -398,4 +398,21 @@ public sealed class MmicPassiveTests(ITestOutputHelper output) : IDisposable
         // estimate that reads up to a quarter low on this process, never high.
         Assert.InRange(ratio, 0.75, 1.0);
     }
+
+    /// <summary>A technology whose via is a rectangle has its ground via drawn as one: the drill a Drill × Slot region on the
+    /// via layer, which DRC measures side by side, and the pad the drill grown by the pad's margin over it.</summary>
+    [Fact]
+    public void ARectangularVia_IsDrawnAsItsRectangle()
+    {
+        var tech = ShippedTechnologies.Load(GaAs);
+        long drill = tech.DefaultViaDrillDbu, pad = tech.DefaultViaPadDbu, slot = 2 * drill;
+        tech.DefaultViaSlotDbu = slot;
+        var cell = ViaPCell.GenerateGround(new Dictionary<string, PCellValue>(), tech, PCellLayerSelection.Default);
+
+        Assert.DoesNotContain(cell.Shapes, s => s is ViaShape);
+        var hole = Assert.IsType<RectShape>(cell.Shapes[0]);
+        Assert.Equal((-slot / 2, -drill / 2, slot / 2, drill / 2), (hole.X1, hole.Y1, hole.X2, hole.Y2));
+        var land = Assert.IsType<RectShape>(cell.Shapes[1]);
+        Assert.Equal((-slot / 2 - (pad - drill) / 2, -pad / 2), (land.X1, land.Y1));
+    }
 }

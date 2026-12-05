@@ -389,8 +389,9 @@ public static class LayoutRead
                 // else the undrawn reference, which is what the schematic's ground is.
                 if (LayoutReadBodies.IsGroundVia(subView) && terminals.Count > 0)
                 {
-                    // ViaPCell draws the pad A sits on first and the landing pad second, when the two layers differ.
-                    var pads2 = subView!.Shapes.OfType<CircleShape>().ToList();
+                    // ViaPCell draws the drill first, then the pad A sits on and the landing pad, when the two layers
+                    // differ: discs round a round drill, rectangles round a rectangular one.
+                    var pads2 = subView!.Shapes.Skip(1).Where(s => s is CircleShape or RectShape).ToList();
                     int piece = pads2.Count > 1 ? pieces.IndexAt(x, y, pads2[^1].Layer) : -1;
                     int ground = piece >= 0 ? nets.Of(pieces.NetOfPiece(piece)) : nets.Ground();
                     terminals.Add(new LvsTerminal(terminals.Max(t => t.Port) + 1, "", ground));

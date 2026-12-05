@@ -31,9 +31,12 @@ public sealed partial class ModelImportViewModel : ObservableObject
         _cmcPath = cmcPath;
         IsProvisional = cmcPath is null;
         _doc = doc;
-        Kinds = doc.Kind == CmcKind.Passive
-            ? [DataSetKind.PassiveSParams]
-            : [.. Enum.GetValues<DataSetKind>().Where(k => k != DataSetKind.PassiveSParams)];
+        Kinds = doc.Kind switch
+        {
+            CmcKind.Passive => [DataSetKind.PassiveSParams],
+            CmcKind.Diode => [DataSetKind.DcIv, DataSetKind.SParams],
+            _ => [.. Enum.GetValues<DataSetKind>().Where(k => k != DataSetKind.PassiveSParams)],
+        };
         _kind = Kinds[0];
         // A passive block has no bias (MC-12): its pattern is optional and only ever names a family's {geometry}, so the
         // field starts empty — a transistor's Vgs/Vds default refused every passive file whose name did not carry a bias.
@@ -49,6 +52,8 @@ public sealed partial class ModelImportViewModel : ObservableObject
 
     /// <summary>The document models a passive block: no bias pattern by default and no quiescent point.</summary>
     public bool IsPassive => _doc.Kind == CmcKind.Passive;
+    /// <summary>A transistor's data: the only kind with a quiescent point.</summary>
+    public bool HasQuiescent => _doc.Kind == CmcKind.Active;
     public string PatternTip => IsPassive
         ? "Optional: a family's {geometry} from each file name, e.g. L{geometry}nH, or up to four parameters by name, e.g. spiral_n{turns}_w{w:um}. Leave empty for a single block."
         : "Fields {vgs} {vds} {T} {id} {ig}; a unit as {id:mA}";

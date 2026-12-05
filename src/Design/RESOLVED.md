@@ -33537,3 +33537,66 @@ mask's margin round the top plate (a min and a max under one rule name) failed t
 mask is now the top plate grown by `MmicArt.Enclosure(technology, mask, top, …)`, falling back to the old margin, so
 with no technology the artwork and the generator's fingerprint are unchanged. Gate:
 `MmicPassiveTests.TheCapacitorMask_EnclosesTheTopPlateByItsOwnRule`.
+
+## A rectangular via (2026-12-05)
+
+Every via circuitRF drew was round (`ViaShape` is a disc), and a process whose backside via is a fixed rectangle could
+not be met: a fixed width rule fails every disc, which DRC measures as the polygon export writes, narrower across its
+flats. A technology now states a rectangular via as `DefaultViaSlotDbu`, the long side beside `DefaultViaDrillDbu`
+(omitted from the `.ctech` when 0, so every existing file is unchanged), and the VIA/VIAGND components take a `Slot`
+parameter, empty for the technology's and 0 for round.
+
+- **The drill is a rectangle on the via layer, not a new shape kind.** A region on a via layer is already a barrel to the
+  planar and 3D EM and is measured side by side by DRC, as the FET generator's source vias were, so `ViaPCell` draws a
+  `RectShape` drill with rectangular pads grown by the pad's margin, and no reader of `ViaShape` had to change.
+- **Update Layout's ground via** (`GroundArtwork`) is the same rectangle, laid along its tie, so the tie (as wide as the
+  pad) covers the pad. Its drill is found by the tag recording where it was placed, either kind; a drill whose size or
+  kind no longer matches the technology is redrawn. The pour counts it as a ground via, and LVS reads a VIAGND's
+  landing pad as a disc or a rectangle.
+- **The model** (`ViaGeometry.Slot`) takes the round barrel of the same perimeter, radius (Drill + Slot)/π: a plated
+  barrel's current runs in its wall. The pad capacitance still reads `Pad` as a diameter.
+- A rectangular via is an MMIC construction: Gerber/Excellon export, which drills round holes, is not changed for it.
+
+Gates: `MmicPassiveTests.ARectangularVia_IsDrawnAsItsRectangle`, `ViaFormulasTests.ARectangularDrill_IsTheRoundBarrelOfTheSamePerimeter`,
+and the Process Kit example, whose BV.1 is now the invented process's 20 × 40 µm, clean under DRC and LVS.
+
+## PK-6 R-pk6-4 — the diode fitter (2026-12-05)
+
+`CmcKind.Diode` (`src/Design/Modeling/Diode/`): one step, `diode`, fitting the `Diode` card and `Ls`, `Cpa`, `Cpc`, `Cp`
+to DC I–V and multi-bias S, anode on port 1; `model validate` against its own tolerances (DC 10 % RMS, VSWR 1.2);
+export as a cell with pins `a`, `c` and an `Area` parameter, which Export to Library publishes as it publishes a
+passive model's cell. The window has the kind, its three steps and an I–V tab. What real data taught:
+
+- **An analyser's compliance looks like data.** A reverse sweep run into breakdown ends flat at the current limit, and
+  the S file's biases there state that current too. Fitted, the breakdown stops growing. `DiodeFit.Compliance`: three
+  or more points at the end of a sweep at the largest current of that polarity, to 0.2 %, are left out and said so; an
+  S bias stating that current is left out too, since its junction was not at the stated voltage.
+- **The `Diode` has no term for pre-breakdown leakage**, and a GaAs diode's nA–µA reverse current is exactly that.
+  Fitting the breakdown exponential to all of it put Bv near 0.4 V; fitting only the knee left the leakage points as
+  million-percent misses in the validation. The knee is the points beyond thirty times the leakage, and the leakage
+  points are reported apart in both the fit and the validation, never counted. The regression is in junction voltage:
+  deep in breakdown Rs carries a good part of the terminal voltage.
+- **The breakdown branch switches on at −Bv carrying Ibv, from nothing** — a step in the current. Any Bv on the fitted
+  line draws the same curve beyond it, so Bv is placed where the line falls to the leakage, which makes the step the
+  size of the current the data already has there.
+- **A transistor's gate diode does not follow the junction capacitance law**: its capacitance is flat beyond pinch-off,
+  steep through it and flat again in forward bias. Its DC fits; its S misses by a wide VSWR near pinch-off, which on a
+  near-lossless reflection is a few percent of capacitance. That is a property of the model, recorded rather than fitted
+  away.
+- **A diode measured on a transistor's terminals** writes `vg`/`ig` and an S block named after the device
+  rather than its kind, with complex `S[i,j]` columns and no option line. The MDIF reader now reads such a block as network
+  data from its columns (hertz, real/imaginary, 50 Ω when it has no option line) and says so; a DC set with no `id`
+  reads `ig` as the anode current.
+- **The core junction exponential limited a GaAs PN diode** (Is near 1e-22 A) to a straight line from about 20 µA:
+  `src/Core/RESOLVED.md`.
+- **The instrument's floor is not a clean edge.** A single point a little above the floor at a low forward bias, between
+  points below it, is noise; taken as forward data it pulled N up to reach it, and validation counted the miss. And a
+  sweep's 0 V point carries the analyser's offset, which the model draws as zero current: counted, one point read as a
+  relative error of 1e20 %. `DiodeFit.ForwardRun` takes the forward points down from the top until the first at or below
+  the floor; a 0 V point is leakage, reported with the reverse leakage.
+- **One `Rs` serves both exponentials.** A PN diode whose low-voltage exponential saturates behind its own resistance,
+  before the main junction turns on above it, draws two parallel paths with separate resistances; the `Diode` cannot,
+  and its forward fit misses. Recorded, not fitted away.
+
+Gates: `DiodeFitTests` (a known card recovered from synthetic MDIF with a compliance-limited reverse sweep; the exported
+cell simulates as the fit to 1e-9; Export to Library takes the cell), `MdifImportTests.ABlockNamedAfterTheDevice_…`.

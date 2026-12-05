@@ -5431,3 +5431,25 @@ only when no cell of that name is defined in scope. Used at all four sites (thre
 `Elaborator.PhasedArray.cs`). The names at risk include `Amp`, `Balun`, `Coupler` and `Delay`. The Dividers and
 Couplers example's cells of the last three names are only ever reached through their EM results, so no shipped result
 moved. Gate: `CellNamedLikeAPrimitiveTests.ADefinedCell_WinsOverTheBuiltInOfItsName`.
+
+**That alone made the cell win over a built-in placed beside it.** A netlist instance line names only a type, so with a
+cell called `R` defined, a resistor placed on the same sheet was simulated as the cell. A cell may share a component's
+name, and each placement must simulate as what was placed, so the schematic extraction now defines such a cell under
+the next free name (`R_2`), as it already did for two cells of one name (`NetExtractor.CellScope.NamesABuiltIn`). A
+type is matched as spelled, since cells are found by exact name and the elaborator takes a defined `amp` over the
+built-in `Amp`; the words the reader rewrites (`V`, `SDD`, `Z_Port`, `Tuner`) and the elaborator takes before any lookup
+(`Pin`, `VProbe`, `ExtDevice`) are matched in any case. A hand-written netlist that defines a cell under a type's name
+still means the cell. Gate: `NetExtractorHierarchyTests.ACellNamedLikeABuiltIn_AndTheBuiltIn_EachSimulateAsPlaced`.
+
+## A junction's exponential turned into its tangent inside a wide-bandgap device's working range (brief PK-6, 2026-12-05)
+
+Every junction's saturation-current exponential (`JunctionMath.Exponential`, which `DiodeModel` and `BjtModel` now
+share instead of their own copies) was continued by its tangent above a fixed argument of 40. That argument is a fixed
+CURRENT only for one Is: a GaAs PN junction fits Is near 1e-22 A with N near 1.15, which reaches an argument of 40 at
+about 20 µA, so its forward I–V above that was a straight line and the fit of a measured one could not follow the data
+(it fitted Is = 0). The switch is now where the current reaches `JunctionMath.LimitCurrent` (1 kA), and never below an
+argument of 40 (nor above 600): a junction of Is above about 4e-15 A is continued exactly where it always was, so no
+silicon card moved. Value and slope stay continuous at the new point. The breakdown exponential keeps its fixed
+argument limit — its Ibv is a current at a voltage, not a saturation current. Gate:
+`DiodeModelTests.T20_AWideBandgapJunction_FollowsItsExponential_UntilTheLimitCurrent`; `Core.Tests` whole and the
+Engine diode, BJT, HBT, mixer and detector tests are unchanged.

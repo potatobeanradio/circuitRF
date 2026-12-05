@@ -45,6 +45,7 @@ keywords: CLI, CL, command line, command-line, terminal, shell, console, headles
   <li><a href="#explain-cells">What cells are in here?</a></li>
   <li><a href="#explain-layers">What layers may I ask for?</a></li>
   <li><a href="#explain-extents">How big is it?</a></li>
+  <li><a href="#explain-sources">Where did each process value come from?</a></li>
   </ol>
 </li>
 <li><a href="#read"><code>read</code> — a result or a document, back</a></li>
@@ -1194,14 +1195,14 @@ what it is about), progress on stderr. The formats are in [File Formats](file-fo
 
 | Noun | What it does |
 |---|---|
-| `new <doc.cmc> --kind active\|passive` | Creates the document. Active: `--network` a stock network (`gan-two-shell`, `classic-shell`, `series-only`, copied beside the document) or a six-pin `.csch`; `--fingers N0 --unit-width W0` (`"125 um"`), the measured device's periphery. |
+| `new <doc.cmc> --kind active\|passive\|diode` | Creates the document. A diode document takes `DcIv` and `SParams`, anode on port 1 ([Diode models](model-composer.html#diode-models)). Active: `--network` a stock network (`gan-two-shell`, `classic-shell`, `series-only`, copied beside the document) or a six-pin `.csch`; `--fingers N0 --unit-width W0` (`"125 um"`), the measured device's periphery. |
 | `import <doc.cmc> <source…> --as <kind>` | Adds a data set — `DcIv`, `PulsedIv`, `SParams`, `PulsedSParams`, `SimulatedTables`, `LargeSignal` or `PassiveSParams` — and imports it. A folder is every file in it. `--pattern` reads a Touchstone set's bias from its file names (`--pattern-source comment` from its comments), and a passive document needs one only to read a family's `{geometry}`, or its parameters by name (`spiral_n{turns}_w{w:um}`, up to four); `--map` says what a CSV column (`Vg=vgs:V`) or an array (`vg=vgs`, `f=freq:GHz`; in a `.ds`, `SP1.S=S`, with a leading `-` to read it negated: `-DC1.VD.i=id`) holds — for a `.mat`, `.npz`, `.ds` or `.npy` it may be left out, and the map the array names suggest is used and printed; `--condition Key=Value` sets a measurement condition (`ReferencePlane=device`, `AmbientC=25`, `Quiescent.Vds=28`); `--name`, `--format`, `--no-header`, `--delimiter`, `--z0`, `--freq`. `--dry-run` reads the sources and writes nothing, and needs no `.cmc` yet: what the file holds, the map, what would be read and how, and every warning ([Model Data](model-data.html#dry-run)). |
 | `deembed <doc.cmc>` | Removes the pads and the network: a line for each, then a line per data set of its intrinsic bias ranges. |
-| `fit <doc.cmc> --step <step>` | `network`, `thermal`, `current`, `traps`, `charge`, `passive`, or `all` — every step the document needs, in order. The document's own settings, with `--method` (the step's method: `MultiBias`, `ANN`, `Table`, `Equation`, a trap model — with no pulsed I–V, written with the `Shift` coupling), `--seed n` and, for a passive document, `--topology` written into them first. To change anything else, edit the step's `Settings` in the `.cmc` and fit again. Only DC I–V is needed: with no S data, `all` holds the network at its values and the charge step writes the capacitances typed in its `Settings.Typed` (zero when none are). |
+| `fit <doc.cmc> --step <step>` | `network`, `thermal`, `current`, `traps`, `charge`, `passive`, `diode`, or `all` — every step the document needs, in order. The document's own settings, with `--method` (the step's method: `MultiBias`, `ANN`, `Table`, `Equation`, a trap model — with no pulsed I–V, written with the `Shift` coupling), `--seed n` and, for a passive document, `--topology` written into them first. To change anything else, edit the step's `Settings` in the `.cmc` and fit again. Only DC I–V is needed: with no S data, `all` holds the network at its values and the charge step writes the capacitances typed in its `Settings.Typed` (zero when none are). |
 | `check-charge <doc.cmc>` | Checks the fitted charges conserve charge. Also `<design.cnl> --device X1 --bias vgs,vds`, for any device in a netlist (`--region` adds the capacitance check over a rectangle). Exit **3** when the spurious DC at the gate is above `--threshold` (default 0.1 % of the fundamental gate current). |
 | `explain <doc.cmc>` | The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error and whether it is poorly determined, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing. |
-| `export <doc.cmc> -o <out>` | Writes the model in the format `-o`'s extension names: `.cmodel`, with `--symbol` naming the symbol, or `.va` (also `.vams`), [Verilog-A source](model-composer.html#veriloga) for another simulator, with `--module` naming the module (default: the file name). A `.cmodel` exports to `.va` too, with no document. A table constituent is refused, naming each. `--created` sets a `.cmodel`'s timestamp; a `.va` records the model's own. A passive document exports as a cell: `--cell <workspace> <name>`. |
-| `validate <doc.cmc>` | Compares the document's current model — or `--model x.cmodel` (or a `.cmodel` with `--cmc doc.cmc`) — with its data, at the measurement plane. `--against set,set`, `--tolerance S95=0.02` (also `SMedian`, `IvRelative`, `PowerDb`, `EfficiencyPoints`, `AmPmDegrees`, `ImpedanceVswr`), `--compression dB` for the compression a loadpull is compared at. Exit **3** when a tolerance is missed. |
+| `export <doc.cmc> -o <out>` | Writes the model in the format `-o`'s extension names: `.cmodel`, with `--symbol` naming the symbol, or `.va` (also `.vams`), [Verilog-A source](model-composer.html#veriloga) for another simulator, with `--module` naming the module (default: the file name). A `.cmodel` exports to `.va` too, with no document. A table constituent is refused, naming each. `--created` sets a `.cmodel`'s timestamp; a `.va` records the model's own. A passive or a diode document exports as a cell: `--cell <workspace> <name>`. |
+| `validate <doc.cmc>` | Compares the document's current model — or `--model x.cmodel` (or a `.cmodel` with `--cmc doc.cmc`) — with its data, at the measurement plane; a diode document against its own tolerances, every set, and takes none of the options. `--against set,set`, `--tolerance S95=0.02` (also `SMedian`, `IvRelative`, `PowerDb`, `EfficiencyPoints`, `AmPmDegrees`, `ImpedanceVswr`), `--compression dB` for the compression a loadpull is compared at. Exit **3** when a tolerance is missed. |
 | `sweep <doc.cmc> --bench <file> --vary <key>=<lo>:<hi>[:<n>] …` | Builds a passive family's data from a bench (a `.csch` or a `.cnl`). Each `--vary` names a tunable key, a VAR (`w`) or an instance value (`X1.Lpad`), and its range as the bench types it (`w=2um:4um:3`), up to four keys. `--design grid` (the default) runs every one of each key's `n` levels (default 3); `ccf` the face-centred design and its centre; `lhs` a Latin hypercube of `--points N` (`--seed`), with the box's corners added. The bench's S-parameter analysis (`--analysis` when it has several; one no sweep wraps) runs at each point, by EM when it runs by EM (`--em on` or `off` to say). The EM solves are counted first and refused above `--em-max-solves` (default 20); the points then run one at a time. Each point's Touchstone goes to `<name>/<name>_<k>.s<N>p` beside the document (`--name`, default `sweep`), its values in a `! family: w=… L=…` comment with the EM provenance below it, and the folder is imported as a `PassiveSParams` set whose pattern reads them back; a document with no `Family` gets one over the keys (`X1.Lpad` becomes `X1_Lpad`). `--dry-run` prints the points and the count and solves nothing. A solved point stays in the EM cache, so a rerun pays only for the rest. Exit **1** refused, **130** cancelled. |
 | `report <doc.cmc>` | Writes the Model Validation Report folder (`-o`, default `<name>-report` beside the document): `report.npy`, `summary.txt` and every testbench it ran — and its Data Display document, `<folder>.cdd`, beside the folder. `--pdf out.pdf` also draws every tab of it, one page each: the same file the window's Export PDF writes. `--model`, `--sections`, `--classes B,J,F,FInverse`, `--freq`, `--bias vgs,vds`, `--source-2f0 re,im`, `--ropt`, `--disc radius,rings,spokes`, `--pin start,step,max` and `--compression` override the options the document stores. |
 
@@ -3032,7 +3033,7 @@ What each finding means, and the limits of the causality measurement, are on the
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf explain &lt;path&gt; [--expr "&lt;expression&gt;"] [--set var=expr]
                             [--analysis [&lt;name&gt;]] [--ref &lt;relative-ref&gt;]
                             [--cells [--all]] [--layers] [--extents] [--nets] [--view &lt;name&gt;]
-                            [--footprints] [--setup &lt;name&gt;] [--object &lt;name&gt;] [--look]
+                            [--footprints] [--setup &lt;name&gt;] [--object &lt;name&gt;] [--look] [--sources]
                             [--tunables [--snp-entries &lt;SNP3,...|all&gt;]] [--component-ports ["C1,C2"|"*"]]
 <span class="prompt">$ </span>circuitrf explain --pdk &lt;kit&gt; [&lt;workspace&gt;] [--python &lt;interp&gt;]</code></pre>
 
@@ -3458,6 +3459,19 @@ origin and that is a different fact. On a **symbol**, or on a layout carrying a 
 report adds a note: the fit adds room for marks that are drawn in *pixels* — a pin's name, a ruler's
 readout — which have no world extent until a page size is chosen. Those marks are why a fitted symbol
 page is wider than the box reported here.
+
+<h3 id="explain-sources"><code>--sources</code> — where did each process value come from?</h3>
+
+On a `.ctech` that describes a semiconductor process ([Process Kits](process-kits.html)), `--sources` lists every
+process value with the source its `Sources` entry gives (`sourced <path> <value>`, then `via <source>`), and then,
+under `sources`, every value that has none. `(nothing)` there means every value is sourced.
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf explain ExampleGaAs/ExampleGaAs.ctech --sources
+<span class="output">…
+  sourced Layers[Metal1].Key 1/0
+               via Design manual (delivery/design-manual.md) §1, layer table
+…
+  sources      (nothing)</span></code></pre>
 
 ---
 

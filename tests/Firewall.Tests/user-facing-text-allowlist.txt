@@ -175,7 +175,6 @@ src/Core/Expressions/FreqDeferral.cs|'{original.Name}' resolved to {v.Kind}, whi
 src/Core/Expressions/FreqDeferral.cs|A frequency-dependent expression in scope '{scope.DebugName}' indexes a result 
 src/Core/Expressions/FreqDeferral.cs|A frequency-dependent expression in scope '{scope.DebugName}' nests more than 
 src/Core/Expressions/FreqDeferral.cs|Cannot render {e.GetType().Name} back to expression text.
-src/Core/Expressions/MeasurementContext.cs|No analysis named '{name}' in measurement context. Available: [{string.Join(
 src/Core/Expressions/Parser.cs|'~' (curve family) has no meaning in a measurement; use ':' to keep an axis 
 src/Core/Expressions/Parser.cs|Expected '{kw}', got '{Current.Text}'
 src/Core/Expressions/Parser.cs|Expected '{text}', got '{Current.Text}'

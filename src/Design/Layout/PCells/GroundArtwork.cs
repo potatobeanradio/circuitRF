@@ -62,6 +62,33 @@ public static class GroundArtwork
     /// <summary>A ground via Update Layout placed.</summary>
     public static bool IsGroundVia(ViaShape via) => via.Generated?.StartsWith(ViaTagPrefix, StringComparison.Ordinal) == true;
 
+    /// <summary>
+    /// The drill of a ground via Update Layout placed: a <see cref="ViaShape"/>, or for a technology whose via is a
+    /// rectangle (<see cref="Technology.DefaultViaSlotDbu"/>) a <see cref="RectShape"/> on the via layer. Either is the shape
+    /// whose tag records where it was placed; the tie beside it carries the key alone.
+    /// </summary>
+    public static bool IsGroundViaDrill(LayoutShape shape)
+        => shape is ViaShape or RectShape && KeyOfShape(shape) is not null && PlacedAt(shape) is not null;
+
+    /// <summary>The drill among one ground via's shapes, or null.</summary>
+    private static LayoutShape? DrillOf(IEnumerable<LayoutShape>? shapes) => shapes?.FirstOrDefault(IsGroundViaDrill);
+
+    /// <summary>The centre of a ground via's drill.</summary>
+    public static (long X, long Y) CentreOf(LayoutShape drill) => drill switch
+    {
+        ViaShape v  => (v.X, v.Y),
+        RectShape r => ((r.X1 + r.X2) >> 1, (r.Y1 + r.Y2) >> 1),
+        _           => (0, 0),
+    };
+
+    /// <summary>Two drills alike: same kind, layer, place and size.</summary>
+    private static bool SameDrill(LayoutShape a, LayoutShape b) => (a, b) switch
+    {
+        (ViaShape x, ViaShape y)   => x.Layer == y.Layer && x.X == y.X && x.Y == y.Y && x.PadSize == y.PadSize && x.DrillSize == y.DrillSize,
+        (RectShape x, RectShape y) => x.Layer == y.Layer && x.X1 == y.X1 && x.Y1 == y.Y1 && x.X2 == y.X2 && x.Y2 == y.Y2,
+        _                          => false,
+    };
+
     /// <summary>The key a generated ground-via shape (via or its tie) belongs to, or null.</summary>
     public static string? KeyOfShape(LayoutShape shape)
     {
@@ -95,19 +122,19 @@ public static class GroundArtwork
         var retag = new List<(int, string)>();
         foreach (var (key, indices) in byKey)
         {
-            int viaIndex = indices.FirstOrDefault(i => view.Shapes[i] is ViaShape, -1);
-            if (viaIndex < 0 || view.Shapes[viaIndex] is not ViaShape via
-                || PlacedAt(via) is not { } at || at != (via.X, via.Y)) continue;
+            int viaIndex = indices.FirstOrDefault(i => IsGroundViaDrill(view.Shapes[i]), -1);
+            if (viaIndex < 0 || PlacedAt(view.Shapes[viaIndex]) is not { } at || at != CentreOf(view.Shapes[viaIndex])) continue;
+            var (cx, cy) = at;
             shapes.AddRange(indices);
             retag.Add((viaIndex, ViaTagPrefix + key
-                                 + string.Create(CultureInfo.InvariantCulture, $" @{via.X + dx},{via.Y + dy}")));
+                                 + string.Create(CultureInfo.InvariantCulture, $" @{cx + dx},{cy + dy}")));
         }
         shapes.Sort();
         return (shapes, retag);
     }
 
     /// <summary>Where a generated ground via was placed, as its tag records it.</summary>
-    private static (long X, long Y)? PlacedAt(ViaShape via)
+    private static (long X, long Y)? PlacedAt(LayoutShape via)
     {
         if (via.Generated is not { } tag) return null;
         int at = tag.LastIndexOf(" @", StringComparison.Ordinal);
@@ -189,11 +216,11 @@ public static class GroundArtwork
         {
             var built = Build(key, inst, cell, pin, technology, view.DbuPerMicron, notes);
             var have = existing.GetValueOrDefault(key);
-            var haveVia = have?.OfType<ViaShape>().FirstOrDefault();
+            var haveVia = DrillOf(have);
 
             if (have is { Count: > 0 })
             {
-                if (haveVia is null || PlacedAt(haveVia) is not { } at || at != (haveVia.X, haveVia.Y))
+                if (haveVia is null || PlacedAt(haveVia) is not { } at || at != CentreOf(haveVia))
                 {
                     // The designer moved it (or took the via and kept the tie): theirs now.
                     leftMoved++;
@@ -201,7 +228,7 @@ public static class GroundArtwork
                     continue;
                 }
                 if (built is null) { Cover(haveVia, inst); continue; }
-                if (built.Value.Via.X != haveVia.X || built.Value.Via.Y != haveVia.Y || !SameTie(have, built.Value.Tie))
+                if (!SameDrill(built.Value.Via, haveVia) || !SameTie(have, built.Value.Tie))
                 {
                     remove.AddRange(have);
                     add.Add(built.Value.Tie);
@@ -232,8 +259,8 @@ public static class GroundArtwork
                 if (wantedKeys.Contains(key)) continue;
                 int colon = key.LastIndexOf(':');
                 if (colon <= 0 || !inSchematic.Contains(key[..colon])) continue;
-                var via = shapes.OfType<ViaShape>().FirstOrDefault();
-                if (via is not null && PlacedAt(via) is { } at && at == (via.X, via.Y))
+                var via = DrillOf(shapes);
+                if (via is not null && PlacedAt(via) is { } at && at == CentreOf(via))
                 {
                     remove.AddRange(shapes);
                     removed++;
@@ -290,7 +317,7 @@ public static class GroundArtwork
         bool WasPlaced(string? schematicId)
             => schematicId is { Length: > 0 } && view.Instances.Any(i => i.SchematicId == schematicId);
 
-        void Cover(ViaShape via, LayoutInstance inst, StackupLayer? ground = null, double h = 0)
+        void Cover(LayoutShape via, LayoutInstance inst, StackupLayer? ground = null, double h = 0)
         {
             if (ground is null)
             {
@@ -301,13 +328,19 @@ public static class GroundArtwork
                 ground = conductors.Skip(top).Take(bottom - top + 1).FirstOrDefault(c => c.IsGroundReference);
                 if (ground is null) return;
             }
-            long r = Math.Max(via.PadSize, via.DrillSize) / 2;
-            var box = new Bbox(via.X - r, via.Y - r, via.X + r, via.Y + r).Union(CellHierarchy.InstanceBbox(inst, layoutBaseDir));
+            Bbox drillBox;
+            if (via is ViaShape round)
+            {
+                long r = Math.Max(round.PadSize, round.DrillSize) / 2;
+                drillBox = new Bbox(round.X - r, round.Y - r, round.X + r, round.Y + r);
+            }
+            else drillBox = LayoutGeometry.BboxOf(via);
+            var box = drillBox.Union(CellHierarchy.InstanceBbox(inst, layoutBaseDir));
             regions.Add(new GroundPourRegion(ground, box, h));
         }
     }
 
-    private readonly record struct Built(ViaShape Via, PathShape Tie, StackupLayer Ground, double HeightMeters);
+    private readonly record struct Built(LayoutShape Via, PathShape Tie, StackupLayer Ground, double HeightMeters);
 
     /// <summary>The via beside <paramref name="pin"/>'s pad, on its outward side, and the copper tying the two.</summary>
     private static Built? Build(string key, LayoutInstance inst, LayoutView cell, LayoutPin pin, Technology technology,
@@ -332,13 +365,21 @@ public static class GroundArtwork
         long pad = Dbu(span.PadMeters ?? ViaDefaultsSi.Pad);
         long drill = Math.Min(Dbu(span.DrillMeters ?? ViaDefaultsSi.Drill), pad);
 
-        var (vx, vy, tie) = Beside(inst, cell, pin, pad, dbuPerMicron);
+        // A rectangular via (the technology's slot) lies along the tie, so the tie, as wide as the pad, covers its pad.
+        long slot = span.SlotMeters is { } sm ? Dbu(sm) : 0;
+        bool rectangular = slot > drill;
+        long padAlong = rectangular ? pad + slot - drill : pad;
+        var (vx, vy, tie) = Beside(inst, cell, pin, pad, dbuPerMicron, padAlong);
         tie.Generated = ViaTagPrefix + key;
-        var via = new ViaShape
+        string tag = ViaTagPrefix + key + string.Create(CultureInfo.InvariantCulture, $" @{vx},{vy}");
+        LayoutShape via;
+        if (rectangular)
         {
-            Layer = drillLayer, X = vx, Y = vy, PadSize = pad, DrillSize = drill,
-            Generated = ViaTagPrefix + key + string.Create(CultureInfo.InvariantCulture, $" @{vx},{vy}"),
-        };
+            bool vertical = Math.Abs(tie.Xy[3] - tie.Xy[1]) > Math.Abs(tie.Xy[2] - tie.Xy[0]);
+            long hx = vertical ? drill : slot, hy = vertical ? slot : drill;
+            via = new RectShape { Layer = drillLayer, X1 = vx - hx / 2, Y1 = vy - hy / 2, X2 = vx - hx / 2 + hx, Y2 = vy - hy / 2 + hy, Generated = tag };
+        }
+        else via = new ViaShape { Layer = drillLayer, X = vx, Y = vy, PadSize = pad, DrillSize = drill, Generated = tag };
         return new Built(via, tie, span.To, span.DielectricThicknessMeters);
     }
 
@@ -348,9 +389,11 @@ public static class GroundArtwork
     /// coordinates. Shared by the generated ground via and by a VIAGND component Update Layout places beside the pad
     /// it grounds, so the two readings of one schematic land the via in the same place.
     /// </summary>
+    /// <param name="padAlongDbu">The via pad's extent along the tie, for a rectangular via; 0 is <paramref name="padDbu"/>.</param>
     public static (long X, long Y, PathShape Tie) Beside(LayoutInstance inst, LayoutView cell, LayoutPin pin, long padDbu,
-                                                         int dbuPerMicron)
+                                                         int dbuPerMicron, long padAlongDbu = 0)
     {
+        if (padAlongDbu <= 0) padAlongDbu = padDbu;
         // How far the land reaches from the pin along its outward direction: its own copper, else half its width. The
         // direction is the pad's EFFECTIVE one (brief-sdl-2 D1) on a cell read from a file: a footprint read before that
         // rule can store it backwards, and a via placed on the inward side lands under the part. A generated cell's
@@ -370,7 +413,7 @@ public static class GroundArtwork
         }
         if (!any) reach = pin.WidthDbu / 2.0;
 
-        double along = reach + ViaGapMicrons * dbuPerMicron + padDbu / 2.0;
+        double along = reach + ViaGapMicrons * dbuPerMicron + padAlongDbu / 2.0;
         long lx = pin.X + (long)Math.Round(dx * along), ly = pin.Y + (long)Math.Round(dy * along);
         var (vx, vy) = LayoutInstanceTransform.TransformPoint(lx, ly, inst, 0, 0);
         var (px, py) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
@@ -381,8 +424,8 @@ public static class GroundArtwork
         // far end only has to cover the ring, which a square end does. It was the narrower of the pin and the via pad,
         // ending flush on the via's centre, which left half the ring outside the copper; nothing recorded a reason for that.
         // The CLEARANCE above is the deliberate part and is unchanged: the via stays out of the land.
-        var (ex, ey) = LayoutInstanceTransform.TransformPoint(pin.X + (long)Math.Round(dx * (along + padDbu / 2.0)),
-                                                              pin.Y + (long)Math.Round(dy * (along + padDbu / 2.0)), inst, 0, 0);
+        var (ex, ey) = LayoutInstanceTransform.TransformPoint(pin.X + (long)Math.Round(dx * (along + padAlongDbu / 2.0)),
+                                                              pin.Y + (long)Math.Round(dy * (along + padAlongDbu / 2.0)), inst, 0, 0);
         var tie = new PathShape { Layer = pin.Layer, Xy = [px, py, ex, ey], Width = padDbu, End = PathEndStyle.Flush };
         return (vx, vy, tie);
     }

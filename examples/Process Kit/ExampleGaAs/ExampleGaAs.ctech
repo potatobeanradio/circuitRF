@@ -5,8 +5,9 @@
   "DefaultSnapDbu": 5,
   "DefaultFlattenTolDbu": 10,
   "DefaultLabelHeightDbu": 5000,
-  "DefaultViaPadDbu": 56000,
-  "DefaultViaDrillDbu": 40000,
+  "DefaultViaPadDbu": 36000,
+  "DefaultViaDrillDbu": 20000,
+  "DefaultViaSlotDbu": 40000,
   "Layers": [
     {
       "Key": {
@@ -661,6 +662,50 @@
       "Severity": "Error"
     },
     {
+      "Name": "BV.1",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 20000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.1",
+      "Kind": "MaxWidth",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 20000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.1",
+      "Kind": "MinLength",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 40000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
+      "Name": "BV.1",
+      "Kind": "MaxLength",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 40000,
+      "NetScope": "Any",
+      "Severity": "Error"
+    },
+    {
       "Name": "BV.2",
       "Kind": "MinEnclosure",
       "Layer": {
@@ -708,28 +753,6 @@
       },
       "RegionA": "and(and(32/0, 30/0), 33/0)",
       "ValueDbu": 20000,
-      "NetScope": "Any",
-      "Severity": "Error"
-    },
-    {
-      "Name": "BV.1",
-      "Kind": "MinWidth",
-      "Layer": {
-        "Layer": 8,
-        "Datatype": 0
-      },
-      "ValueDbu": 36000,
-      "NetScope": "Any",
-      "Severity": "Error"
-    },
-    {
-      "Name": "BV.1",
-      "Kind": "MaxWidth",
-      "Layer": {
-        "Layer": 8,
-        "Datatype": 0
-      },
-      "ValueDbu": 40000,
       "NetScope": "Any",
       "Severity": "Error"
     }
@@ -1012,6 +1035,7 @@
     "Stackup.Layers[Backside Via]": "Design manual (delivery/design-manual.md) \u00A72, substrate",
     "DefaultViaDrillDbu": "Design manual (delivery/design-manual.md) \u00A75, rule BV.1",
     "DefaultViaPadDbu": "Design manual (delivery/design-manual.md) \u00A75, rules BV.1 and BV.2",
+    "DefaultViaSlotDbu": "Design manual (delivery/design-manual.md) \u00A75, rule BV.1",
     "Stackup.Layers[Metal1]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
     "Stackup.Layers[Metal2]": "Design manual (delivery/design-manual.md) \u00A73, metal table",
     "Stackup.Layers[Air]": "Design manual (delivery/design-manual.md) \u00A73, metal table (air bridge height)",

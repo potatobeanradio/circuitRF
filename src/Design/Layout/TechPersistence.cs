@@ -19,6 +19,9 @@ public sealed class CtechFile
     public long DefaultLabelHeightDbu { get; set; }
     public long DefaultViaPadDbu { get; set; }
     public long DefaultViaDrillDbu { get; set; }
+
+    /// <summary>A rectangular via's long side (additive; null, absent, is a round via).</summary>
+    public long? DefaultViaSlotDbu { get; set; }
     public List<LayerDef> Layers { get; set; } = [];
 
     /// <summary>The stipple table layers name (rev 1, additive). Absent in every .ctech written
@@ -329,6 +332,7 @@ public static class TechPersistence
         DefaultLabelHeightDbu = tech.DefaultLabelHeightDbu,
         DefaultViaPadDbu     = tech.DefaultViaPadDbu,
         DefaultViaDrillDbu   = tech.DefaultViaDrillDbu,
+        DefaultViaSlotDbu    = tech.DefaultViaSlotDbu > 0 ? tech.DefaultViaSlotDbu : null,
         Layers               = [.. tech.Layers],
         FillPatterns         = tech.FillPatterns.Count > 0 ? [.. tech.FillPatterns] : null,
         Stackup              = tech.Stackup,
@@ -380,6 +384,7 @@ public static class TechPersistence
         DefaultLabelHeightDbu = file.DefaultLabelHeightDbu,
         DefaultViaPadDbu     = file.DefaultViaPadDbu,
         DefaultViaDrillDbu   = file.DefaultViaDrillDbu,
+        DefaultViaSlotDbu    = file.DefaultViaSlotDbu ?? 0,
         Layers               = [.. file.Layers],
         FillPatterns         = file.FillPatterns is { Count: > 0 } fp ? [.. fp] : [],
         Stackup              = file.Stackup,

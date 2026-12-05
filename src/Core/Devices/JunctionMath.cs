@@ -20,11 +20,24 @@ namespace CircuitRF.Core.Devices;
 public static class JunctionMath
 {
     /// <summary>
-    /// Where the exponential is replaced by its tangent. Above this it is astronomically large and
-    /// Newton cannot recover from a single overshoot, so the model continues linearly from the last
-    /// sane point.
+    /// The least argument at which the exponential is replaced by its tangent. Above it the exponential is astronomically
+    /// large and Newton cannot recover from a single overshoot, so the model continues linearly from the last sane point.
     /// </summary>
     public const double ExpArgLimit = 40.0;
+
+    /// <summary>
+    /// The current at which a saturation-current exponential turns into its tangent, A — far above any junction's working
+    /// current. The limit is a CURRENT, not an argument: a wide-bandgap junction (a GaAs diode or HBT, Is near 1e-22 A or
+    /// below) reaches an argument of 40 at tens of microamps or less, inside its working range, and a fixed argument
+    /// limit drew its I–V as a straight line from there. <see cref="ArgLimit"/> never goes below
+    /// <see cref="ExpArgLimit"/>, so a junction of ordinary Is is continued exactly where it always was.
+    /// </summary>
+    public const double LimitCurrent = 1e3;
+
+    /// <summary>The argument above which <see cref="Exponential"/> follows its tangent: where Isat·e^x reaches
+    /// <see cref="LimitCurrent"/>, and never below <see cref="ExpArgLimit"/> (nor above 600, where e^x nears overflow).</summary>
+    public static double ArgLimit(double isat) =>
+        isat > 0 ? System.Math.Clamp(System.Math.Log(LimitCurrent / isat), ExpArgLimit, 600.0) : ExpArgLimit;
 
     /// <summary>
     /// One saturation-current exponential and its derivative:
@@ -38,13 +51,13 @@ public static class JunctionMath
     {
         if (isat <= 0 || vte <= 0) return (0.0, 0.0);
 
-        double x = v / vte;
-        if (x > ExpArgLimit)
+        double x = v / vte, limit = ArgLimit(isat);
+        if (x > limit)
         {
-            double eL = System.Math.Exp(ExpArgLimit);
+            double eL = System.Math.Exp(limit);
             double iL = isat * (eL - 1.0);
             double gL = isat * eL / vte;
-            return (iL + gL * (v - ExpArgLimit * vte), gL);
+            return (iL + gL * (v - limit * vte), gL);
         }
 
         double ex = System.Math.Exp(x);

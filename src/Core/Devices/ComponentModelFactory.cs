@@ -2798,7 +2798,8 @@ public static class ComponentModelFactory
             CapacitanceOverride: parameters.TryGetValue("C", out var c) && c.Kind == ValueKind.Real ? c.AsReal() : null,
             IncludeCapacitance: BooleanParameter.Parse(parameters, "IncludeC", whenAbsent: true),
             StubALength: grounded ? 0.0 : GetReal(parameters, "HstubA", 0.0),
-            StubAPlanes: stubAPlanes);
+            StubAPlanes: stubAPlanes,
+            Slot:     GetReal(parameters, "Slot", 0.0));
     }
 
     private static ViaGroundModel CreateViaGroundModel(IReadOnlyDictionary<string, Value> parameters)

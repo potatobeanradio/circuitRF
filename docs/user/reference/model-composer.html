@@ -37,7 +37,7 @@
   </div>
 
   <h1>Model Composer</h1>
-  <p class="lede">A nonlinear FET model, or a passive one, built from measured or simulated data — in a document you can close and pick up again.</p>
+  <p class="lede">A nonlinear FET model, a passive one or a diode, built from measured or simulated data — in a document you can close and pick up again.</p>
 
 <nav class="toc">
 <h2>On this page</h2>
@@ -56,6 +56,7 @@
 <li><a href="#trap-data">Traps, and what pulsed data allows</a></li>
 <li><a href="#scaling">Periphery scaling</a></li>
 <li><a href="#passive-models">Passive models</a></li>
+<li><a href="#diode-models">Diode models</a></li>
 <li><a href="#example">The example</a></li>
 <li><a href="#open">Opening a document</a></li>
 <li><a href="#window">The window</a></li>
@@ -75,6 +76,7 @@
 <li><a href="#veriloga">Verilog-A export</a></li>
 <li><a href="#plots">Plots</a></li>
 <li><a href="#passive">Passive documents: Data and Topology</a></li>
+<li><a href="#diode">Diode documents</a></li>
 <li><a href="#undo">Undo</a></li>
 <li><a href="#headless">Headless</a></li>
 <li><a href="#references">References</a></li>
@@ -84,7 +86,8 @@
 <p>Model Composer builds a model from data. For a transistor it builds a <strong>nonlinear FET model</strong>, a <code>.cmodel</code> that a
 schematic places as a <a href="components.html#composedfet"><code>ComposedFET</code></a> and that DC, S-parameters, harmonic balance and
 loadpull all use. For an N-port it builds a <strong>passive model</strong>, an ordinary cell of R, L, C and mutuals with the fitted
-values as its parameters.</p>
+values as its parameters. For a diode it builds a <a href="components.html#diode"><code>Diode</code></a> card and the pads round it, as a
+two-pin cell.</p>
 <p>The data can be measured (DC and pulsed I–V, multi-bias S-parameters, pulsed S-parameters, large-signal sweeps and
 loadpull) or simulated (tables of currents, admittances and intrinsic voltages written by another simulator). The work
 is kept in a <code>.cmc</code> document. It names the data where it lies, records the conditions it was measured under, and holds
@@ -1210,6 +1213,35 @@ geometry as its only parameter: the element values stay variables on the cell's 
 once when it is placed outside the fitted range. A family of several parameters gives the cell one parameter each, and a
 row <code>x_turns</code>, <code>x_w</code>, … per parameter; it warns once for each parameter outside its range. What is checked is the box
 of the ranges: blocks that leave part of the box empty are extrapolated there without a warning.</p>
+<h2 id="diode-models">Diode models</h2>
+<p>A diode document holds a diode's DC I–V, forward and reverse, and its S-parameters at a set of biases, anode on port 1
+and cathode on port 2. One step, <strong>Fit</strong>, fits the <a href="components.html#diode"><code>Diode</code></a> card and four extrinsic
+elements round it: a series inductance <code>Ls</code> and a capacitance from each pin to ground, <code>Cpa</code> and <code>Cpc</code>, with <code>Cp</code>
+across the pins. The data is read with the anode's voltage as <code>vgs</code>, the cathode's as <code>vds</code> (0 when the data states
+none) and the anode current as <code>id</code>, or as <code>ig</code> when the set has no <code>id</code> — a diode measured on a transistor's gate
+terminals. In an <a href="model-data.html#format-mdif">MDIF file</a> <code>VA</code>, <code>VC</code> and <code>IA</code> read as those without a map.</p>
+<p>The DC part is fitted first:</p>
+<ul>
+<li><strong>Forward</strong>: <code>Is</code>, <code>N</code> and <code>Rs</code> from the forward current above the instrument's floor, ten times the median current
+of the lowest fifth of the forward sweep. The forward points run down from the largest voltage until the first one at
+or below the floor; a lone point above it at a lower bias is the instrument's noise. A second exponential, <code>Isr</code> and <code>Nr</code>, is kept only when it cuts the error by
+a quarter with <code>Nr</code> between 1 and 5.</li>
+<li><strong>Breakdown</strong>: the reverse points beyond thirty times the leakage (the median current of the half of the reverse
+sweep nearer 0 V) are breakdown, fitted as <code>Bv</code>, <code>Ibv</code> and <code>Nbv</code> against the junction voltage, behind <code>Rs</code>. The
+reverse points before them, and a point at 0 V, are leakage, which the diode has no term for: they are reported, not
+fitted.</li>
+<li><strong>Compliance</strong>: three or more points at the end of a sweep holding the same largest current, to 0.2 %, are the
+analyser's limit, not the diode's, and are left out. An S bias whose stated current is that limit is left out too:
+the junction was not at the stated voltage.</li>
+</ul>
+<p>The S part then fits <code>Cj0</code>, <code>Vj</code>, <code>M</code>, <code>Tt</code> and the four extrinsics with the DC values held. The card's <code>Tnom</code> is the
+data's temperature, so a fit at 25 °C runs as fitted at 25 °C.</p>
+<p><strong>Validate</strong> compares the fit with every set: the DC current within 10 % RMS over the forward and breakdown points above
+the floor, and S11 and S22 within a VSWR of 1.2 of the data at every bias and frequency. The leakage points are listed
+apart, with their range. A diode whose capacitance does not follow the junction law, such as a transistor's gate
+diode that pinches off, fits its DC and misses its S; the fit says by how much, and where.</p>
+<p><strong>Export</strong> writes a cell with pins <code>a</code> and <code>c</code>: the <code>Diode</code> with the fitted card and the extrinsics the fit kept, and
+one parameter, <code>Area</code>, which scales the junction and not the pads.</p>
 <h2 id="example">The example</h2>
 <p><strong>File ▸ New ▸ Examples ▸ Models ▸ Model Composer</strong> opens a workspace with three documents built this way:</p>
 <ul>
@@ -1224,8 +1256,8 @@ measured ones.</li>
 side by side: <a href="#veriloga">Verilog-A export</a>.</p>
 <p>Its README lists every setting it uses, and the value a real job would use where it differs.</p>
 <h2 id="open">Opening a document</h2>
-<p><strong>Tools ▸ Model Composer…</strong> opens a window on a new document and asks one question: <strong>Active</strong> (a three-terminal FET)
-or <strong>Passive</strong> (an N-port). Nothing is written until the first save, which asks where the <code>.cmc</code> goes; choosing a
+<p><strong>Tools ▸ Model Composer…</strong> opens a window on a new document and asks one question: <strong>Active</strong> (a three-terminal FET),
+<strong>Passive</strong> (an N-port) or <strong>Diode</strong> (two terminals). Nothing is written until the first save, which asks where the <code>.cmc</code> goes; choosing a
 network saves first, because the document's data and network files are found relative to it. Importing data into a new
 document asks for the data first, then opens the Save dialog in the data's folder with the first file's name filled in,
 since the data is kept beside the <code>.cmc</code>. Cancelling that Save imports nothing.</p>
@@ -3712,6 +3744,12 @@ small with its |ΔS|; double-click one to choose it. A topology of your own is p
 The built-in topologies are one- and two-ports. For a block with more ports, such as a board's six-port EM result,
 Propose offers nothing unless you draw a topology whose pins 1…N are the ports; the file can also be placed as it is
 as an S-parameter component.</p>
+<h2 id="diode">Diode documents</h2>
+<p>A diode document has three steps: <strong>Data</strong>, <strong>Fit</strong> and <strong>Export</strong>. Its import offers <code>DcIv</code> and <code>SParams</code>. The
+<strong>I–V</strong> tab draws |I| against the voltage on a log axis, the data as points and, once fitted, the model as a line;
+the S and Smith tabs show S at the cursor's bias. The Fit step lists what the fit wrote: each part's values, what was
+left out and why, and how each set compares. Export takes the cell's name and the workspace or library folder it goes
+in, and Export to Library publishes that cell as it is.</p>
 <h2 id="undo">Undo</h2>
 <p>Every edit — a value, a lock, a bound, a tie, an exclusion, a step setting, a network choice — is one undo step
 (⌘Z / ⇧⌘Z). A run is not: it is repeated by running again, and its result stays until the next run replaces it.</p>
@@ -3732,6 +3770,14 @@ circuitrf model sweep coil.cmc --bench Coil/schematic/Coil.csch --vary w=2um:4um
 circuitrf model sweep coil.cmc --bench Coil/schematic/Coil.csch --vary w=2um:4um:3 --vary n=2:4:3
 circuitrf model fit coil.cmc --step passive --topology spiral
 circuitrf model export coil.cmc --cell . CoilFamily
+</code></pre>
+<p>A diode:</p>
+<pre><code>circuitrf model new d.cmc --kind diode
+circuitrf model import d.cmc d_forward.mdf d_reverse.mdf --as DcIv --name dc --condition AmbientC=25
+circuitrf model import d.cmc d_sp.mdf --as SParams --name sp --condition AmbientC=25
+circuitrf model fit d.cmc --step all
+circuitrf model validate d.cmc
+circuitrf model export d.cmc --cell . D1
 </code></pre>
 <p><code>--design grid</code> (the default) solves every level of every key, <code>ccf</code> a face-centred design with its centre (9 solves
 for two keys, 15 for three, where it gives a quadratic with the fewest), and <code>lhs</code> a Latin hypercube of <code>--points</code>

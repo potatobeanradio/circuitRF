@@ -39,6 +39,7 @@ public sealed record ViaStub(string EndConductorName, double LengthMeters, IRead
 /// <param name="DielectricPermittivity">Its εr, thickness-weighted.</param>
 /// <param name="DrillMeters">The technology's default drill, or null when it states none.</param>
 /// <param name="PadMeters">The technology's default pad, or null when it states none.</param>
+/// <param name="SlotMeters">The technology's rectangular via's long side, or null for a round via.</param>
 public sealed record ResolvedViaSpan(
     StackupLayer From,
     StackupLayer To,
@@ -55,7 +56,8 @@ public sealed record ResolvedViaSpan(
     double DielectricThicknessMeters,
     double DielectricPermittivity,
     double? DrillMeters,
-    double? PadMeters)
+    double? PadMeters,
+    double? SlotMeters = null)
 {
     /// <summary>The drawing layer the barrel is drawn on — the via entry's, when there is one.</summary>
     public LayerKey? DrillLayer => ViaEntry is { DrawingLayers.Count: > 0 } e ? e.DrawingLayers[0] : null;
@@ -188,7 +190,8 @@ public static partial class SubstrateResolver
         double? pad = technology.DefaultViaPadDbu > 0 ? DbuToMeters(technology.DefaultViaPadDbu, FallbackDbuPerMicron) : null;
 
         return (new ResolvedViaSpan(from, to, entry, h, planes, stubTo, stubFrom, sigma, solid, plating,
-            platingDefaulted, erMax, tDiel, erDiel, drill, pad), null, warn);
+            platingDefaulted, erMax, tDiel, erDiel, drill, pad,
+            technology.DefaultViaSlotDbu > 0 ? DbuToMeters(technology.DefaultViaSlotDbu, FallbackDbuPerMicron) : null), null, warn);
     }
 
     /// <summary>Every via entry with the stackup indices of the two conductors it joins, top first. An

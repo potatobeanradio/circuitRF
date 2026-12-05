@@ -80,7 +80,7 @@ lists each one as an unchecked rule, with the reason.
 | GA.3 | Every gate crosses a mesa. |
 | GA.4 | Gate and ohmic do not overlap. |
 | GA.5 | Each gate finger is fed from the gate bus on one side only. |
-| BV.1 | Backside via: round, 40 in diameter. Drawn as a polygon, it is at most 40 and at least 36 across. |
+| BV.1 | Backside via: a rectangle, exactly 20 by 40. |
 | BV.2 | Minimum Metal1 margin around a backside via: 8. |
 | CA.2 | Nitride margin beyond the capacitor top plate: exactly 2. |
 | CA.3 | A capacitor on a backside via: Metal2 covers at least half the via. |

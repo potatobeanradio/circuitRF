@@ -30,7 +30,7 @@ public sealed record FitOptions(string? Method = null, ulong? Seed = null, strin
 public static partial class ModelCommands
 {
     /// <summary>The steps a fit can run, in the order <c>all</c> runs them.</summary>
-    public static readonly IReadOnlyList<string> Steps = ["network", "thermal", "current", "traps", "charge", "noise", "passive"];
+    public static readonly IReadOnlyList<string> Steps = ["network", "thermal", "current", "traps", "charge", "noise", "passive", "diode"];
 
     // ── new ───────────────────────────────────────────────────────────────────
 
@@ -44,10 +44,10 @@ public static partial class ModelCommands
         cmcPath = Path.GetFullPath(cmcPath);
         string name = Path.GetFileName(cmcPath);
         if (File.Exists(cmcPath)) throw new ModelingException(name, "it already exists; nothing is overwritten.");
-        if (kind == CmcKind.Passive && network is not null)
-            throw new ModelingException("Network", "a Passive document has no six-pin extrinsic network.");
-        if (kind == CmcKind.Passive && periphery is not null)
-            throw new ModelingException("BasePeriphery", "a Passive document has no fingers or unit width.");
+        if (kind != CmcKind.Active && network is not null)
+            throw new ModelingException("Network", $"a {kind} document has no six-pin extrinsic network.");
+        if (kind != CmcKind.Active && periphery is not null)
+            throw new ModelingException("BasePeriphery", $"a {kind} document has no fingers or unit width.");
 
         var doc = new CmcDocument { Kind = kind, BasePeriphery = periphery };
         CmcFile.ToBytes(doc);                       // the periphery is checked before a network file is copied anywhere
@@ -270,7 +270,7 @@ public static partial class ModelCommands
     public static IReadOnlyList<ModelLine> Deembed(string cmcPath, RunControl? rc = null)
     {
         var doc = CmcFile.Read(cmcPath);
-        if (doc.Kind != CmcKind.Active) throw new ModelingException("Kind", "a Passive document has no pads or network to remove.");
+        if (doc.Kind != CmcKind.Active) throw new ModelingException("Kind", $"a {doc.Kind} document has no pads or network to remove.");
         var data = new CmcCache(cmcPath).Open(doc, rc).Data;
         var intrinsic = new IntrinsicExtraction(cmcPath).Run(doc, data, rc: rc);
         var lines = new List<ModelLine> { PadsLine(doc), NetworkLine(cmcPath, doc) };
@@ -328,6 +328,7 @@ public static partial class ModelCommands
     public static IReadOnlyList<string> AllSteps(CmcDocument doc)
     {
         if (doc.Kind == CmcKind.Passive) return ["passive"];
+        if (doc.Kind == CmcKind.Diode) return ["diode"];
         var steps = new List<string>();
         var n = CmcExtrinsic.Network(doc);
         if (n.Schematic is not null && n.Variables.Values.Any(v => !v.Lock && v.Tie is null)) steps.Add("network");
@@ -395,6 +396,9 @@ public static partial class ModelCommands
             case "thermal":
                 if (m is not null) throw new ModelingException(step, "the thermal step has no method.");
                 return doc;
+            case "diode":
+                if (m is not null) throw new ModelingException(step, "the diode step has no method; it fits the Diode component's card and the extrinsics round it.");
+                return doc;
             default:
                 throw new ModelingException(step, $"it is not a step; the steps are {string.Join(", ", Steps)} and all.");
         }
@@ -427,7 +431,11 @@ public static partial class ModelCommands
             if ((step == "passive") != (doc.Kind == CmcKind.Passive))
                 throw new ModelingException(step, doc.Kind == CmcKind.Passive
                     ? "a Passive document has one step, passive."
-                    : "an Active document has no passive step.");
+                    : $"a {doc.Kind} document has no passive step.");
+            if ((step == "diode") != (doc.Kind == CmcKind.Diode))
+                throw new ModelingException(step, doc.Kind == CmcKind.Diode
+                    ? "a Diode document has one step, diode."
+                    : $"a {doc.Kind} document has no diode step.");
             if (step == "traps" && TrapFit.Unavailable(Configure(doc, step, options)) is { } why && options.Method is not "None")
                 throw new ModelingException(step, why);
             steps = [step];
@@ -440,7 +448,7 @@ public static partial class ModelCommands
         var configured = doc;
         if (options.Periphery is { } periphery)
         {
-            if (doc.Kind != CmcKind.Active) throw new ModelingException("BasePeriphery", "a Passive document has no fingers or unit width.");
+            if (doc.Kind != CmcKind.Active) throw new ModelingException("BasePeriphery", $"a {doc.Kind} document has no fingers or unit width.");
             configured = doc with { BasePeriphery = periphery };
         }
         foreach (string s in steps)
@@ -496,6 +504,7 @@ public static partial class ModelCommands
             "traps" => TrapFit.FitFile(cmcPath, rc) is var (traps, current) ? [.. traps.Record.Report, .. current?.Record.Report ?? []] : [],
             "charge" => ChargeFit.FitFile(cmcPath, rc).Record.Report,
             "passive" => PassiveStep.FitFile(cmcPath, rc).Record.Report,
+            "diode" => Diode.DiodeStep.FitFile(cmcPath, rc).Report,
             "noise" => NoiseFit.FitFile(cmcPath, rc).Report,
             _ => throw new ModelingException(step, "it is not a step."),
         };
@@ -576,6 +585,8 @@ public static partial class ModelCommands
         }
 
         lines.AddRange(StepStates(cmcPath, doc));
+        if (doc.Kind == CmcKind.Diode && Diode.DiodeStep.Record(doc) is { } diode)
+            lines.AddRange(diode.Values.Select(kv => new ModelLine("diodeValue", kv.Key, $"{kv.Key} = {kv.Value.ToString("G6", CultureInfo.InvariantCulture)}.")));
         if (doc.Kind == CmcKind.Active)
         {
             // R-mc17-5: constant capacitances are said so, never left to be read as nonlinear charges.
@@ -606,6 +617,8 @@ public static partial class ModelCommands
         string State(string step, bool done) => !done ? "absent" : stale.Contains(step) ? "stale" : "fresh";
         var rows = doc.Kind == CmcKind.Passive
             ? new (string Step, bool Done)[] { (PassiveStep.StepName, PassiveStep.Record(doc) is not null) }
+            : doc.Kind == CmcKind.Diode
+            ? new (string Step, bool Done)[] { (Diode.DiodeStep.StepName, Diode.DiodeStep.Record(doc) is not null) }
             :
             [
                 ("Network", CmcExtrinsic.Network(doc).Result is not null),
@@ -673,6 +686,29 @@ public static partial class ModelCommands
         var updated = PassiveStep.WithSettings(doc, s with { Export = new PassiveExportSettings(cell, Rel(library), symbol is null ? null : Rel(symbol)) });
         CmcFile.Write(cmcPath, updated);
         try { return PassiveStep.ExportFile(cmcPath); }
+        catch
+        {
+            AtomicWrite(cmcPath, original);
+            throw;
+        }
+    }
+
+    // ── export (diode) ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Records where a diode model is exported — cell <paramref name="cell"/> in the workspace or library folder
+    /// <paramref name="library"/>, optionally with a <c>.csym</c> — and creates the cell. Refused, the document is as it was.
+    /// </summary>
+    public static Diode.DiodeExportResult ExportDiodeCell(string cmcPath, string library, string cell, string? symbol = null)
+    {
+        cmcPath = Path.GetFullPath(cmcPath);
+        string dir = Path.GetDirectoryName(cmcPath)!;
+        byte[] original = File.ReadAllBytes(cmcPath);
+        var doc = CmcFile.Read(cmcPath);
+        string Rel(string p) => Path.GetRelativePath(dir, Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(dir, p))).Replace('\\', '/');
+        var s = Diode.DiodeStep.Settings(doc);
+        CmcFile.Write(cmcPath, Diode.DiodeStep.WithSettings(doc, s with { Export = new Diode.DiodeExportSettings(cell, Rel(library), symbol is null ? null : Rel(symbol)) }));
+        try { return Diode.DiodeStep.ExportFile(cmcPath); }
         catch
         {
             AtomicWrite(cmcPath, original);

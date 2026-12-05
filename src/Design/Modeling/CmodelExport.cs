@@ -84,7 +84,7 @@ public static class CmodelExport
         cmcPath = Path.GetFullPath(cmcPath);
         string cmcDir = Path.GetDirectoryName(cmcPath)!;
         if (doc.Kind != CmcKind.Active)
-            throw new ModelingException("Kind", "a Passive document exports as a cell, not a .cmodel.");
+            throw new ModelingException("Kind", $"a {doc.Kind} document exports as a cell, not a .cmodel.");
         if (doc.BasePeriphery is not { } periphery)
             throw new ModelingException("BasePeriphery", "the base finger count N0 is not set; state the measured device's fingers and unit width.");
 

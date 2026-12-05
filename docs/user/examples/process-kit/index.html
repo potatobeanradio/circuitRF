@@ -234,10 +234,9 @@ bench, these sub-cells run at the nominal temperature. Placed in a bench they ru
 designs, not test benches.</li>
 <li><strong>Global <code>temp</code> could not be resolved</strong> (on the part's schematic): the same nominal temperature, said the other way.</li>
 </ul>
-<p><strong>The backside via is round.</strong> Ground vias in circuitRF are discs, so the manual's BV.1 is a round via 40 µm across.
-Drawn as a polygon, a disc is a little narrower across its flats than its diameter. BV.1 is therefore two checks, at
-most 40 µm and at least 36 µm, and the kit sets its default via drill and pad (40 and 56 µm) so that every via placed
-on it passes both checks.</p>
+<p><strong>The backside via is a rectangle, 20 × 40 µm.</strong> The kit states it as the technology's default via: drill 20 µm, slot
+40 µm, and a 36 µm pad, which is BV.2's 8 µm Metal1 margin. Every ground via Update Layout draws is that rectangle,
+laid along the copper that ties it to its pad, and so are the FET's source vias; BV.1 checks both sides exactly.</p>
 <h2 id="settings-chosen-for-this-example">Settings chosen for this example</h2>
 <table>
 <thead>

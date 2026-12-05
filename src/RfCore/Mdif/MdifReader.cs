@@ -22,8 +22,15 @@
 //
 //  A block closes at END, at the next BEGIN, at a VAR line, or at the end of the file. A VAR set holds for every block
 //  after it until a variable is set again. A column's type suffix is honoured: a string column or variable is text,
-//  never a number. A block kind that is neither network data nor DC data is SKIPPED and reported (MdifFile.Skipped),
-//  never read as one of them.
+//  never a number. A block of any other name is network data when its COLUMNS say so — a frequency, then one complex
+//  S[i,j] column per element of a square matrix, as some measurement systems write a block named after the device:
+//
+//      BEGIN device
+//      % freq(real) S[1,1](complex) S[1,2](complex) S[2,1](complex) S[2,2](complex)
+//      2E+09  0.74896 -0.3143  0.25208 0.31064  …       ← each complex value is two numbers, real and imaginary
+//
+//  read with its own option line, or, with none, in hertz and real/imaginary against 50 Ω, and said so (MdifFile.Notes).
+//  Any other block is SKIPPED and reported (MdifFile.Skipped), never read as network or DC data.
 //
 //  A network block is read through TouchstoneIO from its own option line and its own number tokens, put in Touchstone
 //  order by the column names (n<i><j>x/y), so the same numbers in a Touchstone file and in an MDIF block give the same
@@ -164,6 +171,8 @@ namespace RfCore.Mdif
     {
         public required IReadOnlyList<MdifBlock> Blocks { get; init; }
         public required IReadOnlyList<MdifSkipped> Skipped { get; init; }
+        /// <summary>How a block was read that the file did not name the kind of — one sentence each, for a caller to report.</summary>
+        public IReadOnlyList<string> Notes { get; init; } = [];
 
         public IEnumerable<MdifBlock> Of(MdifBlockKind kind) => Blocks.Where(b => b.Kind == kind);
 
@@ -284,18 +293,38 @@ namespace RfCore.Mdif
             var pendingComments = new List<string>();
             var blocks = new List<MdifBlock>();
             var skipped = new List<MdifSkipped>();
+            var notes = new List<string>();
+            bool unnamed = false;               // the block's name is neither kind: its columns decide
+            List<string> rawColumns = new();
 
             // The open block, if any.
-            string? kindText = null; int beginLine = 0; bool skipping = false;
+            string? kindText = null; int beginLine = 0; bool skipping = false, unnamedNetwork = false;
             string? option = null; List<MdifColumn>? columns = null; List<string[]> rows = new();
             List<string> comments = new();
 
             void Close()
             {
                 if (kindText is null) return;
+                if (!skipping && unnamed)
+                {
+                    if (columns is not null && ComplexNetwork(rawColumns, out var expanded))
+                    {
+                        notes.Add($"line {beginLine}: the '{kindText}' block was read as network data from its columns, a frequency and complex S" +
+                                  (option is null ? "; it has no option line, so its frequency is in Hz and its reference 50 Ω." : "."));
+                        option ??= "# HZ S RI R 50";
+                        columns = expanded;
+                        unnamedNetwork = true;
+                    }
+                    else
+                    {
+                        skipping = true;
+                        skipped.Add(new MdifSkipped(beginLine, kindText,
+                            "only network data (ACDATA, or a frequency and complex S columns) and DC data (DCIV, DCDATA, DC) are read."));
+                    }
+                }
                 if (!skipping)
                 {
-                    var kind = NetworkKinds.Contains(kindText.ToUpperInvariant()) ? MdifBlockKind.Network : MdifBlockKind.Dc;
+                    var kind = unnamedNetwork || NetworkKinds.Contains(kindText.ToUpperInvariant()) ? MdifBlockKind.Network : MdifBlockKind.Dc;
                     if (columns is null)
                         skipped.Add(new MdifSkipped(beginLine, kindText, "it has no '%' line naming its columns."));
                     else
@@ -307,6 +336,7 @@ namespace RfCore.Mdif
                         });
                 }
                 kindText = null; skipping = false; option = null; columns = null; rows = new(); comments = new();
+                unnamed = false; unnamedNetwork = false; rawColumns = new();
             }
 
             string? line; int ln = 0;
@@ -336,11 +366,7 @@ namespace RfCore.Mdif
                     comments = pendingComments;
                     pendingComments = new();
                     string upper = kindText.ToUpperInvariant();
-                    if (!NetworkKinds.Contains(upper) && !DcKinds.Contains(upper))
-                    {
-                        skipping = true;
-                        skipped.Add(new MdifSkipped(ln, kindText, "only network data (ACDATA) and DC data (DCIV, DCDATA, DC) are read."));
-                    }
+                    unnamed = !NetworkKinds.Contains(upper) && !DcKinds.Contains(upper);
                     continue;
                 }
                 if (Keyword(t, "END"))
@@ -352,7 +378,8 @@ namespace RfCore.Mdif
                 if (t[0] == '#') { option = t; continue; }
                 if (t[0] == '%')
                 {
-                    columns = [.. t[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(c => ParseColumn(c, ln))];
+                    rawColumns = [.. t[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)];
+                    columns = [.. rawColumns.Select(c => ParseColumn(c, ln))];
                     continue;
                 }
                 int bang = t.IndexOf('!');
@@ -361,7 +388,31 @@ namespace RfCore.Mdif
                 if (tokens.Length > 0) rows.Add(tokens);
             }
             Close();
-            return new MdifFile { Blocks = blocks, Skipped = skipped };
+            return new MdifFile { Blocks = blocks, Skipped = skipped, Notes = notes };
+        }
+
+        private static readonly Regex SElement = new(@"^S[\[(]?(\d)[,_]?(\d)[\])]?\(complex\)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Whether a block's '%' line is a frequency, then a complex S column per element of an N×N matrix; if so the columns
+        /// as a network block names them, two per element (<c>n11x n11y …</c>), in the file's order.
+        /// </summary>
+        private static bool ComplexNetwork(IReadOnlyList<string> raw, out List<MdifColumn> expanded)
+        {
+            expanded = [];
+            if (raw.Count < 2 || raw[0].IndexOf("freq", StringComparison.OrdinalIgnoreCase) < 0 && !raw[0].StartsWith("F(", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(raw[0], "F", StringComparison.OrdinalIgnoreCase)) return false;
+            int n = (int)Math.Round(Math.Sqrt(raw.Count - 1));
+            if (n * n != raw.Count - 1) return false;
+            expanded.Add(new MdifColumn("F", MdifType.Real));
+            foreach (string c in raw.Skip(1))
+            {
+                var m = SElement.Match(c);
+                if (!m.Success) return false;
+                expanded.Add(new MdifColumn($"n{m.Groups[1].Value}{m.Groups[2].Value}x", MdifType.Real));
+                expanded.Add(new MdifColumn($"n{m.Groups[1].Value}{m.Groups[2].Value}y", MdifType.Real));
+            }
+            return true;
         }
 
         /// <summary>True when <paramref name="t"/> begins with the keyword, any case, followed by a space, a tab or nothing.</summary>

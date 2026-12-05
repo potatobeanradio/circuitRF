@@ -117,10 +117,10 @@ dotnet run --project tools/UiSnapshot --no-build -- --optimizer <file.csch> -o o
 greyed entry, and why), each variable row's discrete text, range and best value, and the status line. Default size
 520x640.
 
-**The Model Composer** opens on a `.cmc` as File ▸ Open does, or on a new document of a chosen kind:
+**The Model Composer** opens on a `.cmc` as File ▸ Open does, on a new document of a chosen kind, or (bare `new:`) on the kind chooser:
 
 ```
-dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:Passive|new:Active> -o out.png \
+dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o out.png \
     [--step <name>] [--run <key>] [--marker]... [--import <data>] [--size WxH] [steps]
 ```
 

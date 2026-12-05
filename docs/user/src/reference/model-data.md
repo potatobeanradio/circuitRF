@@ -246,10 +246,14 @@ circuitrf model import fet.cmc fet_iv.mdf --as DcIv --condition AmbientC=25
 Each network block is one bias point and each DC row is one. A quantity is read from the row's column first, then
 the block's variables, then a `name = value unit` its comments state — so a measured current written in a comment is
 kept. Without a map, `vgs` is found as `VGS`/`VG`, `vds` as `VDS`/`VD`, `id` as `ID`/`IDS` and `ig` as `IG`/`IGS`
-(any case), and the import says which it took; `--map VGATE=vgs` names any other. Voltages and currents in columns
+(any case) — and a diode's `VA`, `VC` and `IA` as `vgs`, `vds` and `id` — and the import says which it took; `--map VGATE=vgs` names any other. Voltages and currents in columns
 and variables are in volts and amps unless the map gives a unit (`--map vg=vgs:mV`); a comment's value carries its own.
-A set reads the blocks of its kind; every other block, and every block kind other than network data (`ACDATA`) and DC
-data (`DCIV`, `DCDATA`, `DC`), is listed in the import's notes as not read. A network block reads to exactly the
+A block named after the device rather than its kind is network data when its columns say so: a frequency, then one
+complex column per S element, each two numbers, real then imaginary
+(`% freq(real) S[1,1](complex) S[1,2](complex) S[2,1](complex) S[2,2](complex)`). With no option line its
+frequency is in hertz and its reference 50 Ω, and the import's notes say how it was read.
+A set reads the blocks of its kind; every other block, and every block that is neither network data nor DC data
+(`DCIV`, `DCDATA`, `DC`), is listed in the import's notes as not read. A network block reads to exactly the
 matrices the same numbers give in a Touchstone file. The Data Display opens an MDIF file too: `S` over the biases,
 and each DC column in the group `DC`.
 

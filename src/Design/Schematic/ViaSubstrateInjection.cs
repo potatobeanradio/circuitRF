@@ -33,7 +33,7 @@ public static class ViaSubstrateInjection
         new HashSet<string>(StringComparer.Ordinal) { FromLayerParam, ToLayerParam, GroundLayerParam };
 
     /// <summary>The dimension parameters whose empty value means "follow the technology".</summary>
-    public static readonly IReadOnlyList<string> DimensionParams = ["Drill", "Pad", "Antipad", "Plating"];
+    public static readonly IReadOnlyList<string> DimensionParams = ["Drill", "Slot", "Pad", "Antipad", "Plating"];
 
     public static bool IsViaKind(SymbolKind kind) => kind is SymbolKind.Via or SymbolKind.ViaGnd;
 
@@ -113,6 +113,7 @@ public static class ViaSubstrateInjection
                 if (span.DrillMeters is { } d) Add("Drill", d);
                 else defaulted.Add($"Drill = {Mm(ComponentModelFactory.DefaultViaDrillMeters)}");
             }
+            if (Empty("Slot") && span.SlotMeters is { } slot) Add("Slot", slot);   // none stated: a round via, said by nothing
             if (Empty("Pad"))
             {
                 if (span.PadMeters is { } p) Add("Pad", p);

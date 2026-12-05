@@ -25,6 +25,8 @@ namespace CircuitRF.Core.Devices;
 /// <param name="StubAPlanes">The planes that stub passes.</param>
 /// <param name="CapacitanceOverride">When set, the whole computed capacitance is replaced by this, F.</param>
 /// <param name="IncludeCapacitance">False drops every capacitance term, leaving the barrel's R and L.</param>
+/// <param name="Slot">A rectangular drill's long side, m, with <paramref name="Drill"/> its short side; zero, or no longer
+/// than the drill, is a round drill.</param>
 public sealed record ViaGeometry(
     double Drill, double Pad, double Antipad, double Plating, double Length, double Sigma, bool Solid,
     double EpsRMax,
@@ -34,9 +36,18 @@ public sealed record ViaGeometry(
     double? CapacitanceOverride,
     bool IncludeCapacitance,
     double StubALength = 0,
-    IReadOnlyList<(double T, double EpsR)>? StubAPlanes = null)
+    IReadOnlyList<(double T, double EpsR)>? StubAPlanes = null,
+    double Slot = 0)
 {
-    public double Radius => Drill / 2;
+    /// <summary>Whether the drill is a rectangle, <see cref="Drill"/> by <see cref="Slot"/>.</summary>
+    public bool IsRectangular => Slot > Drill;
+
+    /// <summary>
+    /// The radius of the round barrel the formulas are taken over: half the drill, or for a rectangular drill the round
+    /// barrel of the same perimeter, (Drill + Slot)/π. A plated barrel's current runs in its wall, so the perimeter is
+    /// what sets its inductance and resistance; a filled one is approximated the same way.
+    /// </summary>
+    public double Radius => IsRectangular ? (Drill + Slot) / Math.PI : Drill / 2;
 
     /// <summary>The barrel's inductance, Goldfarb and Pucel.</summary>
     public double Inductance => ViaFormulas.GoldfarbPucelInductance(Length, Radius);

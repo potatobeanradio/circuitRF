@@ -39,7 +39,7 @@ public sealed class MeasurementContext
 
     public DataSet GetAnalysis(string name)
         => _results.TryGetValue(name, out var ds) ? ds
-           : throw new KeyNotFoundException(
+           : throw new AnalysisNotInRunException(name,
                $"No analysis named '{name}' in measurement context. Available: [{string.Join(", ", _results.Keys)}]");
 
     /// <summary>
@@ -89,4 +89,11 @@ public sealed class MeasurementContext
         solver = null;
         return false;
     }
+}
+
+/// <summary>A measurement read an analysis this run has no result for, named by <see cref="Name"/>: one the bench does not
+/// declare, or one it declares and this run did not run (a run verb runs only its own analyses).</summary>
+public sealed class AnalysisNotInRunException(string name, string message) : KeyNotFoundException(message)
+{
+    public string Name { get; } = name;
 }

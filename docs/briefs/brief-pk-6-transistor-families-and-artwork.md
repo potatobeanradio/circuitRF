@@ -64,7 +64,19 @@ diode DC-IV and S-parameters.
   `Airbridge` variants. A placed kit device whose `Devices` entry names it is drawn by it, and LVS types it as its part.
 - **R-pk6-5 met on the invented process** (`Pk6TransistorFamiliesTests`): 4 × 75 µm, between the validated 2 × 50 and
   4 × 100, simulates; the scaling test passes; the layout is DRC- and LVS-clean. UiSnapshot of the placed FET inspected.
-- **R-pk6-4 partly done.** A switch FET is the FET generator plus Model Composer's existing `Symmetry: Exchange` fit. No
-  diode fit exists: Model Composer fits three-terminal devices only, so a diode fitted to DC-IV and S-parameters needs a
-  fitter of its own. **Deferred by the owner.**
-- **R-pk6-2 (private fits of every family and size) not started.**
+- **R-pk6-4 done (2026-12-05).** A switch FET is the FET generator plus Model Composer's existing `Symmetry: Exchange`
+  fit. A diode is a Model Composer `Diode` document: one `diode` step fits the `Diode` card and its extrinsics to DC-IV
+  and multi-bias S, `model validate` checks it, and Export writes a two-pin cell (`src/Design/RESOLVED.md`). Run on the
+  private kit's Schottky and PN diodes; the results are in the owner's notes.
+- **R-pk6-2 done privately (2026-12-05).** Every family the private kit's handbook declares has a `Devices` entry, every
+  size its loadpull covers fitted and validated through the verb against the PK-5 tolerances; the misses are in the
+  owner's notes and in each entry's `Description`, none dropped; a family whose data cannot pose the transistor fit is
+  recorded unfitted, with the reason. What it showed about the product:
+  - One `MultiBias` network fit from the stock start can stop short of its minimum: a second fit, starting from the
+    first one's values, lowers the cost further, and from the stock start one size fell into a degenerate network
+    (a large source resistance, a vanishing gate resistance) whose DC then failed. The recipe repeats the fit until
+    the cost stops falling and starts it from a fitted neighbour.
+  - A set that starts at a drain voltage well above zero identifies no network: fitted free, every resistance ran to
+    its bound. The recipe holds the network of the same device's fit from a set with cold points.
+  - The large-signal result moves by a few tenths of a dB between fits whose networks differ only in their last
+    digits, which is comparable to the gain tolerance itself.

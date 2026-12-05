@@ -402,9 +402,9 @@ public sealed partial class ModelComposerViewModel
         return Task.FromResult(true);
     }
 
-    private static string FitStepOf(string step) => step switch
+    private string FitStepOf(string step) => step switch
     {
-        "Fit" => "passive",
+        "Fit" => IsDiode ? CircuitRF.Design.Modeling.Diode.DiodeStep.StepName.ToLowerInvariant() : "passive",
         _ => step.ToLowerInvariant(),
     };
 

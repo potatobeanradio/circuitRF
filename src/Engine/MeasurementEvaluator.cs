@@ -170,6 +170,13 @@ public sealed class MeasurementEvaluator
         // Measurement scope: child of globals; used to inject computed measurement cubes.
         var mScope = new Scope("measurements", globalScope);
 
+        // A measure that reads an analysis the bench declares and this run did not run — `circuitrf dc` on a bench that
+        // also holds SP1 and HB1 — has no value here and nothing wrong with it, and neither has a measure built on one.
+        // They are left out and said once, as a note; a measure naming an analysis the bench does not declare is still
+        // an error.
+        var declaredAnalyses = _tb.Analyses.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
+        var notRun = new Dictionary<string, string>(StringComparer.Ordinal);   // measurement → the analysis it needed
+
         foreach (var m in declared)
         {
             Value result;
@@ -178,6 +185,7 @@ public sealed class MeasurementEvaluator
             try { result = eval.Eval(m.Expression, mScope, m.Unit); }
             catch (Exception ex)
             {
+                if (NotRunAnalysis(ex, declaredAnalyses, notRun) is { } analysis) { notRun[m.Name] = analysis; continue; }
                 errors.Add($"Measurement '{m.Name}': failed to evaluate '{m.Expression}': {Why(ex, unavailable)}");
                 continue;  // skip bind+emit; later measurements referencing this name report cascade error
             }
@@ -205,6 +213,11 @@ public sealed class MeasurementEvaluator
             }
         }
 
+        if (notRun.Count > 0)
+            _netlist.AddNoteOnce("measurements-not-run", "Not evaluated, since this run did not run the analysis they read: "
+                + string.Join("; ", notRun.GroupBy(kv => kv.Value, StringComparer.Ordinal)
+                                          .Select(g => $"{string.Join(", ", g.Select(kv => kv.Key))} ({g.Key})")) + ".");
+
         foreach (var text in expressions ?? [])
         {
             try { outcomes!.Add(new ExpressionOutcome(text, eval.Eval(text, mScope, null), null)); }
@@ -217,6 +230,19 @@ public sealed class MeasurementEvaluator
     /// one: an unresolved `freq` reads as "never supported" otherwise, since it IS available in most runs.</summary>
     private static string Why(Exception ex, Dictionary<string, string> unavailable)
         => ex is UnresolvedNameException u && unavailable.TryGetValue(u.Name, out var hint) ? $"{ex.Message} — {hint}" : ex.Message;
+
+    /// <summary>The analysis a failed measurement needed and this run did not run, or null: the analysis it read is one the
+    /// bench declares and the run has no result for, or the name it could not resolve is a measurement left out for that.</summary>
+    private string? NotRunAnalysis(Exception ex, HashSet<string> declaredAnalyses, Dictionary<string, string> notRun)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is AnalysisNotInRunException a && declaredAnalyses.Contains(a.Name) && !_analysisResults.ContainsKey(a.Name))
+                return a.Name;
+            if (e is UnresolvedNameException u && notRun.TryGetValue(u.Name, out var analysis)) return analysis;
+        }
+        return null;
+    }
 
     private static DataCube SweepCube(Axis ax) => new([SweepAxis(ax)], (double[])ax.Values.Clone());
 

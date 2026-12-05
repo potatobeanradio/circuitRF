@@ -599,7 +599,7 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <StackPanel Spacing="3" IsVisible="{Binding IsPassive}">
+                        <StackPanel Spacing="3" IsVisible="{Binding IsCellExport}">
                             <Grid ColumnDefinitions="70,*">
                                 <TextBlock Classes="lbl" Text="Cell"/>
                                 <TextBox Grid.Column="1" Text="{Binding CellName}"/>
@@ -616,6 +616,26 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                    </StackPanel>
+
+                    <!-- ── Fit (diode): what the fit wrote, its comparisons included ─ -->
+                    <StackPanel Spacing="4">
+                        <StackPanel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="IsFitStep"/>
+                                <Binding Path="IsDiode"/>
+                            </MultiBinding>
+                        </StackPanel.IsVisible>
+                        <TextBlock Classes="panelhdr" Text="Fit"/>
+                        <TextBlock Classes="lbl" TextWrapping="Wrap" Text="Not fitted yet."
+                                   IsVisible="{Binding !DiodeReport.Count}"/>
+                        <ItemsControl ItemsSource="{Binding DiodeReport}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,0,0,3" Text="{Binding}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <!-- ── Topology (passive) ───────────────────────────────── -->

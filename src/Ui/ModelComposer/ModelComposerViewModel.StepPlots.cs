@@ -136,7 +136,7 @@ public sealed partial class ModelComposerViewModel
     /// <summary>Draws the selected tab of a model step; false for a tab this partial does not draw.</summary>
     private bool ModelStepPlot(Plot plot)
     {
-        if (ModelStepTabs() is null || IsPassive) return false;
+        if (ModelStepTabs() is null || !IsActive) return false;
         switch (StepName)
         {
             case "Current" or "Export": CurrentPlot(plot); break;

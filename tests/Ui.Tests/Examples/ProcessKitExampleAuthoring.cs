@@ -131,18 +131,13 @@ public sealed class ProcessKitExampleAuthoring(ITestOutputHelper output)
         foreach (var (from, to) in new[] { ("Metal1 Min Width", "M1.1"), ("Metal1 Min Spacing", "M1.2"), ("Metal2 Min Width", "M2.1"),
                                            ("Metal2 Min Spacing", "M2.2"), ("Resistor Min Width", "TF.1"), ("Resistor Min Spacing", "TF.4") })
             foreach (var r in tech.DrcRules.Where(r => r.Name == from)) r.Name = to;
-        // The example's backside via is round, as Update Layout draws a ground via: BV.1 fixes its diameter, the kit states it
-        // as the technology's default via, and the pad is the via with BV.2's Metal1 margin. (A rectangular via cannot be
-        // drawn by Update Layout — a via shape is a disc — so the shared invented process's 20 × 40 via is not this one's.)
-        var backVia = tech.DrcRules.First(r => r.Name == "BV.1").Layer;
-        tech.DrcRules.RemoveAll(r => r.Name == "BV.1");
+        // The backside via is the invented process's rectangle, BV.1's 20 × 40: the kit states it as the technology's default
+        // via, so every ground via Update Layout draws is that rectangle, and the pad is the via with BV.2's Metal1 margin.
         long um = InventedProcess.Um(1);
-        // A round via is a polygon once drawn, narrower across its flats than its diameter: the rule bounds both.
-        tech.DrcRules.Add(new() { Name = "BV.1", Kind = DrcRuleKind.MinWidth, Layer = backVia, ValueDbu = 36 * um });
-        tech.DrcRules.Add(new() { Name = "BV.1", Kind = DrcRuleKind.MaxWidth, Layer = backVia, ValueDbu = 40 * um });
         tech.UncheckedRules!.RemoveAll(r => r.Name == "BV.4");
-        tech.DefaultViaDrillDbu = 40 * um;
-        tech.DefaultViaPadDbu = 56 * um;
+        tech.DefaultViaDrillDbu = 20 * um;
+        tech.DefaultViaSlotDbu = 40 * um;
+        tech.DefaultViaPadDbu = 36 * um;
         // The copied technology's generic metals that no layer of this process is made of.
         tech.Materials.RemoveAll(m => m.Name is "Aluminium" or "Copper" or "Silver");
         tech.Stated =
@@ -161,6 +156,7 @@ public sealed class ProcessKitExampleAuthoring(ITestOutputHelper output)
             ["Stackup.Layers[Backside Via]"]        = $"{M} §2, substrate",
             ["DefaultViaDrillDbu"]                  = $"{M} §5, rule BV.1",
             ["DefaultViaPadDbu"]                    = $"{M} §5, rules BV.1 and BV.2",
+            ["DefaultViaSlotDbu"]                   = $"{M} §5, rule BV.1",
             ["Stackup.Layers[Metal1]"]              = $"{M} §3, metal table",
             ["Stackup.Layers[Metal2]"]              = $"{M} §3, metal table",
             ["Stackup.Layers[Air]"]                 = $"{M} §3, metal table (air bridge height)",

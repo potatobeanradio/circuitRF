@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Design.Modeling;
+using CircuitRF.Design.Modeling.Diode;
 using CircuitRF.Design.Modeling.Passive;
 using CircuitRF.Design.Modeling.VerilogA;
 using CircuitRF.Design.Optimization;
@@ -44,7 +45,7 @@ internal static class Model
         ("fit",          "Fits one --step, or all of them, with the document's settings (--method and --seed change them)."),
         ("check-charge", "Checks charge conservation of a .cmc's fitted charges, or of a device in a .cnl; exit 3 above --threshold."),
         ("explain",      "Data sets and planes, intrinsic ranges, N0/W0, temperature mode, each step's state, network values, trap levels."),
-        ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive one as a cell (--cell)."),
+        ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive or Diode one as a cell (--cell)."),
         ("validate",     "Compares a model with the document's data at the measurement plane; exit 3 when a tolerance is missed."),
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
         ("scale",        "Chooses each network variable's periphery scaling rule from the other sizes' fitted documents (--sizes) and writes it; --dry-run writes nothing."),
@@ -54,7 +55,7 @@ internal static class Model
     /// <summary>Every flag and the nouns that read it. A flag given to a noun not in its list is refused by name.</summary>
     internal static readonly (string Flag, string Takes, string[] Nouns)[] Flags =
     [
-        ("--kind",           "active|passive",            ["new"]),
+        ("--kind",           "active|passive|diode",      ["new"]),
         ("--network",        "stock id|path.csch",        ["new"]),
         ("--fingers",        "N0",                        ["new", "fit"]),
         ("--unit-width",     "W0",                        ["new", "fit"]),
@@ -209,9 +210,9 @@ internal static class Model
 
     private static int New(string path, Args a)
     {
-        if (a["--kind"] is not { } kindText) return Missing("new", "--kind", "say what is modelled: --kind active (a FET) or --kind passive (an N-port)");
+        if (a["--kind"] is not { } kindText) return Missing("new", "--kind", "say what is modelled: --kind active (a FET), --kind passive (an N-port) or --kind diode (a junction diode)");
         if (!Enum.TryParse<CmcKind>(kindText, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
-            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--kind", kindText, "active or passive"));
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--kind", kindText, "active, passive or diode"));
         if (!Periphery(a, "new", out var periphery, out int refused)) return refused;
         string? network = a["--network"] is { } n && n.EndsWith(".csch", StringComparison.OrdinalIgnoreCase) ? Path.GetFullPath(n) : a["--network"];
         return Report("new", path, ModelCommands.New(path, kind, network, periphery), written: [path]);
@@ -472,6 +473,16 @@ internal static class Model
             return Report("export", path, [.. result.Lines.Select(l => new ModelLine("export", cell, l))],
                           written: [.. result.Cell.Paths]);
         }
+        if (doc is { Kind: CmcKind.Diode })
+        {
+            if (a["--cell"] is not { } workspace)
+                return Missing("export", "--cell", "a diode model exports as a cell; give --cell <workspace> <name>");
+            if ((a.CellName ?? a["--name"]) is not { } cell) return Missing("export", "--name", "name the cell: --cell <workspace> <name>");
+            string? symbol = a["--symbol"] is { } s ? Path.GetFullPath(s) : null;
+            var result = ModelCommands.ExportDiodeCell(path, Path.GetFullPath(workspace), cell, symbol);
+            return Report("export", path, [.. result.Lines.Select(l => new ModelLine("export", cell, l))],
+                          written: [.. result.Cell.Paths]);
+        }
         if (a["--cell"] is not null) return JsonRun.Fail(CliDiagnostics.ModelRefused("export", "an Active document exports as a .cmodel or a .va; give -o <out.cmodel> or -o <out.va>."));
         if (a["-o"] is not { } output) return Missing("export", "-o", "say where the model goes: -o <out.cmodel>, or -o <out.va> for Verilog-A");
         string ext = Path.GetExtension(output).ToLowerInvariant();
@@ -515,6 +526,7 @@ internal static class Model
             (cmc, model) = (Path.GetFullPath(c), path);
             if (!File.Exists(cmc)) return JsonRun.Fail(CliDiagnostics.ModelNotFound(cmc));
         }
+        if (model is null && CmcFile.Read(cmc).Kind == CmcKind.Diode) return ValidateDiode(cmc, a, rc);
         var settings = ModelValidation.Settings(CmcFile.Read(cmc));
         if (a["--against"] is not null || a.All("--tolerance").Count > 0)
         {
@@ -543,6 +555,39 @@ internal static class Model
         JsonRun.Report(CliDiagnostics.ModelCheckFailed("validate",
             $"{result.Items.Count(i => !i.Passed)} of {result.Items.Count} item(s) are outside their tolerances"));
         return 3;
+    }
+
+    /// <summary>A Diode document's validation (brief PK-6 R-pk6-4): every DcIv and SParams set against the fitted diode, at
+    /// <see cref="DiodeStep.Tolerances"/>; a set held out of the fit is marked so. Exit 3 when any is outside.</summary>
+    private static int ValidateDiode(string cmc, Args a, RunControl rc)
+    {
+        if (a["--against"] is not null || a.All("--tolerance").Count > 0 || a["--compression"] is not null)
+            return JsonRun.Fail(CliDiagnostics.ModelRefused("validate",
+                "a diode is validated against every DcIv and SParams set at its own tolerances; --against, --tolerance and --compression are a FET's."));
+        var result = DiodeStep.ValidateFile(cmc, rc);
+        // One line each, the comparison marked ✓ or ✗ as a FET's validation lines are.
+        static string Text(DiodeSetMetrics m, bool fitted, bool passed) => (fitted ? "" : "held out: ") + string.Join("\n",
+            m.Lines.Select((l, k) => k == m.MetricLine ? $"{l} {(passed ? "✓" : "✗")}" : l));
+        var items = result.Items.Select(i => new ModelItemJson("validation", i.Metrics.Set, Text(i.Metrics, i.Fitted, i.Passed), i.Passed,
+                                                               DiodeValues(i.Metrics)))
+                          .Concat(result.Notes.Select(n => new ModelItemJson("note", "", n))).ToList();
+        Emit("validate", cmc, items);
+        if (result.Passed) return 0;
+        JsonRun.Report(CliDiagnostics.ModelCheckFailed("validate",
+            $"{result.Items.Count(i => !i.Passed)} of {result.Items.Count} data set(s) are outside their tolerances"));
+        return 3;
+    }
+
+    private static Dictionary<string, double>? DiodeValues(DiodeSetMetrics m)
+    {
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        void Add(string k, double v) { if (double.IsFinite(v)) values[k] = v; }
+        Add("DcRmsRelative", m.DcRmsRelative);
+        Add("WorstVswr11", m.WorstVswr11);
+        Add("WorstVswr22", m.WorstVswr22);
+        Add("MedianDeltaS", m.MedianDeltaS);
+        Add("P95DeltaS", m.P95DeltaS);
+        return values.Count > 0 ? values : null;
     }
 
     /// <summary>A validation item's metrics as the line's numbers (brief-pk-5a R-pk5a-1): each by its name, and its tolerance

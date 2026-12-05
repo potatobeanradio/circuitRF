@@ -946,12 +946,24 @@ public sealed partial class ModelComposerViewModel
 
     private string? _symbolsKey;
 
+    /// <summary>A diode's fit, as the step wrote it: what was fitted, what was left out and why, and how it compares.</summary>
+    public ObservableCollection<string> DiodeReport { get; } = [];
+
     private void RefreshExport()
     {
         RefreshExportToLibrary();
         var stale = StaleSteps;
         ExportBlocked = stale.Count == 0 ? "" : $"{string.Join(", ", stale)} {(stale.Count == 1 ? "is" : "are")} stale; run {(stale.Count == 1 ? "it" : "them")} first.";
         RunStaleCommand.NotifyCanExecuteChanged();
+        if (IsDiode)
+        {
+            DiodeReport.Clear();
+            CellParameters.Clear();
+            if (CircuitRF.Design.Modeling.Diode.DiodeStep.Settings(Document).Export is { } de) { CellName = de.Cell; CellLibrary = de.Library; }
+            if (CircuitRF.Design.Modeling.Diode.DiodeStep.Record(Document) is { } dr)
+                foreach (string line in dr.Report) DiodeReport.Add(line);
+            return;
+        }
         if (IsPassive)
         {
             var s = PassiveStep.Settings(Document);
@@ -1009,6 +1021,19 @@ public sealed partial class ModelComposerViewModel
     public async Task<bool> ExportAsync()
     {
         if (!CanExport) { Warn(ExportBlocked); return false; }
+        if (IsDiode)
+        {
+            if (CellName.Trim().Length == 0 || CellLibrary.Trim().Length == 0) { Warn("Name the cell and the library it goes in."); return false; }
+            string dcell = CellName.Trim(), dlibrary = CellLibrary.Trim();
+            bool done = await RunOnFile("Exporting", (path, _) =>
+            {
+                string lib = Path.IsPathRooted(dlibrary) ? dlibrary : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, dlibrary));
+                var r = ModelCommands.ExportDiodeCell(path, lib, dcell);
+                return [.. r.Lines.Select(l => new ModelLine("export", dcell, l))];
+            });
+            RefreshExportToLibrary();
+            return done;
+        }
         if (IsPassive)
         {
             if (CellName.Trim().Length == 0 || CellLibrary.Trim().Length == 0) { Warn("Name the cell and the library it goes in."); return false; }

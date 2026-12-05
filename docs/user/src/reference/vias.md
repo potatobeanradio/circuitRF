@@ -42,13 +42,19 @@ it lands on.
 
 ## What comes from the stackup {#stackup}
 
-A via instance on a technology is described by two layer names and four dimensions, and **every one of
+A via instance on a technology is described by two layer names and five dimensions, and **every one of
 them may be left empty**:
 
 - `FromLayer`, `ToLayer` (VIAGND: `GroundLayer`) are picked from the stackup, as a microstrip's
   `SignalLayer` is. Empty, `FromLayer` is the top conductor; `ToLayer` is the farthest conductor a
   drill reaches that is not a ground plane; `GroundLayer` is the nearest ground plane beneath.
 - `Drill` and `Pad` empty take the technology's own via drill and pad.
+- `Slot` makes the via a rectangle: `Drill` is its short side and `Slot` its long side, along x, and each pad is the
+  drill grown by the pad's margin over it. Empty takes the technology's, which a process with a rectangular via states
+  beside its drill (`DefaultViaSlotDbu` in the `.ctech`); `0`, or a technology that states none, is a round via. The
+  drill is drawn as a rectangle on the via layer, which design rules measure side by side and both EM solvers read as
+  the barrel, and Update Layout's ground vias are drawn the same way, laid along their ties. The model takes a
+  rectangular barrel as the round one of the same perimeter, (Drill + Slot)/π in radius.
 - `Plating` empty takes the via layer's wall thickness.
 - `Antipad`, the clearance in every plane the barrel passes, is the pad plus 0.3 mm when empty. No
   technology states an antipad, so the run's Messages always name this one as a default. So do any of

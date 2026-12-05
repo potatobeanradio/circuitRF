@@ -87,14 +87,17 @@ public static class CmcExtrinsic
     private static readonly string[] TieKeys = ["To", "Factor"];
 
     /// <summary>The document's pads block, validated; <see cref="PadsSettings.None"/> when absent.</summary>
-    public static PadsSettings Pads(CmcDocument d) => d.Pads is null ? PadsSettings.None : ParsePads(d.Pads);
+    public static PadsSettings Pads(CmcDocument d) =>
+        d.Pads is null ? PadsSettings.None
+        : d.Kind == CmcKind.Diode ? throw new CmcFormatException("Pads", "a Diode document fits its pads as Cpa, Cpc and Ls; it removes none.")
+        : ParsePads(d.Pads);
 
     /// <summary>The document's network block, validated; <see cref="NetworkSettings.None"/> when absent.</summary>
     public static NetworkSettings Network(CmcDocument d)
     {
         if (d.Network is null) return NetworkSettings.None;
-        if (d.Kind == CmcKind.Passive)
-            throw new CmcFormatException("Network", "a Passive document has no six-pin extrinsic network.");
+        if (d.Kind != CmcKind.Active)
+            throw new CmcFormatException("Network", $"a {d.Kind} document has no six-pin extrinsic network.");
         return ParseNetwork(d.Network);
     }
 

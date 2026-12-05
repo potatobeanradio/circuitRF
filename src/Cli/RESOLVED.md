@@ -3810,3 +3810,13 @@ for logic. A designed cell at values exists only in memory, so `render` reaches 
 `Render.RunLayout(args, documentPath, view)` instead of writing a temporary `.clay` into the user's cell folder or copying
 the renderer. `ServeProtocolAdapterTests` gained `pcell` and two rows it had been missing (`create/lcFilter`,
 `create/layout`). Exit codes: 0 done, 1 refused or a finding at the threshold, 130 render cancelled.
+
+## A run verb reported the bench's other analyses' measures as failures (2026-12-05)
+
+`circuitrf dc` on a bench that also declares SP1 and HB1 printed a `failed to evaluate` line for every measure reading
+SP1 or HB1, and another for each measure built on those: seven failures on a run with nothing wrong. A measure that reads
+an analysis the bench declares and the run did not run, or is built on such a measure, is now left out, and the run says
+so once, as a note naming them by analysis (`MeasurementEvaluator`; `MeasurementContext` throws
+`AnalysisNotInRunException` naming the analysis). A measure naming an analysis the bench does not declare is still an
+error. This replaces the warning brief-paa-10 gave such a measure. The application runs every analysis, so it is
+unchanged. Gate: `MeasuresOfAnalysesNotRunTests`.

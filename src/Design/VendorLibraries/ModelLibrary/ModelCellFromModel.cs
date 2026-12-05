@@ -21,7 +21,7 @@ namespace CircuitRF.Design.VendorLibraries.ModelLibrary;
 /// </summary>
 /// <param name="DocumentPath">The <c>.cmc</c>, or the <c>.cmodel</c> when that is what was given.</param>
 /// <param name="CmodelPath">An active model's exported <c>.cmodel</c>; null for a passive one.</param>
-/// <param name="PassiveCellDir">A passive model's exported cell, used as it is; null for an active one.</param>
+/// <param name="PassiveCellDir">A passive or a diode model's exported cell, used as it is; null for an active one.</param>
 /// <param name="PartNumber">The default part number: the <c>.cmodel</c>'s file stem, or the passive cell's name.</param>
 /// <param name="FrequencyLow">The measured data's lowest frequency, as the dialog spells one; empty when unknown.</param>
 public sealed record ModelCellSource(
@@ -81,11 +81,11 @@ public static class ModelCellFromModel
     public static string? BlockedReason(CmcDocument doc, string cmcPath, string? cmodelPath = null)
     {
         cmcPath = Path.GetFullPath(cmcPath);
-        if (doc.Kind == CmcKind.Passive)
+        if (doc.Kind is CmcKind.Passive or CmcKind.Diode)
         {
-            if (PassiveStep.Settings(doc).Export is not { } e)
+            if (ExportedCell(doc) is not { } e)
                 return "The Export step names no cell and library yet; set them and export the cell first.";
-            string cell = PassiveCellDir(cmcPath, e);
+            string cell = PassiveCellDir(cmcPath, e.Library, e.Cell);
             if (!Directory.Exists(cell))
                 return $"The cell {e.Cell} has not been exported yet; run the Export step first.";
             return null;
@@ -112,11 +112,20 @@ public static class ModelCellFromModel
         catch (Exception ex) when (ex is IOException or CmodelFormatException) { return true; }
     }
 
-    private static string PassiveCellDir(string cmcPath, PassiveExportSettings e)
+    /// <summary>The cell a passive or a diode document's Export step names; null when it names none. Both publish the cell
+    /// they exported, as it is.</summary>
+    private static (string Cell, string Library)? ExportedCell(CmcDocument doc) => doc.Kind switch
+    {
+        CmcKind.Passive => PassiveStep.Settings(doc).Export is { } p ? (p.Cell, p.Library) : null,
+        CmcKind.Diode => Modeling.Diode.DiodeStep.Settings(doc).Export is { } d ? (d.Cell, d.Library) : null,
+        _ => null,
+    };
+
+    private static string PassiveCellDir(string cmcPath, string libraryText, string cellName)
     {
         string dir = Path.GetDirectoryName(cmcPath)!;
-        string library = Path.IsPathRooted(e.Library) ? e.Library : Path.GetFullPath(Path.Combine(dir, e.Library));
-        return Path.Combine(library, e.Cell);
+        string library = Path.IsPathRooted(libraryText) ? libraryText : Path.GetFullPath(Path.Combine(dir, libraryText));
+        return Path.Combine(library, cellName);
     }
 
     // ── What is published (D3, D4) ───────────────────────────────────────────────────────────────
@@ -145,9 +154,9 @@ public static class ModelCellFromModel
         if ((refusal = BlockedReason(doc, path, cmodelPath)) is not null) return null;
 
         var (low, high) = MeasuredRange(path, doc);
-        if (doc.Kind == CmcKind.Passive)
+        if (ExportedCell(doc) is { } exported)
         {
-            string cell = PassiveCellDir(path, PassiveStep.Settings(doc).Export!);
+            string cell = PassiveCellDir(path, exported.Library, exported.Cell);
             return new ModelCellSource(path, null, cell, Path.GetFileName(cell), low, high);
         }
         string cmodel = Path.GetFullPath(cmodelPath ?? DefaultCmodelPath(path));

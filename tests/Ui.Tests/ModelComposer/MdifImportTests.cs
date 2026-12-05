@@ -114,4 +114,28 @@ public sealed class MdifImportTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    /// <summary>A block named after the device, whose columns are a frequency and complex S[i,j], is network data, in Hz and
+    /// real/imaginary when it has no option line — and the import says how it was read.</summary>
+    [Fact]
+    public void ABlockNamedAfterTheDevice_WithComplexSColumns_IsReadAsNetworkData()
+    {
+        string root = Directory.CreateTempSubdirectory("crf-pk6-sblock-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "d.mdf"),
+                "VAR vd(real) = 0\nVAR vg(real) = -1\n!IDS= 0.001 mA; IGS= -0.001 mA\nBEGIN device\n" +
+                "% freq(real) S[1,1](complex) S[1,2](complex) S[2,1](complex) S[2,2](complex)\n" +
+                "2E+09 0.5 -0.25 0.1 0.2 0.1 0.2 0.5 -0.25\n4E+09 0.4 -0.3 0.2 0.3 0.2 0.3 0.4 -0.3\nEND\n");
+            var r = DataImport.Import(new CmcDataSet
+            {
+                Name = "sp", Kind = DataSetKind.SParams, Sources = ["d.mdf"],
+                Import = new ImportSettings { Format = ImportSettings.Mdif },
+            }, root);
+            Assert.Equal([2e9, 4e9], r.Data.FrequenciesHz);
+            Assert.Equal(new System.Numerics.Complex(0.4, -0.3), r.Data.S![4]);
+            Assert.Contains(r.Notes, n => n.Contains("'device' block was read as network data", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

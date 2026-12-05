@@ -44,7 +44,7 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]
 // UiSnapshot --review-panel checks|result|many|mmic -o <out.png> [--size WxH]
 // UiSnapshot --symbol <stem> [-o <dir>]
-// UiSnapshot --cmc <file.cmc|new:Passive|new:Active> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--marker]... [--library-button] [--size WxH] [steps]
+// UiSnapshot --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--marker]... [--library-button] [--size WxH] [steps]
 //
 // Opens the display through DisplayWindowViewModel.LoadAllAsync — the GUI's own Open — and photographs one
 // real view: the plot canvas of the active tab, plot n's Plot Inspector (its trace cards), or the whole Data
@@ -825,7 +825,7 @@ if ((cdd is null && c3dSetups is null && hznOpen is null && c3dSetupPanel is nul
                           + "       UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]\n"
                           + "       UiSnapshot --c3d-setup-panel <file.c3d> -o <out.png> [--check-component-ports] [--size WxH] [steps]\n"
                           + "       UiSnapshot --ctech <file.ctech> -o <out.png> [--tab n] [--unit <unit>] [--rename-stackup old=new] [--rename-tech <name>] [--size WxH] [steps]\n"
-                          + "       UiSnapshot --cmc <file.cmc|new:Passive|new:Active> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--size WxH] [steps]\n"
+                          + "       UiSnapshot --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--size WxH] [steps]\n"
                           + "       UiSnapshot --export-data <results dir> -o <out.png> [--button <format label>] [--size WxH] [steps]\n"
                           + "       UiSnapshot --image <picture> -o <out.png> [--tech <file.ctech>] [--digitise] [--make-schematic] [--scale-points x0,y0,x1,y1=<len>] [--strip-geometry] [--size WxH] [steps]");
     return 2;
@@ -1266,7 +1266,7 @@ else if (cmc is not null)
     if (cmc.StartsWith("new:", StringComparison.Ordinal))
     {
         composer = new CircuitRF.Ui.ModelComposer.ModelComposerViewModel();
-        composer.ChooseKindCommand.Execute(cmc[4..]);
+        if (cmc.Length > 4) composer.ChooseKindCommand.Execute(cmc[4..]);     // bare "new:" photographs the kind chooser
     }
     else
     {

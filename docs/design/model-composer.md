@@ -2333,3 +2333,40 @@ The DC probe currents agree to 1e-9 relative at every `VGS`. The HB differences 
   as it ships — except the writer's version on the first line, so a release does not fail it before a re-export.
   **`ExampleWorkspaceLoadsTests`**: the bench checks clean, with or without a compiler.
 - **`ModelCliNoLogicTests`**, **`ModelComposerNoLogicTests`**: both reach the export through `CmodelVerilogA.Export(`.
+
+## 26. The Diode kind (PK-6 R-pk6-4)
+
+A third document kind, `Diode`, for a two-terminal junction measured as DC I–V and multi-bias S (anode on port 1). It
+reuses the `.cmc`, the import and the cache unchanged: a diode's anode voltage is `vgs`, its cathode's `vds` and its
+current `id` (or `ig` when a set has no `id`), so every reader serves it. It has one step, `diode`
+(`Diode/DiodeStep.cs`), and no pads, network, periphery or `.cmodel`.
+
+**The fit** (`Diode/DiodeFit.cs`) is two stages, DC then S, each a bounded Levenberg–Marquardt in log or scaled
+coordinates.
+
+| Stage | Fits | From | Held |
+|---|---|---|---|
+| Forward | `Is`, `N`, `Rs`; `Isr`, `Nr` only when they cut the error by a quarter | ln I above the floor, at the junction voltage V − I·Rs | — |
+| Breakdown | `Bv`, `Ibv`, `Nbv` | a regression of ln \|I\| on the junction voltage over the knee | the forward values |
+| S | `Cj0`, `Vj`, `M`, `Tt`, `Ls`, `Cpa`, `Cpc`, `Cp` | S at every bias, at most 40 frequencies each | every DC value |
+
+The floor is ten times the median |I| of the lowest fifth of the forward sweep, and the forward points are the run down
+from the largest voltage to the first at or below it (a lone noise spike at a low bias is not the diode's); points at
+the analyser's compliance are
+left out, and so are S biases stating that current; reverse and zero-bias points within thirty times the leakage are leakage, which
+the `Diode` has no term for, and are reported, not fitted or counted. The S stage starts from the cold-bias Y: the pad
+capacitances from Y11 + Y12 and Y22 + Y12, the depletion law from a grid fit of the series capacitance over bias.
+`Tnom` is the data's temperature; sets at other temperatures are compared, not fitted (`Settings.Validate`).
+
+**Validation** (`DiodeStep.Tolerances`): the DC current within 10 % RMS over the forward and breakdown points above the
+floor, and S11 and S22 within VSWR 1.2 of the data at every bias and frequency, with |ΔS| median and 95th percentile
+beside it.
+
+**Export** (`Diode/DiodeCellExport.cs`) writes a cell through `CellCreate`: the `Diode` with the card written exactly
+(`Area=Area`, `Tnom` the fit's), `L1` for `Ls`, shunt capacitors for `Cpa` and `Cpc` and a series one for `Cp`, each
+joined by net labels, pins `a` and `c`, and one cell parameter, `Area`. An element the fit left at zero is not drawn.
+`ModelCellFromModel` publishes it as it publishes a passive model's cell.
+
+**Gates**: `DiodeFitTests` — a known card recovered from synthetic MDIF data (with an instrument floor and a
+compliance-limited reverse sweep) and validated; the exported cell, placed and simulated, is the fitted diode's S to
+1e-9; Export to Library takes the cell.

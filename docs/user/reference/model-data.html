@@ -415,10 +415,14 @@ circuitrf model import fet.cmc fet_iv.mdf --as DcIv --condition AmbientC=25
 <p>Each network block is one bias point and each DC row is one. A quantity is read from the row's column first, then
 the block's variables, then a <code>name = value unit</code> its comments state — so a measured current written in a comment is
 kept. Without a map, <code>vgs</code> is found as <code>VGS</code>/<code>VG</code>, <code>vds</code> as <code>VDS</code>/<code>VD</code>, <code>id</code> as <code>ID</code>/<code>IDS</code> and <code>ig</code> as <code>IG</code>/<code>IGS</code>
-(any case), and the import says which it took; <code>--map VGATE=vgs</code> names any other. Voltages and currents in columns
+(any case) — and a diode's <code>VA</code>, <code>VC</code> and <code>IA</code> as <code>vgs</code>, <code>vds</code> and <code>id</code> — and the import says which it took; <code>--map VGATE=vgs</code> names any other. Voltages and currents in columns
 and variables are in volts and amps unless the map gives a unit (<code>--map vg=vgs:mV</code>); a comment's value carries its own.
-A set reads the blocks of its kind; every other block, and every block kind other than network data (<code>ACDATA</code>) and DC
-data (<code>DCIV</code>, <code>DCDATA</code>, <code>DC</code>), is listed in the import's notes as not read. A network block reads to exactly the
+A block named after the device rather than its kind is network data when its columns say so: a frequency, then one
+complex column per S element, each two numbers, real then imaginary
+(<code>% freq(real) S[1,1](complex) S[1,2](complex) S[2,1](complex) S[2,2](complex)</code>). With no option line its
+frequency is in hertz and its reference 50 Ω, and the import's notes say how it was read.
+A set reads the blocks of its kind; every other block, and every block that is neither network data nor DC data
+(<code>DCIV</code>, <code>DCDATA</code>, <code>DC</code>), is listed in the import's notes as not read. A network block reads to exactly the
 matrices the same numbers give in a Touchstone file. The Data Display opens an MDIF file too: <code>S</code> over the biases,
 and each DC column in the group <code>DC</code>.</p>
 <h3 id="format-arrays">Simulated tables as named arrays</h3>

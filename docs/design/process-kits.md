@@ -216,7 +216,9 @@ Two things the example settled:
   of a cell; every `File` resolving against the workspace root) skip folders the `.cws` lists as libraries. A kit keeps
   its own layout: a Model Composer document's network beside it in `fits/`, and each published part as a folder with
   its netlist and a model named from the part's own folder.
-- **A round via has a polygon's width.** Ground vias are discs, and DRC measures a disc as the inscribed polygon export
-  writes, which is narrower across its flats than its diameter. A manual's fixed via size is therefore a maximum at the
-  diameter and a minimum a little below it, with the kit's default via drill and pad set so that every via placed
-  passes both.
+- **A process's via may be a rectangle.** A backside via is often a fixed rectangle, which a round via cannot meet: DRC
+  measures a disc as the polygon export writes, narrower across its flats than its diameter. The technology states a
+  rectangular via as its default drill (the short side) and `DefaultViaSlotDbu` (the long side). The via generators
+  then draw the drill as that rectangle on the via layer, a region the planar and 3D EM read as a barrel, with the pad
+  grown from it by the pad's margin. Update Layout's ground via lies along its tie, and the via model takes the round
+  barrel of the same perimeter. The example's BV.1 is the invented process's 20 × 40 µm, checked side by side.

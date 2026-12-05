@@ -1973,7 +1973,7 @@ internal static class ToolCatalog
         // The Model Composer, headless (brief-modelcomposer-13 R-mc13-6): the `model` verb's nouns as modes, one tool, so
         // the surface grows by one description rather than nine. Every mode is a command line like any other row.
         new("model",
-            "Model Composer: build a FET model (.cmodel) or a passive cell from measured or simulated data. "
+            "Model Composer: build a FET model (.cmodel), a passive cell or a diode cell from measured or simulated data. "
           + "new -> import -> deembed -> fit (step=all) -> check-charge -> export -> validate. 'reference model-data' is the "
           + "data: what a model needs, what to run in another simulator, every file format with an example. 'reference cmc' and "
           + "'reference cmodel' hold the formats; a .cmodel of your own (equations, a table, an ANN) needs no .cmc, and "
@@ -1985,7 +1985,7 @@ internal static class ToolCatalog
                 new("new", ["model", "new"],
                     [new("path", true, "The .cmc to create.")],
                     [
-                        new("kind",      "--kind",       OptKind.Str,        "active (a FET) or passive (an N-port)."),
+                        new("kind",      "--kind",       OptKind.Str,        "active (a FET), passive (an N-port) or diode (a two-terminal junction: DcIv and SParams, anode on port 1)."),
                         new("network",   "--network",    OptKind.PathOrName, "Active: a stock network id (gan-two-shell, classic-shell, series-only) or a six-pin .csch."),
                         new("fingers",   "--fingers",    OptKind.Integer,    "Active: N0, the measured device's finger count."),
                         new("unitWidth", "--unit-width", OptKind.Str,        "Active: W0, its unit gate width with a unit (125 um)."),
@@ -2017,7 +2017,7 @@ internal static class ToolCatalog
                 new("fit", ["model", "fit"],
                     [new("path", true, "The .cmc.")],
                     [
-                        new("step",      "--step",       OptKind.Str,        "network, thermal, current, traps, charge, passive, or all."),
+                        new("step",      "--step",       OptKind.Str,        "network, thermal, current, traps, charge, passive, diode, or all."),
                         new("method",    "--method",     OptKind.Str,        "The step's method: network ColdFet|MultiBias|ColdFetThenMultiBias; current, charge ANN|Table|Equation; traps the trap model."),
                         new("seed",      "--seed",       OptKind.Integer,    "The seed the fit is deterministic for."),
                         new("topology",  "--topology",   OptKind.PathOrName, "passive: a library topology id or a .csch."),
@@ -2043,10 +2043,10 @@ internal static class ToolCatalog
                     [
                         new("output",  "-o",        OptKind.Path,       "Active: the file to write; its extension picks the format, .cmodel or .va/.vams (Verilog-A)."),
                         new("module",  "--module",  OptKind.Str,        "Verilog-A: the module's name. Default: the model's file name."),
-                        new("symbol",  "--symbol",  OptKind.PathOrName, "Active .cmodel: a library symbol name or a .csym; Passive: a .csym."),
+                        new("symbol",  "--symbol",  OptKind.PathOrName, "Active .cmodel: a library symbol name or a .csym; Passive, Diode: a .csym."),
                         new("created", "--created", OptKind.Str,        "Active .cmodel: the provenance timestamp. Default: now."),
-                        new("cell",    "--cell",    OptKind.Path,       "Passive: the workspace (or library folder) the cell is created in."),
-                        new("name",    "--name",    OptKind.Str,        "Passive: the cell's name."),
+                        new("cell",    "--cell",    OptKind.Path,       "Passive, Diode: the workspace (or library folder) the cell is created in."),
+                        new("name",    "--name",    OptKind.Str,        "Passive, Diode: the cell's name."),
                     ],
                     "Write the model: a .cmodel, Verilog-A source, or a cell."),
                 new("validate", ["model", "validate"],

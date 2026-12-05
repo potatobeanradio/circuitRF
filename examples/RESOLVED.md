@@ -1271,9 +1271,9 @@ Process Kit…, Model Composer, Export to Library and Update Layout from Schemat
 - **A cell named `Amp` was simulated as the built-in amplifier**: `src/Core/RESOLVED.md`. **The amplifier's RF pins
   read as opens in LVS**, being on the ends of lines: `src/Design/Layout/Lvs/RESOLVED.md`. **The capacitor mask failed
   the maximum enclosure**: `src/Design/RESOLVED.md`, PK-8.
-- **Ground vias are round** (`ViaShape` is a disc), so the process's backside-via rule is a round 40 µm via: a 40 µm
-  maximum and a 36 µm minimum, because DRC measures the disc as the polygon export writes, narrower across its flats. A
-  rule of exactly 40 µm fails every via. The kit's default drill and pad are set from it.
+- **Ground vias could only be round** (`ViaShape` is a disc), and a disc fails a fixed via rule: DRC measures it as the
+  polygon export writes, narrower across its flats. A technology now states a rectangular via (`DefaultViaSlotDbu`,
+  `src/Design/RESOLVED.md`), and the kit's BV.1 is the invented process's 20 × 40 µm rectangle.
 - **The planner joins parts pin to pin only on a two-pin net.** The first stage had shunt branches meeting on one node
   and was left mostly as ratsnest; the stage is a tree of `MLIN`s and `MTEE`s, every line on `Metal1`
   (`SignalLayer=Metal1`; the default is the top metal). 15 of 16 connections are copper; the ground returns through the

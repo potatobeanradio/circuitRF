@@ -1491,17 +1491,18 @@ To see what the band changes on your own stacked artwork, solve it once more wit
 both levels. On a 20 µm stacked line over 100 µm of GaAs, against the same line along x, at the default four cells
 across:
 
-| | Two-level band, 15° | Two-level band, 45° (20 GHz) | Staircase |
+| | Two-level band, 15° | Two-level band, 45° | Staircase |
 |---|---|---|---|
-| Propagation constant, 10 / 20 / 30 GHz | −0.88 / −0.46 / +0.15 % | −0.30 % | 0.9–1.2 % high |
-| Loss | within 0.012 dB/mm | within 0.004 dB/mm | 0.003–0.010 dB/mm low |
-| Characteristic impedance, VSWR | within 1.015 | 1.021 | within 1.014 |
-| DC resistance | within 0.02 % | within 0.3 % | about 30 % high |
+| Propagation constant, 10 / 20 / 30 GHz | −1.05 / −0.60 / +0.05 % | −0.98 / −0.56 / +0.08 % | 0.9–1.2 % high |
+| Loss | within 0.005 dB/mm | within 0.005 dB/mm | 0.003–0.010 dB/mm low |
+| Characteristic impedance, VSWR | within 1.011 | within 1.018 | within 1.014 |
+| DC resistance | +0.03 % | +0.06 % | about 30 % high |
 
 The band follows the line's direction, so its propagation constant stays near the straight line's at every angle. Its
-characteristic impedance does not improve on the staircase's: at 45° it reads a VSWR of 1.021 against the straight line
-where the staircase reads 1.0005. A stacked line meshed by the band has more unknowns than the staircase's, about 9 % more
-on a stacked Wilkinson divider. Where the top metal is wider than the bottom, the two levels' elements differ and few
+characteristic impedance does not improve on the staircase's: at 45° it reads a VSWR of 1.018 against the straight line
+where the staircase reads 1.0005. On a stacked Wilkinson divider the band takes about 3 % fewer unknowns than the
+staircase, and the 1 mm stacked lines above 6–19 % fewer; a single short stacked arc between two ports takes about
+18 % more. Where the top metal is wider than the bottom, the two levels' elements differ and few
 pairs are joined by a vertical current; the run's notes give how many.
 
 ### Vias far apart {#vias-far-apart}

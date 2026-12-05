@@ -77,4 +77,15 @@ public class ViaFormulasTests
         Assert.Equal(7.816062992125985e-13, ViaFormulas.JohnsonGrahamCapacitance(4.4, 1.6e-3, 0.6e-3, 0.9e-3), 1e-24);
         Assert.Equal(0.0, ViaFormulas.JohnsonGrahamCapacitance(4.4, 1.6e-3, 0.6e-3, 0.6e-3));
     }
+
+    /// <summary>A rectangular drill is taken as the round barrel of the same perimeter: a 20 × 40 µm drill as one of radius
+    /// 60/π µm, through 100 µm.</summary>
+    [Fact]
+    public void ARectangularDrill_IsTheRoundBarrelOfTheSamePerimeter()
+    {
+        var g = new ViaGeometry(Drill: 20e-6, Pad: 40e-6, Antipad: 60e-6, Plating: 3e-6, Length: 100e-6, Sigma: 4.1e7,
+                                Solid: false, EpsRMax: 12.9, Planes: [], StubLength: 0, StubPlanes: [], CapacitanceOverride: null,
+                                IncludeCapacitance: true, Slot: 40e-6);
+        Assert.Equal(ViaFormulas.GoldfarbPucelInductance(100e-6, 60e-6 / Math.PI), g.Inductance, 1e-24);
+    }
 }

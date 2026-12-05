@@ -37,7 +37,14 @@ public static class ViaPCell
 
     /// <summary>What a via instance's parameters resolve to — shared with <see cref="GroundPourPlanner"/>,
     /// which needs the same span and the same antipad to cut its clearance.</summary>
-    public sealed record Resolved(ResolvedViaSpan? Span, double Drill, double Pad, double Antipad, IReadOnlyList<string> Notes);
+    /// <param name="Slot">A rectangular drill's long side, along x, with <paramref name="Drill"/> its short side; zero, or
+    /// no longer than the drill, is a round drill.</param>
+    public sealed record Resolved(ResolvedViaSpan? Span, double Drill, double Pad, double Antipad, IReadOnlyList<string> Notes,
+                                  double Slot = 0)
+    {
+        /// <summary>Whether the drill is a rectangle.</summary>
+        public bool IsRectangular => Slot > Drill;
+    }
 
     public static Resolved Resolve(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology, bool grounded)
     {
@@ -52,7 +59,8 @@ public static class ViaPCell
         double antipad = parameters.Real("Antipad", pad + ViaDefaultsSi.AntipadRing);
         if (drill <= 0) drill = ViaDefaultsSi.Drill;
         if (pad < drill) pad = drill;
-        return new Resolved(span, drill, pad, antipad, notes);
+        double slot = parameters.Real("Slot", span?.SlotMeters ?? 0);
+        return new Resolved(span, drill, pad, antipad, notes, slot > drill ? slot : 0);
     }
 
     private static PCellResult Build(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology, bool grounded)
@@ -68,12 +76,24 @@ public static class ViaPCell
                          ?? technology?.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Via && l.DrawingLayers.Count > 0)?.DrawingLayers[0]
                          ?? FallbackDrillLayer;
 
-        var shapes = new List<LayoutShape>
+        var shapes = new List<LayoutShape>();
+        if (r.IsRectangular)
         {
-            new ViaShape { Layer = drillLayer, X = 0, Y = 0, PadSize = pad, DrillSize = drill },
-            new CircleShape { Layer = fromLayer, Cx = 0, Cy = 0, R = pad / 2 },
-        };
-        if (toLayer != fromLayer) shapes.Add(new CircleShape { Layer = toLayer, Cx = 0, Cy = 0, R = pad / 2 });
+            // A rectangular drill is a region on the via layer, as a generator's own vias are: DRC measures its sides, and
+            // the planar and 3D EM read a region on a via layer as a barrel of that cross-section. Each pad is the drill
+            // grown by the pad's margin over a round drill.
+            long slot = PCellUnits.MetresToDbu(r.Slot, dbuPerMicron), margin = (pad - drill) / 2;
+            shapes.Add(new RectShape { Layer = drillLayer, X1 = -slot / 2, Y1 = -drill / 2, X2 = slot - slot / 2, Y2 = drill - drill / 2 });
+            foreach (var layer in toLayer != fromLayer ? new[] { fromLayer, toLayer } : [fromLayer])
+                shapes.Add(new RectShape { Layer = layer, X1 = -slot / 2 - margin, Y1 = -drill / 2 - margin,
+                                           X2 = slot - slot / 2 + margin, Y2 = drill - drill / 2 + margin });
+        }
+        else
+        {
+            shapes.Add(new ViaShape { Layer = drillLayer, X = 0, Y = 0, PadSize = pad, DrillSize = drill });
+            shapes.Add(new CircleShape { Layer = fromLayer, Cx = 0, Cy = 0, R = pad / 2 });
+            if (toLayer != fromLayer) shapes.Add(new CircleShape { Layer = toLayer, Cx = 0, Cy = 0, R = pad / 2 });
+        }
 
         var pins = new List<PCellPin> { new("A", 0, 0, fromLayer, pad, 0.0) };
         // A via to ground has no second terminal: the plane it lands on is the stackup's, not a pin.

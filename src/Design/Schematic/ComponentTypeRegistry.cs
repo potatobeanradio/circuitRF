@@ -2463,7 +2463,10 @@ public static class ComponentTypeRegistry
                            + "which is modelled.",
             "GroundLayer" => "The ground plane the via lands on. Default: the nearest ground-designated conductor "
                            + "beneath FromLayer.",
-            "Drill"       => "The finished hole diameter. Empty: the technology's via drill, else 0.3 mm.",
+            "Drill"       => "The finished hole diameter, or a rectangular hole's short side. Empty: the technology's "
+                           + "via drill, else 0.3 mm.",
+            "Slot"        => "A rectangular hole's long side, along x; the pads grow with it. Empty: the technology's, "
+                           + "which is none for a round via. 0 draws a round via.",
             "Pad"         => "The pad diameter on each end. Empty: the technology's via pad, else 0.6 mm.",
             "Antipad"     => "The clearance diameter in every ground plane the barrel passes. Empty: the pad "
                            + "plus 0.3 mm.",
@@ -5710,6 +5713,7 @@ public static class ComponentTypeRegistry
     private static readonly IReadOnlyList<DefaultParam> ViaDimensionParams =
     [
         new("Drill",    "",     "mm", true,  UnitDimension.Length),
+        new("Slot",     "",     "mm", false, UnitDimension.Length),
         new("Pad",      "",     "mm", false, UnitDimension.Length),
         new("Antipad",  "",     "mm", false, UnitDimension.Length),
         new("Plating",  "",     "µm", false, UnitDimension.Length),

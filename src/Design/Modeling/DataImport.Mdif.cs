@@ -8,7 +8,9 @@
 //                      block's variables (the stepped bias), then the comments. Point id: "<source>#<line>:<row>".
 //
 // Where each quantity comes from is the import's Arrays map (quantity → variable, column or stated name); a quantity it
-// does not name is found by its usual spellings (vgs/vg, vds/vd, id/ids, ig/igs), and the import says which it took.
+// does not name is found by its usual spellings (vgs/vg, vds/vd, id/ids, ig/igs), and the import says which it took. A
+// diode's spellings are found too (va for vgs, vc for vds, ia for id): a Diode document reads the anode as the gate and
+// the cathode as the drain (DiodeStep).
 // Every block of the other kind, and every block the reader skipped, is reported in the import's notes.
 // Voltages and currents are read in SI unless ArrayUnits names a unit; a stated quantity carries its own.
 
@@ -22,7 +24,7 @@ public static partial class DataImport
 {
     private static readonly Dictionary<string, string[]> MdifSpellings = new(StringComparer.Ordinal)
     {
-        ["vgs"] = ["vgs", "vg"], ["vds"] = ["vds", "vd"], ["id"] = ["id", "ids"], ["ig"] = ["ig", "igs"],
+        ["vgs"] = ["vgs", "vg", "va"], ["vds"] = ["vds", "vd", "vc"], ["id"] = ["id", "ids", "ia"], ["ig"] = ["ig", "igs"],
     };
 
     private static NormalisedData Mdif(CmcDataSet set, string dir, RunControl? rc, List<string> notes)
@@ -47,6 +49,7 @@ public static partial class DataImport
             { throw new DataImportException(src, $"it is not a readable MDIF file ({ex.Message})."); }
 
             notes.AddRange(file.SkippedSentences.Select(x => $"{src}, {x}"));
+            notes.AddRange(file.Notes.Select(x => $"{src}, {x}"));
             int other = file.Blocks.Count(b => b.Kind != want);
             if (other > 0)
                 notes.Add($"{src}: {other} {(dcSet ? "network" : "DC")} block(s) not read into a {set.Kind} set.");

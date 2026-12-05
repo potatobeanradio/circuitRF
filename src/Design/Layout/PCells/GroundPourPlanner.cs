@@ -283,7 +283,9 @@ public static class GroundPourPlanner
 
             var r = ViaPCell.Resolve(snap.Parameters, technology, grounded);
             if (r.Span is not { } span) continue;
-            long radius = (long)Math.Round(r.Antipad / 2 * 1e6 * view.DbuPerMicron);
+            // A rectangular via's clearance is the disc round its whole drill, with the antipad's margin over the drill.
+            double clear = r.IsRectangular ? Math.Max(r.Antipad, Math.Sqrt(r.Slot * r.Slot + r.Drill * r.Drill) + r.Antipad - r.Drill) : r.Antipad;
+            long radius = (long)Math.Round(clear / 2 * 1e6 * view.DbuPerMicron);
             if (inst.X + radius < outer.MinX || inst.X - radius > outer.MaxX ||
                 inst.Y + radius < outer.MinY || inst.Y - radius > outer.MaxY) continue;
 
@@ -297,6 +299,13 @@ public static class GroundPourPlanner
                 (top, bottom) = (IndexOf(layers, drillSpan.Top), IndexOf(layers, drillSpan.Bottom));
             if (!(top < g && g < bottom) && !(top == g || bottom == g)) continue;   // the drill never reaches it
             discs.Add(Disc(inst.X, inst.Y, radius));
+        }
+
+        // A rectangular ground via Update Layout placed is a region on the via layer, known to be ground as its round one is.
+        foreach (var drillRect in shapes.OfType<RectShape>().Where(GroundArtwork.IsGroundViaDrill))
+        {
+            var (cx, cy) = GroundArtwork.CentreOf(drillRect);
+            if (drill.Contains(drillRect.Layer) && outer.Contains(cx, cy)) groundVias++;
         }
 
         foreach (var via in shapes.OfType<ViaShape>())
