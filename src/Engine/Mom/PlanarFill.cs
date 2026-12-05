@@ -593,6 +593,16 @@ public sealed record PlanarFillSettings(
     public bool ReuseViaWeights { get; init; }
 
     /// <summary>
+    /// <b>The multi-level P's shallow images are integrated once per translation class and depth</b>
+    /// (<see cref="PlanarFillCores.ShallowClassMean"/>) instead of once per cell pair. The integral depends on the pair's
+    /// shape and offset and on the depth only, so a class shares it, and a depth that recurs at the next frequency (a thin
+    /// film's own images sit at multiples of its thickness) reads it back. Off by default, and then the fill is
+    /// bit-identical; on, those entries move by round-off (the class's representative pair stands in for the mesh's).
+    /// The EM setup's <c>ShareShallowImages</c> turns it on.
+    /// </summary>
+    public bool ShareShallowImages { get; init; }
+
+    /// <summary>
     /// <b>Refuse a setting that would silently produce a WRONG answer rather than an exception.</b>
     ///
     /// <para>These are not defensive checks against nonsense for its own sake — each one guards a
@@ -981,6 +991,36 @@ public sealed class PlanarFillCores
     }
     private readonly object _viaWeightsLock = new();
     private PlanarFill.ViaWeights? _viaWeights;
+
+    /// <summary>The translation class of an unordered cell pair, or −1 when the pair has none (the triangle layout, or
+    /// a cell the classifier cannot name).</summary>
+    internal int ScalarClassOf(int cellA, int cellB)
+    {
+        if (Layout == PlanarCoreLayout.Triangles) return -1;
+        int v = BandClass![BandIndex(Math.Min(cellA, cellB), Math.Max(cellA, cellB))];
+        return v < 0 ? -1 : v >> 1;
+    }
+
+    /// <summary>
+    /// <see cref="ShallowImageCore.CellPairMean(PlanarCell, PlanarCell, Complex, PlanarFillSettings)"/> on a class's
+    /// representative pair, kept per mesh by (class, depth) when <see cref="PlanarFillSettings.ShareShallowImages"/> is
+    /// on. The kernel is isotropic, so the class's rotation bit does not enter.
+    /// </summary>
+    internal Complex ShallowClassMean(int cls, Complex depth)
+        => _shallowClass.GetOrAdd((cls, depth), static (k, self) =>
+        {
+            var (outer, inner) = self.Classifier.Representative(self.ClassKey![k.Class]);
+            return ShallowImageCore.CellPairMean(outer, inner, k.Depth, self.Settings);
+        }, this);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Class, Complex Depth), Complex> _shallowClass = new();
+
+    /// <summary>How many (class, depth) integrals <see cref="ShallowClassMean"/> holds.</summary>
+    internal int ShallowClassCount => _shallowClass.Count;
+
+    /// <summary>Keeps <see cref="ShallowClassMean"/>'s entries for the depths a fill is about to ask for and drops the
+    /// rest (<see cref="ShallowImageCore.KeepDepths"/>).</summary>
+    internal void KeepShallowDepths(IEnumerable<IReadOnlyList<ComplexImage>?> current)
+        => ShallowImageCore.KeepDepths(_shallowClass, current);
 
     /// <summary>P4 — true when either half of the basis carries strips (a cut cell whose ramp is
     /// affine in both coordinates), so every pair it is in takes the four-call path unchanged.</summary>
@@ -2850,6 +2890,7 @@ public static partial class PlanarFill
                 if (spanIndex[i] < 0) r.Halves[i] = RampHalves(mesh, mesh.Bases[i]);
             for (int a = 0; a < m; a++) r.Pulses[a] = Pulse(mesh, a);
 
+            cores.KeepShallowDepths(r.ShallowQ.Cast<IReadOnlyList<ComplexImage>?>());
             return r;
         }
 
@@ -3164,7 +3205,10 @@ public static partial class PlanarFill
                 // The shallow images the terms above no longer carry, put back in CLOSED FORM. When
                 // nothing was shallow this loop does not run and `terms` and `rem` are the very
                 // objects L9c's expression read, so the entry is bit-identical.
-                if (near)
+                if (near && st.ShareShallowImages && cores.ScalarClassOf(a, b) is var cls and >= 0)
+                    foreach (var im in shallow)
+                        v += im.Amplitude / (4.0 * Math.PI) * cores.ShallowClassMean(cls, im.Depth);
+                else if (near)
                     foreach (var im in shallow)
                         v += im.Amplitude / (4.0 * Math.PI)
                            * ShallowImageCore.CellPairMean(mesh, a, b, im.Depth, st);

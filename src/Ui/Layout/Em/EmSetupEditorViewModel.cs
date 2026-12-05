@@ -981,6 +981,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _simdFactor;
     [ObservableProperty] private bool   _wallDerivativeTable;
     [ObservableProperty] private bool   _reuseViaWeights;
+    [ObservableProperty] private bool   _shareShallowImages;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
@@ -1949,6 +1950,16 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         // No InvalidateMesh(): how the via entries are filled, never the mesh.
     }
 
+    partial void OnShareShallowImagesChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.ShareShallowImages) return;
+        var before = SnapshotJson();
+        Working.ShareShallowImages = value;
+        CommitEdit(before, "Change shallow-image sharing");
+        // No InvalidateMesh(): how the shallow images' entries are filled, never the mesh.
+    }
+
     partial void OnAcceleratedSolveChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2276,6 +2287,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         SimdFactor           = Working.SimdFactor;
         WallDerivativeTable  = Working.WallDerivativeTable;
         ReuseViaWeights      = Working.ReuseViaWeights;
+        ShareShallowImages   = Working.ShareShallowImages;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;

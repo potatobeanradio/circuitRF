@@ -1991,7 +1991,7 @@ and failing to converge at 140. Growing the structure is well behaved; over-refi
 where the iteration count goes.</p>
 <h2 id="faster-solves">Faster solves</h2>
 <p>A planar frequency point is two jobs: <strong>filling</strong> the matrix and <strong>factoring</strong> it. Which one leads depends on the
-layout. Three switches under <strong>Solver options ▸ Faster dense solve</strong> each make one of them faster. All three are off
+layout. Four switches under <strong>Solver options ▸ Faster dense solve</strong> each make one of them faster. All four are off
 by default; none changes the mesh or the problem, and each moves S by round-off only. The sampler
 (<a href="#adaptive-sampler">Choosing the sampler</a>) is the other half: it solves fewer points, and these make each point cheaper,
 so the two multiply.</p>
@@ -2013,6 +2013,16 @@ weights on the table's samples, and every later frequency's entry is one short s
 frequency costs what it did, and the weights take memory for the whole run (about 70 MB on the Probe Pad example). The
 memory check counts them before the run starts, from the size of each via and the metal near it, so a run they would
 push past the memory limit is asked about like any other. A layout without grid vias is unchanged.</p>
+<p><strong>Share the shallow-image integrals</strong> (<code>&quot;ShareShallowImages&quot;: true</code>). The layered medium's Green's function is a sum of
+images: copies of the source at (complex) depths below the metal, the terms of the DCIM fit and, under a thin film, the
+film's own reflections. An image less than half a cell below the metal (a thin film's, such as a capacitor
+dielectric's, or a substrate's that is thin next to large cells) is too sharp, seen from the metal, for the smooth
+kernel the rest of an entry reads, so every pair of nearby cells integrates it exactly, on its own. That integral
+depends only on the two cells' shape and offset and on the image's depth, so with this on it is worked out once for
+every pair alike and read back by the rest. A thin film's images keep their depths from one frequency to the next, so
+their integrals carry over too; a fitted image moves with frequency and is worked out again. It covers the cells on the
+grid; the band along a diagonal or curved edge (<a href="#boundary-cells">Boundary cells</a>) integrates its own as before. A
+layout with no such image is unchanged.</p>
 <p><strong>The wall rows use every core</strong> whichever way these are set: they are filled in parallel over their entries, so a
 board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it
 gives is identical to the bit.</p>
@@ -2020,7 +2030,9 @@ gives is identical to the bit.</p>
 factor into one solution per port runs its ports in groups across the cores, and the radiation pattern reads each
 grid cell's spectrum from factors worked out once per direction for every distinct cell size and position, not once
 per cell. <strong>The direct via tables</strong> (the ones far-apart vias and vias through a layered part build at each frequency)
-compute their samples across the cores. None of these needs a switch: each gives numbers identical to the bit.</p>
+compute their samples across the cores. The band's shallow-image integrals, kept from one frequency to the next, are
+kept only for the depths the next frequency asks for, so they no longer grow with the number of frequencies. None of
+these needs a switch: each gives numbers identical to the bit.</p>
 <p><strong>What they measured.</strong> Three points per layout (the band's start, centre and stop, adaptive sampling off), the whole
 run's wall time including meshing and set-up, one run at a time on a shared 10-core node with the core cap at 10:</p>
 <table>
@@ -2100,8 +2112,8 @@ band rows, not its wall rows, lead its fill. A 0 means S was identical to the bi
 switch off, takes Lumped LC from 43.0 to 25.5 s, Filter Board from 66.7 to 25.4 s and TSV from 172.1 to 105.5 s, with S
 identical to the bit; with the table on as well they run in 18.7, 16.6 and 84.4 s. A layout without wall vias (Hairpin,
 8.8 s) is unchanged.</p>
-<p><strong>What the via weights and the no-switch changes measured.</strong> The same three-point runs, before and after these changes,
-one at a time on a shared Linux node with 10 CPUs reserved:</p>
+<p><strong>What the via weights, the shallow images and the no-switch changes measured.</strong> The same three-point runs, before
+and after these changes, one at a time on a shared Linux node with 10 CPUs reserved:</p>
 <table>
 <thead>
 <tr>
@@ -2138,14 +2150,26 @@ one at a time on a shared Linux node with 10 CPUs reserved:</p>
 <td style="text-align: right;">215 s (2.0×)</td>
 <td>1.3e-10</td>
 </tr>
+<tr>
+<td>Interdigital (wall table on in both)</td>
+<td style="text-align: right;">702</td>
+<td>shallow images shared (switch on)</td>
+<td style="text-align: right;">159 s</td>
+<td style="text-align: right;">139 s (1.15×)</td>
+<td>9.0e-11</td>
+</tr>
 </tbody>
 </table>
 <p>The via weights pay for themselves after the first frequency: on Probe Pad the first point costs what it did and every
 later one is about five times cheaper, so a long sweep gains more than these three points show. The 1.3e-10 is at
-1 GHz, where the pad is nearly lossless and the reflection moves that much under any change of arithmetic order.</p>
+1 GHz, where the pad is nearly lossless and the reflection moves that much under any change of arithmetic order.
+Interdigital's shallow images are its substrate's fitted images, which move with frequency, so it gains within each
+point and nothing carries to the next; its band, which leads its fill, is unchanged. Its times are the better of two
+runs each, which differed by up to a quarter on the shared node; the switch was faster in both pairs.</p>
 <p><strong>When to turn them on.</strong> The vector factor on any mesh past a few thousand unknowns; the table on any board with wall
-vias; the via weights on a layered part with grid vias and more than a couple of frequencies. Leave them off to
-reproduce an earlier result to the bit: a result made with any of them on is stamped with it, and
+vias; the via weights on a layered part with grid vias and more than a couple of frequencies; the shared shallow
+images on a layout with a thin film (a capacitor's dielectric) or with cells large next to the substrate's thickness.
+Leave them off to reproduce an earlier result to the bit: a result made with any of them on is stamped with it, and
 reads as stale against a setup with it off, naming the solver options.</p>
 <h2 id="refusals">What the engine refuses, and why a refusal is better</h2>
 <p>A wrong EM answer is smooth, plausible and expensive — it goes into a design, and the board comes back

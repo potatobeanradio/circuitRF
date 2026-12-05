@@ -138,7 +138,8 @@ public sealed class PlanarBandCores
     internal bool IsGridBasis(int basis) => GridBasisOf[basis] >= 0;
 
     /// <summary>PCM-6b — MIM-8's shallow-image pulse moment of a cached support pair, per (slot, depth): geometry only,
-    /// so it is integrated once per mesh and image depth whatever the frequency.</summary>
+    /// so it is integrated once per mesh and image depth whatever the frequency. Each fill's pairings keep only their own
+    /// depths (<see cref="ShallowImageCore.KeepDepths"/>), so a fitted image that moves with frequency is not kept.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentDictionary<(int Slot, Complex Depth), Complex> ShallowMemo = new();
 
     /// <summary>BST-13 — the cross-level direct term's 3×3 moments of an ordered support pair (outer, inner), per depth:

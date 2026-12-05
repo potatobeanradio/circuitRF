@@ -783,15 +783,17 @@ public static class EmSnpProvenance
 /// <param name="SimdFactor">The dense factor ran on the vector kernel (<c>EmSetup.SimdFactor</c>).</param>
 /// <param name="WallDerivativeTable">The wall rows read the tabulated derivative (<c>EmSetup.WallDerivativeTable</c>).</param>
 /// <param name="ReuseViaWeights">The grid via entries read per-mesh weights (<c>EmSetup.ReuseViaWeights</c>).</param>
+/// <param name="ShareShallowImages">The shallow images were integrated per class (<c>EmSetup.ShareShallowImages</c>).</param>
 public readonly record struct PlanarSolveTerms(bool SimdFactor = false, bool WallDerivativeTable = false,
-                                               bool ReuseViaWeights = false)
+                                               bool ReuseViaWeights = false, bool ShareShallowImages = false)
 {
     /// <summary>The hash's text for these options: empty when every option is off.</summary>
     public string Text => (SimdFactor ? "|factor=simd" : "") + (WallDerivativeTable ? "|wallDG=table" : "")
-                        + (ReuseViaWeights ? "|viaW=mesh" : "");
+                        + (ReuseViaWeights ? "|viaW=mesh" : "") + (ShareShallowImages ? "|shallow=class" : "");
 
     /// <summary>Every combination, so a staleness check can tell the options apart from the mesh.</summary>
     public static IEnumerable<PlanarSolveTerms> All =>
         from s in new[] { false, true } from w in new[] { false, true } from v in new[] { false, true }
-        select new PlanarSolveTerms(s, w, v);
+        from h in new[] { false, true }
+        select new PlanarSolveTerms(s, w, v, h);
 }

@@ -668,7 +668,7 @@ On a layout with more than one metal level or a via, the vertical unknowns are s
 machine's memory by that estimate, or when the estimate is only a lower bound, Simulate asks before starting.</p>
 </div>
 
-**Faster dense solve** *(all three off by default)*. Three switches that make a frequency point cheaper and move S by
+**Faster dense solve** *(all four off by default)*. Four switches that make a frequency point cheaper and move S by
 round-off only; [Faster solves](mom-engine.html#faster-solves) says when each helps and what it measured.
 
 - **"Vector (SIMD) factor"** factors the dense matrix on 256-bit vectors (128-bit where the processor has no wider
@@ -681,6 +681,10 @@ round-off only; [Faster solves](mom-engine.html#faster-solves) says when each he
   footprint on a layered part) weighs each sample of its radial table against the metal near it, and every later
   frequency reads those weights as one short sum. It helps on layered parts with grid vias; the first frequency costs
   what it did, and a layout without grid vias is unchanged. In the `.cem` it is `"ReuseViaWeights": true`.
+- **"Share the shallow-image integrals"** integrates an image that sits less than half a cell below the metal (under a
+  thin film such as a capacitor dielectric, or a substrate that is thin next to the cells) once for every pair of
+  nearby cells with the same shape and offset, rather than once per pair. It helps where those pairs lead the fill; a
+  layout with no such image is unchanged. In the `.cem` it is `"ShareShallowImages": true`.
 
 Each key is written only when it is on. A result made with any of them on carries it in its provenance stamp, so it reads
 as stale against a setup with it off, naming the solver options.

@@ -733,6 +733,15 @@ public sealed class EmSetup
     public bool ReuseViaWeights { get; set; }
 
     /// <summary>
+    /// <b>Share the shallow-image integrals</b> (<c>PlanarFillSettings.ShareShallowImages</c>). An image less than half a
+    /// cell below the metal (a thin film's, or a thin substrate's under large cells) is integrated over each pair of
+    /// nearby cells on its own; the integral depends on the pair's shape and offset and the image's depth only, so this
+    /// integrates it once per translation class and depth and reads it back. S moves by round-off. Off by default.
+    /// Nullable + omitted at its default in the <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// </summary>
+    public bool ShareShallowImages { get; set; }
+
+    /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
     /// zero-thickness sheet, so it has no sidewalls: the fringing capacitance a thick strip adds is
     /// missing and Z0 reads high (measured: a 25 µm copper 50 Ω line read 54.4 Ω where a 3D solve and
@@ -1167,6 +1176,7 @@ public sealed class EmSetup
         if (SimdFactor)                                          set.Add("SimdFactor");
         if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
         if (ReuseViaWeights)                                     set.Add("ReuseViaWeights");
+        if (ShareShallowImages)                                  set.Add("ShareShallowImages");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
@@ -1249,6 +1259,7 @@ public sealed class EmSetup
         SimdFactor             = SimdFactor,
         WallDerivativeTable    = WallDerivativeTable,
         ReuseViaWeights        = ReuseViaWeights,
+        ShareShallowImages     = ShareShallowImages,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,

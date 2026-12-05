@@ -217,6 +217,8 @@ public static partial class PlanarBandFill
                     r._p[la, lb] = r._p[lb, la] = p;
                 }
             }
+            // The shallow memo keeps only this fill's depths: a fitted image moves with frequency.
+            ShallowImageCore.KeepDepths(cores.ShallowMemo, r._p.Cast<BandPairing?>().Select(q => q?.Shallow));
             return r;
         }
     }
