@@ -181,24 +181,43 @@ disagrees with them by more than 1 mV is refused. They are read as the model's:
 | `Vgs` | `−Vsg` |
 | `Vds` | `Vdg − Vsg` |
 | `Id` | the drain current |
-| `Ig` | `−(Is + Id)`, every current flowing into its terminal |
+| `Ig` | `−(Is + Id)`, every current flowing into its terminal; not stated where that sum is under 1 % of `Is` and `Id` |
 
 An MDIF file names them `VSG`, `VDG` and `VDS` in its blocks, and `vsg vdg isg idg` in its DC columns. A Touchstone
 pattern names two of `{vsg}`, `{vdg}` and `{vds}`, for example `Vsg{vsg}_Vdg{vdg}`. A file that states `Vsg` in a set
 without the condition is refused, and the refusal names the condition.
 
+A switch's on-state source and drain currents are nearly equal and opposite, so their sum is mostly the two
+instruments' calibration. Behind a gate-bias resistor of tens of kilohms, a gate current that size would read as volts
+of gate drop. So a sum under 1 % of the currents it comes from is left unstated, and that point is re-referenced with
+no gate current. `model deembed` says how many points that is.
+
 The S-parameters stay as measured, ports source and drain; do not convert the file. The pads come off as measured,
-since they go to the probe's ground, which is the gate. The set is then converted to common source **exactly**, through
-the device's three-terminal admittance matrix, and it is fitted as any other set. The conversion is exact, but it can
-be noisy. Behind a large gate-bias resistor, the gate's admittance becomes a small difference of large numbers. `model
-deembed` reports how small, and below 1 % the gate-side quantities of that set carry correspondingly more of the
+since they go to the probe's ground, which is the gate. For the network fit and the extraction, the set is converted
+to common source **exactly**, through the device's three-terminal admittance matrix. The conversion is exact, but it
+can be noisy. Behind a large gate-bias resistor, the gate's admittance becomes a small difference of large numbers.
+`model deembed` reports how small; below 1 %, the gate-side capacitances extracted from that set are mostly the
 measurement's noise. Put the resistor in the network (the **Switch: gate-bias resistor** stock network) so that it is
 removed with the network and not fitted into the intrinsic capacitances.
+
+So the charge step does not fit equation charges to those capacitances. When `Qg` and `Qd` are both **Equation** and a
+chosen set was measured common gate, the step converts the model instead: at each S point, the fitted currents'
+conductances and the charges' capacitances are embedded in the network, converted into the set's configuration, and
+compared with the S-parameters as measured, at every frequency. A parameter that `Qg` and `Qd` both name, such as the
+gate–drain junction's, is one value. The step reports the RMS |ΔS| it reached, and it needs the currents fitted first.
+An ANN or Table charge is still fitted to the extracted capacitances.
 
 Validation compares each set in its own configuration: the bench grounds the model's gate and drives its source and
 drain, so the set's S11 is the source's reflection. The Validate step labels the set's line `(common-gate)`.
 
-A switch is used at `Vds` near zero in both polarities. Give the data on-state and off-state points there.
+A switch is used at `Vds` near zero in both polarities. Give the data on-state and off-state points there. With every
+S point at `Vds` = 0:
+
+- fit the network **ColdFet**, since **MultiBias** needs an active bias point;
+- lock `Lg` and `Rg`, which the bias resistor hides, and for a symmetric cell tie `Rd` to `Rs` and `Ld` to `Ls`;
+- use the **Depletion** charge template: a trained charge on one line of the bias plane knows nothing in `Vds`;
+- lower the current step's `IdFloor` to about 0.03, so the off state's small currents count. Otherwise the fitted `Id`
+  can take a negative output conductance at `Vds` = 0 just below pinch-off, which validation shows as |S11| above 1.
 
 ## The six-pin network {#six-pin}
 

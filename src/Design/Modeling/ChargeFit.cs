@@ -205,9 +205,14 @@ public static class ChargeFit
         var data = new CmcCache(cmcPath).Open(doc, rc).Data;
         var intrinsic = new IntrinsicExtraction(cmcPath).Run(doc, data, rc: rc);
         var settings = Settings(doc);
-        var current = settings.Drift is null || !HasData(doc, intrinsic) ? null : CurrentFit.Load(cmcPath, doc)
-            ?? throw new ModelingException(StepName, "the drift charge reads the fitted Id; fit the currents first.");
+        bool toS = HasData(doc, intrinsic) && settings.Typed is null && ChargeSFit.Applies(doc, intrinsic, settings);
+        var current = (settings.Drift is null && !toS) || !HasData(doc, intrinsic) ? null : CurrentFit.Load(cmcPath, doc)
+            ?? throw new ModelingException(StepName, toS
+                ? "a common-gate set's charges are fitted to its S-parameters, which read the fitted currents; fit the currents first."
+                : "the drift charge reads the fitted Id; fit the currents first.");
         var result = Run(doc, data, intrinsic, settings, current, rc);
+        // brief-mc-cg R-mccg-5: a set measured common gate compares the model converted into its configuration, never the data.
+        if (toS) result = ChargeSFit.Refine(cmcPath, doc, data, intrinsic, result, current!, rc);
         rc?.ThrowIfCancellationRequested();
         CurrentFit.WriteArrays(cmcPath, CacheFolder, result.Record.Arrays, result.Arrays);
         CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc)));
@@ -1001,7 +1006,7 @@ public static class ChargeFit
         return (gg[0], gg[1], gd[0], gd[1]);
     }
 
-    private static Dictionary<string, CapacitanceErrorRecord> Errors(ComposedCoreProgram program, ChargeData data)
+    internal static Dictionary<string, CapacitanceErrorRecord> Errors(ComposedCoreProgram program, ChargeData data)
     {
         double[][] measured = [data.C11, data.C12, data.C21, data.C22];
         var sums = new double[4];

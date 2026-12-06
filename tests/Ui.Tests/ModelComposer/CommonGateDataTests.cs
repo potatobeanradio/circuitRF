@@ -102,6 +102,35 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
         for (int k = 0; k < dS.Length; k++) output.WriteLine($"  Vgs {vg[k]:G4} Vds {vd[k]:G4}: |ΔS| {dS[k]:G3}");
     }
 
+    /// <summary>R-mccg-5: a common-gate set's equation charges are fitted to its S as measured — the model embedded in the
+    /// network and converted into common gate — and recover the truth's from a perturbed start.</summary>
+    [Fact]
+    public void ACommonGateSet_FitsEquationChargesToItsSAsMeasured()
+    {
+        string cmc = AddSimulatedCommonGateSet(AddCommonGateSet(ExportFixture.Document()));
+        var truth = ComposedTestModels.QgParams.Concat(ComposedTestModels.QdParams).DistinctBy(p => p.Name).ToList();
+        IReadOnlyDictionary<string, EquationParameterSettings> Perturbed(IEnumerable<(string Name, double Value)> ps) =>
+            ps.ToDictionary(p => p.Name, p => new EquationParameterSettings(1.3 * p.Value, -1e-12, 1e-12), StringComparer.Ordinal);
+        var settings = ChargeFitSettings.Default with
+        {
+            DataSets = ["bias-cg-sim"],
+            Qg = new ChargeConstituentSettings { Method = ChargeMethod.Equation, Expression = ComposedTestModels.QgEq, Parameters = Perturbed(ComposedTestModels.QgParams) },
+            Qd = new ChargeConstituentSettings { Method = ChargeMethod.Equation, Expression = ComposedTestModels.QdEq, Parameters = Perturbed(ComposedTestModels.QdParams) },
+        };
+        CmcFile.Write(cmc, ChargeFit.WithSettings(CmcFile.Read(cmc), settings));
+
+        var fit = ChargeFit.FitFile(cmc);
+        foreach (string line in fit.Record.Report) output.WriteLine(line);
+        Assert.Contains(fit.Record.Report, l => l.Contains("fitted to the S-parameters of bias-cg-sim (common-gate)", StringComparison.Ordinal));
+        var values = fit.Record.Qg.Parameters.Concat(fit.Record.Qd.Parameters).ToList();
+        foreach (var (name, v) in truth)
+        {
+            double got = values.First(kv => kv.Key == name).Value;
+            output.WriteLine($"{name}: truth {v:G4}, fitted {got:G4}");
+            Assert.True(Math.Abs(got - v) < 0.01 * Math.Abs(v), $"{name}: {got} against {v}");
+        }
+    }
+
     /// <summary>A file whose biases are a common-gate measurement's, imported as common source, says which condition reads
     /// it; common drain is refused by name.</summary>
     [Fact]
@@ -109,7 +138,7 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
     {
         string dir = Directory.CreateTempSubdirectory("crf-mccg-").FullName;
         File.WriteAllText(Path.Combine(dir, "sw.mdf"),
-            "BEGIN dciv\n% vsg(real) vdg(real) isg(real) idg(real)\n0 0.5 -1e-3 1e-3\n-0.5 0 -2e-3 2e-3\nEND\n");
+            "BEGIN dciv\n% vsg(real) vdg(real) isg(real) idg(real)\n0 0.5 -1e-3 1e-3\n-0.5 0 -2e-3 2e-3\n2 3 1.5e-7 2e-8\nEND\n");
         CmcDataSet Set(MeasuredConfiguration? c) => new()
         {
             Name = "sw", Kind = DataSetKind.DcIv, Sources = ["sw.mdf"],
@@ -124,7 +153,9 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
         Assert.Equal(0.5, data.Points[1].Vgs, 12);
         Assert.Equal(0.5, data.Points[1].Vds, 12);
         Assert.Equal(1e-3, data.Points[0].Id, 12);
-        Assert.Equal(0.0, data.Points[0].Ig, 12);     // Ig = −(Is + Id)
+        // Ig = −(Is + Id), unless the two cancel below what they can resolve: then it is not stated.
+        Assert.True(double.IsNaN(data.Points[0].Ig));
+        Assert.Equal(-1.7e-7, data.Points[2].Ig, 15);
 
         Assert.Throws<DataImportException>(() => DataImport.Import(Set(MeasuredConfiguration.CommonDrain), dir));
     }

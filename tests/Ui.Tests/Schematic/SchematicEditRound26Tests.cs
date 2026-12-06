@@ -141,4 +141,20 @@ public sealed class SchematicEditRound26Tests : IDisposable
         Assert.Equal(Path.GetFullPath(cell.CellDir), ExternalCellRef.ResolveCellDir(pasted.CellRef, destSheet));
         Assert.Equal(Path.GetRelativePath(sourceSheet, cell.CellDir).Replace('\\', '/'), part.CellRef);   // source untouched
     }
+
+    /// <summary>A kit part's reference is a URI, the same from any sheet: copied and pasted into another folder it is
+    /// carried verbatim. It used to be joined to the source folder as a path and drew Not Found.</summary>
+    [Theory]
+    [InlineData("vendormodel://Kit/Devices/Part_4x50")]
+    [InlineData("ws://lib/cells/Amp")]
+    public void CopyingAKitPartToAnotherSheet_KeepsItsReference(string cellRef)
+    {
+        string sourceSheet = Path.Combine(_root, "a", "schematic");
+        string destSheet   = Path.Combine(_root, "b", "schematic");
+        var part = new EditableComponent { InstanceName = "Q1", Symbol = SymbolKind.Generic, CellRef = cellRef };
+        string json = SchematicPersistence.SerializeSelection(SchematicClipboard.WithAbsoluteCellRefs([part], sourceSheet), [], [], 100);
+        var (comps, _, _, _) = SchematicPersistence.DeserializeSelection(json);
+        SchematicClipboard.RelativizeCellRefs(comps, destSheet);
+        Assert.Equal(cellRef, Assert.Single(comps).CellRef);
+    }
 }

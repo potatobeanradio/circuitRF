@@ -473,6 +473,19 @@ public static class SchematicPersistence
     /// (<see cref="Workspace.ExternalCellRef.FindInHostWorkspace"/>). Virtual references, <c>ws://</c>
     /// ones and rooted ones do not depend on the folder and are never touched.</para>
     /// </summary>
+    /// <summary>
+    /// Whether <paramref name="cellRef"/> is spelled relative to the schematic's own folder — the only kind a move between
+    /// folders re-spells. A URI (<c>ws://</c>, <c>vendormodel://</c>, …), a rooted path and a virtual provider reference
+    /// (a kit part, a wire bond, a SPICE model, a composed FET, a Verilog-A module) mean the same thing from any folder.
+    /// Save As and a paste into another sheet both ask this, so neither joins a URI to a folder.
+    /// </summary>
+    public static bool IsFolderRelative(string? cellRef) =>
+        cellRef is { Length: > 0 }
+        && !cellRef.Contains("://", StringComparison.Ordinal) && !Path.IsPathRooted(cellRef)
+        && !PdkKitRegistry.IsKitRef(cellRef) && !WBondSymbolProvider.IsWBondRef(cellRef)
+        && !SpiceModelSymbolProvider.IsSpiceModelRef(cellRef) && !ComposedFetSymbolProvider.IsComposedFetRef(cellRef)
+        && !VerilogASymbolProvider.IsVerilogARef(cellRef);
+
     private static void RebaseCellRefs(SchematicEditModel model, string? newDirectory)
     {
         string? oldDirectory = model.SchematicDirectory;
@@ -482,12 +495,7 @@ public static class SchematicPersistence
 
         foreach (var comp in model.Components)
         {
-            if (comp.CellRef is not { Length: > 0 } cellRef) continue;
-            if (cellRef.Contains("://", StringComparison.Ordinal) || Path.IsPathRooted(cellRef)) continue;
-            if (PdkKitRegistry.IsKitRef(cellRef) || WBondSymbolProvider.IsWBondRef(cellRef)
-                || SpiceModelSymbolProvider.IsSpiceModelRef(cellRef) || ComposedFetSymbolProvider.IsComposedFetRef(cellRef)
-                || VerilogASymbolProvider.IsVerilogARef(cellRef))
-                continue;
+            if (comp.CellRef is not { Length: > 0 } cellRef || !IsFolderRelative(cellRef)) continue;
 
             if (Workspace.ExternalCellRef.ResolveCellDir(cellRef, oldDirectory, out _, out bool exists) is not { } cellDir
                 || !exists)

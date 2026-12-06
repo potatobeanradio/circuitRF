@@ -348,13 +348,13 @@ public sealed class IntrinsicExtraction
         double[] vgs = new double[n], vds = new double[n];
         var path = plane == ReferencePlane.Instrument ? c.BiasPathOhms : null;
         bool needs = plane != ReferencePlane.Intrinsic && (transfer.NeedsCurrents || padNeedsCurrents || path is not null);
-        bool noIg = false;
+        int noIg = 0;
         for (int k = 0; k < n; k++)
         {
             var p = data.Points[k];
             if (plane == ReferencePlane.Intrinsic) { vgs[k] = p.Vgs; vds[k] = p.Vds; continue; }
             double ig = p.Ig, id = p.Id;
-            if (double.IsNaN(ig)) { ig = 0; noIg |= needs; }
+            if (double.IsNaN(ig)) { ig = 0; if (needs) noIg++; }
             if (double.IsNaN(id))
             {
                 if (needs)
@@ -372,7 +372,12 @@ public sealed class IntrinsicExtraction
             if (padDrop is not null) (g, dd) = padDrop(g, dd, ig, id);
             (vgs[k], vds[k]) = transfer.Apply(g, dd, ig, id);
         }
-        if (noIg) notes.Add($"{set.Name}: no gate current in the data; taken as 0 A.");
+        if (noIg == n) notes.Add($"{set.Name}: no gate current in the data; taken as 0 A.");
+        else if (noIg > 0)
+            notes.Add(c.MeasuredAs == MeasuredConfiguration.CommonGate
+                ? $"{set.Name}: {noIg} of {n} point(s) have no gate current — none stated, or Is + Id under " +
+                  $"{TerminalConfiguration.GateCurrentResolution * 100:G2} % of the currents it is formed from; taken as 0 A."
+                : $"{set.Name}: {noIg} of {n} point(s) have no gate current; taken as 0 A.");
 
         double worst = double.NaN;
         for (int k = 0; k < n; k++)

@@ -206,8 +206,9 @@ public static class SchematicClipboard
                 c.CellRef = RefPath.ToStored(ExternalCellRef.MakeCellRef(destinationDirectory, r));
     }
 
-    private static bool IsSheetRelative(string? cellRef)
-        => cellRef is { Length: > 0 } && !ExternalCellRef.IsExternalRef(cellRef) && !Path.IsPathRooted(cellRef);
+    // A kit part's vendormodel:// reference (any URI, or a virtual provider's reference) is not relative to the sheet:
+    // joined to the source folder it pasted as "<folder>/vendormodel:/…" and drew Not Found.
+    private static bool IsSheetRelative(string? cellRef) => SchematicPersistence.IsFolderRelative(cellRef);
 
     // ── Private rendering helpers ─────────────────────────────────────────────
 

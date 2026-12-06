@@ -190,7 +190,9 @@ public sealed class CmcCache
         };
         using var doc = JsonDocument.Parse(CmcFile.ToBytes(probe));
         var e = doc.RootElement.GetProperty("DataSets")[0];
-        string measuredAs = set.Conditions.MeasuredAs == MeasuredConfiguration.CommonSource ? "" : $" {TerminalConfiguration.Spelling(set.Conditions.MeasuredAs)}";
+        // A common-gate entry also names how its gate current is formed: an unresolved Is + Id is now unstated (R-mccg-2).
+        string measuredAs = set.Conditions.MeasuredAs == MeasuredConfiguration.CommonSource ? ""
+            : $" {TerminalConfiguration.Spelling(set.Conditions.MeasuredAs)} ig-resolved";
         return $"{e.GetProperty("Kind").GetString()} {e.GetProperty("Sources").GetRawText()} {e.GetProperty("Import").GetRawText()}{measuredAs}"
             .Replace("\n", "").Replace("  ", "");
     }

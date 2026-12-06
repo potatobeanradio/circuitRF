@@ -33758,6 +33758,29 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   magnitude above it, so nothing was changed; a bench that needs better would use smaller ideal values or a DC-only
   source element.
 - `switch-gate-bias` is the fourth stock network: the classic shell plus `Rgb` in the gate lead.
+- **Converting the DATA was the wrong half of the rule, and a real switch showed it.** Behind a 20 kΩ gate-bias
+  resistor the extracted intrinsic capacitances were noise at every band, even with `Rgb` fitted to its value: on-state
+  Cgs = −Cgd to the femtofarad, off-state values falling as 1/f, Cds of −35 pF. No extraction band rescues it; the
+  measurement holds the drain–source capacitance and the gate branch only at the lowest frequencies. `ChargeSFit` is the
+  brief's own rule for the charge step: with both charges equations and a chosen set measured otherwise than common
+  source, each S point's intrinsic two-port — the fitted currents' conductances (`ComposedCoreProgram.SmallSignal`, the
+  core's gate and drain-terminal currents) plus jω times the charges' derivatives — is embedded in the network, converted
+  into the set's configuration and compared with S as measured, every frequency. A parameter both charges name is one
+  value, which is what makes the gate–drain junction identifiable at all. The extracted-capacitance fit is one start,
+  the template at the measured two-port's capacitance scale (globally searched) the other. On the real switch the S
+  objective went from 0.078 to 0.059 RMS |ΔS| with the charges alone, and the on-state 95th-percentile |ΔS| from 0.30 to
+  0.12. A drain–source image is taken as the core takes it: the image frame's common source is the device's common
+  drain with ports gate and source.
+- **The same ill-conditioning sits in a common-gate DC file.** `Ig = −(Is + Id)` on a switch's on state is two
+  ~70 mA currents agreeing to their instruments' calibration (1e-3 of them, a 5-digit file), and the 20 kΩ re-referencing
+  turned that into ±0.6 V of scatter in the intrinsic Vgs: the current fit missed by 15 % of range. A sum under 1 % of
+  the larger current (`TerminalConfiguration.GateCurrentResolution`) is now unstated (NaN), so it re-references as 0 A
+  and stays out of the Ig fit; the off state's sub-µA currents resolve and stay. DC went to 1.6 %. The import cache's key
+  for a non-common-source set carries `ig-resolved`, so older cached imports are re-read.
+- **What remains is the current, not the charges.** At the default `IdFloor` 0.1 the fitted Id took a negative gds at
+  Vds 0 just below pinch-off (the off state's currents weigh nothing beside 70 mA), an active model with |S11| up to
+  1.02. `IdFloor` 0.03 restores isolation to within about 1 dB and leaves a passivity margin of −0.009 at one bias.
+  Exchange symmetry is worse on such data: it drops every vds < 0 point, half of a switch's DC.
 
 ## Cell estimates, and a library part dropped on a layout (2026-12-05)
 

@@ -372,14 +372,28 @@ internal sealed class McpServer
                 "common-source DC and common-gate S mix in one .cmc. Biases are read against the gate: an MDIF's VAR VSG/VDG/" +
                 "VDS (any two; a third disagreeing by over 1 mV is refused) and DC columns vsg vdg isg idg; a Touchstone " +
                 "pattern names two of {vsg} {vdg} {vds} (Vsg{vsg}_Vdg{vdg}). They map to the model's Vgs = -Vsg, Vds = Vdg - " +
-                "Vsg, Id the drain current, Ig = -(Is + Id), every current INTO its terminal. Keep S as measured, ports " +
+                "Vsg, Id the drain current, Ig = -(Is + Id), every current INTO its terminal; an Is + Id under 1 % of the " +
+                "currents it is formed from is the two instruments' calibration, not a gate current, so it is left unstated " +
+                "and re-referenced as 0 A (the gate resistor would turn it into volts of gate drop). Keep S as measured, ports " +
                 "(source, drain): never convert the file yourself. A VSG in a set without the condition is refused, naming " +
                 "it. 3. deembed takes the pads off as measured, then converts the set to common source exactly (indefinite " +
-                "admittance matrix) for the network and intrinsic fits; it notes how far the gate admittance cancels, and below " +
-                "1e-2 the gate-side quantities carry that much more noise. validate compares each set in its own " +
-                "configuration (the bench's gate is ground), and its S line says (common-gate). A switch runs at Vds near 0 " +
-                "in both polarities: give the data on and off states there. Common drain is refused. The model places as " +
-                "any other: ComposedFET:X1 g d s File=<f.cmodel>.\n" +
+                "admittance matrix) for the network fit and the extraction; it notes how far the gate admittance cancels. " +
+                "Below 1e-2 the extracted gate-side capacitances are the measurement's noise (Cgs about -Cgd, or values " +
+                "falling as 1/f): an ANN or Table charge fits that noise. With Qg and Qd both Method Equation, the charge " +
+                "step instead fits them to each common-gate set's S AS MEASURED, the model embedded in the network and " +
+                "converted into common gate, and reports the RMS |dS|; it reads the fitted currents, so fit them first. " +
+                "validate compares each set in its own configuration (the bench's gate is ground), and its S line says " +
+                "(common-gate). A switch runs at Vds near 0 in both polarities: give the data on and off states there. " +
+                "Common drain is refused. The model places as any other: ComposedFET:X1 g d s File=<f.cmodel>.\n" +
+                // Traps a switch's data sets, every S point at Vds 0, found fitting real switches.
+                "A switch's S data is all at Vds 0, which changes four defaults. Network: method=ColdFet (MultiBias needs " +
+                "S at an active bias point); lock Lg and Rg, which nothing sees behind the bias resistor; for a symmetric " +
+                "cell tie Rd to Rs and Ld to Ls (\"Tie\": {\"To\": \"Rs\", \"Factor\": 1}); Rgb may be left free within " +
+                "its tolerance. Charge: Qg and Qd Method Equation, Template Depletion: a trained charge on one Vds line " +
+                "knows nothing in Vds, and check-charge then finds no grid site. Current: IdFloor about 0.03, so the off " +
+                "state's small currents carry weight; at the default 0.1 the fitted Id can take a negative gds at Vds 0 just " +
+                "below pinch-off, an active model that validate shows as |S11| above 1. Judge the off state by |dS| and " +
+                "S21 in dB: with |S11| near 1 a small |dS| reads as a VSWR in the hundreds.\n" +
                 // A model sampled from another simulator's design kit: the data is produced there, then checked here before
                 // anything is written.
                 "Model from another simulator's data: 1. reference topic=model-data -> the runs to make there (DC I-V, " +

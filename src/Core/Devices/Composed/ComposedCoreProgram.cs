@@ -143,6 +143,27 @@ public sealed class ComposedCoreProgram
         => IdRF is { } rf ? Eval(rf, "IdRF", seeds, grad) : Drain(seeds, grad);
 
     /// <summary>
+    /// The intrinsic small-signal conductances at an operating point, common source, as the core stamps them:
+    /// <paramref name="g"/> = <c>[∂Ig/∂vgs, ∂Ig/∂vds, ∂Idrain/∂vgs, ∂Idrain/∂vds]</c>, the gate current <c>IgGs + IgGd</c>
+    /// and the drain terminal's current <see cref="Channel"/> − <c>IgGd</c>. Each further lane (T, a trap state) is held,
+    /// as it is at a frequency above its own time constant; no drain–source image is taken, which is the caller's to do.
+    /// What a fit comparing the model's two-port with measured S reads (brief-mc-cg R-mccg-5).
+    /// </summary>
+    public void SmallSignal(ReadOnlySpan<double> seeds, Span<double> g)
+    {
+        Span<double> gc = stackalloc double[RuntimeEvaluator.MaxInputs];
+        Span<double> gs = stackalloc double[RuntimeEvaluator.MaxInputs];
+        Span<double> gd = stackalloc double[RuntimeEvaluator.MaxInputs];
+        Channel(seeds, gc);
+        Eval(IgGs, "IgGs", seeds, gs);
+        Eval(IgGd, "IgGd", seeds, gd);
+        g[0] = gs[0] + gd[0];
+        g[1] = gs[1] + gd[1];
+        g[2] = gc[0] - gd[0];
+        g[3] = gc[1] - gd[1];
+    }
+
+    /// <summary>
     /// <c>Id</c> as the core conducts it: under a shift coupling (MC-19 R-mc19-1) <c>Id₀(vgs − ΔV, vds, T)</c>, its gradient
     /// by the chain rule through <c>ΔV</c> — <c>∂Id/∂x = ∂Id₀/∂x − gm₀·∂ΔV/∂x</c> over every lane, the states' included;
     /// otherwise <c>Id</c> itself.

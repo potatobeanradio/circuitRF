@@ -96,6 +96,19 @@ public static class TerminalConfiguration
         return (outVgs, outVds);
     }
 
-    /// <summary>The gate current from the other two terminal currents (each flowing INTO its terminal).</summary>
-    public static double GateCurrent(double source, double drain) => -(source + drain);
+    /// <summary>Below this share of the larger terminal current, a gate current formed from the other two is not resolved.</summary>
+    public const double GateCurrentResolution = 1e-2;
+
+    /// <summary>
+    /// The gate current from the other two terminal currents (each flowing INTO its terminal); NaN — not stated — when it is
+    /// under <see cref="GateCurrentResolution"/> of the larger of them. A switch's on-state source and drain currents cancel
+    /// to their two instruments' calibration (a part in a thousand of tens of milliamps), and behind a large gate-bias
+    /// resistor that difference would be read as volts of gate drop. A real gate current that small is below what the two
+    /// measurements can tell apart anyway.
+    /// </summary>
+    public static double GateCurrent(double source, double drain)
+    {
+        double g = -(source + drain);
+        return Math.Abs(g) < GateCurrentResolution * Math.Max(Math.Abs(source), Math.Abs(drain)) ? double.NaN : g;
+    }
 }
