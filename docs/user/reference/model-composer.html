@@ -382,6 +382,9 @@ with them inside the band;</li>
 <li>use equation charges in the <strong>Depletion</strong> form: a trained charge on one line of the bias plane knows nothing in
 <code>Vds</code>. The S-parameters see <code>Cgs</code> and <code>Cgd</code> only in series, so for a symmetric cell write the two junctions as an
 <code>Expression</code> sharing one capacitance name, bounded per mm of gate;</li>
+<li>check the DC sweep's <code>Vds</code> step against the linear region. A switch can saturate before the first step, which leaves
+the slope at <code>Vds</code> = 0 to the fit; the on-state S measures it (the series resistance at the lowest frequency). A
+second DC set of points at small <code>Vds</code> on that resistance gives it to the current fit;</li>
 <li>lower the current step's <code>IdFloor</code> to about 0.03, so the off state's small currents count. Otherwise the fitted <code>Id</code>
 can take a negative output conductance at <code>Vds</code> = 0 just below pinch-off, which validation shows as |S11| above 1.</li>
 </ul>

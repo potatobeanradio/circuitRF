@@ -403,7 +403,10 @@ internal sealed class McpServer
                 "too: Rd + Rs below the on-resistance the on-state S shows at the lowest frequency, start them from it " +
                 "rather than one value for every size, and cap Ld = Ls near the smaller sizes' values; a free fit put the " +
                 "whole device's series inductance in the feeds. Repeating the network fit from its own result can " +
-                "come out worse: keep the best pass.\n" +
+                "come out worse: keep the best pass. A DC sweep in 0.5 V steps can step past a switch's whole linear region, " +
+                "so the fitted slope at Vds 0 is a guess (a wrong one shows as a constant resistance offset in every " +
+                "on-state S point); points at |Vds| <= 0.1 V on the on-resistance the on-state S shows at its " +
+                "lowest frequency, as a second DC set, pin it.\n" +
                 // A model sampled from another simulator's design kit: the data is produced there, then checked here before
                 // anything is written.
                 "Model from another simulator's data: 1. reference topic=model-data -> the runs to make there (DC I-V, " +

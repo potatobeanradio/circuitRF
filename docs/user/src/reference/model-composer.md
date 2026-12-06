@@ -224,6 +224,9 @@ S point at `Vds` = 0:
 - use equation charges in the **Depletion** form: a trained charge on one line of the bias plane knows nothing in
   `Vds`. The S-parameters see `Cgs` and `Cgd` only in series, so for a symmetric cell write the two junctions as an
   `Expression` sharing one capacitance name, bounded per mm of gate;
+- check the DC sweep's `Vds` step against the linear region. A switch can saturate before the first step, which leaves
+  the slope at `Vds` = 0 to the fit; the on-state S measures it (the series resistance at the lowest frequency). A
+  second DC set of points at small `Vds` on that resistance gives it to the current fit;
 - lower the current step's `IdFloor` to about 0.03, so the off state's small currents count. Otherwise the fitted `Id`
   can take a negative output conductance at `Vds` = 0 just below pinch-off, which validation shows as |S11| above 1.
 
