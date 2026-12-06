@@ -6014,3 +6014,12 @@ passes its own dark green. Reading the role unconditionally drew that panel's gr
 background, then counted grid lines as outline. While the role is at
 its built-in value, `RenderTheme.SmithImpedanceGridColor` now returns the theme's `GridColor`; a recoloured role still
 reaches every Smith chart. The admittance grid's red was a literal for every caller, so its role needs no such rule.
+
+## The Smith look's SVG goldens were per platform (2026-12-05)
+
+`SmithChartLookTests` pinned SHA-256 hashes of the default chart's SVG, recorded on the contributor's machine. The SVG
+carries rendered text, so the hash differs by platform: on macOS arm64 the tree from before the look change hashes
+exactly what the current tree draws (zoomed-out-z e7be3a…, dark ZY 7ca48b…), and both differ from the pinned values.
+The goldens and their theory were removed; the zoom test compares Auto with Normal at the default zoom instead, which
+holds on every platform.
+

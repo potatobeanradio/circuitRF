@@ -2955,3 +2955,12 @@ extraction). `SeedSlice.DefaultXAxis` treated `node`, `branch` and `opvar` as la
 with no probe and no sweep, whose other cubes are scalars, opened a Rect plot of Notes.Notes: a flat line at zero. `note` is
 now a label axis, and `FirstPlottableCubeName` never seeds a cube on one (the trace picker still lists it). Such a run now
 opens a Table. Gate: `AutoCreateDataDisplaySinglePlotTests.ThermalRunWithNoProbe_AutoCreate_IsTable_AndNeverSeedsTheNotes`.
+
+## The Smith chart's look moved to the Axes section; its combos keep their sides (2026-12-05)
+
+The grid, density, outer |Γ|, rim rings and rulers sat above the Traces · Labels · Axes strip, on every section. They
+are the chart's axes, so they are the first rows of the Axes section now. Grid and Outer |Γ| (58 px) drew a top and a
+bottom and no sides: the trap recorded above, the theme's 64 px `ComboBoxThemeMinWidth` centring the template's border
+in a narrower box. Lowered the same way, on the block's own `Resources`. UiSnapshot `--section axes` opens the
+inspector on a section.
+

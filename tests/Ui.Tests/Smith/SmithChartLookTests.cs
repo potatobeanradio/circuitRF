@@ -24,27 +24,12 @@ namespace CircuitRF.Ui.Tests.Smith;
 
 /// <summary>
 /// The Smith chart's look (<see cref="SmithChartLook"/>, docs/design/smith-chart.md §5.4a): grid
-/// density, Z/Y/ZY, rim rings, rulers, the compressed chart, the λ rays, and that a chart nobody set
-/// any of these on draws exactly what it drew before they existed.
+/// density, Z/Y/ZY, rim rings, rulers, the compressed chart and the λ rays.
 /// </summary>
 [Collection(SkiaFontsTypefaceCollection.Name)]   // compares rendered text bytes; see that type
 public sealed class SmithChartLookTests(ITestOutputHelper output)
 {
     private static readonly (double W, double H) Canvas = (520.0, 520.0);
-
-    /// <summary>
-    /// SHA-256 of the SVG the tree BEFORE this change drew for each default chart (520 × 520, light
-    /// unless named dark, watermark off), clip ids renumbered as <see cref="Normalised"/> does — Skia
-    /// numbers them from a process-wide counter, so the same picture gets different ids in a different
-    /// test order. Recorded by rendering on the unmodified tree; a hash rather than four 100–200 kB files.
-    /// </summary>
-    private static readonly Dictionary<string, string> BaseSvgSha256 = new()
-    {
-        ["default-z"]       = "84eec6c19fbf84141e4b9b737f18455fb0db0298b0b699568025a43d428ad47a",
-        ["default-zy"]      = "b3fa61ff4aef512f7677e3ca6fd431eae283b7dc4f96740d852777c8f0d1b6fd",
-        ["zoomed-out-z"]    = "53bf7c52e454350e201bd7c25a799a5e91338f511c34d6c01da2763c9cfa8ca0",
-        ["default-zy-dark"] = "066264260ca831b8b54286960cce27d089a798835418a8cb3209d26f32e1e652",
-    };
 
     /// <summary>The SVG with its clip ids renumbered in order of first appearance.</summary>
     private static string Normalised(string svg)
@@ -76,33 +61,8 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  C1 — Normal is the grid every chart drew before; the other densities
+    //  C1 — the densities
     // ═════════════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// <b>A chart with the default look renders byte for byte what the code before this change
-    /// rendered</b> (<see cref="BaseSvgSha256"/>). The admittance grid is set the old way, through
-    /// <see cref="Plot.ShowSmithAdmittanceGrid"/>, and again as the new ZY grid.
-    /// </summary>
-    [Theory]
-    [InlineData("default-z",       1.0, false, false)]
-    [InlineData("default-zy",      1.0, true,  false)]
-    [InlineData("zoomed-out-z",    2.0, false, false)]
-    [InlineData("default-zy-dark", 1.0, true,  true)]
-    public void TheDefaultLookDrawsExactlyTheGridItDrewBefore(string golden, double half, bool admittance, bool dark)
-    {
-        var theme = dark ? RenderTheme.Dark : RenderTheme.Light;
-
-        var oldWay = SmithPlot(half);
-        oldWay.ShowSmithAdmittanceGrid = admittance;
-        Assert.Equal(BaseSvgSha256[golden], Sha256(Svg(oldWay, theme)));
-
-        var newWay = SmithPlot(half, SmithChartLook.Default with
-        {
-            Grid = admittance ? SmithGridFamily.ZY : SmithGridFamily.Z, Density = SmithGridDensity.Normal,
-        });
-        Assert.Equal(BaseSvgSha256[golden], Sha256(Svg(newWay, theme)));
-    }
 
     [Fact]
     public void CoarseIsThreeLinesEachWayTheWholeWay()
@@ -162,7 +122,8 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
         Assert.Equal(SmithGridDensity.Fine,   SmithChartPaper.Resolve(SmithGridDensity.Fine, 80));
 
         var auto = SmithChartLook.Default with { Density = SmithGridDensity.Auto };
-        Assert.Equal(BaseSvgSha256["default-z"], Sha256(Svg(SmithPlot(1.0, auto), RenderTheme.Light)));
+        Assert.Equal(Sha256(Svg(SmithPlot(1.0, SmithChartLook.Default with { Density = SmithGridDensity.Normal }), RenderTheme.Light)),
+                     Sha256(Svg(SmithPlot(1.0, auto), RenderTheme.Light)));
 
         string zoomedAuto  = Sha256(Svg(SmithPlot(0.25, auto), RenderTheme.Light));
         string zoomedPaper = Sha256(Svg(SmithPlot(0.25, auto with { Density = SmithGridDensity.Paper }), RenderTheme.Light));

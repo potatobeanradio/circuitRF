@@ -252,6 +252,7 @@ bool dark = false;
 var layerToggles = new List<(string Name, bool Hide)>();
 bool layerList = false;
 bool layoutInspector = false;
+string? inspectorSection = null;
 string? placePart = null;
 bool c3dEditor = false;
 // --untick <row> (with --c3d-setups): clears that Object Tree row's visibility tick, as a click on it does. Repeatable.
@@ -405,6 +406,7 @@ for (int i = 0; i < args.Length; i++)
         case "--lock" when i + 1 < args.Length: layerToggles.Add((args[++i], false)); break;
         case "--layer-list": layerList = true; break;
         case "--inspector": layoutInspector = true; break;
+        case "--section" when i + 1 < args.Length: inspectorSection = args[++i].ToLowerInvariant(); break;
         case "--editor": c3dEditor = true; break;
         case "--edit-text": break;
         case "--dc-op": break;   // with --schematic: View ▸ Show DC Operating Point on, from a DC solve
@@ -1719,7 +1721,14 @@ else
         Console.Error.WriteLine($"--plot {plotIndex}: the active tab has {plots.Count} plot(s)");
         return 2;
     }
-    content = new PlotInspectorView { DataContext = plots[plotIndex - 1].Inspector };
+    var shownInspector = plots[plotIndex - 1].Inspector;
+    // --section traces|labels|axes: the inspector opened on that section, as the section strip opens it.
+    switch (inspectorSection)
+    {
+        case "labels": shownInspector.ShowLabelsSectionCommand.Execute(null); break;
+        case "axes": shownInspector.ShowAxesSectionCommand.Execute(null); break;
+    }
+    content = new PlotInspectorView { DataContext = shownInspector };
 }
 
 host = new Window { Width = width, Height = height, Content = content };

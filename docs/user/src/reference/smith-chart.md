@@ -631,7 +631,8 @@ See [the Match Designer's Smith panel](match.html#smith).
 
 The chart can be as plain as the default or as full as printed chart paper. The settings are on the
 **Chart** button in the top strip, and on **Chart** in the chart's right-click menu &mdash; the same
-submenu every Smith chart in a Data Display has, where the Plot Inspector carries them too.
+submenu every Smith chart in a Data Display has, where the Plot Inspector carries them too, at the top of its
+**Axes** section.
 
 | | |
 |---|---|
