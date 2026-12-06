@@ -33791,6 +33791,15 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   a symmetric cell has at Vds 0, fixes it. And a free cold fit put the whole device's series inductance in Ld = Ls
   (185 pH each, against 20–35 pH at the other sizes) and Rd + Rs above the measured on-resistance. Both are settings,
   not code: the MCP guidance and the Model Composer page say them.
+- **The large sizes' real fault was the pinch-off core.** It is the textbook one, Cgs and Cgd with no drain–source
+  capacitance, and that assumption is what places Cpd on a transistor. A switch's off state is mostly drain–source
+  capacitance, so every size fitted the intrinsic Cds as 0 and put it all in Cpd (397 fF at 8 × 100), outside Ld + Ls:
+  a parallel resonance near 26 GHz that the data does not have, and twice the measured off-state capacitance. Capping
+  Cpd alone only moved it into the pads' capacitances to ground. `Fit.PinchOffCds` (opt-in) solves Cgd from the two
+  transfer terms and Cds from C22; on the 8 × 100 switch the network cost went from 0.73 to 0.0023, Cpd to 12 fF, and
+  the on/off median |ΔS| from 0.32/0.15 to 0.040/0.037. Gate:
+  `ColdFetExtractionTests.APinchedOffDrainSourceCapacitance_StaysInsideTheFeeds_WithPinchOffCds` (Cpd 30.2 fF against
+  30 fF with it, 76.5 fF without).
 
 ## Cell estimates, and a library part dropped on a layout (2026-12-05)
 

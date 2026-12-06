@@ -423,6 +423,10 @@ device, returning through ground. Series resistance in one also drops the bias v
 <td>Ω, for <code>Moderate</code>: the channel resistance, from another test structure.</td>
 </tr>
 <tr>
+<td><code>PinchOffCds</code></td>
+<td><code>true</code> gives the pinch-off core a drain–source capacitance. Default <code>false</code>: none, which is what places the outer drain capacitance on a transistor. Set it for a switch, whose off state is mostly drain–source capacitance.</td>
+</tr>
+<tr>
 <td><code>ColdBand</code></td>
 <td><code>[low, high]</code> in Hz for the cold points. Absent: every frequency.</td>
 </tr>

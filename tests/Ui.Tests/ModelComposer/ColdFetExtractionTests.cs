@@ -56,6 +56,27 @@ public sealed class ColdFetExtractionTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>A switch's off state is mostly intrinsic drain–source capacitance. Without PinchOffCds the pinch-off core
+    /// has none, and the fit puts it in Cpd, outside the feed inductances; with it, Cpd comes back as the pads' own.</summary>
+    [Fact]
+    public void APinchedOffDrainSourceCapacitance_StaysInsideTheFeeds_WithPinchOffCds()
+    {
+        var (pinch, _) = SyntheticFetData.PinchOffPoint;
+        var data = SyntheticFetData.Biased(SyntheticFetData.ClassicNetwork, "classic", Freqs, 0,
+                                           (pinch, SyntheticFetData.PinchOffCore(0.12e-12, 0.10e-12, 0.25e-12)),
+                                           SyntheticFetData.ForwardPoint(ForwardVariant.Extreme));
+        double Cpd(bool cds)
+        {
+            var (cmc, doc) = SyntheticFetData.Document("classic-shell", new NetworkFitSettings { Method = NetworkFitMethod.ColdFet, PinchOffCds = cds },
+                                                       Elements.ToDictionary(e => e.Key, e => e.Value.Start));
+            return NetworkFit.Run(cmc, doc, new Dictionary<string, NormalisedData> { ["bias"] = data }).Values["Cpd"];
+        }
+        double without = Cpd(false), with = Cpd(true);
+        output.WriteLine($"Cpd truth 30 fF: without PinchOffCds {without * 1e15:G4} fF, with {with * 1e15:G4} fF");
+        Assert.True(without > 2 * 30e-15, $"{without}");
+        Assert.InRange(with, 0.95 * 30e-15, 1.05 * 30e-15);
+    }
+
     [Fact]
     public void MissingColdBias_IsRefused_NamingIt()
     {

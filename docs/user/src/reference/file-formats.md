@@ -274,6 +274,7 @@ A pad file must cover the data's frequencies; one that does not is refused, nami
 | `PinchOff`, `Forward` | The cold points, each `{ "Set", "Point" }`. Absent: chosen at Vds = 0 V — the lowest Vgs that is pinched off, and the highest with the gate conducting. A cold-FET method without one stops, naming the bias it needs. |
 | `ForwardVariant` | `Extreme` (the default: the device collapsed to a node by strong forward gate current) or `Moderate` (a gentler forward bias, with the channel resistance). |
 | `ChannelResistance` | Ω, for `Moderate`: the channel resistance, from another test structure. |
+| `PinchOffCds` | `true` gives the pinch-off core a drain–source capacitance. Default `false`: none, which is what places the outer drain capacitance on a transistor. Set it for a switch, whose off state is mostly drain–source capacitance. |
 | `ColdBand` | `[low, high]` in Hz for the cold points. Absent: every frequency. |
 | `Active` | The active points of the multi-bias fit, a list of `{ "Set", "Point" }`. Absent: one off, one on, one near the knee and one in saturation, chosen from the data and written here after a fit. |
 | `Weights` | `Flatness` (1), `Cold` (1) and `SmallSignal` (0): the frequency flatness of the intrinsic elements at the active points, the cold-FET models at the cold points, and S against a fitted small-signal circuit. |

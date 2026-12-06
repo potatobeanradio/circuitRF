@@ -489,14 +489,16 @@ internal sealed class NetworkFitProblem
     {
         var idx = BandIndices(p, _coldBand);
         var (_, _, _, cm) = Lumped(p, b, idx);
-        // Least squares of C11 = Cgs + Cgd, C12 = C21 = −Cgd, C22 = Cgd over the band.
-        double cgd = (cm[3] - cm[1] - cm[2]) / 3, cgs = cm[0] - cgd;
+        // Least squares of C11 = Cgs + Cgd, C12 = C21 = −Cgd, C22 = Cgd + Cds over the band; Cds = 0 unless PinchOffCds,
+        // when C22 gives it and the two transfer terms give Cgd.
+        double cgd = _settings.PinchOffCds ? -(cm[1] + cm[2]) / 2 : (cm[3] - cm[1] - cm[2]) / 3, cgs = cm[0] - cgd;
+        double cds = _settings.PinchOffCds ? cm[3] - cgd : 0;
         double cs = CapScale(p, idx[0]);
         foreach (int k in idx)
         {
             double w = W(p.F[k]);
             var jw = new Complex(0, w);
-            var core = new C2(jw * (cgs + cgd), -jw * cgd, -jw * cgd, jw * cgd);
+            var core = new C2(jw * (cgs + cgd), -jw * cgd, -jw * cgd, jw * (cgd + cds));
             var d = Embed(b[k], core) - p.Y[k];
             foreach (var x in new[] { d.A, d.B, d.C, d.D }) { r.Add(x.Real / (w * cs)); r.Add(x.Imaginary / (w * cs)); }
         }

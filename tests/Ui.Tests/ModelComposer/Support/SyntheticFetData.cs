@@ -232,9 +232,10 @@ public static class SyntheticFetData
         $"I[1,1]={R(cgs + cgd)}*_v1-{R(cgd)}*_v2 I[2,1]={R(cm - cgd)}*_v1+{R(cds + cgd)}*_v2\n" +
         "end\n";
 
-    /// <summary>The pinch-off cold core of [P1] §5.5.2.2: junction capacitances only, intrinsic C_DS zero.</summary>
-    public static string PinchOffCore(double cgs, double cgd) =>
-        $"define dut (g d s)\nC:CGS g s C={R(cgs)}\nC:CGD g d C={R(cgd)}\nend\n";
+    /// <summary>The pinch-off cold core of [P1] §5.5.2.2: junction capacitances only, intrinsic C_DS zero unless given (a
+    /// switch's off state).</summary>
+    public static string PinchOffCore(double cgs, double cgd, double cds = 0) =>
+        $"define dut (g d s)\nC:CGS g s C={R(cgs)}\nC:CGD g d C={R(cgd)}\n" + (cds > 0 ? $"C:CDS d s C={R(cds)}\n" : "") + "end\n";
 
     /// <summary>The strongly forward-biased core of [P1] §5.5.2.4.1: three small resistances to one node.</summary>
     public static string ExtremeForwardCore(double r) =>

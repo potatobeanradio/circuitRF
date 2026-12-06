@@ -373,6 +373,9 @@ S point at <code>Vds</code> = 0:</p>
 <ul>
 <li>fit the network <strong>ColdFet</strong>, since <strong>MultiBias</strong> needs an active bias point. A common-gate set's forward-gate point is
 the one with the gate current flowing in: behind the bias resistor its converted gate admittance is noise;</li>
+<li>set the fit's <code>PinchOffCds</code> to <code>true</code>. A switch's off state is mostly drain–source capacitance; by default the
+pinch-off core has none, so the fit puts it all in <code>Cpd</code>, outside <code>Ld</code> and <code>Ls</code>, where on a large switch it resonates
+with them inside the band;</li>
 <li>lock <code>Lg</code> and <code>Rg</code>, which the bias resistor hides, and for a symmetric cell tie <code>Rd</code> to <code>Rs</code> and <code>Ld</code> to <code>Ls</code>;</li>
 <li>bound <code>Rs</code> so that <code>Rd + Rs</code> stays below the on-resistance the on-state S shows at the lowest frequency, and cap
 <code>Ld</code> and <code>Ls</code> near the smaller sizes' values; a free fit can put the device's whole series inductance in the feeds;</li>
