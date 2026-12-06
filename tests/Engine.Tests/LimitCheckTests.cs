@@ -341,6 +341,35 @@ public sealed class LimitCheckTests
         }
     }
 
+    // Currents over Vds -5..8 (DC I-V), charges over 2..8 (S-parameters taken in saturation only).
+    private static readonly string NarrowCharges = ComposedTestModels.WriteTemp(NarrowChargeModel(), "limits-charges.cmodel");
+
+    private static ComposedModel NarrowChargeModel()
+    {
+        var m = RuntimeTestModels.AnnModel(TrainingDomain.Rectangle(-6, 4, -5, 8));
+        var q = TrainingDomain.Rectangle(-6, 4, 2, 8);
+        return m with { Core = m.Core with { Qg = m.Core.Qg with { Domain = q }, Qd = m.Core.Qd with { Domain = q } } };
+    }
+
+    private static string ChargeBench(double vds) => ComposedFetEquivalenceTests.Bench(-1, vds) + $"ComposedFET:X1 g d 0 File=\"{NarrowCharges}\"\n";
+
+    /// <summary>No charge enters a DC operating point, so a DC point inside the currents' data is silent however narrow the
+    /// charges' data is; a waveform below the charges' range names them, with the currents' range beside it.</summary>
+    [Fact]
+    public void ADcPointOutsideOnlyTheChargesData_IsSilent_AndAnHbRunNamesTheCharges()
+    {
+        Dc(ChargeBench(1), out var dc);
+        using (dc) Assert.DoesNotContain(dc.Warnings, w => w.Contains("characterised over", StringComparison.Ordinal));
+
+        Hb(ChargeBench(1).Replace("Port:P1 in 0 Num=1 Z=50 Ohm", "P1Tone:P1 in 0 Num=1 Pavl=0 dBm Z=50 Ohm Freq=1 GHz")
+           + "analysis HB1 type=hb Tone=1e9 MaxHarm=3\n", out var hb);
+        using (hb)
+        {
+            var w = Assert.Single(hb.Warnings, w => w.Contains("characterised over", StringComparison.Ordinal));
+            Assert.StartsWith("X1 (limits-charges.cmodel): its charges are characterised over Vds 2 V to 8 V (its currents over Vds -5 V to 8 V); HB reaches Vds ", w);
+        }
+    }
+
     // ── 8. no limits ─────────────────────────────────────────────────────────
 
     [Fact]

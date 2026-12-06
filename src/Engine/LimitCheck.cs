@@ -61,9 +61,16 @@ public sealed class LimitCheck
         public required ComposedCoreModel Core;
         public required string Path;
         public required int[] Plus, Minus;
-        public required double[] Hi, Lo;          // per input: the farthest past each edge
-        public double Outside;
+        // Per part (0 the currents, 1 the charges), per input: the farthest past each edge, and the weight of samples outside.
+        public required double[][] Hi, Lo;
+        public double[] Outside = new double[2];
     }
+
+    private static readonly DomainPart[] Parts = [DomainPart.Currents, DomainPart.Charges];
+
+    /// <summary>The parts a sample is checked against: both in a waveform; the currents alone at a DC operating point,
+    /// which no charge enters.</summary>
+    private DomainPart _checked = DomainPart.Both;
 
     private readonly ElaboratedNetlist _nl;
     private readonly Inst[] _inst;
@@ -136,7 +143,8 @@ public sealed class LimitCheck
             return new CoreCheck
             {
                 Core = core, Path = core.Label.Length > 0 ? core.Label : ec.InstancePath, Plus = d.Plus, Minus = d.Minus,
-                Hi = [.. Enumerable.Repeat(double.NegativeInfinity, w)], Lo = [.. Enumerable.Repeat(double.PositiveInfinity, w)],
+                Hi = [[.. Enumerable.Repeat(double.NegativeInfinity, w)], [.. Enumerable.Repeat(double.NegativeInfinity, w)]],
+                Lo = [[.. Enumerable.Repeat(double.PositiveInfinity, w)], [.. Enumerable.Repeat(double.PositiveInfinity, w)]],
             };
         })];
         Nodes = [.. nodes];
@@ -176,7 +184,10 @@ public sealed class LimitCheck
 
     /// <summary>A DC operating point: node <c>i + 1</c>'s voltage at <paramref name="nodeVoltages"/>[i].</summary>
     public LimitCheck AddDc(double[] nodeVoltages)
-        => Add([.. Nodes.Select(n => new[] { n - 1 < nodeVoltages.Length ? nodeVoltages[n - 1] : 0.0 })], 1);
+    {
+        _checked = DomainPart.Currents;
+        return Add([.. Nodes.Select(n => new[] { n - 1 < nodeVoltages.Length ? nodeVoltages[n - 1] : 0.0 })], 1);
+    }
 
     /// <summary>
     /// One spectrum per node on a time grid: <paramref name="at"/>(node, m) is product m's phasor, <paramref name="synthesize"/>
@@ -284,18 +295,22 @@ public sealed class LimitCheck
         Span<double> pvs = stackalloc double[16];
         foreach (var c in _cores)
         {
-            int P = c.Plus.Length, w = c.Hi.Length;
+            int P = c.Plus.Length, w = c.Hi[0].Length;
             var x = new double[Math.Max(w, 8)];
-            var bounds = c.Core.DomainBounds;
             for (int t = 0; t < count; t++)
             {
                 for (int p = 0; p < P; p++) pvs[p] = V(c.Plus[p], t) - V(c.Minus[p], t);
-                if (!c.Core.DomainExcursion(pvs[..P], x, DomainTolerance)) continue;
-                c.Outside += W(t);
-                for (int k = 0; k < w; k++)
+                var outside = c.Core.DomainExcursion(pvs[..P], x, DomainTolerance, _checked);
+                for (int j = 0; j < 2; j++)
                 {
-                    c.Hi[k] = Math.Max(c.Hi[k], x[k] - bounds[k].Hi);
-                    c.Lo[k] = Math.Min(c.Lo[k], x[k] - bounds[k].Lo);
+                    if ((outside & Parts[j]) == 0) continue;
+                    var bounds = c.Core.DomainBounds(Parts[j]);
+                    c.Outside[j] += W(t);
+                    for (int k = 0; k < w; k++)
+                    {
+                        c.Hi[j][k] = Math.Max(c.Hi[j][k], x[k] - bounds[k].Hi);
+                        c.Lo[j][k] = Math.Min(c.Lo[j][k], x[k] - bounds[k].Lo);
+                    }
                 }
             }
         }
@@ -338,31 +353,43 @@ public sealed class LimitCheck
             }
 
         if (converged)
-            foreach (var c in _cores.Where(c => c.Outside > 0))
-            {
-                var names = c.Core.DomainInputs;
-                var bounds = c.Core.DomainBounds;
-                var over = new List<string>();
-                var reach = new List<string>();
-                string Range(int k) => $"{Pretty(names[k])} {Value(bounds[k].Lo, InputUnit(names[k]))} to {Value(bounds[k].Hi, InputUnit(names[k]))}";
-                // the inputs that went past their range, each with its range and its worst value; vgs and vds when only
-                // the polygon was left
-                for (int k = 0; k < names.Count; k++)
+            foreach (var c in _cores)
+                for (int j = 0; j < 2; j++)
                 {
-                    if (double.IsInfinity(bounds[k].Lo)) continue;
-                    double span1 = DomainTolerance * (bounds[k].Hi - bounds[k].Lo);
-                    double worst = c.Hi[k] > span1 ? bounds[k].Hi + c.Hi[k] : c.Lo[k] < -span1 ? bounds[k].Lo + c.Lo[k] : double.NaN;
-                    if (double.IsNaN(worst)) continue;
-                    over.Add(Range(k));
-                    reach.Add($"{Pretty(names[k])} {Value(worst, InputUnit(names[k]))}");
+                    if (c.Outside[j] <= 0) continue;
+                    var names = c.Core.DomainInputs;
+                    var bounds = c.Core.DomainBounds(Parts[j]);
+                    string Range(IReadOnlyList<(double Lo, double Hi)> b, int k) =>
+                        $"{Pretty(names[k])} {Value(b[k].Lo, InputUnit(names[k]))} to {Value(b[k].Hi, InputUnit(names[k]))}";
+                    var over = new List<int>();
+                    var reach = new List<string>();
+                    // the inputs that went past their range, each with its range and its worst value; vgs and vds when only
+                    // the polygon was left
+                    for (int k = 0; k < names.Count; k++)
+                    {
+                        if (double.IsInfinity(bounds[k].Lo)) continue;
+                        double span1 = DomainTolerance * (bounds[k].Hi - bounds[k].Lo);
+                        double worst = c.Hi[j][k] > span1 ? bounds[k].Hi + c.Hi[j][k] : c.Lo[j][k] < -span1 ? bounds[k].Lo + c.Lo[j][k] : double.NaN;
+                        if (double.IsNaN(worst)) continue;
+                        over.Add(k);
+                        reach.Add($"{Pretty(names[k])} {Value(worst, InputUnit(names[k]))}");
+                    }
+                    if (over.Count == 0) over.AddRange([0, 1]);
+                    string share = span.Length == 0 ? "" :
+                        $" for {(100 * c.Outside[j] / _weight).ToString("G2", CultureInfo.InvariantCulture)} % of {span}";
+                    string who = $"{c.Path} ({Path.GetFileName(c.Core.Loaded.Path)})";
+                    string ranges = string.Join(", ", over.Select(k => Range(bounds, k)));
+                    // A model whose currents and charges were trained on different data says which part left its data, and
+                    // the other part's range beside it: the currents of DC I–V, the charges of S-parameters, often narrower.
+                    var other = c.Core.DomainBounds(Parts[1 - j]);
+                    bool named = c.Core.DomainParts == DomainPart.Both && over.Any(k => other[k] != bounds[k]);
+                    string reached = reach.Count > 0 ? string.Join(" and ", reach) : "outside its (vgs, vds) polygon";
+                    var warning = named
+                        ? OutsidePartDomain(who, j == 0 ? "currents" : "charges", ranges, j == 0 ? "charges" : "currents",
+                                            string.Join(", ", over.Select(k => Range(other, k))), analysis, reached, share, where)
+                        : OutsideDomain(who, ranges, analysis, reached, share, where);
+                    _nl.AddWarningOnce($"limits.outside-domain:{c.Path}:{(named ? Parts[j].ToString() : "")}", warning.Render());
                 }
-                if (over.Count == 0) { over.Add(Range(0)); over.Add(Range(1)); }
-                string share = span.Length == 0 ? "" :
-                    $" for {(100 * c.Outside / _weight).ToString("G2", CultureInfo.InvariantCulture)} % of {span}";
-                _nl.AddWarningOnce($"limits.outside-domain:{c.Path}",
-                    OutsideDomain($"{c.Path} ({Path.GetFileName(c.Core.Loaded.Path)})", string.Join(", ", over), analysis,
-                                  reach.Count > 0 ? string.Join(" and ", reach) : "outside its (vgs, vds) polygon", share, where).Render());
-            }
 
         if (labels.Count == 0) return;
         var axis = new Axis(AxisName, [.. Enumerable.Range(0, labels.Count).Select(i => (double)i)], "", [.. labels]);
@@ -390,6 +417,14 @@ public sealed class LimitCheck
             "{who} is characterised over {over}; {analysis} reaches {reach}{share} {where}. Outside its data the model is " +
             "continued in a straight line.",
             ("who", who), ("over", over), ("analysis", analysis), ("reach", reach), ("share", share), ("where", where));
+
+    public static Diagnostic OutsidePartDomain(string who, string part, string over, string otherPart, string otherOver,
+                                               string analysis, string reach, string share, string where)
+        => Diagnostic.Create("limits.outside-domain", DiagnosticSeverity.Warning,
+            "{who}: its {part} are characterised over {over} (its {other} over {otherOver}); {analysis} reaches {reach}{share} " +
+            "{where}. Outside their data they are continued in a straight line.",
+            ("who", who), ("part", part), ("over", over), ("other", otherPart), ("otherOver", otherOver), ("analysis", analysis),
+            ("reach", reach), ("share", share), ("where", where));
 
     public static Diagnostic NotChecked(string who, string why)
         => Diagnostic.Create("limits.not-checked", DiagnosticSeverity.Warning,

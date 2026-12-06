@@ -5862,3 +5862,15 @@ Three things worth knowing:
 - **The subcircuit uses R, C, E and G only.** A current-controlled source would import through
   circuitRF's SPICE reader as an SDD; voltage-controlled ones import as linear VCVS/VCCS, so the
   read-back gate runs an ordinary S-parameter analysis. It reproduces the fit to |ΔS| 7e-15.
+
+## The training-domain warning: currents and charges checked apart (2026-12-05)
+
+- **A composed model's currents and charges are often trained over different ranges** — the currents from DC I–V
+  sweeps down to Vds 0, the charges from S-parameters measured only at the operating biases. The domain check took the
+  tightest range over every table/ANN constituent, so a DC point at Vds 0 (a gate-bias network, a switch) warned that
+  the model was "characterised over Vds 2 V to 4 V" — the charges' range — although no charge enters a DC point and the
+  currents' data covered it.
+- `ComposedCoreModel.DomainBounds(DomainPart)` and `DomainExcursion(…, parts)` now keep the two apart, and
+  `LimitCheck.AddDc` checks `DomainPart.Currents` only. A waveform checks both; when the two ranges differ the warning
+  names the part that left its data and gives the other's range beside it, so it reads as what it is rather than as a
+  contradiction of the I–V data. Gate: `LimitCheckTests.ADcPointOutsideOnlyTheChargesData_IsSilent_AndAnHbRunNamesTheCharges`.

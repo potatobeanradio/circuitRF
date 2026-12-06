@@ -604,7 +604,9 @@ analysis takes its peak is in <a href="simulations.html#device-limits">Simulatio
 <ul>
 <li>an exceeded limit: <code>X1 (npn): Vce reaches 5.84 V; its limit Vce_max is 4 V (margin -1.84 V), in HB at Pin = 18.</code></li>
 <li>a composed model run outside its training data (see <a href="cmodel.html"><code>.cmodel</code> › Training domain</a>):
-<code>X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the period at Pin = 18.</code></li>
+<code>X1 (fet.cmodel) is characterised over Vds 0 V to 125 V; HB reaches Vds 141 V for 3 % of the period at Pin = 18.</code>
+A DC point is checked against the currents' data only; a model whose charges were trained over a narrower range says
+which part left its data.</li>
 <li>a run whose limits are not checked: a transient run by the external solver, or a device that would not
 evaluate at the solution.</li>
 </ul>

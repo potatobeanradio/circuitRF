@@ -694,41 +694,52 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     /// states — what <see cref="DomainExcursion"/> writes.</summary>
     public IReadOnlyList<string> DomainInputs => _p.Seeds;
 
-    /// <summary>Per input lane, the range every table or ANN constituent reading it was trained over (the tightest), or
-    /// (−∞, ∞) for a lane none of them reads.</summary>
-    public IReadOnlyList<(double Lo, double Hi)> DomainBounds => (_domains ??= Domains()).Bounds;
+    /// <summary>Per input lane, the range every table or ANN constituent of <paramref name="part"/> reading it was trained
+    /// over (the tightest), or (−∞, ∞) for a lane none of them reads.</summary>
+    public IReadOnlyList<(double Lo, double Hi)> DomainBounds(DomainPart part) => (_domains ??= Domains()).Bounds[Index(part)];
+
+    /// <summary>Which parts — the currents (Id, Ig, IdRF), the charges (Qg, Qd) — have a table or ANN constituent, so a
+    /// training domain to leave.</summary>
+    public DomainPart DomainParts => (_domains ??= Domains()).Parts;
 
     /// <summary>Whether this model has a table or ANN constituent, so has a training domain to leave.</summary>
-    public bool HasDomain => (_domains ??= Domains()).Constituents.Length > 0;
+    public bool HasDomain => DomainParts != DomainPart.None;
 
-    private (DomainGeometry G, int[] Lane)[] DomainConstituents => (_domains ??= Domains()).Constituents;
-    private ((DomainGeometry G, int[] Lane)[] Constituents, (double Lo, double Hi)[] Bounds)? _domains;
+    private ((DomainGeometry G, int[] Lane, DomainPart Part)[] Constituents, (double Lo, double Hi)[][] Bounds, DomainPart Parts)? _domains;
 
-    private ((DomainGeometry, int[])[], (double, double)[]) Domains()
+    private static int Index(DomainPart part) => part == DomainPart.Charges ? 1 : 0;
+
+    private ((DomainGeometry, int[], DomainPart)[], (double, double)[][], DomainPart) Domains()
     {
         var core = Loaded.Model.Core;
-        var list = new List<(DomainGeometry, int[])>();
-        var bounds = Enumerable.Repeat((double.NegativeInfinity, double.PositiveInfinity), _p.Width).ToArray();
-        foreach (var c in new[] { core.Id, core.Ig, core.Qg, core.Qd, core.IdRF })
+        var list = new List<(DomainGeometry, int[], DomainPart)>();
+        (double, double)[][] bounds = [.. Enumerable.Range(0, 2).Select(_ =>
+            Enumerable.Repeat((double.NegativeInfinity, double.PositiveInfinity), _p.Width).ToArray())];
+        var parts = DomainPart.None;
+        foreach (var (c, part) in new[] { (core.Id, DomainPart.Currents), (core.Ig, DomainPart.Currents), (core.Qg, DomainPart.Charges),
+                                          (core.Qd, DomainPart.Charges), (core.IdRF, DomainPart.Currents) })
         {
             if (c?.Domain is not { } d || c.Method is Constituent.EquationMethod or Constituent.DriftMethod) continue;
             int[] lane = [.. c.Inputs.Select(i => _p.Seeds.ToList().IndexOf(i))];
-            list.Add((new DomainGeometry(d, c.Inputs), lane));
-            void Clip(int k, double lo, double hi) { if (k >= 0) bounds[k] = (Math.Max(bounds[k].Item1, lo), Math.Min(bounds[k].Item2, hi)); }
+            list.Add((new DomainGeometry(d, c.Inputs), lane, part));
+            parts |= part;
+            var b = bounds[Index(part)];
+            void Clip(int k, double lo, double hi) { if (k >= 0) b[k] = (Math.Max(b[k].Item1, lo), Math.Min(b[k].Item2, hi)); }
             Clip(0, d.Polygon.Min(p => p.Vgs), d.Polygon.Max(p => p.Vgs));
             Clip(1, d.Polygon.Min(p => p.Vds), d.Polygon.Max(p => p.Vds));
             foreach (var (name, (lo, hi)) in d.Box) Clip(_p.Seeds.ToList().IndexOf(name), lo, hi);
         }
-        return ([.. list], bounds);
+        return ([.. list], bounds, parts);
     }
 
     /// <summary>
     /// One converged sample against the training domain: the inputs the constituents see at <paramref name="portVoltages"/>
     /// (the drain–source image under <c>Exchange</c>, the temperature with the self-heating rise) into
-    /// <paramref name="inputs"/>, in <see cref="DomainInputs"/> order, and whether a table or ANN constituent sees a point more
-    /// than <paramref name="tolerance"/> of its domain's extent outside it, so is continued by guided extrapolation there.
+    /// <paramref name="inputs"/>, in <see cref="DomainInputs"/> order, and which of <paramref name="parts"/> has a table or
+    /// ANN constituent seeing a point more than <paramref name="tolerance"/> of its domain's extent outside it, so continued
+    /// by guided extrapolation there. A DC operating point asks for the currents alone: no charge enters it.
     /// </summary>
-    public bool DomainExcursion(ReadOnlySpan<double> portVoltages, Span<double> inputs, double tolerance)
+    public DomainPart DomainExcursion(ReadOnlySpan<double> portVoltages, Span<double> inputs, double tolerance, DomainPart parts)
     {
         Span<double> state = stackalloc double[TrapDynamics.MaxStates];
         Span<double> dcGrad = stackalloc double[3 * TrapDynamics.MaxStates];
@@ -742,19 +753,25 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         Span<double> p = stackalloc double[RuntimeEvaluator.MaxInputs], u = stackalloc double[RuntimeEvaluator.MaxInputs],
                      ub = stackalloc double[RuntimeEvaluator.MaxInputs];
         Span<double> jac = stackalloc double[RuntimeEvaluator.MaxInputs * RuntimeEvaluator.MaxInputs];
-        bool outside = false;
-        foreach (var (g, lane) in DomainConstituents)
+        var outside = DomainPart.None;
+        foreach (var (g, lane, part) in (_domains ??= Domains()).Constituents)
         {
+            if ((parts & part) == 0 || (outside & part) != 0) continue;
             int d = lane.Length;
             for (int k = 0; k < d; k++) p[k] = inputs[lane[k]];
             g.ToNormalised(p[..d], u[..d]);
             if (g.Project(u[..d], ub[..d], jac)) continue;
             double far = 0;
             for (int k = 0; k < d; k++) far += (u[k] - ub[k]) * (u[k] - ub[k]);
-            outside |= far > tolerance * tolerance;
+            if (far > tolerance * tolerance) outside |= part;
         }
         return outside;
     }
 
     private static void FromImage(Span<double> g) => g[1] = -g[0] - g[1];
 }
+
+/// <summary>The parts of a composed model a training domain belongs to: its currents (Id, Ig, IdRF) or its charges (Qg, Qd).
+/// They are often trained on different data — the currents on DC I–V, the charges on S-parameters.</summary>
+[Flags]
+public enum DomainPart { None = 0, Currents = 1, Charges = 2, Both = Currents | Charges }
