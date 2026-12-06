@@ -1092,6 +1092,26 @@ public sealed class LayoutCanvas : Control
             return;
         }
 
+        // A library part (a process kit's transistor or passive) carries the SpiceModel kind every
+        // vendor part shares, so the kind test below would refuse it. It is resolved as Update Layout
+        // resolves the part placed at its defaults: its device's generator and its own values.
+        if (payload.Vendor is { } dragPart)
+        {
+            if (!vm.CanDropLibraryPart(dragPart))
+            {
+                e.DragEffects = DragDropEffects.None;
+                vm.CancelPaletteDragGhost();
+                return;
+            }
+
+            e.DragEffects = DragDropEffects.Copy;
+            e.Handled     = true;
+            var (vx, vy) = SnappedDropPoint(e, vm);
+            vm.UpdateLibraryPartDragGhost(dragPart, vx, vy);
+            InvalidateVisual();
+            return;
+        }
+
         // A wBond produces WIRES, not artwork (WB40b) — there is no generator to resolve and no ghost
         // to show, so it is answered before the generator test below, which would (correctly) refuse
         // it. See LayoutEditorViewModel.CommitWBondDrop.
@@ -1136,6 +1156,13 @@ public sealed class LayoutCanvas : Control
             if (!vm.CanDropPCellGenerator(dropGen)) return;
             vm.CommitPCellDrop(dropGen, sx, sy);
             e.Handled = true;
+            InvalidateVisual();
+            return;
+        }
+
+        if (payload.Vendor is { } dropPart)
+        {
+            if (vm.CommitLibraryPartDrop(dropPart, sx, sy)) e.Handled = true;
             InvalidateVisual();
             return;
         }

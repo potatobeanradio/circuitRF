@@ -121,7 +121,7 @@ public partial class LayoutEditorViewModel
         SurfaceRoles? flipRoles = null)
     {
         var shapeIndices    = RotatableSelectedIndices;
-        var instanceIndices = _selectedInstanceIndices.ToList();
+        var instanceIndices = MovableSelectedInstanceIndices;     // a locked placement stays put
 
         // WB40f: the WIRES of a wirebond cell are content of this same view and are carried by the
         // same gesture. They also count on their own — a wires-only selection is a normal thing to

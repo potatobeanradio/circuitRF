@@ -58,6 +58,12 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
 
     public ParameterEditorViewModel()
     {
+        // A library cell's estimates follow what is TYPED, before the row commits (ParameterEditorViewModel.MmicReadout.cs).
+        Rows.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<ParameterRowViewModel>() ?? []) row.PropertyChanged += OnRowStagedForEstimates;
+            foreach (var row in e.OldItems?.OfType<ParameterRowViewModel>() ?? []) row.PropertyChanged -= OnRowStagedForEstimates;
+        };
         UndoCommand = new RelayCommand(
             () => _schematicVm?.UndoRedo.Undo(),
             () => _schematicVm?.UndoRedo.CanUndo ?? false);
@@ -2494,6 +2500,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         // does — including a SignalLayer/GroundReference change on this very instance, which moves
         // which conductors the substrate is measured between.
         if (IsMicrostripTarget || IsViaTarget || IsMmicReadoutTarget) RefreshMicrostripSubstrate();
+        // A library cell's own estimates (a kit passive's R, L, C) follow its geometry the same way, live as it is edited.
+        else if (_target.CellRef is { Length: > 0 }) RefreshCellEstimates();
     }
 
     // ── Cleanup ───────────────────────────────────────────────────────────────

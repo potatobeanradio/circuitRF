@@ -27,8 +27,9 @@
         <!-- brief-bsp-2 R-bsp2-5: the face of the board. Outside the single-instance panel because
              it is the one row that edits a whole selection — each part not already on the chosen
              side turns over about its own origin. Static items, so the selection never lands
-             before its items exist; -1 reads "mixed". -->
-        <Grid ColumnDefinitions="56,*" ColumnSpacing="4">
+             before its items exist; -1 reads "mixed". Shown only where the technology has a bottom face: an MMIC
+             process has none, and every choice of Bottom would be refused. -->
+        <Grid ColumnDefinitions="56,*" ColumnSpacing="4" IsVisible="{Binding EditorVm.HasBottomSurface, FallbackValue=False}">
             <TextBlock Grid.Column="0" Text="Side" VerticalAlignment="Center" FontSize="11"
                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" FontSize="11" Padding="4,2"

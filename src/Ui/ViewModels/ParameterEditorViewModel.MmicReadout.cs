@@ -42,6 +42,23 @@ public partial class ParameterEditorViewModel
 
     public bool HasCellEstimates => CellEstimateRows.Count > 0;
 
+    private void OnRowStagedForEstimates(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ParameterRowViewModel.StagedExpression) or nameof(ParameterRowViewModel.StagedUnit)
+            && _target?.CellRef is { Length: > 0 } && sender is ParameterRowViewModel row && Rows.Contains(row))
+            RefreshCellEstimates();
+    }
+
+    /// <summary>The instance's parameters with each row's STAGED value over them: what the user has typed, committed or not.</summary>
+    private IEnumerable<EditableParameter> StagedParameters()
+    {
+        var staged = Rows.GroupBy(r => r.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var p in _target!.Parameters)
+            yield return staged.TryGetValue(p.Name, out var r)
+                ? new EditableParameter { Name = p.Name, Expression = r.StagedExpression, Unit = r.StagedUnit }
+                : p;
+    }
+
     private void RefreshCellEstimates()
     {
         IReadOnlyList<CellEstimateRow> rows = [];
@@ -50,7 +67,7 @@ public partial class ParameterEditorViewModel
             try
             {
                 var ccell = CellSymbolResolver.ResolveCcell(cellRef, svm.EditModel.SchematicDirectory ?? "", svm.KitWorkspaceRoot);
-                rows = [.. CircuitRF.Design.Cells.CellEstimates.Evaluate(ccell, _target.Parameters)
+                rows = [.. CircuitRF.Design.Cells.CellEstimates.Evaluate(ccell, StagedParameters())
                           .Select(r => new CellEstimateRow(r.Name, r.Text, r.Note ?? "",
                                        r.Description is { Length: > 0 } d ? $"{d} Estimated from the geometry — a readout, not an input."
                                                                           : "Estimated from the geometry — a readout, not an input."))];

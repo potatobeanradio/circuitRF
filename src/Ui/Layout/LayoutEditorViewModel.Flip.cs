@@ -89,6 +89,10 @@ public partial class LayoutEditorViewModel
         return true;
     }
 
+    /// <summary>True when this layout's technology has a bottom face a part can go on (a board with bottom copper). An MMIC
+    /// process has none: the Inspector's Side row is hidden there rather than offering a choice that is always refused.</summary>
+    public bool HasBottomSurface => TechnologyRefusal() is null;
+
     /// <summary>Why nothing can be flipped on this layout's technology at all, or null.</summary>
     private string? TechnologyRefusal()
     {

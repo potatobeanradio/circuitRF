@@ -33773,7 +33773,9 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   `ResolveComponentLayout` an Update Layout runs for that part placed at its defaults, so the drop and the update
   give one content-addressed cell (the same `techIdentity`, the layout's `ResolvedTechPath`). The layout canvas
   dispatches only a generator-id payload or a built-in kind; a vendor payload carries neither, which is why the drop
-  was refused. The view model's `CanDropLibraryPart` / `UpdateLibraryPartDragGhost` / `CommitLibraryPartDrop` are in
-  place; the canvas's dispatch to them (`LayoutCanvas.OnPaletteDragOver` / `OnPaletteDrop`, a `payload.Vendor`
-  branch) is not yet written.
+  was refused. `LayoutCanvas` now sends a `payload.Vendor` drag to the view model's `CanDropLibraryPart` /
+  `UpdateLibraryPartDragGhost` / `CommitLibraryPartDrop`, ahead of the kind test. A kit's script generators are
+  registered by opening the workspace (`PCellWorkerResolver` over the kits its `.cws` names); a harness that builds a
+  layout editor alone must register them itself, or every kit part reads "not registered in this workspace"
+  (UiSnapshot `--place-part` does).
 

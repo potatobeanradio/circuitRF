@@ -252,6 +252,7 @@ bool dark = false;
 var layerToggles = new List<(string Name, bool Hide)>();
 bool layerList = false;
 bool layoutInspector = false;
+string? placePart = null;
 bool c3dEditor = false;
 // --untick <row> (with --c3d-setups): clears that Object Tree row's visibility tick, as a click on it does. Repeatable.
 var c3dUntick = new List<string>();
@@ -398,6 +399,9 @@ for (int i = 0; i < args.Length; i++)
         case "--planar-mesh" when i + 1 < args.Length: planarMeshCem = Path.GetFullPath(args[++i]); break;
         case "--planar-run" when i + 1 < args.Length: planarRunCem = Path.GetFullPath(args[++i]); break;
         case "--place" when i + 1 < args.Length: place = args[++i]; break;
+        // <library>|<folder>: a model library part (a process kit's device or passive) dropped on the layout, as the
+        // canvas drops one dragged from the Library palette.
+        case "--place-part" when i + 1 < args.Length: placePart = args[++i]; break;
         case "--lock" when i + 1 < args.Length: layerToggles.Add((args[++i], false)); break;
         case "--layer-list": layerList = true; break;
         case "--inspector": layoutInspector = true; break;
@@ -1010,6 +1014,14 @@ else if (clay is not null)
     // The layout editor as the workspace opens a path-backed layout: the view model on the file, its technology
     // resolved from the document's TechRef, the layer list's own rows for hide and lock, the real LayoutEditorView.
     var model = LayoutPersistence.LoadFromFile(clay);
+    if (placePart is not null
+        && CircuitRF.Design.Workspace.WorkspaceRootFinder.WorkspaceDirOf(Path.GetDirectoryName(clay)!) is { } partWs)
+    {
+        // The workspace's kit generators, found as opening the workspace finds them (a process kit referenced by its .cws).
+        CircuitRF.Design.Layout.PCells.PCellRegistry.AddResolver(new CircuitRF.Design.Layout.PCells.Wire.PCellWorkerResolver(partWs,
+            report: m => Console.WriteLine($"[pcell] {m}"),
+            trust: _ => CircuitRF.Design.Layout.PCells.Wire.PCellTrustDecision.Allowed));
+    }
     layoutVm = new LayoutEditorViewModel(model, clay, new ConsoleSink());
     var (resolution, _) = TechnologyResolver.ResolveForDocument(model.TechRef, clay, null, new TechnologyCache());
     layoutVm.Technology = resolution.Tech;   // ApplyTechResolution is internal; TechRefFrom falls back to the stored TechRef
@@ -1057,6 +1069,17 @@ else if (clay is not null)
         { Console.Error.WriteLine($"--place: the layout refused {place}"); return 2; }
         Pump();
         Console.WriteLine($"placed {place}: {layoutVm.Model.Instances.Count} instance(s), {layoutVm.SelectionStatusText}");
+    }
+    if (placePart is not null)
+    {
+        var bar = placePart.Split('|');
+        var partRef = new CircuitRF.Design.VendorLibraries.VendorPartRef(bar[0], Path.GetFileName(bar[1]), bar[1], "", IsModel: true);
+        if (!layoutVm.CanDropLibraryPart(partRef) || !layoutVm.CommitLibraryPartDrop(partRef, 0, 0))
+        { Console.Error.WriteLine($"--place-part: the layout refused {placePart}: {layoutVm.LibraryDropRefusal(partRef)}"); return 2; }
+        Pump();
+        layoutVm.SelectInstance(layoutVm.Model.Instances.Count - 1);
+        Pump();
+        Console.WriteLine($"placed {bar[1]}: {layoutVm.Model.Instances.Count} instance(s), {layoutVm.SelectionStatusText}");
     }
     layoutCanvas.ZoomToFit();
     if (impedance is not null && !RunImpedance(layoutVm, impedance, finding, impedanceLayers)) return 2;

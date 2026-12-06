@@ -1,5 +1,6 @@
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Ui.ViewModels;
 using Xunit;
 
 namespace CircuitRF.Ui.Tests;
@@ -49,6 +50,31 @@ public sealed class CellEstimatesTests
         Assert.DoesNotContain("Estimates", File.ReadAllText(path), StringComparison.Ordinal);
         CellPersistence.SaveToFile(path, Cell());
         Assert.Equal("37*L/W", CellPersistence.LoadFromFile(path).Estimates![0].Expression);
+    }
+
+    /// <summary>Component Parameters follows what is TYPED into a row, before it commits, and after.</summary>
+    [Fact]
+    public void TheDialog_FollowsAStagedValue_Live()
+    {
+        string root = Directory.CreateTempSubdirectory("crf-est-live-").FullName;
+        string cellDir = Path.Combine(root, "Film");
+        Directory.CreateDirectory(cellDir);
+        CellPersistence.SaveToFile(Path.Combine(cellDir, ".ccell"), Cell());
+        string schDir = Path.Combine(root, "Top");
+        Directory.CreateDirectory(schDir);
+
+        var model = new SchematicEditModel { SchematicDirectory = schDir };
+        var comp = new EditableComponent { Symbol = SymbolKind.Generic, InstanceName = "X1", CellRef = "../Film" };
+        comp.Parameters.Add(new EditableParameter { Name = "W", Expression = "20", Unit = "um" });
+        comp.Parameters.Add(new EditableParameter { Name = "L", Expression = "60", Unit = "um" });
+        model.Components.Add(comp);
+        var editor = new ParameterEditorViewModel();
+        editor.SetTargetDirect(new SchematicViewModel(model), comp, showClose: false);
+
+        Assert.Equal("≈ 111 Ω", editor.CellEstimateRows[0].Text);
+        editor.Rows.First(r => r.Name == "W").StagedExpression = "10";      // typed, not committed
+        Assert.Equal("≈ 222 Ω", editor.CellEstimateRows[0].Text);
+        Assert.Equal("20", comp.Parameters[0].Expression);
     }
 
     [Theory]

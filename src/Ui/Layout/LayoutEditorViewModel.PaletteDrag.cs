@@ -131,6 +131,9 @@ public sealed partial class LayoutEditorViewModel
     /// <summary>True when a library part has a layout generator here — the drag-over cursor's yes/no.</summary>
     public bool CanDropLibraryPart(VendorPartRef part) => ResolveLibraryDrop(part).GeneratorId is not null;
 
+    /// <summary>Why a library part cannot be dropped here, or null when it can.</summary>
+    public string? LibraryDropRefusal(VendorPartRef part) => ResolveLibraryDrop(part) is { GeneratorId: null } r ? r.Warning ?? "it has no layout generator" : null;
+
     /// <summary>The drag ghost of a library part: its own artwork at its own defaults.</summary>
     public void UpdateLibraryPartDragGhost(VendorPartRef part, long x, long y)
     {

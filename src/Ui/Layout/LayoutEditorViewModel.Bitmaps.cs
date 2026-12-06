@@ -126,4 +126,10 @@ public sealed partial class LayoutEditorViewModel
     /// so it simply doesn't move/scale while the rest of a multi-selection does.</summary>
     private IReadOnlyList<int> MovableSelectedIndices(IEnumerable<int> indices) =>
         indices.Where(i => i >= 0 && i < Model.Shapes.Count && !IsLockedBitmap(Model.Shapes[i])).ToList();
+
+    /// <summary>The selected placements a move, nudge, rotate, mirror or flip may carry: a LOCKED one (Lock Position, the
+    /// Properties panel's Locked box) stays where it is, as a locked bitmap does. Its Properties fields stay editable —
+    /// typing a value there is a deliberate edit, not an accidental drag.</summary>
+    private List<int> MovableSelectedInstanceIndices =>
+        _selectedInstanceIndices.Where(i => i >= 0 && i < Model.Instances.Count && !Model.Instances[i].Locked).ToList();
 }

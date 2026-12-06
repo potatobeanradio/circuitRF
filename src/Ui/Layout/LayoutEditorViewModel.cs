@@ -297,6 +297,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     partial void OnTechnologyChanged(Technology? value)
     {
         _conductorCache.Clear();
+        OnPropertyChanged(nameof(HasBottomSurface));
         OnPropertyChanged(nameof(TechNameText));
         OnPropertyChanged(nameof(LayerCountText));
         OnPropertyChanged(nameof(TechSummaryText));
@@ -3378,9 +3379,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             var shapeIndices = MovableSelectedIndices(_selectedIndices);
             if (shapeIndices.Count > 0)
                 combined = new Commands.Layout.MoveShapesCommand(Model, shapeIndices, _moveLiveDx, _moveLiveDy);
-            if (_selectedInstanceIndices.Count > 0)
+            if (MovableSelectedInstanceIndices is { Count: > 0 } movingInstances)
             {
-                IUiCommand instCmd = new Commands.Layout.MoveInstancesCommand(Model, _selectedInstanceIndices, _moveLiveDx, _moveLiveDy);
+                IUiCommand instCmd = new Commands.Layout.MoveInstancesCommand(Model, movingInstances, _moveLiveDx, _moveLiveDy);
                 combined = combined is null ? instCmd : new CompositeCommand(combined, instCmd);
             }
             // §9B: the third channel joins the same composite, so a mixed selection still moves as ONE
@@ -3523,9 +3524,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         IUiCommand? combined = null;
         var shapeIndices = MovableSelectedIndices(_selectedIndices);
         if (shapeIndices.Count > 0) combined = new Commands.Layout.MoveShapesCommand(Model, shapeIndices, dx, dy);
-        if (_selectedInstanceIndices.Count > 0)
+        if (MovableSelectedInstanceIndices is { Count: > 0 } nudgedInstances)
         {
-            IUiCommand instCmd = new Commands.Layout.MoveInstancesCommand(Model, _selectedInstanceIndices, dx, dy);
+            IUiCommand instCmd = new Commands.Layout.MoveInstancesCommand(Model, nudgedInstances, dx, dy);
             combined = combined is null ? instCmd : new CompositeCommand(combined, instCmd);
         }
         if (_selectedRulerIndices.Count > 0)
@@ -4670,9 +4671,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         if (!duplicating && _selectDragKind == SelectDragKind.Move && (_moveLiveDx != 0 || _moveLiveDy != 0))
         {
             var dict = new Dictionary<int, LayoutInstance>();
-            foreach (var idx in _selectedInstanceIndices)
+            foreach (var idx in MovableSelectedInstanceIndices)
             {
-                if (idx < 0 || idx >= Model.Instances.Count) continue;
                 var clone = LayoutGeometry.Clone(Model.Instances[idx]);
                 LayoutGeometry.TranslateBy(clone, _moveLiveDx, _moveLiveDy);
                 dict[idx] = clone;

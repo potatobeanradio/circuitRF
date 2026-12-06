@@ -164,6 +164,29 @@ public sealed class LayoutInstanceEditingTests : IDisposable
         Assert.Single(vm.Model.Shapes); // the unrelated shape is untouched
     }
 
+    /// <summary>A LOCKED placement stays where it is through a drag, a nudge and a rotate; an unlocked one selected with it
+    /// still moves.</summary>
+    [Fact]
+    public void LockedInstance_StaysPut_ThroughDragNudgeAndRotate()
+    {
+        var (vm, _) = MakeVm();
+        vm.Model.Instances.Add(new LayoutInstance { CellRef = "../../Leaf", X = 0, Y = 0, Mag = 1.0, Locked = true });
+        vm.OnPointerPressed(500, 500, KeyModifiers.None, hitTolDbu: 10);
+        vm.OnPointerMoved(10_500, 20_500, leftDown: true, KeyModifiers.None, hitTolDbu: 10);
+        vm.OnPointerReleased(10_500, 20_500, KeyModifiers.None);
+        vm.OnKeyDown(Key.Right, KeyModifiers.None);
+        vm.RotateSelection();
+
+        var inst = vm.Model.Instances[0];
+        Assert.Equal((0L, 0L, 0.0), (inst.X, inst.Y, inst.RotationDegrees));
+
+        vm.Model.Instances.Add(new LayoutInstance { CellRef = "../../Leaf", X = 100_000, Y = 0, Mag = 1.0 });
+        vm.SelectAllCommand.Execute(null);
+        vm.OnKeyDown(Key.Right, KeyModifiers.None);
+        Assert.Equal(0, vm.Model.Instances[0].X);
+        Assert.Equal(100_000 + vm.Model.SnapDbu, vm.Model.Instances[1].X);
+    }
+
     [Fact]
     public void NudgeArrowKey_WithInstanceSelected_MovesBySnapStep()
     {

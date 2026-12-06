@@ -612,7 +612,8 @@ of its body.</li>
 </ul>
 <p><strong>Side</strong> in the Properties panel shows which face a part is on — <em>mixed</em> when the selected parts are on
 different faces. Changing it turns each part over <strong>in place</strong>, about its own origin, rather than about
-the centre of the selection.</p>
+the centre of the selection. It appears only when the technology has bottom copper; an MMIC process has
+one face, so its layouts have no Side row.</p>
 <p><strong>Mirror</strong> is still a reflection on the same face: the part stays on its layers. Mirror also keeps
 text readable — a mirrored label moves to where the reflection carries it and still reads left to
 right.</p>
@@ -821,6 +822,9 @@ connector at the board edge, a part fixed for mechanical reasons;</li>
 <li><strong>copper you drew</strong> that joins it to something on the other side;</li>
 <li>otherwise, the side nearest port 1.</li>
 </ol>
+<p>A locked part also stays put while you edit: a drag, an arrow-key nudge, Rotate, Mirror and Flip leave it where it
+is and move the rest of the selection. Its fields in the Properties panel still take a typed value, and Alt-drag still
+makes a copy.</p>
 <p>If both sides are held, nothing moves and Messages warns with the gap left, for example <em>TL2 is 1000 µm
 longer; both sides are held (TL1 is locked; TL3 is locked). Left a 1000 µm gap at TL2 pin 2.</em> A locked part
 shows a small padlock on its selection outline; it is not drawn anywhere else.</p>

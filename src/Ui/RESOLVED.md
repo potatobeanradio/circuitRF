@@ -43249,3 +43249,20 @@ built-in tile is a 52 px bordered card (`CrfTileBorderBrush`) with the caption u
 that card and caption in the same 62 px slot; the card is what lights. `PaletteColumnWidthTests`' slot gate reads the
 new markup.
 
+## Live estimates, and no Side row on a process without a bottom face (2026-12-05)
+
+- Component Parameters' cell estimates are recomputed from each row's STAGED value as it is typed
+  (`OnRowStagedForEstimates`), and after every model change (`RefreshFromModel`), so a dimension edit moves R, L or C
+  at once. Before, they were computed only when the dialog opened.
+- The layout Inspector's Side row binds `LayoutEditorViewModel.HasBottomSurface`, the flip's own technology test
+  (`TechnologyRefusal`): on a technology with no bottom copper (an MMIC process) every choice of Bottom was refused,
+  so the row is hidden there rather than offered.
+
+## A locked placement stays put while editing (2026-12-05)
+
+`LayoutInstance.Locked` held a part only through Update Layout from Schematic; a drag, a nudge, Rotate, Mirror and Flip
+all read `_selectedInstanceIndices` directly and moved it anyway. They now take `MovableSelectedInstanceIndices`
+(beside `MovableSelectedIndices`, which already kept a locked bitmap still), the drag's live preview included, so the
+preview and the commit agree. Alt-drag duplication (`HasDuplicableSelection`) and the Properties fields stay open: a
+copy leaves the original where it is, and a typed value is deliberate.
+

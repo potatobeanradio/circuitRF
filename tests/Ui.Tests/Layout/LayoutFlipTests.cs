@@ -78,6 +78,7 @@ public sealed class LayoutFlipTests : IDisposable
         var t = ShippedTechnologies.Load(FourLayer);
         CreateChip(t);
         var (vm, _) = Editor(t, Board(new LayoutInstance { CellRef = "Chip" }));
+        Assert.True(vm.HasBottomSurface);              // the Inspector's Side row is shown
         vm.SelectInstance(0);
 
         Assert.True(vm.FlipSelection());
@@ -151,6 +152,7 @@ public sealed class LayoutFlipTests : IDisposable
         var (vm, sink) = Editor(t, board);
         vm.SelectInstance(0);
 
+        Assert.False(vm.HasBottomSurface);             // an MMIC-like process: the Inspector hides its Side row
         Assert.False(vm.FlipAvailability.CanExecute);
         Assert.False(vm.FlipSelection());
         Assert.Equal((10L, PlacementSide.Top, false), (board.Instances[0].X, board.Instances[0].Side, board.Instances[0].MirrorX));

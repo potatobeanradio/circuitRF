@@ -386,7 +386,8 @@ moves it to the other face:
 
 **Side** in the Properties panel shows which face a part is on — *mixed* when the selected parts are on
 different faces. Changing it turns each part over **in place**, about its own origin, rather than about
-the centre of the selection.
+the centre of the selection. It appears only when the technology has bottom copper; an MMIC process has
+one face, so its layouts have no Side row.
 
 **Mirror** is still a reflection on the same face: the part stays on its layers. Mirror also keeps
 text readable — a mirrored label moves to where the reflection carries it and still reads left to
@@ -596,6 +597,10 @@ one holding, in this order:
 2. a part with **no schematic link** touching it, such as a connector you placed by hand;
 3. **copper you drew** that joins it to something on the other side;
 4. otherwise, the side nearest port 1.
+
+A locked part also stays put while you edit: a drag, an arrow-key nudge, Rotate, Mirror and Flip leave it where it
+is and move the rest of the selection. Its fields in the Properties panel still take a typed value, and Alt-drag still
+makes a copy.
 
 If both sides are held, nothing moves and Messages warns with the gap left, for example *TL2 is 1000 µm
 longer; both sides are held (TL1 is locked; TL3 is locked). Left a 1000 µm gap at TL2 pin 2.* A locked part
