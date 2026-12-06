@@ -171,6 +171,9 @@ internal sealed class FitPoint
     public required C2[] S { get; init; }
     public required C2[] Y { get; init; }
     public required double Z0 { get; init; }
+    /// <summary>Measured other than common source, so <see cref="Y"/> is converted: its gate entries are the measurement's
+    /// noise when the gate sat behind a large bias resistor.</summary>
+    public bool Converted { get; init; }
 }
 
 [Flags]
@@ -201,6 +204,9 @@ internal sealed class NetworkFitProblem
         _coldBand = settings.ColdBand;
         _notes = notes;
     }
+
+    /// <summary>The forward-gate point the cold term reads, named or chosen.</summary>
+    public PointRef? ForwardPoint => _forward?.Ref;
 
     // ── Building the problem ──────────────────────────────────────────────────
 
@@ -248,7 +254,11 @@ internal sealed class NetworkFitProblem
                         s[k] = NetworkAlgebra.YToS(y[k], d.Z0);
                     }
                 }
-                points.Add(new FitPoint { Ref = new PointRef(set.Name, bp.PointId), Bias = bp, F = f, AxisKey = axis, S = s, Y = y, Z0 = d.Z0 });
+                points.Add(new FitPoint
+                {
+                    Ref = new PointRef(set.Name, bp.PointId), Bias = bp, F = f, AxisKey = axis, S = s, Y = y, Z0 = d.Z0,
+                    Converted = measuredAs != MeasuredConfiguration.CommonSource,
+                });
             }
         }
         if (points.Count == 0) throw new ModelingException("Network", "no data set holds S at the device plane or before it; there is nothing to fit to.");
@@ -295,9 +305,11 @@ internal sealed class NetworkFitProblem
         AtZeroVds(p) && p.Y[0].D.Real < 0.5 * p.Y[0].D.Magnitude;
 
     /// <summary>Forward gate: at the lowest frequency the input admittance is resistive, and the gate current (when
-    /// measured) flows in.</summary>
+    /// measured) flows in. A converted point's input admittance is not read: measured common gate behind a large gate-bias
+    /// resistor it is noise, and the forward points were refused at random by size. The stated gate current flowing in
+    /// says it instead.</summary>
     private static bool IsForward(FitPoint p) =>
-        AtZeroVds(p) && p.Y[0].A.Real > 0.5 * p.Y[0].A.Magnitude && !(p.Bias.Ig <= 0);
+        AtZeroVds(p) && (p.Converted ? p.Bias.Ig > 0 : p.Y[0].A.Real > 0.5 * p.Y[0].A.Magnitude && !(p.Bias.Ig <= 0));
 
     private static FitPoint? Choose(List<FitPoint> points, PointRef? named, Func<FitPoint, bool> test, bool lowest)
     {

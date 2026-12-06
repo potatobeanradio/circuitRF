@@ -213,9 +213,14 @@ drain, so the set's S11 is the source's reflection. The Validate step labels the
 A switch is used at `Vds` near zero in both polarities. Give the data on-state and off-state points there. With every
 S point at `Vds` = 0:
 
-- fit the network **ColdFet**, since **MultiBias** needs an active bias point;
+- fit the network **ColdFet**, since **MultiBias** needs an active bias point. A common-gate set's forward-gate point is
+  the one with the gate current flowing in: behind the bias resistor its converted gate admittance is noise;
 - lock `Lg` and `Rg`, which the bias resistor hides, and for a symmetric cell tie `Rd` to `Rs` and `Ld` to `Ls`;
-- use the **Depletion** charge template: a trained charge on one line of the bias plane knows nothing in `Vds`;
+- bound `Rs` so that `Rd + Rs` stays below the on-resistance the on-state S shows at the lowest frequency, and cap
+  `Ld` and `Ls` near the smaller sizes' values; a free fit can put the device's whole series inductance in the feeds;
+- use equation charges in the **Depletion** form: a trained charge on one line of the bias plane knows nothing in
+  `Vds`. The S-parameters see `Cgs` and `Cgd` only in series, so for a symmetric cell write the two junctions as an
+  `Expression` sharing one capacitance name, bounded per mm of gate;
 - lower the current step's `IdFloor` to about 0.03, so the off state's small currents count. Otherwise the fitted `Id`
   can take a negative output conductance at `Vds` = 0 just below pinch-off, which validation shows as |S11| above 1.
 

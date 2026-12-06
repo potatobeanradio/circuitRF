@@ -33781,6 +33781,16 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   Vds 0 just below pinch-off (the off state's currents weigh nothing beside 70 mA), an active model with |S11| up to
   1.02. `IdFloor` 0.03 restores isolation to within about 1 dB and leaves a passivity margin of −0.009 at one bias.
   Exchange symmetry is worse on such data: it drops every vds < 0 point, half of a switch's DC.
+- **The cold-FET forward point was refused at random by size.** `IsForward` read the converted gate admittance at the
+  lowest frequency (resistive = forward); behind the resistor that entry is noise, so the small sizes passed and the
+  four larger ones were refused although every on-state set reaches Vgs +1.6 V with the gate current flowing in
+  (≈ (1.6 − 0.7) V across 20 kΩ). A converted point (`FitPoint.Converted`) is now judged by its stated gate current
+  alone. Gate: `ColdFetExtractionTests.ACommonGateForwardPoint_IsFoundByItsGateCurrent`.
+- **The larger sizes then showed the fit's other freedoms.** With the gate floating at RF, S sees Cgs and Cgd only in
+  series: a free Depletion pair ran one junction to its bound (tens of pF). One capacitance name in both junctions, which
+  a symmetric cell has at Vds 0, fixes it. And a free cold fit put the whole device's series inductance in Ld = Ls
+  (185 pH each, against 20–35 pH at the other sizes) and Rd + Rs above the measured on-resistance. Both are settings,
+  not code: the MCP guidance and the Model Composer page say them.
 
 ## Cell estimates, and a library part dropped on a layout (2026-12-05)
 

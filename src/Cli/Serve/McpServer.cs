@@ -393,7 +393,15 @@ internal sealed class McpServer
                 "knows nothing in Vds, and check-charge then finds no grid site. Current: IdFloor about 0.03, so the off " +
                 "state's small currents carry weight; at the default 0.1 the fitted Id can take a negative gds at Vds 0 just " +
                 "below pinch-off, an active model that validate shows as |S11| above 1. Judge the off state by |dS| and " +
-                "S21 in dB: with |S11| near 1 a small |dS| reads as a VSWR in the hundreds.\n" +
+                "S21 in dB: with |S11| near 1 a small |dS| reads as a VSWR in the hundreds. " +
+                // Found on the larger switch sizes, where the fit ran to its bounds.
+                "With the gate floating at RF, S sees Cgs and Cgd only in series and cannot split them: for a symmetric " +
+                "cell write Qg and Qd as Expressions whose two junctions share one capacitance name (a name both charges " +
+                "use is one value), with Min/Max per mm of gate, else one of them runs to its bound. Bound the network " +
+                "too: Rd + Rs below the on-resistance the on-state S shows at the lowest frequency, start them from it " +
+                "rather than one value for every size, and cap Ld = Ls near the smaller sizes' values; a free fit put the " +
+                "whole device's series inductance in the feeds. Repeating the network fit from its own result can " +
+                "come out worse: keep the best pass.\n" +
                 // A model sampled from another simulator's design kit: the data is produced there, then checked here before
                 // anything is written.
                 "Model from another simulator's data: 1. reference topic=model-data -> the runs to make there (DC I-V, " +

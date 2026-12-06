@@ -1,4 +1,5 @@
 using CircuitRF.Design.Modeling;
+using CircuitRF.Engine.Modeling;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -65,5 +66,31 @@ public sealed class ColdFetExtractionTests(ITestOutputHelper output)
         var ex = Assert.Throws<ModelingException>(() =>
             NetworkFit.Run(cmc, doc, new Dictionary<string, NormalisedData> { ["bias"] = data }));
         Assert.Equal("Cold-FET: it needs a pinch-off point: S at Vds = 0 V with Vgs below threshold; none of the data is one.", ex.Message);
+    }
+
+    /// <summary>Measured common gate behind a large gate-bias resistor, the converted gate admittance is noise: the forward
+    /// point is found by its gate current flowing in, here with an admittance that reads capacitive.</summary>
+    [Fact]
+    public void ACommonGateForwardPoint_IsFoundByItsGateCurrent()
+    {
+        var (pinch, pinchCore) = SyntheticFetData.PinchOffPoint;
+        var cs = SyntheticFetData.Biased(SyntheticFetData.ClassicNetwork, "classic", Freqs, 0,
+                                         (pinch, pinchCore), (new BiasPoint("forward", 1.5, 0, 2e-5, 0), pinchCore));
+        var s = cs.S!.ToArray();
+        for (int b = 0; b < s.Length; b += 4)
+        {
+            var g = NetworkAlgebra.YToS(TerminalConfiguration.Convert(NetworkAlgebra.SToY(new C2(s[b], s[b + 1], s[b + 2], s[b + 3]), 50),
+                                                                       MeasuredConfiguration.CommonSource, MeasuredConfiguration.CommonGate), 50);
+            (s[b], s[b + 1], s[b + 2], s[b + 3]) = (g.A, g.B, g.C, g.D);
+        }
+        var (cmc, doc) = SyntheticFetData.Document("classic-shell", new NetworkFitSettings { Method = NetworkFitMethod.ColdFet },
+                                                   Elements.ToDictionary(e => e.Key, e => e.Value.Start));
+        doc = doc with { DataSets = [doc.DataSets[0] with { Conditions = doc.DataSets[0].Conditions with { Configuration = MeasuredConfiguration.CommonGate } }] };
+
+        var problem = NetworkFitProblem.Build(cmc, doc, new Dictionary<string, NormalisedData> { ["bias"] = new NormalisedData
+        {
+            Points = cs.Points, Ports = 2, FrequenciesHz = cs.FrequenciesHz, S = s, Z0 = 50,
+        } });
+        Assert.Equal(new PointRef("bias", "forward"), problem.ForwardPoint);
     }
 }

@@ -371,9 +371,14 @@ drain, so the set's S11 is the source's reflection. The Validate step labels the
 <p>A switch is used at <code>Vds</code> near zero in both polarities. Give the data on-state and off-state points there. With every
 S point at <code>Vds</code> = 0:</p>
 <ul>
-<li>fit the network <strong>ColdFet</strong>, since <strong>MultiBias</strong> needs an active bias point;</li>
+<li>fit the network <strong>ColdFet</strong>, since <strong>MultiBias</strong> needs an active bias point. A common-gate set's forward-gate point is
+the one with the gate current flowing in: behind the bias resistor its converted gate admittance is noise;</li>
 <li>lock <code>Lg</code> and <code>Rg</code>, which the bias resistor hides, and for a symmetric cell tie <code>Rd</code> to <code>Rs</code> and <code>Ld</code> to <code>Ls</code>;</li>
-<li>use the <strong>Depletion</strong> charge template: a trained charge on one line of the bias plane knows nothing in <code>Vds</code>;</li>
+<li>bound <code>Rs</code> so that <code>Rd + Rs</code> stays below the on-resistance the on-state S shows at the lowest frequency, and cap
+<code>Ld</code> and <code>Ls</code> near the smaller sizes' values; a free fit can put the device's whole series inductance in the feeds;</li>
+<li>use equation charges in the <strong>Depletion</strong> form: a trained charge on one line of the bias plane knows nothing in
+<code>Vds</code>. The S-parameters see <code>Cgs</code> and <code>Cgd</code> only in series, so for a symmetric cell write the two junctions as an
+<code>Expression</code> sharing one capacitance name, bounded per mm of gate;</li>
 <li>lower the current step's <code>IdFloor</code> to about 0.03, so the off state's small currents count. Otherwise the fitted <code>Id</code>
 can take a negative output conductance at <code>Vds</code> = 0 just below pinch-off, which validation shows as |S11| above 1.</li>
 </ul>
