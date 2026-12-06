@@ -455,7 +455,14 @@ public static class C3dComponentPorts
         var placed = EmPartPads.Project(view, frame.DocumentPath, tech.Tech, frame.World);
         if (placed.Refusal is { } refusal) return new BoardParts([], refusal);
         notes.AddRange(placed.Notes.Select(n => $"{Path.GetFileName(frame.DocumentPath)}: {n}"));
-        return new BoardParts([.. placed.Parts.Select(p => new Part(p, frame))], null);
+        // Issue 118 — a top-level placement that is not a footprint (a module such as a pad cell, or a device) is a cell instance,
+        // not a part, as EmPartPads.Select reads it on a Planar run: its two pins are no pad pair, and "*" built a port across
+        // the closest gap between them, on top of the port of the part inside it that owns that gap.
+        var instances = view.Instances.Count > 0
+            ? EmCellInstances.Project(view, frame.DocumentPath, tech.Tech, C3dTransform.Identity, null)
+            : EmCellInstanceSet.Empty;
+        return new BoardParts([.. placed.Parts.Where(p => instances.At(p.Refdes) is not { Depth: 0 } top || top.Kind == EmInstanceKind.Footprint)
+                                              .Select(p => new Part(p, frame))], null);
     }
 
     /// <summary>Why <paramref name="part"/> is outside its layout's solve region, the Planar sentence (EmPlanarComponentPorts);

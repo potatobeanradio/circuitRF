@@ -83,7 +83,8 @@ public static class GroundPourPlanner
     /// either side of the strip, so five keeps the plane's edge out of it.</summary>
     public const double DefaultMarginHeights = 5;
 
-    /// <summary>How far a pour bounded by the board outline is pulled back from the board's edge, µm.</summary>
+    /// <summary>How far a pour bounded by the board outline is pulled back from the board's edge, µm: not at an edge the
+    /// artwork reaches, such as a line run to the edge for a launch.</summary>
     public const double OutlinePullbackMicrons = 250;
 
     /// <summary>
@@ -101,7 +102,7 @@ public static class GroundPourPlanner
     /// before its command runs — plus the <paramref name="extra"/> regions its ground vias need covered (designer
     /// feedback round 11). A ground conductor named only by an extra region, with no line returning through it, is
     /// poured too: a ground via has to land on something. When the technology names a board outline and the layout
-    /// draws one, the pour fills it, <see cref="OutlinePullbackMicrons"/> in from the edge; otherwise it reaches
+    /// draws one, the pour fills it, <see cref="OutlinePullbackMicrons"/> in from each edge that no artwork reaches; otherwise it reaches
     /// <paramref name="marginHeights"/> substrate heights beyond everything it covers — a workspace's choice, passed
     /// in, since a preference is an argument here.
     /// </summary>
@@ -169,7 +170,6 @@ public static class GroundPourPlanner
         foreach (var r in extra)
             if (r.Ground.DrawingLayers.Count > 0 && !r.Region.IsEmpty) Note(r.Ground, r.Region, r.SubstrateHeightMeters, 0);
 
-        var outline = OutlineBox(shapes, technology, view.DbuPerMicron);
         var pours = new List<GroundPour>();
         var leftAlone = new List<StackupLayer>();
         foreach (string name in order)
@@ -183,6 +183,7 @@ public static class GroundPourPlanner
             }
 
             long margin = (long)Math.Ceiling(marginHeights * maxH * 1e6 * view.DbuPerMicron);
+            var outline = OutlineBox(shapes, technology, view.DbuPerMicron, ground, region);
             var outer = outline ?? new Bbox(region.MinX - margin, region.MinY - margin, region.MaxX + margin, region.MaxY + margin);
             var (clearances, joined, groundVias) = Clearances(view, snapshots, shapes, instances, technology, ground, outer);
             if (holes.TryGetValue(name, out var cellGround)) clearances.AddRange(cellGround);
@@ -238,8 +239,12 @@ public static class GroundPourPlanner
 
     /// <summary>The board outline's extent, pulled back from the edge — or null when the technology names no outline
     /// layer or nothing is drawn on one. The outline layers are <see cref="Em3d.Em3dGenerator.BoardOutlineLayers"/>'s,
-    /// the one place that names them.</summary>
-    private static Bbox? OutlineBox(IReadOnlyList<LayoutShape> shapes, Technology technology, int dbuPerMicron)
+    /// the one place that names them.
+    /// <para>Issue 118 — a side is not pulled back where copper the plane is under reaches it (<paramref name="covered"/>, or
+    /// artwork drawn on another conductor): a line run to the board's edge is an edge launch, and with the plane stopping short
+    /// of its end the line has no return there, so a port at that end has nothing to end on and a 3D run refuses it.</para></summary>
+    private static Bbox? OutlineBox(IReadOnlyList<LayoutShape> shapes, Technology technology, int dbuPerMicron,
+                                    StackupLayer ground, Bbox covered)
     {
         var layers = Em3d.Em3dGenerator.BoardOutlineLayers(technology);
         if (layers.Count == 0) return null;
@@ -247,8 +252,20 @@ public static class GroundPourPlanner
         foreach (var s in shapes)
             if (layers.Contains(s.Layer)) box = box.Union(LayoutGeometry.BboxOf(s));
         if (box.IsEmpty) return null;
+
+        var copperLayers = technology.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor && l.Name != ground.Name)
+                                     .SelectMany(l => l.DrawingLayers).ToHashSet();
+        var copper = covered;
+        foreach (var s in shapes)
+            if (s is not LabelShape and not ViaShape && s.Generated is null && copperLayers.Contains(s.Layer))
+                copper = copper.Union(LayoutGeometry.BboxOf(s));
+
         long pull = (long)Math.Round(OutlinePullbackMicrons * dbuPerMicron);
-        var inset = new Bbox(box.MinX + pull, box.MinY + pull, box.MaxX - pull, box.MaxY - pull);
+        bool reaches = !copper.IsEmpty;
+        var inset = new Bbox(reaches && copper.MinX < box.MinX + pull ? box.MinX : box.MinX + pull,
+                             reaches && copper.MinY < box.MinY + pull ? box.MinY : box.MinY + pull,
+                             reaches && copper.MaxX > box.MaxX - pull ? box.MaxX : box.MaxX - pull,
+                             reaches && copper.MaxY > box.MaxY - pull ? box.MaxY : box.MaxY - pull);
         return inset.IsEmpty ? box : inset;
     }
 

@@ -42,6 +42,27 @@ public sealed class NestedFootprintPortTests
         Assert.Equal(["X1_R1", "X1_R2", "X1_R3", "X2_R1", "X2_R2", "X2_R3"], names);
     }
 
+    /// <summary>Issue 118 — "*" on a 3D setup of the same board took the two Pad instances as two-pad parts as well, built a port
+    /// across the gap closest to each Pad's IN and OUT pins, and refused the run because X1's port lay on X1/R2's sheet. A module is a
+    /// cell instance, not a part, as on a Planar run: "*" builds the six resistors' ports and nothing else, as naming them does.</summary>
+    [Fact]
+    public void Everything_OnA3DSetup_TakesTheResistorsAndNotThePadsThemselves()
+    {
+        string ws  = Path.Combine(PalaceBackendTests.RepoRoot(), "examples", "Hierarchy");
+        string cem = Path.Combine(ws, "em", "Board.cem");
+        var setup  = new EmSetup { Name = "Board", LayoutRef = "Board/layout/Board.clay", Solver3D = Em3dSolverId.Emerge,
+                                   ComponentPorts = [new EmComponentPort(EmSetup.AllComponents)] };
+        var resolved = EmSetupResolver.Resolve(cem, setup.LayoutRef, WorkspaceRootFinder.FindAncestorCws(ws), new TechnologyCache());
+        using var generated = GeneratedCellsRun.Prepare(resolved.LayoutPath!);
+
+        var all = CircuitRF.Design.ThreeD.Em3dSetupProblem.Of(setup, resolved.Source!, resolved.Source!.Technology!);
+
+        Assert.True(all.Ok, all.Refusal);
+        string[] expected = ["X1/R1", "X1/R2", "X1/R3", "X2/R1", "X2/R2", "X2/R3"];
+        Assert.Equal(expected, all.ComponentPorts!.Ports.Where(p => p.Ok).Select(p => p.Refdes).ToArray());
+        Assert.Equal(6, all.Problem!.Ports.Count);
+    }
+
     [Fact]
     public void TheCoSimulation_GivesEachNestedResistor_ItsPadsValueAtThatPadsAttenuation()
     {

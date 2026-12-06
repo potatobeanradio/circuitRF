@@ -33821,3 +33821,26 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   layout editor alone must register them itself, or every kit part reads "not registered in this workspace"
   (UiSnapshot `--place-part` does).
 
+## Issue 118 — "*" on a 3D setup took a module instance as a part; a pour pulled back from a launch edge (2026-12-06)
+
+- **A module is a cell instance, not a part, on a 3D run too.** `EmPartPads.Project` lists every top-level placement that
+  has pins, so on the Hierarchy board it lists the two Pad modules `X1` and `X2`, each with its `IN` and `OUT` pins as
+  two "pads". A Planar run never built them: `EmPartPads.Select` is handed the instance set there and takes a top-level
+  placement as a part only when its kind is `Footprint`. The 3D build (`C3dComponentPorts.Build`) calls `Select` without
+  the instance set, so `"*"` built ports `X1` and `X2` across the gap nearest each module's two pins. `X1`'s landed on
+  `X1/R2`'s gap and the run was refused as two ports on one sheet. Naming the six resistors worked because the explicit
+  list never named a module. `C3dComponentPorts.Board` now keeps the same rule: a top-level part whose instance is not a
+  footprint is dropped from the 3D part list (the cut still takes a device instance by path). The setup panel already hid
+  such rows (`RebuildComponentPortRows` skips a part whose refdes is an instance path), so the list the user ticked and the
+  ports the run built differed, and only under `"*"`.
+- **An outline-bounded pour stops 250 µm short of every edge, including one a line runs to.** That is a manufacturing
+  pull-back, and on an edge-launch board it leaves no plane under the line's end: a 3D edge port there is refused ("its
+  metal stops 250 µm short of the port's end of the line"), and a pour extended by hand is redrawn by the next Update
+  Layout, since it is generated copper. `GroundPourPlanner.OutlineBox` now pulls back only the sides that no artwork
+  reaches: the covered line regions, plus ungenerated copper drawn on any other conductor (a drawn launch stub). Only the
+  Hierarchy board among the shipped examples has an outline-bounded pour; its `Board.clay` is the planner's new output,
+  byte for byte, so `HierarchyExampleTests.UpdateLayoutFromSchematic_AgainChangesNothing` still holds.
+- **Not fixed: a 3D result of that board is not passive.** EMerge at Draft and at Standard gives σ_max(S) up to 1.04
+  over the band on the 8-port (two edge ports, six 250 µm component ports). The two edge ports alone are passive, and so
+  are the six component ports alone; the excess is between the two kinds. The Planar result of the same board is passive. The co-simulation through it still reads −9.00 dB at 0.1 GHz and −9.31 dB at
+  6 GHz against the circuit's −9.01 and −9.10.

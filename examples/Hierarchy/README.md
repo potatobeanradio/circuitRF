@@ -141,9 +141,29 @@ stackup in the technology turns the 2D artwork into substrate, ground plane, tra
 vias, so editing Pad's layout changes the 3D assembly two levels up. What a 3D view cannot hold is
 its own 3D view, because a cell can't contain itself.
 
-The 3D views have **no EM setup**: a land pattern is copper only, with no resistor body, so a
-full-wave solve of this board would model an open circuit where each resistor should be. They are
-here to show the hierarchy. The **3D Package** and **3D Connector** examples cover solving one.
+The 3D views have **no EM setup**. They are here to show the hierarchy. The **3D Package** and
+**3D Connector** examples cover solving one.
+
+## 4. Solving the board, with the resistors in hierarchy
+
+A land pattern is copper only, with no resistor body, so the board is solved with each resistor as
+a **component port**: a port across the part's own pads, which you never draw. The
+**PCB Component Ports** example shows the method on a flat board. Here it works through hierarchy.
+
+1. On Board's layout, draw edge ports `P1` and `P2` at the two line ends, on the board's edges.
+2. Make an EM setup on Board's layout. Under **Component ports**, tick **Every part and device
+   (\*)**. It finds the six resistors inside the two Pads, `X1/R1` to `X2/R3`, named by their path
+   as LVS names them. `X1` and `X2` are modules, not parts, so they get no port of their own.
+   **Check** builds all six on the Planar solver and on each 3D solver.
+3. Simulate. The run makes a cell named after the setup's Output name, ending in `_cosim`: the
+   board's 8-port result with each resistor across its own port, at the value its Pad gives it.
+   `X1`'s resistors take `dB = 3` and `X2`'s take `dB = 6`, so simulating that cell gives the
+   attenuator's 9 dB with the board's own effects in it.
+
+The ground plane on Board reaches the board's edge under the two launches and stops 250 µm short
+of the other two edges. A 3D edge port is a sheet from the line's end down to the plane, so it
+needs the plane under that end. Update Layout from Schematic draws the plane that way because the
+lines run to those two edges.
 
 ## Things to try
 

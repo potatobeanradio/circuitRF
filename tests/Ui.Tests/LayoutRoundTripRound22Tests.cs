@@ -188,6 +188,34 @@ public sealed class LayoutRoundTripRound22Tests : IDisposable
         Assert.Equal(0, bounded.MarginDbu);
     }
 
+    /// <summary>Issue 118 — an outline-bounded pour is pulled back from the board's edge except where the artwork reaches it: a line
+    /// run to the edge for a launch keeps the plane under its end, or an edge port there has no return and a 3D run refuses it.</summary>
+    [Fact]
+    public void AnOutlinePour_ReachesTheEdge_ALineRunsTo_AndIsPulledBackFromTheRest()
+    {
+        var tech = ShippedTechnologies.Load("pcb-4layer_FR-4_62mil_1oz");
+        var ground = tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor && l.IsGroundReference);
+        var top = tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor && l.Name != ground.Name).DrawingLayers[0];
+        var outlineLayer = CircuitRF.Design.Layout.Em3d.Em3dGenerator.BoardOutlineLayers(tech).First();
+        long pull = Um(GroundPourPlanner.OutlinePullbackMicrons);
+
+        Bbox PourWith(bool launch)
+        {
+            var view = new LayoutView();
+            view.Shapes.Add(Rect(outlineLayer, 0, Um(-5000), Um(20000), Um(5000)));
+            if (launch)
+                view.Shapes.Add(new PathShape { Layer = top, Width = Um(1000), Xy = [0, 0, Um(5000), 0] });
+            var region = new GroundPourRegion(ground, new Bbox(Um(5000), Um(-1000), Um(15000), Um(1000)), 1e-3);
+            var outcome = GroundPourPlanner.Plan(view, tech, _dir, view.Shapes, view.Instances, [region]);
+            var pour = Assert.Single(outcome.Pours);
+            Assert.True(pour.BoundedByOutline);
+            return pour.Shapes.Select(LayoutGeometry.BboxOf).Aggregate(Bbox.Empty, (a, b) => a.Union(b));
+        }
+
+        Assert.Equal(new Bbox(pull, Um(-5000) + pull, Um(20000) - pull, Um(5000) - pull), PourWith(launch: false));
+        Assert.Equal(new Bbox(0, Um(-5000) + pull, Um(20000) - pull, Um(5000) - pull), PourWith(launch: true));
+    }
+
     private static string Serialized(IEnumerable<LayoutShape> shapes)
     {
         var view = new LayoutView();
