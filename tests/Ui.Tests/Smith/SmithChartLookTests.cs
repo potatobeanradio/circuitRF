@@ -514,6 +514,28 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
             Assert.Matches($@">\s*{Regex.Escape(text)}\s*<", svg);
     }
 
+    /// <summary>The outermost ring's circle is drawn on the edge of the box the rings are clipped to, so that box
+    /// has to hold the circle's stroke: clipped at the ring band itself, the box ran through the middle of the line
+    /// and cut its outer half off where the circle touches the box, at its top, bottom and sides.</summary>
+    [Fact]
+    public void TheOutermostRingsCircle_FitsInsideItsClip_StrokeAndAll()
+    {
+        string svg = Svg(SmithPlot(1.0, SmithChartLook.Default with { RingTowardGenerator = true }), RenderTheme.Light);
+        static double A(System.Text.RegularExpressions.Match m, string name) => double.Parse(Regex.Match(m.Value, $@"\b{name}=""([-0-9.eE]+)""").Groups[1].Value,
+                                                              System.Globalization.CultureInfo.InvariantCulture);
+
+        // The ring's circle is the largest drawn; its outer edge is half its stroke beyond its radius.
+        var ring = Regex.Matches(svg, "<ellipse[^>]*>").MaxBy(m => A(m, "rx"))!;
+        var shift = Regex.Match(ring.Value, @"translate\(([-0-9.eE]+)[ ,]([-0-9.eE]+)\)");
+        double tx = shift.Success ? double.Parse(shift.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        double ty = shift.Success ? double.Parse(shift.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        double cx = A(ring, "cx") + tx, cy = A(ring, "cy") + ty, r = A(ring, "rx") + A(ring, "stroke-width") / 2;
+
+        var clips = Regex.Matches(svg, @"<clipPath[^>]*>\s*<rect[^>]*>").Select(m => (X: A(m, "x"), Y: A(m, "y"), W: A(m, "width"), H: A(m, "height"))).ToList();
+        output.WriteLine($"circle ({cx:F2}, {cy:F2}) r {r:F3} with its stroke; clips {string.Join(", ", clips.Select(c => $"[{c.X:F2}, {c.Y:F2}, {c.W:F2} x {c.H:F2}]"))}");
+        Assert.Contains(clips, c => c.X <= cx - r && c.Y <= cy - r && c.X + c.W >= cx + r && c.Y + c.H >= cy + r);
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  Frame time
     // ═════════════════════════════════════════════════════════════════════════

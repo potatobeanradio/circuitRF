@@ -383,8 +383,11 @@ namespace CircuitRF.Render.DataDisplay
 
             // The rings go wherever the disc goes, and a zoomed-in disc's rim is off the plot: they are
             // kept to the box the viewport reserved for them, so they never reach the title or the rows.
-            var clip = SKRect.Inflate(PlotRenderer.ViewportClipRect(tf.Viewport, canvasSize),
-                                      band * look.RingCount, band * look.RingCount);
+            // The outermost circle is drawn ON that box's edge, so the box takes its stroke too: clipped at
+            // the band, the outer half of the line (and its antialiasing) was cut flat where the circle
+            // touches the box.
+            float reach = band * look.RingCount + line.StrokeWidth + 1f;
+            var clip = SKRect.Inflate(PlotRenderer.ViewportClipRect(tf.Viewport, canvasSize), reach, reach);
             canvas.Save();
             canvas.ClipRect(clip);
 
