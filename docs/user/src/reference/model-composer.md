@@ -1334,7 +1334,7 @@ opens on the value stored in the document or its default; **Apply** stores them.
 | Option | What it sets |
 |---|---|
 | Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S and the PA classes. Leaving one out skips its runs too, and the PA classes are the slow one |
-| S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current |
+| S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current. `"SBiases": "all"` in the document, or `--s-biases all` on the command line, compares every measured bias |
 | C–V curves at Vds, at Vgs | The fixed voltage of each C–V curve. None chosen: five spread over the data |
 | PA classes | Which classes (B, J, J\*, F, F⁻¹) are loadpulled with the model, and at what frequency and bias |
 | R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short |
@@ -1343,7 +1343,9 @@ opens on the value stored in the document or its default; **Apply** stores them.
 | Compression | How far into compression each load is driven before its performance is read, in dB |
 
 **Generate** stores the options as **Apply** does, then runs and writes the report; **Export PDF…** writes it as one
-PDF. Closing the dialog without either leaves the document's options as they were.
+PDF. A section with more plots than a page holds at a readable size continues on further pages. In a document over
+several sizes, the Charge and C–V sections compare the base size's capacitances (or the best-measured size's, when the
+base was not measured), and every size is compared in the S section. Closing the dialog without either leaves the document's options as they were.
 
 The choices are the data's own values. The S biases are boxes laid out as the bias plane, Vds across and Vgs down;
 hover over one for its bias, tick the ones to compare. A very irregular plan, which would need more than 2,500 boxes,

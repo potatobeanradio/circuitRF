@@ -47,4 +47,20 @@ public sealed class ChargeLineIntegralTests
                 Assert.True(Math.Abs(a[k] - b[k] - expected) < 1e-21, $"({Vgs[i]}, {Vds[j]}): {a[k] - b[k]:E4} vs {expected:E4}");
             }
     }
+
+    /// <summary>A leg's work is bounded: an integrand that never settles (an interpolant oscillating between near-coincident
+    /// sites — a multi-size report once spent over an hour here) stops at <see cref="LineIntegral.MaxEvaluations"/>, and a
+    /// NaN stops at once instead of refining to depth 40.</summary>
+    [Fact]
+    public void AnUnsettledOrNaNIntegrand_StopsWithinItsBudget()
+    {
+        int calls = 0;
+        double Wild(double v) { calls++; return Math.Sin(1e7 * v * v) * 1e-12; }
+        LineIntegral.Integrate(Wild, -2, 0.5, 1e-30);
+        Assert.InRange(calls, 1, LineIntegral.MaxEvaluations);
+
+        calls = 0;
+        Assert.True(double.IsNaN(LineIntegral.Integrate(v => { calls++; return double.NaN; }, -2, 0.5, 1e-24)));
+        Assert.True(calls <= 5, $"{calls} evaluations of a NaN");
+    }
 }

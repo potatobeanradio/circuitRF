@@ -91,6 +91,7 @@ internal static class Model
         ("--tolerance",      "Key=value",                 ["validate"]),
         ("--pdf",            "file.pdf",                  ["report"]),
         ("--sections",       "s,s",                       ["report"]),
+        ("--s-biases",       "all|vgs,vds;vgs,vds",       ["report"]),
         ("--classes",        "B,J,F,FInverse",            ["report"]),
         ("--source-2f0",     "re,im",                     ["report"]),
         ("--ropt",           "ohms",                      ["report"]),
@@ -614,6 +615,20 @@ internal static class Model
         bool changed = false;
         void Set(string key, JsonNode value) { json[key] = value; changed = true; }
         if (a["--sections"] is { } sections) Set("Sections", new JsonArray([.. Split(sections).Select(s => (JsonNode)s)]));
+        if (a["--s-biases"] is { } sb)
+        {
+            if (sb.Trim() == "all") Set("SBiases", "all");
+            else
+            {
+                var pairs = new JsonArray();
+                foreach (string pair in sb.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!Numbers("--s-biases", pair, 2, out var b, out int r)) return r;
+                    pairs.Add(new JsonArray(b[0], b[1]));
+                }
+                Set("SBiases", pairs);
+            }
+        }
         if (a["--classes"] is { } classes) Set("Modes", new JsonArray([.. Split(classes).Select(s => (JsonNode)s)]));
         if (a["--freq"] is { } freq) { if (!Number("--freq", freq, out double f, out int r)) return r; Set("FrequencyHz", f); }
         if (a["--bias"] is { } bias) { if (!Numbers("--bias", bias, 2, out var b, out int r)) return r; Set("Vgs", b[0]); Set("Vds", b[1]); }

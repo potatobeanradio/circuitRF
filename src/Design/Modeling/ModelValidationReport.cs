@@ -59,6 +59,9 @@ public sealed record ReportOptions
     /// highest drain current of each set.</summary>
     public IReadOnlyList<(double Vgs, double Vds)> SBiases { get; init; } = [];
 
+    /// <summary>Every measured bias of each S set, in place of <see cref="SBiases"/> (the document's <c>"SBiases": "all"</c>).</summary>
+    public bool SEveryBias { get; init; }
+
     /// <summary>The fixed drain and gate voltages of the C–V families; empty: five spread over the data.</summary>
     public IReadOnlyList<double> FixedVds { get; init; } = [];
     public IReadOnlyList<double> FixedVgs { get; init; } = [];
@@ -117,6 +120,9 @@ public sealed record ReportOptions
             ? [.. CurrentFitSettings.Names(mn, $"{f}.Modes").Select(m => Enum.TryParse<PaClass>(m, out var v) ? v
                 : throw new CmcFormatException($"{f}.Modes", $"'{m}' is not one of {string.Join(", ", Enum.GetNames<PaClass>())}."))]
             : d.Modes;
+        bool every = o["SBiases"] is JsonValue sv && (sv.TryGetValue(out string? word)
+            ? word == "all" ? true : throw new CmcFormatException($"{f}.SBiases", $"'{word}' is not a list of [vgs, vds] pairs or \"all\".")
+            : throw new CmcFormatException($"{f}.SBiases", "expected a list of [vgs, vds] pairs or \"all\"."));
         var biases = o["SBiases"] is JsonArray ba
             ? [.. ba.Select((x, i) => CurrentFitSettings.Pair(x!, $"{f}.SBiases[{i}]"))] : new List<(double, double)>();
         return new ReportOptions
@@ -124,7 +130,7 @@ public sealed record ReportOptions
             Dc = sections.Contains("Dc"), Thermal = sections.Contains("Thermal"), Charge = sections.Contains("Charge"),
             CapacitanceSlices = sections.Contains("CapacitanceSlices"), SParams = sections.Contains("SParams"),
             PaModes = sections.Contains("PaModes"),
-            SBiases = biases, FixedVds = Ns("FixedVds"), FixedVgs = Ns("FixedVgs"), Modes = modes,
+            SBiases = biases, SEveryBias = every, FixedVds = Ns("FixedVds"), FixedVgs = Ns("FixedVgs"), Modes = modes,
             FrequencyHz = N("FrequencyHz"), Vgs = N("Vgs"), Vds = N("Vds"), MaxHarmonic = (int)(N("MaxHarmonic") ?? d.MaxHarmonic),
             SourceZ = Z("SourceZ"), Source2f0 = Z("Source2f0"), RoptOhms = N("RoptOhms"),
             GammaRadius = N("GammaRadius") ?? d.GammaRadius, Rings = (int)(N("Rings") ?? d.Rings), Spokes = (int)(N("Spokes") ?? d.Spokes),
@@ -139,7 +145,8 @@ public sealed record ReportOptions
         var o = new JsonObject();
         bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes];
         if (on.Any(x => !x)) o["Sections"] = new JsonArray([.. SectionNames.Where((_, i) => on[i]).Select(s => (JsonNode)s)]);
-        if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
+        if (SEveryBias) o["SBiases"] = "all";
+        else if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
         if (FixedVds.Count > 0) o["FixedVds"] = new JsonArray([.. FixedVds.Select(v => (JsonNode)v)]);
         if (FixedVgs.Count > 0) o["FixedVgs"] = new JsonArray([.. FixedVgs.Select(v => (JsonNode)v)]);
         if (!Modes.SequenceEqual(d.Modes)) o["Modes"] = new JsonArray([.. Modes.Select(m => (JsonNode)m.ToString())]);
@@ -233,11 +240,14 @@ public static class ModelValidationReport
         if (options.Charge || options.CapacitanceSlices)
         {
             ChargeData? charges = null;
+            var (chargeIntrinsic, chargeSize) = OneSize(ctx.Doc, ctx.Data, ctx.Intrinsic);
+            string[] sizeLine = chargeSize is null ? [] :
+                [$"Size: {chargeSize}'s points only, the capacitances at the base periphery; every size is compared in the S section"];
             // Typed charges (MC-18) are constants with no measurement to draw them against: one line says what they are.
             if (ChargeFit.Record(doc)?.Typed is { } typed) sections.Add(Note("Charge", $"Charge: typed — {typed.Text}."));
             else
             {
-                try { charges = ChargeFit.Gather(doc, data, ctx.Intrinsic, ChargeFit.Settings(doc), []); }
+                try { charges = ChargeFit.Gather(doc, data, chargeIntrinsic, ChargeFit.Settings(doc), []); }
                 catch (ModelingException ex) { sections.Add(Note("Charge", $"Charge: not reported — {ex.Message}")); }
             }
             if (charges is not null)
@@ -250,10 +260,10 @@ public static class ModelValidationReport
                     double[] vds = Regrid.Axis(poly.Min(p => p.Vds), poly.Max(p => p.Vds), ChargeConstituentSettings.DefaultGridStep);
                     var anchor = ChargeFit.Record(ctx.Doc)?.Anchor ?? ChargeFit.Anchor(charges, ChargeFitSettings.Default, []);
                     var cs = ChargeSurface(program, charges, anchor, vgs, vds, ctx.Rc);
-                    sections.Add(cs with { Conditions = [ChargeSets(ctx), .. cs.Conditions] });
+                    sections.Add(cs with { Conditions = [ChargeSets(ctx), .. sizeLine, .. cs.Conditions] });
                 }
                 if (options.CapacitanceSlices && Slices(program, charges, options) is var cv)
-                    sections.Add(cv with { Conditions = [ChargeSets(ctx), .. cv.Conditions] });
+                    sections.Add(cv with { Conditions = [ChargeSets(ctx), .. sizeLine, .. cv.Conditions] });
             }
         }
         if (options.SParams && validation.Items.Any(i => i.Kind == ValidationKind.SParams))
@@ -292,6 +302,45 @@ public static class ModelValidationReport
             Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys]))],
         };
         return new ModelReport(validation.ModelPath, sections) { Card = card };
+    }
+
+    /// <summary>
+    /// The intrinsic data the Charge and C–V sections read. One size: the data as it is. Several sizes (MC-FAM): one size's
+    /// points — the base's, or the size with the most usable points when the base was not measured — every other point
+    /// excluded. Each size's capacitances are at the base periphery already, but they differ from size to size by what the
+    /// periphery rules leave (an edge capacitance per finger), so an interpolant through all of them oscillates between
+    /// near-coincident sites at one bias, and the line integral over it never settles (a CPW family of ten sizes ran over
+    /// an hour; an E-mode family gave NaN). The model's charges are the base core's, so the base size is what they are
+    /// judged against; every size is compared in the S section.
+    /// </summary>
+    internal static (IntrinsicResult Intrinsic, DeviceSize? Size) OneSize(CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
+                                                                           IntrinsicResult intrinsic)
+    {
+        if (!DeviceSizes.IsFamily(doc, data)) return (intrinsic, null);
+        var b = DeviceSizes.Base(doc);
+        var usable = new Dictionary<string, (DeviceSize Size, int Points)>(StringComparer.Ordinal);
+        foreach (var ds in intrinsic.Sets.Values.Where(d => d.Contains("C11") && d.Contains("Excluded")))
+        {
+            double[] ex = ds["Excluded"].RealValues;
+            var sizes = DeviceSizes.SizesOf(ds, ex.Length, b);
+            for (int p = 0; p < ex.Length; p++)
+                if (ex[p] == 0) usable[sizes[p].Key] = (sizes[p], (usable.TryGetValue(sizes[p].Key, out var u) ? u.Points : 0) + 1);
+        }
+        if (usable.Count == 0) return (intrinsic, null);
+        var chosen = b is not null && usable.ContainsKey(b.Key) ? b : usable.Values.OrderByDescending(u => u.Points).First().Size;
+        var sets = new Dictionary<string, DataSet>(StringComparer.Ordinal);
+        foreach (var (name, ds) in intrinsic.Sets)
+        {
+            if (!ds.Contains("Excluded")) { sets[name] = ds; continue; }
+            var excluded = ds["Excluded"];
+            var sizes = DeviceSizes.SizesOf(ds, excluded.RealValues.Length, b);
+            var copy = new DataSet();
+            foreach (var (cube, value) in ds.Cubes) copy.Add(cube, value);
+            copy.Add("Excluded", new DataCube([excluded.Axes[0]],
+                [.. excluded.RealValues.Select((v, p) => v != 0 || !sizes[p].Same(chosen) ? 1.0 : 0.0)]));
+            sets[name] = copy;
+        }
+        return (new IntrinsicResult(sets, intrinsic.Notes), chosen);
     }
 
     /// <summary>The sets the capacitances came from, as a condition line.</summary>
@@ -424,7 +473,9 @@ public static class ModelValidationReport
         {
             double[] vgs = item.Data["Vgs"].RealValues, vds = item.Data["Vds"].RealValues, dS = item.Data["dS"].RealValues;
             var picked = new List<int>();
-            if (o.SBiases.Count > 0)
+            if (o.SEveryBias)
+                picked.AddRange(Enumerable.Range(0, vgs.Length).Where(k => double.IsFinite(dS[k])).OrderBy(k => vds[k]).ThenBy(k => vgs[k]));
+            else if (o.SBiases.Count > 0)
                 foreach (var (g, d) in o.SBiases)
                     picked.Add(Enumerable.Range(0, vgs.Length).MinBy(k => Math.Pow(vgs[k] - g, 2) + Math.Pow(vds[k] - d, 2)));
             else

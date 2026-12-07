@@ -55,27 +55,55 @@ internal static class ModelReportPages
             flow.NewPage();
             if (card.Sections.FirstOrDefault(s => s.Name == name) is { } text) Section(flow, text, heading: true);
             else flow.Heading(name);
-            // The plots go under the text when they are drawn nearly as large there as on a page of their own, and on a
-            // page of their own otherwise (owner, review 3: a long section left its plots a strip at the foot of the page).
-            float top = flow.Y + 6;
-            var (placed, here) = Arrange(plots, page.UsableWidth, page.Height - page.Margin - top);
-            var (alone, fresh) = Arrange(plots, page.UsableWidth, page.UsableHeight);
-            if (here < OwnPage * fresh)
+            var chunks = Paged(plots, page.UsableWidth, page.UsableHeight);
+            for (int c = 0; c < chunks.Count; c++)
             {
-                flow.NewPage();
-                top = page.Margin;
-                placed = alone;
+                if (c > 0)
+                {
+                    flow.NewPage();
+                    flow.Heading($"{name}, continued ({c + 1} of {chunks.Count})");
+                }
+                // The plots go under the text when they are drawn nearly as large there as on a page of their own, and on
+                // a page of their own otherwise (owner, review 3: a long section left its plots a strip at the foot of the page).
+                float top = flow.Y + 6;
+                var (placed, here) = Arrange(chunks[c], page.UsableWidth, page.Height - page.Margin - top);
+                var (alone, fresh) = Arrange(chunks[c], page.UsableWidth, page.UsableHeight);
+                if (here < OwnPage * fresh)
+                {
+                    flow.NewPage();
+                    top = page.Margin;
+                    placed = alone;
+                }
+                float t0 = top;
+                var drawn = placed;
+                flow.Draw(canvas =>
+                {
+                    canvas.Save();
+                    canvas.ClipRect(new SKRect(0, t0 - 2, page.Width, page.Height));
+                    canvas.Translate(0, t0 - page.Margin);
+                    drawPlots(canvas, drawn, new PagePlacement(page.Width, page.Height - t0 + page.Margin, page.Margin));
+                    canvas.Restore();
+                });
             }
-            flow.Draw(canvas =>
-            {
-                canvas.Save();
-                canvas.ClipRect(new SKRect(0, top - 2, page.Width, page.Height));
-                canvas.Translate(0, top - page.Margin);
-                drawPlots(canvas, placed, new PagePlacement(page.Width, page.Height - top + page.Margin, page.Margin));
-                canvas.Restore();
-            });
         }
         return flow.Pages();
+    }
+
+    /// <summary>The smallest a plot is drawn, page points (the root of its area): a tab with more plots than a page holds at
+    /// this size continues on further pages, so a report over every measured bias stays readable.</summary>
+    internal const float MinPlotSize = 180;
+
+    /// <summary>
+    /// A tab's plots in pages: all of them when a page of their own draws them at <see cref="MinPlotSize"/> or larger, else
+    /// the most a page holds at that size, an even number so a bias's S21 and its Smith chart stay on one page.
+    /// </summary>
+    internal static IReadOnlyList<IReadOnlyList<PlacedPlot>> Paged(IReadOnlyList<PlacedPlot> plots, float width, float height)
+    {
+        if (plots.Count <= 2 || Arrange(plots, width, height).Size >= MinPlotSize) return [plots];
+        int n = 2;
+        while (n < plots.Count && Arrange([.. plots.Take(n + 1)], width, height).Size >= MinPlotSize) n++;
+        if (n > 2 && n % 2 == 1) n--;
+        return [.. plots.Chunk(n)];
     }
 
     /// <summary>A tab's plots go on a page of their own when the room under its text would draw them smaller than this

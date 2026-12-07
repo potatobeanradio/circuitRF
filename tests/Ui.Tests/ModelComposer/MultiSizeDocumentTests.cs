@@ -99,4 +99,35 @@ public sealed class MultiSizeDocumentTests(ITestOutputHelper output)
         Assert.Contains("4 × 75 µm (held out):", family.Lines);
         Assert.Contains("  S mid: |ΔS| median 0.001 ✓", family.Lines);
     }
+
+    /// <summary>A report's Charge and C–V sections read one size's capacitances in a family: the base's, or the best-measured
+    /// size when the base has none. Every size pooled made an interpolant that never settled (an hour; a NaN).</summary>
+    [Fact]
+    public void TheReportsCharges_ReadOneSize_TheBaseOrTheBestMeasured()
+    {
+        var (_, doc, data) = SyntheticSwitchFamily.Document([SyntheticSwitchFamily.Base, new(8, 100e-6)], ColdFet, heldOut: CmcFamily.None);
+        static DataSet Set(DeviceSize z, int points)
+        {
+            var axis = new Axis("point", [.. Enumerable.Range(0, points).Select(p => (double)p)]);
+            var ds = new DataSet();
+            ds.Add("C11", new DataCube([axis], [.. Enumerable.Repeat(1e-13, points)]));
+            ds.Add("Excluded", new DataCube([axis], new double[points]));
+            ds.Add(DeviceSizes.FingersCube, new DataCube([axis], [.. Enumerable.Repeat((double)z.Fingers, points)]));
+            ds.Add(DeviceSizes.WidthCube, new DataCube([axis], [.. Enumerable.Repeat(z.UnitWidth, points)]));
+            return ds;
+        }
+        var both = new IntrinsicResult(new Dictionary<string, DataSet>
+        {
+            ["sw4x50"] = Set(SyntheticSwitchFamily.Base, 3), ["sw8x100"] = Set(new(8, 100e-6), 5),
+        }, []);
+
+        var (one, size) = ModelValidationReport.OneSize(doc, data, both);
+        Assert.True(size!.Same(SyntheticSwitchFamily.Base));
+        Assert.Equal([0.0, 0, 0], one.Sets["sw4x50"]["Excluded"].RealValues);
+        Assert.Equal([1.0, 1, 1, 1, 1], one.Sets["sw8x100"]["Excluded"].RealValues);
+        Assert.All(both.Sets["sw8x100"]["Excluded"].RealValues, v => Assert.Equal(0.0, v));     // the cached data is untouched
+
+        var noBase = new IntrinsicResult(new Dictionary<string, DataSet> { ["sw8x100"] = Set(new(8, 100e-6), 5) }, []);
+        Assert.True(ModelValidationReport.OneSize(doc, data, noBase).Size!.Same(new(8, 100e-6)));
+    }
 }

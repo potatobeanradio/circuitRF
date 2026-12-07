@@ -33865,6 +33865,16 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   once the fit chose a rule for `Rs`, `Rd` (tied 1:1) differed from it at every size but the base — a symmetric cell
   made asymmetric off-base, silently. `NetworkFitProblem` now gives a tied variable its target's rule at construction,
   and `SetRule` on a tied variable does nothing (it moves with its target).
+- **A report's charges pooled every size, and its line integral had no bound on its work.** `ChargeFit.Gather` reads
+  every set's capacitances, already divided to the base periphery, which is right for a joint charge fit. But the
+  Report's Charge and C–V sections interpolate them into one surface, and at one bias the sizes disagree by what the
+  periphery rules leave (an edge capacitance per finger, tens of percent), so the interpolant oscillated between
+  near-coincident sites: a ten-size CPW family's report ran over an hour in `LineIntegral.Step` (adaptive Simpson to
+  depth 40, about 2⁴⁰ evaluations at worst), and an E-mode family's gave a NaN charge error. The report now reads one
+  size's points (`ModelValidationReport.OneSize`: the base, or the best-measured size), says so in the sections'
+  conditions, and leaves every size to the S section; the same report runs in 8 s. Separately, a leg of the line
+  integral spends at most `LineIntegral.MaxEvaluations` (4,096) and stops refining a non-finite difference, so no
+  integrand can stall a report or a charge fit again; no existing charge result changed.
 - **Equal weight per size.** Each size's residual is scaled by `1/G`; without it the sizes with the most points set
   the rules.
 - **Measured time:** gate (a), six training sizes × 2 points × 51 frequencies, 2.5 min — most of it evaluating the

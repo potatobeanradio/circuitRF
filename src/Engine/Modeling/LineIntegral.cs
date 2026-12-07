@@ -18,28 +18,38 @@ public static class LineIntegral
 {
     private const int MaxDepth = 40;
 
+    /// <summary>The most integrand evaluations one leg spends. A smooth capacitance over a grid step needs tens; an
+    /// interpolant that oscillates between near-coincident sites refines without end otherwise (a multi-size document's
+    /// pooled capacitances ran one report for over an hour). Past it the leg keeps the estimate it has.</summary>
+    internal const int MaxEvaluations = 4096;
+
     /// <summary><c>∫ f</c> from <paramref name="a"/> to <paramref name="b"/> to an absolute
     /// <paramref name="tolerance"/>, by adaptive Simpson quadrature. The tolerance is floored a little above rounding
     /// of the leg's own size: a zero tolerance (all-zero capacitance data) would otherwise only stop at
-    /// <see cref="MaxDepth"/>, 2⁴⁰ evaluations later.</summary>
+    /// <see cref="MaxDepth"/>, 2⁴⁰ evaluations later; and a leg spends at most <see cref="MaxEvaluations"/>.</summary>
     public static double Integrate(Func<double, double> f, double a, double b, double tolerance)
     {
         if (a == b) return 0;
         double fa = f(a), fb = f(b), m = 0.5 * (a + b), fm = f(m);
         double whole = (b - a) / 6 * (fa + 4 * fm + fb);
         double floor = 1e-13 * Math.Abs(b - a) * (Math.Abs(fa) + Math.Abs(fm) + Math.Abs(fb));
-        return Step(f, a, b, fa, fm, fb, whole, Math.Max(tolerance, floor), MaxDepth);
+        int budget = MaxEvaluations - 3;
+        return Step(f, a, b, fa, fm, fb, whole, Math.Max(tolerance, floor), MaxDepth, ref budget);
     }
 
     private static double Step(Func<double, double> f, double a, double b, double fa, double fm, double fb,
-                               double whole, double tol, int depth)
+                               double whole, double tol, int depth, ref int budget)
     {
+        if (budget < 2) return whole;          // spent: this piece keeps the estimate it has
         double m = 0.5 * (a + b), lm = 0.5 * (a + m), rm = 0.5 * (m + b);
         double flm = f(lm), frm = f(rm);
+        budget -= 2;
         double left = (m - a) / 6 * (fa + 4 * flm + fm), right = (b - m) / 6 * (fm + 4 * frm + fb);
         double delta = left + right - whole;
-        if (depth <= 0 || Math.Abs(delta) <= 15 * tol) return left + right + delta / 15;
-        return Step(f, a, m, fa, flm, fm, left, tol / 2, depth - 1) + Step(f, m, b, fm, frm, fb, right, tol / 2, depth - 1);
+        // A non-finite difference never shrinks: refining it would only spend the budget to return NaN all the same.
+        if (depth <= 0 || !double.IsFinite(delta) || Math.Abs(delta) <= 15 * tol) return left + right + delta / 15;
+        return Step(f, a, m, fa, flm, fm, left, tol / 2, depth - 1, ref budget)
+             + Step(f, m, b, fm, frm, fb, right, tol / 2, depth - 1, ref budget);
     }
 
     /// <summary><c>∫ f</c> from <paramref name="from"/> to each of <paramref name="sites"/> (ascending), each leg between

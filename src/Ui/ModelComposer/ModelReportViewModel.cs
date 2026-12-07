@@ -100,7 +100,7 @@ public sealed partial class ModelReportViewModel : ObservableObject
     public const string SBiasesDefault = "lowest, middle and highest current", SpreadDefault = "five spread over the data";
 
     /// <summary>What each choice means now, under it: how many are chosen, or the default nothing chosen falls back to.</summary>
-    public string SBiasesSummary => Count(SBiases, ';') is var n and > 0 ? $"{n} chosen" : $"None chosen: {SBiasesDefault}";
+    public string SBiasesSummary => SBiases.Trim() == "all" ? "Every measured bias" : Count(SBiases, ';') is var n and > 0 ? $"{n} chosen" : $"None chosen: {SBiasesDefault}";
     public string FixedVdsSummary => Count(FixedVds, ',') is var n and > 0 ? $"{n} chosen" : $"None chosen: {SpreadDefault}";
     public string FixedVgsSummary => Count(FixedVgs, ',') is var n and > 0 ? $"{n} chosen" : $"None chosen: {SpreadDefault}";
 
@@ -196,7 +196,7 @@ public sealed partial class ModelReportViewModel : ObservableObject
         Dc = o.Dc; Thermal = o.Thermal; Charge = o.Charge; CapacitanceSlices = o.CapacitanceSlices; SParams = o.SParams; PaModes = o.PaModes;
         ClassB = o.Modes.Contains(PaClass.B); ClassJ = o.Modes.Contains(PaClass.J); ClassJStar = o.Modes.Contains(PaClass.JStar);
         ClassF = o.Modes.Contains(PaClass.F); ClassFInverse = o.Modes.Contains(PaClass.FInverse);
-        SBiases = string.Join("; ", o.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"));
+        SBiases = o.SEveryBias ? "all" : string.Join("; ", o.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"));
         FixedVds = string.Join(", ", o.FixedVds.Select(N));
         FixedVgs = string.Join(", ", o.FixedVgs.Select(N));
         FrequencyGHz = o.FrequencyHz is { } f ? N(f / 1e9) : "";
@@ -221,7 +221,8 @@ public sealed partial class ModelReportViewModel : ObservableObject
             {
                 Dc = Dc, Thermal = Thermal, Charge = Charge, CapacitanceSlices = CapacitanceSlices, SParams = SParams, PaModes = PaModes,
                 Modes = modes,
-                SBiases = [.. SBiases.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                SEveryBias = SBiases.Trim() == "all",
+                SBiases = SBiases.Trim() == "all" ? [] : [.. SBiases.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                                      .Select(b => Pair(b, "S biases"))],
                 FixedVds = List(FixedVds, "fixed Vds"),
                 FixedVgs = List(FixedVgs, "fixed Vgs"),
