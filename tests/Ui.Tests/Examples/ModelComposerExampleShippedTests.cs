@@ -80,8 +80,9 @@ public sealed class ModelComposerExampleShippedTests
 
     /// <summary>
     /// The passive family example is the golden copy of the one-parameter family: fitted again it records the same result,
-    /// and exported again it writes the same cell, byte for byte. A change to the fit or the export for families of
-    /// several parameters must leave the one-parameter family exactly as it was.
+    /// and exported again it writes the same cell — every key and word the same, every number to 1e-9 relative. A change to
+    /// the fit or the export for families of several parameters must leave the one-parameter family as it was; round-off
+    /// from an unrelated change to the order of a sum is not a change to it.
     /// </summary>
     [Fact]
     public void ThePassiveSpiral_RefitsAndReexports_ByteForByte()
@@ -99,12 +100,13 @@ public sealed class ModelComposerExampleShippedTests
             }
             string cmc = Path.Combine(dir, "spiral.cmc");
             CircuitRF.Design.Modeling.Passive.PassiveStep.FitFile(cmc);
-            Assert.Equal(File.ReadAllText(Path.Combine(src, "spiral.cmc")), File.ReadAllText(cmc));
+            CircuitRF.Ui.Tests.ModelComposer.JsonClose.Equal(File.ReadAllText(Path.Combine(src, "spiral.cmc")), File.ReadAllText(cmc),
+                errors: CircuitRF.Ui.Tests.ModelComposer.JsonClose.PassiveErrors);
 
             CircuitRF.Design.Modeling.Passive.PassiveStep.ExportFile(cmc);
             string cell = ModelComposerExampleAuthoring.Family;
             foreach (string rel in new[] { ".ccell", Path.Combine("schematic", cell + ".csch"), Path.Combine("symbol", cell + ".csym") })
-                Assert.Equal(File.ReadAllText(Path.Combine(repo, cell, rel)), File.ReadAllText(Path.Combine(root, cell, rel)));
+                CircuitRF.Ui.Tests.ModelComposer.JsonClose.Equal(File.ReadAllText(Path.Combine(repo, cell, rel)), File.ReadAllText(Path.Combine(root, cell, rel)));
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }

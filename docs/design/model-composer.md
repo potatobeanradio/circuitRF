@@ -1433,6 +1433,71 @@ face-centred design. A parameter that takes one value over the training points i
 fewer than d + 2 training points. The one-parameter family is bit-identical to before: the passive spiral example
 refits and re-exports byte for byte, and read through `{turns}` instead of `{geometry}` gives the same result.
 
+### 15.6a A transistor family fitted at once (`NetworkFamilyFit`, brief MC-FAM)
+
+`FamilyFit` above fits each geometry alone and then a law per element across them; that works because each passive
+block is well determined on its own. A transistor family is the opposite case. `model scale` (§4.3) reads per-size
+networks fitted alone, and for a switch measured common gate — the gate behind a large bias resistor, every S point at
+`Vds` = 0 — those networks are not determined: `Cpd`, the feed inductances and the access resistances trade against
+the core, and come out different at every size with no trend in periphery. The joint step fits the network once,
+against every size.
+
+**Sizes** (`DeviceSizes`). A set's `Fingers`/`UnitWidth` conditions, or a Touchstone pattern's `{n}`/`{w:um}` per
+point, give its size; anything unstated is the document's `BasePeriphery`. A document whose every point is at the base
+is not a family and takes no new path: `NetworkFit.Run` dispatches to `NetworkFamilyFit` only when
+`DeviceSizes.IsFamily`, and a one-size `NetworkFitProblem` multiplies each term by exactly 1.0 in the order it always
+summed them, so it fits bit for bit as before. `IntrinsicExtraction` de-embeds each point through the network scaled
+to its size (`DeviceSizes.Scaled`, the rule's factor per value; the base size's dictionary is passed through
+untouched) and divides Ig, Id, Y and every intrinsic quantity but τ by the periphery ratio `k = N·W/(N0·W0)`, adding
+per-point `Periphery`, `Fingers` and `UnitWidth` cubes. So the current and charge steps fit one base core to every
+size with no size logic of their own; `ChargeSFit`, which embeds the core itself, scales the core by `k` and builds
+blocks per size.
+
+**The joint problem.** One base value per free variable and one rule per variable; each size's residual comes
+through the network at that size and is weighted `1/G` over the `G` training sizes, so a size with more points does
+not outvote the others. The cold cores are **shared**: the base core's `Cgs`, `Cgd` (and `Cds` with `PinchOffCds`;
+`G1`, `C1` for the moderate forward variant) are coordinates of the search after the network's, each size taking them
+times `k`. The per-point closed-form core a one-size fit uses absorbs any trend the network's rules leave, which is
+exactly what lets the network values wander; with one core the trend has nowhere to go but the rules. In a family the
+cold terms compare the model **as measured**: a converted point's model is converted into its configuration, never its
+data into common source, whose gate entries are noise behind the bias resistor. The core's capacitances are bounded
+from a thousandth to ten times the measured capacitance scale (each pinched-off point's largest `|Im Y|/ω` divided by
+`k`, geometric mean over sizes). Unbounded, a sparse frequency grid let `Cgs` run to 1 nF: a junction shorting its
+terminals, a valley a common-gate measurement cannot see out of.
+
+**Rules and starts.** Each size is first fitted alone (`only:`, its own size as base). Three starts: the base size's
+own fit; the geometric mean of the per-size values, each divided by its stated rule's factor; and each per-size network
+carried to the others by the rules that best explain it (model scale's log-RMS choice), the cheapest carried one
+kept. From each start the method under the rules in force and the rules under the values found alternate, at most three
+rounds, until the rules stand. A rule is chosen per variable by a one-coordinate LM polish under each candidate, the
+first in `PeripheryScaling.Known` order within 0.1 % of the best winning — so `fixed` before per finger before per
+periphery on a tie — then every coordinate polished together. Choosing before the first solve was measured worse: the
+stated rules' compromise is then settled one variable at a time, and the fit kept every rule the start had. `Rules:
+Stated` or `StatedRules` keep rules as written. A tied value takes its target's rule, whatever its own says, so a
+tie holds at every size as it does through `FamilyFit`'s laws: `Rd` tied to `Rs` is `Rs` at every size, not only the base. **The guard:** the cheapest carried network's cost across every size,
+with its core polished alone, is the floor; a joint result above it is replaced by it, and the report says so.
+
+**The report** uses model scale's words: each variable's rule, the next rule and how much more it costs, "the sizes do
+not tell it from …" when two rules' factors agree at every training size, and "the data hardly tells it from …" within
+1 %. Then each size's own cost in the family and the shared cores at the base.
+
+**Held out.** With three sizes or more the middle one by periphery (never the base) trains nothing, as `FamilyFit`
+holds out its middle geometry; `Family.HeldOut` names another or `none`. Its points are marked in the intrinsic
+`Excluded` cube, so every step skips them, and the extraction's cache key carries the held-out size and each rule.
+Validation places the model at each set's own size (`Context.At`), one block per size and a summary row each.
+
+**On-state conductance** (`Current.Settings.SConductance`). Each S point at `|Vds| ≤ 20 mV` whose `Gds` at its lowest
+unflagged frequency exceeds `ωC22` gives a derivative target `∂Id/∂vds = Gds`. An equation fit takes it as its own
+term with share `m/n` (its `m` biases over the `n` trained DC points; every term's cost is its own weighted mean, so
+that is one DC point per bias); an ANN or table takes it as derivative data beside any RF `Gm`/`Gds`, the `gm`
+component weighted 0.
+
+Measured (gate (a), seven invented sizes, 1e-4 noise on S, 51 frequencies to 50 GHz): per-size fits gave `Cpd` from
+0.9 to 20 fF (model scale's best rule 185 % RMS); the joint fit recovered all five rules and every base value within
+0.5 %, and the held-out 4 × 75 µm size validated at |ΔS| median 6.4e-4, 95th percentile 8.8e-4, in 2.5 min. With each
+point's own closed-form core, `Cpd`'s rule came out `perPeriphery`; with one core averaged from the sizes' closed forms
+rather than fitted, every rule was right but `Cpd` was 44 % low, at a cost a third of the truth's.
+
 ### 15.7 Export as a cell (`PassiveCellExport`, R-mc12-7)
 
 Through `CellCreate.Create` (schematic view) and `CellCreate.WriteSymbolView`, which now takes the symbol to write —

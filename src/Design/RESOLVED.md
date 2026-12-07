@@ -33821,6 +33821,60 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   layout editor alone must register them itself, or every kit part reads "not registered in this workspace"
   (UiSnapshot `--place-part` does).
 
+
+## MC-FAM — one scalable FET fitted to every size at once (2026-12-05)
+
+- **A per-point closed-form cold core absorbs the very trend the rules are meant to carry.** The one-size fit solves
+  each pinched-off and forward point's core in closed form (variable projection). Kept per point in a family, each
+  size's core soaked up whatever the network's rules left, so `Cpd` came out `perPeriphery` and the joint starts
+  stalled at the stated rules. One core averaged from each size's closed form got every rule right but left `Cpd` 44 %
+  low at a cost a third of the truth's: an average of `cm/k` is not a least-squares core across sizes. The fix makes
+  the base core's capacitances (and the moderate forward core's `G1`, `C1`) COORDINATES of the search, after the
+  network's, each size taking them times its periphery ratio (`NetworkFitProblem._core`). One size keeps the
+  closed form and fits bit for bit as before.
+- **A family's cold terms compare the model as measured, never the data converted.** A common-gate point converted
+  to common source puts the bias resistor's noise into the gate entries; the family residual converts the embedded
+  model into the point's configuration instead (`SharedPinchOff`, `SharedForward`, `FitPoint.YAsMeasured`).
+- **The shared core needs bounds from the data.** At first bounded 1 aF – 1 nF, a three-size noiseless fit on four
+  frequencies drove `Cgs` to 1 nF: a junction shorting its terminals at every frequency, a valley the common-gate S
+  cannot see out of, at a cost 1e7 above the truth's. Bounded to a thousandth – ten times the measured capacitance
+  scale (each pinched-off point's largest `|Im Y|/ω` over its ratio), the same fit lands on the truth exactly.
+- **Rules after the solve, not before.** Choosing rules from the start's values and only then solving left the rules
+  the stated ones forced (the guard then kept a carried per-size network); solving under the stated rules first and
+  choosing after, alternating until they stand, recovers every rule from all three starts.
+- **On an ANN, the on-state targets outweighed every DC point.** `AnnTrainer` weighs the whole derivative term against
+  the whole value term (`DerivativeWeight`, default 1, beside `ValueWeight` 1), normalising within each. So the
+  `SConductance` rows appended to the derivative data carried as much as all the DC together, though the report said
+  each counted as one DC point. At one size, with ten consistent targets, it cost nothing visible; over seven sizes,
+  fifty targets that do not agree once normalised made the Id network fit its conductances (RF term 9.7 %) and give up
+  its currents (DC residual as large as the data). `WithOnState` now returns the term's weight: m/n alone, 1 + m/n
+  with RF Gm/Gds rows, each on-state row weighing S/n beside RF weights summing to S, so the RF rows keep exactly their
+  old share. The Equation path always weighed them `m/n` (`Share`).
+- **A common-gate gate current is not always a gate current.** Formed as the difference of the source and drain
+  currents, at a large device it carries their mismatch: a few DC points read milliamps, and through a large gate-bias
+  resistor de-embedded to an intrinsic gate tens of volts below the applied one. A one-size fit pays
+  only at that size; a joint fit stretches the network's input range for every size and the base size fails too.
+  Excluding the points (by `|Vgsi − Vgs|`) is the remedy today; nothing excludes them automatically.
+- **A sized set hashed alone needs the base periphery.** The data digest and the intrinsic cache key hash each set as a
+  one-set document, built without `BasePeriphery`; `ToBytes` validates, and a set carrying `Fingers`/`UnitWidth` is
+  refused without the base it is read against. The library-level tests call `NetworkFit.Run` and never stamp, so the
+  first sign was `model fit` refusing the document AFTER a six-minute joint fit, when it stamped the result.
+  `CmcFile.SetBytes` gives the base to a sized set only, so a set with no size hashes as it always did and no existing
+  stamp or cache entry goes stale.
+- **A tie follows its target's rule.** A tied variable took its target's base value but kept its own stated rule, so
+  once the fit chose a rule for `Rs`, `Rd` (tied 1:1) differed from it at every size but the base — a symmetric cell
+  made asymmetric off-base, silently. `NetworkFitProblem` now gives a tied variable its target's rule at construction,
+  and `SetRule` on a tied variable does nothing (it moves with its target).
+- **Equal weight per size.** Each size's residual is scaled by `1/G`; without it the sizes with the most points set
+  the rules.
+- **Measured time:** gate (a), six training sizes × 2 points × 51 frequencies, 2.5 min — most of it evaluating the
+  network once per size per trial point, not the search. A three-size, four-frequency fit is still ~15 s, so both
+  joint-fit tests are `Category=Benchmark`.
+- **`SConductance`** weights the on-state slope as one DC point per bias by giving the equation fit's derivative term a
+  share `m/n` (`EquationTerm.Share`): `EquationFit` normalises each term to its own weighted mean, so a separate term
+  would otherwise weigh as much as every DC point together. `Share = 1` multiplies by exactly 1, so every other fit is
+  bit for bit unchanged.
+
 ## Issue 118 — "*" on a 3D setup took a module instance as a part; a pour pulled back from a launch edge (2026-12-06)
 
 - **A module is a cell instance, not a part, on a 3D run too.** `EmPartPads.Project` lists every top-level placement that

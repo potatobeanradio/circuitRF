@@ -121,8 +121,10 @@ public static partial class DataImport
             points.Add(Biased(set, src, q => Get(f, q), src, _ => null, allowMissing: true) with
             {
                 AmbientC = Get(f, "T"), Geometry = Get(f, "geometry"),
-                Geometries = f.Keys.All(CmcFile.PatternFields.Contains) ? BiasPoint.NoGeometries
+                Geometries = f.Keys.All(k => CmcFile.PatternFields.Contains(k) || !passive && CmcFile.SizeFields.Contains(k)) ? BiasPoint.NoGeometries
                            : f.Where(kv => !CmcFile.PatternFields.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+                Fingers = passive ? double.NaN : Fingers(Get(f, "n"), src),
+                UnitWidth = passive ? double.NaN : Get(f, "w"),
             });
             foreach (var m in snp.Matrices)
                 for (int i = 0; i < ports; i++)
@@ -134,6 +136,10 @@ public static partial class DataImport
     }
 
     private static double Get(IReadOnlyDictionary<string, double> f, string name) => f.TryGetValue(name, out var v) ? v : double.NaN;
+
+    /// <summary>A finger count a pattern read (MC-FAM): a whole number of at least one, or NaN when the pattern names none.</summary>
+    private static double Fingers(double n, string src) =>
+        double.IsNaN(n) || n >= 1 && n == Math.Floor(n) ? n : throw new DataImportException(src, $"its {{n}} reads {G(n)}, which is not a finger count.");
 
     /// <summary>
     /// R-mccg-2: one point's model biases and currents from the quantities <paramref name="q"/> reads, in the set's

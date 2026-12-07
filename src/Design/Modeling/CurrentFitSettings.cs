@@ -280,12 +280,19 @@ public sealed record CurrentFitSettings
     /// default) adds a conductance that grows with distance from the edge, which holds Newton near the data; <c>Tangent</c>
     /// continues by value and slope only, for a large-signal swing that passes the data's edge (brief-pk-5a).</summary>
     public ExtrapolationMode Extrapolation { get; init; } = ExtrapolationMode.Local;
+    /// <summary>
+    /// MC-FAM R-mcfam-7: an on-state conductance target. Each S point at Vds = 0 with the channel on gives, at its lowest
+    /// usable frequency, the small-signal drain–source conductance through the device; <c>Id</c> trains on it as its slope
+    /// by vds at that bias, weighted as one DC point per bias. A DC sweep whose Vds step is wider than the linear region
+    /// otherwise leaves the slope at Vds = 0 — the switch's on-resistance — to the fit's guess.
+    /// </summary>
+    public bool SConductance { get; init; }
 
     public static CurrentFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
         ["DataSets", "Id", "Ig", "IdFloor", "IgFloor", "GateSplit", "Symmetry", "SmallestSwing", "Seed", "Restarts",
-         "HeldOutFraction", "Dispersion", "Extrapolation"];
+         "HeldOutFraction", "Dispersion", "Extrapolation", "SConductance"];
 
     public static CurrentFitSettings Parse(JsonNode node, string f)
     {
@@ -306,6 +313,7 @@ public sealed record CurrentFitSettings
             HeldOutFraction = Num(o, "HeldOutFraction", $"{f}.HeldOutFraction") ?? DefaultHeldOut,
             Dispersion = o["Dispersion"] is { } dn ? DispersionFitSettings.Parse(dn, $"{f}.Dispersion") : null,
             Extrapolation = CurrentConstituentSettings.Enum<ExtrapolationMode>(o, "Extrapolation", f) ?? ExtrapolationMode.Local,
+            SConductance = Bool(o, "SConductance", $"{f}.SConductance"),
         };
         if (s.Extrapolation == ExtrapolationMode.Global)
             throw new CmcFormatException($"{f}.Extrapolation", "'Global' is the law of models written before the local one; a fit is Local or Tangent.");
@@ -333,6 +341,7 @@ public sealed record CurrentFitSettings
         if (HeldOutFraction != DefaultHeldOut) o["HeldOutFraction"] = HeldOutFraction;
         if (Dispersion is { } d) o["Dispersion"] = d.ToJson();
         if (Extrapolation != ExtrapolationMode.Local) o["Extrapolation"] = Extrapolation.ToString();
+        if (SConductance) o["SConductance"] = true;
         return o;
     }
 

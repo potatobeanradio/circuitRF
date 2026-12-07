@@ -31,7 +31,12 @@ internal static class ChargeSFit
     /// <summary>One S point: the intrinsic bias the charges are read at (the image's, when the core takes one), the core's
     /// conductances there, and the measurement as measured, pads off.</summary>
     private sealed record Point(double Vgs, double Vds, bool Image, double[] G, double[] F, C2[] S, double Z0,
-                                NetworkBlocks[]? Blocks, MeasuredConfiguration As);
+                                NetworkBlocks[]? Blocks, MeasuredConfiguration As)
+    {
+        /// <summary>The point's periphery ratio N·W / (N0·W0) in a document over several sizes (MC-FAM R-mcfam-6): the base
+        /// core's conductances and capacitances, times this, are the device's at its own size. 1 at the base.</summary>
+        public double Ratio { get; init; } = 1;
+    }
 
     /// <summary>Whether the step fits the charges to S as measured: both are equations, no drift decomposition, and a chosen
     /// set was measured in another configuration than common source.</summary>
@@ -173,6 +178,7 @@ internal static class ChargeSFit
         double w = 2 * Math.PI * p.F[k];
         var core = new C2(new Complex(p.G[0], w * c11), new Complex(p.G[1], w * c12),
                           new Complex(p.G[2], w * c21), new Complex(p.G[3], w * c22));
+        if (p.Ratio != 1) core = new C2(core.A * p.Ratio, core.B * p.Ratio, core.C * p.Ratio, core.D * p.Ratio);
         // The image's common source is the device's common drain with ports gate and source.
         if (p.Image) core = TerminalConfiguration.Convert(core, MeasuredConfiguration.CommonDrain, MeasuredConfiguration.CommonSource);
         var ext = p.Blocks is { } b ? NetworkAlgebra.Embed(b[k].Aa, b[k].Ab, b[k].Ba, b[k].Bb, core) : core;
@@ -189,6 +195,10 @@ internal static class ChargeSFit
         var net = CmcExtrinsic.Network(doc);
         var network = net.Schematic is null ? null : SixPinNetwork.Load(DataImport.ResolveSource(dir, net.Schematic));
         var values = net.Values;
+        // MC-FAM R-mcfam-6: over several sizes each point is the base core, times its periphery ratio, inside the network
+        // scaled to its size by the rules — the held-out size's points arrive Excluded and train nothing.
+        var baseSize = DeviceSizes.Base(doc);
+        var rules = DeviceSizes.Rules(net);
         var zero = Constituent.Equation("0", ChargeFit.VoltageInputs);
         var program = ComposedCoreProgram.Compile(ChargeFit.Model(zero, zero, new Dictionary<string, DataCube>(), current, t), "charge fit");
         bool exchange = program.Symmetry == DrainSourceSymmetry.Exchange;
@@ -204,15 +214,20 @@ internal static class ChargeSFit
             var plane = set.Conditions.ReferencePlane ?? ReferencePlane.Probe;
             var d = plane is ReferencePlane.Instrument or ReferencePlane.Probe ? pads.Remove(nd, set.Name, rc) : nd;
             double[] f = d.FrequenciesHz!;
-            NetworkBlocks[]? nb = null;
-            if (network is not null && plane != ReferencePlane.Intrinsic)
-            {
-                string key = string.Join(",", f.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
-                if (!blocks.TryGetValue(key, out nb)) blocks[key] = nb = network.Blocks(f, values, rc);
-            }
             double[] vgs = ds["Vgsi"].RealValues, vds = ds["Vdsi"].RealValues, ex = ds["Excluded"].RealValues;
+            var sizes = DeviceSizes.SizesOf(ds, vgs.Length, baseSize);
+            double[] ratios = DeviceSizes.Ratios(ds, vgs.Length);
             for (int p = 0; p < d.Count && p < vgs.Length; p++)
             {
+                NetworkBlocks[]? nb = null;
+                if (network is not null && plane != ReferencePlane.Intrinsic)
+                {
+                    bool atBase = baseSize is null || sizes[p].Same(baseSize);
+                    string key = string.Join(",", f.Select(x => x.ToString("R", CultureInfo.InvariantCulture)))
+                               + (atBase ? "" : " @" + sizes[p].Key);
+                    if (!blocks.TryGetValue(key, out nb))
+                        blocks[key] = nb = network.Blocks(f, atBase ? values : DeviceSizes.Scaled(values, rules, sizes[p], baseSize!), rc);
+                }
                 if (ex[p] != 0 || !double.IsFinite(vgs[p]) || !double.IsFinite(vds[p])) continue;
                 bool image = exchange && vds[p] < 0;
                 double vg = image ? vgs[p] - vds[p] : vgs[p], vd = image ? -vds[p] : vds[p];
@@ -222,7 +237,7 @@ internal static class ChargeSFit
                 var s = new C2[f.Length];
                 for (int k = 0; k < f.Length; k++)
                     s[k] = new C2(d.SAt(p, k, 0, 0), d.SAt(p, k, 0, 1), d.SAt(p, k, 1, 0), d.SAt(p, k, 1, 1));
-                list.Add(new Point(vg, vd, image, g, f, s, d.Z0, nb, measuredAs));
+                list.Add(new Point(vg, vd, image, g, f, s, d.Z0, nb, measuredAs) { Ratio = ratios[p] });
             }
         }
         return list;

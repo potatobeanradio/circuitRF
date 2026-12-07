@@ -117,6 +117,11 @@ public sealed record DataConditions
     /// <summary>The terminal the two-port was measured with as common (brief-mc-cg R-mccg-1); absent is common source.
     /// The S-matrix is kept as measured; biases and DC currents are read onto the model's Vgs, Vds, Ig, Id.</summary>
     public MeasuredConfiguration? Configuration { get; init; }
+    /// <summary>The measured device's finger count (brief MC-FAM R-mcfam-1), when it is not the document's base periphery's:
+    /// a document over several sizes states each set's. Absent is the base.</summary>
+    public int? Fingers { get; init; }
+    /// <summary>The measured device's unit gate width, metres (R-mcfam-1); absent is the base periphery's.</summary>
+    public double? UnitWidth { get; init; }
 
     /// <summary>The configuration, absent read as common source.</summary>
     public MeasuredConfiguration MeasuredAs => Configuration ?? MeasuredConfiguration.CommonSource;
@@ -228,6 +233,20 @@ public sealed record CmcView
     public bool IsDefault => Step is null && Cursor is null;
 }
 
+/// <summary>
+/// A document over several transistor sizes (brief MC-FAM R-mcfam-8): which size is held out — predicted by the family and
+/// never trained on. Absent, the middle size by periphery (never the base) is held out when there are three sizes or more.
+/// </summary>
+public sealed record CmcFamily
+{
+    /// <summary>A size, <c>4x75um</c>, or <c>none</c>; null takes the middle size.</summary>
+    public string? HeldOut { get; init; }
+
+    public const string None = "none";
+
+    public bool IsDefault => HeldOut is null;
+}
+
 /// <summary>The <c>.cmc</c> document (R-mc3-1).</summary>
 public sealed record CmcDocument
 {
@@ -240,6 +259,8 @@ public sealed record CmcDocument
     /// <summary>The measured device's fingers and unit gate width (Active; D9).</summary>
     public BasePeriphery? BasePeriphery { get; init; }
     public IReadOnlyList<CmcDataSet> DataSets { get; init; } = [];
+    /// <summary>The family settings of a document over several sizes (MC-FAM); written only when set.</summary>
+    public CmcFamily Family { get; init; } = new();
 
     /// <summary>Carried verbatim; <see cref="CmcExtrinsic"/> reads Pads and Network, later phases Steps.</summary>
     public JsonNode? Pads { get; init; }

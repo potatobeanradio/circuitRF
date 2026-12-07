@@ -71,6 +71,19 @@ public sealed class IntrinsicExtraction
         var resolved = network?.Values(values);
 
         string shared = SharedKey(dir, padsSettings, netPath, resolved, netSettings.FlatnessBand);
+        // MC-FAM R-mcfam-2: a document over several sizes de-embeds each point through the network at its own size, so the
+        // rules are part of what an entry depends on. A one-size document's key is what it always was.
+        var baseSize = DeviceSizes.Base(doc);
+        bool family = DeviceSizes.IsFamily(doc, data);
+        var rules = DeviceSizes.Rules(netSettings);
+        var heldOut = family ? DeviceSizes.HeldOut(doc, data) : null;
+        if (family)
+        {
+            var sb = new StringBuilder(shared).Append("\nfamily ").Append(baseSize!.Key).Append(" held ").Append(heldOut?.Key ?? "none").Append('\n');
+            if (resolved is not null)
+                foreach (string k in resolved.Keys.Order(StringComparer.Ordinal)) sb.Append(k).Append(':').Append(rules(k)).Append('\n');
+            shared = sb.ToString();
+        }
         string folder = Path.Combine(CmcCache.FolderFor(_cmcPath), CacheFolder);
         var sets = new Dictionary<string, DataSet>(StringComparer.Ordinal);
         var notes = new List<string>();
@@ -82,7 +95,7 @@ public sealed class IntrinsicExtraction
         {
             rc?.ThrowIfCancellationRequested();
             if (!data.TryGetValue(set.Name, out var nd)) continue;
-            string key = Key(shared, set, nd);
+            string key = Key(shared, doc, set, nd);
             keys.Add(key);
             string file = Path.Combine(folder, key + ".npy");
             DataSet ds;
@@ -92,7 +105,9 @@ public sealed class IntrinsicExtraction
             {
                 rc?.BeginStage($"De-embedding {set.Name}", nd.Count);
                 var setNotes = new List<string>();
-                ds = Compute(set, nd, pads, network, values, netSettings.FlatnessBand, setNotes, rc, blocks);
+                ds = family
+                    ? ComputeSized(doc, set, nd, pads, network, resolved, rules, baseSize!, heldOut, netSettings.FlatnessBand, setNotes, rc, blocks)
+                    : Compute(set, nd, pads, network, values, netSettings.FlatnessBand, setNotes, rc, blocks);
                 AttachNotes(ds, setNotes);
                 Interlocked.Increment(ref _computations);
                 fresh[key] = ds;
@@ -104,6 +119,134 @@ public sealed class IntrinsicExtraction
         rc?.ThrowIfCancellationRequested();
         if (fresh.Count > 0) Write(folder, fresh, keys);
         return new IntrinsicResult(sets, notes);
+    }
+
+    // ── A set of a document over several sizes (MC-FAM R-mcfam-2) ─────────────
+
+    /// <summary>The cubes that scale with the periphery: the terminal currents, the admittance and every small-signal element
+    /// but τ. Divided by a point's periphery ratio they are the base core's.</summary>
+    private static readonly string[] PeripheryCubes = ["Ig", "Id", "Y", .. IntrinsicQuantities.Names.Where(n => n != "Tau")];
+
+    /// <summary>
+    /// One set of a document over several sizes: its points grouped by size, each group de-embedded through the network at its
+    /// size (each variable times its rule's factor) and its periphery quantities divided by the group's periphery ratio; then
+    /// the groups put back in the set's point order, with each point's ratio, fingers and unit width as cubes.
+    /// </summary>
+    internal static DataSet ComputeSized(CmcDocument doc, CmcDataSet set, NormalisedData data, PadDeembedding pads, SixPinNetwork? network,
+                                         IReadOnlyDictionary<string, double>? resolved, Func<string, string> rules, DeviceSize baseSize,
+                                         DeviceSize? heldOut, (double Lo, double Hi)? band, List<string> notes, RunControl? rc,
+                                         Dictionary<string, NetworkBlocks[]>? blocks)
+    {
+        var sizes = data.Points.Select(p => DeviceSizes.Of(doc, set, p)!).ToArray();
+        var groups = new List<(DeviceSize Size, int[] Index)>();
+        for (int p = 0; p < sizes.Length; p++)
+        {
+            int g = groups.FindIndex(x => x.Size.Same(sizes[p]));
+            if (g < 0) groups.Add((sizes[p], [p]));
+            else groups[g] = (groups[g].Size, [.. groups[g].Index, p]);
+        }
+        var parts = new List<(int[] Index, DataSet Ds)>();
+        foreach (var (size, index) in groups)
+        {
+            var values = resolved is null ? null : DeviceSizes.Scaled(resolved, rules, size, baseSize);
+            // The blocks are shared between sets on one axis AT ONE SIZE: the network differs from size to size.
+            var sizeBlocks = size.Same(baseSize) ? blocks : null;
+            var sub = index.Length == data.Count ? data : Subset(data, index);
+            var ds = Compute(set, sub, pads, network, values, band, notes, rc, sizeBlocks);
+            Normalise(ds, DeviceSizes.Ratio(size, baseSize));
+            parts.Add((index, ds));
+        }
+        var merged = parts.Count == 1 ? parts[0].Ds : MergeByPoint(parts, data);
+        var point = merged["Vgs"].Axes[0];
+        merged.Add(DeviceSizes.RatioCube, new DataCube([point], [.. sizes.Select(z => DeviceSizes.Ratio(z, baseSize))]));
+        merged.Add(DeviceSizes.FingersCube, new DataCube([point], [.. sizes.Select(z => (double)z.Fingers)]));
+        merged.Add(DeviceSizes.WidthCube, new DataCube([point], [.. sizes.Select(z => z.UnitWidth)]));
+        // R-mcfam-8: the held-out size trains nothing, so every step that reads this data leaves its points out; its
+        // validation (which reads the data as measured) is the family's figure of merit.
+        if (heldOut is not null && sizes.Any(z => z.Same(heldOut)))
+        {
+            var ex = merged["Excluded"].RealValues;
+            for (int p = 0; p < ex.Length; p++) if (sizes[p].Same(heldOut)) ex[p] = 1;
+            merged.Add("Excluded", new DataCube([point], ex));
+            notes.Add($"{set.Name}: the {heldOut} points are the held-out size; no step trains on them, and validation predicts them.");
+        }
+        return merged;
+    }
+
+    /// <summary>Divides the periphery cubes by <paramref name="ratio"/>; the base size (ratio 1) is left exactly as it is.</summary>
+    private static void Normalise(DataSet ds, double ratio)
+    {
+        if (ratio == 1) return;
+        foreach (string name in PeripheryCubes)
+        {
+            if (!ds.Contains(name)) continue;
+            var c = ds[name];
+            ds.Add(name, c.DataKind == DataKind.Complex
+                ? new DataCube([.. c.Axes], [.. c.ComplexValues.Select(v => v / ratio)])
+                : new DataCube([.. c.Axes], [.. c.RealValues.Select(v => v / ratio)]));
+        }
+    }
+
+    /// <summary>The points <paramref name="index"/> of <paramref name="data"/>, in that order.</summary>
+    private static NormalisedData Subset(NormalisedData data, int[] index)
+    {
+        Complex[]? s = null;
+        if (data.S is not null)
+        {
+            int block = data.FrequenciesHz!.Length * data.Ports * data.Ports;
+            s = new Complex[index.Length * block];
+            for (int k = 0; k < index.Length; k++) Array.Copy(data.S, index[k] * block, s, k * block, block);
+        }
+        double[]? c = null;
+        if (data.C is not null)
+        {
+            int block = data.Ports * data.Ports;
+            c = new double[index.Length * block];
+            for (int k = 0; k < index.Length; k++) Array.Copy(data.C, index[k] * block, c, k * block, block);
+        }
+        return new NormalisedData
+        {
+            Points = [.. index.Select(i => data.Points[i])], Ports = data.Ports, FrequenciesHz = data.FrequenciesHz, S = s, Z0 = data.Z0, C = c,
+        };
+    }
+
+    /// <summary>The parts' cubes put back in the set's point order: a cube whose first axis is the point axis is gathered
+    /// point by point; any other (the band, the trap-setting biases) is the first part's.</summary>
+    private static DataSet MergeByPoint(List<(int[] Index, DataSet Ds)> parts, NormalisedData data)
+    {
+        var point = new Axis("point", [.. Enumerable.Range(0, data.Count).Select(i => (double)i)], labels: [.. data.Points.Select(p => p.PointId)]);
+        var merged = new DataSet();
+        foreach (var (name, first) in parts[0].Ds.Cubes)
+        {
+            if (first.Axes.Count == 0 || first.Axes[0].Name != "point" || parts.Any(p => !p.Ds.Contains(name)))
+            {
+                merged.Add(name, first);
+                continue;
+            }
+            int block = first.Axes.Skip(1).Aggregate(1, (a, x) => a * x.Length);
+            Axis[] axes = [point, .. first.Axes.Skip(1)];
+            if (first.DataKind == DataKind.Complex)
+            {
+                var v = new Complex[data.Count * block];
+                foreach (var (index, ds) in parts)
+                {
+                    var src = ds[name].ComplexValues;
+                    for (int k = 0; k < index.Length; k++) Array.Copy(src, k * block, v, index[k] * block, block);
+                }
+                merged.Add(name, new DataCube(axes, v));
+            }
+            else
+            {
+                var v = new double[data.Count * block];
+                foreach (var (index, ds) in parts)
+                {
+                    var src = ds[name].RealValues;
+                    for (int k = 0; k < index.Length; k++) Array.Copy(src, k * block, v, index[k] * block, block);
+                }
+                merged.Add(name, new DataCube(axes, v));
+            }
+        }
+        return merged;
     }
 
     // ── One data set, no cache ────────────────────────────────────────────────
@@ -416,11 +559,11 @@ public sealed class IntrinsicExtraction
         File.Exists(path) ? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) : "missing";
 
     /// <summary>The set's own part: its conditions and exclusions as the .cmc writes them, and its data's bytes.</summary>
-    private static string Key(string shared, CmcDataSet set, NormalisedData data)
+    private static string Key(string shared, CmcDocument doc, CmcDataSet set, NormalisedData data)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(Encoding.UTF8.GetBytes(shared));
-        h.AppendData(CmcFile.ToBytes(new CmcDocument { Kind = CmcKind.Active, DataSets = [set] }));
+        h.AppendData(CmcFile.SetBytes(doc with { Kind = CmcKind.Active }, set));
         using (var m = new MemoryStream())
         {
             DataSetExporter.ExportNpy(data.ToDataSet(), m);

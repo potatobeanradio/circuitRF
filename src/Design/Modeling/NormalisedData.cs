@@ -27,6 +27,11 @@ public sealed record BiasPoint(string PointId, double Vgs, double Vds, double Ig
     public IReadOnlyDictionary<string, double> Geometries { get; init; } = NoGeometries;
     /// <summary>The one empty map every point without named geometry shares, so such points compare equal as before.</summary>
     public static readonly IReadOnlyDictionary<string, double> NoGeometries = new Dictionary<string, double>(StringComparer.Ordinal);
+    /// <summary>A transistor's finger count from its source's name or comments (<c>{n}</c>, brief MC-FAM R-mcfam-1); NaN when
+    /// the pattern does not name it, and the set's conditions or the document's base periphery say it.</summary>
+    public double Fingers { get; init; } = double.NaN;
+    /// <summary>Its unit gate width, metres, from <c>{w:um}</c>; NaN when the pattern does not name it.</summary>
+    public double UnitWidth { get; init; } = double.NaN;
     public bool Excluded { get; init; }
     public string Reason { get; init; } = "";
 }
@@ -65,6 +70,11 @@ public sealed class NormalisedData
         };
     }
 
+    /// <summary>The same data with <paramref name="points"/> in place of its own, one for one.</summary>
+    public NormalisedData WithPoints(IReadOnlyList<BiasPoint> points) =>
+        points.Count != Points.Count ? throw new ArgumentException("one point for each of the data's.", nameof(points))
+        : new NormalisedData { Points = points, Ports = Ports, FrequenciesHz = FrequenciesHz, S = S, Z0 = Z0, C = C };
+
     // ── DataSet form (the cache) ──────────────────────────────────────────────
 
     private static readonly (string Name, Func<BiasPoint, double> Get)[] Columns =
@@ -82,6 +92,12 @@ public sealed class NormalisedData
         // The named geometry values, each a cube of the group G (G.turns): a cache written before they existed has none.
         foreach (string name in Points.SelectMany(p => p.Geometries.Keys).Distinct().Order(StringComparer.Ordinal))
             ds.AddToGroup(GeometryGroup, name, new DataCube([point], [.. Points.Select(p => p.Geometries.GetValueOrDefault(name, double.NaN))]));
+        // A size the pattern named (MC-FAM), group Size: a cache of a set that names none carries none.
+        if (Points.Any(p => double.IsFinite(p.Fingers) || double.IsFinite(p.UnitWidth)))
+        {
+            ds.AddToGroup(SizeGroup, "N", new DataCube([point], [.. Points.Select(p => p.Fingers)]));
+            ds.AddToGroup(SizeGroup, "W", new DataCube([point], [.. Points.Select(p => p.UnitWidth)]));
+        }
         ds.Add("Z0", new DataCube([new Axis("index", [0])], [Z0]));
         var ports = new Axis("port", [.. Enumerable.Range(1, Ports).Select(i => (double)i)]);
         if (S is not null)
@@ -91,7 +107,7 @@ public sealed class NormalisedData
         return ds;
     }
 
-    private const string GeometryGroup = "G";
+    private const string GeometryGroup = "G", SizeGroup = "Size";
 
     private Axis PointAxis() =>
         new("point", [.. Enumerable.Range(0, Points.Count).Select(i => (double)i)], labels: [.. Points.Select(p => p.PointId)]);
@@ -104,6 +120,7 @@ public sealed class NormalisedData
         var col = Columns.ToDictionary(c => c.Name, c => ds.Contains(c.Name) ? ds[c.Name].RealValues
                                                                              : [.. Enumerable.Repeat(double.NaN, ids.Length)]);
         var named = ds.ContainsGroup(GeometryGroup) ? ds.CubesIn(GeometryGroup) : new Dictionary<string, DataCube>();
+        var size = ds.ContainsGroup(SizeGroup) ? ds.CubesIn(SizeGroup) : null;
         var points = new BiasPoint[ids.Length];
         for (int k = 0; k < ids.Length; k++)
             points[k] = new BiasPoint(ids[k], col["Vgs"][k], col["Vds"][k], col["Ig"][k], col["Id"][k])
@@ -111,6 +128,8 @@ public sealed class NormalisedData
                 AmbientC = col["T"][k], VgsIntrinsic = col["Vgsi"][k], VdsIntrinsic = col["Vdsi"][k], Geometry = col["G"][k],
                 Geometries = named.Count == 0 ? BiasPoint.NoGeometries
                            : named.Where(c => double.IsFinite(c.Value.RealValues[k])).ToDictionary(c => c.Key, c => c.Value.RealValues[k], StringComparer.Ordinal),
+                Fingers = size is null ? double.NaN : size["N"].RealValues[k],
+                UnitWidth = size is null ? double.NaN : size["W"].RealValues[k],
             };
         var s = ds.Contains("S") ? ds["S"] : null;
         var c = ds.Contains("C") ? ds["C"] : null;

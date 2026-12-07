@@ -6,7 +6,7 @@
 //               "Active": [ { "Set": "bias", "Point": "…" }, … ],
 //               "Weights": { "Flatness": 1, "Cold": 1, "SmallSignal": 0 },
 //               "Starts": 4, "Seed": 1, "Algorithm": "cmaes", "Budget": 1200,
-//               "PoorRelativeError": 0.2, "PoorCorrelation": 0.95 }
+//               "PoorRelativeError": 0.2, "PoorCorrelation": 0.95, "Rules": "Stated", "StatedRules": ["rg"] }
 //   "Result": { "Method": "MultiBias", "Cost": 1.2e-6, "Digest": "…",
 //               "Variables": { "rg": { "StdError": 0.03, "Spread": 0.001, "AtBound": "Max" } },
 //               "Report": [ "Cpgi poorly determined (ρ = −0.98 with Cpga)", … ] }
@@ -26,6 +26,10 @@ public enum NetworkFitMethod { ColdFet, MultiBias, ColdFetThenMultiBias }
 /// <summary>The forward-gate cold bias ([P1] §5.5.2.4): the intrinsic device collapsed to a node, or the less extreme
 /// bias with the channel-resistance term of [P1] Fig. 5.17.</summary>
 public enum ForwardVariant { Extreme, Moderate }
+
+/// <summary>How a fit over several sizes treats each variable's periphery rule (brief MC-FAM R-mcfam-3): chosen by the data,
+/// or held as each variable's <c>Scaling</c> states it.</summary>
+public enum RuleChoice { Choose, Stated }
 
 /// <summary>A bias point of one data set, by its stable id.</summary>
 public sealed record PointRef(string Set, string Point)
@@ -73,13 +77,18 @@ public sealed record NetworkFitSettings
     public int? Budget { get; init; }
     public double PoorRelativeError { get; init; } = DefaultPoorRelativeError;
     public double PoorCorrelation { get; init; } = DefaultPoorCorrelation;
+    /// <summary>Over several sizes (MC-FAM): each free variable's rule chosen by the joint fit, or every rule as stated.
+    /// A locked or tied variable keeps its stated rule either way.</summary>
+    public RuleChoice Rules { get; init; } = RuleChoice.Choose;
+    /// <summary>Free variables whose stated rule is held while the others' are chosen.</summary>
+    public IReadOnlyList<string> StatedRules { get; init; } = [];
 
     public static NetworkFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
     [
         "Method", "PinchOff", "Forward", "ForwardVariant", "ChannelResistance", "PinchOffCds", "ColdBand", "Active", "Weights",
-        "Starts", "Seed", "Algorithm", "Budget", "PoorRelativeError", "PoorCorrelation",
+        "Starts", "Seed", "Algorithm", "Budget", "PoorRelativeError", "PoorCorrelation", "Rules", "StatedRules",
     ];
     private static readonly string[] WeightKeys = ["Flatness", "Cold", "SmallSignal"];
     private static readonly string[] PointKeys = ["Set", "Point"];
@@ -106,6 +115,12 @@ public sealed record NetworkFitSettings
             Budget = Num(o, "Budget", $"{f}.Budget") is { } bu ? (int)bu : null,
             PoorRelativeError = Num(o, "PoorRelativeError", $"{f}.PoorRelativeError") ?? DefaultPoorRelativeError,
             PoorCorrelation = Num(o, "PoorCorrelation", $"{f}.PoorCorrelation") ?? DefaultPoorCorrelation,
+            Rules = Enum<RuleChoice>(o, "Rules", f) ?? RuleChoice.Choose,
+            StatedRules = o["StatedRules"] is { } sr
+                ? sr is JsonArray sa ? [.. sa.Select((x, i) => x is JsonValue v && v.TryGetValue<string>(out var t) ? t
+                                                      : throw new CmcFormatException($"{f}.StatedRules[{i}]", "it is not a variable name."))]
+                                     : throw new CmcFormatException($"{f}.StatedRules", "it is not a list of variable names.")
+                : [],
         };
         if (s.Starts < 1) throw new CmcFormatException($"{f}.Starts", "it is below 1.");
         if (s.Budget is < 1) throw new CmcFormatException($"{f}.Budget", "it is below 1.");
@@ -136,6 +151,8 @@ public sealed record NetworkFitSettings
         if (Budget is { } bu) o["Budget"] = bu;
         if (PoorRelativeError != DefaultPoorRelativeError) o["PoorRelativeError"] = PoorRelativeError;
         if (PoorCorrelation != DefaultPoorCorrelation) o["PoorCorrelation"] = PoorCorrelation;
+        if (Rules != RuleChoice.Choose) o["Rules"] = Rules.ToString();
+        if (StatedRules.Count > 0) o["StatedRules"] = new JsonArray([.. StatedRules.Select(n => (JsonNode)n!)]);
         return o;
     }
 

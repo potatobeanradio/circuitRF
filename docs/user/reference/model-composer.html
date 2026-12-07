@@ -215,7 +215,8 @@ of the network step alone still refuses.</p>
 </table>
 <p>A Touchstone set takes its bias from each file's name or comment lines through a pattern such as
 <code>Vgs{vgs}_Vds{vds}_Id{id:mA}</code>. The fields are <code>{vgs}</code>, <code>{vds}</code>, <code>{T}</code>, <code>{id}</code>, <code>{ig}</code> and, for a passive family,
-<code>{geometry}</code>, or up to four geometry parameters by name: <code>spiral_n{turns}_w{w:um}</code>.</p>
+<code>{geometry}</code>, or up to four geometry parameters by name: <code>spiral_n{turns}_w{w:um}</code>. A transistor's set can also read
+its size from each file: <code>{n}</code> is the finger count and <code>{w:um}</code> the unit width (<a href="#family">several sizes</a>).</p>
 <p>Each data set states the conditions it was measured under. Every condition is optional when the set is imported, and the
 step that needs one names it when it is missing.</p>
 <table>
@@ -265,6 +266,10 @@ step that needs one names it when it is missing.</p>
 <tr>
 <td><code>LargeSignal</code></td>
 <td>For a large-signal set: what it measured, the frequency, the bias and the terminations</td>
+</tr>
+<tr>
+<td><code>Fingers</code>, <code>UnitWidth</code></td>
+<td>The size the set was measured at, when it is not the document's base periphery; the width in metres (<a href="#family">several sizes</a>)</td>
 </tr>
 <tr>
 <td><code>Note</code></td>
@@ -377,14 +382,17 @@ the one with the gate current flowing in: behind the bias resistor its converted
 pinch-off core has none, so the fit puts it all in <code>Cpd</code>, outside <code>Ld</code> and <code>Ls</code>, where on a large switch it resonates
 with them inside the band;</li>
 <li>lock <code>Lg</code> and <code>Rg</code>, which the bias resistor hides, and for a symmetric cell tie <code>Rd</code> to <code>Rs</code> and <code>Ld</code> to <code>Ls</code>;</li>
-<li>bound <code>Rs</code> so that <code>Rd + Rs</code> stays below the on-resistance the on-state S shows at the lowest frequency, and cap
-<code>Ld</code> and <code>Ls</code> near the smaller sizes' values; a free fit can put the device's whole series inductance in the feeds;</li>
+<li>put every measured size in one document and fit them together (<a href="#family">several sizes</a>). One size alone leaves
+<code>Cpd</code>, the feed inductances and the access resistances free to trade against each other, and they come out
+different at every size;</li>
 <li>use equation charges in the <strong>Depletion</strong> form: a trained charge on one line of the bias plane knows nothing in
 <code>Vds</code>. The S-parameters see <code>Cgs</code> and <code>Cgd</code> only in series, so for a symmetric cell write the two junctions as an
 <code>Expression</code> sharing one capacitance name, bounded per mm of gate;</li>
-<li>check the DC sweep's <code>Vds</code> step against the linear region. A switch can saturate before the first step, which leaves
-the slope at <code>Vds</code> = 0 to the fit; the on-state S measures it (the series resistance at the lowest frequency). A
-second DC set of points at small <code>Vds</code> on that resistance gives it to the current fit;</li>
+<li>set the current step's <code>SConductance</code> to <code>true</code> when the DC sweep's <code>Vds</code> step is wider than the linear region. A
+switch can saturate before the first step, which leaves the slope at <code>Vds</code> = 0, its on-resistance, to the fit's
+guess. With it on, each on-state S point at <code>Vds</code> = 0 gives its drain–source conductance at the lowest frequency, and
+<code>Id</code> is fitted to it as its slope there, each bias weighted as one DC point. The step's report gives the range of
+on-resistance it used;</li>
 <li>lower the current step's <code>IdFloor</code> to about 0.03, so the off state's small currents count. Otherwise the fitted <code>Id</code>
 can take a negative output conductance at <code>Vds</code> = 0 just below pinch-off, which validation shows as |S11| above 1.</li>
 </ul>
@@ -1275,6 +1283,46 @@ sizes and the next-best rule; <code>--dry-run</code> writes nothing. Sizes that 
 <code>perPeriphery</code>, and the report says so. Export again, then validate the family model against each other size:
 <code>model validate &lt;size.cmc&gt; --model &lt;family.cmodel&gt;</code> places it at that document's own size. The core's scaling with
 total periphery is checked there; nothing fits it.</p>
+<p><code>model scale</code> works when each size's network is well determined on its own. When it is not, as for a switch measured
+common gate, fit the sizes together instead: <a href="#family">Several sizes in one document</a>.</p>
+<h2 id="family">Several sizes in one document</h2>
+<p>One <code>.cmc</code> can hold every measured size of a transistor and fit one scalable model to all of them. The document's
+<code>BasePeriphery</code> is the size the model is written at. A data set measured at another size says so with its <code>Fingers</code>
+and <code>UnitWidth</code> conditions (<code>--condition Fingers=8 --condition UnitWidth=100um</code> on <code>model import</code>), or its pattern reads
+them per file: <code>sw_{n}x{w:um}_Vsg{vsg}_Vdg{vdg}</code>. A set that states neither is at the base. A document with one size
+fits exactly as before.</p>
+<p><strong>What each step sees.</strong> Every point is the device at its own size: its network is the base network with each value
+scaled by its rule, and its intrinsic currents, admittances and capacitances are divided by its periphery ratio
+<code>N·W/(N0·W0)</code>. So one core is fitted to every size at once.</p>
+<p><strong>The network fit.</strong> It fits one set of base values and one rule per value against every size's points, each size
+weighted equally, and the cold cores are one base core shared by every size, scaled by its periphery ratio. It runs in
+four parts:</p>
+<ol>
+<li>Each size is fitted alone first.</li>
+<li>Three starts are tried: the base size's own fit, the geometric mean of the sizes' fits under the stated rules, and the
+best single-size network carried to the others by the rules that suit it best. The cheapest result wins.</li>
+<li>From each start, the fit and the rules alternate until the rules stand. For each value, each rule is tried and the
+cheapest kept; a rule within 0.1 % of the cheapest's cost loses to a simpler one (<code>fixed</code>, then per finger, then per
+periphery).</li>
+<li>The result is never worse than the best single-size network carried to every size. If the joint fit ends above it,
+the report says so and that network is kept.</li>
+</ol>
+<p>To keep a value's rule as written, set the fit's <code>Rules</code> to <code>Stated</code> (every rule kept), or list the values in
+<code>StatedRules</code>.</p>
+<p>The report gives each value's chosen rule, the next-best rule and how much more it costs. It says when the sizes cannot
+tell two rules apart, as <code>model scale</code> does. It also gives each size's cost in the family and the shared cores' base
+values.</p>
+<p><strong>Currents and charges.</strong> The current fit trains the base core on every size's currents divided by the periphery
+ratio. Its report gives each size's RMS error and mean error against the fit's own, and names any size beyond the fit's
+residual: that size's currents do not scale with <code>N·W</code> as the others' do. The charge step fits every size's
+capacitances, or S points, each in its own scaled network.</p>
+<p><strong>The held-out size.</strong> With three sizes or more, one size trains nothing: the middle one by periphery, never the base.
+Name another with the document's <code>&quot;Family&quot;: { &quot;HeldOut&quot;: &quot;4x75um&quot; }</code>, or <code>&quot;none&quot;</code> to train on every size. Its points
+are excluded from every fit, and its validation is the family's figure of merit.</p>
+<p><strong>Validation and export.</strong> <code>model validate</code> places the model at each set's own size and gives one block per size, then
+a summary row per size with each item's mark; the held-out size is marked <code>(held out)</code>. The Model Validation Report adds
+the same table as its <strong>Sizes</strong> section. Export writes one <code>.cmodel</code> at the base periphery with every rule, the same as
+a family built with <code>model scale</code>. A device placing any <code>N</code> × <code>W</code> scales it.</p>
 <h2 id="passive-models">Passive models</h2>
 <p>A passive document holds one N-port block, or a <strong>family</strong> of blocks over a geometry value such as the turns of a
 spiral. <strong>Analyse</strong> reports the block's reciprocity, passivity, symmetry, low-frequency asymptotes and self-resonances, and fits a rational model. <strong>Propose</strong> ranks a library of

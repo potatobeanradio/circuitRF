@@ -71,7 +71,18 @@ public sealed record NetworkFitResult(
     NetworkFitMethod Method,
     double Cost,
     IReadOnlyList<string> Notes,
-    long Evaluations);
+    long Evaluations)
+{
+    /// <summary>A fit over several sizes (MC-FAM R-mcfam-3): every variable's periphery rule after the fit, which Apply writes
+    /// as its <c>Scaling</c>; null for a one-size fit, which leaves the rules alone.</summary>
+    public IReadOnlyDictionary<string, string>? Rules { get; init; }
+    /// <summary>What the fit over several sizes found, one line each: the sizes, each rule chosen and how far the next one
+    /// lay, each size alone against in the family, and which start won.</summary>
+    public IReadOnlyList<string> FamilyLines { get; init; } = [];
+    /// <summary>A fit over several sizes: the shared cold cores at the base (<c>Cgs</c>, <c>Cgd</c>, <c>Cds</c>, <c>G1</c>,
+    /// <c>C1</c>), each size's being these times its periphery ratio; null otherwise. Reported, never written.</summary>
+    public IReadOnlyDictionary<string, double>? Core { get; init; }
+}
 
 public static class NetworkFit
 {
@@ -86,6 +97,8 @@ public static class NetworkFit
     public static NetworkFitResult Run(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
                                        RunControl? rc = null)
     {
+        // MC-FAM R-mcfam-3: a document over several sizes fits one base network and one rule per variable to them all.
+        if (DeviceSizes.IsFamily(doc, data)) return NetworkFamilyFit.Run(Path.GetFullPath(cmcPath), doc, data, rc);
         var problem = NetworkFitProblem.Build(Path.GetFullPath(cmcPath), doc, data);
         return problem.Fit(rc);
     }
@@ -105,6 +118,13 @@ public static class NetworkFit
             if (s.Lock && s.Tie is null) continue;       // a locked value is never fitted, so never rewritten
             vars[name] = s with { Value = value };
         }
+        // MC-FAM: the rules a fit over several sizes chose are the network's from now on, as model scale writes them.
+        if (result.Rules is { } rules)
+            foreach (var (name, rule) in rules)
+            {
+                var s = vars.GetValueOrDefault(name) ?? new NetworkVariableSettings();
+                if ((s.Scaling ?? CircuitRF.Core.Devices.Composed.PeripheryScaling.Fixed) != rule) vars[name] = s with { Scaling = rule };
+            }
         var updated = n with { Variables = vars, Fit = result.Settings };
         var record = new NetworkFitRecord
         {
@@ -113,7 +133,7 @@ public static class NetworkFit
             Digest = Digest(updated),
             Variables = result.Report.Variables.ToDictionary(
                 v => v.Name, v => new FittedValueRecord(v.StdError, v.Spread, v.AtBound), StringComparer.Ordinal),
-            Report = result.Report.Lines,
+            Report = [.. result.Report.Lines, .. result.FamilyLines],
         };
         return CmcExtrinsic.With(doc, updated with { Result = record });
     }
@@ -174,43 +194,175 @@ internal sealed class FitPoint
     /// <summary>Measured other than common source, so <see cref="Y"/> is converted: its gate entries are the measurement's
     /// noise when the gate sat behind a large bias resistor.</summary>
     public bool Converted { get; init; }
+    /// <summary>The configuration it was measured in, and its Y as measured (pads off): what a fit over several sizes compares
+    /// a converted point with (MC-FAM), the model converted, never the data.</summary>
+    public MeasuredConfiguration As { get; init; } = MeasuredConfiguration.CommonSource;
+    public C2[] YAsMeasured { get; init; } = [];
 }
 
 [Flags]
 internal enum FitTerms { None = 0, Flatness = 1, PinchOff = 2, Forward = 4, SmallSignal = 8, Cold = PinchOff | Forward }
+
+/// <summary>The points of one device size a network fit reads (MC-FAM): its cold and active points, and each variable's
+/// factor from the base network to this size under the rules in force. A one-size fit has one group, at the base.</summary>
+internal sealed class SizeGroup
+{
+    public required DeviceSize? Size { get; init; }
+    /// <summary>The base size itself: its network is the base values, unscaled.</summary>
+    public required bool IsBase { get; init; }
+    public required FitPoint[] Active { get; init; }
+    public FitPoint? Pinch { get; init; }
+    public FitPoint? Forward { get; init; }
+    /// <summary>Per variable (network order), the factor its rule gives at this size; empty for the base.</summary>
+    public double[] Factors { get; set; } = [];
+}
 
 internal sealed class NetworkFitProblem
 {
     private readonly SixPinNetwork _network;
     private readonly FitVariables _v;
     private readonly NetworkFitSettings _settings;
-    private readonly FitPoint[] _active;
-    private readonly FitPoint? _pinch, _forward;
+    private readonly SizeGroup[] _groups;
+    private readonly DeviceSize? _base;
+    private readonly string[] _rules;
     private readonly (double Lo, double Hi) _flatBand;
     private readonly (double Lo, double Hi)? _coldBand;
     private readonly List<string> _notes;
     private readonly EvaluationCounter _counter = new();
+    /// <summary>A family's shared cold core as coordinates after the network's (MC-FAM): C_gs, C_gd (and C_ds with
+    /// PinchOffCds) of the pinched-off core and, for the moderate forward variant, its G1 and C1 — the base device's, each size
+    /// taking them times its periphery ratio. Empty for a one-size fit, whose cores are each point's own closed form.</summary>
+    private readonly FitCoordinate[] _core;
+    /// <summary>The network's free coordinates, then the core's.</summary>
+    private readonly FitCoordinate[] _coords;
 
-    private NetworkFitProblem(SixPinNetwork network, FitVariables v, NetworkFitSettings settings, FitPoint[] active,
-                              FitPoint? pinch, FitPoint? forward, (double, double) flatBand, List<string> notes)
+    /// <summary>Every coordinate the searches move: the network's free variables, then a family's core.</summary>
+    internal FitCoordinate[] Coordinates => _coords;
+
+    private NetworkFitProblem(SixPinNetwork network, FitVariables v, NetworkFitSettings settings, SizeGroup[] groups, DeviceSize? baseSize,
+                              string[] rules, (double, double) flatBand, List<string> notes)
     {
         _network = network;
         _v = v;
         _settings = settings;
-        _active = active;
-        _pinch = pinch;
-        _forward = forward;
+        _groups = groups;
+        _base = baseSize;
+        _rules = rules;
+        // A tie holds at every size: the tied value takes its target's rule (MC-FAM), whatever its own says.
+        for (int i = 0; i < _rules.Length; i++)
+            if (v.TieOf(i) is >= 0 and var t) _rules[i] = _rules[t];
         _flatBand = flatBand;
         _coldBand = settings.ColdBand;
         _notes = notes;
+        foreach (var g in _groups) Refactor(g);
+        _core = baseSize is null ? [] : CoreCoordinates(v.Free.Length, settings, MeasuredCapacitance());
+        _coords = _core.Length == 0 ? v.Free : [.. v.Free, .. _core];
     }
 
-    /// <summary>The forward-gate point the cold term reads, named or chosen.</summary>
-    public PointRef? ForwardPoint => _forward?.Ref;
+    /// <summary>A family's measured capacitance scale at the base: each pinched-off point's largest |Im Y|/ω at its lowest
+    /// cold-band frequency, as measured, divided by its periphery ratio — the geometric mean over sizes.</summary>
+    private double MeasuredCapacitance()
+    {
+        var each = new List<double>();
+        foreach (var g in _groups)
+        {
+            if (g.Pinch is not { } p || _base is null || g.Size is null) continue;
+            int k = BandIndices(p, _coldBand)[0];
+            var y = (p.Converted ? p.YAsMeasured : p.Y)[k];
+            double c = new[] { y.A, y.B, y.C, y.D }.Max(x => Math.Abs(x.Imaginary)) / W(p.F[k]) / DeviceSizes.Ratio(g.Size, _base);
+            if (c > 0 && double.IsFinite(c)) each.Add(c);
+        }
+        return each.Count == 0 ? 1e-13 : Math.Exp(each.Average(Math.Log));
+    }
+
+    /// <summary>The forward-gate point the cold term reads, named or chosen (the first size's, in a family).</summary>
+    public PointRef? ForwardPoint => _groups[0].Forward?.Ref;
+
+    internal FitVariables Variables => _v;
+    internal NetworkFitSettings Settings => _settings;
+    internal IReadOnlyList<SizeGroup> Groups => _groups;
+    internal DeviceSize? BaseSize => _base;
+    internal List<string> Notes => _notes;
+    internal long Evaluations => _counter.Count;
+
+    /// <summary>The core's coordinates, each capacitance bounded to a thousandth of the measured scale <paramref name="c"/>
+    /// below and ten times it above: a core capacitance far above everything the terminals show is a degenerate valley — a
+    /// junction shorting its terminals at every frequency — that a common-gate measurement cannot see out of.</summary>
+    private static FitCoordinate[] CoreCoordinates(int at, NetworkFitSettings settings, double c)
+    {
+        double lo = c / 1e3, hi = c * 10;
+        var list = new List<FitCoordinate>
+        {
+            new(at, CoreCgs, NetworkElementKind.Capacitance, lo, hi, true),
+            new(at + 1, CoreCgd, NetworkElementKind.Capacitance, lo, hi, true),
+        };
+        if (settings.PinchOffCds) list.Add(new(at + list.Count, CoreCds, NetworkElementKind.Capacitance, lo, hi, true));
+        if (settings.ForwardVariant == ForwardVariant.Moderate)
+        {
+            list.Add(new(at + list.Count, CoreG1, NetworkElementKind.Other, 1e-9, 1e3, true));
+            list.Add(new(at + list.Count, CoreC1, NetworkElementKind.Capacitance, lo, hi * 100, true));
+        }
+        return [.. list];
+    }
+
+    /// <summary>The shared cold core's coordinate names, as the report lists them.</summary>
+    internal const string CoreCgs = "core Cgs", CoreCgd = "core Cgd", CoreCds = "core Cds", CoreG1 = "core G1", CoreC1 = "core C1";
+
+    private double[] Net(double[] coords) => _core.Length == 0 ? coords : coords[.._v.Free.Length];
+
+    private double[] Core(double[] coords) => _core.Length == 0 ? [] : coords[_v.Free.Length..];
+
+    /// <summary>The core coordinates' start at a network (free values): its pinched-off point's drain capacitance — the one
+    /// entry a common-gate measurement determines — shared out, and the moderate core's closed form.</summary>
+    private double[] CoreStart(double[] networkFree) => _core.Length == 0 ? [] : CoreStartAll(_v.Compose(networkFree));
+
+    private double[] CoreStartAll(double[] all)
+    {
+        var states = _groups.Select(g => Prepare(g.IsBase ? all : Scale(all, g))).ToArray();
+        double c22 = 1e-14;
+        try { if (SharedPinchCore(states) is { } cm && cm[3] > 0) c22 = cm[3]; }
+        catch (Exception ex) when (BoxLeastSquares.Failure(ex)) { }
+        var start = new List<double> { c22 / 2, c22 / 2 };
+        if (_settings.PinchOffCds) start.Add(c22 / 2);
+        if (_settings.ForwardVariant == ForwardVariant.Moderate) { start.Add(1); start.Add(1e-13); }
+        return [.. start.Select((x, j) => _core[j].Decode(_core[j].Encode(x)))];
+    }
+
+    /// <summary>The core's values at <paramref name="coords"/>, named, for the report.</summary>
+    internal IReadOnlyList<(string Name, double Value)> CoreValues(double[] coords) =>
+        [.. _core.Select((c, j) => (c.Name, Core(coords)[j]))];
+
+    /// <summary>Each variable's rule now (network order).</summary>
+    internal string Rule(int variable) => _rules[variable];
+
+    /// <summary>Sets a variable's rule and the factors every size takes from it.</summary>
+    internal void SetRule(int variable, string rule)
+    {
+        if (_v.TieOf(variable) >= 0) return;    // a tied value's rule is its target's, set with it
+        for (int i = 0; i < _rules.Length; i++)
+        {
+            if (i != variable && _v.TieOf(i) != variable) continue;
+            _rules[i] = rule;
+            foreach (var g in _groups)
+                if (!g.IsBase) g.Factors[i] = DeviceSizes.Factor(rule, g.Size!, _base!);
+        }
+    }
+
+    private void Refactor(SizeGroup g) =>
+        g.Factors = g.IsBase ? [] : [.. _rules.Select(r => DeviceSizes.Factor(r, g.Size!, _base!))];
 
     // ── Building the problem ──────────────────────────────────────────────────
 
-    public static NetworkFitProblem Build(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data)
+    public static NetworkFitProblem Build(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data) =>
+        Build(cmcPath, doc, data, family: false, only: null);
+
+    /// <summary>
+    /// The problem over <paramref name="doc"/>'s data. With <paramref name="family"/>, one group per training size (the
+    /// held-out size left out), each embedded in the network scaled from the base; with <paramref name="only"/>, that one size
+    /// alone, fitted as its own base (a per-size fit, MC-FAM R-mcfam-4). Otherwise every point, as one device.
+    /// </summary>
+    internal static NetworkFitProblem Build(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
+                                            bool family, DeviceSize? only, IReadOnlyDictionary<string, double>? starts = null)
     {
         string dir = Path.GetDirectoryName(cmcPath)!;
         var net = CmcExtrinsic.Network(doc);
@@ -221,17 +373,20 @@ internal sealed class NetworkFitProblem
         var notes = new List<string>();
 
         // Variables: start, bounds, ties, locks (R-mc5-1.3, R-mc5-2).
-        var fv = FitVariables.Build(network.Variables, net.Variables, v => SixPinNetwork.DefaultFor(v), "Network.Variables", notes);
+        var fv = FitVariables.Build(network.Variables, net.Variables, v => SixPinNetwork.DefaultFor(v), "Network.Variables", notes, starts);
         if (fv.Free.Length == 0) throw new ModelingException("Network", "every variable is locked or tied; there is nothing to fit.");
 
-        // The data at the device plane.
+        // The data at the device plane, each point with its size.
+        var baseSize = DeviceSizes.Base(doc);
+        var heldOut = family || only is not null ? DeviceSizes.HeldOut(doc, data) : null;
         var pads = PadDeembedding.Load(CmcExtrinsic.Pads(doc), dir);
-        var points = new List<FitPoint>();
+        var points = new List<(FitPoint Point, DeviceSize? Size)>();
         foreach (var set in doc.DataSets)
         {
             if (!data.TryGetValue(set.Name, out var nd) || nd.S is null || nd.Ports != 2) continue;
             var plane = set.Conditions.ReferencePlane ?? ReferencePlane.Probe;
             if (plane == ReferencePlane.Intrinsic) continue;
+            if (only is not null && !nd.Points.Any(bp => DeviceSizes.Of(doc, set, bp) is { } z && z.Same(only))) continue;
             var d = plane is ReferencePlane.Instrument or ReferencePlane.Probe ? pads.Remove(nd, set.Name) : nd;
             double[] f = d.FrequenciesHz!;
             string axis = string.Join(",", f.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
@@ -242,60 +397,92 @@ internal sealed class NetworkFitProblem
             for (int p = 0; p < d.Count; p++)
             {
                 var bp = d.Points[p];
+                var size = family || only is not null ? DeviceSizes.Of(doc, set, bp) : null;
+                if (only is not null && !size!.Same(only)) continue;
+                if (family && heldOut is not null && size!.Same(heldOut)) continue;
                 var s = new C2[f.Length];
                 var y = new C2[f.Length];
+                var ym = new C2[f.Length];
                 for (int k = 0; k < f.Length; k++)
                 {
                     s[k] = new C2(d.SAt(p, k, 0, 0), d.SAt(p, k, 0, 1), d.SAt(p, k, 1, 0), d.SAt(p, k, 1, 1));
                     y[k] = NetworkAlgebra.SToY(s[k], d.Z0);
+                    ym[k] = y[k];
                     if (measuredAs != MeasuredConfiguration.CommonSource)
                     {
                         y[k] = TerminalConfiguration.Convert(y[k], measuredAs, MeasuredConfiguration.CommonSource);
                         s[k] = NetworkAlgebra.YToS(y[k], d.Z0);
                     }
                 }
-                points.Add(new FitPoint
+                points.Add((new FitPoint
                 {
                     Ref = new PointRef(set.Name, bp.PointId), Bias = bp, F = f, AxisKey = axis, S = s, Y = y, Z0 = d.Z0,
-                    Converted = measuredAs != MeasuredConfiguration.CommonSource,
-                });
+                    Converted = measuredAs != MeasuredConfiguration.CommonSource, As = measuredAs, YAsMeasured = ym,
+                }, size));
             }
         }
         if (points.Count == 0) throw new ModelingException("Network", "no data set holds S at the device plane or before it; there is nothing to fit to.");
 
-        // Which points (R-mc5-1).
+        // One group per size in a family; one group of every point otherwise.
+        var bySize = new List<(DeviceSize? Size, List<FitPoint> Points)>();
+        foreach (var (pt, size) in points)
+        {
+            int g = family ? bySize.FindIndex(x => x.Size!.Same(size!)) : (bySize.Count == 0 ? -1 : 0);
+            if (g < 0) bySize.Add((size, [pt]));
+            else bySize[g].Points.Add(pt);
+        }
+        if (family)
+            bySize = [.. bySize.OrderBy(x => x.Size!.Same(baseSize!) ? 0 : 1).ThenBy(x => x.Size!.Periphery).ThenBy(x => x.Size!.Fingers)];
+
+        // Which points (R-mc5-1), per size.
         bool cold = settings.Method != NetworkFitMethod.MultiBias || settings.Weights.Cold > 0;
         bool needCold = settings.Method != NetworkFitMethod.MultiBias;
-        // A cold point the fit does not use is not looked for: a named one (an earlier fit's choice) whose data set has
-        // gone is no refusal when its term is weighted out.
-        var pinch = cold ? Choose(points, settings.PinchOff, IsPinchedOff, lowest: true) : null;
-        var forward = cold ? Choose(points, settings.Forward, IsForward, lowest: false) : null;
-        if (needCold && pinch is null)
-            throw new ModelingException("Cold-FET", "it needs a pinch-off point: S at Vds = 0 V with Vgs below threshold; none of the data is one.");
-        if (needCold && forward is null)
-            throw new ModelingException("Cold-FET", "it needs a forward-gate point: S at Vds = 0 V with the gate forward-biased; none of the data is one.");
-        if (cold && !needCold && (pinch is null || forward is null))
-            notes.Add(pinch is null && forward is null
-                ? "No pinch-off or forward-gate point at Vds = 0 V; the cold term is left out."
-                : $"No {(pinch is null ? "pinch-off" : "forward-gate")} point at Vds = 0 V; the cold term uses what there is.");
-        if (forward is not null && settings.ForwardVariant == ForwardVariant.Moderate && settings.ChannelResistance is null)
-            throw new ModelingException("Network.Fit.ChannelResistance", "the moderate forward variant needs the channel resistance, from another test structure.");
+        var groups = new List<SizeGroup>();
+        foreach (var (size, list) in bySize)
+        {
+            string who = family ? $"The {size} size: " : "";
+            // A named point belongs to one size; another size chooses its own.
+            bool sized = family || only is not null;
+            PointRef? Named(PointRef? r) => r is not null && (!sized || list.Any(p => p.Ref == r)) ? r : null;
+            // A cold point the fit does not use is not looked for: a named one (an earlier fit's choice) whose data set has
+            // gone is no refusal when its term is weighted out.
+            var pinch = cold ? Choose(list, Named(settings.PinchOff), IsPinchedOff, lowest: true) : null;
+            var forward = cold ? Choose(list, Named(settings.Forward), IsForward, lowest: false) : null;
+            if (needCold && pinch is null)
+                throw new ModelingException("Cold-FET", who + "it needs a pinch-off point: S at Vds = 0 V with Vgs below threshold; none of the data is one.");
+            if (needCold && forward is null)
+                throw new ModelingException("Cold-FET", who + "it needs a forward-gate point: S at Vds = 0 V with the gate forward-biased; none of the data is one.");
+            if (cold && !needCold && (pinch is null || forward is null))
+                notes.Add(who + (pinch is null && forward is null
+                    ? "No pinch-off or forward-gate point at Vds = 0 V; the cold term is left out."
+                    : $"No {(pinch is null ? "pinch-off" : "forward-gate")} point at Vds = 0 V; the cold term uses what there is."));
+            if (forward is not null && settings.ForwardVariant == ForwardVariant.Moderate && settings.ChannelResistance is null)
+                throw new ModelingException("Network.Fit.ChannelResistance", "the moderate forward variant needs the channel resistance, from another test structure.");
 
-        var active = settings.Method == NetworkFitMethod.ColdFet ? [] : ChooseActive(points, settings.Active);
-        if (settings.Method != NetworkFitMethod.ColdFet && active.Length == 0)
-            throw new ModelingException("Multi-bias", "it needs S at an active bias point (Vds above 0 V); none of the data is one.");
-        if (settings.Method == NetworkFitMethod.MultiBias && settings.Weights is { Flatness: 0, SmallSignal: 0 } && pinch is null && forward is null)
-            throw new ModelingException("Network.Fit.Weights", "only the cold term is weighted, and the data holds no cold point; the cost would measure nothing.");
+            var named = sized ? settings.Active.Where(r => list.Any(p => p.Ref == r)).ToList() : settings.Active;
+            var active = settings.Method == NetworkFitMethod.ColdFet ? [] : ChooseActive(list, named);
+            if (settings.Method != NetworkFitMethod.ColdFet && active.Length == 0)
+                throw new ModelingException("Multi-bias", who + "it needs S at an active bias point (Vds above 0 V); none of the data is one.");
+            if (settings.Method == NetworkFitMethod.MultiBias && settings.Weights is { Flatness: 0, SmallSignal: 0 } && pinch is null && forward is null)
+                throw new ModelingException("Network.Fit.Weights", who + "only the cold term is weighted, and the data holds no cold point; the cost would measure nothing.");
+            groups.Add(new SizeGroup
+            {
+                Size = size, IsBase = !family || size!.Same(baseSize!), Active = active, Pinch = pinch, Forward = forward,
+            });
+        }
 
+        var first = groups[0];
         var resolved = settings with
         {
-            PinchOff = pinch?.Ref ?? settings.PinchOff,
-            Forward = forward?.Ref ?? settings.Forward,
-            Active = settings.Method == NetworkFitMethod.ColdFet ? settings.Active : [.. active.Select(p => p.Ref)],
+            PinchOff = first.Pinch?.Ref ?? settings.PinchOff,
+            Forward = first.Forward?.Ref ?? settings.Forward,
+            Active = settings.Method == NetworkFitMethod.ColdFet ? settings.Active : [.. groups.SelectMany(g => g.Active).Select(p => p.Ref)],
         };
-        var axisF = (active.FirstOrDefault() ?? pinch ?? forward ?? points[0]).F;
+        var axisF = (first.Active.FirstOrDefault() ?? first.Pinch ?? first.Forward ?? points[0].Point).F;
         var band = net.FlatnessBand ?? IntrinsicQuantities.DefaultBand(axisF);
-        return new NetworkFitProblem(network, fv, resolved, active, pinch, forward, band, notes);
+        var rules = DeviceSizes.Rules(net);
+        return new NetworkFitProblem(network, fv, resolved, [.. groups], family ? baseSize : null,
+                                     [.. network.Variables.Select(v => rules(v.Name))], band, notes);
     }
 
     private static bool AtZeroVds(FitPoint p) => Math.Abs(p.Bias.Vds) <= NetworkFit.ZeroVds && !p.Bias.Excluded;
@@ -311,7 +498,7 @@ internal sealed class NetworkFitProblem
     private static bool IsForward(FitPoint p) =>
         AtZeroVds(p) && (p.Converted ? p.Bias.Ig > 0 : p.Y[0].A.Real > 0.5 * p.Y[0].A.Magnitude && !(p.Bias.Ig <= 0));
 
-    private static FitPoint? Choose(List<FitPoint> points, PointRef? named, Func<FitPoint, bool> test, bool lowest)
+    private static FitPoint? Choose(IReadOnlyList<FitPoint> points, PointRef? named, Func<FitPoint, bool> test, bool lowest)
     {
         if (named is not null)
             return Find(points, named);
@@ -319,7 +506,7 @@ internal sealed class NetworkFitProblem
         return lowest ? c.MinBy(p => p.Bias.Vgs) : c.MaxBy(p => p.Bias.Vgs);
     }
 
-    private static FitPoint Find(List<FitPoint> points, PointRef r) =>
+    private static FitPoint Find(IReadOnlyList<FitPoint> points, PointRef r) =>
         points.FirstOrDefault(p => p.Ref == r)
         ?? throw new ModelingException(r.ToString(), "no data set holds this point with S at the device plane or before it.");
 
@@ -328,7 +515,7 @@ internal sealed class NetworkFitProblem
     /// at the lowest Vds), one near the knee (highest Vgs, the first Vds whose Id reaches 90 % of the saturated one;
     /// without currents the Vds nearest a quarter of the highest) and one in saturation (highest Vgs and Vds).
     /// </summary>
-    private static FitPoint[] ChooseActive(List<FitPoint> points, IReadOnlyList<PointRef> named)
+    private static FitPoint[] ChooseActive(IReadOnlyList<FitPoint> points, IReadOnlyList<PointRef> named)
     {
         if (named.Count > 0) return [.. named.Select(r => Find(points, r))];
         var act = points.Where(p => !p.Bias.Excluded && Math.Abs(p.Bias.Vds) > NetworkFit.ZeroVds).ToList();
@@ -357,8 +544,44 @@ internal sealed class NetworkFitProblem
         return idx;
     }
 
-    /// <summary>The weighted residual vector at <paramref name="all"/> (every variable's value).</summary>
-    internal double[] Residuals(double[] all, FitTerms terms)
+    /// <summary>The weighted residual vector at <paramref name="all"/> (every variable's value, at the base). In a family each
+    /// size's terms come in turn, through the network at that size, each size weighted equally (MC-FAM R-mcfam-3), and the
+    /// cold cores are <paramref name="core"/>: the base core, times each size's periphery ratio.</summary>
+    internal double[] Residuals(double[] all, double[] core, FitTerms terms)
+    {
+        var r = new List<double>();
+        double share = 1.0 / _groups.Length;
+        var states = new GroupState[_groups.Length];
+        for (int i = 0; i < _groups.Length; i++) states[i] = Prepare(_groups[i].IsBase ? all : Scale(all, _groups[i]));
+        for (int i = 0; i < _groups.Length; i++) GroupResiduals(_groups[i], states[i], terms, share, core, r);
+        // A non-finite residual makes the trial point a failed evaluation (Evaluate catches it); it reaches no one.
+        foreach (double x in r)
+            if (!double.IsFinite(x)) throw new ArithmeticException();
+        return [.. r];
+    }
+
+    private static double[] Scale(double[] all, SizeGroup g)
+    {
+        var v = new double[all.Length];
+        for (int i = 0; i < v.Length; i++) v[i] = all[i] * g.Factors[i];
+        return v;
+    }
+
+    /// <summary>One size's network at a trial point: its values (couplings held below one), the coupling penalties, and its
+    /// blocks per frequency axis, solved once.</summary>
+    private sealed class GroupState(SixPinNetwork network, Dictionary<string, double> values, List<double> penalties)
+    {
+        private readonly Dictionary<string, NetworkBlocks[]> _blocks = new(StringComparer.Ordinal);
+        public List<double> Penalties { get; } = penalties;
+
+        public NetworkBlocks[] B(FitPoint p)
+        {
+            if (!_blocks.TryGetValue(p.AxisKey, out var b)) _blocks[p.AxisKey] = b = network.Blocks(p.F, values);
+            return b;
+        }
+    }
+
+    private GroupState Prepare(double[] all)
     {
         var values = _v.Named(all);
         // |k| < 1 for every mutual (R-mc5-2): the network is solved with each coupling held to MaxCoupling — the
@@ -371,46 +594,75 @@ internal sealed class NetworkFitProblem
             if (k[i] > MaxCoupling && values.ContainsKey(_network.Mutuals[i].M.Trim()))
                 values[_network.Mutuals[i].M.Trim()] *= MaxCoupling / k[i];
         }
-        var blocks = new Dictionary<string, NetworkBlocks[]>(StringComparer.Ordinal);
-        NetworkBlocks[] B(FitPoint p)
-        {
-            if (!blocks.TryGetValue(p.AxisKey, out var b)) blocks[p.AxisKey] = b = _network.Blocks(p.F, values);
-            return b;
-        }
+        return new GroupState(_network, values, penalties);
+    }
 
+    private double Ratio(SizeGroup g) => _base is null || g.IsBase ? 1 : DeviceSizes.Ratio(g.Size!, _base);
+
+    /// <summary>The base pinch-off core's band-mean capacitance matrix: each size's de-embedded one divided by its ratio,
+    /// averaged over the sizes.</summary>
+    private double[]? SharedPinchCore(GroupState[] states)
+    {
+        double[]? sum = null;
+        int n = 0;
+        for (int i = 0; i < _groups.Length; i++)
+        {
+            var g = _groups[i];
+            if (g.Pinch is null) continue;
+            var (_, _, _, cm) = Lumped(g.Pinch, states[i].B(g.Pinch), BandIndices(g.Pinch, _coldBand));
+            sum ??= new double[4];
+            double k = Ratio(g);
+            for (int e = 0; e < 4; e++) sum[e] += cm[e] / k;
+            n++;
+        }
+        if (sum is null) return null;
+        for (int e = 0; e < 4; e++) sum[e] /= n;
+        return sum;
+    }
+
+    private void GroupResiduals(SizeGroup g, GroupState st, FitTerms terms, double share, double[] core, List<double> r)
+    {
         var w = _settings.Weights;
-        var r = new List<double>();
-        if ((terms & FitTerms.Flatness) != 0 && _active.Length > 0)
+        var active = g.Active;
+        if ((terms & FitTerms.Flatness) != 0 && active.Length > 0)
         {
             var piece = new List<double>();
-            foreach (var p in _active) Flatness(p, B(p), piece);
-            Append(r, piece, w.Flatness);
+            foreach (var p in active) Flatness(p, st.B(p), piece);
+            Append(r, piece, w.Flatness * share);
         }
-        int coldParts = ((terms & FitTerms.PinchOff) != 0 && _pinch is not null ? 1 : 0) + ((terms & FitTerms.Forward) != 0 && _forward is not null ? 1 : 0);
+        int coldParts = ((terms & FitTerms.PinchOff) != 0 && g.Pinch is not null ? 1 : 0) + ((terms & FitTerms.Forward) != 0 && g.Forward is not null ? 1 : 0);
         double coldWeight = terms == FitTerms.PinchOff || terms == FitTerms.Forward || terms == FitTerms.Cold ? 1 : w.Cold;
-        if ((terms & FitTerms.PinchOff) != 0 && _pinch is not null)
+        double k = Ratio(g);
+        if ((terms & FitTerms.PinchOff) != 0 && g.Pinch is not null)
         {
             var piece = new List<double>();
-            PinchOff(_pinch, B(_pinch), piece);
-            Append(r, piece, coldWeight / coldParts);
+            if (core.Length == 0) PinchOff(g.Pinch, st.B(g.Pinch), piece);
+            else
+            {
+                double cgs = core[0] * k, cgd = core[1] * k, cds = _settings.PinchOffCds ? core[2] * k : 0;
+                SharedPinchOff(g.Pinch, st.B(g.Pinch), piece, cgs, cgd, cds);
+            }
+            Append(r, piece, coldWeight / coldParts * share);
         }
-        if ((terms & FitTerms.Forward) != 0 && _forward is not null)
+        if ((terms & FitTerms.Forward) != 0 && g.Forward is not null)
         {
             var piece = new List<double>();
-            Forward(_forward, B(_forward), piece);
-            Append(r, piece, coldWeight / coldParts);
+            if (core.Length == 0) Forward(g.Forward, st.B(g.Forward), piece);
+            else
+            {
+                int m = _settings.PinchOffCds ? 3 : 2;
+                (double, double)? moderate = _settings.ForwardVariant == ForwardVariant.Moderate ? (core[m] * k, core[m + 1] * k) : null;
+                SharedForward(g.Forward, st.B(g.Forward), piece, moderate, k);
+            }
+            Append(r, piece, coldWeight / coldParts * share);
         }
-        if ((terms & FitTerms.SmallSignal) != 0 && w.SmallSignal > 0 && _active.Length > 0)
+        if ((terms & FitTerms.SmallSignal) != 0 && w.SmallSignal > 0 && active.Length > 0)
         {
             var piece = new List<double>();
-            foreach (var p in _active) SmallSignal(p, B(p), piece);
-            Append(r, piece, w.SmallSignal);
+            foreach (var p in active) SmallSignal(p, st.B(p), piece);
+            Append(r, piece, w.SmallSignal * share);
         }
-        r.AddRange(penalties);
-        // A non-finite residual makes the trial point a failed evaluation (Evaluate catches it); it reaches no one.
-        foreach (double x in r)
-            if (!double.IsFinite(x)) throw new ArithmeticException();
-        return [.. r];
+        r.AddRange(st.Penalties);
     }
 
     /// <summary>The largest coupling factor a trial point is solved at; above it the excess is the penalty.</summary>
@@ -515,16 +767,7 @@ internal sealed class NetworkFitProblem
         double rch = _settings.ChannelResistance ?? 0;
         double g1 = 0, c1 = 0;
         if (_settings.ForwardVariant == ForwardVariant.Moderate)
-        {
-            // 1/Z1 = G1 + jωC1, with Z1 = Z_int,11 − Rch/3: linear in both.
-            foreach (int k in idx)
-            {
-                var y1 = 1 / (Deembed(b[k], p.Y[k]).Inverse().A - rch / 3);
-                g1 += y1.Real;
-                c1 += y1.Imaginary / W(p.F[k]);
-            }
-            (g1, c1) = (g1 / idx.Length, c1 / idx.Length);
-        }
+            (g1, c1) = ModerateCore(p, b, idx);
         foreach (int k in idx)
         {
             C2 zCore = default;
@@ -538,9 +781,70 @@ internal sealed class NetworkFitProblem
         }
     }
 
+    /// <summary>
+    /// MC-FAM, pinch-off: the shared core at this size, embedded, against the point AS MEASURED — a converted point's model
+    /// converted into the configuration it was measured in, never its data into common source, whose gate entries are noise
+    /// behind a large gate-bias resistor — over ωC_scale of the measurement.
+    /// </summary>
+    private void SharedPinchOff(FitPoint p, NetworkBlocks[] b, List<double> r, double cgs, double cgd, double cds)
+    {
+        var idx = BandIndices(p, _coldBand);
+        var y = p.Converted ? p.YAsMeasured : p.Y;
+        double cs = Math.Max(1e-18, new[] { y[idx[0]].A, y[idx[0]].B, y[idx[0]].C, y[idx[0]].D }.Max(c => Math.Abs(c.Imaginary)) / W(p.F[idx[0]]));
+        foreach (int k in idx)
+        {
+            double w = W(p.F[k]);
+            var jw = new Complex(0, w);
+            var model = Embed(b[k], new C2(jw * (cgs + cgd), -jw * cgd, -jw * cgd, jw * (cgd + cds)));
+            if (p.Converted) model = TerminalConfiguration.Convert(model, MeasuredConfiguration.CommonSource, p.As);
+            var d = model - y[k];
+            foreach (var x in new[] { d.A, d.B, d.C, d.D }) { r.Add(x.Real / (w * cs)); r.Add(x.Imaginary / (w * cs)); }
+        }
+    }
+
+    /// <summary>MC-FAM, forward gate: the collapsed or moderate core at this size, embedded, its impedance against the point's
+    /// as measured, over the measurement's impedance scale. The channel resistance is the base device's, divided by the
+    /// size's periphery ratio as the core is.</summary>
+    private void SharedForward(FitPoint p, NetworkBlocks[] b, List<double> r, (double G1, double C1)? moderate, double ratio)
+    {
+        var idx = BandIndices(p, _coldBand);
+        var y = p.Converted ? p.YAsMeasured : p.Y;
+        double zs = 1e-3;
+        foreach (int k in idx) zs = Math.Max(zs, y[k].Inverse().MaxAbs);
+        double rch = (_settings.ChannelResistance ?? 0) / ratio;
+        foreach (int k in idx)
+        {
+            C2 zCore = default;
+            if (moderate is { } m)
+            {
+                var z1 = 1 / new Complex(m.G1, W(p.F[k]) * m.C1);
+                zCore = new C2(z1 + rch / 3, rch / 2, rch / 2, rch);
+            }
+            var model = EmbedZ(b[k], zCore);
+            if (p.Converted) model = TerminalConfiguration.Convert(model, MeasuredConfiguration.CommonSource, p.As);
+            var d = model.Inverse() - y[k].Inverse();
+            foreach (var x in new[] { d.A, d.B, d.C, d.D }) { r.Add(x.Real / zs); r.Add(x.Imaginary / zs); }
+        }
+    }
+
+    /// <summary>The moderate forward core's G1 and C1 in closed form: 1/Z1 = G1 + jωC1, with Z1 = Z_int,11 − Rch/3, linear in
+    /// both, averaged over the band.</summary>
+    private (double G1, double C1) ModerateCore(FitPoint p, NetworkBlocks[] b, int[] idx)
+    {
+        double rch = _settings.ChannelResistance ?? 0;
+        double g1 = 0, c1 = 0;
+        foreach (int k in idx)
+        {
+            var y1 = 1 / (Deembed(b[k], p.Y[k]).Inverse().A - rch / 3);
+            g1 += y1.Real;
+            c1 += y1.Imaginary / W(p.F[k]);
+        }
+        return (g1 / idx.Length, c1 / idx.Length);
+    }
+
     // ── Driving the ask/tell algorithms ───────────────────────────────────────
 
-    private BoxLeastSquares Lsq(FitTerms terms) => new(_v.Free, v => Residuals(_v.Compose(v), terms), _counter);
+    private BoxLeastSquares Lsq(FitTerms terms) => new(_coords, v => Residuals(_v.Compose(Net(v)), Core(v), terms), _counter);
 
     private Solved Polish(double[] from, int[] coords, FitTerms terms, RunControl? rc) => Lsq(terms).Polish(from, coords, rc);
 
@@ -550,33 +854,115 @@ internal sealed class NetworkFitProblem
 
     public NetworkFitResult Fit(RunControl? rc)
     {
-        double[] values = _v.FreeStart;
-        var spreads = new double[_v.Free.Length];
+        var (values, spreads, terms) = Solve(Start, rc);
+        rc?.ThrowIfCancellationRequested();
+        return Result(values, spreads, terms);
+    }
+
+    /// <summary>The terms the fit's last stage minimises: the cold models, or the multi-bias cost.</summary>
+    internal FitTerms FinalTerms => _settings.Method == NetworkFitMethod.ColdFet
+        ? FitTerms.Cold
+        : FitTerms.Flatness | FitTerms.SmallSignal | (_settings.Weights.Cold > 0 ? FitTerms.Cold : FitTerms.None);
+
+    /// <summary>The document's method from <paramref name="start"/> (free values): the cold-FET alternation, then the
+    /// multi-bias search, as the settings say.</summary>
+    internal (double[] Values, double[] Spreads, FitTerms Terms) Solve(double[] start, RunControl? rc)
+    {
+        double[] values = start;
+        var spreads = new double[_coords.Length];
         var terms = FitTerms.Cold;
         if (_settings.Method != NetworkFitMethod.MultiBias)
             values = ColdFetDirect(values, rc);
         if (_settings.Method != NetworkFitMethod.ColdFet)
         {
-            terms = FitTerms.Flatness | FitTerms.SmallSignal | (_settings.Weights.Cold > 0 ? FitTerms.Cold : FitTerms.None);
+            terms = FinalTerms;
             (values, spreads) = MultiBias(values, terms, rc);
         }
-        rc?.ThrowIfCancellationRequested();
+        return (values, spreads, terms);
+    }
+
+    /// <summary>The result at <paramref name="values"/>: the cost, the identifiability report and every variable's value.</summary>
+    internal NetworkFitResult Result(double[] values, double[] spreads, FitTerms terms)
+    {
         double cost = Cost(values, terms);
         // Every trial point failed — the network cannot be solved anywhere the search went — so there is no solution to
         // report on, and a cost of +∞ is no number the document can hold.
         if (!double.IsFinite(cost))
             throw new ModelingException("Network", "the network could not be solved at any trial point; check its schematic and its variables' ranges.");
         var report = Identify(values, spreads, terms);
-        return new NetworkFitResult(_v.Named(_v.Compose(values)), report, _settings, _settings.Method, cost,
+        return new NetworkFitResult(_v.Named(_v.Compose(Net(values))), report, _settings, _settings.Method, cost,
                                     _notes, _counter.Count);
+    }
+
+    /// <summary>Every coordinate's start: the network's, then the core's at that network.</summary>
+    internal double[] Start
+    {
+        get
+        {
+            var net = _v.FreeStart;
+            return _core.Length == 0 ? net : [.. net, .. CoreStart(net)];
+        }
+    }
+
+    /// <summary>The cost with every variable at <paramref name="named"/>'s value (the start's where it names none), bounds
+    /// and ties not applied — a network carried here from elsewhere, compared as it is.</summary>
+    internal double CostOfAll(IReadOnlyDictionary<string, double> named, FitTerms terms)
+    {
+        var all = _v.Compose(_v.FreeStart);
+        for (int i = 0; i < all.Length; i++)
+            if (named.TryGetValue(_v.Vars[i].Name, out double v)) all[i] = v;
+        try
+        {
+            if (_core.Length == 0) return Residuals(all, [], terms).Sum(x => x * x);
+            // A family's core is whatever suits that network best: polished alone, the network held.
+            var lsq = new BoxLeastSquares(_core.Select((c, j) => c with { Index = j }).ToArray(), c => Residuals(all, c, terms), _counter);
+            var from = CoreStartAll(all);
+            return lsq.Polish(from, lsq.All, null).Cost;
+        }
+        catch (Exception ex) when (BoxLeastSquares.Failure(ex)) { return double.PositiveInfinity; }
+    }
+
+    /// <summary>Each size's own cost at <paramref name="coords"/>, its terms unweighted by the share — which size the family
+    /// fits worst.</summary>
+    internal IReadOnlyList<(DeviceSize? Size, double Cost)> GroupCosts(double[] coords, FitTerms terms)
+    {
+        var all = _v.Compose(Net(coords));
+        var core = Core(coords);
+        var list = new List<(DeviceSize?, double)>();
+        foreach (var g in _groups)
+        {
+            var r = new List<double>();
+            GroupResiduals(g, Prepare(g.IsBase ? all : Scale(all, g)), terms, 1, core, r);
+            list.Add((g.Size, r.Sum(x => x * x)));
+        }
+        return list;
+    }
+
+    /// <summary>The cost at free values <paramref name="values"/>.</summary>
+    internal double CostAt(double[] values, FitTerms terms) => Cost(values, terms);
+
+    /// <summary>Levenberg–Marquardt over the free coordinates <paramref name="coords"/> from <paramref name="from"/>.</summary>
+    internal Solved PolishAt(double[] from, int[] coords, FitTerms terms, RunControl? rc) => Polish(from, coords, terms, rc);
+
+    /// <summary>The free values that put every variable at <paramref name="named"/>'s value where it names one (inside its
+    /// box), the start's elsewhere.</summary>
+    internal double[] FreeFrom(IReadOnlyDictionary<string, double> named)
+    {
+        var start = _v.FreeStart;
+        for (int j = 0; j < _v.Free.Length; j++)
+        {
+            var c = _v.Free[j];
+            if (named.TryGetValue(c.Name, out double v) && double.IsFinite(v)) start[j] = c.Decode(c.Encode(v));
+        }
+        return _core.Length == 0 ? start : [.. start, .. CoreStart(start)];
     }
 
     /// <summary>R-mc5-1.1: the capacitances from the pinch-off point, then the series elements from the forward point,
     /// alternated until a round moves no value by more than 1e-7 of itself (at most eight rounds), then both together.</summary>
     private double[] ColdFetDirect(double[] values, RunControl? rc)
     {
-        int[] caps = [.. Enumerable.Range(0, _v.Free.Length).Where(j => _v.Free[j].Kind == NetworkElementKind.Capacitance)];
-        int[] series = [.. Enumerable.Range(0, _v.Free.Length).Where(j => _v.Free[j].Kind is NetworkElementKind.Resistance
+        int[] caps = [.. Enumerable.Range(0, _coords.Length).Where(j => _coords[j].Kind == NetworkElementKind.Capacitance)];
+        int[] series = [.. Enumerable.Range(0, _coords.Length).Where(j => _coords[j].Kind is NetworkElementKind.Resistance
                                                                      or NetworkElementKind.Inductance or NetworkElementKind.Mutual)];
         const int rounds = 8;
         for (int round = 0; round < rounds; round++)
@@ -601,7 +987,7 @@ internal sealed class NetworkFitProblem
     /// Levenberg–Marquardt; the best start wins and the polished starts' spread is kept.</summary>
     private (double[] Values, double[] Spread) MultiBias(double[] from, FitTerms terms, RunControl? rc)
     {
-        int budget = _settings.Budget ?? NetworkFitSettings.DefaultBudgetPerCoordinate * _v.Free.Length;
+        int budget = _settings.Budget ?? NetworkFitSettings.DefaultBudgetPerCoordinate * _coords.Length;
         return Lsq(terms).MultiStart(from, _settings.Starts, _settings.Seed, _settings.Algorithm, budget, rc);
     }
 

@@ -58,6 +58,11 @@ public static class CmcFile
     /// <summary>The fields a bias pattern may name; <c>{geometry}</c> is a passive block's geometry value (MC-12).</summary>
     public static readonly IReadOnlyList<string> PatternFields = ["vgs", "vds", "T", "id", "ig", "geometry", "vsg", "vdg", "is"];
 
+    /// <summary>The fields a transistor's pattern may name for its size (brief MC-FAM R-mcfam-1): <c>{n}</c> fingers and
+    /// <c>{w:um}</c> unit width. Kept apart from <see cref="PatternFields"/>, because a passive family names its own
+    /// <c>{w}</c>.</summary>
+    public static readonly IReadOnlyList<string> SizeFields = ["n", "w"];
+
     /// <summary>A pre-pulse dissipating at least this (W) is warned about — its heating is not modelled.</summary>
     public const double DissipatingPrePulseW = 1e-3;
 
@@ -91,7 +96,7 @@ public static class CmcFile
     }
 
     private static readonly string[] RootKeys =
-        ["FormatVersion", "Kind", "BasePeriphery", "DataSets", "Pads", "Network", "Steps", "Panels", "View"];
+        ["FormatVersion", "Kind", "BasePeriphery", "DataSets", "Family", "Pads", "Network", "Steps", "Panels", "View"];
 
     private static CmcDocument ParseRoot(JsonElement root)
     {
@@ -120,6 +125,14 @@ public static class CmcFile
             if (dse.ValueKind != JsonValueKind.Array) throw new CmcFormatException("DataSets", "it is not a list.");
             int i = 0;
             foreach (var e in dse.EnumerateArray()) sets.Add(ParseDataSet(e, $"DataSets[{i++}]"));
+        }
+
+        var family = new CmcFamily();
+        if (Has(root, "Family", out var fe))
+        {
+            if (fe.ValueKind != JsonValueKind.Object) throw new CmcFormatException("Family", "it is not an object.");
+            Only(fe, "Family", ["HeldOut"]);
+            family = new CmcFamily { HeldOut = Has(fe, "HeldOut", out _) ? Str(fe, "HeldOut", "Family.HeldOut") : null };
         }
 
         var panels = new CmcPanels();
@@ -155,6 +168,7 @@ public static class CmcFile
             Kind          = kind,
             BasePeriphery = bp,
             DataSets      = sets,
+            Family        = family,
             Pads          = Opaque(root, "Pads"),
             Network       = Opaque(root, "Network"),
             Steps         = Opaque(root, "Steps"),
@@ -203,7 +217,8 @@ public static class CmcFile
     {
         if (c.ValueKind != JsonValueKind.Object) throw new CmcFormatException(f, "it is not an object.");
         Only(c, f, ["AmbientC", "ReferencePlane", "BiasPathOhms", "PulseWidth", "Period", "Quiescent", "SampleDelay",
-                    "TrapState", "PrePulse", "SoakTime", "Compliance", "LargeSignal", "Note", "Configuration"]);
+                    "TrapState", "PrePulse", "SoakTime", "Compliance", "LargeSignal", "Note", "Configuration",
+                    "Fingers", "UnitWidth"]);
 
         BiasPathOhms? bias = null;
         if (Has(c, "BiasPathOhms", out var b))
@@ -258,6 +273,10 @@ public static class CmcFile
             SoakTime       = OptNum(c, "SoakTime", $"{f}.SoakTime"),
             Compliance     = limits,
             Note           = Has(c, "Note", out _) ? Str(c, "Note", $"{f}.Note") : null,
+            Fingers        = OptNum(c, "Fingers", $"{f}.Fingers") is { } nf
+                ? nf >= 1 && nf <= 100000 && nf == Math.Floor(nf) ? (int)nf : throw new CmcFormatException($"{f}.Fingers", $"{G(nf)} is not a finger count.")
+                : null,
+            UnitWidth      = OptNum(c, "UnitWidth", $"{f}.UnitWidth"),
         };
     }
 
@@ -366,6 +385,13 @@ public static class CmcFile
                 throw new CmcFormatException("BasePeriphery.UnitWidth", $"'{bp.UnitWidth}' is not a positive width with its unit (\"125 um\").");
         }
 
+        if (d.Family.HeldOut is { } held)
+        {
+            if (d.Kind != CmcKind.Active) throw new CmcFormatException("Family", $"a {d.Kind} document has no transistor sizes.");
+            if (held != CmcFamily.None && DeviceSizes.Parse(held) is null)
+                throw new CmcFormatException("Family.HeldOut", $"'{held}' is not a size, written fingers × unit width (4x75um), or none.");
+        }
+
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < d.DataSets.Count; i++)
         {
@@ -388,6 +414,13 @@ public static class CmcFile
                     throw new CmcFormatException($"{f}.Sources[{k}]", $"'{src}' is not relative to the .cmc.");
             }
             ValidateConditions(s, $"{f}.Conditions");
+            if (s.Conditions.Fingers is not null || s.Conditions.UnitWidth is not null)
+            {
+                string sf = $"{f}.Conditions.{(s.Conditions.Fingers is not null ? "Fingers" : "UnitWidth")}";
+                if (d.Kind != CmcKind.Active) throw new CmcFormatException(sf, $"a {d.Kind} document has no periphery.");
+                if (d.BasePeriphery is null)
+                    throw new CmcFormatException(sf, "a set's size is read against the document's base periphery, which is not set; give it (model fit --fingers --unit-width).");
+            }
             ValidateImport(s, $"{f}.Import");
             ValidateCapacitances(s, f);
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -455,6 +488,9 @@ public static class CmcFile
             Positive(l.Gate, $"{f}.Compliance.Gate");
             Positive(l.Drain, $"{f}.Compliance.Drain");
         }
+        Positive(c.UnitWidth, $"{f}.UnitWidth");
+        if (c.UnitWidth is > 0.1)
+            throw new CmcFormatException($"{f}.UnitWidth", $"{G(c.UnitWidth.Value)} m is not a unit gate width; it is in metres (75 µm is 7.5e-5).");
     }
 
     /// <summary>
@@ -665,6 +701,15 @@ public static class CmcFile
     /// <summary>Validates and writes <paramref name="d"/> atomically.</summary>
     public static void Write(string path, CmcDocument d) => AtomicFile.WriteAllText(path, Encoding.UTF8.GetString(ToBytes(d)));
 
+    /// <summary>One set as a document of its own writes it, for a stamp or a cache key. A set with a size of its own is read
+    /// against the base periphery and is refused without it (MC-FAM), so the base comes with such a set only: a set with no
+    /// size keeps the bytes, and so the stamps and keys, it always had.</summary>
+    public static byte[] SetBytes(CmcDocument doc, CmcDataSet set) => ToBytes(new CmcDocument
+    {
+        Kind = doc.Kind, DataSets = [set],
+        BasePeriphery = set.Conditions.Fingers is null && set.Conditions.UnitWidth is null ? null : doc.BasePeriphery,
+    });
+
     /// <summary>The file's bytes, in the fixed order. Validated on the way out: a document that cannot be read back was never written.</summary>
     public static byte[] ToBytes(CmcDocument d)
     {
@@ -685,6 +730,12 @@ public static class CmcFile
             w.WriteStartArray("DataSets");
             foreach (var s in d.DataSets) WriteDataSet(w, s);
             w.WriteEndArray();
+            if (!d.Family.IsDefault)
+            {
+                w.WriteStartObject("Family");
+                w.WriteString("HeldOut", d.Family.HeldOut);
+                w.WriteEndObject();
+            }
             WriteOpaque(w, "Pads", d.Pads);
             WriteOpaque(w, "Network", d.Network);
             WriteOpaque(w, "Steps", d.Steps);
@@ -779,6 +830,8 @@ public static class CmcFile
                 w.WriteEndObject();
             }
             Opt(w, "SoakTime", c.SoakTime);
+            if (c.Fingers is { } nf) w.WriteNumber("Fingers", nf);
+            Opt(w, "UnitWidth", c.UnitWidth);
             if (c.Compliance is { } l)
             {
                 w.WriteStartObject("Compliance");
@@ -970,8 +1023,8 @@ public sealed class BiasPattern
                 throw new CmcFormatException(field, $"{{{name}}} is a transistor's field; a passive set's fields name its geometry, e.g. {{turns}} or {{w:um}}.");
             if (passive && !Passive.FamilySettings.IsIdentifier(name))
                 throw new CmcFormatException(field, $"{{{name}}} is not a parameter name.");
-            if (!passive && !CmcFile.PatternFields.Contains(name))
-                throw new CmcFormatException(field, $"{{{name}}} is not a field; the fields are {string.Join(", ", CmcFile.PatternFields.Select(p => "{" + p + "}"))}.");
+            if (!passive && !CmcFile.PatternFields.Contains(name) && !CmcFile.SizeFields.Contains(name))
+                throw new CmcFormatException(field, $"{{{name}}} is not a field; the fields are {string.Join(", ", CmcFile.PatternFields.Concat(CmcFile.SizeFields).Select(p => "{" + p + "}"))}.");
             if (scales.ContainsKey(name)) throw new CmcFormatException(field, $"{{{name}}} appears twice.");
             double scale = 1;
             if (m.Groups[2].Success)

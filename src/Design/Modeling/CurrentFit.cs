@@ -263,8 +263,12 @@ public static class CurrentFit
             if (settings.Id.Method != CurrentMethod.Equation) rf = RfDerivatives(doc, data, intrinsic, settings, heating, iv, report);
             else report.Add($"Id: an Equation trains on I–V values only; the RF Gm and Gds are not used.");
         }
+        // MC-FAM R-mcfam-7: the on-state slope at Vds = 0 the S sees, as a derivative target of Id.
+        var onState = settings.SConductance ? OnStateConductance(doc, data, intrinsic, iv, report) : null;
+        double rfWeight = 1.0;
+        if (onState is not null && settings.Id.Method != CurrentMethod.Equation) (rf, rfWeight) = WithOnState(rf, onState, iv.Id.Length);
         var idFit = FitPayloads("Id", settings.Id,
-            [new("Id", iv.Id, idW, Own(0, 1))], iv, settings, report, rc, rf);
+            [new("Id", iv.Id, idW, Own(0, 1))], iv, settings, report, rc, rf, onState, rfWeight);
         var idConstituent = idFit.Constituent;
 
         // Ig: log-magnitude weighting, each branch on its own split target.
@@ -302,6 +306,7 @@ public static class CurrentFit
 
         // The report (R-mc7-5): the fitted Gm and Gds against the data's own DC derivatives.
         var conductance = Conductances(iv, idFit.Payloads[0].Eval, report);
+        if (DeviceSizes.IsFamily(doc, data)) SizeAgreement(doc, intrinsic, iv, idFit.Payloads[0].Eval, report);
         ValidationRecord? dcIv = null;
         if (iv.Trapped && iv.DcX.Length > 0)
         {
@@ -721,15 +726,15 @@ public static class CurrentFit
     /// the values (MC-6's combined mode) — the RF Gm/Gds of a self-heating Id.</summary>
     private static PayloadFit FitPayloads(string constituent, CurrentConstituentSettings s, IReadOnlyList<Target> targets,
                                           IvPoints iv, CurrentFitSettings settings, List<string> report, RunControl? rc,
-                                          AnnDerivativeData? rf = null)
+                                          AnnDerivativeData? rf = null, OnStateTargets? onState = null, double rfWeight = 1.0)
     {
-        if (s.Method == CurrentMethod.Equation) return FitEquation(constituent, s, targets, iv, settings, report, rc);
+        if (s.Method == CurrentMethod.Equation) return FitEquation(constituent, s, targets, iv, settings, report, rc, onState);
 
         var payloads = new List<Payload>();
         foreach (var t in targets)
         {
             rc?.ThrowIfCancellationRequested();
-            payloads.Add(s.Method == CurrentMethod.ANN ? FitAnn(t, s, iv, settings, report, rc, rf) : FitTable(t, s, iv, settings, report, rc, rf));
+            payloads.Add(s.Method == CurrentMethod.ANN ? FitAnn(t, s, iv, settings, report, rc, rf, rfWeight) : FitTable(t, s, iv, settings, report, rc, rf, rfWeight));
         }
         string method = s.Method == CurrentMethod.ANN ? Constituent.AnnMethod : Constituent.TableMethod;
         Constituent c = targets.Count == 1
@@ -750,7 +755,7 @@ public static class CurrentFit
                 HeldOutFraction = heldOut };
 
     private static Payload FitAnn(Target t, CurrentConstituentSettings s, IvPoints iv, CurrentFitSettings settings,
-                                  List<string> report, RunControl? rc, AnnDerivativeData? rf = null)
+                                  List<string> report, RunControl? rc, AnnDerivativeData? rf = null, double rfWeight = 1.0)
     {
         var (held, trainX, trainU, trainW) = Training(t, iv, settings);
         rc?.BeginStage($"Training {t.Name}");
@@ -758,6 +763,7 @@ public static class CurrentFit
                                        {
                                            Values = new AnnValueData(trainX, trainU, trainW),
                                            Derivatives = t.Transform is null ? rf : null,
+                                           DerivativeWeight = rfWeight,
                                        },
                                        AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
         foreach (string w in trained.Warnings) report.Add($"{t.Name}: {w}");
@@ -780,7 +786,7 @@ public static class CurrentFit
     }
 
     private static Payload FitTable(Target t, CurrentConstituentSettings s, IvPoints iv, CurrentFitSettings settings,
-                                    List<string> report, RunControl? rc, AnnDerivativeData? rf = null)
+                                    List<string> report, RunControl? rc, AnnDerivativeData? rf = null, double rfWeight = 1.0)
     {
         // Points already on a complete grid are the table (MC-30 D1): no re-grid, no Regrid setting consulted. A grid with
         // holes falls through to the re-grid, and says which sites broke it.
@@ -810,6 +816,7 @@ public static class CurrentFit
                                            {
                                                Values = new AnnValueData(trainX, trainU, trainW),
                                                Derivatives = t.Transform is null ? rf : null,
+                                               DerivativeWeight = rfWeight,
                                            },
                                            AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
             var linear = new GuidedExtrapolation(trained.Network, iv.Domain, iv.Inputs, 0.0, null);
@@ -916,7 +923,8 @@ public static class CurrentFit
     }
 
     private static PayloadFit FitEquation(string constituent, CurrentConstituentSettings s, IReadOnlyList<Target> targets,
-                                          IvPoints iv, CurrentFitSettings settings, List<string> report, RunControl? rc)
+                                          IvPoints iv, CurrentFitSettings settings, List<string> report, RunControl? rc,
+                                          OnStateTargets? onState = null)
     {
         bool gate = targets.Count == 2;
         string[] expressions;
@@ -961,6 +969,14 @@ public static class CurrentFit
         var held = Split(iv.X, targets[0].Y, settings);
         var terms = targets.Select((t, i) => new EquationTerm(expressions[i],
             [.. iv.X.Where((_, k) => !held[k])], [.. t.Y.Where((_, k) => !held[k])], [.. t.W.Where((_, k) => !held[k])])).ToList();
+        if (onState is not null && targets.Count == 1)
+        {
+            // One DC point per bias: the term's cost is its own weighted mean, so its share is its biases over the DC points.
+            int trained = held.Count(h => !h);
+            terms.Add(new EquationTerm(expressions[0], [.. onState.X], [.. onState.Gds],
+                                       [.. Enumerable.Repeat(1.0, onState.X.Count)], Derivative: 1,
+                                       Share: (double)onState.X.Count / Math.Max(trained, 1)));
+        }
         rc?.BeginStage($"Fitting {constituent}", 0, "evaluation(s)");
         var fit = EquationFit.Fit(terms, parameters, s.Algorithm, settings.Seed, constituent, rc, iv.Inputs);
 
@@ -1160,6 +1176,51 @@ public static class CurrentFit
 
     /// <summary>The fitted Id's Gm and Gds against the data's DC derivatives at every point — each temperature's points on
     /// their own. Not with self-heating: a self-heated DC derivative includes the heating that the isothermal Gds does not.</summary>
+    /// <summary>
+    /// MC-FAM R-mcfam-5: over several sizes the currents arrive divided by each point's periphery ratio, so one base core
+    /// trains on all of them; this says how each size's points sit against it — its RMS error and its mean, against the fit's
+    /// own RMS — and names any size beyond the fit's residual: a size whose currents do not scale with N·W as the others do.
+    /// </summary>
+    private static void SizeAgreement(CmcDocument doc, IntrinsicResult intrinsic, IvPoints iv,
+                                      Func<double[], (double F, double Dg, double Dd)> f, List<string> report)
+    {
+        if (iv.Origin.Length != iv.X.Length || iv.X.Length == 0) return;
+        var b = DeviceSizes.Base(doc);
+        var sizesBySet = new Dictionary<string, DeviceSize[]>(StringComparer.Ordinal);
+        var bySize = new Dictionary<string, (DeviceSize Size, List<double> R)>(StringComparer.Ordinal);
+        double sq = 0;
+        for (int k = 0; k < iv.X.Length; k++)
+        {
+            var (set, point) = iv.Origin[k];
+            if (!sizesBySet.TryGetValue(set, out var sizes))
+            {
+                var ds = intrinsic.Sets[set];
+                sizesBySet[set] = sizes = DeviceSizes.SizesOf(ds, ds["Vgsi"].RealValues.Length, b);
+            }
+            double r = f(iv.X[k]).F - iv.Id[k];
+            sq += r * r;
+            var z = sizes[point];
+            if (!bySize.TryGetValue(z.Key, out var e)) bySize[z.Key] = e = (z, []);
+            e.R.Add(r);
+        }
+        if (bySize.Count < 2) return;
+        double rms = Math.Sqrt(sq / iv.X.Length);
+        var parts = new List<string>();
+        var beyond = new List<string>();
+        foreach (var (_, (z, r)) in bySize.OrderBy(kv => kv.Value.Size.Periphery))
+        {
+            double own = Math.Sqrt(r.Sum(x => x * x) / r.Count), mean = r.Average();
+            parts.Add($"{z} {G(own)} A (mean {G(mean)} A, {r.Count} point(s))");
+            if (own > 2 * rms || Math.Abs(mean) > rms) beyond.Add(z.ToString());
+        }
+        report.Add($"Id across sizes, at the base periphery (each size's currents divided by its ratio): fit RMS {G(rms)} A; " +
+                   string.Join("; ", parts) + ".");
+        report.Add(beyond.Count == 0
+            ? "Every size agrees within the fit's residual."
+            : $"{string.Join(", ", beyond)} disagree{(beyond.Count == 1 ? "s" : "")} beyond the fit's residual: " +
+              "its currents do not scale with N·W as the others' do.");
+    }
+
     private static ConductanceRecord? Conductances(IvPoints iv, Func<double[], (double F, double Dg, double Dd)> f, List<string> report)
     {
         if (iv.SelfHeated || iv.Trapped)
@@ -1342,6 +1403,83 @@ public static class CurrentFit
                   : iv.SelfHeated ? "junction temperatures" : "DC trap states";
         report.Add($"Id: trained on the I–V values and on the RF Gm/Gds of {x.Count} S point(s) at their {at}.");
         return new AnnDerivativeData(x, [0, 1], targets);
+    }
+
+    /// <summary>MC-FAM R-mcfam-7's targets: each on-state bias at Vds = 0, as the fit's inputs, and its drain–source
+    /// conductance.</summary>
+    internal sealed record OnStateTargets(IReadOnlyList<double[]> X, IReadOnlyList<double> Gds);
+
+    /// <summary>Vds within this of zero is the S's on-state bias (volts).</summary>
+    internal const double OnStateVds = 0.02;
+
+    /// <summary>
+    /// R-mcfam-7: every S point of the document's S-parameter sets at Vds = 0 with the channel on — its drain conductance
+    /// above its drain susceptance at the lowest frequency the extraction did not flag — gives that frequency's <c>Gds</c>
+    /// (Re Y22 of the intrinsic two-port, divided by the point's periphery ratio in a family, as every intrinsic quantity
+    /// is). Null, and said, when no point qualifies.
+    /// </summary>
+    private static OnStateTargets? OnStateConductance(CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
+                                                      IntrinsicResult intrinsic, IvPoints iv, List<string> report)
+    {
+        var x = new List<double[]>();
+        var gds = new List<double>();
+        foreach (var set in doc.DataSets.Where(s => s.Kind is DataSetKind.SParams or DataSetKind.PulsedSParams))
+        {
+            if (!intrinsic.Sets.TryGetValue(set.Name, out var ds) || !ds.Contains("Gds")) continue;
+            double[] f = ds["Gds"].Axes[1].Values;
+            double[] g = ds["Gds"].RealValues, c22 = ds["C22"].RealValues, flagged = ds["Flagged"].RealValues;
+            double[] vgs = ds["Vgsi"].RealValues, vds = ds["Vdsi"].RealValues, ex = ds["Excluded"].RealValues;
+            var points = data.TryGetValue(set.Name, out var d) && d.Points.Count == vgs.Length ? d.Points : null;
+            int nf = f.Length;
+            for (int p = 0; p < vgs.Length; p++)
+            {
+                if (ex[p] != 0 || !double.IsFinite(vgs[p]) || !(Math.Abs(vds[p]) <= OnStateVds)) continue;
+                int k = Enumerable.Range(0, nf).Where(i => flagged[p * nf + i] == 0 && double.IsFinite(g[p * nf + i]))
+                                  .DefaultIfEmpty(-1).First();
+                if (k < 0) continue;
+                double gk = g[p * nf + k], bk = 2 * Math.PI * f[k] * Math.Abs(c22[p * nf + k]);
+                if (!(gk > bk)) continue;
+                double[] xp = iv.HasT ? [vgs[p], vds[p], AmbientOf(set, points?[p])] : [vgs[p], vds[p]];
+                if (iv.Traps is { } traps)
+                    xp = [.. xp, .. Enumerable.Range(0, traps.States.Count).Select(j => traps.Dynamics.DcValue(j, vgs[p], vds[p], xp.Length > 2 ? xp[2] : iv.TemperatureC))];
+                x.Add(xp);
+                gds.Add(gk);
+            }
+        }
+        if (x.Count == 0)
+        {
+            report.Add("Id: SConductance is on, but no S point sits at Vds = 0 with the channel on; Id trains on the I–V alone.");
+            return null;
+        }
+        double gMin = gds.Min(), gMax = gds.Max();
+        report.Add($"Id: trained on the on-state conductance of {x.Count} S point(s) at Vds = 0, as its slope by vds there " +
+                   $"(Gds {G(gMin)} to {G(gMax)} S, R {G(1 / gMax)} to {G(1 / gMin)} Ω), each weighted as one DC point.");
+        return new OnStateTargets(x, gds);
+    }
+
+    /// <summary>
+    /// The on-state targets as a network's derivative data, beside the RF Gm/Gds when it has those: the slope by vds only,
+    /// the gm component unweighted — and the derivative term's weight. The trainer gives the whole derivative term one
+    /// weight beside the whole value term, so m targets added as they come would carry as much as every DC point together
+    /// (with seven sizes' DC behind it, a family's Id trained to its conductances and gave up its currents). Each target
+    /// is one DC point instead: the term is weighted 1 + m/n with the RF rows (keeping theirs at 1), m/n without, and an
+    /// on-state row weighs S/n beside RF rows whose weights sum to S.
+    /// </summary>
+    internal static (AnnDerivativeData Data, double Weight) WithOnState(AnnDerivativeData? rf, OnStateTargets on, int dcPoints)
+    {
+        var x = new List<double[]>(rf?.X ?? []);
+        var targets = new List<double[]>(rf?.Targets ?? []);
+        var weights = new List<double[]>(rf?.Weights ?? [.. Enumerable.Repeat(new[] { 1.0, 1.0 }, x.Count)]);
+        int m = on.X.Count, n = Math.Max(dcPoints, 1);
+        double rfSum = weights.Sum(w => w.Sum());
+        double row = rfSum > 0 ? rfSum / n : 1.0;
+        for (int k = 0; k < m; k++)
+        {
+            x.Add([.. on.X[k]]);
+            targets.Add([0, on.Gds[k]]);
+            weights.Add([0, row]);
+        }
+        return (new AnnDerivativeData(x, [0, 1], targets, weights), (rfSum > 0 ? 1.0 : 0.0) + (double)m / n);
     }
 
     /// <summary>The point nearest the middle of the points' span.</summary>

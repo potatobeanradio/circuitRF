@@ -118,7 +118,8 @@ of the network step alone still refuses.
 
 A Touchstone set takes its bias from each file's name or comment lines through a pattern such as
 `Vgs{vgs}_Vds{vds}_Id{id:mA}`. The fields are `{vgs}`, `{vds}`, `{T}`, `{id}`, `{ig}` and, for a passive family,
-`{geometry}`, or up to four geometry parameters by name: `spiral_n{turns}_w{w:um}`.
+`{geometry}`, or up to four geometry parameters by name: `spiral_n{turns}_w{w:um}`. A transistor's set can also read
+its size from each file: `{n}` is the finger count and `{w:um}` the unit width ([several sizes](#family)).
 
 Each data set states the conditions it was measured under. Every condition is optional when the set is imported, and the
 step that needs one names it when it is missing.
@@ -135,6 +136,7 @@ step that needs one names it when it is missing.
 | `TrapState` | How pulsed points beyond the trap-setting bias are used: `auto`, `setting` or `extreme` ([below](#trap-data)) |
 | `SoakTime`, `Compliance` | How long the bias was held, and the instrument's current limits |
 | `LargeSignal` | For a large-signal set: what it measured, the frequency, the bias and the terminations |
+| `Fingers`, `UnitWidth` | The size the set was measured at, when it is not the document's base periphery; the width in metres ([several sizes](#family)) |
 | `Note` | Free text, kept with the set |
 
 ## Preparing the data {#preparing}
@@ -219,14 +221,17 @@ S point at `Vds` = 0:
   pinch-off core has none, so the fit puts it all in `Cpd`, outside `Ld` and `Ls`, where on a large switch it resonates
   with them inside the band;
 - lock `Lg` and `Rg`, which the bias resistor hides, and for a symmetric cell tie `Rd` to `Rs` and `Ld` to `Ls`;
-- bound `Rs` so that `Rd + Rs` stays below the on-resistance the on-state S shows at the lowest frequency, and cap
-  `Ld` and `Ls` near the smaller sizes' values; a free fit can put the device's whole series inductance in the feeds;
+- put every measured size in one document and fit them together ([several sizes](#family)). One size alone leaves
+  `Cpd`, the feed inductances and the access resistances free to trade against each other, and they come out
+  different at every size;
 - use equation charges in the **Depletion** form: a trained charge on one line of the bias plane knows nothing in
   `Vds`. The S-parameters see `Cgs` and `Cgd` only in series, so for a symmetric cell write the two junctions as an
   `Expression` sharing one capacitance name, bounded per mm of gate;
-- check the DC sweep's `Vds` step against the linear region. A switch can saturate before the first step, which leaves
-  the slope at `Vds` = 0 to the fit; the on-state S measures it (the series resistance at the lowest frequency). A
-  second DC set of points at small `Vds` on that resistance gives it to the current fit;
+- set the current step's `SConductance` to `true` when the DC sweep's `Vds` step is wider than the linear region. A
+  switch can saturate before the first step, which leaves the slope at `Vds` = 0, its on-resistance, to the fit's
+  guess. With it on, each on-state S point at `Vds` = 0 gives its drain–source conductance at the lowest frequency, and
+  `Id` is fitted to it as its slope there, each bias weighted as one DC point. The step's report gives the range of
+  on-resistance it used;
 - lower the current step's `IdFloor` to about 0.03, so the off state's small currents count. Otherwise the fitted `Id`
   can take a negative output conductance at `Vds` = 0 just below pinch-off, which validation shows as |S11| above 1.
 
@@ -852,6 +857,55 @@ sizes and the next-best rule; `--dry-run` writes nothing. Sizes that share a wid
 `perPeriphery`, and the report says so. Export again, then validate the family model against each other size:
 `model validate <size.cmc> --model <family.cmodel>` places it at that document's own size. The core's scaling with
 total periphery is checked there; nothing fits it.
+
+`model scale` works when each size's network is well determined on its own. When it is not, as for a switch measured
+common gate, fit the sizes together instead: [Several sizes in one document](#family).
+
+## Several sizes in one document {#family}
+
+One `.cmc` can hold every measured size of a transistor and fit one scalable model to all of them. The document's
+`BasePeriphery` is the size the model is written at. A data set measured at another size says so with its `Fingers`
+and `UnitWidth` conditions (`--condition Fingers=8 --condition UnitWidth=100um` on `model import`), or its pattern reads
+them per file: `sw_{n}x{w:um}_Vsg{vsg}_Vdg{vdg}`. A set that states neither is at the base. A document with one size
+fits exactly as before.
+
+**What each step sees.** Every point is the device at its own size: its network is the base network with each value
+scaled by its rule, and its intrinsic currents, admittances and capacitances are divided by its periphery ratio
+`N·W/(N0·W0)`. So one core is fitted to every size at once.
+
+**The network fit.** It fits one set of base values and one rule per value against every size's points, each size
+weighted equally, and the cold cores are one base core shared by every size, scaled by its periphery ratio. It runs in
+four parts:
+
+1. Each size is fitted alone first.
+2. Three starts are tried: the base size's own fit, the geometric mean of the sizes' fits under the stated rules, and the
+   best single-size network carried to the others by the rules that suit it best. The cheapest result wins.
+3. From each start, the fit and the rules alternate until the rules stand. For each value, each rule is tried and the
+   cheapest kept; a rule within 0.1 % of the cheapest's cost loses to a simpler one (`fixed`, then per finger, then per
+   periphery).
+4. The result is never worse than the best single-size network carried to every size. If the joint fit ends above it,
+   the report says so and that network is kept.
+
+To keep a value's rule as written, set the fit's `Rules` to `Stated` (every rule kept), or list the values in
+`StatedRules`.
+
+The report gives each value's chosen rule, the next-best rule and how much more it costs. It says when the sizes cannot
+tell two rules apart, as `model scale` does. It also gives each size's cost in the family and the shared cores' base
+values.
+
+**Currents and charges.** The current fit trains the base core on every size's currents divided by the periphery
+ratio. Its report gives each size's RMS error and mean error against the fit's own, and names any size beyond the fit's
+residual: that size's currents do not scale with `N·W` as the others' do. The charge step fits every size's
+capacitances, or S points, each in its own scaled network.
+
+**The held-out size.** With three sizes or more, one size trains nothing: the middle one by periphery, never the base.
+Name another with the document's `"Family": { "HeldOut": "4x75um" }`, or `"none"` to train on every size. Its points
+are excluded from every fit, and its validation is the family's figure of merit.
+
+**Validation and export.** `model validate` places the model at each set's own size and gives one block per size, then
+a summary row per size with each item's mark; the held-out size is marked `(held out)`. The Model Validation Report adds
+the same table as its **Sizes** section. Export writes one `.cmodel` at the base periphery with every rule, the same as
+a family built with `model scale`. A device placing any `N` × `W` scales it.
 
 ## Passive models {#passive-models}
 

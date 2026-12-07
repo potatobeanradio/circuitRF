@@ -548,7 +548,11 @@ internal static class Model
             settings = settings with { Compression = v };
         }
         var result = ModelValidation.RunFile(cmc, model, settings, rc);
-        var items = result.Items.Select(i => new ModelItemJson("validation", i.Set, i.Line, i.Passed, MetricValues(i)))
+        // MC-FAM R-mcfam-9: over several sizes each item names its size, and a summary row per size follows.
+        var items = result.Items.Select(i => new ModelItemJson("validation", i.Size is null ? i.Set : $"{i.Set} {i.Size.Key}",
+                                                               i.Size is null ? i.Line : $"{i.Size}{(i.HeldOut ? " (held out)" : "")}: {i.Line}",
+                                                               i.Passed, MetricValues(i)))
+                          .Concat(result.SizeRows.Select(r => new ModelItemJson("size", r.Size.Key, r.Line, r.Passed)))
                           .Concat(result.Notes.Select(n => new ModelItemJson("note", "", n))).ToList();
         Emit("validate", cmc, items);
         if (result.Passed) return 0;

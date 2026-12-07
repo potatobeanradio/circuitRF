@@ -96,6 +96,9 @@ internal sealed class FitVariables
         return -1;
     }
 
+    /// <summary>The variable <paramref name="i"/> is tied to, or −1.</summary>
+    public int TieOf(int i) => _tieTo[i];
+
     /// <summary>The free coordinates' start values.</summary>
     public double[] FreeStart => [.. Free.Select(c => Start[c.Index])];
 

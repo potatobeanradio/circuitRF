@@ -17,8 +17,10 @@ public sealed record EquationFitResult(IReadOnlyList<KeyValuePair<string, double
 
 /// <summary>One expression and the points it is fitted to: rows of the fit's inputs (vgs, vds, and T when the fit has
 /// it), targets, weights. With <paramref name="Derivative"/> the targets are the expression's partial derivative by that
-/// input (0 = vgs, 1 = vds) — how a charge equation is fitted to capacitances (MC-8).</summary>
-internal sealed record EquationTerm(string Expression, double[][] X, double[] Y, double[] W, int? Derivative = null);
+/// input (0 = vgs, 1 = vds) — how a charge equation is fitted to capacitances (MC-8). <paramref name="Share"/> scales the term's
+/// cost against the others' (1: as much as any other term) — an on-state conductance target counts as many DC points as it
+/// has biases (MC-FAM R-mcfam-7).</summary>
+internal sealed record EquationTerm(string Expression, double[][] X, double[] Y, double[] W, int? Derivative = null, double Share = 1);
 
 internal sealed class EquationFit
 {
@@ -63,7 +65,7 @@ internal sealed class EquationFit
                     throw new ModelingException(label, $"'{r}' is neither one of {named} nor one of its parameters.");
             double sw = term.W.Sum();
             _terms[t] = (CompiledSddExpr.CompileNamed(ast, [.. inputs, .. free.Select(p => p.Name)], constants, label),
-                         term, [.. term.W.Select(v => sw > 0 ? Math.Sqrt(v / sw) : 0)],
+                         term, [.. term.W.Select(v => sw > 0 ? Math.Sqrt(term.Share * v / sw) : 0)],
                          Math.Max(term.Y.Select(Math.Abs).DefaultIfEmpty(0).Max(), 1e-300));
         }
     }

@@ -277,6 +277,8 @@ public static class ModelValidationReport
                     .Select(n => new ScoreRow("Notes", n[..n.IndexOf(':')], "not checked", Grade.Yellow,
                                               $"This data could not be compared: {n[(n.IndexOf(" — ", StringComparison.Ordinal) + 3)..]}"))],
             });
+        // MC-FAM R-mcfam-9: over several sizes, the validation's summary row per size, the held-out size marked.
+        if (validation.IsFamily) sections.Add(Note("Sizes", [.. validation.SizeTable]));
         var validated = validation.Items.Select(i => i.Set).ToHashSet(StringComparer.Ordinal);
         sections.Insert(0, Coverage(ctx, paBias, ReportGrades.Roles(ctx, validated)));
 

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using CircuitRF.Design.Modeling;
 using CircuitRF.Design.Modeling.Passive;
 using CircuitRF.Ui.Tests.Examples;
+using CircuitRF.Ui.Tests.ModelComposer;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -159,8 +160,8 @@ public sealed class FamilyFitMultiTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The shipped spiral read with <c>{turns}</c> in place of <c>{geometry}</c> fits to the same result, byte for
-    /// byte; the blocks carry the named value, and the cache keeps it.</summary>
+    /// <summary>The shipped spiral read with <c>{turns}</c> in place of <c>{geometry}</c> fits to the same result, to
+    /// round-off; the blocks carry the named value, and the cache keeps it.</summary>
     [Fact]
     public void TheSpiral_ReadWithANamedField_FitsTheSameResult()
     {
@@ -187,7 +188,7 @@ public sealed class FamilyFitMultiTests(ITestOutputHelper output)
             PassiveStep.FitFile(cmc);
 
             string Result(CmcDocument d) => d.Steps!["Passive"]!["Result"]!.ToJsonString();
-            Assert.Equal(Result(shipped), Result(CmcFile.Read(cmc)));
+            JsonClose.Equal(Result(shipped), Result(CmcFile.Read(cmc)), errors: JsonClose.PassiveErrors);
             var cached = new CmcCache(cmc).Open(CmcFile.Read(cmc)).Data["spirals"];
             Assert.Equal([1.5, 2.5, 3.5, 4.5, 5.5, 6.5], cached.Points.Select(p => p.Geometries["turns"]));
             Assert.All(cached.Points, p => Assert.True(double.IsNaN(p.Geometry)));

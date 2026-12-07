@@ -399,14 +399,25 @@ internal sealed class McpServer
                 // Found on the larger switch sizes, where the fit ran to its bounds.
                 "With the gate floating at RF, S sees Cgs and Cgd only in series and cannot split them: for a symmetric " +
                 "cell write Qg and Qd as Expressions whose two junctions share one capacitance name (a name both charges " +
-                "use is one value), with Min/Max per mm of gate, else one of them runs to its bound. Bound the network " +
-                "too: Rd + Rs below the on-resistance the on-state S shows at the lowest frequency, start them from it " +
-                "rather than one value for every size, and cap Ld = Ls near the smaller sizes' values; a free fit put the " +
-                "whole device's series inductance in the feeds. Repeating the network fit from its own result can " +
-                "come out worse: keep the best pass. A DC sweep in 0.5 V steps can step past a switch's whole linear region, " +
-                "so the fitted slope at Vds 0 is a guess (a wrong one shows as a constant resistance offset in every " +
-                "on-state S point); points at |Vds| <= 0.1 V on the on-resistance the on-state S shows at its " +
-                "lowest frequency, as a second DC set, pin it.\n" +
+                "use is one value), with Min/Max per mm of gate, else one of them runs to its bound. One size alone leaves " +
+                "Cpd, Ld = Ls and Rd = Rs free to trade: fit every size in one .cmc (the family recipe below). Repeating the " +
+                "network fit from its own result can come out worse: keep the best pass. A DC sweep in 0.5 V steps can step " +
+                "past a switch's whole linear region, so the fitted slope at Vds 0 is a guess (a wrong one shows as a constant " +
+                "resistance offset in every on-state S point): set Steps.Current.Settings.SConductance true and Id is fitted " +
+                "to each on-state S point's conductance at Vds 0, at its lowest frequency, as its slope there.\n" +
+                // brief MC-FAM: one scalable FET fitted to every size at once.
+                "A transistor FAMILY (several measured sizes) is one .cmc: 1. model noun=new ... fingers=<N0> unitWidth=\"50 um\" " +
+                "-> the base size, the one the model is written at. 2. import each size's set with condition=[Fingers=<N>, " +
+                "UnitWidth=<W>um, ...] (none at the base), or one set whose pattern reads {n} and {w:um} per file. 3. deembed " +
+                "and fit as for one size: every step sees each point at its own size, the network scaled by each value's rule " +
+                "and the intrinsic data divided by N*W/(N0*W0), so one base core and one network fit every size. The network " +
+                "fit chooses each value's rule (Fit.Rules Stated, or Fit.StatedRules [names], keeps them as written), starts " +
+                "from the base size's fit, the sizes' geometric mean and the best single-size network carried by its rules, " +
+                "and never ends worse than that carried network; its report gives each rule, the next rule's cost and whether " +
+                "the sizes can tell them apart. 4. With three sizes or more the middle one by periphery is held out and trains " +
+                "nothing (\"Family\": {\"HeldOut\": \"4x75um\"} names another, \"none\" trains on all). 5. validate -> one block " +
+                "per size and a summary row each, the held-out size marked; report adds the Sizes table. 6. export -> one " +
+                ".cmodel at the base with every rule; ComposedFET N= and W= place any size.\n" +
                 // A model sampled from another simulator's design kit: the data is produced there, then checked here before
                 // anything is written.
                 "Model from another simulator's data: 1. reference topic=model-data -> the runs to make there (DC I-V, " +

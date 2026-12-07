@@ -205,13 +205,44 @@ public sealed record ValidationItem(string Set, ValidationKind Kind, bool Passed
     /// <summary>The points (or drive levels) the solve did not converge at, out of <see cref="Count"/>.</summary>
     public int Failed { get; init; }
     public int Count { get; init; }
+    /// <summary>In a document over several sizes (MC-FAM R-mcfam-9): the size the item placed the model at and compared;
+    /// null otherwise.</summary>
+    public DeviceSize? Size { get; init; }
+    /// <summary>Whether that size is the one held out of training — the family's figure of merit (R-mcfam-8).</summary>
+    public bool HeldOut { get; init; }
 }
 
 /// <summary>A validation: the model it ran, every item, and a line for each set that has no item (and why).</summary>
 public sealed record ValidationResult(string ModelPath, IReadOnlyList<ValidationItem> Items, IReadOnlyList<string> Notes)
 {
     public bool Passed => Items.All(i => i.Passed);
-    public IReadOnlyList<string> Lines => [.. Items.Select(i => i.Line), .. Notes];
+
+    /// <summary>Every item's line, then the notes; over several sizes, one block per size — its heading, then its items —
+    /// and the summary table after them (MC-FAM R-mcfam-9).</summary>
+    public IReadOnlyList<string> Lines => !IsFamily ? [.. Items.Select(i => i.Line), .. Notes]
+        : [.. Items.GroupBy(i => i.Size!.Key).SelectMany(g => new[] { Heading(g.First()) }.Concat(g.Select(i => "  " + i.Line))),
+           .. SizeTable, .. Notes];
+
+    /// <summary>Whether the items were placed at more than one size.</summary>
+    public bool IsFamily => Items.Any(i => i.Size is not null);
+
+    /// <summary>One row per size, smallest periphery first: each of its items' kind, set and pass mark, the held-out size
+    /// marked — empty for a one-size document.</summary>
+    public IReadOnlyList<string> SizeTable => [.. SizeRows.Select(r => r.Line)];
+
+    /// <summary><see cref="SizeTable"/>'s rows with the size each is for and whether all its items passed, for a caller that
+    /// files them by size rather than reading the text back.</summary>
+    public IReadOnlyList<(DeviceSize Size, string Line, bool Passed)> SizeRows => !IsFamily ? []
+        : [.. Items.Where(i => i.Size is not null).GroupBy(i => i.Size!.Key).OrderBy(g => g.First().Size!.Periphery)
+                   .Select(g => (g.First().Size!, $"{Heading(g.First())[..^1]} {string.Join(" · ", g.Select(Cell))} {ModelValidation.Mark(g.All(i => i.Passed))}",
+                                 g.All(i => i.Passed)))];
+
+    private static string Heading(ValidationItem i) => $"{i.Size}{(i.HeldOut ? " (held out)" : "")}:";
+
+    private static string Cell(ValidationItem i) =>
+        $"{i.Kind switch { ValidationKind.SParams => "S", ValidationKind.DcIv => "DC", ValidationKind.PulsedIv => "pulsed", _ => i.Kind.ToString() }} " +
+        $"{i.Set}" + (i.Metrics.Count > 0 ? $" {i.Metrics[0].Name} {i.Metrics[0].Value.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)}" : "") +
+        $" {ModelValidation.Mark(i.Passed)}";
 }
 
 public static class ModelValidation
@@ -291,13 +322,38 @@ public static class ModelValidation
                                        string cmodelPath, ValidationSettings settings, string work, RunControl? rc = null)
     {
         var model = CmodelFile.Read(cmodelPath);
-        var ctx = new Context(Path.GetFullPath(cmcPath), doc, data, cmodelPath, model, settings, work, rc);
+        var whole = new Context(Path.GetFullPath(cmcPath), doc, data, cmodelPath, model, settings, work, rc);
         var items = new List<ValidationItem>();
         var notes = new List<string>();
         var sets = settings.DataSets.Count == 0 ? doc.DataSets
             : [.. settings.DataSets.Select(n => doc.DataSets.FirstOrDefault(s => s.Name == n)
                                                 ?? throw new ModelingException(StepName, $"there is no data set '{n}'."))];
+        // MC-FAM R-mcfam-9: over several sizes each set is validated at its own size — the model placed at that N × W —
+        // and a set whose points are at several sizes once per size, the others' points left out.
+        bool family = DeviceSizes.IsFamily(doc, data);
+        var held = family ? DeviceSizes.HeldOut(doc, data) : null;
+        var runs = new List<(CmcDataSet Set, Context Ctx, DeviceSize? Size)>();
         foreach (var set in sets)
+        {
+            if (!family) { runs.Add((set, whole, null)); continue; }
+            var sizes = data.TryGetValue(set.Name, out var nd0)
+                ? nd0.Points.Select(p => DeviceSizes.Of(doc, set, p)).OfType<DeviceSize>().DistinctBy(z => z.Key).ToList()
+                : [.. new[] { DeviceSizes.Of(doc, set) }.OfType<DeviceSize>()];
+            foreach (var z in sizes)
+            {
+                var ctxAt = whole with { At = z };
+                var named = set;
+                if (sizes.Count > 1 && nd0 is not null)
+                {
+                    named = set with { Name = $"{set.Name}@{z.Key}" };
+                    var only = nd0.WithPoints([.. nd0.Points.Select(p => DeviceSizes.Of(doc, set, p) is { } pz && pz.Same(z) ? p : p with { Excluded = true })]);
+                    var d2 = new Dictionary<string, NormalisedData>(data, StringComparer.Ordinal) { [named.Name] = only };
+                    ctxAt = ctxAt with { Data = d2, Doc = doc with { DataSets = [.. doc.DataSets, named] } };
+                }
+                runs.Add((named, ctxAt, z));
+            }
+        }
+        foreach (var (set, ctx, size) in runs)
         {
             rc?.ThrowIfCancellationRequested();
             try
@@ -317,7 +373,7 @@ public static class ModelValidation
                     _ => null,
                 };
                 if (item is null) notes.Add($"{set.Name}: {set.Kind} data is not validated.");
-                else items.Add(item);
+                else items.Add(size is null ? item : item with { Size = size, HeldOut = held is not null && size.Same(held) });
             }
             catch (ModelingException ex) { notes.Add($"{set.Name}: not validated — {ex.Message}"); }
         }
@@ -345,12 +401,16 @@ public static class ModelValidation
                                    string ModelPath, ComposedModel Model, ValidationSettings Settings, string Work, RunControl? Rc)
     {
         public string Dir => Path.GetDirectoryName(CmcPath)!;
-        /// <summary>The device validated: the DOCUMENT's periphery, which is the measured device's, when it has one — so a
-        /// family model validated against another size's data is placed at that size (PK-6 R-pk6-1) — else the model's.</summary>
-        public int N => Doc.BasePeriphery?.Fingers ?? Model.BasePeriphery.Fingers;
+        /// <summary>In a document over several sizes, the size this item places the model at (MC-FAM R-mcfam-9).</summary>
+        public DeviceSize? At { get; init; }
+
+        /// <summary>The device validated: the item's size in a family; else the DOCUMENT's periphery, which is the measured
+        /// device's, when it has one — so a family model validated against another size's data is placed at that size (PK-6
+        /// R-pk6-1) — else the model's.</summary>
+        public int N => At?.Fingers ?? Doc.BasePeriphery?.Fingers ?? Model.BasePeriphery.Fingers;
 
         /// <summary>The unit width placed, metres, or null when it is the model's own W0.</summary>
-        public double? W => Doc.BasePeriphery is { } bp && CmodelFile.UnitWidthMetres(bp.UnitWidth) is { } w
+        public double? W => (At?.UnitWidth ?? (Doc.BasePeriphery is { } bp ? CmodelFile.UnitWidthMetres(bp.UnitWidth) : null)) is { } w
                             && CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) is { } w0 && Math.Abs(w / w0 - 1) > 1e-12 ? w : null;
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;

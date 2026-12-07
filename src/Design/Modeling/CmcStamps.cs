@@ -47,7 +47,7 @@ public static class CmcStamps
             h.AppendData(Encoding.UTF8.GetBytes(pads.ToJsonString()));
         foreach (var set in doc.DataSets.Where(FeedsFits))
         {
-            h.AppendData(CmcFile.ToBytes(new CmcDocument { Kind = doc.Kind, DataSets = [set] }));
+            h.AppendData(CmcFile.SetBytes(doc, set));
             foreach (string src in set.Sources)
             {
                 string sha = known.TryGetValue((set.Name, src), out var s) ? s : HashOf(DataImport.ResolveSource(dir, src));
