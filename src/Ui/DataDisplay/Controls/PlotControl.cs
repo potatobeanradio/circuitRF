@@ -254,6 +254,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private PatternCamera  _surfaceUndoCamera;
         private bool        _isDragging;
         private bool        _isDraggingSecondary;
+        /// <summary>The left-drag pan under way began with Ctrl/Cmd, so it moves the axes even while panning is locked.</summary>
+        private bool        _panEvenIfLocked;
         private Point       _dragStartScreen;
 
         // The axis windows as they were when the current pan began — the "before" half of the undo
@@ -1937,9 +1939,16 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 // out from under the pan (owner, 2026-08-21 — the drag-move is why panning could
                 // not be used at all) and, deliberately, what turns selection off for this plot
                 // while it is unlocked.
-                if (EnablePanning && !_plot.Axes.LockedPanning)
+                // Ctrl/Cmd-drag pans a Data Display plot's axes even while panning is locked: a plain drag still moves the
+                // plot, Alt-drag copies it. A Ctrl/Cmd-click still toggles the plot in the selection — the pan's release
+                // reproduces click-selection. Only on a Data Display (a container): the designers' plots lock panning on
+                // purpose.
+                bool ctrlPan = (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+                               && ContainerProvider?.Invoke() is not null;
+                if (EnablePanning && (!_plot.Axes.LockedPanning || ctrlPan))
                 {
                     _isDragging                      = true;
+                    _panEvenIfLocked                 = ctrlPan;
                     _panUndoWindow                   = _plot.Axes.Window;
                     _panUndoSecondary                = _plot.Axes.WindowSecondary;
                     _plot.Axes.WindowState           = _plot.Axes.Window;
@@ -2207,7 +2216,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 _plot.Axes.TranslateFromPointer(
                     dxPx, dyPx,
                     tf.Primary.XScale,   tf.Primary.YScale,
-                    tf.Secondary.XScale, tf.Secondary.YScale);
+                    tf.Secondary.XScale, tf.Secondary.YScale,
+                    _panEvenIfLocked);
             }
             else
             {

@@ -145,6 +145,26 @@ public sealed class PanAndMarkerLabelTests : IDisposable
         Assert.Equal(w20, plot.Axes.WindowSecondary);
     }
 
+    /// <summary>A Ctrl/Cmd-drag on a Data Display pans a locked plot: both windows move.</summary>
+    [Fact]
+    public void Pan_LockedAxes_MovesBothWindowsWhenAskedExplicitly()
+    {
+        var plot = TwoAxisPlot();
+        plot.Axes.LockedPanning = true;
+        var tf = PlotRenderer.BuildTransforms(plot, Canvas);
+
+        var w0  = plot.Axes.Window;
+        var w20 = plot.Axes.WindowSecondary;
+
+        SnapshotDragStart(plot.Axes);
+        plot.Axes.TranslateFromPointer(25, 40,
+            tf.Primary.XScale,   tf.Primary.YScale,
+            tf.Secondary.XScale, tf.Secondary.YScale, evenIfLocked: true);
+
+        Assert.NotEqual(w0,  plot.Axes.Window);
+        Assert.NotEqual(w20, plot.Axes.WindowSecondary);
+    }
+
     /// <summary>A single-axis plot is unchanged: no secondary window is touched when the plot
     /// does not show one.</summary>
     [Fact]

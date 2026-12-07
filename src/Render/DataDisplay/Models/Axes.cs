@@ -371,9 +371,11 @@ namespace CircuitRF.Render.DataDisplay
         /// in the right units. A difference applied to a log axis walks the left edge through zero
         /// and out the other side.</para>
         /// </summary>
-        public void Translate(double dx, double dy)
+        /// <param name="evenIfLocked">A pan asked for explicitly (Ctrl/Cmd-drag on a Data Display), which moves a locked
+        /// window too.</param>
+        public void Translate(double dx, double dy, bool evenIfLocked = false)
         {
-            if (LockedPanning) return;
+            if (LockedPanning && !evenIfLocked) return;
             // A log left Y slides by decades the same way (discussion #52): dy is decades there too.
             double y = WindowState.Y - dy, h = Window.Height;
             if (_yScale == AxisScale.Log) { double g = Math.Pow(10.0, -dy); y = WindowState.Y * g; h = WindowState.Height * g; }
@@ -388,9 +390,9 @@ namespace CircuitRF.Render.DataDisplay
                               Window.Width, h);
         }
 
-        public void TranslateSecondary(double dx, double dy)
+        public void TranslateSecondary(double dx, double dy, bool evenIfLocked = false)
         {
-            if (LockedPanning) return;
+            if (LockedPanning && !evenIfLocked) return;
             if (_xScale == AxisScale.Log)
             {
                 double f = Math.Pow(10.0, -dx);
@@ -448,14 +450,14 @@ namespace CircuitRF.Render.DataDisplay
         public void TranslateFromPointer(
             double dxPx,           double dyPx,
             double primaryXScale,  double primaryYScale,
-            double secondaryXScale, double secondaryYScale)
+            double secondaryXScale, double secondaryYScale, bool evenIfLocked = false)
         {
             dxPx = Math.Round(dxPx);
             dyPx = Math.Round(dyPx);
 
-            Translate(dxPx / primaryXScale, dyPx / primaryYScale);
+            Translate(dxPx / primaryXScale, dyPx / primaryYScale, evenIfLocked);
             if (ShowSecondary)
-                TranslateSecondary(dxPx / secondaryXScale, dyPx / secondaryYScale);
+                TranslateSecondary(dxPx / secondaryXScale, dyPx / secondaryYScale, evenIfLocked);
         }
 
         /// <summary>

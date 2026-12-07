@@ -108,18 +108,25 @@ public sealed class PlotPanLockDefaultTests
         Assert.DoesNotContain("EnablePanning=\"False\"", xaml);
     }
 
-    /// <summary>PlotControl takes a left-drag only when the plot is UNLOCKED, and marks the event
-    /// handled when it does — the handled flag is what stops the container from also moving the
-    /// plot out from under the pan, and what turns selection off while unlocked.</summary>
+    /// <summary>PlotControl takes a left-drag when the plot is UNLOCKED, or on a Data Display when Ctrl/Cmd is held
+    /// (as Ctrl+scroll zooms a locked plot's axes), and marks the event handled when it does — the handled flag is what
+    /// stops the container from also moving the plot out from under the pan.</summary>
     [Fact]
-    public void PlotControl_StartsAPanOnlyWhenUnlocked_AndMarksItHandled()
+    public void PlotControl_StartsAPanWhenUnlockedOrCtrlHeld_AndMarksItHandled()
     {
         string code = StripComments(File.ReadAllText(SourceFile("src/Ui/DataDisplay/Controls/PlotControl.cs")));
 
-        var m = Regex.Match(code, @"if \(EnablePanning && !_plot\.Axes\.LockedPanning\)\s*\{(?<body>[^}]*)\}");
-        Assert.True(m.Success, "the pan gesture must be gated on both EnablePanning and !LockedPanning");
+        var m = Regex.Match(code, @"if \(EnablePanning && \(!_plot\.Axes\.LockedPanning \|\| ctrlPan\)\)\s*\{(?<body>[^}]*)\}");
+        Assert.True(m.Success, "the pan gesture must be gated on EnablePanning and on !LockedPanning or a held Ctrl/Cmd");
         Assert.Contains("_isDragging", m.Groups["body"].Value);
         Assert.Contains("e.Handled", m.Groups["body"].Value);
+
+        var ctrl = Regex.Match(code, @"bool ctrlPan = (?<rhs>[^;]*);");
+        Assert.True(ctrl.Success, "ctrlPan must be defined");
+        Assert.Contains("KeyModifiers.Control", ctrl.Groups["rhs"].Value);
+        Assert.Contains("KeyModifiers.Meta", ctrl.Groups["rhs"].Value);
+        // Only on a Data Display: the designers' plots (no container) lock panning on purpose.
+        Assert.Contains("ContainerProvider", ctrl.Groups["rhs"].Value);
     }
 
     /// <summary>A plain scroll zooms the plot's own axes while it is unlocked; a locked plot returns

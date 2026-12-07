@@ -68,7 +68,8 @@ floating legend move with it. Hold **Shift** while dragging to keep the move str
 whichever way the pointer has gone further. Hold **Alt** (Option on macOS) while dragging to copy instead: the
 selection stays where it is, a dashed outline shows where the copy will land, and letting go places it as a paste
 would. Both keys work on plots, display controls and annotations, and either can be pressed or released partway
-through a drag. Shift also keeps a marker info box or floating legend to one axis. The
+through a drag. Shift also keeps a marker info box or floating legend to one axis. Hold **Ctrl** (Command on
+macOS) while dragging inside a plot to pan its axes instead of moving the plot. The
 **Plot Inspector** — one panel per selected plot — is where the plot's type, its traces and its axes are
 edited. On a rectangular, Smith or polar plot it has three sections: **Traces** (the trace cards),
 **Labels** (the title and axis labels) and **Axes** (limits, autoscale and limit areas). The plot's

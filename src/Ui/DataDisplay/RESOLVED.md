@@ -2998,6 +2998,15 @@ move, as `SchematicViewModel` reads them.
   does the work through callbacks. Plot moves, control moves and annotation drags all go through it. A view handing over
   sees its own capture lost and must not end its drag on that (`_handingOff`). Checked headlessly by reading
   `IInputRoot.PointerOverElement` through reflection: the surface, with the copy cursor, throughout an Alt drag.
+- **Ctrl/Cmd-drag inside a plot pans its axes, even while panning is locked** (`PlotControl.OnPointerPressed`,
+  `ctrlPan`). A plain drag moves the plot and Alt copies it, so Ctrl was the free modifier; it matches Ctrl+scroll, which
+  already zooms a locked plot's axes. A Ctrl/Cmd-click still toggles the plot in the selection, because the pan's
+  release reproduces click-selection. Limited to a plot with a container, i.e. on a Data Display: the Match, LC Filter,
+  Signal and RailRF designers host `PlotControl` directly and lock panning on purpose.
+  **The lock is enforced twice**: `PlotControl` decides whether a drag is a pan, and `Axes.Translate`/`TranslateSecondary`
+  return at once while `LockedPanning` is set. Opening only the first started a pan that moved nothing, which a headless
+  snapshot did not show, since starting a pan re-fixes the window and shifts the ticks anyway. `evenIfLocked` carries
+  the Ctrl pan through. Compare against a 1 px Ctrl-drag, not against an untouched plot.
 - **A marker name ending in digits continues its sequence on paste** (`NextFreeMarkerName`): m1 and m2 taken, a pasted
   m1 is m3, not m1_2. It counts past the highest number in use with the same stem and keeps the digits' width. Any
   other name still takes `_2`, `_3`, and so on.
