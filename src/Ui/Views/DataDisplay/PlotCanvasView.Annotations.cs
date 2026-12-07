@@ -27,6 +27,8 @@ public partial class PlotCanvasView
     private int _moveIndex = -1;
     private CanvasAnnotation? _moveOriginal;
     private CanvasAnnotation? _movePreview;
+    /// <summary>Alt is down on a whole-annotation drag: the original stays and the preview is the copy the drop adds.</summary>
+    private bool _moveDuplicate;
     private enum LineHandle { None, Start, End }
     private LineHandle _lineHandle;
     private enum BoxCorner { StartStart, EndStart, StartEnd, EndEnd }
@@ -134,7 +136,7 @@ public partial class PlotCanvasView
             _moveOriginal = display.Annotations[hit];
             _linePress = point;
             _linePointer = e.Pointer;
-            e.Pointer.Capture(grid);
+            HoldAnnotationPointer(e.Pointer);
         }
         else if (display.DrawingTool == AnnotationTool.Text)
         {
@@ -151,7 +153,7 @@ public partial class PlotCanvasView
                 AnnotationTool.Oval => new CanvasOval(anchor.X, anchor.Y, anchor.X, anchor.Y),
                 _ => new CanvasLine(anchor.X, anchor.Y, anchor.X, anchor.Y),
             };
-            e.Pointer.Capture(grid);
+            HoldAnnotationPointer(e.Pointer);
         }
         e.Handled = true;
     }
@@ -197,6 +199,8 @@ public partial class PlotCanvasView
     {
         if (_linePointer != e.Pointer || Display is not { } display) return;
         var point = e.GetPosition(_contentGrid);
+        _moveDuplicate = IsWholeMove && e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        UpdateCanvasCursor();
         if (_moveOriginal is { } original && MovedEnough(point))
             _movePreview = MoveAnnotation(display, original, point, e.KeyModifiers);
         else if (_moveOriginal is not null)
@@ -217,8 +221,16 @@ public partial class PlotCanvasView
         var original = _moveOriginal;
         var index = _moveIndex;
         var moved = original is not null && MovedEnough(point) ? MoveAnnotation(display, original, point, e.KeyModifiers) : null;
+        bool duplicate = IsWholeMove && e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         CancelAnnotationDraft();
-        if (moved is not null && (moved is not (CanvasBox or CanvasOval) || IsNonempty(moved)) && index == display.SelectedAnnotationIndex
+        if (moved is not null && duplicate && moved != original && index == display.SelectedAnnotationIndex
+            && ReferenceEquals(original, display.SelectedAnnotation))
+        {
+            // Alt: the original stays, and the copy lands where it was dropped, selected — as in the schematic.
+            display.AddAnnotation(moved);
+            display.SelectAnnotation(display.Annotations.Count - 1);
+        }
+        else if (moved is not null && (moved is not (CanvasBox or CanvasOval) || IsNonempty(moved)) && index == display.SelectedAnnotationIndex
             && ReferenceEquals(original, display.SelectedAnnotation))
             display.EditAnnotation(index, moved);
         else if (MovedEnough(point) && IsNonempty(shape))
@@ -231,6 +243,9 @@ public partial class PlotCanvasView
     }
 
     private bool MovedEnough(Point point) => double.Hypot(point.X - _linePress.X, point.Y - _linePress.Y) >= 4;
+
+    /// <summary>The drag carries a whole annotation, not one end of a line or a corner of a box.</summary>
+    private bool IsWholeMove => _moveOriginal is not null && _lineHandle == LineHandle.None && _boxCorner is null;
 
     internal static CanvasAnnotation? UpdateShapeEnd(CanvasAnnotation? shape, Point end,
         KeyModifiers modifiers = KeyModifiers.None) => shape switch
@@ -296,11 +311,21 @@ public partial class PlotCanvasView
     {
         var deltaX = (point.X - _linePress.X) / display.ZoomLevel;
         var deltaY = (point.Y - _linePress.Y) / display.ZoomLevel;
+        // Shift keeps a whole annotation to the axis the pointer has gone further along; the other axis stays exactly
+        // where it was, not snapped, so an annotation off the grid does not jump sideways.
+        bool lockX = false, lockY = false;
+        if (IsWholeMove && modifiers.HasFlag(KeyModifiers.Shift))
+        {
+            if (Math.Abs(deltaY) >= Math.Abs(deltaX)) { deltaX = 0; lockX = true; }
+            else                                      { deltaY = 0; lockY = true; }
+        }
+        double SnapX(double v) => lockX ? v : display.SnapToGrid(v);
+        double SnapY(double v) => lockY ? v : display.SnapToGrid(v);
         return annotation switch
         {
             CanvasText text when _boxCorner is { } corner =>
                 AnnotationLayer.ResizeText(display, text, corner, _linePress, point),
-            CanvasText text => text with { X = display.SnapToGrid(text.X + deltaX), Y = display.SnapToGrid(text.Y + deltaY) },
+            CanvasText text => text with { X = SnapX(text.X + deltaX), Y = SnapY(text.Y + deltaY) },
             CanvasLine line => MoveLine(line),
             CanvasBox box => MoveBox(box),
             CanvasOval oval => MoveOval(oval),
@@ -311,8 +336,8 @@ public partial class PlotCanvasView
         {
             if (_lineHandle == LineHandle.End)
                 return line with { EndX = display.SnapToGrid(line.EndX + deltaX), EndY = display.SnapToGrid(line.EndY + deltaY) };
-            var x = display.SnapToGrid(line.X + deltaX);
-            var y = display.SnapToGrid(line.Y + deltaY);
+            var x = SnapX(line.X + deltaX);
+            var y = SnapY(line.Y + deltaY);
             if (_lineHandle == LineHandle.Start) return line with { X = x, Y = y };
             return line with { X = x, Y = y, EndX = line.EndX + (x - line.X), EndY = line.EndY + (y - line.Y) };
         }
@@ -326,8 +351,8 @@ public partial class PlotCanvasView
                 return UsesEndY(corner) ? box with { EndY = display.SnapToGrid(box.EndY + deltaY) }
                                        : box with { Y = display.SnapToGrid(box.Y + deltaY) };
             }
-            var x = display.SnapToGrid(box.X + deltaX);
-            var y = display.SnapToGrid(box.Y + deltaY);
+            var x = SnapX(box.X + deltaX);
+            var y = SnapY(box.Y + deltaY);
             return box with { X = x, Y = y, EndX = box.EndX + (x - box.X), EndY = box.EndY + (y - box.Y) };
         }
 
@@ -416,9 +441,11 @@ public partial class PlotCanvasView
         _moveIndex = -1;
         _moveOriginal = null;
         _movePreview = null;
+        _moveDuplicate = false;
+        UpdateCanvasCursor();
         _lineHandle = LineHandle.None;
         _boxCorner = null;
-        if (pointer is not null && ReferenceEquals(pointer.Captured, _contentGrid))
+        if (pointer is not null && HoldsPointer(pointer))
         {
             pointer.Capture(null);
             Display?.EndCanvasGesture();
@@ -541,16 +568,26 @@ public partial class PlotCanvasView
         public override void Render(DrawingContext context)
         {
             base.Render(context);
-            if (owner.Display is not { } display || Foreground is not { } brush) return;
+            if (owner.Display is not { } display) return;
+            // An Alt drag of plots or controls: where each copy will land.
+            var ghostPen = new Pen(Brushes.DodgerBlue, 1.5, new DashStyle([4, 3], 0));
+            var ghostFill = new SolidColorBrush(Colors.DodgerBlue, 0.08);
+            foreach (var ghost in display.DuplicateGhostRects()) context.DrawRectangle(ghostFill, ghostPen, ghost);
+            if (Foreground is not { } brush) return;
+            // An Alt drag leaves the original drawn where it is and draws the copy beside it.
+            bool copying = owner._moveDuplicate && owner._movePreview is not null;
             var annotations = display.Annotations.Select((annotation, index) =>
-                index == owner._moveIndex && owner._movePreview is { } moving ? moving : annotation).ToList();
+                !copying && index == owner._moveIndex && owner._movePreview is { } moving ? moving : annotation).ToList();
+            if (copying) annotations.Add(owner._movePreview!);
             if (owner._shapePreview is { } draft) annotations.Add(draft);
             context.Custom(new AnnotationDrawOperation(new Rect(Bounds.Size), annotations.ToArray(), display.ZoomLevel,
                 display.ViewOffsetX, display.ViewOffsetY, display.Theme.TextColor));
             for (int index = 0; index < display.Annotations.Count; index++)
-                Draw(index == owner._moveIndex && owner._movePreview is { } moving ? moving : display.Annotations[index],
+                Draw(!copying && index == owner._moveIndex && owner._movePreview is { } moving ? moving : display.Annotations[index],
                      index == display.SelectedAnnotationIndex || display.AllAnnotationsSelected);
+            if (copying) Draw(owner._movePreview!, true);
             if (owner._shapePreview is { } preview) Draw(preview, false);
+
 
             void Draw(CanvasAnnotation annotation, bool selected)
             {

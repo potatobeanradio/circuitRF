@@ -100,7 +100,7 @@ public partial class PlotContainerViewModel : ViewModelBase
     /// (<paramref name="left"/>, <paramref name="top"/>), dragged from the press's window point.</summary>
     public void LiftLegend(double left, double top, Point pressWindowPt) => _parent.LiftLegend(this, left, top, pressWindowPt);
 
-    public void UpdateBoxDrag(Point windowPt) => _parent.UpdateInfoBoxGroupDrag(windowPt);
+    public void UpdateBoxDrag(Point windowPt, bool ortho = false) => _parent.UpdateInfoBoxGroupDrag(windowPt, ortho);
     public void EndBoxDrag()                  => _parent.EndInfoBoxGroupDrag();
 
     // ---- Theme / library (propagated from DataDisplayViewModel) -----
@@ -427,7 +427,11 @@ public partial class PlotContainerViewModel : ViewModelBase
     public void RequestToggleSelect() => _parent.ToggleSelect(this);
 
     /// <summary>Move all currently-selected containers by (dx, dy) in logical coords.</summary>
-    public void MoveSelected(double dx, double dy) => _parent.MoveSelected(dx, dy, this);
+    /// <summary>The drag in progress is an Alt drag, which drops a copy and leaves the selection where it is.</summary>
+    internal bool DuplicateDragArmed => _parent.DuplicateDragArmed;
+
+    public void MoveSelected(double dx, double dy, Avalonia.Input.KeyModifiers modifiers = Avalonia.Input.KeyModifiers.None)
+        => _parent.MoveSelected(dx, dy, this, modifiers);
 
     /// <summary>A resize target with the box's far edges put on the display's grid when it is on.</summary>
     internal (double W, double H) SnapResizeTarget(double w, double h)

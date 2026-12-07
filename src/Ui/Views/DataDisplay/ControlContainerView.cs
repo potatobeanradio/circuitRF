@@ -292,8 +292,9 @@ public sealed class ControlContainerView : Panel
             Cursor = hot ? new Cursor(StandardCursorType.BottomRightCorner)
                    : EndAt(vm, p) is not null ? new Cursor(StandardCursorType.Ibeam)
                    : !e.KeyModifiers.HasFlag(KeyModifiers.Alt) && OnFace(vm, p) ? new Cursor(StandardCursorType.Hand)
-                   // The frame keeps the ordinary arrow: a four-way move cursor over every control read as crosshairs.
-                   : Cursor.Default;
+                   // The frame keeps the canvas's cursor — the ordinary arrow, or the copy cursor while Alt duplicates: a
+                   // four-way move cursor over every control read as crosshairs.
+                   : null;
             return;
         }
         if (e.Pointer.Captured != this) return;
@@ -337,16 +338,14 @@ public sealed class ControlContainerView : Panel
                 _gesture = Mode.Move;
                 vm.Display.BeginMoveFromControl(vm);
                 _lastRoot = _pressRoot;
-                goto case Mode.Move;
+                MoveStep(e);
+                HandDragToCanvas(e.Pointer);
+                break;
             }
 
             case Mode.Move:
-            {
-                double zoom = vm.Display.ZoomLevel > 0 ? vm.Display.ZoomLevel : 1.0;
-                vm.Display.MoveSelected((root.X - _lastRoot.X) / zoom, (root.Y - _lastRoot.Y) / zoom);
-                _lastRoot = root;
+                MoveStep(e);
                 break;
-            }
         }
     }
 
@@ -395,9 +394,46 @@ public sealed class ControlContainerView : Panel
         if ((_gripHot && _gesture != Mode.Resize) || (_thumbHot && _gesture != Mode.Value)) { _gripHot = false; _thumbHot = false; Redraw(); }
     }
 
+    /// <summary>True while a move is being handed to the canvas's drag surface: the capture lost then is the hand-over.</summary>
+    private bool _handingOff;
+
+    /// <summary>A move under way is held by the canvas's drag surface (PlotCanvasView.DragSurface.cs), so the canvas's
+    /// cursor — the copy cursor while Alt duplicates — shows during it. This view goes on doing the work.</summary>
+    private void HandDragToCanvas(IPointer pointer)
+    {
+        if (PlotCanvasView.Of(this) is not { } canvas) return;
+        _handingOff = true;
+        try
+        {
+            canvas.HoldPointer(pointer, MoveStep,
+                released: _ => EndHeldMove(),
+                lost: EndHeldMove);
+        }
+        finally { _handingOff = false; }
+    }
+
+    private void EndHeldMove()
+    {
+        if (_gesture != Mode.Move) return;
+        _gesture = Mode.None;
+        Vm?.Display.EndMoveOperation();
+        Redraw();
+    }
+
+    /// <summary>Shift keeps to one axis; Alt leaves the selection where it is and drops a copy (as the schematic does).</summary>
+    private void MoveStep(PointerEventArgs e)
+    {
+        if (_gesture != Mode.Move || Vm is not { } vm) return;
+        var root = RootPoint(e);
+        double zoom = vm.Display.ZoomLevel > 0 ? vm.Display.ZoomLevel : 1.0;
+        vm.Display.MoveSelected((root.X - _lastRoot.X) / zoom, (root.Y - _lastRoot.Y) / zoom, null, e.KeyModifiers);
+        _lastRoot = root;
+    }
+
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_handingOff) return;
         // A gesture cut short still ends as one step, never half of one.
         if (Vm is { } vm)
             switch (_gesture)

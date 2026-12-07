@@ -138,7 +138,7 @@ public partial class PlotContainerView : UserControl
         // A drag whose release never arrives still ends: its undo step is pushed and the selection published.
         PointerCaptureLost += (_, _) =>
         {
-            if (!_mayMove) return;
+            if (!_mayMove || _handingOff) return;
             _mayMove = false;
             if (_isMoving && DataContext is PlotContainerViewModel vm) vm.EndMove();
             _isMoving = false;
@@ -410,7 +410,33 @@ public partial class PlotContainerView : UserControl
     private void OnViewPointerMoved(object? sender, PointerEventArgs e)
     {
         if (!_mayMove || e.Pointer.Captured != this) return;
+        MoveStep(e);
+    }
 
+    /// <summary>True while the drag is being handed to the canvas's drag surface: the capture this view loses then is
+    /// the hand-over, not the end of the drag.</summary>
+    private bool _handingOff;
+
+    /// <summary>
+    /// Once the drag is under way the canvas's drag surface holds the pointer (PlotCanvasView.DragSurface.cs), so the
+    /// canvas's cursor — the copy cursor while Alt duplicates — shows during it. This view goes on doing the work.
+    /// </summary>
+    private void HandDragToCanvas(IPointer pointer)
+    {
+        if (PlotCanvasView.Of(this) is not { } canvas) return;
+        _handingOff = true;
+        try
+        {
+            canvas.HoldPointer(pointer, MoveStep,
+                released: _ => { _mayMove = false; if (_isMoving && DataContext is PlotContainerViewModel vm) vm.EndMove(); _isMoving = false; },
+                lost: () => { if (!_mayMove) return; _mayMove = false; if (_isMoving && DataContext is PlotContainerViewModel vm) vm.EndMove(); _isMoving = false; });
+        }
+        finally { _handingOff = false; }
+    }
+
+    private void MoveStep(PointerEventArgs e)
+    {
+        if (!_mayMove) return;
         var current = GetRootPoint(e);
         double dx = current.X - _lastRoot.X;
         double dy = current.Y - _lastRoot.Y;
@@ -425,13 +451,15 @@ public partial class PlotContainerView : UserControl
                 // Selected first when it is not (the Properties panel follows when the drag ends), then the start
                 // positions of everything selected are taken for undo.
                 vm.BeginMoveSelecting();
+                HandDragToCanvas(e.Pointer);
             }
 
             _lastRoot = current;
 
             // Convert screen-pixel delta to logical-coordinate delta.
             double zoom = vm.ZoomLevel > 0 ? vm.ZoomLevel : 1.0;
-            vm.MoveSelected(dx / zoom, dy / zoom);
+            // Shift keeps to one axis; Alt leaves the plots where they are and drops a copy (as the schematic does).
+            vm.MoveSelected(dx / zoom, dy / zoom, e.KeyModifiers);
         }
     }
 

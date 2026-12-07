@@ -64,7 +64,11 @@ plainly — text variables, a `PortZ` that varies — is said on the source's ro
 
 A display holds one or more **tabs**; each tab is a canvas holding **plots**; each plot holds
 **traces**; a trace may carry **markers**. Plots are moved and resized on the canvas directly; a plot's marker info boxes and
-floating legend move with it. The
+floating legend move with it. Hold **Shift** while dragging to keep the move straight across or straight down,
+whichever way the pointer has gone further. Hold **Alt** (Option on macOS) while dragging to copy instead: the
+selection stays where it is, a dashed outline shows where the copy will land, and letting go places it as a paste
+would. Both keys work on plots, display controls and annotations, and either can be pressed or released partway
+through a drag. Shift also keeps a marker info box or floating legend to one axis. The
 **Plot Inspector** — one panel per selected plot — is where the plot's type, its traces and its axes are
 edited. On a rectangular, Smith or polar plot it has three sections: **Traces** (the trace cards),
 **Labels** (the title and axis labels) and **Axes** (limits, autoscale and limit areas). The plot's
@@ -80,6 +84,8 @@ Undoing every edit since the last save leaves the `.cdd` unmodified again.
 
 **Copy and paste** a plot with Ctrl/Cmd+C and Ctrl/Cmd+V — between tabs, between displays, and between
 the displays of different workspaces. A pasted plot shows the same data it showed where it was copied.
+A pasted marker whose name is already taken continues its name's number: with `m1` and `m2` on the display, a
+pasted `m1` becomes `m3`. A name with no number at its end takes `_2`, `_3` and so on.
 When that is also the data source the pasting display has selected, the pasted plot follows the toolbar
 selection like the plots already there. To make a pasted plot show this display's results instead, press
 **Use display source** (the database button with circling arrows, at the top of its Plot Inspector, beside the frequency unit): every trace then reads the source selected in the

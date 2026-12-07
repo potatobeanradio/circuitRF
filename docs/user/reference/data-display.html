@@ -167,7 +167,11 @@ plainly — text variables, a <code>PortZ</code> that varies — is said on the 
 </span><figcaption>The Data Display document.</figcaption></figure>
 <p>A display holds one or more <strong>tabs</strong>; each tab is a canvas holding <strong>plots</strong>; each plot holds
 <strong>traces</strong>; a trace may carry <strong>markers</strong>. Plots are moved and resized on the canvas directly; a plot's marker info boxes and
-floating legend move with it. The
+floating legend move with it. Hold <strong>Shift</strong> while dragging to keep the move straight across or straight down,
+whichever way the pointer has gone further. Hold <strong>Alt</strong> (Option on macOS) while dragging to copy instead: the
+selection stays where it is, a dashed outline shows where the copy will land, and letting go places it as a paste
+would. Both keys work on plots, display controls and annotations, and either can be pressed or released partway
+through a drag. Shift also keeps a marker info box or floating legend to one axis. The
 <strong>Plot Inspector</strong> — one panel per selected plot — is where the plot's type, its traces and its axes are
 edited. On a rectangular, Smith or polar plot it has three sections: <strong>Traces</strong> (the trace cards),
 <strong>Labels</strong> (the title and axis labels) and <strong>Axes</strong> (limits, autoscale and limit areas). The plot's
@@ -180,6 +184,8 @@ on by default, starts every plot you add on one.</p>
 Undoing every edit since the last save leaves the <code>.cdd</code> unmodified again.</p>
 <p><strong>Copy and paste</strong> a plot with Ctrl/Cmd+C and Ctrl/Cmd+V — between tabs, between displays, and between
 the displays of different workspaces. A pasted plot shows the same data it showed where it was copied.
+A pasted marker whose name is already taken continues its name's number: with <code>m1</code> and <code>m2</code> on the display, a
+pasted <code>m1</code> becomes <code>m3</code>. A name with no number at its end takes <code>_2</code>, <code>_3</code> and so on.
 When that is also the data source the pasting display has selected, the pasted plot follows the toolbar
 selection like the plots already there. To make a pasted plot show this display's results instead, press
 <strong>Use display source</strong> (the database button with circling arrows, at the top of its Plot Inspector, beside the frequency unit): every trace then reads the source selected in the

@@ -459,7 +459,7 @@ public partial class MarkerInfoBoxView : UserControl
         var point = root is not null ? e.GetPosition(root) : e.GetPosition(this);
         if (Math.Abs(point.X - _pressPoint.X) > 4 || Math.Abs(point.Y - _pressPoint.Y) > 4)
             _frequencyDragged = true;
-        Vm?.UpdateGroupDrag(point);
+        Vm?.UpdateGroupDrag(point, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)

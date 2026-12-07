@@ -180,6 +180,6 @@ public abstract partial class CanvasBoxViewModel : ViewModelBase
     // ---- Group drag (absolute window-position path) -----------------
 
     public void StartGroupDrag(Point windowPt)  => _parent.StartInfoBoxGroupDrag(windowPt, this);
-    public void UpdateGroupDrag(Point windowPt)  => _parent.UpdateInfoBoxGroupDrag(windowPt);
+    public void UpdateGroupDrag(Point windowPt, bool ortho = false) => _parent.UpdateInfoBoxGroupDrag(windowPt, ortho);
     public void EndGroupDrag()                   => _parent.EndInfoBoxGroupDrag();
 }

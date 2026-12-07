@@ -42,19 +42,29 @@ public partial class DataDisplayViewModel
     /// <summary>The pointer's travel since the move began, before any snapping.</summary>
     private double _moveRawDx, _moveRawDy;
 
+    /// <summary>How far the selection has been moved since the move began.</summary>
+    private double _moveAppliedDx, _moveAppliedDy;
+
     /// <summary>
-    /// The move to apply this step when the grid is on: the dragged plot's top-left goes where the pointer's
-    /// travel would put it, snapped, and every other selected item moves by the same amount.
+    /// Where the move puts the selection, as an offset from where it started. With <paramref name="ortho"/> (Shift) the
+    /// travel keeps to the axis it has gone further along and the other stays at 0 — exactly 0, not snapped, so an item
+    /// off the grid does not jump sideways. When the grid is on the dragged plot's top-left goes where the travel would
+    /// put it, snapped, and every other selected item moves by the same amount.
     /// </summary>
-    private (double dx, double dy) SnappedMoveStep(double dx, double dy, PlotContainerViewModel? anchor)
+    private (double dx, double dy) MoveTarget(PlotContainerViewModel? anchor, bool ortho)
     {
+        double dx = _moveRawDx, dy = _moveRawDy;
+        bool lockX = false, lockY = false;
+        if (ortho)
+        {
+            if (Math.Abs(dy) >= Math.Abs(dx)) { dx = 0; lockX = true; }
+            else                              { dy = 0; lockY = true; }
+        }
         if (GridStep <= 0 || anchor is null || _moveStartPlots is null) return (dx, dy);
         int i = _moveStartPlots.FindIndex(s => ReferenceEquals(s.Vm, anchor));
         if (i < 0) return (dx, dy);
-        _moveRawDx += dx;
-        _moveRawDy += dy;
         var start = _moveStartPlots[i];
-        return (SnapToGrid(start.Left + _moveRawDx) - anchor.Left,
-                SnapToGrid(start.Top  + _moveRawDy) - anchor.Top);
+        return (lockX ? 0 : SnapToGrid(start.Left + dx) - start.Left,
+                lockY ? 0 : SnapToGrid(start.Top  + dy) - start.Top);
     }
 }

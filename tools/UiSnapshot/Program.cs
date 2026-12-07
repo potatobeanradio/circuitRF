@@ -1790,13 +1790,21 @@ foreach (var (kind, arg) in steps)
         }
         case "--drag-hold":
         {
-            // The same gesture, not released, so a capture shows its live chrome.
-            var ends = arg.Split(':');
+            // The same gesture, not released, so a capture shows its live chrome. A modifier may lead, as on --drag.
+            var mods = RawInputModifiers.None;
+            var spec = arg;
+            while (spec.IndexOf('+') is var plus and > 0 && !char.IsDigit(spec[0]) && spec[0] != '-')
+            {
+                string m = spec[..plus];
+                mods |= Enum.Parse<RawInputModifiers>(m.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) ? "Control" : m, ignoreCase: true);
+                spec = spec[(plus + 1)..];
+            }
+            var ends = spec.Split(':');
             Point a = PointOf(ends[0]), b = PointOf(ends[1]);
-            host.MouseDown(a, MouseButton.Left, RawInputModifiers.None);
+            host.MouseDown(a, MouseButton.Left, mods);
             for (int k = 1; k <= 10; k++)
             {
-                host.MouseMove(a + (b - a) * (k / 10.0), RawInputModifiers.LeftMouseButton);
+                host.MouseMove(a + (b - a) * (k / 10.0), RawInputModifiers.LeftMouseButton | mods);
                 Pump();
             }
             break;

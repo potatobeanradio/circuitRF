@@ -157,7 +157,8 @@ the name is shown when there is none.
 
 **The face operates; the frame arranges.** Drag a slider's thumb, turn a knob, press a button: that is
 the face. Drag the label strip or the border to move the control, with the rest of the selection.
-Alt-drag moves it from anywhere. Click the frame to select it; a selected control steps with the arrow
+Alt-drag from anywhere, the face included, leaves the selection in place and drops a copy where you let go;
+Shift keeps a drag to one axis. Click the frame to select it; a selected control steps with the arrow
 keys. Each gesture is one undo step when it ends, and the plots follow live while you drag.
 
 **Size.** The inspector's **S**, **M** and **L** are fixed sizes. The gripper at the bottom-right corner

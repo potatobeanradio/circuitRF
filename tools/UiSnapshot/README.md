@@ -292,7 +292,7 @@ capture. Coordinates are window DIPs — take them from a first capture.
 | `--click x,y` | `--dclick x,y` is a double-click there (an inline editor opens). |
 | `--click x,y` | Left press and release. |
 | `--drag x0,y0:x1,y1` | Left press, ten moves (so it crosses a click threshold), release. A leading modifier holds it throughout: `--drag Alt+x0,y0:x1,y1`. |
-| `--drag-hold x0,y0:x1,y1` | The same, not released, so a capture shows the gesture's live chrome. |
+| `--drag-hold x0,y0:x1,y1` | The same, not released, so a capture shows the gesture's live chrome. Takes the same leading modifier. |
 | `--key K` | Press and release a key: `Back`, `Delete`, `Escape`, or with modifiers, `Meta+Z`, `Ctrl+Shift+A`. |
 | `--chars text` | Type the text one character at a time, as a keyboard does (key down, text, key up), into whatever has focus — a field clicked into first. Prints the focused control and its text after; with `--c3d-setups`, the Properties panel's error and the editor's status too. |
 | `--shot out.png` | Capture an intermediate frame. |

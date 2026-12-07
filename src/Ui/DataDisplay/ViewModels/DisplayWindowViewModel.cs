@@ -1053,49 +1053,9 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
     }
 
     /// <summary>Puts <paramref name="config"/>'s plots, annotations and controls on <paramref name="display"/>, moved by
-    /// <paramref name="offset"/>, as one undo step: new marker and control names where theirs are taken, new ids.</summary>
-    private async Task PasteConfigAsync(DataDisplayViewModel display, DataDisplayConfig config, bool useDisplaySource, double offset)
-    {
-        var added = await display.PasteFromConfigAsync(config, useDisplaySource, offset);
-        var commands = new List<IUndoableCommand>();
-        if (added.Count > 0) commands.Add(new PasteCommand(added, display));
-        if (config.Annotations is { } annotations)
-            foreach (var annotation in annotations)
-            {
-                var command = new AddAnnotationCommand(display, display.Annotations.Count, AnnotationRenderer.Translate(annotation, offset, offset));
-                command.Execute();
-                commands.Add(command);
-            }
-        // Pasted controls are new controls: a fresh id each, a name of their own where theirs is taken, and the lock
-        // they were copied with (brief-ddl-5 R-ddl5-9).
-        var pastedControls = new List<ControlContainerViewModel>();
-        if (config.Controls is { } controls)
-        {
-            var taken = Tabs.SelectMany(t => t.DataDisplay.Controls).Select(c => c.Model).ToList();
-            foreach (var model in controls)
-            {
-                var copy = model.Clone();
-                copy.Id = Guid.NewGuid().ToString("D");
-                if (taken.Any(c => c.Name == copy.Name)) copy.Name = DisplayControl.NextName(copy.KindName, taken);
-                copy.Left += offset; copy.Top += offset;
-                taken.Add(copy);
-                var vm = new ControlContainerViewModel(copy, display);
-                var command = new AddControlCommand(display, display.Controls.Count, vm);
-                command.Execute();
-                commands.Add(command);
-                pastedControls.Add(vm);
-            }
-        }
-        if (commands.Count > 0) display.UndoRedo.Push(new CompositeCommand(commands));
-        // What was pasted is what is selected, on top — as a pasted plot is — so the next drag moves the copy, not the
-        // original under it.
-        if (pastedControls.Count > 0)
-        {
-            if (added.Count == 0) display.SelectOnly(pastedControls[0]);
-            else                  display.ToggleSelect(pastedControls[0]);
-            foreach (var vm in pastedControls.Skip(1)) display.ToggleSelect(vm);
-        }
-    }
+    /// <paramref name="offset"/>, as one undo step (<see cref="DataDisplayViewModel.PasteWithUndoAsync"/>).</summary>
+    private static Task PasteConfigAsync(DataDisplayViewModel display, DataDisplayConfig config, bool useDisplaySource, double offset)
+        => display.PasteWithUndoAsync(config, useDisplaySource, offset, offset);
     private bool CanPaste() => _getClipboardTextAction is not null;
 
     /// <summary>Invokes cut/copy/paste for routing from the workspace Edit menu.</summary>

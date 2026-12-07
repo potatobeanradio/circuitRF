@@ -220,7 +220,7 @@ public sealed class MarkerTableView : UserControl
             return;
         }
         var root = TopLevel.GetTopLevel(this);
-        vm.UpdateGroupDrag(root is null ? e.GetPosition(this) : e.GetPosition(root));
+        vm.UpdateGroupDrag(root is null ? e.GetPosition(this) : e.GetPosition(root), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)

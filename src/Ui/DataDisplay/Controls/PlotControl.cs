@@ -406,7 +406,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             {
                 if (_toolArmed == value) return;
                 _toolArmed = value;
-                Cursor = value ? new Cursor(StandardCursorType.Cross) : new Cursor(StandardCursorType.Arrow);
+                // Unarmed it inherits the canvas's cursor, which is the arrow, or the copy cursor while Alt duplicates.
+                Cursor = value ? new Cursor(StandardCursorType.Cross) : null;
             }
         }
         private bool _toolArmed;
@@ -2006,7 +2007,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     legendHost.LiftLegend(lx, ly, _legendPressWindowPt);
                     _legendLifted = true;
                 }
-                legendHost.UpdateBoxDrag(WindowPoint(e));
+                legendHost.UpdateBoxDrag(WindowPoint(e), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
                 e.Handled = true;
                 return;
             }
@@ -2133,7 +2134,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     _plot, (Bounds.Width, Bounds.Height), tableZoom3);
                 Cursor = hover.Kind == TableHitKind.ResizeHandle
                     ? new Cursor(StandardCursorType.SizeWestEast)
-                    : Cursor.Default;
+                    : null;
             }
 
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));

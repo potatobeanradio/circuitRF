@@ -112,7 +112,7 @@ public partial class LegendBoxView : UserControl
     {
         if (e.Pointer.Captured != this) return;
         var root = TopLevel.GetTopLevel(this);
-        Vm?.UpdateGroupDrag(root is not null ? e.GetPosition(root) : e.GetPosition(this));
+        Vm?.UpdateGroupDrag(root is not null ? e.GetPosition(root) : e.GetPosition(this), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)

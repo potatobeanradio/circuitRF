@@ -10,6 +10,7 @@
 // ================================================================
 
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -57,6 +58,7 @@ public partial class PlotCanvasView : UserControl
         _contentGrid       = this.FindControl<Grid>("ContentGrid");
         _dragSelectOverlay = this.FindControl<DragSelectOverlay>("DragSelectOverlay");
         InitializeAnnotations();
+        InitializeDragSurface();   // after the annotation layer: the surface is the top child
 
         // Register the canvas-background handler on the ground under every layer (the plot layer has no background,
         // so a press between plots reaches a panel there). Handlers are registered once in the constructor so they
@@ -147,6 +149,10 @@ public partial class PlotCanvasView : UserControl
         // Escape reaches the document's own KeyBinding (DeselectAllCommand, which disarms the
         // magnifier first), so it is not handled here. Arrow keys are — see OnCanvasKeyDown.
         AddHandler(KeyDownEvent, OnCanvasKeyDown, RoutingStrategies.Bubble);
+        AddHandler(KeyDownEvent, OnCanvasAltKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyUpEvent, OnCanvasAltKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, OnCanvasCursorMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        LostFocus += (_, _) => { if (_altHeld) { _altHeld = false; UpdateCanvasCursor(); } };
     }
 
     // ---- Zoom box ---------------------------------------------------
@@ -252,16 +258,71 @@ public partial class PlotCanvasView : UserControl
     private void OnDisplayPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DataDisplayViewModel.ZoomBoxArmed) or nameof(DataDisplayViewModel.DrawingTool)
-            or nameof(DataDisplayViewModel.MarkerToolArmed))
+            or nameof(DataDisplayViewModel.MarkerToolArmed) or nameof(DataDisplayViewModel.DuplicateDragArmed)
+            or nameof(DataDisplayViewModel.HasAnySelection) or nameof(DataDisplayViewModel.SelectedAnnotation))
             SyncZoomBoxCursor();
+        // An Alt drag's ghost: the change arrives inside the drag's pointer handler, and an invalidate made there did not
+        // repaint the layer until something else did (seen headlessly, the ghost never appeared); posted, it repaints.
+        if (e.PropertyName == nameof(DataDisplayViewModel.DuplicateDragArmed))
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _annotationLayer?.InvalidateVisual());
         UpdateAnnotationView(e.PropertyName);
     }
 
     /// <summary>The armed magnifier reads as a crosshair, the same way the schematic, layout and
     /// wBond editors draw theirs — the arming is a mode, and a mode with no pointer change is one the
     /// user discovers by clicking.</summary>
-    private void SyncZoomBoxCursor() =>
-        Cursor = Display is { AnyToolArmed: true } ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+    private void SyncZoomBoxCursor() => UpdateCanvasCursor();
+
+    // ---- The canvas cursor, decided in one place as the schematic canvas decides its own -----------------
+    // The plots, controls and annotations on the canvas set no cursor of their own (bar a plot's armed tool and a
+    // table's resize handle), so the one set here is the one shown over all of them.
+
+    /// <summary>Alt held, for the copy cursor. Cleared on key-up and on LostFocus (the key-up after a click elsewhere
+    /// goes to whatever took focus), and re-read from every pointer move over the canvas.</summary>
+    private bool _altHeld;
+
+    private StandardCursorType DesiredCanvasCursor()
+    {
+        if (Display is not { } display) return StandardCursorType.Arrow;
+        if (display.AnyToolArmed) return StandardCursorType.Cross;
+        // Alt says the drag will leave the original where it is and take a copy: shown while a duplicate is armed, and
+        // on a bare Alt with something selected, so the gesture announces itself before the press.
+        if (display.DuplicateDragArmed || _moveDuplicate
+            || (_altHeld && (display.HasDuplicableSelection || display.SelectedAnnotation is not null)))
+            return StandardCursorType.DragCopy;
+        return StandardCursorType.Arrow;
+    }
+
+    // Two instances per cursor type, alternated by a re-assert, as SchematicCanvas does: Avalonia hands a cursor to the
+    // platform only when its Cursor PROPERTY changes, and AppKit resets the process-global cursor on its own.
+    private readonly Dictionary<StandardCursorType, (Cursor A, Cursor B)> _cursors = new();
+    private StandardCursorType? _appliedCursorType;
+    private bool _appliedCursorIsB;
+
+    private void UpdateCanvasCursor(bool reassert = false)
+    {
+        var type = DesiredCanvasCursor();
+        if (!reassert && _appliedCursorType == type) return;
+        if (!_cursors.TryGetValue(type, out var pair))
+            _cursors[type] = pair = (new Cursor(type), new Cursor(type));
+        _appliedCursorIsB = _appliedCursorType == type && !_appliedCursorIsB;
+        _appliedCursorType = type;
+        Cursor = _appliedCursorIsB ? pair.B : pair.A;
+        if (_dragSurface is not null) _dragSurface.Cursor = Cursor;   // a drag's cursor is the surface's (DragSurface.cs)
+    }
+
+    private void OnCanvasAltKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.LeftAlt or Key.RightAlt)) return;   // not handled: Alt is a modifier for what is below
+        _altHeld = e.RoutedEvent == KeyDownEvent;
+        UpdateCanvasCursor();
+    }
+
+    private void OnCanvasCursorMoved(object? sender, PointerEventArgs e)
+    {
+        _altHeld = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        UpdateCanvasCursor(reassert: true);
+    }
 
     // Helper to reach the active DataDisplayViewModel.
     /// <summary>

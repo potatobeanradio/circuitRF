@@ -847,6 +847,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     internal void BeginMoveOperation()
     {
         _moveRawDx = _moveRawDy = 0;
+        _moveAppliedDx = _moveAppliedDy = 0;
         _moveStartPlots    = _plots.Where(p => p.IsSelected)
                                    .Select(p => (p, p.Left, p.Top)).ToList();
         _moveStartInfoBoxes = MovingBoxes()
@@ -863,6 +864,8 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     {
         ReleaseHeldSelection();
         if (_moveStartPlots is null && _moveStartInfoBoxes is null && _moveStartControls is null) return;
+        // An Alt drag: everything is back where it started, so the move below records nothing; the copy is the step.
+        CommitDuplicateDrag();
 
         var startPlots    = _moveStartPlots    ?? new List<(PlotContainerViewModel, double, double)>();
         var startInfoBoxes = _moveStartInfoBoxes ?? new List<(CanvasBoxViewModel, double, double)>();
@@ -1806,9 +1809,32 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     /// Moves all currently-selected plots and InfoBoxes by (dx, dy) in
     /// logical (pre-zoom) coordinates.  Called during plot-container drag.
     /// </summary>
-    public void MoveSelected(double dx, double dy, PlotContainerViewModel? anchor = null)
+    /// <param name="modifiers">During a drag (<see cref="BeginMoveOperation"/> first): Shift keeps the move to one axis,
+    /// whichever the pointer has travelled further along, and Alt makes the drag a duplicate — the selection stays where it
+    /// is and a copy lands where it is dropped (<see cref="DuplicateDragArmed"/>). Both are read on every step, as the
+    /// schematic reads them, so either can be pressed or let go partway through the drag.</param>
+    public void MoveSelected(double dx, double dy, PlotContainerViewModel? anchor = null,
+        Avalonia.Input.KeyModifiers modifiers = Avalonia.Input.KeyModifiers.None)
     {
-        (dx, dy) = SnappedMoveStep(dx, dy, anchor);
+        if (_moveStartPlots is null)
+        {
+            TranslateSelected(dx, dy);   // not a drag (a nudge, a script): a plain step
+            return;
+        }
+        _moveRawDx += dx;
+        _moveRawDy += dy;
+        var (tx, ty) = MoveTarget(anchor, modifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+        SetDuplicateDragArmed(modifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt) && HasDuplicableSelection, tx, ty);
+        // Armed, the originals go back to where they started; the ghost shows where the copy will land.
+        if (DuplicateDragArmed) (tx, ty) = (0, 0);
+        TranslateSelected(tx - _moveAppliedDx, ty - _moveAppliedDy);
+        _moveAppliedDx = tx;
+        _moveAppliedDy = ty;
+    }
+
+    private void TranslateSelected(double dx, double dy)
+    {
+        if (dx == 0 && dy == 0) return;
         // A plot with Lock Position on stays where it is, and so do its boxes; the rest of the selection moves.
         foreach (var p in _plots.Where(p => p.IsSelected && !p.IsPositionLocked))
         {
@@ -1839,6 +1865,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     internal void StartInfoBoxGroupDrag(Point windowPt, CanvasBoxViewModel? grabbed = null)
     {
         _boxDragAnchor = grabbed ?? Boxes.FirstOrDefault(m => m.IsSelected);
+        _boxDragPress = windowPt;
         // Capture pre-drag logical positions for undo before the drag starts.
         _moveStartInfoBoxes = Boxes
             .Where(m => m.IsSelected && !m.IsPositionLocked)
@@ -1850,8 +1877,18 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             if (m.IsSelected && !m.IsPositionLocked) m.StartDrag(windowPt);
     }
 
-    internal void UpdateInfoBoxGroupDrag(Point windowPt)
+    /// <summary>Where the box drag was pressed, for Shift's one-axis move.</summary>
+    private Point _boxDragPress;
+
+    /// <param name="ortho">Shift: the boxes keep to the axis the pointer has gone further along from the press.</param>
+    internal void UpdateInfoBoxGroupDrag(Point windowPt, bool ortho = false)
     {
+        if (ortho)
+        {
+            var d = windowPt - _boxDragPress;
+            windowPt = Math.Abs(d.Y) >= Math.Abs(d.X) ? new Point(_boxDragPress.X, windowPt.Y)
+                                                      : new Point(windowPt.X, _boxDragPress.Y);
+        }
         foreach (var m in Boxes)
             if (m.IsSelected) m.UpdateDrag(windowPt);
 
@@ -2620,6 +2657,35 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     // ---- Paste ----------------------------------------------------------
 
     /// <summary>
+    /// A name for a pasted marker whose own is taken, added to <paramref name="used"/>. A name ending in a number
+    /// continues its sequence past the highest number in use with the same stem — m1 and m2 taken, a pasted m1 is m3 —
+    /// keeping the digits' width (m09 → m10, m01 → m03). Any other name takes _2, _3, … after it.
+    /// </summary>
+    internal static string NextFreeMarkerName(string name, ISet<string> used)
+    {
+        int stemEnd = name.Length;
+        while (stemEnd > 0 && char.IsAsciiDigit(name[stemEnd - 1])) stemEnd--;
+        if (stemEnd == name.Length)
+        {
+            for (int n = 2; ; n++)
+                if (used.Add($"{name}_{n}")) return $"{name}_{n}";
+        }
+        string stem = name[..stemEnd];
+        int width = name.Length - stemEnd;
+        System.Numerics.BigInteger highest = 0;
+        foreach (var taken in used)
+            if (taken.Length > stem.Length && taken.StartsWith(stem, StringComparison.Ordinal)
+                && taken.AsSpan(stem.Length).IndexOfAnyExceptInRange('0', '9') < 0
+                && System.Numerics.BigInteger.Parse(taken.AsSpan(stem.Length)) is var number && number > highest)
+                highest = number;
+        for (var n = highest + 1; ; n++)
+        {
+            string candidate = stem + n.ToString().PadLeft(width, '0');
+            if (used.Add(candidate)) return candidate;
+        }
+    }
+
+    /// <summary>
     /// Adds plots from <paramref name="config"/> to the current display without clearing
     /// existing plots.  Each pasted plot is offset by <see cref="PasteOffset"/> logical
     /// pixels so it does not land exactly on top of existing content.
@@ -2647,10 +2713,11 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     /// selected source instead (<see cref="BindToDisplaySource"/>), as Use display source would make it. With no
     /// source selected the paste is the ordinary one.</param>
     /// <param name="offset">How far the copy lands from where it was, in logical pixels — 0 for a template's layout.</param>
+    /// <param name="offsetY">The downward part of that, when it differs from the rightward (an Alt drag's drop).</param>
     public async Task<IReadOnlyList<PlotContainerViewModel>> PasteFromConfigAsync(DataDisplayConfig config,
-        bool useDisplaySource = false, double offset = 20.0)
+        bool useDisplaySource = false, double offset = 20.0, double? offsetY = null)
     {
-        double PasteOffset = offset;
+        double ox = offset, oy = offsetY ?? offset;
         useDisplaySource &= Library?.SelectedDataSourceAbs is not null;
 
         // Seed with every marker name already in the display; updated as new names are assigned
@@ -2670,18 +2737,18 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         foreach (var pc in config.Plots)
         {
             // Offset position so pasted content doesn't land exactly on top of the source.
-            pc.Left += PasteOffset;
-            pc.Top  += PasteOffset;
+            pc.Left += ox;
+            pc.Top  += oy;
             foreach (var tc in pc.Traces)
                 foreach (var mc in tc.Markers)
                 {
-                    mc.InfoBoxX += PasteOffset;
-                    mc.InfoBoxY += PasteOffset;
+                    mc.InfoBoxX += ox;
+                    mc.InfoBoxY += oy;
                 }
-            if (pc.LegendLeft is { } ll) pc.LegendLeft = ll + PasteOffset;
-            if (pc.LegendTop  is { } lt) pc.LegendTop  = lt + PasteOffset;
-            if (pc.MarkerTableLeft is { } ml) pc.MarkerTableLeft = ml + PasteOffset;
-            if (pc.MarkerTableTop is { } mt) pc.MarkerTableTop = mt + PasteOffset;
+            if (pc.LegendLeft is { } ll) pc.LegendLeft = ll + ox;
+            if (pc.LegendTop  is { } lt) pc.LegendTop  = lt + oy;
+            if (pc.MarkerTableLeft is { } ml) pc.MarkerTableLeft = ml + ox;
+            if (pc.MarkerTableTop is { } mt) pc.MarkerTableTop = mt + oy;
 
             // The copy names each source by its file (PlotExporter.BuildContainersJson). Here it becomes
             // the reference THIS display would save it under, so the pasted plot shows the data it showed
@@ -2704,11 +2771,9 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                     string name = marker.Name;
                     if (!usedMarkerNames.Add(name))
                     {
-                        for (int n = 2; ; n++)
-                        {
-                            string candidate = $"{name}_{n}";
-                            if (usedMarkerNames.Add(candidate)) { marker.Name = candidate; renamed[name] = candidate; break; }
-                        }
+                        string candidate = NextFreeMarkerName(name, usedMarkerNames);
+                        marker.Name = candidate;
+                        renamed[name] = candidate;
                     }
                 }
             }

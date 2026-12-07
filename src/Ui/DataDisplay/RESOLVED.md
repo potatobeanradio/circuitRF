@@ -2964,3 +2964,43 @@ bottom and no sides: the trap recorded above, the theme's 64 px `ComboBoxThemeMi
 in a narrower box. Lowered the same way, on the block's own `Resources`. UiSnapshot `--section axes` opens the
 inspector on a section.
 
+
+## Shift and Alt on a canvas drag, as in the schematic; a pasted marker continues its number (2026-12-06)
+
+Shift keeps a drag of plots, controls, annotations, marker boxes or a floating legend to one axis; Alt leaves the plots
+and controls where they are and drops a copy (an annotation drag the same, one annotation). Both are read on every
+move, as `SchematicViewModel` reads them.
+
+- **`MoveSelected` now moves the selection to a TARGET taken from the whole travel**, not by each step's delta. Shift,
+  the grid and a duplicate's return all need the offset from the start; `_moveAppliedDx/Dy` holds what has been
+  applied. Outside a drag (no `BeginMoveOperation`), it is still a plain step. Side effect: an anchor plot with Lock
+  Position on no longer makes the rest of a grid-snapped selection run away, which the per-step snap did.
+- **A duplicate is Copy then Paste with no clipboard**: `PlotExporter.BuildContainersJson`, deserialised, then
+  `PasteWithUndoAsync`. That method moved from `DisplayWindowViewModel` to the tab's view model so Paste, a template's
+  tab and a duplicate share it. Control-name uniqueness comes from `DocumentDisplaysProvider`, every tab, as before.
+- **Alt on a control changed meaning.** It used to move the control from anywhere, the face included. It still
+  reaches the frame from the face, but the drag now copies.
+- **The ghost needs a POSTED invalidate.** `DuplicateDragArmed` changes inside the drag's pointer handler. An
+  `InvalidateVisual` on the annotation layer made there did not repaint it: headlessly the layer rendered once, before the
+  drag, and never again. Posting the invalidate to the dispatcher repaints it.
+- **The copy cursor is decided by the CANVAS, as `SchematicCanvas` decides its own** (`PlotCanvasView.UpdateCanvasCursor`):
+  the copy cursor while a duplicate is armed, and on a bare Alt with something selected, read from key events and from every
+  pointer move; the arrow, or the cross for an armed tool, otherwise. It uses the schematic's two-instance re-assert.
+  `PlotControl` (`Cursor="Arrow"` in XAML and in code) and a control's frame (`Cursor.Default`) no longer set their own
+  cursors, which won over everything above them, and inherit the canvas's instead.
+- **During a drag no element's cursor reached the screen at all** — Avalonia 12.0.3, `PointerOverPreProcessor`: while a
+  pointer is captured, the pointer-over element is the element under the pointer only if that IS the captured element.
+  Otherwise it is null, and `PresentationSource.SetCursor(null)` gives the platform the system arrow. A dragged plot holds
+  the pointer while its `PlotControl`, another plot or the empty canvas lies under it, so the copy cursor showed on a bare
+  Alt and vanished the moment the drag began. The schematic canvas never meets this, being one control. Fix: once a drag
+  is under way it is handed to a transparent surface over the whole canvas (`PlotCanvasView.DragSurface.cs`), hit-testable
+  only while it holds a drag. The surface is then both captured and under the pointer, and the view that started the drag
+  does the work through callbacks. Plot moves, control moves and annotation drags all go through it. A view handing over
+  sees its own capture lost and must not end its drag on that (`_handingOff`). Checked headlessly by reading
+  `IInputRoot.PointerOverElement` through reflection: the surface, with the copy cursor, throughout an Alt drag.
+- **A marker name ending in digits continues its sequence on paste** (`NextFreeMarkerName`): m1 and m2 taken, a pasted
+  m1 is m3, not m1_2. It counts past the highest number in use with the same stem and keeps the digits' width. Any
+  other name still takes `_2`, `_3`, and so on.
+
+Gate: `tests/Ui.Tests/DataDisplay/DragModifierTests.cs`. UiSnapshot `--drag-hold` now takes a leading modifier, as
+`--drag` does, so the ghost can be captured.

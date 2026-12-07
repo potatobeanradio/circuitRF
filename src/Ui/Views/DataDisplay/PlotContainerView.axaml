@@ -88,8 +88,7 @@
                             PlotTheme="{Binding Theme}"
                             Library="{Binding Library}"
                             ZoomFactor="1.15"
-                            ClipToBounds="True"
-                            Cursor="Arrow"/>
+                            ClipToBounds="True"/>
 
             <!--
                 Resize grip — lower-right corner of the graph area.
