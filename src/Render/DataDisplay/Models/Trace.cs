@@ -3349,6 +3349,16 @@ namespace CircuitRF.Render.DataDisplay
         /// Falls back to the raw point index when no map was built, which is every non-cube path
         /// and every trace whose geometry predates one.
         /// </summary>
+        /// <summary>The sample (a frequency index on a network trace) that <see cref="Points"/>[<paramref name="point"/>]
+        /// was drawn from: points skip samples that cannot be drawn, so the two indices part company after the first
+        /// one skipped. The point index itself when no map was built.</summary>
+        public int SampleOfPoint(int point)
+        {
+            if (IsFamily || _pointSample.Count != Points.Count || point < 0 || point >= _pointSample.Count) return point;
+            int s = _pointSample[point];
+            return s < 0 ? ~s : s;
+        }
+
         private (int Sample, bool Back) CubeMarkerSample(Marker m)
         {
             int p = CubeMarkerIndex(m);

@@ -3013,3 +3013,20 @@ move, as `SchematicViewModel` reads them.
 
 Gate: `tests/Ui.Tests/DataDisplay/DragModifierTests.cs`. UiSnapshot `--drag-hold` now takes a leading modifier, as
 `--drag` does, so the ghost can be captured.
+
+## A hover over a Touchstone trace on a Smith or Polar chart read the lowest frequency (2026-12-06)
+
+`PlotControl.BuildHoverPreview` found the nearest point correctly, then looked its frequency up by matching the
+point's X against the frequency axis whenever `Trace.XIsFrequency` was true. `XIsFrequency` describes the TRACE (a
+network trace is versus frequency by construction), not the plot: on a Smith or Polar chart a point's X is Re(Γ), so
+the nearest "frequency" was the lowest one wherever the pointer was. The X match now runs on a Rect plot only.
+Elsewhere the frequency is the sample the point was drawn from, `Trace.SampleOfPoint`, not the point index: the path
+skips samples it cannot draw, so after the first one skipped the two indices part company. A stability circle's hit is
+already a frequency index and is used as it is. Checked headlessly with `--hover x,y --wait 400` at three places along
+a Smith trace.
+
+**And it went dead after any click on the plot** — reported after a Freq units change, which needs the plot selected
+first. `_hoverPointerPressed` was set on every press and cleared only by this control's own release, but a click that
+selects a plot with panning locked is captured by `PlotContainerView`, so the release never arrived here and the hover
+stayed off until the display was reopened. A move with no button held now clears it. Checked headlessly with
+`--click` on the plot, then `--hover` on the trace.

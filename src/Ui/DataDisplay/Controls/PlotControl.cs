@@ -606,8 +606,13 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (!bestTrace.IsCubeBound && bestTrace.Data.Frequencies.Length > 0)
             {
                 var frequencies = bestTrace.Data.Frequencies;
-                int frequencyIndex = Math.Clamp(bestPointIndex, 0, frequencies.Length - 1);
-                if (bestTrace.XIsFrequency && !bestTrace.IsStabilityCircle)
+                // A stability circle's hit is already a frequency index; any other trace's is a point, read back to the
+                // sample it was drawn from. Only a Rect plot's X is a frequency: on a Smith or Polar chart it is Re(Γ),
+                // and matching it against the frequencies read the lowest one wherever the pointer was.
+                int frequencyIndex = Math.Clamp(
+                    bestTrace.IsStabilityCircle ? bestPointIndex : bestTrace.SampleOfPoint(bestPointIndex),
+                    0, frequencies.Length - 1);
+                if (plot.PlotType == PlotType.Rect && bestTrace.XIsFrequency && !bestTrace.IsStabilityCircle)
                 {
                     double scale = plot.FreqUnits.Scale();
                     double bestXDistance = double.PositiveInfinity;
@@ -2003,6 +2008,13 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (_plot is null) return;
 
             var current = e.GetPosition(this);
+            // A move with no button held means the press is over, whoever took its release: a click that selects the plot
+            // is captured by its container, so the release never reaches this control, and the hover stayed off until the
+            // display was reopened.
+            var buttons = e.GetCurrentPoint(this).Properties;
+            if (_hoverPointerPressed && !buttons.IsLeftButtonPressed && !buttons.IsRightButtonPressed
+                && !buttons.IsMiddleButtonPressed)
+                _hoverPointerPressed = false;
             ScheduleHoverPreview(current);
 
             // ---- A docked legend dragged out of the plot ----
