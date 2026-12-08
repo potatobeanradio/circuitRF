@@ -25,3 +25,39 @@ public sealed class TrapsStaleTests
         Assert.DoesNotContain(TrapFit.StepName, CmcStamps.StaleSteps(cmc, none));
     }
 }
+
+/// <summary>
+/// Review 7: a network whose every value is locked reads nothing from the data, so data added after its fit (a family's
+/// other temperatures) does not stale it — the fit would refuse to run with nothing to fit, and the stale mark would
+/// block every export.
+/// </summary>
+public sealed class LockedNetworkStaleTests
+{
+    [Fact]
+    public void DataMovingUnderAFittedNetwork_StalesIt_UnlessEveryValueIsLocked()
+    {
+        string cmc = ExportFixture.Document();
+        var doc = CmcFile.Read(cmc);
+        var net0 = CmcExtrinsic.Network(doc);
+        var schematic = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmc)!, net0.Schematic!));
+        // A fitted network, every value free, whose fit read data other than the document's now.
+        var unlocked = schematic.Variables.ToDictionary(v => v.Name,
+            v => (net0.Variables.TryGetValue(v.Name, out var s) ? s : new NetworkVariableSettings()) with { Lock = false }, StringComparer.Ordinal);
+        var moved = CmcExtrinsic.With(doc, net0 with
+        {
+            Variables = unlocked,
+            Result = new NetworkFitRecord { Method = "MultiBias", Digest = NetworkFit.Digest(net0), Data = "an older digest" },
+        });
+        Assert.Contains("Network", CmcStamps.StaleSteps(cmc, moved));
+
+        var net = CmcExtrinsic.Network(moved);
+        var locked = schematic.Variables.ToDictionary(v => v.Name,
+            v => (net.Variables.TryGetValue(v.Name, out var s) ? s : new NetworkVariableSettings()) with { Lock = true }, StringComparer.Ordinal);
+        Assert.DoesNotContain("Network", CmcStamps.StaleSteps(cmc, CmcExtrinsic.With(moved, net with { Variables = locked })));
+
+        // One value left free is a fit that reads the data again.
+        string free = schematic.Variables[0].Name;
+        var oneFree = new Dictionary<string, NetworkVariableSettings>(locked, StringComparer.Ordinal) { [free] = locked[free] with { Lock = false } };
+        Assert.Contains("Network", CmcStamps.StaleSteps(cmc, CmcExtrinsic.With(moved, net with { Variables = oneFree })));
+    }
+}

@@ -31,10 +31,13 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
             var loads = ComposedClassLoads.ExtrinsicLoads(cls, ropt, f0, c22, drain, notes);
             for (int k = 1; k <= 5; k++)
             {
-                // A target the network's own loss puts out of a passive load's reach keeps its reactance, and is named.
+                // A target the network's own loss puts out of a passive load's reach is brought to |Γ| 0.95 about R_opt,
+                // its phase kept, and named.
                 if (notes.Any(n => n.StartsWith($"band {k} ", StringComparison.Ordinal)))
                 {
-                    Assert.Equal(1e-6, loads[k - 1].Real);
+                    Complex g = (loads[k - 1] - ropt) / (loads[k - 1] + ropt);
+                    Assert.True(loads[k - 1].Real > 0);
+                    Assert.Equal(ComposedClassLoads.PassiveGamma, g.Magnitude, 9);
                     continue;
                 }
                 // Forward: the network terminated by the extrinsic load, seen from the intrinsic drain, beside C22.
@@ -80,13 +83,36 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Review 7: a model exported from a refit network, validated against a document still holding the old one,
+    /// is told so — the Charge and C–V sections de-embed with the document's network.</summary>
+    [Fact]
+    public void AModelWhoseNetworkIsNotTheDocuments_IsNamed()
+    {
+        string cmc = ExportFixture.Document();
+        string path = Path.Combine(Path.GetDirectoryName(cmc)!, "fet.cmodel");
+        CmodelExport.Export(cmc, path);
+        var model = CmodelFile.Read(path);
+        var doc = CmcFile.Read(cmc);
+        Assert.False(ModelValidation.NetworkDiffers(cmc, doc, model));
+
+        var net = CmcExtrinsic.Network(doc);
+        var schematic = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmc)!, net.Schematic!));
+        var sv = schematic.Variables.First(x => x.Value > 0);
+        double now = net.Variables.GetValueOrDefault(sv.Name)?.Value ?? sv.Value;
+        var moved = new Dictionary<string, NetworkVariableSettings>(net.Variables, StringComparer.Ordinal)
+        {
+            [sv.Name] = (net.Variables.GetValueOrDefault(sv.Name) ?? new NetworkVariableSettings()) with { Value = now * 1.1 },
+        };
+        Assert.True(ModelValidation.NetworkDiffers(cmc, CmcExtrinsic.With(doc, net with { Variables = moved }), model));
+    }
+
     [Fact]
     public void Report_RunsEverySection_AndWritesItsFolder()
     {
         string cmc = ExportFixture.Document();
         var options = ReportOptions.Default with
         {
-            Modes = [PaClass.B, PaClass.F], Rings = 1, Spokes = 6, PinStart = 0, PinStep = 3, PinMax = 30, Compression = 1, FrequencyHz = 2e9,
+            Modes = [PaClass.B, PaClass.F], Rings = 1, Spokes = 8, PinStart = 0, PinStep = 3, PinMax = 30, Compression = 1, FrequencyHz = 2e9,
         };
         var report = ModelValidationReport.Generate(cmc, options: options);
         foreach (string line in report.Lines) output.WriteLine(line);
@@ -97,7 +123,10 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         foreach (string mode in (string[])["Class B", "Class F"])
         {
             var s = report.Sections.Single(x => x.Name == mode);
-            Assert.Equal(7, s.Data["StopCode"].RealValues.Length);
+            // Eight spokes, not six: with the harmonic loads passive (|Γ| 0.95 about R_opt), Class F's drive-up finds no
+            // starting point at two adjacent outer loads of this fixture, and six spokes then leave the survivors on a line
+            // through the class load, where the surface cannot interpolate.
+            Assert.Equal(9, s.Data["StopCode"].RealValues.Length);
             Assert.Contains("MXP Pout", s.Lines[0]);
             // Three tables — MXP (headed by its VSWR to the class's theoretical load), MXE and the class's own load — and the
             // harmonic terminations they share, in one line.

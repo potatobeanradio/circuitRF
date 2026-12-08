@@ -540,6 +540,18 @@ for them before trusting a fit, and before publishing a model in a process kit.
   few pH at most; a network with tens of pH there makes the model's input resistance climb with bias and its S11 resonate
   at the top of the band. A free fit without cold points can move Ls the wrong way: set it from this, lock it, and fit
   the rest.
+- **Bound the pad capacitances from a de-embedding scan.** A network fit can trade the pads against the inductances:
+  pads too large, with Ls and Lg too large to make up for them, fit the low band and leave an S11 error that grows with
+  frequency and with drain current. Run `model deembed` over a small grid of `Cpg` and `Cpd`, with Ls at a few pH: the
+  largest values that leave no negative Cgs or Cds are the ceilings. Give the network fit those as the pads' upper
+  bounds, free the inductances and Rg, and fit again.
+- **A network change moves every step after it.** The current and charge fits read the data at the intrinsic plane, so
+  refit both, and export, after any change to the network. Validate the model against the document it was exported
+  from: the report's Charge and C–V sections de-embed with the document's network, and say so when the model's is
+  another.
+- **A network with every value locked keeps its fit when data is added.** It reads nothing from the data, so adding a
+  family's other temperatures or sizes leaves it current. With one value free, the added data stales it and it must be
+  fitted again.
 - **Test the network with the raw data.** Compare Im(Y22 + Y12)/ω before de-embedding with the intrinsic Cds:
   - When the raw value is flat over bias but the intrinsic one falls as gm rises, the network put that change there.
   - A right network gives an intrinsic Cds that is positive and flat over frequency across the charges' band.
@@ -618,6 +630,10 @@ for them before trusting a fit, and before publishing a model in a process kit.
   the report find the model's own optimum about it and give the VSWR between the two loads. Without the mark, a
   sweep at the measured optimum is compared only at that load.
 - **Bias a sweep from another wafer by its quiescent current** (`LargeSignal.IdQuiescent`), not its gate voltage.
+- **A sweep at 50 Ω compares transducer gain.** A sweep's `Pin` is the power available at the device's plane, so its
+  gain is Pout − Pin, mismatch included. A small device at a high frequency can be several decibels from 50 Ω at its
+  input, and a small-signal gain error there is as much the model's S11 as its gain: read the S section's S11 at that
+  bias beside it. A sweep at a matched source separates the two.
 - **A sweep measured at the probe tips needs `TwoPorts` pads** and `ReferencePlane` `probe`. A small-signal gain that
   misses by decibels at a mismatched load is almost always the plane.
 

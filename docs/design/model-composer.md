@@ -1325,7 +1325,8 @@ The card carries no clock time, so the window's PDF and the verb's stay the same
   the device's drain self-capacitance `C22` linearized at the intrinsic DC bias (R9D §3.4's linearized output
   capacitance) is taken off the target, and the model's own network, as the drain-side two-port with both gates
   AC-shorted (IntrinsicAbcd's no-feedback condition), is inverted bilinearly. A band at the map's pole takes its intrinsic
-  value; a band needing a negative resistance keeps its reactance at the chart's edge, and both are named. The transform
+  value; a band needing a negative resistance has its reflection about R_opt brought to |Γ| 0.95 with its phase kept
+  (`ComposedClassLoads.Passive`), and both are named. The transform
   is `ComposedClassLoads` in `src/Harmonica`, which harmonicaRF's own presets call for a composed DUT
   (brief-modelcomposer-23); its drain two-port is the network as `ComposedNetworkTemplate.Synthesize` scales it for an
   instance, at the model's own `N0` and `m = 1` here, bit-identical to the raw network. The source's

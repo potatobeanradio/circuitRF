@@ -3628,7 +3628,9 @@ sweep against the model, and per PA class its Pout and drain-efficiency contours
 maximum-efficiency (E) loads marked, and the region where the drive-up converged. Each PA class's page has three
 tables at the compression point: the MXP load (headed by its VSWR to the class's theoretical load), the MXE load and
 the class's own load. Each lists the frequency, VDD, Idq, Zs, Zin, ZL, Pout, drain efficiency, Gt, AM–PM and IRL, with the harmonic
-terminations they share under them. Each measured power sweep is tabled against the model at the same load, and a
+terminations they share under them. A harmonic termination the network's own loss would put at a negative resistance
+is replaced by a passive one in the same direction: its reflection about R_opt keeps its phase at |Γ| 0.95, and the
+page names the band. Each measured power sweep is tabled against the model at the same load, and a
 sweep marked as taken at the device's optimum load also tables the model's own optimum and the VSWR between the
 two loads (see <a href="model-data.html#format-sat">A sweep at the device's optimum load</a>). <strong>Export PDF…</strong> writes the
 report: its summary first, then every tab as a page headed by the conditions that reproduce it. <code>model report --pdf</code>

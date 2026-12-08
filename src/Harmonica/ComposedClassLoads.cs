@@ -20,8 +20,8 @@ namespace CircuitRF.Harmonica;
 /// </summary>
 public static class ComposedClassLoads
 {
-    /// <summary>The resistance a band out of a passive load's reach is written at, its reactance kept — the chart's edge.</summary>
-    public const double EdgeOhms = 1e-6;
+    /// <summary>The reflection magnitude, about R_opt, a band out of a passive load's reach is brought to, its phase kept.</summary>
+    public const double PassiveGamma = 0.95;
 
     /// <summary>
     /// The network as the drain-side two-port at each harmonic of <paramref name="f0"/>: port 1 the extrinsic drain, port 2
@@ -69,7 +69,8 @@ public static class ComposedClassLoads
     /// A class's load at the extrinsic plane, band by band (1 = f0): the intrinsic preset with <paramref name="c22"/> taken
     /// off it, then the drain two-port's bilinear inverse — the termination at the extrinsic drain under which the network
     /// presents the rest at the intrinsic drain. A band at the map's pole is written at its intrinsic value and named; a
-    /// band that would need a negative resistance keeps its reactance at the chart's edge (<see cref="EdgeOhms"/>), named.
+    /// band that would need a negative resistance is brought inside the chart: its reflection about <paramref name="ropt"/>
+    /// is scaled to |Γ| = <see cref="PassiveGamma"/> with its phase kept (<see cref="Passive"/>), and named.
     /// </summary>
     public static Complex[] ExtrinsicLoads(PaClass cls, double ropt, double f0, double c22, C2[] drain, List<string> notes)
     {
@@ -88,9 +89,13 @@ public static class ComposedClassLoads
             else if (zExt.Real < 0)
             {
                 // The extrinsic network's own loss puts the target out of a passive termination's reach. A negative-
-                // resistance load would be an active termination, so the reactance is kept on the chart's edge, and named.
-                notes.Add($"band {k} needs {Zs(zExt)} Ω at the extrinsic plane, outside the Smith chart; its reactance is used.");
-                zExt = new Complex(EdgeOhms, zExt.Imaginary);
+                // resistance load would be an active termination; the nearest passive one in the same direction from
+                // R_opt keeps the reflection's phase at |Γ| 0.95. Dropping the resistance alone (the earlier rule) moved
+                // a target far from where the class wanted it when its reactance was small (owner, review 7).
+                var zp = Passive(zExt, ropt);
+                notes.Add($"band {k} needs {Zs(zExt)} Ω at the extrinsic plane, outside the Smith chart; " +
+                          $"{Zs(zp)} Ω is used, its reflection about R_opt brought to |Γ| {G(PassiveGamma)} with its phase kept.");
+                zExt = zp;
             }
             z[k - 1] = zExt;
         }
@@ -116,6 +121,19 @@ public static class ComposedClassLoads
         double f0 = ctx.Model.Settings.FrequencyHz;
         var drain = DrainTwoPort(core.Loaded.Network, core.N, core.Loaded.N0, ctx.Model.Dut.Multiplicity, f0, maxHarmonic);
         return ExtrinsicLoads(cls, ctx.Model.Settings.Z0, f0, c22, drain, notes);
+    }
+
+    /// <summary>
+    /// A load with a negative resistance brought inside the Smith chart: Γ about <paramref name="z0"/> (R_opt), its
+    /// magnitude set to <see cref="PassiveGamma"/> and its phase kept, back to an impedance — a positive resistance near the
+    /// target. A load with a non-negative resistance is returned as it is.
+    /// </summary>
+    public static Complex Passive(Complex z, double z0)
+    {
+        if (z.Real >= 0) return z;
+        Complex g = (z - z0) / (z + z0);
+        Complex gp = Complex.FromPolarCoordinates(PassiveGamma, g.Phase);
+        return z0 * (1 + gp) / (1 - gp);
     }
 
     private static string G(double v) => v.ToString("G3", CultureInfo.InvariantCulture);

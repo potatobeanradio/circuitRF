@@ -347,6 +347,13 @@ public static class ModelValidation
         var whole = new Context(Path.GetFullPath(cmcPath), doc, data, cmodelPath, model, settings, work, rc);
         var items = new List<ValidationItem>();
         var notes = new List<string>();
+        // The charges, the C–V slices and every intrinsic-plane comparison de-embed the data with the DOCUMENT's network; a
+        // model exported from a refit network read against a document still holding the old one reads Red there while its
+        // S is Green (review 7). Said, so nobody refits charges that were never wrong.
+        if (NetworkDiffers(cmcPath, doc, model))
+            notes.Add("The model's extrinsic network is not the document's: the Charge and C–V sections de-embed the data with the " +
+                      "document's network, so they compare the model with data its own network would not give. Validate against " +
+                      "the document the model was exported from.");
         var sets = settings.DataSets.Count == 0 ? doc.DataSets
             : [.. settings.DataSets.Select(n => doc.DataSets.FirstOrDefault(s => s.Name == n)
                                                 ?? throw new ModelingException(StepName, $"there is no data set '{n}'."))];
@@ -418,6 +425,14 @@ public static class ModelValidation
     }
 
     private static string Safe(string name) => string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
+
+    /// <summary>Whether <paramref name="model"/>'s extrinsic network differs from the one <paramref name="doc"/> would export;
+    /// false when the document's cannot be built (the validation then says what is wrong on its own).</summary>
+    internal static bool NetworkDiffers(string cmcPath, CmcDocument doc, ComposedModel model)
+    {
+        try { return CmodelExport.Network(Path.GetDirectoryName(Path.GetFullPath(cmcPath))!, doc).Netlist != model.Network.Netlist; }
+        catch (Exception ex) when (ex is IOException or ModelingException or UnauthorizedAccessException) { return false; }
+    }
 
     internal sealed record Context(string CmcPath, CmcDocument Doc, IReadOnlyDictionary<string, NormalisedData> Data,
                                    string ModelPath, ComposedModel Model, ValidationSettings Settings, string Work, RunControl? Rc)

@@ -34046,3 +34046,26 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   a little and the small-signal gain of the measured sweeps fell by a decibel or more, and its PA classes read drain
   efficiencies near zero or negative: the average current under drive is `IdDC`'s, the RF current `IdRF`'s, and the two
   extrapolate apart outside the data's domain. Recorded in `model-data`'s pitfalls.
+
+## PA class harmonic terminations kept passive; a locked network and added data; a network the model does not share (review 7, part 2)
+
+- **A harmonic termination outside the Smith chart is moved, not dropped.** De-embedding a class's ideal device-plane
+  termination through the extrinsic network can need a negative resistance at the extrinsic plane. The band used to be
+  left out, which changed the class. `ComposedClassLoads.Passive` now forms the reflection about R_opt, brings its
+  magnitude to `PassiveGamma` (0.95) with its phase kept, and converts back: a passive load in the same direction, and
+  the item names the band. With that, a coarse loadpull disc (one ring, four spokes) could leave Class F with two
+  adjacent loads that never converge and no MXP from the survivors; the report test now uses eight spokes.
+- **A fully locked network went stale when data was added**, and refused to refit with "nothing to fit", so a document
+  that copied a fitted network and then added its other temperatures could never export. Every value bounded ±1 %
+  was the workaround. `CmcStamps.EveryValueHeld` now keeps the network current when every variable of its schematic
+  is locked or tied; one free value still stales it.
+- **A model validated against a document holding another network** read Red in Charge and C–V (the data de-embedded
+  with the document's network) while its S was Green. `ModelValidation.NetworkDiffers` compares the netlist the
+  document would export with the model's and the report says so.
+- **Pad capacitances traded against inductances.** A high-frequency network with large pads and tens of pH of Ls fitted
+  the low band and left an S11 error rising with frequency and current; a `model deembed` scan over the pads showed the
+  ceiling above which Cgs/Cds go negative, and a refit bounded there cut the S median error by about two thirds with
+  DC and charges still Green. Documented in model-data #pitfalls.
+- **Gt, not Gp, for a power sweep.** A sweep file's Pin is available power: across eight devices at a 50 Ω source the
+  model's transducer gain agreed with the file's gain to within a decibel, while its power gain would have missed by
+  three to five. Comparing Gp needs a delivered Pin the files do not carry.

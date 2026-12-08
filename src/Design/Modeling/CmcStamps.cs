@@ -93,7 +93,7 @@ public static class CmcStamps
         var stale = new List<string>();
         string? data = null;
         string Data() => data ??= DataDigest(cmcPath, doc);
-        if (CmcExtrinsic.Network(doc).Result is { Data: { } nd } && nd != Data()) stale.Add("Network");
+        if (CmcExtrinsic.Network(doc).Result is { Data: { } nd } && nd != Data() && !EveryValueHeld(cmcPath, doc)) stale.Add("Network");
         foreach (string name in NetworkFit.StaleSteps(doc)) if (!stale.Contains(name)) stale.Add(name);
         if (doc.Steps is JsonObject steps)
             foreach (var (name, node) in steps)
@@ -108,6 +108,24 @@ public static class CmcStamps
         // or data that moved under it stales nothing, and there would be nothing to run to clear it (owner, review 4).
         else if (!TrapFit.Modelled(doc)) stale.Remove(TrapFit.StepName);
         return stale;
+    }
+
+    /// <summary>
+    /// Whether every variable of the network is locked or tied, so the network reads nothing from the data: locking a
+    /// fitted network is how a document keeps it, and data added afterwards (a family's other temperatures) must not ask
+    /// for a fit that has nothing left to fit and refuses to run (review 7). Read against the network schematic's own
+    /// variable list, since one the document does not name is free; false when the schematic cannot be read.
+    /// </summary>
+    internal static bool EveryValueHeld(string cmcPath, CmcDocument doc)
+    {
+        var net = CmcExtrinsic.Network(doc);
+        if (net.Schematic is null) return false;
+        try
+        {
+            var network = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmcPath)!, net.Schematic));
+            return network.Variables.All(v => net.Variables.TryGetValue(v.Name, out var s) && (s.Lock || s.Tie is not null));
+        }
+        catch (Exception ex) when (ex is IOException or ModelingException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>One line per stale step, naming what moved under it.</summary>
