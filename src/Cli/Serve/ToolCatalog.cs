@@ -2032,7 +2032,8 @@ internal static class ToolCatalog
                         new("fingers",   "--fingers",    OptKind.Integer,    "Record N0 first, when the document has none."),
                         new("unitWidth", "--unit-width", OptKind.Str,        "Record W0 first, with fingers."),
                     ],
-                    "Fit one step, or all of them; the results are written into the .cmc."),
+                    "Fit one step, or all of them; the results are written into the .cmc. A knee that will not fit, or a dip in Id between "
+                    + "measured lines, in a common-gate switch: 'reference model-data' Pitfalls (noisy gate currents behind a bias resistor)."),
                 new("check-charge", ["model", "check-charge"],
                     [new("path", true, "The .cmc, or a .cnl holding the device.")],
                     [

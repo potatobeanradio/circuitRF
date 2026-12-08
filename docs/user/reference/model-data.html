@@ -833,6 +833,30 @@ their current too, and an offset read at full power comes out too large.</li>
 model fitted at a small base size over-predicts the largest sizes' current at high drain voltage. Choose a base
 size in the middle of the family, or give the model self-heating.</li>
 </ul>
+<p><strong>Switches and common-gate data</strong></p>
+<ul>
+<li><strong>A knee that will not fit, or a dip between measured lines, can come from a few noisy gate currents.</strong> In a
+common-gate file the gate current is −(Is + Id), the small difference of two large measured currents. At a few
+milliamps two instruments can disagree by 1–3 %. Behind a gate-bias resistor of kilohms, tens of microamps of that
+disagreement read as a gate current move the point's intrinsic Vgs by tenths of a volt to over a volt. One such point
+can sit beside the knee with the current of a pinched-off bias. Without <code>ConductanceFloor</code> the network dips to reach it
+(a negative gm between two gate lines, which can give harmonic balance two answers at one drive). With the floor it
+pulls the knee of the whole line down to it instead, because relative weighting makes a 5 mA point outweigh several
+75 mA ones. The import leaves a gate current under 5 % of the larger current unstated (re-referenced as 0 A). Check
+for points it missed: in the data file, multiply −(Is + Id) by the gate path's resistance at every point where the
+gate is reverse-biased. A product of more than a few tens of millivolts is the instruments, not the gate. Exclude those
+points by id (<code>Exclusions</code>).</li>
+<li><strong>When a constraint pulls a fit away from a whole line, look for a point that contradicts it.</strong> A point with lower
+current than another at both a higher gate voltage and a higher drain voltage, at low power, is one no physical device
+has; a monotone model must miss one of the two. Find it before blaming the constraint or the network.</li>
+<li><strong>Probe the fitted current between the measured lines.</strong> A fit can match every 0.1 V gate line and still dip in a
+band 50 mV wide between two of them; small-signal S does not see it. Evaluate the model's Id on a grid four or more
+times finer than the data's, at a few drain voltages near zero, and look for gm below zero. <code>ConductanceFloor</code> holds
+gm and gds at or above zero between the lines; on consistent data it costs nothing in accuracy.</li>
+<li><strong>Read the DC item's worst line, not only its overall RMS.</strong> One line far off on a set with a wide current range moves
+the set's RMS very little: a whole drain-voltage line 50 mA out on a 400 mA set still reads about 2 %. Validation
+reports each set's worst line beside its RMS and grades both against the same tolerance.</li>
+</ul>
 <p><strong>Validating large signal</strong></p>
 <ul>
 <li><strong>State the PA conditions, or give the report a measured power sweep.</strong> With neither, the report runs the PA

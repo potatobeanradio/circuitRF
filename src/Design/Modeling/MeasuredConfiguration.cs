@@ -96,8 +96,11 @@ public static class TerminalConfiguration
         return (outVgs, outVds);
     }
 
-    /// <summary>Below this share of the larger terminal current, a gate current formed from the other two is not resolved.</summary>
-    public const double GateCurrentResolution = 1e-2;
+    /// <summary>Below this share of the larger terminal current, a gate current formed from the other two is not resolved.
+    /// Two switch kits' common-gate files disagree by up to 3 % at milliamps (1e-3 only at tens of them), and behind a
+    /// gate-bias resistor 1–3 % of a few milliamps moved a point 0.1–1.3 V in intrinsic Vgs. A real gate current that small
+    /// beside the channel's moves it by its gate resistance alone, which re-referencing at 0 A gives up.</summary>
+    public const double GateCurrentResolution = 5e-2;
 
     /// <summary>
     /// The gate current from the other two terminal currents (each flowing INTO its terminal); NaN — not stated — when it is

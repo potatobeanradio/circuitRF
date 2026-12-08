@@ -758,7 +758,8 @@ public static class ModelValidation
 
         var (rms, rel, n) = Error(points.Select(k => (nd.Points[k].Id, id[k])));
         int failed = points.Length - n;
-        bool pass = failed == 0 && rel <= ctx.Tol.IvRelative;
+        var worst = WorstLine(set, nd, points, id);
+        bool pass = failed == 0 && rel <= ctx.Tol.IvRelative && !(worst?.Relative > ctx.Tol.IvRelative);
 
         var point = PointAxis(nd);
         var ds = new DataSet();
@@ -769,7 +770,9 @@ public static class ModelValidation
         ds.Add("Ig.meas", new DataCube([point], [.. nd.Points.Select(p => p.Ig)]));
         ds.Add("Ig.model", new DataCube([point], ig));
         ds.Add("T", new DataCube([point], [.. nd.Points.Select(p => AmbientOf(set, p))]));
-        string line = $"DC {set.Name}: Id RMS {Pct(rel)} of range" + (failed > 0 ? $", {failed} point(s) did not converge" : "") + $" {Mark(pass)}";
+        string line = $"DC {set.Name}: Id RMS {Pct(rel)} of range" +
+                      (worst is { } w ? $", {Pct(w.Relative)} on the worst line ({w.Name})" : "") +
+                      (failed > 0 ? $", {failed} point(s) did not converge" : "") + $" {Mark(pass)}";
         int k0 = points[0];
         return new ValidationItem(set.Name, ValidationKind.DcIv, pass, line, ds,
             ValidationBench.Dc(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0]))
@@ -780,9 +783,39 @@ public static class ModelValidation
                 Ambient(ctx, points.Select(k => AmbientOf(set, nd.Points[k]))),
                 $"Solver: DC Newton, residual tolerance {G(settings.NonlinearAbsTol)}, at most {settings.NonlinearMaxIter} iterations",
             ],
-            Metrics = [new("Id RMS error", 100 * rel, 100 * ctx.Tol.IvRelative, "% of range")],
+            Metrics = worst is { } wl
+                ? [new("Id RMS error", 100 * rel, 100 * ctx.Tol.IvRelative, "% of range"),
+                   new($"Id RMS error on the worst line ({wl.Name})", 100 * wl.Relative, 100 * ctx.Tol.IvRelative, "% of range")]
+                : [new("Id RMS error", 100 * rel, 100 * ctx.Tol.IvRelative, "% of range")],
             Failed = failed, Count = points.Length,
         };
+    }
+
+    /// <summary>The fewest points a line needs to be scored on its own.</summary>
+    internal const int LinePoints = 3;
+
+    /// <summary>
+    /// The measured line the model misses most: the points sharing the voltage the set steps (Vds, or Vgs when it takes fewer
+    /// values) at one temperature, each line's RMS error as a fraction of the WHOLE set's range — so a line is held to the
+    /// set's tolerance, and a pinched-off line whose own range is noise is not. One line among seventeen can be 50 mA out on
+    /// a 400 mA set while the overall RMS still reads 2 %. Null with fewer than two lines.
+    /// </summary>
+    internal static (string Name, double Relative)? WorstLine(CmcDataSet set, NormalisedData nd, IReadOnlyList<int> points, double[] model)
+    {
+        var ok = points.Where(k => double.IsFinite(model[k])).ToArray();
+        if (ok.Length == 0) return null;
+        double range = ok.Max(k => nd.Points[k].Id) - ok.Min(k => nd.Points[k].Id);
+        if (!(range > 0)) return null;
+        int Count(Func<BiasPoint, double> v) => ok.Select(k => Math.Round(v(nd.Points[k]), 3)).Distinct().Count();
+        bool byVds = Count(p => p.Vds) <= Count(p => p.Vgs);
+        var lines = ok.GroupBy(k => (V: Math.Round(byVds ? nd.Points[k].Vds : nd.Points[k].Vgs, 3), T: Math.Round(AmbientOf(set, nd.Points[k]), 1)))
+                      .Where(g => g.Count() >= LinePoints).ToList();
+        if (lines.Count < 2) return null;
+        var worst = lines.Select(g => (g.Key, Rms: Math.Sqrt(g.Average(k => (model[k] - nd.Points[k].Id) * (model[k] - nd.Points[k].Id)))))
+                         .MaxBy(x => x.Rms);
+        bool oneT = lines.Select(g => g.Key.T).Distinct().Count() == 1;
+        string name = $"{(byVds ? "Vds" : "Vgs")} {G(worst.Key.V)} V" + (oneT ? "" : $", {G(worst.Key.T)} °C");
+        return (name, worst.Rms / range);
     }
 
     // ── Pulsed I–V ────────────────────────────────────────────────────────────

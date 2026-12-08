@@ -138,7 +138,7 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
     {
         string dir = Directory.CreateTempSubdirectory("crf-mccg-").FullName;
         File.WriteAllText(Path.Combine(dir, "sw.mdf"),
-            "BEGIN dciv\n% vsg(real) vdg(real) isg(real) idg(real)\n0 0.5 -1e-3 1e-3\n-0.5 0 -2e-3 2e-3\n2 3 1.5e-7 2e-8\nEND\n");
+            "BEGIN dciv\n% vsg(real) vdg(real) isg(real) idg(real)\n0 0.5 -1e-3 1e-3\n-0.5 0 -2e-3 2e-3\n2 3 1.5e-7 2e-8\n0.4 0.9 -3e-3 2.94e-3\nEND\n");
         CmcDataSet Set(MeasuredConfiguration? c) => new()
         {
             Name = "sw", Kind = DataSetKind.DcIv, Sources = ["sw.mdf"],
@@ -156,6 +156,8 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
         // Ig = −(Is + Id), unless the two cancel below what they can resolve: then it is not stated.
         Assert.True(double.IsNaN(data.Points[0].Ig));
         Assert.Equal(-1.7e-7, data.Points[2].Ig, 15);
+        // Two instruments 2 % apart at milliamps: calibration, not 60 µA of gate current (a volt behind a bias resistor).
+        Assert.True(double.IsNaN(data.Points[3].Ig));
 
         Assert.Throws<DataImportException>(() => DataImport.Import(Set(MeasuredConfiguration.CommonDrain), dir));
     }

@@ -34131,12 +34131,22 @@ so any band holds some; the charge bounds' 48-step grid is coarser than the data
 drain voltage (gm is negative there by nature) and points whose nearest measurement dissipates over 10 % of the data's
 largest power (self-heating). The trainer scales a bound without derivative data by the values' span per input span.
 
-**Why it is opt-in.** On a seven-size switch family it removed every dip, but on every attempt — weight 100 and 1, gm
-alone and gm with gds, an 8×8 and a 16×16 network, 3 and 8 starts, and training unbounded first then continuing with the
-floor — the knee of the 0.5 V drain line came out 50 mA short of its 75 mA, while the same fit without the floor matched
-it to 0.1 mA. The data there is not the conflict: the measured device is drain–source symmetric to 1–2 %, its gm and gds
-are non-negative at low power, and raising the common-gate gate-current resolution from 1 % to 5 % changed the result
-bit for bit not at all. The cause is not found. **The DC validation figure hid the misfit**: an RMS over a ±400 mA
-range puts a whole 70-point line 50 mA out at ~2 %, so an installed family fit had the same knee misfit (26 mA for
-75 mA) behind a passing number. A per-line worst error would show it. Gates: `AnnBoundWithoutDerivativesTests`,
+**Why it pulled the knee, and why it stays opt-in for now.** On a seven-size switch family every floored variant
+(weights 100 and 1, gm alone and with gds, 8×8 and 16×16, 3 and 8 starts, unbounded-then-bounded) put the knee of the
+0.5 V drain line 50 mA short of its 75 mA; the same fit without the floor matched it. **The cause was two DATA points.**
+Dumping the training points (`CurrentFit.Gather`) and testing dominance — a point at both higher vgs and higher vds with
+LOWER current, at low power — found two, at 5.6 and 8.5 mA, sitting at intrinsic vgs +0.03 and −0.90 V beside points of
+75 mA. Both were measured at vgs −0.4 V: the common-gate gate current −(Is + Id) there was 1.0 % and 1.8 % of Id, just
+over the 1 % resolution, and 57–67 µA through the 9.1 kΩ gate path moved them +0.43 and +0.61 V (signs as the file
+states them). Under relative weighting (1/max(|Id|, floor)²) raising a 5.6 mA point by 70 mA costs ~10× more than
+lowering seven sizes' 75 mA knees by 50 mA, so a monotone network gave up the knee; an unconstrained one dipped to the
+point instead — the notch at vgs 0.03 V. Two kits' files disagree by up to 3 % at milliamps (1e-3 only at tens of
+them), while a real gate current behind the resistor is either nanoamps (pinch-off, harmless either way) or far above
+10 % of the channel's (forward gate at vds 0). `GateCurrentResolution` is 5 % now, and the import cache key carries the
+value: **the earlier test of 5 % read cached imports and changed nothing, which wrongly cleared the data** — a constant
+the import applies must be in its cache key. With the two points corrected and the floor on: knee 75.1 mA, no dip on a
+four-times-finer gate grid, off-state gds ≤ 31 µS, training error 1.09 % against 1.02 % unfloored. The floor stays
+opt-in until it has been run on fits whose data is not a switch's. `ValidationItem` DC now also grades the worst line
+(`WorstLine`), because the set RMS hid the misfit at ~2 % in an installed model. Gates: `CommonGateDataTests`,
+`AnnBoundWithoutDerivativesTests`,
 `FloorPointsTests`.
