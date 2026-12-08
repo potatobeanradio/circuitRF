@@ -551,7 +551,8 @@ it in a straight line outside it.
 - **`Extrapolation.Mode`** is `Local`, `Tangent` or `Global`, and absent means `Global`. Under `Local` the added
   conductance is ten times the current's own conductance at the edge it leaves (never less than 1e-7 × `Gx`, never more
   than `Gx`), so a gate current that is flat where the data stops stays flat beyond it. Under `Tangent` there is no added
-  conductance: a current continues by its value and slope at the edge, as a charge does, and `Gx` is unused. The Model
+  conductance: a current continues by its value and slope at the edge, as a charge does, and `Gx` is unused; a drain
+  current (`Id`, `IdRF`) whose gm is negative at the edge continues flat instead, so it never reverses beyond the data. The Model
   Composer writes `Local` unless the Current step's `Extrapolation` setting says `Tangent`.
 - **`Transform`** on a Table or ANN current, `{"Kind": "Asinh", "Scale": I0}`, says the arrays hold `u` and the current
   is `I0·sinh(u)`. Fit a gate current that spans many decades in `u = asinh(I/I0)`.

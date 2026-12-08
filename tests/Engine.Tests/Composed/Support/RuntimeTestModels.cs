@@ -128,8 +128,18 @@ public static class RuntimeTestModels
     public static double QgAnalytic(double vgs, double vds)
         => 2e-13 * Math.Log(1 + Math.Exp(2 * (vgs + 1))) + 0.4e-13 * (vgs - vds) + 0.2e-13 * vgs * Math.Tanh(0.3 * vds);
 
+    /// <summary>A drain current whose gm turns negative just inside the pentagon's top-vgs edge (vgs = 1): the shape a fit
+    /// takes when the measured gm only falls toward zero there (review 7).</summary>
+    public static double IdRollingOver(double vgs, double vds)
+        => 0.04 * (SoftPlus(2.5 * (vgs + 1.5)) - SoftPlus(4 * (vgs - 0.5))) * Math.Tanh(1.2 * vds) * (1 + 0.02 * vds);
+
+    private static double SoftPlus(double x) => x > 30 ? x : Math.Log(1 + Math.Exp(x));
+
     /// <summary>Id and Qg by table (fitted here), the gate branches and Qd by ANN.</summary>
-    public static ComposedModel MixedModel()
+    public static ComposedModel MixedModel() => MixedModel(IdAnalytic);
+
+    /// <summary><see cref="MixedModel()"/> with <paramref name="id"/> as its drain current's table.</summary>
+    public static ComposedModel MixedModel(Func<double, double, double> id)
     {
         double[] vgsSites = [.. Enumerable.Range(0, 17).Select(i => -3.0 + 0.25 * i)];
         double[] vdsSites = [.. Enumerable.Range(0, 21).Select(i => 0.5 * i)];
@@ -137,7 +147,7 @@ public static class RuntimeTestModels
             => [.. vgsSites.SelectMany(g => vdsSites.Select(d => f(g, d)))];
 
         var arrays = new SortedDictionary<string, DataCube>(StringComparer.Ordinal);
-        foreach (var kv in TensorSplineFit.TableArrays("Id", Inputs, [vgsSites, vdsSites], Grid(IdAnalytic))) arrays[kv.Key] = kv.Value;
+        foreach (var kv in TensorSplineFit.TableArrays("Id", Inputs, [vgsSites, vdsSites], Grid(id))) arrays[kv.Key] = kv.Value;
         foreach (var kv in TensorSplineFit.TableArrays("Qg", Inputs, [vgsSites, vdsSites], Grid(QgAnalytic))) arrays[kv.Key] = kv.Value;
         foreach (var (net, name) in new[] { (IgGsNet, "IgGs"), (IgGdNet, "IgGd"), (QdNet, "Qd") })
             foreach (var kv in net.Arrays(name)) arrays[kv.Key] = kv.Value;

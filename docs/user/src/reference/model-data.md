@@ -598,6 +598,11 @@ for them before trusting a fit, and before publishing a model in a process kit.
 - **Read the PA classes' efficiency after fitting `IdRF`.** The drain's average current under drive is `IdDC`'s and its
   RF current `IdRF`'s; where the swing leaves the data's domain the two extrapolate apart, and a drain efficiency near
   zero, negative or above 100 % at a positive gain is that, not a design.
+- **A fitted gm can dip below zero at the top of a gate sweep** where the measured gm only falls toward zero. The
+  current fit says so: "Id's gm is negative at the top of n of the data's m drain-voltage lines". Under `Local`
+  extrapolation the drain current keeps falling beyond the data and can reverse, which gives a DC solve a second
+  operating point. It shows as a few DC points far off at forward gate bias, and S far off at every size, while every
+  other point agrees. Set `Extrapolation` to `Tangent`, which continues a drain current with a negative gm flat.
 - **The S and DC measurements can disagree in threshold** by tens of millivolts, which near pinch-off is a factor of
   two in current. Validation biases each S point at the drain current its file recorded (`SBiasAt` `Current`, the
   default) and reports how far it moved Vgs. A move of more than a few tens of millivolts is the data, not the model.

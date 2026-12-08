@@ -277,7 +277,8 @@ The added conductance grows with distance, so it is also a wall. A large-signal 
 edge meets it as current the device does not draw: a drain that swings to twice its supply, fitted from data that stops a
 little above the supply, draws amperes at the top of each cycle, and the model's power and efficiency come out low. When
 the data cannot be widened, set the Current step's `Extrapolation` to `Tangent`. The current then continues along its
-slope at the edge with nothing added. The wall exists to keep Newton near the data, so check that the runs still converge.
+slope at the edge with nothing added, except that a drain current whose gm is negative at the edge continues flat. The
+wall exists to keep Newton near the data, so check that the runs still converge.
 
 ## How an ANN is trained {#ann-training}
 

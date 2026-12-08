@@ -5453,3 +5453,19 @@ silicon card moved. Value and slope stay continuous at the new point. The breakd
 argument limit — its Ibv is a current at a voltage, not a saturation current. Gate:
 `DiodeModelTests.T20_AWideBandgapJunction_FollowsItsExponential_UntilTheLimitCurrent`; `Core.Tests` whole and the
 Engine diode, BJT, HBT, mixer and detector tests are unchanged.
+
+## The tangent law continued a negative gm without end (review 7)
+
+A family model's fitted Id had a gm just below zero at the top of each gate sweep, where the measured gm only falls
+toward zero but stays positive. `GuidedExtrapolation` under `ExtrapolationMode.Tangent` continues a current by its value
+and gradient at the nearest domain point, so the drain current fell linearly beyond the data and reversed. A DC solve
+then found a second operating point at forward gate bias, the internal source and drain driven far apart while both
+terminals sat at 0 V. Nearly every other DC point still agreed, which is what made it look like a bad fit rather than a
+bad continuation.
+
+The constructor now takes a transconductance lane (`vgs`), passed by `ComposedCoreProgram` for `Id` and `IdRF` only, and
+under Tangent the continuation reads max(gm, 0). Its gradient stays the exact derivative: with g~ the floored gradient,
+D g~ + P D ((g - g~) + H w - w_v H e_v), one extra Hessian-along-a-direction call when the floor is active. Global and
+Local are unchanged bit for bit, as is every model whose edge gm is positive. Gates: `GuidedExtrapolationTests`
+(`TheTangentLaw_NeverContinuesADrainCurrentWithANegativeGm`, and the exact-Jacobian theory over the floored region on a
+table whose gm turns negative inside the top edge).

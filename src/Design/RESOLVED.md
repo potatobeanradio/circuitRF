@@ -34069,3 +34069,16 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
 - **Gt, not Gp, for a power sweep.** A sweep file's Pin is available power: across eight devices at a 50 Ω source the
   model's transducer gain agreed with the file's gain to within a decibel, while its power gain would have missed by
   three to five. Comparing Gp needs a delivered Pin the files do not carry.
+
+## The current fit says when its gm is negative at the data's top edge (review 7)
+
+`CurrentFit.NegativeEdgeGm` takes the highest-vgs point of each drain-voltage line of the training data (points within
+2 % of the vds range, per temperature) and reports the lines where the fitted Id's gm is negative there, with the worst,
+and what the model does beyond: flat under Tangent (see src/Core/RESOLVED.md), still falling under Local. Gate:
+`NegativeEdgeGmTests`.
+
+Two tests moved with this round's earlier changes. `CompiledVerilogATests.ANonFiniteConstituent_IsRefusedNamingItAndThePoint`
+expected the composed core's NaN to end a DC run; it is now refused as the worker's is (not converged, the sentence in the
+warnings). `ChargeFitAdjointTests`' drain row went from 2.1 % to 3.05 % with the on-state Cds ceiling (five resistive
+points' targets lowered below this synthetic truth's); its limit is 4 % now. Six internal argument checks in
+`AnnTrainer` and `NormalisedData` were added to the Firewall allowlist.

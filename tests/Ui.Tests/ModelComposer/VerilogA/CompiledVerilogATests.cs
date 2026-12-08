@@ -179,10 +179,11 @@ public sealed class CompiledVerilogATests : IDisposable
             return new Elaborator(lib).Elaborate(tb);
         }
 
-        // circuitRF's own core refuses at once.
+        // circuitRF's own core refuses the point as the worker does (review 7): the solve fails, and its report says why,
+        // instead of the exception ending whatever run asked for the operating point.
         var composed = At(ComposedFet(c, cmodel));
-        var ex = Assert.Throws<ComposedEvaluationException>(() => NonlinearDcEngine.Run(composed, Tight));
-        Assert.Contains("constituent Id evaluated to NaN", ex.Message);
+        Assert.False(NonlinearDcEngine.Run(composed, Tight).Converged);
+        Assert.Contains("constituent Id evaluated to NaN", string.Join("\n", composed.Warnings));
 
         // The module's point is refused by the worker with its own sentence; the DC engine takes a refused point as a step
         // to shorten, and when the solve fails its report carries that sentence.

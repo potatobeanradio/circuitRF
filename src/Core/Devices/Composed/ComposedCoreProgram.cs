@@ -77,7 +77,7 @@ public sealed class ComposedCoreProgram
         var traps = model.Traps is { } tb ? TrapModels.Build(tb, label) : null;
         IReadOnlyList<string> seeds = [Vgs, Vds, .. (hasT ? (string[])[T] : []), .. traps?.States ?? []];
 
-        ComposedFunction One(Constituent c, string name, string key, double[]? ownBranch)
+        ComposedFunction One(Constituent c, string name, string key, double[]? ownBranch, bool drain = false)
         {
             if (c.Method == Constituent.DriftMethod) return ZeroFunction.Instance;
             if (c.Method == Constituent.EquationMethod)
@@ -91,7 +91,8 @@ public sealed class ComposedCoreProgram
             var evaluator = RuntimePayload.Build(model, c, key, $"Core.Constituents.{name}.{key}");
             double gx = ownBranch is null ? 0.0 : model.Extrapolation!.Gx[GxKey(name, key)];
             return new RuntimeFunction(
-                new GuidedExtrapolation(evaluator, c.Domain!, c.Inputs, gx, ownBranch, model.Extrapolation?.Mode ?? ExtrapolationMode.Global),
+                new GuidedExtrapolation(evaluator, c.Domain!, c.Inputs, gx, ownBranch, model.Extrapolation?.Mode ?? ExtrapolationMode.Global,
+                                        drain ? IndexOf(c.Inputs, Vgs) : -1),
                 c.Inputs, seeds);
         }
 
@@ -100,12 +101,12 @@ public sealed class ComposedCoreProgram
         var noise = k.Noise;
         var program = new ComposedCoreProgram(seeds, hasT, traps, traps is null ? null : TrapShift.Build(model.Traps!, traps),
             hasT ? double.NaN : model.Temperature.T0, label, k.Symmetry,
-            One(k.Id, "Id", k.Id.PayloadKey, Branch(k.Id.Inputs, vgs: 0, vds: 1)),
+            One(k.Id, "Id", k.Id.PayloadKey, Branch(k.Id.Inputs, vgs: 0, vds: 1), drain: true),
             One(k.Ig, "Ig", "IgGs", Branch(k.Ig.Inputs, vgs: 1, vds: 0)),
             One(k.Ig, "Ig", "IgGd", Branch(k.Ig.Inputs, vgs: 1, vds: -1)),
             One(k.Qg, "Qg", k.Qg.PayloadKey, null),
             One(k.Qd, "Qd", k.Qd.PayloadKey, null),
-            k.IdRF is { } rf ? One(rf, "IdRF", rf.PayloadKey, Branch(rf.Inputs, vgs: 0, vds: 1)) : null,
+            k.IdRF is { } rf ? One(rf, "IdRF", rf.PayloadKey, Branch(rf.Inputs, vgs: 0, vds: 1), drain: true) : null,
             k.Dispersion?.Tau,
             k.Qg.Method == Constituent.DriftMethod ? DriftCharges.Build(model) : null);
         if (noise is not null)
@@ -216,6 +217,12 @@ public sealed class ComposedCoreProgram
     internal static string GxKey(string constituent, string key) => constituent == "Ig" ? key : constituent;
 
     /// <summary>A branch voltage <c>a·vgs + b·vds</c> as a vector over <paramref name="inputs"/>.</summary>
+    private static int IndexOf(IReadOnlyList<string> inputs, string name)
+    {
+        for (int k = 0; k < inputs.Count; k++) if (inputs[k] == name) return k;
+        return -1;
+    }
+
     private static double[] Branch(IReadOnlyList<string> inputs, double vgs, double vds)
     {
         var own = new double[inputs.Count];

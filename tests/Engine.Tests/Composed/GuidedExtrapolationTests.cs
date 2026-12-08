@@ -114,6 +114,35 @@ public sealed class GuidedExtrapolationTests(ITestOutputHelper output)
         Assert.True(Math.Abs(local) > 1e3 * Math.Abs(tangent) + 1e-12, $"local {local:E3}");
     }
 
+    /// <summary>The tangent law over a drain current whose gm is negative at the top-vgs edge.</summary>
+    private static readonly ComposedCoreModel RollingTangent = RuntimeTestModels.Core(RuntimeTestModels.MixedModel(RuntimeTestModels.IdRollingOver) is var r
+        ? r with { Extrapolation = new ModelExtrapolation(r.Extrapolation!.Gx) { Mode = ExtrapolationMode.Tangent } } : null!);
+
+    /// <summary>
+    /// Review 7: a drain current whose gm is negative at the top-vgs edge continues flat past it under the tangent law, not
+    /// falling without end (a family model's current reversed beyond its data, and a DC solve settled there).
+    /// </summary>
+    [Fact]
+    public void TheTangentLaw_NeverContinuesADrainCurrentWithANegativeGm()
+    {
+        const double edge = 1.0, vds = 4.0, h = 1e-6;
+        double gmIn = (At(RollingTangent, edge - h, vds).I[1] - At(RollingTangent, edge - 3 * h, vds).I[1]) / (2 * h);
+        double atEdge = At(RollingTangent, edge, vds).I[1];
+        output.WriteLine($"gm inside the edge {gmIn:E3} S; Id at the edge {atEdge:E4} A, 2 V beyond {At(RollingTangent, edge + 2, vds).I[1]:E4} A");
+        Assert.True(gmIn < 0, $"the test model's gm at the edge should be negative: {gmIn:E3}");
+        foreach (double beyond in new[] { 0.5, 2.0, 10.0 })
+            Assert.True(Math.Abs(At(RollingTangent, edge + beyond, vds).I[1] - atEdge) <= 1e-9 * atEdge, $"{beyond} V beyond: {At(RollingTangent, edge + beyond, vds).I[1]:R} vs {atEdge:R}");
+        // Where the edge's gm is positive the continuation still rises with it.
+        Assert.True(At(MixedTangent, edge + 2, vds).I[1] > At(MixedTangent, edge, vds).I[1]);
+    }
+
+    [Theory]
+    [InlineData(2.5, 4.0)]       // straight out of the top-vgs edge, where the floor holds gm at zero
+    [InlineData(1.25, 11.34)]    // beyond the oblique edge
+    [InlineData(2.2, -3.0)]      // in a vertex's normal cone
+    [InlineData(1.6, 9.5)]
+    public void WhereTheGmFloorHolds_TheJacobian_IsStillTheExactDerivative(double vgs, double vds) => Jacobian(RollingTangent, vgs, vds);
+
     [Fact]
     public void ASweepOfTenTimesTheDomain_IsFiniteEverywhere()
     {

@@ -339,6 +339,8 @@ public static class CurrentFit
             reference = dsp.Reference;
         }
 
+        NegativeEdgeGm(iv.X, idFit.Payloads[0].Eval, settings.Extrapolation, report);
+
         // R-mc29-4: the law, and where each current's data stops — a quiet edge is one the model continues flat.
         if (edges.Count > 0)
             report.Add($"Extrapolation (local, ten times the edge's own conductance, capped at G_x): {string.Join("; ", edges)}.");
@@ -1097,6 +1099,31 @@ public static class CurrentFit
         for (int i = 0; i < d; i++) { lo[i] = x.Min(p => p[i]); hi[i] = x.Max(p => p[i]); }
         double[][] hat = [.. x.Select(p => Enumerable.Range(0, d).Select(i => Norm(p[i], lo[i], hi[i])).ToArray())];
         return HeldOutSplit.Select(hat, [.. y.Select(v => new[] { v })], s.HeldOutFraction, SplitMix64.Mix(s.Seed));
+    }
+
+    /// <summary>
+    /// Review 7: the fitted Id's gm at the top of each drain-voltage line of the data (each line's highest-vgs point, a
+    /// line being the points within 2 % of the vds range of each other, at one temperature). A measured gm that only falls
+    /// toward zero there can come out of the fit just below it, and beyond the data a negative gm carried on reverses the
+    /// drain current — a second DC operating point a solve can settle on. Said, with what the model does about it.
+    /// </summary>
+    internal static void NegativeEdgeGm(IReadOnlyList<double[]> x, Func<double[], (double F, double Dg, double Dd)> id,
+                                        ExtrapolationMode mode, List<string> report)
+    {
+        if (x.Count == 0) return;
+        double lo = x.Min(p => p[1]), hi = x.Max(p => p[1]), bin = 0.02 * Math.Max(hi - lo, 1e-3);
+        var tops = x.GroupBy(p => (Math.Round((p[1] - lo) / bin), p.Length > 2 ? Math.Round(p[2], 1) : 0.0))
+                    .Select(g => g.MaxBy(p => p[0])!).ToList();
+        var negative = tops.Select(p => (P: p, Gm: id(p).Dg)).Where(t => t.Gm < 0).ToList();
+        if (negative.Count == 0) return;
+        var worst = negative.MinBy(t => t.Gm);
+        string at = $"vgs {G(worst.P[0])} V, vds {G(worst.P[1])} V";
+        report.Add($"Id's gm is negative at the top of {negative.Count} of the data's {tops.Count} drain-voltage lines, down to " +
+                   $"{G(worst.Gm)} S at {at}. " +
+                   (mode == ExtrapolationMode.Tangent
+                       ? "Beyond the data the model continues it flat (Tangent)."
+                       : "Beyond the data the model continues it falling, and the drain current can reverse there, giving a DC " +
+                         "solve a second operating point; Extrapolation Tangent continues it flat."));
     }
 
     private static double Norm(double v, double lo, double hi) => hi > lo ? 2 * (v - lo) / (hi - lo) - 1 : 0;
