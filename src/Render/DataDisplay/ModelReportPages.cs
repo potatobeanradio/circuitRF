@@ -191,9 +191,9 @@ internal static class ModelReportPages
         flow.Para($"Model: {card.Model} · Document: {card.Document}", flow.Small, Muted);
         flow.Space(8);
         // The overall grade alone: a legend of the three grades under it read as three more grades (owner, review 4), and
-        // each scorecard row says what its own grade means.
+        // each scorecard row says what its own grade means. How the overall grade is formed is the same in every report,
+        // so it lives in the documentation, not in the report (review 7).
         flow.GradeLine("Overall grade", card.Overall, bold: true);
-        flow.Para(ReportGrades.OverallRule + ".", flow.Small, Muted);
         flow.Space(6);
 
         flow.Heading("Scorecard");

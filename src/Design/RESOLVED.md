@@ -34032,3 +34032,17 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
 - **An S set with no Vds = 0 point cannot fit the network free**, and adding a lower-band set of the same device with
   cold points did not rescue it: values went to their bounds and the charges and PA convergence got worse. Keep the
   network the lower-band document fitted, locked, as `model-data`'s pitfalls already say.
+
+## The PA classes read Imax across every size of a family (review 7)
+
+- **`R_opt` came from the largest size's current.** `PaBias` took Imax as the largest drain current in any I–V set,
+  while every class runs the model at the document's base periphery; in a family document that is the biggest device's
+  current, so `R_opt` was several times too small and the maximum-power load sat far from every class's theoretical
+  load. `ModelValidationReport.DataImax` divides each set's current by its size's core ratio
+  (`DeviceSizes.Ratio`, the width offset included), and the maximum-power load now sits close to the class loads.
+- **The overall-rule sentence left the report.** It was the same in every report; `model-composer`'s report section
+  states the rule.
+- **A dispersive (`IdRF`) fit to a wide-band S set traded measured power-sweep gain for S accuracy**: the S error fell
+  a little and the small-signal gain of the measured sweeps fell by a decibel or more, and its PA classes read drain
+  efficiencies near zero or negative: the average current under drive is `IdDC`'s, the RF current `IdRF`'s, and the two
+  extrapolate apart outside the data's domain. Recorded in `model-data`'s pitfalls.

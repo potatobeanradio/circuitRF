@@ -905,6 +905,26 @@ public static class ModelValidationReport
         public IReadOnlyList<string> Basis { get; init; } = [];
     }
 
+    /// <summary>
+    /// The I–V data's largest drain current at the base periphery the PA classes run the model at: in a document of several
+    /// sizes each set's current is divided by its size's core ratio. Taken as measured, the largest size's own Imax made
+    /// R_opt several times too small for the base device, and every class's load sat far from the model's own
+    /// maximum-power load (review 7). 0 when there is no I–V data.
+    /// </summary>
+    internal static double DataImax(CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data)
+    {
+        var b = DeviceSizes.Base(doc);
+        double imax = 0;
+        foreach (var set in doc.DataSets.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SimulatedTables))
+            if (data.TryGetValue(set.Name, out var d))
+                foreach (var p in d.Points.Where(p => !p.Excluded && double.IsFinite(p.Id)))
+                {
+                    double ratio = b is { } bz && DeviceSizes.Of(doc, set, p) is { } z ? DeviceSizes.Ratio(z, bz) : 1.0;
+                    imax = Math.Max(imax, Math.Abs(p.Id) / ratio);
+                }
+        return imax;
+    }
+
     /// <summary>A frequency an eighth of fT or more below it leaves a FET ~18 dB of current gain — enough power gain to drive
     /// to compression; at the S data's median (often near fT on a millimetre-wave process) a class read about 1 dB of gain.</summary>
     internal const double FtDivisor = 8;
@@ -922,9 +942,7 @@ public static class ModelValidationReport
         // Imax from the data, not the model at (the highest vgs, the highest vds): the I–V data never reaches that corner —
         // the current saturates and the junction heats first — so a network is unconstrained there, and one read 34 A
         // where the data's largest current was 0.16 A, which made R_opt 1 Ω and every class a −60 dB attenuator.
-        var iv = ctx.Doc.DataSets.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SimulatedTables && ctx.Data.ContainsKey(s.Name))
-                                 .SelectMany(s => ctx.Data[s.Name].Points).Where(p => !p.Excluded && double.IsFinite(p.Id)).ToList();
-        double imax = iv.Count > 0 ? iv.Max(p => Math.Abs(p.Id)) : Math.Abs(Id(program, gHi, vds, t));
+        double imax = DataImax(ctx.Doc, ctx.Data) is var di && di > 0 ? di : Math.Abs(Id(program, gHi, vds, t));
         double vgs;
         if (o.Vgs is { } sv) { vgs = sv; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
         else if (measured is { C.Vgs: { } mv } m)

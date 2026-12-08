@@ -535,6 +535,11 @@ for them before trusting a fit, and before publishing a model in a process kit.
   - Near zero when pinched off and several fF negative when the channel conducts, with the most negative point near
     the peak of gm: a missing source inductance, about −Ls·gm·gds.
   - Hundreds of fF to pF negative at Vds = 0 with the channel on: a missing series inductance, about −ΔL·gds².
+- **Read Ls from the input resistance.** With the gate's own resistance, Re(Zin) ≈ Rg + Rs + gm·Ls/Cgs, so it rises
+  with the drain current by about ωT·Ls. Measured Re(Zin) that stays flat from pinch-off to full current says Ls is a
+  few pH at most; a network with tens of pH there makes the model's input resistance climb with bias and its S11 resonate
+  at the top of the band. A free fit without cold points can move Ls the wrong way: set it from this, lock it, and fit
+  the rest.
 - **Test the network with the raw data.** Compare Im(Y22 + Y12)/ω before de-embedding with the intrinsic Cds:
   - When the raw value is flat over bias but the intrinsic one falls as gm rises, the network put that change there.
   - A right network gives an intrinsic Cds that is positive and flat over frequency across the charges' band.
@@ -574,6 +579,13 @@ for them before trusting a fit, and before publishing a model in a process kit.
   with `Extrapolation` `Tangent`): `IdRF` follows the S data's own gm and gds. Then check that the report's power
   sweeps and PA classes still converge. A self-heating model (the Thermal step) is the other cure, and needs pulsed
   I–V or a known Rth.
+- **`IdRF` can absorb a network error.** Fitted to S data reaching far above the band the network was fitted in, it
+  lowers the RF transconductance to stand in for a missing inductance or resistance: the S error falls, and the
+  small-signal gain of the measured power sweeps falls by a decibel or two below the data. Where a power sweep was
+  measured, trust it over the S fit, and fit `IdRF` only when the sweeps agree.
+- **Read the PA classes' efficiency after fitting `IdRF`.** The drain's average current under drive is `IdDC`'s and its
+  RF current `IdRF`'s; where the swing leaves the data's domain the two extrapolate apart, and a drain efficiency near
+  zero, negative or above 100 % at a positive gain is that, not a design.
 - **The S and DC measurements can disagree in threshold** by tens of millivolts, which near pinch-off is a factor of
   two in current. Validation biases each S point at the drain current its file recorded (`SBiasAt` `Current`, the
   default) and reports how far it moved Vgs. A move of more than a few tens of millivolts is the data, not the model.

@@ -75,4 +75,25 @@ public sealed class WidthOffsetAndCdsCeilingTests
         double[] target = [.. data.DrainC22.Select((c, k) => c + c12[k])];
         Assert.Equal([0.2e-12, 0.3e-12, 0.25e-12, 0.3e-12, 0.0], target, (a, e) => Math.Abs(a - e) < 1e-18);
     }
+
+    [Fact]
+    public void ThePaClasses_ReadImax_AtTheBasePeriphery_InADocumentOfSeveralSizes()
+    {
+        // The base 4 × 50 µm draws 0.2 A; an 8 × 100 µm (four times the periphery) draws 0.9 A, 0.225 A at the base.
+        CmcDataSet Set(string name, int? n, double? w) => new()
+        {
+            Name = name, Kind = DataSetKind.DcIv, Sources = [name + ".csv"],
+            Conditions = new DataConditions { ReferencePlane = ReferencePlane.Device, Fingers = n, UnitWidth = w },
+            Import = new ImportSettings { Format = ImportSettings.Csv },
+        };
+        var doc = new CmcDocument
+        {
+            Kind = CmcKind.Active, BasePeriphery = new BasePeriphery(4, "50 um"),
+            DataSets = [Set("small", null, null), Set("big", 8, 100e-6)],
+        };
+        NormalisedData Iv(double id) => new() { Points = [new BiasPoint("a", 0, 4, 0, id / 2), new BiasPoint("b", 0.5, 4, 0, id)] };
+        var data = new Dictionary<string, NormalisedData> { ["small"] = Iv(0.2), ["big"] = Iv(0.9) };
+
+        Assert.Equal(0.225, ModelValidationReport.DataImax(doc, data), 12);
+    }
 }

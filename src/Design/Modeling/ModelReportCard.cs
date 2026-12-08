@@ -94,7 +94,6 @@ public sealed record ReportCard
         sb.Append("MODEL VALIDATION REPORT\n");
         sb.Append($"Model: {Model}\nDocument: {Document}\n\n");
         sb.Append($"SCORECARD — overall {Overall.ToString().ToUpperInvariant()}\n");
-        sb.Append($"  ({ReportGrades.OverallRule})\n");
         foreach (var g in Enum.GetValues<Grade>()) sb.Append($"  {g}: {Legend(g)}\n");
         sb.Append('\n');
         foreach (var r in Scores)
@@ -193,11 +192,6 @@ public static class ReportGrades
         }
         return Worst(core, support > Grade.Yellow ? Grade.Yellow : support);
     }
-
-    /// <summary>The overall rule in a sentence, under the overall grade.</summary>
-    public const string OverallRule =
-        "Overall: the worst of DC, Charge, S and Thermal, each section at the grade that covers 80 % of its rows; large signal, " +
-        "the PA classes and data not compared lower it to Yellow at most, each at its median row";
 
     /// <summary>A measure against its tolerance: within, Green; within <see cref="WarnFactor"/> of it, Yellow; beyond, Red.</summary>
     public static Grade Of(double value, double tolerance) =>
