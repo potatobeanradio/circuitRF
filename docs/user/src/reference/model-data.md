@@ -602,7 +602,10 @@ for them before trusting a fit, and before publishing a model in a process kit.
   current fit says so: "Id's gm is negative at the top of n of the data's m drain-voltage lines". Under `Local`
   extrapolation the drain current keeps falling beyond the data and can reverse, which gives a DC solve a second
   operating point. It shows as a few DC points far off at forward gate bias, and S far off at every size, while every
-  other point agrees. Set `Extrapolation` to `Tangent`, which continues a drain current with a negative gm flat.
+  other point agrees. Set `Extrapolation` to `Tangent`, which continues a drain current with a negative gm flat. The
+  same holds for gds: at the Vds = 0 edge, a negative fitted gds continued below zero makes the channel deliver power,
+  and where self-heating bends the curves down at high Vds it reverses the current further out. Tangent continues
+  both flat.
 - **The S and DC measurements can disagree in threshold** by tens of millivolts, which near pinch-off is a factor of
   two in current. Validation biases each S point at the drain current its file recorded (`SBiasAt` `Current`, the
   default) and reports how far it moved Vgs. A move of more than a few tens of millivolts is the data, not the model.

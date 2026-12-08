@@ -189,11 +189,12 @@ internal sealed class DomainGeometry
 /// Value and gradient are continuous across the boundary; across a polygon vertex's normal cone,
 /// outside the domain, the gradient may jump (the brief allows it).</para>
 ///
-/// <para><b>A drain current never continues with a negative gm</b> (<see cref="ExtrapolationMode.Tangent"/> only). A fit's
-/// transconductance can dip just below zero at the top of a gate sweep where the measured one only falls toward zero, and the
-/// tangent then carries that slope on without end: the drain current reverses beyond the data, and a DC solve can settle on
-/// that second solution (review 7, a family model's forward-gate points). With a transconductance lane, the continuation
-/// reads max(gm, 0) at the nearest domain point; inside the domain nothing changes.</para>
+/// <para><b>A drain current never continues with a negative gm or gds</b> (<see cref="ExtrapolationMode.Tangent"/> only).
+/// A fit's transconductance can dip just below zero at the top of a gate sweep where the measured one only falls toward
+/// zero, and its output conductance can at the vds = 0 edge or where self-heating bends the curves down; the tangent then
+/// carries that slope on without end: the drain current reverses beyond the data, and a DC solve can settle on that second
+/// solution (review 7, a family model's forward-gate points, once through each). With monotone lanes (vgs and vds), the
+/// continuation reads max(slope, 0) along each at the nearest domain point; inside the domain nothing changes.</para>
 /// </summary>
 public sealed class GuidedExtrapolation
 {
@@ -227,18 +228,20 @@ public sealed class GuidedExtrapolation
     private readonly double _gx;
     private readonly double[]? _own;
     private readonly bool _local;
-    private readonly int _gmLane;
+    private readonly int[] _monotone;
 
     /// <param name="ownBranch">The constituent's own branch voltage as a combination of its inputs
     /// (<c>vds</c> for Id, <c>vgs</c> for IgGs, <c>vgs − vds</c> for IgGd), or null for a charge.</param>
     /// <param name="mode">The added conductance's law: <c>G_x</c> everywhere, or local to the edge and capped by it.</param>
-    /// <param name="transconductanceLane">For a drain current, the input whose slope is its gm (<c>vgs</c>): with
-    /// <see cref="ExtrapolationMode.Tangent"/> the continuation never takes a negative one. −1 for any other constituent.</param>
+    /// <param name="monotoneLanes">For a drain current, the inputs it never falls along beyond the data (<c>vgs</c> and
+    /// <c>vds</c>, its gm and gds): with <see cref="ExtrapolationMode.Tangent"/> the continuation takes no negative slope
+    /// along them. Null or empty for any other constituent.</param>
     public GuidedExtrapolation(RuntimeEvaluator f, TrainingDomain domain, IReadOnlyList<string> inputs,
                                double gx, double[]? ownBranch, ExtrapolationMode mode = ExtrapolationMode.Global,
-                               int transconductanceLane = -1)
+                               int[]? monotoneLanes = null)
     {
-        _gmLane = mode == ExtrapolationMode.Tangent ? transconductanceLane : -1;
+        _monotone = mode == ExtrapolationMode.Tangent && monotoneLanes is not null
+            ? [.. monotoneLanes.Where(l => l >= 0 && l < inputs.Count)] : [];
         _f = f;
         _domain = new DomainGeometry(domain, inputs);
         _gx = gx;
@@ -295,22 +298,30 @@ public sealed class GuidedExtrapolation
         double fb = _f.Evaluate(pb, gb, wp, hw);
         var ext = _domain.Extent;
 
-        // A drain current's gm at the edge floored at zero: the continuation reads g̃ = g with g̃_v = 0 where g_v < 0.
-        // Its gradient is then D g̃ + P D ((g − g̃) + H w − w_v H e_v), the last term because g̃_v no longer moves with p_b.
-        int v = _gmLane;
-        bool floored = v >= 0 && v < d && gb[v] < 0;
-        double gmCut = 0.0;
-        if (floored)
+        // A drain current's gm and gds at the edge floored at zero: the continuation reads g̃ = g with g̃_v = 0 for each
+        // monotone lane v where g_v < 0. Its gradient is then D g̃ + P D ((g − g̃) + H w − Σ w_v H e_v), the last terms
+        // because a floored g̃_v no longer moves with p_b.
+        if (_monotone.Length > 0)
         {
             Span<double> ev = stackalloc double[RuntimeEvaluator.MaxInputs];
             Span<double> he = stackalloc double[RuntimeEvaluator.MaxInputs];
             Span<double> gs = stackalloc double[RuntimeEvaluator.MaxInputs];
-            ev[..d].Clear(); ev[v] = 1.0;
-            _f.Evaluate(pb, gs[..d], ev[..d], he[..d]);
-            gmCut = gb[v];
-            for (int m = 0; m < d; m++) hw[m] -= wp[v] * he[m];
-            hw[v] += gmCut;     // the (g − g̃) term, which P D carries as the Hessian term does
-            gb[v] = 0.0;
+            Span<double> cut = stackalloc double[RuntimeEvaluator.MaxInputs];
+            cut[..d].Clear();
+            foreach (int v in _monotone)
+            {
+                if (gb[v] >= 0) continue;
+                ev[..d].Clear(); ev[v] = 1.0;
+                _f.Evaluate(pb, gs[..d], ev[..d], he[..d]);
+                for (int m = 0; m < d; m++) hw[m] -= wp[v] * he[m];
+                cut[v] = gb[v];
+            }
+            for (int v = 0; v < d; v++)
+                if (cut[v] != 0)
+                {
+                    hw[v] += cut[v];     // the (g − g̃) term, which P D carries as the Hessian term does
+                    gb[v] = 0.0;
+                }
         }
 
         // The linear continuation, and its exact gradient in normalised coordinates:

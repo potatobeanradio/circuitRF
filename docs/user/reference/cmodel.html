@@ -679,7 +679,8 @@ in S that current gains in proportion to the distance outside the domain. Each s
 conductance is ten times the current's own conductance at the edge it leaves (never less than 1e-7 × <code>Gx</code>, never more
 than <code>Gx</code>), so a gate current that is flat where the data stops stays flat beyond it. Under <code>Tangent</code> there is no added
 conductance: a current continues by its value and slope at the edge, as a charge does, and <code>Gx</code> is unused; a drain
-current (<code>Id</code>, <code>IdRF</code>) whose gm is negative at the edge continues flat instead, so it never reverses beyond the data. The Model
+current (<code>Id</code>, <code>IdRF</code>) never continues with a negative gm or gds: along either it continues flat instead, so it never
+reverses beyond the data. The Model
 Composer writes <code>Local</code> unless the Current step's <code>Extrapolation</code> setting says <code>Tangent</code>.</li>
 <li><strong><code>Transform</code></strong> on a Table or ANN current, <code>{&quot;Kind&quot;: &quot;Asinh&quot;, &quot;Scale&quot;: I0}</code>, says the arrays hold <code>u</code> and the current
 is <code>I0·sinh(u)</code>. Fit a gate current that spans many decades in <code>u = asinh(I/I0)</code>.</li>

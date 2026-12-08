@@ -5469,3 +5469,13 @@ D g~ + P D ((g - g~) + H w - w_v H e_v), one extra Hessian-along-a-direction cal
 Local are unchanged bit for bit, as is every model whose edge gm is positive. Gates: `GuidedExtrapolationTests`
 (`TheTangentLaw_NeverContinuesADrainCurrentWithANegativeGm`, and the exact-Jacobian theory over the floored region on a
 table whose gm turns negative inside the top edge).
+
+**Extended to gds the same day.** With gm floored, the same family model still put a few forward-gate DC points on a
+spurious solution, now in reverse operation: its fitted gds was negative at the vds = 0 edge, so below it the channel
+delivered current (a negative resistance). `GuidedExtrapolation` now takes monotone lanes, `vgs` and `vds` for `Id` and
+`IdRF`, each floored at zero under Tangent; the gradient carries one Hessian-along-a-direction term per floored lane.
+A self-heated drain current falling with vds at the top-vds edge now continues flat there too, rather than falling
+until it reverses. Gates: `GuidedExtrapolationTests` (`…WithANegativeGds`, and the exact-Jacobian theory on a table
+that falls with vds toward its top-vds edge). On the family model it cured the remaining spurious points.
+With both floors, every installed kit model's measured power sweeps moved by at most 0.01 dB and 0.01 pp when the
+reports were regenerated; only HB convergence counts at the loadpull disc's edge moved, by a load or two.

@@ -807,7 +807,10 @@ zero, negative or above 100 % at a positive gain is that, not a design.</li>
 current fit says so: &quot;Id's gm is negative at the top of n of the data's m drain-voltage lines&quot;. Under <code>Local</code>
 extrapolation the drain current keeps falling beyond the data and can reverse, which gives a DC solve a second
 operating point. It shows as a few DC points far off at forward gate bias, and S far off at every size, while every
-other point agrees. Set <code>Extrapolation</code> to <code>Tangent</code>, which continues a drain current with a negative gm flat.</li>
+other point agrees. Set <code>Extrapolation</code> to <code>Tangent</code>, which continues a drain current with a negative gm flat. The
+same holds for gds: at the Vds = 0 edge, a negative fitted gds continued below zero makes the channel deliver power,
+and where self-heating bends the curves down at high Vds it reverses the current further out. Tangent continues
+both flat.</li>
 <li><strong>The S and DC measurements can disagree in threshold</strong> by tens of millivolts, which near pinch-off is a factor of
 two in current. Validation biases each S point at the drain current its file recorded (<code>SBiasAt</code> <code>Current</code>, the
 default) and reports how far it moved Vgs. A move of more than a few tens of millivolts is the data, not the model.</li>

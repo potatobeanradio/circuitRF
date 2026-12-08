@@ -133,6 +133,10 @@ public static class RuntimeTestModels
     public static double IdRollingOver(double vgs, double vds)
         => 0.04 * (SoftPlus(2.5 * (vgs + 1.5)) - SoftPlus(4 * (vgs - 0.5))) * Math.Tanh(1.2 * vds) * (1 + 0.02 * vds);
 
+    /// <summary>A drain current that falls with vds toward the pentagon's top-vds edge (vds = 10), as self-heated DC does.</summary>
+    public static double IdSelfHeated(double vgs, double vds)
+        => 0.04 * SoftPlus(2.5 * (vgs + 1.5)) * Math.Tanh(1.2 * vds) * (1 - 0.04 * vds);
+
     private static double SoftPlus(double x) => x > 30 ? x : Math.Log(1 + Math.Exp(x));
 
     /// <summary>Id and Qg by table (fitted here), the gate branches and Qd by ANN.</summary>

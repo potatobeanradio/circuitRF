@@ -136,6 +136,28 @@ public sealed class GuidedExtrapolationTests(ITestOutputHelper output)
         Assert.True(At(MixedTangent, edge + 2, vds).I[1] > At(MixedTangent, edge, vds).I[1]);
     }
 
+    private static readonly ComposedCoreModel HeatedTangent = RuntimeTestModels.Core(RuntimeTestModels.MixedModel(RuntimeTestModels.IdSelfHeated) is var h
+        ? h with { Extrapolation = new ModelExtrapolation(h.Extrapolation!.Gx) { Mode = ExtrapolationMode.Tangent } } : null!);
+
+    /// <summary>The same for gds: a drain current falling with vds at the top-vds edge continues flat past it.</summary>
+    [Fact]
+    public void TheTangentLaw_NeverContinuesADrainCurrentWithANegativeGds()
+    {
+        const double vgs = -1.0, edge = 10.0, h = 1e-6;
+        double gdsIn = (At(HeatedTangent, vgs, edge - h).I[1] - At(HeatedTangent, vgs, edge - 3 * h).I[1]) / (2 * h);
+        double atEdge = At(HeatedTangent, vgs, edge).I[1];
+        output.WriteLine($"gds inside the edge {gdsIn:E3} S; Id at the edge {atEdge:E4} A, 20 V beyond {At(HeatedTangent, vgs, edge + 20).I[1]:E4} A");
+        Assert.True(gdsIn < 0, $"the test model's gds at the edge should be negative: {gdsIn:E3}");
+        foreach (double beyond in new[] { 1.0, 5.0, 20.0 })
+            Assert.True(Math.Abs(At(HeatedTangent, vgs, edge + beyond).I[1] - atEdge) <= 1e-9 * atEdge, $"{beyond} V beyond");
+    }
+
+    [Theory]
+    [InlineData(-1.0, 14.0)]     // straight out of the top-vds edge, where the floor holds gds at zero
+    [InlineData(1.6, 9.5)]       // beyond the oblique edge
+    [InlineData(-4.0, 13.0)]     // in a vertex's normal cone
+    public void WhereTheGdsFloorHolds_TheJacobian_IsStillTheExactDerivative(double vgs, double vds) => Jacobian(HeatedTangent, vgs, vds);
+
     [Theory]
     [InlineData(2.5, 4.0)]       // straight out of the top-vgs edge, where the floor holds gm at zero
     [InlineData(1.25, 11.34)]    // beyond the oblique edge

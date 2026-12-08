@@ -92,7 +92,7 @@ public sealed class ComposedCoreProgram
             double gx = ownBranch is null ? 0.0 : model.Extrapolation!.Gx[GxKey(name, key)];
             return new RuntimeFunction(
                 new GuidedExtrapolation(evaluator, c.Domain!, c.Inputs, gx, ownBranch, model.Extrapolation?.Mode ?? ExtrapolationMode.Global,
-                                        drain ? IndexOf(c.Inputs, Vgs) : -1),
+                                        drain ? [IndexOf(c.Inputs, Vgs), IndexOf(c.Inputs, Vds)] : null),
                 c.Inputs, seeds);
         }
 

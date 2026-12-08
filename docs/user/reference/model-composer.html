@@ -470,7 +470,8 @@ the instance, the input and how far past the data it went (see <a href="cmodel.h
 edge meets it as current the device does not draw: a drain that swings to twice its supply, fitted from data that stops a
 little above the supply, draws amperes at the top of each cycle, and the model's power and efficiency come out low. When
 the data cannot be widened, set the Current step's <code>Extrapolation</code> to <code>Tangent</code>. The current then continues along its
-slope at the edge with nothing added, except that a drain current whose gm is negative at the edge continues flat. The
+slope at the edge with nothing added, except that a drain current continues flat along vgs or vds wherever its gm or gds
+is negative at the edge. The
 wall exists to keep Newton near the data, so check that the runs still converge.</p>
 <h2 id="ann-training">How an ANN is trained</h2>
 <p>An ANN constituent is a small network, two hidden layers of 8 <code>tanh</code> neurons by default, trained by circuitRF's own
