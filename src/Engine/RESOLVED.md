@@ -5874,3 +5874,12 @@ Three things worth knowing:
   `LimitCheck.AddDc` checks `DomainPart.Currents` only. A waveform checks both; when the two ranges differ the warning
   names the part that left its data and gives the other's range beside it, so it reads as what it is rather than as a
   contradiction of the I–V data. Gate: `LimitCheckTests.ADcPointOutsideOnlyTheChargesData_IsSilent_AndAnHbRunNamesTheCharges`.
+
+## A composed model's NaN at a DC Newton trial point ended the run (review 7)
+
+`NonlinearDcEngine.TryBuildResidualAndJacobian` treated an external device's refusal as "back off along the step" but
+let a composed model's `ComposedEvaluationException` escape, and a step that overflowed handed every device an
+infinite voltage. A model validation report over a family model hit both at one forward-gate DC point and exited with
+an unhandled exception, losing every other section. A non-finite trial point is now refused before any device is
+evaluated, and a composed model's exception is a refusal like an external device's. Gate:
+`tests/Engine.Tests/DcComposedRefusalTests.cs`.

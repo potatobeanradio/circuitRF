@@ -1378,6 +1378,15 @@ public sealed class NonlinearDcEngine
         double[] x, double sourceFrac,
         out double[] f, out List<(int R, int C, double V)> j)
     {
+        // A Newton step that overflowed is a trial point no device can be asked about: refuse it, so a smaller step is
+        // tried, rather than evaluating a model at an infinite voltage (review 7: a composed model threw at vgs = -inf
+        // and took the whole validation report down with it).
+        if (!Array.TrueForAll(x, double.IsFinite))
+        {
+            _lastRefusal = "a Newton step left the finite range";
+            f = []; j = [];
+            return false;
+        }
         try
         {
             (f, j) = BuildResidualAndJacobian(x, sourceFrac);
@@ -1391,6 +1400,13 @@ public sealed class NonlinearDcEngine
         }
         catch (ExternalDeviceException ex)
         {
+            _lastRefusal = ex.Message;
+            f = []; j = [];
+            return false;
+        }
+        catch (CircuitRF.Core.Devices.Composed.ComposedEvaluationException ex)
+        {
+            // A composed model's NaN at a trial point is the same refusal an external device gives.
             _lastRefusal = ex.Message;
             f = []; j = [];
             return false;
