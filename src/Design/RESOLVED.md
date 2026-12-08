@@ -34190,7 +34190,10 @@ On that second switch the conducting diode clamps the reverse lines as far as th
 few hundred microamps). That exposes a shortfall the non-conducting diode hid: the small sizes' Id at high vgs was already low on the
 forward lines too, a family-scaling miss, not a gate one.
 
-**Not done.** `Gr`'s start (1e-9 S) and range are fixed. The forward points still decide `Is` and `N` alone, so a
+**Superseded in part (below):** the linear leakage `Gr` became a reverse breakdown term, and the restart searches by
+Levenberg–Marquardt.
+
+**Not done.** The breakdown's range is fixed. The forward points still decide `Is` and `N` alone, so a
 device whose data never forward-biases the gate keeps whatever the leakage fit gives.
 
 Gate: `SharedGateDiodeTests`.
@@ -34207,3 +34210,37 @@ refusal of ANN or Table charges on such data follows from the same test, which i
 the whole plane from a line.
 
 Gate: `ChargeAreaTests`.
+
+## An off switch isolates too well at high drive: the gate's rectified current
+
+**The gap.** In switch power sweeps a series switch held off (gate −5 V through 10 kΩ) loses its isolation from about
+24 dBm, from −13.6 dB to −3 dB at 30 dBm. The family models held −7.8 dB there, and up to 6 dB too much isolation on
+the smaller sizes (8–15 dB on a second process at 25 dBm). A conducting forward diode changed nothing.
+
+**Why.** The sweep files record the gate's DC current. It is −0.4 µA at low drive and −57, −154, −303, −376 µA at 24,
+26, 28 and 30 dBm, so through 10 kΩ it moves the gate from −5 V to −1.2 V. The model's gate DC current stayed at
+−0.25 µA: a linear leakage rectifies nothing. Holding the model's gate DC, through a 1 mH choke, at −5 V plus
+|I|·10 kΩ gave −8.4 / −3.9 / −3.3 dB against the measured −9.9 / −4.8 / −3.0 dB. So the channel and the capacitances
+are right, and the gap is the gate current. (A 1 Ω feed in place of the choke is NOT that test: it holds the gate at
+RF too, and the junctions then see the whole swing.)
+
+**The change.** The shared diode's reverse term is a breakdown, `−Ibv·(exp(−v/Vbv) − 1)`, in place of `Gr·min(v, 0)`.
+The DC data's reverse gate current rises by decades over its last few volts, about ×5 per volt by −7.5 V, and the
+term follows it (Vbv 0.55 V and 0.95 V on two processes). The restart starts the breakdown from `ReverseStart`
+(ln|Ig| over the points within a decade of the largest reverse current). It searches by Levenberg–Marquardt
+(`RestartAlgorithm`): with four free parameters CMA-ES stopped with the diode off from every start, the data's
+included, while LM and DE both reached the conducting diode at a fifth less cost.
+
+**Measured.** At 24 dBm the rectified current is −33 µA against −57 µA measured, where it was −0.25. One process's
+power-sweep mean error went from 0.86 to 0.77 dB (worst 6.1 → 3.9 dB), the other's from 1.20 to 0.99 dB (worst 14.6 →
+11.0 dB), every drive converged.
+
+**Not done.** At the highest drive the model's rectified current levels off near −60 µA where the device's reaches
+−376 µA. At those points the model's junctions barely conduct while the device's gate carries hundreds of microamps,
+with the channel partly on and a large swing across it: the signature of a gate current driven by channel current at
+high field. Common-gate DC data cannot resolve it, because the gate current is the difference of two currents of
+hundreds of milliamps and the sweeps stop at 4 V. The power sweeps' gate current is the only record of it, and no
+fit step reads that yet.
+
+Gate: `SharedGateDiodeTests` (a symmetric diode with breakdown; one CMA-ES search from a non-conducting start stays
+there, the shared fit recovers every truth value).

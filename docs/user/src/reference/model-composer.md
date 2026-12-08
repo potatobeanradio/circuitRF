@@ -354,13 +354,18 @@ would step by twice that where a switch is biased, and the DC solve would not co
 fit reports the step. It is off by default, because a field-plated power device is asymmetric by design.
 
 With `Exchange` and the `Diode` template for `Ig`, the gate is one diode at each end of the channel, the same diode,
-plus a reverse leakage conductance `Gr` of its own: `Is·(exp(v/(N·Vt)) − 1) + Gr·min(v, 0)` at `v = vgs` and at
-`v = vgd`. It is fitted to the total gate current, since how that divides between the two ends is not measured. `N` is
-bounded to 4, and the gate current is weighted against at least 5 % of its largest value (`IgFloor`, if larger, wins).
-A switch's gate has a dozen forward-biased points against a thousand or more points of pinch-off leakage of either sign.
-Weighted relatively, the leakage decides the fit: the diode's `N` runs to its bound and it never conducts forward.
-The diode is fitted twice, from the template's start and from a start read off the forward points, and the better fit
-is kept.
+with a reverse breakdown of its own: `Is·(exp(v/(N·Vt)) − 1) − Ibv·(exp(−v/Vbv) − 1)` at `v = vgs` and at `v = vgd`.
+It is fitted to the total gate current, since how that divides between the two ends is not measured. `N` is bounded
+to 4, and the gate current is weighted against at least 5 % of its largest value (`IgFloor`, if larger, wins). A
+switch's gate has a dozen forward-biased points against a thousand or more points of pinch-off current. Weighted
+relatively, those decide the fit: the diode's `N` runs to its bound and it never conducts forward. The diode is fitted
+twice, from the template's start and, by Levenberg–Marquardt, from a start read off the forward and the most reverse
+points, and the better fit is kept.
+
+The breakdown term matters under drive. An off switch's RF swing carries the gate junctions well past the reverse
+voltages the DC data reaches. The rectified gate current flows through the gate-bias resistor and pulls the gate
+toward pinch-off, and the switch leaks. A model whose gate does not conduct in reverse keeps its isolation at drive
+levels where the device loses it.
 
 ### Common to every ANN {#ann-common}
 

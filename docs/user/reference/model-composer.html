@@ -555,13 +555,17 @@ the channel current is exactly zero at <code>vds = 0</code> and continuous throu
 would step by twice that where a switch is biased, and the DC solve would not converge. A Table <code>Id</code> is not zeroed; the
 fit reports the step. It is off by default, because a field-plated power device is asymmetric by design.</p>
 <p>With <code>Exchange</code> and the <code>Diode</code> template for <code>Ig</code>, the gate is one diode at each end of the channel, the same diode,
-plus a reverse leakage conductance <code>Gr</code> of its own: <code>Is·(exp(v/(N·Vt)) − 1) + Gr·min(v, 0)</code> at <code>v = vgs</code> and at
-<code>v = vgd</code>. It is fitted to the total gate current, since how that divides between the two ends is not measured. <code>N</code> is
-bounded to 4, and the gate current is weighted against at least 5 % of its largest value (<code>IgFloor</code>, if larger, wins).
-A switch's gate has a dozen forward-biased points against a thousand or more points of pinch-off leakage of either sign.
-Weighted relatively, the leakage decides the fit: the diode's <code>N</code> runs to its bound and it never conducts forward.
-The diode is fitted twice, from the template's start and from a start read off the forward points, and the better fit
-is kept.</p>
+with a reverse breakdown of its own: <code>Is·(exp(v/(N·Vt)) − 1) − Ibv·(exp(−v/Vbv) − 1)</code> at <code>v = vgs</code> and at <code>v = vgd</code>.
+It is fitted to the total gate current, since how that divides between the two ends is not measured. <code>N</code> is bounded
+to 4, and the gate current is weighted against at least 5 % of its largest value (<code>IgFloor</code>, if larger, wins). A
+switch's gate has a dozen forward-biased points against a thousand or more points of pinch-off current. Weighted
+relatively, those decide the fit: the diode's <code>N</code> runs to its bound and it never conducts forward. The diode is fitted
+twice, from the template's start and, by Levenberg–Marquardt, from a start read off the forward and the most reverse
+points, and the better fit is kept.</p>
+<p>The breakdown term matters under drive. An off switch's RF swing carries the gate junctions well past the reverse
+voltages the DC data reaches. The rectified gate current flows through the gate-bias resistor and pulls the gate
+toward pinch-off, and the switch leaks. A model whose gate does not conduct in reverse keeps its isolation at drive
+levels where the device loses it.</p>
 <h3 id="ann-common">Common to every ANN</h3>
 <ul>
 <li>Each input is scaled onto [−1, 1] over the training points, and the output onto the same range, so one network size

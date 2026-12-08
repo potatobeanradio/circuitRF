@@ -1117,30 +1117,36 @@ public static class CurrentFit
         }).ToList();
         if (shared)
             report.Add($"{constituent}: one diode at both ends of the gate (drain–source exchange), fitted to the total gate current weighted against {G(100 * Math.Max(settings.IgFloor, SharedIgFloor))} % of the largest; " +
-                       $"Is {G(fit.Values.First(v => v.Key == "Is").Value)} A, N {G(fit.Values.First(v => v.Key == "N").Value)}, reverse leakage {G(fit.Values.First(v => v.Key == LeakageName).Value)} S per junction.");
+                       $"Is {G(fit.Values.First(v => v.Key == "Is").Value)} A, N {G(fit.Values.First(v => v.Key == "N").Value)}, reverse breakdown {G(fit.Values.First(v => v.Key == BreakdownCurrent).Value)} A·exp(−v/{G(fit.Values.First(v => v.Key == BreakdownVoltage).Value)} V) per junction.");
         var pairs = fit.Values.Select(kv => (kv.Key, kv.Value)).ToArray();
         var c = gate ? Constituent.GateEquations(expressions[0], expressions[1], iv.Inputs, pairs)
                      : Constituent.Equation(expressions[0], iv.Inputs, pairs);
         return new PayloadFit(c, payloads);
     }
 
-    /// <summary>The reverse leakage conductance of each gate junction when one diode serves both ends (exchange symmetry): a
-    /// switch's gate leaks microamps in pinch-off, which a diode alone can follow only by flattening (N at its bound) until
-    /// it no longer conducts forward at all.</summary>
-    internal const string LeakageName = "Gr";
+    /// <summary>
+    /// The reverse current of each gate junction when one diode serves both ends (exchange symmetry):
+    /// <c>−Ibv·(exp(−v/Vbv) − 1)</c>, the onset of breakdown. A switch's gate data rises by decades over the last volts of
+    /// reverse bias it reaches. Under drive, the RF peaks carry the junction further; the rectified current through the
+    /// gate-bias resistor pulls the gate toward pinch-off, and an off switch leaks. Without the term a diode can follow the
+    /// reverse current only by flattening (N at its bound) until it no longer conducts forward at all, and the model's
+    /// isolation holds at drive levels where the device's collapses.
+    /// </summary>
+    internal const string BreakdownCurrent = "Ibv", BreakdownVoltage = "Vbv";
 
-    /// <summary>The Diode template's two branches made one diode with a reverse leakage of its own (<see cref="LeakageName"/>),
+    /// <summary>The Diode template's two branches made one diode with a reverse breakdown of its own (<see cref="BreakdownCurrent"/>),
     /// N bounded by <see cref="SharedNMax"/>: the gate of a drain–source symmetric device, fitted to the total gate current.</summary>
     internal static (string[] Expressions, IReadOnlyList<TemplateParameter> Parameters) SharedDiode(
         string[] expressions, IReadOnlyList<TemplateParameter> parameters) =>
-        ([$"{expressions[0]}+{LeakageName}*min(vgs,0)", $"{expressions[1]}+{LeakageName}*min(vgs-vds,0)"],
+        ([$"{expressions[0]}-{BreakdownCurrent}*(exp(-vgs/{BreakdownVoltage})-1)", $"{expressions[1]}-{BreakdownCurrent}*(exp(-(vgs-vds)/{BreakdownVoltage})-1)"],
          [.. parameters.Select(p => p.Name == "N" ? p with { Max = Math.Min(p.Max, SharedNMax) } : p),
-          new(LeakageName, LeakageStart, LeakageMin, LeakageMax)]);
+          new(BreakdownCurrent, 1e-12, 1e-18, 1e-3), new(BreakdownVoltage, 1.0, 0.1, 20)]);
 
     /// <summary>
-    /// The shared diode fitted from the template's start and again from <see cref="ForwardStart"/>, the lower cost kept. From
-    /// a fixed start the search can stop where the diode never conducts: the pinch-off leakage costs nearly as little there
-    /// as the forward points do in the right basin, and which one a run ends in depends on the start and the seed.
+    /// The shared diode fitted from the template's start and again from <see cref="ForwardStart"/> and
+    /// <see cref="ReverseStart"/> by <see cref="RestartAlgorithm"/>, the lower cost kept. From a fixed start the search can
+    /// stop where the diode never conducts: the pinch-off leakage costs nearly as little there as the forward points do in
+    /// the right basin, and which one a run ends in depends on the start and the seed.
     /// </summary>
     internal static EquationFitResult FitShared(IReadOnlyList<EquationTerm> terms, IReadOnlyList<TemplateParameter> parameters,
                                                 double[][] x, double[] ig, string algorithm, ulong seed, string constituent,
@@ -1148,11 +1154,15 @@ public static class CurrentFit
     {
         var fit = EquationFit.Fit(terms, parameters, algorithm, seed, constituent, rc, inputs);
         double vt = parameters.FirstOrDefault(p => p.Name == "Vt")?.Start ?? 0.025692579120652998;
-        if (ForwardStart(x, ig, vt) is not { } start) return fit;
-        var restarted = parameters.Select(p => p.Lock ? p
-            : p.Name == "Is" ? p with { Start = Math.Clamp(start.Is, p.Min, p.Max) }
-            : p.Name == "N" ? p with { Start = Math.Clamp(start.N, p.Min, p.Max) } : p).ToList();
-        var again = EquationFit.Fit(terms, restarted, algorithm, seed, constituent, rc, inputs);
+        var start = ForwardStart(x, ig, vt);
+        var reverse = ReverseStart(x, ig);
+        if (start is null && reverse is null) return fit;
+        double? At(string name) => name switch
+        {
+            "Is" => start?.Is, "N" => start?.N, BreakdownCurrent => reverse?.Ib, BreakdownVoltage => reverse?.Vb, _ => null,
+        };
+        var restarted = parameters.Select(p => !p.Lock && At(p.Name) is { } v ? p with { Start = Math.Clamp(v, p.Min, p.Max) } : p).ToList();
+        var again = EquationFit.Fit(terms, restarted, RestartAlgorithm, seed, constituent, rc, inputs);
         return again.Cost < fit.Cost ? again : fit;
     }
 
@@ -1169,6 +1179,28 @@ public static class CurrentFit
         double sxx = pts.Sum(p => (p.V - mx) * (p.V - mx)), sxy = pts.Sum(p => (p.V - mx) * (Math.Log(p.I) - my));
         double n = pts.Count >= 3 && sxx > 0 && sxy > 0 ? Math.Clamp(sxx / (sxy * vt), 1, ForwardStartNMax) : 2;
         return (0.5 * Math.Exp(my - mx / (n * vt)), n);
+    }
+
+    /// <summary>The search from the data-derived start: a local one. On one switch's gate CMA-ES stopped where the diode does
+    /// not conduct from every start, the data's included, while Levenberg–Marquardt reached the conducting diode from all of
+    /// them at a fifth less cost.</summary>
+    internal const string RestartAlgorithm = "lm";
+
+    /// <summary>The breakdown's start read off the most reverse-biased points, those within a decade of the largest reverse
+    /// gate current: ln|Ig| against the more reverse junction voltage gives Vbv, and Ibv passes through their centroid. Null
+    /// when fewer than three points reverse-conduct or their current does not rise with the reverse voltage.</summary>
+    internal static (double Ib, double Vb)? ReverseStart(double[][] x, double[] ig)
+    {
+        double bottom = ig.Where(double.IsFinite).DefaultIfEmpty(0).Min();
+        if (bottom >= 0) return null;
+        var pts = ig.Select((i, k) => (V: -Math.Min(x[k][0], x[k][0] - x[k][1]), I: -i))
+                    .Where(p => p.I >= -0.1 * bottom && p.V > 0).ToList();
+        if (pts.Count < 3) return null;
+        double mx = pts.Average(p => p.V), my = pts.Average(p => Math.Log(p.I));
+        double sxx = pts.Sum(p => (p.V - mx) * (p.V - mx)), sxy = pts.Sum(p => (p.V - mx) * (Math.Log(p.I) - my));
+        if (sxx <= 0 || sxy <= 0) return null;
+        double vb = Math.Clamp(sxx / sxy, 0.1, 20);
+        return (Math.Exp(my - mx / vb), vb);
     }
 
     /// <summary>The forward start's largest N: kept off <see cref="SharedNMax"/>, since a search started at a bound stopped
@@ -1191,9 +1223,6 @@ public static class CurrentFit
     /// diode that never conducts, whose cost the pinch-off leakage makes nearly equal to the right one's.</summary>
     internal const double SharedNMax = 4;
 
-    /// <summary>The reverse leakage conductance's range and start, siemens. Its floor is above zero so the search spans it
-    /// by decades: from zero on a linear scale it never visited the nanosiemens a switch's gate leaks.</summary>
-    internal const double LeakageMin = 1e-15, LeakageMax = 1e-3, LeakageStart = 1e-9;
 
     /// <summary>The name of the reference temperature of a template's temperature coefficients.</summary>
     internal const string Tnom = "Tnom";
