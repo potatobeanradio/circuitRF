@@ -1328,11 +1328,24 @@ PAE in points. `model validate --json` gives each number and its tolerance in th
 use the file's `Pin`, which the bench drives as available power. A sweep at the probe plane is simulated through the
 document's pads, and one that states `IdQuiescent` is biased for it (see [Model data › A power sweep](model-data.html#format-sat)).
 
-An S-parameter set is compared over every bias and frequency it holds unless `Steps.Validate.Settings` narrows it.
+An S-parameter set is compared at every bias it holds unless `Steps.Validate.Settings` narrows it. Each point is
+compared at the drain current the S data recorded there, not at its gate voltage: the model's Vgs is moved, by at most
+0.25 V, until it draws that current. Near pinch-off a few tens of millivolts of threshold difference between the DC
+and the S measurement double the current, and a comparison at one Vgs then compares two different operating points.
+A point that records no current, or only leakage, stays at its own Vgs, and the item's conditions say how far the
+others moved. `"SBiasAt": "Voltage"` compares every point at its own Vgs instead.
+
+Each entry's error is |ΔS|, divided by |S| where the measured entry is larger than 1, so a gain is judged by its
+relative error. S21 and S12 are graded up to the set's fT, and S11 and S22 up to half of it. fT is read from the data
+itself, from the short-circuit current gain |h21| at the points with gain. Above those frequencies the model is still
+plotted, but not graded: a designer does not lean on a model's small-signal S there. A set that shows no fT, such as
+a switch or a cold FET, is graded at every frequency. The default tolerances are a median of 0.03 and a 95th
+percentile of 0.2.
+
 `SBiases` lists the `[Vgs, Vds]` pairs to judge, each matching one of the data's biases within 1 mV. Use it to
-judge a model where a circuit runs it, as a kit's own model report does. `SBand` gives `[low, high]` in Hz. Beside
-|ΔS| the item reports S11 and S22 as the VSWR between model and measurement: the median, and the largest over the
-biases and band judged. The VSWR is graded only when `Tolerances.SVswr` is set. Over a whole grid, a reflection near
+judge a model where a circuit runs it, as a kit's own model report does. `SBand` gives `[low, high]` in Hz, and every
+entry is then graded over it in place of the fT limits. Beside the error the item reports S11 and S22 as the VSWR
+between model and measurement: the median, and the largest over the biases and band graded. The VSWR is graded only when `Tolerances.SVswr` is set. Over a whole grid, a reflection near
 the edge of the Smith chart makes the largest VSWR unbounded however good the fit.
 
 ```json
@@ -1401,7 +1414,13 @@ The summary is written for whoever uses the model in a design, who may not be wh
   means for a design. A comparison with data is Green within the validation's tolerance, Yellow within twice it, and Red
   beyond; points where the solve failed make it Yellow (up to 5 % of them) or Red. Rth is Green within 10 % of the
   data's and Yellow within 25 %; a charge within 2 % and 5 % of its range; a PA class when HB converges at its load and
-  over 95 % (Yellow: 75 %) of the disc about it. The overall grade is the worst row.
+  over 95 % (Yellow: 75 %) of the disc about it.
+- **Overall grade.** DC, Charge, S and Thermal are the core sections. Each takes the grade that covers 80 % of its
+  rows, so a single size is graded by its worst row and a family by all but its few outlying sizes; the overall grade
+  is the worst of them. Large signal, the PA classes and data that could not be compared each take their median row's
+  grade, and lower the overall grade to Yellow at most. A large-signal comparison depends on the stated terminations as
+  much as on the model, and the PA classes are the model's predictions, so a Red row there asks for a look rather than
+  condemning the model.
 - **Where the model is supported by data**: the bias range the currents and charges were trained over, the hottest
   point in the I–V data, the temperatures, the frequencies checked, whether large-signal data was compared, and what
   the model does outside that range.
@@ -1410,6 +1429,12 @@ The summary is written for whoever uses the model in a design, who may not be wh
 - **Data**: every data set, what it was used for, its points and bias values, its temperatures and frequencies. A
   report run on a `.cmodel` against data gathered for it names a set as a fit's when its file has the content of a
   source the model's provenance lists, so the S set its charges were fitted to reads as the C–V fit's.
+
+The DC page also plots gm against Vgs at the nominal drain voltage, measured against the model, for every set
+that sweeps the gate finely there. The nominal Vds is the PA sections' own: the one the report's options state, a
+measured large-signal set's, or else half the largest measured. Both are the derivative of their own drain currents,
+so self-heating is included on both sides, and the page states each set's peak gm, measured and model. The plots are
+reported, not graded.
 
 Each test's page states its bias, source and load terminations at every harmonic, frequency, temperature, Rth, and
 the harmonic count, tolerance, FFT oversample and iteration cap of the simulation, and names its testbench in

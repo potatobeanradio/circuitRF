@@ -56,7 +56,8 @@ public sealed record ReportCard
 {
     public string Model { get; init; } = "";
     public string Document { get; init; } = "";
-    public Grade Overall => Scores.Count == 0 ? Grade.Green : Scores.Max(s => s.Grade);
+    /// <summary>The card's grade: <see cref="ReportGrades.Overall"/> over its rows.</summary>
+    public Grade Overall => ReportGrades.Overall(Scores);
     public IReadOnlyList<ScoreRow> Scores { get; init; } = [];
     public IReadOnlyList<string> Validity { get; init; } = [];
     public IReadOnlyList<string> Methods { get; init; } = [];
@@ -93,6 +94,7 @@ public sealed record ReportCard
         sb.Append("MODEL VALIDATION REPORT\n");
         sb.Append($"Model: {Model}\nDocument: {Document}\n\n");
         sb.Append($"SCORECARD — overall {Overall.ToString().ToUpperInvariant()}\n");
+        sb.Append($"  ({ReportGrades.OverallRule})\n");
         foreach (var g in Enum.GetValues<Grade>()) sb.Append($"  {g}: {Legend(g)}\n");
         sb.Append('\n');
         foreach (var r in Scores)
@@ -160,6 +162,42 @@ public static class ReportGrades
     public const double DiscGreen = 0.95, DiscYellow = 0.75;
 
     public static Grade Worst(params Grade[] grades) => grades.Length == 0 ? Grade.Green : grades.Max();
+
+    /// <summary>The share of a core section's rows its grade must cover: a family's few outlying sizes do not decide it, a
+    /// single size's worst row still does (up to four rows, the grade is the worst).</summary>
+    public const double CoreShare = 0.8;
+
+    /// <summary>The sections a designer leans on first — the model's currents, charges, small-signal S and heating. The
+    /// rest (large signal against measurement, the PA classes' predictions and convergence, data not compared) support.</summary>
+    public static bool IsCore(string section) => section is "DC" or "Charge" or "S" or "Thermal";
+
+    /// <summary>
+    /// The overall grade (owner, review 6). Each core section takes the grade that covers <see cref="CoreShare"/> of its
+    /// rows, and the overall is the worst of them. The supporting sections each take their median row's grade (the better
+    /// of the two middle ones) and lower the overall to Yellow at most: a large-signal comparison depends on the stated
+    /// terminations as much as on the model — a near-conjugate source on a high-gain device turns a small Zin difference into
+    /// a dB of gain — and the PA classes are predictions, so one red row there says "check this", not "the model is wrong".
+    /// Grading a report by its single worst row made it Red whenever any one comparison was, every core row Green or not.
+    /// </summary>
+    public static Grade Overall(IReadOnlyList<ScoreRow> rows)
+    {
+        if (rows.Count == 0) return Grade.Green;
+        static string Group(string section) => section.StartsWith("Class ", StringComparison.Ordinal) ? "PA classes" : section;
+        var core = Grade.Green;
+        var support = Grade.Green;
+        foreach (var g in rows.GroupBy(r => Group(r.Section)))
+        {
+            var sorted = g.Select(r => r.Grade).Order().ToList();
+            if (IsCore(g.Key)) core = Worst(core, sorted[Math.Max(0, (int)Math.Ceiling(CoreShare * sorted.Count) - 1)]);
+            else support = Worst(support, sorted[(sorted.Count - 1) / 2]);
+        }
+        return Worst(core, support > Grade.Yellow ? Grade.Yellow : support);
+    }
+
+    /// <summary>The overall rule in a sentence, under the overall grade.</summary>
+    public const string OverallRule =
+        "Overall: the worst of DC, Charge, S and Thermal, each section at the grade that covers 80 % of its rows; large signal, " +
+        "the PA classes and data not compared lower it to Yellow at most, each at its median row";
 
     /// <summary>A measure against its tolerance: within, Green; within <see cref="WarnFactor"/> of it, Yellow; beyond, Red.</summary>
     public static Grade Of(double value, double tolerance) =>

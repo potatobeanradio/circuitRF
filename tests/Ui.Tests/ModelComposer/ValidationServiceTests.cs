@@ -21,7 +21,9 @@ public sealed class ValidationServiceTests(ITestOutputHelper output)
     public void SParams_PassForTheModel_AndFailWithAPerturbedLg()
     {
         string cmc = ExportFixture.Document();
-        var good = ModelValidation.RunFile(cmc);
+        // Tolerances a perturbed Lg must fail: the defaults leave room for the scatter measured data carries.
+        var tight = ValidationSettings.Default with { Tolerances = ValidationTolerances.Default with { SMedian = 0.01, S95 = 0.03 } };
+        var good = ModelValidation.RunFile(cmc, settings: tight);
         foreach (string line in good.Lines) output.WriteLine(line);
         var item = Assert.Single(good.Items);
         Assert.Equal(ValidationKind.SParams, item.Kind);
@@ -33,7 +35,7 @@ public sealed class ValidationServiceTests(ITestOutputHelper output)
         Assert.NotEqual(model.Network.Netlist, netlist);
         string bad = Path.Combine(Path.GetDirectoryName(cmc)!, "lg.cmodel");
         CmodelFile.Write(model with { Network = model.Network with { Netlist = netlist } }, bad);
-        var perturbed = ModelValidation.RunFile(cmc, bad);
+        var perturbed = ModelValidation.RunFile(cmc, bad, settings: tight);
         output.WriteLine(perturbed.Lines[0]);
         Assert.False(perturbed.Items[0].Passed);
         Assert.False(perturbed.Passed);

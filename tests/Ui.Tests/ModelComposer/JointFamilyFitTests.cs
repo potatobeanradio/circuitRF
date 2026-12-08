@@ -72,8 +72,9 @@ public sealed class JointFamilyFitTests(ITestOutputHelper output)
         dS.Sort();
         double median = dS[dS.Count / 2], p95 = dS[(int)(0.95 * (dS.Count - 1))];
         output.WriteLine($"held-out {held}: |ΔS| median {median:G3}, 95 % {p95:G3}; S11/S22 VSWR between prediction and measurement ≤ {worstVswr:G4}");
-        Assert.True(median < ValidationTolerances.Default.SMedian, $"median {median}");
-        Assert.True(p95 < ValidationTolerances.Default.S95, $"95 % {p95}");
+        // The gate's own |ΔS| over the whole band, held at the bounds it was set with (the validation's defaults then).
+        Assert.True(median < 0.01, $"median {median}");
+        Assert.True(p95 < 0.03, $"95 % {p95}");
     }
 
     /// <summary>One size alone, as a one-size document fits it today — its own base periphery, no size condition — written

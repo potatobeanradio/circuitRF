@@ -91,12 +91,12 @@ public sealed class CommonGateDataTests(ITestOutputHelper output)
         Assert.True(itemCg.Passed, itemCg.Line);
         Assert.Contains("(common-gate)", itemCg.Line, StringComparison.Ordinal);
         Assert.Contains("Vdc:VS vs 0 V=-Vgs", itemCg.Testbench, StringComparison.Ordinal);
-        double Median(ValidationItem i) => i.Metrics.First(m => m.Name.StartsWith("|ΔS| median", StringComparison.Ordinal)).Value;
-        output.WriteLine($"|ΔS| median: common source {Median(itemCs):G3}, common gate {Median(itemCg):G3}");
+        double Median(ValidationItem i) => i.Metrics.First(m => m.Name.StartsWith("S error median", StringComparison.Ordinal)).Value;
+        output.WriteLine($"S error median: common source {Median(itemCs):G3}, common gate {Median(itemCg):G3}");
         // Gate (d), held to the bench's own accuracy: the tees' 1 F and 1 H cost about 1e-4 in S at 10 GHz in EITHER
         // configuration (src/Design/RESOLVED.md); common source reads 1e-9 only because its truth shares the bench's structure.
         Assert.True(Median(itemCg) < 1e-5, itemCg.Line);
-        Assert.True(itemCg.Metrics.First(m => m.Name.StartsWith("|ΔS| 95", StringComparison.Ordinal)).Value < 5e-4, itemCg.Line);
+        Assert.True(itemCg.Metrics.First(m => m.Name.StartsWith("S error 95", StringComparison.Ordinal)).Value < 5e-4, itemCg.Line);
         foreach (string v in new[] { "S11 VSWR max", "S22 VSWR max" }) Assert.InRange(itemCg.Metrics.First(m => m.Name == v).Value, 1, 1.05);
         var dS = itemCg.Data["dS"].RealValues; var vg = itemCg.Data["Vgs"].RealValues; var vd = itemCg.Data["Vds"].RealValues;
         for (int k = 0; k < dS.Length; k++) output.WriteLine($"  Vgs {vg[k]:G4} Vds {vd[k]:G4}: |ΔS| {dS[k]:G3}");

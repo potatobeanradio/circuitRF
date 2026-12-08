@@ -31,15 +31,20 @@ using RfCore.Loadpull;
 
 namespace CircuitRF.Design.Modeling;
 
+/// <summary>What an S point's model bias holds equal to the measurement's (<see cref="ValidationSettings.SBiasAt"/>).</summary>
+public enum SBiasMatch { Current, Voltage }
+
 /// <summary>What one validation item compares.</summary>
 public enum ValidationKind { SParams, DcIv, PulsedIv, PowerSweep, TwoTone, Loadpull }
 
 /// <summary>The tolerances an item passes within (R-mc11-4).</summary>
 public sealed record ValidationTolerances
 {
-    /// <summary>The median and the 95th percentile of |ΔS| over every entry.</summary>
-    public double SMedian { get; init; } = 0.01;
-    public double S95 { get; init; } = 0.03;
+    /// <summary>The median and the 95th percentile of the S error over every graded entry: |ΔS|, relative to |S| where the
+    /// measured entry is larger than 1, S21 and S12 graded up to the measured fT and S11 and S22 to half of it (review 6 —
+    /// 0.01 and 0.03 over the whole band graded Red models a designer reading the plots called excellent).</summary>
+    public double SMedian { get; init; } = 0.03;
+    public double S95 { get; init; } = 0.2;
     /// <summary>RMS ΔId over the set's current range.</summary>
     public double IvRelative { get; init; } = 0.02;
     /// <summary>RMS ΔPout (and ΔIM3, ΔIM5), dB.</summary>
@@ -77,12 +82,17 @@ public sealed record ValidationSettings
     /// <summary>The biases an S item is judged at, each the data's own (Vgs, Vds) to 1 mV (brief-pk-5a R-pk5a-7). Empty: every
     /// bias. A kit judges its model at a few operating biases, not over the whole grid.</summary>
     public IReadOnlyList<(double Vgs, double Vds)> SBiases { get; init; } = [];
-    /// <summary>The band, Hz, an S item is judged over; null: every frequency.</summary>
+    /// <summary>The band, Hz, every entry of an S item is judged over; null: each entry below its share of the set's measured
+    /// fT (<see cref="ModelValidation.ReflectionFtShare"/>), every frequency when the set shows no fT.</summary>
     public (double Low, double High)? SBand { get; init; }
+    /// <summary>What an S point's model bias holds to the measurement: the drain current the S data recorded at that bias
+    /// (the default), or the gate voltage. Near pinch-off a few tens of millivolts of threshold between the DC and the S
+    /// measurement double the current, and the comparison at one Vgs then compares two operating points.</summary>
+    public SBiasMatch SBiasAt { get; init; } = SBiasMatch.Current;
 
     public static ValidationSettings Default { get; } = new();
 
-    private static readonly string[] Keys = ["Tolerances", "DataSets", "MaxHarmonic", "Compression", "CompressionReference", "CompressionType", "SBiases", "SBand"];
+    private static readonly string[] Keys = ["Tolerances", "DataSets", "MaxHarmonic", "Compression", "CompressionReference", "CompressionType", "SBiases", "SBand", "SBiasAt"];
     private static readonly string[] ToleranceKeys = ["SMedian", "S95", "IvRelative", "PowerDb", "EfficiencyPoints", "AmPmDegrees", "ImpedanceVswr", "SVswr", "CompressionDb"];
 
     public static ValidationSettings Parse(JsonNode node, string f)
@@ -145,9 +155,17 @@ public sealed record ValidationSettings
             band = fn is JsonArray { Count: 2 } fa && Real(fa[0]) is { } lo && Real(fa[1]) is { } hi && lo >= 0 && hi > lo ? (lo, hi)
                 : throw new CmcFormatException($"{f}.SBand", "it is not a [low, high] pair of frequencies in Hz, low below high.");
         }
+        var at = SBiasMatch.Current;
+        if (o["SBiasAt"] is { } an)
+        {
+            string r = an.GetValueKind() == System.Text.Json.JsonValueKind.String ? an.GetValue<string>() : "";
+            at = r == "Current" ? SBiasMatch.Current : r == "Voltage" ? SBiasMatch.Voltage
+                : throw new CmcFormatException($"{f}.SBiasAt", $"'{r}' is not Current or Voltage.");
+        }
         return new ValidationSettings
         {
             SBiases = biases,
+            SBiasAt = at,
             SBand = band,
             Tolerances = t,
             DataSets = o["DataSets"] is { } d ? CurrentFitSettings.Names(d, $"{f}.DataSets") : [],
@@ -179,6 +197,7 @@ public sealed record ValidationSettings
         }
         if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
         if (SBand is { } sb) o["SBand"] = new JsonArray(sb.Low, sb.High);
+        if (SBiasAt != SBiasMatch.Current) o["SBiasAt"] = SBiasAt.ToString();
         if (DataSets.Count > 0) o["DataSets"] = new JsonArray([.. DataSets.Select(n => (JsonNode)n)]);
         if (MaxHarmonic != 5) o["MaxHarmonic"] = MaxHarmonic;
         if (Compression != 3) o["Compression"] = Compression;
@@ -463,10 +482,13 @@ public static class ModelValidation
         var measuredAs = set.Conditions.MeasuredAs;
         if (measuredAs == MeasuredConfiguration.CommonDrain) throw new ModelingException(set.Name, TerminalConfiguration.CommonDrainRefusal);
         string device = measuredAs == MeasuredConfiguration.CommonGate ? ctx.Device(intrinsic, "0", "d", "s") : ctx.Device(intrinsic, "g", "d");
+        // The model's gate voltage at each point: the one that draws the drain current the S data recorded there, or the
+        // data's own (SBiasAt).
+        var (vgsAt, matched) = CurrentMatched(ctx, set, nd, points, vgs, vds, measuredAs, ctx.Device(intrinsic, "g", "d"));
         System.Threading.Tasks.Parallel.ForEach(points, Parallel(ctx), k =>
         {
             var p = nd.Points[k];
-            var (lib, tb) = Read(ValidationBench.SParams(set.Name, device, AmbientOf(set, p), vgs[k], vds[k], f, nd.Z0, measuredAs));
+            var (lib, tb) = Read(ValidationBench.SParams(set.Name, device, AmbientOf(set, p), vgsAt[k], vds[k], f, nd.Z0, measuredAs));
             using var nl = new Elaborator(lib).Elaborate(tb);
             var s = SParameterEngine.Run(nl, lib, tb, null, f, HbCircuitRun.Settings())["S"];
             for (int q = 0; q < nf; q++)
@@ -483,11 +505,21 @@ public static class ModelValidation
         if (plane is ReferencePlane.Instrument or ReferencePlane.Probe)
             modelData = PadDeembedding.Load(CmcExtrinsic.Pads(ctx.Doc), ctx.Dir).Embed(modelData, set.Name, ctx.Rc);
 
-        // The band judged (R-pk5a-7): every frequency, or the settings' SBand.
-        var band = Enumerable.Range(0, nf).Where(q => ctx.Settings.SBand is not { } sb || (f[q] >= sb.Low && f[q] <= sb.High)).ToArray();
+        // The band each entry is judged over (R-pk5a-7): the settings' SBand for every entry; else S21 and S12 below the
+        // set's measured fT and S11 and S22 below ReflectionFtShare of it — above, a designer does not lean on the model's
+        // small-signal S, so it is plotted, not graded; every frequency when the set shows no fT (a switch, a cold FET).
+        double ft = measuredAs == MeasuredConfiguration.CommonSource ? MeasuredFt(nd, points) : double.NaN;
+        double fHiTransfer = ctx.Settings.SBand is { } sb0 ? sb0.High : double.IsFinite(ft) ? ft : double.PositiveInfinity;
+        double fHiReflection = ctx.Settings.SBand is { } sb1 ? sb1.High : double.IsFinite(ft) ? ReflectionFtShare * ft : double.PositiveInfinity;
+        double fLo = ctx.Settings.SBand?.Low ?? 0;
+        bool Judged(int q, int e) => f[q] >= fLo && f[q] <= (e is 0 or 3 ? fHiReflection : fHiTransfer);
+        var band = Enumerable.Range(0, nf).Where(q => Judged(q, 1)).ToArray();
         if (band.Length == 0)
             throw new ModelingException(set.Name, $"no frequency of the data ({GHz(f[0])} – {GHz(f[^1])} GHz) is inside the validation's SBand.");
+        int reflections = Enumerable.Range(0, nf).Count(q => Judged(q, 0));
 
+        // Each entry's error: |ΔS|, relative to |S| where the measured entry is larger than 1 — a fixed 0.01 on an S21 of 8
+        // is a 0.1 % tolerance, finer than the measurement repeats, and S21's low band then decided every grade.
         var all = new List<double>();
         var vswr11 = new List<double>();
         var vswr22 = new List<double>();
@@ -495,25 +527,29 @@ public static class ModelValidation
         foreach (int k in points)
         {
             double ss = 0;
-            foreach (int q in band)
+            int count = 0;
+            for (int q = 0; q < nf; q++)
             {
                 int o = (k * nf + q) * 4;
                 for (int e = 0; e < 4; e++)
                 {
-                    double d = Complex.Abs(modelData.S![o + e] - nd.S[o + e]);
+                    if (!Judged(q, e)) continue;
+                    double d = Complex.Abs(modelData.S![o + e] - nd.S[o + e]) / Math.Max(1, Complex.Abs(nd.S[o + e]));
                     all.Add(d);
                     ss += d * d;
+                    count++;
                 }
+                if (!Judged(q, 0)) continue;
                 // The complex VSWR between the two answers, the repository's rule for comparing reflections.
                 vswr11.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o], modelData.S![o]));
                 vswr22.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o + 3], modelData.S![o + 3]));
             }
-            perBias[k] = Math.Sqrt(ss / (band.Length * 4));
+            perBias[k] = count > 0 ? Math.Sqrt(ss / count) : double.NaN;
         }
         all.Sort();
         double median = Quantile(all, 0.5), p95 = Quantile(all, 0.95);
         bool pass = median <= ctx.Tol.SMedian && p95 <= ctx.Tol.S95;
-        double Worst(List<double> v) => v.Any(x => !double.IsFinite(x)) ? double.PositiveInfinity : v.Max();
+        double Worst(List<double> v) => v.Count == 0 ? double.NaN : v.Any(x => !double.IsFinite(x)) ? double.PositiveInfinity : v.Max();
         vswr11.Sort(); vswr22.Sort();
         double max11 = Worst(vswr11), max22 = Worst(vswr22);
         double vswrTol = ctx.Tol.SVswr ?? double.NaN;
@@ -529,18 +565,27 @@ public static class ModelValidation
         ds.Add("dS", new DataCube([point], perBias));
         ds.Add("Vgs", new DataCube([point], [.. nd.Points.Select(p => p.Vgs)]));
         ds.Add("Vds", new DataCube([point], [.. nd.Points.Select(p => p.Vds)]));
-        string line = $"S {set.Name}{(measuredAs == MeasuredConfiguration.CommonSource ? "" : $" ({TerminalConfiguration.Spelling(measuredAs)})")}: |ΔS| median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
+        // The model's own gate voltage where it was moved to the measured current, the data's elsewhere (the plots name it).
+        ds.Add("Vgs.model", new DataCube([point], [.. Enumerable.Range(0, nd.Count).Select(k => matched[k] ? nd.Points[k].Vgs + (vgsAt[k] - vgs[k]) : nd.Points[k].Vgs)]));
+        string line = $"S {set.Name}{(measuredAs == MeasuredConfiguration.CommonSource ? "" : $" ({TerminalConfiguration.Spelling(measuredAs)})")}: S error median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
                       $"max {G(max11)} · S22 median {G(Quantile(vswr22, 0.5))}, max {G(max22)} {Mark(pass)}";
         int k0 = points[0];
         var ambient = points.Select(k => AmbientOf(set, nd.Points[k])).ToList();
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
-            ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0], f, nd.Z0, measuredAs))
+            ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgsAt[k0], vds[k0], f, nd.Z0, measuredAs))
         {
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
-                $"Frequency: {GHz(f[band[0]])} – {GHz(f[band[^1]])} GHz, {band.Length} point(s)" +
-                (band.Length < nf ? $" of the data's {nf}, the validation's SBand" : ""),
+                MatchedText(points, vgs, vgsAt, matched, measuredAs),
+                $"Frequency: {GHz(f[0])} – {GHz(f[^1])} GHz, {nf} point(s); " + (ctx.Settings.SBand is not null
+                    ? $"every entry graded at {band.Length} point(s) of the data's {nf}, {GHz(f[band[0]])} – {GHz(f[band[^1]])} GHz, the validation's SBand"
+                    : double.IsFinite(ft)
+                        ? $"graded: S21 and S12 up to {GHz(Math.Min(ft, f[^1]))} GHz (the measured fT is {GHz(ft)} GHz), S11 and S22 up to " +
+                          $"{GHz(Math.Min(ReflectionFtShare * ft, f[^1]))} GHz (fT × {G(ReflectionFtShare)}); above, plotted, not graded"
+                        : "every frequency graded (the data shows no fT)") +
+                (reflections == 0 ? "; no S11 or S22 point is graded" : ""),
+                "Error: |ΔS| per entry, relative to |S| where the measured entry is larger than 1 (S21 in gain), so a gain entry is judged by its relative error",
                 $"Ports: {G(nd.Z0)} Ω, bias through ideal tees (1 H, 1 F)" +
                 (plane is ReferencePlane.Instrument or ReferencePlane.Probe ? $"; the model's S re-embedded in the pads to the {Plane(plane)} plane" : ""),
                 Ambient(ctx, ambient),
@@ -548,7 +593,7 @@ public static class ModelValidation
             ],
             Metrics =
             [
-                new("|ΔS| median", median, ctx.Tol.SMedian, ""), new("|ΔS| 95th percentile", p95, ctx.Tol.S95, ""),
+                new("S error median", median, ctx.Tol.SMedian, ""), new("S error 95th percentile", p95, ctx.Tol.S95, ""),
                 new("S11 VSWR max", max11, vswrTol, ""), new("S22 VSWR max", max22, vswrTol, ""),
             ],
             Count = points.Length,
@@ -559,6 +604,103 @@ public static class ModelValidation
     /// The S points the item is judged at (R-pk5a-7): every one, or each of the settings' SBiases, matched to the data's own
     /// bias within 1 mV. A stated bias the data does not hold is a refusal naming the nearest it does.
     /// </summary>
+    /// <summary>The share of the measured fT up to which an S item grades S11 and S22 (S21 and S12 to fT itself).</summary>
+    public const double ReflectionFtShare = 0.5;
+    /// <summary>An S point is moved to its recorded drain current only above this share of the set's largest — below it the
+    /// recorded current is leakage, and no bias reproduces it.</summary>
+    internal const double MatchFloor = 1e-3;
+    /// <summary>The furthest an S point's gate voltage is moved to draw its recorded current, V; a larger move is not a
+    /// threshold drift, so the point stays at its own Vgs and the conditions say so.</summary>
+    internal const double MatchMaxShift = 0.25;
+
+    /// <summary>
+    /// The device's fT as the S data measures it, Hz: at each point with current gain (|h21| ≥ 10 at the bottom of the band),
+    /// the median of |h21|·f over the frequencies where |h21| is 2 to 10 — the −20 dB/decade the short-circuit current gain
+    /// falls along — and over the points, the median of the three highest. NaN when no point has the gain.
+    /// </summary>
+    internal static double MeasuredFt(NormalisedData nd, IReadOnlyList<int> points)
+    {
+        double[] f = nd.FrequenciesHz!;
+        int nf = f.Length;
+        var fts = new List<double>();
+        foreach (int k in points)
+        {
+            double H(int q)
+            {
+                int o = (k * nf + q) * 4;
+                Complex s11 = nd.S![o], s12 = nd.S[o + 1], s21 = nd.S[o + 2], s22 = nd.S[o + 3];
+                return Complex.Abs(-2 * s21 / ((1 - s11) * (1 + s22) + s12 * s21));
+            }
+            if (!(H(0) >= 10)) continue;
+            var x = new List<double>();
+            for (int q = 0; q < nf; q++)
+                if (H(q) is var h && h >= 2 && h <= 10) x.Add(h * f[q]);
+            if (x.Count < 2) continue;
+            x.Sort();
+            fts.Add(Quantile(x, 0.5));
+        }
+        if (fts.Count == 0) return double.NaN;
+        fts.Sort();
+        return Quantile(fts.TakeLast(3).ToList(), 0.5);
+    }
+
+    /// <summary>
+    /// Each S point's model gate voltage (<see cref="ValidationSettings.SBiasAt"/>): with Current, the one at which a DC solve
+    /// of the model draws the drain current the data recorded at that bias, found within <see cref="MatchMaxShift"/> of the
+    /// data's own; the data's own where the setting is Voltage, the set was not measured common source, the point records
+    /// no current or only leakage, or no gate voltage that near draws it.
+    /// </summary>
+    private static (double[] VgsAt, bool[] Matched) CurrentMatched(Context ctx, CmcDataSet set, NormalisedData nd, int[] points,
+                                                                   double[] vgs, double[] vds, MeasuredConfiguration measuredAs, string device)
+    {
+        var at = (double[])vgs.Clone();
+        var matched = new bool[nd.Count];
+        if (ctx.Settings.SBiasAt != SBiasMatch.Current || measuredAs != MeasuredConfiguration.CommonSource) return (at, matched);
+        var recorded = points.Where(k => double.IsFinite(nd.Points[k].Id)).ToArray();
+        if (recorded.Length == 0) return (at, matched);
+        double floor = MatchFloor * recorded.Max(k => Math.Abs(nd.Points[k].Id));
+        var settings = HbCircuitRun.Settings();
+        System.Threading.Tasks.Parallel.ForEach(recorded.Where(k => Math.Abs(nd.Points[k].Id) >= floor && Math.Abs(vds[k]) > 1e-6),
+                                                Parallel(ctx), k =>
+        {
+            double target = nd.Points[k].Id, ambient = AmbientOf(set, nd.Points[k]);
+            double Id(double v)
+            {
+                var (lib, tb) = Read(ValidationBench.Dc(set.Name, device, ambient, v, vds[k]));
+                using var nl = new Elaborator(lib).Elaborate(tb);
+                var r = NonlinearDcEngine.Run(nl, settings);
+                return r.Converged ? r.ProbeCurrents["IPD"] - target : double.NaN;
+            }
+            // Drain current rises with gate voltage: bracket within the window, then bisect to 0.1 mV.
+            double lo = vgs[k] - MatchMaxShift, hi = vgs[k] + MatchMaxShift, fLo = Id(lo), fHi = Id(hi);
+            if (!(fLo <= 0 && fHi >= 0)) return;
+            for (int n = 0; n < 30 && hi - lo > 1e-4; n++)
+            {
+                double mid = 0.5 * (lo + hi), fm = Id(mid);
+                if (!double.IsFinite(fm)) return;
+                if (fm <= 0) lo = mid; else hi = mid;
+            }
+            at[k] = 0.5 * (lo + hi);
+            matched[k] = true;
+        });
+        ctx.Rc?.ThrowIfCancellationRequested();
+        return (at, matched);
+    }
+
+    /// <summary>The condition line saying where the model's gate voltage was moved to the measured current, and how far.</summary>
+    private static string MatchedText(int[] points, double[] vgs, double[] at, bool[] matched, MeasuredConfiguration measuredAs)
+    {
+        if (measuredAs != MeasuredConfiguration.CommonSource) return "Bias: the model at the data's gate voltage (not measured common source)";
+        var moved = points.Where(k => matched[k]).Select(k => at[k] - vgs[k]).ToList();
+        if (moved.Count == 0) return "Bias: the model at the data's gate voltage (no recorded drain current to match)";
+        var abs = moved.Select(Math.Abs).Order().ToList();
+        int big = moved.Select((d, i) => (d, i)).MaxBy(x => Math.Abs(x.d)).i;
+        int kBig = points.Where(k => matched[k]).ElementAt(big);
+        return $"Bias: the model at the drain current the S data recorded (same Idq, not same Vgs) at {moved.Count} of {points.Length} point(s) — " +
+               $"its gate voltage moved by a median {G(1e3 * Quantile(abs, 0.5))} mV, at most {G(1e3 * moved[big])} mV (at Vgs {G(vgs[kBig])} V); " +
+               "the rest at the data's gate voltage (leakage only, or no gate voltage within " + $"{G(1e3 * MatchMaxShift)} mV draws it)";
+    }
+
     private static int[] SelectedBiases(Context ctx, CmcDataSet set, NormalisedData nd, int[] points)
     {
         if (ctx.Settings.SBiases.Count == 0) return points;

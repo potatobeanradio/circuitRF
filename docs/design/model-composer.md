@@ -1282,7 +1282,14 @@ The report has two readers — the model's developer and its user, the designer,
   `ReportGrades.WarnFactor` = 2× of it: Yellow; beyond: Red) and, apart, its convergence (none failed: Green; up to 5 %:
   Yellow; more: Red). Rth is banded at 10 % / 25 %, a charge's RMS at 2 % / 5 % of its range, a PA class's disc
   convergence at 95 % / 75 % (Red when the class's own load fails). A set validation could not compare is Yellow
-  ("not checked"). The overall grade is the worst row.
+  ("not checked"). The overall grade (`ReportGrades.Overall`, review 6): core sections DC, Charge, S, Thermal each at the
+  row covering `CoreShare` = 80 % of theirs (the worst, up to four rows), the overall the worst of them; Large signal,
+  the PA classes together and Notes each at their median row (the better middle), capping at Yellow. An S item's error
+  is |ΔS| / max(1, |S_meas|), S21/S12 graded to the set's measured fT (`ModelValidation.MeasuredFt`: at points with
+  |h21| ≥ 10 at the band's foot, the median of |h21|·f where |h21| is 2–10; the median of the three highest points) and
+  S11/S22 to `ReflectionFtShare` = ½ of it; `SBand` replaces both limits. Each point is biased at its recorded drain
+  current (`SBiasAt: Current`, ±0.25 V, above 0.1 % of the set's largest current). Defaults SMedian 0.03, S95 0.2.
+  The DC section adds gm against Vgs at the nominal Vds (`Transconductance`), reported only.
 - **Where the model is supported by data**: the drain current's and the charges' training domains (the hull of their
   training points, intrinsic), the hottest I–V point, the temperature mode, the checked frequency span, whether any
   large-signal data was compared, and what extrapolation does.

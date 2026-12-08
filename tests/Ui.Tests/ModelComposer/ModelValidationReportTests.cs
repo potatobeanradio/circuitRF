@@ -114,7 +114,7 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         var card = report.Card;
         Assert.Contains(card.Scores, r => r.Test == "S-parameters 'bias'");
         Assert.Contains(card.Scores, r => r.Section == "Class F" && r.Test.StartsWith("HB convergence", StringComparison.Ordinal));
-        Assert.Equal(card.Scores.Max(r => r.Grade), card.Overall);
+        Assert.Equal(ReportGrades.Overall(card.Scores), card.Overall);
         var bias = Assert.Single(card.Coverage);
         Assert.Contains("checked", bias.UsedFor);
         Assert.Equal("-1.5, -0.6, 0 V", bias.Vgs);
@@ -210,5 +210,21 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         Assert.Equal(Grade.Green, ReportGrades.Convergence(0, 100));
         Assert.Equal(Grade.Yellow, ReportGrades.Convergence(5, 100));
         Assert.Equal(Grade.Red, ReportGrades.Convergence(6, 100));
+    }
+
+    [Fact]
+    public void Overall_IsTheWorstCoreSection_TheSupportingOnesLowerItToYellowAtMost()
+    {
+        static ScoreRow R(string section, Grade g) => new(section, "t", "", g, "");
+        // A single size: a Red large-signal row beside a Green one leaves the overall Green; a Yellow charge makes it Yellow.
+        Assert.Equal(Grade.Green, ReportGrades.Overall([R("DC", Grade.Green), R("S", Grade.Green), R("Large signal", Grade.Green), R("Large signal", Grade.Red)]));
+        Assert.Equal(Grade.Yellow, ReportGrades.Overall([R("DC", Grade.Green), R("Charge", Grade.Yellow), R("Large signal", Grade.Green)]));
+        // Every PA class Red: Yellow, never Red; a core Red is Red.
+        Assert.Equal(Grade.Yellow, ReportGrades.Overall([R("DC", Grade.Green), R("Class B", Grade.Red), R("Class F", Grade.Red)]));
+        Assert.Equal(Grade.Red, ReportGrades.Overall([R("S", Grade.Red), R("Large signal", Grade.Green)]));
+        // A family: one Red DC row of ten does not decide the section; three do.
+        var dc = Enumerable.Repeat(R("DC", Grade.Green), 9).Append(R("DC", Grade.Red)).ToList();
+        Assert.Equal(Grade.Green, ReportGrades.Overall(dc));
+        Assert.Equal(Grade.Red, ReportGrades.Overall([.. dc.Skip(2), R("DC", Grade.Red), R("DC", Grade.Red)]));
     }
 }

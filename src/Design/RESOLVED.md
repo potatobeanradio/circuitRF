@@ -33994,3 +33994,19 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   measures. The bound report now names the worst bias, so a disagreement is located rather than only counted. Left:
   the switch's Cds falls from 1.25 pF at Vds = 0 to ~0.2 pF by 0.3 V and overshoots to −17 fF at 0.08 V; capping the
   Vds = 0 value would remove it and would change the on-state S fit, so it is the owner's call.
+
+## Model report: charges NaN over several ambients; S compared at one Vgs across a threshold shift (review 6)
+
+- **A family's Charge section read NaN** when the size it judges was measured at several ambients: `OneSize` kept one
+  size but every temperature, so the data's line integral interpolated through coincident (vgs, vds) sites carrying
+  different capacitances, which is singular. The report now compares against the points nearest 25 °C only
+  (`ChargeData.AtTemperature`), the temperature the model's charges are evaluated at.
+- **S at the same Vgs compared two operating points near pinch-off.** The S data's recorded drain current there can run
+  twice the DC data's at the same voltage (a few tens of millivolts of threshold between the two measurements), and
+  the worst S21 misses sat exactly there. Each S point is now biased at its recorded current (`SBiasAt`, default
+  `Current`); the conditions report how far Vgs moved.
+- **The S error measure graded gain entries at a fraction of a percent**: |ΔS| ≤ 0.01 on an S21 of 8 is 0.1 %. An entry
+  larger than 1 is now judged relative to |S|, S21/S12 up to the measured fT and S11/S22 to half of it.
+- **An isothermal model fitted to DC data with self-heating has a negative output conductance at high power**, and at
+  the bottom of the band its |S22| exceeds 1 where the measured reflection does not. The validation shows it; the cure
+  is in the model (self-heating, or `IdRF` dispersion fitted to the RF Gm/Gds), not in the report.

@@ -96,6 +96,27 @@ public sealed class ChargeData
         Resistive = Resistive,
     };
 
+    /// <summary>
+    /// The points measured at the temperature nearest <paramref name="celsius"/> only — this data when it holds one. A set
+    /// measured at several ambients puts several capacitances at one bias, and an interpolant through coincident sites
+    /// is singular: the report's line integral over all of them read NaN.
+    /// </summary>
+    public ChargeData AtTemperature(double celsius)
+    {
+        if (!HasT) return this;
+        double[] temps = T!;
+        double nearest = temps.MinBy(t => Math.Abs(t - celsius));
+        int[] keep = [.. Enumerable.Range(0, X.Count).Where(k => Math.Abs(temps[k] - nearest) < 0.5)];
+        T[] Pick<T>(IReadOnlyList<T> v) => [.. keep.Select(k => v[k])];
+        var x = Pick(X);
+        return new ChargeData
+        {
+            X = x, C11 = Pick(C11), C12 = Pick(C12), C21 = Pick(C21), C22 = Pick(C22), Weight = Pick(Weight),
+            Domain = DomainOf(x), TemperatureC = nearest, Phi = Phi is null ? null : Pick(Phi), Traps = Traps,
+            Resistive = Resistive is null ? null : Pick(Resistive),
+        };
+    }
+
     /// <summary>The span of <see cref="T"/>, °C.</summary>
     public (double Lo, double Hi) TSpan => HasT ? (T!.Min(), T!.Max()) : (TemperatureC, TemperatureC);
 

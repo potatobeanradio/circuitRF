@@ -243,7 +243,10 @@ public static class ModelValidationReport
         var sections = new List<ReportSection>();
         PaBiasPoint? paBias = null;
         if (options.Dc && validation.Items.Any(i => i.Kind is ValidationKind.DcIv or ValidationKind.PulsedIv))
-            sections.Add(FromItems("DC", validation.Items.Where(i => i.Kind is ValidationKind.DcIv or ValidationKind.PulsedIv)));
+        {
+            var dcItems = validation.Items.Where(i => i.Kind is ValidationKind.DcIv or ValidationKind.PulsedIv).ToList();
+            sections.Add(Transconductance(FromItems("DC", dcItems), dcItems, NominalVds(ctx, options)));
+        }
         if (options.Thermal && ctx.Model.Thermal is { } th && Thermal(ctx.Doc, ctx.Data, ctx.Intrinsic, program, th) is { } thermal)
             sections.Add(thermal);
         if (options.Charge || options.CapacitanceSlices)
@@ -256,7 +259,8 @@ public static class ModelValidationReport
             if (ChargeFit.Record(doc)?.Typed is { } typed) sections.Add(Note("Charge", $"Charge: typed — {typed.Text}."));
             else
             {
-                try { charges = ChargeFit.Gather(doc, data, chargeIntrinsic, ChargeFit.Settings(doc), []); }
+                // The charges are compared at 25 °C (ChargeSurface), so against the points measured nearest it only.
+                try { charges = ChargeFit.Gather(doc, data, chargeIntrinsic, ChargeFit.Settings(doc), []).AtTemperature(25); }
                 catch (ModelingException ex) { sections.Add(Note("Charge", $"Charge: not reported — {ex.Message}")); }
             }
             if (charges is not null)
@@ -472,6 +476,62 @@ public static class ModelValidationReport
             scores.Add(ReportGrades.Row(name, item));
         }
         return new ReportSection(name, ds, lines, files) { Conditions = conditions, Scores = scores };
+    }
+
+    /// <summary>The drain voltage the report calls nominal: the one its options state, a measured large-signal set's, else
+    /// half the largest measured — the PA sections' own rule.</summary>
+    private static double NominalVds(ModelValidation.Context ctx, ReportOptions o) =>
+        o.Vds ?? ModelValidation.MeasuredPaConditions(ctx)?.C.Vds ?? DefaultVds(ctx.Data);
+
+    /// <summary>A transfer sweep needs this many gate voltages at the nominal Vds for its gm to be differenced.</summary>
+    internal const int GmMinPoints = 12;
+
+    /// <summary>
+    /// gm against Vgs at the nominal drain voltage, measured against the model, for every DC set that sweeps the gate finely
+    /// there (<see cref="GmMinPoints"/>): both the central difference of their own drain currents at the set's measured
+    /// Vds nearest the nominal one, so the model's gm is its DC gm, self-heating included, as the measurement's is. Reported,
+    /// not graded — the Id row grades the same data. Cubes <c>&lt;set&gt;.gm.{Vgs,meas,model,Vds}</c>, siemens.
+    /// </summary>
+    internal static ReportSection Transconductance(ReportSection dc, IReadOnlyList<ValidationItem> items, double nominalVds)
+    {
+        var lines = new List<string>(dc.Lines);
+        var conditions = new List<string>(dc.Conditions);
+        bool any = false;
+        foreach (var item in items.Where(i => i.Kind == ValidationKind.DcIv))
+        {
+            var d = item.Data;
+            if (!d.Contains("Vgs") || !d.Contains("Vds") || !d.Contains("Id.meas") || !d.Contains("Id.model")) continue;
+            double[] g = d["Vgs"].RealValues, v = d["Vds"].RealValues, im = d["Id.meas"].RealValues, io = d["Id.model"].RealValues;
+            var vdsValues = v.Select(x => Math.Round(x, 3)).Distinct().ToList();
+            if (vdsValues.Count == 0) continue;
+            double vds = vdsValues.MinBy(x => Math.Abs(x - nominalVds));
+            var at = Enumerable.Range(0, g.Length).Where(k => Math.Abs(v[k] - vds) < 1e-3 && double.IsFinite(im[k]) && double.IsFinite(io[k]))
+                               .GroupBy(k => Math.Round(g[k], 4)).Select(x => x.First()).OrderBy(k => g[k]).ToArray();
+            if (at.Length < GmMinPoints) continue;
+            int n = at.Length - 2;
+            var x = new double[n]; var gm = new double[n]; var gmModel = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                int a = at[i], c = at[i + 1], b = at[i + 2];
+                double dv = g[b] - g[a];
+                (x[i], gm[i], gmModel[i]) = (g[c], (im[b] - im[a]) / dv, (io[b] - io[a]) / dv);
+            }
+            var axis = new Axis("gmpoint", [.. Enumerable.Range(0, n).Select(i => (double)i)]);
+            dc.Data.Add($"{item.Set}.gm.Vgs", new DataCube([axis], x));
+            dc.Data.Add($"{item.Set}.gm.meas", new DataCube([axis], gm));
+            dc.Data.Add($"{item.Set}.gm.model", new DataCube([axis], gmModel));
+            dc.Data.Add($"{item.Set}.gm.Vds", new DataCube([new Axis("one", [0.0])], [vds]));
+            int pm = Array.IndexOf(gm, gm.Max()), po = Array.IndexOf(gmModel, gmModel.Max());
+            double rms = Math.Sqrt(gm.Zip(gmModel, (p, q) => (q - p) * (q - p)).Average());
+            lines.Add($"gm {item.Set} at Vds {G(vds)} V: peak measured {G(1e3 * gm[pm])} mS at Vgs {G(x[pm])} V, model {G(1e3 * gmModel[po])} mS " +
+                      $"at Vgs {G(x[po])} V ({(gmModel[po] / gm[pm] - 1) * 100:+0.#;−0.#;0} %); RMS difference {G(100 * rms / gm[pm])} % of the measured peak");
+            any = true;
+        }
+        if (any)
+            conditions.Add($"gm against Vgs: at the measured Vds nearest the nominal {G(nominalVds)} V (the PA sections' drain voltage), " +
+                           "the central difference of the measured and of the model's drain currents over the gate sweep — DC gm, self-heating " +
+                           "included on both sides; reported, not graded");
+        return dc with { Lines = lines, Conditions = conditions };
     }
 
     // ── Large signal against measurement ─────────────────────────────────────

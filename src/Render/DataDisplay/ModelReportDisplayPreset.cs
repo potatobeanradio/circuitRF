@@ -239,8 +239,24 @@ public static class ModelReportDisplayPreset
                 Trace(src, $"{g}.{set}.Id.model", point, x: $"{g}.{set}.{x}", colour: 1, marker: MarkerType.Cross, size: 0.9, label: "model"));
             plot.Legend = LegendPlacement.Below;
             plots.Add(plot);
+            if (ds.Contains($"{set}.gm.meas")) plots.Add(Gm(ds, g, src, set));
         }
         return plots;
+    }
+
+    /// <summary>gm against Vgs at the nominal drain voltage, beside its set's I–V plot.</summary>
+    private static PlotContainerConfig Gm(DataSet ds, string g, string src, string set)
+    {
+        {
+            var gp = new[] { new AxisSlice("gmpoint", AxisRole.KeepAsX, 0) };
+            double vds = ds[$"{set}.gm.Vds"].RealValues[0];
+            var plot = Rect(FormattableString.Invariant($"gm {set} · Vds {vds:G3} V"), "Vgs (V)", "gm (S)",
+                Trace(src, $"{g}.{set}.gm.meas", gp, x: $"{g}.{set}.gm.Vgs", colour: 0, marker: MarkerType.Circle, size: 1.6, label: "measured"),
+                Trace(src, $"{g}.{set}.gm.model", gp, x: $"{g}.{set}.gm.Vgs", colour: 1, line: true, label: "model"));
+            plot.Traces = LinesOnTop(plot.Traces);
+            plot.Legend = LegendPlacement.Below;
+            return plot;
+        }
     }
 
     private static List<PlotContainerConfig> Thermal(string g, string src)
@@ -301,9 +317,13 @@ public static class ModelReportDisplayPreset
         {
             int[] picked = ds.Contains($"{set}.Picked") ? [.. ds[$"{set}.Picked"].RealValues.Select(v => (int)v)] : [0];
             double[] vgs = ds[$"{set}.Vgs"].RealValues, vds = ds[$"{set}.Vds"].RealValues;
+            double[] vgsModel = ds.Contains($"{set}.Vgs.model") ? ds[$"{set}.Vgs.model"].RealValues : vgs;
             foreach (int k in picked)
             {
-                string bias = FormattableString.Invariant($"Vgs {vgs[k]:G3} V, Vds {vds[k]:G3} V");
+                // Where the model was biased to the measured drain current, its own gate voltage beside the data's.
+                string bias = Math.Abs(vgsModel[k] - vgs[k]) >= 5e-4
+                    ? FormattableString.Invariant($"Vgs {vgs[k]:G3} V (model {vgsModel[k]:G3} V, same Id), Vds {vds[k]:G3} V")
+                    : FormattableString.Invariant($"Vgs {vgs[k]:G3} V, Vds {vds[k]:G3} V");
                 AxisSlice[] At(int i, int j) =>
                 [
                     new AxisSlice("point", AxisRole.PinToIndex, k), new AxisSlice("freq", AxisRole.KeepAsX, 0),

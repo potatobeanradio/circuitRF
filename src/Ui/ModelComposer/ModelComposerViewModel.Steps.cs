@@ -774,7 +774,7 @@ public sealed partial class ModelComposerViewModel
         };
         string Tol(CmcDataSet s) => s.Kind switch
         {
-            DataSetKind.SParams or DataSetKind.PulsedSParams => $"|ΔS| median {Num(t.SMedian)}, 95 % {Num(t.S95)}",
+            DataSetKind.SParams or DataSetKind.PulsedSParams => $"S error median {Num(t.SMedian)}, 95 % {Num(t.S95)}",
             DataSetKind.DcIv or DataSetKind.PulsedIv => $"Id {Num(100 * t.IvRelative)} % of range",
             DataSetKind.LargeSignal => $"{Num(t.PowerDb)} dB, {Num(t.EfficiencyPoints)} pts, {Num(t.AmPmDegrees)}°, VSWR {Num(t.ImpedanceVswr)}" +
                                        $" · loadpull at P-{Num(settings.Compression)}dB" +
@@ -800,7 +800,7 @@ public sealed partial class ModelComposerViewModel
         if (Tolerances.Count == 0)
             foreach (var (key, unit, tip) in new[]
                      {
-                         ("SMedian", "", "Median |ΔS| over every point and frequency"), ("S95", "", "95th percentile of |ΔS|"),
+                         ("SMedian", "", "Median S error: |ΔS|, relative where |S| > 1; S21/S12 to fT, S11/S22 to fT/2"), ("S95", "", "95th percentile of the S error"),
                          ("IvRelative", "%", "RMS drain-current error, % of its range"), ("PowerDb", "dB", "Pout and gain error"),
                          ("EfficiencyPoints", "pts", "PAE and efficiency error, percentage points"),
                          ("AmPmDegrees", "°", "AM/PM error at compression, degrees"),
