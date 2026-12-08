@@ -46,6 +46,14 @@ public static class PeripheryScaling
         _ => throw new ArgumentException($"'{rule}' is not a known scaling rule.", nameof(rule)),
     };
 
+    /// <summary>
+    /// The core's factor at <paramref name="n"/> fingers of <paramref name="widthRatio"/> × W0, for a model measured at
+    /// <paramref name="n0"/> × W0 with a width offset of <paramref name="offsetRatio"/> × W0 (ΔW / W0, 0 for none):
+    /// <c>N·(W + ΔW) / (N0·(W0 + ΔW))</c>, the drawn periphery ratio when ΔW is 0.
+    /// </summary>
+    public static double CoreFactor(int n, int n0, double widthRatio, double offsetRatio) =>
+        (double)n / n0 * (offsetRatio == 0 ? widthRatio : (widthRatio + offsetRatio) / (1.0 + offsetRatio));
+
     /// <summary>The rule's factor as text in <c>N</c>, <c>N0</c>, <c>W</c>, <c>W0</c>, for a report.</summary>
     public static string Formula(string rule) => rule switch
     {

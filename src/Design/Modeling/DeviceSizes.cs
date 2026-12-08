@@ -20,6 +20,10 @@ namespace CircuitRF.Design.Modeling;
 /// <summary>A transistor's size: its finger count and unit gate width (metres).</summary>
 public sealed record DeviceSize(int Fingers, double UnitWidth)
 {
+    /// <summary>The core's width offset ΔW, metres, carried by a document's BASE size (<see cref="DeviceSizes.Base"/>) so
+    /// that <see cref="DeviceSizes.Ratio"/> against it is the core's factor; 0 on every other size.</summary>
+    public double WidthOffset { get; init; }
+
     /// <summary>The total periphery N·W, metres.</summary>
     public double Periphery => Fingers * UnitWidth;
 
@@ -38,7 +42,9 @@ public static class DeviceSizes
 {
     /// <summary>The document's base periphery as a size, or null when it is not set.</summary>
     public static DeviceSize? Base(CmcDocument doc) =>
-        doc.BasePeriphery is { } bp && CmodelFile.UnitWidthMetres(bp.UnitWidth) is { } w and > 0 ? new DeviceSize(bp.Fingers, w) : null;
+        doc.BasePeriphery is { } bp && CmodelFile.UnitWidthMetres(bp.UnitWidth) is { } w and > 0
+            ? new DeviceSize(bp.Fingers, w) { WidthOffset = bp.WidthOffset is null || !double.IsFinite(bp.WidthOffsetMetres) ? 0.0 : bp.WidthOffsetMetres }
+            : null;
 
     /// <summary>
     /// The size a point was measured at: the pattern's <c>{n}</c> and <c>{w}</c>, else the set's conditions, else the base.
@@ -102,7 +108,8 @@ public static class DeviceSizes
 
     /// <summary>A size's periphery ratio N·W / (N0·W0) against <paramref name="b"/>: what its core's currents, admittances and
     /// charges are divided by to be the base core's.</summary>
-    public static double Ratio(DeviceSize size, DeviceSize b) => (double)size.Fingers / b.Fingers * (size.UnitWidth / b.UnitWidth);
+    public static double Ratio(DeviceSize size, DeviceSize b) =>
+        PeripheryScaling.CoreFactor(size.Fingers, b.Fingers, size.UnitWidth / b.UnitWidth, b.WidthOffset / b.UnitWidth);
 
     /// <summary>A rule's factor at <paramref name="size"/> for a network written at <paramref name="b"/>.</summary>
     public static double Factor(string rule, DeviceSize size, DeviceSize b) =>

@@ -34010,3 +34010,25 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
 - **An isothermal model fitted to DC data with self-heating has a negative output conductance at high power**, and at
   the bottom of the band its |S22| exceeds 1 where the measured reflection does not. The validation shows it; the cure
   is in the model (self-heating, or `IdRF` dispersion fitted to the RF Gm/Gds), not in the report.
+
+## Families of sizes: resistance rules chosen by cost, the width offset, the on-state Cds ceiling (review 6 refits)
+
+- **A cost-only rule choice can scale a drain resistance `perFinger`.** In a family built from one size's fit plus
+  `model scale`, a base Rs on its lower bound (no cold forward point) has no say in the cost, and Rd can come out
+  growing with the finger count, halving the largest sizes' linear current. Stating the resistances' rules
+  (`Network.Fit.StatedRules`; Rs, Rd `perPeripheryInverse`, Rg `perWidthPerFingerInverse`) and fitting the network
+  jointly brought every size's DC within the Green tolerance. `StatedRules` lives in `Network.Fit`, not in `Steps` — a
+  `Steps.Network` block is kept as written and ignored.
+- **`BasePeriphery.WidthOffset` (ΔW).** Measured current per drawn width falls as the unit width grows: the finger ends
+  conduct. `N·(W + ΔW)/(N0·(W0 + ΔW))` with a ΔW of a few micrometres fits the sizes' ratios closely. One formula
+  (`PeripheryScaling.CoreFactor`) serves the core, `DeviceSizes.Ratio` and the Verilog-A `kN`, so a fit, a validation
+  and an export cannot disagree about it; the network and thermal rules stay on the drawn periphery.
+- **An on-state Cds at Vds = 0 several times anything measured elsewhere** was followed by the charge fit: the line
+  integral from the anchor carried that step into Qd at every bias beyond. Holding the target at resistive biases
+  between 0 and the largest Cds measured where the channel does not conduct (`ChargeData.ResistiveCdsCeiling`) cut the
+  Qd error several-fold and left the on-state S fit unchanged; the power sweeps should be re-checked after it.
+- **Fitting `IdRF` cures an isothermal model's |S22| > 1** at the bottom of the band, and keeps the PA classes
+  converging with the `Tangent` extrapolation; it can move the power sweeps either way, so re-check them.
+- **An S set with no Vds = 0 point cannot fit the network free**, and adding a lower-band set of the same device with
+  cold points did not rescue it: values went to their bounds and the charges and PA convergence got worse. Keep the
+  network the lower-band document fitted, locked, as `model-data`'s pitfalls already say.

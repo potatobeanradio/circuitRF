@@ -526,9 +526,11 @@ data itself is negative, the network is wrong: see <a href="model-data.html#pitf
 where the bounds were held and any they still cross, with the worst bias. A charge that also takes <code>T</code> or trap
 states has none.</li>
 <li>Where the channel conducts as a resistor (gds above gm, as at low Vds with the channel on), no drain capacitance is
-measured: a few pH of series inductance moves Cds by hundreds of fF either way. There <code>Qd</code>'s target Cds is taken
-as no less than zero, and C21's and C22's RMS errors leave those points out. The report states how many there were
-and how many were raised.</li>
+measured: a few pH of series inductance moves Cds by hundreds of fF either way. There <code>Qd</code>'s target Cds is held
+between zero and the largest Cds measured where the channel does not conduct, and C21's and C22's RMS errors leave
+those points out. A switch's on-state Cds at Vds = 0 can read five times anything measured elsewhere; followed, it
+puts a step into <code>Qd</code> that the line integral carries to every bias beyond it. The report states how many points
+there were and how many were raised.</li>
 </ol>
 <p>The result is one function per terminal, so the model conserves charge whatever the data. When the measured
 capacitances are not the derivatives of one function (their curl, which Check (a) reads, is not zero), the fit is the
@@ -1240,7 +1242,7 @@ and <code>W</code> (one finger's width, with its unit, <code>75 um</code>; blank
 <tbody>
 <tr>
 <td>The core (<code>Id</code>, <code>Ig</code>, <code>Qg</code>, <code>Qd</code>)</td>
-<td><code>N·W/(N0·W0)</code></td>
+<td><code>N·W/(N0·W0)</code>, or <code>N·(W + ΔW)/(N0·(W0 + ΔW))</code> with a width offset</td>
 </tr>
 <tr>
 <td>A network value, by its rule</td>
@@ -1300,6 +1302,17 @@ and <code>W</code> (one finger's width, with its unit, <code>75 um</code>; blank
 <p>A new document's stock network starts with the gate resistance <code>perWidthPerFingerInverse</code>, the source and drain
 resistances <code>perPeripheryInverse</code>, and (GaN two-shell) the inner capacitances <code>perPeriphery</code>; everything else is
 <code>fixed</code>. Every rule can be changed per value. <code>m</code> places whole devices in parallel, so <code>m=2 N=8</code> is two 8-finger devices.</p>
+<p><strong>Width offset.</strong> Fingers conduct a little beyond their drawn width, at their ends, so a family of several unit widths
+carries more current per drawn millimetre on its narrow fingers than on its wide ones. Measured at the same bias, the
+current per drawn width falls as W grows, by roughly <code>(W + ΔW)/W</code>. <code>BasePeriphery.WidthOffset</code> states ΔW (<code>&quot;1.5 um&quot;</code>),
+and the core then scales by <code>N·(W + ΔW)/(N0·(W0 + ΔW))</code>; at the base size nothing changes. In a document of several sizes
+the current fit reports the ΔW its sizes' currents follow, when it differs from the one in use: set it and fit again.
+The largest sizes' own self-heating also lowers their current, so an offset read where they dominate comes out too large.</p>
+<p><strong>Rules a fit should not choose.</strong> The rules that carry the source, drain and gate resistances follow from the device's
+geometry: the source and drain resistances <code>perPeripheryInverse</code>, the gate resistance <code>perWidthPerFingerInverse</code>. A rule
+chosen by cost alone can be a different one that fits the measured sizes about as well and scales wrongly beyond them:
+a drain resistance scaled <code>perFinger</code> grows with the finger count and can halve a large device's linear current. Name
+the resistances in the network fit's <code>StatedRules</code> and let it choose only the pad capacitances and the inductances.</p>
 <p><strong>Rules from several sizes.</strong> Fit each measured size as its own <code>.cmc</code> (the network step at least), then
 <code>model scale &lt;base.cmc&gt; --sizes &lt;a.cmc&gt;,&lt;b.cmc&gt;</code> (<code>model noun=scale path=… sizes=[…]</code>) chooses each network value's
 rule from the sizes and writes it into the base document. The report gives each value's rule, its RMS error across the

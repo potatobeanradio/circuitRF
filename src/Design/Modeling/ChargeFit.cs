@@ -56,7 +56,7 @@ public sealed class ChargeData
     /// <summary>
     /// Each point: whether the channel conducts as a resistor there (<see cref="NetworkFit.ConductsAsResistor"/>), where no
     /// lumped drain capacitance is measured (a few pH of series inductance moves Cds by hundreds of fF): Qd's target Cds is
-    /// never negative there (<see cref="DrainC22"/>), and the drain row's error leaves those points out. Null when unknown
+    /// held between zero and the largest Cds measured elsewhere there (<see cref="DrainC22"/>), and the drain row's error leaves those points out. Null when unknown
     /// (no intrinsic Y).
     /// </summary>
     public bool[]? Resistive { get; init; }
@@ -144,12 +144,36 @@ public sealed class ChargeData
     public (double[] C1, double[] C2) Row(bool gate) => gate ? (C11, C12) : (C21, DrainC22);
 
     /// <summary>
-    /// C22 as Qd is fitted to it: where the channel conducts as a resistor (<see cref="Resistive"/>), no lower than −C12,
-    /// so the target Cds = C22 + C12 is never negative there. The measured value is no measurement there either way —
-    /// a microstrip family read −400 fF, another process +1.3 pF — but leaving the points out let the model run to 5 pF
-    /// at the domain's edge, and following a negative one put the model below zero.
+    /// C22 as Qd is fitted to it: where the channel conducts as a resistor (<see cref="Resistive"/>), the target
+    /// Cds = C22 + C12 held between zero and the largest Cds measured where it does not (<see cref="ResistiveCdsCeiling"/>).
+    /// The measured value is no measurement there either way — it can read hundreds of fF negative, or several times
+    /// anything measured elsewhere — but leaving the points out let the model run away at the domain's edge, following a
+    /// negative one put the model below zero, and following a large positive one put a step into Qd that its line
+    /// integral carried to every bias beyond it.
     /// </summary>
-    public double[] DrainC22 => Resistive is null ? C22 : [.. C22.Select((c, k) => Resistive[k] ? Math.Max(c, -C12[k]) : c)];
+    public double[] DrainC22
+    {
+        get
+        {
+            if (Resistive is null) return C22;
+            double ceiling = ResistiveCdsCeiling;
+            return [.. C22.Select((c, k) => Resistive[k] ? Math.Clamp(c, -C12[k], Math.Max(-C12[k], ceiling - C12[k])) : c)];
+        }
+    }
+
+    /// <summary>The largest Cds = C22 + C12 at a point where the channel does not conduct as a resistor: the most a
+    /// resistive point's target Cds may be (<see cref="DrainC22"/>). +∞ when every point is resistive, or none is known.</summary>
+    public double ResistiveCdsCeiling
+    {
+        get
+        {
+            if (Resistive is null) return double.PositiveInfinity;
+            double max = double.NegativeInfinity;
+            for (int k = 0; k < C22.Length; k++)
+                if (!Resistive[k] && double.IsFinite(C22[k] + C12[k])) max = Math.Max(max, C22[k] + C12[k]);
+            return double.IsFinite(max) ? Math.Max(max, 0) : double.PositiveInfinity;
+        }
+    }
 
     internal double[][] Points => [.. X.Select(p => new[] { p.Vgs, p.Vds })];
 
@@ -630,7 +654,14 @@ public static class ChargeFit
                 }, data.Inputs, data.Domain);
                 var bounds = data.HasT || data.Phi is not null ? null : PhysicalBounds(data, gate, gateNetwork);
                 if (!gate && data.Resistive is { } rz && rz.Count(r => r) is > 0 and var nr)
-                    report.Add($"{name}: {nr} point(s) where the channel conducts as a resistor, where no drain capacitance is measured: their Cds is taken as no less than 0, {rz.Select((r, k) => r && data.C22[k] + data.C12[k] < 0).Count(b => b)} of them raised to it.");
+                {
+                    double ceiling = data.ResistiveCdsCeiling;
+                    int raised = rz.Select((r, k) => r && data.C22[k] + data.C12[k] < 0).Count(b => b);
+                    int lowered = double.IsFinite(ceiling) ? rz.Select((r, k) => r && data.C22[k] + data.C12[k] > ceiling).Count(b => b) : 0;
+                    report.Add($"{name}: {nr} point(s) where the channel conducts as a resistor, where no drain capacitance is measured: " +
+                               $"their Cds is held between 0 and {(double.IsFinite(ceiling) ? ConservationCheck.Si(ceiling, "F") : "∞")}, the largest measured elsewhere; " +
+                               $"{raised} raised to 0, {lowered} lowered to it.");
+                }
                 if (bounds is not null) problem = problem with { Bounds = bounds };
                 var trained = AnnTrainer.Train(problem, AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, settings.HeldOutFraction), rc);
                 network = trained.Network;

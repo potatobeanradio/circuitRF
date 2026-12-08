@@ -286,8 +286,15 @@ gate resistance `perWidthPerFingerInverse`, access resistances `perPeripheryInve
 capacitances `perPeriphery`. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
 a finger count.
 
-**The core** scales by `N·W/(N0·W0)` — its currents and charges with total periphery — by construction. Whether that
-holds for a family is a validation question, not a fitting one: `model validate <size.cmc> --model <family.cmodel>`
+**The core** scales by `N·W/(N0·W0)` — its currents and charges with total periphery — by construction, or by
+`N·(W + ΔW)/(N0·(W0 + ΔW))` when `BasePeriphery.WidthOffset` states a ΔW (`PeripheryScaling.CoreFactor`, the one formula
+`ComposedCoreModel`, `DeviceSizes.Ratio` and the Verilog-A `kN` all use). ΔW is the width a finger conducts beyond its
+drawn width, at its ends: measured families carry several per cent more current per drawn width on their narrowest
+fingers than on their widest, and a ΔW of a few micrometres removes most of the narrow sizes' DC error. The network's rules and the thermal
+network stay on the drawn periphery: they are geometry, not conduction. In a document of several sizes `CurrentFit`'s
+size report adds the ΔW under which the sizes' least-squares scales of the fitted current are flattest
+(`CurrentFit.WidthOffsetHint`), when it differs from the one in use by more than 1 % of W0 and flattens them by 30 % or
+more. Whether the scaling holds for a family is a validation question, not a fitting one: `model validate <size.cmc> --model <family.cmodel>`
 places the family model at that document's own `N0 × W0` (`ModelValidation` reads the document's periphery and hands the
 bench an instance `W` when it differs from the model's), so the fit-data errors at another size are the family's
 scaling error there.

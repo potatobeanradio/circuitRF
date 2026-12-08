@@ -504,7 +504,8 @@ public static partial class ModelCommands
         if (options.Periphery is { } periphery)
         {
             if (doc.Kind != CmcKind.Active) throw new ModelingException("BasePeriphery", $"a {doc.Kind} document has no fingers or unit width.");
-            configured = doc with { BasePeriphery = periphery };
+            // --fingers / --unit-width restate N0 and W0; a width offset the document states is kept.
+            configured = doc with { BasePeriphery = periphery.WidthOffset is null ? periphery with { WidthOffset = doc.BasePeriphery?.WidthOffset } : periphery };
         }
         foreach (string s in steps)
             configured = Configure(configured, s, s == "all" || !Seeded(s) ? options with { Seed = null } : options);

@@ -5,7 +5,8 @@ namespace CircuitRF.Core.Devices.Composed;
 
 /// <summary>
 /// The nonlinear core of a composed FET (D3, R-mc1-6): <c>Ig</c>, <c>Id</c>, <c>Qg</c> and <c>Qd</c> of the
-/// intrinsic device on the nets <c>gi di si</c>, scaled by the periphery <c>N·W/(N0·W0)</c> (PK-6 R-pk6-1).
+/// intrinsic device on the nets <c>gi di si</c>, scaled by the periphery <c>N·W/(N0·W0)</c> (PK-6 R-pk6-1), or
+/// <c>N·(W + ΔW)/(N0·(W0 + ΔW))</c> when the model states a width offset.
 ///
 /// <para><b>Ports.</b> Two, sharing the source: port 0 = (gate, source), port 1 = (drain, source), so
 /// <c>v[0]</c> is <c>vgs</c> and <c>v[1]</c> is <c>vds</c> — <see cref="Fet.FetModelBase"/>'s
@@ -112,7 +113,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     /// <param name="rth">The instance's own <c>Rth</c>, °C/W, or NaN for the model's; with <paramref name="cth"/>, only what
     /// <see cref="SlowestTimeConstant"/> reports, since the cell's thermal network is stamped by the cell's R and C.</param>
     /// <param name="widthRatio">The instance's unit gate width over the model's, <c>W/W0</c>: currents and charges scale
-    /// with the total periphery.</param>
+    /// with the total periphery, the model's width offset ΔW added to each finger (<see cref="PeripheryScaling.CoreFactor"/>).</param>
     public ComposedCoreModel(LoadedComposedModel loaded, int n, double ambientC, ComposedSwitches? switches = null,
                              double rth = double.NaN, double cth = double.NaN, double widthRatio = 1.0)
     {
@@ -124,7 +125,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         _branches = Switches.LinearC ? ChargeBranches.None : Switches.FrozenBranches;
         _p     = loaded.Program;
         WidthRatio = widthRatio;
-        _scale = (double)n / loaded.N0 * widthRatio;
+        _scale = PeripheryScaling.CoreFactor(n, loaded.N0, widthRatio, loaded.WidthOffsetRatio);
         _exchange = _p.Symmetry == DrainSourceSymmetry.Exchange;
         _tau = _p.DispersionTau ?? 0.0;
         _dispersive = _p.IdRF is not null && Switches.Dispersion;

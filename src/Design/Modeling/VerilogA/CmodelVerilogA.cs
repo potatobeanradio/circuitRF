@@ -831,7 +831,10 @@ public static class CmodelVerilogA
         private void Periphery(StringBuilder sb)
         {
             sb.Append($"    // Periphery: N fingers of W of a device measured at N0 = {_n0} of W0\n");
-            sb.Append($"    kN = (N/{Num0(_n0)}.0)*(W/{Operand(_w0)});\n");
+            double dw = model.BasePeriphery.WidthOffset is null ? 0.0 : model.BasePeriphery.WidthOffsetMetres;
+            sb.Append(dw == 0
+                ? $"    kN = (N/{Num0(_n0)}.0)*(W/{Operand(_w0)});\n"
+                : $"    kN = (N/{Num0(_n0)}.0)*((W + {Operand(dw)})/{Operand(_w0 + dw)});   // the core's width offset {Ascii(model.BasePeriphery.WidthOffset!)} added to each finger\n");
             foreach (string s in network!.ScalingStatements(_n0, Operand(_w0))) sb.Append($"    {s}\n");
         }
 

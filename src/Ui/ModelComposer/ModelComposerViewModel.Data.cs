@@ -190,7 +190,7 @@ public sealed partial class ModelComposerViewModel
             RefreshPeriphery();
             return;
         }
-        var next = new BasePeriphery(n, w);
+        var next = new BasePeriphery(n, w, Document.BasePeriphery?.WidthOffset);   // N0 and W0 typed here; ΔW is kept
         if (next == Document.BasePeriphery) return;
         EditPart($"N0 {n}, W0 {w}", d => d.BasePeriphery, (d, v) => d with { BasePeriphery = v }, (BasePeriphery?)next);
     }

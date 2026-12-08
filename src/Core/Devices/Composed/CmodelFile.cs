@@ -248,7 +248,8 @@ public static class CmodelFile
             Kind          = Str(root, "Kind", "Kind"),
             Terminals     = Strings(root, "Terminals", "Terminals"),
             BasePeriphery = new BasePeriphery(Int(bp, "Fingers", "BasePeriphery.Fingers"),
-                                              Str(bp, "UnitWidth", "BasePeriphery.UnitWidth")),
+                                              Str(bp, "UnitWidth", "BasePeriphery.UnitWidth"),
+                                              OptStr(bp, "WidthOffset") is { Length: > 0 } offset ? offset : null),
             Temperature   = temperature,
             Thermal       = thermal,
             Traps         = traps,
@@ -506,6 +507,8 @@ public static class CmodelFile
         if (UnitWidthMetres(m.BasePeriphery.UnitWidth) is not > 0)
             throw new CmodelFormatException("BasePeriphery.UnitWidth",
                 $"'{m.BasePeriphery.UnitWidth}' is not a positive width with its unit (\"125 um\").");
+        if (WidthOffsetProblem(m.BasePeriphery) is { } offsetProblem)
+            throw new CmodelFormatException("BasePeriphery.WidthOffset", offsetProblem);
 
         var t = m.Temperature;
         if (t.Mode == TemperatureMode.Single && !double.IsFinite(t.T0))
@@ -903,6 +906,21 @@ public static class CmodelFile
                     "it is missing; a table or ANN current is extrapolated with an added conductance G_x.");
     }
 
+    /// <summary>
+    /// Why a periphery's <c>WidthOffset</c> cannot be used, or null when it can (or is absent): it is a length with its
+    /// unit, and more than −W0/2, so that every finger at least half as wide as W0 keeps a positive effective width.
+    /// </summary>
+    public static string? WidthOffsetProblem(BasePeriphery bp)
+    {
+        if (bp.WidthOffset is null) return null;
+        double dw = bp.WidthOffsetMetres, w0 = UnitWidthMetres(bp.UnitWidth) ?? double.NaN;
+        if (!double.IsFinite(dw)) return $"'{bp.WidthOffset}' is not a width with its unit (\"2.5 um\").";
+        if (double.IsFinite(w0) && dw <= -0.5 * w0)
+            return $"'{bp.WidthOffset}' is not more than −W0/2 ({(-0.5 * w0 * 1e6).ToString("G4", CultureInfo.InvariantCulture)} um); " +
+                   "an offset that large takes a finger's effective width to nothing.";
+        return null;
+    }
+
     /// <summary>The unit width in metres, or null when the text is not a number and a length unit.</summary>
     public static double? UnitWidthMetres(string text)
     {
@@ -963,6 +981,7 @@ public static class CmodelFile
             w.WriteStartObject("BasePeriphery");
             w.WriteNumber("Fingers", m.BasePeriphery.Fingers);
             w.WriteString("UnitWidth", m.BasePeriphery.UnitWidth);
+            if (m.BasePeriphery.WidthOffset is { } offset) w.WriteString("WidthOffset", offset);
             w.WriteEndObject();
 
             w.WriteStartObject("Temperature");

@@ -18,6 +18,9 @@ public sealed class LoadedComposedModel
     /// <summary>The base unit gate width <c>W0</c>, metres.</summary>
     public double W0 => CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) ?? double.NaN;
 
+    /// <summary>The model's width offset over its unit width, ΔW / W0; 0 when it has none.</summary>
+    public double WidthOffsetRatio => Model.BasePeriphery.WidthOffset is null ? 0.0 : Model.BasePeriphery.WidthOffsetMetres / W0;
+
     internal LoadedComposedModel(string path, ComposedModel model)
     {
         Path    = path;

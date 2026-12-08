@@ -195,7 +195,7 @@ except temperatures, in °C.
 |---|---|
 | `FormatVersion` | `1`, or `2` for a document holding a passive family of several parameters. A file from a newer circuitRF is refused, saying so. |
 | `Kind` | `Active` (a FET) or `Passive` (an N-port). |
-| `BasePeriphery` | `Fingers` and `UnitWidth` (`"125 um"`) of the measured device. `Active` only. |
+| `BasePeriphery` | `Fingers` and `UnitWidth` (`"125 um"`) of the measured device, and optionally `WidthOffset` (`"1.5 um"`), the width each finger conducts beyond its drawn width: the core then scales by `N·(W + ΔW)/(N0·(W0 + ΔW))`. `Active` only. |
 | `DataSets` | Each with a `Name`, a `Kind`, its `Sources`, its `Conditions`, its `Import` settings and any `Exclusions`. |
 | `Pads` | How the probe pads are removed — see below. Absent when the data is at the device plane. |
 | `Network` | The six-pin extrinsic network and its variables' settings — see below. Absent when the data is intrinsic. |

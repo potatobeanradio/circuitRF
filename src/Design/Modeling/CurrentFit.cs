@@ -1188,6 +1188,7 @@ public static class CurrentFit
         var b = DeviceSizes.Base(doc);
         var sizesBySet = new Dictionary<string, DeviceSize[]>(StringComparer.Ordinal);
         var bySize = new Dictionary<string, (DeviceSize Size, List<double> R)>(StringComparer.Ordinal);
+        var scaleOf = new Dictionary<string, (DeviceSize Size, double Fy, double Ff)>(StringComparer.Ordinal);
         double sq = 0;
         for (int k = 0; k < iv.X.Length; k++)
         {
@@ -1197,11 +1198,13 @@ public static class CurrentFit
                 var ds = intrinsic.Sets[set];
                 sizesBySet[set] = sizes = DeviceSizes.SizesOf(ds, ds["Vgsi"].RealValues.Length, b);
             }
-            double r = f(iv.X[k]).F - iv.Id[k];
+            double fk = f(iv.X[k]).F, r = fk - iv.Id[k];
             sq += r * r;
             var z = sizes[point];
             if (!bySize.TryGetValue(z.Key, out var e)) bySize[z.Key] = e = (z, []);
             e.R.Add(r);
+            var (_, fy, ff) = scaleOf.TryGetValue(z.Key, out var acc) ? acc : (z, 0.0, 0.0);
+            scaleOf[z.Key] = (z, fy + fk * iv.Id[k], ff + fk * fk);
         }
         if (bySize.Count < 2) return;
         double rms = Math.Sqrt(sq / iv.X.Length);
@@ -1219,6 +1222,45 @@ public static class CurrentFit
             ? "Every size agrees within the fit's residual."
             : $"{string.Join(", ", beyond)} disagree{(beyond.Count == 1 ? "s" : "")} beyond the fit's residual: " +
               "its currents do not scale with N·W as the others' do.");
+        if (b is not null && WidthOffsetHint(b, [.. scaleOf.Values.Where(v => v.Ff > 0).Select(v => (v.Size, v.Fy / v.Ff))]) is { } hint)
+            report.Add(hint);
+    }
+
+    /// <summary>
+    /// The width offset ΔW the sizes' currents follow (<see cref="BasePeriphery.WidthOffset"/>), as a sentence, or null when
+    /// the data has one unit width only or ΔW would change nothing material. <paramref name="scales"/> holds each size's
+    /// least-squares scale of the fit to its own currents, at the base periphery under the ratio in use: a size whose
+    /// fingers conduct beyond their drawn width reads above 1 when it is narrower than W0, below 1 when wider. The ΔW
+    /// returned is the one under which those scales are flattest, by the RMS of their logarithms.
+    /// </summary>
+    internal static string? WidthOffsetHint(DeviceSize b, IReadOnlyList<(DeviceSize Size, double Scale)> scales)
+    {
+        var usable = scales.Where(s => s.Scale > 0 && double.IsFinite(s.Scale)).ToList();
+        if (usable.Select(s => Math.Round(s.Size.UnitWidth * 1e9)).Distinct().Count() < 2) return null;
+        double w0 = b.UnitWidth, dw0 = b.WidthOffset;
+        double Ratio(DeviceSize z, double dw) => PeripheryScaling.CoreFactor(z.Fingers, b.Fingers, z.UnitWidth / w0, dw / w0);
+        double Spread(double dw)
+        {
+            // The scale a size would read under dw: its data over the ratio dw gives, against the ratio in use.
+            var logs = usable.Select(s => Math.Log(s.Scale * Ratio(s.Size, dw0) / Ratio(s.Size, dw))).ToList();
+            double mean = logs.Average();
+            return Math.Sqrt(logs.Sum(x => (x - mean) * (x - mean)) / logs.Count);
+        }
+        double lo = -0.45 * w0, hi = 1.0 * w0, best = dw0, bestSpread = Spread(dw0);
+        for (int i = 0; i <= 2900; i++)
+        {
+            double dw = lo + (hi - lo) * i / 2900;
+            double s = Spread(dw);
+            if (s < bestSpread) (best, bestSpread) = (dw, s);
+        }
+        double now = Spread(dw0);
+        if (Math.Abs(best - dw0) < 0.01 * w0 || bestSpread > 0.7 * now) return null;
+        static string Um(double m) => (m * 1e6).ToString("G3", CultureInfo.InvariantCulture);
+        return $"The sizes' currents follow a width offset: ΔW ≈ {Um(best)} µm (BasePeriphery.WidthOffset) brings each size's " +
+               $"current to within {(Math.Exp(bestSpread) - 1).ToString("P1", CultureInfo.InvariantCulture)} RMS of the others, " +
+               $"against {(Math.Exp(now) - 1).ToString("P1", CultureInfo.InvariantCulture)} at the {Um(dw0)} µm in use; " +
+               "set it and fit again. The largest sizes' own self-heating lowers their currents too: an offset that also " +
+               "absorbs it reads too large.";
     }
 
     private static ConductanceRecord? Conductances(IvPoints iv, Func<double[], (double F, double Dg, double Dd)> f, List<string> report)

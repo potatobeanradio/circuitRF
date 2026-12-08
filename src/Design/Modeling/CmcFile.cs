@@ -115,8 +115,9 @@ public static class CmcFile
         BasePeriphery? bp = null;
         if (Has(root, "BasePeriphery", out var bpe))
         {
-            Only(bpe, "BasePeriphery", ["Fingers", "UnitWidth"]);
-            bp = new BasePeriphery(Int(bpe, "Fingers", "BasePeriphery.Fingers"), Str(bpe, "UnitWidth", "BasePeriphery.UnitWidth"));
+            Only(bpe, "BasePeriphery", ["Fingers", "UnitWidth", "WidthOffset"]);
+            bp = new BasePeriphery(Int(bpe, "Fingers", "BasePeriphery.Fingers"), Str(bpe, "UnitWidth", "BasePeriphery.UnitWidth"),
+                                   Has(bpe, "WidthOffset", out _) ? Str(bpe, "WidthOffset", "BasePeriphery.WidthOffset") : null);
         }
 
         var sets = new List<CmcDataSet>();
@@ -384,6 +385,8 @@ public static class CmcFile
                 throw new CmcFormatException("BasePeriphery.Fingers", $"{bp.Fingers} is not a finger count of 1 or more.");
             if (CmodelFile.UnitWidthMetres(bp.UnitWidth) is not > 0)
                 throw new CmcFormatException("BasePeriphery.UnitWidth", $"'{bp.UnitWidth}' is not a positive width with its unit (\"125 um\").");
+            if (CmodelFile.WidthOffsetProblem(bp) is { } offsetProblem)
+                throw new CmcFormatException("BasePeriphery.WidthOffset", offsetProblem);
         }
 
         if (d.Family.HeldOut is { } held)
@@ -726,6 +729,7 @@ public static class CmcFile
                 w.WriteStartObject("BasePeriphery");
                 w.WriteNumber("Fingers", bp.Fingers);
                 w.WriteString("UnitWidth", bp.UnitWidth);
+                if (bp.WidthOffset is { } offset) w.WriteString("WidthOffset", offset);
                 w.WriteEndObject();
             }
             w.WriteStartArray("DataSets");

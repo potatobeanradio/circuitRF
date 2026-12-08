@@ -612,6 +612,16 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
   `perFinger` and `perPeriphery` predict the same thing, and `model scale` reports a tie and keeps the current
   rule. A size of another width settles it; without one, the rule for `W` is an assumption, and the device's
   `Description` should say so.
+- **A rule chosen by cost alone can scale the wrong way.** State the source and drain resistances
+  `perPeripheryInverse` and the gate resistance `perWidthPerFingerInverse` in `Network.Fit.StatedRules`, and let the
+  fit choose the rest. A drain resistance left to the cost can come out `perFinger` and halve a large device's
+  linear current ([Families of sizes](model-data.html#pitfalls), `reference model-data`).
+- **Narrow fingers carry more current per drawn width.** Compare the sizes' measured current per millimetre at one
+  moderate bias; when it falls as the unit width grows, state `BasePeriphery.WidthOffset`. The family's current fit
+  reports the offset its sizes follow.
+- **An isothermal model has a negative output conductance where the DC data self-heats**, and its |S22| exceeds 1 at
+  the bottom of the band there. Fit `IdRF` (`Steps.Current.Settings.Dispersion`, with `Tangent` extrapolation) so the
+  RF current follows the S data's own slopes, or give the model self-heating; then check the power sweeps.
 - **A per-size network fit that is poorly determined poisons the rule choice.** A resistance at its bound at one
   size (zero, for lack of a cold forward point) reads as a rule nothing explains. Lock it to the same evidence
   at every size, or leave that value out of the choice by tying it.

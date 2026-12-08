@@ -526,7 +526,8 @@ for them before trusting a fit, and before publishing a model in a process kit.
   - `model deembed` checks any network, fitted or typed, by the same rule: per data set, which of Cgs, Cgd and Cds is
     negative, and the worst bias of each. Run it after every network change, and before the current and charge fits.
   - The charge fit holds the model's Cgs, Cgd and Cds at or above zero at the measured biases and on a grid between
-    them, and says so in its report. Where the channel conducts as a resistor, its `Qd` takes the measured Cds as no less than zero.
+    them, and says so in its report. Where the channel conducts as a resistor, its `Qd` holds the measured Cds between
+    zero and the largest Cds measured where the channel does not conduct.
   - A network the fit could only keep physical by moving a value onto a bound, such as Ls at its maximum or Cpd at
     zero, is no answer either: the data does not fix the network, so supply the values (below).
 
@@ -563,6 +564,37 @@ for them before trusting a fit, and before publishing a model in a process kit.
   report's Charge section, the model against the line integral of the data.
 - **An ANN charge depends on its seed.** Fit with two or three seeds (`model fit --step charge --seed n`) and keep
   the one the report's Charge and C–V sections favour, not the one with the lowest training error.
+
+**The currents at RF**
+
+- **An isothermal model fitted to self-heated DC has a negative output conductance at high power.** The DC output
+  curves fall with Vds where the device heats; the model copies the slope, and at the bottom of the band its |S22|
+  comes out above 1 at those biases while the measured one stays inside the chart. The RF data also shows gm below
+  the DC gm at low current and above it at high current. Fit the RF current (`Steps.Current.Settings.Dispersion`,
+  with `Extrapolation` `Tangent`): `IdRF` follows the S data's own gm and gds. Then check that the report's power
+  sweeps and PA classes still converge. A self-heating model (the Thermal step) is the other cure, and needs pulsed
+  I–V or a known Rth.
+- **The S and DC measurements can disagree in threshold** by tens of millivolts, which near pinch-off is a factor of
+  two in current. Validation biases each S point at the drain current its file recorded (`SBiasAt` `Current`, the
+  default) and reports how far it moved Vgs. A move of more than a few tens of millivolts is the data, not the model.
+
+**Families of sizes**
+
+- **A rule chosen by cost alone can scale the wrong way.** `model scale` and the network fit over several sizes pick
+  each value's rule by how well it fits the measured sizes. A resistance that sits on its lower bound at the base has
+  no say in the cost, and its rule can come out one no geometry explains: a drain resistance `perFinger` grows with
+  the finger count and can give a large device half its measured linear current. State the resistances' rules —
+  `Rs` and `Rd` `perPeripheryInverse`, `Rg` `perWidthPerFingerInverse` — in `Network.Fit.StatedRules`, and let the
+  fit choose only the pad capacitances and the inductances. A family whose DC misses grow with the finger count at a
+  fixed width has a resistance rule wrong.
+- **Narrow fingers carry more current per drawn width than wide ones.** At one bias, divide each size's measured
+  current by N·W: when it falls as W grows (by several per cent from the narrowest finger to the widest), the fingers
+  conduct beyond their drawn width. State `BasePeriphery.WidthOffset` (ΔW); the current fit of a document with
+  several sizes reports the ΔW its sizes follow. Read it at moderate power: the largest sizes' self-heating lowers
+  their current too, and an offset read at full power comes out too large.
+- **The largest sizes heat most.** At the same power per millimetre a larger device runs hotter, so an isothermal
+  model fitted at a small base size over-predicts the largest sizes' current at high drain voltage. Choose a base
+  size in the middle of the family, or give the model self-heating.
 
 **Validating large signal**
 

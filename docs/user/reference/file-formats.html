@@ -260,7 +260,7 @@ except temperatures, in °C.</p>
 </tr>
 <tr>
 <td><code>BasePeriphery</code></td>
-<td><code>Fingers</code> and <code>UnitWidth</code> (<code>&quot;125 um&quot;</code>) of the measured device. <code>Active</code> only.</td>
+<td><code>Fingers</code> and <code>UnitWidth</code> (<code>&quot;125 um&quot;</code>) of the measured device, and optionally <code>WidthOffset</code> (<code>&quot;1.5 um&quot;</code>), the width each finger conducts beyond its drawn width: the core then scales by <code>N·(W + ΔW)/(N0·(W0 + ΔW))</code>. <code>Active</code> only.</td>
 </tr>
 <tr>
 <td><code>DataSets</code></td>

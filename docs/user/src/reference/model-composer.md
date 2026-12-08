@@ -321,9 +321,11 @@ where they are flat. An ANN charge is trained on those derivatives alone [P1 §6
    where the bounds were held and any they still cross, with the worst bias. A charge that also takes `T` or trap
    states has none.
 7. Where the channel conducts as a resistor (gds above gm, as at low Vds with the channel on), no drain capacitance is
-   measured: a few pH of series inductance moves Cds by hundreds of fF either way. There `Qd`'s target Cds is taken
-   as no less than zero, and C21's and C22's RMS errors leave those points out. The report states how many there were
-   and how many were raised.
+   measured: a few pH of series inductance moves Cds by hundreds of fF either way. There `Qd`'s target Cds is held
+   between zero and the largest Cds measured where the channel does not conduct, and C21's and C22's RMS errors leave
+   those points out. A switch's on-state Cds at Vds = 0 can read five times anything measured elsewhere; followed, it
+   puts a step into `Qd` that the line integral carries to every bias beyond it. The report states how many points
+   there were and how many were raised.
 
 The result is one function per terminal, so the model conserves charge whatever the data. When the measured
 capacitances are not the derivatives of one function (their curl, which Check (a) reads, is not zero), the fit is the
@@ -853,7 +855,7 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 
 | What | Scales by |
 |---|---|
-| The core (`Id`, `Ig`, `Qg`, `Qd`) | `N·W/(N0·W0)` |
+| The core (`Id`, `Ig`, `Qg`, `Qd`) | `N·W/(N0·W0)`, or `N·(W + ΔW)/(N0·(W0 + ΔW))` with a width offset |
 | A network value, by its rule | see below |
 | `Rth`, `Cth` | `N0·W0/(N·W)`, `N·W/(N0·W0)` |
 | Trap time constants | Not scaled |
@@ -870,6 +872,19 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 A new document's stock network starts with the gate resistance `perWidthPerFingerInverse`, the source and drain
 resistances `perPeripheryInverse`, and (GaN two-shell) the inner capacitances `perPeriphery`; everything else is
 `fixed`. Every rule can be changed per value. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
+
+**Width offset.** Fingers conduct a little beyond their drawn width, at their ends, so a family of several unit widths
+carries more current per drawn millimetre on its narrow fingers than on its wide ones. Measured at the same bias, the
+current per drawn width falls as W grows, by roughly `(W + ΔW)/W`. `BasePeriphery.WidthOffset` states ΔW (`"1.5 um"`),
+and the core then scales by `N·(W + ΔW)/(N0·(W0 + ΔW))`; at the base size nothing changes. In a document of several sizes
+the current fit reports the ΔW its sizes' currents follow, when it differs from the one in use: set it and fit again.
+The largest sizes' own self-heating also lowers their current, so an offset read where they dominate comes out too large.
+
+**Rules a fit should not choose.** The rules that carry the source, drain and gate resistances follow from the device's
+geometry: the source and drain resistances `perPeripheryInverse`, the gate resistance `perWidthPerFingerInverse`. A rule
+chosen by cost alone can be a different one that fits the measured sizes about as well and scales wrongly beyond them:
+a drain resistance scaled `perFinger` grows with the finger count and can halve a large device's linear current. Name
+the resistances in the network fit's `StatedRules` and let it choose only the pad capacitances and the inductances.
 
 **Rules from several sizes.** Fit each measured size as its own `.cmc` (the network step at least), then
 `model scale <base.cmc> --sizes <a.cmc>,<b.cmc>` (`model noun=scale path=… sizes=[…]`) chooses each network value's

@@ -60,7 +60,15 @@ public sealed record ComposedModel
 
 /// <summary>The measured device's finger count <c>N0</c> and unit gate width <c>W0</c>, the latter as
 /// written (<c>"125 um"</c>).</summary>
-public sealed record BasePeriphery(int Fingers, string UnitWidth);
+/// <param name="WidthOffset">ΔW, as written (<c>"1.5 um"</c>), or null for none: the width each finger conducts beyond
+/// its drawn width, at the finger ends. The core scales by <c>N·(W + ΔW) / (N0·(W0 + ΔW))</c> instead of the drawn
+/// periphery ratio, so narrow fingers carry more current per drawn width than wide ones, as measured families of
+/// several unit widths do. The network's rules and the thermal network stay on the drawn periphery.</param>
+public sealed record BasePeriphery(int Fingers, string UnitWidth, string? WidthOffset = null)
+{
+    /// <summary>ΔW in metres; 0 when none is written.</summary>
+    public double WidthOffsetMetres => WidthOffset is null ? 0.0 : CmodelFile.UnitWidthMetres(WidthOffset) ?? double.NaN;
+}
 
 public enum TemperatureMode { Single, Range }
 

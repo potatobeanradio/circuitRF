@@ -233,7 +233,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>BasePeriphery</code></td>
-<td><code>Fingers</code> (N0) and <code>UnitWidth</code> (<code>&quot;125 um&quot;</code>, a number, a space and a length unit) of the device the constituents describe.</td>
+<td><code>Fingers</code> (N0) and <code>UnitWidth</code> (<code>&quot;125 um&quot;</code>, a number, a space and a length unit) of the device the constituents describe. Optionally <code>WidthOffset</code> (<code>&quot;1.5 um&quot;</code>, more than −W0/2): the width each finger conducts beyond its drawn width, so the four constituents scale by <code>N·(W + ΔW)/(N0·(W0 + ΔW))</code> instead of <code>N·W/(N0·W0)</code>. The network's rules and the thermal network stay on the drawn periphery.</td>
 </tr>
 <tr>
 <td><code>Temperature</code></td>

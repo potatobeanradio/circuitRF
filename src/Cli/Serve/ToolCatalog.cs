@@ -1977,7 +1977,10 @@ internal static class ToolCatalog
           + "new -> import -> deembed -> fit (step=all) -> check-charge -> export -> validate. 'reference model-data' is the "
           + "data: what a model needs, what to run in another simulator, every file format with an example, and its Pitfalls "
           + "section: what a fit hides (a network on its bounds, charges swinging between measured Vds) and the rule that a "
-          + "negative intrinsic Cgs, Cgd or Cds means the extrinsic network is wrong — read it before trusting a fit. 'reference cmc' and "
+          + "negative intrinsic Cgs, Cgd or Cds means the extrinsic network is wrong, that a model |S22| above 1 at the bottom of the "
+          + "band means self-heated DC fitted isothermally (fit IdRF), and, for a family of sizes, that the resistances' scaling "
+          + "rules must be stated rather than chosen by cost and that narrow fingers need a BasePeriphery.WidthOffset — read it "
+          + "before trusting a fit. 'reference cmc' and "
           + "'reference cmodel' hold the formats; a .cmodel of your own (equations, a table, an ANN) needs no .cmc, and "
           + "'reference cmodel' is how to write one. An export to a .va output writes Verilog-A source for other simulators, "
           + "from a .cmc or a .cmodel, and refuses table constituents. Exit 3: a check failed (charge conservation, a validation tolerance).",
