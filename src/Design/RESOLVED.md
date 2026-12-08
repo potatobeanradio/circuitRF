@@ -34150,3 +34150,60 @@ opt-in until it has been run on fits whose data is not a switch's. `ValidationIt
 (`WorstLine`), because the set RMS hid the misfit at ~2 % in an installed model. Gates: `CommonGateDataTests`,
 `AnnBoundWithoutDerivativesTests`,
 `FloorPointsTests`.
+
+## Exchange symmetry: one gate diode at both ends, weighted against 5 % of the largest gate current
+
+**The gap.** With `Symmetry: Exchange` and the `Diode` template, the two gate branches were fitted as two independent
+diodes to the split gate current (Sign rule). On a switch's data neither conducted: `N` sat at its bound (15–30) in
+every family fit tried, and the largest model gate current was hundreds of times below the forward current measured
+with the gate at +1 V. The symptom was in Id, not Ig. A reverse drain-voltage line kept climbing where the measured one
+levels off, because the gate–drain junction clamps the device there through the gate-bias resistor, and the worst DC
+line read 5–15 %.
+
+**Why.** The gate data is ~1,500 points of nanoamp pinch-off leakage, nearly all of one sign but with noise of both,
+and ~20 forward points of tens of microamps. Weighted 1/max(|Ig|, 1e-4·max)², the leakage carries the cost. A flat
+diode with a huge N and a tiny Is costs within 2 % of the right one, and which basin CMA-ES ends in depends on the
+seed (three seeds gave three non-conducting answers). Two independent diodes also step Ig at vds = 0 under Exchange,
+as Id did before `ZeroAt`, so a DC solve through it fails to converge at a few points per set.
+
+**The change.** Under Exchange the Diode template becomes one diode, `Is·(exp(v/(N·Vt)) − 1) + Gr·min(v, 0)` at
+`v = vgs` and `v = vgd`, fitted to the total gate current (how it splits is not measured). `Gr` is a reverse
+leakage conductance; without it, N is the only way to follow the leakage. `N` is capped at 4 (`SharedNMax`), and the
+weight floor is at least 5 % of the largest gate current (`SharedIgFloor`; a larger `IgFloor` wins). The fit report
+states Is, N and Gr.
+
+The floor and the cap were not enough on a second switch's data. Its gate also carries microamps of reverse current that rises
+steeply with the reverse gate–drain voltage, and from the template's start (Is 1e-12, N 1.5) one search stopped at Is
+5e-23: cost 290 against 267 for the conducting diode, seed 1 only. So `FitShared` fits again from `ForwardStart`: N from
+the slope of ln(Ig) over the points within a decade of the largest forward current, Is through their centroid. It
+keeps the lower cost. That start's N stays at or under 3 (`ForwardStartNMax`), because a search started AT the N
+bound of 4 stopped in the same place as the template's start.
+
+**Measured.** On a synthetic gate, 15 forward points under 1,500 leakage points with ±20 nA noise, the fit recovers Is,
+N and Gr exactly. With the old floor and bound it gives N 27.9 and 1e-11 of the forward current. With 400 points of
+steep reverse current added and a start where the diode does not conduct, one search stays there (2e-14 A at 0.8 V)
+and the shared fit reaches 5.3e-5 A against 4.8e-5 A. On a real switch
+family, the gate current at vds = 0 now follows the data within ~20 % from 0.7 to 1 V. The reverse lines match within
+2 mA of ~190, and the per-set DC RMS fell from 2.8–5.1 % to 0.5–2 %.
+
+On that second switch the conducting diode clamps the reverse lines as far as the gate-bias resistor lets it (a
+few hundred microamps). That exposes a shortfall the non-conducting diode hid: the small sizes' Id at high vgs was already low on the
+forward lines too, a family-scaling miss, not a gate one.
+
+**Not done.** `Gr`'s start (1e-9 S) and range are fixed. The forward points still decide `Is` and `N` alone, so a
+device whose data never forward-biases the gate keeps whatever the leakage fit gives.
+
+Gate: `SharedGateDiodeTests`.
+
+## The report's Charge section on S measured at one drain voltage
+
+`ChargeData.SpansArea` counted a hull as an area when it had three vertices or more. S measured at Vds = 0 de-embeds
+to an intrinsic vds spread over tens of microvolts, the residual current's drop across the access resistances. That
+gives a hull of a dozen vertices, 7 V wide and 47 µV tall. The report built its comparison grid over it, found no grid
+point inside (the edges are not straight to rounding), and graded the NaN RMS red. One switch report's overall grade
+was red for that alone. A hull now needs `MinimumSpan` (50 mV) in both voltages. Below that the report says the
+charges were not compared and grades nothing, and a grid with no point inside does the same. The charge fit's own
+refusal of ANN or Table charges on such data follows from the same test, which is right: either would extrapolate over
+the whole plane from a line.
+
+Gate: `ChargeAreaTests`.

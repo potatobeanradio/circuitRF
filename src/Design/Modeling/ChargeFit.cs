@@ -63,8 +63,15 @@ public sealed class ChargeData
 
     /// <summary>Whether the points enclose an area of the bias plane. Fewer than three non-collinear points do not: the
     /// domain's polygon is then the points' extremes (one point, or a segment's two ends), which only an equation charge,
-    /// global by construction, can be fitted over (MC-17).</summary>
-    public bool SpansArea => Domain.Polygon.Count >= 3;
+    /// global by construction, can be fitted over (MC-17). Nor does a hull narrower than <see cref="MinimumSpan"/> in either
+    /// voltage: S measured at one drain voltage lands within microvolts of it after de-embedding (the residual current's drop
+    /// across the access resistances), a hull of many vertices that is still one line.</summary>
+    public bool SpansArea => Domain.Polygon.Count >= 3
+        && Domain.Polygon.Max(p => p.Vgs) - Domain.Polygon.Min(p => p.Vgs) >= MinimumSpan
+        && Domain.Polygon.Max(p => p.Vds) - Domain.Polygon.Min(p => p.Vds) >= MinimumSpan;
+
+    /// <summary>The least extent, in volts, in each of vgs and vds of a hull that counts as an area (see <see cref="SpansArea"/>).</summary>
+    public const double MinimumSpan = 0.05;
 
     /// <summary>MC-10: each point's trap states for <c>Qd</c> — null for a pulsed point beyond its trap-setting bias — when
     /// pulsed S-parameters give <c>Qd</c> its trap inputs; null when the charges are trap-independent.</summary>

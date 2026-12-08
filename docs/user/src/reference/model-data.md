@@ -648,6 +648,12 @@ for them before trusting a fit, and before publishing a model in a process kit.
   band 50 mV wide between two of them; small-signal S does not see it. Evaluate the model's Id on a grid four or more
   times finer than the data's, at a few drain voltages near zero, and look for gm below zero. `ConductanceFloor` holds
   gm and gds at or above zero between the lines; on consistent data it costs nothing in accuracy.
+- **Check the model's gate current where the gate conducts forward.** A switch's gate data is mostly nanoamps of
+  pinch-off leakage, and a gate fit weighted relative to the current follows that and can leave a diode that never
+  conducts. The symptom is a reverse drain-voltage line whose current keeps rising where the measured one levels off:
+  the gate junction clamps the device there through the gate-bias resistor. With `Symmetry: Exchange` the `Diode`
+  template is weighted against at least 5 % of the largest gate current for this reason; with any other gate model,
+  raise `IgFloor`.
 - **Read the DC item's worst line, not only its overall RMS.** One line far off on a set with a wide current range moves
   the set's RMS very little: a whole drain-voltage line 50 mA out on a 400 mA set still reads about 2 %. Validation
   reports each set's worst line beside its RMS and grades both against the same tolerance.

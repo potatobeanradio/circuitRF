@@ -1038,6 +1038,9 @@ public static class CurrentFit
                                           OnStateTargets? onState = null)
     {
         bool gate = targets.Count == 2;
+        // A drain–source symmetric device has one gate junction at each end, the same junction: one diode, fitted to the
+        // total gate current (how it divides between the ends is not measured), with a reverse leakage of its own.
+        bool shared = gate && settings.Symmetry == DrainSourceSymmetry.Exchange && s.Template == CurrentTemplates.Diode;
         string[] expressions;
         IReadOnlyList<TemplateParameter> parameters;
         if (s.Template is { } name)
@@ -1058,7 +1061,8 @@ public static class CurrentFit
             }
             if (!gate && iv.Traps is { } traps)
                 (expressions, parameters) = WithTrapTerms(name, expressions[0], parameters, traps);
-            if (gate)    // the two branches share one list, so each branch's own parameters are named for it
+            if (shared) (expressions, parameters) = SharedDiode(expressions, parameters);
+            else if (gate)    // the two branches share one list, so each branch's own parameters are named for it
             {
                 expressions = [Rename(expressions[0], "Gs", parameters), Rename(expressions[1], "Gd", parameters)];
                 parameters = [.. parameters.Where(p => !p.Lock).SelectMany(p => new[] { p with { Name = p.Name + "Gs" }, p with { Name = p.Name + "Gd" } }),
@@ -1078,8 +1082,17 @@ public static class CurrentFit
         parameters = Overrides(constituent, parameters, s.Parameters);
 
         var held = Split(iv.X, targets[0].Y, settings);
-        var terms = targets.Select((t, i) => new EquationTerm(expressions[i],
-            [.. iv.X.Where((_, k) => !held[k])], [.. t.Y.Where((_, k) => !held[k])], [.. t.W.Where((_, k) => !held[k])])).ToList();
+        double[]? total = null, totalW = null;
+        if (shared)
+        {
+            total = iv.Ig;
+            totalW = SharedWeights(total, settings);
+        }
+        var terms = shared
+            ? [new EquationTerm($"({expressions[0]})+({expressions[1]})", [.. iv.X.Where((_, k) => !held[k])],
+                                [.. total!.Where((_, k) => !held[k])], [.. totalW!.Where((_, k) => !held[k])])]
+            : targets.Select((t, i) => new EquationTerm(expressions[i],
+                [.. iv.X.Where((_, k) => !held[k])], [.. t.Y.Where((_, k) => !held[k])], [.. t.W.Where((_, k) => !held[k])])).ToList();
         if (onState is not null && targets.Count == 1)
         {
             // One DC point per bias: the term's cost is its own weighted mean, so its share is its biases over the DC points.
@@ -1089,18 +1102,98 @@ public static class CurrentFit
                                        Share: (double)onState.X.Count / Math.Max(trained, 1)));
         }
         rc?.BeginStage($"Fitting {constituent}", 0, "evaluation(s)");
-        var fit = EquationFit.Fit(terms, parameters, s.Algorithm, settings.Seed, constituent, rc, iv.Inputs);
+        var fit = shared
+            ? FitShared(terms, parameters, iv.X, total!, s.Algorithm, settings.Seed, constituent, rc, iv.Inputs)
+            : EquationFit.Fit(terms, parameters, s.Algorithm, settings.Seed, constituent, rc, iv.Inputs);
 
+        // Shared, each branch is judged by the total it is half of: the split targets are an assumption the fit does not make.
+        FitErrorRecord? totalError = shared
+            ? Error(EquationFit.Function($"({expressions[0]})+({expressions[1]})", fit.Values, constituent, iv.Inputs), iv.X, total!, held)
+            : null;
         var payloads = targets.Select((t, i) =>
         {
             var f = EquationFit.Function(expressions[i], fit.Values, constituent, iv.Inputs);
-            return new Payload(t.Name, f, [], null, Error(f, iv.X, t.Y, held));
+            return new Payload(t.Name, f, [], null, totalError ?? Error(f, iv.X, t.Y, held));
         }).ToList();
+        if (shared)
+            report.Add($"{constituent}: one diode at both ends of the gate (drain–source exchange), fitted to the total gate current weighted against {G(100 * Math.Max(settings.IgFloor, SharedIgFloor))} % of the largest; " +
+                       $"Is {G(fit.Values.First(v => v.Key == "Is").Value)} A, N {G(fit.Values.First(v => v.Key == "N").Value)}, reverse leakage {G(fit.Values.First(v => v.Key == LeakageName).Value)} S per junction.");
         var pairs = fit.Values.Select(kv => (kv.Key, kv.Value)).ToArray();
         var c = gate ? Constituent.GateEquations(expressions[0], expressions[1], iv.Inputs, pairs)
                      : Constituent.Equation(expressions[0], iv.Inputs, pairs);
         return new PayloadFit(c, payloads);
     }
+
+    /// <summary>The reverse leakage conductance of each gate junction when one diode serves both ends (exchange symmetry): a
+    /// switch's gate leaks microamps in pinch-off, which a diode alone can follow only by flattening (N at its bound) until
+    /// it no longer conducts forward at all.</summary>
+    internal const string LeakageName = "Gr";
+
+    /// <summary>The Diode template's two branches made one diode with a reverse leakage of its own (<see cref="LeakageName"/>),
+    /// N bounded by <see cref="SharedNMax"/>: the gate of a drain–source symmetric device, fitted to the total gate current.</summary>
+    internal static (string[] Expressions, IReadOnlyList<TemplateParameter> Parameters) SharedDiode(
+        string[] expressions, IReadOnlyList<TemplateParameter> parameters) =>
+        ([$"{expressions[0]}+{LeakageName}*min(vgs,0)", $"{expressions[1]}+{LeakageName}*min(vgs-vds,0)"],
+         [.. parameters.Select(p => p.Name == "N" ? p with { Max = Math.Min(p.Max, SharedNMax) } : p),
+          new(LeakageName, LeakageStart, LeakageMin, LeakageMax)]);
+
+    /// <summary>
+    /// The shared diode fitted from the template's start and again from <see cref="ForwardStart"/>, the lower cost kept. From
+    /// a fixed start the search can stop where the diode never conducts: the pinch-off leakage costs nearly as little there
+    /// as the forward points do in the right basin, and which one a run ends in depends on the start and the seed.
+    /// </summary>
+    internal static EquationFitResult FitShared(IReadOnlyList<EquationTerm> terms, IReadOnlyList<TemplateParameter> parameters,
+                                                double[][] x, double[] ig, string algorithm, ulong seed, string constituent,
+                                                RunControl? rc, IReadOnlyList<string> inputs)
+    {
+        var fit = EquationFit.Fit(terms, parameters, algorithm, seed, constituent, rc, inputs);
+        double vt = parameters.FirstOrDefault(p => p.Name == "Vt")?.Start ?? 0.025692579120652998;
+        if (ForwardStart(x, ig, vt) is not { } start) return fit;
+        var restarted = parameters.Select(p => p.Lock ? p
+            : p.Name == "Is" ? p with { Start = Math.Clamp(start.Is, p.Min, p.Max) }
+            : p.Name == "N" ? p with { Start = Math.Clamp(start.N, p.Min, p.Max) } : p).ToList();
+        var again = EquationFit.Fit(terms, restarted, algorithm, seed, constituent, rc, inputs);
+        return again.Cost < fit.Cost ? again : fit;
+    }
+
+    /// <summary>A shared diode's start read off the points within a decade of the largest forward gate current: ln(Ig)
+    /// against the more forward junction voltage, N from the slope (1 to <see cref="ForwardStartNMax"/>, 2 when the points do
+    /// not give one), Is per junction through their centroid. Null when no point conducts forward.</summary>
+    internal static (double Is, double N)? ForwardStart(double[][] x, double[] ig, double vt)
+    {
+        double top = ig.Where(double.IsFinite).DefaultIfEmpty(0).Max();
+        if (top <= 0) return null;
+        var pts = ig.Select((i, k) => (V: Math.Max(x[k][0], x[k][0] - x[k][1]), I: i)).Where(p => p.I >= 0.1 * top && p.V > 0).ToList();
+        if (pts.Count == 0) return null;
+        double mx = pts.Average(p => p.V), my = pts.Average(p => Math.Log(p.I));
+        double sxx = pts.Sum(p => (p.V - mx) * (p.V - mx)), sxy = pts.Sum(p => (p.V - mx) * (Math.Log(p.I) - my));
+        double n = pts.Count >= 3 && sxx > 0 && sxy > 0 ? Math.Clamp(sxx / (sxy * vt), 1, ForwardStartNMax) : 2;
+        return (0.5 * Math.Exp(my - mx / (n * vt)), n);
+    }
+
+    /// <summary>The forward start's largest N: kept off <see cref="SharedNMax"/>, since a search started at a bound stopped
+    /// where the diode does not conduct as often as the template's own start did.</summary>
+    internal const double ForwardStartNMax = 3;
+
+    /// <summary>The shared diode's weights: 1/max(|Ig|, floor)², the floor at least <see cref="SharedIgFloor"/> of the largest.</summary>
+    internal static double[] SharedWeights(double[] ig, CurrentFitSettings settings)
+    {
+        double floor = Math.Max(settings.IgFloor, SharedIgFloor) * Math.Max(ig.Max(Math.Abs), 1e-300);
+        return [.. ig.Select(v => Weight(v, floor))];
+    }
+
+    /// <summary>The least floor the shared diode's gate currents are weighted against, as a fraction of the largest. Below
+    /// it a switch's gate current is pinch-off leakage of either sign, a thousand points or more against a dozen forward
+    /// ones: weighted relatively, they decide the fit, and the diode found differs from one seed to the next.</summary>
+    internal const double SharedIgFloor = 0.05;
+
+    /// <summary>The shared diode's largest ideality factor. Above it the search finds a second basin, N at its bound and a
+    /// diode that never conducts, whose cost the pinch-off leakage makes nearly equal to the right one's.</summary>
+    internal const double SharedNMax = 4;
+
+    /// <summary>The reverse leakage conductance's range and start, siemens. Its floor is above zero so the search spans it
+    /// by decades: from zero on a linear scale it never visited the nanosiemens a switch's gate leaks.</summary>
+    internal const double LeakageMin = 1e-15, LeakageMax = 1e-3, LeakageStart = 1e-9;
 
     /// <summary>The name of the reference temperature of a template's temperature coefficients.</summary>
     internal const string Tnom = "Tnom";

@@ -275,6 +275,14 @@ public static class ModelValidationReport
                     var cs = ChargeSurface(program, charges, anchor, vgs, vds, ctx.Rc);
                     sections.Add(cs with { Conditions = [ChargeSets(ctx), .. sizeLine, .. cs.Conditions] });
                 }
+                else if (options.Charge)
+                {
+                    var poly = charges.Domain.Polygon;
+                    sections.Add(Note("Charge",
+                        $"Charge: not compared — the S data spans Vgs {G(poly.Min(p => p.Vgs))} … {G(poly.Max(p => p.Vgs))} V and " +
+                        $"Vds {G(poly.Min(p => p.Vds))} … {G(poly.Max(p => p.Vds))} V, no area of the bias plane to integrate the " +
+                        "measured capacitances over; the S section compares them at each measured bias."));
+                }
                 if (options.CapacitanceSlices && Slices(program, charges, options) is var cv)
                     sections.Add(cv with { Conditions = [ChargeSets(ctx), .. sizeLine, .. cv.Conditions] });
             }
@@ -786,15 +794,21 @@ public static class ModelValidationReport
                     model[k] = Charge(program, vgs[i], vds[j], gate) - q0;
                     if (ChargeFit.Inside(poly, (vgs[i], vds[j]))) inside.Add(k);
                 }
-            double range = inside.Count > 0 ? inside.Max(k => measured[k]) - inside.Min(k => measured[k]) : 0;
+            string q = gate ? "Qg" : "Qd";
+            if (inside.Count == 0)
+            {
+                // Nothing to compare is not a failed comparison: no grade.
+                lines.Add($"Charge {q}: not compared — no point of the grid lies inside the data's hull");
+                continue;
+            }
+            double range = inside.Max(k => measured[k]) - inside.Min(k => measured[k]);
             for (int k = 0; k < diff.Length; k++)
                 diff[k] = inside.Contains(k) && range > 0 ? 100 * (model[k] - measured[k]) / range : double.NaN;
-            string q = gate ? "Qg" : "Qd";
             ds.Add($"{q}.data", new DataCube(axes, measured));
             ds.Add($"{q}.model", new DataCube(axes, model));
             ds.Add($"d{q}", new DataCube(axes, diff));
-            double rms = inside.Count > 0 ? Math.Sqrt(inside.Average(k => diff[k] * diff[k])) : double.NaN;
-            double largest = inside.Count > 0 ? inside.Max(k => Math.Abs(diff[k])) : double.NaN;
+            double rms = Math.Sqrt(inside.Average(k => diff[k] * diff[k]));
+            double largest = inside.Max(k => Math.Abs(diff[k]));
             lines.Add($"Charge {q}: model against the data's line integral, RMS {G(rms)} % of range, largest {G(largest)} %");
             var grade = ReportGrades.Banded(rms, ReportGrades.ChargeGreen, ReportGrades.ChargeYellow);
             scores.Add(new ScoreRow("Charge", q, $"RMS {G(rms)} % of range, largest {G(largest)} % (Green ≤ {G(ReportGrades.ChargeGreen)} %, Yellow ≤ {G(ReportGrades.ChargeYellow)} %)", grade,

@@ -353,6 +353,15 @@ the channel current is exactly zero at `vds = 0` and continuous through it: a cu
 would step by twice that where a switch is biased, and the DC solve would not converge. A Table `Id` is not zeroed; the
 fit reports the step. It is off by default, because a field-plated power device is asymmetric by design.
 
+With `Exchange` and the `Diode` template for `Ig`, the gate is one diode at each end of the channel, the same diode,
+plus a reverse leakage conductance `Gr` of its own: `Is·(exp(v/(N·Vt)) − 1) + Gr·min(v, 0)` at `v = vgs` and at
+`v = vgd`. It is fitted to the total gate current, since how that divides between the two ends is not measured. `N` is
+bounded to 4, and the gate current is weighted against at least 5 % of its largest value (`IgFloor`, if larger, wins).
+A switch's gate has a dozen forward-biased points against a thousand or more points of pinch-off leakage of either sign.
+Weighted relatively, the leakage decides the fit: the diode's `N` runs to its bound and it never conducts forward.
+The diode is fitted twice, from the template's start and from a start read off the forward points, and the better fit
+is kept.
+
 ### Common to every ANN {#ann-common}
 
 - Each input is scaled onto [−1, 1] over the training points, and the output onto the same range, so one network size
@@ -1267,6 +1276,10 @@ are refused, since typing would discard the data; **Fit to the S data** clears t
 | C–V (vgs), C–V (vds) | The model's capacitances along one voltage over the model sweep's span, a curve per value of the other voltage that the sweep steps, measured points near each as symbols. The selector beside the tabs picks one `Cij` or the circuit set Cgs, Cgd, Cds, Cm |
 | Qg, Qd | The model's charge over (vds, vgs) |
 | ΔQg, ΔQd | The model's charge against the line integral of the measured capacitances, in % of the charge's range |
+
+The ΔQ tabs, and the report's Charge section, need S measured over an area of the bias plane: at least 50 mV of both
+`vgs` and `vds`. S measured at one drain voltage, as a switch's often is, gives a line, and the report says the charges
+were not compared rather than grading them. The S section still compares the capacitances at every measured bias.
 
 ## The Thermal step {#thermal}
 
