@@ -4,7 +4,7 @@
 //   "Fit":    { "Method": "ColdFetThenMultiBias", "ForwardVariant": "Moderate", "ChannelResistance": 1.5, "PinchOffCds": true,
 //               "PinchOff": { "Set": "cold", "Point": "m4_0.s2p" }, "Forward": { … }, "ColdBand": [1e9, 40e9],
 //               "Active": [ { "Set": "bias", "Point": "…" }, … ],
-//               "Weights": { "Flatness": 1, "Cold": 1, "SmallSignal": 0 },
+//               "Weights": { "Flatness": 1, "Cold": 1, "SmallSignal": 0, "Physical": 1 },
 //               "Starts": 4, "Seed": 1, "Algorithm": "cmaes", "Budget": 1200,
 //               "PoorRelativeError": 0.2, "PoorCorrelation": 0.95, "Rules": "Stated", "StatedRules": ["rg"] }
 //   "Result": { "Method": "MultiBias", "Cost": 1.2e-6, "Digest": "…",
@@ -37,9 +37,10 @@ public sealed record PointRef(string Set, string Point)
     public override string ToString() => $"{Set}/{Point}";
 }
 
-/// <summary>The multi-bias cost's three terms (R-mc5-1.2): (a) frequency flatness, (b) the cold-FET models, (c) S against a
-/// fitted small-signal circuit.</summary>
-public sealed record NetworkFitWeights(double Flatness = 1, double Cold = 1, double SmallSignal = 0)
+/// <summary>The multi-bias cost's terms (R-mc5-1.2): (a) frequency flatness, (b) the cold-FET models, (c) S against a
+/// fitted small-signal circuit, and (d) physical: a negative de-embedded Cgs, Cgd or Cds at any measured bias, which no
+/// device has and which says the network is wrong (zero while all three are positive).</summary>
+public sealed record NetworkFitWeights(double Flatness = 1, double Cold = 1, double SmallSignal = 0, double Physical = 1)
 {
     public static NetworkFitWeights Default { get; } = new();
 }
@@ -90,7 +91,7 @@ public sealed record NetworkFitSettings
         "Method", "PinchOff", "Forward", "ForwardVariant", "ChannelResistance", "PinchOffCds", "ColdBand", "Active", "Weights",
         "Starts", "Seed", "Algorithm", "Budget", "PoorRelativeError", "PoorCorrelation", "Rules", "StatedRules",
     ];
-    private static readonly string[] WeightKeys = ["Flatness", "Cold", "SmallSignal"];
+    private static readonly string[] WeightKeys = ["Flatness", "Cold", "SmallSignal", "Physical"];
     private static readonly string[] PointKeys = ["Set", "Point"];
     public static readonly IReadOnlyList<string> Algorithms = ["cmaes", "de"];
 
@@ -144,7 +145,11 @@ public sealed record NetworkFitSettings
         if (ColdBand is { } b) o["ColdBand"] = new JsonArray(b.Lo, b.Hi);
         if (Active.Count > 0) o["Active"] = new JsonArray([.. Active.Select(PointJson)]);
         if (Weights != NetworkFitWeights.Default)
-            o["Weights"] = new JsonObject { ["Flatness"] = Weights.Flatness, ["Cold"] = Weights.Cold, ["SmallSignal"] = Weights.SmallSignal };
+        {
+            var w = new JsonObject { ["Flatness"] = Weights.Flatness, ["Cold"] = Weights.Cold, ["SmallSignal"] = Weights.SmallSignal };
+            if (Weights.Physical != NetworkFitWeights.Default.Physical) w["Physical"] = Weights.Physical;
+            o["Weights"] = w;
+        }
         if (Starts != DefaultStarts) o["Starts"] = Starts;
         if (Seed != 1) o["Seed"] = Seed;
         if (Algorithm != DefaultAlgorithm) o["Algorithm"] = Algorithm;
@@ -181,8 +186,9 @@ public sealed record NetworkFitSettings
         var o = Obj(n, f);
         Only(o, f, WeightKeys);
         var w = new NetworkFitWeights(Num(o, "Flatness", $"{f}.Flatness") ?? 1, Num(o, "Cold", $"{f}.Cold") ?? 1,
-                                      Num(o, "SmallSignal", $"{f}.SmallSignal") ?? 0);
-        if (w.Flatness < 0 || w.Cold < 0 || w.SmallSignal < 0) throw new CmcFormatException(f, "a weight is negative.");
+                                      Num(o, "SmallSignal", $"{f}.SmallSignal") ?? 0,
+                                      Num(o, "Physical", $"{f}.Physical") ?? NetworkFitWeights.Default.Physical);
+        if (w.Flatness < 0 || w.Cold < 0 || w.SmallSignal < 0 || w.Physical < 0) throw new CmcFormatException(f, "a weight is negative.");
         if (w.Flatness + w.Cold + w.SmallSignal == 0) throw new CmcFormatException(f, "every weight is zero.");
         return w;
     }

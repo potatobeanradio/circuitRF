@@ -15,6 +15,14 @@ public sealed record AnnValueData(IReadOnlyList<double[]> X, IReadOnlyList<doubl
 public sealed record AnnDerivativeData(IReadOnlyList<double[]> X, IReadOnlyList<int> Directions,
                                        IReadOnlyList<double[]> Targets, IReadOnlyList<double[]>? Weights = null);
 
+/// <summary>
+/// One-sided limits on the derivatives: at each point and for each bound b, <c>Σⱼ Coefficients[b][j]·∂f/∂x_{Directions[j]}
+/// ≥ Lower[k][b]</c>. Each is a penalty on the shortfall alone, weighted by <see cref="AnnTrainingProblem.BoundWeight"/>
+/// over the points, so it moves nothing while every bound holds: a capacitance that must not go negative, say.
+/// </summary>
+public sealed record AnnBoundData(IReadOnlyList<double[]> X, IReadOnlyList<int> Directions,
+                                  IReadOnlyList<double[]> Coefficients, IReadOnlyList<double[]> Lower);
+
 /// <summary>The value that fixes a derivative-trained function's arbitrary constant — a charge's zero (R-mc6-3).</summary>
 public sealed record AnnAnchor(double[] X, double Y, double Weight = 1.0);
 
@@ -36,6 +44,10 @@ public sealed record AnnTrainingProblem(int InputCount)
     public AnnDerivativeData? Derivatives { get; init; }
     public double DerivativeWeight { get; init; } = 1.0;
     public AnnAnchor? Anchor { get; init; }
+    /// <summary>Limits the derivatives must not cross; in every start's loss, held-out or not, so the start kept is one
+    /// that keeps them. Needs <see cref="Derivatives"/>, whose scale they are measured in.</summary>
+    public AnnBoundData? Bounds { get; init; }
+    public double BoundWeight { get; init; } = 100.0;
 }
 
 public sealed record AnnTrainingSettings
@@ -128,6 +140,7 @@ public static class AnnTrainer
         if (values is not null) all.AddRange(values.X);
         if (derivs is not null) all.AddRange(derivs.X);
         if (problem.Anchor is not null) all.Add(problem.Anchor.X);
+        if (problem.Bounds is not null) all.AddRange(problem.Bounds.X);
         var inOffset = new double[d];
         var inScale = new double[d];
         for (int i = 0; i < d; i++)
@@ -222,6 +235,17 @@ public static class AnnTrainer
                     }
                     pts.Add(new AnnTrainingPoint(Hat(derivs.X[k]), 0.0, 0.0, dirs, coef, alpha, target));
                 }
+            }
+            if (problem.Bounds is { } bounds)
+            {
+                int[] dirs = [.. bounds.Directions];
+                double[] alpha = [.. dirs.Select(dir => outScale * inScale[dir] / derivNorm)];
+                double coef = problem.BoundWeight / bounds.X.Count;
+                for (int k = 0; k < bounds.X.Count; k++)
+                    pts.Add(new AnnTrainingPoint(Hat(bounds.X[k]), 0.0, 0.0, dirs, new double[dirs.Length], alpha, new double[dirs.Length])
+                    {
+                        Bound = [.. bounds.Coefficients], BoundLower = [.. bounds.Lower[k].Select(v => v / derivNorm)], BoundCoef = coef,
+                    });
             }
             if (!heldOut && problem.Anchor is { } anchor)
                 pts.Add(AnnTrainingPoint.Value(Hat(anchor.X), anchor.Weight, (anchor.Y - outOffset) / outScale));
@@ -389,6 +413,19 @@ public static class AnnTrainer
             if (derivs.Weights is { } w
                 && (w.Count != derivs.X.Count || w.Any(r => r.Length != m || r.Any(v => !(v >= 0) || double.IsInfinity(v)))))
                 throw new ArgumentException($"the derivatives' weights are not {m} numbers ≥ 0 per point.");
+        }
+        if (problem.Bounds is { } bnd)
+        {
+            if (problem.Derivatives is null) throw new ArgumentException("bounds on the derivatives need derivative data to scale them.");
+            Points(bnd.X, "bounds");
+            int m = bnd.Directions.Count;
+            if (m == 0 || bnd.Directions.Any(j => j < 0 || j >= d) || bnd.Directions.Distinct().Count() != m)
+                throw new ArgumentException($"the bounds' directions are distinct input indices, 0 to {d - 1}.");
+            if (bnd.Coefficients.Count == 0 || bnd.Coefficients.Any(c => c.Length != m || c.Any(v => !double.IsFinite(v))))
+                throw new ArgumentException($"each bound is {m} finite coefficients.");
+            if (bnd.Lower.Count != bnd.X.Count || bnd.Lower.Any(l => l.Length != bnd.Coefficients.Count || l.Any(v => !double.IsFinite(v))))
+                throw new ArgumentException($"the bounds do not give {bnd.Coefficients.Count} finite lower limits per point.");
+            if (!(problem.BoundWeight >= 0)) throw new ArgumentException("the bound weight is a number ≥ 0.");
         }
         if (problem.Anchor is { } anchor
             && (anchor.X.Length != d || anchor.X.Any(v => !double.IsFinite(v)) || !double.IsFinite(anchor.Y) || !(anchor.Weight >= 0)))

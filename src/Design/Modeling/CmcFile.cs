@@ -283,7 +283,7 @@ public static class CmcFile
     private static LargeSignalConditions ParseLargeSignal(JsonElement e, string f)
     {
         if (e.ValueKind != JsonValueKind.Object) throw new CmcFormatException(f, "it is not an object.");
-        Only(e, f, ["Measurement", "FrequencyHz", "SpacingHz", "Vgs", "Vds", "SourceZ", "LoadZ", "SourceHarmonics", "LoadHarmonics", "IdQuiescent"]);
+        Only(e, f, ["Measurement", "FrequencyHz", "SpacingHz", "Vgs", "Vds", "SourceZ", "LoadZ", "SourceHarmonics", "LoadHarmonics", "IdQuiescent", "Optimum"]);
         Complex? Z(string name) => Has(e, name, out var z) ? ComplexOf(z, $"{f}.{name}") : null;
         IReadOnlyList<Complex> Zs(string name)
         {
@@ -303,6 +303,7 @@ public static class CmcFile
             SourceHarmonics = Zs("SourceHarmonics"),
             LoadHarmonics   = Zs("LoadHarmonics"),
             IdQuiescent     = OptNum(e, "IdQuiescent", $"{f}.IdQuiescent"),
+            Optimum         = Has(e, "Optimum", out _) ? Enum<LargeSignalOptimum>(e, "Optimum", $"{f}.Optimum") : null,
         };
     }
 
@@ -857,6 +858,7 @@ public static class CmcFile
                     w.WriteEndArray();
                 }
                 Opt(w, "IdQuiescent", ls.IdQuiescent);
+                if (ls.Optimum is { } opt) w.WriteString("Optimum", opt.ToString());
                 w.WriteEndObject();
             }
             if (c.Note is { } note) w.WriteString("Note", note);

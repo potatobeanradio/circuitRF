@@ -86,6 +86,15 @@ public sealed record NetworkFitResult(
 
 public static class NetworkFit
 {
+    /// <summary>
+    /// Whether the channel conducts as a resistor at a bias whose common-source Y21 and Y22 (at the lowest frequency) are
+    /// these: an output mostly conductance, and gds above gm — as at Vds near 0 with the channel on. No lumped capacitance is
+    /// measured there: the channel under the gate is a distributed RC line, and a few pH of series inductance moves Cds by
+    /// ΔL·gds², hundreds of fF. Asking the network for a positive Cds there drove a fit's Ls to its 500 pH bound.
+    /// </summary>
+    public static bool ConductsAsResistor(Complex y21, Complex y22) =>
+        y22.Real >= 0.5 * y22.Magnitude && y22.Real > Math.Abs(y21.Real);
+
     /// <summary>A point is at Vds = 0 V within this, volts.</summary>
     public const double ZeroVds = 0.02;
 
@@ -201,7 +210,7 @@ internal sealed class FitPoint
 }
 
 [Flags]
-internal enum FitTerms { None = 0, Flatness = 1, PinchOff = 2, Forward = 4, SmallSignal = 8, Cold = PinchOff | Forward }
+internal enum FitTerms { None = 0, Flatness = 1, PinchOff = 2, Forward = 4, SmallSignal = 8, Physical = 16, Cold = PinchOff | Forward }
 
 /// <summary>The points of one device size a network fit reads (MC-FAM): its cold and active points, and each variable's
 /// factor from the base network to this size under the rules in force. A one-size fit has one group, at the base.</summary>
@@ -213,6 +222,11 @@ internal sealed class SizeGroup
     public required FitPoint[] Active { get; init; }
     public FitPoint? Pinch { get; init; }
     public FitPoint? Forward { get; init; }
+    /// <summary>Every measured bias of this size but those where the channel conducts as a resistor, where the physical term
+    /// asks for no negative intrinsic capacitance.</summary>
+    public FitPoint[] Every { get; init; } = [];
+    /// <summary>The physical term's capacitance scale: the median of <see cref="Every"/>'s measured capacitance scales.</summary>
+    public double EveryScale { get; init; } = 1e-15;
     /// <summary>Per variable (network order), the factor its rule gives at this size; empty for the base.</summary>
     public double[] Factors { get; set; } = [];
 }
@@ -465,9 +479,12 @@ internal sealed class NetworkFitProblem
                 throw new ModelingException("Multi-bias", who + "it needs S at an active bias point (Vds above 0 V); none of the data is one.");
             if (settings.Method == NetworkFitMethod.MultiBias && settings.Weights is { Flatness: 0, SmallSignal: 0 } && pinch is null && forward is null)
                 throw new ModelingException("Network.Fit.Weights", who + "only the cold term is weighted, and the data holds no cold point; the cost would measure nothing.");
+            var every = list.Where(p => !p.Bias.Excluded && !NetworkFit.ConductsAsResistor(p.Y[0].C, p.Y[0].D)).ToArray();
             groups.Add(new SizeGroup
             {
                 Size = size, IsBase = !family || size!.Same(baseSize!), Active = active, Pinch = pinch, Forward = forward,
+                Every = every,
+                EveryScale = every.Length == 0 ? 1e-15 : every.Select(p => CapScale(p, 0)).Order().ElementAt(every.Length / 2),
             });
         }
 
@@ -656,6 +673,17 @@ internal sealed class NetworkFitProblem
             }
             Append(r, piece, coldWeight / coldParts * share);
         }
+        if ((terms & FitTerms.Physical) != 0 && w.Physical > 0)
+        {
+            // A hinge, not a share of the cost: zero while every capacitance is positive, and strong enough past it to act
+            // as a constraint (the coupling penalty's factor of 10), whatever the number of points.
+            double scale = 10 * Math.Sqrt(w.Physical * share);
+            foreach (var p in g.Every)
+            {
+                var c = IntrinsicCapacitances(p, st.B(p));
+                for (int i = 0; i < 3; i++) r.Add(scale * Math.Max(0, -c[i]) / g.EveryScale);
+            }
+        }
         if ((terms & FitTerms.SmallSignal) != 0 && w.SmallSignal > 0 && active.Length > 0)
         {
             var piece = new List<double>();
@@ -704,6 +732,50 @@ internal sealed class NetworkFitProblem
             for (int e = 0; e < 4; e++) { g[e][t] = e4[e].Real; c[e][t] = e4[e].Imaginary / w; }
         }
         return (g, c, [.. g.Select(x => x.Average())], [.. c.Select(x => x.Average())]);
+    }
+
+    /// <summary>At most this many of the flatness band's frequencies give the physical term's band means.</summary>
+    private const int PhysicalFrequencies = 8;
+
+    /// <summary>Term (d): the de-embedded Cgs = C11 + C12, Cgd = −C12 and Cds = C22 + C12 of <paramref name="p"/>, each the
+    /// mean over up to <see cref="PhysicalFrequencies"/> frequencies of the flatness band.</summary>
+    private double[] IntrinsicCapacitances(FitPoint p, NetworkBlocks[] b)
+    {
+        var band = BandIndices(p, _flatBand);
+        int step = Math.Max(1, (int)Math.Ceiling(band.Length / (double)PhysicalFrequencies));
+        var idx = band.Where((_, i) => i % step == 0).ToArray();
+        var (_, _, _, cm) = Lumped(p, b, idx);
+        return [cm[0] + cm[1], -cm[1], cm[3] + cm[1]];
+    }
+
+    /// <summary>A negative capacitance smaller than this share of the data's capacitance scale is the hinge's own boundary,
+    /// where the fit holds a constrained one: it is not reported.</summary>
+    private const double NegligibleCapacitance = 1e-3;
+
+    /// <summary>The intrinsic capacitances the fitted network leaves negative, as report lines (none when all are positive).</summary>
+    internal IReadOnlyList<string> NegativeCapacitances(double[] coords)
+    {
+        var all = _v.Compose(Net(coords));
+        var lines = new List<string>();
+        foreach (var g in _groups)
+        {
+            var st = Prepare(g.IsBase ? all : Scale(all, g));
+            var worst = new double[3];
+            var count = new int[3];
+            foreach (var p in g.Every)
+            {
+                var c = IntrinsicCapacitances(p, st.B(p));
+                for (int i = 0; i < 3; i++)
+                    if (c[i] < -NegligibleCapacitance * g.EveryScale) { count[i]++; worst[i] = Math.Min(worst[i], c[i]); }
+            }
+            string who = _groups.Length > 1 ? $"The {g.Size} size: " : "";
+            string[] names = ["Cgs", "Cgd", "Cds"];
+            for (int i = 0; i < 3; i++)
+                if (count[i] > 0)
+                    lines.Add($"{who}the de-embedded {names[i]} is negative at {count[i]} of the {g.Every.Length} bias(es) where the channel is not a resistor, down to " +
+                              $"{G(worst[i] * 1e15)} fF. No device has a negative one: the network is wrong — most often Rs, Rd and Ls with no cold point to place them (reference model-data, Pitfalls).");
+        }
+        return lines;
     }
 
     /// <summary>Term (a): each of Re Y_ij and Im Y_ij/ω about its band mean, over the point's admittance scale.</summary>
@@ -862,7 +934,7 @@ internal sealed class NetworkFitProblem
     /// <summary>The terms the fit's last stage minimises: the cold models, or the multi-bias cost.</summary>
     internal FitTerms FinalTerms => _settings.Method == NetworkFitMethod.ColdFet
         ? FitTerms.Cold
-        : FitTerms.Flatness | FitTerms.SmallSignal | (_settings.Weights.Cold > 0 ? FitTerms.Cold : FitTerms.None);
+        : FitTerms.Flatness | FitTerms.SmallSignal | FitTerms.Physical | (_settings.Weights.Cold > 0 ? FitTerms.Cold : FitTerms.None);
 
     /// <summary>The document's method from <paramref name="start"/> (free values): the cold-FET alternation, then the
     /// multi-bias search, as the settings say.</summary>
@@ -890,8 +962,9 @@ internal sealed class NetworkFitProblem
         if (!double.IsFinite(cost))
             throw new ModelingException("Network", "the network could not be solved at any trial point; check its schematic and its variables' ranges.");
         var report = Identify(values, spreads, terms);
+        var notes = _settings.Method == NetworkFitMethod.ColdFet ? _notes : [.. _notes, .. NegativeCapacitances(values)];
         return new NetworkFitResult(_v.Named(_v.Compose(Net(values))), report, _settings, _settings.Method, cost,
-                                    _notes, _counter.Count);
+                                    notes, _counter.Count);
     }
 
     /// <summary>Every coordinate's start: the network's, then the core's at that network.</summary>

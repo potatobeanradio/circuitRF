@@ -388,6 +388,21 @@ namespace CircuitRF.Render.DataDisplay
 
             if (!props.LineEnabled)
             {
+                // The trace's own glyph, in its marker colour and outlined as the plot draws it, so a legend over traces told
+                // apart by shape (a circle, a diamond, a star) tells them apart too. Never smaller than the dot it replaced.
+                if (props.MarkerEnabled && curve < 0)
+                {
+                    float r = Math.Clamp(lw * (float)props.MarkerSize, lw * 1.5f, lw * 4f);
+                    using var glyph = MarkerGlyph.BuildPath(props.MarkerType, r);
+                    using var fill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = theme.ToSKColor(props.MarkerColor, props.MarkerOpacity) };
+                    using var edge = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, Color = new SKColor(0, 0, 0, 200), StrokeWidth = lw / 2f };
+                    canvas.Save();
+                    canvas.Translate((x0 + x1) / 2f, y);
+                    canvas.DrawPath(glyph, fill);
+                    canvas.DrawPath(glyph, edge);
+                    canvas.Restore();
+                    return;
+                }
                 using var dot = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = color };
                 canvas.DrawCircle((x0 + x1) / 2f, y, Math.Max(sw, lw * 1.5f), dot);
                 return;

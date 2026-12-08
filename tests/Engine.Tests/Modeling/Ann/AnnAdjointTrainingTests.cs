@@ -42,6 +42,28 @@ public sealed class AnnAdjointTrainingTests(ITestOutputHelper output)
         Assert.True(rel < 5e-3, $"value RMS is {rel:P3} of the range");
     }
 
+    /// <summary>A bound holds a combination of derivatives at or above its limit where the targets cross it, and moves
+    /// nothing where they do not: targets ∂f/∂a = a² − 0.1 dip below zero near a = 0; with ∂f/∂a ≥ 0 asked, the fit stays
+    /// at or above zero there and on the targets elsewhere.</summary>
+    [Fact]
+    public void ABound_HoldsTheDerivativesAtItsLimit_WhereTheTargetsCrossIt()
+    {
+        double[][] xs = [.. Enumerable.Range(0, 41).Select(k => new[] { -1 + k / 20.0 })];
+        var problem = new AnnTrainingProblem(1)
+        {
+            Derivatives = new AnnDerivativeData(xs, [0], [.. xs.Select(p => new[] { p[0] * p[0] - 0.1 })]),
+            Anchor = new AnnAnchor([0], 0),
+            Bounds = new AnnBoundData(xs, [0], [[1]], [.. xs.Select(_ => new[] { 0.0 })]),
+        };
+        var net = AnnTrainer.Train(problem, new AnnTrainingSettings { Hidden = [8], Restarts = 1, HeldOutFraction = 0 }).Network;
+        var g = new double[1];
+        double lowest = xs.Min(p => { net.Evaluate(p, g); return g[0]; });
+        double far = xs.Where(p => Math.Abs(p[0]) > 0.6).Max(p => { net.Evaluate(p, g); return Math.Abs(g[0] - (p[0] * p[0] - 0.1)); });
+        output.WriteLine($"lowest ∂f/∂a {lowest:E3}; largest error where the targets are above the bound {far:E3}");
+        Assert.True(lowest > -5e-3, $"the derivative reaches {lowest:E3}, below its bound of 0");
+        Assert.True(far < 0.05, $"away from the bound the fit misses the targets by {far:E3}");
+    }
+
     [Fact]
     public void NonConservativeTargets_GiveTheLeastSquaresProjection()
     {
@@ -87,6 +109,11 @@ public sealed class AnnAdjointTrainingTests(ITestOutputHelper output)
         for (int k = 0; k < 5; k++)
             points.Add(new AnnTrainingPoint(R(), 0.0, 0.0, [0, 2], [0.7, 1.3], [1.1, 0.4], [rng.NextDouble(), -rng.NextDouble()]));
         points.Add(new AnnTrainingPoint(R(), 0.5, 0.2, [1], [0.9], [2.0], [0.3]));     // value and derivative together
+        for (int k = 0; k < 3; k++)                                                    // bounds, every one crossed
+            points.Add(new AnnTrainingPoint(R(), 0.0, 0.0, [0, 1], [0.0, 0.0], [1.2, 0.8], [0.0, 0.0])
+            {
+                Bound = [[1.0, 1.0], [0.0, -1.0]], BoundLower = [5.0, 5.0], BoundCoef = 0.6,
+            });
 
         foreach (var activation in new[] { AnnActivation.Tanh, AnnActivation.Sigmoid })
         {

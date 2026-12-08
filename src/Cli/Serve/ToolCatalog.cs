@@ -1975,7 +1975,9 @@ internal static class ToolCatalog
         new("model",
             "Model Composer: build a FET model (.cmodel), a passive cell or a diode cell from measured or simulated data. "
           + "new -> import -> deembed -> fit (step=all) -> check-charge -> export -> validate. 'reference model-data' is the "
-          + "data: what a model needs, what to run in another simulator, every file format with an example. 'reference cmc' and "
+          + "data: what a model needs, what to run in another simulator, every file format with an example, and its Pitfalls "
+          + "section: what a fit hides (a network on its bounds, charges swinging between measured Vds) and the rule that a "
+          + "negative intrinsic Cgs, Cgd or Cds means the extrinsic network is wrong — read it before trusting a fit. 'reference cmc' and "
           + "'reference cmodel' hold the formats; a .cmodel of your own (equations, a table, an ANN) needs no .cmc, and "
           + "'reference cmodel' is how to write one. An export to a .va output writes Verilog-A source for other simulators, "
           + "from a .cmc or a .cmodel, and refuses table constituents. Exit 3: a check failed (charge conservation, a validation tolerance).",
@@ -2013,7 +2015,10 @@ internal static class ToolCatalog
                     "Add a data set to the .cmc and import it (dryRun: check the data first). The formats, with examples, and what to run in another simulator: 'reference model-data'."),
                 new("deembed", ["model", "deembed"],
                     [new("path", true, "The .cmc.")], [],
-                    "Remove the pads and the network: one line per data set of intrinsic data."),
+                    "Remove the pads and the network: one line per data set of intrinsic data, and one saying where its Cgs, Cgd or Cds is "
+                    + "negative where the channel is not a resistor (worst bias each). Any such line means the network is wrong, not the device: "
+                    + "refit the network (its physical term penalises them), or supply Rs, Rd, Ls from data with cold points and lock "
+                    + "them; then refit the currents and the charges. 'reference model-data' Pitfalls."),
                 new("fit", ["model", "fit"],
                     [new("path", true, "The .cmc.")],
                     [

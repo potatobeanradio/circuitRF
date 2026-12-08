@@ -48,6 +48,7 @@
 <li><a href="#import-formats">File formats</a></li>
 <li><a href="#dry-run">Checking a file before importing it</a></li>
 <li><a href="#import-checks">What the import checks</a></li>
+<li><a href="#pitfalls">Pitfalls in a fit</a></li>
 <li><a href="#checklist">Checklist</a></li>
 </ol>
 </nav>
@@ -630,6 +631,10 @@ says they were not used. The pads stale no fit unless a set the fits read is mea
 amps. Validation then biases the model at the gate voltage that draws that current at the stated <code>Vds</code>, and reports
 that voltage beside the stated one. Use it when the sweep comes from a different wafer than the DC and S data: the same
 quiescent current then sits at a different gate voltage.</p>
+<p><strong>A sweep at the device's optimum load.</strong> <code>--condition LargeSignal.Optimum=MaxPower</code> (or <code>MaxEfficiency</code>) says the
+sweep's load is the measured device's maximum-power (or maximum-efficiency) load at its bias and frequency. The Model
+Validation Report then load-pulls the model around that load at the same conditions, finds the model's own optimum, and
+reports the two loads side by side with the VSWR between them.</p>
 <h2 id="dry-run">Checking a file before importing it</h2>
 <p><code>model import --dry-run</code> reads the sources exactly as an import would and writes nothing: no data set is added, no
 cache is touched, and the <code>.cmc</code> need not exist yet. It prints what the first file holds, the map it used (given, or
@@ -690,6 +695,89 @@ these, in the window's warnings and on the <code>model import</code> output:</p>
 </table>
 <p>If your tool writes the right data in a layout none of these read, send a sample: the importer is extended to read
 what tools actually write.</p>
+<h2 id="pitfalls">Pitfalls in a fit</h2>
+<p>Each of these gives a model that exports and simulates, and is wrong somewhere the fit's own error does not show. Check
+for them before trusting a fit, and before publishing a model in a process kit.</p>
+<p><strong>The extrinsic network</strong></p>
+<ul>
+<li><p><strong>S data with no cold points (Vds = 0) cannot place Rs, Rd and Ls.</strong> The network fit then leaves them at their lower
+bound, usually zero, and gives the drain pad capacitance <code>Cpd</code> the device's whole pinched-off output capacitance.
+After <code>model deembed</code>, look for network values sitting on a bound; <code>model explain</code> lists them.</p>
+</li>
+<li><p><strong>A negative intrinsic Cgs, Cgd or Cds means the extrinsic network is wrong.</strong> No device has one, and the charge
+fit should not be asked to follow it: fix the network, then refit the currents and the charges.</p>
+<ul>
+<li>The network fit holds all three at or above zero at every measured bias except where the channel conducts as a
+resistor (gds above gm, as at Vds near 0 with the channel on). No capacitance is measured there: the channel is a
+distributed RC line, and a few pH moves Cds by hundreds of fF (about ΔL·gds²). A negative one there is no
+evidence against the network.</li>
+<li>What it cannot fix it reports: &quot;the de-embedded Cds is negative at n of the m bias(es) where the channel is not
+a resistor&quot;.</li>
+<li><code>model deembed</code> checks any network, fitted or typed, by the same rule: per data set, which of Cgs, Cgd and Cds is
+negative, and the worst bias of each. Run it after every network change, and before the current and charge fits.</li>
+<li>The charge fit holds the model's Cgs, Cgd and Cds at or above zero at the measured biases and on a grid between
+them, and says so in its report. Where the channel conducts as a resistor, its <code>Qd</code> takes the measured Cds as no less than zero.</li>
+<li>A network the fit could only keep physical by moving a value onto a bound, such as Ls at its maximum or Cpd at
+zero, is no answer either: the data does not fix the network, so supply the values (below).</li>
+</ul>
+<p>Two signatures of a negative Cds:</p>
+<ul>
+<li>Near zero when pinched off and several fF negative when the channel conducts, with the most negative point near
+the peak of gm: a missing source inductance, about −Ls·gm·gds.</li>
+<li>Hundreds of fF to pF negative at Vds = 0 with the channel on: a missing series inductance, about −ΔL·gds².</li>
+</ul>
+</li>
+<li><p><strong>Test the network with the raw data.</strong> Compare Im(Y22 + Y12)/ω before de-embedding with the intrinsic Cds:</p>
+<ul>
+<li>When the raw value is flat over bias but the intrinsic one falls as gm rises, the network put that change there.</li>
+<li>A right network gives an intrinsic Cds that is positive and flat over frequency across the charges' band.</li>
+<li>The intrinsic gm at RF should be at least the DC gm with Rs removed; an intrinsic gm equal to the extrinsic DC gm
+means Rs is zero.</li>
+</ul>
+</li>
+<li><p><strong>Without cold points, take Rs and Rd from elsewhere and lock them</strong>: DC end resistance, a TLM, or the same
+values as a measured size. Give Ls a lower bound above zero.</p>
+<ul>
+<li>When the same device was measured at lower frequency with Vds = 0 points, fit the network in that document, then
+copy its values into the high-frequency document with every variable locked. Run <code>model deembed</code> on the
+high-frequency one to confirm its Cgs, Cgd and Cds stay positive.</li>
+</ul>
+</li>
+<li><p><strong>A fit that keeps the capacitances positive only by putting a value on a bound</strong> is not a network either. Ls at its
+maximum, Cpd at zero or Rs at tens of ohms mean the data cannot place the network. Exclude no data to get around it:
+supply the values.</p>
+</li>
+<li><p><strong>Excluding points</strong> (a data set's <code>Exclusions</code> in the <code>.cmc</code>, by point id) leaves them out of every fit, the
+network's included. Use it for data that is bad, not for data that disagrees with a network. A bias where the channel
+conducts as a resistor needs no exclusion: the network fit and <code>model deembed</code> already leave it out of the
+capacitance check.</p>
+</li>
+</ul>
+<p><strong>The charges</strong></p>
+<ul>
+<li><strong>S measured on a few Vds lines leaves the network free between them.</strong> The charge fit holds the capacitances to
+an interpolant of the data at grid points between the measured biases. Even so, read the C–V plots against Vds in
+the report, <code>Cm</code> included: a curve that swings between two measured voltages is the fit, not the device. Measuring S
+at five or more drain voltages removes the question.</li>
+<li><strong>A low C21 or C22 error is not proof of a good Qd.</strong> When the measured C21 and C22 are not the two derivatives
+of one charge, a network can match both on the measured lines by swinging between them. The honest measure is the
+report's Charge section, the model against the line integral of the data.</li>
+<li><strong>An ANN charge depends on its seed.</strong> Fit with two or three seeds (<code>model fit --step charge --seed n</code>) and keep
+the one the report's Charge and C–V sections favour, not the one with the lowest training error.</li>
+</ul>
+<p><strong>Validating large signal</strong></p>
+<ul>
+<li><strong>State the PA conditions, or give the report a measured power sweep.</strong> With neither, the report runs the PA
+classes at an eighth of the model's fT, class AB just above threshold. A frequency where the device has little
+gain never compresses, and one far below fT puts high-impedance loads in the disc, where harmonic balance converges
+less often.</li>
+<li><strong>Mark a sweep taken at the optimum load.</strong> <code>--condition LargeSignal.Optimum=MaxPower</code> (or <code>MaxEfficiency</code>) makes
+the report find the model's own optimum about it and give the VSWR between the two loads. Without the mark, a
+sweep at the measured optimum is compared only at that load.</li>
+<li><strong>Bias a sweep from another wafer by its quiescent current</strong> (<code>LargeSignal.IdQuiescent</code>), not its gate voltage.</li>
+<li><strong>A sweep measured at the probe tips needs <code>TwoPorts</code> pads</strong> and <code>ReferencePlane</code> <code>probe</code>. A small-signal gain that
+misses by decibels at a mismatched load is almost always the plane.</li>
+</ul>
 <h2 id="checklist">Checklist</h2>
 <ul>
 <li>The I–V covers the circuit's whole Vgs and Vds swing, gate forward conduction included.</li>

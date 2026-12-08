@@ -52,13 +52,16 @@ public sealed class ChargeFitAdjointTests(ITestOutputHelper output)
 
         // Each capacitance's worst error over the held-out points, relative to the largest truth capacitance of its row —
         // C12 and C21 are small and cross zero, so their own range would magnify noise into a failure. Measured: 0.49 %
-        // at worst (C22); the charges 0.06 % of their range.
+        // at worst (C22); the charges 0.06 % of their range. The truth's Cds is unphysical near pinch-off at Vds = 0 (−20 fF
+        // at (−2, 0)); the charge fit holds the model's Cds at or above zero, so it parts from the truth there by design,
+        // and the steep truth beside it puts C21's and C22's worst held-out error at (−1.85, 0.75): 1.8 % and 2.1 %
+        // measured, against 0.5 % without the bound. Hence 3 % for the drain row.
         for (int i = 0; i < 4; i++)
         {
             double scale = cTruth.Max(c => Math.Max(Math.Abs(c[i < 2 ? 0 : 3]), Math.Abs(c[i])));
             double worst = dc.Max(e => Math.Abs(e[i])) / scale;
             output.WriteLine($"{ChargeFitRecord.Capacitances[i]}: worst held-out {worst:P3} of {scale:E3} F");
-            Assert.True(worst < 0.02, $"{ChargeFitRecord.Capacitances[i]} {worst:P3}");
+            Assert.True(worst < (i < 2 ? 0.02 : 0.03), $"{ChargeFitRecord.Capacitances[i]} {worst:P3}");
         }
         for (int i = 0; i < 2; i++)
         {

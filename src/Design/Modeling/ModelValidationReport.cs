@@ -54,6 +54,8 @@ public sealed record ReportOptions
     public bool CapacitanceSlices { get; init; } = true;
     public bool SParams { get; init; } = true;
     public bool PaModes { get; init; } = true;
+    /// <summary>Each measured power sweep or loadpull against the model, at compression.</summary>
+    public bool LargeSignal { get; init; } = true;
 
     /// <summary>The biases the S plots pick out (the nearest measured point of each set); empty: the lowest, middle and
     /// highest drain current of each set.</summary>
@@ -67,11 +69,12 @@ public sealed record ReportOptions
     public IReadOnlyList<double> FixedVgs { get; init; } = [];
 
     public IReadOnlyList<PaClass> Modes { get; init; } = [PaClass.B, PaClass.J, PaClass.F, PaClass.FInverse];
-    /// <summary>The fundamental, Hz; null: the middle of the S data's frequencies.</summary>
+    /// <summary>The fundamental, Hz; null: a measured large-signal set's frequency, else an eighth of the model's fT at the
+    /// PA bias — far enough below fT that the device has gain to compress.</summary>
     public double? FrequencyHz { get; init; }
-    /// <summary>The PA bias at the device plane; null: half the largest measured vds — the drain swings to about twice its
-    /// bias, so the swing stays inside the data — and the vgs where the model's drain current is 2 % of Imax at that vds (a
-    /// deep class-AB quiescent point).</summary>
+    /// <summary>The PA bias at the device plane; null: a measured large-signal set's drain voltage and quiescent current,
+    /// else half the largest measured vds — the drain swings to about twice its bias, so the swing stays inside the data —
+    /// and the vgs where the model's drain current is 2 % of Imax at that vds (class AB just above threshold).</summary>
     public double? Vgs { get; init; }
     public double? Vds { get; init; }
     public int MaxHarmonic { get; init; } = 5;
@@ -103,7 +106,7 @@ public sealed record ReportOptions
         "Sections", "SBiases", "FixedVds", "FixedVgs", "Modes", "FrequencyHz", "Vgs", "Vds", "MaxHarmonic", "SourceZ", "Source2f0",
         "RoptOhms", "GammaRadius", "Rings", "Spokes", "PinStart", "PinStep", "PinMax", "Compression",
     ];
-    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes"];
+    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes", "LargeSignal"];
 
     public static ReportOptions Parse(JsonNode node, string f)
     {
@@ -129,7 +132,7 @@ public sealed record ReportOptions
         {
             Dc = sections.Contains("Dc"), Thermal = sections.Contains("Thermal"), Charge = sections.Contains("Charge"),
             CapacitanceSlices = sections.Contains("CapacitanceSlices"), SParams = sections.Contains("SParams"),
-            PaModes = sections.Contains("PaModes"),
+            PaModes = sections.Contains("PaModes"), LargeSignal = sections.Contains("LargeSignal"),
             SBiases = biases, SEveryBias = every, FixedVds = Ns("FixedVds"), FixedVgs = Ns("FixedVgs"), Modes = modes,
             FrequencyHz = N("FrequencyHz"), Vgs = N("Vgs"), Vds = N("Vds"), MaxHarmonic = (int)(N("MaxHarmonic") ?? d.MaxHarmonic),
             SourceZ = Z("SourceZ"), Source2f0 = Z("Source2f0"), RoptOhms = N("RoptOhms"),
@@ -143,7 +146,7 @@ public sealed record ReportOptions
     {
         var d = Default;
         var o = new JsonObject();
-        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes];
+        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal];
         if (on.Any(x => !x)) o["Sections"] = new JsonArray([.. SectionNames.Where((_, i) => on[i]).Select(s => (JsonNode)s)]);
         if (SEveryBias) o["SBiases"] = "all";
         else if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
@@ -174,6 +177,11 @@ public sealed record ReportSection(string Name, DataSet Data, IReadOnlyList<stri
     public IReadOnlyList<string> Conditions { get; init; } = [];
     /// <summary>Its scorecard rows.</summary>
     public IReadOnlyList<ScoreRow> Scores { get; init; } = [];
+    /// <summary>Its tables, and what they share (<see cref="SectionText.Tables"/>).</summary>
+    public IReadOnlyList<ReportTable> Tables { get; init; } = [];
+    public IReadOnlyList<string> TableNotes { get; init; } = [];
+    /// <summary>The section's first line says in a sentence what its tables show, so a page with the tables omits it.</summary>
+    public bool TablesSummarise { get; init; }
 }
 
 /// <summary>A report: the model it ran, its sections in order, and its card.</summary>
@@ -220,8 +228,9 @@ public static class ModelValidationReport
         options ??= Options(doc);
 
         // The validation's items carry the DC, pulsed and S sections; it also exports the current state when asked to.
-        var fitSets = doc.DataSets.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SParams)
-                                  .Where(s => s.Kind == DataSetKind.SParams ? options.SParams : options.Dc).Select(s => s.Name).ToList();
+        var fitSets = doc.DataSets.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SParams or DataSetKind.LargeSignal)
+                                  .Where(s => s.Kind switch { DataSetKind.SParams => options.SParams, DataSetKind.LargeSignal => options.LargeSignal, _ => options.Dc })
+                                  .Select(s => s.Name).ToList();
         // An empty DataSets would mean every set — the large-signal ones included — so with none to validate there is no run.
         var (modelPath, data, work) = ModelValidation.Prepare(cmcPath, doc, cmodelPath, rc);
         var validation = fitSets.Count > 0
@@ -268,6 +277,8 @@ public static class ModelValidationReport
         }
         if (options.SParams && validation.Items.Any(i => i.Kind == ValidationKind.SParams))
             sections.Add(SPicked(validation.Items.Where(i => i.Kind == ValidationKind.SParams), options));
+        var large = validation.Items.Where(i => i.Kind is ValidationKind.PowerSweep or ValidationKind.Loadpull or ValidationKind.TwoTone).ToList();
+        if (options.LargeSignal && large.Count > 0) sections.Add(LargeSignal(ctx, large, options));
         if (options.PaModes)
         {
             var bias = paBias = PaBias(ctx, program, options);
@@ -299,7 +310,8 @@ public static class ModelValidationReport
             Document = Path.GetFileName(cmcPath),
             Scores = [.. sections.SelectMany(s => s.Scores)],
             Validity = validity, Methods = methods, Simulation = simulation, Coverage = coverage,
-            Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys]))],
+            Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys])
+                            { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise })],
         };
         return new ModelReport(validation.ModelPath, sections) { Card = card };
     }
@@ -460,6 +472,109 @@ public static class ModelValidationReport
             scores.Add(ReportGrades.Row(name, item));
         }
         return new ReportSection(name, ds, lines, files) { Conditions = conditions, Scores = scores };
+    }
+
+    // ── Large signal against measurement ─────────────────────────────────────
+
+    /// <summary>The headers of every large-signal table, in the loadpull summary's order.</summary>
+    private static readonly string[] LargeHeaders =
+        ["Freq (GHz)", "VDD (V)", "Idq (mA)", "Zs (Ω)", "Zin (Ω)", "ZL (Ω)", "Pout (dBm)", "DE (%)", "Gt (dB)", "AM–PM (°)", "IRL (dB)"];
+
+    /// <summary>
+    /// Each measured large-signal set against the model (owner, review 5): the validation's own items, and for every power
+    /// sweep a table of the measurement and the model at the same load, each at its own compression point (the measured
+    /// sweep's P3dB, or P1dB when it reaches only that). A sweep marked as taken at the device's optimum load
+    /// (<see cref="LargeSignalConditions.Optimum"/>) is also load-pulled in the model about that load, and the model's own
+    /// optimum is tabled beside the measured one with the VSWR between the two loads.
+    /// </summary>
+    private static ReportSection LargeSignal(ModelValidation.Context ctx, IReadOnlyList<ValidationItem> items, ReportOptions o)
+    {
+        var section = FromItems("Large signal", items);
+        var tables = new List<ReportTable>();
+        var notes = new List<string>();
+        var files = new Dictionary<string, string>(section.Files, StringComparer.Ordinal);
+        foreach (var item in items.Where(i => i.Kind == ValidationKind.PowerSweep && i.Applied is not null))
+        {
+            var c = item.Applied!;
+            var d = item.Data;
+            if (!d.Contains("Pout.model")) continue;
+            double[] pin = [.. d["Pout.model"].Axes[0].Values];
+            double[] Real(string cube) => d.Contains(cube) ? d[cube].RealValues : [.. pin.Select(_ => double.NaN)];
+            double[] measPout = Real("Pout.meas"), modelPout = Real("Pout.model");
+            double[] measGain = d.Contains("Gain.meas") ? Real("Gain.meas") : [.. measPout.Select((p, k) => p - pin[k])];
+            double[] modelGain = Real("Gain.model");
+            int level = d.Contains("Pout.meas") ? PowerSweepCompression.Level(measGain) : PowerSweepCompression.Level(modelGain);
+            if (level == 0) { notes.Add($"'{item.Set}': the measured sweep does not compress 1 dB, so it is not tabled at compression."); continue; }
+            double idqMeas = c.IdQuiescent ?? (Real("Id.meas") is { Length: > 0 } im ? Math.Abs(im[0]) : double.NaN);
+            double idqModel = Real("Id.model") is { Length: > 0 } id ? Math.Abs(id[0]) : double.NaN;
+            var zin = d.Contains("Zin.model") ? d["Zin.model"].ComplexValues : [];
+            List<string> Row(string side, double[] pout, double[] gain, double idq, bool model)
+            {
+                var at = PowerSweepCompression.At(pin, pout, gain, level);
+                string V(string cube) => at is { } a && d.Contains(cube) && PowerSweepCompression.Interpolate(pin, Real(cube), a.Pin) is var v && double.IsFinite(v) ? G(v) : "—";
+                string z = model && at is { } a2 && zin.Length == pin.Length
+                    ? Zs(new Complex(PowerSweepCompression.Interpolate(pin, [.. zin.Select(x => x.Real)], a2.Pin),
+                                     PowerSweepCompression.Interpolate(pin, [.. zin.Select(x => x.Imaginary)], a2.Pin))) : "—";
+                return [$"{item.Set} {side}", G(c.FrequencyHz!.Value / 1e9), G(c.Vds!.Value), double.IsFinite(idq) ? G(idq * 1e3) : "—",
+                        Zs(c.SourceZ ?? 50), z, Zs(c.LoadZ ?? 50), at is { } p ? G(p.Pout) : "—", V(model ? "DE.model" : "DE.meas"),
+                        at is { } q ? G(q.Pout - q.Pin) : "—", model ? V("AMPM.model") : "—", model ? V("IRL.model") : "—"];
+            }
+            var rows = new List<IReadOnlyList<string>>();
+            if (d.Contains("Pout.meas")) rows.Add(Row("measured", measPout, measGain, idqMeas, model: false));
+            rows.Add(Row("model", modelPout, modelGain, idqModel, model: true));
+            string what = c.Optimum switch { LargeSignalOptimum.MaxPower => " — the measured MXP load", LargeSignalOptimum.MaxEfficiency => " — the measured MXE load", _ => "" };
+            tables.Add(new ReportTable($"'{item.Set}' at P{level}dB, at the measured load{what}", ["", .. LargeHeaders], rows));
+
+            if (c.Optimum is { } optimum)
+            {
+                ctx.Rc?.ThrowIfCancellationRequested();
+                if (Optimum(ctx, item.Set, c, optimum, pin, level, files, notes) is { } table) tables.Add(table);
+            }
+        }
+        if (items.Any(i => i.Kind == ValidationKind.PowerSweep))
+            notes.Add("Each side at its own compression. Zin, AM–PM, IRL: model only (the files do not measure them).");
+        return section with { Tables = tables, TableNotes = notes, Files = files };
+    }
+
+    /// <summary>
+    /// The model's own optimum about a measured one: a loadpull of the model over a disc about the measured load, at the
+    /// sweep's frequency, bias and terminations, driven to the same compression, and its MXP (or MXE) tabled beside the
+    /// measured load with the VSWR between the two. Null, with a note, when the bench needs pads a loadpull does not embed.
+    /// </summary>
+    private static ReportTable? Optimum(ModelValidation.Context ctx, string set, LargeSignalConditions c, LargeSignalOptimum optimum,
+                                       double[] pin, int level, Dictionary<string, string> files, List<string> notes)
+    {
+        var cmc = ctx.Doc.DataSets.First(s => s.Name == set);
+        if ((cmc.Conditions.ReferencePlane ?? ReferencePlane.Probe) is ReferencePlane.Instrument or ReferencePlane.Probe &&
+            CmcExtrinsic.Pads(ctx.Doc).Kind != PadsKind.None)
+        {
+            notes.Add($"'{set}': the model's own optimum is not searched — the sweep is at the probe tips, and the search's loadpull does not embed pads.");
+            return null;
+        }
+        Complex zl = c.LoadZ ?? 50, gl = (zl - 50) / (zl + 50);
+        var grid = Disc(gl, 0.6, 5, 12);
+        double t = cmc.Conditions.AmbientC ?? 25;
+        var lp = ModelValidation.LoadSweep(ctx, $"{set} optimum", t, c.FrequencyHz!.Value, c.Vgs!.Value, c.Vds!.Value, c.SourceZ ?? 50,
+                                           c.SourceHarmonics, c.LoadHarmonics, grid, pin[0], 1, pin[^1] + 10, level, out string cnl);
+        files[$"Large_signal.{Group(set)}.optimum.cnl"] = cnl;
+        var surface = new LoadpullSurface(lp);
+        var cons = ConstraintSpec.AtCompression(level);
+        var best = (optimum == LargeSignalOptimum.MaxPower ? surface.MaxPower(0, cons, SurfacePlane.Gamma) : surface.MaxEfficiency(0, cons, SurfacePlane.Gamma))?.Interpolated;
+        string name = optimum == LargeSignalOptimum.MaxPower ? "MXP" : "MXE";
+        if (best is not { } gb)
+        {
+            notes.Add($"'{set}': no load about the measured {name} load brought the model to P{level}dB, so its own {name} is not tabled.");
+            return null;
+        }
+        double M(string metric) => surface.MetricAtCoord(0, metric, gb, cons, SurfacePlane.Gamma);
+        Complex zModel = 50 * (1 + gb) / (1 - gb);
+        double zr = M("Zin_real"), zi = M("Zin_imag"), idq = lp["BiasILoad"].RealValues.FirstOrDefault(double.IsFinite);
+        string F(double v) => double.IsFinite(v) ? G(v) : "—";
+        IReadOnlyList<string> row = [$"model's {name}", G(c.FrequencyHz.Value / 1e9), G(c.Vds.Value), F(Math.Abs(idq) * 1e3), Zs(c.SourceZ ?? 50),
+            double.IsFinite(zr) && double.IsFinite(zi) ? Zs(new Complex(zr, zi)) : "—", Zs(zModel), F(M("Pout_dBm")), F(M("Efficiency")),
+            F(M("Gt_dB")), F(M("AMPM_deg")), F(M("IRL_dB")), G(RfCore.RfHelpers.VswrFromZ(zl, zModel))];
+        return new ReportTable($"'{set}': the model's own {name} load, about the measured one (a disc of {grid.Count} loads out to |Γ| 0.6), at P{level}dB",
+                               ["", .. LargeHeaders, "VSWR to measured ZL"], [row]);
     }
 
     // ── S at the chosen biases ────────────────────────────────────────────────
@@ -724,14 +839,24 @@ public static class ModelValidationReport
 
     // ── PA modes ──────────────────────────────────────────────────────────────
 
-    internal sealed record PaBiasPoint(double FrequencyHz, double Vgs, double Vds, double Ropt, Complex SourceZ, double AmbientC, double C22);
+    internal sealed record PaBiasPoint(double FrequencyHz, double Vgs, double Vds, double Ropt, Complex SourceZ, double AmbientC, double C22)
+    {
+        /// <summary>Where the frequency and the bias came from, as condition lines.</summary>
+        public IReadOnlyList<string> Basis { get; init; } = [];
+    }
 
-    /// <summary>The PA conditions: the stated ones, and the defaults the options describe where none is stated.</summary>
+    /// <summary>A frequency an eighth of fT or more below it leaves a FET ~18 dB of current gain — enough power gain to drive
+    /// to compression; at the S data's median (often near fT on a millimetre-wave process) a class read about 1 dB of gain.</summary>
+    internal const double FtDivisor = 8;
+
+    /// <summary>The PA conditions: the stated ones, a measured large-signal set's where none is stated, and the defaults the
+    /// options describe otherwise.</summary>
     private static PaBiasPoint PaBias(ModelValidation.Context ctx, ComposedCoreProgram program, ReportOptions o)
     {
+        var basis = new List<string>();
+        var measured = o.Vgs is null || o.Vds is null || o.FrequencyHz is null ? ModelValidation.MeasuredPaConditions(ctx) : null;
         var points = ctx.Data.Values.SelectMany(d => d.Points).Where(p => !p.Excluded).ToList();
-        double f0 = o.FrequencyHz ?? DefaultFrequencyHz(ctx.Doc, ctx.Data);
-        double vds = o.Vds ?? DefaultVds(ctx.Data);
+        double vds = o.Vds ?? measured?.C.Vds ?? DefaultVds(ctx.Data);
         double t = ctx.Model.Temperature.Mode == TemperatureMode.Single ? ctx.Model.Temperature.T0 : 25;
         double gLo = points.Count > 0 ? points.Min(p => p.Vgs) : -5, gHi = points.Count > 0 ? points.Max(p => p.Vgs) : 0;
         // Imax from the data, not the model at (the highest vgs, the highest vds): the I–V data never reaches that corner —
@@ -740,10 +865,76 @@ public static class ModelValidationReport
         var iv = ctx.Doc.DataSets.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SimulatedTables && ctx.Data.ContainsKey(s.Name))
                                  .SelectMany(s => ctx.Data[s.Name].Points).Where(p => !p.Excluded && double.IsFinite(p.Id)).ToList();
         double imax = iv.Count > 0 ? iv.Max(p => Math.Abs(p.Id)) : Math.Abs(Id(program, gHi, vds, t));
-        double vgs = o.Vgs ?? Bisect(v => Math.Abs(Id(program, v, vds, t)) - 0.02 * imax, gLo, gHi);
+        double vgs;
+        if (o.Vgs is { } sv) { vgs = sv; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
+        else if (measured is { C.Vgs: { } mv } m)
+        {
+            vgs = mv;
+            basis.Add($"Bias: as measured in '{m.Set}' — Vds {G(vds)} V" +
+                      (m.C.IdQuiescent is { } iq ? $", Idq {G(iq * 1e3)} mA (Vgs {G(vgs)} V draws it in the model)" : $", Vgs {G(vgs)} V"));
+        }
+        else
+        {
+            vgs = Bisect(v => Math.Abs(Id(program, v, vds, t)) - 0.02 * imax, gLo, gHi);
+            basis.Add($"Bias: class AB just above threshold — Vgs {G(vgs)} V, where the model draws 2 % of Imax ({G(imax * 1e3)} mA, " +
+                      $"the I–V data's largest current) at Vds {G(vds)} V, half the largest measured Vds");
+        }
+        double f0;
+        if (o.FrequencyHz is { } sf) { f0 = sf; basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as the report's options state"); }
+        else if (measured is { C.FrequencyHz: { } mf } m2)
+        {
+            f0 = mf;
+            basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as measured in '{m2.Set}'");
+        }
+        else
+        {
+            double ft = TransitionFrequency(ctx, vgs, vds, t);
+            f0 = double.IsFinite(ft) ? Nice(ft / FtDivisor) : DefaultFrequencyHz(ctx.Doc, ctx.Data);
+            basis.Add(double.IsFinite(ft)
+                ? $"Frequency: {ModelValidation.GHz(f0)} GHz, about fT/{G(FtDivisor)} — the model's fT is {ModelValidation.GHz(ft)} GHz at this bias " +
+                  "(|h21| = 1), so the device has the gain to compress"
+                : $"Frequency: {ModelValidation.GHz(f0)} GHz, the S data's median (the model's fT could not be found at this bias)");
+        }
         double ropt = o.RoptOhms ?? (imax > 0 ? 2 * 0.9 * vds / imax : 50);   // vknee = vds/10
         var zs = o.SourceZ ?? InputMatch(ctx, f0, vgs, vds, ropt, t);
-        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22);
+        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22) { Basis = basis };
+    }
+
+    /// <summary>
+    /// The model's fT at the bias: where its short-circuit current gain |h21| falls through 1, interpolated in log–log over
+    /// a sweep from 100 MHz to 1 THz; NaN when it never does or the sweep does not solve.
+    /// </summary>
+    internal static double TransitionFrequency(ModelValidation.Context ctx, double vgs, double vds, double t)
+    {
+        double[] f = [.. Enumerable.Range(0, 41).Select(k => 1e8 * Math.Pow(10, k / 10.0))];
+        try
+        {
+            var (lib, tb) = new Core.Netlist.CnlReader().Read(ValidationBench.SParams("report", ctx.Device(false, "g", "d"), t, vgs, vds, f, 50));
+            using var nl = new Core.Elaboration.Elaborator(lib).Elaborate(tb);
+            var s = SParameterEngine.Run(nl, f, HbCircuitRun.Settings())["S"];
+            double prev = double.NaN;
+            for (int k = 0; k < f.Length; k++)
+            {
+                Complex s11 = (Complex)s[k, 0, 0], s12 = (Complex)s[k, 0, 1], s21 = (Complex)s[k, 1, 0], s22 = (Complex)s[k, 1, 1];
+                double h21 = Complex.Abs(-2 * s21 / ((1 - s11) * (1 + s22) + s12 * s21));
+                if (k > 0 && prev > 1 && h21 <= 1)
+                {
+                    double a = Math.Log(prev), b = Math.Log(h21);
+                    return f[k - 1] * Math.Pow(f[k] / f[k - 1], a / (a - b));
+                }
+                prev = h21;
+            }
+        }
+        catch (Exception ex) when (ex is ModelingException or InvalidOperationException or ArgumentException) { }
+        return double.NaN;
+    }
+
+    /// <summary>A frequency rounded to two significant figures, so the report's PA frequency reads as one a designer would pick.</summary>
+    internal static double Nice(double hz)
+    {
+        if (!(hz > 0)) return hz;
+        double unit = Math.Pow(10, Math.Floor(Math.Log10(hz)) - 1);
+        return Math.Round(hz / unit) * unit;
     }
 
     /// <summary>The PA classes' frequency when none is stated: the S data's median frequency, else 2 GHz. Public so the
@@ -860,43 +1051,77 @@ public static class ModelValidationReport
 
         var surface = new LoadpullSurface(lp);
         var c = ConstraintSpec.AtCompression(o.Compression);
-        string At(Complex? g, string what)
+        var mxpAt = surface.MaxPower(0, c, SurfacePlane.Gamma)?.Interpolated;
+        var mxeAt = surface.MaxEfficiency(0, c, SurfacePlane.Gamma)?.Interpolated;
+        // The quiescent drain current: the drive-up's first rung at the class load, where the drive is far below compression.
+        double idq = lp["BiasILoad"].RealValues is { Length: > 0 } bi ? Math.Abs(bi[0]) : double.NaN;
+        string Read(Complex? g, string what, out double[] values)
         {
+            values = [];
             if (g is not { } gg) return $"{what}: no load reached P-{G(o.Compression)}dB";
-            double pout = surface.MetricAtCoord(0, "Pout_dBm", gg, c, SurfacePlane.Gamma);
+            double M(string metric) => surface.MetricAtCoord(0, metric, gg, c, SurfacePlane.Gamma);
+            double pout = M("Pout_dBm");
             if (double.IsNaN(pout)) return $"{what} did not reach P-{G(o.Compression)}dB";
-            double gain = surface.MetricAtCoord(0, "Gt_dB", gg, c, SurfacePlane.Gamma);
-            double pae = surface.MetricAtCoord(0, "PAE", gg, c, SurfacePlane.Gamma);
-            double de = surface.MetricAtCoord(0, "Efficiency", gg, c, SurfacePlane.Gamma);
+            double gain = M("Gt_dB"), pae = M("PAE"), de = M("Efficiency");
+            values = [pout, gain, pae, de];
             ds.Add($"{what}.Gamma", DataCube.Scalar(gg));
             ds.Add($"{what}.Summary", new DataCube([new Axis("metric", [0, 1, 2, 3], labels: ["Pout_dBm", "Gt_dB", "PAE", "Efficiency"])], [pout, gain, pae, de]));
-            Complex z = 50 * (1 + gg) / (1 - gg);
-            return $"{what} Pout {G(pout)} dBm, Gt {G(gain)} dB, PAE {G(pae)} %, DE {G(de)} % at {Zs(z)} Ω";
+            return $"{what} Pout {G(pout)} dBm, Gt {G(gain)} dB, DE {G(de)} %, PAE {G(pae)} % at {Zs(50 * (1 + gg) / (1 - gg))} Ω";
         }
         var lines = new List<string>
         {
             $"{label} ({G(b.FrequencyHz / 1e9)} GHz, Vgs {G(b.Vgs)} V, Vds {G(b.Vds)} V, R_opt {G(b.Ropt)} Ω, C22 {G(b.C22 * 1e15)} fF, " +
-            $"P-{G(o.Compression)}dB): {At(converged[0] == 1 ? g1 : null, "Preset")} · " +
-            $"{At(surface.MaxPower(0, c, SurfacePlane.Gamma)?.Interpolated, "MXP")} · " +
-            $"{At(surface.MaxEfficiency(0, c, SurfacePlane.Gamma)?.Interpolated, "MXE")} · {roc}",
+            $"P-{G(o.Compression)}dB): {Read(converged[0] == 1 ? g1 : null, "Preset", out _)} · {Read(mxpAt, "MXP", out _)} · " +
+            $"{Read(mxeAt, "MXE", out _)} · {roc}",
         };
         lines.AddRange(notes.Select(n => $"{label}: {n}"));
 
         int h = o.MaxHarmonic;
-        var conditions = new List<string>
+        // The three tables a loadpull summary gives, at P-comp dB: the maximum-power load, the maximum-efficiency load and the
+        // class's own load, each with the bias, the source, the input impedance the device then presents, and its performance.
+        IReadOnlyList<string> Cells(Complex? g, out bool any)
         {
-            $"Frequency: {ModelValidation.GHz(b.FrequencyHz)} GHz; bias Vgs {G(b.Vgs)} V, Vds {G(b.Vds)} V at the device's terminals",
+            any = false;
+            var cells = new List<string> { G(b.FrequencyHz / 1e9), G(b.Vds), double.IsFinite(idq) ? G(idq * 1e3) : "—", Zs(b.SourceZ) };
+            double M(string metric) => g is { } gg ? surface.MetricAtCoord(0, metric, gg, c, SurfacePlane.Gamma) : double.NaN;
+            double zr = M("Zin_real"), zi = M("Zin_imag"), pout = M("Pout_dBm");
+            any = double.IsFinite(pout);
+            cells.Add(double.IsFinite(zr) && double.IsFinite(zi) && any ? Zs(new Complex(zr, zi)) : "—");
+            cells.Add(g is { } z ? Zs(50 * (1 + z) / (1 - z)) : "—");
+            foreach (string m in new[] { "Pout_dBm", "Efficiency", "Gt_dB", "AMPM_deg", "IRL_dB" })
+                cells.Add(any && M(m) is var v && double.IsFinite(v) ? G(v) : "—");
+            return cells;
+        }
+        string[] headers = ["Freq (GHz)", "VDD (V)", "Idq (mA)", "Zs (Ω)", "Zin (Ω)", "ZL (Ω)", "Pout (dBm)", "DE (%)", "Gt (dB)", "AM–PM (°)", "IRL (dB)"];
+        var classCells = Cells(converged[0] == 1 ? g1 : null, out _).ToList();
+        classCells[5] = Zs(loads[0]);
+        // The VSWR between the MXP load and the class's theoretical fundamental load heads the MXP table (owner, review 5).
+        string toTheory = mxpAt is { } gp ? $" · VSWR to {label} theory {G(RfCore.RfHelpers.VswrFromZ(50 * (1 + gp) / (1 - gp), loads[0]))}" : "";
+        var tables = new List<ReportTable>
+        {
+            new($"MXP — the maximum-power load at P-{G(o.Compression)}dB{toTheory}", headers, [Cells(mxpAt, out _)]),
+            new($"MXE — the maximum-efficiency load at P-{G(o.Compression)}dB", headers, [Cells(mxeAt, out _)]),
+            new($"{label} — the class's own load at P-{G(o.Compression)}dB", headers, [classCells]),
+        };
+        // One line, the harmonic terminations every table shares (only the fundamental load moves) — owner, review 5.
+        string Zh(int k, bool load) => load ? (k - 1 < loads.Length ? ModelValidation.Ohms(loads[k - 1]) : "short")
+                                            : k == 2 && o.Source2f0 is { } s2 ? ModelValidation.Ohms(s2) : "short";
+        var tableNotes = new List<string>
+        {
+            string.Join(", ", Enumerable.Range(2, Math.Min(2, h - 1)).Select(k => $"ZL_{k}f0 = {Zh(k, true)}")
+                .Concat(Enumerable.Range(2, Math.Min(2, h - 1)).Select(k => $"ZS_{k}f0 = {Zh(k, false)}"))),
+        };
+
+        var conditions = new List<string>(b.Basis)
+        {
             $"Class load: R_opt {G(b.Ropt)} Ω at the intrinsic plane, carried out through the extrinsic network with the output capacitance " +
             $"C22 {G(b.C22 * 1e15)} fF linearised at the bias",
             $"Load (extrinsic): {string.Join(", ", loads.Select((z, k) => $"{(k == 0 ? "f0" : $"{k + 1}f0")} {ModelValidation.Ohms(z)}"))}" +
             (loads.Length < h ? $", above {loads.Length}f0 short" : ""),
             $"Source: {ModelValidation.Terminations(b.SourceZ, [o.Source2f0 ?? ValidationBench.Short], h)}",
-            $"Loadpull disc: {grid.Count} loads — the class load and {o.Rings} ring(s) × {o.Spokes} spoke(s) out to |Γ| {G(o.GammaRadius)} about it",
-            $"Drive: available power from {G(o.PinStart)} dBm in {G(o.PinStep)} dB steps, each load driven up by the loadpull engine to " +
-            $"{G(o.Compression)} dB compression of Gt, or to {G(o.PinMax)} dBm",
-            ModelValidation.Ambient(ctx, [b.AmbientC]),
-            $"Solver: {ValidationBench.HbText(h)}; the loadpull engine's drive-up at each load, with its continuation and cold retries — " +
-            "the region of convergence is the loads it brings to compression or the drive cap",
+            $"Loadpull disc: {grid.Count} loads — the class load and {o.Rings} ring(s) × {o.Spokes} spoke(s) out to |Γ| {G(o.GammaRadius)} about it; " +
+            $"each driven up from {G(o.PinStart)} dBm in {G(o.PinStep)} dB steps to {G(o.Compression)} dB compression of Gt, or to {G(o.PinMax)} dBm",
+            ModelValidation.Ambient(ctx, [b.AmbientC]) + $"; solver: {ValidationBench.HbText(h)}",
         };
         bool presetFailed = converged[0] != 1;
         var mxp = surface.MaxPower(0, c, SurfacePlane.Gamma);
@@ -925,7 +1150,7 @@ public static class ModelValidationReport
                     $"The model does not amplify at this set-up (R_opt {G(b.Ropt)} Ω, Vgs {G(b.Vgs)} V, Vds {G(b.Vds)} V, {ModelValidation.GHz(b.FrequencyHz)} GHz): " +
                     "check the report's PA options and the model's current at this bias before using this class's results."));
         }
-        return new ReportSection(label, ds, lines, files) { Conditions = conditions, Scores = scores };
+        return new ReportSection(label, ds, lines, files) { Conditions = conditions, Scores = scores, Tables = tables, TableNotes = tableNotes, TablesSummarise = true };
     }
 
     // ── Arithmetic ────────────────────────────────────────────────────────────

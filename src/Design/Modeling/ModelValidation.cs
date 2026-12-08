@@ -210,6 +210,9 @@ public sealed record ValidationItem(string Set, ValidationKind Kind, bool Passed
     public DeviceSize? Size { get; init; }
     /// <summary>Whether that size is the one held out of training — the family's figure of merit (R-mcfam-8).</summary>
     public bool HeldOut { get; init; }
+    /// <summary>A large-signal item's conditions as its bench applied them — the file's own where the set states none, the
+    /// gate voltage that draws a stated quiescent current — for the report's tables; null for other kinds.</summary>
+    public LargeSignalConditions? Applied { get; init; }
 }
 
 /// <summary>A validation: the model it ran, every item, and a line for each set that has no item (and why).</summary>
@@ -822,6 +825,39 @@ public static class ModelValidation
         return (filled, cols["pin"], cols);
     }
 
+    /// <summary>
+    /// The first measured power sweep or loadpull set whose frequency and drain voltage are known — stated, or read from its
+    /// file — biased for its quiescent current when it states one: the conditions the report's PA classes take their
+    /// frequency and bias from, so the classes are predicted where the device was measured. Null when there is none.
+    /// </summary>
+    internal static (string Set, LargeSignalConditions C)? MeasuredPaConditions(Context ctx)
+    {
+        foreach (var set in ctx.Doc.DataSets.Where(s => s.Kind == DataSetKind.LargeSignal && s.Conditions.LargeSignal is
+                                                        { Measurement: LargeSignalMeasurement.PowerSweep or LargeSignalMeasurement.Loadpull }))
+        {
+            try
+            {
+                var c = set.Conditions.LargeSignal!;
+                if (set.Import.Format == ImportSettings.Loadpull && c.Measurement == LargeSignalMeasurement.PowerSweep)
+                    c = SweepFromLoadpull(ctx, set).C;
+                else if (c.Measurement == LargeSignalMeasurement.Loadpull && set.Sources.Count > 0)
+                {
+                    var (meas, fFile) = ReadLoadpull([.. set.Sources.Select(x => DataImport.ResolveSource(ctx.Dir, x))], set, c.FrequencyHz);
+                    c = c with
+                    {
+                        FrequencyHz = c.FrequencyHz ?? fFile,
+                        Vgs = c.Vgs ?? OperatingPoint(meas, "BiasVSrc"),
+                        Vds = c.Vds ?? OperatingPoint(meas, "BiasVLoad"),
+                    };
+                }
+                if (c.FrequencyHz is null || c.Vds is null || (c.Vgs is null && c.IdQuiescent is null)) continue;
+                return (set.Name, Quiescent(ctx, set, c, set.Conditions.AmbientC ?? 25, []));
+            }
+            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { }
+        }
+        return null;
+    }
+
     private static ValidationItem PowerSweep(Context ctx, CmcDataSet set)
     {
         var c = set.Conditions.LargeSignal!;
@@ -834,7 +870,9 @@ public static class ModelValidation
         var pads = LargeSignalPads(ctx, set, notes);
         ctx.Rc?.BeginStage($"Validating power sweep {set.Name}", 1);
         string cnl = ValidationBench.PowerSweep(set.Name, ctx.Device(false, "gx", "dx"), t, c, pin, ctx.Settings.MaxHarmonic, pads);
-        var (pout, _, id, ig, pdc) = Powers(RunHb(ctx, cnl), 1);
+        var hb = RunHb(ctx, cnl);
+        var (pout, pdel, id, ig, pdc) = Powers(hb, 1);
+        var (zin, phase) = InputAndPhase(hb, 1);
         ctx.Rc?.TickStage();
 
         // Gain and PAE both take the file's Pin, which the bench drives as available power: a measured PAE column is formed
@@ -850,8 +888,16 @@ public static class ModelValidation
             if (cols.TryGetValue(q, out var meas)) ds.Add($"{name}.meas", new DataCube([axis], meas));
             ds.Add($"{name}.model", new DataCube([axis], model));
         }
+        // A file with Pout and no gain column has its gain all the same, by the model's definition (Pout − Pin): the report
+        // plots it against each side's own Pout.
+        if (!cols.ContainsKey("gain") && cols.TryGetValue("pout", out var filePout))
+            cols = new Dictionary<string, double[]>(cols) { ["gain"] = [.. filePout.Select((p, k) => p - pin[k])] };
         Pair("Pout", "pout", poutDbm); Pair("Gain", "gain", gain); Pair("PAE", "pae", pae); Pair("DE", "de", de);
         Pair("Id", "id", id); Pair("Ig", "ig", ig);
+        // The model's input match and AM–PM, which a power sweep's file seldom measures: the report's tables show them.
+        ds.Add("IRL.model", new DataCube([axis], [.. pdel.Select((p, k) => 10 * Math.Log10(Math.Max(1e-12, 1 - p / (1e-3 * Math.Pow(10, pin[k] / 10)))))]));
+        ds.Add("Zin.model", new DataCube([axis], zin));
+        ds.Add("AMPM.model", new DataCube([axis], [.. phase.Select(p => Unwrapped(p - phase[0]))]));
 
         var parts = new List<string>();
         var metrics = new List<ValidationMetric>();
@@ -930,7 +976,30 @@ public static class ModelValidation
             Conditions = [.. LargeSignalConditionsText(ctx, c, pin, t, twoTone: false), .. notes],
             Metrics = metrics,
             Failed = Unconverged(pout), Count = pin.Length,
+            Applied = c,
         };
+    }
+
+    /// <summary>A phase difference in degrees, folded into (−180, 180].</summary>
+    private static double Unwrapped(double deg) => deg - 360 * Math.Ceiling((deg - 180) / 360);
+
+    /// <summary>The device's input impedance at the gate (V/I at <paramref name="spectral"/>) and the phase of its output
+    /// voltage over its input voltage, degrees, at every drive level of an HB result — what Powers reads, at the same probes.</summary>
+    internal static (Complex[] Zin, double[] PhaseDeg) InputAndPhase(DataSet ds, int spectral)
+    {
+        var v = ds["V"]; var i = ds["I"];
+        int nodeAx = AxisIndex(v, "node"), branchAx = AxisIndex(i, "branch");
+        int sweeps = v.Axes[0].Name is "node" ? 1 : v.Axes[0].Length;
+        var zin = new Complex[sweeps]; var phase = new double[sweeps];
+        bool outside = Array.IndexOf(i.Axes[branchAx].Labels ?? [], "IPO") >= 0;
+        for (int k = 0; k < sweeps; k++)
+        {
+            Complex vg = Cell(v, k, nodeAx, Label(v, nodeAx, "gx"), spectral), ig = Cell(i, k, branchAx, Label(i, branchAx, "IPG"), spectral);
+            Complex vo = Cell(v, k, nodeAx, Label(v, nodeAx, outside ? "ox" : "dx"), spectral);
+            zin[k] = ig == Complex.Zero ? new Complex(double.NaN, double.NaN) : vg / ig;
+            phase[k] = (vo / vg).Phase * 180 / Math.PI;
+        }
+        return (zin, phase);
     }
 
     /// <summary>The small-signal gain miss, dB, at which a power sweep's comparison says where to look first (brief-pk-7).</summary>
@@ -1294,7 +1363,7 @@ public static class ModelValidation
         // Each load's ladder is as long as its own drive-up; the shorter ones are padded, not converged.
         int nP = Math.Max(1, runs.Max(r => r is not null && r.Contains("PavlDbm") ? r["PavlDbm"].Axes[^1].Length : 0));
         string[] names = ["Converged", "IsTickle", "PavlDbm", "Pout_W", "Pout_dBm", "Gt_dB", "Gp_dB", "Efficiency", "PAE", "Pdc_W",
-                          "BiasVLoad", "BiasILoad", "BiasVSrc", "BiasISrc"];
+                          "BiasVLoad", "BiasILoad", "BiasVSrc", "BiasISrc", "Zin_real", "Zin_imag", "AMPM_deg", "IRL_dB"];
         var gridAxis = new Axis("gridPoint", [.. Enumerable.Range(0, nG).Select(i => (double)i)]);
         var pinAxis = new Axis("pinStep", [.. Enumerable.Range(0, nP).Select(i => (double)i)]);
         var ds = new DataSet();

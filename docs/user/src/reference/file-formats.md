@@ -277,7 +277,7 @@ A pad file must cover the data's frequencies; one that does not is refused, nami
 | `PinchOffCds` | `true` gives the pinch-off core a drain–source capacitance. Default `false`: none, which is what places the outer drain capacitance on a transistor. Set it for a switch, whose off state is mostly drain–source capacitance. |
 | `ColdBand` | `[low, high]` in Hz for the cold points. Absent: every frequency. |
 | `Active` | The active points of the multi-bias fit, a list of `{ "Set", "Point" }`. Absent: one off, one on, one near the knee and one in saturation, chosen from the data and written here after a fit. |
-| `Weights` | `Flatness` (1), `Cold` (1) and `SmallSignal` (0): the frequency flatness of the intrinsic elements at the active points, the cold-FET models at the cold points, and S against a fitted small-signal circuit. |
+| `Weights` | `Flatness` (1), `Cold` (1), `SmallSignal` (0) and `Physical` (1): the frequency flatness of the intrinsic elements at the active points, the cold-FET models at the cold points, S against a fitted small-signal circuit, and a penalty on a negative de-embedded Cgs, Cgd or Cds at any measured bias. The penalty is zero while all three are positive. Biases where the channel conducts as a resistor (gds above gm) are left out: no capacitance is measured there. |
 | `Starts`, `Seed`, `Algorithm`, `Budget` | The global search: 4 seeded starts (seed 1) of `cmaes` or `de`, each spending `Budget` evaluations (200 per variable) before a gradient polish. The same seed gives the same values. |
 | `PoorRelativeError`, `PoorCorrelation` | A value whose relative error exceeds the first (0.2), or whose correlation with another exceeds the second (0.95), is reported as poorly determined, with a lock or a tie suggested. |
 

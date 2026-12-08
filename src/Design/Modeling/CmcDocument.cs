@@ -88,7 +88,14 @@ public sealed record LargeSignalConditions
     /// that draws it at <see cref="Vds"/>, rather than at <see cref="Vgs"/>, because data taken on another wafer reaches the
     /// same current at another gate voltage.</summary>
     public double? IdQuiescent { get; init; }
+    /// <summary>The load a power sweep was taken at is the measured device's optimum — its maximum-power or maximum-efficiency
+    /// load at the bias and frequency: the report then load-pulls the model about it to find the model's own optimum and
+    /// compares the two loads. Null: a load chosen for another reason (50 Ω, say).</summary>
+    public LargeSignalOptimum? Optimum { get; init; }
 }
+
+/// <summary>Which optimum a power sweep's load is (<see cref="LargeSignalConditions.Optimum"/>).</summary>
+public enum LargeSignalOptimum { MaxPower, MaxEfficiency }
 
 /// <summary>An instrument's current limits, in amps — what the compliance flag reads (R-mc3-5).</summary>
 public sealed record ComplianceLimits(double? Gate = null, double? Drain = null);

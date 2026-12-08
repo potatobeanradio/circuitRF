@@ -303,6 +303,27 @@ where they are flat. An ANN charge is trained on those derivatives alone [P1 §6
    adjoint sensitivity of [X03]. An L-BFGS optimiser [NW06] minimises it.
 4. Derivatives fix a charge only up to a constant, so an **anchor** holds each charge at zero at one bias: `(0, 0)` by
    default, or the bias you state, moved to the nearest data point when it lies outside the data.
+5. When the data has gaps, the derivatives are also held between the measured biases, to an interpolant of the
+   measured capacitances, at 0.3 of a measured point's weight. Without that, S measured at a few drain voltages leaves
+   the network free between them. It then matches the measured points by swinging between them, giving a Cds and Cm
+   that move tens of fF where the data is flat, and a fit that changes with its seed.
+   - The data has gaps when some point inside its hull is more than 1.5 times the data's spacing from every measured
+     bias. The spacing is the median distance between neighbouring biases.
+   - The held points then come from a 24 × 24 grid over the data: those inside its hull and more than half the spacing
+     from any measured bias.
+   - A dense bias grid has no gaps and is fitted without them. So is a charge that also takes `T` or trap states.
+   - The fit's report states how many points were held.
+6. The model's Cgs, Cgd and Cds are held at or above zero, at the measured biases and on a 48 × 48 grid inside their
+   hull, as a penalty on any shortfall that is zero while they hold. `Qg` gives `Cgs = ∂Qg/∂vgs + ∂Qg/∂vds` and
+   `Cgd = −∂Qg/∂vds`. `Cds = ∂Qd/∂vds + ∂Qg/∂vds` takes the fitted `Qg`, so it is held only when `Qg` is an ANN. No
+   device has a negative one, so this keeps the fit from inventing one between measured biases. Where the de-embedded
+   data itself is negative, the network is wrong: see [Pitfalls in a fit](model-data.html#pitfalls). The report states
+   where the bounds were held and any they still cross, with the worst bias. A charge that also takes `T` or trap
+   states has none.
+7. Where the channel conducts as a resistor (gds above gm, as at low Vds with the channel on), no drain capacitance is
+   measured: a few pH of series inductance moves Cds by hundreds of fF either way. There `Qd`'s target Cds is taken
+   as no less than zero, and C21's and C22's RMS errors leave those points out. The report states how many there were
+   and how many were raised.
 
 The result is one function per terminal, so the model conserves charge whatever the data. When the measured
 capacitances are not the derivatives of one function (their curl, which Check (a) reads, is not zero), the fit is the
@@ -1138,7 +1159,9 @@ click or lasso adds points to that set or takes them out.
 | Flatness | The flatness of Cgs, Cgd and Cds across bias, one curve per Vds, in % |
 | Bias plane | As on the Data step, with the fit's points |
 
-A right network leaves C and G flat in frequency.
+A right network leaves C and G flat in frequency, and Cgs, Cgd and Cds positive at every bias. The multi-bias fit
+penalises a negative one wherever it is measured, and its report names any it could not remove: a negative intrinsic
+capacitance means the network is wrong, not the device ([Pitfalls in a fit](model-data.html#pitfalls)).
 
 ## The method picker {#method}
 
@@ -1333,7 +1356,7 @@ opens on the value stored in the document or its default; **Apply** stores them.
 
 | Option | What it sets |
 |---|---|
-| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S and the PA classes. Leaving one out skips its runs too, and the PA classes are the slow one |
+| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S, the PA classes and the measured large-signal sets. Leaving one out skips its runs too, and the PA classes are the slow one |
 | S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current. `"SBiases": "all"` in the document, or `--s-biases all` on the command line, compares every measured bias |
 | C–V curves at Vds, at Vgs | The fixed voltage of each C–V curve. None chosen: five spread over the data |
 | PA classes | Which classes (B, J, J\*, F, F⁻¹) are loadpulled with the model, and at what frequency and bias |
@@ -1353,12 +1376,21 @@ is typed instead. The C–V voltages are buttons, one per measured voltage, type
 **Select all** and **Clear all** tick or clear every value at once. Under each is how many are
 chosen, or what none chosen means: the lowest, middle and highest current for S, five voltages spread over the data
 for C–V. The frequency and the PA bias list the measured values and accept any other; left empty, each shows the value
-the report will use, such as the S data's median frequency.
+the report will use. Unstated, the PA classes run at a measured large-signal set's frequency, drain voltage and
+quiescent current when the document has one; otherwise at an eighth of the model's fT at the bias, where the device has
+gain to compress, and at the gate voltage that draws 2 % of the I–V data's largest current at half the largest
+measured Vds (class AB just above threshold).
 
 **Generate** writes the report into `<name>-report/` beside the `.cmc`, and its Data Display document,
 `<name>-report.cdd`, beside that folder: one tab per section — the bias points of every data set, I–V families, the ΔQ
-maps, the C–V families with the fixed voltage as the legend, S at the chosen biases, the Rth plot, and per PA class its
-loadpull contours, its performance table and the region where the drive-up converged. **Export PDF…** writes the
+maps, the C–V families with the fixed voltage as the legend, S at the chosen biases, the Rth plot, each measured power
+sweep against the model, and per PA class its Pout and drain-efficiency contours, with the maximum-power (P) and
+maximum-efficiency (E) loads marked, and the region where the drive-up converged. Each PA class's page has three
+tables at the compression point: the MXP load (headed by its VSWR to the class's theoretical load), the MXE load and
+the class's own load. Each lists the frequency, VDD, Idq, Zs, Zin, ZL, Pout, drain efficiency, Gt, AM–PM and IRL, with the harmonic
+terminations they share under them. Each measured power sweep is tabled against the model at the same load, and a
+sweep marked as taken at the device's optimum load also tables the model's own optimum and the VSWR between the
+two loads (see [A sweep at the device's optimum load](model-data.html#format-sat)). **Export PDF…** writes the
 report: its summary first, then every tab as a page headed by the conditions that reproduce it. `model report --pdf`
 writes the same file.
 
@@ -1375,7 +1407,9 @@ The summary is written for whoever uses the model in a design, who may not be wh
   the model does outside that range.
 - **How the model was fitted**: each current and charge as an equation (and which), a table (and its grid) or a neural
   network (and its layers), with its error on held-out points; traps, self-heating and the extrinsic network.
-- **Data**: every data set, what it was used for, its points and bias values, its temperatures and frequencies.
+- **Data**: every data set, what it was used for, its points and bias values, its temperatures and frequencies. A
+  report run on a `.cmodel` against data gathered for it names a set as a fit's when its file has the content of a
+  source the model's provenance lists, so the S set its charges were fitted to reads as the C–V fit's.
 
 Each test's page states its bias, source and load terminations at every harmonic, frequency, temperature, Rth, and
 the harmonic count, tolerance, FFT oversample and iteration cap of the simulation, and names its testbench in

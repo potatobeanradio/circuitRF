@@ -33908,3 +33908,89 @@ measured common gate. `TerminalConfiguration` (`Modeling/MeasuredConfiguration.c
   over the band on the 8-port (two edge ports, six 250 µm component ports). The two edge ports alone are passive, and so
   are the six component ports alone; the excess is between the two kinds. The Planar result of the same board is passive. The co-simulation through it still reads −9.00 dB at 0.1 GHz and −9.31 dB at
   6 GHz against the circuit's −9.01 and −9.10.
+
+## Model report: PA tables, measured large-signal sets, legends; an ANN charge between sparse bias lines (2026-12-07)
+
+- **The PA classes' bias and frequency now come from data when there is any.** Stated options first; then a measured
+  large-signal set's frequency, drain voltage and quiescent current (`ModelValidation.MeasuredPaConditions`); then
+  class AB just above threshold (the Vgs drawing 2 % of the I–V data's largest Id at half its largest Vds) at an eighth
+  of the model's fT at that bias (`TransitionFrequency`, the |h21| = 1 crossing). Before this, the default frequency
+  could leave a device with no gain to compress, and the drive-up read "no load reached P-1dB".
+- **A large-signal set marked `Optimum=MaxPower` makes the report load-pull the model about the measured load** and
+  table the model's own MXP beside it, with the VSWR between the two loads. The mark is the document's
+  (`LargeSignalConditions.Optimum`), not inferred from a file name, so it survives the round trip and means one thing.
+- **A report on a `.cmodel` names a data set as a fit's by CONTENT.** A report document gathered separately from the fit
+  has no Current/Charge records, so every set read "checked only"; `ReportGrades.FittedByContent` matches each set's
+  source SHA-256 against the model's provenance.
+- **A marker-only trace's legend entry draws its glyph** (`LegendRenderer.DrawSample`); it drew a line segment, so a
+  measured-vs-model legend showed two identical lines.
+- **An ANN charge trained on S data measured at a few Vds swung between them; the gaps are now held to the data's
+  interpolant** (`ChargeFit.GapTargets`). With S on three Vds lines and a few dozen biases, the default 2×8 network
+  has more weights than derivative targets; the adjoint fit constrains ∂Q/∂v only on the lines, and C21/C22 that are not
+  the derivatives of one charge are matched there by swinging between them — a Cds and a Cm of tens of fF either way
+  where the data is flat. Measured with a scratch harness over five devices and six seeds: no network size removes the
+  swing without large C22 errors; weight decay removes it at the same cost; the seed alone moved C21's error
+  several-fold. A grid of 24 steps per axis, its points inside the hull and more than half the data's median spacing
+  from a measured bias, each holding both derivatives to the capacitances' RBF at 0.3 of a measured point's weight, cut
+  the swing by one to two orders on three-line data and made every seed give the same fit. Holding only points beyond
+  the full spacing left bands beside each line free and the seed dependence stayed; a 16-step grid was less consistent;
+  weight 0.1 or 1 changed little; six restarts instead of three changed nothing at 2–3× the time. The cost is the
+  extra targets: a charge fit on three-line data takes ~7 s instead of ~0.5 s. The C22 error rises to ~13 % on such
+  data, which is the data's own non-conservation showing rather than being hidden by the swing. **Only when the data has
+  gaps** (`GapPresence`: a hull point farther than 1.5 median spacings from every bias). Applied to everything, it took
+  a dense 99-bias family's C21 from 6.6 % to 44.5 %: there the interpolant's targets near the steep Vds ≈ 0
+  capacitances fight the data rather than fill a hole. Three-line data has holes of 2.5 spacings, a dense grid none
+  past 0.8, so the threshold separates them with margin, and a dense document now refits byte-identically.
+- **A negative intrinsic Cds is the extrinsic network's, not the device's.** On data with no cold points (Vds = 0) the
+  network fit leaves Rs, Rd and Ls on their lower bound and gives `Cpd` the whole pinched-off output capacitance; the
+  raw Im(Y22 + Y12)/ω is then flat over bias while the de-embedded Cds dips with gm (about −Ls·gm·gds, several fF), and
+  at Vds = 0 with the channel on it reaches −ΔL·gds² (pF). Re-extracting with Ls raised moved the on-state Cds positive
+  and flat over frequency — but lowered the RF gm below the DC one, so Ls alone is not the answer: Rs, Rd and Ls need
+  evidence the data does not hold. Recorded as a pitfall in `model-data.md` and the process-kit traps, not fixed in
+  the fit. The bound is the fit's log floor (`BoxLeastSquares.LogFloor`, Max·1e-6), not zero, so `model explain` now
+  says "locked at its lower bound" for a locked value within 1e-5 of its span from a bound; it said so only for an
+  unlocked value the last fit left there.
+- **The large-signal tab plots Gt, drain efficiency and PAE against Pout too**, each side over its own Pout.
+- **The network fit now holds the de-embedded Cgs, Cgd and Cds at or above zero (`NetworkFitWeights.Physical`, 1), and
+  `model deembed` says where any network leaves one negative.** A hinge penalty per bias and capacitance, zero while
+  the value is positive, at every bias **but those where the channel conducts as a resistor**
+  (`NetworkFit.ConductsAsResistor`: Re Y22 ≥ half |Y22| and above Re Y21, at the lowest frequency). There no lumped
+  capacitance is measured — the channel is a distributed RC line, and a few pH of series inductance moves Cds by
+  ΔL·gds², hundreds of fF. Four versions were measured on eight per-device documents with Vds = 0 points:
+  - no exclusion: two microstrip devices went to Ls = 500 pH (the bound) with Cpd = 0 and the cost doubled, chasing
+    Cds of −394 fF at Vds = 0 and 0.5 V with the channel on;
+  - skipping Vds = 0 alone left the 0.5 V points pulling Ls to its bound; a G > 10ωC skip excluded knee points and
+    kept those;
+  - a resolution allowance (a negative value excused while within what a 10 pH inductance error would move it) put
+    nothing on a bound but left six devices with −0.4 to −3.5 fF the fit was content to leave, and a version without
+    the resistive skip put one device's Rs at 600 Ω;
+  - **the resistive skip with no allowance**: six of eight clean at every other bias, two with one knee point at
+    −0.3 fF, the cost up 1.1–1.8× (the old networks had Rs, Rd and Ls on their floor and Cds −10 to −25 fF across most
+    biases). The eighth put Ls on its maximum; locking Ls at the value its sibling size fits (13 pH) left it clean but
+    one knee point at −1.9 fF. A network kept physical only by a value on a bound is no answer: the pitfall says to
+    supply the value.
+  What the fit cannot fix it reports in its notes; `model deembed` applies the same rule to any network, fitted or
+  typed, and names the worst bias of each capacitance, so an agent sees per bias what a private harness showed.
+- **A multi-start least-squares fit could end worse than the point it started from** (`BoxLeastSquares.MultiStart`):
+  every start is a seeded global search followed by a polish, and the starting point itself was never a candidate. A
+  second network pass from a good first pass's values returned 0.336 against 0.121, with Cpd and Cpg at zero. The
+  starting point, polished, now competes; a repeated pass is then never worse, and every ModelComposer test is
+  unchanged.
+- **The ANN charge fit holds the model's Cgs, Cgd and Cds at or above zero** (`AnnBoundData`, one-sided bounds on
+  linear combinations of ∂Q/∂v at the measured biases and a 48² grid inside their hull; 24² left Qd dipping to −37 fF between grid points beside the resistive region, 48² −1.7 fF at three times the training time). Qg is trained first; Qd's
+  Cds bound is ∂Qd/∂vds ≥ −∂Qg/∂vds from the trained Qg. A bound weight of 10 left Cds at −2 fF at five points on one
+  device; 100 holds every point, at C12's error 2.8 → 5.8 % and C21's 9.1 → 3.6 % on that device. The report says how
+  many points were held and any still negative. The synthetic truth `ChargeFitAdjointTests` compares against is itself
+  unphysical near pinch-off at Vds = 0 (Cds −20 fF at (−2, 0)): the bound parts from it there by design, and the drain
+  row's worst held-out error beside it rose from 0.5 % to 2.1 %, so that row's tolerance is 3 %.
+- **Where the channel conducts as a resistor, an ANN Qd's target Cds is no less than zero** (`ChargeData.Resistive`, the
+  network fit's `ConductsAsResistor` on the intrinsic Y; `DrainC22` raises C22 to −C12 there). The measured value is no
+  measurement either way: a microstrip family read −400 fF, another process +1.3 pF. Three versions were tried:
+  - full weight on the data: the bound lost to −400 fF targets at 6–8 grid points (−12 fF) on every seed;
+  - no weight: the bound held, but the model ran free at the domain's edge — 4.9 pF at a point whose data read 24 fF,
+    7.5 pF at its worst on a switch whose measured Cds elsewhere never passes 250 fF;
+  - **the target raised to zero**: the family sits at ≈ 0 there, the other process follows its own (positive) data.
+  The drain row's RMS error leaves those points out — counted over them it read 33 %, an error against data nothing
+  measures. The bound report now names the worst bias, so a disagreement is located rather than only counted. Left:
+  the switch's Cds falls from 1.25 pF at Vds = 0 to ~0.2 pF by 0.3 V and overshoots to −17 fF at 0.08 V; capping the
+  Vds = 0 value would remove it and would change the on-state S fit, so it is the owner's call.

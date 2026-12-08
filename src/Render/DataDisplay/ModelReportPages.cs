@@ -68,7 +68,10 @@ internal static class ModelReportPages
                 float top = flow.Y + 6;
                 var (placed, here) = Arrange(chunks[c], page.UsableWidth, page.Height - page.Margin - top);
                 var (alone, fresh) = Arrange(chunks[c], page.UsableWidth, page.UsableHeight);
-                if (here < OwnPage * fresh)
+                // A section with tables (a PA class) keeps its plots on its own page whenever they are drawn at a readable
+                // size there: the tables and the charts are read together (owner, review 5).
+                bool keep = c == 0 && card.Sections.FirstOrDefault(s => s.Name == name) is { Tables.Count: > 0 } && here >= MinPlotSize;
+                if (!keep && here < OwnPage * fresh)
                 {
                     flow.NewPage();
                     top = page.Margin;
@@ -139,7 +142,15 @@ internal static class ModelReportPages
             {
                 var p = plots[k];
                 double w = cellW, h = cellH;
-                if (p.Plot.PlotType.IsComplex()) w = h = Math.Min(cellW, cellH);
+                if (p.Plot.PlotType.IsComplex())
+                {
+                    // Square, plus the rows a Smith or Polar canvas grows by under its chart (its frequency caption, a
+                    // legend below it) and above it (its title), which scale with its width as the Data Display sizes them.
+                    double s0 = Math.Min(cellW, cellH);
+                    double grow = (PlotCanvasGeometry.BottomLabelExtraLogical(p.Plot, s0) + PlotCanvasGeometry.TopLabelExtraLogical(p.Plot, s0)) / s0;
+                    w = Math.Min(cellW, cellH / (1 + grow));
+                    h = w * (1 + grow);
+                }
                 else if (w / h > WidestAspect) w = h * WidestAspect;
                 else if (w / h < TallestAspect) h = w / TallestAspect;
                 // A table is as tall as its rows — drawn at its width over its authored width, as the composer draws it —
@@ -178,10 +189,6 @@ internal static class ModelReportPages
     {
         flow.Title("Model Validation Report");
         flow.Para($"Model: {card.Model} · Document: {card.Document}", flow.Small, Muted);
-        flow.Space(6);
-        flow.Para("For the designer using this model: the scorecard says what a design can rely on, the next sections say over which " +
-                  "biases, temperatures and frequencies the model is backed by data and how it was built, and each later page states the " +
-                  "conditions a result can be reproduced under.", flow.Small, Muted);
         flow.Space(8);
         // The overall grade alone: a legend of the three grades under it read as three more grades (owner, review 4), and
         // each scorecard row says what its own grade means.
@@ -226,11 +233,25 @@ internal static class ModelReportPages
                 if (c.StartsWith("  ", StringComparison.Ordinal)) flow.Bullet(c.Trim(), indent: 22);
                 else flow.Para(c, flow.Small, Ink, indent: 10);
         }
-        if (s.Lines.Count > 0)
+        // With tables, the section's first line is their summary in a sentence, and only the lines after it are drawn.
+        var results = s.Lines.Skip(s.TablesSummarise && s.Tables.Count > 0 ? 1 : 0).ToList();
+        if (results.Count > 0)
         {
             flow.Para("Results", flow.SmallBold, Ink);
-            foreach (string l in s.Lines) flow.Bullet(l);
+            foreach (string l in results) flow.Bullet(l);
         }
+        foreach (var t in s.Tables)
+        {
+            flow.Space(3);
+            flow.Para(t.Title, flow.SmallBold, Ink);
+            // The impedance columns carry a complex value, so they take more of the width than a scalar's.
+            float[] weights = [.. t.Headers.Select(h => h.Contains('Ω') ? 1.7f : 1f)];
+            float unit = (flow.Width - 6 * (weights.Length - 1)) / weights.Sum();
+            float[] w = [.. weights.Select(x => x * unit)];
+            flow.Row(w, [.. t.Headers.Select(h => (h, flow.TinyBold))], null);
+            foreach (var r in t.Rows) flow.Row(w, [.. r.Select(c => (c, flow.Tiny))], null);
+        }
+        foreach (string n in s.TableNotes) flow.Para(n, flow.Tiny, Muted);
     }
 
     /// <summary>Fixed column widths, the last taking what is left.</summary>
@@ -247,7 +268,7 @@ internal static class ModelReportPages
         private float Left => _page.Margin;
         private float Bottom => _page.Height - _page.Margin;
 
-        public readonly Style Body, BodyBold, Small, SmallBold, Head, Big;
+        public readonly Style Body, BodyBold, Small, SmallBold, Tiny, TinyBold, Head, Big;
 
         public Flow(PagePlacement page)
         {
@@ -256,6 +277,8 @@ internal static class ModelReportPages
             BodyBold = new(SkiaFonts.PlexBold, SkiaFonts.DejaVuBold, 9.5f);
             Small = new(SkiaFonts.PlexRegular, SkiaFonts.DejaVuRegular, 8f);
             SmallBold = new(SkiaFonts.PlexBold, SkiaFonts.DejaVuBold, 8f);
+            Tiny = new(SkiaFonts.PlexRegular, SkiaFonts.DejaVuRegular, 7f);
+            TinyBold = new(SkiaFonts.PlexBold, SkiaFonts.DejaVuBold, 7f);
             Head = new(SkiaFonts.PlexBold, SkiaFonts.DejaVuBold, 13f);
             Big = new(SkiaFonts.PlexBold, SkiaFonts.DejaVuBold, 20f);
             NewPage();

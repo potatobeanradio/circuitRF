@@ -219,7 +219,8 @@ internal sealed class BoxLeastSquares(FitCoordinate[] free, Func<double[], doubl
 
     /// <summary>
     /// Per start a seeded global search over every free coordinate from <paramref name="from"/>, each polished by
-    /// Levenberg–Marquardt; the best start wins and the polished starts' spread is kept (R-mc5-3).
+    /// Levenberg–Marquardt; the best of them and of <paramref name="from"/> polished wins, and the polished starts'
+    /// spread is kept (R-mc5-3).
     /// </summary>
     public (double[] Values, double[] Spread) MultiStart(double[] from, int starts, ulong seed, string algorithm, int budget,
                                                         RunControl? rc, string stage = "Start")
@@ -238,7 +239,11 @@ internal sealed class BoxLeastSquares(FitCoordinate[] free, Func<double[], doubl
             rc?.BeginStage($"{stage} {s + 1} of {starts}: polish", 0, "evaluation(s)");
             finals.Add(Polish(global.Free, all, rc));
         }
-        var best = finals.MinBy(f => f.Cost)!;
+        // The point started from, polished, competes too: a refit from a good network then never ends worse than it began.
+        // Without it a second pass of the same fit could leave a pad capacitance at zero at three times the cost.
+        rc?.BeginStage($"{stage}: the starting point, polished", 0, "evaluation(s)");
+        var kept = Polish(from, all, rc);
+        var best = finals.Append(kept).MinBy(f => f.Cost)!;
         var spread = new double[Free.Length];
         for (int j = 0; j < spread.Length; j++)
             spread[j] = finals.Max(f => f.Free[j]) - finals.Min(f => f.Free[j]);

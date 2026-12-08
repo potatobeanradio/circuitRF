@@ -38,7 +38,18 @@ public sealed record CoverageRow(string Set, string Kind, string UsedFor, int Po
                                  string AmbientC, string Other);
 
 /// <summary>One section's text: what it ran at, what it found, and the testbenches that reproduce it.</summary>
-public sealed record SectionText(string Name, IReadOnlyList<string> Conditions, IReadOnlyList<string> Lines, IReadOnlyList<string> Testbenches);
+public sealed record SectionText(string Name, IReadOnlyList<string> Conditions, IReadOnlyList<string> Lines, IReadOnlyList<string> Testbenches)
+{
+    /// <summary>Its tables, drawn under its results.</summary>
+    public IReadOnlyList<ReportTable> Tables { get; init; } = [];
+    /// <summary>What every table of the section shares, drawn under them in small type.</summary>
+    public IReadOnlyList<string> TableNotes { get; init; } = [];
+    /// <summary>The first line restates the tables, so a page that draws them leaves it out.</summary>
+    public bool TablesSummarise { get; init; }
+}
+
+/// <summary>A table a section reports: its title, its column headers and its rows of cells, as text.</summary>
+public sealed record ReportTable(string Title, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>The report's text — <c>report.json</c>.</summary>
 public sealed record ReportCard
@@ -106,6 +117,12 @@ public sealed record ReportCard
                 sb.Append("Results\n");
                 foreach (string l in s.Lines) sb.Append($"  {l}\n");
             }
+            foreach (var t in s.Tables)
+            {
+                sb.Append($"{t.Title}\n  {string.Join(" | ", t.Headers)}\n");
+                foreach (var r in t.Rows) sb.Append($"  {string.Join(" | ", r)}\n");
+            }
+            foreach (string n in s.TableNotes) sb.Append($"  {n}\n");
             if (s.Testbenches.Count > 0) sb.Append($"Testbenches: {string.Join(", ", s.Testbenches.Select(t => "testbenches/" + t))}\n");
         }
         return sb.ToString();
@@ -202,7 +219,39 @@ public static class ReportGrades
         HashSet<string> cv = record is null || record.Typed is not null ? []
             : settings.DataSets.Count > 0 ? settings.DataSets.ToHashSet()
             : doc.DataSets.Where(s => s.Kind is DataSetKind.SParams or DataSetKind.PulsedSParams or DataSetKind.SimulatedTables).Select(s => s.Name).ToHashSet();
+        // A model reported against a document other than the one it was fitted in (a kit's model, checked against data
+        // gathered for the report) names its sources only in its provenance, by content: a set here whose file has the same
+        // SHA-256 as one of them is data the model was fitted to, and its kind says which fit — so the S set its charges
+        // came from is named, not just called "checked" (owner, review 5).
+        if (CurrentFit.Record(doc) is null || record is null)
+        {
+            var fitted = FittedByContent(ctx);
+            if (CurrentFit.Record(doc) is null && fitted.Any(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv))
+                iv = [.. fitted.Where(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv).Select(s => s.Name)];
+            if (record is null && ctx.Model.Provenance.Charges.Length == 0)
+                cv = [.. fitted.Where(s => s.Kind is DataSetKind.SParams or DataSetKind.PulsedSParams).Select(s => s.Name)];
+        }
         return (iv, cv, validated);
+    }
+
+    /// <summary>The document's sets whose every source has the content of a source the model's provenance names.</summary>
+    private static List<CmcDataSet> FittedByContent(ModelValidation.Context ctx)
+    {
+        var known = ctx.Model.Provenance.Sources.Select(x => x.Sha256).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (known.Count == 0) return [];
+        var hashes = Safe(() => new CmcCache(ctx.CmcPath).SourceHashes()) ?? new Dictionary<(string, string), string>();
+        string? Sha(CmcDataSet set, string src)
+        {
+            if (hashes.TryGetValue((set.Name, src), out var h)) return h;
+            try
+            {
+                using var fs = File.OpenRead(DataImport.ResolveSource(ctx.Dir, src));
+                return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(fs));
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+        return [.. ctx.Doc.DataSets.Where(s => s.Sources.Count > 0 && s.Sources.All(src => Sha(s, src) is { } h && known.Contains(h)))];
     }
 
     /// <summary>

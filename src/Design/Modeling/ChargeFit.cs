@@ -7,7 +7,8 @@
 //      One trap state, as for the currents. With S data at two or more temperatures an ANN charge takes T as an input (MC-9
 //      R-mc9-1, [X10] eqs. 1.1 and 1.5), each point at its ambient — its junction temperature with self-heating.
 //   2. Both charges are zero at the anchor — the arbitrary constant of [P1] §6.3.4.
-//   3. Each charge is an ANN trained on its two partial derivatives by the adjoint method (the default, [P1] §6.3.6), a
+//   3. Each charge is an ANN trained on its two partial derivatives by the adjoint method (the default, [P1] §6.3.6) —
+//      at the measured biases and, between them, at the gaps' points, held to the data's interpolant (GapTargets) — a
 //      table from the line integrals of [P1] eqs. 6.30/6.31 over an interpolant of the capacitances, or an equation
 //      fitted to its derivatives. Or, as an advanced option, both come from [I11]'s drift decomposition.
 //   4. The report: each capacitance's RMS error against the model's ∂Q/∂v, a table's two-path difference.
@@ -52,6 +53,14 @@ public sealed class ChargeData
 
     public bool HasT => T is not null;
 
+    /// <summary>
+    /// Each point: whether the channel conducts as a resistor there (<see cref="NetworkFit.ConductsAsResistor"/>), where no
+    /// lumped drain capacitance is measured (a few pH of series inductance moves Cds by hundreds of fF): Qd's target Cds is
+    /// never negative there (<see cref="DrainC22"/>), and the drain row's error leaves those points out. Null when unknown
+    /// (no intrinsic Y).
+    /// </summary>
+    public bool[]? Resistive { get; init; }
+
     /// <summary>Whether the points enclose an area of the bias plane. Fewer than three non-collinear points do not: the
     /// domain's polygon is then the points' extremes (one point, or a segment's two ends), which only an equation charge,
     /// global by construction, can be fitted over (MC-17).</summary>
@@ -66,17 +75,25 @@ public sealed class ChargeData
     /// <summary><c>vgs, vds</c>, and <c>T</c> when the points span temperatures.</summary>
     public IReadOnlyList<string> Inputs => HasT ? [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds, ComposedCoreProgram.T] : ChargeFit.VoltageInputs;
 
+    /// <summary>The same points, marked where the channel conducts as a resistor.</summary>
+    public ChargeData WithResistive(bool[] resistive) => new()
+    {
+        X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC, T = T,
+        Domain = Domain, Phi = Phi, Traps = Traps, Resistive = resistive,
+    };
+
     /// <summary>The same points with their temperatures dropped — what a temperature-independent charge is fitted to.</summary>
     public ChargeData Isothermal() => !HasT ? this : new()
     {
         X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC,
-        Domain = Domain with { Box = [] }, Phi = Phi, Traps = Traps,
+        Domain = Domain with { Box = [] }, Phi = Phi, Traps = Traps, Resistive = Resistive,
     };
 
     /// <summary>The same points as trap-independent charges see them.</summary>
     public ChargeData Untrapped() => Phi is null ? this : new()
     {
         X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC, T = T, Domain = Domain,
+        Resistive = Resistive,
     };
 
     /// <summary>The span of <see cref="T"/>, °C.</summary>
@@ -103,7 +120,15 @@ public sealed class ChargeData
     }
 
     /// <summary>A charge's row: <c>(C11, C12)</c> for <c>Qg</c>, <c>(C21, C22)</c> for <c>Qd</c>.</summary>
-    public (double[] C1, double[] C2) Row(bool gate) => gate ? (C11, C12) : (C21, C22);
+    public (double[] C1, double[] C2) Row(bool gate) => gate ? (C11, C12) : (C21, DrainC22);
+
+    /// <summary>
+    /// C22 as Qd is fitted to it: where the channel conducts as a resistor (<see cref="Resistive"/>), no lower than −C12,
+    /// so the target Cds = C22 + C12 is never negative there. The measured value is no measurement there either way —
+    /// a microstrip family read −400 fF, another process +1.3 pF — but leaving the points out let the model run to 5 pF
+    /// at the domain's edge, and following a negative one put the model below zero.
+    /// </summary>
+    public double[] DrainC22 => Resistive is null ? C22 : [.. C22.Select((c, k) => Resistive[k] ? Math.Max(c, -C12[k]) : c)];
 
     internal double[][] Points => [.. X.Select(p => new[] { p.Vgs, p.Vds })];
 
@@ -333,6 +358,8 @@ public static class ChargeFit
         var c = new List<double>[4] { [], [], [], [] };
         var w = new List<double>();
         var phi = new List<double[]?>();
+        var resistive = new List<bool>();
+        bool knowsY = true;
         int poor = 0;
         foreach (var set in chosen)
         {
@@ -346,6 +373,9 @@ public static class ChargeFit
             double[] igc = ds["Ig"].RealValues, idc = ds["Id"].RealValues;
             var pts = data.TryGetValue(set.Name, out var nd) && nd.Points.Count == vgs.Length ? nd.Points : null;
             double[][] cij = [ds["C11"].RealValues, ds["C12"].RealValues, ds["C21"].RealValues, ds["C22"].RealValues];
+            var yv = ds.Cubes.TryGetValue("Y", out var yc) && yc.Axes.Count == 4 ? yc.ComplexValues : null;
+            int ny = yv is null ? 0 : yc!.Axes[1].Values.Length;
+            if (yv is null) knowsY = false;
             int nf = f.Length, nq = IntrinsicQuantities.Names.Count;
             for (int p = 0; p < vgs.Length; p++)
             {
@@ -365,6 +395,7 @@ public static class ChargeFit
                     ? tAmb + heating.RthAt(tAmb) * CurrentFit.Power(vgs[p], vds[p], double.IsNaN(igc[p]) ? 0 : igc[p], idc[p])
                     : tAmb);
                 x.Add((vgs[p], vds[p]));
+                resistive.Add(yv is not null && NetworkFit.ConductsAsResistor(yv[(p * ny * 2 + 1) * 2], yv[(p * ny * 2 + 1) * 2 + 1]));
                 phi.Add(traps?.At(set.Name, p));
                 for (int i = 0; i < 4; i++) c[i].Add(sum[i] / count);
                 double worst = Math.Max(Finite(flat[p * nq + iC11]), Finite(flat[p * nq + iC22]));
@@ -376,17 +407,19 @@ public static class ChargeFit
         if (poor > 0) report.Add($"{poor} point(s) with flatness above {G(100 * settings.FlatnessLimit)} % down-weighted by (limit/flatness)².");
         if (x.Count == 0) throw new ModelingException(StepName, "0 usable S point(s): every one is excluded, or flagged across its flatness band.");
         var cd = ChargeData.Of(x, [.. c[0]], [.. c[1]], [.. c[2]], [.. c[3]], [.. w], t);
+        if (knowsY && resistive.Any(r => r)) cd = cd.WithResistive([.. resistive]);
         if (hasT)
             cd = new ChargeData
             {
                 X = cd.X, C11 = cd.C11, C12 = cd.C12, C21 = cd.C21, C22 = cd.C22, Weight = cd.Weight, TemperatureC = t, T = [.. tk],
+                Resistive = cd.Resistive,
                 Domain = cd.Domain with { Box = [new(ComposedCoreProgram.T, (tk.Min(), tk.Max()))] },
             };
         if (traps is null) return cd;
         return new ChargeData
         {
             X = cd.X, C11 = cd.C11, C12 = cd.C12, C21 = cd.C21, C22 = cd.C22, Weight = cd.Weight, TemperatureC = t, T = cd.T,
-            Domain = cd.Domain, Phi = [.. phi], Traps = traps,
+            Domain = cd.Domain, Phi = [.. phi], Traps = traps, Resistive = cd.Resistive,
         };
 
         static int Index(string name) => IntrinsicQuantities.Names.ToList().IndexOf(name);
@@ -530,8 +563,8 @@ public static class ChargeFit
                 report.Add($"Qd ({settings.Qd.Method}) is trap-independent: only an ANN charge takes the trap states.");
             var qdData = settings.Qd.Method == ChargeMethod.ANN ? data : For($"Qd ({settings.Qd.Method})").Untrapped();
             qg = FitOne("Qg", true, settings.Qg, settings.Qg.Method == ChargeMethod.ANN ? data.Untrapped() : For($"Qg ({settings.Qg.Method})").Untrapped(),
-                        settings, anchor, arrays, paths, report, rc);
-            qd = FitOne("Qd", false, settings.Qd, qdData, settings, anchor, arrays, paths, report, rc);
+                        settings, anchor, arrays, paths, report, rc, null, out var gateNetwork);
+            qd = FitOne("Qd", false, settings.Qd, qdData, settings, anchor, arrays, paths, report, rc, gateNetwork, out _);
         }
 
         var traps = qd.Inputs.Any(i => i.StartsWith("phi", StringComparison.Ordinal)) ? data.Traps!.Block : null;
@@ -552,9 +585,11 @@ public static class ChargeFit
 
     private static Constituent FitOne(string name, bool gate, ChargeConstituentSettings s, ChargeData data, ChargeFitSettings settings,
                                       (double Vgs, double Vds) anchor, Dictionary<string, DataCube> arrays,
-                                      Dictionary<string, double> paths, List<string> report, RunControl? rc)
+                                      Dictionary<string, double> paths, List<string> report, RunControl? rc,
+                                      AnnEvaluator? gateNetwork, out AnnEvaluator? network)
     {
         rc?.ThrowIfCancellationRequested();
+        network = null;
         var (c1, c2) = data.Row(gate);
         switch (s.Method)
         {
@@ -562,14 +597,24 @@ public static class ChargeFit
             {
                 // The adjoint method ([P1] §6.3.6, [X03]): ∂Q/∂vgs → Ci1 and ∂Q/∂vds → Ci2, with Q = 0 at the anchor.
                 rc?.BeginStage($"Training {name}");
+                var gap = data.HasT || data.Phi is not null ? Gaps.None : GapTargets(data, c1, c2);
+                if (gap.X.Count > 0)
+                    report.Add($"{name}: {gap.X.Count} point(s) between the measured biases held to the data's interpolant, at {G(GapWeight)} of a measured point's weight.");
                 var (problem, inputs, domain) = data.HasT || data.Phi is not null ? AdjointExtra(data, c1, c2, anchor) : (new AnnTrainingProblem(2)
                 {
-                    Derivatives = new AnnDerivativeData(data.Points, [0, 1], [.. c1.Select((v, k) => new[] { v, c2[k] })],
-                                                        [.. data.Weight.Select(w => new[] { w, w })]),
+                    Derivatives = new AnnDerivativeData([.. data.Points, .. gap.X], [0, 1],
+                                                        [.. c1.Select((v, k) => new[] { v, c2[k] }), .. gap.Targets],
+                                                        [.. data.Weight.Select(w => new[] { w, w }), .. gap.Weights]),
                     Anchor = new AnnAnchor([anchor.Vgs, anchor.Vds], 0),
                 }, data.Inputs, data.Domain);
+                var bounds = data.HasT || data.Phi is not null ? null : PhysicalBounds(data, gate, gateNetwork);
+                if (!gate && data.Resistive is { } rz && rz.Count(r => r) is > 0 and var nr)
+                    report.Add($"{name}: {nr} point(s) where the channel conducts as a resistor, where no drain capacitance is measured: their Cds is taken as no less than 0, {rz.Select((r, k) => r && data.C22[k] + data.C12[k] < 0).Count(b => b)} of them raised to it.");
+                if (bounds is not null) problem = problem with { Bounds = bounds };
                 var trained = AnnTrainer.Train(problem, AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, settings.HeldOutFraction), rc);
+                network = trained.Network;
                 foreach (string warning in trained.Warnings) report.Add($"{name}: {warning}");
+                if (bounds is not null) report.Add(BoundsLine(name, gate, bounds, trained.Network, data));
                 if (trained.Derivatives is { HeldOutCount: > 0 } e)
                     report.Add($"{name}: held-out ∂Q/∂v error {G(100 * e.HeldOutRelative)} % over {e.HeldOutCount} point(s).");
                 foreach (var (k, v) in trained.Arrays(name)) arrays[k] = v;
@@ -580,6 +625,144 @@ public static class ChargeFit
             default:
                 return FitEquation(name, gate, s, c1, c2, data, settings, anchor, report, rc);
         }
+    }
+
+    /// <summary>
+    /// The intrinsic capacitances an ANN charge may not make negative, at the measured biases and at every point of a
+    /// <see cref="BoundSteps"/>² grid inside the data's hull: for Qg, Cgs = ∂Qg/∂vgs + ∂Qg/∂vds ≥ 0 and Cgd = −∂Qg/∂vds ≥ 0;
+    /// for Qd, Cds = ∂Qd/∂vds + ∂Qg/∂vds ≥ 0, read from the fitted Qg (<paramref name="gateNetwork"/>; none without one).
+    /// <para>No device has a negative one. Where the de-embedded data has one, the extrinsic network is wrong, and the
+    /// network fit's physical term is what answers it; here the bound keeps the charge from inventing one between the
+    /// measured biases, where the fit matched non-conservative C21 and C22 by dipping (a dense family: −31 fF of Cds near
+    /// the knee, where every measured Cds was positive).</para>
+    /// </summary>
+    private static AnnBoundData? PhysicalBounds(ChargeData data, bool gate, AnnEvaluator? gateNetwork)
+    {
+        if (!gate && gateNetwork is null) return null;
+        var x = new List<double[]>(data.Points);
+        if (data.SpansArea)
+        {
+            double gLo = data.X.Min(p => p.Vgs), gHi = data.X.Max(p => p.Vgs), dLo = data.X.Min(p => p.Vds), dHi = data.X.Max(p => p.Vds);
+            for (int i = 0; i <= BoundSteps; i++)
+            for (int j = 0; j <= BoundSteps; j++)
+            {
+                var v = (Vgs: gLo + (gHi - gLo) * i / BoundSteps, Vds: dLo + (dHi - dLo) * j / BoundSteps);
+                if (Inside(data.Domain.Polygon, v)) x.Add([v.Vgs, v.Vds]);
+            }
+        }
+        if (gate) return new AnnBoundData(x, [0, 1], [[1, 1], [0, -1]], [.. x.Select(_ => new[] { 0.0, 0.0 })]);
+        var grad = new double[2];
+        var lower = x.Select(p => { gateNetwork!.Evaluate(p, grad); return new[] { -grad[1] }; }).ToArray();
+        return new AnnBoundData(x, [0, 1], [[0, 1]], lower);
+    }
+
+    /// <summary>What the bounds held: where they were asked, and any the trained charge still crosses.</summary>
+    private static string BoundsLine(string name, bool gate, AnnBoundData bounds, AnnEvaluator network, ChargeData data)
+    {
+        string[] names = gate ? ["Cgs", "Cgd"] : ["Cds"];
+        var grad = new double[2];
+        var worst = new double[names.Length];
+        var at = new double[names.Length][];
+        var count = new int[names.Length];
+        for (int k = 0; k < bounds.X.Count; k++)
+        {
+            network.Evaluate(bounds.X[k], grad);
+            for (int b = 0; b < names.Length; b++)
+            {
+                double c = bounds.Coefficients[b][0] * grad[0] + bounds.Coefficients[b][1] * grad[1] - bounds.Lower[k][b];
+                if (c < 0) { count[b]++; if (c < worst[b]) { worst[b] = c; at[b] = bounds.X[k]; } }
+            }
+        }
+        // A shortfall below a thousandth of the capacitances' scale is the penalty's own boundary, not a negative capacitance.
+        double scale = 1e-3 * data.C11.Concat(data.C22).Max(Math.Abs);
+        var crossed = Enumerable.Range(0, names.Length).Where(b => worst[b] < -scale)
+            .Select(b => $"{names[b]} still negative at {count[b]} of them, down to {G(worst[b] * 1e15)} fF at Vgs {G(at[b][0])} V, Vds {G(at[b][1])} V").ToList();
+        return $"{name}: {string.Join(" and ", names)} held at or above 0 at {bounds.X.Count} point(s), the measured biases and a grid inside their hull"
+               + (crossed.Count == 0 ? "." : $"; {string.Join("; ", crossed)}.");
+    }
+
+    /// <summary>
+    /// The grid the capacitance bounds are held on: this many steps along each axis of the data's span. The bound holds
+    /// only where it is asked; on a 24-step grid a process's Qd still dipped to −37 fF between grid points beside the
+    /// resistive region (low Vds, channel on), and 48 steps left −1.7 fF, at about three times the training time.
+    /// </summary>
+    internal const int BoundSteps = 48;
+
+    /// <summary>How much a gap point weighs, as a fraction of the measured points' mean weight.</summary>
+    internal const double GapWeight = 0.3;
+
+    /// <summary>The grid the gap points are taken from: this many steps along each axis of the data's span.</summary>
+    internal const int GapSteps = 24;
+
+    /// <summary>A grid point closer to a measured bias than this fraction of the data's spacing is not a gap.</summary>
+    internal const double GapExclusion = 0.5;
+
+    /// <summary>
+    /// The data has gaps when some point of its hull is farther than this many spacings from every measured bias. S on a
+    /// few drain voltages has holes of 2.5 spacings; a dense bias grid has none past 0.8, and on such data the gap points
+    /// conflicted with steep measured capacitances near Vds = 0 (C21 6.6 % → 44.5 % on one kit family) instead of helping.
+    /// </summary>
+    internal const double GapPresence = 1.5;
+
+    private sealed record Gaps(List<double[]> X, List<double[]> Targets, List<double[]> Weights)
+    {
+        public static Gaps None => new([], [], []);
+    }
+
+    /// <summary>
+    /// The derivative targets for the gaps in the data. When the data has gaps (<see cref="GapPresence"/>), the points of
+    /// a <see cref="GapSteps"/>² grid over the data's span that lie inside its hull and farther than
+    /// <see cref="GapExclusion"/> of the data's spacing (the median nearest-neighbour distance, each axis scaled to its
+    /// span) from every measured bias. Each holds ∂Q/∂vgs and ∂Q/∂vds
+    /// to the measured capacitances' radial-basis interpolant at <see cref="GapWeight"/> of a measured point's weight.
+    /// <para>The adjoint fit constrains a charge's derivatives only at the measured biases. On S measured at a few drain
+    /// voltages the network is free between them, and where the measured C21 and C22 are not the derivatives of one charge
+    /// it matches both on the lines by swinging between them: tens of fF of Cds, and Cm, where the data is flat. Measured
+    /// over five devices and six seeds (src/Design/RESOLVED.md, 2026-12-07): on three Vds lines the swing fell by one to
+    /// two orders and every seed gave the same fit, where without the gap points the error moved several-fold with the
+    /// seed. Dense data has no gaps and is fitted exactly as before. More restarts did not help.</para>
+    /// <para>None for fewer than three points, data spanning no area, or more points than the RBF takes; and not asked for
+    /// a charge that also takes T or trap states, whose gaps lie in more than the bias plane.</para>
+    /// </summary>
+    private static Gaps GapTargets(ChargeData data, double[] c1, double[] c2)
+    {
+        int n = data.X.Count;
+        if (n < 3 || n > Regrid.RbfPointLimit || !data.SpansArea) return Gaps.None;
+        double gLo = data.X.Min(p => p.Vgs), gHi = data.X.Max(p => p.Vgs), dLo = data.X.Min(p => p.Vds), dHi = data.X.Max(p => p.Vds);
+        if (!(gHi > gLo) || !(dHi > dLo)) return Gaps.None;
+        var u = data.X.Select(p => ((p.Vgs - gLo) / (gHi - gLo), (p.Vds - dLo) / (dHi - dLo))).ToArray();
+        double Nearest((double, double) q, int skip)
+        {
+            double best = double.MaxValue;
+            for (int k = 0; k < u.Length; k++)
+                if (k != skip) best = Math.Min(best, Math.Pow(u[k].Item1 - q.Item1, 2) + Math.Pow(u[k].Item2 - q.Item2, 2));
+            return Math.Sqrt(best);
+        }
+        var spacing = Enumerable.Range(0, n).Select(k => Nearest(u[k], k)).Where(d => d > 0).Order().ToArray();
+        if (spacing.Length == 0) return Gaps.None;
+        double h = spacing[spacing.Length / 2];
+        var grid = new List<((double, double) Q, (double Vgs, double Vds) V, double Distance)>();
+        for (int i = 0; i <= GapSteps; i++)
+        for (int j = 0; j <= GapSteps; j++)
+        {
+            (double, double) q = ((double)i / GapSteps, (double)j / GapSteps);
+            var v = (Vgs: gLo + q.Item1 * (gHi - gLo), Vds: dLo + q.Item2 * (dHi - dLo));
+            if (Inside(data.Domain.Polygon, v)) grid.Add((q, v, Nearest(q, -1)));
+        }
+        if (grid.Count == 0 || grid.Max(g => g.Distance) <= GapPresence * h) return Gaps.None;
+        var gaps = Gaps.None;
+        Func<double, double, double>? f1 = null, f2 = null;
+        double w = GapWeight * data.Weight.Average();
+        foreach (var (_, v, distance) in grid)
+        {
+            if (distance <= GapExclusion * h) continue;
+            f1 ??= Regrid.Rbf(data.X, c1);
+            f2 ??= Regrid.Rbf(data.X, c2);
+            gaps.X.Add([v.Vgs, v.Vds]);
+            gaps.Targets.Add([f1(v.Vgs, v.Vds), f2(v.Vgs, v.Vds)]);
+            gaps.Weights.Add([w, w]);
+        }
+        return gaps;
     }
 
     /// <summary>
@@ -1008,8 +1191,11 @@ public static class ChargeFit
 
     internal static Dictionary<string, CapacitanceErrorRecord> Errors(ComposedCoreProgram program, ChargeData data)
     {
+        // The drain row is judged where Qd was fitted: not where the channel conducts as a resistor (ChargeData.Resistive).
         double[][] measured = [data.C11, data.C12, data.C21, data.C22];
+        bool Counts(int i, int k) => i < 2 || data.Resistive is not { } r || !r[k];
         var sums = new double[4];
+        var counts = new int[4];
         var seeds = new double[RuntimeEvaluator.MaxInputs];
         foreach (var (k, p) in data.X.Select((p, k) => (k, p)))
         {
@@ -1018,12 +1204,14 @@ public static class ChargeFit
             if (data.Phi?[k] is { } own) own.CopyTo(seeds, program.TrapLane);
             var (c11, c12, c21, c22) = Capacitances(program, seeds);
             double[] model = [c11, c12, c21, c22];
-            for (int i = 0; i < 4; i++) sums[i] += Math.Pow(model[i] - measured[i][k], 2);
+            for (int i = 0; i < 4; i++)
+                if (Counts(i, k)) { sums[i] += Math.Pow(model[i] - measured[i][k], 2); counts[i]++; }
         }
         var errors = new Dictionary<string, CapacitanceErrorRecord>(StringComparer.Ordinal);
         for (int i = 0; i < 4; i++)
         {
-            double rms = Math.Sqrt(sums[i] / data.X.Count), range = measured[i].Max() - measured[i].Min();
+            var kept = measured[i].Where((_, k) => Counts(i, k)).ToArray();
+            double rms = Math.Sqrt(sums[i] / Math.Max(1, counts[i])), range = kept.Length == 0 ? 0 : kept.Max() - kept.Min();
             errors[ChargeFitRecord.Capacitances[i]] = new CapacitanceErrorRecord(rms, range > 0 ? rms / range : 0);
         }
         return errors;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Design.Modeling;
@@ -85,7 +86,7 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         string cmc = ExportFixture.Document();
         var options = ReportOptions.Default with
         {
-            Modes = [PaClass.B, PaClass.F], Rings = 1, Spokes = 6, PinStart = 0, PinStep = 3, PinMax = 30, Compression = 1,
+            Modes = [PaClass.B, PaClass.F], Rings = 1, Spokes = 6, PinStart = 0, PinStep = 3, PinMax = 30, Compression = 1, FrequencyHz = 2e9,
         };
         var report = ModelValidationReport.Generate(cmc, options: options);
         foreach (string line in report.Lines) output.WriteLine(line);
@@ -98,6 +99,12 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
             var s = report.Sections.Single(x => x.Name == mode);
             Assert.Equal(7, s.Data["StopCode"].RealValues.Length);
             Assert.Contains("MXP Pout", s.Lines[0]);
+            // Three tables — MXP (headed by its VSWR to the class's theoretical load), MXE and the class's own load — and the
+            // harmonic terminations they share, in one line.
+            Assert.Equal(3, s.Tables.Count);
+            Assert.Contains($"VSWR to {mode} theory", s.Tables[0].Title);
+            Assert.All(s.Tables, t => Assert.Equal(["Freq (GHz)", "VDD (V)", "Idq (mA)", "Zs (Ω)", "Zin (Ω)", "ZL (Ω)", "Pout (dBm)", "DE (%)", "Gt (dB)", "AM–PM (°)", "IRL (dB)"], t.Headers));
+            Assert.StartsWith("ZL_2f0 = ", Assert.Single(s.TableNotes));
             Assert.Equal(5, s.Data["ZLoad.extrinsic"].ComplexValues.Length);
             // The summary table's frequency comes from this carrier; without it the table read 0 GHz.
             Assert.True(s.Data["__Freq"].RealValues[0] > 0);
@@ -124,6 +131,70 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         Assert.Equal(card.ToJson(), ReportCard.Read(Path.Combine(folder, ReportCard.FileName)).ToJson());
         // The testbench states the solver settings the report states.
         Assert.Contains("FFTOverSample=1 Tol=1e-6 MaxIter=100", File.ReadAllText(paths.Single(p => p.EndsWith("Class_F.cnl", StringComparison.Ordinal))));
+    }
+
+    /// <summary>A measured power sweep marked as taken at the device's maximum-power load (owner, review 5): the report tables
+    /// it against the model at the same load, then load-pulls the model about that load and tables the model's own MXP with
+    /// the VSWR between the two loads. The mark is the document's, so it round-trips through the .cmc.</summary>
+    [Fact]
+    public void LargeSignal_AtTheMeasuredOptimum_TablesTheModelsOwnOptimumAndTheVswrBetween()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        var cond = new LargeSignalConditions
+        {
+            Measurement = LargeSignalMeasurement.PowerSweep, FrequencyHz = 2e9, Vgs = -0.6, Vds = 6,
+            SourceZ = 25, LoadZ = new Complex(40, 10), Optimum = LargeSignalOptimum.MaxPower,
+        };
+        double[] pin = [-10, -5, 0, 5, 10, 15, 20];
+        var truth = CircuitRF.Design.Circuit.CircuitEvaluation.Evaluate(
+            CircuitRF.Design.Circuit.PreparedCircuit.FromText(ValidationBench.PowerSweep("pwr", ExportFixture.Truth("gx", "dx"), 25, cond, pin, 5), dir, dir),
+            new CircuitRF.Design.Circuit.CircuitEvaluationRequest { Measurements = false });
+        var (pout, _, _, _, _) = ModelValidation.Powers(truth.Results.First(r => r.Data.Contains("V")).Data, 1);
+        File.WriteAllLines(Path.Combine(dir, "pwr.csv"),
+            ["Pin,Pout", .. pin.Select((p, k) => $"{p.ToString("R", CultureInfo.InvariantCulture)},{ModelValidation.Dbm(pout[k]).ToString("R", CultureInfo.InvariantCulture)}")]);
+        var doc = CmcFile.Read(cmc);
+        CmcFile.Write(cmc, doc with
+        {
+            DataSets = [.. doc.DataSets, new CmcDataSet
+            {
+                Name = "pwr", Kind = DataSetKind.LargeSignal, Sources = ["pwr.csv"],
+                Conditions = new DataConditions { AmbientC = 25, LargeSignal = cond },
+                Import = new ImportSettings { Format = ImportSettings.Csv, Columns = [new("Pin", "pin", "dBm"), new("Pout", "pout", "dBm")] },
+            }],
+        });
+        Assert.Equal(LargeSignalOptimum.MaxPower, CmcFile.Read(cmc).DataSets.Single(s => s.Name == "pwr").Conditions.LargeSignal!.Optimum);
+
+        var options = ReportOptions.Default with { Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, PaModes = false };
+        var report = ModelValidationReport.Generate(cmc, options: options);
+        var section = report.Sections.Single(s => s.Name == "Large signal");
+        foreach (var t in section.Tables) output.WriteLine($"{t.Title}: {string.Join(" | ", t.Rows.Select(r => string.Join(", ", r)))}");
+        Assert.Equal(["pwr measured", "pwr model"], section.Tables[0].Rows.Select(r => r[0]));
+        var own = section.Tables[1];
+        Assert.Equal("VSWR to measured ZL", own.Headers[^1]);
+        Assert.True(double.Parse(Assert.Single(own.Rows)[^1], CultureInfo.InvariantCulture) >= 1);
+
+        // The drive-up is also read against output power: each side's Gt over its own Pout.
+        var tab = CircuitRF.Render.DataDisplay.ModelReportDisplayPreset.Build(report, "r").Tabs.Single(t => t.Name == "Large signal");
+        var gt = tab.Plots.Single(p => p.CustomTitle == "pwr: Gt against Pout");
+        Assert.Equal(["Large_signal.pwr.Pout.meas", "Large_signal.pwr.Pout.model"], gt.Traces.Select(t => t.XSpec).Order());
+    }
+
+    [Fact]
+    public void PaFrequency_WhenNoneIsStated_IsAnEighthOfTheModelsFt()
+    {
+        string cmc = ExportFixture.Document();
+        var options = ReportOptions.Default with
+        {
+            Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, LargeSignal = false,
+            Modes = [PaClass.B], Rings = 1, Spokes = 1, PinStart = 0, PinStep = 10, PinMax = 10,
+        };
+        var conditions = ModelValidationReport.Generate(cmc, options: options).Sections.Single(s => s.Name == "Class B").Conditions;
+        string line = Assert.Single(conditions, c => c.StartsWith("Frequency:", StringComparison.Ordinal));
+        var m = System.Text.RegularExpressions.Regex.Match(line, @"^Frequency: ([\d.]+) GHz, about fT/8 — the model's fT is ([\d.]+) GHz");
+        Assert.True(m.Success, line);
+        double f0 = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), ft = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        Assert.InRange(f0 / (ft / 8), 0.9, 1.1);
     }
 
     [Theory]

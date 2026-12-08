@@ -82,6 +82,7 @@ public static class ModelReportDisplayPreset
                 "Charge" => Charge(section.Data, g, sourceRef),
                 "C-V" => CapacitanceVoltage(section.Data, g, sourceRef),
                 "S" => SParams(section.Data, g, sourceRef),
+                "Large signal" => LargeSignal(section.Data, g, sourceRef),
                 _ when section.Data.Contains("GammaLoad") => Mode(section.Name, g, sourceRef),
                 _ => [],
             };
@@ -135,7 +136,16 @@ public static class ModelReportDisplayPreset
             {
                 var plot = PlotConfigLoader.LoadPlot(pc, sources);
                 PlotConfigLoader.ResolveDerived(plot, sources);
-                placed.Add(PlotPlacement.Place(plot, pc.Left, pc.Top, pc.Width, pc.Height, pc.FreqUnit, false, _ => null));
+                var p = PlotPlacement.Place(plot, pc.Left, pc.Top, pc.Width, pc.Height, pc.FreqUnit, false, _ => null);
+                // A Smith chart whose legend names its traces needs no label strip per trace beside it as well.
+                if (pc.Legend == LegendPlacement.Below && p.LeftLabelStrips.Count + p.RightLabelStrips.Count > 0)
+                    p = new PlacedPlot
+                    {
+                        Plot = p.Plot, ViewLeft = p.ViewLeft, ViewTop = p.ViewTop, ViewWidth = p.ViewWidth, ViewHeight = p.ViewHeight,
+                        LogicalWidth = p.LogicalWidth, MarkerBoxes = p.MarkerBoxes, MarkerTable = p.MarkerTable, ShowFilePrefix = p.ShowFilePrefix,
+                        AlwaysShowSource = p.AlwaysShowSource, AliasFor = p.AliasFor, Overlay = p.Overlay,
+                    };
+                placed.Add(p);
             }
             tabs.Add((tab.Name, placed));
         }
@@ -202,8 +212,14 @@ public static class ModelReportDisplayPreset
                 "Large signal" => MarkerType.TriangleUp, _ => MarkerType.Star,
             })).ToArray();
         // Bias grids are dense: the default symbol would merge a column of points into a bar.
-        foreach (var t in traces) t.Properties!.MarkerSize = t.CubeName!.EndsWith("PA bias.Vgs", StringComparison.Ordinal) ? 4 : 2;
+        foreach (var t in traces) t.Properties!.MarkerSize = t.CubeName!.EndsWith("PA bias.Vgs", StringComparison.Ordinal) ? 3 : 1.2;
+        foreach (var t in traces)
+            t.Label = ModelValidationReport.CoverageGroups.First(x => t.CubeName == $"{g}.{x.Group}.Vgs").Group switch
+            {
+                "IV fit" => "I–V fit", "CV fit" => "C–V fit", "Checked" => "checked only", "Large signal" => "large signal", _ => "PA bias",
+            };
         var plot = Rect("Bias points: fitted and checked (device plane)", "Vds (V)", "Vgs (V)", traces);
+        plot.Legend = LegendPlacement.Below;
         plot.Width = 2 * W + Gap;
         plot.Height = 1.4 * H;
         return [plot];
@@ -216,9 +232,13 @@ public static class ModelReportDisplayPreset
         {
             string x = ds.Contains($"{set}.Vds") ? "Vds" : "Vdsi";
             var point = new[] { new AxisSlice("point", AxisRole.KeepAsX, 0) };
-            plots.Add(Rect($"DC {set}: Id", $"{x} (V)", "Id (A)",
-                Trace(src, $"{g}.{set}.Id.meas", point, x: $"{g}.{set}.{x}", colour: 0, marker: MarkerType.Circle),
-                Trace(src, $"{g}.{set}.Id.model", point, x: $"{g}.{set}.{x}", colour: 1, marker: MarkerType.Cross)));
+            // Small symbols, the model's crosses over the measured circles and smaller than them, so both show where they
+            // agree (owner, review 5: at the default size the model's symbols hid every measured point).
+            var plot = Rect($"DC {set}: Id", $"{x} (V)", "Id (A)",
+                Trace(src, $"{g}.{set}.Id.meas", point, x: $"{g}.{set}.{x}", colour: 0, marker: MarkerType.Circle, size: 1.6, label: "measured"),
+                Trace(src, $"{g}.{set}.Id.model", point, x: $"{g}.{set}.{x}", colour: 1, marker: MarkerType.Cross, size: 0.9, label: "model"));
+            plot.Legend = LegendPlacement.Below;
+            plots.Add(plot);
         }
         return plots;
     }
@@ -228,9 +248,9 @@ public static class ModelReportDisplayPreset
         var point = new[] { new AxisSlice("point", AxisRole.KeepAsX, 0) };
         return
         [
-            Rect("Junction rise against dissipated power", "P (W)", "Tj − Ta (°C)",
-                Trace(src, $"{g}.Rise.data", point, x: $"{g}.P", colour: 0, marker: MarkerType.Circle),
-                Trace(src, $"{g}.Rise.model", point, x: $"{g}.P", colour: 1, marker: MarkerType.Cross)),
+            Legended(Rect("Junction rise against dissipated power", "P (W)", "Tj − Ta (°C)",
+                Trace(src, $"{g}.Rise.data", point, x: $"{g}.P", colour: 0, marker: MarkerType.Circle, size: 2, label: "data"),
+                Trace(src, $"{g}.Rise.model", point, x: $"{g}.P", colour: 1, marker: MarkerType.Cross, size: 1.6, label: "model (Rth)"))),
         ];
     }
 
@@ -289,52 +309,87 @@ public static class ModelReportDisplayPreset
                     new AxisSlice("point", AxisRole.PinToIndex, k), new AxisSlice("freq", AxisRole.KeepAsX, 0),
                     new AxisSlice("i", AxisRole.PinToIndex, i), new AxisSlice("j", AxisRole.PinToIndex, j),
                 ];
-                plots.Add(Rect($"S21 {set} · {bias}", null, "dB",
-                    Trace(src, $"{g}.{set}.S.meas", At(1, 0), transform: CubeTransform.dB20, colour: 0, marker: MarkerType.Circle),
-                    Trace(src, $"{g}.{set}.S.model", At(1, 0), transform: CubeTransform.dB20, colour: 1, line: true)));
-                plots.Add(Smith($"S11, S22 {set} · {bias}",
-                    Trace(src, $"{g}.{set}.S.meas", At(0, 0), colour: 0, marker: MarkerType.Circle),
-                    Trace(src, $"{g}.{set}.S.model", At(0, 0), colour: 1, line: true),
-                    Trace(src, $"{g}.{set}.S.meas", At(1, 1), colour: 2, marker: MarkerType.Circle),
-                    Trace(src, $"{g}.{set}.S.model", At(1, 1), colour: 3, line: true)));
+                // The measured points small and the model's line drawn over them, so the line shows through a dense sweep
+                // (owner, review 5); each chart names its traces in a legend, and a Smith chart its frequency span.
+                var s21 = Rect($"S21 {set} · {bias}", "freq (GHz)", "dB",
+                    Trace(src, $"{g}.{set}.S.meas", At(1, 0), transform: CubeTransform.dB20, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "S21 measured"),
+                    Trace(src, $"{g}.{set}.S.model", At(1, 0), transform: CubeTransform.dB20, colour: 1, line: true, label: "S21 model"));
+                s21.Traces = LinesOnTop(s21.Traces);
+                s21.Legend = LegendPlacement.Below;
+                plots.Add(s21);
+                var smith = Smith($"S11, S22 {set} · {bias}",
+                    Trace(src, $"{g}.{set}.S.meas", At(0, 0), colour: 0, marker: MarkerType.Circle, size: 1.5, label: "S11 measured"),
+                    Trace(src, $"{g}.{set}.S.model", At(0, 0), colour: 1, line: true, label: "S11 model"),
+                    Trace(src, $"{g}.{set}.S.meas", At(1, 1), colour: 2, marker: MarkerType.Circle, size: 1.5, label: "S22 measured"),
+                    Trace(src, $"{g}.{set}.S.model", At(1, 1), colour: 3, line: true, label: "S22 model"));
+                smith.Traces = LinesOnTop(smith.Traces);
+                smith.Legend = LegendPlacement.Below;
+                if (FreqSpan(ds[$"{set}.S.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
+                plots.Add(smith);
             }
+        }
+        return plots;
+    }
+
+    /// <summary>Each power sweep: Pout and Gt, then drain efficiency, against available input power; then Gt, and drain
+    /// efficiency and PAE, against output power — each side against its own Pout, as a drive-up is read at a given output
+    /// level. Measured symbols, model lines.</summary>
+    private static List<PlotContainerConfig> LargeSignal(DataSet ds, string g, string src)
+    {
+        var plots = new List<PlotContainerConfig>();
+        var pin = new[] { new AxisSlice("Pin", AxisRole.KeepAsX, 0) };
+        foreach (string set in Prefixes(ds, ".Pout.model"))
+        {
+            var traces = new List<TraceConfig>();
+            void Pair(string q, string name, int colour, bool againstPout = false)
+            {
+                // Against Pout, each side's quantity is plotted over its own output power, so the measured trace needs it.
+                if (ds.Contains($"{set}.{q}.meas") && (!againstPout || ds.Contains($"{set}.Pout.meas")))
+                    traces.Add(Trace(src, $"{g}.{set}.{q}.meas", pin, x: againstPout ? $"{g}.{set}.Pout.meas" : null,
+                                     colour: colour, marker: MarkerType.Circle, size: 2, label: $"{name} measured"));
+                if (ds.Contains($"{set}.{q}.model"))
+                    traces.Add(Trace(src, $"{g}.{set}.{q}.model", pin, x: againstPout ? $"{g}.{set}.Pout.model" : null,
+                                     colour: colour + 1, line: true, label: $"{name} model"));
+            }
+            Pair("Pout", "Pout", 0); Pair("Gain", "Gt", 2);
+            plots.Add(Legended(Rect($"{set}: Pout and Gt", "Pavl (dBm)", "dBm, dB", [.. traces])));
+            traces.Clear();
+            Pair("DE", "DE", 0); Pair("PAE", "PAE", 2);
+            plots.Add(Legended(Rect($"{set}: drain efficiency and PAE", "Pavl (dBm)", "%", [.. traces])));
+            traces.Clear();
+            Pair("Gain", "Gt", 2, againstPout: true);
+            plots.Add(Legended(Rect($"{set}: Gt against Pout", "Pout (dBm)", "dB", [.. traces])));
+            traces.Clear();
+            Pair("DE", "DE", 0, againstPout: true); Pair("PAE", "PAE", 2, againstPout: true);
+            plots.Add(Legended(Rect($"{set}: drain efficiency and PAE against Pout", "Pout (dBm)", "%", [.. traces])));
         }
         return plots;
     }
 
     private static List<PlotContainerConfig> Mode(string label, string g, string src)
     {
-        TraceConfig Contour(string metric, int colour) => new()
+        // Drain efficiency, not PAE, beside Pout, each with its optimum marked — P on the Pout contours at MXP, E on the
+        // efficiency contours at MXE — as the Data Display marks them on any loadpull's contours (owner, review 5). The
+        // performance tables are the section's own (its text, above the plots).
+        TraceConfig Contour(string metric, uint colour, bool mxp, bool mxe) => new()
         {
             SourcePath = src,
             ContourTrace = new ContourTraceConfig
             {
                 MetricName = metric, LoadpullGroup = g, ConstraintKind = ConstraintKind.Compression, LevelMode = ContourLevelMode.Count,
-                ShowIsoLines = true, DrawLabels = true,
+                ShowIsoLines = true, DrawLabels = true, DisplayMxp = mxp, DisplayMxe = mxe, LineColor = colour, LineColorOverridden = true,
             },
-            Properties = Colour(colour, line: true, marker: null),
-        };
-        TraceConfig Column(SummaryColumnKind kind, string metric, string header) => new()
-        {
-            SourcePath = src,
-            SummaryColumn = new SummaryColumnConfig { Kind = kind, MetricName = metric, Header = header },
+            Properties = Colour(0, line: true, marker: null),
         };
         var grid = new[] { new AxisSlice("gridPoint", AxisRole.KeepAsX, 0) };
-        var contours = Smith($"{label}: Pout and PAE", Contour("Pout_dBm", 0), Contour("PAE", 1));
-        var table = new PlotContainerConfig
-        {
-            PlotType = PlotType.Table, Width = W, Height = 160, CustomTitle = $"{label}: performance", CustomTitleOn = true,
-            SummaryLoadpullGroup = g, TableOptimum = TableOptimum.Mxp,
-            Traces =
-            [
-                Column(SummaryColumnKind.Metric, "Pout_dBm", "Pout (dBm)"), Column(SummaryColumnKind.Metric, "Gt_dB", "Gt (dB)"),
-                Column(SummaryColumnKind.Metric, "PAE", "PAE (%)"), Column(SummaryColumnKind.Zload, "", "ZL (Ω)"),
-            ],
-        };
+        var contours = Smith($"{label}: Pout and drain efficiency",
+            Contour("Pout_dBm", 0xFFC0392Bu, mxp: true, mxe: false), Contour("Efficiency", 0xFF1F5FBFu, mxp: false, mxe: true));
+        // The failed loads drawn last, over the converged ones, and the converged a size smaller so a failure among them shows.
         var roc = Smith($"{label}: region of convergence",
-            Trace(src, $"{g}.GammaLoad.converged", grid, colour: 2, marker: MarkerType.Circle),
-            Trace(src, $"{g}.GammaLoad.failed", grid, colour: 9, marker: MarkerType.Cross));
-        return [contours, table, roc];
+            Trace(src, $"{g}.GammaLoad.converged", grid, colour: 2, marker: MarkerType.Circle, size: 2.8, label: "converged"),
+            Trace(src, $"{g}.GammaLoad.failed", grid, colour: 9, marker: MarkerType.Cross, size: 4, label: "failed"));
+        roc.Legend = LegendPlacement.Below;
+        return [contours, roc];
     }
 
     // ── Shared ─────────────────────────────────────────────────────────────────────────
@@ -357,7 +412,7 @@ public static class ModelReportDisplayPreset
     }
 
     private static TraceConfig Trace(string src, string cube, AxisSlice[] slice, string? x = null, CubeTransform transform = CubeTransform.None,
-                                     int colour = 0, bool line = false, MarkerType? marker = null)
+                                     int colour = 0, bool line = false, MarkerType? marker = null, double size = 4, string? label = null)
     {
         var t = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db, false)
         {
@@ -375,18 +430,37 @@ public static class ModelReportDisplayPreset
             CubeTransform = transform,
             Expression = t.Expression,
             XSpec = x,
-            Properties = Colour(colour, line || marker is null, marker),
+            Label = label,
+            Properties = Colour(colour, line || marker is null, marker, size),
         };
     }
 
+    private static PlotContainerConfig Legended(PlotContainerConfig plot)
+    {
+        plot.Legend = LegendPlacement.Below;
+        return plot;
+    }
+
+    /// <summary>The model's lines over the measured symbols — for a dense sweep, where the symbols would bury the line.</summary>
+    private static List<TraceConfig> LinesOnTop(List<TraceConfig> traces) => [.. traces.OrderBy(t => t.Properties.MarkerEnabled ? 0 : 1)];
+
+    /// <summary>A cube's frequency span as a Smith chart's caption, <c>freq (4 to 110 GHz)</c>; null without a freq axis.</summary>
+    private static string? FreqSpan(DataCube cube)
+    {
+        var f = cube.Axes.FirstOrDefault(a => a.Name == "freq");
+        if (f is null || f.Length == 0) return null;
+        string G(double hz) => (hz / 1e9).ToString("G4", System.Globalization.CultureInfo.InvariantCulture);
+        return Plot.FreqSpanLabel(G(f.Values.Min()), G(f.Values.Max()), "GHz");
+    }
+
     /// <summary>The Data Display's default trace palette, by order: measured symbols, model lines.</summary>
-    private static TracePropertiesConfig Colour(int order, bool line, MarkerType? marker)
+    private static TracePropertiesConfig Colour(int order, bool line, MarkerType? marker, double size = 4)
     {
         int c = TraceProperties.LineColorOrder[order % TraceProperties.LineColorOrder.Length];
         return new TracePropertiesConfig
         {
             LineEnabled = line, LineColorIndex = c, MarkerColorIndex = c,
-            MarkerEnabled = marker is not null, MarkerType = marker ?? MarkerType.Circle, MarkerSize = marker is null ? 1.5 : 4,
+            MarkerEnabled = marker is not null, MarkerType = marker ?? MarkerType.Circle, MarkerSize = marker is null ? 1.5 : size,
         };
     }
 

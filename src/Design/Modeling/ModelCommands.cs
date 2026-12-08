@@ -8,6 +8,7 @@
 // OperationCanceledException and writes nothing (D13). `fit all` commits each finished step as the window's step rail
 // does — a cancelled step writes nothing, the steps before it keep their results.
 
+using System.Numerics;
 using System.Globalization;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Core.Devices.Composed.Traps;
@@ -276,10 +277,64 @@ public static partial class ModelCommands
         var lines = new List<ModelLine> { PadsLine(doc), NetworkLine(cmcPath, doc) };
         foreach (var set in doc.DataSets)
             if (intrinsic.Sets.TryGetValue(set.Name, out var ds))
+            {
                 lines.Add(new ModelLine("dataSet", set.Name, $"{set.Name}: {IntrinsicSummary(ds)}"));
+                if (NegativeCapacitances(ds) is { } neg) lines.Add(new ModelLine("negative", set.Name, $"{set.Name}: {neg}"));
+            }
         lines.AddRange(intrinsic.Notes.Select(n => new ModelLine("note", "", n)));
         return lines;
     }
+
+    /// <summary>
+    /// Where the intrinsic Cgs, Cgd and Cds (band means) are negative, the way the network fit's physical term reads them:
+    /// at every bias but those where the channel conducts as a resistor (<see cref="NetworkFit.ConductsAsResistor"/>),
+    /// which are only counted, and the worst bias of each. No device has a negative one: one means the network is wrong.
+    /// Null for a set without S.
+    /// </summary>
+    public static string? NegativeCapacitances(DataSet ds)
+    {
+        if (!ds.Cubes.TryGetValue("Y", out var y) || !ds.Cubes.TryGetValue("Band", out var band) || !ds.Cubes.ContainsKey("Cds"))
+            return null;
+        var f = y.Axes[1].Values;
+        int np = y.Axes[0].Values.Length, nf = f.Length;
+        double lo = band.RealValues[0], hi = band.RealValues[1];
+        var inBand = Enumerable.Range(0, nf).Where(k => f[k] >= lo && f[k] <= hi).ToArray();
+        if (inBand.Length == 0) inBand = [.. Enumerable.Range(0, nf)];
+        var vgs = ds.Cubes["Vgs"].RealValues;
+        var vds = ds.Cubes["Vds"].RealValues;
+        var excluded = ds.Cubes.TryGetValue("Excluded", out var ex) ? ex.RealValues : new double[np];
+        var yv = y.ComplexValues;
+        string[] names = ["Cgs", "Cgd", "Cds"];
+        var cubes = names.Select(n => ds.Cubes.TryGetValue(n, out var c) ? c.RealValues : null).ToArray();
+        var worst = new int[3];
+        var count = new int[3];
+        var worstValue = new double[3];
+        int resistive = 0;
+        for (int p = 0; p < np; p++)
+        {
+            if (excluded[p] != 0) continue;
+            bool resistor = NetworkFit.ConductsAsResistor(yv[(p * nf * 2 + 1) * 2], yv[(p * nf * 2 + 1) * 2 + 1]);
+            for (int i = 0; i < 3; i++)
+            {
+                if (cubes[i] is not { } v) continue;
+                double m = inBand.Average(k => v[p * nf + k]);
+                if (m >= -NegligibleCapacitance) continue;
+                if (resistor) { resistive++; continue; }
+                if (count[i]++ == 0 || m < worstValue[i]) { worst[i] = p; worstValue[i] = m; }
+            }
+        }
+        var parts = new List<string>();
+        for (int i = 0; i < 3; i++)
+            if (count[i] > 0)
+                parts.Add($"{names[i]} negative at {count[i]} bias(es), down to {G(worstValue[i] * 1e15)} fF at Vgs {G(vgs[worst[i]])} V, Vds {G(vds[worst[i]])} V");
+        string left = resistive > 0 ? $" ({resistive} negative value(s) where the channel conducts as a resistor, where no capacitance is measured, left out)" : "";
+        return parts.Count == 0
+            ? $"Cgs, Cgd and Cds are positive at every bias{left}."
+            : $"{string.Join("; ", parts)}{left}. No device has a negative one: the network is wrong (reference model-data, Pitfalls).";
+    }
+
+    /// <summary>A negative capacitance smaller than this, F, is taken as zero: 0.01 fF.</summary>
+    private const double NegligibleCapacitance = 1e-17;
 
     private static ModelLine PadsLine(CmcDocument doc)
     {
@@ -650,7 +705,17 @@ public static partial class ModelCommands
                 _ => "",
             };
             string text = $"{v.Name} = {(unit.Length > 0 ? ConservationCheck.Si(value, unit) : G(value))}";
-            if (s.Lock) text += ", locked";
+            if (s.Lock)
+            {
+                text += ", locked";
+                // A value locked where an earlier fit left it on a bound (typically zero, for lack of cold points) is as
+                // undetermined as one fitted there, and reads the same in the network.
+                // Within a hundred-thousandth of the span: the fit stops a value a millionth of its span inside a bound.
+                double span = s.Min is { } lo && s.Max is { } hi ? hi - lo : double.NaN;
+                bool On(double? bound) => bound is { } b && span > 0 && Math.Abs(value - b) <= 1e-5 * span;
+                if (On(s.Min)) text += " at its lower bound";
+                else if (On(s.Max)) text += " at its upper bound";
+            }
             else if (s.Tie is { } tie) text += $", tied to {tie.To}{(tie.Factor != 1 ? $" × {G(tie.Factor)}" : "")}";
             else if (n.Result?.Variables.GetValueOrDefault(v.Name) is { } r)
             {

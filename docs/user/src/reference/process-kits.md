@@ -584,7 +584,14 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
 - **A multi-bias S grid that stops short of forward gate conduction has no cold forward point.** The cold-FET
   network fit refuses, and the multi-bias fit cannot separate the source and drain resistances from the
   channel; it reports them poorly determined or at zero. The DC on-resistance extrapolated to full gate drive
-  bounds their sum, never their split.
+  bounds their sum, never their split. A network left there moves the error into the charges. The drain pad takes
+  the whole pinched-off output capacitance, and the intrinsic Cds goes negative wherever the channel conducts,
+  most at the gm peak, and by hundreds of fF at Vds = 0. `model explain` marks a value on its bound, locked or
+  not. Lock Rs and Rd to other evidence and give Ls a floor above zero before fitting the charges (see
+  [Pitfalls in a fit](model-data.html#pitfalls), `reference model-data`).
+- **S on a few drain voltages leaves the charges free between them.** Read the report's C–V plots against Vds,
+  `Cm` included, before publishing: a swing between two measured voltages is the fit, not the device. An ANN
+  charge also varies with its seed; fit two or three and keep the one the report's Charge section favours.
 - **DC that stops below gate turn-on leaves the gate diode unseen.** An ANN gate current is continued linearly
   past its data, which turns the diode into a weak resistor. Fit `Ig` with the `Diode` equation
   (`Steps.Current.Settings.Ig`: `{"Method": "Equation", "Template": "Diode"}`), and compare the gate current in

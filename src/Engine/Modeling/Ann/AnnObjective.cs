@@ -7,7 +7,8 @@ namespace CircuitRF.Engine.Modeling.Ann;
 /// One training point in the network's normalised coordinates. Its loss is
 /// <c>ValueCoef·(ŷ − ValueTarget)² + Σⱼ DirCoef[j]·(DirAlpha[j]·∂ŷ/∂x̂_{Dirs[j]} − DirTarget[j])²</c>:
 /// a value point has no directions, a derivative point has a zero value coefficient, and the anchor is a
-/// value point of its own.
+/// value point of its own. A bound point adds, per bound b, <c>BoundCoef·min(0, Σⱼ Bound[b][j]·DirAlpha[j]·∂ŷ/∂x̂_{Dirs[j]} − BoundLower[b])²</c>:
+/// nothing while the combination of derivatives is at or above its lower bound.
 /// </summary>
 internal sealed record AnnTrainingPoint(
     double[] XHat, double ValueCoef, double ValueTarget,
@@ -15,6 +16,11 @@ internal sealed record AnnTrainingPoint(
 {
     public static AnnTrainingPoint Value(double[] xHat, double coef, double target)
         => new(xHat, coef, target, [], [], [], []);
+
+    /// <summary>Per bound, one coefficient per direction; empty for a point with no bounds.</summary>
+    public double[][] Bound { get; init; } = [];
+    public double[] BoundLower { get; init; } = [];
+    public double BoundCoef { get; init; }
 }
 
 /// <summary>
@@ -227,6 +233,14 @@ internal sealed class AnnObjective
             double rj = pt.DirAlpha[j] * gj - pt.DirTarget[j];
             loss += pt.DirCoef[j] * rj * rj;
             ubar[j][0] = 2.0 * pt.DirCoef[j] * rj * pt.DirAlpha[j];
+        }
+        for (int b = 0; b < pt.Bound.Length; b++)
+        {
+            double rb = -pt.BoundLower[b];
+            for (int j = 0; j < m; j++) rb += pt.Bound[b][j] * pt.DirAlpha[j] * s.U[layers][j][0];
+            if (rb >= 0) continue;
+            loss += pt.BoundCoef * rb * rb;
+            for (int j = 0; j < m; j++) ubar[j][0] += 2.0 * pt.BoundCoef * rb * pt.Bound[b][j] * pt.DirAlpha[j];
         }
         if (!wantGrad) return loss;
 

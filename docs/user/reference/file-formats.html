@@ -436,7 +436,7 @@ device, returning through ground. Series resistance in one also drops the bias v
 </tr>
 <tr>
 <td><code>Weights</code></td>
-<td><code>Flatness</code> (1), <code>Cold</code> (1) and <code>SmallSignal</code> (0): the frequency flatness of the intrinsic elements at the active points, the cold-FET models at the cold points, and S against a fitted small-signal circuit.</td>
+<td><code>Flatness</code> (1), <code>Cold</code> (1), <code>SmallSignal</code> (0) and <code>Physical</code> (1): the frequency flatness of the intrinsic elements at the active points, the cold-FET models at the cold points, S against a fitted small-signal circuit, and a penalty on a negative de-embedded Cgs, Cgd or Cds at any measured bias. The penalty is zero while all three are positive. Biases where the channel conducts as a resistor (gds above gm) are left out: no capacitance is measured there.</td>
 </tr>
 <tr>
 <td><code>Starts</code>, <code>Seed</code>, <code>Algorithm</code>, <code>Budget</code></td>
