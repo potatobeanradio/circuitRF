@@ -427,7 +427,8 @@ public static class ReportGrades
                 var layers = c.Expressions.Select(e => (e.Key, Hidden: Hidden(model, e.Value))).ToList();
                 string net = string.Join("; ", layers.Select(l => (layers.Count > 1 ? $"{l.Key} " : "") + LayersText(l.Hidden)));
                 return $"ANN (neural network) — {net}, {(c.Activation ?? AnnActivation.Tanh).ToString().ToLowerInvariant()} activation" +
-                       (c.Transform is not null ? ", fitted in asinh(I/I0) so small currents count" : "") + $"; {inputs}.";
+                       (c.Transform is not null ? ", fitted in asinh(I/I0) so small currents count" : "") +
+                       (c.ZeroAt is { } z ? $", zero at {z.Input} = {z.Value:G4} V by construction" : "") + $"; {inputs}.";
             case Constituent.TableMethod:
                 var grid = c.Expressions.Select(e => model.Arrays.TryGetValue($"{e.Value}.values", out var v)
                     ? string.Join(" × ", v.Axes.Select(a => $"{a.Length} {a.Name}")) : "?").Distinct();

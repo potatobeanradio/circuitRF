@@ -17,6 +17,12 @@ internal sealed record AnnTrainingPoint(
     public static AnnTrainingPoint Value(double[] xHat, double coef, double target)
         => new(xHat, coef, target, [], [], [], []);
 
+    /// <summary>Non-null: the point is of <c>ŷ(x̂) − ŷ(XZero)</c>, the network less itself with input <see cref="ZeroInput"/>
+    /// held (<see cref="AnnTrainingProblem.ZeroAt"/>). Its derivative along <see cref="ZeroInput"/> is the network's own, since
+    /// the held point does not move along it.</summary>
+    public double[]? XZero { get; init; }
+    public int ZeroInput { get; init; } = -1;
+
     /// <summary>Per bound, one coefficient per direction; empty for a point with no bounds.</summary>
     public double[][] Bound { get; init; } = [];
     public double[] BoundLower { get; init; } = [];
@@ -83,7 +89,9 @@ internal sealed class AnnObjective
         ParameterCount = offset;
         _blocks = (points.Length + BlockSize - 1) / BlockSize;
         int maxDirs = points.Length == 0 ? 0 : points.Max(pt => pt.Dirs.Length);
-        _scratch = [.. Enumerable.Range(0, _blocks).Select(_ => new Scratch(widths, maxDirs, offset))];
+        bool paired = points.Any(pt => pt.XZero is not null);
+        _scratch = [.. Enumerable.Range(0, _blocks).Select(_ => new Scratch(widths, maxDirs, offset)
+                                                             { Pair = paired ? new Scratch(widths, maxDirs, 0) : null })];
         _blockLoss = new double[_blocks];
     }
 
@@ -173,16 +181,62 @@ internal sealed class AnnObjective
     {
         int layers = _wOffset.Length;
         int m = pt.Dirs.Length;
+
+        Forward(pt.XHat, pt.Dirs, p, s);
+        var pair = pt.XZero is null ? null : s.Pair!;
+        if (pair is not null) Forward(pt.XZero!, pt.Dirs, p, pair);
+        double Tangent(int j) => s.U[layers][j][0]
+            - (pair is not null && pt.Dirs[j] != pt.ZeroInput ? pair.U[layers][j][0] : 0.0);
+
+        // Loss and its derivative with respect to ŷ and to each gⱼ.
+        double y = s.A[layers][0] - (pair is not null ? pair.A[layers][0] : 0.0);
+        double loss = 0.0;
+        var abar = s.ABar; var ubar = s.UBar;
+        double ry = y - pt.ValueTarget;
+        loss += pt.ValueCoef * ry * ry;
+        abar[0] = 2.0 * pt.ValueCoef * ry;
+        for (int j = 0; j < m; j++)
+        {
+            double rj = pt.DirAlpha[j] * Tangent(j) - pt.DirTarget[j];
+            loss += pt.DirCoef[j] * rj * rj;
+            ubar[j][0] = 2.0 * pt.DirCoef[j] * rj * pt.DirAlpha[j];
+        }
+        for (int b = 0; b < pt.Bound.Length; b++)
+        {
+            double rb = -pt.BoundLower[b];
+            for (int j = 0; j < m; j++) rb += pt.Bound[b][j] * pt.DirAlpha[j] * Tangent(j);
+            if (rb >= 0) continue;
+            loss += pt.BoundCoef * rb * rb;
+            for (int j = 0; j < m; j++) ubar[j][0] += 2.0 * pt.BoundCoef * rb * pt.Bound[b][j] * pt.DirAlpha[j];
+        }
+        if (!wantGrad) return loss;
+
+        // Backward through the original and the derivative network together — and, for a zeroed point, through the held
+        // point's with the adjoints negated (a tangent along the held input has none there).
+        if (pair is not null)
+        {
+            pair.ABar[0] = -abar[0];
+            for (int j = 0; j < m; j++) pair.UBar[j][0] = pt.Dirs[j] == pt.ZeroInput ? 0.0 : -ubar[j][0];
+        }
+        Backward(p, s, m, s.Grad);
+        if (pair is not null) Backward(p, pair, m, s.Grad);
+        return loss;
+    }
+
+    /// <summary>Values and tangents of every layer at <paramref name="xHat"/> into <paramref name="s"/>.</summary>
+    private void Forward(double[] xHat, int[] dirs, double[] p, Scratch s)
+    {
+        int layers = _wOffset.Length;
+        int m = dirs.Length;
         bool tanh = _activation == AnnActivation.Tanh;
 
-        // Forward: values and tangents.
         var a0 = s.A[0];
-        for (int i = 0; i < _widths[0]; i++) a0[i] = pt.XHat[i];
+        for (int i = 0; i < _widths[0]; i++) a0[i] = xHat[i];
         for (int j = 0; j < m; j++)
         {
             var u0 = s.U[0][j];
             Array.Clear(u0, 0, _widths[0]);
-            u0[pt.Dirs[j]] = 1.0;
+            u0[dirs[j]] = 1.0;
         }
 
         for (int l = 0; l < layers; l++)
@@ -219,33 +273,14 @@ internal sealed class AnnObjective
                 }
             }
         }
+    }
 
-        // Loss and its derivative with respect to ŷ and to each gⱼ.
-        double y = s.A[layers][0];
-        double loss = 0.0;
+    /// <summary>Back-propagates the output adjoints <c>s.ABar[0]</c>, <c>s.UBar[j][0]</c> through the state
+    /// <see cref="Forward"/> left in <paramref name="s"/>, adding into <paramref name="grad"/>.</summary>
+    private void Backward(double[] p, Scratch s, int m, double[] grad)
+    {
+        int layers = _wOffset.Length;
         var abar = s.ABar; var ubar = s.UBar;
-        double ry = y - pt.ValueTarget;
-        loss += pt.ValueCoef * ry * ry;
-        abar[0] = 2.0 * pt.ValueCoef * ry;
-        for (int j = 0; j < m; j++)
-        {
-            double gj = s.U[layers][j][0];
-            double rj = pt.DirAlpha[j] * gj - pt.DirTarget[j];
-            loss += pt.DirCoef[j] * rj * rj;
-            ubar[j][0] = 2.0 * pt.DirCoef[j] * rj * pt.DirAlpha[j];
-        }
-        for (int b = 0; b < pt.Bound.Length; b++)
-        {
-            double rb = -pt.BoundLower[b];
-            for (int j = 0; j < m; j++) rb += pt.Bound[b][j] * pt.DirAlpha[j] * s.U[layers][j][0];
-            if (rb >= 0) continue;
-            loss += pt.BoundCoef * rb * rb;
-            for (int j = 0; j < m; j++) ubar[j][0] += 2.0 * pt.BoundCoef * rb * pt.Bound[b][j] * pt.DirAlpha[j];
-        }
-        if (!wantGrad) return loss;
-
-        // Backward through the original and the derivative network together.
-        var grad = s.Grad;
         for (int l = layers - 1; l >= 0; l--)
         {
             int nIn = _widths[l], nOut = _widths[l + 1];
@@ -292,7 +327,6 @@ internal sealed class AnnObjective
             (ubar, ubarNext) = (ubarNext, ubar);
             (s.ABar, s.ABarNext, s.UBar, s.UBarNext) = (abar, abarNext, ubar, ubarNext);
         }
-        return loss;
     }
 
     /// <summary>One block's buffers: per layer the activations, pre-activations, σ′, σ″ and per direction
@@ -306,6 +340,9 @@ internal sealed class AnnObjective
         public readonly double[] ZBar;
         public readonly double[][] VBar;
         public readonly double[] Grad;
+        /// <summary>The held point's state for a zeroed point (<see cref="AnnTrainingPoint.XZero"/>); its gradient adds into
+        /// this one's.</summary>
+        public Scratch? Pair { get; init; }
 
         public Scratch(int[] widths, int maxDirs, int parameters)
         {

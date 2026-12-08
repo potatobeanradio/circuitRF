@@ -47,6 +47,10 @@ public static class VaTestModels
         {
             Core = ComposedTestModels.Model().Core with { Symmetry = DrainSourceSymmetry.Exchange },
         }, Vgs: [-4, -2, -0.8, 0.8], Vds: [-11, -2, -0.3, 0, 0.3, 2, 11], Biases: [(-1.5, 2), (-0.6, -4), (0.6, 9.5)]);
+        // ZeroAt: an ANN Id written as itself less itself at vds = 0, under Exchange, swept through vds = 0.
+        yield return new VaCase("AnnZeroed", AnnModel(AnnActivation.Tanh) is var z
+            ? z with { Core = z.Core with { Symmetry = DrainSourceSymmetry.Exchange, Id = z.Core.Id with { ZeroAt = new ConstituentZero("vds", 0) } } }
+            : null!, Vgs: [-2, -0.8, 0.5], Vds: [-5, -0.3, 0, 0.3, 5], Biases: [(-1.5, 2), (-0.6, -4), (0.4, 0.05)]);
         yield return new VaCase("Drift", Drift());
         yield return new VaCase("Range50", Ranged(), TempC: 50);
         yield return new VaCase("Range150Clamped", Ranged(), TempC: 150);

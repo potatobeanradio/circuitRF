@@ -51,6 +51,45 @@ public sealed class AsinhOutput(RuntimeEvaluator inner, double scale) : RuntimeE
 }
 
 /// <summary>
+/// A payload zeroed along a line (<see cref="ConstituentZero"/>): <c>g(x) = f(x) − f(Px)</c>, where <c>P</c> sets input
+/// <c>k</c> to <c>c</c>. So <c>∇g = ∇f(x) − Pᵀ∇f(Px)</c> — component <c>k</c> is <c>f</c>'s own, since <c>Px</c> does not
+/// move with <c>x_k</c> — and <c>H_g w = H_f(x) w − Pᵀ H_f(Px) P w</c>, exact like the payload's own.
+/// </summary>
+public sealed class ZeroedOutput(RuntimeEvaluator inner, int input, double at) : RuntimeEvaluator
+{
+    public override int InputCount => inner.InputCount;
+
+    /// <summary>The input held, and the value it is held at.</summary>
+    public int Input => input;
+    public double At => at;
+
+    public override double Evaluate(ReadOnlySpan<double> x, Span<double> grad, ReadOnlySpan<double> w, Span<double> hw)
+    {
+        int d = inner.InputCount;
+        double v = inner.Evaluate(x, grad, w, hw);
+        Span<double> x0 = stackalloc double[MaxInputs], g0 = stackalloc double[MaxInputs];
+        Span<double> w0 = stackalloc double[MaxInputs], h0 = stackalloc double[MaxInputs];
+        x[..d].CopyTo(x0);
+        x0[input] = at;
+        double v0;
+        if (w.IsEmpty) v0 = inner.Evaluate(x0[..d], g0[..d], [], []);
+        else
+        {
+            w[..d].CopyTo(w0);
+            w0[input] = 0;
+            v0 = inner.Evaluate(x0[..d], g0[..d], w0[..d], h0[..d]);
+        }
+        for (int k = 0; k < d; k++)
+        {
+            if (k == input) continue;
+            grad[k] -= g0[k];
+            if (!w.IsEmpty) hw[k] -= h0[k];
+        }
+        return v - v0;
+    }
+}
+
+/// <summary>
 /// A tensor-product cubic spline over a rectilinear grid (R-mc2-1): one <see cref="CubicBSpline"/> per
 /// axis, the axes allowed to be non-uniform, the coefficients fitted once when the model was written.
 /// C² on every axis, with exact first (and second) derivatives from the basis itself.

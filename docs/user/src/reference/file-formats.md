@@ -298,10 +298,11 @@ digest of the network values the fit was made through (a later network fit makes
 | `IdFloor` | 0.1: `Id` is fitted to each point's own value down to this fraction of the largest current, and to that floor below it. |
 | `IgFloor` | 1e-4: `Ig` is fitted to the same ratio everywhere above this fraction of the largest gate current (`I0` of its `Transform`). |
 | `GateSplit` | `Sign` (the default): at `vds ≥ 0` a forward gate current is the gate–source branch and a reverse one the gate–drain branch, the other way round at `vds < 0`. `GateSource` or `GateDrain` puts all of it in one branch. |
-| `Symmetry` | `Exchange`: fit `vds ≥ 0` only, for a model with drain–source symmetry. |
+| `Symmetry` | `Exchange`: fit `vds ≥ 0` only, for a model with drain–source symmetry; an ANN `Id` is fitted zero at `vds = 0` (`ZeroAt`). |
 | `SmallestSwing` | 0.05 V: a table whose step is more than twice this warns that low-level intermodulation is unreliable. |
 | `Seed`, `Restarts`, `HeldOutFraction` | 1, 3 and 0.1: the same seed gives the same model; each network is trained from that many starts; that fraction of the points, spread over the domain, is never trained on and reports the error. |
 | `Extrapolation` | `Local` (the default) or `Tangent`: how the exported model continues a table or ANN current outside its data — with an added conductance that grows with distance from the edge, or along its slope there with nothing added. See [`.cmodel`](cmodel.html) `Extrapolation.Mode`. |
+| `ConductanceFloor` | `true` holds an ANN `Id`'s gm and gds at or above zero at points spread through the data's domain at `vds ≥ 0`, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. Off by default. |
 | `Dispersion` | Present to fit `IdRF`: `Tau` (1e-6 s), `DataSets` (absent: every S-parameter set), `Reference` (`[vgs, vds]` where `IdRF` equals `Id`; absent: the S point nearest the middle) and `Hidden`. |
 
 `Result` holds the fitted constituents exactly as the `.cmodel` will (`Constituents`), their `Gx`, `Tau`, and

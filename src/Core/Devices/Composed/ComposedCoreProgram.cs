@@ -93,7 +93,7 @@ public sealed class ComposedCoreProgram
             return new RuntimeFunction(
                 new GuidedExtrapolation(evaluator, c.Domain!, c.Inputs, gx, ownBranch, model.Extrapolation?.Mode ?? ExtrapolationMode.Global,
                                         drain ? [IndexOf(c.Inputs, Vgs), IndexOf(c.Inputs, Vds)] : null),
-                c.Inputs, seeds);
+                c.Inputs, seeds, c.ZeroAt);
         }
 
         var k = model.Core;
@@ -328,11 +328,22 @@ internal sealed class RuntimeFunction : ComposedFunction
     private readonly GuidedExtrapolation _f;
     private readonly int[] _lane;      // input k reads seed lane _lane[k]
     private readonly int _width;
+    private readonly int _zeroLane = -1;   // ZeroAt: the seed lane held, and its value
+    private readonly double _zeroAt;
 
-    public RuntimeFunction(GuidedExtrapolation f, IReadOnlyList<string> inputs, IReadOnlyList<string> seeds)
+    /// <param name="zero">ZeroAt: the function is the continued payload less itself with that input held — after the
+    /// continuation, so it is zero along the line outside the training domain as well as inside it.</param>
+    public RuntimeFunction(GuidedExtrapolation f, IReadOnlyList<string> inputs, IReadOnlyList<string> seeds,
+                           ConstituentZero? zero = null)
     {
         _f = f;
         _width = seeds.Count;
+        if (zero is not null)
+        {
+            for (int s = 0; s < seeds.Count; s++) if (seeds[s] == zero.Input) _zeroLane = s;
+            if (_zeroLane < 0) throw new InvalidOperationException($"ZeroAt input '{zero.Input}' has no seed in this model.");
+            _zeroAt = zero.Value;
+        }
         _lane = new int[inputs.Count];
         for (int k = 0; k < inputs.Count; k++)
         {
@@ -352,18 +363,37 @@ internal sealed class RuntimeFunction : ComposedFunction
         double v = _f.Evaluate(x[..d], g);
         grad[.._width].Clear();
         for (int k = 0; k < d; k++) grad[_lane[k]] = g[k];
-        return v;
+        if (_zeroLane < 0) return v;
+
+        // ∇g = ∇f(x) − Pᵀ∇f(Px): the held point does not move along the held lane.
+        for (int k = 0; k < d; k++) if (_lane[k] == _zeroLane) x[k] = _zeroAt;
+        double v0 = _f.Evaluate(x[..d], g);
+        for (int k = 0; k < d; k++) if (_lane[k] != _zeroLane) grad[_lane[k]] -= g[k];
+        return v - v0;
     }
 
     /// <summary>Inside the training domain, the evaluator's own Hessian along <c>vgs</c> and then <c>vds</c>; outside it the
     /// continuation forms none.</summary>
     public override bool Hessian(ReadOnlySpan<double> seeds, Span<double> h)
     {
+        if (!Hessian(seeds, h, held: false)) return false;
+        if (_zeroLane < 0) return true;
+        // H_g = H_f(x) − Pᵀ H_f(Px) P: the held point's entries off the held lane.
+        Span<double> h0 = stackalloc double[3];
+        if (!Hessian(seeds, h0, held: true)) return false;
+        if (_zeroLane != 0) h[0] -= h0[0];
+        if (_zeroLane > 1) h[1] -= h0[1];
+        if (_zeroLane != 1) h[2] -= h0[2];
+        return true;
+    }
+
+    private bool Hessian(ReadOnlySpan<double> seeds, Span<double> h, bool held)
+    {
         int d = _lane.Length;
         Span<double> x = stackalloc double[RuntimeEvaluator.MaxInputs];
         Span<double> w = stackalloc double[RuntimeEvaluator.MaxInputs];
         Span<double> hw = stackalloc double[RuntimeEvaluator.MaxInputs];
-        for (int k = 0; k < d; k++) x[k] = seeds[_lane[k]];
+        for (int k = 0; k < d; k++) x[k] = held && _lane[k] == _zeroLane ? _zeroAt : seeds[_lane[k]];
         h[..3].Clear();
         for (int lane = 0; lane < 2; lane++)
         {

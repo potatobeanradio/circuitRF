@@ -197,6 +197,7 @@ Numbers are in base SI units — volts, amps, coulombs, siemens, seconds, ohms �
 | `Network` | `Netlist`: `.cnl` text holding one `define` block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. `Scaling`: each variable's rule, `fixed` (the default), `perFinger`, `perFingerInverse`, `perPeriphery`, `perPeripheryInverse` or `perWidthPerFingerInverse`. See [The extrinsic network](#network). |
 | `Core.Constituents` | `Id`, `Ig`, `Qg` and `Qd`, each `{ "Method", "Inputs", … }`, the method one of `Equation`, `Table` or `ANN` (and `Drift` for the two charges). An `Equation` carries `Expression` and `Parameters` (named constants). A `Table` names its arrays in `Table` — a grid of values and the coefficients of the smooth spline through them — and records its `Smoothing`. An `ANN` names its arrays in `Network` and its hidden layers' `Activation`, `Tanh` or `Sigmoid`. `Ig` carries two of whichever its method uses, `IgGs` and `IgGd`. Inputs are `vgs` and `vds` in volts, `T` in °C for a `Range` model, and the trap states in volts for a model with `Traps`. Currents are in A, charges in C. An optional `IdRF` is the drain current at RF, with `Core.Dispersion`. |
 | `Transform` (Table, ANN current) | `{ "Kind": "Asinh", "Scale": I0 }`: the arrays hold `u`, and the current is `I0·sinh(u)` — straight through zero within ±I0 and logarithmic beyond, so a current spanning many decades is held to the same ratio throughout. |
+| `ZeroAt` (Table, ANN current) | `{ "Input": "vds", "Value": 0 }`: the current is the payload less the payload with that input held at that value, so it is exactly zero along that line, inside the domain and beyond it. |
 | `Drift` (`Qg`, `Qd`) | The charges as a gate–source and a gate–drain depletion charge, a drain–source charge, and a drift charge that depends on the gate–drain voltage and the drain current: `Qg = QGS + QGD + Qdrift`, `Qd = −QGD − (1 − Lambda)·Qdrift + QDS`. Both charges are `Drift` or neither. `Qg` names the networks `QGS`, `QGD` and `Qdrift`, `Qd` names `QGD`, `Qdrift` and `QDS` and carries `Parameters: { "Lambda": … }`, between 0 and 1. The `Domain`'s `Box` holds each network's training interval: `QGS`, `QGD`, `QDS`, `Qdrift.vgd` and `Qdrift.Id`. |
 | `Core.Dispersion` | `{ "Tau": τ }`, in seconds, present exactly when `IdRF` is: the drain current follows `Id` at DC and `IdRF` well above 1/(2πτ), moving between them as one pole. |
 | `Domain` (Table, ANN) | Where the constituent was trained: `Polygon`, a convex list of `[vgs, vds]` vertices, and `Box`, an interval per other input. Outside it the constituent is continued in a straight line from the nearest point of the domain; a current also gains a conductance that grows with the distance. |
@@ -557,6 +558,8 @@ it in a straight line outside it.
   Composer writes `Local` unless the Current step's `Extrapolation` setting says `Tangent`.
 - **`Transform`** on a Table or ANN current, `{"Kind": "Asinh", "Scale": I0}`, says the arrays hold `u` and the current
   is `I0·sinh(u)`. Fit a gate current that spans many decades in `u = asinh(I/I0)`.
+- **`ZeroAt`** on a Table or ANN current, `{"Input": "vds", "Value": 0}`, makes the current `f(x) − f(x with vds = 0)`,
+  taken after the extrapolation. The Model Composer writes it on `Id` when `Symmetry` is `Exchange`.
 
 **A run outside the domain is reported.** After each DC, harmonic-balance, transient and envelope point, every
 `ComposedFET`'s converged waveform is checked against its constituents' domains. A sample counts as outside when it lies
@@ -582,7 +585,8 @@ Model Composer chapter:
 - **Traps** (`Traps`) add one internal node per state, `phi1` for gate lag and `phi2` for drain lag, whose voltages are
   inputs of `Id` and `Qd`. See [How traps work in the model](model-composer.html#trap-model).
 - **Dispersion** (`IdRF` and `Core.Dispersion`) is a second drain current that applies above `1/(2πτ)`.
-- **`Core.Symmetry: Exchange`** lets constituents written for `vds ≥ 0` serve negative `vds` too.
+- **`Core.Symmetry: Exchange`** lets constituents written for `vds ≥ 0` serve negative `vds` too. The image of a
+  channel current that is not zero at `vds = 0` steps there by twice its value, so give `Id` a `ZeroAt` at `vds = 0`.
 
 ## Checking and running it {#checking}
 

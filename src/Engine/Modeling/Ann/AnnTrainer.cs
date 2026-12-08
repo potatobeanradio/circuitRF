@@ -45,10 +45,17 @@ public sealed record AnnTrainingProblem(int InputCount)
     public double DerivativeWeight { get; init; } = 1.0;
     public AnnAnchor? Anchor { get; init; }
     /// <summary>Limits the derivatives must not cross; in every start's loss, held-out or not, so the start kept is one
-    /// that keeps them. Needs <see cref="Derivatives"/>, whose scale they are measured in.</summary>
+    /// that keeps them. Measured in <see cref="Derivatives"/>' scale, or without them in the values' span per input span.</summary>
     public AnnBoundData? Bounds { get; init; }
     public double BoundWeight { get; init; } = 100.0;
+    /// <summary>Non-null: every target — value, derivative and bound — is of <c>g(x) = f(x) − f(x with input Input = Value)</c>,
+    /// the function the runtime evaluates for a constituent with <c>ZeroAt</c> (<see cref="ZeroedOutput"/>), so the
+    /// network is trained as what it will be. <see cref="AnnTrainingResult.Network"/> is still <c>f</c>.</summary>
+    public AnnZero? ZeroAt { get; init; }
 }
+
+/// <summary>The input held and the value it is held at, for a function zero along that line by construction.</summary>
+public sealed record AnnZero(int Input, double Value);
 
 public sealed record AnnTrainingSettings
 {
@@ -184,7 +191,8 @@ public static class AnnTrainer
             }
             if (!(outScale > 0)) outScale = 1.0;
         }
-        if (!(derivNorm > 0)) derivNorm = outScale * inScale.Max();
+        // With no derivative data (bounds alone) a slope is measured against the output's own span over an input's.
+        if (derivs is null || !(derivNorm > 0)) derivNorm = outScale * inScale.Max();
 
         double[] Hat(double[] x)
         {
@@ -200,6 +208,18 @@ public static class AnnTrainer
         bool[] derivHeld = derivs is null ? [] : HeldOutSplit.Select(
             [.. derivs.X.Select(Hat)], derivs.Targets, settings.HeldOutFraction, splitSeed + 1);
 
+        // A zeroed point is of f(x) − f(x₀): its value target has no offset, since the offsets cancel.
+        var zero = problem.ZeroAt;
+        double[]? Held(double[] x)
+        {
+            if (zero is null) return null;
+            var x0 = (double[])x.Clone();
+            x0[zero.Input] = zero.Value;
+            return Hat(x0);
+        }
+        int zeroInput = zero?.Input ?? -1;
+        double valueOffset = zero is null ? outOffset : 0.0;
+
         AnnTrainingPoint[] Points(bool heldOut)
         {
             var pts = new List<AnnTrainingPoint>();
@@ -211,7 +231,8 @@ public static class AnnTrainer
                 {
                     if (valueHeld[k] != heldOut) continue;
                     double coef = sum > 0 ? problem.ValueWeight * (values.Weights?[k] ?? 1.0) / sum : 0.0;
-                    pts.Add(AnnTrainingPoint.Value(Hat(values.X[k]), coef, (values.Y[k] - outOffset) / outScale));
+                    pts.Add(AnnTrainingPoint.Value(Hat(values.X[k]), coef, (values.Y[k] - valueOffset) / outScale)
+                            with { XZero = Held(values.X[k]), ZeroInput = zeroInput });
                 }
             }
             if (derivs is not null)
@@ -233,7 +254,8 @@ public static class AnnTrainer
                         coef[j] = sum > 0 ? problem.DerivativeWeight * (derivs.Weights?[k][j] ?? 1.0) / sum : 0.0;
                         target[j] = derivs.Targets[k][j] / derivNorm;
                     }
-                    pts.Add(new AnnTrainingPoint(Hat(derivs.X[k]), 0.0, 0.0, dirs, coef, alpha, target));
+                    pts.Add(new AnnTrainingPoint(Hat(derivs.X[k]), 0.0, 0.0, dirs, coef, alpha, target)
+                            { XZero = Held(derivs.X[k]), ZeroInput = zeroInput });
                 }
             }
             if (problem.Bounds is { } bounds)
@@ -245,6 +267,7 @@ public static class AnnTrainer
                     pts.Add(new AnnTrainingPoint(Hat(bounds.X[k]), 0.0, 0.0, dirs, new double[dirs.Length], alpha, new double[dirs.Length])
                     {
                         Bound = [.. bounds.Coefficients], BoundLower = [.. bounds.Lower[k].Select(v => v / derivNorm)], BoundCoef = coef,
+                        XZero = Held(bounds.X[k]), ZeroInput = zeroInput,
                     });
             }
             if (!heldOut && problem.Anchor is { } anchor)
@@ -304,6 +327,7 @@ public static class AnnTrainer
 
         var (weights, biases) = objective.Unpack(best!);
         var network = objective.ToEvaluator(best!, inOffset, inScale, outOffset, outScale);
+        RuntimeEvaluator trained = zero is null ? network : new ZeroedOutput(network, zero.Input, zero.Value);
 
         int targets = (values?.X.Count ?? 0) + (problem.Anchor is null ? 0 : 1);
         if (derivs is not null)
@@ -321,8 +345,8 @@ public static class AnnTrainer
             InputOffset = inOffset, InputScale = inScale,
             Weights = weights, Biases = biases,
             OutputOffset = outOffset, OutputScale = outScale,
-            Values = values is null ? null : ValueError(network, values, valueHeld),
-            Derivatives = derivs is null ? null : DerivativeError(network, derivs, derivHeld),
+            Values = values is null ? null : ValueError(trained, values, valueHeld),
+            Derivatives = derivs is null ? null : DerivativeError(trained, derivs, derivHeld),
             BestStart = bestStart,
             Iterations = bestOutcome!.Iterations,
             Stop = bestOutcome.Stop,
@@ -332,7 +356,7 @@ public static class AnnTrainer
         };
     }
 
-    private static AnnFitError ValueError(AnnEvaluator net, AnnValueData data, bool[] held)
+    private static AnnFitError ValueError(RuntimeEvaluator net, AnnValueData data, bool[] held)
     {
         var grad = new double[net.InputCount];
         var train = new List<double>(); var hold = new List<double>();
@@ -341,7 +365,7 @@ public static class AnnTrainer
         return Error(train, hold, data.Y.Max() - data.Y.Min());
     }
 
-    private static AnnFitError DerivativeError(AnnEvaluator net, AnnDerivativeData data, bool[] held)
+    private static AnnFitError DerivativeError(RuntimeEvaluator net, AnnDerivativeData data, bool[] held)
     {
         var grad = new double[net.InputCount];
         var train = new List<double>(); var hold = new List<double>();
@@ -416,7 +440,6 @@ public static class AnnTrainer
         }
         if (problem.Bounds is { } bnd)
         {
-            if (problem.Derivatives is null) throw new ArgumentException("bounds on the derivatives need derivative data to scale them.");
             Points(bnd.X, "bounds");
             int m = bnd.Directions.Count;
             if (m == 0 || bnd.Directions.Any(j => j < 0 || j >= d) || bnd.Directions.Distinct().Count() != m)
@@ -426,6 +449,13 @@ public static class AnnTrainer
             if (bnd.Lower.Count != bnd.X.Count || bnd.Lower.Any(l => l.Length != bnd.Coefficients.Count || l.Any(v => !double.IsFinite(v))))
                 throw new ArgumentException($"the bounds do not give {bnd.Coefficients.Count} finite lower limits per point.");
             if (!(problem.BoundWeight >= 0)) throw new ArgumentException("the bound weight is a number ≥ 0.");
+        }
+        if (problem.ZeroAt is { } z)
+        {
+            if (z.Input < 0 || z.Input >= d || !double.IsFinite(z.Value))
+                throw new ArgumentException($"the zeroed input is an input index, 0 to {d - 1}, held at a finite value.");
+            if (problem.Anchor is not null)
+                throw new ArgumentException("a function zeroed along a line has its constant fixed already; it takes no anchor.");
         }
         if (problem.Anchor is { } anchor
             && (anchor.X.Length != d || anchor.X.Any(v => !double.IsFinite(v)) || !double.IsFinite(anchor.Y) || !(anchor.Weight >= 0)))

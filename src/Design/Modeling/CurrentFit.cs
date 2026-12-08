@@ -267,8 +267,10 @@ public static class CurrentFit
         var onState = settings.SConductance ? OnStateConductance(doc, data, intrinsic, iv, report) : null;
         double rfWeight = 1.0;
         if (onState is not null && settings.Id.Method != CurrentMethod.Equation) (rf, rfWeight) = WithOnState(rf, onState, iv.Id.Length);
+        // With Exchange, Id is zero at vds = 0 by construction: its image steps there by twice whatever it is not.
+        ConstituentZero? idZero = settings.Symmetry == DrainSourceSymmetry.Exchange ? new(ComposedCoreProgram.Vds, 0.0) : null;
         var idFit = FitPayloads("Id", settings.Id,
-            [new("Id", iv.Id, idW, Own(0, 1))], iv, settings, report, rc, rf, onState, rfWeight);
+            [new("Id", iv.Id, idW, Own(0, 1), Zero: idZero)], iv, settings, report, rc, rf, onState, rfWeight);
         var idConstituent = idFit.Constituent;
 
         // Ig: log-magnitude weighting, each branch on its own split target.
@@ -545,7 +547,11 @@ public static class CurrentFit
 
         var gateIdx = Enumerable.Range(0, n).Where(k => ig[k] is not null).ToArray();
         if (gateIdx.Length > 0 && gateIdx.Length < n) report.Add($"{n - gateIdx.Length} point(s) without a gate current left out of Ig.");
-        var domain = Hull(x);
+        // With Exchange the drain current is zero at vds = 0 by construction (ZeroAt), read at every point's own vgs: the
+        // domain spans that line, so the held point is the network itself wherever a point trained, not its continuation.
+        var domain = Hull(settings.Symmetry == DrainSourceSymmetry.Exchange
+            ? [.. x, .. x.Select(p => { var q = (double[])p.Clone(); q[1] = 0.0; return q; })]
+            : x);
         if (hasT) domain = domain with { Box = [new(ComposedCoreProgram.T, (x.Min(p => p[2]), x.Max(p => p[2])))] };
         var inputs = hasT ? InputsWithT : Inputs;
         var gate = new IvPoints
@@ -709,7 +715,10 @@ public static class CurrentFit
 
     /// <summary>One payload's targets: a name (Id, IgGs, IgGd), a target and a weight per point, its own branch, and the
     /// scale of an <see cref="OutputTransform.Asinh"/> output when the payload is fitted in <c>u = asinh(Y/scale)</c>.</summary>
-    private sealed record Target(string Name, double[] Y, double[] W, double[] Own, double? Transform = null)
+    /// <remarks><see cref="Zero"/>: the payload is fitted as itself less itself with that input held (<see cref="ConstituentZero"/>),
+    /// so the constituent is zero along that line by construction — an ANN only.</remarks>
+    private sealed record Target(string Name, double[] Y, double[] W, double[] Own, double? Transform = null,
+                                 ConstituentZero? Zero = null)
     {
         public double[] U => Transform is { } s ? [.. Y.Select(y => Math.Asinh(y / s))] : Y;
 
@@ -748,6 +757,7 @@ public static class CurrentFit
                   Activation = s.Method == CurrentMethod.ANN ? s.Activation : null,
               };
         if (targets[0].Transform is { } scale) c = c with { Transform = new OutputTransform(OutputTransform.Asinh, scale) };
+        if (ZeroOf(targets[0], s) is { } zero) c = c with { ZeroAt = zero };
         return new PayloadFit(c, payloads);
     }
 
@@ -756,26 +766,123 @@ public static class CurrentFit
         new() { Hidden = hidden, Activation = activation, MaxIterations = iterations, Restarts = s.Restarts, Seed = s.Seed,
                 HeldOutFraction = heldOut };
 
+    /// <summary>The line a payload is zeroed along: its target's, for an ANN whose output is the current itself (a transformed
+    /// output's difference is not linear in the network). Null otherwise.</summary>
+    private static ConstituentZero? ZeroOf(Target t, CurrentConstituentSettings s)
+        => t.Zero is { } z && s.Method == CurrentMethod.ANN && t.Transform is null ? z : null;
+
     private static Payload FitAnn(Target t, CurrentConstituentSettings s, IvPoints iv, CurrentFitSettings settings,
                                   List<string> report, RunControl? rc, AnnDerivativeData? rf = null, double rfWeight = 1.0)
     {
         var (held, trainX, trainU, trainW) = Training(t, iv, settings);
         rc?.BeginStage($"Training {t.Name}");
+        var zero = ZeroOf(t, s);
+        int zeroInput = zero is null ? -1 : iv.Inputs.ToList().IndexOf(zero.Input);
+        var floor = t.Name == "Id" && t.Transform is null && settings.ConductanceFloor && !iv.Trapped ? FloorPoints(iv, t.Y) : null;
         var trained = AnnTrainer.Train(new AnnTrainingProblem(iv.Inputs.Count)
                                        {
                                            Values = new AnnValueData(trainX, trainU, trainW),
                                            Derivatives = t.Transform is null ? rf : null,
                                            DerivativeWeight = rfWeight,
+                                           ZeroAt = zero is null ? null : new AnnZero(zeroInput, zero.Value),
+                                           Bounds = floor,
+                                           BoundWeight = FloorWeight,
                                        },
                                        AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
         foreach (string w in trained.Warnings) report.Add($"{t.Name}: {w}");
         if (rf is not null && trained.Derivatives is { } e)
             report.Add($"{t.Name}: RF Gm/Gds at the frozen {(iv.SelfHeated && iv.Trapped ? "junction temperature and trap states" : iv.SelfHeated ? "junction temperature" : "trap states")}, RMS error {G(100 * e.TrainRelative)} % of their range.");
+        if (zero is not null) report.Add($"{t.Name}: zero at {zero.Input} = {G(zero.Value)} V by construction (trained as f − f({zero.Input} = {G(zero.Value)})).");
         var f = t.Output(trained.Network);
         var own = OwnOver(t.Own, iv.Inputs.Count);
         double gx = Gx(f, iv.X, own, t.Name, iv.Inputs);
         var eval = Guided(f, iv.Domain, iv.Inputs, gx, own);
+        if (zero is not null) eval = Zeroed(eval, zeroInput, zero.Value);
+        if (floor is not null) report.Add(FloorLine(t.Name, floor, eval));
         return new Payload(t.Name, eval, [.. trained.Arrays(t.Name)], gx, Error(eval, iv.X, t.Y, held), Edges(f, iv.X, own, gx));
+    }
+
+    /// <summary>The floor's weight beside the values' (1): a notch costs far more than any value error at this weight. At the
+    /// trainer's default of 100 (the charge bounds') a switch family's DC error doubled.</summary>
+    internal const double FloorWeight = 1.0;
+
+    /// <summary>How many candidate points <see cref="FloorPoints"/> spreads over the hull's bounding box.</summary>
+    internal const int FloorCandidates = 4096;
+
+    /// <summary>The floor holds where the dissipated power <c>vds·Id</c> is at most this fraction of the data's largest: there
+    /// self-heating cannot turn gm or gds negative, while at high power it can, and the measured current then does.</summary>
+    internal const double FloorPower = 0.1;
+
+    /// <summary>
+    /// The points gm and gds are held at or above zero at (<see cref="CurrentFitSettings.ConductanceFloor"/>): a Halton
+    /// sequence over the hull's bounding box — every point at its own gate and drain voltage, so a notch between two measured
+    /// lines, however narrow, holds some of them — kept inside the hull at forward drain voltage (vds ≥ 0: in reverse a
+    /// rising gate drives a more negative current, so gm is negative there by nature), where the nearest measured point
+    /// dissipates under <see cref="FloorPower"/> of the data's largest power. A uniform grid as coarse as the charge bounds'
+    /// would miss a notch narrower than its step; one fine enough would outnumber the data. Null when no point qualifies.
+    /// </summary>
+    internal static AnnBoundData? FloorPoints(IvPoints iv, double[] id)
+    {
+        int d = iv.Inputs.Count;
+        var poly = iv.Domain.Polygon;
+        var lo = new double[d];
+        var hi = new double[d];
+        lo[0] = poly.Min(p => p.Vgs); hi[0] = poly.Max(p => p.Vgs);
+        lo[1] = Math.Max(0.0, poly.Min(p => p.Vds)); hi[1] = poly.Max(p => p.Vds);
+        for (int i = 2; i < d; i++) (lo[i], hi[i]) = iv.Domain.Box.First(b => b.Key == iv.Inputs[i]).Value;
+        if (!(hi[0] > lo[0]) || !(hi[1] > lo[1])) return null;
+
+        var span = new double[d];
+        for (int i = 0; i < d; i++) span[i] = hi[i] > lo[i] ? hi[i] - lo[i] : 1.0;
+        double pMax = 0.0;
+        for (int k = 0; k < iv.X.Length; k++) pMax = Math.Max(pMax, Math.Abs(iv.X[k][1] * id[k]));
+        double pLimit = FloorPower * pMax;
+
+        int[] primes = [2, 3, 5, 7, 11, 13];
+        var x = new List<double[]>();
+        for (int n = 1; n <= FloorCandidates; n++)
+        {
+            var p = new double[d];
+            for (int i = 0; i < d; i++) p[i] = lo[i] + (hi[i] - lo[i]) * Halton(n, primes[i % primes.Length]);
+            if (!ChargeFit.Inside(poly, (p[0], p[1]))) continue;
+            int near = 0;
+            double best = double.PositiveInfinity;
+            for (int k = 0; k < iv.X.Length; k++)
+            {
+                double r = 0.0;
+                for (int i = 0; i < d; i++) { double u = (iv.X[k][i] - p[i]) / span[i]; r += u * u; }
+                if (r < best) { best = r; near = k; }
+            }
+            if (Math.Abs(iv.X[near][1] * id[near]) <= pLimit) x.Add(p);
+        }
+        return x.Count == 0 ? null : new AnnBoundData(x, [0, 1], [[1.0, 0.0], [0.0, 1.0]], [.. x.Select(_ => new[] { 0.0, 0.0 })]);
+    }
+
+    /// <summary>The radical inverse of <paramref name="n"/> in base <paramref name="b"/>: the Halton sequence's coordinate.</summary>
+    private static double Halton(int n, int b)
+    {
+        double f = 1.0, r = 0.0;
+        for (; n > 0; n /= b) { f /= b; r += f * (n % b); }
+        return r;
+    }
+
+    /// <summary>Where the floor was held, and any of those points the fitted current (as the runtime evaluates it) still has
+    /// gm or gds below zero at, by more than a thousandth of the largest there.</summary>
+    private static string FloorLine(string name, AnnBoundData floor, Func<double[], (double F, double Dg, double Dd)> eval)
+    {
+        var at = floor.X.Select(p => eval(p)).ToArray();
+        string where = $"{floor.X.Count} point(s) of the hull at forward drain voltage under {G(100 * FloorPower)} % of the data's largest power";
+        var crossed = new List<string>();
+        foreach (var (label, pick) in new (string, Func<(double F, double Dg, double Dd), double>)[] { ("gm", r => r.Dg), ("gds", r => r.Dd) })
+        {
+            var g = at.Select(pick).ToArray();
+            double tol = 1e-3 * g.Max(Math.Abs);
+            int below = g.Count(v => v < -tol);
+            if (below == 0) continue;
+            int worst = Array.IndexOf(g, g.Min());
+            crossed.Add($"{label} still below at {below} of them, down to {G(g[worst])} S at vgs {G(floor.X[worst][0])} V, vds {G(floor.X[worst][1])} V");
+        }
+        return $"{name}: gm and gds held at or above 0 at {where}" + (crossed.Count == 0 ? "." : $"; {string.Join("; ", crossed)}.");
     }
 
     /// <summary>The held-out split, and the training points' coordinates, targets (in the payload's own domain) and weights.
@@ -790,6 +897,8 @@ public static class CurrentFit
     private static Payload FitTable(Target t, CurrentConstituentSettings s, IvPoints iv, CurrentFitSettings settings,
                                     List<string> report, RunControl? rc, AnnDerivativeData? rf = null, double rfWeight = 1.0)
     {
+        if (t.Zero is { } z)
+            report.Add($"{t.Name}: a table is not zeroed at {z.Input} = {G(z.Value)} V; with Exchange its image steps there by twice its value (the symmetry record). An ANN is zeroed by construction.");
         // Points already on a complete grid are the table (MC-30 D1): no re-grid, no Regrid setting consulted. A grid with
         // holes falls through to the re-grid, and says which sites broke it.
         if (DataGrid.Detect(iv.X) is { } grid)
@@ -1186,6 +1295,19 @@ public static class CurrentFit
         static string V(double v) => G(v).Replace("-", "−", StringComparison.Ordinal);
         return $"{G(At(lo))} S at {V(lo)} V, {G(At(hi))} S at {V(hi)} V";
     }
+
+    /// <summary>A continued payload less itself with input <paramref name="k"/> held at <paramref name="at"/> — ZeroAt, in the
+    /// order the core applies it (after the continuation).</summary>
+    private static Func<double[], (double F, double Dg, double Dd)> Zeroed(Func<double[], (double F, double Dg, double Dd)> eval,
+                                                                          int k, double at)
+        => p =>
+        {
+            var a = eval(p);
+            var q = (double[])p.Clone();
+            q[k] = at;
+            var b = eval(q);
+            return (a.F - b.F, k == 0 ? a.Dg : a.Dg - b.Dg, k == 1 ? a.Dd : a.Dd - b.Dd);
+        };
 
     private static Func<double[], (double F, double Dg, double Dd)> Guided(RuntimeEvaluator f, TrainingDomain domain,
                                                                            IReadOnlyList<string> inputs, double gx, double[] own)

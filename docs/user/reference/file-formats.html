@@ -485,7 +485,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>Symmetry</code></td>
-<td><code>Exchange</code>: fit <code>vds ≥ 0</code> only, for a model with drain–source symmetry.</td>
+<td><code>Exchange</code>: fit <code>vds ≥ 0</code> only, for a model with drain–source symmetry; an ANN <code>Id</code> is fitted zero at <code>vds = 0</code> (<code>ZeroAt</code>).</td>
 </tr>
 <tr>
 <td><code>SmallestSwing</code></td>
@@ -498,6 +498,10 @@ digest of the network values the fit was made through (a later network fit makes
 <tr>
 <td><code>Extrapolation</code></td>
 <td><code>Local</code> (the default) or <code>Tangent</code>: how the exported model continues a table or ANN current outside its data — with an added conductance that grows with distance from the edge, or along its slope there with nothing added. See <a href="cmodel.html"><code>.cmodel</code></a> <code>Extrapolation.Mode</code>.</td>
+</tr>
+<tr>
+<td><code>ConductanceFloor</code></td>
+<td><code>true</code> holds an ANN <code>Id</code>'s gm and gds at or above zero at points spread through the data's domain at <code>vds ≥ 0</code>, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. Off by default.</td>
 </tr>
 <tr>
 <td><code>Dispersion</code></td>

@@ -260,6 +260,10 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 <td><code>{ &quot;Kind&quot;: &quot;Asinh&quot;, &quot;Scale&quot;: I0 }</code>: the arrays hold <code>u</code>, and the current is <code>I0·sinh(u)</code> — straight through zero within ±I0 and logarithmic beyond, so a current spanning many decades is held to the same ratio throughout.</td>
 </tr>
 <tr>
+<td><code>ZeroAt</code> (Table, ANN current)</td>
+<td><code>{ &quot;Input&quot;: &quot;vds&quot;, &quot;Value&quot;: 0 }</code>: the current is the payload less the payload with that input held at that value, so it is exactly zero along that line, inside the domain and beyond it.</td>
+</tr>
+<tr>
 <td><code>Drift</code> (<code>Qg</code>, <code>Qd</code>)</td>
 <td>The charges as a gate–source and a gate–drain depletion charge, a drain–source charge, and a drift charge that depends on the gate–drain voltage and the drain current: <code>Qg = QGS + QGD + Qdrift</code>, <code>Qd = −QGD − (1 − Lambda)·Qdrift + QDS</code>. Both charges are <code>Drift</code> or neither. <code>Qg</code> names the networks <code>QGS</code>, <code>QGD</code> and <code>Qdrift</code>, <code>Qd</code> names <code>QGD</code>, <code>Qdrift</code> and <code>QDS</code> and carries <code>Parameters: { &quot;Lambda&quot;: … }</code>, between 0 and 1. The <code>Domain</code>'s <code>Box</code> holds each network's training interval: <code>QGS</code>, <code>QGD</code>, <code>QDS</code>, <code>Qdrift.vgd</code> and <code>Qdrift.Id</code>.</td>
 </tr>
@@ -684,6 +688,8 @@ reverses beyond the data. The Model
 Composer writes <code>Local</code> unless the Current step's <code>Extrapolation</code> setting says <code>Tangent</code>.</li>
 <li><strong><code>Transform</code></strong> on a Table or ANN current, <code>{&quot;Kind&quot;: &quot;Asinh&quot;, &quot;Scale&quot;: I0}</code>, says the arrays hold <code>u</code> and the current
 is <code>I0·sinh(u)</code>. Fit a gate current that spans many decades in <code>u = asinh(I/I0)</code>.</li>
+<li><strong><code>ZeroAt</code></strong> on a Table or ANN current, <code>{&quot;Input&quot;: &quot;vds&quot;, &quot;Value&quot;: 0}</code>, makes the current <code>f(x) − f(x with vds = 0)</code>,
+taken after the extrapolation. The Model Composer writes it on <code>Id</code> when <code>Symmetry</code> is <code>Exchange</code>.</li>
 </ul>
 <p><strong>A run outside the domain is reported.</strong> After each DC, harmonic-balance, transient and envelope point, every
 <code>ComposedFET</code>'s converged waveform is checked against its constituents' domains. A sample counts as outside when it lies
@@ -706,7 +712,8 @@ temperatures — set <code>temp</code> in the bench to <code>T0</code> to run it
 <li><strong>Traps</strong> (<code>Traps</code>) add one internal node per state, <code>phi1</code> for gate lag and <code>phi2</code> for drain lag, whose voltages are
 inputs of <code>Id</code> and <code>Qd</code>. See <a href="model-composer.html#trap-model">How traps work in the model</a>.</li>
 <li><strong>Dispersion</strong> (<code>IdRF</code> and <code>Core.Dispersion</code>) is a second drain current that applies above <code>1/(2πτ)</code>.</li>
-<li><strong><code>Core.Symmetry: Exchange</code></strong> lets constituents written for <code>vds ≥ 0</code> serve negative <code>vds</code> too.</li>
+<li><strong><code>Core.Symmetry: Exchange</code></strong> lets constituents written for <code>vds ≥ 0</code> serve negative <code>vds</code> too. The image of a
+channel current that is not zero at <code>vds = 0</code> steps there by twice its value, so give <code>Id</code> a <code>ZeroAt</code> at <code>vds = 0</code>.</li>
 </ul>
 <h2 id="checking">Checking and running it</h2>
 <table>

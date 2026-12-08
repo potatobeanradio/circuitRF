@@ -243,6 +243,11 @@ public sealed record Constituent
     /// <c>Scale·sinh(u)</c>. Null: the payload is the current itself.</summary>
     public OutputTransform? Transform { get; init; }
 
+    /// <summary>A table or ANN current that is zero along a line by construction: the constituent is its payload less the
+    /// payload with <see cref="ConstituentZero.Input"/> held at <see cref="ConstituentZero.Value"/>. Null: the payload is
+    /// the constituent.</summary>
+    public ConstituentZero? ZeroAt { get; init; }
+
     /// <summary>The single-payload key of this method: <c>Expression</c>, <c>Table</c> or <c>Network</c>.</summary>
     public string PayloadKey => PayloadKeyOf(Method);
 
@@ -325,6 +330,14 @@ public sealed record OutputTransform(string Kind, double Scale)
 {
     public const string Asinh = "Asinh";
 }
+
+/// <summary>
+/// <c>ZeroAt</c> on a table or ANN current: the current is <c>f(x) − f(x with Input = Value)</c>, so it is exactly zero at
+/// <c>Input = Value</c> whatever the payload learned. A drain–source exchange fit (<c>Symmetry: Exchange</c>) zeroes
+/// <c>Id</c> at <c>vds = 0</c> this way: the image of a current that is not zero there steps by twice its value at
+/// <c>vds = 0</c>, and a step at the point a switch is biased at is a DC solve that does not converge.
+/// </summary>
+public sealed record ConstituentZero(string Input, double Value);
 
 /// <summary>Where a model came from. Written as given — the writer stamps nothing itself, which is
 /// what makes the same model write the same bytes.</summary>

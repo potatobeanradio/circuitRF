@@ -86,4 +86,38 @@ public sealed class DrainSourceSymmetryTests
         // Not vacuous: the channel conducts — a real drop across the drain-side resistor.
         Assert.True(Math.Abs(a["d"] - -2.0) > 1e-3);
     }
+
+    [Fact]
+    public void AZeroedId_IsContinuousThroughVdsZero_WhereTheImageOfAnUnzeroedOneSteps()
+    {
+        // The image of a channel current that is not zero at vds = 0 steps there by twice its value; ZeroAt makes it zero by
+        // construction. Through the .cmodel writer and reader, so the field is what the file carries.
+        var zeroed = CmodelFile.Read(ComposedTestModels.WriteTemp(
+            Model with { Core = Model.Core with { Id = Model.Core.Id with { ZeroAt = new ConstituentZero("vds", 0.0) } } },
+            "zeroed.cmodel"));
+        Assert.Equal(new ConstituentZero("vds", 0.0), zeroed.Core.Id.ZeroAt);
+
+        var plain = RuntimeTestModels.Core(Model);
+        var core = RuntimeTestModels.Core(zeroed);
+        const double e = 1e-9;
+        double worstStep = 0, plainStep = 0;
+        foreach (double vgs in new[] { -3.0, -1.5, -0.5, 0.0, 0.8, 1.5 })
+        {
+            double Id(ComposedCoreModel m, double vds) => m.Evaluate(new PortVoltages([vgs, vds])).I[1];
+            worstStep = Math.Max(worstStep, Math.Abs(Id(core, e) - Id(core, -e)));
+            plainStep = Math.Max(plainStep, Math.Abs(Id(plain, e) - Id(plain, -e)));
+
+            // Its slope through vds = 0 is continuous too, and the Jacobian is the derivative of what was returned.
+            var up = core.Evaluate(new PortVoltages([vgs, 1e-4]));
+            var dn = core.Evaluate(new PortVoltages([vgs, -1e-4]));
+            Assert.True(Math.Abs(up.Dg[1, 1] - dn.Dg[1, 1]) < 1e-3 * Math.Abs(up.Dg[1, 1]) + 1e-12,
+                        $"vgs {vgs}: gds {up.Dg[1, 1]:G6} above, {dn.Dg[1, 1]:G6} below");
+            double fd = (Id(core, 1e-4 + 1e-7) - Id(core, 1e-4 - 1e-7)) / 2e-7;
+            Assert.True(Math.Abs(fd - up.Dg[1, 1]) < 1e-5 * Math.Abs(up.Dg[1, 1]) + 1e-12);
+            fd = (core.Evaluate(new PortVoltages([vgs + 1e-7, 0.3])).I[1] - core.Evaluate(new PortVoltages([vgs - 1e-7, 0.3])).I[1]) / 2e-7;
+            Assert.True(Math.Abs(fd - core.Evaluate(new PortVoltages([vgs, 0.3])).Dg[1, 0]) < 1e-5 * Math.Abs(fd) + 1e-12);
+        }
+        Assert.True(plainStep > 1e-4, $"the unzeroed model steps by {plainStep:E2} A");   // not vacuous
+        Assert.True(worstStep < 1e-9 * plainStep + 1e-15, $"the zeroed model steps by {worstStep:E2} A");
+    }
 }

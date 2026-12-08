@@ -542,7 +542,13 @@ public static class CmodelVerilogA
             _functions.Add(VaDomain.Function($"x_{payload}",
                 $"{field} continued outside Core.Constituents.{name}.Domain (guided extrapolation)",
                 $"f_{payload}", inputs, c.Domain!, own is null || Tangent ? null : gx, Tangent ? null : own, Local));
-            _calls.Add((variable, $"x_{payload}({args})", payload));
+            if (c.ZeroAt is { } z)
+            {
+                // ZeroAt: the constituent less itself with that input held, zero there by construction.
+                string held = string.Join(", ", inputs.Select(i => i == z.Input ? Num(z.Value) : arg(i)));
+                _calls.Add((variable, $"x_{payload}({args}) - x_{payload}({held})", payload));
+            }
+            else _calls.Add((variable, $"x_{payload}({args})", payload));
         }
 
         private static string EquationFunction(string fn, string comment, IReadOnlyList<string> inputs, VaEquation eq,

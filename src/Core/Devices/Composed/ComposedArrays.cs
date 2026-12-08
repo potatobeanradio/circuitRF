@@ -80,6 +80,8 @@ internal static class RuntimePayload
         RuntimeEvaluator f = c.Method == Constituent.TableMethod
             ? BuildTable(model, c, name, field)
             : BuildAnn(model, c, name, field);
+        // ZeroAt is applied by the core after guided extrapolation (RuntimeFunction), so the constituent is zero along its
+        // line beyond the training domain too.
         return c.Transform is { } t ? new AsinhOutput(f, t.Scale) : f;
     }
 

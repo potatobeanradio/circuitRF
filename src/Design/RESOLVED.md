@@ -34082,3 +34082,61 @@ expected the composed core's NaN to end a DC run; it is now refused as the worke
 warnings). `ChargeFitAdjointTests`' drain row went from 2.1 % to 3.05 % with the on-state Cds ceiling (five resistive
 points' targets lowered below this synthetic truth's); its limit is 4 % now. Six internal argument checks in
 `AnnTrainer` and `NormalisedData` were added to the Firewall allowlist.
+
+## Exchange symmetry: Id zeroed at vds = 0 by construction (`ZeroAt`)
+
+With `Symmetry: Exchange` a negative `vds` is evaluated at its image, so the channel current at `vds → 0⁻` is
+`−Id(vgs, 0)`. A fitted ANN is never exactly zero on that line — a joint switch-family fit left a few milliamps there —
+and the image then STEPS by twice that, with the slope stepping by `∂Id/∂vgs(vgs, 0)`. The step sits exactly where a
+switch is biased (vds = 0), so every DC point on that line failed to converge, and the jumps were only reported in the
+current step's `Symmetry` record. Weighting zero-current data points at `vds = 0` into the fit made it worse, not better
+(the family's S error grew roughly twenty-fold and the step grew).
+
+The fix is structural, not a penalty: an Exchange ANN `Id` is trained as `g(x) = f(x) − f(x with vds = 0)`
+(`AnnTrainingProblem.ZeroAt`: each training point is paired with its held point in `AnnObjective`, both forward passes
+run and the adjoints back-propagate with opposite signs; a tangent along the held input has no held-point term), and
+the constituent is written with `ZeroAt: {Input: vds, Value: 0}`. Two orderings matter:
+
+- **Zero AFTER the continuation, not before.** First wired inside the payload (before guided extrapolation), the
+  constituent was zero only where the line `vds = 0` lay inside the training hull; where it left the hull (forward gate,
+  where only small-vds points reach) the Tangent continuation of the zeroed payload was not zero, and one DC point per
+  size still failed. `RuntimeFunction` now subtracts the continued function at the held point, the fit's own `Payload`
+  evaluation does the same (`CurrentFit.Zeroed`), and the Verilog-A writer emits `x_Id(args) − x_Id(held)` — the
+  continued function both times.
+- **The training hull spans the line.** For an Exchange fit the domain is the hull of the points and their projections
+  onto `vds = 0`, so the held point is the network itself wherever a point trained, and training and runtime agree.
+
+A Table `Id` is not zeroed (its re-grid has no paired form); the fit reports it. A transformed output (`Asinh`) is not
+zeroed either — the difference of `sinh(u)` is not linear in the network. On the private switch family the change took
+the on-resistance at the on-state bias from 11–19 % high to within 5 %, removed every non-converging DC point, and
+lowered the DC error. Gates: `AnnZeroedTrainingTests` (paired adjoint vs finite difference; a fit through it),
+`DrainSourceSymmetryTests.AZeroedId_IsContinuousThroughVdsZero_…` (through the `.cmodel` round trip), and the compiled
+Verilog-A case `AnnZeroed`.
+
+## An ANN Id dips between measured lines; the conductance floor (`ConductanceFloor`, opt-in)
+
+Probing a fitted family `Id` on a gate grid four times finer than the data's (0.1 V lines) found narrow notches
+BETWEEN lines — gm falling to −8 mA per 37 mV at vds 0.01 V, a band ~0.05 V wide spanning every drain voltage —
+where both neighbouring lines fit well and no point sees the dip. It is a property of the trained network, not of the
+runtime, and it is seed-dependent: some fits have none, some have it at −0.2 V, some at +0.03 V; zeroed and unzeroed fits
+both had one. Where it lands near `Vgs` = 0 a switch's harmonic balance had TWO converged solutions at −12 dBm, one with
+0.6 dB of gain; the DC sweep through vds < 0 (the image of the notch) returned currents of the wrong sign, all marked
+converged. Small-signal S, fitted on the lines, saw nothing. A second shape of the same thing: with a weak gm floor, a
+refit left 0.94 mS of gds at `vds` = 0 in deep pinch-off — a 1 kΩ leak across an "open" switch — because the DC lines at
+0 and 0.5 V do not see a current that rises and falls between them.
+
+`CurrentFit.FloorPoints` holds ∂Id/∂vgs ≥ 0 and ∂Id/∂vds ≥ 0 through the trainer's existing bound points (ChargeFit's
+capacitance bounds use the same mechanism) at a Halton set over the hull — every point at its own gate and drain voltage,
+so any band holds some; the charge bounds' 48-step grid is coarser than the data's own lines here. Excluded: reverse
+drain voltage (gm is negative there by nature) and points whose nearest measurement dissipates over 10 % of the data's
+largest power (self-heating). The trainer scales a bound without derivative data by the values' span per input span.
+
+**Why it is opt-in.** On a seven-size switch family it removed every dip, but on every attempt — weight 100 and 1, gm
+alone and gm with gds, an 8×8 and a 16×16 network, 3 and 8 starts, and training unbounded first then continuing with the
+floor — the knee of the 0.5 V drain line came out 50 mA short of its 75 mA, while the same fit without the floor matched
+it to 0.1 mA. The data there is not the conflict: the measured device is drain–source symmetric to 1–2 %, its gm and gds
+are non-negative at low power, and raising the common-gate gate-current resolution from 1 % to 5 % changed the result
+bit for bit not at all. The cause is not found. **The DC validation figure hid the misfit**: an RMS over a ±400 mA
+range puts a whole 70-point line 50 mA out at ~2 %, so an installed family fit had the same knee misfit (26 mA for
+75 mA) behind a passing number. A per-line worst error would show it. Gates: `AnnBoundWithoutDerivativesTests`,
+`FloorPointsTests`.

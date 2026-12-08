@@ -389,6 +389,7 @@ public static class CmodelFile
         double? smoothing = null;
         AnnActivation? activation = null;
         OutputTransform? transform = null;
+        ConstituentZero? zeroAt = null;
         foreach (var p in c.EnumerateObject())
         {
             switch (p.Name)
@@ -420,6 +421,15 @@ public static class CmodelFile
                     transform = new OutputTransform(Str(p.Value, "Kind", $"{field}.Transform.Kind"),
                                                     Num(p.Value, "Scale", $"{field}.Transform.Scale"));
                     break;
+                case "ZeroAt":
+                    if (p.Value.ValueKind != JsonValueKind.Object)
+                        throw new CmodelFormatException($"{field}.ZeroAt", "it is not an object.");
+                    foreach (var q in p.Value.EnumerateObject())
+                        if (q.Name is not ("Input" or "Value"))
+                            throw new CmodelFormatException($"{field}.ZeroAt.{q.Name}", "it is not a field of ZeroAt; the fields are Input and Value.");
+                    zeroAt = new ConstituentZero(Str(p.Value, "Input", $"{field}.ZeroAt.Input"),
+                                                 Num(p.Value, "Value", $"{field}.ZeroAt.Value"));
+                    break;
                 case "Parameters":
                     if (p.Value.ValueKind != JsonValueKind.Object)
                         throw new CmodelFormatException($"{field}.Parameters", "it is not an object of name → number.");
@@ -448,6 +458,7 @@ public static class CmodelFile
             Smoothing   = smoothing,
             Activation  = activation,
             Transform   = transform,
+            ZeroAt      = zeroAt,
         };
     }
 
@@ -638,6 +649,18 @@ public static class CmodelFile
                 throw new CmodelFormatException($"{field}.Transform.Kind", $"'{tr.Kind}' is not a known transform; the known one is {OutputTransform.Asinh}.");
             if (!(double.IsFinite(tr.Scale) && tr.Scale > 0))
                 throw new CmodelFormatException($"{field}.Transform.Scale", "it is not a positive current in amps.");
+        }
+
+        if (c.ZeroAt is { } z)
+        {
+            if (c.Method == Constituent.EquationMethod)
+                throw new CmodelFormatException($"{field}.ZeroAt", "an Equation states its current directly and is zeroed in its own expression.");
+            if (name is "Qg" or "Qd")
+                throw new CmodelFormatException($"{field}.ZeroAt", "only a current is zeroed along a line.");
+            if (!c.Inputs.Contains(z.Input))
+                throw new CmodelFormatException($"{field}.ZeroAt.Input", $"'{z.Input}' is not one of the constituent's inputs ({string.Join(", ", c.Inputs)}).");
+            if (!double.IsFinite(z.Value))
+                throw new CmodelFormatException($"{field}.ZeroAt.Value", "it is not a finite number.");
         }
 
         if (c.Method != Constituent.EquationMethod)
@@ -1203,6 +1226,13 @@ public static class CmodelFile
             w.WriteStartObject("Transform");
             w.WriteString("Kind", tr.Kind);
             w.WriteNumber("Scale", tr.Scale);
+            w.WriteEndObject();
+        }
+        if (c.ZeroAt is { } z)
+        {
+            w.WriteStartObject("ZeroAt");
+            w.WriteString("Input", z.Input);
+            w.WriteNumber("Value", z.Value);
             w.WriteEndObject();
         }
         if (c.Domain is { } d)

@@ -550,7 +550,10 @@ self-heating, <code>Id</code> also trains on derivatives: the I–V values at ea
 RF <code>Gm</code> and <code>Gds</code> as <code>∂Id/∂vgs</code> and <code>∂Id/∂vds</code> at the same point [X03], [X10]. One function then gives both the
 DC and the RF output conductance [P1 §6.6]. With the current step's <code>Symmetry</code> set to <code>Exchange</code> in the <code>.cmc</code>, the
 currents are defined for <code>vds ≥ 0</code> only, and at negative <code>vds</code> they are their own image with drain and source
-exchanged [P1 §6.5], [X07]. It is off by default, because a field-plated power device is asymmetric by design.</p>
+exchanged [P1 §6.5], [X07]. An ANN <code>Id</code> is then trained as <code>f(vgs, vds) − f(vgs, 0)</code> and written with <code>ZeroAt</code>, so
+the channel current is exactly zero at <code>vds = 0</code> and continuous through it: a current a few milliamps off zero there
+would step by twice that where a switch is biased, and the DC solve would not converge. A Table <code>Id</code> is not zeroed; the
+fit reports the step. It is off by default, because a field-plated power device is asymmetric by design.</p>
 <h3 id="ann-common">Common to every ANN</h3>
 <ul>
 <li>Each input is scaled onto [−1, 1] over the training points, and the output onto the same range, so one network size
@@ -2998,6 +3001,15 @@ than 2,000 training points adds the next size up: <code>2×8 under-fits 24,000 p
 simpler alternative to self-heating and traps. <strong>Id floor</strong> and <strong>Ig floor</strong>, under the pickers, are the document's
 <code>IdFloor</code> and <code>IgFloor</code>, each a fraction of the largest current: <code>Id</code> is weighted by <code>1/max(|Id|, floor)²</code>, so a lower
 floor fits subthreshold current more closely, and <code>Ig</code> is fitted as <code>asinh(Ig/I0)</code> with <code>I0</code> the gate floor.</p>
+<p>A network fitted to measured lines can dip between them where no point sees it: a gm that falls in a narrow band
+between two gate-voltage lines that both fit well, or a current that rises and falls again between two drain-voltage
+lines in pinch-off. Probe the fitted <code>Id</code> on a finer grid than the data's before trusting it in harmonic balance. A dip
+near <code>Vgs</code> = 0 gave a switch two harmonic-balance solutions at the same drive. Setting <code>ConductanceFloor</code> to <code>true</code> in
+the current step's settings holds gm and gds at or above zero at a few thousand points spread through the domain at
+forward drain voltage, wherever the device dissipates under a tenth of the data's largest power. It removes such dips,
+but can cost accuracy elsewhere: on one switch family it also pulled the 0.5 V drain line's knee well short of its
+data. Compare the fit with and without it. The step's report says how many points the floor covered and whether the
+fitted gm or gds still falls below zero at any of them.</p>
 <table>
 <thead>
 <tr>

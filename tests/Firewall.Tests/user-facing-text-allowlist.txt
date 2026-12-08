@@ -2173,8 +2173,10 @@ src/Engine/Mom/PlanarFarField.cs|Not a vertical basis; use RooftopSpectrum.Vecto
 src/Engine/Mom/PlanarPowerBudget.cs|A vertical current needs the general kernel, and a via is what selects it (PlanarProblem.RequiresGeneralKernel).
 src/Engine/Mom/PlanarWallFill.cs|No mixed derivative for a vertical span against level {level}.
 src/Design/Modeling/NormalisedData.cs|one point for each of the data's.
-src/Engine/Modeling/Ann/AnnTrainer.cs|bounds on the derivatives need derivative data to scale them.
 src/Engine/Modeling/Ann/AnnTrainer.cs|each bound is {m} finite coefficients.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the bound weight is a number ≥ 0.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the bounds do not give {bnd.Coefficients.Count} finite lower limits per point.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the bounds' directions are distinct input indices, 0 to {d - 1}.
+src/Core/Devices/Composed/ComposedCoreProgram.cs|ZeroAt input '{zero.Input}' has no seed in this model.
+src/Engine/Modeling/Ann/AnnTrainer.cs|a function zeroed along a line has its constant fixed already; it takes no anchor.
+src/Engine/Modeling/Ann/AnnTrainer.cs|the zeroed input is an input index, 0 to {d - 1}, held at a finite value.

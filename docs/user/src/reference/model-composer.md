@@ -348,7 +348,10 @@ self-heating, `Id` also trains on derivatives: the I–V values at each point's 
 RF `Gm` and `Gds` as `∂Id/∂vgs` and `∂Id/∂vds` at the same point [X03], [X10]. One function then gives both the
 DC and the RF output conductance [P1 §6.6]. With the current step's `Symmetry` set to `Exchange` in the `.cmc`, the
 currents are defined for `vds ≥ 0` only, and at negative `vds` they are their own image with drain and source
-exchanged [P1 §6.5], [X07]. It is off by default, because a field-plated power device is asymmetric by design.
+exchanged [P1 §6.5], [X07]. An ANN `Id` is then trained as `f(vgs, vds) − f(vgs, 0)` and written with `ZeroAt`, so
+the channel current is exactly zero at `vds = 0` and continuous through it: a current a few milliamps off zero there
+would step by twice that where a switch is biased, and the DC solve would not converge. A Table `Id` is not zeroed; the
+fit reports the step. It is off by default, because a field-plated power device is asymmetric by design.
 
 ### Common to every ANN {#ann-common}
 
@@ -1221,6 +1224,16 @@ Pickers for `Id` and `Ig` — an equation `Ig` is two expressions, `IgGs` and `I
 simpler alternative to self-heating and traps. **Id floor** and **Ig floor**, under the pickers, are the document's
 `IdFloor` and `IgFloor`, each a fraction of the largest current: `Id` is weighted by `1/max(|Id|, floor)²`, so a lower
 floor fits subthreshold current more closely, and `Ig` is fitted as `asinh(Ig/I0)` with `I0` the gate floor.
+
+A network fitted to measured lines can dip between them where no point sees it: a gm that falls in a narrow band
+between two gate-voltage lines that both fit well, or a current that rises and falls again between two drain-voltage
+lines in pinch-off. Probe the fitted `Id` on a finer grid than the data's before trusting it in harmonic balance. A dip
+near `Vgs` = 0 gave a switch two harmonic-balance solutions at the same drive. Setting `ConductanceFloor` to `true` in
+the current step's settings holds gm and gds at or above zero at a few thousand points spread through the domain at
+forward drain voltage, wherever the device dissipates under a tenth of the data's largest power. It removes such dips,
+but can cost accuracy elsewhere: on one switch family it also pulled the 0.5 V drain line's knee well short of its
+data. Compare the fit with and without it. The step's report says how many points the floor covered and whether the
+fitted gm or gds still falls below zero at any of them.
 
 | Plot tab | Shows |
 |---|---|
