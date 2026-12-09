@@ -1,0 +1,532 @@
+using System.Globalization;
+using CircuitRF.Design.Layout.Em.LineSolver;
+using CircuitRF.Engine.Mom;
+using CircuitRF.Engine.Mom.LineSolver;
+using SkiaSharp;
+
+namespace CircuitRF.Render;
+
+/// <summary>Display unit for dimension callouts drawn on the cross-section canvas.</summary>
+public enum CrossSectionUnit
+{
+    Microns,
+    Mils,
+    Millimeters,
+}
+
+/// <summary>Rendering options for <see cref="LineCrossSectionRenderer"/>.</summary>
+public sealed record LineCrossSectionRenderOptions(
+    bool                     IsDark = false,
+    CrossSectionUnit         Unit = CrossSectionUnit.Microns,
+    bool                     ShowDimensions = true,
+    bool                     ShowMesh = false,
+    IReadOnlyList<EmSegment>? PreviewSegments = null,
+    double?                  SolvedZOhms = null,
+    double?                  SolvedEeff = null);
+
+/// <summary>
+/// Framework-free Skia renderer for 2D PCB transmission-line cross sections. Lives below the UI
+/// firewall in <c>CircuitRF.Render</c> so both the desktop Avalonia canvas and headless CLI/test
+/// exports draw the exact same diagram.
+/// </summary>
+public static class LineCrossSectionRenderer
+{
+    private const double MicronsPerMil = 25.4;
+
+    public static void Draw(
+        SKCanvas                    canvas,
+        SKRect                      bounds,
+        LineStructureKind           kind,
+        LineStructureParameters     parameters,
+        CrossSectionProblem         problem,
+        LineCrossSectionRenderOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentNullException.ThrowIfNull(problem);
+        var opt = options ?? new LineCrossSectionRenderOptions();
+        if (bounds.Width <= 4 || bounds.Height <= 4) return;
+
+        var info = LineStructureCatalog.Info(kind);
+        var pal = Palette.ForTheme(opt.IsDark);
+
+        canvas.Save();
+        canvas.ClipRect(bounds);
+
+        // Background
+        using (var bg = new SKPaint { Color = pal.Background, Style = SKPaintStyle.Fill })
+            canvas.DrawRect(bounds, bg);
+
+        // Compute world bounding box around signal conductors, ground planes, and solder mask.
+        ComputeWorldBounds(kind, parameters, problem, out double xMin, out double xMax, out double yMin, out double yMax);
+
+        float padLeft = 64f, padRight = 84f, padTop = 36f, padBottom = 38f;
+        var plot = new SKRect(
+            bounds.Left + padLeft,
+            bounds.Top + padTop,
+            Math.Max(bounds.Left + padLeft + 20f, bounds.Right - padRight),
+            Math.Max(bounds.Top + padTop + 20f, bounds.Bottom - padBottom));
+
+        double wWorld = Math.Max(xMax - xMin, 1e-6);
+        double hWorld = Math.Max(yMax - yMin, 1e-6);
+
+        // Use uniform aspect when close, or mildly clamped anisotropic scaling so thin substrates
+        // and wide traces remain clearly legible without distortion.
+        double sx = plot.Width / wWorld;
+        double sy = plot.Height / hWorld;
+        double ratio = sy / sx;
+        if (ratio > 1.8) sy = sx * 1.8;
+        else if (ratio < 0.65) sx = sy / 0.65;
+
+        double cxW = 0.5 * (xMin + xMax);
+        double cyW = 0.5 * (yMin + yMax);
+        float cxS = plot.MidX;
+        float cyS = plot.MidY;
+
+        float ToX(double x) => (float)(cxS + (x - cxW) * sx);
+        float ToY(double y) => (float)(cyS - (y - cyW) * sy);
+
+        float slabLeft = plot.Left;
+        float slabRight = plot.Right;
+        float planeThickPx = Math.Clamp((float)(parameters.T * sy * 0.65), 7f, 14f);
+
+        // 1. Horizontal dielectric slabs (skip infinite air above the board).
+        DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, pal);
+
+        // 2. Conformal dielectric polygons (e.g. solder mask).
+        DrawDielectricPolygons(canvas, problem, slabLeft, slabRight, ToX, ToY, pal);
+
+        // 3. Bottom and optional top ground reference planes.
+        if (problem.BottomGround is not null)
+        {
+            float yG = ToY(problem.BottomGround.Y);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG, slabRight, yG + planeThickPx), "GND", pal);
+        }
+        if (problem.TopGround is not null)
+        {
+            float yG = ToY(problem.TopGround.Y);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG - planeThickPx, slabRight, yG), "GND", pal);
+        }
+
+        // 4. Coplanar ground conductors (V = 0).
+        foreach (var gc in problem.GroundConductors)
+            DrawConductorPolygon(canvas, gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
+
+        // 5. Signal conductors (trapezoidal copper traces).
+        for (int i = 0; i < problem.SignalConductors.Count; i++)
+        {
+            var sc = problem.SignalConductors[i];
+            string lbl = problem.SignalConductors.Count == 1
+                ? "SIG"
+                : i == 0 ? "SIG+" : "SIG−";
+            DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk);
+        }
+
+        // 6. Optional BEM mesh segment overlay.
+        if (opt.ShowMesh && opt.PreviewSegments is { Count: > 0 } segs)
+            DrawMeshOverlay(canvas, segs, ToX, ToY, plot, pal);
+
+        // 7. Engineering dimension callouts.
+        if (opt.ShowDimensions)
+            DrawDimensions(canvas, kind, parameters, info, slabLeft, slabRight, ToX, ToY, opt.Unit, pal);
+
+        // 8. Header title + solved badge.
+        DrawHeader(canvas, bounds, info, opt, pal);
+
+        canvas.Restore();
+    }
+
+    /// <summary>Headless PNG rasterizer for CLI/tests (no Avalonia dependency).</summary>
+    public static byte[] RenderToPngBytes(
+        LineStructureKind             kind,
+        LineStructureParameters       parameters,
+        CrossSectionProblem           problem,
+        int                           width = 760,
+        int                           height = 360,
+        LineCrossSectionRenderOptions? options = null)
+    {
+        var imageInfo = new SKImageInfo(Math.Max(width, 64), Math.Max(height, 64), SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(imageInfo);
+        Draw(surface.Canvas, new SKRect(0, 0, imageInfo.Width, imageInfo.Height), kind, parameters, problem, options);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    // ── Sub-drawers ───────────────────────────────────────────────────────────────────────────
+
+    private static void ComputeWorldBounds(
+        LineStructureKind kind, LineStructureParameters p, CrossSectionProblem prob,
+        out double xMin, out double xMax, out double yMin, out double yMax)
+    {
+        double sigXMin = double.MaxValue, sigXMax = double.MinValue;
+        double sigYMax = 0.0;
+        foreach (var sc in prob.SignalConductors)
+        {
+            foreach (var pt in sc.Outline)
+            {
+                if (pt.X < sigXMin) sigXMin = pt.X;
+                if (pt.X > sigXMax) sigXMax = pt.X;
+                if (pt.Y > sigYMax) sigYMax = pt.Y;
+            }
+        }
+        if (sigXMin > sigXMax) { sigXMin = -p.W1; sigXMax = p.W1; }
+
+        double spanX = Math.Max(sigXMax - sigXMin, p.W1);
+        double marginX = LineStructureCatalog.Info(kind).HasCoplanarGround
+            ? Math.Max(p.D1 * 2.4, spanX * 0.85)
+            : Math.Max(spanX * 0.95, p.H1 * 1.4);
+
+        xMin = sigXMin - marginX;
+        xMax = sigXMax + marginX;
+
+        yMin = prob.BottomGround?.Y ?? 0.0;
+        yMax = prob.TopGround?.Y ?? (sigYMax + Math.Max(p.C2 * 2.2, p.H1 * 0.45));
+        if (kind == LineStructureKind.EmbeddedMicrostrip)
+            yMax = Math.Max(yMax, p.H1 + p.T + p.H2 + p.H1 * 0.25);
+
+        double padY = Math.Max((yMax - yMin) * 0.14, p.T * 0.8);
+        yMin -= padY * 0.55;
+        yMax += padY * 0.85;
+    }
+
+    private static void DrawDielectricSlabs(
+        SKCanvas canvas, CrossSectionProblem prob,
+        float left, float right, Func<double, float> toY, Palette pal)
+    {
+        using var textFont = new SKFont(SkiaFonts.PlexRegular, 10.5f);
+        using var textPaint = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
+        using var strokePaint = new SKPaint { Color = pal.DielectricEdge, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+
+        int slabIdx = 0;
+        foreach (var slab in prob.Slabs)
+        {
+            if (double.IsInfinity(slab.YTop)) continue;
+            float yTopPx = toY(slab.YTop);
+            float yBotPx = toY(slab.YBottom);
+            var rect = new SKRect(left, Math.Min(yTopPx, yBotPx), right, Math.Max(yTopPx, yBotPx));
+            if (rect.Height < 1f) continue;
+
+            var fillCol = (slabIdx % 2 == 0) ? pal.DielectricFill1 : pal.DielectricFill2;
+            using (var fill = new SKPaint { Color = fillCol, Style = SKPaintStyle.Fill })
+                canvas.DrawRect(rect, fill);
+
+            // Subtle diagonal weave hatch
+            DrawDiagonalHatch(canvas, rect, pal.DielectricHatch, spacing: 11f);
+            canvas.DrawRect(rect, strokePaint);
+
+            // Right-aligned material badge inside slab if tall enough
+            if (rect.Height >= 18f)
+            {
+                string matText = $"Er {slab.Material.EpsRRef:F2}  tanδ {slab.Material.TanDRef:F4}";
+                float tw = textFont.MeasureText(matText);
+                if (tw + 14f < rect.Width)
+                    canvas.DrawText(matText, rect.Right - tw - 8f, rect.MidY + 3.5f, SKTextAlign.Left, textFont, textPaint);
+            }
+            slabIdx++;
+        }
+    }
+
+    private static void DrawDielectricPolygons(
+        SKCanvas canvas, CrossSectionProblem prob,
+        float clipLeft, float clipRight, Func<double, float> toX, Func<double, float> toY, Palette pal)
+    {
+        if (prob.DielectricPolygons.Count == 0) return;
+
+        canvas.Save();
+        canvas.ClipRect(new SKRect(clipLeft, -10000f, clipRight, 10000f));
+
+        using var fill = new SKPaint { Color = pal.MaskFill, Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var stroke = new SKPaint { Color = pal.MaskStroke, Style = SKPaintStyle.Stroke, StrokeWidth = 1.25f, IsAntialias = true };
+
+        foreach (var dp in prob.DielectricPolygons)
+        {
+            if (dp.Outline.Count < 3) continue;
+            using var path = new SKPath();
+            path.MoveTo(toX(dp.Outline[0].X), toY(dp.Outline[0].Y));
+            for (int i = 1; i < dp.Outline.Count; i++)
+                path.LineTo(toX(dp.Outline[i].X), toY(dp.Outline[i].Y));
+            path.Close();
+
+            canvas.DrawPath(path, fill);
+            canvas.DrawPath(path, stroke);
+        }
+
+        canvas.Restore();
+    }
+
+    private static void DrawGroundPlane(SKCanvas canvas, SKRect rect, string label, Palette pal)
+    {
+        using var fill = new SKPaint { Color = pal.GroundFill, Style = SKPaintStyle.Fill };
+        using var stroke = new SKPaint { Color = pal.CopperStroke, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
+        canvas.DrawRect(rect, fill);
+        canvas.DrawRect(rect, stroke);
+
+        using var font = new SKFont(SkiaFonts.PlexSemiBold, 9.5f);
+        using var ink = new SKPaint { Color = pal.OnMetalInk, IsAntialias = true };
+        canvas.DrawText(label, rect.Left + 8f, rect.MidY + 3.2f, SKTextAlign.Left, font, ink);
+    }
+
+    private static void DrawConductorPolygon(
+        SKCanvas canvas,
+        IReadOnlyList<EmPoint> outline,
+        Func<double, float> toX,
+        Func<double, float> toY,
+        SKColor fillCol,
+        SKColor strokeCol,
+        string label,
+        SKColor labelCol,
+        float? clipLeft = null,
+        float? clipRight = null)
+    {
+        if (outline.Count < 3) return;
+        if (clipLeft.HasValue && clipRight.HasValue)
+        {
+            canvas.Save();
+            canvas.ClipRect(new SKRect(clipLeft.Value, -10000f, clipRight.Value, 10000f));
+        }
+
+        using var path = new SKPath();
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        for (int i = 0; i < outline.Count; i++)
+        {
+            float px = toX(outline[i].X);
+            float py = toY(outline[i].Y);
+            if (i == 0) path.MoveTo(px, py);
+            else path.LineTo(px, py);
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+        }
+        path.Close();
+
+        using var fill = new SKPaint { Color = fillCol, Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var stroke = new SKPaint { Color = strokeCol, Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, IsAntialias = true };
+        canvas.DrawPath(path, fill);
+        canvas.DrawPath(path, stroke);
+
+        float visMinX = clipLeft.HasValue ? Math.Max(minX, clipLeft.Value) : minX;
+        float visMaxX = clipRight.HasValue ? Math.Min(maxX, clipRight.Value) : maxX;
+        if (visMaxX - visMinX >= 26f && maxY - minY >= 11f)
+        {
+            using var font = new SKFont(SkiaFonts.PlexBold, 9.5f);
+            using var ink = new SKPaint { Color = labelCol, IsAntialias = true };
+            canvas.DrawText(label, 0.5f * (visMinX + visMaxX), 0.5f * (minY + maxY) + 3.2f, SKTextAlign.Center, font, ink);
+        }
+
+        if (clipLeft.HasValue && clipRight.HasValue)
+            canvas.Restore();
+    }
+
+    private static void DrawMeshOverlay(
+        SKCanvas canvas, IReadOnlyList<EmSegment> segments,
+        Func<double, float> toX, Func<double, float> toY, SKRect clip, Palette pal)
+    {
+        canvas.Save();
+        canvas.ClipRect(clip);
+        using var condDot = new SKPaint { Color = pal.MeshConductor, Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var dielDot = new SKPaint { Color = pal.MeshDielectric, Style = SKPaintStyle.Fill, IsAntialias = true };
+
+        foreach (var seg in segments)
+        {
+            float mx = toX(seg.Mid.X);
+            float my = toY(seg.Mid.Y);
+            if (mx < clip.Left || mx > clip.Right || my < clip.Top || my > clip.Bottom) continue;
+            canvas.DrawCircle(mx, my, seg.Kind == EmSegmentKind.Conductor ? 2.2f : 1.6f,
+                seg.Kind == EmSegmentKind.Conductor ? condDot : dielDot);
+        }
+        canvas.Restore();
+    }
+
+    private static void DrawDimensions(
+        SKCanvas canvas,
+        LineStructureKind kind,
+        LineStructureParameters p,
+        LineStructureInfo info,
+        float slabLeft,
+        float slabRight,
+        Func<double, float> toX,
+        Func<double, float> toY,
+        CrossSectionUnit unit,
+        Palette pal)
+    {
+        using var linePaint = new SKPaint { Color = pal.DimLine, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, IsAntialias = true };
+        using var font = new SKFont(SkiaFonts.PlexSemiBold, 10f);
+        using var ink = new SKPaint { Color = pal.DimText, IsAntialias = true };
+
+        // Left vertical H1 dimension
+        float xDimL = slabLeft - 14f;
+        DrawVerticalDim(canvas, xDimL, toY(p.H1), toY(0.0), $"H1 {Fmt(p.H1, unit)}", leftSide: true, linePaint, font, ink);
+
+        // Optional H2 on right
+        if (info.HasH2)
+        {
+            double yBase = p.H1 + p.T;
+            double yTop = yBase + p.H2;
+            DrawVerticalDim(canvas, slabRight + 14f, toY(yTop), toY(yBase), $"H2 {Fmt(p.H2, unit)}", leftSide: false, linePaint, font, ink);
+        }
+
+        // Right-side trace thickness T callout
+        float yT0 = toY(p.H1 + p.T);
+        float yT1 = toY(p.H1);
+        DrawHorizontalTag(canvas, slabRight + 10f, 0.5f * (yT0 + yT1), $"T {Fmt(p.T, unit)}", font, ink);
+
+        // Trace width W1 (and W2 if trapezoidal)
+        double xc = info.IsDifferential && kind != LineStructureKind.BroadsideCoupledStripline
+            ? -0.5 * (p.W1 + p.S)
+            : 0.0;
+        float yAbove = toY(p.H1 + p.T + (info.HasSolderMask ? p.C2 : 0.0)) - 14f;
+        DrawHorizontalDim(canvas, toX(xc - 0.5 * p.W1), toX(xc + 0.5 * p.W1), yAbove,
+            Math.Abs(p.W1 - p.W2) > 1e-6 ? $"W1/W2 {Fmt(p.W1, unit)}/{Fmt(p.W2, unit)}" : $"W {Fmt(p.W1, unit)}",
+            linePaint, font, ink);
+
+        // Edge-to-edge spacing S
+        if (info.IsDifferential && kind != LineStructureKind.BroadsideCoupledStripline)
+        {
+            float yS = toY(p.H1) + 14f;
+            DrawHorizontalDim(canvas, toX(-0.5 * p.S), toX(+0.5 * p.S), yS, $"S {Fmt(p.S, unit)}", linePaint, font, ink);
+        }
+
+        // Coplanar gap D1
+        if (info.HasCoplanarGround)
+        {
+            double sigEdge = info.IsDifferential ? 0.5 * (p.W1 + p.S) + 0.5 * p.W1 : 0.5 * p.W1;
+            float yD = toY(p.H1 + p.T) - 28f;
+            DrawHorizontalDim(canvas, toX(sigEdge), toX(sigEdge + p.D1), yD, $"D1 {Fmt(p.D1, unit)}", linePaint, font, ink);
+        }
+    }
+
+    private static void DrawHeader(
+        SKCanvas canvas, SKRect bounds, LineStructureInfo info, LineCrossSectionRenderOptions opt, Palette pal)
+    {
+        using var titleFont = new SKFont(SkiaFonts.PlexSemiBold, 11.5f);
+        using var titleInk = new SKPaint { Color = pal.LabelInk, IsAntialias = true };
+        canvas.DrawText(info.Name, bounds.Left + 12f, bounds.Top + 19f, SKTextAlign.Left, titleFont, titleInk);
+
+        if (opt.SolvedZOhms is { } z && z > 0)
+        {
+            string zLbl = info.IsDifferential ? "Zdiff" : "Z0";
+            string badge = opt.SolvedEeff is { } ee && ee > 0
+                ? $"{zLbl} = {z:F2} Ω   εeff = {ee:F3}"
+                : $"{zLbl} = {z:F2} Ω";
+            using var badgeFont = new SKFont(SkiaFonts.PlexSemiBold, 11f);
+            using var badgeInk = new SKPaint { Color = pal.AccentInk, IsAntialias = true };
+            canvas.DrawText(badge, bounds.Right - 12f, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
+        }
+    }
+
+    private static void DrawVerticalDim(
+        SKCanvas canvas, float x, float y0, float y1, string text, bool leftSide,
+        SKPaint line, SKFont font, SKPaint ink)
+    {
+        float top = Math.Min(y0, y1);
+        float bot = Math.Max(y0, y1);
+        canvas.DrawLine(x, top, x, bot, line);
+        canvas.DrawLine(x - 4f, top, x + 4f, top, line);
+        canvas.DrawLine(x - 4f, bot, x + 4f, bot, line);
+
+        float midY = 0.5f * (top + bot) + 3.5f;
+        if (leftSide)
+            canvas.DrawText(text, x - 6f, midY, SKTextAlign.Right, font, ink);
+        else
+            canvas.DrawText(text, x + 6f, midY, SKTextAlign.Left, font, ink);
+    }
+
+    private static void DrawHorizontalDim(
+        SKCanvas canvas, float x0, float x1, float y, string text,
+        SKPaint line, SKFont font, SKPaint ink)
+    {
+        float l = Math.Min(x0, x1);
+        float r = Math.Max(x0, x1);
+        canvas.DrawLine(l, y, r, y, line);
+        canvas.DrawLine(l, y - 3.5f, l, y + 3.5f, line);
+        canvas.DrawLine(r, y - 3.5f, r, y + 3.5f, line);
+        canvas.DrawText(text, 0.5f * (l + r), y - 4.5f, SKTextAlign.Center, font, ink);
+    }
+
+    private static void DrawHorizontalTag(SKCanvas canvas, float x, float y, string text, SKFont font, SKPaint ink)
+        => canvas.DrawText(text, x, y + 3.5f, SKTextAlign.Left, font, ink);
+
+    private static void DrawDiagonalHatch(SKCanvas canvas, SKRect rect, SKColor color, float spacing)
+    {
+        canvas.Save();
+        canvas.ClipRect(rect);
+        using var p = new SKPaint { Color = color, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f, IsAntialias = true };
+        float span = rect.Width + rect.Height;
+        for (float d = -rect.Height; d < span; d += spacing)
+            canvas.DrawLine(rect.Left + d, rect.Bottom, rect.Left + d + rect.Height, rect.Top, p);
+        canvas.Restore();
+    }
+
+    public static string Fmt(double meters, CrossSectionUnit unit) => unit switch
+    {
+        CrossSectionUnit.Mils        => string.Format(CultureInfo.InvariantCulture, "{0:F2} mil", meters * 1e6 / MicronsPerMil),
+        CrossSectionUnit.Millimeters => string.Format(CultureInfo.InvariantCulture, "{0:F3} mm", meters * 1e3),
+        _                            => string.Format(CultureInfo.InvariantCulture, "{0:F1} µm", meters * 1e6),
+    };
+
+    private sealed record Palette(
+        SKColor Background,
+        SKColor DielectricFill1,
+        SKColor DielectricFill2,
+        SKColor DielectricEdge,
+        SKColor DielectricHatch,
+        SKColor MaskFill,
+        SKColor MaskStroke,
+        SKColor CopperFill,
+        SKColor GroundFill,
+        SKColor CoplanarGroundFill,
+        SKColor CopperStroke,
+        SKColor LabelInk,
+        SKColor SubtleInk,
+        SKColor OnMetalInk,
+        SKColor AccentInk,
+        SKColor DimLine,
+        SKColor DimText,
+        SKColor MeshConductor,
+        SKColor MeshDielectric)
+    {
+        public static Palette ForTheme(bool dark) => dark
+            ? new(
+                Background:         new(0x16, 0x1A, 0x20),
+                DielectricFill1:    new(0x23, 0x30, 0x2A),
+                DielectricFill2:    new(0x24, 0x2D, 0x3A),
+                DielectricEdge:     new(0x47, 0x56, 0x62),
+                DielectricHatch:    new(0xFF, 0xFF, 0xFF, 0x10),
+                MaskFill:           new(0x2E, 0x9E, 0x5B, 0x66),
+                MaskStroke:         new(0x48, 0xC7, 0x7A),
+                CopperFill:         new(0xD9, 0x82, 0x3B),
+                GroundFill:         new(0xB4, 0x68, 0x2E),
+                CoplanarGroundFill: new(0xB8, 0x6E, 0x34),
+                CopperStroke:       new(0xF2, 0xAE, 0x68),
+                LabelInk:           new(0xE6, 0xEB, 0xF2),
+                SubtleInk:          new(0x9E, 0xAD, 0xBC),
+                OnMetalInk:         new(0x1A, 0x10, 0x06),
+                AccentInk:          new(0x63, 0xB3, 0xED),
+                DimLine:            new(0x88, 0x98, 0xAA),
+                DimText:            new(0xC9, 0xD5, 0xE2),
+                MeshConductor:      new(0xFF, 0xE0, 0x66),
+                MeshDielectric:     new(0x66, 0xD9, 0xEF))
+            : new(
+                Background:         new(0xF8, 0xFA, 0xFC),
+                DielectricFill1:    new(0xDF, 0xEC, 0xDF),
+                DielectricFill2:    new(0xDF, 0xE8, 0xF3),
+                DielectricEdge:     new(0x9A, 0xAA, 0xB8),
+                DielectricHatch:    new(0x2A, 0x42, 0x34, 0x16),
+                MaskFill:           new(0x28, 0x99, 0x55, 0x52),
+                MaskStroke:         new(0x1E, 0x7B, 0x43),
+                CopperFill:         new(0xCC, 0x72, 0x2B),
+                GroundFill:         new(0xB5, 0x62, 0x22),
+                CoplanarGroundFill: new(0xBD, 0x6A, 0x29),
+                CopperStroke:       new(0x7C, 0x3F, 0x10),
+                LabelInk:           new(0x1A, 0x22, 0x2D),
+                SubtleInk:          new(0x47, 0x55, 0x69),
+                OnMetalInk:         new(0xFF, 0xFA, 0xF2),
+                AccentInk:          new(0x16, 0x5D, 0xA8),
+                DimLine:            new(0x52, 0x61, 0x71),
+                DimText:            new(0x24, 0x30, 0x3F),
+                MeshConductor:      new(0xD9, 0x26, 0x38),
+                MeshDielectric:     new(0x0B, 0x6B, 0xC4));
+    }
+}
