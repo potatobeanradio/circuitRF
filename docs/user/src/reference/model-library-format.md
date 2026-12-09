@@ -298,8 +298,9 @@ point's name nor any parameter defaults, so the map supplies them:
 | `defaults` | A value for every parameter the instance may leave out. |
 | `arguments` | An argument of the library's parameter function whose name differs from the parameter that feeds it: `"T": "TEMPK"` gives the argument `T` the value of `TEMPK`. |
 | `temperature` | Arguments that take the device temperature in kelvin unless the instance sets them. |
+| `celsius` | Arguments the library reads in degrees Celsius. A kelvin value such an argument takes (the device temperature, or the parameter an `arguments` entry names) is converted; its own `defaults` value is written in Celsius. |
 
-`defaults`, `arguments` and `temperature` may also sit at the top level, for every model.
+`defaults`, `arguments`, `temperature` and `celsius` may also sit at the top level, for every model.
 
 **Where an argument's value comes from.** Each argument of the parameter function takes, in this order:
 1. the instance's own value;
@@ -309,7 +310,7 @@ point's name nor any parameter defaults, so the map supplies them:
 With none of these the part is **refused, naming the argument**. Read the library's parameter names and argument
 names before writing the map. A name the library's parameter function uses but the model's parameter list does
 not, such as a temperature argument, needs an `arguments` entry. Set `CRF_WORKER_LOG` to see each argument the
-model was given, tagged `(default)` or `(temperature)` when the instance did not set it.
+model was given, tagged `(default)`, `(temperature)` or `(celsius)` when the instance did not set it.
 
 **A part a designer can size.** Put the periphery parameters (fingers, unit width) in the `.ccell` and pass them
 through on the `ExtDevice` line (`NOF=N UGW=W`). Component Parameters then scales the device, and so does every

@@ -240,7 +240,11 @@ static const struct { const char* name; void* fn; } g_neutral[] = {
  *       "arguments":   { "<argument>": "<parameter>" },  a parameter-function argument whose name
  *                                                       differs from the parameter it takes
  *       "temperature": [ "<argument>", ... ]            arguments that take the device temperature
- *     } } }                                             in kelvin, unless the instance sets them */
+ *                                                       in kelvin, unless the instance sets them
+ *       "celsius":     [ "<argument>", ... ]            arguments in degrees Celsius: a kelvin value
+ *     } } }                                             they take (the device temperature, or an
+ *                                                       "arguments" parameter) is converted; their
+ *                                                       own map default is written in Celsius */
 static const char* g_map; static size_t g_mlen;
 
 /* A model's own section of the map, or NULL. */
@@ -261,6 +265,10 @@ static int map_argument(const char* typeId, const char* arg, char* out, size_t o
     if (a && json_str(a, al, arg, out, osz)) return 1;
     a = json_object(g_map, g_mlen, "arguments", &al);
     return a && json_str(a, al, arg, out, osz);
+}
+static int map_celsius(const char* typeId, const char* name) {
+    size_t ml; const char* m = map_model(typeId, &ml);
+    return (m && json_array_has(m, ml, "celsius", name)) || json_array_has(g_map, g_mlen, "celsius", name);
 }
 static int map_temperature(const char* typeId, const char* name) {
     size_t ml; const char* m = map_model(typeId, &ml);
@@ -343,7 +351,7 @@ typedef struct {
     /* the parameter function's results: row 1, 1-based */
     double* result;
     double  args[MAX_PARAMS];   /* the parameter function's arguments, as given */
-    char   source[MAX_PARAMS];  /* per argument: 'i' instance, 'm' map default, 't' temperature */
+    char   source[MAX_PARAMS];  /* per argument: 'i' instance, 'm' map default, 't' temperature, 'c' a kelvin value in Celsius */
 } Instance;
 #define MAX_INST 64
 static Instance* g_inst[MAX_INST];   /* allocated at create: an instance is large */
@@ -569,12 +577,14 @@ static const char* build(Instance* in) {
     for (int a = 0; a < cd->nargs; a++) {
         double v = 0;
         char src = resolve(in, cd->arg[a], &v);
+        int kelvin = src == 't';                /* the value is a temperature in kelvin */
         char param[64];
-        if (!src && map_argument(in->m->name, cd->arg[a], param, sizeof param)) src = resolve(in, param, &v);
+        if (!src && map_argument(in->m->name, cd->arg[a], param, sizeof param)) { src = resolve(in, param, &v); kelvin = 1; }
         if (!src) {
             snprintf(why, sizeof why, "%s's parameter function takes '%s', and neither the instance nor the map file gives it a value", in->m->name, cd->arg[a]);
             return why;
         }
+        if (kelvin && map_celsius(in->m->name, cd->arg[a])) { v -= 273.15; src = 'c'; }
         in->source[a] = src; in->args[a] = v;
         vals[a] = v; args[a] = &vals[a];
     }
@@ -682,7 +692,7 @@ static void cmd_create(const char* js, size_t jl) {
         o += (size_t)snprintf(b, sizeof b, "create %s:", m->name);
         Decl* cd = &in->decl[in->calc_decl];
         for (int a = 0; a < cd->nargs && o + 80 < sizeof b; a++) {
-            const char* tag = in->source[a] == 'm' ? "(default)" : in->source[a] == 't' ? "(temperature)" : "";
+            const char* tag = in->source[a] == 'm' ? "(default)" : in->source[a] == 't' ? "(temperature)" : in->source[a] == 'c' ? "(celsius)" : "";
             o += (size_t)snprintf(b + o, sizeof b - o, " %s=%.6g%s", cd->arg[a], in->args[a], tag);
         }
         LOGF("%s; %d branches, %d controls\n", b, in->nbr, in->nctrl);

@@ -164,12 +164,24 @@ def main():
     r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}, "temperatureK": 350.0})
     check("a temperature list ends at its bracket", r.get("ok") is True, str(r))
     w.close()
+
+    # An argument listed in "celsius" takes the device temperature converted from kelvin; its own default is Celsius.
+    cel = os.path.join(tmp, "map-celsius.json")
+    json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"},
+               "models": {"CRF_CENTRY_DIODE": {"temperature": ["Go"], "celsius": ["Go", "Cj"], "defaults": defaults}}},
+              open(cel, "w"))
+    w = start(cel)
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}, "temperatureK": 350.0})
+    check("a celsius argument creates", r.get("ok") is True, str(r))
+    w.close()
     log.close()
 
     log_text = open(os.path.join(tmp, "worker.log")).read()
     check("the log names the unbound slot", "'crf_fake_unbound'" in log_text)
     check("... a name after the temperature list takes its default, not the temperature",
           "Cj=1e-12(default)" in log_text and "(temperature)" not in log_text)
+    check("... a celsius argument takes the device temperature in Celsius, and its own default as written",
+          "Go=76.85(celsius)" in log_text and log_text.count("Cj=1e-12(default)") >= 2)
     print("%d check(s) failed" % len(failures) if failures else "all checks passed")
     return 1 if failures else 0
 

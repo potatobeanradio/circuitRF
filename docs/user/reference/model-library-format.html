@@ -502,9 +502,13 @@ point's name nor any parameter defaults, so the map supplies them:</p>
 <td><code>temperature</code></td>
 <td>Arguments that take the device temperature in kelvin unless the instance sets them.</td>
 </tr>
+<tr>
+<td><code>celsius</code></td>
+<td>Arguments the library reads in degrees Celsius. A kelvin value such an argument takes (the device temperature, or the parameter an <code>arguments</code> entry names) is converted; its own <code>defaults</code> value is written in Celsius.</td>
+</tr>
 </tbody>
 </table>
-<p><code>defaults</code>, <code>arguments</code> and <code>temperature</code> may also sit at the top level, for every model.</p>
+<p><code>defaults</code>, <code>arguments</code>, <code>temperature</code> and <code>celsius</code> may also sit at the top level, for every model.</p>
 <p><strong>Where an argument's value comes from.</strong> Each argument of the parameter function takes, in this order:</p>
 <ol>
 <li>the instance's own value;</li>
@@ -514,7 +518,7 @@ point's name nor any parameter defaults, so the map supplies them:</p>
 <p>With none of these the part is <strong>refused, naming the argument</strong>. Read the library's parameter names and argument
 names before writing the map. A name the library's parameter function uses but the model's parameter list does
 not, such as a temperature argument, needs an <code>arguments</code> entry. Set <code>CRF_WORKER_LOG</code> to see each argument the
-model was given, tagged <code>(default)</code> or <code>(temperature)</code> when the instance did not set it.</p>
+model was given, tagged <code>(default)</code>, <code>(temperature)</code> or <code>(celsius)</code> when the instance did not set it.</p>
 <p><strong>A part a designer can size.</strong> Put the periphery parameters (fingers, unit width) in the <code>.ccell</code> and pass them
 through on the <code>ExtDevice</code> line (<code>NOF=N UGW=W</code>). Component Parameters then scales the device, and so does every
 linear element of the network around the core whose value the <code>.cnl</code> writes as an expression in <code>N</code> and <code>W</code>.</p>

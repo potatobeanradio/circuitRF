@@ -294,7 +294,8 @@ defaults.
     "<typeId>": {
       "defaults":    { "<parameter>": 1.0 },
       "arguments":   { "<argument>": "<parameter>" },
-      "temperature": [ "<argument>" ]
+      "temperature": [ "<argument>" ],
+      "celsius":     [ "<argument>" ]
     }
   }
 }
@@ -303,11 +304,14 @@ defaults.
 - **callbacks** — the neutral set is `exp log log10 sqrt sqr sin cos tan sinh cosh tanh abs pow atan2
   max min message`. A slot the map does not name is bound to a **trap**: the evaluation that reaches
   it fails, naming the slot, and the worker keeps serving. Nothing is silently stubbed.
-- **defaults / arguments / temperature** may also appear at the top level, for every model. A
+- **celsius** names arguments the library reads in degrees Celsius: a kelvin value one takes (the
+  device temperature, or the parameter an `arguments` entry names) is converted; its own default is
+  written in Celsius.
+- **defaults / arguments / temperature / celsius** may also appear at the top level, for every model. A
   parameter-function argument takes, in order: the instance's own value; for a `temperature`
   argument, the device temperature in kelvin from `create`; the map's default. With none of these,
   `create` **refuses, naming the argument** — a guessed value would be a different device.
-- The create log line tags each argument `(default)` or `(temperature)` when it did not come from
+- The create log line tags each argument `(default)`, `(temperature)` or `(celsius)` when it did not come from
   the instance, so `CRF_WORKER_LOG` shows what the model was actually given.
 
 ### Protocol
