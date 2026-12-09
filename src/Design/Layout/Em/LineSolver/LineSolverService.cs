@@ -43,7 +43,10 @@ public static class LineSolverService
         var solve = CrossSectionBemSolver.Evaluate(fields, freqs, request.Parameters.LineLengthM,
                                                    request.Parameters.Z0RefOhms, ct);
         var (cfZ0, cfName) = LineStructureCatalog.ClosedFormBaseline(request.Kind, prepared);
-        return new LineSolverResult(request.Kind, prepared, problem, solve, cfZ0, cfName, WarningsFor(prepared), cached);
+        // The cache key carries a zero length. The result the window reads keeps the length that
+        // was asked for, which is what the S-parameter title and a saved setup report.
+        var reported = prepared with { LineLengthM = request.Parameters.LineLengthM };
+        return new LineSolverResult(request.Kind, reported, problem, solve, cfZ0, cfName, WarningsFor(reported), cached);
     }
 
     /// <summary>The lossless impedance at one frequency, from two factorisations and no conductor-loss extraction.</summary>

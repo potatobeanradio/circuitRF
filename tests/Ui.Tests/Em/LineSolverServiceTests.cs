@@ -179,6 +179,7 @@ public class LineSolverServiceTests
             LineStructureKind.SurfaceMicrostrip, p with { LineLengthM = 0.04 }, ExplicitFrequenciesHz: [1e9, 10e9]));
 
         Assert.True(second.FromCache);
+        Assert.Equal(0.04, second.Parameters.LineLengthM, 9);
         Assert.Equal(first.Solve.Points[1].ZMag, second.Solve.Points[1].ZMag, 6);
         Assert.NotEqual(first.Solve.Points[1].S21, second.Solve.Points[1].S21);
     }
