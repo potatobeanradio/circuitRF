@@ -62,10 +62,18 @@ public sealed class PCellWorkerProvider : IDisposable
 
         var defaults = new Dictionary<string, PCellValue>(StringComparer.Ordinal);
         foreach (var p in decl.Parameters)
-            if (p.Default is { } value && p.Name is { Length: > 0 })
+            if (DefaultOf(p) is { } value && p.Name is { Length: > 0 })
                 defaults[p.Name] = value;
         return defaults;
     }
+
+    /// <summary>A parameter's declared default in the KIND the parameter declares. A real parameter given a whole-number
+    /// default (a length defaulting to <c>0</c>) arrives as an integer, and the host reads a declared default's kind as
+    /// the parameter's: every value it then sent was rounded to a count, so a width in metres reached the script as 0.</summary>
+    internal static PCellValue? DefaultOf(PCellWireParameterDecl p)
+        => p.Default is { Kind: PCellValueKind.Int } whole && p.Kind == PCellValueKind.Real
+            ? PCellValue.Real(whole.AsInt())
+            : p.Default;
 
     /// <summary>
     /// The full declaration for one of this script's generators (wire version 7), or null for an id
@@ -81,7 +89,7 @@ public sealed class PCellWorkerProvider : IDisposable
         {
             if (p.Name is not { Length: > 0 }) continue;
             declared.Add(new PCellParameterInfo(
-                p.Name, p.Kind, p.Default, p.Label,
+                p.Name, p.Kind, DefaultOf(p), p.Label,
                 p.Choices is { Count: > 0 } ? p.Choices : null,
                 p.Minimum, p.Maximum, p.Computed, DimensionOf(p.Dimension)));
         }

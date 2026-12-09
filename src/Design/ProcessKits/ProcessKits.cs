@@ -360,15 +360,26 @@ public static class ProcessKits
     /// library that is a process kit whose <c>Devices</c> has an entry of that name. Null for any other reference, and for
     /// a library or technology that does not resolve (the part's own resolution reports that).
     /// </summary>
-    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot)
+    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot) => DeviceOf(cellRef, workspaceRoot, out _);
+
+    /// <inheritdoc cref="DeviceOf(string?, string?)"/>
+    /// <param name="kitTechnology">The name of the technology the device belongs to — its kit's; null when none was found.</param>
+    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot, out string? kitTechnology)
     {
+        kitTechnology = null;
         if (workspaceRoot is null || !VendorModelRefs.TryParse(cellRef, out string library, out string rel, out _)) return null;
         if (VendorLibraryRefs.ResolveLibraryRoot(workspaceRoot, library, out _) is not { } root || !IsKit(root)) return null;
         Technology tech;
         try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { return null; }
+        // The part's own name, unless its part.cpart names the device it is a model of: a kit's second model of a device
+        // (a native one beside the fitted one) draws that device's artwork.
         string deviceName = rel.Split('/')[^1];
-        return tech.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase));
+        string cpart = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar), ModelFolder.PartFileName);
+        if (File.Exists(cpart) && ModelPartManifest.Read(cpart).Manifest?.Device is { Length: > 0 } named) deviceName = named.Trim();
+        var device = tech.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase));
+        if (device is not null) kitTechnology = tech.Name;
+        return device;
     }
 
     private static string Range(ProcessDeviceParameter p)

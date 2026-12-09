@@ -199,6 +199,87 @@ public sealed class Pk6TransistorFamiliesTests : IDisposable
         Assert.True(NonlinearDcEngine.Run(elaborated).Converged);
     }
 
+    /// <summary>
+    /// A kit's second model of a device (a native one beside the fitted one) is its own part, under its own name. Its
+    /// part.cpart names the device it is a model of, and Update Layout draws that device's artwork for it; without that
+    /// name it draws nothing, and says why rather than calling the part a missing cell.
+    /// </summary>
+    [Fact]
+    public void ASecondModelOfADevice_NamingItsDevice_IsDrawnAsThatDevice()
+    {
+        string kit = Path.Combine(_dir, "Invented");
+        var made = CircuitRF.Design.ProcessKits.ProcessKits.Create(kit, "Invented", "mmic-GaAs_2LM_100um");
+        string cmodel = Path.Combine(made.ModelsDir, "fet-a.cmodel");
+        File.Copy(Path.Combine(RepoRoot(), "examples", "Model Composer", "synthetic-gan", "gan_4x125.cmodel"), cmodel);
+        var kitTech = WithManual();
+        kitTech.Name = "Invented";
+        TechPersistence.SaveToFile(made.CtechPath, kitTech);
+        var source = ModelCellFromModel.Open(cmodel, out string? why) ?? throw new InvalidOperationException(why);
+        using (var staged = ModelCellFromModel.Stage(source))
+            Assert.True(ModelLibraryExport.Export(staged.CellDir, new ExportOptions
+            {
+                LibraryDir = kit, Category = CircuitRF.Design.ProcessKits.ProcessKits.DevicesCategory, PartNumber = "FET-A",
+            }).Succeeded);
+
+        // The second model: the same folder under another category and part name, naming FET-A as its device.
+        string fitted = Path.Combine(kit, CircuitRF.Design.ProcessKits.ProcessKits.DevicesCategory, "FET-A");
+        string second = Path.Combine(kit, "Other", "FET-A-2");
+        foreach (string f in Directory.EnumerateFiles(fitted, "*", SearchOption.AllDirectories))
+        {
+            string to = Path.Combine(second, Path.GetRelativePath(fitted, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        string cpart = Path.Combine(second, ModelFolder.PartFileName);
+        var manifest = ModelPartManifest.Read(cpart).Manifest!;
+        ModelPartManifest.Write(cpart, manifest with { Part = "FET-A-2", PublishedHash = "", Device = "FET-A" });
+
+        var ws = WorkspaceCreate.Create(_dir, "ws", null, processKitDir: kit);
+        string cellDir = CellFolder.CreateCellFolder(ws.WorkspaceDir, "amp");
+        string schDir = Directory.CreateDirectory(CellFolder.SubFolderPath(cellDir, ViewType.Schematic)).FullName;
+        string layoutDir = Directory.CreateDirectory(CellFolder.SubFolderPath(cellDir, ViewType.Layout)).FullName;
+        SchematicLayoutPlan PlanWith(string part, Technology? layoutTech = null)
+        {
+            var fet = new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Generic, CellRef = VendorModelRefs.RefFor("Invented", "Other/" + part) };
+            fet.Parameters.Add(new EditableParameter { Name = "N", Expression = "4" });
+            fet.Parameters.Add(new EditableParameter { Name = "W", Expression = "75", Unit = "um" });
+            var model = new SchematicEditModel { SchematicDirectory = schDir };
+            model.Components.Add(fet);
+            return SchematicLayoutPlanner.Plan(model, new LayoutView { DbuPerMicron = Dbu }, schDir, ws.WorkspaceDir, layoutDir, layoutTech ?? kitTech,
+                                               made.CtechPath, DiskCellResolver.Instance, targetLayoutPath: Path.Combine(layoutDir, "amp.clay"));
+        }
+
+        var plan = PlanWith("FET-A-2");
+        Assert.Empty(plan.NoLayoutWarnings);
+        var target = new LayoutView { DbuPerMicron = Dbu };
+        plan.ApplyTo(target);
+        var placed = Assert.Single(target.Instances, i => i.SchematicId == "X1");
+        var origin = Assert.IsType<PCellOrigin>(CellLayoutResolver.Resolve(placed.CellRef, layoutDir).View!.PCellOrigin);
+        Assert.Equal((FetPCell.GeneratorId, "FET-A"), (origin.GeneratorId, origin.Parameters[FetPCell.DeviceParam].AsText()));
+
+        // On a layout of another technology the device is not there to draw: refused, naming both and the remedy.
+        var other = WithManual();
+        other.Name = "Elsewhere";
+        string refused = Assert.Single(PlanWith("FET-A-2", other).NoLayoutWarnings);
+        Assert.Contains("\"Invented\"", refused, StringComparison.Ordinal);
+        Assert.Contains("\"Elsewhere\"", refused, StringComparison.Ordinal);
+        Assert.Contains("Change Technology…", refused, StringComparison.Ordinal);
+
+        // Back the other way: the device placed at 4 x 75 µm pushes its size onto a component that says 2 x 50 µm.
+        var back = new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Generic, CellRef = VendorModelRefs.RefFor("Invented", "Other/FET-A-2") };
+        back.Parameters.Add(new EditableParameter { Name = "N", Expression = "2" });
+        back.Parameters.Add(new EditableParameter { Name = "W", Expression = "50", Unit = "um" });
+        var schematic = new SchematicEditModel { SchematicDirectory = schDir };
+        schematic.Components.Add(back);
+        var pushed = CircuitRF.Ui.Layout.LayoutToSchematicGenerator.Run(target, schematic, layoutDir, kitTech);
+        Assert.Equal(1, pushed.UpdatedCount);
+        pushed.Command!.Execute();
+        Assert.Equal(("4", "75"), (back.Parameters.Single(p => p.Name == "N").Expression, back.Parameters.Single(p => p.Name == "W").Expression));
+
+        ModelPartManifest.Write(cpart, manifest with { Part = "FET-A-2", PublishedHash = "", Device = null });
+        Assert.Contains("draws no artwork", Assert.Single(PlanWith("FET-A-2").NoLayoutWarnings), StringComparison.Ordinal);
+    }
+
     private static string RepoRoot()
     {
         string? d = AppContext.BaseDirectory;

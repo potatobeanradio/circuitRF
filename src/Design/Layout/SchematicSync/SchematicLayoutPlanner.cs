@@ -338,10 +338,13 @@ public static partial class SchematicLayoutPlanner
             }
 
             // brief-sdl-4 §2: a part the last run placed and the user has since deleted is not put back; its joints
-            // count as open (D6). Restore Removed Parts asks for it back.
+            // count as open (D6). Restore Removed Parts asks for it back. Said as a line about the RUN (no instance name),
+            // which is posted even when nothing changed: a run whose only outcome is this changes nothing, and a part's own
+            // line is posted only beside a change, so the part simply never appeared and nothing said why. The record is
+            // kept by name, so a part deleted from the schematic and placed again under the same name is held back too.
             if (!hasExisting && !restoreRemoved && EditState.WasRemoved(target, schematicId))
             {
-                lines.Add(new ReportLine(schematicId,
+                lines.Add(new ReportLine("",
                     $"{schematicId} — removed from the layout by hand, so not put back (Layout ▸ Restore Removed Parts " +
                     "puts it back)", ReportSeverity.Info) { Ids = [schematicId] });
                 if (target.GeneratedPlacements[schematicId] is { Removed: false } record)
@@ -1615,10 +1618,22 @@ public static partial class SchematicLayoutPlanner
 
             kitGeneratorId = kitGenerator;
         }
-        else if (CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef, workspaceRootDir) is { Layout: { Length: > 0 } deviceGenerator } device)
+        else if (CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef, workspaceRootDir, out string? kitTechnology)
+                 is { Layout: { Length: > 0 } deviceGenerator } device)
         {
             // A process kit's device whose Devices entry names its layout generator (brief-pk-6 R-pk6-3) is placed as that
             // generator, drawing that device: the model part's own parameters (N, W) as the cell's, and the device's name.
+            // Only on its own kit's technology: on another one the device and its layers are not there, and what came out was
+            // a pad frame with nothing in it, placed as though it were the part.
+            if (!string.Equals(technology?.Name, kitTechnology, StringComparison.OrdinalIgnoreCase))
+            {
+                resolveWarning = technology is null
+                    ? $"it is a device of the process kit \"{kitTechnology}\", and this layout has no technology. Choose " +
+                      $"\"{kitTechnology}\" with Change Technology… (the layout's Technology ▾), then run Update Layout again"
+                    : $"it is a device of the process kit \"{kitTechnology}\", but this layout's technology is \"{technology.Name}\". " +
+                      $"Choose \"{kitTechnology}\" with Change Technology… (the layout's Technology ▾), then run Update Layout again";
+                return null;
+            }
             if (!PCellRegistry.TryGet(deviceGenerator, out _))
             {
                 resolveWarning = $"its process device \"{device.Name}\" is drawn by the generator \"{deviceGenerator}\", which is not " +
@@ -1629,6 +1644,15 @@ public static partial class SchematicLayoutPlanner
             cellParameters = [.. CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelSymbolProvider.Ccell(comp.CellRef!, schematicDir, workspaceRootDir)?.Parameters ?? [],
                               new CcellParameter { Name = FetPCell.DeviceParam, DefaultExpression = $"\"{device.Name}\"" }];
             generatorCellDir = CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.Resolve(comp.CellRef, schematicDir, workspaceRootDir, out _)?.ModelDir;
+        }
+        else if (CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.IsRef(comp.CellRef))
+        {
+            // A model-library part is a model, not a cell folder: read as a path it reported "referenced cell not found",
+            // which is false. Its artwork comes from a process kit's device, under the part's name or the one its
+            // part.cpart names in "Device".
+            resolveWarning = "its model part draws no artwork: no device in its kit's technology has a layout generator under " +
+                             "the part's name, and its part.cpart names no \"Device\" that does";
+            return null;
         }
         else if (comp.CellRef is not null)
         {

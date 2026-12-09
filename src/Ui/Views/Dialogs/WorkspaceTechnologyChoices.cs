@@ -85,6 +85,13 @@ public static class WorkspaceTechnologyChoices
             string label = duplicated.Contains(name) ? $"{name}  —  {RelativeFilePath(rootDir, path)}" : name;
             choices.Add(new TechChoice(label, path));
         }
+
+        // A process kit the workspace references lives outside it, so its technology is in no folder scanned above — and it
+        // is the one a layout of that kit's devices has to use. Offered by name, after the workspace's own.
+        foreach (string kit in CircuitRF.Design.ProcessKits.ProcessKits.ReferencedBy(rootDir))
+            if (CircuitRF.Design.ProcessKits.ProcessKits.TechnologyPath(kit) is { } kitTech
+                && !choices.Any(c => string.Equals(Path.GetFullPath(c.AbsolutePath), kitTech, StringComparison.OrdinalIgnoreCase)))
+                choices.Add(new TechChoice($"{TryReadTechName(kitTech) ?? Path.GetFileNameWithoutExtension(kitTech)}  —  process kit", kitTech));
         return choices;
     }
 

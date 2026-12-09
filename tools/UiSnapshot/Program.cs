@@ -532,6 +532,19 @@ if (args.Contains("--film-prompt") && output is not null)
     Console.WriteLine($"wrote {output}");
     return 0;
 }
+// --change-tech <workspace>: the technology picker's rows for that workspace (its own .ctech files, then the process kits it
+// references), through the picker's no-layout form, which lists the same choices.
+if (args.SkipWhile(a => a != "--change-tech").Skip(1).FirstOrDefault() is { } changeTechWs && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var picker = new CircuitRF.Ui.Views.Dialogs.ChangeTechnologyDialog("Choose the technology this layout is drawn with.", Path.GetFullPath(changeTechWs), []);
+    picker.Show();
+    Dispatcher.UIThread.RunJobs();
+    picker.CaptureRenderedFrame()!.Save(output);
+    Console.WriteLine($"wrote {output}");
+    return 0;
+}
 if ((ipc2581Steps ?? ipc2581Report) is { } ipcFile && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()

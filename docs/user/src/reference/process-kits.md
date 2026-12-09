@@ -234,7 +234,10 @@ Publish again after a refit; every design on the kit picks it up. A device param
 the part (the finger count is `N` and the unit width `W` on a published FET) names it in `Instance`, and
 `check` on a schematic reports a placed device outside its validated range. A transistor whose `Devices`
 entry has `Layout` `FET` and an `Artwork` is drawn by the FET generator when Update Layout places it (see
-[its layout](#fet-layout)). [Traps for this step](#traps-8).
+[its layout](#fet-layout)). A second model of a device (another fit, or a compiled one, under another part
+name) draws that device's artwork when its `part.cpart` names it in `Device`. A device is drawn only on a layout
+whose technology is its kit's: on another one, Update Layout skips it and says which technology to choose with
+Change Technology…. [Traps for this step](#traps-8).
 
 <h3 id="step-9">9. Prove the kit</h3>
 
@@ -450,7 +453,9 @@ generator script that the kit carries ([PDK Authoring](pdk-authoring.html#python
    a placed part finds its entry by name.
 3. **Return the pins in the order of the part's terminals** - `1`, `2`, `3` for the `define` line's
    `g d s` - each on the edge of the cell's own pad and facing outward. A source pad holding a substrate
-   via grounds itself, and Update Layout places no ground via beside it.
+   via grounds itself, and Update Layout places no ground via beside it. A cell often marks one terminal
+   with several shapes: the pad, and the finger arms that reach the same edge. The pin spans all of them
+   along that edge, merged, never the first one found ([trap](#traps-8)).
 4. **Check every validated size.** `check` on a layout holding the cell runs the design rules, and `lvs`
    on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
    was transcribed too broadly: narrow the rule, not the cell.
@@ -679,6 +684,11 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
 - **The validated sizes of the layout generator are the model's.** The generator draws any `N` and `W`;
   outside the device's parameter range `check` reports the placed instance, and the model there is an
   extrapolation.
+- **A pin on the first shape of a terminal is right only by accident.** Where a foundry cell marks a terminal
+  with several shapes, the shape that comes first can be a pad at one size and a finger arm at another. The
+  arm reaches the same outer edge, so a pin placed on it faces the right way but sits off-centre and is too
+  narrow. A small cell gives no sign of it. Check every pin against its pad at the smallest, a middle and the
+  largest validated finger count: the pin's centre and width match the pad's edge.
 - **Run DRC on each generated device in a design on the kit.** The generators read the `MinWidth`,
   `MinLength` and `MinEnclosure` rules between their own layers; a process's region rules about a device (what
   a backside via must sit under, what a gate must not cross) are not read, and a device that breaks one is

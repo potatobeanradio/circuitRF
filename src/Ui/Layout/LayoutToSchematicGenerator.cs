@@ -276,6 +276,15 @@ public static class LayoutToSchematicGenerator
             // brief-pcd-5 R-pcd5-5: a designed cell's generated cell is that cell's part, as a kit's is, reached by a
             // CellRef to the cell folder its resolver names; created and pushed back exactly as a kit part is.
             string? cellRef = kitRef ?? (builtIn ? null : DesignedCellRef(origin.GeneratorId, schematic));
+            // A process kit's device is drawn by the generator its technology's Devices entry names (ProcessKits.DeviceOf), which
+            // no palette maps back to a part. Its component is the one the instance is linked to, when that component's model
+            // part is a device drawn by this very generator; without this it fell to the land-pattern branch below, where a
+            // linked placement has no parameters, and a resized transistor was reported unchanged.
+            if (!builtIn && cellRef is null && inst.SchematicId is { Length: > 0 } deviceSid
+                && bySchematicId.TryGetValue(deviceSid, out var deviceComp)
+                && CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(deviceComp.CellRef, wsRoot) is { Layout: { Length: > 0 } deviceGenerator }
+                && string.Equals(deviceGenerator, origin.GeneratorId, StringComparison.Ordinal))
+                cellRef = deviceComp.CellRef;
 
             // brief-footprint-6 §2/§4. A generated cell that neither a built-in nor a kit claims is
             // one of three things, and the three answers are genuinely different:

@@ -388,4 +388,15 @@ public sealed class KitPartLayoutParametersTests : IDisposable
         Assert.Empty(result.NoLayoutWarnings);
         Assert.Equal(1, result.AddedCount);
     }
+
+    /// <summary>A length declared with the default 0 crosses the wire as an integer; read as the parameter's kind, it made
+    /// the parameter a count, and a width in metres was rounded to 0 on its way to the script.</summary>
+    [Fact]
+    public void ARealParameter_WithAWholeNumberDefault_StaysReal()
+    {
+        var length = new PCellWireParameterDecl { Name = "W", Kind = PCellValueKind.Real, Default = PCellValue.Int(0) };
+        var count  = new PCellWireParameterDecl { Name = "N", Kind = PCellValueKind.Int,  Default = PCellValue.Int(2) };
+        Assert.Equal(PCellValueKind.Real, PCellWorkerProvider.DefaultOf(length)!.Value.Kind);
+        Assert.Equal(PCellValueKind.Int,  PCellWorkerProvider.DefaultOf(count)!.Value.Kind);
+    }
 }

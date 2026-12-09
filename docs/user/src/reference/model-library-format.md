@@ -144,6 +144,7 @@ A key circuitRF does not know is kept when it rewrites the file.
 | `Value` | No | For a passive, its value with a unit (`10 pF`), so search by value finds it. |
 | `Frequency` | No | `{ "Low", "High" }`, the range the model is valid over. A run outside it is warned about. |
 | `Conditions` | No | The bias, temperature or other conditions the model holds at, as text. |
+| `Device` | No | In a [process kit](process-kits.html), the device in its technology's `Devices` this part is a model of, when that is not the part's own name. Update Layout draws the part as that device. |
 | `Footprint` | No | A footprint name; empty to take the case code's. |
 | `CaseMetric`, `CaseImperial` | No | The case size (`1005`, `0402`), which also gives the footprint. |
 | `Revision` | No | How many times this part number has been exported. |

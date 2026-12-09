@@ -353,7 +353,10 @@ its <code>Description</code> what misses and by how much.</li>
 the part (the finger count is <code>N</code> and the unit width <code>W</code> on a published FET) names it in <code>Instance</code>, and
 <code>check</code> on a schematic reports a placed device outside its validated range. A transistor whose <code>Devices</code>
 entry has <code>Layout</code> <code>FET</code> and an <code>Artwork</code> is drawn by the FET generator when Update Layout places it (see
-<a href="#fet-layout">its layout</a>). <a href="#traps-8">Traps for this step</a>.</p>
+<a href="#fet-layout">its layout</a>). A second model of a device (another fit, or a compiled one, under another part
+name) draws that device's artwork when its <code>part.cpart</code> names it in <code>Device</code>. A device is drawn only on a layout
+whose technology is its kit's: on another one, Update Layout skips it and says which technology to choose with
+Change Technology…. <a href="#traps-8">Traps for this step</a>.</p>
 <h3 id="step-9">9. Prove the kit</h3>
 <p>Design on it as a user would. <code>create what=workspace path=&lt;dir&gt; name=&lt;name&gt; processKit=&lt;kit&gt;</code> (File ▸ New
 Workspace…, Technology ▸ Process kit…). The workspace REFERENCES the kit, it never copies it: its technology
@@ -734,7 +737,9 @@ once per size (a diode per measured cell) needs one <code>Devices</code> entry p
 a placed part finds its entry by name.</li>
 <li><strong>Return the pins in the order of the part's terminals</strong> - <code>1</code>, <code>2</code>, <code>3</code> for the <code>define</code> line's
 <code>g d s</code> - each on the edge of the cell's own pad and facing outward. A source pad holding a substrate
-via grounds itself, and Update Layout places no ground via beside it.</li>
+via grounds itself, and Update Layout places no ground via beside it. A cell often marks one terminal
+with several shapes: the pad, and the finger arms that reach the same edge. The pin spans all of them
+along that edge, merged, never the first one found (<a href="#traps-8">trap</a>).</li>
 <li><strong>Check every validated size.</strong> <code>check</code> on a layout holding the cell runs the design rules, and <code>lvs</code>
 on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
 was transcribed too broadly: narrow the rule, not the cell.</li>
@@ -956,6 +961,11 @@ larger miss only where the kit's own model misses by as much.</li>
 <li><strong>The validated sizes of the layout generator are the model's.</strong> The generator draws any <code>N</code> and <code>W</code>;
 outside the device's parameter range <code>check</code> reports the placed instance, and the model there is an
 extrapolation.</li>
+<li><strong>A pin on the first shape of a terminal is right only by accident.</strong> Where a foundry cell marks a terminal
+with several shapes, the shape that comes first can be a pad at one size and a finger arm at another. The
+arm reaches the same outer edge, so a pin placed on it faces the right way but sits off-centre and is too
+narrow. A small cell gives no sign of it. Check every pin against its pad at the smallest, a middle and the
+largest validated finger count: the pin's centre and width match the pad's edge.</li>
 <li><strong>Run DRC on each generated device in a design on the kit.</strong> The generators read the <code>MinWidth</code>,
 <code>MinLength</code> and <code>MinEnclosure</code> rules between their own layers; a process's region rules about a device (what
 a backside via must sit under, what a gate must not cross) are not read, and a device that breaks one is

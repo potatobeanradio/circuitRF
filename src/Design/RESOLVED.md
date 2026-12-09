@@ -34414,3 +34414,43 @@ The same board also showed that `ArtworkFieldBoardTests` asked for no joins acro
 A supply pour is copper no line element models, and the reading shorts it and says so, which is right for a DC rail. That
 count is now a key the board's `expected.json` states (`joinedWithoutLine`). Splits and joins across islands stay at zero
 for every board.
+
+## A process kit's second model of a device draws that device; on another technology it is refused (2026-12-09)
+
+A model-library part in a process kit drew artwork only when its part name matched a `Devices` entry carrying a
+`Layout` generator. A second model of the same device, a compiled one beside the fitted one or another fit under
+another name, matched nothing and fell through to the cell-folder path, which reported "referenced cell not found".
+That message is false for a model part and sends the user looking for a missing folder. `ModelPartManifest` now carries
+an optional `Device`: the name in the kit technology's `Devices` this part is a model OF. `ProcessKits.DeviceOf` takes it
+before the part's own name. A model part that still names no drawable device gets its own sentence from the planner
+instead of the cell-folder one. Gate: `Pk6TransistorFamiliesTests.ASecondModelOfADevice_NamingItsDevice_IsDrawnAsThatDevice`.
+
+The same test pins the next case. A kit's device placed on a layout whose technology is not the kit's is skipped.
+The skip message names both technologies and Change Technology…. Before, the generator ran against the wrong technology. It found
+no such device and no artwork layers there, drew a pad frame with nothing inside, and the planner placed that as though
+it were the part. Technologies are compared by name, so a workspace copy of the kit's `.ctech` still counts as the kit's.
+Change Technology… now offers each process kit the workspace references, by name, after the workspace's own `.ctech`
+files. A kit lives outside the workspace, so before this only Browse… reached its technology.
+
+**A real parameter declared with a whole-number default became a count.** The planner takes a script generator's
+parameter KIND from its declared default (`DeclaredDefaults`). A Python `Parameter.length("W", 0)` crossed the wire as
+`{"int": 0}`, so W was declared an integer, and a width in metres was rounded to 0 with a "not a whole number" note.
+`PCellWorkerProvider.DefaultOf` now gives a real parameter's integer default as a real. The Python library also encodes
+it as a float, so a script and the host agree. Gate: `KitPartLayoutParametersTests.ARealParameter_WithAWholeNumberDefault_StaysReal`.
+
+## A kit device's size goes back to the schematic; a part held back as removed says so (2026-12-09)
+
+**Update Schematic from Layout passed over a process kit's device.** `LayoutToSchematicGenerator` recognises a generated
+cell three ways: a built-in generator, a kit generator the palette maps back to a part, or a designed cell. A device
+drawn by the generator its kit technology's `Devices` entry names is none of those. So a resized transistor fell to the
+land-pattern branch, where a linked placement has no parameters, and was reported unchanged. The instance's linked
+component is now its part when that component's model part is a device drawn by this generator
+(`ProcessKits.DeviceOf`). Its parameters are then pushed back like any other part's. Gate: the push-back half of
+`Pk6TransistorFamiliesTests.ASecondModelOfADevice_NamingItsDevice_IsDrawnAsThatDevice`.
+
+**"Removed from the layout by hand, so not put back" was never posted when it was the run's only outcome.** That line
+was about a part, and the workspace posts a part's lines only beside a change. A run that holds back a deleted part and
+changes nothing else has no change, so the part simply did not appear and nothing explained why. The line is now about
+the run (empty instance name), and run-level lines are posted in every case. The removal record is still kept by name.
+A component deleted from the schematic and placed again under the same name, with no run in between, is held back too,
+and the line now says how to get it back. Gate: `DeletedPCellRecreationTests`.

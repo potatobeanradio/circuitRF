@@ -68,7 +68,8 @@ public sealed class DeletedPCellRecreationTests : IDisposable
         var kept = SchematicToLayoutGenerator.Run(model, target, schematicDir, _root, layoutDir, null, null, null);
         kept.Command?.Execute();
         Assert.Empty(target.Instances);
-        Assert.Contains(kept.Lines, l => l.Text.Contains("removed from the layout by hand", StringComparison.Ordinal));
+        // A line about the run, not the part: this run changes nothing, and a part's own line is posted only beside a change.
+        Assert.Contains(kept.Lines, l => l.InstanceName.Length == 0 && l.Text.Contains("removed from the layout by hand", StringComparison.Ordinal));
 
         var r2 = SchematicToLayoutGenerator.Run(model, target, schematicDir, _root, layoutDir, null, null, null,
                                                 restoreRemoved: true);

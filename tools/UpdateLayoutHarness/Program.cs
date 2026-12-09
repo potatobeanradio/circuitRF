@@ -109,6 +109,8 @@ var runLayoutUpdate = typeof(WorkspaceViewModel).GetMethod("RunLayoutUpdate", Bi
                       ?? throw new MissingMethodException("WorkspaceViewModel.RunLayoutUpdate");
 Console.WriteLine($"workspace {ws}");
 Console.WriteLine($"schematic {csch}");
+// What opening the workspace said (a kit's generators that could not start, for one), before any step.
+foreach (string line in messages.Lines) Console.WriteLine($"   (open) {line}");
 
 LayoutEditorViewModel Layout() =>
     (vm.FindOpenDocument(Path.GetFullPath(clay)) as LayoutDocument)?.ViewModel
