@@ -243,4 +243,14 @@ public sealed class ValidationServiceTests(ITestOutputHelper output)
         JsonRun.Reset();
         Assert.Equal(0, CliEntry.Run(["lp", bench]));
     }
+
+    /// <summary>A model reflection above 1 reads as an unbounded VSWR, not a negative one that a largest-of would pass over.</summary>
+    [Fact]
+    public void AnActiveModelReflection_IsAnUnboundedVswr()
+    {
+        Assert.Equal(1.0, ModelValidation.Between(new(0.5, 0.2), new(0.5, 0.2)), 12);
+        Assert.Equal(double.PositiveInfinity, ModelValidation.Between(new(0.9, 0.0), new(1.3, 0.1)));
+        Assert.Equal(double.PositiveInfinity, ModelValidation.Quantile([1.1, 1.2, double.PositiveInfinity], 0.75));
+        Assert.Equal(1.2, ModelValidation.Quantile([1.1, 1.2, double.PositiveInfinity], 0.5), 12);
+    }
 }

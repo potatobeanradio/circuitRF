@@ -779,6 +779,7 @@ public static class CurrentFit
         var zero = ZeroOf(t, s);
         int zeroInput = zero is null ? -1 : iv.Inputs.ToList().IndexOf(zero.Input);
         var floor = t.Name == "Id" && t.Transform is null && settings.ConductanceFloor && !iv.Trapped ? FloorPoints(iv, t.Y) : null;
+        var probe = floor ?? (t.Name == "Id" && t.Transform is null && !iv.Trapped ? FloorPoints(iv, t.Y) : null);
         var trained = AnnTrainer.Train(new AnnTrainingProblem(iv.Inputs.Count)
                                        {
                                            Values = new AnnValueData(trainX, trainU, trainW),
@@ -799,6 +800,7 @@ public static class CurrentFit
         var eval = Guided(f, iv.Domain, iv.Inputs, gx, own);
         if (zero is not null) eval = Zeroed(eval, zeroInput, zero.Value);
         if (floor is not null) report.Add(FloorLine(t.Name, floor, eval));
+        else if (probe is not null && UnheldLine(t.Name, probe, eval) is { } unheld) report.Add(unheld);
         return new Payload(t.Name, eval, [.. trained.Arrays(t.Name)], gx, Error(eval, iv.X, t.Y, held), Edges(f, iv.X, own, gx));
     }
 
@@ -816,10 +818,13 @@ public static class CurrentFit
     /// <summary>
     /// The points gm and gds are held at or above zero at (<see cref="CurrentFitSettings.ConductanceFloor"/>): a Halton
     /// sequence over the hull's bounding box — every point at its own gate and drain voltage, so a notch between two measured
-    /// lines, however narrow, holds some of them — kept inside the hull at forward drain voltage (vds ≥ 0: in reverse a
-    /// rising gate drives a more negative current, so gm is negative there by nature), where the nearest measured point
-    /// dissipates under <see cref="FloorPower"/> of the data's largest power. A uniform grid as coarse as the charge bounds'
-    /// would miss a notch narrower than its step; one fine enough would outnumber the data. Null when no point qualifies.
+    /// lines, however narrow, holds some of them — kept inside the hull where the nearest measured point dissipates under
+    /// <see cref="FloorPower"/> of the data's largest power. At reverse drain voltage (vds &lt; 0) only gds is held: a rising
+    /// gate drives a more negative current there, so gm is negative by nature, while the channel's current still rises with
+    /// its drain voltage. A gds below zero just under vds = 0 — inside the data, where the forward-gate points reach — gives
+    /// the circuit a second DC solution at Vds = 0, tens of milliamps off on a line measured at none. A uniform grid as coarse
+    /// as the charge bounds' would miss a notch narrower than its step; one fine enough would outnumber the data. Null when no
+    /// point qualifies.
     /// </summary>
     internal static AnnBoundData? FloorPoints(IvPoints iv, double[] id)
     {
@@ -828,7 +833,7 @@ public static class CurrentFit
         var lo = new double[d];
         var hi = new double[d];
         lo[0] = poly.Min(p => p.Vgs); hi[0] = poly.Max(p => p.Vgs);
-        lo[1] = Math.Max(0.0, poly.Min(p => p.Vds)); hi[1] = poly.Max(p => p.Vds);
+        lo[1] = poly.Min(p => p.Vds); hi[1] = poly.Max(p => p.Vds);
         for (int i = 2; i < d; i++) (lo[i], hi[i]) = iv.Domain.Box.First(b => b.Key == iv.Inputs[i]).Value;
         if (!(hi[0] > lo[0]) || !(hi[1] > lo[1])) return null;
 
@@ -840,6 +845,7 @@ public static class CurrentFit
 
         int[] primes = [2, 3, 5, 7, 11, 13];
         var x = new List<double[]>();
+        var gmHeld = new List<bool>();
         for (int n = 1; n <= FloorCandidates; n++)
         {
             var p = new double[d];
@@ -853,10 +859,16 @@ public static class CurrentFit
                 for (int i = 0; i < d; i++) { double u = (iv.X[k][i] - p[i]) / span[i]; r += u * u; }
                 if (r < best) { best = r; near = k; }
             }
-            if (Math.Abs(iv.X[near][1] * id[near]) <= pLimit) x.Add(p);
+            if (Math.Abs(iv.X[near][1] * id[near]) > pLimit) continue;
+            x.Add(p);
+            gmHeld.Add(p[1] >= 0);
         }
-        return x.Count == 0 ? null : new AnnBoundData(x, [0, 1], [[1.0, 0.0], [0.0, 1.0]], [.. x.Select(_ => new[] { 0.0, 0.0 })]);
+        return x.Count == 0 ? null
+            : new AnnBoundData(x, [0, 1], [[1.0, 0.0], [0.0, 1.0]], [.. x.Select((_, k) => new[] { gmHeld[k] ? 0.0 : Unbounded, 0.0 })]);
     }
+
+    /// <summary>A lower bound that never binds: gm's at reverse drain voltage.</summary>
+    internal const double Unbounded = -1e30;
 
     /// <summary>The radical inverse of <paramref name="n"/> in base <paramref name="b"/>: the Halton sequence's coordinate.</summary>
     private static double Halton(int n, int b)
@@ -870,19 +882,43 @@ public static class CurrentFit
     /// gm or gds below zero at, by more than a thousandth of the largest there.</summary>
     private static string FloorLine(string name, AnnBoundData floor, Func<double[], (double F, double Dg, double Dd)> eval)
     {
-        var at = floor.X.Select(p => eval(p)).ToArray();
-        string where = $"{floor.X.Count} point(s) of the hull at forward drain voltage under {G(100 * FloorPower)} % of the data's largest power";
+        string where = $"{floor.X.Count} point(s) of the hull under {G(100 * FloorPower)} % of the data's largest power (gds alone at reverse drain voltage)";
+        var crossed = Crossed(floor, eval);
+        return $"{name}: gm and gds held at or above 0 at {where}" +
+               (crossed.Count == 0 ? "." : $"; {string.Join("; ", crossed.Select(c => c.Replace(" below at ", " still below at ", StringComparison.Ordinal)))}.");
+    }
+
+    /// <summary>With no floor: the same points' gm (at forward drain voltage) and gds where the trained current is below zero,
+    /// as a warning — a training error of a fraction of a percent says nothing about a notch between the lines, and a negative
+    /// gds just under vds = 0 is a second DC solution the circuit can find. Null when there is none.</summary>
+    internal static string? UnheldLine(string name, AnnBoundData points, Func<double[], (double F, double Dg, double Dd)> eval)
+    {
+        var crossed = Crossed(points, eval);
+        return crossed.Count == 0 ? null
+            : $"{name}, trained without ConductanceFloor, at {points.X.Count} point(s) between the measured lines inside the data: " +
+              $"{string.Join("; ", crossed)}. A negative conductance there can give the circuit a second DC solution, far from the " +
+              "measurement, that this step's training error does not show: set ConductanceFloor, or fit again with another Seed and " +
+              "compare the validation's DC lines.";
+    }
+
+    private static List<string> Crossed(AnnBoundData points, Func<double[], (double F, double Dg, double Dd)> eval)
+    {
+        var at = points.X.Select(p => eval(p)).ToArray();
         var crossed = new List<string>();
-        foreach (var (label, pick) in new (string, Func<(double F, double Dg, double Dd), double>)[] { ("gm", r => r.Dg), ("gds", r => r.Dd) })
+        // Each where it is held: gm not in reverse (its bound there is Unbounded).
+        foreach (var (label, pick, column) in new (string, Func<(double F, double Dg, double Dd), double>, int)[]
+                 { ("gm", r => r.Dg, 0), ("gds", r => r.Dd, 1) })
         {
-            var g = at.Select(pick).ToArray();
+            var idx = Enumerable.Range(0, at.Length).Where(k => points.Lower[k][column] > Unbounded).ToArray();
+            if (idx.Length == 0) continue;
+            var g = idx.Select(k => pick(at[k])).ToArray();
             double tol = 1e-3 * g.Max(Math.Abs);
             int below = g.Count(v => v < -tol);
             if (below == 0) continue;
-            int worst = Array.IndexOf(g, g.Min());
-            crossed.Add($"{label} still below at {below} of them, down to {G(g[worst])} S at vgs {G(floor.X[worst][0])} V, vds {G(floor.X[worst][1])} V");
+            int worst = idx[Array.IndexOf(g, g.Min())];
+            crossed.Add($"{label} below 0 at {below} of them, down to {G(pick(at[worst]))} S at vgs {G(points.X[worst][0])} V, vds {G(points.X[worst][1])} V");
         }
-        return $"{name}: gm and gds held at or above 0 at {where}" + (crossed.Count == 0 ? "." : $"; {string.Join("; ", crossed)}.");
+        return crossed;
     }
 
     /// <summary>The held-out split, and the training points' coordinates, targets (in the payload's own domain) and weights.

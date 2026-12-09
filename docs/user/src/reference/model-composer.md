@@ -217,9 +217,9 @@ S point at `Vds` = 0:
 
 - fit the network **ColdFet**, since **MultiBias** needs an active bias point. A common-gate set's forward-gate point is
   the one with the gate current flowing in: behind the bias resistor its converted gate admittance is noise;
-- set the fit's `PinchOffCds` to `true`. A switch's off state is mostly drain–source capacitance; by default the
-  pinch-off core has none, so the fit puts it all in `Cpd`, outside `Ld` and `Ls`, where on a large switch it resonates
-  with them inside the band;
+- keep the fit's `PinchOffCds` at its default, `true`. A switch's off state is mostly drain–source capacitance; with
+  `false` the pinch-off core has none, so the fit puts it all in `Cpd`, outside `Ld` and `Ls`, where on a large switch
+  it resonates with them inside the band;
 - lock `Lg` and `Rg`, which the bias resistor hides, and for a symmetric cell tie `Rd` to `Rs` and `Ld` to `Ls`;
 - put every measured size in one document and fit them together ([several sizes](#family)). One size alone leaves
   `Cpd`, the feed inductances and the access resistances free to trade against each other, and they come out
@@ -887,6 +887,9 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
+| `perWidth` | `W/W0` | a drain or gate feed that runs the finger's length |
+| `perEffectivePeriphery` | `N·(W + ΔW)/(N0·(W0 + ΔW))` | what scales with the channel's own width, as the core does |
+| `perEffectivePeripheryInverse` | `N0·(W0 + ΔW)/(N·(W + ΔW))` | source and drain resistances with a width offset |
 
 A new document's stock network starts with the gate resistance `perWidthPerFingerInverse`, the source and drain
 resistances `perPeripheryInverse`, and (GaN two-shell) the inner capacitances `perPeriphery`; everything else is
@@ -900,7 +903,8 @@ the current fit reports the ΔW its sizes' currents follow, when it differs from
 The largest sizes' own self-heating also lowers their current, so an offset read where they dominate comes out too large.
 
 **Rules a fit should not choose.** The rules that carry the source, drain and gate resistances follow from the device's
-geometry: the source and drain resistances `perPeripheryInverse`, the gate resistance `perWidthPerFingerInverse`. A rule
+geometry: the source and drain resistances `perPeripheryInverse` (`perEffectivePeripheryInverse` once a width offset is
+stated, since their current spreads as the channel's does), the gate resistance `perWidthPerFingerInverse`. A rule
 chosen by cost alone can be a different one that fits the measured sizes about as well and scales wrongly beyond them:
 a drain resistance scaled `perFinger` grows with the finger count and can halve a large device's linear current. Name
 the resistances in the network fit's `StatedRules` and let it choose only the pad capacitances and the inductances.
@@ -1241,13 +1245,15 @@ floor fits subthreshold current more closely, and `Ig` is fitted as `asinh(Ig/I0
 
 A network fitted to measured lines can dip between them where no point sees it: a gm that falls in a narrow band
 between two gate-voltage lines that both fit well, or a current that rises and falls again between two drain-voltage
-lines in pinch-off. Probe the fitted `Id` on a finer grid than the data's before trusting it in harmonic balance. A dip
-near `Vgs` = 0 gave a switch two harmonic-balance solutions at the same drive. Setting `ConductanceFloor` to `true` in
-the current step's settings holds gm and gds at or above zero at a few thousand points spread through the domain at
-forward drain voltage, wherever the device dissipates under a tenth of the data's largest power. It removes such dips,
-but can cost accuracy elsewhere: on one switch family it also pulled the 0.5 V drain line's knee well short of its
-data. Compare the fit with and without it. The step's report says how many points the floor covered and whether the
-fitted gm or gds still falls below zero at any of them.
+lines in pinch-off. A dip near `Vgs` = 0 gave a switch two harmonic-balance solutions at the same drive, and a gds
+below zero just under `Vds` = 0, where forward-gate points reach, gave a transistor a second DC solution tens of
+milliamps from its `Vds` = 0 line, whatever the training error said. `ConductanceFloor`, on by default, holds gm and gds
+at or above zero at a few thousand points spread through the domain, wherever the device dissipates under a tenth of
+the data's largest power; at reverse drain voltage it holds gds alone, since gm is negative there by nature. The step's
+report says how many points the floor covered and whether the fitted gm or gds still falls below zero at any of them.
+With it set to `false`, the report says where the trained current's gm or gds is negative; fit again with another
+`Seed` and compare the DC lines in validation. If the floor pulls a whole line away from its data, look for a point
+that contradicts the others first ([model data](model-data.md#pitfalls)).
 
 | Plot tab | Shows |
 |---|---|
@@ -1393,8 +1399,11 @@ percentile of 0.2.
 `SBiases` lists the `[Vgs, Vds]` pairs to judge, each matching one of the data's biases within 1 mV. Use it to
 judge a model where a circuit runs it, as a kit's own model report does. `SBand` gives `[low, high]` in Hz, and every
 entry is then graded over it in place of the fT limits. Beside the error the item reports S11 and S22 as the VSWR
-between model and measurement: the median, and the largest over the biases and band graded. The VSWR is graded only when `Tolerances.SVswr` is set. Over a whole grid, a reflection near
-the edge of the Smith chart makes the largest VSWR unbounded however good the fit.
+between model and measurement: the median, and the largest over the biases and band graded. The VSWR is graded only
+when `Tolerances.SVswr` is set. A measured S11 or S22 above 0.95 in magnitude, as at a pinched-off or cold bias, is
+reported apart and not graded: at the edge of the Smith chart the VSWR between two reflections is the ratio of their
+small resistances, so a slight difference in loss decides it however good the fit. Where every reflection is that
+large, those are graded.
 
 ```json
 "Validate": { "Settings": { "SBiases": [[-0.8, 6], [-0.4, 6]], "SBand": [1e9, 18e9],

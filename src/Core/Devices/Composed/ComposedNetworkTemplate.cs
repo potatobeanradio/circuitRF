@@ -181,7 +181,9 @@ public sealed class ComposedNetworkTemplate
     /// <paramref name="thermalPin"/> the thermal node is the cell's fourth port: whatever the instance attaches there sits
     /// in parallel with the model's own network, as on a compact model's exposed thermal node.</para>
     ///
-    /// <para><paramref name="widthRatio"/> is the instance's unit width over the model's, <c>W/W0</c> (PK-6 R-pk6-1).</para>
+    /// <para><paramref name="widthRatio"/> is the instance's unit width over the model's, <c>W/W0</c> (PK-6 R-pk6-1), and
+    /// <paramref name="offsetRatio"/> the model's width offset over its unit width, <c>ΔW/W0</c>, which the effective-periphery
+    /// rules read.</para>
     ///
     /// <para><paramref name="rth"/> and <paramref name="cth"/>, when finite, are the placed device's own DC thermal
     /// resistance and total thermal capacitance at <paramref name="n"/> fingers — an instance's <c>Rth</c> and
@@ -190,14 +192,14 @@ public sealed class ComposedNetworkTemplate
     /// </summary>
     public Cell Synthesize(string cellName, int n, int n0, double multiplicity, Instance core,
                            ModelThermal? thermal = null, double ambientC = 25, bool thermalPin = false,
-                           double rth = double.NaN, double cth = double.NaN, double widthRatio = 1.0)
+                           double rth = double.NaN, double cth = double.NaN, double widthRatio = 1.0, double offsetRatio = 0.0)
     {
         // Each scaled value is base SI, stated in its stand-in unit so a unit-bearing variable stays one: an element field
         // typed in pF that names it is not scaled by its site unit a second time (var-unit-wins), as it was not when the
         // network was read.
         var scaled = new Scope("network-scaled");
         foreach (var (name, value, rule) in _variables)
-            scaled.Bind(name, Literal(value * PeripheryScaling.Factor(rule, n, n0, widthRatio)), _standInUnits[name]);
+            scaled.Bind(name, Literal(value * PeripheryScaling.Factor(rule, n, n0, widthRatio, offsetRatio)), _standInUnits[name]);
 
         var evaluator = new Evaluator();
         var cell = new Cell(cellName);

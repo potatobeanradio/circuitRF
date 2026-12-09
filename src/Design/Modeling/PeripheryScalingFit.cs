@@ -17,7 +17,11 @@ using CircuitRF.Core.Devices.Composed;
 namespace CircuitRF.Design.Modeling;
 
 /// <summary>One measured size: its document, finger count and unit width (metres).</summary>
-public sealed record ScalingSize(string Document, int Fingers, double UnitWidth);
+public sealed record ScalingSize(string Document, int Fingers, double UnitWidth)
+{
+    /// <summary>The base document's width offset ΔW, metres, which the effective-periphery rules read; 0 for none.</summary>
+    public double WidthOffset { get; init; }
+}
 
 /// <summary>One rule's fit to one variable: the RMS of <c>ln(measured / predicted)</c> over the other sizes.</summary>
 public sealed record ScalingCandidate(string Rule, double RmsLog);
@@ -67,7 +71,10 @@ public static class PeripheryScalingFit
                 throw new ModelingException(name, "its base periphery is not set; give its fingers and unit width (model fit --fingers --unit-width).");
             if (CmcExtrinsic.Network(doc).Schematic is null)
                 throw new ModelingException(name, "it has no extrinsic network, so there is nothing to scale.");
-            docs.Add((path, doc, new ScalingSize(name, bp.Fingers, w)));
+            docs.Add((path, doc, new ScalingSize(name, bp.Fingers, w)
+            {
+                WidthOffset = bp.WidthOffset is null || !double.IsFinite(bp.WidthOffsetMetres) ? 0.0 : bp.WidthOffsetMetres,
+            }));
         }
         foreach (var g in docs.GroupBy(d => (d.Size.Fingers, Math.Round(d.Size.UnitWidth * 1e12))).Where(g => g.Count() > 1))
             throw new ModelingException(g.First().Size.Document,
@@ -172,7 +179,7 @@ public static class PeripheryScalingFit
         double ss = 0;
         for (int k = 1; k < values.Count; k++)
         {
-            double predicted = values[0] * PeripheryScaling.Factor(rule, sizes[k].Fingers, b.Fingers, sizes[k].UnitWidth / b.UnitWidth);
+            double predicted = values[0] * PeripheryScaling.Factor(rule, sizes[k].Fingers, b.Fingers, sizes[k].UnitWidth / b.UnitWidth, b.WidthOffset / b.UnitWidth);
             double e = Math.Log(values[k] / predicted);
             ss += e * e;
         }
@@ -180,8 +187,8 @@ public static class PeripheryScalingFit
     }
 
     private static bool SameFactors(string a, string b, IEnumerable<ScalingSize> sizes, ScalingSize @base) =>
-        sizes.All(s => Math.Abs(Math.Log(PeripheryScaling.Factor(a, s.Fingers, @base.Fingers, s.UnitWidth / @base.UnitWidth))
-                              - Math.Log(PeripheryScaling.Factor(b, s.Fingers, @base.Fingers, s.UnitWidth / @base.UnitWidth))) < TieLog);
+        sizes.All(s => Math.Abs(Math.Log(PeripheryScaling.Factor(a, s.Fingers, @base.Fingers, s.UnitWidth / @base.UnitWidth, @base.WidthOffset / @base.UnitWidth))
+                              - Math.Log(PeripheryScaling.Factor(b, s.Fingers, @base.Fingers, s.UnitWidth / @base.UnitWidth, @base.WidthOffset / @base.UnitWidth))) < TieLog);
 
     private static int Order(string rule) => PeripheryScaling.Known.ToList().IndexOf(rule);
 

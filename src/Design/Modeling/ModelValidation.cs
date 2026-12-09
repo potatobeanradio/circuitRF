@@ -562,6 +562,8 @@ public static class ModelValidation
         var all = new List<double>();
         var vswr11 = new List<double>();
         var vswr22 = new List<double>();
+        var lossless11 = new List<double>();
+        var lossless22 = new List<double>();
         var perBias = Enumerable.Repeat(double.NaN, nd.Count).ToArray();
         foreach (int k in points)
         {
@@ -580,8 +582,10 @@ public static class ModelValidation
                 }
                 if (!Judged(q, 0)) continue;
                 // The complex VSWR between the two answers, the repository's rule for comparing reflections.
-                vswr11.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o], modelData.S![o]));
-                vswr22.Add(RfCore.RfHelpers.VswrFromGamma(nd.S[o + 3], modelData.S![o + 3]));
+                // A near-lossless one is kept apart: between two reflections at the Smith chart's edge it is the ratio of
+                // two small resistances, and one cold bias would decide the largest.
+                (Complex.Abs(nd.S[o]) > NearLossless ? lossless11 : vswr11).Add(Between(nd.S[o], modelData.S![o]));
+                (Complex.Abs(nd.S[o + 3]) > NearLossless ? lossless22 : vswr22).Add(Between(nd.S[o + 3], modelData.S![o + 3]));
             }
             perBias[k] = count > 0 ? Math.Sqrt(ss / count) : double.NaN;
         }
@@ -589,6 +593,9 @@ public static class ModelValidation
         double median = Quantile(all, 0.5), p95 = Quantile(all, 0.95);
         bool pass = median <= ctx.Tol.SMedian && p95 <= ctx.Tol.S95;
         double Worst(List<double> v) => v.Count == 0 ? double.NaN : v.Any(x => !double.IsFinite(x)) ? double.PositiveInfinity : v.Max();
+        // Every reflection near-lossless (a switch held off): nothing else to grade, so those are.
+        if (vswr11.Count == 0) (vswr11, lossless11) = (lossless11, []);
+        if (vswr22.Count == 0) (vswr22, lossless22) = (lossless22, []);
         vswr11.Sort(); vswr22.Sort();
         double max11 = Worst(vswr11), max22 = Worst(vswr22);
         double vswrTol = ctx.Tol.SVswr ?? double.NaN;
@@ -607,7 +614,12 @@ public static class ModelValidation
         // The model's own gate voltage where it was moved to the measured current, the data's elsewhere (the plots name it).
         ds.Add("Vgs.model", new DataCube([point], [.. Enumerable.Range(0, nd.Count).Select(k => matched[k] ? nd.Points[k].Vgs + (vgsAt[k] - vgs[k]) : nd.Points[k].Vgs)]));
         string line = $"S {set.Name}{(measuredAs == MeasuredConfiguration.CommonSource ? "" : $" ({TerminalConfiguration.Spelling(measuredAs)})")}: S error median {G(median)}, 95 % {G(p95)} · VSWR S11 median {G(Quantile(vswr11, 0.5))}, " +
-                      $"max {G(max11)} · S22 median {G(Quantile(vswr22, 0.5))}, max {G(max22)} {Mark(pass)}";
+                      $"max {G(max11)} · S22 median {G(Quantile(vswr22, 0.5))}, max {G(max22)}" +
+                      (lossless11.Count + lossless22.Count == 0 ? ""
+                          : $" · |S| above {G(NearLossless)}, apart: " + string.Join(", ",
+                              new[] { ("S11", lossless11), ("S22", lossless22) }.Where(x => x.Item2.Count > 0)
+                                  .Select(x => $"{x.Item1} max {G(Worst(x.Item2))} over {x.Item2.Count}"))) +
+                      $" {Mark(pass)}";
         int k0 = points[0];
         var ambient = points.Select(k => AmbientOf(set, nd.Points[k])).ToList();
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
@@ -634,6 +646,8 @@ public static class ModelValidation
             [
                 new("S error median", median, ctx.Tol.SMedian, ""), new("S error 95th percentile", p95, ctx.Tol.S95, ""),
                 new("S11 VSWR max", max11, vswrTol, ""), new("S22 VSWR max", max22, vswrTol, ""),
+                .. lossless11.Count > 0 ? [new ValidationMetric($"S11 VSWR max, |S| above {G(NearLossless)}", Worst(lossless11), double.NaN, "")] : (ValidationMetric[])[],
+                .. lossless22.Count > 0 ? [new ValidationMetric($"S22 VSWR max, |S| above {G(NearLossless)}", Worst(lossless22), double.NaN, "")] : (ValidationMetric[])[],
             ],
             Count = points.Length,
         };
@@ -1491,6 +1505,19 @@ public static class ModelValidation
     /// one sees looking into the other.</summary>
     internal static double Mismatch(Complex z1, Complex z2) => Complex.Abs(z1 - z2) / Complex.Abs(z1 + Complex.Conjugate(z2));
 
+    /// <summary>A measured S11 or S22 above this magnitude is reported apart from the VSWR graded: at the Smith chart's edge
+    /// the complex VSWR between two reflections is the ratio of their small resistances, so a pinched-off or cold bias's
+    /// loss decided the largest over a whole grid.</summary>
+    internal const double NearLossless = 0.95;
+
+    /// <summary>The complex VSWR between a measured and a model reflection; unbounded where either is active (|Γ| above 1),
+    /// where the formula's |s| passes 1 and it would read negative — a model reflecting more than it receives.</summary>
+    internal static double Between(Complex measured, Complex model)
+    {
+        double v = RfCore.RfHelpers.VswrFromGamma(measured, model);
+        return v >= 1 ? v : double.PositiveInfinity;
+    }
+
     internal static double Vswr(double gamma) => gamma >= 1 ? double.PositiveInfinity : (1 + gamma) / (1 - gamma);
 
     /// <summary>
@@ -1771,7 +1798,10 @@ public static class ModelValidation
         if (sorted.Count == 0) return double.NaN;
         double x = q * (sorted.Count - 1);
         int i = (int)Math.Floor(x);
-        return i + 1 < sorted.Count ? sorted[i] + (x - i) * (sorted[i + 1] - sorted[i]) : sorted[i];
+        double frac = x - i;
+        if (frac == 0 || i + 1 >= sorted.Count) return sorted[i];
+        // An unbounded entry (an active reflection's VSWR) makes the quantile unbounded, never NaN.
+        return double.IsPositiveInfinity(sorted[i + 1]) ? double.PositiveInfinity : sorted[i] + frac * (sorted[i + 1] - sorted[i]);
     }
 
     private static Axis PointAxis(NormalisedData nd) =>

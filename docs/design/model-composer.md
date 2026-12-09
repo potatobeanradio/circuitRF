@@ -269,7 +269,8 @@ that is not a positive length below a centimetre is refused with a sentence sayi
 with its unit (a bare `W=75` is 75 m).
 
 `PeripheryScaling` holds the rules by name (PK-6 R-pk6-1). They are the parts of an affine periphery law — each part of
-a network value either fixed, or proportional to one of `N`, `1/N`, `N·W`, `1/(N·W)` or `W/N`:
+a network value either fixed, or proportional to one of `N`, `1/N`, `N·W`, `1/(N·W)`, `W/N`, `W`, or the core's effective
+periphery `N·(W+ΔW)` or its inverse:
 
 | Rule | Factor | Typically |
 |---|---|---|
@@ -279,6 +280,9 @@ a network value either fixed, or proportional to one of `N`, `1/N`, `N·W`, `1/(
 | `perPeriphery` | `N·W/(N0·W0)` | the intrinsic capacitances, which grow with the gate's total periphery |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | the source and drain access resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | the gate resistance: a finger's own grows with its length, and the fingers are in parallel |
+| `perWidth` | `W/W0` | a feed whose length is the finger's, the same however many fingers share it |
+| `perEffectivePeriphery` | `N·(W+ΔW)/(N0·(W0+ΔW))` | the core's own factor (`PeripheryScaling.CoreFactor`), for a value that follows the channel |
+| `perEffectivePeripheryInverse` | `N0·(W0+ΔW)/(N·(W+ΔW))` | the access resistances once a width offset is stated: their current spreads as the channel's does |
 
 Every rule is 1 at the base periphery; the three that read no `W` are the finger-count rules they always were, so a
 `.cmodel` written before PK-6 means what it meant. The stock networks choose the periphery rules for a new document:

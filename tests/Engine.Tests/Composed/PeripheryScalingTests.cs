@@ -83,6 +83,36 @@ public sealed class PeripheryScalingTests
                     Assert.True(((Complex)sa[k, i, j] - (Complex)sb[k, i, j]).Magnitude < 1e-9);
     }
 
+    /// <summary>
+    /// The width rules: from a model at 4 × 125 µm with a width offset of 5 µm, 6 × 100 µm takes the access resistors ×
+    /// 4·130/(6·105) (the core's own effective periphery, inverted), the inner capacitor × N·(W+ΔW)/(N0·(W0+ΔW)) = 6·105/(4·130),
+    /// and Ld × W/W0 = 0.8 whatever the finger count. Each number is the elaborated netlist's.
+    /// </summary>
+    [Fact]
+    public void TheWidthRules_ReadTheUnitWidthAndTheModelsWidthOffset()
+    {
+        var model = ComposedTestModels.Model(n0: 4) with
+        {
+            BasePeriphery = new Core.Devices.Composed.BasePeriphery(4, "125 um", "5 um"),
+            Network = new Core.Devices.Composed.ExtrinsicNetwork(ComposedTestModels.GanNetwork,
+            [
+                new("rd", Core.Devices.Composed.PeripheryScaling.PerEffectivePeripheryInverse),
+                new("rs", Core.Devices.Composed.PeripheryScaling.PerEffectivePeripheryInverse),
+                new("Cpdi", Core.Devices.Composed.PeripheryScaling.PerEffectivePeriphery),
+                new("Ld", Core.Devices.Composed.PeripheryScaling.PerWidth),
+            ]),
+        };
+        string path = ComposedTestModels.WriteTemp(model, "width-rules.cmodel");
+        var nl = Elaborate(Bench(-0.6, 6) + $"ComposedFET:X1 g d 0 File=\"{path}\" N=6 W=100 um\n");
+        double Value(string inst, string p) => nl.Components.Single(c => c.InstancePath == inst).Parameters[p].AsReal();
+        const double effective = 6.0 * 105 / (4 * 130);
+        Assert.Equal(9.2 / effective, Value("X1.rd", "R"), 1e-12);
+        Assert.Equal(6.6 / effective, Value("X1.rs", "R"), 1e-12);
+        Assert.Equal(21e-15 * effective, Value("X1.C5", "C"), 1e-27);
+        Assert.Equal(46.4e-12 * 0.8, Value("X1.L2", "L"), 1e-24);
+        Assert.Equal(5.2, Value("X1.rg", "R"), 1e-12);
+    }
+
     [Fact]
     public void ANonIntegerFingerCount_IsRefused()
     {

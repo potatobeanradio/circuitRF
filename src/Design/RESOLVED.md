@@ -34244,3 +34244,84 @@ fit step reads that yet.
 
 Gate: `SharedGateDiodeTests` (a symmetric diode with breakdown; one CMA-ES search from a non-conducting start stays
 there, the shared fit recovers every truth value).
+
+## A network that leaves the transconductance delay negative; Cds in the pinch-off core by default
+
+**Symptom.** A network fit can leave the de-embedded transconductance delay τ = −Cm/Gm (Cm = C21 − C12 of the
+intrinsic Y) negative at every saturated bias while S still fits well. No device answers before it is driven: the
+network has absorbed something.
+
+**Why.** Two settings pull the same way. (1) A pinch-off cold core held to Cds = 0 (`PinchOffCds` off) makes the outer
+drain capacitance take the core's real Cds, several times its own value. (2) The flatness term asks the de-embedded
+capacitances not to vary with frequency, which is a quasi-static core's property; a series inductance that is too
+large, most often Ld, buys flatness by cancelling the core's real delay.
+
+**The change.** `PinchOffCds` is on by default: every FET has a Cds, and the cold point alone no longer places the
+outer drain capacitance. The network report names a negative delay at the saturated driven points (`SizeGroup.Driven`:
+gm at least 10 % of the size's largest, gds at most 20 % of the point's gm). Knee points read slightly negative through
+any network and are not judged. `NonNegativeDelay` (opt-in) adds a hinge on max(0, Cm) at those points to the physical
+term. A non-quasi-static flatness (fitting a delay rather than asking for none) was tried and removed: it moved the
+error into Ls and Rg instead.
+
+**Why the delay hinge is opt-in.** It is weighted as a constraint, like the capacitances' hinge. On a single size it
+helps little beyond `PinchOffCds`. Over a family of sizes sharing one scaled network that cannot keep the delay
+positive at every size, the hinge outweighs the data: the fit trades the inductances for it and every size's S error
+grows. So the report always names a negative delay, and the hold is a setting.
+
+**A test truth was nonphysical.** `SyntheticFetData`'s Cm was positive (a negative delay) at every bias, which a delay
+hold fought. Cm is −0.03 pF now (on −0.01, knee −0.025).
+
+Gates: `PhysicalNetworkFitTests.ANetworkThatLeavesTheDelayNegative_IsReported`, the network tests on the corrected
+truth.
+
+## The conductance floor is on by default; gds held in reverse; a warning when it is off
+
+**Symptom.** Two ANN current fits differing only in the seed can train equally well and validate very differently. A
+trained gds negative just under vds = 0, where forward-gate points reach, gives the circuit a second DC solution
+there, tens of milliamps from a `Vds` = 0 line measured at microamps. The training error does not show it.
+
+**The change.** `ConductanceFloor` defaults to true, and the floor's points include reverse drain voltage, with gds
+alone held there (`CurrentFit.Unbounded` is gm's bound). With the floor off, the step reports where the trained
+current's gm or gds is negative inside the data (`UnheldLine`).
+
+**gm is held where the gate conducts too, on purpose.** The ANN's target is the CHANNEL current: the drain current plus
+the gate–drain share of the gate current that `GateSplit` assumes. A rising gate cannot reduce a channel's current, so
+a negative gm there is the split's error, not the device's. Leaving gm free where the gate conducts let the network
+follow that error, and a power sweep that drives the gate forward got much worse. (A first try read the gate current
+at the drain point's index; the gate arrays hold only the points that state one, so data with unstated gate currents
+crashed.)
+
+**The cost.** A small network trained briefly meets thousands of bounds less well than the data. The CLI fixture's
+`Quick` (6 neurons, 1500 iterations) missed its harmonic-balance truth by 1.2 dB with the floor. A smooth synthetic
+truth whose gate conducts at low drain voltage lost accuracy at the knee, since the assumed split is not the truth's.
+Both tests train without the floor, and `FloorPointsTests` holds the floor itself.
+
+The opt-in reasoning above (a switch's knee pulled short) came from two bad DATA points, since resolved by the import.
+
+Gates: `FloorPointsTests` (reverse points hold gds alone; the warning names a negative gds and ignores gm in reverse).
+
+## S validation: near-lossless reflections reported apart from the graded VSWR
+
+At a pinched-off or cold bias |S11| and |S22| approach 1. Between two such reflections the complex VSWR is the ratio
+of their small resistances, so a slight difference in loss let one cold bias decide the largest VSWR of a whole grid.
+A measured reflection above `ModelValidation.NearLossless` (0.95) is reported apart ("|S| above 0.95, apart: S22 max …
+over n"), with its own metric and no tolerance. The median and the graded largest are over the rest. Where every
+reflection is that large, as for a switch held off, those are graded, since there is nothing else.
+
+**An active model reflection read as a negative VSWR.** Where the model's |S11| passes 1, |s| between the two
+reflections passes 1 and (1+|s|)/(1−|s|) is negative: the largest VSWR passed over it and the median read negative.
+`ModelValidation.Between` reads it as unbounded, and `Quantile` returns infinity rather than NaN when an unbounded entry
+is interpolated. Gate: `ValidationServiceTests.AnActiveModelReflection_IsAnUnboundedVswr`.
+
+## Width rules for a family's network: `perWidth`, `perEffectivePeriphery`, `perEffectivePeripheryInverse`
+
+A family's network rules could only scale an element by finger count, periphery or their inverses. An element that
+grows with each finger's width alone, or an access resistance whose current spreads over the width plus a fixed
+offset, had no rule. `PeripheryScaling` adds:
+- `perWidth`: W/W0;
+- `perEffectivePeriphery`: N·(W+ΔW)/(N0·(W0+ΔW)), with ΔW the model's width offset, the one the currents scale by;
+- `perEffectivePeripheryInverse`: its inverse.
+
+The width offset is threaded through every place a factor is computed: synthesis, elaboration, `DeviceSizes`, the
+family fit and the Verilog-A export. A rule is kept only if validation over the sizes is no worse than with the rules
+it replaces. Gate: `PeripheryScalingTests.TheWidthRules_ReadTheUnitWidthAndTheModelsWidthOffset`.

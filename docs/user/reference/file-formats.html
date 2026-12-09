@@ -381,7 +381,7 @@ device, returning through ground. Series resistance in one also drops the bias v
 </tr>
 <tr>
 <td><code>Variables</code></td>
-<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>; <code>model scale</code> chooses them from several sizes) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value.</td>
+<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code>, <code>perWidthPerFingerInverse</code>, <code>perWidth</code>, <code>perEffectivePeriphery</code> or <code>perEffectivePeripheryInverse</code>; <code>model scale</code> chooses them from several sizes) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value.</td>
 </tr>
 <tr>
 <td><code>FlatnessBand</code></td>
@@ -424,7 +424,11 @@ device, returning through ground. Series resistance in one also drops the bias v
 </tr>
 <tr>
 <td><code>PinchOffCds</code></td>
-<td><code>true</code> gives the pinch-off core a drain–source capacitance. Default <code>false</code>: none, which is what places the outer drain capacitance on a transistor. Set it for a switch, whose off state is mostly drain–source capacitance.</td>
+<td><code>true</code>, the default, gives the pinch-off core a drain–source capacitance, as every FET has. <code>false</code> holds it to none, and the fit then moves the device's own Cds into the outer drain capacitance.</td>
+</tr>
+<tr>
+<td><code>NonNegativeDelay</code></td>
+<td><code>true</code> holds the de-embedded transconductance delay τ = −Cm/Gm at or above zero at the saturated biases, as the capacitances are held. Off by default; the report names a negative delay either way. On a family of sizes it can cost every size accuracy, because one scaled network may not keep the delay positive at all of them.</td>
 </tr>
 <tr>
 <td><code>ColdBand</code></td>
@@ -501,7 +505,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>ConductanceFloor</code></td>
-<td><code>true</code> holds an ANN <code>Id</code>'s gm and gds at or above zero at points spread through the data's domain at <code>vds ≥ 0</code>, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. Off by default.</td>
+<td><code>true</code>, the default, holds an ANN <code>Id</code>'s gds, and at <code>vds ≥ 0</code> its gm, at or above zero at points spread through the data's domain, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. <code>false</code> trains without it, and the step reports where the trained current has a negative gm or gds.</td>
 </tr>
 <tr>
 <td><code>Dispersion</code></td>

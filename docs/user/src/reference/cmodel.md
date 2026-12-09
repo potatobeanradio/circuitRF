@@ -277,8 +277,10 @@ end extrinsic
 - **Values are variables.** Each element value refers to a variable of the block's `parameters` line, or of a variable
   line inside it, or is a number with its unit (`Ls=5p H`). Every variable must evaluate to a finite real number.
 - **`Scaling`** gives a variable's rule by its name: `fixed` (the default), `perFinger` (× N/N0), `perFingerInverse`
-  (× N0/N), `perPeriphery` (× N·W/(N0·W0)), `perPeripheryInverse` (× N0·W0/(N·W)) or `perWidthPerFingerInverse`
-  (× W·N0/(W0·N)), with `W` the instance's unit gate width and `W0` the base periphery's. The usual choice is the gate
+  (× N0/N), `perPeriphery` (× N·W/(N0·W0)), `perPeripheryInverse` (× N0·W0/(N·W)), `perWidthPerFingerInverse`
+  (× W·N0/(W0·N)), `perWidth` (× W/W0), `perEffectivePeriphery` (× N·(W+ΔW)/(N0·(W0+ΔW)), as the core) or
+  `perEffectivePeripheryInverse` (its inverse), with `W` the instance's unit gate width, `W0` the base periphery's and
+  ΔW its `WidthOffset` (0 when none is stated). The usual choice is the gate
   resistance `perWidthPerFingerInverse`, source and drain resistances `perPeripheryInverse`, intrinsic capacitances
   `perPeriphery`, and pad capacitances and inductances `fixed`. A rule naming no variable is refused.
 - **Use R, L, C and `Mutual`.** With `m` on the instance, inductors and mutuals are divided by it and every other

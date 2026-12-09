@@ -60,10 +60,17 @@ public sealed record NetworkFitSettings
     public ForwardVariant ForwardVariant { get; init; } = ForwardVariant.Extreme;
     /// <summary>The channel resistance R_ch of the moderate forward variant, ohms — from another test structure ([P1]).</summary>
     public double? ChannelResistance { get; init; }
-    /// <summary>Whether the pinch-off core carries a drain–source capacitance. Off by default: assuming none is what makes
-    /// the outer drain capacitance identifiable on a transistor. A switch's off state is mostly drain–source capacitance,
-    /// and without this the fit can put it only outside the feed inductances, where it resonates with them in band.</summary>
-    public bool PinchOffCds { get; init; }
+    /// <summary>Whether the pinch-off core carries a drain–source capacitance. On by default: every FET has one, and a core
+    /// held to none moves it into the outer drain capacitance, which then takes several times its own value.
+    /// A switch's off state is mostly drain–source capacitance, and without it the fit can put that only outside the feed
+    /// inductances, where it resonates with them in band. Off holds the core to none, and
+    /// the cold point alone then places the outer drain capacitance.</summary>
+    public bool PinchOffCds { get; init; } = true;
+    /// <summary>Whether the physical term holds the de-embedded transconductance delay τ = −Cm/Gm at or above zero at the
+    /// saturated driven biases, as it holds the capacitances. Off by default: the report names a negative delay either way.
+    /// Over a family whose one scaled network cannot keep the delay positive at every size, the hold outweighs the data and
+    /// every size's S error grows (src/Design/RESOLVED.md).</summary>
+    public bool NonNegativeDelay { get; init; }
     /// <summary>The band the cold models are fitted over, Hz; null is the data's whole axis.</summary>
     public (double Lo, double Hi)? ColdBand { get; init; }
     /// <summary>The active points of the flatness term; empty chooses one off, one on, one near the knee, one in saturation.</summary>
@@ -88,7 +95,7 @@ public sealed record NetworkFitSettings
 
     private static readonly string[] Keys =
     [
-        "Method", "PinchOff", "Forward", "ForwardVariant", "ChannelResistance", "PinchOffCds", "ColdBand", "Active", "Weights",
+        "Method", "PinchOff", "Forward", "ForwardVariant", "ChannelResistance", "PinchOffCds", "NonNegativeDelay", "ColdBand", "Active", "Weights",
         "Starts", "Seed", "Algorithm", "Budget", "PoorRelativeError", "PoorCorrelation", "Rules", "StatedRules",
     ];
     private static readonly string[] WeightKeys = ["Flatness", "Cold", "SmallSignal", "Physical"];
@@ -106,7 +113,8 @@ public sealed record NetworkFitSettings
             Forward = o["Forward"] is { } fw ? Point(fw, $"{f}.Forward") : null,
             ForwardVariant = Enum<ForwardVariant>(o, "ForwardVariant", f) ?? ForwardVariant.Extreme,
             ChannelResistance = Num(o, "ChannelResistance", $"{f}.ChannelResistance"),
-            PinchOffCds = Bool(o, "PinchOffCds", $"{f}.PinchOffCds"),
+            PinchOffCds = o["PinchOffCds"] is null || Bool(o, "PinchOffCds", $"{f}.PinchOffCds"),
+            NonNegativeDelay = o["NonNegativeDelay"] is not null && Bool(o, "NonNegativeDelay", $"{f}.NonNegativeDelay"),
             ColdBand = o["ColdBand"] is { } b ? Band(b, $"{f}.ColdBand") : null,
             Active = o["Active"] is { } a ? Points(a, $"{f}.Active") : [],
             Weights = o["Weights"] is { } w ? WeightsOf(w, $"{f}.Weights") : NetworkFitWeights.Default,
@@ -141,7 +149,8 @@ public sealed record NetworkFitSettings
         if (Forward is { } fw) o["Forward"] = PointJson(fw);
         if (ForwardVariant != ForwardVariant.Extreme) o["ForwardVariant"] = ForwardVariant.ToString();
         if (ChannelResistance is { } r) o["ChannelResistance"] = r;
-        if (PinchOffCds) o["PinchOffCds"] = true;
+        if (!PinchOffCds) o["PinchOffCds"] = false;
+        if (NonNegativeDelay) o["NonNegativeDelay"] = true;
         if (ColdBand is { } b) o["ColdBand"] = new JsonArray(b.Lo, b.Hi);
         if (Active.Count > 0) o["Active"] = new JsonArray([.. Active.Select(PointJson)]);
         if (Weights != NetworkFitWeights.Default)

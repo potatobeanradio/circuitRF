@@ -362,6 +362,9 @@ it at a few sizes. A family is one model, fitted at one size and scaled to the r
    | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
    | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
    | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
+   | `perWidth` | `W/W0` | a feed that runs the finger's length |
+   | `perEffectivePeriphery` | `N·(W + ΔW)/(N0·(W0 + ΔW))` | as the core, with its width offset |
+   | `perEffectivePeripheryInverse` | `N0·(W0 + ΔW)/(N·(W + ΔW))` | source and drain resistances with a width offset |
 
    Run it with `dryRun=true` first and read each line: the rule, its RMS error across the sizes, the next
    best, and any rules the sizes cannot tell apart. Then export the base size again.

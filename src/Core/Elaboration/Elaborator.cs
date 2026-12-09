@@ -3002,7 +3002,7 @@ public sealed partial class Elaborator
         var cell = loaded.Network.Synthesize(
             widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
                               : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
-            n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio);
+            n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio, loaded.WidthOffsetRatio);
         _composedCells[key] = cell;
         return cell;
     }

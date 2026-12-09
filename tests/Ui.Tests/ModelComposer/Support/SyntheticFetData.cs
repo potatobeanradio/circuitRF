@@ -33,7 +33,7 @@ public static class SyntheticFetData
     // ── The linear core ───────────────────────────────────────────────────────
 
     public const double Gg = 2e-4, Gm = 0.12, Gds = 6e-3;
-    public const double Cgs = 0.35e-12, Cgd = 0.04e-12, Cds = 0.09e-12, Cm = 0.03e-12;
+    public const double Cgs = 0.35e-12, Cgd = 0.04e-12, Cds = 0.09e-12, Cm = -0.03e-12;
 
     /// <summary>The core's admittance at <paramref name="f"/>: <c>G + jωC</c>, with <c>C11 = Cgs + Cgd</c>,
     /// <c>C12 = −Cgd</c>, <c>C21 = Cm − Cgd</c>, <c>C22 = Cds + Cgd</c> ([P1] eq. 6.24 read backwards).</summary>
@@ -284,8 +284,8 @@ public static class SyntheticFetData
     public static (BiasPoint, string)[] ActivePoints =>
     [
         (new BiasPoint("off", -3, 10, -1e-9, 0), ActiveCore(0, 0, 2e-4, 0.10e-12, 0.03e-12, 0.08e-12, 0)),
-        (new BiasPoint("on", 0, 1, 1e-6, 0.05), ActiveCore(1e-4, 0.06, 0.04, 0.40e-12, 0.12e-12, 0.10e-12, 0.01e-12)),
-        (new BiasPoint("knee", 0, 4, 1e-6, 0.095), ActiveCore(1e-4, 0.11, 0.008, 0.37e-12, 0.06e-12, 0.09e-12, 0.025e-12)),
+        (new BiasPoint("on", 0, 1, 1e-6, 0.05), ActiveCore(1e-4, 0.06, 0.04, 0.40e-12, 0.12e-12, 0.10e-12, -0.01e-12)),
+        (new BiasPoint("knee", 0, 4, 1e-6, 0.095), ActiveCore(1e-4, 0.11, 0.008, 0.37e-12, 0.06e-12, 0.09e-12, -0.025e-12)),
         (new BiasPoint("sat", 0, 10, 1e-6, 0.1), ActiveCore(Gg, Gm, Gds, Cgs, Cgd, Cds, Cm)),
     ];
 

@@ -718,6 +718,20 @@ negative, and the worst bias of each. Run it after every network change, and bef
 <li>The charge fit holds the model's Cgs, Cgd and Cds at or above zero at the measured biases and on a grid between
 them, and says so in its report. Where the channel conducts as a resistor, its <code>Qd</code> holds the measured Cds between
 zero and the largest Cds measured where the channel does not conduct.</li>
+</ul>
+</li>
+<li><p><strong>A negative transconductance delay means a series inductance is too large, most often <code>Ld</code>.</strong> The delay is
+τ = −Cm/Gm of the de-embedded intrinsic Y, with Cm = C21 − C12. No device answers before it is driven, so in
+saturation it is zero or positive. A network that asks the de-embedded capacitances to be flat in frequency can
+cancel the core's real delay with extra inductance and still fit S well. The network fit reports where the delay
+is negative at the saturated biases, and with <code>NonNegativeDelay</code> holds it at or above zero there. Compare the fit
+with and without it.
+Near the knee the delay reads slightly negative through any network; that is no evidence against it.</p>
+</li>
+<li><p><strong>A pinch-off core with no Cds moves the device's Cds into <code>Cpd</code>.</strong> Every FET has one. <code>PinchOffCds</code>, on by default,
+lets the cold core carry it; with it off, compare <code>Cpd</code> with what the drain pad and the fingers' interconnect can
+hold.</p>
+<ul>
 <li>A network the fit could only keep physical by moving a value onto a bound, such as Ls at its maximum or Cpd at
 zero, is no answer either: the data does not fix the network, so supply the values (below).</li>
 </ul>
@@ -824,6 +838,10 @@ the finger count and can give a large device half its measured linear current. S
 <code>Rs</code> and <code>Rd</code> <code>perPeripheryInverse</code>, <code>Rg</code> <code>perWidthPerFingerInverse</code> — in <code>Network.Fit.StatedRules</code>, and let the
 fit choose only the pad capacitances and the inductances. A family whose DC misses grow with the finger count at a
 fixed width has a resistance rule wrong.</li>
+<li><strong>Hold the delay positive on one size before a family.</strong> <code>NonNegativeDelay</code> across a family asks one scaled
+network to keep the delay positive at every size. Where it cannot, the hold outweighs the data and every size's S
+error grows. Fit the family without it, and read the negative-delay lines in the report as a measure of the
+network, not as a failure to force away.</li>
 <li><strong>Narrow fingers carry more current per drawn width than wide ones.</strong> At one bias, divide each size's measured
 current by N·W: when it falls as W grows (by several per cent from the narrowest finger to the widest), the fingers
 conduct beyond their drawn width. State <code>BasePeriphery.WidthOffset</code> (ΔW); the current fit of a document with
@@ -835,7 +853,7 @@ size in the middle of the family, or give the model self-heating.</li>
 </ul>
 <p><strong>Switches and common-gate data</strong></p>
 <ul>
-<li><strong>A knee that will not fit, or a dip between measured lines, can come from a few noisy gate currents.</strong> In a
+<li><p><strong>A knee that will not fit, or a dip between measured lines, can come from a few noisy gate currents.</strong> In a
 common-gate file the gate current is −(Is + Id), the small difference of two large measured currents. At a few
 milliamps two instruments can disagree by 1–3 %. Behind a gate-bias resistor of kilohms, tens of microamps of that
 disagreement read as a gate current move the point's intrinsic Vgs by tenths of a volt to over a volt. One such point
@@ -845,30 +863,48 @@ pulls the knee of the whole line down to it instead, because relative weighting 
 75 mA ones. The import leaves a gate current under 5 % of the larger current unstated (re-referenced as 0 A). Check
 for points it missed: in the data file, multiply −(Is + Id) by the gate path's resistance at every point where the
 gate is reverse-biased. A product of more than a few tens of millivolts is the instruments, not the gate. Exclude those
-points by id (<code>Exclusions</code>).</li>
-<li><strong>When a constraint pulls a fit away from a whole line, look for a point that contradicts it.</strong> A point with lower
+points by id (<code>Exclusions</code>).</p>
+</li>
+<li><p><strong>When a constraint pulls a fit away from a whole line, look for a point that contradicts it.</strong> A point with lower
 current than another at both a higher gate voltage and a higher drain voltage, at low power, is one no physical device
-has; a monotone model must miss one of the two. Find it before blaming the constraint or the network.</li>
-<li><strong>Probe the fitted current between the measured lines.</strong> A fit can match every 0.1 V gate line and still dip in a
+has; a monotone model must miss one of the two. Find it before blaming the constraint or the network.</p>
+</li>
+<li><p><strong>Probe the fitted current between the measured lines.</strong> A fit can match every 0.1 V gate line and still dip in a
 band 50 mV wide between two of them; small-signal S does not see it. Evaluate the model's Id on a grid four or more
-times finer than the data's, at a few drain voltages near zero, and look for gm below zero. <code>ConductanceFloor</code> holds
-gm and gds at or above zero between the lines; on consistent data it costs nothing in accuracy.</li>
-<li><strong>Check the model's gate current where the gate conducts forward.</strong> A switch's gate data is mostly nanoamps of
+times finer than the data's, at a few drain voltages near zero, and look for gm below zero. <code>ConductanceFloor</code>, on by
+default, holds gm and gds at or above zero between the lines; on consistent data it costs little in accuracy.</p>
+</li>
+<li><p><strong>A DC line at <code>Vds</code> = 0 can be off at two or three points while every other line fits.</strong> A trained current whose
+gds is negative just under <code>Vds</code> = 0, where the forward-gate points reach, gives the circuit a second DC solution
+there, tens of milliamps from a line measured at microamps. The training error does not show it, and which start of
+the training lands in it depends on the seed. Keep <code>ConductanceFloor</code> on; with it off, the current step reports where
+the trained gm or gds is negative.</p>
+</li>
+<li><p><strong>Check the model's gate current where the gate conducts forward.</strong> A switch's gate data is mostly nanoamps of
 pinch-off leakage, and a gate fit weighted relative to the current follows that and can leave a diode that never
 conducts. The symptom is a reverse drain-voltage line whose current keeps rising where the measured one levels off:
 the gate junction clamps the device there through the gate-bias resistor. With <code>Symmetry: Exchange</code> the <code>Diode</code>
 template is weighted against at least 5 % of the largest gate current for this reason; with any other gate model,
-raise <code>IgFloor</code>.</li>
-<li><strong>An off switch that isolates too well at high drive: compare the gate's DC current in the power sweep.</strong> A
+raise <code>IgFloor</code>.</p>
+</li>
+<li><p><strong>An off switch that isolates too well at high drive: compare the gate's DC current in the power sweep.</strong> A
 power-sweep file that records the gate's DC current shows it rise by orders of magnitude where the isolation
 collapses. That current, through the gate-bias resistor, moves the gate toward pinch-off. To tell a gate problem
 from a channel problem, simulate the sweep with the gate's DC held, through an RF choke, at the bias minus that
 current times the resistor. A model that then matches has the right channel and the wrong gate current. Common-gate
 DC data cannot resolve the gate current that flows while the channel conducts at a high drain voltage, so a model
-fitted to it can still under-predict the rectified current at the highest drive.</li>
-<li><strong>Read the DC item's worst line, not only its overall RMS.</strong> One line far off on a set with a wide current range moves
+fitted to it can still under-predict the rectified current at the highest drive.</p>
+</li>
+<li><p><strong>Read the DC item's worst line, not only its overall RMS.</strong> One line far off on a set with a wide current range moves
 the set's RMS very little: a whole drain-voltage line 50 mA out on a 400 mA set still reads about 2 %. Validation
-reports each set's worst line beside its RMS and grades both against the same tolerance.</li>
+reports each set's worst line beside its RMS and grades both against the same tolerance.</p>
+</li>
+<li><p><strong>A largest S11 or S22 VSWR is decided by the reflections nearest the edge of the chart.</strong> At a pinched-off or cold
+bias, |S| is near 0.99, and the VSWR between two such reflections is the ratio of their small resistances. A
+slight difference in loss then reads as a VSWR of several. Validation reports measured reflections above 0.95
+apart from the graded largest, and a model reflection above 1 (an active model) as an unbounded VSWR. Judge a fit
+by the graded figures, and look at a model reflection above 1 at once.</p>
+</li>
 </ul>
 <p><strong>Validating large signal</strong></p>
 <ul>

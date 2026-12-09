@@ -180,9 +180,9 @@ internal sealed class VaNetwork
 
     private static string Unquote(string? s) => (s ?? "").Trim().Trim('"');
 
-    /// <summary>The scaled copies, one statement each: <c>rg_N = rg*(N0/N)</c>. <paramref name="w0"/> is <c>W0</c> as a
-    /// Verilog-A operand, metres.</summary>
-    public IEnumerable<string> ScalingStatements(int n0, string w0)
+    /// <summary>The scaled copies, one statement each: <c>rg_N = rg*(N0/N)</c>. <paramref name="w0"/> is <c>W0</c> and
+    /// <paramref name="dw"/> the width offset ΔW, each as a Verilog-A operand, metres.</summary>
+    public IEnumerable<string> ScalingStatements(int n0, string w0, string dw = "0.0")
     {
         string N0 = n0.ToString(CultureInfo.InvariantCulture) + ".0";
         foreach (var v in Variables)
@@ -193,6 +193,9 @@ internal sealed class VaNetwork
                 case PeripheryScaling.PerPeriphery:     yield return $"{v.Scaled} = {v.Name}*(N/{N0})*(W/{w0});"; break;
                 case PeripheryScaling.PerPeripheryInverse: yield return $"{v.Scaled} = {v.Name}*({N0}/N)*({w0}/W);"; break;
                 case PeripheryScaling.PerWidthPerFingerInverse: yield return $"{v.Scaled} = {v.Name}*({N0}/N)*(W/{w0});"; break;
+                case PeripheryScaling.PerWidth: yield return $"{v.Scaled} = {v.Name}*(W/{w0});"; break;
+                case PeripheryScaling.PerEffectivePeriphery: yield return $"{v.Scaled} = {v.Name}*(N/{N0})*((W + {dw})/({w0} + {dw}));"; break;
+                case PeripheryScaling.PerEffectivePeripheryInverse: yield return $"{v.Scaled} = {v.Name}*({N0}/N)*(({w0} + {dw})/(W + {dw}));"; break;
                 case PeripheryScaling.Fixed: break;
                 default: throw new InvalidOperationException($"no Verilog-A form for the scaling rule '{v.Rule}'.");
             }

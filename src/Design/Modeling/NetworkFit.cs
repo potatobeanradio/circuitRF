@@ -227,6 +227,11 @@ internal sealed class SizeGroup
     public FitPoint[] Every { get; init; } = [];
     /// <summary>The physical term's capacitance scale: the median of <see cref="Every"/>'s measured capacitance scales.</summary>
     public double EveryScale { get; init; } = 1e-15;
+    /// <summary>The points of <see cref="Every"/> in saturation — measured low-frequency Re Y21 at least
+    /// <see cref="NetworkFitProblem.DrivenGm"/> of the size's largest, and Re Y22 at most
+    /// <see cref="NetworkFitProblem.SaturatedGds"/> of their own Re Y21: where −Cm/Gm is a transit delay. Near pinch-off Gm is
+    /// too small for its phase to mean anything, and at the knee Cm is the channel's charge moving between source and drain.</summary>
+    public FitPoint[] Driven { get; init; } = [];
     /// <summary>Per variable (network order), the factor its rule gives at this size; empty for the base.</summary>
     public double[] Factors { get; set; } = [];
 }
@@ -480,10 +485,14 @@ internal sealed class NetworkFitProblem
             if (settings.Method == NetworkFitMethod.MultiBias && settings.Weights is { Flatness: 0, SmallSignal: 0 } && pinch is null && forward is null)
                 throw new ModelingException("Network.Fit.Weights", who + "only the cold term is weighted, and the data holds no cold point; the cost would measure nothing.");
             var every = list.Where(p => !p.Bias.Excluded && !NetworkFit.ConductsAsResistor(p.Y[0].C, p.Y[0].D)).ToArray();
+            double topGm = every.Length == 0 ? 0 : every.Max(p => p.Y[0].C.Real);
+            var driven = topGm > 0
+                ? every.Where(p => p.Y[0].C.Real >= DrivenGm * topGm && p.Y[0].D.Real <= SaturatedGds * p.Y[0].C.Real).ToArray()
+                : [];
             groups.Add(new SizeGroup
             {
                 Size = size, IsBase = !family || size!.Same(baseSize!), Active = active, Pinch = pinch, Forward = forward,
-                Every = every,
+                Every = every, Driven = driven,
                 EveryScale = every.Length == 0 ? 1e-15 : every.Select(p => CapScale(p, 0)).Order().ElementAt(every.Length / 2),
             });
         }
@@ -683,6 +692,17 @@ internal sealed class NetworkFitProblem
                 var c = IntrinsicCapacitances(p, st.B(p));
                 for (int i = 0; i < 3; i++) r.Add(scale * Math.Max(0, -c[i]) / g.EveryScale);
             }
+            // With NonNegativeDelay, the same hinge on the transconductance delay: τ = −Cm/Gm below zero — an output that
+            // answers before its input — is what a too-large series inductance leaves when it is taking up the core's real
+            // delay (and Ri·Cgs), which a flatness term that asks for G + jωC reads as a frequency dependence to be removed.
+            if (_settings.NonNegativeDelay)
+            {
+                foreach (var p in g.Driven)
+                {
+                    var c = IntrinsicCapacitances(p, st.B(p));
+                    if (c[4] > 0) r.Add(scale * Math.Max(0, c[3]) / g.EveryScale);
+                }
+            }
         }
         if ((terms & FitTerms.SmallSignal) != 0 && w.SmallSignal > 0 && active.Length > 0)
         {
@@ -737,16 +757,25 @@ internal sealed class NetworkFitProblem
     /// <summary>At most this many of the flatness band's frequencies give the physical term's band means.</summary>
     private const int PhysicalFrequencies = 8;
 
-    /// <summary>Term (d): the de-embedded Cgs = C11 + C12, Cgd = −C12 and Cds = C22 + C12 of <paramref name="p"/>, each the
-    /// mean over up to <see cref="PhysicalFrequencies"/> frequencies of the flatness band.</summary>
+    /// <summary>Term (d): the de-embedded Cgs = C11 + C12, Cgd = −C12 and Cds = C22 + C12 of <paramref name="p"/>, then
+    /// Cm = C21 − C12 and Gm = Re Y21 (τ = −Cm/Gm), each the mean over up to <see cref="PhysicalFrequencies"/> frequencies of the
+    /// flatness band.</summary>
     private double[] IntrinsicCapacitances(FitPoint p, NetworkBlocks[] b)
     {
         var band = BandIndices(p, _flatBand);
         int step = Math.Max(1, (int)Math.Ceiling(band.Length / (double)PhysicalFrequencies));
         var idx = band.Where((_, i) => i % step == 0).ToArray();
-        var (_, _, _, cm) = Lumped(p, b, idx);
-        return [cm[0] + cm[1], -cm[1], cm[3] + cm[1]];
+        var (_, _, gm, cm) = Lumped(p, b, idx);
+        return [cm[0] + cm[1], -cm[1], cm[3] + cm[1], cm[2] - cm[1], gm[2]];
     }
+
+    /// <summary>A driven point's measured low-frequency Re Y21 at or above this share of its size's largest is one the delay
+    /// hinge reads.</summary>
+    internal const double DrivenGm = 0.1;
+
+    /// <summary>A driven point whose measured low-frequency Re Y22 is at most this share of its Re Y21 is in saturation. The knee's
+    /// points (gds/gm 0.3 to 3) read −Cm/Gm slightly negative through any network, and a hinge on them took Ls to zero.</summary>
+    internal const double SaturatedGds = 0.2;
 
     /// <summary>A negative capacitance smaller than this share of the data's capacitance scale is the hinge's own boundary,
     /// where the fit holds a constrained one: it is not reported.</summary>
@@ -774,6 +803,18 @@ internal sealed class NetworkFitProblem
                 if (count[i] > 0)
                     lines.Add($"{who}the de-embedded {names[i]} is negative at {count[i]} of the {g.Every.Length} bias(es) where the channel is not a resistor, down to " +
                               $"{G(worst[i] * 1e15)} fF. No device has a negative one: the network is wrong — most often Rs, Rd and Ls with no cold point to place them (reference model-data, Pitfalls).");
+            int late = 0;
+            double least = 0;
+            foreach (var p in g.Driven)
+            {
+                var c = IntrinsicCapacitances(p, st.B(p));
+                if (!(c[4] > 0) || c[3] <= NegligibleCapacitance * g.EveryScale) continue;
+                late++;
+                least = Math.Min(least, -c[3] / c[4]);
+            }
+            if (late > 0)
+                lines.Add($"{who}the de-embedded transconductance delay τ = −Cm/Gm is negative at {late} of the {g.Driven.Length} saturated bias(es), down to " +
+                          $"{G(least * 1e12)} ps. No device answers before it is driven: a series inductance is too large — most often Ld — taking up the core's real delay (reference model-data, Pitfalls).");
         }
         return lines;
     }

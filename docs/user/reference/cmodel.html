@@ -399,8 +399,10 @@ named <code>0</code> is refused, and <code>0</code> inside the block is ground.<
 <li><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
 line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</li>
 <li><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
-(× N0/N), <code>perPeriphery</code> (× N·W/(N0·W0)), <code>perPeripheryInverse</code> (× N0·W0/(N·W)) or <code>perWidthPerFingerInverse</code>
-(× W·N0/(W0·N)), with <code>W</code> the instance's unit gate width and <code>W0</code> the base periphery's. The usual choice is the gate
+(× N0/N), <code>perPeriphery</code> (× N·W/(N0·W0)), <code>perPeripheryInverse</code> (× N0·W0/(N·W)), <code>perWidthPerFingerInverse</code>
+(× W·N0/(W0·N)), <code>perWidth</code> (× W/W0), <code>perEffectivePeriphery</code> (× N·(W+ΔW)/(N0·(W0+ΔW)), as the core) or
+<code>perEffectivePeripheryInverse</code> (its inverse), with <code>W</code> the instance's unit gate width, <code>W0</code> the base periphery's and
+ΔW its <code>WidthOffset</code> (0 when none is stated). The usual choice is the gate
 resistance <code>perWidthPerFingerInverse</code>, source and drain resistances <code>perPeripheryInverse</code>, intrinsic capacitances
 <code>perPeriphery</code>, and pad capacitances and inductances <code>fixed</code>. A rule naming no variable is refused.</li>
 <li><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other

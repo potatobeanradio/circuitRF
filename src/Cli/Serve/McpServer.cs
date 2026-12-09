@@ -386,9 +386,9 @@ internal sealed class McpServer
                 "(common-gate). A switch runs at Vds near 0 in both polarities: give the data on and off states there. " +
                 "Common drain is refused. The model places as any other: ComposedFET:X1 g d s File=<f.cmodel>.\n" +
                 // Traps a switch's data sets, every S point at Vds 0, found fitting real switches.
-                "A switch's S data is all at Vds 0, which changes four defaults. Network: method=ColdFet (MultiBias needs " +
-                "S at an active bias point) with Fit.PinchOffCds true: a switch's off state is mostly drain-source " +
-                "capacitance, and without it the pinch-off core has none, so the fit puts it all in Cpd outside Ld + Ls, " +
+                "A switch's S data is all at Vds 0, which changes three defaults. Network: method=ColdFet (MultiBias needs " +
+                "S at an active bias point), keeping Fit.PinchOffCds at its default true: a switch's off state is mostly drain-source " +
+                "capacitance, and with it false the pinch-off core has none, so the fit puts it all in Cpd outside Ld + Ls, " +
                 "where on the larger sizes it resonates in band; lock Lg and Rg, which nothing sees behind the bias resistor; for a symmetric " +
                 "cell tie Rd to Rs and Ld to Ls (\"Tie\": {\"To\": \"Rs\", \"Factor\": 1}); Rgb may be left free within " +
                 "its tolerance. Charge: Qg and Qd Method Equation, Template Depletion: a trained charge on one Vds line " +

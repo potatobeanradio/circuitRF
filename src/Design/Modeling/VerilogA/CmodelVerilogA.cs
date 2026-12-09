@@ -354,6 +354,9 @@ public static class CmodelVerilogA
                                   PeripheryScaling.PerPeriphery => ", scaled x N*W/(N0*W0) (perPeriphery)",
                                   PeripheryScaling.PerPeripheryInverse => ", scaled x N0*W0/(N*W) (perPeripheryInverse)",
                                   PeripheryScaling.PerWidthPerFingerInverse => ", scaled x W*N0/(W0*N) (perWidthPerFingerInverse)",
+                                  PeripheryScaling.PerWidth => ", scaled x W/W0 (perWidth)",
+                                  PeripheryScaling.PerEffectivePeriphery => ", scaled x N*(W+dW)/(N0*(W0+dW)) (perEffectivePeriphery)",
+                                  PeripheryScaling.PerEffectivePeripheryInverse => ", scaled x N0*(W0+dW)/(N*(W+dW)) (perEffectivePeripheryInverse)",
                                   _ => "",
                               });
                 }
@@ -841,7 +844,7 @@ public static class CmodelVerilogA
             sb.Append(dw == 0
                 ? $"    kN = (N/{Num0(_n0)}.0)*(W/{Operand(_w0)});\n"
                 : $"    kN = (N/{Num0(_n0)}.0)*((W + {Operand(dw)})/{Operand(_w0 + dw)});   // the core's width offset {Ascii(model.BasePeriphery.WidthOffset!)} added to each finger\n");
-            foreach (string s in network!.ScalingStatements(_n0, Operand(_w0))) sb.Append($"    {s}\n");
+            foreach (string s in network!.ScalingStatements(_n0, Operand(_w0), Operand(dw))) sb.Append($"    {s}\n");
         }
 
         private void Temperature(StringBuilder sb)

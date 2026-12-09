@@ -17,8 +17,13 @@ public sealed class CurrentFitAnnTests(ITestOutputHelper output)
     {
         var (doc, data, intrinsic) = SyntheticFetData.IvDocument(SyntheticFetData.Iv(SyntheticFetData.IvVgs, SyntheticFetData.IvVds));
         // One start per network, and 2000 iterations for the gate current, keep this inside the routine tier; the defaults
-        // (three starts, 6000 iterations) only fit closer. The tolerances below are for these settings.
-        var settings = CurrentFitSettings.Default with { Restarts = 1, Ig = new CurrentConstituentSettings { MaxIterations = 2000 } };
+        // (three starts, 6000 iterations) only fit closer. The tolerances below are for these settings, and for the network
+        // alone: the conductance floor, on by default, costs this smooth truth accuracy at the knee (3.3 % of the range at
+        // one start, 2.4 % at three; src/Design/RESOLVED.md), and FloorPointsTests holds the floor itself.
+        var settings = CurrentFitSettings.Default with
+        {
+            Restarts = 1, Ig = new CurrentConstituentSettings { MaxIterations = 2000 }, ConductanceFloor = false,
+        };
         return (doc, CurrentFit.Run(doc, data, intrinsic, settings));
     });
 

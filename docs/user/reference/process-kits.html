@@ -597,6 +597,21 @@ network value gets the rule that carries the base value to every other size with
 <td><code>W·N0/(W0·N)</code></td>
 <td>gate resistance</td>
 </tr>
+<tr>
+<td><code>perWidth</code></td>
+<td><code>W/W0</code></td>
+<td>a feed that runs the finger's length</td>
+</tr>
+<tr>
+<td><code>perEffectivePeriphery</code></td>
+<td><code>N·(W + ΔW)/(N0·(W0 + ΔW))</code></td>
+<td>as the core, with its width offset</td>
+</tr>
+<tr>
+<td><code>perEffectivePeripheryInverse</code></td>
+<td><code>N0·(W0 + ΔW)/(N·(W + ΔW))</code></td>
+<td>source and drain resistances with a width offset</td>
+</tr>
 </tbody>
 </table>
 <p>Run it with <code>dryRun=true</code> first and read each line: the rule, its RMS error across the sizes, the next

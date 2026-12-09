@@ -288,14 +288,14 @@ public sealed record CurrentFitSettings
     /// </summary>
     public bool SConductance { get; init; }
     /// <summary>
-    /// An ANN <c>Id</c>'s gm and gds are held at or above zero at forward drain voltages wherever the device dissipates
-    /// little (<see cref="CurrentFit.FloorPower"/> of the data's largest), at points spread through the data's hull — between
-    /// the measured gate-voltage lines as well as on them. Without it a network can dip between two lines that are both
-    /// fitted well, or rise and fall again between two drain voltages in pinch-off, which no data point sees. Off by default:
-    /// on a switch family it removed every such dip but also pulled the knee of the 0.5 V drain line 50 mA short of its data,
-    /// on every start (src/Design/RESOLVED.md).
+    /// An ANN <c>Id</c>'s gm (at forward drain voltage) and gds (at either) are held at or above zero wherever the device
+    /// dissipates little (<see cref="CurrentFit.FloorPower"/> of the data's largest), at points spread through the data's hull
+    /// — between the measured gate-voltage lines as well as on them. Without it a network can dip between two lines that are
+    /// both fitted well, or rise and fall again between two drain voltages, which no data point sees; just under vds = 0 that
+    /// is a second DC solution the circuit finds, tens of milliamps from a line measured at none. On by default; off, the
+    /// step reports where the trained current has a negative conductance (src/Design/RESOLVED.md).
     /// </summary>
-    public bool ConductanceFloor { get; init; }
+    public bool ConductanceFloor { get; init; } = true;
 
     public static CurrentFitSettings Default { get; } = new();
 
@@ -323,7 +323,7 @@ public sealed record CurrentFitSettings
             Dispersion = o["Dispersion"] is { } dn ? DispersionFitSettings.Parse(dn, $"{f}.Dispersion") : null,
             Extrapolation = CurrentConstituentSettings.Enum<ExtrapolationMode>(o, "Extrapolation", f) ?? ExtrapolationMode.Local,
             SConductance = Bool(o, "SConductance", $"{f}.SConductance"),
-            ConductanceFloor = Bool(o, "ConductanceFloor", $"{f}.ConductanceFloor"),
+            ConductanceFloor = o["ConductanceFloor"] is null || Bool(o, "ConductanceFloor", $"{f}.ConductanceFloor"),
         };
         if (s.Extrapolation == ExtrapolationMode.Global)
             throw new CmcFormatException($"{f}.Extrapolation", "'Global' is the law of models written before the local one; a fit is Local or Tangent.");
@@ -352,7 +352,7 @@ public sealed record CurrentFitSettings
         if (Dispersion is { } d) o["Dispersion"] = d.ToJson();
         if (Extrapolation != ExtrapolationMode.Local) o["Extrapolation"] = Extrapolation.ToString();
         if (SConductance) o["SConductance"] = true;
-        if (ConductanceFloor) o["ConductanceFloor"] = true;
+        if (!ConductanceFloor) o["ConductanceFloor"] = false;
         return o;
     }
 

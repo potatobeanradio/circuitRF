@@ -113,7 +113,7 @@ public static class DeviceSizes
 
     /// <summary>A rule's factor at <paramref name="size"/> for a network written at <paramref name="b"/>.</summary>
     public static double Factor(string rule, DeviceSize size, DeviceSize b) =>
-        PeripheryScaling.Factor(rule, size.Fingers, b.Fingers, size.UnitWidth / b.UnitWidth);
+        PeripheryScaling.Factor(rule, size.Fingers, b.Fingers, size.UnitWidth / b.UnitWidth, b.WidthOffset / b.UnitWidth);
 
     /// <summary>
     /// The network values at <paramref name="size"/>: each of <paramref name="values"/> (base SI, at the base) multiplied by

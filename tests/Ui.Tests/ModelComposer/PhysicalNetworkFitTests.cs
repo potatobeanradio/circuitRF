@@ -16,21 +16,21 @@ public sealed class PhysicalNetworkFitTests(ITestOutputHelper output)
 {
     private static readonly double[] Freqs = [1e9, .. Enumerable.Range(1, 20).Select(i => i * 2e9)];
 
-    private NetworkFitResult Fit(double cpdiAboveTruth)
+    private NetworkFitResult Fit(double cpdiAboveTruth, string variable = "Cpdi")
     {
         var data = SyntheticFetData.Biased(ComposedTestModels.GanNetwork, "gan", Freqs, 1e-4,
             [SyntheticFetData.PinchOffPoint, SyntheticFetData.ForwardPoint(ForwardVariant.Extreme), .. SyntheticFetData.ActivePoints]);
         var settings = new NetworkFitSettings { Starts = 1, Budget = 100, Seed = 3 };
-        double truth = SyntheticFetData.Stock("gan-two-shell").Variables.Single(v => v.Name == "Cpdi").Value;
+        double truth = SyntheticFetData.Stock("gan-two-shell").Variables.Single(v => v.Name == variable).Value;
         var (cmc, doc) = SyntheticFetData.Document("gan-two-shell", settings, new Dictionary<string, double> { ["rg"] = 5.2 });
         var n = CmcExtrinsic.Network(doc);
         var vars = new Dictionary<string, NetworkVariableSettings>(n.Variables, StringComparer.Ordinal)
         {
-            ["Cpdi"] = n.Variables["Cpdi"] with { Value = truth + cpdiAboveTruth, Lock = true, Max = 1e-12 },
+            [variable] = n.Variables[variable] with { Value = truth + cpdiAboveTruth, Lock = true, Max = 1e-9 },
         };
         doc = CmcExtrinsic.With(doc, n with { Variables = vars });
         var r = NetworkFit.Run(cmc, doc, new Dictionary<string, NormalisedData> { ["bias"] = data });
-        output.WriteLine($"Cpdi {cpdiAboveTruth * 1e15:F0} fF above its truth: {string.Join(" | ", r.Notes)}");
+        output.WriteLine($"{variable} {cpdiAboveTruth:G3} above its truth: {string.Join(" | ", r.Notes)}");
         return r;
     }
 
@@ -53,5 +53,14 @@ public sealed class PhysicalNetworkFitTests(ITestOutputHelper output)
     {
         Assert.Contains(Fit(150e-15).Notes, x => x.Contains("the de-embedded Cds is negative", StringComparison.Ordinal));
         Assert.DoesNotContain(Fit(0).Notes, x => x.Contains("negative", StringComparison.Ordinal));
+    }
+
+    /// <summary>The same for the transconductance delay: with the drain inductance locked well above its truth the de-embedded
+    /// −Cm/Gm turns negative in saturation, and the fit says so; the truth's own delay (0.25 ps) is no report.</summary>
+    [Fact]
+    public void ANetworkThatLeavesTheDelayNegative_IsReported()
+    {
+        Assert.Contains(Fit(400e-12, "Ld").Notes, x => x.Contains("transconductance delay", StringComparison.Ordinal));
+        Assert.DoesNotContain(Fit(0, "Ld").Notes, x => x.Contains("transconductance delay", StringComparison.Ordinal));
     }
 }

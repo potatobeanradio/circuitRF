@@ -81,6 +81,8 @@ public static class ModelCliFixture
         doc = CurrentFit.WithSettings(doc, c with
         {
             Restarts = 1,
+            // A 6-neuron network trained 1500 iterations cannot meet the floor's thousands of bounds as well as the data.
+            ConductanceFloor = false,
             Id = c.Id with { Hidden = [6], MaxIterations = 1500 },
             Ig = c.Ig with { Hidden = [4], MaxIterations = 500 },
         });
