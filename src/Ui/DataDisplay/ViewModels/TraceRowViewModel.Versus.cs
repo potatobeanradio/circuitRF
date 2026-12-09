@@ -357,10 +357,7 @@ public partial class TraceRowViewModel
 
             foreach (var (bareName, cube) in ds.CubesIn(group))
             {
-                if (bareName is "Z0" or "ToneFreqs" or "MetaMixOrder") continue;
-                if (bareName.StartsWith("__", StringComparison.Ordinal)) continue;
-                if (bareName.EndsWith("Converged", StringComparison.Ordinal)) continue;
-                if (bareName.EndsWith("Residual", StringComparison.Ordinal)) continue;
+                if (IsBookkeepingCube(bareName)) continue;
                 if (cube.Rank == 0) continue;                       // a scalar cannot be an X axis
                 if (bareName is "S" or "Z" or "Y"
                     && NetworkMetrics.IsNetworkParamCubeSpec(ds, group == DataSet.DefaultGroup ? bareName : $"{group}.{bareName}"))
@@ -642,6 +639,8 @@ public partial class TraceRowViewModel
             {
                 AxisRole.KeepAsX       => $"{sl.AxisName} = X",
                 AxisRole.FamilyIterate => $"{sl.AxisName} = family",
+                // A linked pin moves with its source, so the index it last resolved to is not "fixed".
+                _ when sl.IsLinked     => $"{sl.AxisName} follows {sl.LinkName ?? "its link"}",
                 _                      => $"{sl.AxisName} = fixed at {PinnedDisplay(sl)}",
             });
         }

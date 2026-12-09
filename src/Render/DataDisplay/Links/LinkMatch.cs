@@ -201,6 +201,7 @@ public static class LinkMatch
             ? string.Join(" and ", value.Coordinates.Select(c => c.Unit.Length > 0 ? $"{c.Axis} ({c.Unit})" : c.Axis))
             : value.Scalar is { IsIndex: true } ? "0 or 1"
             : value.Scalar is { } s ? (s.Unit.Length > 0 ? $"a value in {s.Unit}" : "a plain value")
+            : value.Position is { ImpedancePlane: true } ? "an impedance"
             : value.Position is not null ? "a point on the Smith chart"
             : "nothing";
 

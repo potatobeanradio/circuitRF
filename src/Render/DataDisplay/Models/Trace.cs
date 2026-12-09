@@ -4382,7 +4382,9 @@ namespace CircuitRF.Render.DataDisplay
         /// <paramref name="portNumber"/> (0 when the Γ is not a port's) name that reference in the row.
         ///
         /// <para><b>The reference is always printed</b>, because the same Γ reads 72.7−j23.2 Ω against a 57+j19 Ω
-        /// port, 1.276−j0.073 on the chart and 63.8−j3.66 Ω against 50 Ω, and a bare number does not say which.</para>
+        /// port, 1.276−j0.073 on the chart and 63.8−j3.66 Ω against 50 Ω, and a bare number does not say which. The
+        /// one exception is <paramref name="coordinateIsImpedance"/>: on a rectangular impedance contour the marker's
+        /// position is the impedance itself, so the default reference adds nothing.</para>
         ///
         /// <para><b>Spelled with <see cref="Marker.FormatImpedanceComplex"/>, not <see cref="Marker.FormatComplex"/></b>
         /// — an impedance carries its OWN format, because it is not the quantity the trace plots. It used to borrow the
@@ -4390,7 +4392,7 @@ namespace CircuitRF.Render.DataDisplay
         /// "33.7 dB ∠-14° Ω" — a decibel impedance, which is not a quantity.</para>
         /// </summary>
         private (string Row, Complex Value) ImpedanceRow(string lead, Marker m, Complex gamma, Complex portZ,
-                                                         Complex portZ0, int portNumber)
+                                                         Complex portZ0, int portNumber, bool coordinateIsImpedance = false)
         {
             if (double.IsNaN(gamma.Real) || double.IsNaN(gamma.Imaginary)) return ($"{lead}=NaN", gamma);
             var chart = (Complex.One + gamma) / (Complex.One - gamma);
@@ -4410,7 +4412,11 @@ namespace CircuitRF.Render.DataDisplay
                 unit  = unit.Length == 0 ? "" : " S";
                 lead  = lead == "Z" ? "Y" : "admittance";
             }
-            return (DbFloor.Label(lead, m.FormatImpedanceComplex(value)) + unit + $" ({reference})", value);
+            // On a rectangular impedance plot the coordinate IS the impedance, so its own reference says nothing; any
+            // other reference the marker was asked to read against is still named.
+            bool omitReference = coordinateIsImpedance && m.ImpedanceReference == MarkerImpedanceReference.Port
+                                 && m.ImpedanceReferencePort is not > 0;
+            return (DbFloor.Label(lead, m.FormatImpedanceComplex(value)) + unit + (omitReference ? "" : $" ({reference})"), value);
 
             static string Ohms(Complex z) => ComplexStringHelper.Format(z, "G4") + " Ω";
         }
@@ -4420,9 +4426,10 @@ namespace CircuitRF.Render.DataDisplay
         /// loss and mismatch loss of <paramref name="gamma"/> — the Γ the trace plots, in its own reference — and the Q
         /// of the row's own value, |X|/R, which does depend on the chosen reference.
         /// </summary>
-        private List<string> ReflectionRows(string lead, Marker m, Complex gamma, Complex portZ, Complex portZ0, int portNumber)
+        private List<string> ReflectionRows(string lead, Marker m, Complex gamma, Complex portZ, Complex portZ0, int portNumber,
+                                            bool coordinateIsImpedance = false)
         {
-            var (row, value) = ImpedanceRow(lead, m, gamma, portZ, portZ0, portNumber);
+            var (row, value) = ImpedanceRow(lead, m, gamma, portZ, portZ0, portNumber, coordinateIsImpedance);
             var rows = new List<string> { row };
             if (m.Readouts == MarkerReadouts.None) return rows;
             double g = gamma.Magnitude;
@@ -4623,7 +4630,7 @@ namespace CircuitRF.Render.DataDisplay
                 // Z0 ContourImpedance uses on the Γ plane.
                 var cz0 = Z0 == Complex.Zero ? new Complex(50, 0) : Z0;
                 var gamma = cd.GammaPlane ? coord : RfHelpers.Z2G(coord / cz0);
-                var rows = ReflectionRows("Z", m, gamma, ContourImpedance(coord), cz0, 0);
+                var rows = ReflectionRows("Z", m, gamma, ContourImpedance(coord), cz0, 0, coordinateIsImpedance: !cd.GammaPlane);
                 coordinateIndices?.Add(lines.Count);
                 lines.Add((rows[0], false));
                 if (cd.GammaPlane)

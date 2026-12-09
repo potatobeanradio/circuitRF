@@ -347,7 +347,7 @@ public sealed class LinkedPlotsTests : IDisposable
         Assert.True(row.IsLinkable);
         row.IsLinked = true;
         var m1 = Assert.Single(row.LinkSources);
-        Assert.Equal("m1 — Smith 1, GammaLoad", m1.Label);
+        Assert.Equal("m1 — GammaLoad", m1.Label);
         row.SelectedLinkSource = m1;
 
         Assert.Equal(PoutRow(17), Ys(TraceAt(w, 1)));

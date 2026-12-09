@@ -526,8 +526,7 @@ public sealed partial class ControlInspectorViewModel : ObservableObject
         foreach (var group in ds.Groups)
             foreach (var (bare, cube) in ds.CubesIn(group))
             {
-                if (bare is "Z0" or "ToneFreqs" or "MetaMixOrder" || bare.StartsWith("__", StringComparison.Ordinal)) continue;
-                if (bare.EndsWith("Converged", StringComparison.Ordinal) || bare.EndsWith("Residual", StringComparison.Ordinal)) continue;
+                if (TraceRowViewModel.IsBookkeepingCube(bare)) continue;
                 if (bare is "I" or "INl" && cube.Axes.Any(a => a.Name == "node")) continue;
                 if (cube.Rank == 0 || LinkableAxes(cube).Count == 0) continue;
                 string name = group == DataSet.DefaultGroup || group == DataSet.MeasurementsGroup ? bare : $"{group}.{bare}";

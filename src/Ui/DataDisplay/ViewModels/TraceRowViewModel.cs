@@ -689,6 +689,19 @@ public partial class TraceRowViewModel : ViewModelBase
     // figures of merit — they must never appear in the contour metric picker. GammaLoad is the
     // termination coordinate (the Γ/Z plane itself), not a metric over it. (Measured .spl/.lpcwave
     // sources don't carry these, which is why the leak only showed on simulated LP runs.)
+    /// <summary>
+    /// A cube no picker offers — the trace's quantity, its vs X, a slider's bound quantity, or a seeded trace:
+    /// run metadata (<c>Z0</c>, <c>ToneFreqs</c>, <c>MetaMixOrder</c>, <c>__</c> side cubes), solver diagnostics
+    /// (<c>…Converged</c>, <c>…Residual</c>) and a load-pull's <c>IsTickle</c> flag for its prepended low-drive point.
+    /// Each can still be typed in the spec field. One rule for every picker, so a name hidden from one is hidden from
+    /// all of them.
+    /// </summary>
+    internal static bool IsBookkeepingCube(string bareName)
+        => bareName is "Z0" or "ToneFreqs" or "MetaMixOrder" or "IsTickle"
+           || bareName.StartsWith("__", StringComparison.Ordinal)
+           || bareName.EndsWith("Converged", StringComparison.Ordinal)
+           || bareName.EndsWith("Residual",  StringComparison.Ordinal);
+
     private static readonly HashSet<string> NonMetricCubes = new(StringComparer.Ordinal)
     {
         "GammaLoad", "Converged", "IsTickle", "StopCode", "PavlDbm",
@@ -3110,13 +3123,10 @@ public partial class TraceRowViewModel : ViewModelBase
 
                 foreach (var (bareName, cube) in ds.CubesIn(group))
                 {
-                    if (bareName == "Z0" || bareName == "ToneFreqs" || bareName == "MetaMixOrder" || bareName.StartsWith("__", StringComparison.Ordinal)) continue;
+                    if (IsBookkeepingCube(bareName)) continue;
                     // Default-group S belongs to the network/SNP path (Touchstone). S in a named analysis
                     // group is a simulated S cube (no SNP) — offer it as a first-class cube.
                     if (bareName == "S" && group == DataSet.DefaultGroup) continue;
-                    // Solver diagnostics — not offered in the picker; advanced users type them in the spec field.
-                    if (bareName.EndsWith("Converged", StringComparison.Ordinal) ||
-                        bareName.EndsWith("Residual",  StringComparison.Ordinal)) continue;
                     // Skip node-indexed current cubes (internal diagnostic / legacy guard).
                     bool isNodeIndexedCurrent =
                         (bareName == "I" || bareName == "INl")
@@ -3525,11 +3535,12 @@ public partial class TraceRowViewModel : ViewModelBase
         r.ShowLink(items, text, dangling, gone, canNew);
     }
 
-    /// <summary>The source's own reading, in brackets: its Γ on a Smith chart, else its value on the axis it shares.</summary>
+    /// <summary>The source's own reading, in brackets: its position in its own plane (Γ, or Z on an impedance plot),
+    /// else its value on the axis it shares.</summary>
     private static string Reading(LinkValue v, string axisName)
     {
         if (v.Position is { } p)
-            return $" (Γ {p.Gamma.Magnitude:0.##}∠{p.Gamma.Phase * 180 / Math.PI:0}°)";
+            return $" ({p.Describe()})";
         var c = v.Coordinates.FirstOrDefault(x => x.Axis == axisName) ?? v.Coordinates.FirstOrDefault();
         return c is null ? "" : $" ({c.Axis} {LinkMatch.Format(c.Value, c.Unit)})";
     }
@@ -3732,6 +3743,23 @@ public partial class TraceRowViewModel : ViewModelBase
     /// Called by AxisRoleRowViewModel when a row is promoted to X.
     /// Silently demotes all other rows that were X to Pinned.
     /// </summary>
+    /// <summary>
+    /// Pins <paramref name="row"/> so it can follow a link. An X row hands X to the first other axis that can carry it
+    /// — that row's own X button, which demotes this one — since a flush alone would give X straight back to the first
+    /// eligible axis, which may be this one. A family row simply stops being one.
+    /// </summary>
+    internal void PinForLink(AxisRoleRowViewModel row)
+    {
+        if (row.IsFamily) { row.SetIsFamilySilent(false); FlushSliceAndRebuild(); return; }
+        if (!row.IsX) return;
+        var next = AxisRoles.FirstOrDefault(r => !ReferenceEquals(r, row) && !r.IsFamily
+                                                 && r.AxisName is not ("node" or "branch" or "opvar"))
+                ?? AxisRoles.FirstOrDefault(r => !ReferenceEquals(r, row) && r.IsFamily);
+        if (next is null) { row.SetIsXSilent(false); FlushSliceAndRebuild(); return; }
+        if (next.IsFamily) next.SetIsFamilySilent(false);
+        next.IsX = true;   // OnAxisSetToX demotes this row, then the slice is written
+    }
+
     internal void OnAxisSetToX(AxisRoleRowViewModel newX)
     {
         foreach (var row in AxisRoles)

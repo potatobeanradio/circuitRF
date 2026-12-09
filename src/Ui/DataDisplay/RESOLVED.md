@@ -3030,3 +3030,34 @@ first. `_hoverPointerPressed` was set on every press and cleared only by this co
 selects a plot with panning locked is captured by `PlotContainerView`, so the release never arrived here and the hover
 stayed off until the display was reopened. A move with no button held now clears it. Checked headlessly with
 `--click` on the plot, then `--hover` on the trace.
+
+## The plot gripper jumped narrower on the first move of a drag (2026-12-08)
+
+Since the grip moved to the card's lower-right corner (`PlaceResizeHandle`, 1.9.7), it sits inside the canvas's
+right edge on a Rect plot, but `OnResizeMoved` still read the pointer's position as the canvas width, so a drag
+shrank the plot by the card inset at once. The size now follows the pointer's movement since the press
+(`_resizeStartPt`), scaled the same way, so the grip stays under the pointer whatever the inset.
+
+The trace card's axis rows use the identity row's columns (two equal halves, then a 26 px button column), so a
+pin's index or link picker lines up with the quantity combo and the link toggle with the axis button above it.
+
+**Which cubes a picker hides is one rule, `TraceRowViewModel.IsBookkeepingCube`** — the quantity list, the vs X list,
+the seeded trace and a slider's bound quantity each kept their own copy, so hiding `IsTickle` from the quantity list
+left it in the vs X list. Gate: `PlotVersusCardTests.BookkeepingCubes_AreInNeitherPicker`.
+
+## Following a marker without knowing the `@m1` syntax (2026-12-08)
+
+The link toggle only appeared on a PINNED row, and a picked trace's load axis is its X — so nobody could link a
+trace to a marker without first pressing Fix or typing `@m1`. `AxisRoleRowViewModel.ShowLinkToggle` shows it on
+every linkable row; on an X or family row it pins the axis first (`TraceRowViewModel.PinForLink` hands X to the
+next eligible axis through that axis's own X button — a bare flush would give X straight back to the first
+eligible axis, which may be this one), then picks the first source that fits. The reading under the picker was
+dropped (clutter); it is the picker's tooltip now.
+
+## The flyout inspector opened on the far side of the canvas (2026-12-08)
+
+It was anchored to the whole canvas (`ContentGrid`) with the plot's right edge as an OFFSET, placed
+`RightEdgeAlignedTop`. A plot panned partly off the right put that offset past the screen edge, and Avalonia's
+default constraint adjustment FLIPS the popup — mirroring the offset about the canvas, so the panel landed far away
+on the other side. `PlotControl.InspectorTopLeft` now chooses the corner from the plot's VISIBLE part (right of it,
+else left, else the roomier canvas edge) and the flyout uses `AnchorAndGravity` with Slide/Resize only, no flip.

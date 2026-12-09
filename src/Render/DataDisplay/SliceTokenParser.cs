@@ -191,13 +191,15 @@ public static class SliceTokenParser
     /// Whether a pinned axis may follow a link source. A LABEL axis — a node, a branch, a port pair, a WSProbe row or
     /// column, a category axis that names every entry — cannot in this series (R-ddl1-6): what a marker sits on is a
     /// point along a quantity, and "the nearest node" is not a question with an answer. Spectral axes (frequency,
-    /// harmonic order, a two-tone product) carry labels too and stay linkable.
+    /// harmonic order, a two-tone product) carry labels too and stay linkable. So do a load-pull's load and drive
+    /// axes: a simulated run labels each load with its impedance and each drive step with its power, which describes
+    /// the point rather than naming a category, and the load is exactly what a contour marker supplies.
     /// </summary>
     public static bool IsLinkableAxis(string axisName, string[]? axisLabels, int axisLength)
     {
         if (axisName is "node" or "branch" or "i" or "j" or "row" or "col" or "port") return false;
         if (axisLabels is { Length: > 0 } l && l.Length == axisLength
-            && axisName is not ("freq" or "harmonic" or "mixIndex")) return false;
+            && axisName is not ("freq" or "harmonic" or "mixIndex" or "gridPoint" or "pinStep")) return false;
         return true;
     }
 }

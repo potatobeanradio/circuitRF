@@ -121,6 +121,7 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowPinPicker));
         OnPropertyChanged(nameof(ShowIndexPicker));
         OnPropertyChanged(nameof(ShowLinkPicker));
+        OnPropertyChanged(nameof(ShowLinkToggle));
         OnPropertyChanged(nameof(IsRowVisible));
     }
 
@@ -135,6 +136,7 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowIndexPicker))]
     [NotifyPropertyChangedFor(nameof(ShowLinkPicker))]
     [NotifyPropertyChangedFor(nameof(IsRowVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowLinkToggle))]
     private bool _isX;
 
     [ObservableProperty]
@@ -142,6 +144,7 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowPinPicker))]
     [NotifyPropertyChangedFor(nameof(ShowIndexPicker))]
     [NotifyPropertyChangedFor(nameof(ShowLinkPicker))]
+    [NotifyPropertyChangedFor(nameof(ShowLinkToggle))]
     private bool _isFamily;
 
     [ObservableProperty]
@@ -182,6 +185,13 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
     /// <summary>The followed source's name as last seen.</summary>
     public string? LinkName { get; internal set; }
 
+    /// <summary>
+    /// The link toggle, on every linkable row — the X and family rows included, so a marker can be followed without
+    /// first knowing to Fix the axis or to type <c>@m1</c>. Turned on there, it pins the axis (<see cref="OnIsLinkedChanged"/>).
+    /// A surface shows it only where its picker is, since it pins every non-angle axis itself.
+    /// </summary>
+    public bool ShowLinkToggle => SurfaceMode ? ShowPinPicker : true;
+
     /// <summary>The index picker, on an unlinked pinned row.</summary>
     public bool ShowIndexPicker => ShowPinPicker && !IsLinked;
 
@@ -220,7 +230,16 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
     {
         if (_suppress) return;
         Gesture.Note("axis.link", $"{AxisName} -> {(value ? "link" : "index")}");
-        if (value) { _owner.RefreshLinkRow(this); return; }   // a source is chosen in the picker
+        if (value)
+        {
+            // From the X or family row: the axis becomes a pin first, handing X to another axis as its X button would.
+            if (!SurfaceMode && (IsX || IsFamily)) _owner.PinForLink(this);
+            _owner.RefreshLinkRow(this);
+            // One click is enough when a source fits — a marker on this loadpull's contours, for its load axis.
+            if (LinkId is null && LinkSources.FirstOrDefault(i => i.Matches && i.IsEnabled) is { } fit)
+                SelectedLinkSource = fit;
+            return;
+        }
         LinkId = null; LinkName = null;
         _owner.FlushSliceAndRebuild();
     }

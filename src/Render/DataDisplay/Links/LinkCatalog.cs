@@ -49,7 +49,8 @@ public static class LinkCatalog
         {
             string id = site.Marker.Id.ToString("D");
             var value = MarkerLinkSource.Resolve(site, sources);
-            bool matches = axis is not null && LinkMatch.Match(value, axis, 0, data).IsLive;
+            bool matches = axis is not null && (LinkMatch.Match(value, axis, 0, data).IsLive
+                                                || LoadpullLinks.Fits(value, consumer, axis));
             items.Add(new LinkSourceItem(id, site.Marker.Name, Where(doc, site, tab), matches,
                                          LinkMatch.Supplies(value), WouldCycle(doc, consumer, sliceIndex, id)));
         }
@@ -144,8 +145,20 @@ public static class LinkCatalog
         return tabIndex == fromTab ? name : $"{doc.Tabs[tabIndex].Name} ▸ {name}";
     }
 
-    private static string Where(LinkDocument doc, LinkDocument.MarkerSite site, int fromTab)
-        => $"{PlotName(doc, site.TabIndex, site.Plot, fromTab)}, {LinkGraph.NameOf(site.Trace)}";
+    /// <summary>
+    /// Where a marker is, for a marker picker: the trace it sits on, after the plot's title when the user gave it one
+    /// and the tab's name when it is on another tab. Never the generated "Rect 1" — no plot shows that name, so it says
+    /// nothing to anyone picking a marker.
+    /// </summary>
+    public static string MarkerWhere(LinkDocument doc, LinkDocument.MarkerSite site, int fromTab)
+    {
+        var plot = site.Plot;
+        string trace = LinkGraph.NameOf(site.Trace);
+        string at = plot.CustomTitleOn && !string.IsNullOrWhiteSpace(plot.CustomTitle) ? $"{plot.CustomTitle}, {trace}" : trace;
+        return site.TabIndex == fromTab ? at : $"{doc.Tabs[site.TabIndex].Name} ▸ {at}";
+    }
+
+    private static string Where(LinkDocument doc, LinkDocument.MarkerSite site, int fromTab) => MarkerWhere(doc, site, fromTab);
 }
 
 /// <summary>Copy and paste of linked plots (R-ddl2-7).</summary>

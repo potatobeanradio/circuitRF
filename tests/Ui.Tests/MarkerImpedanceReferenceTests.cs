@@ -350,7 +350,8 @@ public sealed class MarkerImpedanceReferenceTests : IDisposable
         string ZRow() => t.BuildMarkerBoxLines(m, FreqUnit.GHz, plotTraces: [t]).Select(l => l.Text).Single(l => l.StartsWith("Z="));
 
         var zOhms = gammaPlane ? 50 * Chart(c) : c;
-        Assert.Equal($"Z={m.FormatImpedanceComplex(zOhms)} Ω (50 Ω)", ZRow());
+        // On a rectangular impedance plot the coordinate is the impedance, so its own reference is not named.
+        Assert.Equal($"Z={m.FormatImpedanceComplex(zOhms)} Ω" + (gammaPlane ? " (50 Ω)" : ""), ZRow());
         m.ImpedanceReference = MarkerImpedanceReference.Chart;
         Assert.Equal($"Z={m.FormatImpedanceComplex(gammaPlane ? Chart(c) : RfHelpers.G2Z(RfHelpers.Z2G(c / 50)))} (chart)", ZRow());
     }

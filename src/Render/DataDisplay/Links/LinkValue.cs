@@ -9,6 +9,7 @@
 //  without any consumer learning what a control is.
 // ================================================================
 
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -39,13 +40,25 @@ public sealed record LinkCoordinate(
 /// <param name="Node">The <c>gridPoint</c> a snapped marker sits on, when its trace says so directly.</param>
 /// <param name="Kernel">The RBF kernel the source's contours fit with — a synthesised read uses the same.</param>
 /// <param name="Smooth">That fit's smoothing.</param>
+/// <param name="ImpedancePlane">The marker sits on a rectangular impedance plot, not a Γ plane: what it reads, and what
+/// every reading of it says, is its impedance.</param>
 public sealed record LinkPosition(
     Complex Gamma, Complex ReferenceZ0, bool Snapped,
     string? SourcePath = null, string? Group = null, int FreqIndex = 0, int? Node = null,
-    RfCore.Loadpull.RbfKernel Kernel = RfCore.Loadpull.RbfKernel.Multiquadric, double Smooth = 1e-3)
+    RfCore.Loadpull.RbfKernel Kernel = RfCore.Loadpull.RbfKernel.Multiquadric, double Smooth = 1e-3,
+    bool ImpedancePlane = false)
 {
     /// <summary>The load as an impedance.</summary>
     public Complex Z => ReferenceZ0 * (1 + Gamma) / (1 - Gamma);
+
+    /// <summary>The position in the plane its marker is on: <c>Z 71.95+j45.03 Ω</c> on an impedance plot,
+    /// <c>Γ 0.39∠44°</c> on a Γ plane. The one spelling the trace card, a trace's label and its readouts share.</summary>
+    public string Describe()
+    {
+        if (!ImpedancePlane) return $"Γ {Gamma.Magnitude:0.##}∠{Gamma.Phase * 180 / Math.PI:0}°";
+        var z = Z;
+        return $"Z {z.Real:0.##}{(z.Imaginary < 0 ? "−" : "+")}j{Math.Abs(z.Imaginary):0.##} Ω";
+    }
 
     public bool IsLoadpull => SourcePath is not null;
 }

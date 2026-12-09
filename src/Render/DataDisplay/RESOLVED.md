@@ -1408,3 +1408,37 @@ included, though one number is exactly a Table cell and a rank-0 cube already sh
 number now comes back with no X, and `TraceResolve` hands it to `Trace.SetScalarCubeData`, the scalar-cube path,
 so it is the same one-column cell with the same `vs` refusal. Rect, Smith and Polar keep the refusal.
 Gate: `DataDisplayExtrasTests.Reductions_AsTableTraces_OnATouchstoneFile_EqualTheFile`.
+
+## A typed `@m1` on a simulated load-pull's load axis was refused (2026-12-08)
+
+`SliceTokenParser.IsLinkableAxis` treats an axis whose every entry carries a label as a CATEGORY axis (nodes,
+branches) and refuses a link on it. The loadpull engine labels `gridPoint` with each load's impedance and
+`pinStep` with each drive's power, so on a real run `Gt_dB[@m1, :]` was refused with "names its entries", the
+link toggle on the gridPoint row was hidden, and Link plots ▸ skipped the trace. The off-grid gates never saw it:
+their fixture built `gridPoint` with no labels. Those labels describe a point, as `freq`'s do, so `gridPoint` and
+`pinStep` join the spectral axes as linkable, and the fixture now labels both axes the way the engine does.
+Gate: `LoadpullOffGridLinkTests.TypedLink_OnLabelledLoadAxis_IsAccepted` plus every off-grid gate on labelled axes.
+
+A trace whose commit had failed under this refusal was saved with no `CubeName`; `LoadpullLinks.SameLoadpull`
+needs it, so such a file resolves the link only after the spec is committed again.
+
+**On a rectangular impedance contour the marker's Z row no longer names the reference.** The coordinate there is
+the impedance, so "(50 Ω)" added nothing. Only the default Port reference is dropped (`ImpedanceRow`'s
+`coordinateIsImpedance`); a Chart, Value or other-port reference is still named, and a Γ-plane contour keeps it.
+
+## A marker on an impedance plot was read back as a Γ (2026-12-08)
+
+`LinkPosition` carried only Γ, so every place that echoed a followed marker — the trace card's link reading, a
+synthesised drive-up's label (`interpolated, Γ 0.39∠44°`, which is also the Y-axis title and every downstream marker
+box's row) and a display variable — printed Γ even for a marker on a RECTANGULAR contour, where the user placed it
+by impedance. `LinkPosition.ImpedancePlane` (set from `!cd.GammaPlane` in `LoadpullLinks.PositionOf`) now records
+the plane and `LinkPosition.Describe()` is the one spelling: `Z 71.95+j45.03 Ω` there, `Γ …` on a Smith/Polar.
+
+**A contour marker did not count as fitting a load axis.** `LinkCatalog.For` judged a source by
+`LinkMatch.Match`, a match by value along the axis, and a loadpull's `gridPoint` holds impedance labels, so a
+marker that `LoadpullLinks.Read` resolves without trouble was listed as a misfit. `LoadpullLinks.Fits` (same
+loadpull, `gridPoint`) is now part of the test, which is what lets the card's link toggle pick it on one click.
+
+**Marker pickers no longer name a plot by its generated "Rect 1".** No plot shows that name. `LinkCatalog.MarkerWhere`
+is the trace the marker is on, after the plot's title only when the user set one; the trace card's picker and a
+table's marker picker share it. The marker's own *Link plots ▸* menu still lists TARGET plots by `PlotName`.

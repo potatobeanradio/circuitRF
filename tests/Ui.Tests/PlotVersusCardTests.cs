@@ -86,6 +86,24 @@ public sealed class PlotVersusCardTests
 
     // ── 1. The picker flow: one choice ───────────────────────────────────────
 
+    /// <summary>A load-pull's IsTickle flag is bookkeeping: neither the quantity list nor the vs X list offers it.</summary>
+    [Fact]
+    public async Task BookkeepingCubes_AreInNeitherPicker()
+    {
+        var ds = MakeDs();
+        ds.Add("IsTickle", new DataCube(new[] { ds["Gain"].Axes[0] }, new[] { 1.0, 0, 0, 0, 0 }));
+        var (path, lib) = await ExportAndLoad(ds, "tickle");
+        try
+        {
+            var card = BuildCard(lib, path, "Gain");
+            card.VersusEnabled = true;
+            Assert.DoesNotContain(card.AvailableSignals, s => s.CubeName == "IsTickle");
+            Assert.NotEmpty(card.XSignals);
+            Assert.DoesNotContain(card.XSignals, s => s.CubeName == "IsTickle");
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task TickingVsX_PicksAnXQuantity_AndWritesTheSpec()
     {

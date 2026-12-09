@@ -884,6 +884,8 @@
                                         <Button Grid.Column="3"
                                                 Command="{Binding ToggleSecondaryAxisCommand}"
                                                 IsVisible="{Binding IsRectPlot}"
+                                                Width="26"
+                                                HorizontalContentAlignment="Center"
                                                 Padding="3,2"
                                                 Margin="0,0,0,0"
                                                 ToolTip.Tip="Toggle right Y axis">
@@ -1523,69 +1525,77 @@
                                                       ItemsSource="{Binding AxisRoles}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:AxisRoleRowViewModel">
-                                                    <Grid ColumnDefinitions="70,Auto,Auto,Auto,*,Auto,Auto"
-                                                          IsVisible="{Binding IsRowVisible}"
+                                                    <!-- The same columns as the identity row above — two equal halves, then a
+                                                         26 px button column — so a pin's picker starts and ends where the
+                                                         quantity combo does and the link toggle sits under the axis button. -->
+                                                    <Grid IsVisible="{Binding IsRowVisible}"
                                                           Margin="0,0,0,2">
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="{Binding AxisLabel}"
-                                                                   Classes="label"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   ToolTip.Tip="{Binding AxisLabel}"/>
-                                                        <!-- X / Fam / Fix are hidden on a 3D
-                                                             surface: it opens both angle axes whole
-                                                             and pins the rest whatever the slice
-                                                             says, so all three were inert there.
-                                                             The surface's OWN two angle rows go
-                                                             further and are not shown at all
-                                                             (IsRowVisible) — nothing was left on
-                                                             them. See AxisRoleRowViewModel. -->
-                                                        <Button Grid.Column="1"
-                                                                Classes="seg-btn"
-                                                                Classes.active="{Binding IsX}"
-                                                                Command="{Binding SetXCommand}"
-                                                                IsEnabled="{Binding IsRoleToggleable}"
-                                                                IsVisible="{Binding ShowRoleButtons}"
-                                                                Padding="6,2"
-                                                                ToolTip.Tip="Use as X axis">
-                                                            <TextBlock Text="X" FontSize="10"/>
-                                                        </Button>
-                                                        <Button Grid.Column="2"
-                                                                Classes="seg-btn"
-                                                                Classes.active="{Binding IsFamily}"
-                                                                Command="{Binding SetFamilyCommand}"
-                                                                IsEnabled="{Binding IsRoleToggleable}"
-                                                                IsVisible="{Binding ShowRoleButtons}"
-                                                                Padding="6,2"
-                                                                ToolTip.Tip="Sweep this axis as a family of curves (one curve per value)">
-                                                            <TextBlock Text="Fam" FontSize="10"/>
-                                                        </Button>
-                                                        <Button Grid.Column="3"
-                                                                Classes="seg-btn"
-                                                                Classes.active="{Binding IsPinned}"
-                                                                Command="{Binding SetPinnedCommand}"
-                                                                IsEnabled="{Binding IsRoleToggleable}"
-                                                                IsVisible="{Binding ShowRoleButtons}"
-                                                                Padding="6,2"
-                                                                Margin="0,0,4,0"
-                                                                ToolTip.Tip="Fix this axis to a single value">
-                                                            <TextBlock Text="Fix" FontSize="10"/>
-                                                        </Button>
-                                                        <ComboBox Grid.Column="4"
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" MinWidth="160"/>
+                                                            <ColumnDefinition Width="*" MinWidth="60"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="26"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+                                                            <TextBlock Width="70"
+                                                                       VerticalAlignment="Center"
+                                                                       Text="{Binding AxisLabel}"
+                                                                       Classes="label"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding AxisLabel}"/>
+                                                            <!-- X / Fam / Fix are hidden on a 3D surface: it opens both angle axes whole
+                                                                 and pins the rest whatever the slice says, so all three were inert there.
+                                                                 The surface's OWN two angle rows go further and are not shown at all
+                                                                 (IsRowVisible) — nothing was left on them. See AxisRoleRowViewModel. -->
+                                                            <Button Classes="seg-btn"
+                                                                    Classes.active="{Binding IsX}"
+                                                                    Command="{Binding SetXCommand}"
+                                                                    IsEnabled="{Binding IsRoleToggleable}"
+                                                                    IsVisible="{Binding ShowRoleButtons}"
+                                                                    Padding="6,2"
+                                                                    ToolTip.Tip="Use as X axis">
+                                                                <TextBlock Text="X" FontSize="10"/>
+                                                            </Button>
+                                                            <Button Classes="seg-btn"
+                                                                    Classes.active="{Binding IsFamily}"
+                                                                    Command="{Binding SetFamilyCommand}"
+                                                                    IsEnabled="{Binding IsRoleToggleable}"
+                                                                    IsVisible="{Binding ShowRoleButtons}"
+                                                                    Padding="6,2"
+                                                                    ToolTip.Tip="Sweep this axis as a family of curves (one curve per value)">
+                                                                <TextBlock Text="Fam" FontSize="10"/>
+                                                            </Button>
+                                                            <Button Classes="seg-btn"
+                                                                    Classes.active="{Binding IsPinned}"
+                                                                    Command="{Binding SetPinnedCommand}"
+                                                                    IsEnabled="{Binding IsRoleToggleable}"
+                                                                    IsVisible="{Binding ShowRoleButtons}"
+                                                                    Padding="6,2"
+                                                                    Margin="0,0,4,0"
+                                                                    ToolTip.Tip="Fix this axis to a single value">
+                                                                <TextBlock Text="Fix" FontSize="10"/>
+                                                            </Button>
+                                                        </StackPanel>
+                                                        <ComboBox Grid.Column="1"
                                                                   IsVisible="{Binding ShowIndexPicker}"
                                                                   ItemsSource="{Binding PinOptions}"
                                                                   SelectedIndex="{Binding PinIndex, Mode=TwoWay}"
+                                                                  Margin="0,0,3,0"
                                                                   HorizontalAlignment="Stretch"/>
                                                         <!-- brief-ddl-2 R-ddl2-1: a pin that follows a link source.
                                                              The picker lists every source in the display — the ones
                                                              that fit this axis first, then the ones that do not,
-                                                             then (greyed) the ones that would close a cycle; the line
-                                                             under it reads what the link resolved to. A source that is
-                                                             gone shows the chip (R-ddl2-5) instead of a reading. -->
-                                                        <StackPanel Grid.Column="4"
+                                                             then (greyed) the ones that would close a cycle. A source
+                                                             that is gone shows the chip (R-ddl2-5) under it. -->
+                                                        <StackPanel Grid.Column="1"
                                                                     IsVisible="{Binding ShowLinkPicker}"
+                                                                    Margin="0,0,3,0"
                                                                     Spacing="1">
+                                                            <!-- What the link resolved to (@m1 → interpolated (Z …)) is the
+                                                                 picker's tooltip, not a line under it: the row stays one line. -->
                                                             <ComboBox ItemsSource="{Binding LinkSources}"
                                                                       SelectedItem="{Binding SelectedLinkSource, Mode=TwoWay}"
+                                                                      ToolTip.Tip="{Binding LinkText}"
                                                                       PlaceholderText="{Binding LinkPlaceholder}"
                                                                       HorizontalAlignment="Stretch">
                                                                 <ComboBox.ItemContainerTheme>
@@ -1603,11 +1613,6 @@
                                                                     </DataTemplate>
                                                                 </ComboBox.ItemTemplate>
                                                             </ComboBox>
-                                                            <TextBlock Classes="label"
-                                                                       IsVisible="{Binding !IsDangling}"
-                                                                       Text="{Binding LinkText}"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       ToolTip.Tip="{Binding LinkText}"/>
                                                             <Border IsVisible="{Binding IsDangling}"
                                                                     Classes="linkChip"
                                                                     CornerRadius="3"
@@ -1628,7 +1633,7 @@
                                                             </Border>
                                                         </StackPanel>
                                                         <!-- Eye: reveal unlabeled nodes / device-port branches. Tied to the pin selector. -->
-                                                        <Button Grid.Column="5"
+                                                        <Button Grid.Column="2"
                                                                 Classes="seg-btn"
                                                                 Classes.active="{Binding $parent[ItemsControl].DataContext.ShowAll}"
                                                                 Command="{Binding $parent[ItemsControl].DataContext.ToggleShowAllCommand}"
@@ -1638,17 +1643,16 @@
                                                             <mi:MaterialIcon Kind="Eye" Width="14" Height="14"/>
                                                         </Button>
                                                         <!-- Link toggle: off is the index, on follows a source.
-                                                             Its column is always reserved on a pinned row, so turning
-                                                             it on never moves the controls beside it. -->
-                                                        <Panel Grid.Column="6"
-                                                               IsVisible="{Binding IsLinkable}"
-                                                               Width="29">
+                                                             Its column is always reserved, so turning it on never
+                                                             moves the controls beside it. -->
+                                                        <Panel Grid.Column="3"
+                                                               IsVisible="{Binding IsLinkable}">
                                                             <ToggleButton Classes="seg-btn"
                                                                           IsChecked="{Binding IsLinked, Mode=TwoWay}"
-                                                                          IsVisible="{Binding ShowPinPicker}"
+                                                                          IsVisible="{Binding ShowLinkToggle}"
                                                                           VerticalAlignment="Top"
-                                                                          Width="26" Padding="3,2" Margin="3,0,0,0"
-                                                                          ToolTip.Tip="Follow a marker or a control instead of a fixed index">
+                                                                          Width="26" Padding="3,2"
+                                                                          ToolTip.Tip="Follow a marker or a control: this axis takes the value at the marker">
                                                                 <mi:MaterialIcon Kind="LinkVariant" Width="14" Height="14"/>
                                                             </ToggleButton>
                                                         </Panel>

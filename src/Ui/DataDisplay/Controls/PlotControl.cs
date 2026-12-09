@@ -1091,16 +1091,23 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             var view = new PlotInspectorView { DataContext = _inspectorVm, IsFlyout = true };
             _inspectorView = view;
 
-            var (flyoutAnchor, hOffset, vOffset) = ComputeStableAnchor(
-                new Point(Bounds.Width, 0), PlacementMode.RightEdgeAlignedTop);
+            var (flyoutAnchor, hOffset, vOffset) = ComputeInspectorPlacement();
 
             _inspectorFlyoutAnchor   = flyoutAnchor;
             _suppressInspectorDismiss = false;
 
+            // The top-left corner is placed exactly where ComputeInspectorPlacement chose, and the popup may only SLIDE to
+            // stay on screen: a flip mirrors the offset across the whole canvas and lands the panel on its far side.
             _inspectorFlyout = new Flyout
             {
                 Content              = view,
-                Placement            = PlacementMode.RightEdgeAlignedTop,
+                Placement            = PlacementMode.AnchorAndGravity,
+                PlacementAnchor      = Avalonia.Controls.Primitives.PopupPositioning.PopupAnchor.TopLeft,
+                PlacementGravity     = Avalonia.Controls.Primitives.PopupPositioning.PopupGravity.BottomRight,
+                PlacementConstraintAdjustment =
+                    Avalonia.Controls.Primitives.PopupPositioning.PopupPositionerConstraintAdjustment.SlideX
+                  | Avalonia.Controls.Primitives.PopupPositioning.PopupPositionerConstraintAdjustment.SlideY
+                  | Avalonia.Controls.Primitives.PopupPositioning.PopupPositionerConstraintAdjustment.ResizeY,
                 HorizontalOffset     = hOffset,
                 VerticalOffset       = vOffset,
                 ShowMode             = FlyoutShowMode.Standard,
@@ -3611,6 +3618,41 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         // ============================================================
         //  Stable flyout anchor helper
         // ============================================================
+
+        /// <summary>The flyout inspector's widest (its view's MaxWidth plus the flyout's own border and padding), DIPs.</summary>
+        private const double InspectorFlyoutWidth = 450;
+
+        /// <summary>
+        /// Where the flyout inspector's top-left corner goes, relative to the canvas (<see cref="ComputeStableAnchor"/>'s
+        /// anchor): beside the part of the plot that is on screen, never beside an edge that has been panned out of view.
+        /// </summary>
+        private (Control Anchor, double HOffset, double VOffset) ComputeInspectorPlacement()
+        {
+            var (anchor, _, _) = ComputeStableAnchor(default, PlacementMode.RightEdgeAlignedTop);
+            if (ReferenceEquals(anchor, this)) return (this, Bounds.Width, 0);
+            var topLeft = this.TranslatePoint(default, anchor) ?? default;
+            var at = InspectorTopLeft(new Rect(topLeft, Bounds.Size), anchor.Bounds.Size, InspectorFlyoutWidth);
+            return (anchor, at.X, at.Y);
+        }
+
+        /// <summary>
+        /// The inspector's top-left corner for a plot at <paramref name="plot"/> on a canvas of <paramref name="canvas"/>,
+        /// both in the canvas's coordinates. Only the plot's VISIBLE part counts — a plot half panned off screen would
+        /// otherwise put the panel beside an edge nobody can see. Right of it where the panel fits, else left of it,
+        /// else against whichever canvas edge leaves it more room; level with its visible top.
+        /// </summary>
+        internal static Point InspectorTopLeft(Rect plot, Size canvas, double width)
+        {
+            var view = new Rect(canvas);
+            var seen = plot.Intersect(view);
+            if (seen.Width <= 0 || seen.Height <= 0)   // wholly off screen: treat it as pressed against the nearer edge
+                seen = new Rect(Math.Clamp(plot.X, 0, canvas.Width), Math.Clamp(plot.Y, 0, canvas.Height), 0, 0);
+
+            double x = seen.Right + width <= canvas.Width ? seen.Right
+                     : seen.Left - width >= 0 ? seen.Left - width
+                     : canvas.Width - seen.Right >= seen.Left ? Math.Max(0, canvas.Width - width) : 0;
+            return new Point(x, Math.Max(0, seen.Top));
+        }
 
         private (Control Anchor, double HOffset, double VOffset) ComputeStableAnchor(
             Point localEdgePt, PlacementMode placement)

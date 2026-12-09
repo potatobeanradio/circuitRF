@@ -34,6 +34,7 @@ public partial class PlotContainerView : UserControl
     private bool   _isResizing;
     private double _resizeStartW;   // width  captured at OnResizePressed (for undo)
     private double _resizeStartH;   // height captured at OnResizePressed (for undo)
+    private Point  _resizeStartPt;  // pointer at OnResizePressed, in this container's coordinates
 
     private const double DragThreshold = 4.0;
 
@@ -510,6 +511,7 @@ public partial class PlotContainerView : UserControl
             _resizeStartW = vm.Width;
             _resizeStartH = vm.Height;
         }
+        _resizeStartPt = e.GetPosition(this);
 
         e.Pointer.Capture(_resizeHandle);
         e.Handled = true; // prevent move handler from also firing
@@ -517,10 +519,9 @@ public partial class PlotContainerView : UserControl
 
     // ---- Resize: move -----------------------------------------------
     //
-    //  Use the pointer's position relative to THIS container as the
-    //  target size.  This means the grip corner always tracks the mouse —
-    //  no drift — because we're treating position-within-container as
-    //  the desired (width, height) directly.
+    //  The size follows the pointer's MOVEMENT since the press, not its position: the grip sits at the
+    //  card's lower-right corner (PlaceResizeHandle), which on a Rect plot is inside the canvas's right
+    //  edge, so reading the position as the canvas width made the plot jump narrower on the first move.
     //
     //  e.GetPosition(this) is in screen pixels (zoomed).  Divide by
     //  ZoomLevel to convert back to logical/model coordinates.
@@ -532,13 +533,12 @@ public partial class PlotContainerView : UserControl
 
         var    pt      = e.GetPosition(this);
         double zoom    = vm.ZoomLevel > 0 ? vm.ZoomLevel : 1.0;
-        double leftPx  = vm.LeftLabelStrips.Count * vm.LabelStripViewWidth;
-        // The grip is at the CANVAS's right edge; a rectangular plot's canvas carries its extra Y-label
-        // columns outside its own width, in proportion to it (Plot.LabelColumnsOutside).
+        // A rectangular plot's canvas carries its extra Y-label columns outside its own width, in
+        // proportion to it (Plot.LabelColumnsOutside), so the canvas grows faster than Width does.
         var    plotM   = vm.PlotVM.Plot;
-        double targetW = (pt.X - leftPx) / zoom
+        double targetW = _resizeStartW + (pt.X - _resizeStartPt.X) / zoom
                        / (1.0 + plotM.LeftLabelExtraFraction + plotM.RightLabelExtraFraction);
-        double targetH = pt.Y / zoom;
+        double targetH = _resizeStartH + (pt.Y - _resizeStartPt.Y) / zoom;
 
         // Aspect lock applies ONLY to Rect plots, and ONLY when Shift is NOT held (design feedback:
         // Rect resizes at the configured "golden" ratio by default; Shift frees it). Tables and the

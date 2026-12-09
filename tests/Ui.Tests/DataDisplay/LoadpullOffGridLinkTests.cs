@@ -43,8 +43,11 @@ public sealed class LoadpullOffGridLinkTests : IDisposable
 
     private string Run()
     {
-        var grid = new Axis("gridPoint", [.. Enumerable.Range(0, N * N).Select(i => (double)i)]);
-        var pin  = new Axis("pinStep", Pins, "dBm");
+        // Labelled the way the engine labels a run's loads and drives (by impedance and by power): a link must not
+        // read those labels as a category axis.
+        var grid = new Axis("gridPoint", [.. Enumerable.Range(0, N * N).Select(i => (double)i)],
+                            labels: [.. Enumerable.Range(0, N * N).Select(g => (50 * (1 + Load(g)) / (1 - Load(g))).ToString())]);
+        var pin  = new Axis("pinStep", Pins, "dBm", [.. Pins.Select(p => $"{p:G4}")]);
         double[] Cube(Func<Complex, double, double> f)
         {
             var v = new double[N * N * NPin];
@@ -121,6 +124,53 @@ public sealed class LoadpullOffGridLinkTests : IDisposable
 
     private static IEnumerable<(double X, double Y)> Curve(Trace t)
         => t.CubeXValues!.Zip(t.CubeReal!).Where(p => p.First >= Pins[0] && p.First <= Pins[^1]);
+
+    /// <summary>A typed link on a run's labelled load and drive axes is accepted; a node axis still refuses one.</summary>
+    [Fact]
+    public void TypedLink_OnLabelledLoadAxis_IsAccepted()
+    {
+        var ds = DataSetImporter.Import(Run()).DataSet;
+        Assert.True(CubeTraceSpecParser.TryParse("Pout_dBm[@m1, :]", ds, out _, out var slice, out _, out var error), error);
+        Assert.True(slice![0].IsLinked);
+        Assert.Equal(SliceTokenParser.Kind.Invalid,
+                     SliceTokenParser.Parse("@m1", 3, ["a", "b", "c"], "node", out _).Kind);
+    }
+
+    /// <summary>A marker on a RECTANGULAR (impedance) contour fits the load axis of a trace on the same loadpull — so the
+    /// card's link toggle can pick it unaided — and the curve it gives reads as an impedance, not a Γ.</summary>
+    [Fact]
+    public async Task ContourMarker_OnAnImpedancePlot_FitsTheLoadAxis_AndReadsAsZ()
+    {
+        string npy = Run();
+        var z = new Complex(30, 12);   // between measured loads
+        var contour = new TraceConfig { SourcePath = npy,
+            ContourTrace = new ContourTraceConfig { MetricName = "Pout_dBm", LevelMode = ContourLevelMode.Count, LevelCount = 5 } };
+        contour.Markers.Add(new MarkerConfig { Id = M1.ToString("D"), Name = "m1", MarkerKind = MarkerKind.Contour,
+                                               PositionStaticX = (float)z.Real, PositionStaticY = (float)z.Imaginary });
+        var detail = new TraceConfig { SourcePath = npy, CubeName = "Gt_dB", Expression = "Gt_dB[@m1, :]",
+            CubeSlice = [new AxisSliceConfig { AxisName = "gridPoint", Role = AxisRole.PinToIndex, Link = M1.ToString("D"), LinkName = "m1" },
+                         new AxisSliceConfig { AxisName = "pinStep", Role = AxisRole.KeepAsX }] };
+        var config = new DataDisplayConfig
+        {
+            FormatVersion = DataDisplayConfig.CurrentFormatVersion, SelectedDataSource = npy,
+            Tabs = [new TabConfig { Plots = [
+                new PlotContainerConfig { PlotType = PlotType.Rect, Width = 400, Height = 300, Traces = [contour] },
+                new PlotContainerConfig { PlotType = PlotType.Rect, Left = 420, Width = 400, Height = 300, Traces = [detail] }] }],
+        };
+        string cdd = Path.Combine(_dir, "rectContour.cdd");
+        File.WriteAllText(cdd, JsonSerializer.Serialize(config, DataDisplayJson.Options));
+        var w = await OpenAsync(cdd);
+        var t = Detail(w);
+
+        var ds = DataSetImporter.Import(npy).DataSet;
+        var item = Assert.Single(LinkCatalog.For(w.BuildLinkDocument(), t, 0, ds["Gt_dB"].Axes[0], new LibraryDataSources(w.DataSourceLibrary)),
+                                 i => i.Name == "m1");
+        Assert.True(item.Matches);
+
+        string label = TraceLabeler.QuantityFor(t);
+        Assert.Contains("interpolated, Z 30+j12 Ω", label);
+        Assert.DoesNotContain("Γ", label);
+    }
 
     /// <summary>Gate 1: at a load the synthesised drive-up is the measured one; between four it is the truth, and lies
     /// between its neighbours.</summary>

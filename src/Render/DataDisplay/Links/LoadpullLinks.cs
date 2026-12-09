@@ -67,7 +67,8 @@ public static class LoadpullLinks
             // A contour on a Smith chart draws in Γ at the trace's reference; on a rectangular plot, in Z.
             Complex z = cd.GammaPlane ? t.Z0 * (1 + at) / (1 - at) : at;
             return new LinkPosition(ToStored(z), StoredZ0, m.ContourSnapped, path, group,
-                                    Math.Max(0, cd.FreqIndex), Kernel: cd.InterpKernel, Smooth: cd.Smoothing);
+                                    Math.Max(0, cd.FreqIndex), Kernel: cd.InterpKernel, Smooth: cd.Smoothing,
+                                    ImpedancePlane: !cd.GammaPlane);
         }
 
         if (site.Plot.PlotType == PlotType.Smith && IsLoadTrace(t, ds, out var lpGroup))
@@ -179,7 +180,7 @@ public static class LoadpullLinks
         string? standsFor = metricX == LoadpullSurface.SweepKeyName
             ? t.Slice?.Where(s => s.Role == AxisRole.KeepAsX).Select(s => s.AxisName).FirstOrDefault() : null;
         string xUnit = UnitOf(metricX);
-        string label = $"interpolated, Γ {pos.Gamma.Magnitude:0.##}∠{pos.Gamma.Phase * 180 / Math.PI:0}°";
+        string label = $"interpolated, {pos.Describe()}";
 
         double outside = surface.DistanceOutsideMeasured(freq, pos.Gamma);
         if (outside > 1e-9)
@@ -208,6 +209,11 @@ public static class LoadpullLinks
         notes.Add($"{sourceName} reads the nearest measured load, gridPoint {node} (|ΔΓ| {d:0.###}).");
         return ReadKind.Node;
     }
+
+    /// <summary>Whether <paramref name="value"/> is a position on the loadpull <paramref name="t"/> reads, offered to its
+    /// load axis — what <see cref="Read"/> answers, which the generic match by value cannot see.</summary>
+    internal static bool Fits(LinkValue value, Trace t, Axis axis)
+        => axis.Name == "gridPoint" && value.Position is { } pos && SameLoadpull(t, pos);
 
     /// <summary>Whether the consumer reads the same loadpull — the same file and the same group.</summary>
     private static bool SameLoadpull(Trace t, LinkPosition pos)

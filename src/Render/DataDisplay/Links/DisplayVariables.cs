@@ -116,6 +116,7 @@ public sealed partial class DisplayVariables
         var (scale, unit) = SiUnit.Split(c?.Unit);
         double? v = c is null ? null : c.Value * scale;
         string text = v is { } x ? LinkMatch.Format(x, unit)
+                    : value.Position is { ImpedancePlane: true } zp ? zp.Describe()
                     : value.Position is { } p ? $"Γ {p.Gamma.Real:0.###}{(p.Gamma.Imaginary < 0 ? "−" : "+")}j{Math.Abs(p.Gamma.Imaginary):0.###}"
                     : "";
         return new DisplayVariable(site.Marker.Id.ToString("D"), site.Marker.Name, DisplayVariableKind.Marker, site.TabIndex,

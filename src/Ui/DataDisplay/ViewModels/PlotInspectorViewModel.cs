@@ -730,7 +730,7 @@ public partial class PlotInspectorViewModel : ViewModelBase
         TableMarkers = [.. doc.Markers()
             .Where(site => LoadpullLinks.PositionOf(site, sources) is not null)
             .Select(site => new LinkSourceItem(site.Marker.Id.ToString("D"), site.Marker.Name,
-                $"{LinkCatalog.PlotName(doc, site.TabIndex, site.Plot, tab)}, {LinkGraph.NameOf(site.Trace)}",
+                LinkCatalog.MarkerWhere(doc, site, tab),
                 Matches: true, Supplies: "a load", CycleChain: null))];
         _settingTableMarker = true;
         SelectedTableMarker = TableMarkers.FirstOrDefault(i => string.Equals(i.Id, _plot.TableMarkerLink, StringComparison.OrdinalIgnoreCase));
@@ -984,12 +984,10 @@ public partial class PlotInspectorViewModel : ViewModelBase
         foreach (var group in ds.Groups)
             foreach (var (bareName, cube) in ds.CubesIn(group))
             {
-                if (bareName == "Z0" || bareName == "ToneFreqs" || bareName == "MetaMixOrder" || bareName.StartsWith("__", StringComparison.Ordinal)) continue;
+                if (TraceRowViewModel.IsBookkeepingCube(bareName)) continue;
                 // Default-group S is owned by the network/SNP path (Touchstone); grouped S is a
                 // simulated S cube offered as a first-class cube.
                 if (bareName == "S" && group == DataSet.DefaultGroup) continue;
-                if (bareName.EndsWith("Converged", StringComparison.Ordinal) ||
-                    bareName.EndsWith("Residual",  StringComparison.Ordinal)) continue;
                 if ((bareName == "I" || bareName == "INl") && cube.Axes.Any(a => a.Name == "node")) continue;
                 // a run's notes are sentences, not data: never seeded, in a Table either (the picker still lists them)
                 if (cube.Axes.Any(a => a.Name == "note")) continue;
