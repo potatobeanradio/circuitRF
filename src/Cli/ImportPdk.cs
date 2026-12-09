@@ -27,6 +27,7 @@ internal static class ImportPdk
 {
     public const string UsageText =
         "       circuitrf import pdk <kit-folder|kit.zip> --into <workspace> [--name N] [--allow-code]\n" +
+        "       circuitrf import pdk <process-kit-folder> --into <workspace> [--technology | --keep-technology]\n" +
         "       circuitrf import pdk --module <m> --python <interp> --into <workspace> [--allow-code] [--technology]";
 
     /// <summary>
@@ -39,7 +40,7 @@ internal static class ImportPdk
     public static int Run(string[] args)
     {
         string? source = null, into = null, name = null, module = null;
-        bool allowCode = false, technology = false;
+        bool allowCode = false, technology = false, keepTechnology = false;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -48,6 +49,7 @@ internal static class ImportPdk
                 case "--name" when i + 1 < args.Length: name = args[++i]; break;
                 case "--allow-code": allowCode = true; break;
                 case "--technology": technology = true; break;
+                case "--keep-technology": keepTechnology = true; break;
                 case "--module" when i + 1 < args.Length: module = args[++i]; break;
                 default:
                     if (args[i].StartsWith('-')) { JsonRun.Report(CliDiagnostics.ImportUnknownOption(args[i])); return Usage(); }
@@ -73,6 +75,15 @@ internal static class ImportPdk
                     $"'{source}' is a file. import pdk takes the kit's folder, or a .zip archive of one."))
                 : JsonRun.Fail(CliDiagnostics.ImportSourceNotFound(source));
         if (into is null) { JsonRun.Report(CliDiagnostics.ImportPdkIntoRequired()); return Usage(); }
+
+        // A circuitRF process kit is the third kind of folder this door takes: added as New Workspace adds one,
+        // by the one function every GUI door calls. Decided before the gdsfactory check, for which --technology
+        // means something else.
+        if (!archive && CircuitRF.Design.ProcessKits.ProcessKits.IsKit(source))
+            return RunProcessKit(source, into, name, technology, keepTechnology);
+        if (keepTechnology)
+            return JsonRun.Fail(CliDiagnostics.ImportPdkRefused(
+                $"--keep-technology answers whether a process kit's technology replaces the workspace's, and '{source}' is not a process kit."));
 
         // A kit folder's process files are a different source with a different reader (File ▸ Import ▸
         // Technology); --technology builds a gdsfactory kit's, which states its process as data. Checked
@@ -120,6 +131,51 @@ internal static class ImportPdk
             exit = JsonRun.Fail(CliDiagnostics.ImportPdkRefused(
                 $"--technology builds a gdsfactory kit's technology, and '{source}' holds none; no technology was built."));
         return exit;
+    }
+
+    /// <summary>
+    /// A process kit into an existing workspace: <see cref="CircuitRF.Design.ProcessKits.ProcessKits.AddTo"/>, the call
+    /// Manage Libraries ▸ Add, File ▸ Import ▸ PDK and Add Vendor Library make. The one thing the GUI ASKS — whether the
+    /// kit's technology replaces a different one the workspace already has — is a refusal naming the two flags that
+    /// answer it; a workspace with no technology, or already on the kit's, has nothing to ask.
+    /// </summary>
+    private static int RunProcessKit(string source, string into, string? name, bool technology, bool keepTechnology)
+    {
+        string kitDir = Path.GetFullPath(source);
+        string kitName = CircuitRF.Design.ProcessKits.ProcessKits.NameOf(kitDir);
+        if (technology && keepTechnology)
+            return JsonRun.Fail(CliDiagnostics.ImportPdkRefused("--technology and --keep-technology answer the same question; give one."));
+        if (name is not null && !string.Equals(name, kitName, StringComparison.OrdinalIgnoreCase))
+            return JsonRun.Fail(CliDiagnostics.ImportPdkRefused(
+                $"a process kit's devices are placed under the kit's own name, '{kitName}', so --name cannot rename it."));
+
+        string full = Path.GetFullPath(into);
+        if (File.Exists(full)) full = Path.GetDirectoryName(full)!;
+        if ((Directory.Exists(full) ? WorkspaceRootFinder.WorkspaceDirOf(full) : null) is not { } wsRoot)
+            return JsonRun.Fail(CliDiagnostics.ImportPdkNotAWorkspace(into));
+        string cwsPath = Path.Combine(wsRoot, WorkspacePersistence.FileName);
+        CwsFile cws;
+        try { cws = WorkspacePersistence.LoadFromFile(cwsPath); }
+        catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.ImportPdkRefused($"{cwsPath} could not be read: {ex.Message}")); }
+
+        var state = CircuitRF.Design.ProcessKits.ProcessKits.TechnologyStateOf(cws, wsRoot, kitDir);
+        if (state == CircuitRF.Design.ProcessKits.ProcessKits.TechnologyState.Different && !technology && !keepTechnology)
+            return JsonRun.Fail(CliDiagnostics.ImportPdkRefused(
+                $"the process kit '{kitName}' carries its own technology and this workspace uses {cws.DefaultTechRef}. " +
+                "--technology makes the kit's the workspace's technology; --keep-technology adds only its devices."));
+
+        var added = CircuitRF.Design.ProcessKits.ProcessKits.AddTo(cws, wsRoot, kitDir, useTechnology: !keepTechnology);
+        if (!WorkspacePersistence.SaveToFileAtomic(cwsPath, cws))
+            return JsonRun.Fail(CliDiagnostics.NewRefused($"The process kit was not added — '{wsRoot}' is read-only on this machine."));
+        WorkspaceKits.Forget(wsRoot);
+
+        Console.WriteLine($"{added.Name}\t{kitDir}");
+        Console.WriteLine(added.Parts == 1 ? "1 device" : $"{added.Parts} devices");
+        if (added.TechnologyChanged) Console.WriteLine($"technology: {cws.DefaultTechRef}");
+        foreach (string n in added.Notes) Say(DiagnosticSeverity.Info, n);
+        JsonRun.AddOutput("cws", cwsPath);
+        JsonRun.AddOutput("kit", kitDir);
+        return 0;
     }
 
     /// <summary>The ordinary half of an import: what <see cref="PdkWorkspaceImport.Import"/> read, installed and
@@ -361,6 +417,7 @@ internal static class ImportPdk
     private static int Usage()
     {
         Console.Error.WriteLine("Usage: circuitrf import pdk <kit-folder|kit.zip> --into <workspace> [--name N] [--allow-code]");
+        Console.Error.WriteLine("       circuitrf import pdk <process-kit-folder> --into <workspace> [--technology | --keep-technology]");
         Console.Error.WriteLine("       circuitrf import pdk --module <m> --python <interp> --into <workspace> [--allow-code] [--technology]");
         return 1;
     }

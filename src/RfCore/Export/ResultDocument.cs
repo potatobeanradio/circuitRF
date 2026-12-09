@@ -4163,7 +4163,10 @@ namespace RfCore.Export
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         IReadOnlyList<ReferenceRecognitionRuleJson>? RecognitionRules = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        IReadOnlyList<string>?                  Constants = null);
+        IReadOnlyList<string>?                  Constants = null,
+        /// <summary>Where it comes from: <c>shipped</c>, <c>installed</c> (a <c>.ctech</c> added under Settings ▸
+        /// Technologies) or <c>process-kit</c> (a kit added there, which a workspace references rather than copies).</summary>
+        string                                  Origin = "shipped");
 
     /// <summary>One drawing layer, by the Key a <c>.clay</c> shape names it with.</summary>
     /// <param name="InStackup">Whether a Conductor or Via stackup entry draws on it. False is a

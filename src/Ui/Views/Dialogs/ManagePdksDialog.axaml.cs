@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
+using CircuitRF.Design.ProcessKits;
 using CircuitRF.Design.VendorLibraries;
 using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Schematic;
@@ -60,7 +61,13 @@ public partial class ManagePdksDialog : Window
         /// Adds a vendor library from a picked folder into <see cref="VendorRefs"/> — the same confirm
         /// step and report File ▸ Add Vendor Library… uses. Null when the user cancelled.
         /// </summary>
-        Func<Window, string, VendorLibraryBuild, Task<string?>>? AddVendor = null);
+        Func<Window, string, VendorLibraryBuild, Task<string?>>? AddVendor = null,
+        /// <summary>
+        /// Adds a process kit's devices from a picked folder into <see cref="VendorRefs"/>, or says why it could not.
+        /// Called off the UI thread. Its technology is offered by the caller once this dialog has closed, for the reason
+        /// <see cref="KitAdded"/> gives.
+        /// </summary>
+        Func<string, (ProcessKitAddResult? Added, string? Problem)>? AddProcessKit = null);
 
     /// <summary>One row: a PDK or a vendor library.</summary>
     internal sealed class LibraryRow
@@ -69,8 +76,11 @@ public partial class ManagePdksDialog : Window
         public VendorLibraryRefs.Status?      Vendor { get; init; }
 
         public bool    IsVendor     => Vendor is not null;
+        /// <summary>A vendor-library reference whose folder is a circuitRF process kit — set when the row is built,
+        /// because deciding it reads the kit's technology file.</summary>
+        public bool    IsProcessKit { get; init; }
         public string  Name         => Vendor?.Name ?? Pdk!.Provider;
-        public string  Kind         => IsVendor ? "Vendor library" : "PDK";
+        public string  Kind         => IsProcessKit ? "Process kit" : IsVendor ? "Vendor library" : "PDK";
         public string? ResolvedPath => IsVendor ? Vendor!.ResolvedPath : Pdk!.ResolvedPath;
         public bool    IsExternal   => IsVendor ? Vendor!.IsExternal : Pdk!.IsExternal;
 
@@ -79,7 +89,7 @@ public partial class ManagePdksDialog : Window
             ? !Vendor!.Exists
                 ? "Missing"
                 : Vendor.Parts is { } n
-                    ? PdkPartInstaller.Plural(n, "part", "parts")
+                    ? IsProcessKit ? PdkPartInstaller.Plural(n, "device", "devices") : PdkPartInstaller.Plural(n, "part", "parts")
                     : "Indexing…"
             : Pdk!.State switch
             {
@@ -94,10 +104,10 @@ public partial class ManagePdksDialog : Window
         /// <summary>Whether File ▸ New Workspace references this library — the per-user list.</summary>
         public bool UseInNewWorkspaces
         {
-            get => IsVendor && (UserVendorLibraries.UseInNewWorkspaces(Name) ?? false);
+            get => IsVendor && !IsProcessKit && (UserVendorLibraries.UseInNewWorkspaces(Name) ?? false);
             set
             {
-                if (!IsVendor) return;
+                if (!IsVendor || IsProcessKit) return;
                 if (value && UserVendorLibraries.UseInNewWorkspaces(Name) is null && ResolvedPath is { } p)
                     UserVendorLibraries.Remember(Name, p);
                 UserVendorLibraries.SetUseInNewWorkspaces(Name, value);
@@ -150,7 +160,9 @@ public partial class ManagePdksDialog : Window
         var state = new TextBlock { Text = row.State, FontSize = 11, Margin = new Avalonia.Thickness(10, 0, 0, 0) };
         Grid.SetColumn(state, 2);
         grid.Children.Add(state);
-        if (row.IsVendor)
+        // A process kit is offered to new workspaces from Settings ▸ Technologies, with its technology; this per-library
+        // tick would add only its devices.
+        if (row.IsVendor && !row.IsProcessKit)
         {
             var use = new CheckBox
             {
@@ -222,7 +234,11 @@ public partial class ManagePdksDialog : Window
         var pdkRows = (_fixedRows ?? PdkReferenceManager.Describe(_ctx.WorkspaceRootDir, _ctx.Refs))
             .Select(p => new LibraryRow { Pdk = p });
         var vendorRows = VendorLibraryRefs.List(_ctx.WorkspaceRootDir, _ctx.VendorRefs ?? [])
-            .Select(v => new LibraryRow { Vendor = v });
+            .Select(v => new LibraryRow
+            {
+                Vendor = v,
+                IsProcessKit = v.Exists && v.ResolvedPath is { } root && CircuitRF.Design.ProcessKits.ProcessKits.IsKit(root),
+            });
         _rows = [.. pdkRows, .. vendorRows];
 
         // A library with no finished index yet gets one started; its row is redrawn when it lands.
@@ -353,6 +369,11 @@ public partial class ManagePdksDialog : Window
             try   { kind = await Task.Run(() => VendorLibraryRefs.Classify(path)); }
             finally { HideBusy(); }
 
+            if (kind.Kind == VendorLibraryRefs.FolderKind.ProcessKit && _ctx.AddProcessKit is not null)
+            {
+                await AddProcessKitAsync(path);
+                return;
+            }
             if (kind.Kind == VendorLibraryRefs.FolderKind.UnreadableLibrary)
             {
                 ShowResult(kind.Build!.Refusal ?? "That folder holds no readable part.", [], clean: false);
@@ -428,6 +449,30 @@ public partial class ManagePdksDialog : Window
         // and this door offered only the parts, leaving a user who repaired or added a kit here with
         // no technology and no indication one was available.
         _ctx.KitAdded?.Invoke(outcome.KitName, path);
+    }
+
+    /// <summary>Add for a process kit: its devices now, its technology offered once the dialog closes.</summary>
+    private async Task AddProcessKitAsync(string path)
+    {
+        ShowBusy($"Reading '{Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}'…");
+        (ProcessKitAddResult? Added, string? Problem) result;
+        try   { result = await Task.Run(() => _ctx!.AddProcessKit!(path)); }
+        finally { HideBusy(); }
+
+        if (result.Added is not { } added)
+        {
+            ShowResult(result.Problem ?? "That folder could not be added.", [], clean: false);
+            return;
+        }
+
+        _ctx!.Save();
+        string devices = added.Parts == 1 ? "1 device" : $"{added.Parts} devices";
+        _ctx.Report(MessageLevel.Info, $"Manage Libraries — added the process kit '{added.Name}': {devices} to place.");
+        foreach (string n in added.Notes) _ctx.Report(MessageLevel.Info, $"Manage Libraries — {n}");
+
+        Refresh();
+        RefList.SelectedIndex = IndexOfProvider(added.Name, vendor: true);
+        ShowResult($"Added the process kit '{added.Name}' — {devices}.", added.Notes);
     }
 
     private async void OnRemoveClick(object? sender, RoutedEventArgs e)

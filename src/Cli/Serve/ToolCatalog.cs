@@ -1248,14 +1248,18 @@ internal static class ToolCatalog
                 // granting itself consent to run a kit's code is what the consent exists to stop. The
                 // operator's `serve --trust-kit` and a decision recorded at the keyboard still apply.
                 new("pdk", ["import", "pdk"],
-                    [new("path", true, "The kit's folder, or a .zip of one (unpacked into the workspace's kits/ folder first).")],
+                    [new("path", true, "The kit's folder, or a .zip of one (unpacked into the workspace's kits/ folder first). A circuitRF process kit folder is taken too.")],
                     [
                         new("into", "--into", OptKind.Path, "The workspace whose .cws references the kit."),
-                        new("name", "--name", OptKind.Str,  "The name its parts are referenced by. Default: the kit folder's name."),
+                        new("name", "--name", OptKind.Str,  "The name its parts are referenced by. Default: the kit folder's name. A process kit keeps its own."),
+                        new("technology",     "--technology",      OptKind.Flag, "A process kit: make its technology the workspace's, replacing a different one."),
+                        new("keepTechnology", "--keep-technology", OptKind.Flag, "A process kit: add only its devices and keep the workspace's technology."),
                     ],
                     "A process design kit, read in place and referenced from the workspace — never copied. Prints the "
                   + "import's tally, how many parts reach the Library palette with a symbol, the corners it declares and "
-                  + "every finding. Its layout generators are declared, and started only with consent."),
+                  + "every finding. Its layout generators are declared, and started only with consent. A circuitRF process "
+                  + "kit is added as New Workspace adds one: its devices as a part library and its technology as the "
+                  + "workspace's; when the workspace already uses a different technology, technology or keepTechnology must say which."),
                 // brief vendorlib-1 R-vl1-5c — a manufacturer's part library, referenced in place.
                 new("library", ["import", "library"],
                     [new("path", true, "The library's root folder of plain-text SPICE files.")],

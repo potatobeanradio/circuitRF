@@ -21,6 +21,11 @@ keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout
 
 <h2 id="what">What a process kit is</h2>
 
+To a designer a process kit is a PDK: it is added to a workspace and placed from the Library palette in
+exactly the same way. The difference is that you build it, from the foundry's documents, instead of
+receiving it. [Kits and Libraries](kits-and-libraries.html) compares it with a PDK and a vendor part
+library, and says how to add any of them.
+
 A process kit is a folder holding one technology file (`.ctech`) that describes a semiconductor process
 completely, the transistor models fitted for it (`.cmodel`, in `models/`), the Model Composer documents
 that produced them (`.cmc`, in `fits/`), and each device published as a part (in `Devices/`). It is built from what a foundry gives its customers: the design manual, the
@@ -238,6 +243,12 @@ Workspace…, Technology ▸ Process kit…). The workspace REFERENCES the kit, 
 is the kit's `.ctech` and the kit's devices are a part library under the kit's name. A fix to the kit reaches
 every design at its next open. If the kit moves, add it again under the same name (`import what=library
 path=<kit> into=<workspace> name=<kit name>`): the parts and the technology both follow.
+
+A workspace that already exists takes the kit through File ▸ Manage Libraries… ▸ Add…, File ▸ Import ▸ PDK… or
+File ▸ Add Vendor Library… (`import what=pdk path=<kit> into=<workspace>`). Its devices are added at once. Its
+technology becomes the workspace's when the workspace has none; when it has a different one you are asked, and
+headless `technology` or `keepTechnology` answers. [Kits and Libraries](kits-and-libraries.html#technology) has
+the table.
 
 To offer a kit for every new workspace, add it under Settings ▸ Technology ▸ Add Process Kit…. It is listed
 by its name, as "Process kit: <name>" in New Workspace's Technology list, and `new workspace --tech <name>`

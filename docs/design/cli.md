@@ -4901,6 +4901,14 @@ workspace OPEN goes through the same class (`ReadReferenced`).
   anything, and a character that splits a part reference splits it however the name arrived. The refusal
   names `--name`; in the GUI the report says so (rename the folder) and nothing is recorded.
 
+- **A circuitRF process kit folder** (`ProcessKits.IsKit`) is not read by the importer at all: it goes to
+  `ProcessKits.AddTo`, the call Manage Libraries ▸ Add, File ▸ Import ▸ PDK and Add Vendor Library make, which
+  adds the kit's published devices as a part library under the kit's name and, when asked, points the
+  workspace's default technology at the kit's `.ctech`. The one question the GUI asks — whether the kit's
+  technology replaces a DIFFERENT one the workspace already has — is a refusal naming `--technology` (take it)
+  and `--keep-technology` (devices only). A workspace with no technology, or already on the kit's, has nothing
+  to ask. `--name` cannot rename a process kit: its devices are placed under the kit's own name. Stdout is the
+  kit's name and folder, the device count, and `technology: <ref>` when it changed.
 - **Stdout** is the kit's name and folder, the import's tally, the "can anything be placed" sentence, the
   corner axes it declares and the layer technology it found. **Stderr** carries every finding of the
   import report and every note and diagnostic of the install, each at its own level

@@ -168,6 +168,36 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
         Assert.Null(refusal);
     }
 
+    // ── A kit added to a workspace that already exists ──────────────────────────────────────
+
+    [Fact]
+    public void AnExistingWorkspace_TakesTheKitThroughThePdkDoor_AndADifferentTechnologyIsAnsweredNotReplaced()
+    {
+        string kit = MakeKit();
+        // Every folder door classifies first: a process kit must not reach the foundry-kit reader.
+        Assert.Equal(VendorLibraryRefs.FolderKind.ProcessKit, VendorLibraryRefs.Classify(kit).Kind);
+
+        string wsDir = Path.Combine(_dir, "ws");
+        Assert.Equal(0, RunCli("new", "workspace", wsDir, "--tech", "mmic-GaAs_2LM_100um").ExitCode);
+        string cwsPath = Path.Combine(wsDir, WorkspacePersistence.FileName);
+        string before = WorkspacePersistence.LoadFromFile(cwsPath).DefaultTechRef!;
+
+        var asked = RunCli("import", "pdk", kit, "--into", wsDir);
+        Assert.Equal(1, asked.ExitCode);
+        Assert.Contains("--keep-technology", asked.StdErr);
+        Assert.Null(WorkspacePersistence.LoadFromFile(cwsPath).VendorLibraries);   // a refusal writes nothing
+
+        Assert.Equal(0, RunCli("import", "pdk", kit, "--into", wsDir, "--keep-technology").ExitCode);
+        var kept = WorkspacePersistence.LoadFromFile(cwsPath);
+        Assert.Equal(before, kept.DefaultTechRef);
+        Assert.Contains(kept.VendorLibraries!, r => r.Name == Kit);
+
+        Assert.Equal(0, RunCli("import", "pdk", kit, "--into", wsDir, "--technology").ExitCode);
+        var taken = WorkspacePersistence.LoadFromFile(cwsPath);
+        Assert.Equal(Path.Combine(kit, Kit + ".ctech"), WorkspaceRefs.ResolveExternalRef(taken.DefaultTechRef!, wsDir));
+        Assert.Single(taken.VendorLibraries!, r => r.Name == Kit);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The component with a 50 Ω termination on every pin (the model-library tests' own fixture shape).</summary>

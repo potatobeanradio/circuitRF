@@ -31,7 +31,7 @@
   <div class="page-top">
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › PDK integration</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="pcell-designer.html" title="Previous: PCell Designer"><span class="arrow">‹</span><span class="name">PCell Designer</span></a>
+      <a class="prev" href="kits-and-libraries.html" title="Previous: Kits and Libraries"><span class="arrow">‹</span><span class="name">Kits and Libraries</span></a>
       <a class="next" href="pdk-authoring.html" title="Next: PDK Authoring"><span class="name">PDK Authoring</span><span class="arrow">›</span></a>
     </nav>
   </div>
@@ -39,6 +39,9 @@
   <h1>PDK Integration</h1>
   <p class="lede">Importing a process design kit and simulating the parts it supplies.</p>
 
+<p>This page covers a PDK supplied by a foundry or a device maker. A <a href="process-kits.html">process kit</a> you
+built yourself is added the same way; <a href="kits-and-libraries.html">Kits and Libraries</a> compares the three
+kinds of library.</p>
 <p>A <strong>kit</strong> is a read-only tree supplied by a foundry or a device maker. It typically holds symbol
 descriptions, netlists defining its parts, palette icons, model data files, and — usually in a <em>separate</em>
 package beside it — the compiled model library those netlists name but never define.</p>
@@ -121,7 +124,8 @@ layout side: parametric layout cells with their ports, and the kit's layer stack
 <p>Import both and a layout cell declaring the same model as a part merges onto that part's palette tile.
 <a href="gdsfactory-kits.html">Using a gdsfactory kit</a> covers the second kind.</p>
 <h2 id="importing">Importing one</h2>
-<p><strong>File ▸ Manage Libraries… ▸ Add…</strong> (<kbd>Ctrl/⌘ P</kbd>), then pick the kit's folder.</p>
+<p><strong>File ▸ Manage Libraries… ▸ Add…</strong> (<kbd>Ctrl/⌘ P</kbd>), or <strong>File ▸ Import ▸ PDK…</strong>, then pick the kit's
+folder. A process kit folder chosen here is added as a <a href="kits-and-libraries.html#technology">process kit</a>.</p>
 <div class="callout note">
 <span class="label">An import writes nothing into your workspace</span>
 <p>No symbols are copied in, no parameter interfaces, no icons. The workspace records a
@@ -469,7 +473,7 @@ and its part count.</p>
 <tbody>
 <tr>
 <td><strong>Add…</strong></td>
-<td>Folder picker. The folder is classified by what it holds — readable SPICE subcircuits and no kit structure is a vendor library, anything else is imported as a kit — so you are never asked which it is</td>
+<td>Folder picker. The folder is classified by what it holds, so you are never asked which it is: a circuitRF process kit is added with its devices and its technology offered, readable SPICE subcircuits and no kit structure is a vendor library, and anything else is imported as a kit</td>
 </tr>
 <tr>
 <td><strong>Remove</strong></td>
@@ -511,7 +515,8 @@ wiring.</p>
 <p>A component manufacturer's simulation library — a folder of plain-text SPICE files, one small
 subcircuit per capacitor or inductor — can be referenced from a workspace and searched by value, size
 and description.</p>
-<p><strong>File ▸ Add Vendor Library…</strong> asks for the library's folder, reads it, and shows what it found before
+<p><strong>File ▸ Add Vendor Library…</strong> asks for the library's folder. A PDK or process kit folder chosen here is
+added as one, exactly as <strong>File ▸ Import ▸ PDK…</strong> adds it. For a vendor library it reads the folder and shows what it found before
 anything is added: the number of parts, the folders that group them, and any files it could not read.
 The name it offers is the folder's own; placed parts reach the library by that name. The Messages pane
 gets one line saying what was added.</p>
@@ -752,7 +757,7 @@ design placing externally-supplied device models runnable in a script or a CI jo
 <a href="layout-editor.html#technology">Technology</a> · <a href="cli.html">The command line</a>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="pcell-designer.html"><span class="dir">Previous</span><span class="name">PCell Designer</span></a>
+  <a class="prev" href="kits-and-libraries.html"><span class="dir">Previous</span><span class="name">Kits and Libraries</span></a>
   <a class="next" href="pdk-authoring.html"><span class="dir">Next</span><span class="name">PDK Authoring</span></a>
 </nav>
 </main>

@@ -54,7 +54,8 @@ public static class PdkImportPromptDialog
                 },
                 new TextBlock
                 {
-                    Text = "Choose the kit's top-level folder, or a .zip containing it. " +
+                    Text = "Choose the kit's top-level folder - a foundry PDK or a circuitRF process kit - " +
+                           "or a .zip containing it. " +
                            "An archive is unpacked into this workspace's kits folder first, so " +
                            "the kit travels with the workspace. circuitRF will report what it " +
                            "finds inside.",

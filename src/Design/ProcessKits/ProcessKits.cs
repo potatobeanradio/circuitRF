@@ -35,6 +35,14 @@ namespace CircuitRF.Design.ProcessKits;
 /// <summary>What a created process kit is, in paths.</summary>
 public sealed record ProcessKitCreateResult(string KitDir, string CtechPath, string ModelsDir, string FitsDir);
 
+/// <summary>What adding a process kit to a workspace did.</summary>
+/// <param name="Name">The kit's name, which is also the part library its devices are placed from.</param>
+/// <param name="TechnologyPath">The kit's <c>.ctech</c>.</param>
+/// <param name="Parts">The published devices the workspace can now place; 0 when the kit has none yet.</param>
+/// <param name="TechnologyChanged">Whether the workspace's default technology was re-pointed at the kit's.</param>
+/// <param name="Notes">What the caller should tell the user.</param>
+public sealed record ProcessKitAddResult(string Name, string TechnologyPath, int Parts, bool TechnologyChanged, IReadOnlyList<string> Notes);
+
 /// <summary>A placed kit device whose parameter is outside the range its process validates.</summary>
 /// <param name="Instance">The schematic instance.</param>
 /// <param name="Message">The sentence, naming the parameter, its value and the validated range.</param>
@@ -207,22 +215,69 @@ public static class ProcessKits
     /// </summary>
     public static string ApplyTo(CwsFile cws, string workspaceDir, string kitDir, out IReadOnlyList<string> notes)
     {
+        var added = AddTo(cws, workspaceDir, kitDir, useTechnology: true);
+        notes = added.Notes;
+        return added.TechnologyPath;
+    }
+
+    /// <summary>How a workspace's default technology stands against a kit's, which decides whether adding the kit has
+    /// anything to ask.</summary>
+    public enum TechnologyState
+    {
+        /// <summary>The workspace has no default technology, or one that no longer resolves: taking the kit's changes the
+        /// meaning of nothing.</summary>
+        None,
+        /// <summary>The default already is the kit's <c>.ctech</c>.</summary>
+        Same,
+        /// <summary>The default is another technology, which layouts may already follow.</summary>
+        Different,
+    }
+
+    /// <summary>Where <paramref name="cws"/>'s default technology stands against the kit at <paramref name="kitDir"/>.</summary>
+    public static TechnologyState TechnologyStateOf(CwsFile cws, string workspaceDir, string kitDir)
+    {
+        if (cws.DefaultTechRef is not { Length: > 0 } stored || TechnologyPath(kitDir) is not { } kitTech) return TechnologyState.None;
+        try
+        {
+            string current = WorkspaceRefs.ResolveExternalRef(stored, workspaceDir) ?? CircuitRF.Core.RefPath.Resolve(workspaceDir, stored);
+            if (!File.Exists(current)) return TechnologyState.None;
+            return string.Equals(Path.GetFullPath(current), Path.GetFullPath(kitTech), StringComparison.OrdinalIgnoreCase)
+                ? TechnologyState.Same
+                : TechnologyState.Different;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return TechnologyState.None; }
+    }
+
+    /// <summary>
+    /// Adds the kit at <paramref name="kitDir"/> to a workspace that already exists — the same two halves New Workspace
+    /// gives one created on a kit: its published devices as a part library under <see cref="NameOf"/>, and, when
+    /// <paramref name="useTechnology"/>, its <c>.ctech</c> as the default technology. Keeping the current technology is a
+    /// real choice, not a failure: the devices still place and simulate, and only layouts draw on another process. Every
+    /// door that takes a folder — Manage Libraries ▸ Add, File ▸ Import ▸ PDK, Add Vendor Library and
+    /// <c>circuitrf import pdk</c> — calls this, so a kit added late is the same workspace as one created on it.
+    /// </summary>
+    public static ProcessKitAddResult AddTo(CwsFile cws, string workspaceDir, string kitDir, bool useTechnology)
+    {
         kitDir = Path.GetFullPath(kitDir);
         if (Problem(kitDir) is { } why) throw new ArgumentException(why, nameof(kitDir));
         string techPath = TechnologyPath(kitDir)!;
         var said = new List<string>();
-        cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(techPath, workspaceDir);
+        bool technologyChanged = false;
+        if (useTechnology && TechnologyStateOf(cws, workspaceDir, kitDir) != TechnologyState.Same)
+        {
+            cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(techPath, workspaceDir);
+            technologyChanged = true;
+        }
 
         string name = NameOf(kitDir);
         var refs = cws.VendorLibraries ?? [];
-        if (VendorLibraryRefs.AddOrRepair(workspaceDir, refs, kitDir, name, out string? problem) is null)
+        var build = VendorLibraryRefs.AddOrRepair(workspaceDir, refs, kitDir, name, out _);
+        if (build is null)
             said.Add($"The process kit '{name}' has no published device yet, so it adds no parts — only its technology. "
                    + "Publish a device (export part <model> --library <kit> --category Devices --part <device>) and add the kit again.");
         else
             cws.VendorLibraries = refs;
-        _ = problem;
-        notes = said;
-        return techPath;
+        return new ProcessKitAddResult(name, techPath, build?.Entries.Count ?? 0, technologyChanged, said);
     }
 
     /// <summary>

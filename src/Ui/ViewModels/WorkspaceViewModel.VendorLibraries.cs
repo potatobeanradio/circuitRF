@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using CircuitRF.Design.ProcessKits;
 using CircuitRF.Design.VendorLibraries;
 using CircuitRF.Design.VendorLibraries.ModelLibrary;
 using CircuitRF.Ui.Messages;
@@ -35,8 +36,16 @@ public partial class WorkspaceViewModel
         });
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { Length: > 0 } folder) return;
 
-        // Indexed BEFORE the confirm step, so it can say what the folder holds — off the UI thread.
-        var build = await Task.Run(() => VendorLibraryIndex.Build(folder));
+        // Classified BEFORE the confirm step, by the rule Manage Libraries ▸ Add uses, so this door takes any of the
+        // three kinds: a process kit or a PDK goes where File ▸ Import ▸ PDK sends it, and a library is indexed here
+        // (Classify builds the index it decides with) — off the UI thread.
+        var (kind, classified) = await Task.Run(() => VendorLibraryRefs.Classify(folder));
+        if (kind is VendorLibraryRefs.FolderKind.ProcessKit or VendorLibraryRefs.FolderKind.Kit)
+        {
+            await ImportPdkFolderAsync(window, folder);
+            return;
+        }
+        var build = classified!;
         if (build.Refusal is { } refusal)
         {
             Messages.Warning($"Add Vendor Library — '{folder}' was not added. {refusal}");
@@ -84,6 +93,84 @@ public partial class WorkspaceViewModel
         var lines = done.SummaryLines();
         Messages.Info($"Add Vendor Library — added '{name}': {string.Join(" ", lines)}");
         return name;
+    }
+
+    /// <summary>
+    /// The devices half of adding a process kit, into <paramref name="refs"/>: <see cref="ProcessKits.AddTo"/> with the
+    /// technology left alone, because whether the kit's replaces the workspace's is asked afterwards
+    /// (<see cref="OfferProcessKitTechnologyAsync"/>) and Manage Libraries cannot ask it from inside its own modal.
+    /// Posts nothing: it runs off the UI thread. Returns the problem instead of a result when the folder is no kit.
+    /// </summary>
+    private (ProcessKitAddResult? Added, string? Problem) AddProcessKitParts(string wsRoot, string kitDir, List<CwsVendorLibraryRef> refs)
+    {
+        try
+        {
+            return (ProcessKits.AddTo(new CwsFile { VendorLibraries = refs }, wsRoot, kitDir, useTechnology: false), null);
+        }
+        catch (ArgumentException ex) { return (null, ex.Message); }
+    }
+
+    /// <summary>The Messages line for a process kit just added.</summary>
+    private void ReportProcessKitAdded(string door, ProcessKitAddResult added)
+    {
+        Messages.Info($"{door} — added the process kit '{added.Name}': "
+                    + (added.Parts == 1 ? "1 device" : $"{added.Parts} devices") + " to place.");
+        foreach (string n in added.Notes) Messages.Info($"{door} — {n}");
+    }
+
+    /// <summary>
+    /// A process kit into the open workspace from File ▸ Import ▸ PDK or Add Vendor Library — the same two halves New
+    /// Workspace gives a workspace created on the kit: its devices, then its technology, offered.
+    /// </summary>
+    private async Task AddProcessKitAsync(Window window, string kitDir)
+    {
+        if (CurrentWorkspacePath is not { } cwsPath) return;
+        string wsRoot = Path.GetDirectoryName(cwsPath)!;
+        var refs = TryLoadCws(cwsPath).VendorLibraries ?? [];
+
+        var (added, problem) = await Task.Run(() => AddProcessKitParts(wsRoot, kitDir, refs));
+        if (added is null)
+        {
+            Messages.Warning($"Add Process Kit — '{kitDir}' was not added. {problem}");
+            return;
+        }
+        SaveVendorReferences(cwsPath, refs);
+        RefreshAfterReferenceChange();
+        ReportProcessKitAdded("Add Process Kit", added);
+        await OfferProcessKitTechnologyAsync(window, kitDir);
+    }
+
+    /// <summary>
+    /// The technology half of adding a process kit. Nothing is asked when the workspace has no technology (taking the
+    /// kit's changes the meaning of nothing) or already uses the kit's; when it uses another, the user chooses, and a
+    /// change then goes through the same blast-radius confirmation and the same write as Set as Workspace Default.
+    /// Keeping the current technology is an ordinary answer: the devices still place and simulate.
+    /// </summary>
+    private async Task OfferProcessKitTechnologyAsync(Window window, string kitDir)
+    {
+        if (CurrentWorkspacePath is not { } cwsPath || ProcessKits.TechnologyPath(kitDir) is not { } techPath) return;
+        string wsRoot = Path.GetDirectoryName(cwsPath)!;
+        string name   = ProcessKits.NameOf(kitDir);
+
+        var state = ProcessKits.TechnologyStateOf(TryLoadCws(cwsPath), wsRoot, kitDir);
+        if (state == ProcessKits.TechnologyState.Same) return;
+        if (state == ProcessKits.TechnologyState.Different)
+        {
+            var answer = await new Views.Dialogs.SaveChangesDialog(
+                $"The process kit '{name}' carries its own technology.\n\n"
+              + "Use it as this workspace's technology? Layouts that follow the workspace's technology are then drawn "
+              + "and checked with the kit's layers and rules. Keep the current one and the kit's devices still place "
+              + "and simulate.",
+                saveLabel:     "Use Kit Technology",
+                dontSaveLabel: null,
+                cancelLabel:   "Keep Current",
+                title:         "Add Process Kit").ShowDialog<Views.Dialogs.SaveChangesResult>(window);
+            if (answer != Views.Dialogs.SaveChangesResult.Save) return;
+            if (!await ConfirmWorkspaceDefaultTechChangeAsync(wsRoot, techPath)) return;
+        }
+
+        ApplyWorkspaceDefaultTech(wsRoot, techPath, WorkspaceRefs.ToStoredRef(techPath, wsRoot));
+        Messages.Info($"Add Process Kit — the workspace's technology is now the process kit's, '{Path.GetFileName(techPath)}'.");
     }
 
     /// <summary>Writes the vendor list straight through, as a kit reference is — a library the user

@@ -7,6 +7,10 @@ lede: Importing a process design kit and simulating the parts it supplies.
 keywords: PDK, process design kit, foundry kit, vendor kit, library import, design kit
 ---
 
+This page covers a PDK supplied by a foundry or a device maker. A [process kit](process-kits.html) you
+built yourself is added the same way; [Kits and Libraries](kits-and-libraries.html) compares the three
+kinds of library.
+
 A **kit** is a read-only tree supplied by a foundry or a device maker. It typically holds symbol
 descriptions, netlists defining its parts, palette icons, model data files, and — usually in a *separate*
 package beside it — the compiled model library those netlists name but never define.
@@ -81,7 +85,8 @@ Import both and a layout cell declaring the same model as a part merges onto tha
 
 ## Importing one {#importing}
 
-**File ▸ Manage Libraries… ▸ Add…** (<kbd>Ctrl/⌘ P</kbd>), then pick the kit's folder.
+**File ▸ Manage Libraries… ▸ Add…** (<kbd>Ctrl/⌘ P</kbd>), or **File ▸ Import ▸ PDK…**, then pick the kit's
+folder. A process kit folder chosen here is added as a [process kit](kits-and-libraries.html#technology).
 
 <div class="callout note">
 <span class="label">An import writes nothing into your workspace</span>
@@ -255,7 +260,7 @@ and its part count.
 
 | Action | What it does |
 |---|---|
-| **Add…** | Folder picker. The folder is classified by what it holds — readable SPICE subcircuits and no kit structure is a vendor library, anything else is imported as a kit — so you are never asked which it is |
+| **Add…** | Folder picker. The folder is classified by what it holds, so you are never asked which it is: a circuitRF process kit is added with its devices and its technology offered, readable SPICE subcircuits and no kit structure is a vendor library, and anything else is imported as a kit |
 | **Remove** | Drops the reference, after warning how many placed parts it will leave unresolved |
 | **Reveal** | Opens the kit folder in your file manager |
 | **Validate** | Runs the check below on the selected kit |
@@ -294,7 +299,8 @@ A component manufacturer's simulation library — a folder of plain-text SPICE f
 subcircuit per capacitor or inductor — can be referenced from a workspace and searched by value, size
 and description.
 
-**File ▸ Add Vendor Library…** asks for the library's folder, reads it, and shows what it found before
+**File ▸ Add Vendor Library…** asks for the library's folder. A PDK or process kit folder chosen here is
+added as one, exactly as **File ▸ Import ▸ PDK…** adds it. For a vendor library it reads the folder and shows what it found before
 anything is added: the number of parts, the folders that group them, and any files it could not read.
 The name it offers is the folder's own; placed parts reach the library by that name. The Messages pane
 gets one line saying what was added.

@@ -253,7 +253,20 @@ public static class Authoring
         if (from is not null && !from.Equals(CircuitRF.Design.ProcessKits.ProcessKits.StartFromNone, StringComparison.OrdinalIgnoreCase)
             && TechnologyCatalog.Find(from) is null)
             return JsonRun.Fail(CliDiagnostics.NewUnknownTechnology(from, string.Join(", ", TechnologyCatalog.All.Select(e => e.Id))));
-        if (WorkspaceCreate.UnwritableParentRefusal(Path.GetDirectoryName(kitDir), "The process kit was not created") is { } refusal)
+        // A missing parent is created, as new workspace creates one (R-aut11-4). Checking it for writability first
+        // called a folder that does not exist yet "read-only on this machine".
+        string kitParent = Path.GetDirectoryName(Path.GetFullPath(kitDir))!;
+        if (!Directory.Exists(kitParent))
+        {
+            try { Directory.CreateDirectory(kitParent); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                          or NotSupportedException)
+                { return JsonRun.Fail(CliDiagnostics.NewParentNotCreated(kitParent, ex.Message)); }
+
+            Console.Error.WriteLine($"[circuitRF] created the parent directory {kitParent}");
+            JsonRun.Note(CliDiagnostics.NewParentCreated(kitParent));
+        }
+        if (WorkspaceCreate.UnwritableParentRefusal(kitParent, "The process kit was not created") is { } refusal)
             return JsonRun.Fail(CliDiagnostics.NewRefused(refusal));
 
         try

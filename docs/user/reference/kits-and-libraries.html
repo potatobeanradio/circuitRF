@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Kits and Libraries</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/reference/kits-and-libraries.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Reference Guide</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Kits and libraries</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="pcell-designer.html" title="Previous: PCell Designer"><span class="arrow">‹</span><span class="name">PCell Designer</span></a>
+      <a class="next" href="pdk-integration.html" title="Next: PDK Integration"><span class="name">PDK Integration</span><span class="arrow">›</span></a>
+    </nav>
+  </div>
+
+  <h1>Kits and Libraries</h1>
+  <p class="lede">PDKs, process kits and vendor part libraries - what each one is, how they differ, and the one way to add any of them to a workspace.</p>
+
+<p>Three kinds of folder bring ready-made parts into a design. You use them all the same way: add the
+folder to a workspace, and its parts appear in the <strong>Library palette</strong>, ready to place and simulate.
+You do not need to know which kind a folder is before you add it, because circuitRF works that out
+from what the folder holds.</p>
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#kinds">The three kinds</a></li>
+<li><a href="#adding">Adding one</a></li>
+<li><a href="#technology">When the technology changes</a></li>
+<li><a href="#more">Where to read more</a></li>
+</ol>
+</nav>
+<h2 id="kinds">The three kinds</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>PDK</strong></th>
+<th><strong>Process kit</strong></th>
+<th><strong>Vendor part library</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Made by</td>
+<td>A foundry or a device maker</td>
+<td>You, in circuitRF, from the foundry's documents and measurements</td>
+<td>A maker of discrete components</td>
+</tr>
+<tr>
+<td>Gives you</td>
+<td>Symbols, device models (often compiled), often a technology and PCells</td>
+<td>Fitted transistor models published as devices, and a technology</td>
+<td>SPICE or S-parameter parts, searchable by value and size</td>
+</tr>
+<tr>
+<td>Carries a technology</td>
+<td>Sometimes</td>
+<td>Always</td>
+<td>Never</td>
+</tr>
+<tr>
+<td>Shown in Manage Libraries as</td>
+<td>PDK</td>
+<td>Process kit</td>
+<td>Vendor library</td>
+</tr>
+</tbody>
+</table>
+<p><strong>A process kit is a PDK you build yourself.</strong> A designer uses it exactly as they use a PDK. The
+differences are who built it and what it was built from. A foundry's PDK is read as the foundry
+delivered it. A process kit is a circuitRF folder holding one technology file, the models fitted for
+that process, and each device published as a part.</p>
+<p>A <strong>vendor part library</strong> has no process behind it. It holds board parts such as capacitors and
+inductors, so adding one never changes a workspace's technology.</p>
+<p>Every kind is <strong>referenced where it is, never copied</strong>. The workspace records where the folder is, so
+when a kit is updated, every design that references it sees the update.</p>
+<h2 id="adding">Adding one</h2>
+<p>All of these do the same thing with whatever folder you choose:</p>
+<ul>
+<li><strong>File ▸ Manage Libraries… ▸ Add…</strong> (<kbd>Ctrl/⌘ P</kbd>)</li>
+<li><strong>File ▸ Import ▸ PDK…</strong>, which also takes a <code>.zip</code> archive or a gdsfactory Python package</li>
+<li><strong>File ▸ Add Vendor Library…</strong></li>
+</ul>
+<p>To start a new design on a process kit, choose the kit in <strong>File ▸ New Workspace</strong>. To offer a kit
+every time you create a workspace, add it in <strong>Settings ▸ Technologies ▸ Add Process Kit…</strong>.</p>
+<p>Headless, <code>circuitrf import pdk &lt;folder&gt; --into &lt;workspace&gt;</code> takes a PDK or a process kit, and
+<code>circuitrf import library</code> takes a vendor library.</p>
+<h2 id="technology">When the technology changes</h2>
+<p>A PDK or a process kit can carry a technology: the layers, stackup and design rules your layouts are
+drawn and checked with. Changing a workspace's technology changes how its existing layouts are drawn and
+checked, so circuitRF asks first when there is something to decide:</p>
+<table>
+<thead>
+<tr>
+<th>The workspace's technology</th>
+<th>Adding a process kit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>None yet</td>
+<td>The kit's technology becomes the workspace's</td>
+</tr>
+<tr>
+<td>Already the kit's</td>
+<td>Nothing changes</td>
+</tr>
+<tr>
+<td>A different one</td>
+<td>You choose: <strong>Use Kit Technology</strong> or <strong>Keep Current</strong></td>
+</tr>
+</tbody>
+</table>
+<p>If you keep the current technology, the kit's devices still place and simulate. Only your layouts stay
+on the technology they already used. Choosing the kit's technology shows which layouts it affects
+before anything changes.</p>
+<p>Headless, nothing can ask, so <code>import pdk</code> refuses a process kit whose technology differs from the
+workspace's until you add <code>--technology</code> (use the kit's) or <code>--keep-technology</code>.</p>
+<p>For a PDK, the technology is offered once the import report closes. You can build it from the kit's
+process data, or leave it.</p>
+<h2 id="more">Where to read more</h2>
+<ul>
+<li><a href="pdk-integration.html">PDK Integration</a>: importing a PDK, its report, compiled models, and
+<a href="pdk-integration.html#vendor">vendor part libraries</a>.</li>
+<li><a href="process-kits.html">Process Kits</a>: what a process kit holds and how to build one.</li>
+<li><a href="pdk-authoring.html">PDK Authoring</a>: producing a PDK of your own.</li>
+<li><a href="gdsfactory-kits.html">Using a gdsfactory kit</a>: an open kit's layout cells, from its Python package.</li>
+</ul>
+
+<nav class="page-nav">
+  <a class="prev" href="pcell-designer.html"><span class="dir">Previous</span><span class="name">PCell Designer</span></a>
+  <a class="next" href="pdk-integration.html"><span class="dir">Next</span><span class="name">PDK Integration</span></a>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

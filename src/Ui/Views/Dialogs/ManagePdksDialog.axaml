@@ -28,7 +28,7 @@
             itself (see UpdateDetail).
         -->
         <TextBlock Grid.Row="0"
-                   Text="Libraries this workspace references — PDKs and vendor part libraries"
+                   Text="Libraries this workspace references — PDKs, process kits and vendor part libraries"
                    FontSize="12"
                    FontWeight="SemiBold"
                    Margin="0,0,0,10"/>
@@ -40,7 +40,7 @@
                 CornerRadius="3">
             <Grid>
                 <TextBlock x:Name="EmptyMessage"
-                           Text="This workspace references no PDKs and no vendor libraries."
+                           Text="This workspace references no PDKs, process kits or vendor libraries."
                            FontSize="11"
                            Opacity="0.6"
                            HorizontalAlignment="Center"

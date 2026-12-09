@@ -34369,3 +34369,27 @@ Gate: `ValidateModelFolderTests.AModel_ComparedWithAPartHoldingIt_DiffersNowhere
 
 Gates: the same test (DC-IV ΔId exactly 0, and each power-sweep step identical), and
 `TwoModels_ComparedWithNoDocument_TakeTheStatedConditions`.
+
+## A process kit is one more kind of library folder, not a technology-only choice (2026-12-09)
+
+**`VendorLibraryRefs.Classify` sent a process kit to the foundry-kit importer.** Its `.ctech`, `models/*.cmodel` and
+`fits/*.cmc` are neither SPICE nor documentation, so `HasKitStructure` called the folder a foundry kit, and Manage
+Libraries ▸ Add ran `PdkReferenceManager.AddOrRepair` on it. That reader understands none of those files. The
+workspace's technology was not touched either. `ProcessKits.IsKit` is now checked FIRST and returns
+`FolderKind.ProcessKit`. It is strict (exactly one `.ctech`, plus process fields or the `models/` and `fits/`
+folders), so a foundry kit that happens to ship one technology file is not captured.
+
+**Until then a process kit reached a workspace only at creation** (`WorkspaceCreate` → `ApplyTo`). `ProcessKits.AddTo`
+is the operation for a workspace that already exists, and `ApplyTo` is now `AddTo(useTechnology: true)`. The data
+was already the same shape: a process kit is a `VendorLibraries` entry under the kit's name plus a
+`DefaultTechRef`. Every folder door now takes all three kinds: Manage Libraries ▸ Add, File ▸ Import ▸ PDK (via
+`ImportPdkFolderAsync`), Add Vendor Library (via `Classify`) and `circuitrf import pdk`.
+
+**The technology is the one real decision, so it is decided by `TechnologyStateOf`, not assumed.** With no current
+technology, or one that is already the kit's, nothing is asked. With a different one, the GUI asks and then runs
+the same blast-radius confirmation as Set as Workspace Default. The CLI refuses and names `--technology` /
+`--keep-technology`. Manage Libraries adds only the devices while it is open and asks about the technology after
+it closes, for the same no-stacked-modals reason as the PDK technology offer (`Context.KitAdded`).
+
+**`--name` cannot rename a process kit.** Its devices are placed as `vendormodel://<kit name>/Devices/<device>`, and
+`ProcessKits.Follow` finds a moved kit by that name.

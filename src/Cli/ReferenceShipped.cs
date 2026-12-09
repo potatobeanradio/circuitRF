@@ -84,7 +84,7 @@ internal static partial class Reference
 
     private static int Technologies(string? id)
     {
-        var all = ShippedTechnologies.All;
+        var all = TechnologyCatalog.All;
         var chosen = id is null
             ? all
             : [.. all.Where(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))];
@@ -92,19 +92,38 @@ internal static partial class Reference
         if (chosen.Count == 0)
             return JsonRun.Fail(CliDiagnostics.ReferenceUnknownTechnology(id!, string.Join(", ", all.Select(e => e.Id))));
 
-        var rows = chosen.Select(TechnologyRow).ToList();
+        var rows = TechnologyRows(chosen);
         JsonRun.Reference = new ReferenceReportJson(null, null, null, Technologies: rows);
         Console.Out.Write(RenderTechnologies(rows));
         return 0;
     }
 
     /// <summary>The technologies' own text — what the topic list and the resource listing measure.</summary>
-    public static string TechnologiesText()
-        => RenderTechnologies([.. ShippedTechnologies.All.Select(TechnologyRow)]);
+    public static string TechnologiesText() => RenderTechnologies(TechnologyRows(TechnologyCatalog.All));
 
-    private static ReferenceTechnologyJson TechnologyRow(ShippedTechnologyEntry entry)
+    /// <summary>
+    /// Every technology <c>new workspace --tech</c> accepts — the catalog, not only what ships: a <c>.ctech</c> or a process
+    /// kit added under Settings ▸ Technologies is taken by <c>create tech=</c>, so a list without it sends a caller to a
+    /// refusal to find out what exists. One whose file can no longer be read is left out, as the catalog's own picker
+    /// leaves it out; Settings is where that is reported.
+    /// </summary>
+    private static List<ReferenceTechnologyJson> TechnologyRows(IReadOnlyList<TechnologyCatalogEntry> entries)
     {
-        var tech = ShippedTechnologies.Load(entry);
+        string defaultId = TechnologyCatalog.DefaultId;
+        var rows = new List<ReferenceTechnologyJson>();
+        foreach (var entry in entries)
+        {
+            Technology tech;
+            try { tech = TechnologyCatalog.Load(entry); }
+            catch (Exception ex) when (entry.IsUserInstalled && ex is IOException or UnauthorizedAccessException
+                                           or System.Text.Json.JsonException or InvalidDataException or ArgumentException) { continue; }
+            rows.Add(TechnologyRow(entry, tech, string.Equals(entry.Id, defaultId, StringComparison.OrdinalIgnoreCase)));
+        }
+        return rows;
+    }
+
+    private static ReferenceTechnologyJson TechnologyRow(TechnologyCatalogEntry entry, Technology tech, bool isDefault)
+    {
         string LayerName(LayerKey k) => tech.Layers.FirstOrDefault(l => l.Key.Equals(k))?.Name ?? $"{k.Layer}/{k.Datatype}";
 
         var stackup = tech.Stackup.Layers.Select(l => new ReferenceStackupLayerJson(
@@ -132,7 +151,7 @@ internal static partial class Reference
         var materials = tech.ResolvedMaterials.Select(m => m.Name).ToList();
 
         return new ReferenceTechnologyJson(
-            entry.Id, tech.Name, entry.Id == ShippedTechnologies.DefaultId,
+            entry.Id, tech.Name, isDefault,
             tech.DefaultDisplayUnit.ToString().ToLowerInvariant(),
             tech.Stackup.Top.ToString().ToLowerInvariant(),
             tech.Stackup.Bottom.ToString().ToLowerInvariant(),
@@ -147,7 +166,13 @@ internal static partial class Reference
                     r.Name, r.Kind, r.Body, r.Terminals,
                     new SortedDictionary<string, string>(r.Parameters, StringComparer.Ordinal),
                     r.CopperBody, r.GroundTerminal))],
-            ConstantsOf(tech));
+            ConstantsOf(tech),
+            entry.Origin switch
+            {
+                TechnologyOrigin.ProcessKit => "process-kit",
+                TechnologyOrigin.User       => "installed",
+                _                           => "shipped",
+            });
     }
 
     // The derived names come first and are marked as such: a formula reading TfrSheetResistance in a
@@ -166,16 +191,20 @@ internal static partial class Reference
     private static string RenderTechnologies(IReadOnlyList<ReferenceTechnologyJson> rows)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Shipped technologies. A workspace is created on one by its id:");
+        sb.AppendLine("Technologies: the ones that ship, and any added under Settings > Technologies on this machine.");
+        sb.AppendLine("A workspace is created on one by its id:");
         sb.AppendLine("    circuitrf new workspace <dir> --tech <id>      (MCP: create what=workspace tech=<id>)");
         sb.AppendLine("The workspace gets its own editable copy of the .ctech in tech/, and every document in it");
-        sb.AppendLine("resolves that technology. 'reference technology' is the .ctech format itself.");
+        sb.AppendLine("resolves that technology. A process kit is the exception: the workspace references the kit's");
+        sb.AppendLine(".ctech where it is and places the kit's devices. 'reference technology' is the .ctech format itself.");
         sb.AppendLine();
 
         foreach (var t in rows)
         {
             sb.Append(t.Id);
             if (t.IsDefault) sb.Append("   (the default)");
+            if (t.Origin == "process-kit") sb.Append("   (process kit, added on this machine)");
+            else if (t.Origin == "installed") sb.Append("   (added on this machine)");
             sb.AppendLine();
             sb.AppendLine($"  name: {t.Name}");
             sb.AppendLine($"  display unit: {t.DisplayUnit}    top: {t.TopBoundary}    bottom: {t.BottomBoundary}");

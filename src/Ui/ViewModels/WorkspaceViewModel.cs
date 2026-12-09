@@ -6391,8 +6391,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var window = ResolveOwner(owner);
         if (window is null || CurrentWorkspacePath is null) return;
 
-        string wsRoot = Path.GetDirectoryName(CurrentWorkspacePath)!;
-        var cws  = TryLoadCws(CurrentWorkspacePath);
+        string cwsPath = CurrentWorkspacePath;
+        string wsRoot = Path.GetDirectoryName(cwsPath)!;
+        var cws  = TryLoadCws(cwsPath);
         var refs = cws.PdkRefs ?? [];
         var vendorRefs = cws.VendorLibraries ?? [];
         string VendorKey() => string.Join("\n", vendorRefs.Select(r => r.Name + "\t" + r.Path));
@@ -6401,6 +6402,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // Collected during the dialog and acted on after it closes — see Context.KitAdded for why the
         // offer cannot be made from inside a modal.
         var added = new List<(string Kit, string Path)>();
+        // Process kits added, whose technology is offered on the same terms once the dialog has closed.
+        var processKitsAdded = new List<string>();
 
         await ManagePdksDialog.ShowAsync(window, new ManagePdksDialog.Context(
             WorkspaceRootDir: wsRoot,
@@ -6436,13 +6439,30 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             KitAdded:         (kit, kitPath) => added.Add((kit, kitPath)),
             VendorRefs:        vendorRefs,
             PlacedVendorParts: PlacedVendorParts(),
-            AddVendor:         (dlg, folder, build) => AddVendorLibraryFromAsync(dlg, folder, build, vendorRefs)));
+            AddVendor:         (dlg, folder, build) => AddVendorLibraryFromAsync(dlg, folder, build, vendorRefs),
+            AddProcessKit:     kitDir =>
+            {
+                var r = AddProcessKitParts(wsRoot, kitDir, vendorRefs);
+                if (r.Added is not { } done) return r;
+                lock (processKitsAdded) processKitsAdded.Add(kitDir);
+                string? technology = CircuitRF.Design.ProcessKits.ProcessKits.TechnologyStateOf(TryLoadCws(cwsPath), wsRoot, kitDir) switch
+                {
+                    CircuitRF.Design.ProcessKits.ProcessKits.TechnologyState.Different
+                        => "This workspace uses another technology; whether the kit's replaces it is asked when this dialog closes.",
+                    CircuitRF.Design.ProcessKits.ProcessKits.TechnologyState.None
+                        => "The kit's technology becomes this workspace's when this dialog closes.",
+                    _ => null,
+                };
+                return (technology is null ? done : done with { Notes = [.. done.Notes, technology] }, null);
+            }));
 
         // A library added, removed or repaired changes what placed parts resolve to.
         if (VendorKey() != vendorBefore) RefreshAfterReferenceChange();
 
         foreach (var (kit, kitPath) in added)
             await OfferTechnologyFromKitAsync(window, kit, kitPath);
+        foreach (string kitDir in processKitsAdded)
+            await OfferProcessKitTechnologyAsync(window, kitDir);
     }
 
     private bool HasWorkspaceOpen() => CurrentWorkspacePath is not null;
@@ -6502,7 +6522,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Import PDK — choose the kit folder",
+                Title = "Import PDK — choose the PDK or process kit folder",
                 AllowMultiple = false,
             });
             if (folders.Count == 0) return;
@@ -6530,6 +6550,22 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             path = await UnpackKitArchiveAsync(window, path);
             if (path is null) return;
+        }
+
+        await ImportPdkFolderAsync(window, path);
+    }
+
+    /// <summary>
+    /// The import for a kit folder already chosen — File ▸ Import ▸ PDK's, and Add Vendor Library's when the folder it was
+    /// given turns out to be a kit. A circuitRF process kit goes to <see cref="AddProcessKitAsync"/>: it is used exactly as
+    /// a PDK is, and the foundry-kit reader cannot read one.
+    /// </summary>
+    private async Task ImportPdkFolderAsync(Window window, string path)
+    {
+        if (CircuitRF.Design.ProcessKits.ProcessKits.IsKit(path))
+        {
+            await AddProcessKitAsync(window, path);
+            return;
         }
 
         if (await ImportPdkPathAsync(path) is not { } imported) return;
@@ -15732,10 +15768,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <param name="techPath">The new default, or null to CLEAR it — which is what removing the
     /// current default has to do, since a <c>.cws</c> naming a file in the Trash resolves to nothing
     /// and says so nowhere.</param>
-    private void ApplyWorkspaceDefaultTech(string workspaceDir, string? techPath)
+    /// <param name="storedRef">The spelling to store, when the caller has one — a process kit's technology is stored as
+    /// New Workspace stores it (<see cref="WorkspaceRefs.ToStoredRef"/>: absolute outside the workspace). Null derives a
+    /// relative one from <paramref name="techPath"/>.</param>
+    private void ApplyWorkspaceDefaultTech(string workspaceDir, string? techPath, string? storedRef = null)
     {
-        string? relPath = null;
-        if (techPath is not null)
+        string? relPath = storedRef;
+        if (relPath is null && techPath is not null)
         {
             try   { relPath = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath)); }
             catch { relPath = techPath; }

@@ -99,9 +99,10 @@ internal static partial class Reference
              "with its nets, terminals and every parameter's default, unit and visibility. It is large; " +
              "'component-index' lists the types, and 'components <TYPE>' is one primitive.",
              ByteLength(RenderComponents(catalog))),
-            (TechnologiesTopic, "Shipped technologies",
+            (TechnologiesTopic, "Technologies",
              $"Generated from the {CircuitRF.Design.Layout.ShippedTechnologies.All.Count} .ctech files that " +
-             "ship with circuitRF: the id 'create' and 'new workspace --tech' take, the stackup top to " +
+             "ship with circuitRF and any technology or process kit added under Settings ▸ Technologies on " +
+             "this machine: the id 'create' and 'new workspace --tech' take, the stackup top to " +
              "bottom, the layers drawn on it and the material libraries it names. Name one to get just it.",
              ByteLength(TechnologiesText())),
             (ExamplesTopic, ExamplesTitle, ExamplesSummary, ByteLength(ExamplesText())),

@@ -51,6 +51,10 @@
 </ol>
 </nav>
 <h2 id="what">What a process kit is</h2>
+<p>To a designer a process kit is a PDK: it is added to a workspace and placed from the Library palette in
+exactly the same way. The difference is that you build it, from the foundry's documents, instead of
+receiving it. <a href="kits-and-libraries.html">Kits and Libraries</a> compares it with a PDK and a vendor part
+library, and says how to add any of them.</p>
 <p>A process kit is a folder holding one technology file (<code>.ctech</code>) that describes a semiconductor process
 completely, the transistor models fitted for it (<code>.cmodel</code>, in <code>models/</code>), the Model Composer documents
 that produced them (<code>.cmc</code>, in <code>fits/</code>), and each device published as a part (in <code>Devices/</code>). It is built from what a foundry gives its customers: the design manual, the
@@ -355,6 +359,11 @@ entry has <code>Layout</code> <code>FET</code> and an <code>Artwork</code> is dr
 Workspace…, Technology ▸ Process kit…). The workspace REFERENCES the kit, it never copies it: its technology
 is the kit's <code>.ctech</code> and the kit's devices are a part library under the kit's name. A fix to the kit reaches
 every design at its next open. If the kit moves, add it again under the same name (<code>import what=library path=&lt;kit&gt; into=&lt;workspace&gt; name=&lt;kit name&gt;</code>): the parts and the technology both follow.</p>
+<p>A workspace that already exists takes the kit through File ▸ Manage Libraries… ▸ Add…, File ▸ Import ▸ PDK… or
+File ▸ Add Vendor Library… (<code>import what=pdk path=&lt;kit&gt; into=&lt;workspace&gt;</code>). Its devices are added at once. Its
+technology becomes the workspace's when the workspace has none; when it has a different one you are asked, and
+headless <code>technology</code> or <code>keepTechnology</code> answers. <a href="kits-and-libraries.html#technology">Kits and Libraries</a> has
+the table.</p>
 <p>To offer a kit for every new workspace, add it under Settings ▸ Technology ▸ Add Process Kit…. It is listed
 by its name, as &quot;Process kit: <name>&quot; in New Workspace's Technology list, and <code>new workspace --tech &lt;name&gt;</code>
 takes it. It can be the default. Settings keeps only a link to the folder, a <code>&lt;name&gt;.ckit</code> file in its
