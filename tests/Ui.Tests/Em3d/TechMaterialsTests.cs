@@ -207,6 +207,9 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Cli.Reference",
             // 2026-10-12: a Gerber import names the copper it defaulted — the name read only to leave a stated one alone.
             "CircuitRF.Design.Layout.Interchange.PcbStackupMapping",
+            // A thermal run's refusal for a body on a stack entry that names NO material record: whether the name is empty
+            // decides which sentence is said, and no value is picked from it.
+            "CircuitRF.Design.ThreeD.C3dThermal",
         ];
 
         var readers = new List<string>();

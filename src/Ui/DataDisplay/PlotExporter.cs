@@ -341,7 +341,7 @@ namespace CircuitRF.Ui.DataDisplay
             var activePage = Math.Max(0, window.Tabs.IndexOf(window.ActiveTab!));
             var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Export Data Display", SuggestedFileName = name + ".pdf", DefaultExtension = "pdf",
+                Title = "Export Data Display", SuggestedFileName = name, DefaultExtension = "pdf",
                 FileTypeChoices = [new FilePickerFileType("PDF Document") { Patterns = ["*.pdf"] },
                     new FilePickerFileType("SVG Image") { Patterns = ["*.svg"] },
                     new FilePickerFileType("PNG Image") { Patterns = ["*.png"] }],

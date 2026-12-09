@@ -54,6 +54,45 @@ public sealed class PartReadingTests : IDisposable
         Assert.Equal((PartConnection.Series, PartConfidence.High), (row.Connection, row.Confidence));
     }
 
+    /// <summary>
+    /// A placed part's silkscreen box imported from a Gerber board comes in as thin filled strips, one along each side of
+    /// it. A strip over both of the part's lands is long and rectangular enough to pass for a body across the gap, but it lies
+    /// beside a part the instance already placed, over the same two nets: it is that part's marking, not a second part.
+    /// </summary>
+    [Fact]
+    public void APlacedPartsSilkscreenStrokes_BesideIt_AreNotASecondPart()
+    {
+        var land = Land("0603", DensityLevel.Nominal, 10_000, 5_000);
+        var (l, r) = Ends(land);
+        string landDir = CellFolder.SubFolderPath(CellFolder.CreateCellFolder(_root, "Land"), ViewType.Layout);
+        Directory.CreateDirectory(landDir);
+        var cell = new LayoutView();
+        cell.Pins.Add(new LayoutPin { Name = "1", X = Um(l - 10_000), Y = 0, Layer = Top });
+        cell.Pins.Add(new LayoutPin { Name = "2", X = Um(r - 10_000), Y = 0, Layer = Top });
+        LayoutPersistence.SaveToFile(Path.Combine(landDir, "Land.clay"), cell);
+
+        var silk = new LayerKey(6, 0);
+        var tech = TwoLayerWithMask();
+        tech.Layers = [.. tech.Layers, new LayerDef { Key = silk, Name = "Silk Top", Purpose = "silkscreen" }];
+        var view = PlaneAndLine(0, l);
+        view.Shapes.Add(Line(Top, r, 40_000, 5_000));
+        view.Shapes.AddRange(land);
+        // Two 0.15 mm strokes, each over both lands and clear of the pads' centres.
+        foreach (double y in new[] { 4_600.0, 5_250.0 })
+            view.Shapes.Add(new PolygonShape { Layer = silk, Xy = [Um(l - 300), Um(y), Um(r + 300), Um(y), Um(r + 300), Um(y + 150), Um(l - 300), Um(y + 150)] });
+        view.Instances.Add(new LayoutInstance { CellRef = Path.Combine("..", "..", "Land"), X = Um(10_000), Y = Um(5_000), RefDes = "C6" });
+        string boardDir = CellFolder.SubFolderPath(CellFolder.CreateCellFolder(_root, "Board"), ViewType.Layout);
+        Directory.CreateDirectory(boardDir);
+        string clay = Path.Combine(boardDir, "Board.clay");
+        LayoutPersistence.SaveToFile(clay, view);
+
+        var result = ArtworkRecognition.Recognize(new RecognitionInput { View = view, Technology = tech, Shapes = view.Shapes, ClayPath = clay });
+
+        Assert.True(result.Ok, result.Refusal);
+        Assert.Equal("C6", Assert.Single(result.Parts.Rows).Refdes);
+        Assert.Equal(0, result.Report.Count(RecognitionFindingClass.PartsFromBodyOutlines));
+    }
+
     [Fact]
     public void TheBillOfMaterialsGivesValuesRefusesAWrongDimensionAndMarksDnpOpen()
     {

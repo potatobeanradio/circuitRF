@@ -89,8 +89,9 @@ public sealed class HarmonicaDocumentTests(ITestOutputHelper output)
         // "RF Chain Budget" joined after it (docs/design/chain-budget.md): a .cchain in a window of its own; its Transfer
         // asks for a folder only when it writes. "Phased Array" joined after it (brief-paa-9): the tool on the array selected in the active
         // schematic. "Plugins" joined last (brief-plg-1): its own rows are the installed
-        // plugins, filled in at run time, so only the entry itself is here.
-        Assert.Equal(["harmonicaRF", "Match Designer", "Filter Designer…", "Signal Designer", "railRF", "Smith Chart", "S-Parameter Viewer",
+        // plugins, filled in at run time, so only the entry itself is here. "LC Filter Designer" and "PCell Designer…"
+        // sit after the Filter Designer, the three designers together.
+        Assert.Equal(["harmonicaRF", "Match Designer", "Filter Designer…", "LC Filter Designer", "PCell Designer…", "Signal Designer", "railRF", "Smith Chart", "S-Parameter Viewer",
                       "RF Chain Budget", "Phased Array", "Model Composer…", "Digitise Image…", "Plugins"],
                      nativeEntries);
         Assert.Contains(native[0].Descendants(),
@@ -117,7 +118,7 @@ public sealed class HarmonicaDocumentTests(ITestOutputHelper output)
                      && e.Ancestors().TakeWhile(a => a != inWindow[0]).All(a => (string?)a.Attribute("Header") != "_Plugins"))
             .Select(e => (string?)e.Attribute("Header"))
             .ToList();
-        Assert.Equal(["_harmonicaRF", "_Match Designer", "_Filter Designer…", "Si_gnal Designer", "_railRF", "_Smith Chart", "S-_Parameter Viewer", "RF Chain _Budget", "P_hased Array", "Model _Composer…", "_Digitise Image…", "_Plugins"],
+        Assert.Equal(["_harmonicaRF", "_Match Designer", "_Filter Designer…", "_LC Filter Designer", "_PCell Designer…", "Si_gnal Designer", "_railRF", "_Smith Chart", "S-_Parameter Viewer", "RF Chain _Budget", "P_hased Array", "Model _Composer…", "_Digitise Image…", "_Plugins"],
                      inWindowEntries);
         Assert.Contains(inWindow[0].Descendants(),
             e => ((string?)e.Attribute("Command"))?.Contains("NewHarmonicaCommand") == true);

@@ -234,8 +234,12 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
     /// own realising and bench, cold. The times go to the test output (docs/design/filter-synthesis.md §6 records them). Asserted: the
     /// UI thread's share stays small, and the checked list is truthful, the coupled-feed hairpin refusing what its check
     /// let through.
+    ///
+    /// <para>Benchmark tier: ~41 s alone, and its 1 s ceiling on the first drawn response is wall clock, which the full
+    /// suite's parallel load pushed to 1.5 s (2026-12).</para>
     /// </summary>
     [Fact]
+    [Trait("Category", "Benchmark")]
     public async Task TheDesigner_PathsOnATypicalSpec_AreTimed()
     {
         var tech = CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId);

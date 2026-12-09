@@ -590,8 +590,11 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.em.dry-run-needs-setup",   // EMB-5 R-emb5-1/R-emb5-2
         "cli.em.freq-without-component",
         "cli.em.memory-limit",
+        "cli.em.mesh-malformed",
         "cli.em.mesh-only-needs-3d",
         "cli.em.mesh-only-takes",
+        "cli.em.mesh-overridden",
+        "cli.em.mesh-override",
         "cli.em.model-refused",           // brief-sdl-6 R-sdl6-1/2
         "cli.em.setup-unreadable",
         "cli.em.solver-on-planar",
@@ -928,6 +931,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "import.schematic.not-matched",
         "import.source.not-found",
         "import.variant.not-found",
+        "limits.summary",
         // AUT-9 R-aut9-4/5/6 — what the shape of a loadpull result says about the run. All three are
         // warnings: a grid with dead points in it is an ordinary result, and these exist because
         // `status` alone was not a diagnosis.
@@ -992,6 +996,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.args.layout",
         "new.args.multiple-directories",
         "new.args.noun-required",
+        "new.args.process-kit-required",
         "new.args.unknown-noun",
         "new.args.unknown-option",
         // brief-emb-1 R-emb1-1: `new view3d <cell> --from-layout`.
@@ -1009,6 +1014,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.parent.created",
         "new.parent.not-created",
         "new.parent.not-found",
+        "new.process-kit.note",
+        "new.process-kit.with-tech",
         "new.refused",
         "new.tech.unknown",
         // brief vendorlib-1 R-vl1-4c: `new workspace --vendor-library <name>=<folder>`.
@@ -1233,6 +1240,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.cell.no-view",
         "render.cell.view-required",
         "render.component-ports",
+        "render.control.malformed",
+        "render.control.not-set",
         "render.data.binds-nothing",
         "render.data.not-found",
         "render.data.unreadable",
@@ -1301,6 +1310,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.look.supersample-malformed",
         "render.look.unknown",
         "render.margin.malformed",
+        "render.marker.malformed",
+        "render.marker.not-found",
+        "render.marker.not-placed",
         "render.output.unknown-format",
         "render.output.write-failed",
         "render.path.not-drawable",

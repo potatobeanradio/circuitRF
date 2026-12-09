@@ -121,6 +121,8 @@ public sealed class MaterialLibraryTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Layout.Technology",             // ResolvedMaterials, FindMaterial, LibrarySourceOf
             "CircuitRF.Design.Layout.TechValidation",         // the own list's self rules
             "CircuitRF.Design.Layout.MaterialLibraries",      // the own list as one source of a conflict
+            "CircuitRF.Design.Layout.TechSourcePaths",        // a process kit's Sources paths name the FILE's own records,
+                                                              // Materials[name], so the own list is what they address (brief-pk-1)
             "CircuitRF.Design.Layout.Interchange.PcbStackupMapping", // a WRITE: an import whose technology resolves no Copper
                                                               // (FindMaterial, libraries included) adds the generic record
                                                               // to the own list, which the saved file must carry

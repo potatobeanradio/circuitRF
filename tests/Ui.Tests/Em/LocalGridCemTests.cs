@@ -43,9 +43,10 @@ public class LocalGridCemTests
             new([new PlanarConductorLayer("Metal1", [new PlanarPolygon([new EmPoint(0, 0), new EmPoint(l, 0), new EmPoint(l, w), new EmPoint(0, w)])],
                                           4.1e7, 3e-6)], GroundedSlab.GaAsStarter, 40e9);
         // the staircase, no post sheet and every post vertical, so neither the band's own term (PCM-9) nor the post's
-        // (BST-6, BST-8), each spelled as off where it builds nothing, is what is measured here
+        // (BST-6, BST-8), nor the two-level band's (BST-12, on by default since BST-13), each spelled as off where it builds
+        // nothing, is what is measured here
         var on = EmSetup.DefaultPlanarMesh with { BoundaryCells = PlanarBoundaryCells.Staircase, PostSheet = PlanarPostSheet.None,
-                                                  PostVerticalsPerWavelength = 0 };
+                                                  PostVerticalsPerWavelength = 0, TwoLevelBand = false };
         var pad = Rect(100e-6, 100e-6);
         var board = Rect(500e-6, 20e-3);
         Assert.NotEqual(EmSnpProvenance.MeshHash(on), EmSnpProvenance.MeshHash(on, pad));

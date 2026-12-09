@@ -34393,3 +34393,24 @@ it closes, for the same no-stacked-modals reason as the PDK technology offer (`C
 
 **`--name` cannot rename a process kit.** Its devices are placed as `vendormodel://<kit name>/Devices/<device>`, and
 `ProcessKits.Follow` finds a moved kit by that name.
+
+## A placed part's silkscreen strokes are not parts of their own (2026-12-09)
+
+The body-outline reader (R-as4-1, 3½) takes a closed, near-rectangular silkscreen shape over a gap in the copper as a part
+with no land of its own. On a board drawn as DXF outlines that is the only evidence there is. An imported Gerber board,
+though, turns every silkscreen stroke into a thin filled rectangle. A stroke along a part's side is long and rectangular
+enough to pass for a body, and it lies over the same two pieces of copper as the part's pads. One field board read 57
+two-terminal parts where it has 25, and 32 of them were the silkscreen boxes of parts already read from their placed
+footprints.
+
+The existing rule skipped only an outline that met a found part's body or enclosed its pads. A part read from a placed
+footprint has no body box, and a stroke drawn beside the pads encloses neither of them. Now an outline is also passed
+over when it lies within its own length of a two-terminal part another rung found and its ends sit on the same two nets
+as that part's pads. Ground counts as one net however many pieces it is drawn in. Only parts found by an earlier rung
+count, so two body outlines side by side on a board with no lands are both still read. Gate:
+`PartReadingTests.APlacedPartsSilkscreenStrokes_BesideIt_AreNotASecondPart`, which fails with the rule taken out.
+
+The same board also showed that `ArtworkFieldBoardTests` asked for no joins across unmodelled copper on every field board.
+A supply pour is copper no line element models, and the reading shorts it and says so, which is right for a DC rail. That
+count is now a key the board's `expected.json` states (`joinedWithoutLine`). Splits and joins across islands stay at zero
+for every board.

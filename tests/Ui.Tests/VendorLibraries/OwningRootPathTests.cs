@@ -149,6 +149,8 @@ public sealed class OwningRootPathTests : IDisposable
             ["GoalTemplates"]              = [("EmFieldData", "File")],
             // Issue 56 — an RF Chain Budget's Touchstone stage names its file as a schematic's SnP File does, resolved by that rule.
             ["ChainSnp"]                   = [("SnP", "File")],
+            // An Amp's table (Model=Table), resolved in the elaborator's ResolveParameters as an SnP's File is.
+            ["ResolveParameters"]          = [("Amp", "File")],
         };
         foreach (var (site, entries) in bySite)
             foreach (var (reference, param) in entries)

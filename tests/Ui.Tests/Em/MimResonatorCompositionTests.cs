@@ -280,15 +280,14 @@ public sealed class MimResonatorCompositionTests(ITestOutputHelper output) : IDi
         // The ratio is the mesh's and 200 is the constant's; both are asserted, because "it runs"
         // without the ratio would not say whether the floor moved or the mesh did.
         //
-        // 60 HERE AND 127 IN THE SOLVE, and the difference is not noise. R-fed-1 grows a uniform
-        // feed lead on each port before the DUT is meshed, which widens the artwork, and with
-        // DetailFloorDivisor set the detail floor is a fraction of that extent — so the solve's own
-        // cells are coarser than the preflight's. Both are inside 200, which is the claim; a test
-        // that asserted one number for both would be asserting something untrue.
+        // 127, THE SOLVE'S OWN NUMBER. R-fed-1 grows a uniform feed lead on each port before the DUT
+        // is meshed, which widens the artwork, and with DetailFloorDivisor set the detail floor is a
+        // fraction of that extent. The preflight read 60 while it meshed the artwork without the
+        // leads; it now meshes what the solve meshes, so the two agree. Inside 200 is the claim.
         string separation = Assert.Single(
             pre.Findings, f => f.Text.Contains("cell/separation", StringComparison.Ordinal)).Text;
         Assert.Contains("are resolved by the mesh", separation, StringComparison.Ordinal);
-        Assert.Contains("cell/separation = 60 ", separation, StringComparison.Ordinal);
+        Assert.Contains("cell/separation = 127 ", separation, StringComparison.Ordinal);
         Assert.Contains("inside the 200", separation, StringComparison.Ordinal);
         Assert.Equal(200.0, PlanarLevels.FullWaveCellOverSeparation);
 

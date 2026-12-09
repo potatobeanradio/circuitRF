@@ -286,11 +286,11 @@ internal static class ExplainEm3d
         if (!setup.CalibrateWallPorts) { lines.Add("Calibrate wall ports is off: a run publishes the raw S at each gap."); return lines; }
         // A comparison solves each solver's own standards (its structure is calibrated with them), so each is listed. On openEMS the
         // run first widens each gap to whole grid cells (R-pwl6-2), and the standards are built from that problem.
-        var solvers = Em3dSolvers.Of(setup.Solver3D).Select(x => x.Id).DefaultIfEmpty(Em3dSolverId.Palace).ToList();
+        var solvers = Em3dSolvers.Of(setup.Solver3D).Select(x => x.Id).DefaultIfEmpty(PalaceSolver.Id).ToList();
         string root = CircuitRF.Cli.ResultsRoot.For(path, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(
             System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!));
         var problem = p;
-        if (solvers.Contains(Em3dSolverId.OpenEms))
+        if (solvers.Contains(OpenEmsSolver.Id))
         {
             var (onGrid, gapNote, gapRefusal) = CircuitRF.Design.ThreeD.C3dWallPorts.GapsOnGrid(p, q => Em3dRunService.OpenEmsLinesOf(q, setup));
             if (gapRefusal is not null) { lines.Add($"a run would refuse: {gapRefusal}"); return lines; }
@@ -308,22 +308,22 @@ internal static class ExplainEm3d
             string who = solvers.Count > 1 ? $"{Em3dSolvers.Get(solverId).DisplayName} " : "";
             // Each standard as the run solves it (its own setup: on openEMS the structure's grid round its ports), priced the way the
             // structure is on that solver: Palace's element estimate, openEMS's cells and time; EMerge prices nothing ahead.
-            var structureLines = solverId == Em3dSolverId.OpenEms ? Em3dRunService.OpenEmsLinesOf(problem, setup) : null;
+            var structureLines = solverId == OpenEmsSolver.Id ? Em3dRunService.OpenEmsLinesOf(problem, setup) : null;
             (long Unknowns, long Bytes, string Words)? Price(Em3dProblem q, EmSetup s)
             {
-                if (solverId == Em3dSolverId.OpenEms)
+                if (solverId == OpenEmsSolver.Id)
                 {
                     var g = FdtdGrid.Build(q, CemOpenEms.ResolveGrid(s.OpenEms), long.MaxValue);
                     double sec = OpenEmsTimeEstimate.Seconds(g, q.Ports.Count, OpenEmsTimeEstimate.Cores(null));
                     return (g.Cells, g.MemoryBytes, $"{g.Cells:N0} cells, about {OpenEmsTimeEstimate.Format(sec)}");
                 }
-                if (solverId == Em3dSolverId.Emerge) return null;
+                if (solverId == EmergeSolver.Id) return null;
                 return Em3dRunService.EstimatePalace(q, palace) is { } e ? (e.Unknowns, e.MemoryBytes ?? 0, $"about {e.Unknowns:N0} unknowns") : null;
             }
             var structure = Price(problem, setup);
             long unknowns = structure?.Unknowns ?? 0, peak = structure?.Bytes ?? 0;
             int toSolve = 0;
-            string unit = solverId == Em3dSolverId.OpenEms ? "cells" : "unknowns";
+            string unit = solverId == OpenEmsSolver.Id ? "cells" : "unknowns";
             foreach (var std in cal!.Standards)
             {
                 var stdSetup = Em3dRunService.WallStandardSetup(setup, std, structureLines);

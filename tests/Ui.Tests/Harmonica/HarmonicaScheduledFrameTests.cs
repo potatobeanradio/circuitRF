@@ -46,8 +46,12 @@ public sealed class HarmonicaScheduledFrameTests(ITestOutputHelper output)
         // has always been expected to make. This is deliberately about tier A now, not contours: the
         // brief's own words are "[the ladder] still measures, still degrades, still recovers — it
         // simply no longer has a contour rung to announce" while a drag is in progress.
+        //
+        // Tier A then got faster still (2–4 ms here, 2026-12), under the 3 ms this used to set, so one frame came in
+        // under budget and the ladder rightly held its rung. The target is now one no solved frame can meet: the walk
+        // under test is the ladder's, not the machine's speed.
         var clock = new Clock();
-        var vm = new HarmonicaViewModel { Scheduler = new FrameScheduler(clock.Read, 3.0) };
+        var vm = new HarmonicaViewModel { Scheduler = new FrameScheduler(clock.Read, 0.01) };
 
         // Stand in for the view: publishing is the ONE thing the view owns (it must happen on the UI
         // thread), so a headless test has to play that part or Frame never moves.

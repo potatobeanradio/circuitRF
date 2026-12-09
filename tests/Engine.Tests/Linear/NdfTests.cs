@@ -952,6 +952,7 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["SpiralInductorModel"]   = Activity.Passive,
         ["AirbridgeModel"]        = Activity.Passive,
         ["ShortModel"]            = Activity.Passive,
+        ["MShapeModel"]           = Activity.Passive,   // drawn metal: open, or an ideal junction
         ["IProbeModel"]           = Activity.Passive,
         ["WSProbeModel"]          = Activity.Passive,
         ["OscProbeModel"]         = Activity.Passive,   // idle outside the oscillator analysis: a short (series) or an open (shunt)

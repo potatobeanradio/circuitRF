@@ -2381,7 +2381,9 @@ public class WBondRound6Tests
                     < dragBody.IndexOf("vm.CanDropPaletteComponent(", StringComparison.Ordinal),
                     "a wBond must be answered before the generator test, which refuses it");
 
-        string dropBody = code[drop..(drop + 900)];
+        // The whole method, to the next member: a fixed window ran out as other kinds of drop were added before it.
+        int dropEnd = code.IndexOf("\n    private ", drop + 1, StringComparison.Ordinal);
+        string dropBody = code[drop..(dropEnd < 0 ? code.Length : dropEnd)];
         Assert.Contains("vm.CommitWBondDrop(sx, sy);", dropBody, StringComparison.Ordinal);
 
         // …and it is refused where the wires on screen belong to a HOST — the wBond editor hosts this

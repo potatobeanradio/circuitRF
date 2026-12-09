@@ -12,7 +12,7 @@
 circuitRF is a full-featured EDA tool for RF and microwave design — schematic capture + nonlinear analysis, layout and
 EM and thermal simulation in one cross-platform application. **DC**, **S-parameter**, **harmonic-balance** and
 **circuit envelope** analyses with first-class **loadpull / sourcepull**, over designs from a handful of components to
-hierarchical, multi-port ones with thousands. A **layout editor** for PCB and MMIC work, with
+hierarchical, multi-port ones with thousands. A **layout editor** for PCB, RFIC and MMIC design, with
 substrate-aware microstrip components, schematic↔layout generation, **DRC** and **LVS**, and two-way
 interchange with **Gerber + Excellon**, **GDSII**, **DXF** and `.kicad_pcb` boards. A **2.5D
 electromagnetic solver** over the layout's own substrate stackup. **3D editor** for FEM / FDTD EM solutions (using Palace
@@ -33,11 +33,12 @@ circuitRF is for RF practitioners or researchers who can't justify the cost of t
 - 2D layout editor (imports and exports Gerber, GDSII, OASIS, DXF, .kicad_pcb)
 - 3D geometry editor (imports / exports Step)
 - hierarchy for all cell view types (including 3D)
-- support for PDKs
+- support for PDKs from 3rd party vendors
+- nonlinear FET modeling (and automated validation reports)
 - bondwire geometry editor and mutual inductance calculator
 - Tuning and Optimization
 - Monte Carlo, yield, corners, design centering and DOE
-- 2.5D MoM
+- 2.5D Method of Moments (MoM) solver
 - 3D FEM and FDTD (using [Palace](https://github.com/awslabs/palace), [EMerge](https://github.com/FennisRobert/EMerge) and [openEMS](https://github.com/thliebig/openEMS))
 - 3D FEM thermal solver
 - phased array antenna design and analysis
@@ -45,10 +46,10 @@ circuitRF is for RF practitioners or researchers who can't justify the cost of t
 - filter synthesis (microstrip and lumped LC, Butterworth, Chebyshev, elliptic, etc.)
 - optimal impedance matching (single, dual and tri-band LC networks - all automated)
 - one integrated design flow, from system spec design to schematic, layout and EM
-- command line and MCP server ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
 - customizable plug-in architecture (add your own tools in Python or C#)
 - [ngspice](https://ngspice.sourceforge.io/) integration (as optional transient solver)
 - Documentation with examples
+- command line and MCP server ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
 
 ---
 

@@ -225,16 +225,16 @@ from −95 to −20 dBm.
 | Pin | EVM | Noise part | Distortion part | SNR |
 |---|---|---|---|---|
 | −95 dBm | 31.08 % | 31.08 % | 0.40 % | 10.1 dB |
-| −80 dBm | 5.66 % | 5.65 % | 0.40 % | 25.0 dB |
-| −65 dBm | 1.64 % | 1.60 % | 0.40 % | 36.0 dB |
-| **−50 dBm** | **1.34 %** | 1.28 % | 0.40 % | 37.9 dB |
+| −80 dBm | 5.67 % | 5.66 % | 0.40 % | 24.9 dB |
+| −65 dBm | 1.66 % | 1.61 % | 0.40 % | 35.9 dB |
+| **−50 dBm** | **1.36 %** | 1.30 % | 0.40 % | 37.7 dB |
 | −35 dBm | 1.53 % | 1.28 % | 0.83 % | 37.9 dB |
 | −20 dBm | 11.76 % | 1.29 % | 11.69 % | 37.8 dB |
 
 There are three regimes:
 
 - **Below about −70 dBm, thermal noise.** EVM falls 1 dB for every dB of signal.
-- **From about −60 to −35 dBm, the LO's phase noise.** The SNR stops at 37.9 dB, and stays there however strong the signal
+- **From about −60 to −35 dBm, the LO's phase noise.** The SNR stops at about 37.8 dB, and stays there however strong the signal
   is: the LO's phase noise multiplies the signal, so it grows with it.
 - **Above −35 dBm, distortion.** The LNA compresses.
 

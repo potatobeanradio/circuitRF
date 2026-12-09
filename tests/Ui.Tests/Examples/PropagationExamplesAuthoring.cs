@@ -134,7 +134,8 @@ public sealed class PropagationExamplesAuthoring
     /// <summary>A pre-driver that compresses, the 16 × 16 transmit array (each element through TxChannel: a 12 dB driver and
     /// a 20 dB amplifier), TR 38.901 UMi without line of sight over 400 m through CDL-C, and the 8 × 8 receive array (each
     /// element through RxChannel: a 20 dB, 1.5 dB NF LNA and a 3 dB attenuator) into its feed. Both arrays steer by
-    /// steer(), so the channel picks their beams per drop. NR 20 MHz at 60 kHz, four symbols.</summary>
+    /// steer(), so the channel picks their beams per drop. NR 20 MHz at 60 kHz, four symbols. FT and FR are each array's
+    /// fields analysis, which the Phased Array tool opens on (PCH-13).</summary>
     public const string MmLink = """
         drop = 1
         f0 = 28 GHz
@@ -149,6 +150,8 @@ public sealed class PropagationExamplesAuthoring
         Port:UE ue 0 Num=1 Z=50 Ohm
         analysis ENV1 type=env Stop=72e-6 Accuracy=draft MaxHarm=1 Noise=yes SeedPerPoint=yes SaveWaveforms=no Equalizer=pilot
         analysis DROPS type=parametric_sweep Var=drop Start=1 Stop=20 Step=1 Inner=ENV1
+        analysis FT type=fields block=PT freq="f0" freqUnit=GHz drive=GNB norm=accepted average=yes
+        analysis FR type=fields block=PR freq="f0" freqUnit=GHz drive=UE norm=accepted average=yes
         measure Beam_dB = ENV1.link("CH1", "BeamChosen_dB")
         measure BoundLoss_dB = ENV1.link("CH1", "BeamCodebookLoss_dB")
         measure EVM_pct = ENV1.EVM_pct[:, "Irx", 0]

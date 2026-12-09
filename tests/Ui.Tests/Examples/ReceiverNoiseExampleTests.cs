@@ -248,8 +248,8 @@ public sealed class ReceiverNoiseExampleTests(ITestOutputHelper output) : IDispo
         // The README's table: Pin, EVM, noise part, distortion part (%), SNR (dB).
         foreach (var (p, e, n, d, snr) in new[]
                  {
-                     (-95.0, 31.08, 31.08, 0.40, 10.1), (-80, 5.66, 5.65, 0.40, 25.0), (-65, 1.64, 1.60, 0.40, 36.0),
-                     (-50, 1.34, 1.28, 0.40, 37.9), (-35, 1.53, 1.28, 0.83, 37.9), (-20, 11.76, 1.29, 11.69, 37.8),
+                     (-95.0, 31.08, 31.08, 0.40, 10.1), (-80, 5.67, 5.66, 0.40, 24.9), (-65, 1.66, 1.61, 0.40, 35.9),
+                     (-50, 1.36, 1.30, 0.40, 37.7), (-35, 1.53, 1.28, 0.83, 37.9), (-20, 11.76, 1.29, 11.69, 37.8),
                  })
         {
             int i = Index(pin, p);
@@ -259,7 +259,9 @@ public sealed class ReceiverNoiseExampleTests(ITestOutputHelper output) : IDispo
             Assert.Equal(snr, At("SNR_dB", i), 0.05);
         }
         // The phase-noise floor: from −65 to −20 dBm the noise part stands still while the signal grows 45 dB.
-        Assert.InRange(At("SNR_dB", Index(pin, -50)), 37.8, 38.0);
+        // The table's −80 to −50 dBm rows moved by up to 0.16 dB of SNR when the envelope began rebuilding its linear
+        // state from the linear side's own current (ENV-FI, 2026-11-18); the floor is 37.7 to 37.9 dB across the regime.
+        Assert.InRange(At("SNR_dB", Index(pin, -50)), 37.6, 38.0);
         Assert.InRange(At("SNR_dB", Index(pin, -20)), 37.7, 38.0);
         // At the IF: the chain's 26 dB of small-signal gain (16 − 2 − 7 − 1 + 20), compressing at −20 dBm.
         Assert.Equal(26.0, At1("Gt_dB", Index(pin, -50)), 0.05);

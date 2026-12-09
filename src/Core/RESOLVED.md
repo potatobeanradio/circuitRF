@@ -5501,3 +5501,11 @@ the pool allows.
 The same report now runs about ten times faster, with the same numbers. A worker that does not say it is stateless behaves exactly as
 before: one process, every create sent, every release destroyed. `ComponentModelFactory` sends the temperature key to a
 pool as it does to a single provider. Gate: `WorkerInstanceReuseTests`.
+
+## An Amp's table file is rebased like every other file parameter (2026-12-09)
+
+`Model=Table` gave the Amp a `File` that `ResolveParameters` resolves against the run's base directory, but
+`FileReferences` did not list it. The extractor rebases only the parameters that list names, so an Amp placed in a sub-cell
+living in another folder kept its relative table path, and the path was then resolved against the wrong directory. Found
+by `OwningRootPathTests`' source scan, which fails on any `ResolveFileReference` call whose parameter the predicate does not
+name. `Amp.File` is now a `Path`. The elaborator strips its quotes, so the quoted path a rebase writes reads back unchanged.

@@ -38,7 +38,16 @@ public sealed class ArtworkFieldBoardTests : IDisposable
 
         var (result, circuit) = ArtworkRecognition.Circuit(RecognitionInput.FromFile(clay), new RecognitionEmitOptions());
         Assert.True(result.Ok && circuit is not null, $"{board}: {result.Refusal}");
-        RecognitionBoards.CopperAgrees(result, board);
+        // Nothing split and nothing joined across islands, on every board. A join across copper no line models is a count
+        // the board states: a supply pour is copper no line element models, and the reading shorts it and says so, which
+        // is right for a DC rail. Unstated, it is none.
+        foreach (var cls in new[] { RecognitionFindingClass.CircuitSplitsCopper, RecognitionFindingClass.CircuitJoinsAcrossCopper })
+            Assert.True(result.Report.Count(cls) == 0, $"{board}: {result.Report.Of(cls)?.Sentence}");
+        int unmodelled = result.Report.Count(RecognitionFindingClass.CopperJoinedWithoutLine);
+        if (root.TryGetProperty("joinedWithoutLine", out _))
+            InRange(root, "joinedWithoutLine", unmodelled, board, result.Report.Of(RecognitionFindingClass.CopperJoinedWithoutLine)?.Sentence);
+        else
+            Assert.True(unmodelled == 0, $"{board}: {result.Report.Of(RecognitionFindingClass.CopperJoinedWithoutLine)?.Sentence}");
 
         // The .cnl is written outside the board's folder, which is the user's: its references are relative to where it lands.
         Directory.CreateDirectory(_root);
@@ -68,12 +77,12 @@ public sealed class ArtworkFieldBoardTests : IDisposable
     }
 
     /// <summary>A count stated as a number is exact; as [min, max], a range. A key the file does not state is not checked.</summary>
-    private static void InRange(JsonElement root, string key, int count, string board)
+    private static void InRange(JsonElement root, string key, int count, string board, string? why = null)
     {
         if (!root.TryGetProperty(key, out var stated)) return;
         var (lo, hi) = stated.ValueKind == JsonValueKind.Array
             ? (stated[0].GetInt32(), stated[1].GetInt32())
             : (stated.GetInt32(), stated.GetInt32());
-        Assert.True(count >= lo && count <= hi, $"{board}: {key} {count}, expected {(lo == hi ? $"{lo}" : $"{lo}–{hi}")}");
+        Assert.True(count >= lo && count <= hi, $"{board}: {key} {count}, expected {(lo == hi ? $"{lo}" : $"{lo}–{hi}")}" + (why is null ? "" : $": {why}"));
     }
 }
