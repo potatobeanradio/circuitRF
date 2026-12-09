@@ -139,6 +139,41 @@ public class PackagingScriptTests
     }
 
     /// <summary>
+    /// <b>The C-entry worker is built on every platform and every packaging script refuses to ship
+    /// without it.</b>
+    ///
+    /// <para>It is the second device worker, built by the same warn-only step as the first, so it
+    /// goes missing in the same silent way: a kit that describes correctly and refuses at Run. The
+    /// publish half is held by <see cref="EveryDeviceWorkerProduct_IsListedForPublish"/>, which
+    /// reads its products out of <c>build.sh</c>. On macOS it is a native x86-64 Mach-O that maps a
+    /// library into writable executable memory, so the hardened runtime kills it unless the
+    /// bundle's entitlements allow that, and the packaging check reads its architecture back.</para>
+    /// </summary>
+    [Fact]
+    public void TheCentryWorker_IsBuiltEverywhere_AndDemandedByEveryPackagingScript()
+    {
+        string sh  = Code(File.ReadAllText(RepoFile("tools", "senior-worker", "ensure-built.sh")));
+        string cmd = Code(File.ReadAllText(RepoFile("tools", "senior-worker", "ensure-built.cmd")));
+        Assert.Contains("build.sh\" centry", sh, StringComparison.Ordinal);
+        Assert.Contains("centry_worker.c", cmd, StringComparison.Ordinal);
+        Assert.Contains("copy /Y \"%centry%\"", cmd, StringComparison.Ordinal);
+
+        string mac = Code(File.ReadAllText(RepoFile("packaging", "macos", "build-macos.sh")));
+        Assert.Contains("Contents/MacOS/centry_worker", mac, StringComparison.Ordinal);
+        Assert.Contains("!= x86_64", mac, StringComparison.Ordinal);
+        Assert.Contains("com.apple.security.cs.allow-unsigned-executable-memory",
+                        File.ReadAllText(RepoFile("src", "Ui", "Assets", "macOS", "Entitlements.plist")),
+                        StringComparison.Ordinal);
+
+        string win = Code(File.ReadAllText(RepoFile("packaging", "windows", "build-windows.ps1")));
+        Assert.Matches(@"\$workerFiles = @\([^)]*'centry_worker\.exe'", win);
+
+        string linux = Code(File.ReadAllText(RepoFile("packaging", "linux", "build-linux.sh")));
+        Assert.Contains("CENTRY=\"${PUBLISH}/centry_worker\"", linux, StringComparison.Ordinal);
+        Assert.Contains("linux-x64:3e00) ;;", linux, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// <b>The FLAT <c>osdi-worker.exe</c> follows the RID being published, never the machine doing
     /// the publishing.</b>
     ///

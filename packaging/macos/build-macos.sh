@@ -25,6 +25,9 @@ set -euo pipefail
 #                            compiler is involved in producing either guest kernel
 #   senior_worker            one file for both: it is an x86-64 LINUX binary either way, because
 #                            that is what the vendor model libraries are
+#   centry_worker            one file for both: an x86-64 Mach-O either way (`clang -arch x86_64`),
+#                            because the model libraries it loads are x86-64; Rosetta runs it on
+#                            Apple Silicon
 #
 # What makes it safe is that nothing here is trusted to have done the right thing: before writing a
 # disk image this script reads the architecture back out of the built bundle with `lipo`. A stale
@@ -503,6 +506,35 @@ for ARCH in $ARCHES; do
             echo "   To package deliberately without them: CRF_ALLOW_NO_DEVICE_WORKER=1 $0 $APP $ARCH"
             exit 1
         fi
+    fi
+
+    # ── The C-entry worker ────────────────────────────────────────────────────
+    #
+    # A separate check from the four above: this worker runs natively, not in the VM, so it ships or
+    # goes missing on its own. ALWAYS x86-64, in both bundles, read back with lipo for the reason the
+    # architecture check below gives -- a worker of another architecture starts and then cannot load
+    # one library. Signed with the bundle's own entitlements, which already allow the unsigned
+    # executable memory it maps a model library into (Assets/macOS/Entitlements.plist).
+    #
+    # CRF_ALLOW_NO_DEVICE_WORKER=1 covers it too.
+    CENTRY="${APP_BUNDLE}/Contents/MacOS/centry_worker"
+    if [ ! -f "$CENTRY" ]; then
+        if [ "${CRF_ALLOW_NO_DEVICE_WORKER:-}" = 1 ]; then
+            echo "⚠️  Packaging without centry_worker. C-entry model libraries will not run."
+        else
+            echo "❌ Missing from ${NAME}.app (${ARCH}): centry_worker"
+            echo ""
+            echo "   It is built during \`dotnet build\`, which only WARNS when it cannot (it needs"
+            echo "   Xcode's clang, or zig). Build it by hand to see why:"
+            echo "       tools/senior-worker/build.sh centry"
+            echo ""
+            echo "   To package deliberately without it: CRF_ALLOW_NO_DEVICE_WORKER=1 $0 $APP $ARCH"
+            exit 1
+        fi
+    elif [ "$(lipo -archs "$CENTRY" 2>/dev/null)" != x86_64 ]; then
+        echo "❌ centry_worker in ${NAME}.app (${ARCH}) is $(lipo -archs "$CENTRY" 2>/dev/null || echo '?'), not x86_64."
+        echo "   Delete tools/senior-worker/build and run this again."
+        exit 1
     fi
 
     # ── The geometry kernel is in the bundle ──────────────────────────────────

@@ -87,15 +87,6 @@
 #  include <wchar.h>
 #  include <io.h>
 #  include <fcntl.h>
-typedef int crf_ssize_t;
-#  define crf_read(fd, buf, n)  _read((fd), (buf), (unsigned int)(n))
-#  define crf_write(fd, buf, n) _write((fd), (buf), (unsigned int)(n))
-#  ifndef STDIN_FILENO
-#    define STDIN_FILENO 0
-#  endif
-#  ifndef STDOUT_FILENO
-#    define STDOUT_FILENO 1
-#  endif
 typedef HMODULE crf_lib_t;
 #else
 #  include <dlfcn.h>
@@ -103,9 +94,6 @@ typedef HMODULE crf_lib_t;
 #  include <unistd.h>
 #  include <sys/personality.h>
 #  include <signal.h>
-typedef ssize_t crf_ssize_t;
-#  define crf_read  read
-#  define crf_write write
 typedef void* crf_lib_t;
 #endif
 
@@ -675,89 +663,10 @@ static int eval_one(Instance* in, const double* v, double* vout, const double* d
     return ok;
 }
 
-/* ================================================================= tiny JSON */
-typedef struct { const char* s; size_t n; } Slice;
-
-static const char* json_skip(const char* p, const char* e) {
-    while (p < e && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) p++;
-    return p;
-}
-/* Find "key" at the top level of a JSON object and return a pointer just past its colon. */
-static const char* json_find(const char* js, size_t len, const char* key) {
-    const char* e = js + len;
-    int depth = 0, instr = 0;
-    size_t klen = strlen(key);
-    for (const char* p = js; p < e; p++) {
-        if (instr) {
-            if (*p == '\\') { p++; continue; }
-            if (*p == '"') instr = 0;
-            continue;
-        }
-        if (*p == '"') {
-            if (depth == 1 && (size_t)(e - p) > klen + 1 &&
-                !strncmp(p + 1, key, klen) && p[1 + klen] == '"') {
-                const char* q = json_skip(p + 2 + klen, e);
-                if (q < e && *q == ':') return json_skip(q + 1, e);
-            }
-            instr = 1; continue;
-        }
-        if (*p == '{' || *p == '[') depth++;
-        else if (*p == '}' || *p == ']') depth--;
-    }
-    return NULL;
-}
-static int json_str(const char* js, size_t len, const char* key, char* out, size_t osz) {
-    const char* p = json_find(js, len, key);
-    if (!p || *p != '"') return 0;
-    p++; size_t n = 0;
-    while (*p && *p != '"' && n + 1 < osz) {
-        if (*p == '\\' && p[1]) p++;
-        out[n++] = *p++;
-    }
-    out[n] = '\0';
-    return 1;
-}
-static int json_num(const char* js, size_t len, const char* key, double* out) {
-    const char* p = json_find(js, len, key);
-    if (!p) return 0;
-    if (*p == 't') { *out = 1; return 1; }
-    if (*p == 'f') { *out = 0; return 1; }
-    char* end = NULL;
-    double d = strtod(p, &end);
-    if (end == p) return 0;
-    *out = d; return 1;
-}
-
-/* ================================================================= framing */
-static int read_exact(void* buf, size_t n) {
-    unsigned char* p = buf; size_t got = 0;
-    while (got < n) {
-        crf_ssize_t r = crf_read(STDIN_FILENO, p + got, n - got);
-        if (r <= 0) return 0;
-        got += (size_t)r;
-    }
-    return 1;
-}
-static void write_exact(const void* buf, size_t n) {
-    const unsigned char* p = buf; size_t put = 0;
-    while (put < n) {
-        crf_ssize_t w = crf_write(STDOUT_FILENO, p + put, n - put);
-        if (w <= 0) return;
-        put += (size_t)w;
-    }
-}
-static void send_frame(const char* json, const void* bin, uint32_t binLen) {
-    uint32_t jl = (uint32_t)strlen(json);
-    uint32_t hdr[2] = { jl, binLen };
-    write_exact(hdr, sizeof(hdr));
-    write_exact(json, jl);
-    if (binLen) write_exact(bin, binLen);
-}
-static void send_err(const char* msg) {
-    char buf[512];
-    snprintf(buf, sizeof(buf), "{\"ok\":false,\"error\":\"%s\"}", msg);
-    send_frame(buf, NULL, 0);
-}
+/* ================================================================= protocol
+ * Framing, the error frame, the request loop and the JSON reading are shared with the other worker
+ * in this folder: one wire protocol, one implementation of it. */
+#include "worker_proto.h"
 
 /* ================================================================= commands */
 static const char* kind_name(int dataType) {
@@ -1223,6 +1132,17 @@ static int find_boot_symbols(crf_lib_t lib, char out[][MAXNAME], int max) {
 static void* crf_sym(crf_lib_t lib, const char* name) { return dlsym(lib, name); }
 #endif
 
+/* Every command but shutdown, which the shared loop answers itself. */
+static int dispatch(const char* cmd, const char* js, size_t jl, const unsigned char* bin, uint32_t bl) {
+    if      (!strcmp(cmd, "describe")) cmd_describe();
+    else if (!strcmp(cmd, "create"))   cmd_create(js, jl);
+    else if (!strcmp(cmd, "probe"))    cmd_probe(js, jl, (const double*)bin, bl);
+    else if (!strcmp(cmd, "eval"))     cmd_eval(js, jl, (const double*)bin, bl);
+    else if (!strcmp(cmd, "destroy"))  cmd_destroy(js, jl);
+    else return 0;
+    return 1;
+}
+
 /* ================================================================= the worker itself
  * On Linux this is called straight from main. On Windows it lives in crf-model-host.dll and is
  * called by the launcher stub AFTER that stub has staged and loaded this very module under the
@@ -1232,14 +1152,13 @@ __declspec(dllexport)
 #endif
 int crf_worker_main(int argc, char** argv) {
     g_log = stderr;
-
-#ifdef _WIN32
     /* R-win-7. Windows stdio defaults to TEXT mode and would translate 0x0A to 0x0D 0x0A inside
      * the raw-doubles payload -- corrupting numerics in a way that reads as a model producing wrong
      * answers rather than as a transport fault. A describe round trip would never show it; only
      * real doubles would. Set before the first frame crosses, in both directions. */
-    _setmode(_fileno(stdout), _O_BINARY);
-    _setmode(_fileno(stdin),  _O_BINARY);
+    wp_binary_stdio();
+
+#ifdef _WIN32
     AddVectoredExceptionHandler(1, crf_vectored_handler);
 #endif
 
@@ -1300,29 +1219,7 @@ int crf_worker_main(int argc, char** argv) {
     LOGF("worker ready: %d families, base=0x%llx, model=%s\n",
          g_nfam, (unsigned long long)g_base, argv[1]);
 
-    for (;;) {
-        uint32_t hdr[2];
-        if (!read_exact(hdr, sizeof(hdr))) break;
-        uint32_t jl = hdr[0], bl = hdr[1];
-        if (jl > (1u << 20) || bl > (1u << 28)) { send_err("frame too large"); break; }
-        char* js = malloc(jl + 1);
-        unsigned char* bin = bl ? malloc(bl) : NULL;
-        if (!js || (bl && !bin)) { send_err("oom"); free(js); free(bin); break; }
-        if (!read_exact(js, jl) || (bl && !read_exact(bin, bl))) { free(js); free(bin); break; }
-        js[jl] = '\0';
-
-        char cmd[32];
-        if (!json_str(js, jl, "cmd", cmd, sizeof(cmd))) send_err("missing cmd");
-        else if (!strcmp(cmd, "describe")) cmd_describe();
-        else if (!strcmp(cmd, "create"))   cmd_create(js, jl);
-        else if (!strcmp(cmd, "probe"))    cmd_probe(js, jl, (const double*)bin, bl);
-        else if (!strcmp(cmd, "eval"))     cmd_eval(js, jl, (const double*)bin, bl);
-        else if (!strcmp(cmd, "destroy"))  cmd_destroy(js, jl);
-        else if (!strcmp(cmd, "shutdown")) { send_frame("{\"ok\":true}", NULL, 0); free(js); free(bin); break; }
-        else send_err("unknown cmd");
-
-        free(js); free(bin);
-    }
+    wp_serve(dispatch);
     return 0;
 }
 

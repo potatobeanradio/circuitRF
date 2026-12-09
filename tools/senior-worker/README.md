@@ -18,6 +18,10 @@ tools/senior-worker/build.sh             cross-compiles it   (build.sh linux | b
 tools/senior-worker/ensure-built.sh      keeps it in step with `dotnet build`  (macOS, Linux)
 tools/senior-worker/ensure-built.cmd     the same, on Windows
 tools/senior-worker/verify-windows.sh    loads a model under Wine and checks what only running can
+tools/senior-worker/worker_proto.h       the protocol both workers here share: framing, request loop, JSON
+tools/senior-worker/centry_worker.c      the second worker, for C-entry libraries (see the end of this file)
+tools/senior-worker/pe_image.c           its loader for a Windows library on macOS and Linux
+tools/senior-worker/verify-centry.py     drives it against tools/fake-model-lib/fake_centry.c
 ```
 
 ## Build — it happens on its own
@@ -224,9 +228,141 @@ visible rather than inferred from a filename. We implement all 15 functions ours
 did, for Linux — redistribute none of their code, and the name functions as an ABI identifier. It is
 the ordinary shim pattern.
 
-## Not the second ABI
+## Not the second ABI — that is `centry_worker`
 
 A delivery can contain libraries built against a completely different callback set, with its own
-entry points and its own symbol count. `DeviceLibraryDiscovery.Profiles` is a list precisely so a
-second profile can be added — but that is a distinct worker on **every** platform and has nothing to
-do with Windows. Out of scope here.
+entry points. That is a distinct worker on **every** platform, not a variant of this one, and it
+lives beside it: `centry_worker`, below.
+
+## centry_worker — libraries that are handed their callbacks
+
+Some compiled model libraries import nothing from their host. They export **one C entry point**,
+and calling it returns a table of the models the library serves — each with its own entry
+function, terminal signature and parameter table — plus groups of callback **slots** the host fills
+in at run time, each slot initially holding its own name. A model's entry function, run against a
+host context the worker provides, declares its parameters, a parameter function, an evaluation
+function and its nonlinear branches (two terminals, current or charge, and the terminal pairs whose
+voltages control it). The evaluation writes every branch's value and its derivative with respect to
+every control; the worker turns those into the per-pin currents, charges and Jacobians circuitRF's
+protocol carries. Nothing about any model is compiled in.
+
+### Why a second program rather than a mode of the first
+
+The two kinds differ in exactly the part a worker is made of. A senior library resolves its
+callbacks against the process that loaded it, by symbol, at load time — which is why Windows needs
+the named shim, and why macOS runs a Linux build inside the VM. A C-entry library is handed its
+callbacks as pointers, so it needs neither: `centry_worker` runs **natively on all three
+platforms**, macOS included, with no VM. What the two share is the protocol, and that is shared as
+source — `worker_proto.h` holds the framing, the error frame, the request loop and the JSON
+reading, so a protocol fix lands in both.
+
+### Running it
+
+```
+centry_worker <model-library> <map.json>
+```
+
+A kit names it in its `device-provider.json` like any worker. A bare `centry_worker` resolves to the
+copy circuitRF ships (`.exe` added on Windows); the arguments are the kit's own files:
+
+```json
+{ "provider": "mykit", "command": "centry_worker", "arguments": ["models.dll", "map.json"] }
+```
+
+It is **x86-64 everywhere**, because the libraries are: Windows on arm64 and macOS on Apple silicon
+run it translated. On macOS and Linux it loads the Windows library itself (`pe_image.c`: maps the
+sections, applies relocations, binds the C runtime and maths imports to local implementations, sets
+up static TLS, calls the library's own initialiser). An import it has no implementation for is
+bound to a stub that fails the call naming the import.
+
+### The map file
+
+Two things are not in the library and are supplied as data beside the kit: the entry point's name,
+and which neutral implementation serves each callback slot. The library also carries no parameter
+defaults.
+
+```json
+{
+  "entry": "<the library's exported entry point>",
+  "callbacks": { "<slot name>": "<neutral callback>" },
+  "models": {
+    "<typeId>": {
+      "defaults":    { "<parameter>": 1.0 },
+      "arguments":   { "<argument>": "<parameter>" },
+      "temperature": [ "<argument>" ]
+    }
+  }
+}
+```
+
+- **callbacks** — the neutral set is `exp log log10 sqrt sqr sin cos tan sinh cosh tanh abs pow atan2
+  max min message`. A slot the map does not name is bound to a **trap**: the evaluation that reaches
+  it fails, naming the slot, and the worker keeps serving. Nothing is silently stubbed.
+- **defaults / arguments / temperature** may also appear at the top level, for every model. A
+  parameter-function argument takes, in order: the instance's own value; for a `temperature`
+  argument, the device temperature in kelvin from `create`; the map's default. With none of these,
+  `create` **refuses, naming the argument** — a guessed value would be a different device.
+- The create log line tags each argument `(default)` or `(temperature)` when it did not come from
+  the instance, so `CRF_WORKER_LOG` shows what the model was actually given.
+
+### Protocol
+
+`describe`, `create` (`typeId`, `params`, `temperatureK`), `eval`, `defaults` (a model's map
+defaults by `typeId`), `destroy`, `shutdown` — the same framing as above. There is no `probe`: the
+model declares its own branches, so there is nothing to discover. `create` runs one evaluation at
+zero bias before it answers, so a model that cannot evaluate refuses there rather than in the
+solver. A fault inside the library — a bad memory access, a trapped slot, a non-finite value — fails
+that request and the worker carries on.
+
+### Build and packaging
+
+`dotnet build` builds and stages it with the senior worker (`ensure-built.sh` / `ensure-built.cmd`),
+warn-only, each worker reporting its own failure. By hand:
+
+```
+./build.sh centry            for this machine
+./build.sh centry-macos      x86-64 Mach-O  (clang -arch x86_64, else zig)
+./build.sh centry-linux      x86-64 ELF     (zig, docker/podman, or a host cc)
+./build.sh centry-windows    x86-64 PE      (zig, docker/podman, or mingw-w64)
+```
+
+`centry-macos` and `centry-linux` both write `build/centry_worker`; build the one for the machine
+that will run it. Every packaging script refuses a release without it (`CRF_ALLOW_NO_DEVICE_WORKER=1`
+is the one escape). macOS reads its architecture back with `lipo`; Linux reads the ELF header and
+leaves it out of arm64 packages. On macOS it is signed with the bundle's own entitlements, and it
+needs one of them: under the hardened runtime, mapping a library into writable executable memory
+requires `com.apple.security.cs.allow-unsigned-executable-memory`, and without it the worker exits
+before it answers (measured with an ad-hoc hardened signature).
+
+### Two traps, both found by running it
+
+- **Windows: no `__builtin_setjmp`.** On x86-64 Windows the compiler's own setjmp stores a frame
+  pointer offset from the one its landing code uses, so the first recovered fault returned into a
+  corrupt frame. The worker carries its own small `crf_setjmp`/`crf_longjmp` in assembly, saving
+  exactly the registers the Windows ABI calls non-volatile, `xmm6`–`xmm15` included.
+- **Linux under emulation: keep one initialised global.** An x86-64 Linux build whose last
+  writable segment holds only zero-initialised data (file size 0) crashed before `main` under the
+  x86-64 emulation a container runs on an Apple silicon Mac. `crf_stub_pool_size` is a non-static
+  initialised global so that segment is never empty; a `static` one is folded away by the compiler
+  and does not help.
+
+### Verified
+
+`verify-centry.py` drives a built worker against `tools/fake-model-lib/fake_centry.c`, an invented
+import-free library of the same shape: a diode current, a transconductance on a second branch, a
+charge on a third, a callback slot the map binds and one it deliberately does not.
+
+```
+python3 verify-centry.py build/centry_worker ../fake-model-lib/build/fake_centry.dll
+python3 verify-centry.py build/centry_worker.exe ../fake-model-lib/build/fake_centry.dll --wine wine
+```
+
+It checks describe, defaults and create; the values against the fixture's equations; G and C
+against finite differences; that the trapped slot fails its evaluation, names the slot, and leaves
+the worker serving; destroy; and that a missing default refuses the create naming the argument
+while an instance value supplies it. It passes on macOS, on x86-64 Linux (in a container) and on
+Windows under Wine.
+
+**Not verified: recovery from a hardware fault on Windows.** Wine under Rosetta cannot deliver an
+exception to the process at all, so the handler that turns an access violation into a failed
+request has run only on macOS and Linux. It needs a real Windows machine.

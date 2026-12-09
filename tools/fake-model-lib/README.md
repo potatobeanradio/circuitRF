@@ -7,7 +7,10 @@ side of the contract, written from the ABI rather than shared with it.
 ```
 tools/fake-model-lib/fake_model.c        the fixture
 tools/fake-model-lib/crf_test_host.def   the host module it imports FROM, on Windows
-tools/fake-model-lib/build.sh            builds fake_model.so / fake_model.dll
+tools/fake-model-lib/build.sh            builds fake_model.so / fake_model.dll  (linux | windows)
+tools/fake-model-lib/fake_centry.c       the C-entry fixture, for centry_worker
+                                         (build.sh centry -> fake_centry.dll; see
+                                         tools/senior-worker/README.md for what it serves)
 ```
 
 **It references no project in this repository** — the same treatment `tools/DeviceWorkerExample`

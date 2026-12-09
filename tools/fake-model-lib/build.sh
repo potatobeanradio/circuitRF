@@ -96,5 +96,37 @@ if [ "$target" = windows ]; then
     exit 1
 fi
 
-say "unknown target '$target' (expected 'linux' or 'windows')."
+# ─────────────────────────────────────────────────────────────────── fake_centry.dll
+# The C-entry fixture: one Windows DLL that imports nothing (no C runtime either: -nostdlib, its own
+# entry point), so the same file serves the worker on every platform, loaded by Windows itself or by
+# the worker's own loader on macOS and Linux.
+if [ "$target" = centry ]; then
+    csrc=$here/fake_centry.c
+    CFLAGS='-O2 -std=gnu11 -Wall -Wextra'
+    if command -v zig >/dev/null 2>&1; then
+        say "building fake_centry.dll with zig cc (x86_64-windows-gnu)"
+        # shellcheck disable=SC2086
+        zig cc -target x86_64-windows-gnu $CFLAGS -shared -nostdlib -Wl,--entry=DllMainCRTStartup \
+            "$csrc" -o "$out/fake_centry.dll" || exit 1
+        rm -f "$out/fake_centry.pdb" "$out/fake_centry.lib"
+        exit 0
+    fi
+    for engine in docker podman; do
+        command -v "$engine" >/dev/null 2>&1 || continue
+        say "building fake_centry.dll with $engine (mingw-w64 on linux/amd64)"
+        exec "$engine" run --rm --platform linux/amd64 -v "$here:/w" -w /w \
+            docker.io/library/debian:bookworm-slim sh -c "
+                set -e
+                apt-get update -qq >/dev/null
+                apt-get install -y -qq gcc-mingw-w64-x86-64 >/dev/null
+                mkdir -p build
+                x86_64-w64-mingw32-gcc $CFLAGS -shared -nostdlib -Wl,--entry=DllMainCRTStartup \
+                    fake_centry.c -o build/fake_centry.dll
+            "
+    done
+    say "no way to build for x86-64 Windows was found (looked for zig, docker, podman)."
+    exit 1
+fi
+
+say "unknown target '$target' (expected 'linux', 'windows' or 'centry')."
 exit 1

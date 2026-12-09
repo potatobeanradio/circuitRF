@@ -19,11 +19,13 @@ x86_64-w64-mingw32-gcc -O1 -std=gnu11 -shared /w/fake-model-lib/fake_model.c \
 
 # ── the control build: the two _setmode calls neutralised, nothing else ──────
 # Without this, "the doubles arrived intact" proves nothing -- it could just be that stdio never
-# translated anything here.
+# translated anything here. The calls are in the protocol header both workers share, so the control
+# is that header edited, with the worker's own source copied beside it unchanged.
 mkdir -p /tmp/nosm
 cd /tmp/nosm
-sed 's/^\( *\)_setmode(/\1(void)(/' /w/senior-worker/senior_worker.c > senior_worker.c
-grep -q '(void)(_fileno(stdout)' senior_worker.c || {
+cp /w/senior-worker/senior_worker.c .
+sed 's/^\( *\)_setmode(/\1(void)(/' /w/senior-worker/worker_proto.h > worker_proto.h
+grep -q '(void)(_fileno(stdout)' worker_proto.h || {
     echo "verify-windows: the _setmode control could not be built -- did the call site move?"; exit 1; }
 x86_64-w64-mingw32-gcc -O2 -std=gnu11 -DCRF_HOST_DLL -shared \
     senior_worker.c /w/senior-worker/crf-model-host.def -o crf-model-host-nosetmode.dll

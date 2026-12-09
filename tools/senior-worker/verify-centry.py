@@ -1,0 +1,166 @@
+"""Checks the C-entry worker (centry_worker.c) against the invented library in tools/fake-model-lib.
+
+    python3 verify-centry.py <worker> <fake_centry.dll> [--wine <wine64>]
+
+Everything here is a property of a RUNNING worker talking the device-worker protocol: the model's
+entry run against the host context, the map file's bindings, branch currents and charges turned into
+per-pin values and Jacobians, and a fault that fails one evaluation and leaves the worker serving.
+Exit 0 when every check passes.
+"""
+
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(("  PASS  " if ok else "  FAIL  ") + name + (("  -- " + detail) if detail else ""))
+    if not ok:
+        failures.append(name)
+
+
+class Worker:
+    def __init__(self, cmd, log):
+        # stderr to a FILE, never a pipe nobody drains (see verify-windows-drive.py).
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+
+    def call(self, obj, payload=b""):
+        j = json.dumps(obj).encode()
+        self.p.stdin.write(struct.pack("<II", len(j), len(payload)) + j + payload)
+        self.p.stdin.flush()
+        head = self.p.stdout.read(8)
+        if len(head) < 8:
+            raise RuntimeError("the worker closed its output")
+        jl, bl = struct.unpack("<II", head)
+        return json.loads(self.p.stdout.read(jl)), self.p.stdout.read(bl)
+
+    def eval(self, handle, v):
+        n = len(v)
+        r, b = self.call({"cmd": "eval", "handle": handle, "count": 1}, struct.pack("<%dd" % n, *v))
+        a = struct.unpack("<%dd" % (len(b) // 8), b)
+        st, body = a[0], a[1:]
+        I, Q = body[:n], body[n:2 * n]
+        G = [body[2 * n + i * n: 2 * n + (i + 1) * n] for i in range(n)]
+        C = [body[2 * n + n * n + i * n: 2 * n + n * n + (i + 1) * n] for i in range(n)]
+        return r, st, I, Q, G, C
+
+    def close(self):
+        try:
+            self.call({"cmd": "shutdown"})
+        except Exception:
+            pass
+        self.p.wait(timeout=30)
+
+
+def expected(v, Is, N=1.0, Cj=1e-12, Gm=0.05, Go=0.002):
+    """The fixture's own equations, written again here from its header comment."""
+    import math
+    nvt = N * 0.025852
+    v1, v2 = v[0] - v[1], v[2] - v[1]
+    i1 = Is * (math.exp(v1 / nvt) - 1)
+    i2 = Gm * v1 + Go * v2
+    q1 = Cj * v1
+    return [i1, -i1 - i2, i2], [q1, -q1, 0.0]
+
+
+def main():
+    args = sys.argv[1:]
+    wine = None
+    if "--wine" in args:
+        k = args.index("--wine"); wine = args[k + 1]; del args[k:k + 2]
+    worker_path, lib = args[0], args[1]
+    tmp = tempfile.mkdtemp(prefix="crf-centry-")
+    defaults = {"Is": 1e-14, "N": 1, "Cj": 1e-12, "Gm": 0.05, "Go": 0.002}
+    full = os.path.join(tmp, "map.json")
+    json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"}, "defaults": defaults},
+              open(full, "w"))
+    partial = os.path.join(tmp, "map-partial.json")
+    json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"},
+               "defaults": {k: v for k, v in defaults.items() if k != "Go"}}, open(partial, "w"))
+    log = open(os.path.join(tmp, "worker.log"), "w")
+
+    def start(mapfile):
+        cmd = [worker_path, lib, mapfile]
+        return Worker([wine] + cmd if wine else cmd, log)
+
+    w = start(full)
+    r, _ = w.call({"cmd": "describe"})
+    types = {t["typeId"]: t for t in r.get("types", [])}
+    check("describe lists both models", set(types) == {"CRF_CENTRY_DIODE", "CRF_CENTRY_TRAP"}, str(list(types)))
+    d = types.get("CRF_CENTRY_DIODE", {})
+    check("a model's pins are its terminal signature", d.get("externalPinCount") == 3)
+    check("a model's parameters are its parameter table",
+          [p["name"] for p in d.get("params", [])] == ["Is", "N", "Cj", "Gm", "Go"])
+
+    r, _ = w.call({"cmd": "defaults", "typeId": "CRF_CENTRY_DIODE"})
+    got = {p["name"]: p["value"] for p in r.get("params", [])}
+    check("defaults come from the map file", got == defaults, str(got))
+
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {"Is": 2e-14}, "temperatureK": 300.15})
+    check("create succeeds and its probe evaluates", r.get("ok") and r.get("probeEval") is True, str(r))
+    h = r.get("handle", -1)
+
+    worst = 0.0
+    for v in ([0.0, 0.0, 0.0], [0.6, 0.0, 1.0], [0.75, 0.1, -0.5], [-1.0, 0.2, 3.0]):
+        _, st, I, Q, G, C = w.eval(h, v)
+        Ie, Qe = expected(v, 2e-14)
+        rel = max((abs(a - b) / abs(b) for a, b in zip(I + Q, Ie + Qe) if abs(b) > 1e-18),
+                  default=max(abs(a) for a in I + Q))
+        worst = max(worst, rel)
+        check("eval at %s: status 1" % v, st == 1.0)
+    check("currents and charges equal the fixture's equations (worst %.1e)" % worst, worst < 1e-12)
+    check("pin currents sum to zero", abs(sum(I)) < 1e-15 and abs(sum(Q)) < 1e-24)
+
+    # The Jacobians, against finite differences of the worker's own currents and charges.
+    v0 = [0.7, 0.05, 1.5]
+    _, _, I0, Q0, G0, C0 = w.eval(h, v0)
+    gerr = cerr = 0.0
+    for j in range(3):
+        dv = 1e-7
+        vp = list(v0); vp[j] += dv
+        vm = list(v0); vm[j] -= dv
+        _, _, Ip, Qp, _, _ = w.eval(h, vp)
+        _, _, Im, Qm, _, _ = w.eval(h, vm)
+        for i in range(3):
+            gfd = (Ip[i] - Im[i]) / (2 * dv)
+            cfd = (Qp[i] - Qm[i]) / (2 * dv)
+            gerr = max(gerr, abs(G0[i][j] - gfd) / max(1e-9, abs(gfd)))
+            cerr = max(cerr, abs(C0[i][j] - cfd) / max(1e-15, abs(cfd)))
+    check("G is dI/dV, both controls stamped (worst %.1e)" % gerr, gerr < 1e-5)
+    check("C is dQ/dV (worst %.1e)" % cerr, cerr < 1e-5)
+
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_TRAP", "params": {}})
+    check("a model that calls an unbound slot still creates", r.get("ok") is True, str(r))
+    check("... and its probe does not evaluate", r.get("probeEval") is False, str(r))
+    ht = r.get("handle", -1)
+    _, st, _, _, _, _ = w.eval(ht, [0.6, 0.0, 1.0])
+    check("its evaluation fails rather than returning numbers", st == 0.0)
+    _, st, I, _, _, _ = w.eval(h, [0.6, 0.0, 1.0])
+    check("the worker keeps serving the other instance after the fault", st == 1.0 and abs(I[2] - 0.032) < 1e-12)
+
+    r, _ = w.call({"cmd": "destroy", "handle": ht})
+    check("destroy", r.get("ok") is True)
+    w.close()
+
+    w = start(partial)
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}})
+    check("an argument nothing gives a value to refuses the create, naming it",
+          r.get("ok") is False and "'Go'" in r.get("error", ""), r.get("error", ""))
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {"Go": 0.002}})
+    check("... and the instance can supply it", r.get("ok") is True, str(r))
+    w.close()
+    log.close()
+
+    log_text = open(os.path.join(tmp, "worker.log")).read()
+    check("the log names the unbound slot", "'crf_fake_unbound'" in log_text)
+    print("%d check(s) failed" % len(failures) if failures else "all checks passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

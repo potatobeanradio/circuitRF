@@ -459,9 +459,13 @@ foreach ($Arch in $arches) {
     # Both files, not just the stub: on Windows a model imports its host callbacks from a NAMED MODULE,
     # so senior_worker.exe without crf-model-host.dll beside it loads nothing.
     #
+    # And centry_worker.exe, the worker for model libraries that are handed their callbacks at run
+    # time. It is built by the same step from the same toolchain, x86-64 like the other two and for
+    # the same reason, so it is missing exactly when they are.
+    #
     # Set CRF_ALLOW_NO_DEVICE_WORKER=1 to package without it on purpose.
 
-    $workerFiles = @('senior_worker.exe', 'crf-model-host.dll')
+    $workerFiles = @('senior_worker.exe', 'crf-model-host.dll', 'centry_worker.exe')
     $missing = $workerFiles | Where-Object { -not (Test-Path (Join-Path $publish $_)) }
 
     if ($missing) {

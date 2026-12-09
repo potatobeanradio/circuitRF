@@ -630,6 +630,12 @@
       <_CrfHelperProgram Include="$(OutDir)senior_worker.exe" />
       <_CrfHelperProgram Include="$(OutDir)crf-model-host.dll" />
       <!--
+        the C-entry worker, for model libraries that are handed their callbacks at run time: native
+        on every platform (a Mach-O on macOS, no VM), always x86-64 like the libraries it loads
+      -->
+      <_CrfHelperProgram Include="$(OutDir)centry_worker" />
+      <_CrfHelperProgram Include="$(OutDir)centry_worker.exe" />
+      <!--
         the OSDI worker: the POSIX build, and Windows' PAIR - one per architecture, plus the flat
         copy the bare-command route uses. Both Windows architectures ship because this worker's
         architecture must match THE MODEL'S, not circuitRF's: an arm64 Windows machine commonly runs

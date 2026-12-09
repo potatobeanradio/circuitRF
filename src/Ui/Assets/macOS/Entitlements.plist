@@ -36,7 +36,9 @@
         allow-jit + allow-unsigned-executable-memory
             .NET's JIT writes machine code into memory and then executes it. The hardened runtime
             forbids exactly that by default. Microsoft documents both as part of the default set
-            for a .NET application.
+            for a .NET application. centry_worker needs allow-unsigned-executable-memory as well:
+            it maps a model library into memory it writes and then runs, and the bundle's signing
+            pass gives it this set. Without the key it exits before answering (measured).
 
         disable-library-validation
             Library validation refuses to load any library not signed by the same Team ID (or by

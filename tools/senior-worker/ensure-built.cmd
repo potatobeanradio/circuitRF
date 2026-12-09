@@ -19,6 +19,7 @@ set "here=%~dp0"
 set "build=%here%build"
 set "dll=%build%\crf-model-host.dll"
 set "exe=%build%\senior_worker.exe"
+set "centry=%build%\centry_worker.exe"
 set "dest="
 
 :args
@@ -31,11 +32,13 @@ goto args
 rem Staleness: rebuild when the source, the export list or the build script is newer than either
 rem output -- or when either output is missing.
 set "stale=1"
-if exist "%dll%" if exist "%exe%" (
+rem centry_worker.exe is built with the senior worker and from the same toolchain: one staleness
+rem rule for the three products, since the shared protocol header feeds all of them.
+if exist "%dll%" if exist "%exe%" if exist "%centry%" (
     set "stale=0"
-    for %%F in ("%here%senior_worker.c" "%here%crf-model-host.def" "%here%build.sh") do (
+    for %%F in ("%here%senior_worker.c" "%here%centry_worker.c" "%here%worker_proto.h" "%here%crf-model-host.def" "%here%build.sh") do (
         for /f %%R in ('powershell -NoProfile -Command ^
-            "if ((Get-Item '%%~fF').LastWriteTime -gt (Get-Item '%dll%').LastWriteTime -or (Get-Item '%%~fF').LastWriteTime -gt (Get-Item '%exe%').LastWriteTime) {1} else {0}" 2^>nul') do (
+            "if ((Get-Item '%%~fF').LastWriteTime -gt (Get-Item '%dll%').LastWriteTime -or (Get-Item '%%~fF').LastWriteTime -gt (Get-Item '%exe%').LastWriteTime -or (Get-Item '%%~fF').LastWriteTime -gt (Get-Item '%centry%').LastWriteTime) {1} else {0}" 2^>nul') do (
             if "%%R"=="1" set "stale=1"
         )
     )
@@ -64,7 +67,7 @@ echo senior-worker: circuitRF runs normally; compiled device models need it.
 exit /b 0
 
 :build
-echo senior-worker: building crf-model-host.dll and senior_worker.exe
+echo senior-worker: building crf-model-host.dll, senior_worker.exe and centry_worker.exe
 rem
 rem The output directory, which is NOT in the repository -- it holds build products only, so a fresh
 rem checkout does not have one. build.sh makes its own; the direct-compiler paths below never did,
@@ -93,6 +96,7 @@ exit /b 0
 
 :viabash
 bash "%here%build.sh" windows >"%TEMP%\crf-senior-worker-build.log" 2>&1
+bash "%here%build.sh" centry-windows >>"%TEMP%\crf-senior-worker-build.log" 2>&1
 goto built
 
 :viazig
@@ -103,6 +107,10 @@ rem The one direct path that can still be told which target to build for.
 "%zigexe%" cc -target x86_64-windows-gnu -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DCRF_HOST_STUB ^
     "%here%senior_worker.c" -o "%exe%" -lshell32 ^
     >>"%TEMP%\crf-senior-worker-build.log" 2>&1
+"%zigexe%" cc -target x86_64-windows-gnu -O2 -std=gnu11 -Wall -Wextra ^
+    "%here%centry_worker.c" -o "%centry%" ^
+    >>"%TEMP%\crf-senior-worker-build.log" 2>&1
+if exist "%build%\centry_worker.pdb" del "%build%\centry_worker.pdb" >nul 2>&1
 goto built
 
 :viagcc
@@ -124,9 +132,17 @@ gcc -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DCRF_HOST_DLL -shared ^
 gcc -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -DCRF_HOST_STUB ^
     "%here%senior_worker.c" -o "%exe%" -lshell32 ^
     >>"%TEMP%\crf-senior-worker-build.log" 2>&1
+gcc -O2 -std=gnu11 -Wall -Wextra ^
+    "%here%centry_worker.c" -o "%centry%" ^
+    >>"%TEMP%\crf-senior-worker-build.log" 2>&1
 goto built
 
 :built
+if not exist "%centry%" (
+    echo senior-worker: centry_worker.exe did not build; the compiler's own output is here:
+    echo senior-worker:   %TEMP%\crf-senior-worker-build.log
+    echo senior-worker: circuitRF will run normally, but C-entry model libraries will not be available.
+)
 if not exist "%dll%" goto buildfailed
 if not exist "%exe%" goto buildfailed
 goto publish
@@ -142,4 +158,5 @@ if "%dest%"=="" exit /b 0
 if not exist "%dest%" mkdir "%dest%" >nul 2>&1
 if exist "%dll%" copy /Y "%dll%" "%dest%\" >nul 2>&1
 if exist "%exe%" copy /Y "%exe%" "%dest%\" >nul 2>&1
+if exist "%centry%" copy /Y "%centry%" "%dest%\" >nul 2>&1
 exit /b 0

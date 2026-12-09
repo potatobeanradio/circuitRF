@@ -1,9 +1,19 @@
 #!/bin/sh
-# Builds the device worker.
+# Builds the device workers.
 #
-#   build.sh            builds for the host's own natural target (see below)
-#   build.sh linux      builds senior_worker            (x86-64 Linux ELF)
-#   build.sh windows    builds crf-model-host.dll + senior_worker.exe   (x86-64 Windows PE)
+#   build.sh                  builds senior_worker for the host's own natural target (see below)
+#   build.sh linux            builds senior_worker            (x86-64 Linux ELF)
+#   build.sh windows          builds crf-model-host.dll + senior_worker.exe   (x86-64 Windows PE)
+#   build.sh centry           builds centry_worker for the host it runs on
+#   build.sh centry-macos     builds centry_worker            (x86-64 Mach-O)
+#   build.sh centry-linux     builds centry_worker            (x86-64 Linux ELF)
+#   build.sh centry-windows   builds centry_worker.exe        (x86-64 Windows PE)
+#
+# The two workers host two different kinds of compiled model library (see README.md) and share
+# their protocol code through worker_proto.h. centry_worker runs NATIVELY on every platform, macOS
+# included, so unlike senior_worker its build follows the host -- but always x86-64, because the
+# libraries it loads are. On an arm64 machine it runs translated. centry-macos and centry-linux both
+# write build/centry_worker: build the one for the machine that will run it.
 #
 # THE LINUX TARGET IS ALWAYS x86-64, and that is a statement about what can WORK, not a
 # convenience: on an arm64 Mac the worker runs inside the Linux VM circuitRF ships, under Rosetta,
@@ -165,5 +175,102 @@ if [ "$target" = windows ]; then
     exit 1
 fi
 
-say "unknown target '$target' (expected 'linux' or 'windows')."
+# ─────────────────────────────────────────────────────────────────── centry_worker
+# One program on every platform: centry_worker.c, plus pe_image.c where the operating system cannot
+# load a Windows library itself. No -rdynamic and no link-time callbacks: a C-entry library is handed
+# its callbacks at run time, so nothing about the executable's symbol table matters.
+if [ "$target" = centry ]; then
+    case "$(uname -s 2>/dev/null || echo unknown)" in
+        Darwin)               target=centry-macos ;;
+        MINGW*|MSYS*|CYGWIN*) target=centry-windows ;;
+        *)                    target=centry-linux ;;
+    esac
+fi
+csrc="$here/centry_worker.c"
+pesrc="$here/pe_image.c"
+CCFLAGS='-O2 -std=gnu11 -Wall -Wextra'
+
+if [ "$target" = centry-macos ]; then
+    bin=$out/centry_worker
+    # Apple's compiler first: on a Mac that builds circuitRF it is there (the VM host needs it).
+    if command -v clang >/dev/null 2>&1 && [ "$(uname -s)" = Darwin ]; then
+        say "building centry_worker with clang (x86_64-apple-macos)"
+        # shellcheck disable=SC2086
+        exec clang -arch x86_64 $CCFLAGS "$csrc" "$pesrc" -o "$bin"
+    fi
+    if command -v "$ZIG" >/dev/null 2>&1; then
+        say "building centry_worker with zig cc (x86_64-macos)"
+        # shellcheck disable=SC2086
+        exec "$ZIG" cc -target x86_64-macos $CCFLAGS "$csrc" "$pesrc" -o "$bin"
+    fi
+    say "no way to build for x86-64 macOS was found (looked for clang, zig)."
+    exit 1
+fi
+
+if [ "$target" = centry-linux ]; then
+    bin=$out/centry_worker
+    if command -v "$ZIG" >/dev/null 2>&1; then
+        say "building centry_worker with zig cc (x86_64-linux-gnu)"
+        # shellcheck disable=SC2086
+        exec "$ZIG" cc -target x86_64-linux-gnu $CCFLAGS "$csrc" "$pesrc" -o "$bin" -lm
+    fi
+    for engine in docker podman; do
+        command -v "$engine" >/dev/null 2>&1 || continue
+        say "building centry_worker with $engine (gcc:13 on linux/amd64)"
+        exec "$engine" run --rm --platform linux/amd64 \
+            -v "$here:/w" -w /w gcc:13 \
+            sh -c "mkdir -p build && gcc $CCFLAGS centry_worker.c pe_image.c -o build/centry_worker -lm"
+    done
+    if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] && command -v cc >/dev/null 2>&1; then
+        say "building centry_worker with the host cc"
+        # shellcheck disable=SC2086
+        exec cc $CCFLAGS "$csrc" "$pesrc" -o "$bin" -lm
+    fi
+    say "no way to build for x86-64 Linux was found (looked for zig, docker, podman)."
+    exit 1
+fi
+
+if [ "$target" = centry-windows ]; then
+    exe=$out/centry_worker.exe
+    # Windows loads the library itself, so pe_image.c is not part of this build.
+    if command -v "$ZIG" >/dev/null 2>&1; then
+        say "building centry_worker.exe with zig cc (x86_64-windows-gnu)"
+        # shellcheck disable=SC2086
+        "$ZIG" cc -target x86_64-windows-gnu $CCFLAGS "$csrc" -o "$exe" || exit 1
+        rm -f "${exe%.exe}.pdb"     # zig leaves a debug database beside it
+        exit 0
+    fi
+    for engine in docker podman; do
+        command -v "$engine" >/dev/null 2>&1 || continue
+        say "building centry_worker.exe with $engine (mingw-w64 on linux/amd64)"
+        exec "$engine" run --rm --platform linux/amd64 -v "$here:/w" -w /w \
+            docker.io/library/debian:bookworm-slim sh -c "
+                set -e
+                apt-get update -qq >/dev/null
+                apt-get install -y -qq gcc-mingw-w64-x86-64 >/dev/null
+                mkdir -p build
+                x86_64-w64-mingw32-gcc $CCFLAGS centry_worker.c -o build/centry_worker.exe
+            "
+    done
+    if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+        say "building centry_worker.exe with the host mingw-w64 cross compiler"
+        # shellcheck disable=SC2086
+        exec x86_64-w64-mingw32-gcc $CCFLAGS "$csrc" -o "$exe"
+    fi
+    if command -v gcc >/dev/null 2>&1 && [ "${OS:-}" = "Windows_NT" ]; then
+        case "$(gcc -dumpmachine 2>/dev/null)" in
+            aarch64*|arm64*)
+                say "the gcc on PATH builds for $(gcc -dumpmachine), and the worker must be x86-64"
+                say "to load a model library; install zig or an x86-64 mingw-w64 gcc."
+                exit 1 ;;
+        esac
+        say "building centry_worker.exe with the host gcc (MSYS2/MinGW)"
+        # shellcheck disable=SC2086
+        exec gcc $CCFLAGS "$csrc" -o "$exe"
+    fi
+    say "no way to build for x86-64 Windows was found (looked for zig, docker, podman, mingw-w64)."
+    exit 1
+fi
+
+say "unknown target '$target' (expected linux, windows, centry, centry-macos, centry-linux or centry-windows)."
 exit 1

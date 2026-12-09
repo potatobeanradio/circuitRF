@@ -549,6 +549,38 @@ for ARCH in $ARCHES; do
         fi
     fi
 
+    # -- The C-entry worker --------------------------------------------------
+    #
+    # The worker for model libraries that are handed their callbacks at run time. Built by the same
+    # step as the device worker above, x86-64 for the same reason, and checked the same way: the
+    # ELF header decides, a wrong architecture is dropped rather than shipped, and arm64 has no build.
+    CENTRY="${PUBLISH}/centry_worker"
+
+    if [ -f "$CENTRY" ]; then
+        machine="$(od -An -tx1 -j18 -N2 "$CENTRY" | tr -d ' ')"
+        case "${RID}:${machine}" in
+            linux-x64:3e00) ;;
+            *) echo "WARNING: centry_worker in the publish tree is not built for ${RID}; leaving it out."
+               rm -f "$CENTRY" ;;
+        esac
+    fi
+
+    if [ ! -f "$CENTRY" ]; then
+        if [ "$RID" = linux-arm64 ]; then
+            echo "WARNING: packaging without centry_worker: no arm64 Linux build of it exists."
+        elif [ "${CRF_ALLOW_NO_DEVICE_WORKER:-}" = 1 ]; then
+            echo "WARNING: packaging without centry_worker on purpose. C-entry model libraries will not run."
+        else
+            echo "ERROR: centry_worker is missing from ${PUBLISH}."
+            echo ""
+            echo "   circuitRF builds it during \`dotnet build\`, but only warns when it cannot. Build it"
+            echo "   by hand to see why:  tools/senior-worker/build.sh centry"
+            echo ""
+            echo "   To package deliberately without it: CRF_ALLOW_NO_DEVICE_WORKER=1 $0 $ARCH"
+            exit 1
+        fi
+    fi
+
     # -- The OSDI worker ------------------------------------------------------
     #
     # The program that hosts a Verilog-A model the USER compiled. Same contract as the device worker
