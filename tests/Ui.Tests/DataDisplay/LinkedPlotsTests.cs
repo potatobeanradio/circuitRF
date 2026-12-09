@@ -348,7 +348,11 @@ public sealed class LinkedPlotsTests : IDisposable
         row.IsLinked = true;
         var m1 = Assert.Single(row.LinkSources);
         Assert.Equal("m1 — GammaLoad", m1.Label);
+        var offered = row.LinkSources;
         row.SelectedLinkSource = m1;
+        // The pick re-resolves the row inside the ComboBox's own selection change; a new item list there made the
+        // ComboBox write the previous item back, so the list it offers must be the same one.
+        Assert.Same(offered, row.LinkSources);
 
         Assert.Equal(PoutRow(17), Ys(TraceAt(w, 1)));
         Assert.Equal($"@m1 → 17 (Γ {g.Magnitude:0.##}∠{g.Phase * 180 / Math.PI:0}°)", row.LinkText);

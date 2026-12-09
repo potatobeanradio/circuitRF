@@ -290,8 +290,11 @@ public sealed partial class AxisRoleRowViewModel : ViewModelBase
     /// <summary>Puts the picker's items, selection and texts in place without treating them as an edit.</summary>
     internal void ShowLink(IReadOnlyList<LinkSourceItem> sources, string text, bool dangling, string danglingText, bool canUseNew)
     {
-        LinkSources = sources;
-        SetSelectedSourceSilent(sources.FirstOrDefault(i => string.Equals(i.Id, LinkId, StringComparison.OrdinalIgnoreCase)));
+        // The list is replaced only when what it offers changed. This runs inside the picker's own selection change
+        // (pick m2 → flush → re-resolve → here): a new list there resets the ComboBox's selection model mid-update,
+        // and it writes the OLD item back through the TwoWay binding — the pick snapped back to m1.
+        if (!LinkSources.SequenceEqual(sources)) LinkSources = sources;
+        SetSelectedSourceSilent(LinkSources.FirstOrDefault(i => string.Equals(i.Id, LinkId, StringComparison.OrdinalIgnoreCase)));
         LinkText     = text;
         IsDangling   = dangling;
         DanglingText = danglingText;

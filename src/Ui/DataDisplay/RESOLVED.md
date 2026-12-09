@@ -3061,3 +3061,13 @@ It was anchored to the whole canvas (`ContentGrid`) with the plot's right edge a
 default constraint adjustment FLIPS the popup — mirroring the offset about the canvas, so the panel landed far away
 on the other side. `PlotControl.InspectorTopLeft` now chooses the corner from the plot's VISIBLE part (right of it,
 else left, else the roomier canvas edge) and the flyout uses `AnchorAndGravity` with Slide/Resize only, no flip.
+
+## Picking m2 on a trace card's link picker snapped back to m1 (2026-12-08)
+
+The pick runs synchronously through `FlushSliceAndRebuild` → link re-resolution → `TraceRowViewModel.RefreshLinkRow`
+→ `AxisRoleRowViewModel.ShowLink`, all INSIDE the ComboBox's selection change, and `ShowLink` assigned a freshly
+built item list every time. Replacing `ItemsSource` mid-update resets the ComboBox's selection model, which writes
+null and then the previous item back through the TwoWay `SelectedItem` binding — the view model saw m2, then m1.
+Invisible to a view-model test (traced with UiSnapshot clicks). `ShowLink` now keeps the existing list when the
+new one is equal (`LinkSourceItem` is a record), which is the stable-reference rule `src/Ui/CLAUDE.md` gives for
+a ComboBox selection pushed from a view model.
