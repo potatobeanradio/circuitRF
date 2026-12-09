@@ -60,7 +60,7 @@ public static class LineCrossSectionRenderer
         // Compute world bounding box around signal conductors, ground planes, and solder mask.
         ComputeWorldBounds(kind, parameters, problem, out double xMin, out double xMax, out double yMin, out double yMax);
 
-        float padLeft = 64f, padRight = 84f, padTop = 36f, padBottom = 38f;
+        float padLeft = 88f, padRight = 88f, padTop = 36f, padBottom = 38f;
         var plot = new SKRect(
             bounds.Left + padLeft,
             bounds.Top + padTop,
@@ -385,7 +385,7 @@ public static class LineCrossSectionRenderer
         if (info.IsDifferential && kind != LineStructureKind.BroadsideCoupledStripline)
         {
             float yS = toY(p.H1) + 14f;
-            DrawHorizontalDim(canvas, toX(-0.5 * p.S), toX(+0.5 * p.S), yS, $"S {Fmt(p.S, unit)}", linePaint, font, ink);
+            DrawHorizontalDim(canvas, toX(-0.5 * p.S), toX(+0.5 * p.S), yS, $"S {Fmt(p.S, unit)}", linePaint, font, ink, labelBelow: true);
         }
 
         // Coplanar gap D1
@@ -435,14 +435,14 @@ public static class LineCrossSectionRenderer
 
     private static void DrawHorizontalDim(
         SKCanvas canvas, float x0, float x1, float y, string text,
-        SKPaint line, SKFont font, SKPaint ink)
+        SKPaint line, SKFont font, SKPaint ink, bool labelBelow = false)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
         canvas.DrawLine(l, y, r, y, line);
         canvas.DrawLine(l, y - 3.5f, l, y + 3.5f, line);
         canvas.DrawLine(r, y - 3.5f, r, y + 3.5f, line);
-        canvas.DrawText(text, 0.5f * (l + r), y - 4.5f, SKTextAlign.Center, font, ink);
+        canvas.DrawText(text, 0.5f * (l + r), labelBelow ? y + 12.5f : y - 4.5f, SKTextAlign.Center, font, ink);
     }
 
     private static void DrawHorizontalTag(SKCanvas canvas, float x, float y, string text, SKFont font, SKPaint ink)

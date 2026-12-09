@@ -590,6 +590,8 @@
                         <NativeMenuItem Header="RF Chain Budget" Command="{Binding NewChainBudgetCommand}"/>
                         <!-- brief-paa-9 — the tool on a Phased Antenna Array of the active schematic. Mirrored below. -->
                         <NativeMenuItem Header="Phased Array" Command="{Binding OpenPhasedArrayToolCommand}"/>
+                        <!-- 2D BEM PCB transmission-line field solver; needs no workspace. Mirrored below. -->
+                        <NativeMenuItem Header="Line Field Solver…" Command="{Binding NewLineFieldSolverCommand}"/>
                         <!-- brief-modelcomposer-14 R-mc14-1 — a window per .cmc; needs no workspace. Mirrored below. -->
                         <NativeMenuItem Header="Model Composer…" Command="{Binding NewModelComposerCommand}"/>
                         <!-- brief-img-14 R-im14-13: the picture dialog, empty, in plot mode. Mirrored below. -->
@@ -1812,6 +1814,12 @@
                           Command="{Binding OpenPhasedArrayToolCommand}"
                           ToolTip.Tip="The aperture, the beam in (u, v), the cuts and the readouts of the Phased Antenna Array selected in the active schematic; every edit writes the instance's parameters with undo. Requires an open schematic holding one.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="DotsGrid" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <!-- 2D BEM PCB transmission-line field solver — hand-mirrored with the macOS NativeMenu above. -->
+                <MenuItem Header="_Line Field Solver…"
+                          Command="{Binding NewLineFieldSolverCommand}"
+                          ToolTip.Tip="2D BEM PCB transmission-line cross-section field solver (microstrip, stripline, CPWG, differential, Goal Seek, RLGC &amp; S-parameters). Opens with or without a workspace.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="LayersOutline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <!-- brief-modelcomposer-14 R-mc14-1 — hand-mirrored with the macOS NativeMenu above. -->
                 <MenuItem Header="Model _Composer…"

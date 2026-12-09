@@ -179,6 +179,7 @@ string? planarRunCem = null;        // brief-pms-6: --clay with a .cem RUN, its 
 string? place = null;
 string? cdd = null, output = null, view = "canvas", results = null, fc = "2", iq = null, tuning = null, clay = null, cem = null;
 string? chainFile = null, chainBlocksPng = null, chainTab = null;
+string? lineSolverKind = null;
 double chainScroll = 0;
 // brief-dfr32-3 — a .c3d's setup cards beside its Properties panel: --delete-fields runs a card's Delete Saved Fields (into a
 // scratch folder, never the Trash) and --c3d-row selects an Object Tree row (a field plot) for the panel.
@@ -283,6 +284,7 @@ for (int i = 0; i < args.Length; i++)
         case "--chain-tab" when i + 1 < args.Length: chainTab = args[++i]; break;
         case "--chain-scroll" when i + 1 < args.Length: chainScroll = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--snp" when i + 1 < args.Length: snp = Path.GetFullPath(args[++i]); break;
+        case "--line-solver" when i + 1 < args.Length: lineSolverKind = args[++i]; break;
         case "--filter" when i + 1 < args.Length: filterForm = args[++i]; break;
         case "--filter-spec" when i + 1 < args.Length: filterSpec = args[++i]; break;
         case "--filter-search": filterSearch = true; break;
@@ -842,7 +844,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && lineSolverKind is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1575,6 +1577,18 @@ else if (filterForm is not null)
     }
     designer.RefreshPlacement();
     Console.WriteLine(designer.Status);
+}
+else if (lineSolverKind is not null)
+{
+    var kind = Enum.TryParse<CircuitRF.Design.Layout.Em.LineSolver.LineStructureKind>(lineSolverKind, true, out var parsed)
+        ? parsed
+        : CircuitRF.Design.Layout.Em.LineSolver.LineStructureKind.CoatedMicrostrip;
+    var vm = new CircuitRF.Ui.LineSolver.LineFieldSolverViewModel(technology: null, initialKind: kind);
+    if (previewTab > 0) vm.ShowMesh = true;
+    host = new CircuitRF.Ui.Views.LineSolver.LineFieldSolverWindow { DataContext = vm };
+    if (sizeGiven) { host.Width = width; host.Height = height; }
+    host.Show();
+    Console.WriteLine($"LineFieldSolver {kind}: {vm.PrimaryZLabel}={vm.PrimaryZValue}, Eeff={vm.EeffValue}, Loss={vm.Loss10GHzValue}");
 }
 else if (snp is not null)
 {

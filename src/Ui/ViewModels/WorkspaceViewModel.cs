@@ -11007,6 +11007,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     [RelayCommand]
     private void NewSParameterViewer() => Views.SParameters.SParameterViewerWindow.ShowStandalone(ResolveOwner(null));
 
+    /// <summary>
+    /// Tools ▸ Line Field Solver…: standalone 2D BEM PCB transmission-line cross-section solver.
+    /// Needs no workspace; automatically imports stackup presets from the workspace's technology when open.
+    /// </summary>
+    [RelayCommand]
+    private void NewLineFieldSolver() => Views.LineSolver.LineFieldSolverWindow.ShowStandalone(
+        MicrostripSubstrateInjection.ResolveWorkspaceTechnology(CurrentWorkspaceRoot), ResolveOwner(null));
+
     /// <summary>Tools ▸ RF Chain Budget: an empty chain, in a window of its own. Needs no workspace until it is
     /// transferred to a schematic.</summary>
     [RelayCommand]
