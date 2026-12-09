@@ -187,8 +187,8 @@ internal static class ModelReportPages
 
     private static void Front(Flow flow, ReportCard card)
     {
-        flow.Title("Model Validation Report");
-        flow.Para($"Model: {card.Model} · Document: {card.Document}", flow.Small, Muted);
+        flow.Title(card.Comparison ? "Model Comparison Report" : "Model Validation Report");
+        flow.Para($"{(card.Comparison ? "Models" : "Model")}: {card.Model} · Document: {card.Document}", flow.Small, Muted);
         flow.Space(8);
         // The overall grade alone: a legend of the three grades under it read as three more grades (owner, review 4), and
         // each scorecard row says what its own grade means. How the overall grade is formed is the same in every report,
@@ -206,13 +206,14 @@ internal static class ModelReportPages
                 flow.Row(w, [("", flow.Small), ($"{r.Section} · {r.Test}", flow.Small), (r.Result, flow.Small), (r.Meaning, flow.Small)], r.Grade);
         }
 
-        flow.Heading("Where the model is supported by data");
+        flow.Heading(card.Comparison ? "What is compared" : "Where the model is supported by data");
         foreach (string l in card.Validity) flow.Bullet(l);
-        flow.Heading("How the model was fitted");
+        flow.Heading(card.Comparison ? "The models" : "How the model was fitted");
         foreach (string l in card.Methods) flow.Bullet(l);
         flow.Heading("Simulator settings");
         foreach (string l in card.Simulation) flow.Bullet(l);
 
+        if (card.Comparison) return;     // a comparison reads no data set
         flow.Heading("Data");
         float[] cw = Columns(flow.Width, 78, 70, 82, 46, 112, 112, 64);
         flow.Row(cw, [("Set", flow.SmallBold), ("Kind", flow.SmallBold), ("Used for", flow.SmallBold), ("Points", flow.SmallBold),

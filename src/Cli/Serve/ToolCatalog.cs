@@ -1974,7 +1974,7 @@ internal static class ToolCatalog
         // the surface grows by one description rather than nine. Every mode is a command line like any other row.
         new("model",
             "Model Composer: build a FET model (.cmodel), a passive cell or a diode cell from measured or simulated data. "
-          + "new -> import -> deembed -> fit (step=all) -> check-charge -> export -> validate. 'reference model-data' is the "
+          + "new -> import -> deembed -> fit (step=all) -> check-charge -> export -> validate. compare puts two models (a .cmodel or a model folder each) through the same benches and contours their differences. 'reference model-data' is the "
           + "data: what a model needs, what to run in another simulator, every file format with an example, and its Pitfalls "
           + "section: what a fit hides (a network on its bounds, charges swinging between measured Vds) and the rule that a "
           + "negative intrinsic Cgs, Cgd or Cds means the extrinsic network is wrong, that a model |S22| above 1 at the bottom of the "
@@ -2071,13 +2071,14 @@ internal static class ToolCatalog
                 new("report", ["model", "report"],
                     [new("path", true, "The .cmc.")],
                     [
-                        new("model",       "--model",       OptKind.Path,    "The .cmodel to report. Default: the document's current state."),
+                        new("model",       "--model",       OptKind.Path,    "The .cmodel to report, or a model folder (reported against measurement only). Default: the document's current state."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <name>-report beside the .cmc."),
                         new("sections",    "--sections",    OptKind.StrList, "Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes."),
                         new("sBiases",     "--s-biases",    OptKind.Str,     "The S plots' biases: all, or vgs,vds;vgs,vds (each set's nearest point)."),
                         new("classes",     "--classes",     OptKind.StrList, "PA classes: B, J, F, FInverse, …"),
                         new("freq",        "--freq",        OptKind.Str,     "The PA fundamental (2GHz)."),
                         new("bias",        "--bias",        OptKind.Str,     "The PA bias vgs,vds at the device plane."),
+                        new("source",      "--source",      OptKind.Str,     "The source's f0 termination re,im, ohms."),
                         new("source2f0",   "--source-2f0",  OptKind.Str,     "The source's 2f0 termination re,im, ohms."),
                         new("ropt",        "--ropt",        OptKind.Number,  "R_opt, ohms."),
                         new("disc",        "--disc",        OptKind.Str,     "The loadpull disc: radius,rings,spokes."),
@@ -2086,6 +2087,26 @@ internal static class ToolCatalog
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the report's display as a PDF, one page per section."),
                     ],
                     "Write the Model Validation Report folder and its Data Display document."),
+                new("compare", ["model", "compare"],
+                    [new("path", true, "The .cmc whose large-signal measurement sets the conditions: frequency, bias (a stated Idq is drawn by each model at its own Vgs) and size.")],
+                    [
+                        new("model",       "--model",       OptKind.Path,    "Model A: a .cmodel, or a model folder (a part placed by its own netlist)."),
+                        new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder."),
+                        new("output",      "-o",            OptKind.Path,    "The folder. Default: <A>-vs-<B> beside the .cmc."),
+                        new("pdf",         "--pdf",         OptKind.Path,    "Also write the comparison as a PDF."),
+                        new("sections",    "--sections",    OptKind.StrList, "SParams, PaModes."),
+                        new("classes",     "--classes",     OptKind.StrList, "PA classes, each its own harmonic terminations: B, J, JStar, F, FInverse."),
+                        new("freq",        "--freq",        OptKind.Str,     "The fundamental (10GHz). Default: the large-signal measurement's."),
+                        new("bias",        "--bias",        OptKind.Str,     "vgs,vds at the device plane, the same for both. Default: the measurement's."),
+                        new("size",        "--size",        OptKind.Str,     "The size both are placed at, 4x75um. Default: the measurement's."),
+                        new("source",      "--source",      OptKind.Str,     "The source's f0 termination re,im, ohms. Default: the conjugate of the reference model's input."),
+                        new("source2f0",   "--source-2f0",  OptKind.Str,     "The source's 2f0 termination re,im, ohms."),
+                        new("ropt",        "--ropt",        OptKind.Number,  "R_opt, ohms."),
+                        new("disc",        "--disc",        OptKind.Str,     "The loadpull disc about the class load: radius,rings,spokes."),
+                        new("pin",         "--pin",         OptKind.Str,     "The drive: start,step,max in dBm."),
+                        new("compression", "--compression", OptKind.Number,  "The Gt compression both are driven to, dB."),
+                    ],
+                    "Compare two models of one transistor in the same benches: S at the bias (VSWR between the two answers, |ΔS21|) and, per PA class, a loadpull over the same loads with the differences A − B drawn as contours (Pout, drain efficiency, Gt, AM–PM) and each model's MXP/MXE. A class's loads are set at the intrinsic drain of the first model with intrinsic access (a .cmodel); with two parts they are the classes' intrinsic loads at the device plane. Exit 0; the grades say how closely the two agree."),
                 new("scale", ["model", "scale"],
                     [new("path", true, "The base size's .cmc: its network variables take the rules chosen.")],
                     [

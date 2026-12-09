@@ -34325,3 +34325,25 @@ offset, had no rule. `PeripheryScaling` adds:
 The width offset is threaded through every place a factor is computed: synthesis, elaboration, `DeviceSizes`, the
 family fit and the Verilog-A export. A rule is kept only if validation over the sizes is no worse than with the rules
 it replaces. Gate: `PeripheryScalingTests.TheWidthRules_ReadTheUnitWidthAndTheModelsWidthOffset`.
+
+## `model compare`: one model against another (2026-12-08)
+
+`ModelComparison` puts two models of one transistor through the report's own benches under the document's large-signal
+conditions. Either model can be a `.cmodel` or a model folder. Three decisions in it are not obvious from the code.
+
+- **Both models see the same loads.** A PA class's loads are defined at the intrinsic drain and carried out through a
+  network, so they need a model whose equations and network can be read. The first model with that access sets them for
+  both. Each model choosing its own loads would difference two loadpulls over two different discs, which is not a
+  comparison of the models. Where each model WOULD put the class load is reported separately, and only when both are
+  `.cmodel` files. With two parts, the loads are the classes' intrinsic loads placed at the device plane, and the card
+  says so.
+- **A measured quiescent current is drawn by each model at its own Vgs**, as validation does, so two models that disagree
+  about threshold are compared at the same Idq rather than at a Vgs that is right for only one of them. A stated
+  `--bias` is the same for both.
+- **The differences are drawn by the loadpull contour code itself.** A − B at each load both models drove to the
+  compression is written as a loadpull of two equal drive levels over a `PavlDbm` ramp of 0 and 1, and the contour
+  reads it at constant `PavlDbm` 0.5. Fit, resampling, levels and labels are then the Data Display's own, with no second
+  contour path. A section carries the two models' own loadpulls as extra `report.npy` groups (`ReportSection.Groups`).
+
+Gate: `ValidateModelFolderTests.AModel_ComparedWithAPartHoldingIt_DiffersNowhere`. A part that places the very
+`.cmodel` it is compared with differs by under 1e-6 in S VSWR and in every class difference.

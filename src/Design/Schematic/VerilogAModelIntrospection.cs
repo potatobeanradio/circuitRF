@@ -442,7 +442,7 @@ public static class VerilogAModelIntrospection
 
             // Null when this worker cannot answer — an ordinary outcome, and the picker simply shows
             // no default rather than treating it as a failure.
-            var defaults = (provider as DeviceWorkerProvider)?.DeclaredDefaults(chosen.TypeId);
+            var defaults = (provider as DeviceWorkerProvider)?.DeclaredDefaults(chosen.TypeId) ?? (provider as DeviceWorkerPool)?.DeclaredDefaults(chosen.TypeId);
 
             return [.. descriptor.Parameters.Select(p => new VerilogAParameterInfo(
                 p.Name,

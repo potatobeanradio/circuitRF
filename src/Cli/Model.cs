@@ -48,6 +48,7 @@ internal static class Model
         ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive or Diode one as a cell (--cell)."),
         ("validate",     "Compares a model with the document's data at the measurement plane; exit 3 when a tolerance is missed."),
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
+        ("compare",      "Compares two models (--model, --versus) under the document's large-signal conditions: S at the bias and each PA class's loadpull, the differences drawn as contours."),
         ("scale",        "Chooses each network variable's periphery scaling rule from the other sizes' fitted documents (--sizes) and writes it; --dry-run writes nothing."),
         ("sweep",        "Builds a passive family from a --bench: evaluates it over each --vary key (by EM when its analysis runs by EM), writes each point's Touchstone beside the .cmc and imports them."),
     ];
@@ -77,27 +78,30 @@ internal static class Model
         ("--topology",       "id|path.csch",              ["fit"]),
         ("--device",         "instance",                  ["check-charge"]),
         ("--threshold",      "p%",                        ["check-charge"]),
-        ("--bias",           "vgs,vds",                   ["check-charge", "report"]),
+        ("--bias",           "vgs,vds",                   ["check-charge", "report", "compare"]),
         ("--region",         "vgs0,vgs1,vds0,vds1",       ["check-charge"]),
-        ("--freq",           "f",                         ["check-charge", "import", "report"]),
-        ("-o",               "path",                      ["export", "report"]),
+        ("--freq",           "f",                         ["check-charge", "import", "report", "compare"]),
+        ("-o",               "path",                      ["export", "report", "compare"]),
         ("--cell",           "workspace [name]",          ["export"]),
         ("--symbol",         "name|path.csym",            ["export"]),
         ("--created",        "timestamp",                 ["export"]),
         ("--module",         "name",                      ["export"]),
-        ("--model",          "x.cmodel|folder",           ["validate", "report"]),
+        ("--model",          "x.cmodel|folder",           ["validate", "report", "compare"]),
         ("--cmc",            "doc.cmc",                   ["validate"]),
         ("--against",        "set,set",                   ["validate"]),
         ("--tolerance",      "Key=value",                 ["validate"]),
-        ("--pdf",            "file.pdf",                  ["report"]),
-        ("--sections",       "s,s",                       ["report"]),
+        ("--pdf",            "file.pdf",                  ["report", "compare"]),
+        ("--sections",       "s,s",                       ["report", "compare"]),
         ("--s-biases",       "all|vgs,vds;vgs,vds",       ["report"]),
-        ("--classes",        "B,J,F,FInverse",            ["report"]),
-        ("--source-2f0",     "re,im",                     ["report"]),
-        ("--ropt",           "ohms",                      ["report"]),
-        ("--disc",           "radius,rings,spokes",       ["report"]),
-        ("--pin",            "start,step,max",            ["report"]),
-        ("--compression",    "dB",                        ["validate", "report"]),
+        ("--classes",        "B,J,F,FInverse",            ["report", "compare"]),
+        ("--source-2f0",     "re,im",                     ["report", "compare"]),
+        ("--ropt",           "ohms",                      ["report", "compare"]),
+        ("--disc",           "radius,rings,spokes",       ["report", "compare"]),
+        ("--pin",            "start,step,max",            ["report", "compare"]),
+        ("--compression",    "dB",                        ["validate", "report", "compare"]),
+        ("--versus",         "x.cmodel|folder",           ["compare"]),
+        ("--size",           "4x75um",                       ["compare"]),
+        ("--source",         "re,im",                     ["report", "compare"]),
         ("--bench",          "file.csch|file.cnl",        ["sweep"]),
         ("--vary",           "key=lo:hi[:n]",             ["sweep"]),
         ("--design",         "grid|ccf|lhs",              ["sweep"]),
@@ -105,7 +109,7 @@ internal static class Model
         ("--analysis",       "name",                      ["sweep"]),
         ("--em",             "on|off",                    ["sweep"]),
         ("--em-max-solves",  "N",                         ["sweep"]),
-        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "sweep", "scale"]),
+        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "compare", "sweep", "scale"]),
     ];
 
     private sealed class Args
@@ -190,6 +194,7 @@ internal static class Model
                 "explain"      => Report(noun, path, WithExportSpellings(path, ModelCommands.Explain(path, rc))),
                 "export"       => Export(path, a, rc),
                 "validate"     => Validate(path, a, rc),
+                "compare"      => Compare(path, a, rc),
                 "sweep"        => Sweep(path, a, rc),
                 "scale"        => Scale(path, a),
                 _              => ReportNoun(path, a, rc),
@@ -610,7 +615,49 @@ internal static class Model
 
     private static int ReportNoun(string path, Args a, RunControl rc)
     {
-        var options = ModelValidationReport.Options(CmcFile.Read(path));
+        if (ReportOptionsFrom(path, a, out var options) is int failed) return failed;
+
+        // A model folder (a part placed by its own netlist) is reported against measurement only: the sections that read a
+        // composed model's own equations say they were left out.
+        string? model = a["--model"] is { } m ? Path.GetFullPath(m) : null;
+        string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelValidationReport.DefaultFolder(path);
+        var report = ModelValidationReport.Generate(path, model, options, rc);
+        return WriteReport("report", path, report, folder, a, rc);
+    }
+
+    /// <summary>`model compare`: two models through the same benches, under the document's large-signal conditions.</summary>
+    private static int Compare(string path, Args a, RunControl rc)
+    {
+        if (a["--model"] is not { } ma) return Missing("compare", "--model", "the first model, A: a .cmodel or a model folder");
+        if (a["--versus"] is not { } mb) return Missing("compare", "--versus", "the model A is compared with, B: a .cmodel or a model folder");
+        if (ReportOptionsFrom(path, a, out var options) is int failed) return failed;
+        DeviceSize? size = null;
+        if (a["--size"] is { } sz && (size = DeviceSizes.Parse(sz)) is null)
+            return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--size", sz, "fingers × unit width, 4x75um"));
+        string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelComparison.DefaultFolder(path, ma, mb);
+        var report = ModelComparison.Generate(path, Path.GetFullPath(ma), Path.GetFullPath(mb), options, size, rc);
+        return WriteReport("compare", path, report, folder, a, rc);
+    }
+
+    /// <summary>The report's folder, its display and its PDF — the functions the window calls — and the lines reported.</summary>
+    private static int WriteReport(string noun, string path, ModelReport report, string folder, Args a, RunControl rc)
+    {
+        rc.ThrowIfCancellationRequested();
+        var written = ModelValidationReport.Write(report, folder).ToList();
+        string cdd = ModelReportDisplayPreset.WriteDocument(report, folder);
+        written.Add(cdd);
+        if (a["--pdf"] is { } pdf) written.Add(ModelReportDisplayPreset.WritePdf(cdd, Path.GetFullPath(pdf)));
+        var card = report.Card;
+        var items = new List<ModelLine> { new("scorecard", "Overall", card.Overall.ToString()) };
+        items.AddRange(card.Scores.Select(r => new ModelLine("scorecard", $"{r.Section} · {r.Test}", $"{r.Grade}: {r.Result}")));
+        items.AddRange(report.Sections.SelectMany(s => s.Lines.Select(l => new ModelLine("section", s.Name, l))));
+        return Report(noun, path, items, written: [.. written]);
+    }
+
+    /// <summary>The document's stored report options with the flags given applied; an exit code when a flag is refused.</summary>
+    private static int? ReportOptionsFrom(string path, Args a, out ReportOptions options)
+    {
+        options = ModelValidationReport.Options(CmcFile.Read(path));
         var json = options.ToJson().AsObject();
         bool changed = false;
         void Set(string key, JsonNode value) { json[key] = value; changed = true; }
@@ -645,24 +692,9 @@ internal static class Model
             Set("PinStart", p[0]); Set("PinStep", p[1]); Set("PinMax", p[2]);
         }
         if (a["--compression"] is { } comp) { if (!Number("--compression", comp, out double v, out int r)) return r; Set("Compression", v); }
+        if (a["--source"] is { } zs) { if (!Numbers("--source", zs, 2, out var v, out int r)) return r; Set("SourceZ", new JsonArray(v[0], v[1])); }
         if (changed) options = ReportOptions.Parse(json, "report");
-
-        string? model = a["--model"] is { } m ? Path.GetFullPath(m) : null;
-        if (model is not null && Directory.Exists(model))
-            return JsonRun.Fail(CliDiagnostics.ModelRefused("report", "a model folder (a part placed by its own netlist) is checked with model validate; the report reads a composed model's own equations, so it takes a .cmodel."));
-        string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelValidationReport.DefaultFolder(path);
-        var report = ModelValidationReport.Generate(path, model, options, rc);
-        rc.ThrowIfCancellationRequested();
-        var written = ModelValidationReport.Write(report, folder).ToList();
-        // The report's Data Display document beside the folder, and its PDF — the same two functions the window calls.
-        string cdd = ModelReportDisplayPreset.WriteDocument(report, folder);
-        written.Add(cdd);
-        if (a["--pdf"] is { } pdf) written.Add(ModelReportDisplayPreset.WritePdf(cdd, Path.GetFullPath(pdf)));
-        var card = report.Card;
-        var items = new List<ModelLine> { new("scorecard", "Overall", card.Overall.ToString()) };
-        items.AddRange(card.Scores.Select(r => new ModelLine("scorecard", $"{r.Section} · {r.Test}", $"{r.Grade}: {r.Result}")));
-        items.AddRange(report.Sections.SelectMany(s => s.Lines.Select(l => new ModelLine("section", s.Name, l))));
-        return Report("report", path, items, written: [.. written]);
+        return null;
     }
 
     // ── reporting ────────────────────────────────────────────────────────────────

@@ -222,7 +222,19 @@ public static class ExternalDeviceRegistry
     public static IExternalDeviceProvider? Find(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
+        if (_providers.TryGetValue(name, out var live) && live.IsUsable) return live;
+        if (_resolving) return null;    // a resolver asked for the name it is resolving
 
+        // One resolution per name at a time: a run's parallel benches all ask for the kit at once, and each would
+        // otherwise start a worker only for every one but the first to be ended again.
+        lock (_resolutionGates.GetOrAdd(name, _ => new Lock()))
+            return FindLocked(name);
+    }
+
+    private static readonly ConcurrentDictionary<string, Lock> _resolutionGates = new(StringComparer.OrdinalIgnoreCase);
+
+    private static IExternalDeviceProvider? FindLocked(string name)
+    {
         if (_providers.TryGetValue(name, out var existing))
         {
             // A LIVE provider is the answer. A dead one is not: a provider backed by a worker

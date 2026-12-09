@@ -1,6 +1,6 @@
 # WSP — worker-evaluated devices: reuse the instance across sweep points, send only nonzero entries
 
-**Status (2026-12-08): deferred.** Measured and proposed, not built.
+**Status (2026-12-08): R-wsp-1 built; R-wsp-2 deferred.** A worker that says `"statelessInstances": true` in its describe reply (`centry_worker` does) has a released instance kept for the next create with the same type and parameters (16 per process, the least recently released destroyed first), and runs as several processes (`DeviceWorkerPool`, up to the core count), so a run's parallel benches no longer queue on one channel. The registry resolves one name at a time, so those benches start one pool, not one worker each. A model report over a family of sizes ran about ten times faster, with the same numbers; a DC sweep's instance set-ups fell by more than an order of magnitude. Gate: `WorkerInstanceReuseTests`.
 
 Read:
 - `src/Core/Devices/External/DeviceWorkerProvider.cs` (`Create`) and `DeviceWorkerInstance.cs` (`EvaluateBatch`, `Decode`);

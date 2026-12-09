@@ -57,6 +57,9 @@ public sealed class FakeDeviceWorker : IDeviceWorkerTransport
     /// <summary>When true, the eval reply claims a different node count than it was asked for.</summary>
     public bool LieAboutShape { get; set; }
 
+    /// <summary>When true, describe says the worker's instances are stateless (<c>"statelessInstances": true</c>).</summary>
+    public bool Stateless { get; set; }
+
     public FakeDeviceWorker() => _requests = new RequestStream(this);
 
     public Stream Requests          => _requests;
@@ -127,7 +130,7 @@ public sealed class FakeDeviceWorker : IDeviceWorkerTransport
             $$"""{"index":{{n}},"external":{{(n < ExternalPins ? "true" : "false")}},"slavedTo":{{(n == 5 ? "4" : "null")}}}"""));
 
         Reply($$"""
-        {"ok":true,"protocol":1,"types":[
+        {"ok":true,"protocol":1,{{(Stateless ? "\"statelessInstances\":true," : "")}}"types":[
           {"typeId":"{{NonlinearType}}","displayName":"{{NonlinearType}}",
            "externalPinCount":{{ExternalPins}},"internalNodeCount":{{InternalNodes}},
            "nonlinear":true,"linear":true,

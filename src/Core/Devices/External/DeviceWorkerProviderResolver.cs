@@ -224,7 +224,18 @@ public sealed class DeviceWorkerProviderResolver : IExternalProviderResolver
         if (library is { Length: > 0 })
             arguments = SubstituteModelLibrary(name, command, arguments, library);
 
-        return launcher(ComposeOverride(name, library), command, arguments);
+        string composed = ComposeOverride(name, library);
+        var provider = launcher(composed, command, arguments);
+        // A worker whose instances are stateless runs as several processes, so a run's parallel benches do not queue on
+        // one channel. Asked here, once, through the describe every provider answers first anyway.
+        if (provider is DeviceWorkerProvider first && DeviceWorkerPool.MaxProcesses > 1)
+        {
+            try { first.Describe(); }
+            catch (ExternalDeviceException) { return provider; }
+            if (first.StatelessInstances)
+                return new DeviceWorkerPool(first, () => (DeviceWorkerProvider)launcher(composed, command, arguments));
+        }
+        return provider;
     }
 
     /// <summary>

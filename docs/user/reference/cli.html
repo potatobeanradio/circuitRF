@@ -1658,48 +1658,76 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <tr>
 <th>Noun</th>
 <th>What it does</th>
+<th></th>
+<th></th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>new &lt;doc.cmc&gt; --kind active\|passive\|diode</code></td>
 <td>Creates the document. A diode document takes <code>DcIv</code> and <code>SParams</code>, anode on port 1 (<a href="model-composer.html#diode-models">Diode models</a>). Active: <code>--network</code> a stock network (<code>gan-two-shell</code>, <code>classic-shell</code>, <code>series-only</code>, copied beside the document) or a six-pin <code>.csch</code>; <code>--fingers N0 --unit-width W0</code> (<code>&quot;125 um&quot;</code>), the measured device's periphery.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>import &lt;doc.cmc&gt; &lt;source…&gt; --as &lt;kind&gt;</code></td>
 <td>Adds a data set — <code>DcIv</code>, <code>PulsedIv</code>, <code>SParams</code>, <code>PulsedSParams</code>, <code>SimulatedTables</code>, <code>LargeSignal</code> or <code>PassiveSParams</code> — and imports it. A folder is every file in it. <code>--pattern</code> reads a Touchstone set's bias from its file names (<code>--pattern-source comment</code> from its comments), and a passive document needs one only to read a family's <code>{geometry}</code>, or its parameters by name (<code>spiral_n{turns}_w{w:um}</code>, up to four); <code>--map</code> says what a CSV column (<code>Vg=vgs:V</code>) or an array (<code>vg=vgs</code>, <code>f=freq:GHz</code>; in a <code>.ds</code>, <code>SP1.S=S</code>, with a leading <code>-</code> to read it negated: <code>-DC1.VD.i=id</code>) holds — for a <code>.mat</code>, <code>.npz</code>, <code>.ds</code> or <code>.npy</code> it may be left out, and the map the array names suggest is used and printed; <code>--condition Key=Value</code> sets a measurement condition (<code>ReferencePlane=device</code>, <code>AmbientC=25</code>, <code>Quiescent.Vds=28</code>); <code>--name</code>, <code>--format</code>, <code>--no-header</code>, <code>--delimiter</code>, <code>--z0</code>, <code>--freq</code>. <code>--dry-run</code> reads the sources and writes nothing, and needs no <code>.cmc</code> yet: what the file holds, the map, what would be read and how, and every warning (<a href="model-data.html#dry-run">Model Data</a>).</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>deembed &lt;doc.cmc&gt;</code></td>
 <td>Removes the pads and the network: a line for each, then a line per data set of its intrinsic bias ranges.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>fit &lt;doc.cmc&gt; --step &lt;step&gt;</code></td>
 <td><code>network</code>, <code>thermal</code>, <code>current</code>, <code>traps</code>, <code>charge</code>, <code>passive</code>, <code>diode</code>, or <code>all</code> — every step the document needs, in order. The document's own settings, with <code>--method</code> (the step's method: <code>MultiBias</code>, <code>ANN</code>, <code>Table</code>, <code>Equation</code>, a trap model — with no pulsed I–V, written with the <code>Shift</code> coupling), <code>--seed n</code> and, for a passive document, <code>--topology</code> written into them first. To change anything else, edit the step's <code>Settings</code> in the <code>.cmc</code> and fit again. Only DC I–V is needed: with no S data, <code>all</code> holds the network at its values and the charge step writes the capacitances typed in its <code>Settings.Typed</code> (zero when none are).</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>check-charge &lt;doc.cmc&gt;</code></td>
 <td>Checks the fitted charges conserve charge. Also <code>&lt;design.cnl&gt; --device X1 --bias vgs,vds</code>, for any device in a netlist (<code>--region</code> adds the capacitance check over a rectangle). Exit <strong>3</strong> when the spurious DC at the gate is above <code>--threshold</code> (default 0.1 % of the fundamental gate current).</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>explain &lt;doc.cmc&gt;</code></td>
 <td>The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error and whether it is poorly determined, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>export &lt;doc.cmc&gt; -o &lt;out&gt;</code></td>
 <td>Writes the model in the format <code>-o</code>'s extension names: <code>.cmodel</code>, with <code>--symbol</code> naming the symbol, or <code>.va</code> (also <code>.vams</code>), <a href="model-composer.html#veriloga">Verilog-A source</a> for another simulator, with <code>--module</code> naming the module (default: the file name). A <code>.cmodel</code> exports to <code>.va</code> too, with no document. A table constituent is refused, naming each. <code>--created</code> sets a <code>.cmodel</code>'s timestamp; a <code>.va</code> records the model's own. A passive or a diode document exports as a cell: <code>--cell &lt;workspace&gt; &lt;name&gt;</code>.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>validate &lt;doc.cmc&gt;</code></td>
 <td>Compares the document's current model — or <code>--model x.cmodel</code> (or a <code>.cmodel</code> with <code>--cmc doc.cmc</code>), or <code>--model &lt;folder&gt;</code>, a model-library part placed by its own netlist, with its pins named <code>g</code>, <code>d</code> and <code>s</code> and its size taken from <code>N</code> and <code>W</code> when it declares them — with its data, at the measurement plane; a part is not validated against data at the intrinsic plane, or against pulsed I–V; a diode document against its own tolerances, every set, and takes none of the options. <code>--against set,set</code>, <code>--tolerance S95=0.02</code> (also <code>SMedian</code>, <code>IvRelative</code>, <code>PowerDb</code>, <code>EfficiencyPoints</code>, <code>AmPmDegrees</code>, <code>ImpedanceVswr</code>), <code>--compression dB</code> for the compression a loadpull is compared at. Exit <strong>3</strong> when a tolerance is missed.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>sweep &lt;doc.cmc&gt; --bench &lt;file&gt; --vary &lt;key&gt;=&lt;lo&gt;:&lt;hi&gt;[:&lt;n&gt;] …</code></td>
 <td>Builds a passive family's data from a bench (a <code>.csch</code> or a <code>.cnl</code>). Each <code>--vary</code> names a tunable key, a VAR (<code>w</code>) or an instance value (<code>X1.Lpad</code>), and its range as the bench types it (<code>w=2um:4um:3</code>), up to four keys. <code>--design grid</code> (the default) runs every one of each key's <code>n</code> levels (default 3); <code>ccf</code> the face-centred design and its centre; <code>lhs</code> a Latin hypercube of <code>--points N</code> (<code>--seed</code>), with the box's corners added. The bench's S-parameter analysis (<code>--analysis</code> when it has several; one no sweep wraps) runs at each point, by EM when it runs by EM (<code>--em on</code> or <code>off</code> to say). The EM solves are counted first and refused above <code>--em-max-solves</code> (default 20); the points then run one at a time. Each point's Touchstone goes to <code>&lt;name&gt;/&lt;name&gt;_&lt;k&gt;.s&lt;N&gt;p</code> beside the document (<code>--name</code>, default <code>sweep</code>), its values in a <code>! family: w=… L=…</code> comment with the EM provenance below it, and the folder is imported as a <code>PassiveSParams</code> set whose pattern reads them back; a document with no <code>Family</code> gets one over the keys (<code>X1.Lpad</code> becomes <code>X1_Lpad</code>). <code>--dry-run</code> prints the points and the count and solves nothing. A solved point stays in the EM cache, so a rerun pays only for the rest. Exit <strong>1</strong> refused, <strong>130</strong> cancelled.</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>report &lt;doc.cmc&gt;</code></td>
-<td>Writes the Model Validation Report folder (<code>-o</code>, default <code>&lt;name&gt;-report</code> beside the document): <code>report.npy</code>, <code>summary.txt</code> and every testbench it ran — and its Data Display document, <code>&lt;folder&gt;.cdd</code>, beside the folder. <code>--pdf out.pdf</code> also draws every tab of it, one page each — a tab with more plots than a page holds at a readable size continues on further pages: the same file the window's Export PDF writes. <code>--model</code>, <code>--sections</code>, <code>--s-biases all|vgs,vds;vgs,vds</code> (the S plots' biases: every measured one, or the nearest to each pair), <code>--classes B,J,F,FInverse</code>, <code>--freq</code>, <code>--bias vgs,vds</code>, <code>--source-2f0 re,im</code>, <code>--ropt</code>, <code>--disc radius,rings,spokes</code>, <code>--pin start,step,max</code> and <code>--compression</code> override the options the document stores.</td>
+<td>Writes the Model Validation Report folder (<code>-o</code>, default <code>&lt;name&gt;-report</code> beside the document): <code>report.npy</code>, <code>summary.txt</code> and every testbench it ran — and its Data Display document, <code>&lt;folder&gt;.cdd</code>, beside the folder. <code>--pdf out.pdf</code> also draws every tab of it, one page each — a tab with more plots than a page holds at a readable size continues on further pages: the same file the window's Export PDF writes. <code>--model x.cmodel</code> reports that model; <code>--model &lt;folder&gt;</code>, a model-library part placed by its own netlist (as <code>validate</code> takes it), is reported against measurement only — DC, S and large signal — and the report says its Thermal, Charge, C–V and PA sections are left out, since they need a composed model's equations. <code>--model</code>, <code>--sections</code>, <code>--s-biases all|vgs,vds;vgs,vds</code> (the S plots' biases: every measured one, or the nearest to each pair), <code>--classes B,J,F,FInverse</code>, <code>--freq</code>, <code>--bias vgs,vds</code>, <code>--source re,im</code>, <code>--source-2f0 re,im</code>, <code>--ropt</code>, <code>--disc radius,rings,spokes</code>, <code>--pin start,step,max</code> and <code>--compression</code> override the options the document stores.</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>compare &lt;doc.cmc&gt;</code></td>
+<td>Puts two models of one transistor through the same benches: <code>--model</code> is A and <code>--versus</code> B, each a <code>.cmodel</code> or a model folder. It writes a report folder (<code>-o</code>, default <code>&lt;A&gt;-vs-&lt;B&gt;</code> beside the document), its Data Display document and, with <code>--pdf</code>, a PDF. The S-parameters at the bias are compared as the VSWR between the two models' S11 and S22, with</td>
+<td>ΔS21</td>
+<td>beside them. Each PA class (<code>--classes</code>, each with its own harmonic terminations) is load-pulled on the same loads for both models, each load driven up to <code>--compression</code>. The differences A − B are drawn as Smith-chart contours of Pout, drain efficiency, Gt and AM–PM, beside each model's own Pout and efficiency contours, with tables at the class load and at the maximum-power and maximum-efficiency loads. The conditions are the document's large-signal measurement's frequency, bias and size, unless <code>--freq</code>, <code>--bias</code>, <code>--size 4x75um</code>, <code>--source</code>, <code>--source-2f0</code>, <code>--ropt</code>, <code>--disc</code> or <code>--pin</code> state them; a measured quiescent current is drawn by each model at its own Vgs. A class's loads are defined at the intrinsic drain of the first model with intrinsic access (a <code>.cmodel</code>) and carried out through its network; where each model would put the class load is compared only when both are <code>.cmodel</code> files. The grades say how closely the two models agree, against the validation's tolerances.</td>
 </tr>
 </tbody>
 </table>

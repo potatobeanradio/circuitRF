@@ -74,7 +74,10 @@ public static class ModelReportDisplayPreset
         foreach (var section in report.Sections.Where(s => s.Data.Cubes.Count > 0))
         {
             string g = Group(section.Name);
-            var plots = section.Name switch
+            // A model comparison's sections (ModelComparison): S of two models, and a class's differences over the loads.
+            var plots = section.Data.Contains("VSWR_S11") ? CompareS(g, sourceRef)
+                      : section.Groups.Count > 0 && section.Data.Contains("GammaLoad") ? CompareClass(section.Name, g, sourceRef)
+                      : section.Name switch
             {
                 "Coverage" => Coverage(section.Data, g, sourceRef),
                 "DC" => Dc(section.Data, g, sourceRef),
@@ -410,6 +413,66 @@ public static class ModelReportDisplayPreset
             Trace(src, $"{g}.GammaLoad.failed", grid, colour: 9, marker: MarkerType.Cross, size: 4, label: "failed"));
         roc.Legend = LegendPlacement.Below;
         return [contours, roc];
+    }
+
+    // ── A comparison ───────────────────────────────────────────────────────────────────
+
+    /// <summary>Two models' S at one bias: S21 in dB, S11 and S22 on the Smith chart, and the VSWR between the two models'
+    /// S11 and S22 with |ΔS21| beside it.</summary>
+    private static List<PlotContainerConfig> CompareS(string g, string src)
+    {
+        var f = new[] { new AxisSlice("freq", AxisRole.KeepAsX, 0) };
+        var s21 = Legended(Rect("S21, A and B", "freq (GHz)", "dB",
+            Trace(src, $"{g}.S21.A", f, transform: CubeTransform.dB20, colour: 0, line: true, label: "S21 A"),
+            Trace(src, $"{g}.S21.B", f, transform: CubeTransform.dB20, colour: 1, line: true, label: "S21 B")));
+        var smith = Legended(Smith("S11, S22, A and B",
+            Trace(src, $"{g}.S11.A", f, colour: 0, line: true, label: "S11 A"), Trace(src, $"{g}.S11.B", f, colour: 1, line: true, label: "S11 B"),
+            Trace(src, $"{g}.S22.A", f, colour: 2, line: true, label: "S22 A"), Trace(src, $"{g}.S22.B", f, colour: 3, line: true, label: "S22 B")));
+        var vswr = Legended(Rect("VSWR between the models", "freq (GHz)", "VSWR",
+            Trace(src, $"{g}.VSWR_S11", f, colour: 0, line: true, label: "S11"), Trace(src, $"{g}.VSWR_S22", f, colour: 2, line: true, label: "S22")));
+        var d21 = Legended(Rect("|ΔS21| between the models", "freq (GHz)", "|ΔS21|",
+            Trace(src, $"{g}.dS21", f, colour: 1, line: true, label: "|S21 A − S21 B|")));
+        return [s21, smith, vswr, d21];
+    }
+
+    /// <summary>
+    /// One PA class of a comparison: the differences A − B as contours — Pout, drain efficiency, Gt and AM–PM, each at
+    /// the compression both models were driven to — then each model's own Pout and efficiency contours with its optimum.
+    /// The differences are a loadpull of two equal drive levels (ModelComparison), read at constant PavlDbm 0.5.
+    /// </summary>
+    private static List<PlotContainerConfig> CompareClass(string label, string g, string src)
+    {
+        TraceConfig Delta(string metric, uint colour) => new()
+        {
+            SourcePath = src,
+            ContourTrace = new ContourTraceConfig
+            {
+                MetricName = metric, LoadpullGroup = g, ConstraintKind = ConstraintKind.ConstantMetric, ConstraintMetricName = "PavlDbm",
+                ConstraintValue = 0.5, LevelMode = ContourLevelMode.Count, LevelCount = 10, ShowIsoLines = true, DrawLabels = true,
+                DisplayGridPoints = true, LineColor = colour, LineColorOverridden = true,
+            },
+            Properties = Colour(0, line: true, marker: null),
+        };
+        TraceConfig Own(string group, string metric, uint colour, bool mxp, bool mxe) => new()
+        {
+            SourcePath = src,
+            ContourTrace = new ContourTraceConfig
+            {
+                MetricName = metric, LoadpullGroup = group, ConstraintKind = ConstraintKind.Compression, LevelMode = ContourLevelMode.Count,
+                ShowIsoLines = true, DrawLabels = true, DisplayMxp = mxp, DisplayMxe = mxe, LineColor = colour, LineColorOverridden = true,
+            },
+            Properties = Colour(0, line: true, marker: null),
+        };
+        var plots = new List<PlotContainerConfig>();
+        foreach (var (metric, name, unit) in ModelComparison.DeltaMetrics)
+            plots.Add(Smith($"{label}: Δ{name} (A − B, {unit})", Delta(metric, 0xFF6A1B9Au)));
+        foreach (bool a in new[] { true, false })
+        {
+            string mg = ModelComparison.ModelGroup(g, a);
+            plots.Add(Smith($"{label}: {(a ? "A" : "B")} — Pout and drain efficiency",
+                Own(mg, "Pout_dBm", 0xFFC0392Bu, mxp: true, mxe: false), Own(mg, "Efficiency", 0xFF1F5FBFu, mxp: false, mxe: true)));
+        }
+        return plots;
     }
 
     // ── Shared ─────────────────────────────────────────────────────────────────────────

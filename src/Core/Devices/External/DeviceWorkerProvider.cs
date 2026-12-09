@@ -30,6 +30,28 @@ public sealed class DeviceWorkerProvider : IExternalDeviceProvider, IDisposable
     private IReadOnlyList<ExternalDeviceDescriptor>? _described;
     private bool _disposed;
 
+    /// <summary>Released instances kept for the next <see cref="Create"/> with the same type and parameters, when the
+    /// worker says its instances hold no state between evaluations.</summary>
+    private readonly LinkedList<(string Key, DeviceWorkerInstance Instance)> _free = new();
+    private readonly Lock _freeGate = new();
+    private int _live;
+
+    /// <summary>The most released instances one process keeps, the least recently released destroyed first: a worker
+    /// holds a fixed number of instances (64 in circuitRF's own), and the live ones need room.</summary>
+    internal const int FreeInstancesKept = 16;
+
+    /// <summary>
+    /// True when the worker said, in its <c>describe</c> reply (<c>"statelessInstances": true</c>), that an instance
+    /// evaluates from the voltages it is given alone: nothing it computed for one evaluation changes the next. Such an
+    /// instance is kept when released and handed to the next <see cref="Create"/> with the same type and parameters —
+    /// a parametric sweep elaborates its circuit again at every point, and a compiled core's set-up costs hundreds of
+    /// evaluations — and the worker may run as several processes (<see cref="DeviceWorkerPool"/>).
+    /// </summary>
+    public bool StatelessInstances { get; private set; }
+
+    /// <summary>Instances created and not yet released.</summary>
+    internal int LiveInstances => Volatile.Read(ref _live);
+
     /// <summary>
     /// False once the worker process has exited (or this provider has been disposed). The registry
     /// checks it before handing this provider out again — see
@@ -122,6 +144,7 @@ public sealed class DeviceWorkerProvider : IExternalDeviceProvider, IDisposable
             if (_described is not null) return _described;
 
             using var reply = _channel.Send(w => w.WriteString("cmd", "describe"));
+            StatelessInstances = reply.Root.TryGetProperty("statelessInstances", out var sl) && sl.ValueKind == JsonValueKind.True;
 
             var types = new List<ExternalDeviceDescriptor>();
             if (reply.Root.TryGetProperty("types", out var array) &&
@@ -147,12 +170,26 @@ public sealed class DeviceWorkerProvider : IExternalDeviceProvider, IDisposable
                    $"'{Name}' has no device type named '{typeId}'. It offers: " +
                    $"{string.Join(", ", Describe().Select(d => d.TypeId))}.");
 
+        string? key = StatelessInstances ? ReuseKey(typeId, parameters) : null;
+        if (key is not null)
+        {
+            lock (_freeGate)
+                for (var node = _free.Last; node is not null; node = node.Previous)
+                    if (node.Value.Key == key)
+                    {
+                        _free.Remove(node);
+                        node.Value.Instance.Revive();
+                        Interlocked.Increment(ref _live);
+                        return node.Value.Instance;
+                    }
+        }
+
         int handle;
         int nodeCount;
         IReadOnlyList<DeviceWorkerDelayPair> delayPairs;
         IReadOnlyList<(int Node, int To)>    collapsed;
 
-        using (var reply = _channel.Send(w =>
+        using (var reply = SendCreate(w =>
         {
             w.WriteString("cmd", "create");
             w.WriteString("typeId", typeId);
@@ -203,7 +240,46 @@ public sealed class DeviceWorkerProvider : IExternalDeviceProvider, IDisposable
         try { measured = ProbeNodes(handle, descriptor); }
         catch (ExternalDeviceException) { /* declared shape stands */ }
 
-        return new DeviceWorkerInstance(_channel, handle, measured, nodeCount, delayPairs);
+        Interlocked.Increment(ref _live);
+        return new DeviceWorkerInstance(_channel, handle, measured, nodeCount, delayPairs,
+                                        key is null ? i => { Interlocked.Decrement(ref _live); i.Destroy(); } : i => Release(key, i));
+    }
+
+    /// <summary>A create, retried once with every kept instance destroyed when the worker has no handle free.</summary>
+    private DeviceWorkerReply SendCreate(Action<System.Text.Json.Utf8JsonWriter> write)
+    {
+        try { return _channel.Send(write); }
+        catch (ExternalDeviceException) when (DropKept() > 0) { return _channel.Send(write); }
+    }
+
+    /// <summary>Destroys every kept instance; how many there were.</summary>
+    private int DropKept()
+    {
+        (string, DeviceWorkerInstance)[] kept;
+        lock (_freeGate) { kept = [.. _free]; _free.Clear(); }
+        foreach (var (_, i) in kept) i.Destroy();
+        return kept.Length;
+    }
+
+    /// <summary>Type, temperature, connected terminals and every parameter: what an instance's set-up depends on.</summary>
+    private static string ReuseKey(string typeId, IReadOnlyDictionary<string, string> parameters)
+        => typeId + "\n" + string.Join("\n", parameters.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
+
+    /// <summary>Keeps a released instance for the next <see cref="Create"/> with its key, or destroys it.</summary>
+    private void Release(string key, DeviceWorkerInstance instance)
+    {
+        Interlocked.Decrement(ref _live);
+        DeviceWorkerInstance? evicted = instance;
+        lock (_freeGate)
+        {
+            if (!_disposed && _channel.IsAlive)
+            {
+                _free.AddLast((key, instance));
+                evicted = null;
+                if (_free.Count > FreeInstancesKept) { evicted = _free.First!.Value.Instance; _free.RemoveFirst(); }
+            }
+        }
+        evicted?.Destroy();
     }
 
     /// <summary>
@@ -623,7 +699,11 @@ public sealed class DeviceWorkerProvider : IExternalDeviceProvider, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
+        lock (_freeGate)
+        {
+            _disposed = true;
+            _free.Clear();      // the worker ends with the channel, and every instance in it
+        }
         _channel.Dispose();
     }
 }

@@ -24,13 +24,18 @@ public sealed class DeviceWorkerInstance : IExternalDeviceInstance
 
     private bool _disposed;
 
+    /// <summary>What disposing does instead of destroying, when the provider keeps released instances.</summary>
+    private readonly Action<DeviceWorkerInstance>? _release;
+
     internal DeviceWorkerInstance(
         DeviceWorkerChannel                 channel,
         int                                 handle,
         ExternalDeviceDescriptor            descriptor,
         int                                 nodeCount,
-        IReadOnlyList<DeviceWorkerDelayPair> delayPairs)
+        IReadOnlyList<DeviceWorkerDelayPair> delayPairs,
+        Action<DeviceWorkerInstance>?       release = null)
     {
+        _release   = release;
         _channel   = channel;
         _handle    = handle;
         _nodeCount = nodeCount;
@@ -385,15 +390,25 @@ public sealed class DeviceWorkerInstance : IExternalDeviceInstance
         => new($"An evaluation batch of {count} points across {n} nodes is too large to send in one request.");
 
     /// <summary>
-    /// Releases the instance in the worker. Failure is swallowed: disposal runs during teardown and
-    /// on the way out of an error, and a worker that has already died must not turn tidying up into
-    /// a second, more confusing exception.
+    /// Releases the instance: back to its provider, which keeps it for the next create with the same
+    /// type and parameters when the worker's instances are stateless, or ended in the worker. Failure
+    /// is swallowed: disposal runs during teardown and on the way out of an error, and a worker that
+    /// has already died must not turn tidying up into a second, more confusing exception.
     /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        if (_release is not null) _release(this);
+        else Destroy();
+    }
 
+    /// <summary>Taken again by a later create: the provider kept it when it was released.</summary>
+    internal void Revive() => _disposed = false;
+
+    /// <summary>Ends the instance in the worker.</summary>
+    internal void Destroy()
+    {
         try
         {
             using var _ = _channel.Send(w =>

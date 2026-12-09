@@ -5479,3 +5479,25 @@ until it reverses. Gates: `GuidedExtrapolationTests` (`…WithANegativeGds`, and
 that falls with vds toward its top-vds edge). On the family model it cured the remaining spurious points.
 With both floors, every installed kit model's measured power sweeps moved by at most 0.01 dB and 0.01 pp when the
 reports were regenerated; only HB convergence counts at the loadpull disc's edge moved, by a load or two.
+
+## A worker-evaluated run used a quarter of one core (brief WSP R-wsp-1, 2026-12-08)
+
+A model report over a family of sizes, on a part whose core a device worker evaluates, ran with the host at about a
+quarter of one core and the worker nearly idle. Two causes. Every bench the run solves in parallel asked the registry for the same
+provider, and a provider is one process on one channel behind a lock, so the benches queued on it. And a parametric
+sweep elaborates its circuit again at every point, so a DC set created and destroyed one instance per point, each
+costing several hundred evaluations' worth of library set-up.
+
+A worker that says `"statelessInstances": true` in its describe reply now gets both fixed. `DeviceWorkerProvider`
+keeps a released instance for the next create with the same type and parameters (the key includes the temperature and
+connected-terminal fields, which ride as parameters), and `DeviceWorkerPool` runs the worker as several processes, each
+create going to the process with the fewest live instances. Two limits came from running it. The worker holds 64
+instances, and keeping 64 per parameter set ran it out of handles across a family of sizes, so a process keeps 16 in all, least
+recently released destroyed first, and a create refused for want of a handle frees the kept ones and is retried once.
+And the registry resolved a name once per asking thread at the same moment, starting nearly twice as many workers as
+the pool allows.
+`ExternalDeviceRegistry.Find` now resolves one name at a time.
+
+The same report now runs about ten times faster, with the same numbers. A worker that does not say it is stateless behaves exactly as
+before: one process, every create sent, every release destroyed. `ComponentModelFactory` sends the temperature key to a
+pool as it does to a single provider. Gate: `WorkerInstanceReuseTests`.

@@ -182,6 +182,9 @@ public sealed record ReportSection(string Name, DataSet Data, IReadOnlyList<stri
     public IReadOnlyList<string> TableNotes { get; init; } = [];
     /// <summary>The section's first line says in a sentence what its tables show, so a page with the tables omits it.</summary>
     public bool TablesSummarise { get; init; }
+    /// <summary>Further groups the section's plots read beside its own (a comparison's two loadpulls), each written as a group
+    /// of <c>report.npy</c> under its name.</summary>
+    public IReadOnlyDictionary<string, DataSet> Groups { get; init; } = new Dictionary<string, DataSet>();
 }
 
 /// <summary>A report: the model it ran, its sections in order, and its card.</summary>
@@ -236,9 +239,13 @@ public static class ModelValidationReport
         var validation = fitSets.Count > 0
             ? ModelValidation.Run(cmcPath, doc, data, modelPath, ValidationSettings.Default with { DataSets = fitSets }, work, rc)
             : new ValidationResult(modelPath, [], []);
-        var ctx = new ModelValidation.Context(cmcPath, doc, data, validation.ModelPath, CmodelFile.Read(validation.ModelPath),
-                                              ValidationSettings.Default with { MaxHarmonic = options.MaxHarmonic }, work, rc);
-        var program = ComposedCoreProgram.Compile(ctx.Model, "report");
+        // A model FOLDER is a part placed by its own netlist (a device a worker evaluates): the validation's comparisons
+        // with measurement are its report; the sections that evaluate a composed model's own equations are left out.
+        var part = Directory.Exists(validation.ModelPath) ? ValidationPart.Open(validation.ModelPath) : null;
+        var ctx = new ModelValidation.Context(cmcPath, doc, data, validation.ModelPath,
+                                              part is null ? CmodelFile.Read(validation.ModelPath) : null,
+                                              ValidationSettings.Default with { MaxHarmonic = options.MaxHarmonic }, work, rc) { Part = part };
+        var program = part is null ? ComposedCoreProgram.Compile(ctx.Model, "report") : null;
 
         var sections = new List<ReportSection>();
         PaBiasPoint? paBias = null;
@@ -247,9 +254,20 @@ public static class ModelValidationReport
             var dcItems = validation.Items.Where(i => i.Kind is ValidationKind.DcIv or ValidationKind.PulsedIv).ToList();
             sections.Add(Transconductance(FromItems("DC", dcItems), dcItems, NominalVds(ctx, options)));
         }
-        if (options.Thermal && ctx.Model.Thermal is { } th && Thermal(ctx.Doc, ctx.Data, ctx.Intrinsic, program, th) is { } thermal)
+        if (part is not null)
+        {
+            var left = new List<string>();
+            if (options.Thermal) left.Add("Thermal");
+            if (options.Charge) left.Add("Charge");
+            if (options.CapacitanceSlices) left.Add("C–V");
+            if (options.PaModes) left.Add("the PA classes");
+            if (left.Count > 0)
+                sections.Add(Note("Not reported", $"Not reported: {(left.Count == 1 ? left[0] : string.Join(", ", left[..^1]) + " and " + left[^1])}. Those sections need a composed model's equations; " +
+                                                  $"this model is the part {part.Cell}, which runs from its own netlist."));
+        }
+        if (program is not null && options.Thermal && ctx.Model.Thermal is { } th && Thermal(ctx.Doc, ctx.Data, ctx.Intrinsic, program, th) is { } thermal)
             sections.Add(thermal);
-        if (options.Charge || options.CapacitanceSlices)
+        if (program is not null && (options.Charge || options.CapacitanceSlices))
         {
             ChargeData? charges = null;
             var (chargeIntrinsic, chargeSize) = OneSize(ctx.Doc, ctx.Data, ctx.Intrinsic);
@@ -291,7 +309,7 @@ public static class ModelValidationReport
             sections.Add(SPicked(validation.Items.Where(i => i.Kind == ValidationKind.SParams), options));
         var large = validation.Items.Where(i => i.Kind is ValidationKind.PowerSweep or ValidationKind.Loadpull or ValidationKind.TwoTone).ToList();
         if (options.LargeSignal && large.Count > 0) sections.Add(LargeSignal(ctx, large, options));
-        if (options.PaModes)
+        if (program is not null && options.PaModes)
         {
             var bias = paBias = PaBias(ctx, program, options);
             int n0 = ctx.Model.BasePeriphery.Fingers;
@@ -306,7 +324,9 @@ public static class ModelValidationReport
         if (validation.Notes.Count > 0)
             sections.Add(Note("Notes", [.. validation.Notes]) with
             {
-                Scores = [.. validation.Notes.Where(n => n.Contains(" — ", StringComparison.Ordinal))
+                // A part's own note says what a part placed by its netlist is not checked for: information, not a test.
+                Scores = [.. validation.Notes.Where(n => n.Contains(" — ", StringComparison.Ordinal) &&
+                                                         !(part is not null && n.StartsWith($"The model is the part {part.Cell},", StringComparison.Ordinal)))
                     .Select(n => new ScoreRow("Notes", n[..n.IndexOf(':')], "not checked", Grade.Yellow,
                                               $"This data could not be compared: {n[(n.IndexOf(" — ", StringComparison.Ordinal) + 3)..]}"))],
             });
@@ -318,7 +338,8 @@ public static class ModelValidationReport
         var (validity, methods, simulation, coverage) = ReportGrades.FrontMatter(ctx, validated, options.MaxHarmonic);
         var card = new ReportCard
         {
-            Model = cmodelPath is null ? $"the current state of {Path.GetFileName(cmcPath)}" : Path.GetFileName(validation.ModelPath),
+            Model = cmodelPath is null ? $"the current state of {Path.GetFileName(cmcPath)}"
+                  : part is not null ? $"the part {part.Cell}" : Path.GetFileName(validation.ModelPath),
             Document = Path.GetFileName(cmcPath),
             Scores = [.. sections.SelectMany(s => s.Scores)],
             Validity = validity, Methods = methods, Simulation = simulation, Coverage = coverage,
@@ -444,7 +465,11 @@ public static class ModelValidationReport
             Directory.CreateDirectory(Path.Combine(tmp, "testbenches"));
             var ds = new DataSet();
             foreach (var s in report.Sections)
+            {
                 foreach (var (name, cube) in s.Data.Cubes) ds.AddToGroup(Group(s.Name), name, cube);
+                foreach (var (group, data) in s.Groups)
+                    foreach (var (name, cube) in data.Cubes) ds.AddToGroup(group, name, cube);
+            }
             using (var fs = File.Create(Path.Combine(tmp, "report.npy"))) DataSetExporter.ExportNpy(ds, fs);
             File.WriteAllText(Path.Combine(tmp, "summary.txt"), report.Card.ToText());
             File.WriteAllText(Path.Combine(tmp, ReportCard.FileName), report.Card.ToJson());
@@ -1066,7 +1091,7 @@ public static class ModelValidationReport
 
     /// <summary>The conjugate of the model's input impedance at the bias with <paramref name="rl"/> on the drain — the
     /// source a small-signal match would present.</summary>
-    private static Complex InputMatch(ModelValidation.Context ctx, double f0, double vgs, double vds, double rl, double t)
+    internal static Complex InputMatch(ModelValidation.Context ctx, double f0, double vgs, double vds, double rl, double t)
     {
         var (lib, tb) = new Core.Netlist.CnlReader().Read(ValidationBench.SParams("report", ctx.Device(false, "g", "d"), t, vgs, vds, [f0], 50));
         using var nl = new Core.Elaboration.Elaborator(lib).Elaborate(tb);
@@ -1081,7 +1106,7 @@ public static class ModelValidationReport
     /// The model's drain self-capacitance C22 = ∂Qd/∂vds at the intrinsic DC bias of (<paramref name="b"/>'s) vgs and vds —
     /// harmonicaRF's linearized output capacitance (R9D §3.4: a nonlinear capacitor at its DC operating point).
     /// </summary>
-    private static (double C22, double Vgsi, double Vdsi) OutputCapacitance(ModelValidation.Context ctx, ComposedCoreProgram program,
+    internal static (double C22, double Vgsi, double Vdsi) OutputCapacitance(ModelValidation.Context ctx, ComposedCoreProgram program,
                                                                            double vgs, double vds, double t)
     {
         var (lib, tb) = new Core.Netlist.CnlReader().Read(ValidationBench.Dc("report", ctx.Device(false, "g", "d"), t, vgs, vds));

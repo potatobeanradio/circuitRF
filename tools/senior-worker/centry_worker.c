@@ -645,7 +645,10 @@ static void cmd_describe(void) {
     size_t cap = 1 << 16, o = 0; char* out = malloc(cap);
     if (!out) { send_err("out of memory"); return; }
     #define PUT(...) do { int w = snprintf(out + o, cap - o, __VA_ARGS__); if (w > 0) o += (size_t)w; if (o + 512 > cap) { cap *= 2; char* nb = realloc(out, cap); if (!nb) { free(out); send_err("out of memory"); return; } out = nb; } } while (0)
-    PUT("{\"ok\":true,\"protocol\":1,\"types\":[");
+    /* statelessInstances: an instance evaluates from the voltages it is given alone (eval_one keeps nothing between
+       calls), so the host may keep a released instance for the next create with the same parameters and run this
+       worker as several processes. */
+    PUT("{\"ok\":true,\"protocol\":1,\"statelessInstances\":true,\"types\":[");
     for (int i = 0; i < g_nmodel; i++) {
         Model* m = &g_model[i];
         PUT("%s{\"typeId\":\"%s\",\"displayName\":\"%s\",\"externalPinCount\":%d,\"internalNodeCount\":0,"

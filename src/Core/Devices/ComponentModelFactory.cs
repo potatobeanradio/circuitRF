@@ -506,7 +506,7 @@ public static class ComponentModelFactory
         // sets the model up at its own default whatever the design states. Only a worker is sent it, since it lifts the
         // key out at create; an in-process provider is still handed only names it declared (the `__` rule above).
         // `Temp` and `Dtemp` are not read here: on this path they are the provider's own names, forwarded with the rest.
-        if (provider is DeviceWorkerProvider)
+        if (provider is DeviceWorkerProvider or DeviceWorkerPool)
             forwarded[DeviceWorkerProvider.ReservedTemperatureKey] =
                 Temperature.ToKelvin(ambientC).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 

@@ -56,6 +56,8 @@ public sealed record ReportCard
 {
     public string Model { get; init; } = "";
     public string Document { get; init; } = "";
+    /// <summary>Two models compared with each other (<see cref="ModelComparison"/>), not a model with measurement.</summary>
+    public bool Comparison { get; init; }
     /// <summary>The card's grade: <see cref="ReportGrades.Overall"/> over its rows.</summary>
     public Grade Overall => ReportGrades.Overall(Scores);
     public IReadOnlyList<ScoreRow> Scores { get; init; } = [];
@@ -245,6 +247,8 @@ public static class ReportGrades
     internal static (IReadOnlySet<string> Iv, IReadOnlySet<string> Cv, IReadOnlySet<string> Checked) Roles(ModelValidation.Context ctx, IReadOnlySet<string> validated)
     {
         var doc = ctx.Doc;
+        // A part placed by its own netlist was fitted to nothing here: every set it was compared with is checked, no more.
+        if (ctx.Composed is null) return (new HashSet<string>(), new HashSet<string>(), validated);
         HashSet<string> iv = Safe(() => CurrentFit.ChosenIv(doc, CurrentFit.Settings(doc)).Select(s => s.Name).ToHashSet()) ?? [];
         var record = ChargeFit.Record(doc);
         var settings = ChargeFit.Settings(doc);
@@ -295,7 +299,7 @@ public static class ReportGrades
         FrontMatter(ModelValidation.Context ctx, IReadOnlySet<string> validated, int maxHarm)
     {
         var doc = ctx.Doc;
-        var model = ctx.Model;
+        var model = ctx.Composed;
         var (currentSets, chargeSets, _) = Roles(ctx, validated);
         var chargeRecord = ChargeFit.Record(doc);
         var chargeSettings = ChargeFit.Settings(doc);
@@ -337,7 +341,10 @@ public static class ReportGrades
         var validity = new List<string>();
         var ivPoints = doc.DataSets.Where(s => currentSets.Contains(s.Name) && ctx.Data.ContainsKey(s.Name))
                                    .SelectMany(s => ctx.Data[s.Name].Points.Where(p => !p.Excluded)).ToList();
-        if (model.Core.Id.Domain is { } dom)
+        if (model is null)
+            validity.Add($"The model is the part {ctx.Part?.Cell}, which runs from its own netlist; its equations are not read here, " +
+                         "so what supports it is the comparisons with measurement below.");
+        else if (model.Core.Id.Domain is { } dom)
             validity.Add($"Drain current: trained over intrinsic {Box(dom)}.");
         else if (ivPoints.Count > 0)
             validity.Add($"Drain current: an equation fitted to {ivPoints.Count} point(s) over Vgs {Span(ivPoints.Select(p => p.Vgs))} V, " +
@@ -345,12 +352,14 @@ public static class ReportGrades
         if (ivPoints.Where(p => double.IsFinite(p.Id)).Select(p => (P: p.Vds * p.Id, p)).OrderByDescending(x => x.P).FirstOrDefault() is { p: not null } hot && hot.P > 0)
             validity.Add($"Highest dissipation in the I–V data: {G(hot.P)} W at Vgs {G(hot.p.Vgs)} V, Vds {G(hot.p.Vds)} V" +
                          (doc.BasePeriphery is { } bp ? $" ({bp.Fingers} × {bp.UnitWidth})." : "."));
-        if (chargeRecord?.Typed is { } typed)
+        if (model is null) { }
+        else if (chargeRecord?.Typed is { } typed)
             validity.Add($"Charges: typed constant capacitances ({typed.Text}) — no C–V data was fitted, so capacitance does not change with bias.");
         else if (model.Core.Qg.Domain is { } qd)
             validity.Add($"Charges: trained over intrinsic {Box(qd)}.");
         else if (model.Provenance.Charges.Length > 0)
             validity.Add($"Charges: {model.Provenance.Charges}.");
+        if (model is not null)
         validity.Add(model.Temperature.Mode == TemperatureMode.Single
             ? $"Temperature: the model holds one ambient, {G(model.Temperature.T0)} °C; it does not track a change of ambient" +
               (model.Thermal is null ? "." : ", though it heats itself (self-heating).")
@@ -362,7 +371,8 @@ public static class ReportGrades
         validity.Add(large.Count > 0
             ? $"Large signal checked against measurement: {string.Join("; ", large.Select(LargeText))}."
             : "No large-signal measurement was compared: the PA sections' power, efficiency and convergence are the model's predictions, not comparisons.");
-        if (model.Extrapolation is { Mode: ExtrapolationMode.Tangent })
+        if (model is null) { }
+        else if (model.Extrapolation is { Mode: ExtrapolationMode.Tangent })
             validity.Add("Outside the training range, a table or network continues from the nearest edge of its domain along its slope " +
                          "there: its values are an extrapolation, not a prediction backed by data.");
         else if (model.Extrapolation is { Gx.Count: > 0 } ex)
@@ -372,7 +382,19 @@ public static class ReportGrades
                              : "conductance ") +
                          $"({string.Join(", ", ex.Gx.Select(kv => $"Gx {kv.Key} {G(kv.Value)} S"))}): the model stays smooth and convergent there, " +
                          "but its values are an extrapolation, not a prediction backed by data.");
-        validity.Add($"Base periphery {model.BasePeriphery.Fingers} × {model.BasePeriphery.UnitWidth}; other sizes scale through the extrinsic network's periphery rules.");
+        if (model is not null)
+            validity.Add($"Base periphery {model.BasePeriphery.Fingers} × {model.BasePeriphery.UnitWidth}; other sizes scale through the extrinsic network's periphery rules.");
+
+        var simulation = new List<string>
+        {
+            $"Single-tone tests (power sweep, loadpull, PA classes): {ValidationBench.HbText(maxHarm)}.",
+            $"Two-tone tests: {ValidationBench.TwoToneText(maxHarm)}.",
+            $"DC tests: Newton, residual tolerance {G(AnalysisSettings.Default.NonlinearAbsTol)}, at most {AnalysisSettings.Default.NonlinearMaxIter} iterations.",
+            "Every test is an ordinary .cnl in testbenches/ — circuitrf dc, sparam, hb or lp runs it as written.",
+        };
+        if (model is null)
+            return (validity, [$"Model: the part {ctx.Part?.Cell}, placed at each measured size by its own N and W. Nothing in it " +
+                               "was fitted to this data."], simulation, coverage);
 
         // ── Methods ──
         var currentRecord = CurrentFit.Record(doc);
@@ -401,14 +423,6 @@ public static class ReportGrades
         methods.Add(net?.Schematic is { } sch
             ? $"Extrinsic network: {Path.GetFileName(sch)}" + (net.Fit is { } fit ? $", element values fitted by {FitText(fit.Method)}" : "") + "."
             : "Extrinsic network: none — the data is at the intrinsic plane.");
-
-        var simulation = new List<string>
-        {
-            $"Single-tone tests (power sweep, loadpull, PA classes): {ValidationBench.HbText(maxHarm)}.",
-            $"Two-tone tests: {ValidationBench.TwoToneText(maxHarm)}.",
-            $"DC tests: Newton, residual tolerance {G(AnalysisSettings.Default.NonlinearAbsTol)}, at most {AnalysisSettings.Default.NonlinearMaxIter} iterations.",
-            "Every test is an ordinary .cnl in testbenches/ — circuitrf dc, sparam, hb or lp runs it as written.",
-        };
         return (validity, methods, simulation, coverage);
     }
 
