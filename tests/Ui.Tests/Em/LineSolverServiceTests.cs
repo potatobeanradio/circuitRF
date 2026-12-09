@@ -156,4 +156,64 @@ public class LineSolverServiceTests
         Assert.Contains("Zdiff_Ohm", csv);
         Assert.Contains("AlphaC_dB_m", csv);
     }
+
+    [Fact]
+    public void EtchFactor_SetsTheUpperWidthFromThicknessAndUndercut()
+    {
+        var p = LineStructureCatalog.DefaultParameters(LineStructureKind.CoatedMicrostrip) with { EtchFactor = 3.5 };
+        var res = LineSolverService.Solve(new LineSolverRequest(
+            LineStructureKind.CoatedMicrostrip, p, ExplicitFrequenciesHz: [1e9]));
+
+        double expected = p.W1 - 2.0 * p.T / 3.5;
+        Assert.Equal(expected, res.Parameters.W2, 9);
+        Assert.DoesNotContain(res.Warnings, w => w.Contains("inverted"));
+    }
+
+    [Fact]
+    public void LengthChange_ReusesTheFieldSolution()
+    {
+        var p = LineStructureCatalog.DefaultParameters(LineStructureKind.SurfaceMicrostrip);
+        var first = LineSolverService.Solve(new LineSolverRequest(
+            LineStructureKind.SurfaceMicrostrip, p with { LineLengthM = 0.01 }, ExplicitFrequenciesHz: [1e9, 10e9]));
+        var second = LineSolverService.Solve(new LineSolverRequest(
+            LineStructureKind.SurfaceMicrostrip, p with { LineLengthM = 0.04 }, ExplicitFrequenciesHz: [1e9, 10e9]));
+
+        Assert.True(second.FromCache);
+        Assert.Equal(first.Solve.Points[1].ZMag, second.Solve.Points[1].ZMag, 6);
+        Assert.NotEqual(first.Solve.Points[1].S21, second.Solve.Points[1].S21);
+    }
+
+    [Fact]
+    public void SetupFile_RoundTrips()
+    {
+        var p = LineStructureCatalog.DefaultParameters(LineStructureKind.CoatedCpwg) with { EtchFactor = 4.0 };
+        var req = new LineSolverRequest(LineStructureKind.CoatedCpwg, p, 10e6, 20e9, 41, true);
+        string path = Path.Combine(Path.GetTempPath(), $"crf-setup-{Guid.NewGuid():N}.json");
+        try
+        {
+            LineSolverService.SaveSetup(req, path);
+            var back = LineSolverService.LoadSetup(path);
+            Assert.Equal(req.Kind, back.Kind);
+            Assert.Equal(req.FreqMinHz, back.FreqMinHz);
+            Assert.Equal(4.0, back.Parameters.EtchFactor);
+            Assert.Equal(req.Parameters.W1, back.Parameters.W1);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SweepParameter_SamplesTheLosslessImpedance()
+    {
+        var p = LineStructureCatalog.DefaultParameters(LineStructureKind.SurfaceMicrostrip);
+        var req = new LineSolverRequest(LineStructureKind.SurfaceMicrostrip, p);
+        var sweep = LineSolverService.SweepParameter(req, GoalSeekParameter.TraceWidth, p.W1 * 0.6, p.W1 * 1.6, 5, 1e9);
+
+        Assert.Equal(5, sweep.Points.Count);
+        Assert.True(sweep.Points[0].ZOhms > sweep.Points[^1].ZOhms,
+            "a wider trace has a lower impedance");
+        Assert.All(sweep.Points, pt => Assert.InRange(pt.ZOhms, 10.0, 200.0));
+    }
 }

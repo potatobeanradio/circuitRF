@@ -2182,3 +2182,8 @@ src/Engine/Modeling/Ann/AnnTrainer.cs|the bounds' directions are distinct input 
 src/Core/Devices/Composed/ComposedCoreProgram.cs|ZeroAt input '{zero.Input}' has no seed in this model.
 src/Engine/Modeling/Ann/AnnTrainer.cs|a function zeroed along a line has its constant fixed already; it takes no anchor.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the zeroed input is an input index, 0 to {d - 1}, held at a finite value.
+
+# ── Line field solver setup file (2026-12-09) ───────────────────────────────────────────────────
+# LoadSetup refuses a file that is not a setup. The window shows the sentence in its status line.
+src/Design/Layout/Em/LineSolver/LineSolverService.cs|The file does not hold a line field solver setup.
+src/Design/Layout/Em/LineSolver/LineSolverService.cs|Unknown line structure '{request.Kind}'.

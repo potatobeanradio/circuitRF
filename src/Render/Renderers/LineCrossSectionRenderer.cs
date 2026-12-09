@@ -22,7 +22,9 @@ public sealed record LineCrossSectionRenderOptions(
     bool                     ShowMesh = false,
     IReadOnlyList<EmSegment>? PreviewSegments = null,
     double?                  SolvedZOhms = null,
-    double?                  SolvedEeff = null);
+    double?                  SolvedEeff = null,
+    CrossSectionFieldMap?    Field = null,
+    bool                     FieldIsPotential = false);
 
 /// <summary>
 /// Framework-free Skia renderer for 2D PCB transmission-line cross sections. Lives below the UI
@@ -96,6 +98,10 @@ public static class LineCrossSectionRenderer
         // 2. Conformal dielectric polygons (e.g. solder mask).
         DrawDielectricPolygons(canvas, problem, slabLeft, slabRight, ToX, ToY, pal);
 
+        // 2b. Solved field, drawn over the dielectrics and under the metal.
+        if (opt.Field is { } field)
+            DrawField(canvas, field, opt.FieldIsPotential, ToX, ToY, pal);
+
         // 3. Bottom and optional top ground reference planes.
         if (problem.BottomGround is not null)
         {
@@ -155,7 +161,8 @@ public static class LineCrossSectionRenderer
 
     // ── Sub-drawers ───────────────────────────────────────────────────────────────────────────
 
-    private static void ComputeWorldBounds(
+    /// <summary>The world window <see cref="Draw"/> frames the cross section in, in metres.</summary>
+    public static void ComputeWorldBounds(
         LineStructureKind kind, LineStructureParameters p, CrossSectionProblem prob,
         out double xMin, out double xMax, out double yMin, out double yMax)
     {
@@ -188,6 +195,70 @@ public static class LineCrossSectionRenderer
         double padY = Math.Max((yMax - yMin) * 0.14, p.T * 0.8);
         yMin -= padY * 0.55;
         yMax += padY * 0.85;
+    }
+
+    private static void DrawField(
+        SKCanvas canvas, CrossSectionFieldMap field, bool potential,
+        Func<double, float> toX, Func<double, float> toY, Palette pal)
+    {
+        int nx = field.Nx, ny = field.Ny;
+        if (nx < 2 || ny < 2) return;
+        double dx = (field.XMax - field.XMin) / (nx - 1);
+        double dy = (field.YMax - field.YMin) / (ny - 1);
+        double scale = potential
+            ? Math.Max(Math.Max(Math.Abs(field.PotentialMax), Math.Abs(field.PotentialMin)), 1e-9)
+            : field.EScale;
+
+        using var bmp = new SKBitmap(nx, ny, SKColorType.Rgba8888, SKAlphaType.Premul);
+        for (int row = 0; row < ny; row++)
+        for (int col = 0; col < nx; col++)
+        {
+            int k = row * nx + col;
+            double v = potential ? field.Potential[k] / scale : Math.Min(field.EMagnitude[k] / scale, 1.0);
+            bmp.SetPixel(col, ny - 1 - row, FieldColor(v, potential, pal));
+        }
+
+        var dst = new SKRect(
+            toX(field.XMin - 0.5 * dx), toY(field.YMax + 0.5 * dy),
+            toX(field.XMax + 0.5 * dx), toY(field.YMin - 0.5 * dy));
+        using var paint = new SKPaint { IsAntialias = false };
+        canvas.DrawBitmap(bmp, dst, paint);
+
+        // The legend: what the colour means, and the number at the top of the scale.
+        float lx = dst.Right + 8f, ly = dst.Top;
+        float barH = Math.Min(dst.Height, 120f);
+        using var legend = new SKBitmap(1, 64);
+        for (int i = 0; i < 64; i++) legend.SetPixel(0, i, FieldColor(1.0 - i / 63.0, potential, pal));
+        canvas.DrawBitmap(legend, new SKRect(lx, ly, lx + 10f, ly + barH));
+        using var legendFont = new SKFont(SkiaFonts.PlexRegular, 9.5f);
+        using var legendInk = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
+        string top = potential ? $"{scale:0.##} V" : "max";
+        canvas.DrawText(top, lx + 13f, ly + 8f, legendFont, legendInk);
+        canvas.DrawText("0", lx + 13f, ly + barH, legendFont, legendInk);
+        canvas.DrawText(potential ? "Potential" : "|E|", lx, ly + barH + 12f, legendFont, legendInk);
+    }
+
+    /// <summary>Viridis for |E|, blue–white–red for the signed potential.</summary>
+    private static SKColor FieldColor(double t, bool potential, Palette pal)
+    {
+        t = Math.Clamp(t, -1.0, 1.0);
+        byte a = pal.IsDark ? (byte)210 : (byte)185;
+        if (!potential)
+        {
+            // A short viridis ramp: dark purple through teal to yellow.
+            (double r, double g, double b)[] stops =
+                [(0.267, 0.005, 0.329), (0.190, 0.407, 0.557), (0.208, 0.719, 0.471), (0.993, 0.906, 0.144)];
+            double x = t * (stops.Length - 1);
+            int i = Math.Min((int)x, stops.Length - 2);
+            double f = x - i;
+            return new SKColor(
+                (byte)((stops[i].r + (stops[i + 1].r - stops[i].r) * f) * 255),
+                (byte)((stops[i].g + (stops[i + 1].g - stops[i].g) * f) * 255),
+                (byte)((stops[i].b + (stops[i + 1].b - stops[i].b) * f) * 255), a);
+        }
+        double m = Math.Abs(t);
+        byte hi = (byte)(255 * m), lo = (byte)(255 * (1.0 - m));
+        return t >= 0 ? new SKColor(hi, lo, lo, a) : new SKColor(lo, lo, hi, a);
     }
 
     private static void DrawDielectricSlabs(
@@ -485,7 +556,8 @@ public static class LineCrossSectionRenderer
         SKColor DimLine,
         SKColor DimText,
         SKColor MeshConductor,
-        SKColor MeshDielectric)
+        SKColor MeshDielectric,
+        bool IsDark)
     {
         public static Palette ForTheme(bool dark) => dark
             ? new(
@@ -507,7 +579,8 @@ public static class LineCrossSectionRenderer
                 DimLine:            new(0x88, 0x98, 0xAA),
                 DimText:            new(0xC9, 0xD5, 0xE2),
                 MeshConductor:      new(0xFF, 0xE0, 0x66),
-                MeshDielectric:     new(0x66, 0xD9, 0xEF))
+                MeshDielectric:     new(0x66, 0xD9, 0xEF),
+                IsDark:             true)
             : new(
                 Background:         new(0xF8, 0xFA, 0xFC),
                 DielectricFill1:    new(0xDF, 0xEC, 0xDF),
@@ -527,6 +600,7 @@ public static class LineCrossSectionRenderer
                 DimLine:            new(0x52, 0x61, 0x71),
                 DimText:            new(0x24, 0x30, 0x3F),
                 MeshConductor:      new(0xD9, 0x26, 0x38),
-                MeshDielectric:     new(0x0B, 0x6B, 0xC4));
+                MeshDielectric:     new(0x0B, 0x6B, 0xC4),
+                IsDark:             false);
     }
 }

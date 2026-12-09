@@ -3,6 +3,20 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## Line Field Solver — one factorisation per band, and the etch factor (2026-12-09)
+
+A dispersive sweep was one complex factorisation per log-spaced knot, and a single frequency (Goal
+Seek, a tolerance corner) still built five. The geometric matrix does not depend on frequency, so it
+is assembled once. The middle knot is factorised and preconditions GMRES for the rest; a knot that
+fails to converge is factorised itself. Conductor-only meshes, the air capacitance and every Wheeler
+recession, take a real factorisation. `Prepare`/`Evaluate` split the length out, so a length change
+recomputes S-parameters only, and `QuickImpedance` is the lossless answer Goal Seek and the sweeps
+iterate. The etch factor is W₂ = W₁ − 2·T/EF.
+
+On the coated microstrip the full sweep went from 339 ms to about 100 ms, and the edge-coupled CPWG
+from 3.1 s to about 0.7 s. A Goal Seek that took 19 s takes about 6 s, and it lands within 0.1 Ω on
+every canonical structure. The refactored sweep agrees with the previous one to 0.012 % at worst.
+
 ## LFE — the low-frequency wall was the edge PORT, and the grounded edge port removes it (2026-10-14)
 
 Owner report: on a 50 Ω laminate line (W 890.7 µm, 367 µm Sig1→Sig5, εᵣ 3.00) the planar MoM's error

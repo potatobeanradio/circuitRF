@@ -1585,6 +1585,7 @@ else if (lineSolverKind is not null)
         : CircuitRF.Design.Layout.Em.LineSolver.LineStructureKind.CoatedMicrostrip;
     var vm = new CircuitRF.Ui.LineSolver.LineFieldSolverViewModel(technology: null, initialKind: kind);
     if (previewTab > 0) vm.ShowMesh = true;
+    if (dark && Application.Current is { } lineApp) lineApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     host = new CircuitRF.Ui.Views.LineSolver.LineFieldSolverWindow { DataContext = vm };
     if (sizeGiven) { host.Width = width; host.Height = height; }
     host.Show();

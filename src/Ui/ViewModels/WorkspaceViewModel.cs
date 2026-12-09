@@ -11013,7 +11013,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// </summary>
     [RelayCommand]
     private void NewLineFieldSolver() => Views.LineSolver.LineFieldSolverWindow.ShowStandalone(
-        MicrostripSubstrateInjection.ResolveWorkspaceTechnology(CurrentWorkspaceRoot), ResolveOwner(null));
+        MicrostripSubstrateInjection.ResolveWorkspaceTechnology(CurrentWorkspaceRoot), ResolveOwner(null),
+        () => _lastActiveSchematicDoc?.ActiveViewModel);
 
     /// <summary>Tools ▸ RF Chain Budget: an empty chain, in a window of its own. Needs no workspace until it is
     /// transferred to a schematic.</summary>

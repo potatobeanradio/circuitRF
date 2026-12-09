@@ -198,6 +198,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         C3Disp = RoundUnit(C3Disp * scale);
         _suppressAutoSolve = false;
         OnPropertyChanged(nameof(UnitSuffix));
+        OnPropertyChanged(nameof(GeometryTitle));
     }
 
     partial void OnShowMixedModeChanged(bool value)
@@ -242,7 +243,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Sweep & length settings ───────────────────────────────────────────────────────────────
 
-    [ObservableProperty] private double _freqMinKHz             = 1.0;
+    [ObservableProperty] private double _freqMinKHz             = 10_000.0;
     [ObservableProperty] private double _freqMaxGHz             = 40.0;
     [ObservableProperty] private int    _pointCount             = 81;
     [ObservableProperty] private double _lineLengthMm           = 50.0;
@@ -268,15 +269,54 @@ public partial class LineFieldSolverViewModel : ObservableObject
     partial void OnTanD3Changed(double value)  => OnInputChanged();
     partial void OnCErChanged(double value)    => OnInputChanged();
     partial void OnCTanDChanged(double value)  => OnInputChanged();
-    partial void OnDispersionChanged(DielectricDispersionKind value) => OnInputChanged();
-    partial void OnRefFreqGHzChanged(double value) => OnInputChanged();
+    partial void OnDispersionChanged(DielectricDispersionKind value)
+    {
+        var choice = DispersionChoices.First(c => c.Kind == value);
+        if (SelectedDispersion != choice) SelectedDispersion = choice;
+        OnInputChanged();
+    }
+
+    partial void OnRefFreqGHzChanged(double value)
+    {
+        if (!_freqSync)
+        {
+            _freqSync = true;
+            RefFreqDisp = value / (RefFreqUnitIndex == 0 ? 1e-3 : 1.0);
+            _freqSync = false;
+        }
+        OnInputChanged();
+    }
     partial void OnConductivityMSmChanged(double value) => OnInputChanged();
-    partial void OnRoughnessModelChanged(RoughnessModelKind value) => OnInputChanged();
+    partial void OnRoughnessModelChanged(RoughnessModelKind value)
+    {
+        var choice = RoughnessChoices.First(c => c.Kind == value);
+        if (SelectedRoughness != choice) SelectedRoughness = choice;
+        OnInputChanged();
+    }
     partial void OnBottomRoughnessUmChanged(double value) => OnInputChanged();
     partial void OnTopRoughnessUmChanged(double value)    => OnInputChanged();
     partial void OnPlaneRoughnessUmChanged(double value)  => OnInputChanged();
-    partial void OnFreqMinKHzChanged(double value) => OnInputChanged();
-    partial void OnFreqMaxGHzChanged(double value) => OnInputChanged();
+    partial void OnFreqMinKHzChanged(double value)
+    {
+        if (!_freqSync)
+        {
+            _freqSync = true;
+            FreqMinDisp = value / FreqUnitToKHz(FreqMinUnitIndex);
+            _freqSync = false;
+        }
+        OnInputChanged();
+    }
+
+    partial void OnFreqMaxGHzChanged(double value)
+    {
+        if (!_freqSync)
+        {
+            _freqSync = true;
+            FreqMaxDisp = value / FreqUnitToGHz(FreqMaxUnitIndex);
+            _freqSync = false;
+        }
+        OnInputChanged();
+    }
     partial void OnPointCountChanged(int value)    => OnInputChanged();
     partial void OnLineLengthMmChanged(double value) => OnInputChanged();
     partial void OnEnableInternalImpedanceChanged(bool value) => OnInputChanged();
@@ -284,6 +324,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private void OnInputChanged()
     {
         if (_suppressAutoSolve) return;
+        ApplyEtchToW2();
+        RefreshW2Warning();
         UpdatePreviewGeometry();
         ScheduleSolve();
     }
@@ -368,6 +410,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         double fHz = Math.Max(SensitivityFreqGHz, 1e-6) * 1e9;
 
         SensitivitySummary = "Evaluating ± manufacturing corners…";
+        ResponseView = LineSolverView.Tolerance;
         IsSolving = true;
         try
         {
@@ -458,16 +501,33 @@ public partial class LineFieldSolverViewModel : ObservableObject
             try
             {
                 if (!immediate) await Task.Delay(120, cts.Token);
-                Dispatcher.UIThread.Post(() => { IsSolving = true; StatusText = "Solving 2D BEM…"; });
+                Dispatcher.UIThread.Post(() => { IsSolving = true; StatusText = "Solving…"; });
                 var sw = System.Diagnostics.Stopwatch.StartNew();
+                // A number before the sweep finishes. Skipped when this solve reuses the last field
+                // solution (a length change), which is already faster than the quick path.
+                if (!ReusesLastFields(req))
+                {
+                    var quick = LineSolverService.QuickImpedance(req, 1e9, cts.Token);
+                    if (cts.Token.IsCancellationRequested) return;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (cts.Token.IsCancellationRequested) return;
+                        PrimaryZValue = $"{quick.Z0:F2} Ω";
+                        EeffValue = $"{quick.Eeff:F3}";
+                        StatusText = "Static impedance ready — finishing the sweep…";
+                    });
+                }
                 var res = LineSolverService.Solve(req, cts.Token);
                 sw.Stop();
                 if (cts.Token.IsCancellationRequested) return;
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (cts.Token.IsCancellationRequested) return;
+                    _lastSolved = req;
                     ApplyResult(res);
-                    StatusText = $"Solved in {sw.ElapsedMilliseconds} ms ({res.Solve.BemSegmentCount} BEM segs, {res.Solve.BemMatrixFills} fills)";
+                    StatusText = res.FromCache
+                        ? $"S-parameters updated in {sw.ElapsedMilliseconds} ms — the field solution was reused"
+                        : $"Solved in {sw.ElapsedMilliseconds} ms ({res.Solve.BemSegmentCount} segments, {res.Solve.BemMatrixFills} factorisations)";
                     IsSolving = false;
                 });
             }
@@ -513,9 +573,10 @@ public partial class LineFieldSolverViewModel : ObservableObject
         DelayValue = $"{pt1G.DelaySPerM * 1e9:F2} ps/mm";
         Loss10GHzValue = $"{pt10G.AlphaTotalDbPerM * 0.01:F3} dB/cm";
         LossBreakdownText = $"αc {pt10G.AlphaConductorDbPerM * 0.01:F3} + αd {pt10G.AlphaDielectricDbPerM * 0.01:F3} dB/cm @ {pt10G.FreqHz * 1e-9:F1} GHz";
-        SolverStatsText = $"{res.Solve.BemSegmentCount} BEM segs · {res.Solve.BemMatrixFills} matrix fills · asym {res.Solve.AsymmetryResidual:P2}";
+        SolverStatsText = $"{res.Solve.BemSegmentCount} segments · {res.Solve.BemMatrixFills} factorisations · asymmetry {res.Solve.AsymmetryResidual:P2}";
 
         RebuildRlgcTable(pts, info.IsDifferential);
+        RefreshFieldMap();
         RebuildLossPlot(res);
         RebuildImpedancePlot(res);
         RebuildSParamPlot(res);
@@ -557,8 +618,15 @@ public partial class LineFieldSolverViewModel : ObservableObject
         AddRealTrace(LossPlot, f, aTot,  0, "α total (dB/m)");
         AddRealTrace(LossPlot, f, aCond, 1, "α conductor (dB/m)");
         AddRealTrace(LossPlot, f, aDiel, 2, "α dielectric (dB/m)");
+        if (_pinned is { } pin)
+        {
+            AddRealTrace(LossPlot, pin.F, pin.ATot,  3, "α total, pinned", LineType.Dashed);
+            AddRealTrace(LossPlot, pin.F, pin.ACond, 4, "α conductor, pinned", LineType.Dashed);
+            AddRealTrace(LossPlot, pin.F, pin.ADiel, 5, "α dielectric, pinned", LineType.Dashed);
+        }
         LossPlot.CustomTitleOn = true;
-        LossPlot.CustomTitle = "Attenuation Breakdown (dB/m)";
+        LossPlot.CustomTitle = "Attenuation (dB/m)";
+        LossPlot.SetXScale(AxisScale.Log);
         LossPlot.Autoscale(force: true);
         _lossContainer.OnPlotChanged(this, EventArgs.Empty);
         _lossContainer.RequestPlotRedraw();
@@ -581,8 +649,11 @@ public partial class LineFieldSolverViewModel : ObservableObject
         {
             AddRealTrace(ImpedancePlot, f, pts.Select(p => p.Zc.Real).ToArray(), 3, "Re(Z0) (Ω)");
         }
+        if (_pinned is { } pin)
+            AddRealTrace(ImpedancePlot, pin.F, pin.Z, 3, (diff ? "|Zdiff|, pinned" : "|Z0|, pinned"), LineType.Dashed);
         ImpedancePlot.CustomTitleOn = true;
-        ImpedancePlot.CustomTitle = diff ? "Differential & Modal Impedance (Ω)" : "Characteristic Impedance |Z0(f)| (Ω)";
+        ImpedancePlot.CustomTitle = diff ? "Differential and modal impedance (Ω)" : "Characteristic impedance (Ω)";
+        ImpedancePlot.SetXScale(AxisScale.Log);
         ImpedancePlot.Autoscale(force: true);
         _impedanceContainer.OnPlotChanged(this, EventArgs.Empty);
         _impedanceContainer.RequestPlotRedraw();
@@ -629,16 +700,18 @@ public partial class LineFieldSolverViewModel : ObservableObject
         }
 
         SParamPlot.CustomTitleOn = true;
+        SParamPlot.SetXScale(AxisScale.Log);
         SParamPlot.Autoscale(force: true);
         _sparamContainer.OnPlotChanged(this, EventArgs.Empty);
         _sparamContainer.RequestPlotRedraw();
     }
 
-    private static void AddRealTrace(Plot plot, double[] freqsHz, double[] values, int colorIdx, string label)
+    private static void AddRealTrace(Plot plot, double[] freqsHz, double[] values, int colorIdx, string label,
+                                     LineType line = LineType.Solid)
     {
         int idx = TraceProperties.LineColorOrder[colorIdx % TraceProperties.LineColorOrder.Length];
         var t = new Trace(new SNP([1e9], 1), MatrixType.S, 0, 0, DependentVarFormat.Real, secondaryAxis: false,
-            new TraceProperties { LineColorIndex = idx, MarkerColorIndex = idx, FillColorIndex = idx, Custom = false })
+            new TraceProperties { LineColorIndex = idx, MarkerColorIndex = idx, FillColorIndex = idx, LineType = line, Custom = false })
         {
             Label = label,
             CubeName = label,
@@ -699,6 +772,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
             PlaneRoughness = rPln,
             LineLengthM = Math.Max(LineLengthMm, 0.1) * 1e-3,
             EnableInternalImpedance = EnableInternalImpedance,
+            EtchFactor = UseEtchFactor ? Math.Max(EtchFactorDisp, 0.05) : 0.0,
         };
     }
 
@@ -729,7 +803,14 @@ public partial class LineFieldSolverViewModel : ObservableObject
         PlaneRoughnessUm = p.PlaneRoughness.RoughnessM * 1e6;
         LineLengthMm = p.LineLengthM * 1e3;
         EnableInternalImpedance = p.EnableInternalImpedance;
+        if (p.EtchFactor > 0)
+        {
+            UseEtchFactor = true;
+            EtchFactorDisp = p.EtchFactor;
+        }
         ViaStubEr = p.Er1;
+        ApplyEtchToW2();
+        RefreshW2Warning();
     }
 
     private static double MetersPerUnit(CrossSectionUnit u) => u switch

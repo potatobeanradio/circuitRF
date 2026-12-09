@@ -62,6 +62,28 @@ public sealed record LineStructureParameters
 
     public bool EnableInternalImpedance { get; init; } = true;
     public EmMeshSettings? Mesh { get; init; }
+
+    /// <summary>
+    /// When positive, the upper trace width is derived rather than typed:
+    /// <c>W2 = W1 − 2·T/EtchFactor</c>. The etch factor is copper thickness over the undercut on one
+    /// side, so both sides together take <c>2·T/EF</c> off the lower width.
+    /// </summary>
+    public double EtchFactor { get; init; }
+}
+
+/// <summary>
+/// <see cref="LineStructureParameters"/> with the etch factor applied: a positive
+/// <see cref="LineStructureParameters.EtchFactor"/> replaces <c>W2</c> by <c>W1 − 2·T/EF</c>, and a
+/// zero or negative factor leaves the typed width.
+/// </summary>
+public static class EtchCompensation
+{
+    public static LineStructureParameters Apply(LineStructureParameters p)
+    {
+        if (!(p.EtchFactor > 0)) return p;
+        double w2 = p.W1 - 2.0 * p.T / p.EtchFactor;
+        return p with { W2 = Math.Clamp(w2, 1e-6, 2.0 * p.W1) };
+    }
 }
 
 public sealed record LineSolverRequest(
@@ -80,7 +102,17 @@ public sealed record LineSolverResult(
     LineFieldSweepResult  Solve,
     double?                  ClosedFormZ0Ohms,
     string?                  ClosedFormName,
-    IReadOnlyList<string>    Warnings);
+    IReadOnlyList<string>    Warnings,
+    bool                     FromCache = false);
+
+/// <summary>One point of a <see cref="LineSolverService.SweepParameter"/> sweep.</summary>
+public sealed record ParameterSweepPoint(double ParameterM, double ZOhms, double Eeff);
+
+/// <summary>Z and ε_eff against one geometry parameter, from the lossless fast path.</summary>
+public sealed record ParameterSweepResult(
+    GoalSeekParameter                  Parameter,
+    double                             FreqHz,
+    IReadOnlyList<ParameterSweepPoint> Points);
 
 public enum GoalSeekParameter
 {

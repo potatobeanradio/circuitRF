@@ -50,6 +50,12 @@ public sealed class LineCrossSectionCanvas : Control
     public static readonly StyledProperty<double?> SolvedEeffProperty =
         AvaloniaProperty.Register<LineCrossSectionCanvas, double?>(nameof(SolvedEeff));
 
+    public static readonly StyledProperty<CrossSectionFieldMap?> FieldMapProperty =
+        AvaloniaProperty.Register<LineCrossSectionCanvas, CrossSectionFieldMap?>(nameof(FieldMap));
+
+    public static readonly StyledProperty<bool> FieldIsPotentialProperty =
+        AvaloniaProperty.Register<LineCrossSectionCanvas, bool>(nameof(FieldIsPotential));
+
     static LineCrossSectionCanvas()
     {
         AffectsRender<LineCrossSectionCanvas>(
@@ -61,7 +67,9 @@ public sealed class LineCrossSectionCanvas : Control
             ShowMeshProperty,
             PreviewSegmentsProperty,
             SolvedZOhmsProperty,
-            SolvedEeffProperty);
+            SolvedEeffProperty,
+            FieldMapProperty,
+            FieldIsPotentialProperty);
     }
 
     public LineCrossSectionCanvas()
@@ -124,6 +132,18 @@ public sealed class LineCrossSectionCanvas : Control
         set => SetValue(SolvedEeffProperty, value);
     }
 
+    public CrossSectionFieldMap? FieldMap
+    {
+        get => GetValue(FieldMapProperty);
+        set => SetValue(FieldMapProperty, value);
+    }
+
+    public bool FieldIsPotential
+    {
+        get => GetValue(FieldIsPotentialProperty);
+        set => SetValue(FieldIsPotentialProperty, value);
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -139,7 +159,9 @@ public sealed class LineCrossSectionCanvas : Control
             ShowMesh: ShowMesh,
             PreviewSegments: PreviewSegments,
             SolvedZOhms: SolvedZOhms,
-            SolvedEeff: SolvedEeff);
+            SolvedEeff: SolvedEeff,
+            Field: FieldMap,
+            FieldIsPotential: FieldIsPotential);
 
         context.Custom(new DrawOp(bounds, StructureKind, p, prob, opts));
     }

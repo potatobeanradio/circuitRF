@@ -111,11 +111,87 @@ public sealed record LineFieldSweepResult(
 ///   <item>2D filamentary PEEC internal impedance (<see cref="InternalImpedance2D"/>) down to 1 kHz.</item>
 /// </list>
 /// </summary>
+/// <summary>
+/// Everything <see cref="CrossSectionBemSolver.Prepare"/> computes that does not depend on the line
+/// length or the reference impedance: the mesh, the [C(f)] knots, the per-face Wheeler derivatives
+/// and the PEEC filaments. <see cref="CrossSectionBemSolver.Evaluate"/> turns it into a sweep, and a
+/// length change needs nothing but that second step.
+/// </summary>
+public sealed class CrossSectionFields
+{
+    internal CrossSectionFields(
+        CrossSectionProblem problem, bool dispersive, double bandMinHz, double bandMaxHz,
+        double[] knotFreqs, Mat<Complex>[] knotC, Mat<double> c0, Mat<double> lExt,
+        IReadOnlyList<CrossSectionBemSolver.FaceLossEntry> lossFaces, Mat<double> rdc,
+        double minThickness, InternalImpedance2D? peec, IReadOnlyList<EmSegment> previewSegments,
+        double staticZ0, double staticZDiff, double staticZOdd, double staticZEven, double staticEeff,
+        double asymmetryResidual, int bemSegmentCount, int bemMatrixFills, int iterativeKnots,
+        IReadOnlyList<string> notes)
+    {
+        Problem = problem; Dispersive = dispersive; BandMinHz = bandMinHz; BandMaxHz = bandMaxHz;
+        KnotFreqs = knotFreqs; KnotC = knotC; C0 = c0; LExt = lExt; LossFaces = lossFaces; Rdc = rdc;
+        MinThickness = minThickness; Peec = peec; PreviewSegments = previewSegments;
+        StaticZ0 = staticZ0; StaticZDiff = staticZDiff; StaticZOdd = staticZOdd; StaticZEven = staticZEven;
+        StaticEeff = staticEeff; AsymmetryResidual = asymmetryResidual; BemSegmentCount = bemSegmentCount;
+        BemMatrixFills = bemMatrixFills; IterativeKnots = iterativeKnots; Notes = notes;
+    }
+
+    public CrossSectionProblem Problem { get; }
+    /// <summary>True when a dielectric's ε or tan δ moves with frequency, so the knots span the band.</summary>
+    public bool Dispersive { get; }
+    public double BandMinHz { get; }
+    public double BandMaxHz { get; }
+    internal double[] KnotFreqs { get; }
+    internal Mat<Complex>[] KnotC { get; }
+    internal Mat<double> C0 { get; }
+    internal Mat<double> LExt { get; }
+    internal IReadOnlyList<CrossSectionBemSolver.FaceLossEntry> LossFaces { get; }
+    internal Mat<double> Rdc { get; }
+    internal double MinThickness { get; }
+    internal InternalImpedance2D? Peec { get; }
+    public IReadOnlyList<EmSegment> PreviewSegments { get; }
+    public double StaticZ0 { get; }
+    public double StaticZDiff { get; }
+    public double StaticZOdd { get; }
+    public double StaticZEven { get; }
+    public double StaticEeff { get; }
+    public double AsymmetryResidual { get; }
+    public int BemSegmentCount { get; }
+    public int BemMatrixFills { get; }
+    /// <summary>Dispersion knots solved by GMRES on the middle knot's factorisation rather than their own.</summary>
+    public int IterativeKnots { get; }
+    public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>Whether <see cref="CrossSectionBemSolver.Evaluate"/> can answer <paramref name="freqsHz"/> from these fields.</summary>
+    public bool Covers(double[] freqsHz)
+    {
+        if (!Dispersive) return true;
+        foreach (var f in freqsHz)
+            if (f < BandMinHz * 0.999 || f > BandMaxHz * 1.001) return false;
+        return true;
+    }
+}
+
+/// <summary>The lossless impedance from <see cref="CrossSectionBemSolver.QuickImpedance"/>.</summary>
+public sealed record CrossSectionStaticResult(
+    double Z0, double ZDiff, double ZOdd, double ZEven, double Eeff, int BemSegmentCount, int BemMatrixFills);
+
+/// <summary>
+/// The electrostatic potential and |E| on a regular grid, from
+/// <see cref="CrossSectionBemSolver.ComputeFieldMap"/>. <see cref="EScale"/> is the 98.5th percentile
+/// of |E|, so a colour map from 0 to it shows the field rather than the one grid point that landed on
+/// a segment.
+/// </summary>
+public sealed record CrossSectionFieldMap(
+    double XMin, double XMax, double YMin, double YMax, int Nx, int Ny,
+    double[] Potential, double[] EMagnitude, double EScale,
+    double PotentialMax, double PotentialMin, string Excitation);
+
 public static class CrossSectionBemSolver
 {
     private enum FaceRole { Bottom, Top, Sidewall }
 
-    private sealed record FaceLossEntry(
+    internal sealed record FaceLossEntry(
         string Name,
         Mat<double> DLdn,
         double SigmaSm,
@@ -150,6 +226,22 @@ public static class CrossSectionBemSolver
         EmMeshSettings? meshSettings = null,
         CancellationToken ct = default)
     {
+        var fields = Prepare(problem, freqsHz, meshSettings, ct);
+        return Evaluate(fields, freqsHz, problem.LengthMeters, problem.ReferenceZ0, ct);
+    }
+
+    /// <summary>
+    /// The length-independent half of <see cref="Solve"/>: the mesh, [C₀], the [C(f)] knots across
+    /// the band of <paramref name="freqsHz"/>, the per-face Wheeler derivatives and the PEEC filaments.
+    /// <see cref="Evaluate"/> turns it into a sweep for any length, reference impedance and any
+    /// frequency list the fields <see cref="CrossSectionFields.Covers">cover</see>.
+    /// </summary>
+    public static CrossSectionFields Prepare(
+        CrossSectionProblem problem,
+        double[] freqsHz,
+        EmMeshSettings? meshSettings = null,
+        CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(freqsHz);
         if (problem.SignalConductors.Count == 0 || freqsHz.Length == 0)
@@ -160,53 +252,35 @@ public static class CrossSectionBemSolver
         int fills = 0;
 
         bool hasParallelPlanes = problem.BottomGround is not null && problem.TopGround is not null;
-        double yBot = problem.BottomGround?.Y ?? 0.0;
-        double yTop = problem.TopGround?.Y ?? 0.0;
 
         // ── 1. Build 2D boundary mesh (geometry is frequency-independent) ─────────────────────
         double fRef = freqsHz[freqsHz.Length / 2] > 0 ? freqsHz[freqsHz.Length / 2] : 1e9;
         var baseMesh = BuildMesh(problem, settings, fRef, notes);
+        var geometric = AssembleGeometric(baseMesh.Segments, problem.BottomGround, problem.TopGround, hasParallelPlanes, ct);
 
         // ── 2. Air-filled [C₀] and external inductance [L_ext] = µ₀ε₀[C₀]⁻¹ ──────────────────
-        var airMesh = AirFilledMesh(baseMesh);
-        var c0Cx = SolveCapacitance(airMesh, problem.BottomGround, problem.TopGround, hasParallelPlanes); fills++;
-        var c0 = RealPart(c0Cx);
+        var c0 = AirCapacitance(baseMesh, geometric); fills++;
         var lExt = Scale(MulticonductorLine.Invert(c0), EmConstants.Mu0 * EmConstants.Eps0);
 
-        // ── 3. Frequency-dependent [C(f)] via BEM (1 solve if constant, log-knot spline if dispersive) ──
-        bool anyDispersive = problem.Slabs.Any(s => s.Material.IsFrequencyDependent)
-                          || problem.DielectricPolygons.Any(p => p.Material.IsFrequencyDependent);
+        // ── 3. Frequency-dependent [C(f)] (1 solve if constant, log-knot spline if dispersive) ──
+        bool anyDispersive = IsDispersive(problem);
+        double fMin = freqsHz.Where(f => f > 0).DefaultIfEmpty(1e3).Min();
+        double fMax = freqsHz.Where(f => f > 0).DefaultIfEmpty(1e9).Max();
 
         double[] knotFreqs;
-        Mat<Complex>[] knotC;
-        if (!anyDispersive)
-        {
-            knotFreqs = [fRef];
-            knotC = [SolveCapacitance(baseMesh, problem.BottomGround, problem.TopGround, hasParallelPlanes)];
-            fills++;
-        }
-        else
-        {
-            double fMin = freqsHz.Where(f => f > 0).DefaultIfEmpty(1e3).Min();
-            double fMax = freqsHz.Where(f => f > 0).DefaultIfEmpty(1e9).Max();
-            int nKnots = fMax / Math.Max(fMin, 1.0) > 10.0 ? 9 : 5;
-            knotFreqs = LogSpace(fMin, fMax, nKnots);
-            knotC = new Mat<Complex>[nKnots];
-            for (int k = 0; k < nKnots; k++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var km = ReMaterializeMesh(baseMesh, problem, knotFreqs[k]);
-                knotC[k] = SolveCapacitance(km, problem.BottomGround, problem.TopGround, hasParallelPlanes);
-                fills++;
-            }
-        }
+        if (!anyDispersive) knotFreqs = [fRef];
+        else if (fMax / Math.Max(fMin, 1.0) < 1.0001) knotFreqs = [fMin];
+        else knotFreqs = LogSpace(fMin, fMax, fMax / Math.Max(fMin, 1.0) > 10.0 ? 9 : 5);
+
+        var knotC = SolveKnots(baseMesh, geometric, problem, knotFreqs, anyDispersive,
+                               out int knotFills, out int iterativeKnots, ct);
+        fills += knotFills;
 
         var cStatic = InterpolateC(knotFreqs, knotC, fRef);
         double asymmetry = ModalDecomposition.AsymmetryResidual(cStatic);
 
         // ── 4. Per-face Wheeler ∂[L]/∂n (once, frequency-independent) ─────────────────────────
-        var lossFaces = ExtractPerFaceWheeler(
-            problem, baseMesh, lExt, hasParallelPlanes, ref fills, ct);
+        var lossFaces = ExtractPerFaceWheeler(problem, baseMesh, lExt, hasParallelPlanes, ref fills, ct);
 
         // ── 5. DC resistance + optional 2D filamentary PEEC for low-frequency internal impedance ──
         int nSig = problem.SignalConductors.Count;
@@ -240,10 +314,46 @@ public static class CrossSectionBemSolver
         var (staticZ0, staticZDiff, staticZOdd, staticZEven, staticEeff) =
             ComputeStaticSummary(cStatic, c0, lExt, nSig);
 
-        // ── 7. Evaluate full frequency sweep: RLGC, modal Z, α_c, α_d, 2N-port S & mixed-mode ──
+        notes.Add($"BEM segments: {baseMesh.Segments.Count}; matrix factorisations: {fills}"
+                + (iterativeKnots > 0 ? $"; {iterativeKnots} dispersion knot(s) solved iteratively on one factorisation" : "")
+                + $"; Green's function: {(hasParallelPlanes ? "exact parallel-plate" : problem.BottomGround is not null ? "exact ground image" : "free space")}.");
+        if (peec is not null)
+            notes.Add($"2D filamentary PEEC internal impedance active below Wheeler crossover ({maxWheelerHz / 1e6:0.##} MHz).");
+
+        return new CrossSectionFields(
+            problem, anyDispersive, fMin, fMax, knotFreqs, knotC, c0, lExt, lossFaces, rdc,
+            minThickness, peec, baseMesh.Segments,
+            staticZ0, staticZDiff, staticZOdd, staticZEven, staticEeff, asymmetry,
+            baseMesh.Segments.Count, fills, iterativeKnots, notes);
+    }
+
+    /// <summary>
+    /// The length-dependent half of <see cref="Solve"/>: RLGC, modal Z, α_c, α_d and the 2N-port and
+    /// mixed-mode S-parameters at every frequency, from fields <see cref="Prepare"/> computed once.
+    /// </summary>
+    public static LineFieldSweepResult Evaluate(
+        CrossSectionFields fields,
+        double[] freqsHz,
+        double lengthMeters,
+        double referenceZ0,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(freqsHz);
+        if (freqsHz.Length == 0) throw new ArgumentException("empty");
+
+        var problem = fields.Problem;
+        var knotFreqs = fields.KnotFreqs;
+        var knotC = fields.KnotC;
+        var lExt = fields.LExt;
+        var rdc = fields.Rdc;
+        var peec = fields.Peec;
+        double minThickness = fields.MinThickness;
+
+        int nSig = problem.SignalConductors.Count;
         int nf = freqsHz.Length;
         int np = 2 * nSig;
-        var z0PerPort = Enumerable.Repeat(new Complex(problem.ReferenceZ0, 0.0), np).ToArray();
+        var z0PerPort = Enumerable.Repeat(new Complex(referenceZ0, 0.0), np).ToArray();
 
         var points = new List<LineFieldPoint>(nf);
         var sMats = new Mat<Complex>[nf];
@@ -276,7 +386,7 @@ public static class CrossSectionBemSolver
                 gMat[r, c] = -omega * cMat[r, c].Imaginary;
 
             // High-frequency per-face complex Wheeler impedance (R_w + jω L_int_w).
-            var (rWheeler, lIntWheeler) = EvaluateWheelerImpedance(lossFaces, nSig, omega);
+            var (rWheeler, lIntWheeler) = EvaluateWheelerImpedance(fields.LossFaces, nSig, omega);
 
             // Blend low-frequency 2D filamentary PEEC seamlessly into high-frequency per-face Wheeler.
             Mat<double> rMat;
@@ -338,7 +448,7 @@ public static class CrossSectionBemSolver
                 double eeff = Math.Pow(EmConstants.C0 / Math.Max(phaseVel, 1.0), 2.0);
                 double delay = 1.0 / Math.Max(phaseVel, 1.0);
 
-                var s2 = SingleLineS(zc, gamma, problem.LengthMeters, z0PerPort);
+                var s2 = SingleLineS(zc, gamma, lengthMeters, z0PerPort);
                 sMats[i] = s2;
 
                 zcArr[i] = zc;
@@ -360,7 +470,7 @@ public static class CrossSectionBemSolver
             else
             {
                 var (sMat, modeSummary) = MulticonductorPoint(
-                    cMat, cReal, lTotal, rMat, gMat, omega, problem.LengthMeters, z0PerPort);
+                    cMat, cReal, lTotal, rMat, gMat, omega, lengthMeters, z0PerPort);
                 sMats[i] = sMat;
 
                 Complex sdd11 = Complex.Zero, sdd21 = Complex.Zero, scc21 = Complex.Zero;
@@ -412,10 +522,10 @@ public static class CrossSectionBemSolver
             }
         }
 
-        // ── 8. Package into standard circuitRF SNP & DataSet ──────────────────────────────────
-        var seSnp = new SNP((double[])freqsHz.Clone(), sMats, MatrixType.S, MatrixFormat.RI, new Complex(problem.ReferenceZ0, 0.0));
+        // ── Package into standard circuitRF SNP & DataSet ─────────────────────────────────────
+        var seSnp = new SNP((double[])freqsHz.Clone(), sMats, MatrixType.S, MatrixFormat.RI, new Complex(referenceZ0, 0.0));
         SNP? mmSnp = mmMats is not null
-            ? new SNP((double[])freqsHz.Clone(), mmMats, MatrixType.S, MatrixFormat.RI, new Complex(problem.ReferenceZ0, 0.0))
+            ? new SNP((double[])freqsHz.Clone(), mmMats, MatrixType.S, MatrixFormat.RI, new Complex(referenceZ0, 0.0))
             : null;
 
         var ds = DataSetBuilder.FromSnp(seSnp);
@@ -433,15 +543,133 @@ public static class CrossSectionBemSolver
         ds.AddToGroup("tline", "Gpul",           new DataCube(Ax(), gArr));
         ds.AddToGroup("tline", "Cpul",           new DataCube(Ax(), cArr));
 
-        notes.Add($"BEM segments: {baseMesh.Segments.Count}; matrix fills: {fills}; Green's function: {(hasParallelPlanes ? "exact parallel-plate" : problem.BottomGround is not null ? "exact ground image" : "free space")}.");
-        if (peec is not null)
-            notes.Add($"2D filamentary PEEC internal impedance active below Wheeler crossover ({maxWheelerHz / 1e6:0.##} MHz).");
-
         return new LineFieldSweepResult(
-            points, seSnp, mmSnp, ds, baseMesh.Segments,
-            staticZ0, staticZDiff, staticZOdd, staticZEven, staticEeff,
-            asymmetry, baseMesh.Segments.Count, fills, notes);
+            points, seSnp, mmSnp, ds, fields.PreviewSegments,
+            fields.StaticZ0, fields.StaticZDiff, fields.StaticZOdd, fields.StaticZEven, fields.StaticEeff,
+            fields.AsymmetryResidual, fields.BemSegmentCount, fields.BemMatrixFills, fields.Notes);
     }
+
+    /// <summary>
+    /// The lossless impedance at one frequency from [C₀] and [C(f)] alone — two factorisations and
+    /// none of the conductor-loss extraction. Z0 for a single line; Zdiff, Zodd and Zeven for a pair.
+    /// It differs from the full solve's |Zc| by the internal inductance and R; callers that need the
+    /// full answer correct by one full evaluation (see the service's Goal Seek).
+    /// </summary>
+    public static CrossSectionStaticResult QuickImpedance(
+        CrossSectionProblem problem,
+        double freqHz,
+        EmMeshSettings? meshSettings = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        if (problem.SignalConductors.Count == 0) throw new ArgumentException("empty");
+        double f = freqHz > 0 ? freqHz : 1e9;
+        bool hasParallelPlanes = problem.BottomGround is not null && problem.TopGround is not null;
+        var mesh = BuildMesh(problem, meshSettings ?? DefaultMeshSettings, f, []);
+        var geometric = AssembleGeometric(mesh.Segments, problem.BottomGround, problem.TopGround, hasParallelPlanes, ct);
+        var c0 = AirCapacitance(mesh, geometric);
+        var lExt = Scale(MulticonductorLine.Invert(c0), EmConstants.Mu0 * EmConstants.Eps0);
+        ct.ThrowIfCancellationRequested();
+        var c = SolveKnots(mesh, geometric, problem, [f], IsDispersive(problem), out _, out _, ct)[0];
+        var (z0, zDiff, zOdd, zEven, eeff) = ComputeStaticSummary(c, c0, lExt, problem.SignalConductors.Count);
+        return new CrossSectionStaticResult(z0, zDiff, zOdd, zEven, eeff, mesh.Segments.Count, 2);
+    }
+
+    /// <summary>
+    /// The electrostatic potential and |E| on an <paramref name="nx"/> × <paramref name="ny"/> grid over
+    /// the given window, from the solved segment charges at <paramref name="freqHz"/>, using the same
+    /// kernels the solve used. A single line is driven at 1 V; a pair in its odd mode (+1 V / −1 V).
+    /// </summary>
+    public static CrossSectionFieldMap ComputeFieldMap(
+        CrossSectionProblem problem,
+        double freqHz,
+        double xMin, double xMax, double yMin, double yMax,
+        int nx, int ny,
+        EmMeshSettings? meshSettings = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        if (problem.SignalConductors.Count == 0) throw new ArgumentException("empty");
+        nx = Math.Clamp(nx, 2, 1024);
+        ny = Math.Clamp(ny, 2, 1024);
+        double f = freqHz > 0 ? freqHz : 1e9;
+        bool hasParallelPlanes = problem.BottomGround is not null && problem.TopGround is not null;
+        double yBot = problem.BottomGround?.Y ?? 0.0;
+        double yTop = problem.TopGround?.Y ?? 0.0;
+        var singlePlane = !hasParallelPlanes && problem.BottomGround is { } bg ? new EmGroundPlane(bg.Y, bg.SigmaSm) : null;
+
+        var mesh = BuildMesh(problem, meshSettings ?? DefaultMeshSettings, f, []);
+        var segs = mesh.Segments;
+        int n = segs.Count;
+        var geometric = AssembleGeometric(segs, problem.BottomGround, problem.TopGround, hasParallelPlanes, ct);
+        var lu = BuildSystem(geometric, segs).Lu();
+
+        int m = mesh.SignalCount;
+        var volts = new double[m];
+        volts[0] = 1.0;
+        if (m >= 2) volts[1] = -1.0;
+        var rhs = new Vec<Complex>(n);
+        for (int i = 0; i < n; i++)
+            if (segs[i].Kind == EmSegmentKind.Conductor && segs[i].ConductorIndex < m)
+                rhs[i] = volts[segs[i].ConductorIndex];
+        var sol = new Vec<Complex>(n);
+        lu.Solve(rhs, sol);
+        var q = new double[n];
+        for (int i = 0; i < n; i++) q[i] = sol[i].Real;
+
+        var pot = new double[nx * ny];
+        var emag = new double[nx * ny];
+        Parallel.For(0, ny, new ParallelOptions { CancellationToken = ct }, row =>
+        {
+            double y = ny == 1 ? yMin : yMin + (yMax - yMin) * row / (ny - 1);
+            for (int col = 0; col < nx; col++)
+            {
+                double x = nx == 1 ? xMin : xMin + (xMax - xMin) * col / (nx - 1);
+                var p = new EmPoint(x, y);
+                double phi = 0.0, ex = 0.0, ey = 0.0;
+                bool outside = hasParallelPlanes ? y <= yBot || y >= yTop : singlePlane is not null && y <= singlePlane.Y;
+                if (!outside)
+                {
+                    for (int j = 0; j < n; j++)
+                    {
+                        if (q[j] == 0.0) continue;
+                        var sj = segs[j];
+                        double pj;
+                        EmPoint ej;
+                        if (hasParallelPlanes)
+                        {
+                            pj = ParallelPlateGreen2D.Potential(sj.A, sj.B, p, yBot, yTop);
+                            ej = ParallelPlateGreen2D.Field(sj.A, sj.B, p, yBot, yTop);
+                        }
+                        else
+                        {
+                            pj = Kernel2D.PotentialWithImage(sj.A, sj.B, p, singlePlane);
+                            ej = Kernel2D.FieldWithImage(sj.A, sj.B, p, singlePlane);
+                        }
+                        phi += q[j] * pj;
+                        ex += q[j] * ej.X;
+                        ey += q[j] * ej.Y;
+                    }
+                }
+                int k = row * nx + col;
+                pot[k] = phi;
+                double e = Math.Sqrt(ex * ex + ey * ey);
+                emag[k] = double.IsFinite(e) ? e : 0.0;
+            }
+        });
+
+        // A grid point that lands on a charged segment reads the log singularity; colour by a high
+        // percentile so one such point does not wash the whole map out.
+        var sorted = emag.Where(double.IsFinite).OrderBy(v => v).ToArray();
+        double eScale = sorted.Length == 0 ? 1.0 : Math.Max(sorted[(int)Math.Floor(0.985 * (sorted.Length - 1))], 1e-30);
+
+        string excitation = m >= 2 ? "odd mode, +1 V / −1 V" : "1 V on the signal";
+        return new CrossSectionFieldMap(xMin, xMax, yMin, yMax, nx, ny, pot, emag, eScale, volts.Max(), volts.Min(), excitation);
+    }
+
+    private static bool IsDispersive(CrossSectionProblem problem) =>
+        problem.Slabs.Any(s => s.Material.IsFrequencyDependent)
+        || problem.DielectricPolygons.Any(p => p.Material.IsFrequencyDependent);
 
     // ── Meshing (conductors + V=0 grounds + horizontal slabs + conformal polygons) ────────────
 
@@ -911,30 +1139,33 @@ public static class CrossSectionBemSolver
         return new ConductorMeshTemplate(all);
     }
 
-    // ── BEM Linear System Solve (supports single image, parallel plates, and V=0 grounds) ─────
+    // ── BEM linear system (single image, parallel plates, V=0 grounds) ────────────────────────
+    //
+    // The influence coefficients depend on geometry only: a conductor row holds potential
+    // coefficients, an interface row the normal field. Only the interface contrast K_i(f) and the
+    // conductor-side ε change with frequency, so the geometric matrix is assembled ONCE per mesh and
+    // every knot's system is rebuilt from it by scaling interface rows.
 
-    private static Mat<Complex> SolveCapacitance(
-        CrossSectionMesh mesh,
+    private static double[] AssembleGeometric(
+        IReadOnlyList<EmSegment> segs,
         CrossSectionPlane? bottomGround,
         CrossSectionPlane? topGround,
-        bool hasParallelPlanes)
+        bool hasParallelPlanes,
+        CancellationToken ct)
     {
-        var segs = mesh.Segments;
         int n = segs.Count;
-        int m = mesh.SignalCount;
-        var a = new Mat<Complex>(n, n);
-
+        var g = new double[n * n];
         EmGroundPlane? singlePlane = !hasParallelPlanes && bottomGround is not null
             ? new EmGroundPlane(bottomGround.Y, bottomGround.SigmaSm)
             : null;
         double yBot = bottomGround?.Y ?? 0.0;
         double yTop = topGround?.Y ?? 0.0;
 
-        for (int i = 0; i < n; i++)
+        Parallel.For(0, n, new ParallelOptions { CancellationToken = ct }, i =>
         {
             var si = segs[i];
             var mid = si.Mid;
-
+            int row = i * n;
             if (si.Kind == EmSegmentKind.Conductor)
             {
                 for (int j = 0; j < n; j++)
@@ -950,12 +1181,11 @@ public static class CrossSectionBemSolver
                             p -= Kernel2D.Potential(Kernel2D.Mirror(sj.A, singlePlane.Y),
                                                     Kernel2D.Mirror(sj.B, singlePlane.Y), mid);
                     }
-                    a[i, j] = p;
+                    g[row + j] = p;
                 }
             }
             else
             {
-                Complex k2 = -2.0 * EmConstants.Eps0 * si.K;
                 for (int j = 0; j < n; j++)
                 {
                     var sj = segs[j];
@@ -969,45 +1199,319 @@ public static class CrossSectionBemSolver
                             e -= Kernel2D.Field(Kernel2D.Mirror(sj.A, singlePlane.Y),
                                                 Kernel2D.Mirror(sj.B, singlePlane.Y), mid);
                     }
-                    a[i, j] = k2 * e.Dot(si.Normal);
-                    if (i == j) a[i, j] += Complex.One;
+                    g[row + j] = e.Dot(si.Normal);
                 }
             }
-        }
+        });
+        return g;
+    }
 
-        var lu = a.Lu();
-        var c = new Mat<Complex>(m, m);
+    /// <summary>The interface-row scale −2ε₀K_i, or zero on a conductor row.</summary>
+    private static Complex[] InterfaceScale(IReadOnlyList<EmSegment> segs)
+    {
+        var k2 = new Complex[segs.Count];
+        for (int i = 0; i < segs.Count; i++)
+            if (segs[i].Kind != EmSegmentKind.Conductor) k2[i] = -2.0 * EmConstants.Eps0 * segs[i].K;
+        return k2;
+    }
 
-        // Signal conductors are indices 0..m-1. Grounded conductors (m..TotalConductorCount-1)
-        // stay at V = 0 on every RHS (Dirichlet reference).
-        for (int excited = 0; excited < m; excited++)
+    private static Mat<Complex> BuildSystem(double[] g, IReadOnlyList<EmSegment> segs)
+    {
+        int n = segs.Count;
+        var k2 = InterfaceScale(segs);
+        var a = new Mat<Complex>(n, n);
+        for (int i = 0; i < n; i++)
         {
-            var rhs = new Vec<Complex>(n);
-            for (int i = 0; i < n; i++)
-                rhs[i] = segs[i].Kind == EmSegmentKind.Conductor && segs[i].ConductorIndex == excited
-                    ? Complex.One
-                    : Complex.Zero;
-
-            var sigma = lu.Solve(rhs);
-
-            for (int i = 0; i < n; i++)
+            int row = i * n;
+            if (segs[i].Kind == EmSegmentKind.Conductor)
+                for (int j = 0; j < n; j++) a[i, j] = g[row + j];
+            else
             {
-                var si = segs[i];
-                if (si.Kind != EmSegmentKind.Conductor || si.ConductorIndex >= m) continue;
-                c[si.ConductorIndex, excited] += si.EpsOutside * sigma[i] * si.Length;
+                for (int j = 0; j < n; j++) a[i, j] = k2[i] * g[row + j];
+                a[i, i] += Complex.One;
             }
         }
+        return a;
+    }
 
+    private static Vec<Complex> ExcitationRhs(IReadOnlyList<EmSegment> segs, int excited)
+    {
+        var rhs = new Vec<Complex>(segs.Count);
+        for (int i = 0; i < segs.Count; i++)
+            if (segs[i].Kind == EmSegmentKind.Conductor && segs[i].ConductorIndex == excited)
+                rhs[i] = Complex.One;
+        return rhs;
+    }
+
+    /// <summary>Signal conductors are 0..m−1; grounded conductors stay at V = 0 on every RHS.</summary>
+    private static void AccumulateC(IReadOnlyList<EmSegment> segs, int m, int excited, Vec<Complex> sigma, Mat<Complex> c)
+    {
+        for (int i = 0; i < segs.Count; i++)
+        {
+            var si = segs[i];
+            if (si.Kind != EmSegmentKind.Conductor || si.ConductorIndex >= m) continue;
+            c[si.ConductorIndex, excited] += si.EpsOutside * sigma[i] * si.Length;
+        }
+    }
+
+    private static Mat<Complex> SolveDirect(double[] g, IReadOnlyList<EmSegment> segs, int m)
+    {
+        var lu = BuildSystem(g, segs).Lu();
+        var c = new Mat<Complex>(m, m);
+        for (int excited = 0; excited < m; excited++)
+            AccumulateC(segs, m, excited, lu.Solve(ExcitationRhs(segs, excited)), c);
         return c;
     }
 
-    private static CrossSectionMesh AirFilledMesh(CrossSectionMesh mesh)
+    /// <summary>
+    /// [C] of a conductor-only mesh with ε = 1 outside (air [C₀], Wheeler recessions): the system is
+    /// real, so it takes a real factorisation at roughly half the cost of the complex one.
+    /// </summary>
+    private static Mat<double> SolveConductorOnlyReal(double[] g, int[] rows, IReadOnlyList<EmSegment> segs, int m)
     {
-        var kept = new List<EmSegment>(mesh.Segments.Count);
-        foreach (var s in mesh.Segments)
-            if (s.Kind == EmSegmentKind.Conductor)
-                kept.Add(s with { EpsOutside = Complex.One });
-        return mesh with { Segments = kept };
+        int n = rows.Length;
+        int stride = (int)Math.Round(Math.Sqrt(g.Length));
+        var a = new Mat<double>(n, n);
+        for (int i = 0; i < n; i++)
+        {
+            int row = rows[i] * stride;
+            for (int j = 0; j < n; j++) a[i, j] = g[row + rows[j]];
+        }
+        var lu = a.Lu();
+        var c = new Mat<double>(m, m);
+        for (int excited = 0; excited < m; excited++)
+        {
+            var rhs = new Vec<double>(n);
+            for (int i = 0; i < n; i++)
+                if (segs[rows[i]].ConductorIndex == excited) rhs[i] = 1.0;
+            var sigma = lu.Solve(rhs);
+            for (int i = 0; i < n; i++)
+            {
+                var si = segs[rows[i]];
+                if (si.ConductorIndex < m) c[si.ConductorIndex, excited] += sigma[i] * si.Length;
+            }
+        }
+        return c;
+    }
+
+    /// <summary>Air-filled [C₀]: the conductor rows and columns of the dielectric mesh's own geometric matrix.</summary>
+    private static Mat<double> AirCapacitance(CrossSectionMesh mesh, double[] g)
+    {
+        var rows = Enumerable.Range(0, mesh.Segments.Count)
+                             .Where(i => mesh.Segments[i].Kind == EmSegmentKind.Conductor).ToArray();
+        return SolveConductorOnlyReal(g, rows, mesh.Segments, mesh.SignalCount);
+    }
+
+    /// <summary>
+    /// [C(f)] at every knot. One direct factorisation at the middle knot; every other knot is solved by
+    /// GMRES preconditioned with it, since the knots differ only by the dielectric contrast and that
+    /// factorisation is an excellent approximate inverse. A knot GMRES does not converge on falls back
+    /// to its own direct factorisation, so the answer never depends on the iteration converging.
+    /// </summary>
+    private static Mat<Complex>[] SolveKnots(
+        CrossSectionMesh baseMesh,
+        double[] g,
+        CrossSectionProblem problem,
+        double[] knotFreqs,
+        bool rematerialize,
+        out int fills,
+        out int iterative,
+        CancellationToken ct)
+    {
+        int nk = knotFreqs.Length;
+        int m = baseMesh.SignalCount;
+        var meshes = new CrossSectionMesh[nk];
+        for (int k = 0; k < nk; k++)
+            meshes[k] = rematerialize ? ReMaterializeMesh(baseMesh, problem, knotFreqs[k]) : baseMesh;
+
+        var result = new Mat<Complex>[nk];
+        int k0 = nk / 2;
+        var lu0 = BuildSystem(g, meshes[k0].Segments).Lu();
+        var luLock = new object();
+        Vec<Complex> Precondition(Vec<Complex> v)
+        {
+            var dst = new Vec<Complex>(v.Count);
+            lock (luLock) lu0.Solve(v, dst);
+            return dst;
+        }
+
+        result[k0] = new Mat<Complex>(m, m);
+        for (int excited = 0; excited < m; excited++)
+            AccumulateC(meshes[k0].Segments, m, excited, Precondition(ExcitationRhs(meshes[k0].Segments, excited)), result[k0]);
+
+        int directFills = 1, iterated = 0;
+        Parallel.For(0, nk, new ParallelOptions { CancellationToken = ct }, k =>
+        {
+            if (k == k0) return;
+            var segs = meshes[k].Segments;
+            var k2 = InterfaceScale(segs);
+            var c = new Mat<Complex>(m, m);
+            for (int excited = 0; excited < m; excited++)
+            {
+                if (!TryGmres(g, segs, k2, Precondition, ExcitationRhs(segs, excited), out var sigma))
+                {
+                    result[k] = SolveDirect(g, segs, m);
+                    Interlocked.Increment(ref directFills);
+                    return;
+                }
+                AccumulateC(segs, m, excited, sigma, c);
+            }
+            result[k] = c;
+            Interlocked.Increment(ref iterated);
+        });
+
+        fills = directFills;
+        iterative = iterated;
+        return result;
+    }
+
+    private static void MultiplySystem(double[] g, IReadOnlyList<EmSegment> segs, Complex[] k2, Complex[] x, Complex[] y)
+    {
+        int n = x.Length;
+        for (int i = 0; i < n; i++)
+        {
+            int row = i * n;
+            double re = 0.0, im = 0.0;
+            for (int j = 0; j < n; j++)
+            {
+                double a = g[row + j];
+                re += a * x[j].Real;
+                im += a * x[j].Imaginary;
+            }
+            var s = new Complex(re, im);
+            y[i] = segs[i].Kind == EmSegmentKind.Conductor ? s : k2[i] * s + x[i];
+        }
+    }
+
+    /// <summary>
+    /// Left-preconditioned restarted GMRES. Convergence is judged on the PRECONDITIONED residual,
+    /// which is in charge units: conductor rows (volts × ~10¹¹) and interface rows (charge) differ by
+    /// many orders of magnitude, and an unpreconditioned residual would ignore the interface rows.
+    /// </summary>
+    internal static bool TryGmres(
+        double[] g,
+        IReadOnlyList<EmSegment> segs,
+        Complex[] k2,
+        Func<Vec<Complex>, Vec<Complex>> precondition,
+        Vec<Complex> b,
+        out Vec<Complex> solution,
+        double tolerance = 1e-11,
+        int restart = 30,
+        int maxIterations = 120)
+    {
+        int n = b.Count;
+        var tmp = new Complex[n];
+        var av = new Complex[n];
+
+        Complex[] Apply(Complex[] v)
+        {
+            MultiplySystem(g, segs, k2, v, av);
+            var vec = new Vec<Complex>(n);
+            for (int i = 0; i < n; i++) vec[i] = av[i];
+            var r = precondition(vec);
+            var w = new Complex[n];
+            for (int i = 0; i < n; i++) w[i] = r[i];
+            return w;
+        }
+
+        static double Norm(Complex[] v)
+        {
+            double s = 0.0;
+            foreach (var c in v) s += c.Real * c.Real + c.Imaginary * c.Imaginary;
+            return Math.Sqrt(s);
+        }
+
+        var mb = precondition(b);
+        var x = new Complex[n];
+        for (int i = 0; i < n; i++) x[i] = mb[i];
+        double bNorm = 0.0;
+        for (int i = 0; i < n; i++) bNorm += mb[i].Real * mb[i].Real + mb[i].Imaginary * mb[i].Imaginary;
+        bNorm = Math.Sqrt(bNorm);
+        solution = mb;
+        if (bNorm == 0.0) return true;
+
+        int iterations = 0;
+        while (iterations < maxIterations)
+        {
+            // r = M⁻¹b − M⁻¹A x
+            var max = Apply(x);
+            var r = new Complex[n];
+            for (int i = 0; i < n; i++) r[i] = mb[i] - max[i];
+            double beta = Norm(r);
+            if (beta <= tolerance * bNorm) break;
+
+            var basis = new List<Complex[]>(restart + 1);
+            var h = new Complex[restart + 1, restart];
+            var cs = new double[restart];
+            var sn = new Complex[restart];
+            var gv = new Complex[restart + 1];
+            gv[0] = beta;
+            var v0 = new Complex[n];
+            for (int i = 0; i < n; i++) v0[i] = r[i] / beta;
+            basis.Add(v0);
+
+            int used = 0;
+            bool converged = false;
+            for (int j = 0; j < restart && iterations < maxIterations; j++, iterations++)
+            {
+                var w = Apply(basis[j]);
+                for (int i = 0; i <= j; i++)
+                {
+                    Complex dot = Complex.Zero;
+                    var vi = basis[i];
+                    for (int t = 0; t < n; t++) dot += Complex.Conjugate(vi[t]) * w[t];
+                    h[i, j] = dot;
+                    for (int t = 0; t < n; t++) w[t] -= dot * vi[t];
+                }
+                double hn = Norm(w);
+                h[j + 1, j] = hn;
+
+                for (int i = 0; i < j; i++)
+                {
+                    var hi = h[i, j];
+                    var hi1 = h[i + 1, j];
+                    h[i, j] = cs[i] * hi + sn[i] * hi1;
+                    h[i + 1, j] = -Complex.Conjugate(sn[i]) * hi + cs[i] * hi1;
+                }
+                var a = h[j, j];
+                double den = Math.Sqrt(a.Magnitude * a.Magnitude + hn * hn);
+                if (den == 0.0) { used = j; converged = true; break; }
+                if (a.Magnitude == 0.0) { cs[j] = 0.0; sn[j] = Complex.One; }
+                else { cs[j] = a.Magnitude / den; sn[j] = a / a.Magnitude * hn / den; }
+                h[j, j] = cs[j] * a + sn[j] * hn;
+                h[j + 1, j] = Complex.Zero;
+                gv[j + 1] = -Complex.Conjugate(sn[j]) * gv[j];
+                gv[j] = cs[j] * gv[j];
+                used = j + 1;
+
+                if (gv[j + 1].Magnitude <= tolerance * bNorm || hn == 0.0) { converged = true; iterations++; break; }
+                var next = new Complex[n];
+                for (int t = 0; t < n; t++) next[t] = w[t] / hn;
+                basis.Add(next);
+            }
+
+            var y = new Complex[used];
+            for (int i = used - 1; i >= 0; i--)
+            {
+                var s = gv[i];
+                for (int k = i + 1; k < used; k++) s -= h[i, k] * y[k];
+                y[i] = s / h[i, i];
+            }
+            for (int i = 0; i < used; i++)
+            {
+                var vi = basis[i];
+                for (int t = 0; t < n; t++) x[t] += y[i] * vi[t];
+            }
+            if (converged) break;
+        }
+
+        // Verify on the true preconditioned residual rather than trusting the recurrence.
+        var check = Apply(x);
+        for (int i = 0; i < n; i++) tmp[i] = mb[i] - check[i];
+        var outVec = new Vec<Complex>(n);
+        for (int i = 0; i < n; i++) outVec[i] = x[i];
+        solution = outVec;
+        return Norm(tmp) <= 10.0 * tolerance * bNorm;
     }
 
     // ── Per-face Wheeler ∂[L]/∂n (bottom matte, top shiny, sidewalls, planes, coplanar grounds) ──
@@ -1020,7 +1524,7 @@ public static class CrossSectionBemSolver
         ref int fills,
         CancellationToken ct)
     {
-        var faces = new List<FaceLossEntry>();
+        var jobs = new List<Func<FaceLossEntry>>();
         var allOutlines = new List<IReadOnlyList<EmPoint>>(baseMesh.SignalOutlines.Count + baseMesh.GroundOutlines.Count);
         allOutlines.AddRange(baseMesh.SignalOutlines);
         allOutlines.AddRange(baseMesh.GroundOutlines);
@@ -1050,9 +1554,9 @@ public static class CrossSectionBemSolver
             {
                 var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
                 rec[k] = OffsetPolygonFaces(allOutlines[k], delta, null);
-                var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
-                                                     hasParallelPlanes, lExt, delta, ref fills);
-                faces.Add(new FaceLossEntry($"conductor:{cond.Name}", dLdn, cond.SigmaSm, tCond, rough.Bottom, false));
+                jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
+                                                     hasParallelPlanes, lExt, delta);
+                return new FaceLossEntry($"conductor:{cond.Name}", dLdn, cond.SigmaSm, tCond, rough.Bottom, false); });
             }
             else
             {
@@ -1065,9 +1569,9 @@ public static class CrossSectionBemSolver
                 {
                     var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
                     rec[k] = OffsetPolygonFaces(allOutlines[k], delta, role);
-                    var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
-                                                         hasParallelPlanes, lExt, delta, ref fills);
-                    faces.Add(new FaceLossEntry($"conductor:{cond.Name}:{suffix}", dLdn, cond.SigmaSm, tCond, rSpec, false));
+                    jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
+                                                         hasParallelPlanes, lExt, delta);
+                    return new FaceLossEntry($"conductor:{cond.Name}:{suffix}", dLdn, cond.SigmaSm, tCond, rSpec, false); });
                 }
             }
         }
@@ -1085,30 +1589,34 @@ public static class CrossSectionBemSolver
 
             var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
             rec[idx] = OffsetPolygonFaces(allOutlines[idx], delta, null);
-            var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
-                                                 hasParallelPlanes, lExt, delta, ref fills);
-            faces.Add(new FaceLossEntry($"ground:{gc.Name}", dLdn, gc.SigmaSm, tGnd, gc.EffectiveRoughness.Top, false));
+            jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
+                                                 hasParallelPlanes, lExt, delta);
+            return new FaceLossEntry($"ground:{gc.Name}", dLdn, gc.SigmaSm, tGnd, gc.EffectiveRoughness.Top, false); });
         }
 
         // (c) Bottom infinite ground plane (move DOWN by delta).
         if (problem.BottomGround is { } bg && bg.SigmaSm > 0 && !double.IsPositiveInfinity(bg.SigmaSm))
         {
             var shiftedBot = bg with { Y = bg.Y - delta };
-            var dLdn = ComputeRecessedDerivative(allOutlines, baseMesh, shiftedBot, problem.TopGround,
-                                                 hasParallelPlanes, lExt, delta, ref fills);
-            faces.Add(new FaceLossEntry("ground:bottom", dLdn, bg.SigmaSm, bg.ThicknessM, bg.EffectiveRoughness, true));
+            jobs.Add(() => { var dLdn = ComputeRecessedDerivative(allOutlines, baseMesh, shiftedBot, problem.TopGround,
+                                                 hasParallelPlanes, lExt, delta);
+            return new FaceLossEntry("ground:bottom", dLdn, bg.SigmaSm, bg.ThicknessM, bg.EffectiveRoughness, true); });
         }
 
         // (d) Top infinite ground plane (move UP by delta).
         if (problem.TopGround is { } tg && tg.SigmaSm > 0 && !double.IsPositiveInfinity(tg.SigmaSm))
         {
             var shiftedTop = tg with { Y = tg.Y + delta };
-            var dLdn = ComputeRecessedDerivative(allOutlines, baseMesh, problem.BottomGround, shiftedTop,
-                                                 hasParallelPlanes, lExt, delta, ref fills);
-            faces.Add(new FaceLossEntry("ground:top", dLdn, tg.SigmaSm, tg.ThicknessM, tg.EffectiveRoughness, true));
+            jobs.Add(() => { var dLdn = ComputeRecessedDerivative(allOutlines, baseMesh, problem.BottomGround, shiftedTop,
+                                                 hasParallelPlanes, lExt, delta);
+            return new FaceLossEntry("ground:top", dLdn, tg.SigmaSm, tg.ThicknessM, tg.EffectiveRoughness, true); });
         }
 
-        return faces;
+        // Each recession is an independent conductor-only solve.
+        var faces = new FaceLossEntry[jobs.Count];
+        Parallel.For(0, jobs.Count, new ParallelOptions { CancellationToken = ct }, i => faces[i] = jobs[i]());
+        fills += jobs.Count;
+        return [.. faces];
     }
 
     private static Mat<double> ComputeRecessedDerivative(
@@ -1118,8 +1626,7 @@ public static class CrossSectionBemSolver
         CrossSectionPlane? topGround,
         bool hasParallelPlanes,
         Mat<double> lBase,
-        double delta,
-        ref int fills)
+        double delta)
     {
         var segs = new List<EmSegment>(baseMesh.Segments.Count);
         for (int c = 0; c < outlines.Count; c++)
@@ -1146,8 +1653,8 @@ public static class CrossSectionBemSolver
             }
         }
 
-        var recMesh = baseMesh with { Segments = segs };
-        var recC0 = RealPart(SolveCapacitance(recMesh, bottomGround, topGround, hasParallelPlanes)); fills++;
+        var g = AssembleGeometric(segs, bottomGround, topGround, hasParallelPlanes, CancellationToken.None);
+        var recC0 = SolveConductorOnlyReal(g, Enumerable.Range(0, segs.Count).ToArray(), segs, baseMesh.SignalCount);
         var recL = Scale(MulticonductorLine.Invert(recC0), EmConstants.Mu0 * EmConstants.Eps0);
 
         var dLdn = new Mat<double>(lBase.RowCount, lBase.ColCount);

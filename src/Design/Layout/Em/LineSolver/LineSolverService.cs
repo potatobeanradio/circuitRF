@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Engine.Mom.LineSolver;
 using RfCore;
@@ -20,19 +22,70 @@ public static class LineSolverService
     public static LineSolverResult Solve(LineSolverRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var problem = LineStructureCatalog.BuildProblem(request.Kind, request.Parameters);
+        var prepared = EtchCompensation.Apply(request.Parameters) with { LineLengthM = 0.0 };
+        var key = FieldKeyOf(request, prepared);
         var freqs = BuildFrequencies(request);
-        var solve = CrossSectionBemSolver.Solve(problem, freqs, request.Parameters.Mesh, ct);
-        var (cfZ0, cfName) = LineStructureCatalog.ClosedFormBaseline(request.Kind, request.Parameters);
 
+        // The fields do not depend on the line length, so a length change reuses the last solve and
+        // only re-evaluates the S-parameters.
+        CrossSectionFields? fields = null;
+        bool cached = false;
+        lock (CacheLock)
+            if (FieldCache.TryGetValue(key, out var hit) && hit.Covers(freqs)) { fields = hit; cached = true; }
+
+        var problem = LineStructureCatalog.BuildProblem(request.Kind, prepared);
+        if (fields is null)
+        {
+            fields = CrossSectionBemSolver.Prepare(problem, freqs, prepared.Mesh, ct);
+            lock (CacheLock) FieldCache[key] = fields;
+        }
+
+        var solve = CrossSectionBemSolver.Evaluate(fields, freqs, request.Parameters.LineLengthM,
+                                                   request.Parameters.Z0RefOhms, ct);
+        var (cfZ0, cfName) = LineStructureCatalog.ClosedFormBaseline(request.Kind, prepared);
+        return new LineSolverResult(request.Kind, prepared, problem, solve, cfZ0, cfName, WarningsFor(prepared), cached);
+    }
+
+    /// <summary>The lossless impedance at one frequency, from two factorisations and no conductor-loss extraction.</summary>
+    public static CrossSectionStaticResult QuickImpedance(
+        LineSolverRequest request, double freqHz, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var p = EtchCompensation.Apply(request.Parameters);
+        var problem = LineStructureCatalog.BuildProblem(request.Kind, p);
+        return CrossSectionBemSolver.QuickImpedance(problem, freqHz, p.Mesh, ct);
+    }
+
+    private static readonly object CacheLock = new();
+    private static readonly Dictionary<FieldKey, CrossSectionFields> FieldCache = new();
+
+    /// <summary>
+    /// The frequency list is compared by its values. A record would compare the list by reference,
+    /// so two identical sweeps built separately would never reuse a solution.
+    /// </summary>
+    private sealed record FieldKey(
+        LineStructureKind Kind, LineStructureParameters Parameters,
+        double FreqMinHz, double FreqMaxHz, int PointCount, bool LogSpacing, string Explicit);
+
+    private static FieldKey FieldKeyOf(LineSolverRequest request, LineStructureParameters prepared)
+    {
+        string explicitFreqs = request.ExplicitFrequenciesHz is { } list
+            ? string.Join(",", list.Select(f => f.ToString("R", CultureInfo.InvariantCulture)))
+            : "";
+        return new FieldKey(request.Kind, prepared, request.FreqMinHz, request.FreqMaxHz,
+                            request.PointCount, request.LogSpacing, explicitFreqs);
+    }
+
+    private static List<string> WarningsFor(LineStructureParameters p)
+    {
         var warnings = new List<string>();
-        var p = request.Parameters;
         if (p.W2 > p.W1 * 1.05)
             warnings.Add("Upper trace width W2 exceeds lower width W1 (inverted etch profile).");
+        if (p.W2 < 0.5 * p.W1)
+            warnings.Add("Upper trace width W2 is less than half the lower width W1 (severe etch undercut).");
         if (p.T > p.H1)
             warnings.Add("Copper thickness T exceeds dielectric height H1.");
-
-        return new LineSolverResult(request.Kind, p, problem, solve, cfZ0, cfName, warnings);
+        return warnings;
     }
 
     // ── Goal Seek (Illinois-modified false position on ln(param)) ─────────────────────────────
@@ -59,17 +112,26 @@ public static class LineSolverService
             return new GoalSeekResult(false, targetOhms, 0, 0, 0, request.Parameters, null,
                 "Selected structure has no coplanar ground gap D1.");
 
+        request = request with { Parameters = EtchCompensation.Apply(request.Parameters) };
         double x0 = GetParam(request.Parameters, parameter);
         double etchDelta = request.Parameters.W1 - request.Parameters.W2;
 
-        // Solve impedance at a single frequency using the full 2D BEM engine (fast: ~10 ms/eval).
-        double EvalZ(double val, out LineStructureParameters updated, out LineFieldSweepResult solve)
+        // Every iteration uses the lossless fast path (two factorisations, no conductor-loss
+        // extraction). The internal inductance shifts |Zc| by a nearly constant offset, which one
+        // full evaluation measures and the search removes.
+        double FastZ(double val, out LineStructureParameters updated)
         {
             ct.ThrowIfCancellationRequested();
             updated = SetParam(request.Parameters, parameter, val, etchDelta);
             var prob = LineStructureCatalog.BuildProblem(request.Kind, updated);
-            solve = CrossSectionBemSolver.Solve(prob, [freqHz], updated.Mesh, ct);
-            return solve.Points[0].ZMag;
+            return CrossSectionBemSolver.QuickImpedance(prob, freqHz, updated.Mesh, ct).Z0;
+        }
+
+        double EvalZ(double val, out LineStructureParameters updated, out LineFieldSweepResult solve)
+        {
+            double z = FastZ(val, out updated);
+            solve = null!;
+            return z;
         }
 
         // Bracket target monotonically in log space.
@@ -98,15 +160,24 @@ public static class LineSolverService
                 closerLo ? lo : hi,
                 iters,
                 closerLo ? pLo : pHi,
-                closerLo ? sLo : sHi,
+                null,
                 "Target impedance lies outside achievable physical bounds for this parameter.");
         }
 
+        // The search runs on the lossless fast path, which omits the internal inductance. That shifts
+        // |Zc| by an offset which is smooth in the parameter, so the secant step predicts it from the
+        // two most recent full solves and every new point re-measures it.
+        double FullZ(LineStructureParameters cand) => CrossSectionBemSolver.Solve(
+            LineStructureCatalog.BuildProblem(request.Kind, cand), [freqHz], cand.Mesh, ct).Points[0].ZMag;
+
         double uLo = Math.Log(lo), uHi = Math.Log(hi);
-        int side = 0;
+        double cLo = FullZ(pLo) - (fLo + targetOhms);
+        double cHi = FullZ(pHi) - (fHi + targetOhms);
+        fLo += cLo;
+        fHi += cHi;
+
         double bestU = uLo, bestF = fLo;
         LineStructureParameters bestP = pLo;
-        LineFieldSweepResult bestS = sLo;
 
         for (int iter = 0; iter < maxIterations; iter++)
         {
@@ -114,41 +185,75 @@ public static class LineSolverService
             double uMid = Math.Abs(denom) > 1e-12
                 ? uLo - fLo * (uHi - uLo) / denom
                 : 0.5 * (uLo + uHi);
-
-            // Safeguard against stalling near an endpoint.
-            double margin = 0.05 * (uHi - uLo);
-            if (uMid < uLo + margin || uMid > uHi - margin)
-                uMid = 0.5 * (uLo + uHi);
+            uMid = Math.Clamp(uMid, uLo + 0.02 * (uHi - uLo), uHi - 0.02 * (uHi - uLo));
 
             double xMid = Math.Exp(uMid);
-            double fMid = EvalZ(xMid, out var pMid, out var sMid) - targetOhms;
-            iters++;
+            double zFastMid = FastZ(xMid, out var pMid);
+            double t = (uMid - uLo) / (uHi - uLo);
+            // Re-measure the offset at the new point before trusting the prediction: the offset is
+            // smooth but not linear, and a prediction that lands on the target can hide an ohm.
+            double cMid = FullZ(pMid) - zFastMid;
+            double fMid = zFastMid + cMid - targetOhms;
+            iters += 2;
+            if (Math.Abs(fMid) < Math.Abs(bestF)) { bestU = uMid; bestF = fMid; bestP = pMid; }
+            if (Math.Abs(fMid) <= toleranceOhms) break;
 
-            if (Math.Abs(fMid) < Math.Abs(bestF))
-            {
-                bestU = uMid; bestF = fMid; bestP = pMid; bestS = sMid;
-            }
-
-            if (Math.Abs(fMid) <= toleranceOhms)
-                return new GoalSeekResult(true, targetOhms, fMid + targetOhms, xMid, iters, pMid, sMid, null);
-
-            if (fLo * fMid < 0)
-            {
-                uHi = uMid; fHi = fMid;
-                if (side == -1) fLo *= 0.5;
-                side = -1;
-            }
-            else
-            {
-                uLo = uMid; fLo = fMid;
-                if (side == +1) fHi *= 0.5;
-                side = +1;
-            }
+            if (fLo * fMid < 0) { uHi = uMid; fHi = fMid; cHi = cMid; }
+            else                { uLo = uMid; fLo = fMid; cLo = cMid; }
         }
 
-        return new GoalSeekResult(Math.Abs(bestF) <= 0.25, targetOhms, bestF + targetOhms,
-            Math.Exp(bestU), iters, bestP, bestS,
-            Math.Abs(bestF) <= 0.25 ? null : "Reached iteration limit before tolerance.");
+        // The offset is not always monotone (a broadside pair's internal inductance peaks mid-band),
+        // which stalls the secant. Bisect the remaining bracket on the measured offset.
+        for (int iter = 0; iter < 6 && Math.Abs(bestF) > toleranceOhms && uHi - uLo > 1e-4; iter++)
+        {
+            double uMid = 0.5 * (uLo + uHi);
+            double zFastMid = FastZ(Math.Exp(uMid), out var pMid);
+            double cMid = FullZ(pMid) - zFastMid;
+            double fMid = zFastMid + cMid - targetOhms;
+            iters += 2;
+            if (Math.Abs(fMid) < Math.Abs(bestF)) { bestU = uMid; bestF = fMid; bestP = pMid; }
+            if (fLo * fMid < 0) { uHi = uMid; fHi = fMid; } else { uLo = uMid; fLo = fMid; }
+        }
+
+        var finalSolve = CrossSectionBemSolver.Solve(
+            LineStructureCatalog.BuildProblem(request.Kind, bestP), [freqHz], bestP.Mesh, ct);
+        double finalZ = finalSolve.Points[0].ZMag;
+        bool ok = Math.Abs(finalZ - targetOhms) <= Math.Max(0.5, 2.0 * toleranceOhms);
+        return new GoalSeekResult(ok, targetOhms, finalZ,
+            Math.Exp(bestU), iters, bestP, finalSolve,
+            ok ? null : "Reached iteration limit before tolerance.");
+    }
+
+    // ── Parameter sweep (lossless fast path) ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// Z and ε_eff at <paramref name="freqHz"/> against <paramref name="parameter"/>, sampled at
+    /// <paramref name="pointCount"/> points from <paramref name="fromM"/> to <paramref name="toM"/>.
+    /// Every point is the lossless fast path.
+    /// </summary>
+    public static ParameterSweepResult SweepParameter(
+        LineSolverRequest request,
+        GoalSeekParameter parameter,
+        double fromM,
+        double toM,
+        int pointCount,
+        double freqHz,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request = request with { Parameters = EtchCompensation.Apply(request.Parameters) };
+        pointCount = Math.Clamp(pointCount, 2, 201);
+        double etchDelta = request.Parameters.W1 - request.Parameters.W2;
+        var points = new ParameterSweepPoint[pointCount];
+        Parallel.For(0, pointCount, new ParallelOptions { CancellationToken = ct }, i =>
+        {
+            double x = fromM + (toM - fromM) * i / (pointCount - 1);
+            var cand = SetParam(request.Parameters, parameter, x, etchDelta);
+            var q = CrossSectionBemSolver.QuickImpedance(
+                LineStructureCatalog.BuildProblem(request.Kind, cand), freqHz, cand.Mesh, ct);
+            points[i] = new ParameterSweepPoint(x, q.Z0, q.Eeff);
+        });
+        return new ParameterSweepResult(parameter, freqHz, points);
     }
 
     // ── Manufacturing Tolerance Sensitivity Analysis ──────────────────────────────────────────
@@ -164,6 +269,7 @@ public static class LineSolverService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = request with { Parameters = EtchCompensation.Apply(request.Parameters) };
         var info = LineStructureCatalog.Info(request.Kind);
         var p = request.Parameters;
 
@@ -171,19 +277,15 @@ public static class LineSolverService
         {
             ct.ThrowIfCancellationRequested();
             var prob = LineStructureCatalog.BuildProblem(request.Kind, cand);
-            return CrossSectionBemSolver.Solve(prob, [freqHz], cand.Mesh, ct).Points[0].ZMag;
+            return CrossSectionBemSolver.QuickImpedance(prob, freqHz, cand.Mesh, ct).Z0;
         }
 
         double zNom = EvalAt(p);
-        var items = new List<SensitivityItem>();
 
+        // Each corner is an independent solve, so the whole budget runs at once.
+        var probes = new List<(string Name, string Nom, string Tol, LineStructureParameters Minus, LineStructureParameters Plus)>();
         void Probe(string name, string nomLbl, string tolLbl, LineStructureParameters pMinus, LineStructureParameters pPlus)
-        {
-            double zM = EvalAt(pMinus);
-            double zP = EvalAt(pPlus);
-            double spread = 0.5 * Math.Abs(zP - zM);
-            items.Add(new SensitivityItem(name, nomLbl, tolLbl, Math.Min(zM, zP), Math.Max(zM, zP), spread));
-        }
+            => probes.Add((name, nomLbl, tolLbl, pMinus, pPlus));
 
         // Dielectric height H1
         Probe("Height H1", $"{p.H1 * 1e6:F1} µm", $"±{hTolFrac * 100:F0}%",
@@ -219,6 +321,16 @@ public static class LineSolverService
                 p with { C1 = p.C1 * (1.0 - cTolFrac), C2 = p.C2 * (1.0 - cTolFrac), C3 = p.C3 * (1.0 - cTolFrac) },
                 p with { C1 = p.C1 * (1.0 + cTolFrac), C2 = p.C2 * (1.0 + cTolFrac), C3 = p.C3 * (1.0 + cTolFrac) });
         }
+
+        var items = new SensitivityItem[probes.Count];
+        Parallel.For(0, probes.Count, new ParallelOptions { CancellationToken = ct }, i =>
+        {
+            var pr = probes[i];
+            double zM = EvalAt(pr.Minus);
+            double zP = EvalAt(pr.Plus);
+            double spread = 0.5 * Math.Abs(zP - zM);
+            items[i] = new SensitivityItem(pr.Name, pr.Nom, pr.Tol, Math.Min(zM, zP), Math.Max(zM, zP), spread);
+        });
 
         double rssSq = 0.0;
         double worstDelta = 0.0;
@@ -373,6 +485,34 @@ public static class LineSolverService
         }
 
         return new ViaStubResult(lStub, erEff, rate, fResHz, nyquistHz, ratio, status, summary);
+    }
+
+    // ── Setup file ────────────────────────────────────────────────────────────────────────────
+
+    private static readonly JsonSerializerOptions SetupJson = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>Writes the structure and its parameters as JSON, so a setup can be reopened later.</summary>
+    public static void SaveSetup(LineSolverRequest request, string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        File.WriteAllText(filePath, JsonSerializer.Serialize(request, SetupJson));
+    }
+
+    /// <summary>Reads a setup <see cref="SaveSetup"/> wrote. A file that is not one is a refusal.</summary>
+    public static LineSolverRequest LoadSetup(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var request = JsonSerializer.Deserialize<LineSolverRequest>(File.ReadAllText(filePath), SetupJson)
+            ?? throw new InvalidDataException("The file does not hold a line field solver setup.");
+        if (!Enum.IsDefined(request.Kind))
+            throw new InvalidDataException($"Unknown line structure '{request.Kind}'.");
+        return request;
     }
 
     // ── Touchstone & CSV export ───────────────────────────────────────────────────────────────

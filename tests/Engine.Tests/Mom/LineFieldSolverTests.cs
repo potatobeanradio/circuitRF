@@ -1,5 +1,6 @@
 using System.Numerics;
 using CircuitRF.Core.Devices.Microstrip;
+using NumFlat;
 using CircuitRF.Core.Devices.Planar;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Engine.Mom.LineSolver;
@@ -322,6 +323,112 @@ public class LineFieldSolverTests
             $"Expected L(1kHz) > L(20GHz): {pt1k.LPerM * 1e9:F2} vs {pt20g.LPerM * 1e9:F2} nH/m");
         Assert.True(pt1k.ZMag > pt1g.ZMag * 1.5,
             $"Expected low-frequency impedance rise at 1 kHz: |Z(1kHz)|={pt1k.ZMag:F1} vs |Z(1GHz)|={pt1g.ZMag:F1} Ω");
+    }
+
+    // ── 9. The fast paths agree with the direct solve ─────────────────────────────────────────
+
+    [Fact]
+    public void DispersionKnots_AreIterativeAcrossABand_AndDirectAtOneFrequency()
+    {
+        var wide = CrossSectionBemSolver.Prepare(Microstrip(), [1e6, 1e8, 1e9, 10e9, 20e9]);
+        var one = CrossSectionBemSolver.Prepare(Microstrip(), [1e9]);
+
+        Assert.True(wide.IterativeKnots >= 1, "a band wider than a decade reuses one factorisation");
+        Assert.Equal(0, one.IterativeKnots);
+    }
+
+    [Fact]
+    public void QuickImpedance_MatchesTheLosslessSummary()
+    {
+        var prob = Microstrip();
+        var full = CrossSectionBemSolver.Solve(prob, [1e8, 1e9, 10e9]);
+        var quick = CrossSectionBemSolver.QuickImpedance(prob, 1e9);
+
+        double rel = Math.Abs(quick.Z0 - full.StaticZ0) / full.StaticZ0;
+        Assert.True(rel < 1e-6, $"quick {quick.Z0:F4} vs static {full.StaticZ0:F4}");
+        Assert.True(Math.Abs(quick.Eeff - full.StaticEeff) < 1e-6);
+    }
+
+    [Fact]
+    public void Evaluate_ReusesPreparedFields_AndLengthChangesOnlyTheNetwork()
+    {
+        var prob = Microstrip();
+        double[] freqs = [1e9, 10e9];
+        var fields = CrossSectionBemSolver.Prepare(prob, freqs);
+        var shortLine = CrossSectionBemSolver.Evaluate(fields, freqs, 0.01, 50.0);
+        var longLine = CrossSectionBemSolver.Evaluate(fields, freqs, 0.05, 50.0);
+
+        Assert.Equal(shortLine.Points[1].ZMag, longLine.Points[1].ZMag, 6);
+        Assert.NotEqual(shortLine.Points[1].S21, longLine.Points[1].S21);
+    }
+
+    [Fact]
+    public void Gmres_ReproducesTheDirectSolution()
+    {
+        int n = 24;
+        var g = new double[n * n];
+        var segs = new EmSegment[n];
+        for (int i = 0; i < n; i++)
+        {
+            segs[i] = new EmSegment(new EmPoint(i, 0), new EmPoint(i + 1, 0), new EmPoint(0, 1),
+                EmSegmentKind.Conductor, 0, -1, Complex.One, Complex.Zero);
+            for (int j = 0; j < n; j++)
+                g[i * n + j] = i == j ? 6.0 : 0.04 / (1.0 + Math.Abs(i - j));
+        }
+        var a = new Mat<Complex>(n, n);
+        for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            a[i, j] = g[i * n + j];
+        var lu = a.Lu();
+        var b = new Vec<Complex>(n);
+        b[0] = Complex.One;
+        b[5] = new Complex(0.3, -0.2);
+
+        Assert.True(CrossSectionBemSolver.TryGmres(g, segs, new Complex[n], Precondition, b, out var x));
+        var residual = new Complex[n];
+        for (int i = 0; i < n; i++)
+        {
+            Complex s = Complex.Zero;
+            for (int j = 0; j < n; j++) s += g[i * n + j] * x[j];
+            residual[i] = s - b[i];
+        }
+        double err = 0.0;
+        foreach (var c in residual) err += c.Magnitude * c.Magnitude;
+        Assert.True(Math.Sqrt(err) < 1e-8, $"residual {Math.Sqrt(err):E3}");
+
+        Vec<Complex> Precondition(Vec<Complex> v)
+        {
+            var dst = new Vec<Complex>(n);
+            lu.Solve(v, dst);
+            return dst;
+        }
+    }
+
+    [Fact]
+    public void FieldMap_PutsTheSignalNearOneVolt_AndAFiniteFieldBesideIt()
+    {
+        var map = CrossSectionBemSolver.ComputeFieldMap(
+            Microstrip(), 1e9, -1e-3, 1e-3, -50e-6, 400e-6, 16, 12);
+
+        Assert.Equal(16 * 12, map.Potential.Length);
+        Assert.Equal(16 * 12, map.EMagnitude.Length);
+        Assert.True(map.Potential.Max() > 0.5, $"peak potential {map.Potential.Max():F3} V");
+        Assert.True(map.EMagnitude.Max() > 0.0);
+        Assert.All(map.EMagnitude, e => Assert.True(double.IsFinite(e)));
+    }
+
+    private static CrossSectionProblem Microstrip()
+    {
+        double w = 200e-6, t = 35e-6, h = 127e-6;
+        var sub = new DispersiveDielectric(3.66, 0.004, DielectricDispersionKind.WidebandDebye);
+        return new CrossSectionProblem(
+            SignalConductors: [new CrossSectionConductor("sig", Rect(-0.5 * w, h, 0.5 * w, h + t), CopperSigma)],
+            GroundConductors: [],
+            Slabs: [new DielectricSlab(0.0, h, sub), new DielectricSlab(h, double.PositiveInfinity, DispersiveDielectric.Air)],
+            DielectricPolygons: [],
+            BottomGround: new CrossSectionPlane(0.0, CopperSigma),
+            TopGround: null,
+            LengthMeters: 0.05);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────

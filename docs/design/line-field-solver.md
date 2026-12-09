@@ -132,7 +132,24 @@ Twelve structures ship out of the box with 50 Ω / 100 Ω defaults:
 
 ---
 
-## 5. Verification Gates
+## 5. What a solve costs, and the etch factor
+
+The geometric matrix depends on the mesh only. Conductor rows hold potential coefficients and interface
+rows hold the normal field, so a knot rebuilds its system by scaling the interface rows by −2ε₀Kᵢ(f)
+and adding the identity. One complex factorisation, at the middle knot, preconditions GMRES for the
+other knots; a knot that does not converge is factorised on its own, so the answer never depends on
+the iteration. A single frequency is one knot. A conductor-only mesh (the air capacitance, every
+Wheeler recession) is real and takes a real factorisation.
+
+`Prepare` returns everything that does not depend on the line length. `Evaluate` turns it into a sweep,
+so a length change recomputes S-parameters only. `QuickImpedance` is the lossless impedance from [C₀]
+and [C(f)], which is what Goal Seek, the tolerance corners and a parameter sweep iterate. Goal Seek
+measures the internal-inductance offset with a full solve and removes it, then verifies.
+
+A positive etch factor replaces the typed upper width: W₂ = W₁ − 2·T/EF, where EF is the copper
+thickness divided by the undercut on one side.
+
+## 6. Verification Gates
 
 - `tests/RfCore.Tests/MixedModeSParameterTests.cs` — Exact round-trip, unitary norm preservation,
   reciprocity, and even/odd decoupling (`Sdd == S_odd`, `Scc == S_even`, `Sdc == Scd == 0`).
@@ -140,9 +157,12 @@ Twelve structures ship out of the box with 50 Ω / 100 Ω defaults:
   and boundary conditions, centred stripline vs Cohn closed-form (`< 1.5%`), microstrip vs Kernel A
   BEM (`< 0.2%`) and Hammerstad-Jensen thin-strip (`< 0.5%`), trapezoidal etch and conformal solder-mask
   loading, CPWG gap scaling, differential stripline mode conversion & passivity, Wideband Debye
-  causality, roughness ordering above 2× at 40 GHz, and 1 kHz DC resistance & internal inductance rise.
+  causality, roughness ordering above 2× at 40 GHz, 1 kHz DC resistance & internal inductance rise,
+  GMRES against a direct factorisation, the single-frequency knot, `QuickImpedance` against the
+  lossless summary, length-independent `Evaluate`, and the field map.
 - `tests/Ui.Tests/Em/LineSolverServiceTests.cs` — All 12 canonical structures, Goal Seek convergence
   (`< 0.1 Ω` preserving etch delta), RSS/worst-case sensitivity ordering, `.ctech` stackup import,
-  quarter-wave via-stub check, and Touchstone/CSV export.
+  quarter-wave via-stub check, Touchstone/CSV export, the etch factor, field-solution reuse across a
+  length change, the setup file, and a parameter sweep.
 - `tests/Ui.Tests/Render/LineCrossSectionRendererTests.cs` — Headless Skia PNG generation (Light & Dark).
 - `tests/Firewall.Tests` — Full UI firewall & user-facing text gate verification.
