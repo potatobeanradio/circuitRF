@@ -17,8 +17,10 @@
 //  class load itself is compared only when both have that access.
 //
 //  The document supplies the conditions: the large-signal measurement's
-//  frequency, bias and size, unless the options state them; the data
-//  itself is not compared with here.
+//  frequency, bias and size, and the I–V data's span, unless the options
+//  state them; the data itself is not compared with here. With no
+//  document the options must state the frequency and the bias, and R_opt
+//  comes from model A's own largest drain current on the DC-IV grid.
 // ================================================================
 using System.Numerics;
 using CircuitRF.Core.Devices.Composed;
@@ -50,16 +52,44 @@ public static class ModelComparison
     /// large-signal measurement was taken at, unless <paramref name="options"/> states them. <paramref name="size"/> places
     /// both at that size; by default the large-signal measurement's.
     /// </summary>
-    public static ModelReport Generate(string cmcPath, string modelA, string modelB, ReportOptions? options = null,
+    public static ModelReport Generate(string? cmcPath, string modelA, string modelB, ReportOptions? options = null,
                                        DeviceSize? size = null, RunControl? rc = null)
     {
-        cmcPath = Path.GetFullPath(cmcPath);
-        var doc = CmcFile.Read(cmcPath);
         options ??= ReportOptions.Default;
         var o = options;
-        var (pathA, data, work) = ModelValidation.Prepare(cmcPath, doc, modelA, rc);
+        if (cmcPath is null)
+        {
+            // No document: both models are placed at the composed one's base size (A's when both are composed), so a part
+            // is not left at its own default size beside it. Two parts take their own defaults unless a size is stated.
+            var periphery = new[] { modelA, modelB }.Select(m => Path.GetFullPath(m))
+                .Where(m => File.Exists(m) && m.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase))
+                .Select(m => CmodelFile.Read(m).BasePeriphery).FirstOrDefault();
+            return Generate(null, new CmcDocument { Kind = CmcKind.Active, BasePeriphery = periphery }, modelA, modelB, o, size, rc);
+        }
+        cmcPath = Path.GetFullPath(cmcPath);
+        return Generate(cmcPath, CmcFile.Read(cmcPath), modelA, modelB, o, size, rc);
+    }
+
+    private static ModelReport Generate(string? cmcPath, CmcDocument doc, string modelA, string modelB, ReportOptions o,
+                                        DeviceSize? size, RunControl? rc)
+    {
         string pathB = Path.GetFullPath(modelB);
         if (!File.Exists(pathB) && !Directory.Exists(pathB)) throw new ModelingException(StepName, $"'{modelB}' does not exist.");
+        string pathA, work;
+        IReadOnlyDictionary<string, NormalisedData> data;
+        if (cmcPath is not null) (pathA, data, work) = ModelValidation.Prepare(cmcPath, doc, modelA, rc);
+        else
+        {
+            // No document: no data, and a work folder of the comparison's own for the files a testbench names (a loadpull grid).
+            pathA = Path.GetFullPath(modelA);
+            if (!File.Exists(pathA) && !Directory.Exists(pathA)) throw new ModelingException(StepName, $"'{modelA}' does not exist.");
+            data = new Dictionary<string, NormalisedData>();
+            work = Path.Combine(Path.GetTempPath(), "circuitRF-compare",
+                                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pathA + "\n" + pathB)))[..16]);
+            Directory.CreateDirectory(work);
+            cmcPath = Path.Combine(work, "none.cmc");
+        }
+        bool noDocument = doc.DataSets.Count == 0 && !File.Exists(cmcPath);
 
         ModelValidation.Context Ctx(string p, DeviceSize? at)
         {
@@ -68,6 +98,7 @@ public static class ModelComparison
                                                ValidationSettings.Default with { MaxHarmonic = o.MaxHarmonic }, work, rc) { Part = part, At = at };
         }
 
+        bool sizeStated = size is not null;
         // The size: stated, else the large-signal measurement's, else the document's base size.
         var probe = Ctx(pathA, null);
         var measuredSet = MeasuredSet(doc);
@@ -84,22 +115,35 @@ public static class ModelComparison
 
         var basis = new List<string>();
         var (f0, vds, vgsA, vgsB, zs) = Conditions(o, a, b, t, basis, rc);
-        double imax = ModelValidationReport.DataImax(doc, data) * (size is { } z && DeviceSizes.Base(doc) is { } bz ? DeviceSizes.Ratio(z, bz) : 1.0);
+        double idqA = Idq(a, vgsA, vds, t), idqB = Idq(b, vgsB, vds, t);
+        basis.Add($"Quiescent drain current: A {Ma(idqA)} at Vgs {G(vgsA)} V, B {Ma(idqB)} at Vgs {G(vgsB)} V, Vds {G(vds)} V");
+        rc?.ThrowIfCancellationRequested();
+        var dciv = o.Dc ? Dciv(a, b, doc, data, vgsA, vds, t, o, rc) : null;
+        double dataImax = ModelValidationReport.DataImax(doc, data) * (size is { } z && DeviceSizes.Base(doc) is { } bz ? DeviceSizes.Ratio(z, bz) : 1.0);
+        double imax = dataImax > 0 ? dataImax : dciv?.ImaxA ?? double.NaN;
         double ropt = o.RoptOhms ?? (imax > 0 ? 2 * 0.9 * vds / imax : 50);
-        basis.Add(o.RoptOhms is null
-            ? $"R_opt: {G(ropt)} Ω = 2 × 0.9 Vds / Imax, Imax {G(imax * 1e3)} mA the I–V data's largest current at this size"
-            : $"R_opt: {G(ropt)} Ω, as stated");
-        zs ??= reference is not null ? ModelValidationReport.InputMatch(reference, f0, reference == a ? vgsA : vgsB, vds, ropt, t) : 50;
-        basis.Add(o.SourceZ is null ? $"Source: {Zs(zs.Value)} Ω, the conjugate of {(reference is null ? "50 Ω" : Name(reference) + "'s input")} at the bias with R_opt on the drain"
+        basis.Add(o.RoptOhms is not null ? $"R_opt: {G(ropt)} Ω, as stated"
+            : dataImax > 0 ? $"R_opt: {G(ropt)} Ω = 2 × 0.9 Vds / Imax, Imax {G(imax * 1e3)} mA the I–V data's largest current at this size"
+            : imax > 0 ? $"R_opt: {G(ropt)} Ω = 2 × 0.9 Vds / Imax, Imax {G(imax * 1e3)} mA model A's largest drain current on the DC-IV grid"
+            : $"R_opt: {G(ropt)} Ω — no I–V data and no DC-IV grid to take Imax from; state it with --ropt");
+        // The source matches the reference model's input, else model A's: the match is taken at the device's terminals, so a
+        // part needs no intrinsic access for it.
+        var matched = reference ?? a;
+        zs ??= ModelValidationReport.InputMatch(matched, f0, matched == a ? vgsA : vgsB, vds, ropt, t);
+        basis.Add(o.SourceZ is null ? $"Source: {Zs(zs.Value)} Ω, the conjugate of {(matched == a ? nameA : nameB)}'s input at the bias with R_opt on the drain"
                                     : $"Source: {Zs(zs.Value)} Ω, as stated");
-        if (size is not null) basis.Add($"Size: {size}" + (measuredSet is not null && o.Vgs is null ? $", as '{measuredSet.Name}' was measured" : ""));
+        if (size is not null)
+            basis.Add($"Size: {size}" + (noDocument ? (sizeStated ? ", as stated" : ", the composed model's base size") :
+                                         measuredSet is not null && o.Vgs is null ? $", as '{measuredSet.Name}' was measured" : ""));
+        else basis.Add("Size: each part at its own default size — state one with --size to place both at the same size");
 
         var sections = new List<ReportSection>
         {
             new("Conditions", new DataSet(), [$"A: {nameA} — {Describe(a)}", $"B: {nameB} — {Describe(b)}", .. basis], new Dictionary<string, string>()),
         };
         rc?.ThrowIfCancellationRequested();
-        sections.Add(SParams(a, b, nameA, nameB, f0, vgsA, vgsB, vds, t, o));
+        if (dciv is not null) sections.Add(dciv.Section);
+        sections.Add(SParams(a, b, nameA, nameB, f0, vgsA, vgsB, idqA, idqB, vds, t, o));
 
         var other = reference is null ? null : reference == a ? b : a;
         if (o.PaModes)
@@ -125,14 +169,14 @@ public static class ModelComparison
             {
                 rc?.ThrowIfCancellationRequested();
                 sections.Add(Class(a, b, nameA, nameB, cls, reference, drainRef, c22Ref, other, drainOther, c22Other,
-                                   f0, vgsA, vgsB, vds, ropt, zs.Value, t, o));
+                                   f0, vgsA, vgsB, idqA, idqB, vds, ropt, zs.Value, t, o));
             }
         }
 
         var card = new ReportCard
         {
             Model = $"A {nameA} against B {nameB}", Comparison = true,
-            Document = Path.GetFileName(cmcPath),
+            Document = noDocument ? "none" : Path.GetFileName(cmcPath),
             Scores = [.. sections.SelectMany(s => s.Scores)],
             Validity =
             [
@@ -140,21 +184,23 @@ public static class ModelComparison
                 "validation's own tolerances (Pout and Gt 0.5 dB, drain efficiency 3 points, AM–PM 5°, a load VSWR 1.5).",
                 reference is null
                     ? "Neither model has intrinsic access, so the class loads are the classes' intrinsic loads placed at the device plane."
-                    : $"The class loads are defined at {Name(reference)}'s intrinsic drain and carried out through its network; both models see them.",
+                    : $"The class loads are defined at {(reference == a ? nameA : nameB)}'s intrinsic drain and carried out through its network; both models see them.",
                 other?.Composed is not null ? "Both models have intrinsic access: each class table compares where each would put the class load."
                                             : "Where each model would put a class load is not compared: one model is a part placed by its own netlist.",
             ],
             Methods = [$"A: {nameA}", $"B: {nameB}", "Δ = A − B at each load both models drove to the compression."],
-            Simulation = [$"Harmonic balance: {ValidationBench.HbText(o.MaxHarmonic)}", "S-parameters at the bias, 50 Ω ports."],
+            Simulation = [$"Harmonic balance: {ValidationBench.HbText(o.MaxHarmonic)}", "S-parameters at the bias, 50 Ω ports.",
+                          .. dciv is null ? (string[])[] : ["DC-IV: both models at the same terminal voltages, DC Newton."]],
             Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys])
                             { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise })],
         };
         return new ModelReport(pathA, sections) { Card = card };
     }
 
-    /// <summary>Where a comparison's folder goes by default: <c>&lt;A&gt;-vs-&lt;B&gt;</c> beside the document.</summary>
-    public static string DefaultFolder(string cmcPath, string modelA, string modelB) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(cmcPath))!,
+    /// <summary>Where a comparison's folder goes by default: <c>&lt;A&gt;-vs-&lt;B&gt;</c> beside the document, or in the
+    /// current directory with none.</summary>
+    public static string DefaultFolder(string? cmcPath, string modelA, string modelB) =>
+        Path.Combine(cmcPath is null ? Directory.GetCurrentDirectory() : Path.GetDirectoryName(Path.GetFullPath(cmcPath))!,
                      $"{Path.GetFileNameWithoutExtension(modelA.TrimEnd('/', '\\'))}-vs-{Path.GetFileNameWithoutExtension(modelB.TrimEnd('/', '\\'))}");
 
     // ── conditions ───────────────────────────────────────────────────────────
@@ -168,13 +214,21 @@ public static class ModelComparison
     private static (double F0, double Vds, double VgsA, double VgsB, Complex? Zs) Conditions(
         ReportOptions o, ModelValidation.Context a, ModelValidation.Context b, double t, List<string> basis, RunControl? rc)
     {
-        var ma = o.Vgs is null || o.Vds is null || o.FrequencyHz is null ? ModelValidation.MeasuredPaConditions(a) : null;
-        var mb = o.Vgs is null && ma is not null ? ModelValidation.MeasuredPaConditions(b) : null;
+        var ma = (o.Vgs is null && o.Idq is null) || o.Vds is null || o.FrequencyHz is null ? ModelValidation.MeasuredPaConditions(a) : null;
+        var mb = o.Vgs is null && o.Idq is null && ma is not null ? ModelValidation.MeasuredPaConditions(b) : null;
         double f0 = o.FrequencyHz ?? ma?.C.FrequencyHz
                     ?? throw new ModelingException(StepName, "no large-signal measurement states a frequency: give one with --freq.");
-        double vds = o.Vds ?? ma?.C.Vds ?? throw new ModelingException(StepName, "no large-signal measurement states a bias: give one with --bias vgs,vds.");
+        double vds = o.Vds ?? ma?.C.Vds ?? throw new ModelingException(StepName,
+            "no large-signal measurement states a bias: give one with --bias vgs,vds, or --vds with --idq.");
         double vgsA, vgsB;
-        if (o.Vgs is { } v) { vgsA = vgsB = v; basis.Add($"Bias: Vgs {G(v)} V, Vds {G(vds)} V, as stated"); }
+        if (o.Idq is { } idqStated)
+        {
+            double start = o.Vgs ?? ma?.C.Vgs ?? 0;
+            vgsA = VgsFor(a, idqStated, vds, t, start);
+            vgsB = VgsFor(b, idqStated, vds, t, start);
+            basis.Add($"Bias: Vds {G(vds)} V, Idq {Ma(idqStated)} as stated: A draws it at Vgs {G(vgsA)} V, B at Vgs {G(vgsB)} V");
+        }
+        else if (o.Vgs is { } v) { vgsA = vgsB = v; basis.Add($"Bias: Vgs {G(v)} V, Vds {G(vds)} V, as stated"); }
         else if (ma is { C.Vgs: { } va } && mb is { C.Vgs: { } vb })
         {
             vgsA = va; vgsB = vb;
@@ -182,7 +236,7 @@ public static class ModelComparison
                 ? $"Bias: as measured in '{ma.Value.Set}' — Vds {G(vds)} V, Idq {G(iq * 1e3)} mA: A draws it at Vgs {G(va)} V, B at Vgs {G(vb)} V"
                 : $"Bias: as measured in '{ma.Value.Set}' — Vgs {G(va)} V, Vds {G(vds)} V");
         }
-        else throw new ModelingException(StepName, "no large-signal measurement states a gate bias: give one with --bias vgs,vds.");
+        else throw new ModelingException(StepName, "no large-signal measurement states a gate bias: give one with --bias vgs,vds, or --idq.");
         basis.Add(o.FrequencyHz is null ? $"Frequency: {ModelValidation.GHz(f0)} GHz, as measured in '{ma!.Value.Set}'"
                                         : $"Frequency: {ModelValidation.GHz(f0)} GHz, as stated");
         basis.Add(ModelValidation.Ambient(a, [t]));
@@ -196,10 +250,176 @@ public static class ModelComparison
         c.Part is not null ? $"a part placed by its own netlist ({c.ModelPath}); no intrinsic access"
                            : $"a composed model ({c.ModelPath})";
 
+    // ── DC-IV ────────────────────────────────────────────────────────────────
+
+    private sealed record DcivResult(ReportSection Section, double ImaxA);
+
+    /// <summary>
+    /// Both models' drain and gate currents at the same terminal voltages: an Id–Vds family over a grid of gate voltages,
+    /// and a transfer sweep with its transconductance at the bias drain voltage. The grid is stated, else the I–V data's
+    /// span, else one around the bias.
+    /// </summary>
+    private static DcivResult? Dciv(ModelValidation.Context a, ModelValidation.Context b, CmcDocument doc,
+                                    IReadOnlyDictionary<string, NormalisedData> data, double vgsBias, double vds, double t,
+                                    ReportOptions o, RunControl? rc)
+    {
+        double lo, hi, step, vdsMax;
+        string basis;
+        if (o.DcivGrid is { } given) { (lo, hi, step, vdsMax) = given; basis = "as stated"; }
+        else if (DataSpan(doc, data) is { } span)
+        {
+            (lo, hi, vdsMax) = (span.Lo, span.Hi, span.VdsMax);
+            step = (hi - lo) / Math.Clamp(span.Lines - 1, 1, 10);
+            basis = $"the span of the I–V data '{span.Set}'";
+        }
+        else
+        {
+            lo = Math.Round((vgsBias - 1.0) * 20) / 20;
+            hi = Math.Round((vgsBias + 0.8) * 20) / 20;
+            step = 0.2;
+            vdsMax = 2 * vds;
+            basis = "around the bias: Vgs from 1 V below it to 0.8 V above, Vds to twice the bias";
+        }
+        if (!(hi > lo) || !(step > 0) || !(vdsMax > 0)) return null;
+        int nVgs = Math.Min(25, (int)Math.Floor((hi - lo) / step + 1e-9) + 1), nVds = 41, nT = 61;
+        double[] vgsLines = [.. Enumerable.Range(0, nVgs).Select(k => lo + k * step)];
+        double[] vdsPts = [.. Enumerable.Range(0, nVds).Select(k => vdsMax * k / (nVds - 1))];
+        double[] vgsT = [.. Enumerable.Range(0, nT).Select(k => lo + (hi - lo) * k / (nT - 1))];
+        rc?.BeginStage("Comparing DC-IV", 2 * (nVgs * nVds + nT));
+
+        (double[] Id, double[] Ig, double[] IdT, double[] IgT) Run(ModelValidation.Context c)
+        {
+            string device = c.Device(false, "g", "d");
+            var settings = HbCircuitRun.Settings();
+            var pts = vgsLines.SelectMany(vg => vdsPts.Select(vd => (vg, vd))).Concat(vgsT.Select(vg => (vg, vd: vds))).ToArray();
+            var id = new double[pts.Length];
+            var ig = new double[pts.Length];
+            System.Threading.Tasks.Parallel.For(0, pts.Length,
+                new ParallelOptions { CancellationToken = rc?.Token ?? CancellationToken.None, MaxDegreeOfParallelism = Environment.ProcessorCount }, k =>
+            {
+                (id[k], ig[k]) = (double.NaN, double.NaN);
+                try
+                {
+                    var (lib, tb) = new Core.Netlist.CnlReader().Read(ValidationBench.Dc("compare", device, t, pts[k].vg, pts[k].vd));
+                    using var nl = new Core.Elaboration.Elaborator(lib).Elaborate(tb);
+                    var r = NonlinearDcEngine.Run(nl, settings);
+                    if (r.Converged) (ig[k], id[k]) = (r.ProbeCurrents["IPG"], r.ProbeCurrents["IPD"]);
+                }
+                catch (Exception ex) when (ex is ModelingException or InvalidOperationException or ArgumentException) { }
+                rc?.TickStage();
+            });
+            int grid = nVgs * nVds;
+            return (id[..grid], ig[..grid], id[grid..], ig[grid..]);
+        }
+        var ra = Run(a);
+        var rb = Run(b);
+        rc?.ThrowIfCancellationRequested();
+
+        var ax = new Axis("Vgs", vgsLines, "V");
+        var vx = new Axis("Vds", vdsPts, "V");
+        var tx = new Axis("Vgs_transfer", vgsT, "V");
+        double[] dId = [.. ra.Id.Zip(rb.Id, (x, y) => x - y)];
+        var ds = new DataSet();
+        foreach (var (tag, r) in new[] { ("A", ra), ("B", rb) })
+        {
+            ds.Add($"Id.{tag}", new DataCube([ax, vx], r.Id));
+            ds.Add($"Ig.{tag}", new DataCube([ax, vx], r.Ig));
+            ds.Add($"IdT.{tag}", new DataCube([tx], r.IdT));
+            ds.Add($"IgT.{tag}", new DataCube([tx], r.IgT));
+            ds.Add($"gm.{tag}", new DataCube([tx], Gm(vgsT, r.IdT)));
+        }
+        ds.Add("dId", new DataCube([ax, vx], dId));
+
+        // Agreement: the RMS of A − B over the grid as a fraction of A's range (validation's own measure), and the worst line.
+        var both = Enumerable.Range(0, dId.Length).Where(k => double.IsFinite(dId[k])).ToArray();
+        double range = both.Length > 0 ? both.Max(k => ra.Id[k]) - both.Min(k => ra.Id[k]) : double.NaN;
+        double Rms(IEnumerable<int> ks) { var l = ks.ToList(); return l.Count > 0 ? Math.Sqrt(l.Average(k => dId[k] * dId[k])) : double.NaN; }
+        double rel = Rms(both) / range;
+        var worst = Enumerable.Range(0, nVgs).Select(i => (Vgs: vgsLines[i], Rel: Rms(both.Where(k => k / nVds == i)) / range))
+                              .Where(x => double.IsFinite(x.Rel)).OrderByDescending(x => x.Rel).FirstOrDefault();
+        int kMax = both.Length > 0 ? both.MaxBy(k => Math.Abs(dId[k])) : -1;
+        double imaxA = ra.Id.Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max(), imaxB = rb.Id.Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max();
+        double[] gmA = ds["gm.A"].RealValues, gmB = ds["gm.B"].RealValues;
+        int pA = PeakAt(gmA), pB = PeakAt(gmB);
+        int failedA = ra.Id.Concat(ra.IdT).Count(v => !double.IsFinite(v)), failedB = rb.Id.Concat(rb.IdT).Count(v => !double.IsFinite(v));
+        double IgMax(double[] ig) => ig.Where(double.IsFinite).Select(Math.Abs).DefaultIfEmpty(double.NaN).Max();
+        var lines = new List<string>
+        {
+            $"Id, A − B: RMS {Pct(rel)} of A's range ({Ma(range)})" + (worst.Rel > 0 ? $", {Pct(worst.Rel)} on the worst line (Vgs {G(worst.Vgs)} V)" : "") +
+            (kMax >= 0 ? $"; largest |ΔId| {Ma(Math.Abs(dId[kMax]))} at Vgs {G(vgsLines[kMax / nVds])} V, Vds {G(vdsPts[kMax % nVds])} V" : ""),
+            $"Largest drain current on the grid: A {Ma(imaxA)}, B {Ma(imaxB)}",
+            $"At Vds {G(vds)} V: peak gm A {Ms(pA >= 0 ? gmA[pA] : double.NaN)} at Vgs {(pA >= 0 ? G(vgsT[pA]) : "—")} V, " +
+            $"B {Ms(pB >= 0 ? gmB[pB] : double.NaN)} at Vgs {(pB >= 0 ? G(vgsT[pB]) : "—")} V",
+            $"Largest gate current on the grid: A {Ma(IgMax(ra.Ig))}, B {Ma(IgMax(rb.Ig))}",
+        };
+        if (failedA + failedB > 0) lines.Add($"Did not converge: A {failedA}, B {failedB} of {ra.Id.Length + ra.IdT.Length} points each");
+        double tol = a.Tol.IvRelative;
+        Grade Band(double x) => !double.IsFinite(x) ? Grade.Red : x <= tol ? Grade.Green : x <= 2 * tol ? Grade.Yellow : Grade.Red;
+        var scores = new List<ScoreRow>
+        {
+            new("DC-IV", "Id agreement", $"A − B RMS {Pct(rel)} of A's range", Band(rel), Meaning(Band(rel), "drain current")),
+        };
+        if (worst.Rel > 0)
+            scores.Add(new("DC-IV", "Worst Id line", $"Vgs {G(worst.Vgs)} V: {Pct(worst.Rel)} of A's range", Band(worst.Rel), Meaning(Band(worst.Rel), "drain current on that line")));
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["DCIV_A.cnl"] = ValidationBench.Dc("DC-IV A", a.Device(false, "g", "d"), t, vgsBias, vds),
+            ["DCIV_B.cnl"] = ValidationBench.Dc("DC-IV B", b.Device(false, "g", "d"), t, vgsBias, vds),
+        };
+        var section = new ReportSection("DC-IV", ds, lines, files)
+        {
+            Conditions =
+            [
+                $"Grid: Vgs {G(lo)} to {G(vgsLines[^1])} V by {G(step)} V ({nVgs} lines), Vds 0 to {G(vdsMax)} V ({nVds} points); {basis}",
+                $"Transfer: Vgs {G(lo)} to {G(hi)} V ({nT} points) at Vds {G(vds)} V, gm by central differences",
+                "Both models at the same terminal voltages, at the size the comparison places them",
+                ModelValidation.Ambient(a, [t]),
+                "Agreement: the RMS of A − B over the grid as a fraction of A's current range, graded on the validation's I–V tolerance " +
+                $"({Pct(tol)})",
+            ],
+            Scores = scores,
+        };
+        return new DcivResult(section, imaxA);
+    }
+
+    /// <summary>The I–V data's gate-voltage span, largest drain voltage and line count: the DC-IV set with the most points.</summary>
+    private static (string Set, double Lo, double Hi, double VdsMax, int Lines)? DataSpan(CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data)
+    {
+        var best = doc.DataSets.Where(s => s.Kind == DataSetKind.DcIv && data.ContainsKey(s.Name))
+                      .Select(s => (s.Name, P: data[s.Name].Points.Where(p => !p.Excluded && double.IsFinite(p.Id) && double.IsFinite(p.Vgs) && double.IsFinite(p.Vds)).ToList()))
+                      .Where(x => x.P.Count > 0).OrderByDescending(x => x.P.Count).FirstOrDefault();
+        if (best.P is null) return null;
+        return (best.Name, best.P.Min(p => p.Vgs), best.P.Max(p => p.Vgs), best.P.Max(p => p.Vds),
+                best.P.Select(p => Math.Round(p.Vgs, 3)).Distinct().Count());
+    }
+
+    /// <summary>dId/dVgs by central differences, one-sided at the ends.</summary>
+    private static double[] Gm(double[] v, double[] id)
+    {
+        int n = v.Length;
+        var g = new double[n];
+        for (int k = 0; k < n; k++)
+        {
+            int i0 = Math.Max(0, k - 1), i1 = Math.Min(n - 1, k + 1);
+            g[k] = i1 > i0 ? (id[i1] - id[i0]) / (v[i1] - v[i0]) : double.NaN;
+        }
+        return g;
+    }
+
+    private static int PeakAt(double[] x)
+    {
+        int best = -1;
+        for (int k = 0; k < x.Length; k++) if (double.IsFinite(x[k]) && (best < 0 || x[k] > x[best])) best = k;
+        return best;
+    }
+
+    private static string Pct(double fraction) => double.IsFinite(fraction) ? $"{G(100 * fraction)} %" : "—";
+    private static string Ms(double siemens) => double.IsFinite(siemens) ? $"{G(siemens * 1e3)} mS" : "—";
+
     // ── S-parameters ─────────────────────────────────────────────────────────
 
     private static ReportSection SParams(ModelValidation.Context a, ModelValidation.Context b, string nameA, string nameB,
-                                         double f0, double vgsA, double vgsB, double vds, double t, ReportOptions o)
+                                         double f0, double vgsA, double vgsB, double idqA, double idqB, double vds, double t, ReportOptions o)
     {
         var fs = a.Doc.DataSets.Where(s => s.Kind == DataSetKind.SParams && a.Data.ContainsKey(s.Name))
                   .SelectMany(s => a.Data[s.Name].FrequenciesHz ?? []).ToList();
@@ -220,37 +440,68 @@ public static class ModelComparison
         var sb = Run(b, vgsB);
         var axis = new Axis("freq", f, "Hz");
         var ds = new DataSet();
-        double[] v11 = new double[f.Length], v22 = new double[f.Length], d21 = new double[f.Length];
-        for (int k = 0; k < f.Length; k++)
+        int n = f.Length;
+        double[] v11 = new double[n], v22 = new double[n], d11 = new double[n], d22 = new double[n], d21 = new double[n];
+        // A near-lossless reflection is graded apart, as validation does: where either model puts S11 (or S22) at the Smith
+        // chart's edge the VSWR between them is the ratio of two small resistances, and an input that is almost pure
+        // reactance read as a large disagreement where |ΔS| was a hundredth. The VSWR is still drawn and reported there,
+        // with |ΔS| beside it; only the grade leaves those frequencies out.
+        bool[] edge11 = new bool[n], edge22 = new bool[n];
+        for (int k = 0; k < n; k++)
         {
             v11[k] = RfCore.RfHelpers.VswrFromGamma(sa[k, 0, 0], sb[k, 0, 0]);
             v22[k] = RfCore.RfHelpers.VswrFromGamma(sa[k, 1, 1], sb[k, 1, 1]);
+            d11[k] = Complex.Abs(sa[k, 0, 0] - sb[k, 0, 0]);
+            d22[k] = Complex.Abs(sa[k, 1, 1] - sb[k, 1, 1]);
             d21[k] = Complex.Abs(sa[k, 1, 0] - sb[k, 1, 0]);
+            edge11[k] = Math.Max(Complex.Abs(sa[k, 0, 0]), Complex.Abs(sb[k, 0, 0])) > ModelValidation.NearLossless;
+            edge22[k] = Math.Max(Complex.Abs(sa[k, 1, 1]), Complex.Abs(sb[k, 1, 1])) > ModelValidation.NearLossless;
         }
         foreach (var (tag, s) in new[] { ("A", sa), ("B", sb) })
-            foreach (var (n, i, j) in new[] { ("S11", 0, 0), ("S21", 1, 0), ("S12", 0, 1), ("S22", 1, 1) })
-                ds.Add($"{n}.{tag}", new DataCube([axis], [.. Enumerable.Range(0, f.Length).Select(k => s[k, i, j])]));
+            foreach (var (nm, i, j) in new[] { ("S11", 0, 0), ("S21", 1, 0), ("S12", 0, 1), ("S22", 1, 1) })
+                ds.Add($"{nm}.{tag}", new DataCube([axis], [.. Enumerable.Range(0, n).Select(k => s[k, i, j])]));
         ds.Add("VSWR_S11", new DataCube([axis], v11));
         ds.Add("VSWR_S22", new DataCube([axis], v22));
+        ds.Add("Edge_S11", new DataCube([axis], [.. edge11.Select(e => e ? 1.0 : 0.0)]));
+        ds.Add("Edge_S22", new DataCube([axis], [.. edge22.Select(e => e ? 1.0 : 0.0)]));
+        ds.Add("dS11", new DataCube([axis], d11));
+        ds.Add("dS22", new DataCube([axis], d22));
         ds.Add("dS21", new DataCube([axis], d21));
-        double Med(double[] x) => x.Where(double.IsFinite).Order().ElementAtOrDefault(x.Count(double.IsFinite) / 2);
-        double at = f.Select((x, k) => (Math.Abs(x - f0), k)).Min().k;
-        int k0 = (int)at;
-        string line = $"S at the bias, {ModelValidation.GHz(lo)}–{ModelValidation.GHz(hi)} GHz: VSWR between the models' S11 median {G(Med(v11))}, " +
-                      $"max {G(v11.Max())}; S22 median {G(Med(v22))}, max {G(v22.Max())}; |ΔS21| median {G(Med(d21))}, max {G(d21.Max())}. " +
-                      $"At {ModelValidation.GHz(f0)} GHz: VSWR S11 {G(v11[k0])}, S22 {G(v22[k0])}, |S21| A {G(20 * Math.Log10(Complex.Abs(sa[k0, 1, 0])))} dB, " +
-                      $"B {G(20 * Math.Log10(Complex.Abs(sb[k0, 1, 0])))} dB";
+        static double Med(IEnumerable<double> x) { var v = x.Where(double.IsFinite).Order().ToList(); return v.Count > 0 ? v[v.Count / 2] : double.NaN; }
+        static double Max(IEnumerable<double> x) { var v = x.Where(double.IsFinite).ToList(); return v.Count > 0 ? v.Max() : double.NaN; }
+        IEnumerable<double> Graded(double[] v, bool[] edge) => v.Where((_, k) => !edge[k]);
+        int k0 = Enumerable.Range(0, n).MinBy(k => Math.Abs(f[k] - f0));
+        string Apart(string name, double[] v, double[] d, bool[] edge) =>
+            edge.Any(e => e)
+                ? $"; at the {edge.Count(e => e)} frequencies where |{name}| is above {G(ModelValidation.NearLossless)} " +
+                  $"({ModelValidation.GHz(f.Where((_, k) => edge[k]).Min())}–{ModelValidation.GHz(f.Where((_, k) => edge[k]).Max())} GHz), not graded: " +
+                  $"VSWR median {G(Med(v.Where((_, k) => edge[k])))}, max {G(Max(v.Where((_, k) => edge[k])))}, |Δ{name}| max {G(Max(d.Where((_, k) => edge[k])))}"
+                : "";
+        string AtF0(string name, double[] v, double[] d, bool[] edge) =>
+            $"VSWR {G(v[k0])}, |Δ{name}| {G(d[k0])}" + (edge[k0] ? $" (|{name}| above {G(ModelValidation.NearLossless)})" : "");
+        var lines = new List<string>
+        {
+            $"S11: VSWR between the models where |S11| ≤ {G(ModelValidation.NearLossless)} median {G(Med(Graded(v11, edge11)))}, max {G(Max(Graded(v11, edge11)))}; |ΔS11| median {G(Med(d11))}, max {G(Max(d11))}" + Apart("S11", v11, d11, edge11),
+            $"S22: VSWR between the models where |S22| ≤ {G(ModelValidation.NearLossless)} median {G(Med(Graded(v22, edge22)))}, max {G(Max(Graded(v22, edge22)))}; |ΔS22| median {G(Med(d22))}, max {G(Max(d22))}" + Apart("S22", v22, d22, edge22),
+            $"S21: |ΔS21| median {G(Med(d21))}, max {G(Max(d21))}",
+            $"At {ModelValidation.GHz(f0)} GHz: S11 {AtF0("S11", v11, d11, edge11)}; S22 {AtF0("S22", v22, d22, edge22)}; " +
+            $"|S21| A {G(20 * Math.Log10(Complex.Abs(sa[k0, 1, 0])))} dB, B {G(20 * Math.Log10(Complex.Abs(sb[k0, 1, 0])))} dB",
+        };
         double vt = a.Tol.ImpedanceVswr;
-        Grade Band(double x) => x <= vt ? Grade.Green : x <= 2 * vt - 1 ? Grade.Yellow : Grade.Red;
+        Grade Band(double x) => !double.IsFinite(x) ? Grade.Green : x <= vt ? Grade.Green : x <= 2 * vt - 1 ? Grade.Yellow : Grade.Red;
+        double m11 = Med(Graded(v11, edge11)), m22 = Med(Graded(v22, edge22));
         var scores = new List<ScoreRow>
         {
-            new("S", "S11 agreement", $"VSWR between the models median {G(Med(v11))}, at f0 {G(v11[k0])}", Band(Med(v11)), Meaning(Band(Med(v11)), "input match")),
-            new("S", "S22 agreement", $"VSWR between the models median {G(Med(v22))}, at f0 {G(v22[k0])}", Band(Med(v22)), Meaning(Band(Med(v22)), "output match")),
+            new("S", "S11 agreement", $"VSWR between the models median {G(m11)} where |S11| ≤ {G(ModelValidation.NearLossless)}; |ΔS11| median {G(Med(d11))}", Band(m11), Meaning(Band(m11), "input match")),
+            new("S", "S22 agreement", $"VSWR between the models median {G(m22)} where |S22| ≤ {G(ModelValidation.NearLossless)}; |ΔS22| median {G(Med(d22))}", Band(m22), Meaning(Band(m22), "output match")),
         };
-        return new ReportSection("S", ds, [line], new Dictionary<string, string>())
+        return new ReportSection("S", ds, lines, new Dictionary<string, string>())
         {
-            Conditions = [$"Bias: A Vgs {G(vgsA)} V, B Vgs {G(vgsB)} V, Vds {G(vds)} V; 101 frequencies {ModelValidation.GHz(lo)}–{ModelValidation.GHz(hi)} GHz, 50 Ω ports",
-                          $"VSWR between the two answers: s = (z₂ − z₁)/(z₂ + z₁*), (1 + |s|)/(1 − |s|) — 1 where they agree"],
+            Conditions = [$"Bias: A Vgs {G(vgsA)} V, Idq {Ma(idqA)}; B Vgs {G(vgsB)} V, Idq {Ma(idqB)}; Vds {G(vds)} V; " +
+                          $"{n} frequencies {ModelValidation.GHz(lo)}–{ModelValidation.GHz(hi)} GHz, 50 Ω ports",
+                          $"VSWR between the two answers: s = (z₂ − z₁)/(z₂ + z₁*), (1 + |s|)/(1 − |s|) — 1 where they agree. It is drawn at every frequency " +
+                          $"and graded where both |S| ≤ {G(ModelValidation.NearLossless)}: at the chart's edge it is the ratio of two small resistances, so a large " +
+                          "VSWR there can come with a |ΔS| of a hundredth; read it beside the |ΔS| plot"],
             Scores = scores,
         };
     }
@@ -267,7 +518,7 @@ public static class ModelComparison
     private static ReportSection Class(ModelValidation.Context a, ModelValidation.Context b, string nameA, string nameB, PaClass cls,
                                        ModelValidation.Context? reference, C2[]? drainRef, double c22Ref,
                                        ModelValidation.Context? other, C2[]? drainOther, double c22Other,
-                                       double f0, double vgsA, double vgsB, double vds, double ropt, Complex zs, double t, ReportOptions o)
+                                       double f0, double vgsA, double vgsB, double idqA, double idqB, double vds, double ropt, Complex zs, double t, ReportOptions o)
     {
         string label = ModelValidationReport.Label(cls);
         string g = string.Concat(label.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
@@ -282,6 +533,14 @@ public static class ModelComparison
         var lpA = ModelValidation.LoadSweep(a, $"{label} A", t, f0, vgsA, vds, zs, s2, loads[1..], grid, o.PinStart, o.PinStep, o.PinMax, o.Compression, out string cnlA);
         var lpB = ModelValidation.LoadSweep(b, $"{label} B", t, f0, vgsB, vds, zs, s2, loads[1..], grid, o.PinStart, o.PinStep, o.PinMax, o.Compression, out string cnlB);
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [$"{g}_A.cnl"] = cnlA, [$"{g}_B.cnl"] = cnlB };
+
+        // A power sweep of each model at the class load itself — the same impedance, f0 and every harmonic, for both — driven
+        // past the loadpull's compression so saturation shows.
+        double sweepCompression = o.Compression + SweepBeyondDb;
+        var swA = ModelValidation.LoadSweep(a, $"{label} sweep A", t, f0, vgsA, vds, zs, s2, loads[1..], [g1], o.PinStart, o.PinStep, o.PinMax, sweepCompression, out string swCnlA);
+        var swB = ModelValidation.LoadSweep(b, $"{label} sweep B", t, f0, vgsB, vds, zs, s2, loads[1..], [g1], o.PinStart, o.PinStep, o.PinMax, sweepCompression, out string swCnlB);
+        files[$"{g}_sweep_A.cnl"] = swCnlA;
+        files[$"{g}_sweep_B.cnl"] = swCnlB;
         var c = ConstraintSpec.AtCompression(o.Compression);
         var sA = new LoadpullSurface(lpA);
         var sB = new LoadpullSurface(lpB);
@@ -311,6 +570,28 @@ public static class ModelComparison
             ds.Add(m, new DataCube([gridAxis, rampAxis], [.. common.SelectMany(k => new[] { Diff(m, va[m][k], vb[m][k]), Diff(m, va[m][k], vb[m][k]) })]));
         ds.Add("__Freq", new DataCube([new Axis("freq", [f0], "Hz")], [f0]));
         var groups = new Dictionary<string, DataSet>(StringComparer.Ordinal) { [ModelGroup(g, true)] = Trim(lpA), [ModelGroup(g, false)] = Trim(lpB) };
+        var sweepLines = new List<string>();
+        var sweepDs = new DataSet();
+        groups[SweepGroup(g)] = sweepDs;
+        foreach (var (tag, sw) in new[] { ("A", swA), ("B", swB) })
+        {
+            // The load's drive-up, to its last converged step, as 1-D cubes over the step: Pin, Pout, Gt, DE, PAE, AM–PM.
+            // The converged steps of the drive-up, without the small-signal tickle the sweep starts from (far below the ramp,
+            // it would stretch the power axis by tens of dB).
+            var conv = sw["Converged"].RealValues;
+            var tickle = sw.Contains("IsTickle") ? sw["IsTickle"].RealValues : new double[conv.Length];
+            int last = Array.FindLastIndex(conv, v => v == 1);
+            int[] keep = [.. Enumerable.Range(0, last + 1).Where(k => conv[k] == 1 && tickle[k] != 1)];
+            int len = keep.Length;
+            double[] Take(string cube) { var v = sw[cube].RealValues; return [.. keep.Select(k => v[k])]; }
+            var step = new Axis("Pin", Take("PavlDbm"), "dBm");
+            foreach (var (q, cube) in SweepCubes)
+                sweepDs.Add($"{q}.{tag}", new DataCube([step], Take(cube)));
+            double[] pout = Take("Pout_dBm"), gt = Take("Gt_dB"), de = Take("Efficiency");
+            sweepLines.Add(len == 0 ? $"{tag}: the power sweep did not converge at the class load" :
+                $"{tag}: small-signal Gt {G(gt[0])} dB; Pout max {G(pout.Max())} dBm, DE max {G(de.Max())} %, " +
+                $"{G(gt.Max() - gt[^1])} dB compression at the last step ({G(step.Values[^1])} dBm available)");
+        }
 
         // The optimum loads and the class load, each model at each.
         var mxpA = sA.MaxPower(0, c, SurfacePlane.Gamma)?.Interpolated; var mxpB = sB.MaxPower(0, c, SurfacePlane.Gamma)?.Interpolated;
@@ -334,7 +615,7 @@ public static class ModelComparison
         if (other is not null && drainOther is not null && double.IsFinite(c22Other))
         {
             var own = ComposedClassLoads.ExtrinsicLoads(cls, ropt, f0, c22Other, drainOther, []);
-            ownLoad = [$"{label}: {Name(other)} would put the class load at {Zs(own[0])} Ω (C22 {G(c22Other * 1e15)} fF), {Name(reference!)} at " +
+            ownLoad = [$"{label}: {(other == a ? nameA : nameB)} would put the class load at {Zs(own[0])} Ω (C22 {G(c22Other * 1e15)} fF), {(reference == a ? nameA : nameB)} at " +
                        $"{Zs(loads[0])} Ω (C22 {G(c22Ref * 1e15)} fF): VSWR {G(RfCore.RfHelpers.VswrFromZ(loads[0], own[0]))} between them"];
         }
 
@@ -371,14 +652,29 @@ public static class ModelComparison
             $"{label}: Δ (A − B) over the {common.Count} loads both reached P-{G(o.Compression)}dB — Pout {Range("Pout_dBm")} dB, " +
             $"DE {Range("Efficiency")} pp, Gt {Range("Gt_dB")} dB, AM–PM {Range("AMPM_deg")}°",
         };
+        // The input impedance over the drive-up: the VSWR between the two models' Zin at each drive level both reached.
+        {
+            double[] pinA = sweepDs["Pin.A"].RealValues, pinB = sweepDs["Pin.B"].RealValues;
+            var steps = pinA.Select((p, i) => (p, i, j: Array.FindIndex(pinB, q => Math.Abs(q - p) < 1e-9))).Where(x => x.j >= 0).ToArray();
+            if (steps.Length > 0)
+            {
+                Complex Z(string tag, int k) => new(sweepDs[$"ZinRe.{tag}"].RealValues[k], sweepDs[$"ZinIm.{tag}"].RealValues[k]);
+                double[] v = [.. steps.Select(x => RfCore.RfHelpers.VswrFromZ(Z("A", x.i), Z("B", x.j)))];
+                sweepDs.Add("ZinVSWR.AB", new DataCube([new Axis("Pin", [.. steps.Select(x => x.p)], "dBm")], v));
+                var (f, l) = (steps[0], steps[^1]);
+                sweepLines.Add($"Zin: at {G(f.p)} dBm A {Zs(Z("A", f.i))} Ω, B {Zs(Z("B", f.j))} Ω (VSWR {G(v[0])}); at {G(l.p)} dBm A {Zs(Z("A", l.i))} Ω, " +
+                               $"B {Zs(Z("B", l.j))} Ω (VSWR {G(v[^1])}); largest VSWR over the drive-up {G(v.Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max())}");
+            }
+        }
+        lines.AddRange(sweepLines.Select(l => $"{label} power sweep at the class load, {l}"));
         lines.AddRange(ownLoad);
         lines.AddRange(notes.Select(n => $"{label}: {n}"));
         int convA = lpA["StopCode"].RealValues.Count(x => x is 0 or 1), convB = lpB["StopCode"].RealValues.Count(x => x is 0 or 1);
         var conditions = new List<string>
         {
-            $"{ModelValidation.GHz(f0)} GHz; Vds {G(vds)} V; Vgs A {G(vgsA)} V, B {G(vgsB)} V; R_opt {G(ropt)} Ω",
+            $"{ModelValidation.GHz(f0)} GHz; Vds {G(vds)} V; A Vgs {G(vgsA)} V, Idq {Ma(idqA)}; B Vgs {G(vgsB)} V, Idq {Ma(idqB)}; R_opt {G(ropt)} Ω",
             reference is not null
-                ? $"Class load: R_opt at {Name(reference)}'s intrinsic drain, carried out through its network with C22 {G(c22Ref * 1e15)} fF"
+                ? $"Class load: R_opt at {(reference == a ? nameA : nameB)}'s intrinsic drain, carried out through its network with C22 {G(c22Ref * 1e15)} fF"
                 : "Class load: the class's intrinsic loads placed at the device plane (neither model has intrinsic access)",
             $"Load: {string.Join(", ", loads.Select((z, k) => $"{(k == 0 ? "f0" : $"{k + 1}f0")} {ModelValidation.Ohms(z)}"))}" +
             (loads.Length < h ? $", above {loads.Length}f0 short" : ""),
@@ -386,6 +682,8 @@ public static class ModelComparison
             $"Loadpull disc: {grid.Count} loads — {o.Rings} ring(s) × {o.Spokes} spoke(s) out to |Γ| {G(o.GammaRadius)} about the class load; " +
             $"each driven up from {G(o.PinStart)} dBm in {G(o.PinStep)} dB steps to {G(o.Compression)} dB compression of Gt, or to {G(o.PinMax)} dBm",
             $"Converged: A {convA} of {grid.Count} loads, B {convB}; {common.Count} reached the compression in both",
+            $"Power sweep: both models at the class load {ModelValidation.Ohms(loads[0])} with the harmonics above, driven from {G(o.PinStart)} dBm in " +
+            $"{G(o.PinStep)} dB steps to {G(o.Compression + SweepBeyondDb)} dB compression of Gt, or to {G(o.PinMax)} dBm",
         };
         return new ReportSection(label, ds, lines, files)
         {
@@ -393,6 +691,55 @@ public static class ModelComparison
             TableNotes = [$"ZL_2f0 = {ModelValidation.Ohms(loads.Length > 1 ? loads[1] : 0)}" + (loads.Length > 2 ? $", ZL_3f0 = {ModelValidation.Ohms(loads[2])}" : "")],
         };
     }
+
+    /// <summary>How far past the loadpull's compression a class's power sweep is driven, dB.</summary>
+    internal const double SweepBeyondDb = 3;
+
+    /// <summary>The data group holding a class's power sweep at the class load: <c>&lt;group&gt;_Sweep</c>.</summary>
+    public static string SweepGroup(string g) => $"{g}_Sweep";
+
+    /// <summary>A power sweep's quantities, each a 1-D cube <c>&lt;q&gt;.&lt;A|B&gt;</c> over Pin in its sweep group, and the
+    /// loadpull cube it is read from.</summary>
+    public static readonly IReadOnlyList<(string Q, string Cube)> SweepCubes =
+        [("Pin", "PavlDbm"), ("Pout", "Pout_dBm"), ("Gt", "Gt_dB"), ("DE", "Efficiency"), ("PAE", "PAE"), ("AMPM", "AMPM_deg"),
+         ("ZinRe", "Zin_real"), ("ZinIm", "Zin_imag")];
+
+    /// <summary>A model's drain current at a bias, from the DC bench validation uses; NaN when it does not solve.</summary>
+    private static double Idq(ModelValidation.Context c, double vgs, double vds, double t)
+    {
+        try
+        {
+            var (lib, tb) = new Core.Netlist.CnlReader().Read(ValidationBench.Dc("compare", c.Device(false, "g", "d"), t, vgs, vds));
+            using var nl = new Core.Elaboration.Elaborator(lib).Elaborate(tb);
+            var r = NonlinearDcEngine.Run(nl, HbCircuitRun.Settings());
+            return r.Converged ? Math.Abs(r.ProbeCurrents["IPD"]) : double.NaN;
+        }
+        catch (Exception ex) when (ex is ModelingException or InvalidOperationException or ArgumentException or KeyNotFoundException) { return double.NaN; }
+    }
+
+    /// <summary>The gate voltage at which a model draws <paramref name="target"/> at <paramref name="vds"/>: bracketed outward
+    /// from <paramref name="start"/>, then bisected.</summary>
+    private static double VgsFor(ModelValidation.Context c, double target, double vds, double t, double start)
+    {
+        double lo = start, hi = start, step = 0.05;
+        double fLo = Idq(c, lo, vds, t) - target, fHi = fLo;
+        for (int k = 0; k < 40 && !(fLo <= 0 && fHi >= 0); k++)
+        {
+            if (!(fLo <= 0)) { lo -= step; fLo = Idq(c, lo, vds, t) - target; }
+            if (!(fHi >= 0)) { hi += step; fHi = Idq(c, hi, vds, t) - target; }
+            step *= 1.5;
+        }
+        if (!(fLo <= 0 && fHi >= 0))
+            throw new ModelingException(StepName, $"{Name(c)} draws no {Ma(target)} at Vds {G(vds)} V between Vgs {G(lo)} and {G(hi)} V.");
+        for (int k = 0; k < 40 && hi - lo > 1e-5; k++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (Idq(c, mid, vds, t) - target <= 0) lo = mid; else hi = mid;
+        }
+        return 0.5 * (lo + hi);
+    }
+
+    private static string Ma(double amps) => double.IsFinite(amps) ? $"{G(amps * 1e3)} mA" : "—";
 
     /// <summary>A loadpull without its private cubes, as a surface and the display read it.</summary>
     private static DataSet Trim(DataSet lp)

@@ -76,6 +76,7 @@ public static class ModelReportDisplayPreset
             string g = Group(section.Name);
             // A model comparison's sections (ModelComparison): S of two models, and a class's differences over the loads.
             var plots = section.Data.Contains("VSWR_S11") ? CompareS(g, sourceRef)
+                      : section.Data.Contains("IdT.A") ? CompareDciv(g, sourceRef)
                       : section.Groups.Count > 0 && section.Data.Contains("GammaLoad") ? CompareClass(section.Name, g, sourceRef)
                       : section.Name switch
             {
@@ -430,9 +431,36 @@ public static class ModelReportDisplayPreset
             Trace(src, $"{g}.S22.A", f, colour: 2, line: true, label: "S22 A"), Trace(src, $"{g}.S22.B", f, colour: 3, line: true, label: "S22 B")));
         var vswr = Legended(Rect("VSWR between the models", "freq (GHz)", "VSWR",
             Trace(src, $"{g}.VSWR_S11", f, colour: 0, line: true, label: "S11"), Trace(src, $"{g}.VSWR_S22", f, colour: 2, line: true, label: "S22")));
-        var d21 = Legended(Rect("|ΔS21| between the models", "freq (GHz)", "|ΔS21|",
+        var d21 = Legended(Rect("|ΔS| between the models", "freq (GHz)", "|ΔS|",
+            Trace(src, $"{g}.dS11", f, colour: 0, line: true, label: "|S11 A − S11 B|"),
+            Trace(src, $"{g}.dS22", f, colour: 2, line: true, label: "|S22 A − S22 B|"),
             Trace(src, $"{g}.dS21", f, colour: 1, line: true, label: "|S21 A − S21 B|")));
         return [s21, smith, vswr, d21];
+    }
+
+    /// <summary>Two models' DC-IV at the same terminal voltages: the Id–Vds families, A − B, and the transfer curve with gm
+    /// and the gate current at the bias drain voltage.</summary>
+    private static List<PlotContainerConfig> CompareDciv(string g, string src)
+    {
+        var family = new[] { new AxisSlice("Vgs", AxisRole.FamilyIterate, 0), new AxisSlice("Vds", AxisRole.KeepAsX, 0) };
+        var transfer = new[] { new AxisSlice("Vgs_transfer", AxisRole.KeepAsX, 0) };
+        TraceConfig Pair(string cube, AxisSlice[] slice, bool a, int colour, string label) =>
+            Trace(src, $"{g}.{cube}.{(a ? "A" : "B")}", slice, colour: colour + (a ? 0 : 1), line: a, marker: a ? null : MarkerType.Circle, size: 2,
+                  label: $"{label} {(a ? "A" : "B")}");
+        return
+        [
+            Legended(Rect("Id against Vds, A (lines) and B (points)", "Vds (V)", "Id (A)",
+                Pair("Id", family, true, 0, "Id"), Pair("Id", family, false, 0, "Id"))),
+            Rect("Id, A − B", "Vds (V)", "ΔId (A)", Trace(src, $"{g}.dId", family, colour: 4, line: true)),
+            Legended(Rect("Id against Vgs at the bias Vds", "Vgs (V)", "Id (A)",
+                Pair("IdT", transfer, true, 0, "Id"), Pair("IdT", transfer, false, 0, "Id"))),
+            Legended(Rect("gm against Vgs at the bias Vds", "Vgs (V)", "gm (S)",
+                Pair("gm", transfer, true, 2, "gm"), Pair("gm", transfer, false, 2, "gm"))),
+            Legended(Rect("Ig against Vgs at the bias Vds", "Vgs (V)", "Ig (A)",
+                Pair("IgT", transfer, true, 4, "Ig"), Pair("IgT", transfer, false, 4, "Ig"))),
+            Legended(Rect("Ig against Vds, A (lines) and B (points)", "Vds (V)", "Ig (A)",
+                Pair("Ig", family, true, 4, "Ig"), Pair("Ig", family, false, 4, "Ig"))),
+        ];
     }
 
     /// <summary>
@@ -464,6 +492,26 @@ public static class ModelReportDisplayPreset
             Properties = Colour(0, line: true, marker: null),
         };
         var plots = new List<PlotContainerConfig>();
+        // The power sweep at the class load, both models on the one impedance: against available input power, then
+        // against each model's own output power.
+        var pin = new[] { new AxisSlice("Pin", AxisRole.KeepAsX, 0) };
+        PlotContainerConfig Sweep(string title, string xName, string yUnit, bool againstPout, params (string Q, string Name, int Colour)[] qs) =>
+            Legended(Rect($"{label}: {title}", xName, yUnit, [.. qs.SelectMany(q => new[] { true, false }.Select(a =>
+            {
+                string tag = a ? "A" : "B";
+                return Trace(src, $"{ModelComparison.SweepGroup(g)}.{q.Q}.{tag}", pin, x: againstPout ? $"{ModelComparison.SweepGroup(g)}.Pout.{tag}" : null,
+                             colour: q.Colour + (a ? 0 : 1), line: true, marker: a ? null : MarkerType.Circle, size: 2, label: $"{q.Name} {tag}");
+            }))]));
+        plots.Add(Sweep("Pout and Gt at the class load", "Pavl (dBm)", "dBm, dB", false, ("Pout", "Pout", 0), ("Gt", "Gt", 2)));
+        plots.Add(Sweep("drain efficiency at the class load", "Pavl (dBm)", "%", false, ("DE", "DE", 0), ("PAE", "PAE", 2)));
+        plots.Add(Sweep("Gt against Pout at the class load", "Pout (dBm)", "dB", true, ("Gt", "Gt", 2)));
+        plots.Add(Sweep("drain efficiency against Pout at the class load", "Pout (dBm)", "%", true, ("DE", "DE", 0), ("PAE", "PAE", 2)));
+        plots.Add(Sweep("AM–PM at the class load", "Pavl (dBm)", "deg", false, ("AMPM", "AM–PM", 4)));
+        plots.Add(Sweep("AM–PM against Pout at the class load", "Pout (dBm)", "deg", true, ("AMPM", "AM–PM", 4)));
+        plots.Add(Sweep("Re(Zin) over the drive-up at the class load", "Pavl (dBm)", "Ω", false, ("ZinRe", "Re(Zin)", 0)));
+        plots.Add(Sweep("Im(Zin) over the drive-up at the class load", "Pavl (dBm)", "Ω", false, ("ZinIm", "Im(Zin)", 2)));
+        plots.Add(Legended(Rect($"{label}: VSWR between the models' Zin over the drive-up", "Pavl (dBm)", "VSWR",
+            Trace(src, $"{ModelComparison.SweepGroup(g)}.ZinVSWR.AB", pin, colour: 4, line: true, marker: MarkerType.Circle, size: 2, label: "Zin A against B"))));
         foreach (var (metric, name, unit) in ModelComparison.DeltaMetrics)
             plots.Add(Smith($"{label}: Δ{name} (A − B, {unit})", Delta(metric, 0xFF6A1B9Au)));
         foreach (bool a in new[] { true, false })

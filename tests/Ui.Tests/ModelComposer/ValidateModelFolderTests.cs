@@ -60,18 +60,73 @@ public sealed class ValidateModelFolderTests
         var o = ReportOptions.Default with
         {
             Modes = [PaClass.B], FrequencyHz = 2e9, Vgs = -0.6, Vds = 6, RoptOhms = 50, GammaRadius = 0.3, Rings = 1, Spokes = 6,
-            PinStart = -10, PinStep = 2, PinMax = 30, Compression = 1,
+            PinStart = -10, PinStep = 2, PinMax = 30, Compression = 1, DcivGrid = (-1, 0, 0.5, 6),
         };
         var report = ModelComparison.Generate(cmc, cmodel, dir, o);
-        Assert.Equal(["Conditions", "S", "Class B"], report.Sections.Select(s => s.Name));
-        var s = report.Sections[1].Data;
+        Assert.Equal(["Conditions", "DC-IV", "S", "Class B"], report.Sections.Select(s => s.Name));
+        Assert.All(report.Sections[1].Data["dId"].RealValues, v => Assert.True(Math.Abs(v) < 1e-12, $"ΔId {v}"));
+        var s = report.Sections[2].Data;
         Assert.All(s["VSWR_S11"].RealValues.Concat(s["VSWR_S22"].RealValues), v => Assert.True(v < 1 + 1e-6, $"VSWR {v}"));
-        var cls = report.Sections[2];
+        var cls = report.Sections[3];
         Assert.True(cls.Data["Pout_dBm"].RealValues.Length > 0, "no load reached the compression in both");
         foreach (var (m, _, _) in ModelComparison.DeltaMetrics)
             Assert.All(cls.Data[m].RealValues, v => Assert.True(Math.Abs(v) < 1e-6, $"Δ{m} {v}"));
-        Assert.Equal(2, cls.Groups.Count);
+        Assert.Equal(3, cls.Groups.Count);
+        // The power sweep at the class load: the same model on the same impedance gives the same curve, step for step.
+        var sweep = cls.Groups[ModelComparison.SweepGroup("Class_B")];
+        foreach (var (q, _) in ModelComparison.SweepCubes)
+        {
+            double[] sa = sweep[$"{q}.A"].RealValues, sb = sweep[$"{q}.B"].RealValues;
+            Assert.True(sa.Length > 1, $"{q}: the sweep has no steps");
+            Assert.Equal(sa.Length, sb.Length);
+            Assert.All(sa.Zip(sb), p => Assert.True(Math.Abs(p.First - p.Second) < 1e-6, $"{q} A {p.First} B {p.Second}"));
+        }
+        Assert.True(Math.Abs(report.Sections[2].Data["dS11"].RealValues.Max()) < 1e-9);
+        Assert.All(sweep["ZinVSWR.AB"].RealValues, v => Assert.True(v < 1 + 1e-9, $"Zin VSWR {v}"));
         Assert.Contains(report.Card.Validity, v => v.Contains("is a part placed by its own netlist"));
+    }
+
+    [Fact]
+    public void TwoModels_ComparedWithNoDocument_TakeTheStatedConditions()
+    {
+        // With no .cmc nothing measured sets the conditions: the frequency, a quiescent current and Vds are stated, and each
+        // model is biased at the Vgs that draws that current.
+        string cmc = ExportFixture.Document();
+        string cmodel = ModelValidation.RunFile(cmc).ModelPath;
+        string dir = Part(cmc, cmodel);
+        var o = ReportOptions.Default with
+        {
+            PaModes = false, FrequencyHz = 2e9, Vds = 6, Idq = 0.01,
+        };
+        var report = ModelComparison.Generate(null, cmodel, dir, o);
+        Assert.Equal(["Conditions", "DC-IV", "S"], report.Sections.Select(s => s.Name));
+        Assert.Equal("none", report.Card.Document);
+        Assert.Contains(report.Sections[0].Lines, l => l.StartsWith("Bias: Vds 6 V, Idq 10 mA as stated"));
+        Assert.Contains(report.Sections[0].Lines, l => l.StartsWith("Quiescent drain current: A 10 mA"));
+        Assert.Contains(report.Sections[0].Lines, l => l.Contains("model A's largest drain current on the DC-IV grid"));
+        Assert.Contains(report.Sections[1].Conditions, l => l.Contains("around the bias"));
+    }
+
+    [Fact]
+    public void TwoParts_ComparedWithNoDocument_RunAtTheStatedSize()
+    {
+        // Any pair compares with no .cmc: two parts have no intrinsic access, so the class loads sit at the device plane and the
+        // source matches A's input; the stated size places both.
+        string cmc = ExportFixture.Document();
+        string cmodel = ModelValidation.RunFile(cmc).ModelPath;
+        string dir = Part(cmc, cmodel);
+        var o = ReportOptions.Default with
+        {
+            Modes = [PaClass.B], FrequencyHz = 2e9, Vgs = -0.6, Vds = 6, RoptOhms = 50, GammaRadius = 0.3, Rings = 1, Spokes = 6,
+            PinStart = -10, PinStep = 2, PinMax = 30, Compression = 1, DcivGrid = (-1, 0, 0.5, 6),
+        };
+        var report = ModelComparison.Generate(null, dir, dir, o, DeviceSizes.Parse("2x50um"));
+        Assert.Equal(["Conditions", "DC-IV", "S", "Class B"], report.Sections.Select(s => s.Name));
+        Assert.Contains(report.Sections[0].Lines, l => l == "Size: 2 × 50 µm, as stated");
+        Assert.Contains(report.Sections[0].Lines, l => l.StartsWith("Source:") && l.Contains("the conjugate of TSTFET (A)'s input"));
+        Assert.Contains(report.Card.Validity, v => v.StartsWith("Neither model has intrinsic access"));
+        foreach (var (m, _, _) in ModelComparison.DeltaMetrics)
+            Assert.All(report.Sections[3].Data[m].RealValues, v => Assert.True(Math.Abs(v) < 1e-9, $"Δ{m} {v}"));
     }
 
     /// <summary>A part declared (d g s) whose netlist places <paramref name="cmodel"/> at N × W.</summary>

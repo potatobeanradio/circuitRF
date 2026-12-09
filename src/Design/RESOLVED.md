@@ -34347,3 +34347,25 @@ conditions. Either model can be a `.cmodel` or a model folder. Three decisions i
 
 Gate: `ValidateModelFolderTests.AModel_ComparedWithAPartHoldingIt_DiffersNowhere`. A part that places the very
 `.cmodel` it is compared with differs by under 1e-6 in S VSWR and in every class difference.
+
+### Added the same day: DC-IV, a power sweep at the class load, no document, and S at the chart's edge
+
+- **The VSWR between two near-lossless reflections is drawn but not graded.** A FET's input well below its band is almost
+  pure capacitance (|S11| about 0.99), and there the VSWR between two answers is set by the ratio of two small
+  resistances: two inputs whose reactances differ by a few percent and whose resistances differ by a few ohms read a
+  VSWR above 8 with |ΔS11| of about a hundredth. The number is correct. It says that a narrow match made on one model would be badly off for the other there, but it graded a model
+  pair by a frequency nobody matches at. Where either |S| is above validation's `NearLossless` (0.95), the VSWR is still
+  plotted and listed, with |ΔS| plotted beside it, and the grade is taken over the other frequencies.
+- **The power sweep is at the class load itself**, the same impedance and harmonics for both models, driven 3 dB past the
+  loadpull's compression. The small-signal tickle step the sweep starts from is dropped from the curves: it sits tens of
+  dB below the ramp and stretched the power axis.
+- **With no `.cmc`, the composed model's base size places both models.** Left alone, a part sits at its own default size
+  beside it. On the first run that made one model draw the stated Idq at a visibly different Vgs from the other, with
+  about twice the peak gm, and nothing in the report showed why. Two parts with no stated size each keep their default, and the Conditions
+  line says so. Without data, R_opt takes Imax from model A's largest current on the DC-IV grid.
+- **The DC-IV grid compares at the same terminal voltages**, unlike the RF sections, which bias each model at its own Vgs
+  for a measured Idq. A threshold difference therefore shows up here as a current difference, which is what this
+  section is for.
+
+Gates: the same test (DC-IV ΔId exactly 0, and each power-sweep step identical), and
+`TwoModels_ComparedWithNoDocument_TakeTheStatedConditions`.

@@ -96,6 +96,12 @@ public sealed record ReportOptions
     public double PinStep { get; init; } = 1;
     public double PinMax { get; init; } = 40;
     public double Compression { get; init; } = 3;
+    /// <summary>A comparison's quiescent drain current, A: each model is biased at the gate voltage at which it draws this at
+    /// the drain voltage; null takes the stated gate voltage or the measurement's. Not stored with the document.</summary>
+    public double? Idq { get; init; }
+    /// <summary>A comparison's DC-IV grid: gate voltages <c>Lo</c> to <c>Hi</c> by <c>Step</c>, drain voltages 0 to
+    /// <c>VdsMax</c>; null takes the I–V data's span, else one around the bias. Not stored with the document.</summary>
+    public (double Lo, double Hi, double Step, double VdsMax)? DcivGrid { get; init; }
 
     public static ReportOptions Default { get; } = new();
 
