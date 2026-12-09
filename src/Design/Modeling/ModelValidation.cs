@@ -343,14 +343,20 @@ public static class ModelValidation
     public static ValidationResult Run(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
                                        string cmodelPath, ValidationSettings settings, string work, RunControl? rc = null)
     {
-        var model = CmodelFile.Read(cmodelPath);
-        var whole = new Context(Path.GetFullPath(cmcPath), doc, data, cmodelPath, model, settings, work, rc);
+        // A model FOLDER is a part placed by its own netlist — a device a worker evaluates, say — measured by the same benches.
+        var part = Directory.Exists(cmodelPath) ? ValidationPart.Open(cmodelPath) : null;
+        var model = part is null ? CmodelFile.Read(cmodelPath) : null;
+        var whole = new Context(Path.GetFullPath(cmcPath), doc, data, cmodelPath, model, settings, work, rc) { Part = part };
         var items = new List<ValidationItem>();
         var notes = new List<string>();
+        if (part is not null)
+            notes.Add($"The model is the part {part.Cell}, placed at the device plane by its own netlist: what reads a composed model's own " +
+                      "equations — data at the intrinsic plane, pulsed I–V — is not validated." +
+                      (part.HasN && part.HasW ? "" : $" It declares no {(part.HasN ? "W" : part.HasW ? "N" : "N or W")}, so it is placed at its own size there."));
         // The charges, the C–V slices and every intrinsic-plane comparison de-embed the data with the DOCUMENT's network; a
         // model exported from a refit network read against a document still holding the old one reads Red there while its
         // S is Green (review 7). Said, so nobody refits charges that were never wrong.
-        if (NetworkDiffers(cmcPath, doc, model))
+        if (model is not null && NetworkDiffers(cmcPath, doc, model))
             notes.Add("The model's extrinsic network is not the document's: the Charge and C–V sections de-embed the data with the " +
                       "document's network, so they compare the model with data its own network would not give. Validate against " +
                       "the document the model was exported from.");
@@ -405,6 +411,12 @@ public static class ModelValidation
                 else items.Add(size is null ? item : item with { Size = size, HeldOut = held is not null && size.Same(held) });
             }
             catch (ModelingException ex) { notes.Add($"{set.Name}: not validated — {ex.Message}"); }
+            // A part's device worker that refuses one set refuses every set (a missing parameter, a library it cannot
+            // load): the run is refused with the worker's own sentence. A parallel sweep hands it back wrapped.
+            catch (Exception ex) when (WorkerRefusal(ex) is { } refusal)
+            {
+                throw new ModelingException("model validate", refusal.Message);
+            }
         }
         return new ValidationResult(cmodelPath, items, notes);
     }
@@ -435,16 +447,23 @@ public static class ModelValidation
     }
 
     internal sealed record Context(string CmcPath, CmcDocument Doc, IReadOnlyDictionary<string, NormalisedData> Data,
-                                   string ModelPath, ComposedModel Model, ValidationSettings Settings, string Work, RunControl? Rc)
+                                   string ModelPath, ComposedModel? Composed, ValidationSettings Settings, string Work, RunControl? Rc)
     {
         public string Dir => Path.GetDirectoryName(CmcPath)!;
+
+        /// <summary>The model part validated in place of a composed model, or null (a <c>.cmodel</c>).</summary>
+        public ValidationPart? Part { get; init; }
+
+        /// <summary>The composed model; refused for a model part, which an item reading a model's own equations cannot use.</summary>
+        public ComposedModel Model => Composed ?? throw new ModelingException(StepName,
+            "this needs a composed model's own equations, and the model validated is a part placed by its netlist.");
         /// <summary>In a document over several sizes, the size this item places the model at (MC-FAM R-mcfam-9).</summary>
         public DeviceSize? At { get; init; }
 
         /// <summary>The device validated: the item's size in a family; else the DOCUMENT's periphery, which is the measured
         /// device's, when it has one — so a family model validated against another size's data is placed at that size (PK-6
         /// R-pk6-1) — else the model's.</summary>
-        public int N => At?.Fingers ?? Doc.BasePeriphery?.Fingers ?? Model.BasePeriphery.Fingers;
+        public int N => At?.Fingers ?? Doc.BasePeriphery?.Fingers ?? Composed?.BasePeriphery.Fingers ?? 1;
 
         /// <summary>The unit width placed, metres, or null when it is the model's own W0.</summary>
         public double? W => (At?.UnitWidth ?? (Doc.BasePeriphery is { } bp ? CmodelFile.UnitWidthMetres(bp.UnitWidth) : null)) is { } w
@@ -452,7 +471,12 @@ public static class ModelValidation
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;
         public IntrinsicResult Intrinsic => _intrinsic ??= new IntrinsicExtraction(CmcPath).Run(Doc, Data, rc: Rc);
-        public string Device(bool intrinsic, string g, string d, string s = "0") => ValidationBench.Device(ModelPath, N, intrinsic, g, d, s, w: W);
+        public string Device(bool intrinsic, string g, string d, string s = "0") => Part is { } part
+            ? intrinsic
+                ? throw new ModelingException(StepName, "the data is stated at the intrinsic plane, and a model part is placed at the device plane by its netlist.")
+                : ValidationBench.Device(part, At?.Fingers ?? Doc.BasePeriphery?.Fingers, g, d, s,
+                                         At?.UnitWidth ?? (Doc.BasePeriphery is { } bp ? CmodelFile.UnitWidthMetres(bp.UnitWidth) : null))
+            : ValidationBench.Device(ModelPath, N, intrinsic, g, d, s, w: W);
     }
 
     private static NormalisedData DataOf(Context ctx, CmcDataSet set) =>
@@ -733,6 +757,11 @@ public static class ModelValidation
     }
 
     // ── DC I–V ────────────────────────────────────────────────────────────────
+
+    /// <summary>The device worker's refusal inside <paramref name="ex"/>, directly or as a parallel sweep wraps it.</summary>
+    private static Core.Devices.External.ExternalDeviceException? WorkerRefusal(Exception ex) =>
+        ex as Core.Devices.External.ExternalDeviceException ??
+        (ex as AggregateException)?.Flatten().InnerExceptions.OfType<Core.Devices.External.ExternalDeviceException>().FirstOrDefault();
 
     private static ValidationItem Dc(Context ctx, CmcDataSet set)
     {
@@ -1610,7 +1639,10 @@ public static class ModelValidation
     }
 
     /// <summary>The ambient a test ran at and how the model heats itself there: Rth at that ambient, or isothermal.</summary>
-    internal static string Ambient(Context ctx, IEnumerable<double> ambientC) => Ambient(ctx.Model.Thermal, ambientC);
+    internal static string Ambient(Context ctx, IEnumerable<double> ambientC) => ctx.Part is { } part
+        ? $"Ambient: {Values([.. ambientC.Where(double.IsFinite).Select(x => Math.Round(x, 2)).Distinct().Order()], "°C")}; " +
+          $"self-heating as the part {part.Cell} computes it"
+        : Ambient(ctx.Model.Thermal, ambientC);
 
     internal static string Ambient(ModelThermal? thermal, IEnumerable<double> ambientC)
     {

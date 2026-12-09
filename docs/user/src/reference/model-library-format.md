@@ -50,6 +50,7 @@ sits beside it, so a tool that does not read `.cnl` can take a `.va` directly.
       part.cpart               required; its presence makes this a model folder
       <PartNumber>.cnl         required; the netlist that runs
       .ccell                   the cell's own file
+      device-provider.json     optional; the worker that evaluates a compiled device the .cnl names
       schematic/<PartNumber>.csch
       symbol/<PartNumber>.csym
       models/                  .va and every file it includes, .cmodel, .sNp, SPICE files a SpiceModel names
@@ -63,6 +64,7 @@ sits beside it, so a tool that does not read `.cnl` can take a `.va` directly.
 | `part.cpart` | Yes | What finds and describes the part ([below](#cpart)). |
 | `<PartNumber>.cnl` | Yes | The netlist that runs ([below](#cnl)). |
 | `.ccell` | No | The cell file every circuitRF cell has. Export to Library writes it. |
+| `device-provider.json` | When used | The worker for a compiled device the `.cnl` places as an `ExtDevice` ([below](#worker)). |
 | `schematic/` | No | The schematic the `.cnl` was extracted from. Export writes it so the model can be opened and edited; nothing reads it to run. A model written by hand or by script may leave it out. |
 | `symbol/` | When `Glyph` is empty | The part's symbol. With a `Glyph`, the part draws that glyph and needs no symbol. |
 | `models/` | When used | Every file a parameter in the `.cnl` names. |
@@ -242,6 +244,81 @@ a placed layout — is an S-parameter file in `models/` instead.
 **Verilog-A source needs a compiler wherever it runs.** A `.va` ships as source; anyone who places the model
 needs a Verilog-A compiler, as for any [Verilog-A part](components.html#veriloga). A model can ship compiled
 instead, with no source, as the next section describes.
+
+## Models a worker evaluates {#worker}
+
+A model folder may place a device that a separate worker program evaluates: an `ExtDevice` line in the `.cnl`,
+naming a provider and a device type. The folder carries the worker's description itself, as
+`device-provider.json` beside `part.cpart`, in the same form a kit uses
+([PDK Integration](pdk-integration.html)). The `.cnl` names the provider by the short name that file gives:
+
+```
+TSTFET200/
+  part.cpart
+  device-provider.json         { "provider": "tstfet", "workers": [ { "platform": "any",
+                                   "command": "centry_worker",
+                                   "arguments": [ "models/fet.dll", "models/map.json" ] } ] }
+  TSTFET200.cnl                ExtDevice:X1 gi di s Provider=tstfet Type=FET_CORE NOF=N UGW=W
+  models/
+    fet.dll
+    map.json
+```
+
+When the part runs, an `ExtDevice` whose provider is the name in the folder's own `device-provider.json` is
+evaluated by the worker that file describes, wherever the library sits. Its arguments resolve against the model
+folder, so the library can be moved or copied whole. A bare command such as `centry_worker` is the helper
+circuitRF ships. Two model folders that use the same short name still get a worker each.
+**Settings ▸ Security & Permissions ▸ External Device Workers** applies here too: with workers turned off, the part
+is refused.
+
+### The map file {#worker-map}
+
+`centry_worker` takes two arguments: the compiled library and a map file. The library carries neither its entry
+point's name nor any parameter defaults, so the map supplies them:
+
+```json
+{
+  "entry": "model_entry",
+  "callbacks": {},
+  "models": {
+    "FET_CORE": {
+      "defaults":    { "NOF": 2, "UGW": 7.5e-5, "GAIN": 1 },
+      "arguments":   { "T": "TEMPK" },
+      "temperature": [ "TEMPK" ]
+    }
+  }
+}
+```
+
+| Key | What it says |
+|---|---|
+| `entry` | The library's exported entry point. |
+| `callbacks` | Which math function serves each callback slot the library calls: `exp log log10 sqrt sqr sin cos tan sinh cosh tanh abs pow atan2 max min message`. A slot left out is a trap: an evaluation that reaches it fails, naming the slot. |
+| `models.<type>` | One section per device type, keyed by the name the `.cnl` gives as `Type=`. |
+| `defaults` | A value for every parameter the instance may leave out. |
+| `arguments` | An argument of the library's parameter function whose name differs from the parameter that feeds it: `"T": "TEMPK"` gives the argument `T` the value of `TEMPK`. |
+| `temperature` | Arguments that take the device temperature in kelvin unless the instance sets them. |
+
+`defaults`, `arguments` and `temperature` may also sit at the top level, for every model.
+
+**Where an argument's value comes from.** Each argument of the parameter function takes, in this order:
+1. the instance's own value;
+2. for a `temperature` argument, the device temperature;
+3. the map's default.
+
+With none of these the part is **refused, naming the argument**. Read the library's parameter names and argument
+names before writing the map. A name the library's parameter function uses but the model's parameter list does
+not, such as a temperature argument, needs an `arguments` entry. Set `CRF_WORKER_LOG` to see each argument the
+model was given, tagged `(default)` or `(temperature)` when the instance did not set it.
+
+**A part a designer can size.** Put the periphery parameters (fingers, unit width) in the `.ccell` and pass them
+through on the `ExtDevice` line (`NOF=N UGW=W`). Component Parameters then scales the device, and so does every
+linear element of the network around the core whose value the `.cnl` writes as an expression in `N` and `W`.
+
+**Grading it.** `circuitrf model validate fet.cmc --model <the part folder>` grades the part against measured
+data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's
+pins. If the measurement had a resistor the part does not, such as a gate-bias resistor in the test structure,
+grade a copy of the folder whose `.cnl` adds it.
 
 ## Compiled-only models {#compiled}
 

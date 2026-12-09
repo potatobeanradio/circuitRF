@@ -85,7 +85,7 @@ internal static class Model
         ("--symbol",         "name|path.csym",            ["export"]),
         ("--created",        "timestamp",                 ["export"]),
         ("--module",         "name",                      ["export"]),
-        ("--model",          "x.cmodel",                  ["validate", "report"]),
+        ("--model",          "x.cmodel|folder",           ["validate", "report"]),
         ("--cmc",            "doc.cmc",                   ["validate"]),
         ("--against",        "set,set",                   ["validate"]),
         ("--tolerance",      "Key=value",                 ["validate"]),
@@ -648,6 +648,8 @@ internal static class Model
         if (changed) options = ReportOptions.Parse(json, "report");
 
         string? model = a["--model"] is { } m ? Path.GetFullPath(m) : null;
+        if (model is not null && Directory.Exists(model))
+            return JsonRun.Fail(CliDiagnostics.ModelRefused("report", "a model folder (a part placed by its own netlist) is checked with model validate; the report reads a composed model's own equations, so it takes a .cmodel."));
         string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelValidationReport.DefaultFolder(path);
         var report = ModelValidationReport.Generate(path, model, options, rc);
         rc.ThrowIfCancellationRequested();

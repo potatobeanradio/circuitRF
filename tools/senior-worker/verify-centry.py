@@ -154,10 +154,22 @@ def main():
     r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {"Go": 0.002}})
     check("... and the instance can supply it", r.get("ok") is True, str(r))
     w.close()
+
+    # A temperature list written with whitespace before its ']' and followed by a key spelled like an argument:
+    # only the listed argument takes the device temperature, never one named after the list.
+    spaced = os.path.join(tmp, "map-spaced.json")
+    json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"},
+               "temperature": ["Tx"], "defaults": defaults}, open(spaced, "w"), indent=1)
+    w = start(spaced)
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}, "temperatureK": 350.0})
+    check("a temperature list ends at its bracket", r.get("ok") is True, str(r))
+    w.close()
     log.close()
 
     log_text = open(os.path.join(tmp, "worker.log")).read()
     check("the log names the unbound slot", "'crf_fake_unbound'" in log_text)
+    check("... a name after the temperature list takes its default, not the temperature",
+          "Cj=1e-12(default)" in log_text and "(temperature)" not in log_text)
     print("%d check(s) failed" % len(failures) if failures else "all checks passed")
     return 1 if failures else 0
 

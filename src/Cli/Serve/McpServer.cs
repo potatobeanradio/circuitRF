@@ -453,6 +453,19 @@ internal sealed class McpServer
                 "'~ value' at the instance's values, so a designer sizes the part without a simulation; an ordinary library " +
                 "cell states them in its .ccell, and export part carries them into the part. 'reference process-kits' " +
                 "(#kit-passives).\n" +
+                // A process kit's own compiled nonlinear model, run by a device worker, beside the fitted device.
+                "A kit's own compiled transistor model (native, beside the fitted part): a model part in a second category " +
+                "folder of the kit (e.g. Native/, its own Library submenu) — part.cpart and .ccell with the fitted part's " +
+                "pins and periphery parameters (N, W), a .cnl define block placing the compiled core as ExtDevice " +
+                "Provider=<short name> Type=<model> inside the linear network around it (NOF=N UGW=W passed through, every " +
+                "network value an expression in N and W so Component Parameters scales it), device-provider.json (command " +
+                "centry_worker, arguments [models/<library>, models/<map>.json]) and models/ holding both. The map file names " +
+                "the entry point, each model's parameter defaults, which arguments take the device temperature, and in " +
+                "'arguments' every parameter-function argument whose name differs from the parameter feeding it; a missing " +
+                "one refuses the part, naming it. Grade with model noun=validate path=<fet.cmc> model=<the part folder>; if " +
+                "the measurement had a resistor the part does not (a gate-bias resistor), grade a copy whose .cnl adds it. " +
+                "Only a library the user is licensed to run, and only while Settings allows external device workers. " +
+                "'reference model-library-format' (#worker, #worker-map).\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
                 "same number as its symbol's pin count; 'reference component-index' lists every type " +

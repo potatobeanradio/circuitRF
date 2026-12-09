@@ -248,6 +248,14 @@ moved is not offered, and Settings says so.
 In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 `part.cpart` names (`FET`, `R`, `C`, `L` or `D` for a diode, anode first), or else its own `symbol/`.
 
+A kit whose foundry ships a compiled nonlinear model can offer it beside the fitted device, as a **native**
+part. Put the part in a second category folder, such as `Native/`, and it shows as its own submenu. The part's
+`.cnl` places the compiled core as an `ExtDevice` inside the linear network around it. The folder carries its
+`device-provider.json`, and `models/` holds the library and its map file. Use the same pins and periphery
+parameters as the fitted part, so a designer can swap one for the other. [Models a worker
+evaluates](model-library-format.html#worker) has the folder and [the map file](model-library-format.html#worker-map).
+Run only a library you are licensed to run; it runs only while Settings allows external device workers.
+
 Then, with your own writing of a schematic and a test bench (`reference schematic`, `reference analyses`):
 
 | Run | Tools | Done when |

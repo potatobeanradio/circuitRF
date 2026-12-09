@@ -110,13 +110,16 @@ static inline int json_array_has(const char* js, size_t len, const char* key, co
     if (!p || *p != '[') return 0;
     size_t nlen = strlen(name);
     for (p++; p < e && *p != ']'; ) {
+        /* The closing bracket is tested AFTER the skip too: whitespace before it would otherwise step past it
+         * and go on matching strings that follow the array -- a key named like a listed entry included. */
         p = json_skip(p, e);
-        if (p < e && *p == '"') {
+        if (p >= e || *p == ']') break;
+        if (*p == '"') {
             const char* q = p + 1;
             while (q < e && *q != '"') { if (*q == '\\' && q + 1 < e) q++; q++; }
             if ((size_t)(q - p - 1) == nlen && !strncmp(p + 1, name, nlen)) return 1;
             p = q + 1;
-        } else if (p < e) p++;
+        } else p++;
     }
     return 0;
 }

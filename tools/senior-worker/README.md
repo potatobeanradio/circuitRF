@@ -269,6 +269,11 @@ copy circuitRF ships (`.exe` added on Windows); the arguments are the kit's own 
 { "provider": "mykit", "command": "centry_worker", "arguments": ["models.dll", "map.json"] }
 ```
 
+The manifest may also sit inside a model folder of a model library, beside `part.cpart`, with the library and
+map in its `models/`. The part's `.cnl` then places the device as an `ExtDevice` naming that short provider, and
+the run is served from that folder's manifest, wherever the library is (`docs/user/src/reference/model-library-format.md`,
+"Models a worker evaluates"). The network around the device is ordinary `.cnl` in the same define.
+
 It is **x86-64 everywhere**, because the libraries are: Windows on arm64 and macOS on Apple silicon
 run it translated. On macOS and Linux it loads the Windows library itself (`pe_image.c`: maps the
 sections, applies relocations, binds the C runtime and maths imports to local implementations, sets

@@ -191,7 +191,8 @@ public static class ExternalDeviceRegistry
     /// <summary>
     /// Resolvers circuitRF always offers, whatever a host has registered. Asked last.
     /// </summary>
-    public static readonly IExternalProviderResolver[] BuiltInResolvers = [new VerilogAFileResolver()];
+    public static readonly IExternalProviderResolver[] BuiltInResolvers =
+        [new VerilogAFileResolver(), new ModelFolderProviderResolver()];
 
     // ── lookup ────────────────────────────────────────────────────────────────
 

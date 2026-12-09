@@ -98,6 +98,8 @@ src/Core/Devices/External/VerilogACompiler.cs|The Verilog-A compiler did not fin
 src/Core/Devices/External/VerilogACompiler.cs|The Verilog-A compiler refused '{source}':{Environment.NewLine}{diagnostics}
 src/Core/Devices/External/VerilogACompiler.cs|The Verilog-A source '{source}' does not exist.
 src/Core/Devices/External/VerilogACompiler.cs|The compiled-model cache directory '{outDir}' could not be created, so the 
+src/Core/Devices/External/ModelFolderProviderResolver.cs|The model's worker description '{path}' could not be used: {problem}
+src/Core/Devices/External/ModelFolderProviderResolver.cs|The model's worker description '{path}' does not exist; the model folder it belongs to is incomplete.
 src/Core/Devices/External/VerilogAFileResolver.cs|The model file '{modelFile}' does not exist. Point the component's model file at 
 src/Core/Devices/MatchModel.cs|Match: ladder element '{e.Name}' has the unusable value {e.Value}. 
 src/Core/Devices/Microstrip/KlopfensteinTaper.cs|Klopfenstein taper: GammaMax={gammaMax:G6} must be strictly less than 

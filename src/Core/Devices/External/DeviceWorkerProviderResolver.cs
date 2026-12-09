@@ -187,6 +187,14 @@ public sealed class DeviceWorkerProviderResolver : IExternalProviderResolver
     /// this message. Getting here means it is not true on this one, and saying so is the difference
     /// between an answer and a puzzle.</para>
     /// </summary>
+    /// <summary>
+    /// Starts the worker <paramref name="manifest"/> names for this machine, registered as
+    /// <paramref name="name"/> — the launch every manifest goes through, whoever found it
+    /// (<see cref="ModelFolderProviderResolver"/>).
+    /// </summary>
+    public static IExternalDeviceProvider LaunchFor(string name, DeviceWorkerManifest manifest, Launcher? launcher = null)
+        => Launch(name, manifest, launcher ?? DeviceWorkerProvider.Launch);
+
     private static IExternalDeviceProvider Launch(
         string name, DeviceWorkerManifest manifest, Launcher launcher, string? library = null)
     {

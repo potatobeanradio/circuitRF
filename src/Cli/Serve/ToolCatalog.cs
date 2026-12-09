@@ -2061,7 +2061,7 @@ internal static class ToolCatalog
                 new("validate", ["model", "validate"],
                     [new("path", true, "The .cmc, or a .cmodel with cmc.")],
                     [
-                        new("model",     "--model",     OptKind.Path,      "With a .cmc: the .cmodel to validate. Default: the document's current state."),
+                        new("model",     "--model",     OptKind.Path,      "With a .cmc: the .cmodel to validate, or a model part folder (a part placed by its own netlist). Default: the document's current state."),
                         new("cmc",       "--cmc",       OptKind.Path,      "With a .cmodel: the .cmc whose data it is validated against."),
                         new("against",   "--against",   OptKind.StrList,   "Only these data sets."),
                         new("tolerance", "--tolerance", OptKind.StrRepeat, "Key=value: SMedian, S95, IvRelative, PowerDb, EfficiencyPoints, AmPmDegrees, ImpedanceVswr."),

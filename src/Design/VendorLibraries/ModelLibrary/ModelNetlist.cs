@@ -79,6 +79,45 @@ public static class ModelNetlist
         return ca is null || cb is null ? null : string.Equals(ca, cb, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The cells of the model folder at <paramref name="modelDir"/> as a RUN places them: every file reference resolved
+    /// against the folder, and a compiled device the netlist names by the folder's own worker description's provider
+    /// name served by that description (<see cref="Core.Devices.External.ModelFolderProviderResolver"/>) — so the netlist
+    /// never holds a machine's path and two folders that chose one short name still get a worker each. What a placed
+    /// part's extraction and a model validation both run; null with the reason when the netlist does not read.
+    /// </summary>
+    public static Library? ReadForRun(string modelDir, out string? problem)
+    {
+        if (Read(modelDir, out problem) is not { } read) return null;
+        var own = Core.Devices.External.ModelFolderProviderResolver.InFolder(modelDir, out string ownPath);
+        var lib = new Library(read.Name);
+        foreach (var cell in read.Cells)
+        {
+            var copy = new Cell(cell.Name) { Part = cell.Part };
+            copy.Ports.AddRange(cell.Ports);
+            copy.Parameters.AddRange(cell.Parameters);
+            copy.Variables.AddRange(cell.Variables);
+            copy.Corners.AddRange(cell.Corners);
+            copy.Limits.AddRange(cell.Limits);
+            foreach (var inst in cell.Instances)
+            {
+                var overrides = inst.Overrides.Select(o =>
+                    Core.Elaboration.FileReferences.Rebase(inst.Reference, o.Name, o.Expression, modelDir) is { } rebased
+                        ? new ParameterAssignment(o.Name, rebased, o.Unit) : o).ToList();
+                if (own is not null && inst.Reference.Equals("ExtDevice", StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < overrides.Count; i++)
+                        if (overrides[i].Name.Equals("Provider", StringComparison.Ordinal)
+                            && overrides[i].Expression.Trim().Trim('"').Equals(own.ProviderName, StringComparison.OrdinalIgnoreCase))
+                            overrides[i] = new ParameterAssignment("Provider",
+                                Core.Devices.External.ModelFolderProviderResolver.ProviderNameFor(ownPath), null);
+                copy.Instances.Add(new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, overrides)
+                    { RefNetBinding = inst.RefNetBinding });
+            }
+            lib.Cells.Add(copy);
+        }
+        return lib;
+    }
+
     private static string? Canonical(string text)
     {
         try

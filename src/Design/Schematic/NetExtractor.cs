@@ -2146,7 +2146,9 @@ public static class NetExtractor
         VendorLibraries.ModelLibrary.VendorModelRefs.Resolved r, Library lib, CellScope scope)
     {
         string part = r.Entry.Part;
-        var read = VendorLibraries.ModelLibrary.ModelNetlist.Read(r.ModelDir, out string? problem);
+        // As a run places them: file references against the folder, and a device the folder's own worker description
+        // serves named by that description (ModelNetlist.ReadForRun, which a model validation runs too).
+        var read = VendorLibraries.ModelLibrary.ModelNetlist.ReadForRun(r.ModelDir, out string? problem);
         if (read is null)
             return (null, $"the model '{part}' in the vendor library '{r.Library}' cannot run: its netlist {problem}.");
         string topName = r.Entry.Model!.Cell;
@@ -2174,11 +2176,8 @@ public static class NetExtractor
             if (cell.Name == topName) copy.Part = part;
             foreach (var inst in cell.Instances)
             {
-                var overrides = inst.Overrides.Select(o =>
-                    FileReferences.Rebase(inst.Reference, o.Name, o.Expression, r.ModelDir) is { } rebased
-                        ? new ParameterAssignment(o.Name, rebased, o.Unit) : o).ToList();
                 copy.Instances.Add(new Instance(inst.InstanceName,
-                    names.GetValueOrDefault(inst.Reference, inst.Reference), inst.NetBindings, overrides)
+                    names.GetValueOrDefault(inst.Reference, inst.Reference), inst.NetBindings, inst.Overrides)
                     { RefNetBinding = inst.RefNetBinding });
             }
             lib.Cells.Add(copy);

@@ -362,6 +362,13 @@ technologies folder, so removing the kit there deletes the link and nothing else
 moved is not offered, and Settings says so.</p>
 <p>In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 <code>part.cpart</code> names (<code>FET</code>, <code>R</code>, <code>C</code>, <code>L</code> or <code>D</code> for a diode, anode first), or else its own <code>symbol/</code>.</p>
+<p>A kit whose foundry ships a compiled nonlinear model can offer it beside the fitted device, as a <strong>native</strong>
+part. Put the part in a second category folder, such as <code>Native/</code>, and it shows as its own submenu. The part's
+<code>.cnl</code> places the compiled core as an <code>ExtDevice</code> inside the linear network around it. The folder carries its
+<code>device-provider.json</code>, and <code>models/</code> holds the library and its map file. Use the same pins and periphery
+parameters as the fitted part, so a designer can swap one for the other. <a href="model-library-format.html#worker">Models a worker
+evaluates</a> has the folder and <a href="model-library-format.html#worker-map">the map file</a>.
+Run only a library you are licensed to run; it runs only while Settings allows external device workers.</p>
 <p>Then, with your own writing of a schematic and a test bench (<code>reference schematic</code>, <code>reference analyses</code>):</p>
 <table>
 <thead>

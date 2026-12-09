@@ -75,6 +75,7 @@ sits beside it, so a tool that does not read <code>.cnl</code> can take a <code>
       part.cpart               required; its presence makes this a model folder
       &lt;PartNumber&gt;.cnl         required; the netlist that runs
       .ccell                   the cell's own file
+      device-provider.json     optional; the worker that evaluates a compiled device the .cnl names
       schematic/&lt;PartNumber&gt;.csch
       symbol/&lt;PartNumber&gt;.csym
       models/                  .va and every file it includes, .cmodel, .sNp, SPICE files a SpiceModel names
@@ -105,6 +106,11 @@ sits beside it, so a tool that does not read <code>.cnl</code> can take a <code>
 <td><code>.ccell</code></td>
 <td>No</td>
 <td>The cell file every circuitRF cell has. Export to Library writes it.</td>
+</tr>
+<tr>
+<td><code>device-provider.json</code></td>
+<td>When used</td>
+<td>The worker for a compiled device the <code>.cnl</code> places as an <code>ExtDevice</code> (<a href="#worker">below</a>).</td>
 </tr>
 <tr>
 <td><code>schematic/</code></td>
@@ -428,6 +434,94 @@ a placed layout — is an S-parameter file in <code>models/</code> instead.</p>
 <p><strong>Verilog-A source needs a compiler wherever it runs.</strong> A <code>.va</code> ships as source; anyone who places the model
 needs a Verilog-A compiler, as for any <a href="components.html#veriloga">Verilog-A part</a>. A model can ship compiled
 instead, with no source, as the next section describes.</p>
+<h2 id="worker">Models a worker evaluates</h2>
+<p>A model folder may place a device that a separate worker program evaluates: an <code>ExtDevice</code> line in the <code>.cnl</code>,
+naming a provider and a device type. The folder carries the worker's description itself, as
+<code>device-provider.json</code> beside <code>part.cpart</code>, in the same form a kit uses
+(<a href="pdk-integration.html">PDK Integration</a>). The <code>.cnl</code> names the provider by the short name that file gives:</p>
+<pre><code>TSTFET200/
+  part.cpart
+  device-provider.json         { &quot;provider&quot;: &quot;tstfet&quot;, &quot;workers&quot;: [ { &quot;platform&quot;: &quot;any&quot;,
+                                   &quot;command&quot;: &quot;centry_worker&quot;,
+                                   &quot;arguments&quot;: [ &quot;models/fet.dll&quot;, &quot;models/map.json&quot; ] } ] }
+  TSTFET200.cnl                ExtDevice:X1 gi di s Provider=tstfet Type=FET_CORE NOF=N UGW=W
+  models/
+    fet.dll
+    map.json
+</code></pre>
+<p>When the part runs, an <code>ExtDevice</code> whose provider is the name in the folder's own <code>device-provider.json</code> is
+evaluated by the worker that file describes, wherever the library sits. Its arguments resolve against the model
+folder, so the library can be moved or copied whole. A bare command such as <code>centry_worker</code> is the helper
+circuitRF ships. Two model folders that use the same short name still get a worker each.
+<strong>Settings ▸ Security &amp; Permissions ▸ External Device Workers</strong> applies here too: with workers turned off, the part
+is refused.</p>
+<h3 id="worker-map">The map file</h3>
+<p><code>centry_worker</code> takes two arguments: the compiled library and a map file. The library carries neither its entry
+point's name nor any parameter defaults, so the map supplies them:</p>
+<pre><code class="language-json">{
+  &quot;entry&quot;: &quot;model_entry&quot;,
+  &quot;callbacks&quot;: {},
+  &quot;models&quot;: {
+    &quot;FET_CORE&quot;: {
+      &quot;defaults&quot;:    { &quot;NOF&quot;: 2, &quot;UGW&quot;: 7.5e-5, &quot;GAIN&quot;: 1 },
+      &quot;arguments&quot;:   { &quot;T&quot;: &quot;TEMPK&quot; },
+      &quot;temperature&quot;: [ &quot;TEMPK&quot; ]
+    }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>entry</code></td>
+<td>The library's exported entry point.</td>
+</tr>
+<tr>
+<td><code>callbacks</code></td>
+<td>Which math function serves each callback slot the library calls: <code>exp log log10 sqrt sqr sin cos tan sinh cosh tanh abs pow atan2 max min message</code>. A slot left out is a trap: an evaluation that reaches it fails, naming the slot.</td>
+</tr>
+<tr>
+<td><code>models.&lt;type&gt;</code></td>
+<td>One section per device type, keyed by the name the <code>.cnl</code> gives as <code>Type=</code>.</td>
+</tr>
+<tr>
+<td><code>defaults</code></td>
+<td>A value for every parameter the instance may leave out.</td>
+</tr>
+<tr>
+<td><code>arguments</code></td>
+<td>An argument of the library's parameter function whose name differs from the parameter that feeds it: <code>&quot;T&quot;: &quot;TEMPK&quot;</code> gives the argument <code>T</code> the value of <code>TEMPK</code>.</td>
+</tr>
+<tr>
+<td><code>temperature</code></td>
+<td>Arguments that take the device temperature in kelvin unless the instance sets them.</td>
+</tr>
+</tbody>
+</table>
+<p><code>defaults</code>, <code>arguments</code> and <code>temperature</code> may also sit at the top level, for every model.</p>
+<p><strong>Where an argument's value comes from.</strong> Each argument of the parameter function takes, in this order:</p>
+<ol>
+<li>the instance's own value;</li>
+<li>for a <code>temperature</code> argument, the device temperature;</li>
+<li>the map's default.</li>
+</ol>
+<p>With none of these the part is <strong>refused, naming the argument</strong>. Read the library's parameter names and argument
+names before writing the map. A name the library's parameter function uses but the model's parameter list does
+not, such as a temperature argument, needs an <code>arguments</code> entry. Set <code>CRF_WORKER_LOG</code> to see each argument the
+model was given, tagged <code>(default)</code> or <code>(temperature)</code> when the instance did not set it.</p>
+<p><strong>A part a designer can size.</strong> Put the periphery parameters (fingers, unit width) in the <code>.ccell</code> and pass them
+through on the <code>ExtDevice</code> line (<code>NOF=N UGW=W</code>). Component Parameters then scales the device, and so does every
+linear element of the network around the core whose value the <code>.cnl</code> writes as an expression in <code>N</code> and <code>W</code>.</p>
+<p><strong>Grading it.</strong> <code>circuitrf model validate fet.cmc --model &lt;the part folder&gt;</code> grades the part against measured
+data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's
+pins. If the measurement had a resistor the part does not, such as a gate-bias resistor in the test structure,
+grade a copy of the folder whose <code>.cnl</code> adds it.</p>
 <h2 id="compiled">Compiled-only models</h2>
 <p>A model folder may place a compiled model (<code>.osdi</code>) with <strong>no Verilog-A source beside it</strong>. That is how a device
 maker publishes a model whose inside stays private: <a href="protected-models.html">Protected Models</a> says what to compile

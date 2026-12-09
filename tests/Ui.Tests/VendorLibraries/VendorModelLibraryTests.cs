@@ -154,6 +154,37 @@ public sealed class VendorModelLibraryTests : IDisposable
         Assert.Equal("check.model.netlist-not-schematic", Assert.Single(ModelFolderCheck.Validate(model)).Id);
     }
 
+    // 8 — a model folder that carries its own worker description: the compiled device its netlist names by the
+    // description's short provider name runs from THAT description, wherever the library sits.
+    [Fact]
+    public void AModelFoldersOwnWorkerDescription_ServesTheDeviceItsNetlistNames()
+    {
+        string model = WriteRlcModel(Path.Combine(_lib, "Native"), "TSTNAT1");
+        string cnl = ModelNetlist.PathOf(model);
+        string text = File.ReadAllText(cnl);
+        int end = text.IndexOf("end TSTNAT1", StringComparison.Ordinal);
+        File.WriteAllText(cnl, text[..end] + "  ExtDevice:X9 p1 p2 Provider=ownkit Type=DEV1\n" + text[end..]);
+        string manifest = Path.Combine(model, CircuitRF.Core.Devices.External.DeviceWorkerManifest.FileName);
+        File.WriteAllText(Path.Combine(model, ModelFolder.ModelsFolder, "lib.dll"), "");
+        File.WriteAllText(manifest,
+            """{ "provider": "ownkit", "workers": [ { "platform": "any", "command": "some_worker", "arguments": [ "models/lib.dll" ] } ] }""");
+
+        string ws = WorkspaceCreate.Create(_dir, "ws", null, vendorLibraries: [("Lib", _lib)]).WorkspaceDir;
+        var r = NetExtractor.Extract(Placed(SchematicDirOf(ws), Instance(VendorModelRefs.RefFor("Lib", "Native/TSTNAT1"))),
+                                     "tb", DiskCellResolver.Instance);
+        Assert.Empty(r.Conflicts);
+        var ext = Assert.Single(r.Library.Cells.SelectMany(c => c.Instances), i => i.Reference == "ExtDevice");
+        string name = ext.Overrides.Single(o => o.Name == "Provider").Expression;
+        Assert.Equal(CircuitRF.Core.Devices.External.ModelFolderProviderResolver.ProviderNameFor(manifest), name);
+
+        (string Name, string Command, IReadOnlyList<string> Args)? launched = null;
+        var resolver = new CircuitRF.Core.Devices.External.ModelFolderProviderResolver(
+            (n, c, a) => { launched = (n, c, a); return null!; });
+        resolver.Resolve(name);
+        Assert.Equal(name, launched!.Value.Name);
+        Assert.Equal(Path.Combine(model, ModelFolder.ModelsFolder, "lib.dll"), launched.Value.Args.Single());
+    }
+
     // ── fixture ───────────────────────────────────────────────────────────────
 
     /// <summary>
