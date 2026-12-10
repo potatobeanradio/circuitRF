@@ -24,8 +24,7 @@ electromagnetic solver** over the layout's own substrate stackup. **3D editor** 
 
 **📖 [Read the user documentation online](https://potatobeanradio.github.io/circuitRF/)**
 
-circuitRF is for RF practitioners or researchers who can't justify the cost of traditional tools (or find those tools too heavy for a quick investigation): **power-amplifier, LNA, and mixer designers; RF EDA and device-modeling engineers; antenna systems designers; academic researchers; and capable hobbyists.** It was built largely **AI-assisted** (see
-[AI-assisted development](#ai-assisted-development)).
+circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer and RF SIP designers; RF EDA and device-modeling engineers; antenna systems designers; academic researchers; and capable hobbyists.** It was built largely **AI-assisted** (see [AI-assisted development](#ai-assisted-development)).
 
 ## Features
 - schematic + circuit simulation (DC, S-param, HB, Loadpull, Envelope, Transient)
@@ -33,6 +32,7 @@ circuitRF is for RF practitioners or researchers who can't justify the cost of t
 - 2D layout editor (imports and exports Gerber, GDSII, OASIS, DXF, .kicad_pcb)
 - 3D geometry editor (imports / exports Step)
 - hierarchy for all cell view types (including 3D)
+- heterogeneous integration / Multi-Technology Assembly design
 - support for PDKs from 3rd party vendors
 - nonlinear FET modeling (and automated validation reports)
 - bondwire geometry editor and mutual inductance calculator
