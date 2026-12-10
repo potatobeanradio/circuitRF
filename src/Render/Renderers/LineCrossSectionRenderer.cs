@@ -353,18 +353,35 @@ public static class LineCrossSectionRenderer
 
         using var fill = new SKPaint { Color = pal.MaskFill, Style = SKPaintStyle.Fill, IsAntialias = true };
         using var stroke = new SKPaint { Color = pal.MaskStroke, Style = SKPaintStyle.Stroke, StrokeWidth = 1.25f, IsAntialias = true };
+        using var textFont = new SKFont(SkiaFonts.PlexRegular, 10.5f);
+        using var textPaint = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
 
         foreach (var dp in prob.DielectricPolygons)
         {
             if (dp.Outline.Count < 3) continue;
             using var path = new SKPath();
-            path.MoveTo(toX(dp.Outline[0].X), toY(dp.Outline[0].Y));
-            for (int i = 1; i < dp.Outline.Count; i++)
-                path.LineTo(toX(dp.Outline[i].X), toY(dp.Outline[i].Y));
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue;
+            for (int i = 0; i < dp.Outline.Count; i++)
+            {
+                float px = toX(dp.Outline[i].X);
+                float py = toY(dp.Outline[i].Y);
+                if (i == 0) path.MoveTo(px, py);
+                else path.LineTo(px, py);
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+                if (py < minY) minY = py;
+            }
             path.Close();
 
             canvas.DrawPath(path, fill);
             canvas.DrawPath(path, stroke);
+
+            // The mask's own permittivity, sitting on the coating so it is not the substrate's.
+            string matText = $"εr {dp.Material.EpsRRef:F2}  tanδ {dp.Material.TanDRef:F4}";
+            float right = Math.Min(maxX, clipRight) - 8f;
+            float left = Math.Max(minX, clipLeft);
+            if (right - left > textFont.MeasureText(matText) + 8f)
+                canvas.DrawText(matText, right, minY - 3f, SKTextAlign.Right, textFont, textPaint);
         }
 
         canvas.Restore();

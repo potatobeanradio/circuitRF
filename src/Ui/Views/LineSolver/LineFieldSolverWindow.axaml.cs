@@ -27,11 +27,6 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnCommitEnter, RoutingStrategies.Tunnel);
-        SizeChanged += (_, e) =>
-        {
-            if (this.FindControl<Border>("CrossSectionPane") is { } pane)
-                pane.MaxHeight = Math.Max(120, e.NewSize.Height / 3.0);
-        };
 
         void ApplyTheme()
         {

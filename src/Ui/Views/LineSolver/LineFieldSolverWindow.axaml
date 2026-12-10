@@ -75,6 +75,7 @@
             <Setter Property="Margin"              Value="0,0,1,0"/>
             <Setter Property="Padding"             Value="2,0"/>
             <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="FontWeight"          Value="Bold"/>
             <Setter Property="Background"          Value="Transparent"/>
             <Setter Property="BorderThickness"     Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -83,7 +84,8 @@
         <!-- A fixed unit, drawn inside the box and not part of the text you edit. -->
         <Style Selector="TextBlock.inunit">
             <Setter Property="FontSize"          Value="11"/>
-            <Setter Property="Opacity"           Value="0.55"/>
+            <Setter Property="FontWeight"        Value="Bold"/>
+            <Setter Property="Opacity"           Value="0.85"/>
             <Setter Property="Margin"            Value="4,0,6,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="IsHitTestVisible"  Value="False"/>
@@ -197,15 +199,15 @@
         </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="300,Auto,*" RowDefinitions="*,Auto,*">
-        <Border Grid.RowSpan="3" Classes="pane">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="*,2*">
+        <Border Grid.RowSpan="2" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Grid.IsSharedSizeScope="True">
                     <TextBlock Classes="panelhdr" Text="Specification"/>
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Structure"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
@@ -237,6 +239,14 @@
                                 <CheckBox Grid.Row="3" Grid.Column="1" IsVisible="{Binding CanCoat}"
                                           IsChecked="{Binding Coating}" Content="Solder mask"
                                           ToolTip.Tip="A conformal coating over the trace and the dielectric. The same line, with or without it."/>
+                                <StackPanel Grid.Row="4" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr"/></StackPanel>
+                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding CEr, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Relative permittivity of the solder mask."/>
+                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Loss tangent of the solder mask."/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -345,7 +355,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Dielectric"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
@@ -360,14 +370,8 @@
                                 <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="tan δ2"/></StackPanel>
                                 <TextBox Grid.Row="3" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondDielectric}"
                                          Text="{Binding TanD2, UpdateSourceTrigger=LostFocus}"/>
-                                <StackPanel Grid.Row="4" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr"/></StackPanel>
-                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
-                                         Text="{Binding CEr, UpdateSourceTrigger=LostFocus}"/>
-                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
-                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
-                                         Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"/>
-                                <StackPanel Grid.Row="6" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
-                                <ComboBox Grid.Row="6" Grid.Column="1"
+                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
+                                <ComboBox Grid.Row="4" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.DispersionChoices}"
                                           SelectedItem="{Binding SelectedDispersion}"
                                           ToolTip.Tip="Wideband Debye keeps εr and tan δ causal across the sweep. Constant holds them flat.">
@@ -377,8 +381,8 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
-                                <TextBox Grid.Row="7" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
+                                <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at.">
                                     <TextBox.InnerRightContent>
                                         <ComboBox Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
@@ -529,10 +533,8 @@
             </ScrollViewer>
         </Border>
 
-        <GridSplitter Grid.Column="1" Grid.RowSpan="3" Width="6" ResizeDirection="Columns"
-                      Background="Transparent"/>
-
-        <Border x:Name="CrossSectionPane" Grid.Column="2" Grid.Row="0" Classes="pane" MinHeight="120">
+        <Border x:Name="CrossSectionPane" Grid.Column="1" Grid.Row="0" Classes="pane" MinHeight="120"
+                Margin="4,4,4,2">
             <Grid RowDefinitions="Auto,*">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -578,10 +580,8 @@
             </Grid>
         </Border>
 
-        <GridSplitter Grid.Column="2" Grid.Row="1" Height="6" ResizeDirection="Rows"
-                      Background="Transparent"/>
-
-        <Border Grid.Row="2" Grid.Column="2" Classes="pane" ClipToBounds="True" MinHeight="140">
+        <Border Grid.Row="1" Grid.Column="1" Classes="pane" ClipToBounds="True" MinHeight="140"
+                Margin="4,2,4,4">
             <Grid RowDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal" Margin="2,0,0,4">
                     <ToggleButton Classes="plotpick" IsChecked="{Binding ShowImpedanceView}"

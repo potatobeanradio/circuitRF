@@ -379,44 +379,22 @@ public static class LineStructureCatalog
 
         double xOuterFoot = xc + 0.5 * w1 + side;
         double xOuterTop  = xc + 0.5 * w2 + 0.55 * side;
-        double xInnerTop  = Math.Max(xc - 0.5 * w2 - 0.55 * side, 0.0);
         double ext = Math.Max(extent, xOuterFoot + 4.0 * side);
 
-        // If spacing S is narrow compared to 2*C3, solder mask bridges smoothly between traces;
-        // otherwise it dips cleanly toward C1 in the centre trench.
-        bool dips = s > 2.2 * side;
-        double yMid = dips ? ySub : h1 + Math.Max(c1, t + 0.35 * Math.Max(c2, 2e-6));
-
-        var pts = new List<EmPoint>
+        // The coating bridges the pair at one height. A dip between the traces reads as a
+        // trench cut into the mask, and is not drawn.
+        var outline = new EmPoint[]
         {
             new(-ext, h1),
             new(+ext, h1),
             new(+ext, ySub),
             new(+xOuterFoot, ySub),
             new(+xOuterTop, yTop),
+            new(-xOuterTop, yTop),
+            new(-xOuterFoot, ySub),
+            new(-ext, ySub),
         };
-
-        if (xInnerTop > 1e-6)
-        {
-            pts.Add(new(+xInnerTop, yTop));
-            if (dips)
-            {
-                double xInnerFoot = Math.Max(xc - 0.5 * w1 - side, 1e-6);
-                pts.Add(new(+xInnerFoot, ySub));
-                pts.Add(new(-xInnerFoot, ySub));
-            }
-            else
-            {
-                pts.Add(new(0.0, yMid));
-            }
-            pts.Add(new(-xInnerTop, yTop));
-        }
-
-        pts.Add(new(-xOuterTop, yTop));
-        pts.Add(new(-xOuterFoot, ySub));
-        pts.Add(new(-ext, ySub));
-
-        polys.Add(new DielectricPolygon("SolderMask", pts, mat, Priority: 1));
+        polys.Add(new DielectricPolygon("SolderMask", outline, mat, Priority: 1));
     }
 
     private static void AddCpwgMask(
@@ -425,27 +403,17 @@ public static class LineStructureCatalog
         double c1, double c2,
         DispersiveDielectric mat)
     {
-        double yTop = h1 + t + Math.Max(c2, 2e-6);
-        double yGap = h1 + Math.Max(c1, 2e-6);
+        double yTop = h1 + Math.Max(t + Math.Max(c2, 2e-6), Math.Max(c1, 2e-6));
         double xExt = halfSignalExtent + d1 + gW;
-        double xGapIn  = halfSignalExtent + 0.25 * d1;
-        double xGapOut = halfSignalExtent + 0.75 * d1;
 
-        var pts = new EmPoint[]
+        // One flat coat over the pours, the gaps and the traces. Notches in the gaps are trenches.
+        var outline = new EmPoint[]
         {
             new(-xExt, h1),
             new(+xExt, h1),
             new(+xExt, yTop),
-            new(+xGapOut, yTop),
-            new(+xGapOut, yGap),
-            new(+xGapIn, yGap),
-            new(+xGapIn, yTop),
-            new(-xGapIn, yTop),
-            new(-xGapIn, yGap),
-            new(-xGapOut, yGap),
-            new(-xGapOut, yTop),
             new(-xExt, yTop),
         };
-        polys.Add(new DielectricPolygon("SolderMask", pts, mat, Priority: 1));
+        polys.Add(new DielectricPolygon("SolderMask", outline, mat, Priority: 1));
     }
 }
