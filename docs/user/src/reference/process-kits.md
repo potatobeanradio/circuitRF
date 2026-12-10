@@ -3,8 +3,8 @@ title: Process Kits
 slug: reference/process-kits.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Process Kits
-lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.
-keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout, airbridge, substrate via, Artwork, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP
+lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models, and the foundry's compiled model beside them as a native part - with the method step by step and the traps on the way.
+keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout, airbridge, substrate via, Artwork, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP, native part, native model, compiled model, worker, centry_worker, ExtDevice, model compare
 ---
 
 <nav class="toc">
@@ -13,6 +13,7 @@ keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout
 <li><a href="#what">What a process kit is</a></li>
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
+<li><a href="#native">Native parts: the foundry's compiled model</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#families">Transistor families and their layout</a></li>
 <li><a href="#traps">Traps</a></li>
@@ -30,7 +31,11 @@ A process kit is a folder holding one technology file (`.ctech`) that describes 
 completely, the transistor models fitted for it (`.cmodel`, in `models/`), the Model Composer documents
 that produced them (`.cmc`, in `fits/`), and each device published as a part (in `Devices/`). It is built from what a foundry gives its customers: the design manual, the
 model handbook, the readable text files in its tool kits, and the measurement data. Nothing the foundry
-encrypts or compiles is used.
+encrypts or compiles goes into the technology or a fitted model.
+
+A kit may also carry the foundry's own compiled nonlinear model of a device, as a [native part](#native)
+beside the fitted one (in `Native/`). circuitRF runs that library unmodified in a separate worker process; a
+designer chooses either part for each device.
 
 A kit is built from licensed documents and stays with the licensee. Each user builds their own from
 their own copy.
@@ -113,8 +118,9 @@ List what was delivered and sort it three ways:
 - **Measurement files**: DC-IV, multi-bias S-parameters, loadpull and power sweeps, intermodulation, noise.
 
 Encrypted model libraries, encrypted layout-generator code, binary layout databases and compiled model
-libraries are not used. They are not read, decrypted or executed: their formats are private to one tool and
-one kit version, and their licence covers that tool.
+libraries are not used to build the kit. None of them is decrypted, and none feeds the technology or a fit:
+their formats are private to one tool and one kit version, and their licence covers that tool. A compiled model
+library you are licensed to run can still be offered, unmodified, as a [native part](#native).
 
 | Tools | Done when |
 |---|---|
@@ -262,13 +268,7 @@ moved is not offered, and Settings says so.
 In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 `part.cpart` names (`FET`, `R`, `C`, `L` or `D` for a diode, anode first), or else its own `symbol/`.
 
-A kit whose foundry ships a compiled nonlinear model can offer it beside the fitted device, as a **native**
-part. Put the part in a second category folder, such as `Native/`, and it shows as its own submenu. The part's
-`.cnl` places the compiled core as an `ExtDevice` inside the linear network around it. The folder carries its
-`device-provider.json`, and `models/` holds the library and its map file. Use the same pins and periphery
-parameters as the fitted part, so a designer can swap one for the other. [Models a worker
-evaluates](model-library-format.html#worker) has the folder and [the map file](model-library-format.html#worker-map).
-Run only a library you are licensed to run; it runs only while Settings allows external device workers.
+A kit can also offer the foundry's compiled model of a device as a [native part](#native).
 
 Then, with your own writing of a schematic and a test bench (`reference schematic`, `reference analyses`):
 
@@ -281,6 +281,40 @@ Then, with your own writing of a schematic and a test bench (`reference schemati
 | The layout, DRC | Update Layout, then `check path=<layout>` | The FET and the passives draw without a violation; the unchecked rules are named |
 | The layout, LVS | `lvs path=<cell>` | Layout and schematic agree |
 | An EM setup on the stackup | `run analysis=em dryRun=true` | Reports the kit's stackup and no refusal |
+
+<h2 id="native">Native parts: the foundry's compiled model</h2>
+
+A fitted model is built from measurements. Some foundries also ship a compiled nonlinear model of each device. A
+kit can offer that model as a **native** part beside the fitted one. Neither part replaces the other. They use the
+same pins and periphery parameters, so a designer can swap one for the other on a placed device, and grading both
+against the same measurements shows where each one is better.
+
+```
+<kit>/
+  Devices/<device>/          the fitted part (step 8)
+  Native/<device>_Native/    the native part
+    part.cpart               names the device in Device, so it draws that device's artwork
+    <device>_Native.ccell    the periphery parameters, N and W
+    <device>_Native.cnl      the compiled core as an ExtDevice inside the linear network around it
+    device-provider.json     the worker that evaluates the core, usually centry_worker
+    models/                  the compiled library and its map file
+```
+
+The second category folder, `Native/`, shows as its own submenu under the kit in the Library palette.
+
+| To | Where it is described |
+|---|---|
+| Write the folder, the `ExtDevice` line and `device-provider.json` | [Models a worker evaluates](model-library-format.html#worker) |
+| Write the map file: the entry point, the parameter defaults, the temperature arguments | [The map file](model-library-format.html#worker-map) |
+| Understand how a compiled model runs, and allow it | [How a kit's models are evaluated](pdk-integration.html#models). It runs only while **Settings ▸ Security & Permissions ▸ External Device Workers** allows it. |
+| Grade it against measurements, with the statistics a fitted model gets | `model validate <device>.cmc --model <native part folder>` ([`model`](cli.html#model); the MCP server's `model` tool, `noun=validate`) |
+| Write its validation report | `model report <device>.cmc --model <native part folder>`: DC, S-parameters and large signal against measurement |
+| Compare it with the fitted model on the same benches | `model compare <device>.cmc --model <fitted .cmodel> --versus <native part folder>` |
+| Draw it on a layout | Name the device in `part.cpart`'s `Device`, as for [a second model](#step-8) |
+
+Run only a library you are licensed to run. circuitRF runs it unmodified and does not decrypt it. If the
+measurements include a resistor the part does not have, such as a gate-bias resistor in the test structure,
+grade a copy of the part folder whose `.cnl` adds it.
 
 <h2 id="rules">Design rules from a manual</h2>
 

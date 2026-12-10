@@ -37,7 +37,7 @@
   </div>
 
   <h1>Process Kits</h1>
-  <p class="lede">A semiconductor process described in a technology file, built from the foundry&#39;s own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models - with the method step by step and the traps on the way.</p>
+  <p class="lede">A semiconductor process described in a technology file, built from the foundry&#39;s own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models, and the foundry&#39;s compiled model beside them as a native part - with the method step by step and the traps on the way.</p>
 
 <nav class="toc">
 <h2>On this page</h2>
@@ -45,6 +45,7 @@
 <li><a href="#what">What a process kit is</a></li>
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
+<li><a href="#native">Native parts: the foundry's compiled model</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#families">Transistor families and their layout</a></li>
 <li><a href="#traps">Traps</a></li>
@@ -59,7 +60,10 @@ library, and says how to add any of them.</p>
 completely, the transistor models fitted for it (<code>.cmodel</code>, in <code>models/</code>), the Model Composer documents
 that produced them (<code>.cmc</code>, in <code>fits/</code>), and each device published as a part (in <code>Devices/</code>). It is built from what a foundry gives its customers: the design manual, the
 model handbook, the readable text files in its tool kits, and the measurement data. Nothing the foundry
-encrypts or compiles is used.</p>
+encrypts or compiles goes into the technology or a fitted model.</p>
+<p>A kit may also carry the foundry's own compiled nonlinear model of a device, as a <a href="#native">native part</a>
+beside the fitted one (in <code>Native/</code>). circuitRF runs that library unmodified in a separate worker process; a
+designer chooses either part for each device.</p>
 <p>A kit is built from licensed documents and stays with the licensee. Each user builds their own from
 their own copy.</p>
 <p>The technology file is an ordinary <code>.ctech</code> (<code>reference technology</code> lists every field). The MMIC
@@ -152,8 +156,9 @@ DRC deck, an LVS deck, a device-list text file.</li>
 <li><strong>Measurement files</strong>: DC-IV, multi-bias S-parameters, loadpull and power sweeps, intermodulation, noise.</li>
 </ul>
 <p>Encrypted model libraries, encrypted layout-generator code, binary layout databases and compiled model
-libraries are not used. They are not read, decrypted or executed: their formats are private to one tool and
-one kit version, and their licence covers that tool.</p>
+libraries are not used to build the kit. None of them is decrypted, and none feeds the technology or a fit:
+their formats are private to one tool and one kit version, and their licence covers that tool. A compiled model
+library you are licensed to run can still be offered, unmodified, as a <a href="#native">native part</a>.</p>
 <table>
 <thead>
 <tr>
@@ -374,13 +379,7 @@ technologies folder, so removing the kit there deletes the link and nothing else
 moved is not offered, and Settings says so.</p>
 <p>In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 <code>part.cpart</code> names (<code>FET</code>, <code>R</code>, <code>C</code>, <code>L</code> or <code>D</code> for a diode, anode first), or else its own <code>symbol/</code>.</p>
-<p>A kit whose foundry ships a compiled nonlinear model can offer it beside the fitted device, as a <strong>native</strong>
-part. Put the part in a second category folder, such as <code>Native/</code>, and it shows as its own submenu. The part's
-<code>.cnl</code> places the compiled core as an <code>ExtDevice</code> inside the linear network around it. The folder carries its
-<code>device-provider.json</code>, and <code>models/</code> holds the library and its map file. Use the same pins and periphery
-parameters as the fitted part, so a designer can swap one for the other. <a href="model-library-format.html#worker">Models a worker
-evaluates</a> has the folder and <a href="model-library-format.html#worker-map">the map file</a>.
-Run only a library you are licensed to run; it runs only while Settings allows external device workers.</p>
+<p>A kit can also offer the foundry's compiled model of a device as a <a href="#native">native part</a>.</p>
 <p>Then, with your own writing of a schematic and a test bench (<code>reference schematic</code>, <code>reference analyses</code>):</p>
 <table>
 <thead>
@@ -428,6 +427,62 @@ Run only a library you are licensed to run; it runs only while Settings allows e
 </tr>
 </tbody>
 </table>
+<h2 id="native">Native parts: the foundry's compiled model</h2>
+<p>A fitted model is built from measurements. Some foundries also ship a compiled nonlinear model of each device. A
+kit can offer that model as a <strong>native</strong> part beside the fitted one. Neither part replaces the other. They use the
+same pins and periphery parameters, so a designer can swap one for the other on a placed device, and grading both
+against the same measurements shows where each one is better.</p>
+<pre><code>&lt;kit&gt;/
+  Devices/&lt;device&gt;/          the fitted part (step 8)
+  Native/&lt;device&gt;_Native/    the native part
+    part.cpart               names the device in Device, so it draws that device's artwork
+    &lt;device&gt;_Native.ccell    the periphery parameters, N and W
+    &lt;device&gt;_Native.cnl      the compiled core as an ExtDevice inside the linear network around it
+    device-provider.json     the worker that evaluates the core, usually centry_worker
+    models/                  the compiled library and its map file
+</code></pre>
+<p>The second category folder, <code>Native/</code>, shows as its own submenu under the kit in the Library palette.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Where it is described</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Write the folder, the <code>ExtDevice</code> line and <code>device-provider.json</code></td>
+<td><a href="model-library-format.html#worker">Models a worker evaluates</a></td>
+</tr>
+<tr>
+<td>Write the map file: the entry point, the parameter defaults, the temperature arguments</td>
+<td><a href="model-library-format.html#worker-map">The map file</a></td>
+</tr>
+<tr>
+<td>Understand how a compiled model runs, and allow it</td>
+<td><a href="pdk-integration.html#models">How a kit's models are evaluated</a>. It runs only while <strong>Settings ▸ Security &amp; Permissions ▸ External Device Workers</strong> allows it.</td>
+</tr>
+<tr>
+<td>Grade it against measurements, with the statistics a fitted model gets</td>
+<td><code>model validate &lt;device&gt;.cmc --model &lt;native part folder&gt;</code> (<a href="cli.html#model"><code>model</code></a>; the MCP server's <code>model</code> tool, <code>noun=validate</code>)</td>
+</tr>
+<tr>
+<td>Write its validation report</td>
+<td><code>model report &lt;device&gt;.cmc --model &lt;native part folder&gt;</code>: DC, S-parameters and large signal against measurement</td>
+</tr>
+<tr>
+<td>Compare it with the fitted model on the same benches</td>
+<td><code>model compare &lt;device&gt;.cmc --model &lt;fitted .cmodel&gt; --versus &lt;native part folder&gt;</code></td>
+</tr>
+<tr>
+<td>Draw it on a layout</td>
+<td>Name the device in <code>part.cpart</code>'s <code>Device</code>, as for <a href="#step-8">a second model</a></td>
+</tr>
+</tbody>
+</table>
+<p>Run only a library you are licensed to run. circuitRF runs it unmodified and does not decrypt it. If the
+measurements include a resistor the part does not have, such as a gate-bias resistor in the test structure,
+grade a copy of the part folder whose <code>.cnl</code> adds it.</p>
 <h2 id="rules">Design rules from a manual</h2>
 <p>A manual states its rules as numbered rows: a description, a value, and a column saying <em>min</em>, <em>max</em> or
 <em>fixed</em>. Keep the manual's rule number as the rule's <code>Name</code>, so a DRC report and the manual use one name.

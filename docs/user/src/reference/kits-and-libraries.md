@@ -27,14 +27,15 @@ from what the folder holds.
 | | **PDK** | **Process kit** | **Vendor part library** |
 |---|---|---|---|
 | Made by | A foundry or a device maker | You, in circuitRF, from the foundry's documents and measurements | A maker of discrete components |
-| Gives you | Symbols, device models (often compiled), often a technology and PCells | Fitted transistor models published as devices, and a technology | SPICE or S-parameter parts, searchable by value and size |
+| Gives you | Symbols, device models (often compiled), often a technology and PCells | Fitted transistor models published as devices, optionally the foundry's compiled models as native parts beside them, and a technology | SPICE or S-parameter parts, searchable by value and size |
 | Carries a technology | Sometimes | Always | Never |
 | Shown in Manage Libraries as | PDK | Process kit | Vendor library |
 
 **A process kit is a PDK you build yourself.** A designer uses it exactly as they use a PDK. The
 differences are who built it and what it was built from. A foundry's PDK is read as the foundry
 delivered it. A process kit is a circuitRF folder holding one technology file, the models fitted for
-that process, and each device published as a part.
+that process, and each device published as a part. It may also carry the foundry's compiled model of a
+device as a [native part](process-kits.html#native), beside the fitted one.
 
 A **vendor part library** has no process behind it. It holds board parts such as capacitors and
 inductors, so adding one never changes a workspace's technology.
