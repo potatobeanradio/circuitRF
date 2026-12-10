@@ -66,8 +66,6 @@ public sealed partial class C3dEditorViewModel
     /// <summary>View ▸ Mesh Regions.</summary>
     [ObservableProperty] private bool _showMeshRegions = true;
 
-    private readonly HashSet<string> _hiddenPlaces = new(StringComparer.Ordinal);
-
     partial void OnShowHeatSourcesChanged(bool value) => Viewer.RequestFrame();
     partial void OnShowProbesChanged(bool value) => Viewer.RequestFrame();
     partial void OnShowMeshRegionsChanged(bool value) => Viewer.RequestFrame();
@@ -108,8 +106,8 @@ public sealed partial class C3dEditorViewModel
         => new(ShowEffectiveBlockLabels ? "✓ Labels" : "Labels", () => ShowEffectiveBlockLabels = !ShowEffectiveBlockLabels,
                Tip: "Each block's name at its corner. Off, only the selected block is labelled.");
 
-    /// <summary>Whether the place <paramref name="name"/> is drawn: its kind's switch, and its own row's tick.</summary>
-    public bool IsPlaceShown(string name) => !_hiddenPlaces.Contains(name);
+    /// <summary>Whether the place <paramref name="name"/> is drawn: its own row's tick, its saved <see cref="IC3dPlace.Hidden"/>.</summary>
+    public bool IsPlaceShown(string name) => !IC3dPlace.All(Document).Any(p => p.Hidden && p.Name == name);
 
     // brief-em3d-90 R-em3d90-2 — a thermal boundary's and a symmetry plane's tick are the VIEW's, as a place's is: neither
     // record has a Hidden in its file and should not gain one, so nothing is saved and nothing is undoable. A boundary's key
@@ -233,9 +231,6 @@ public sealed partial class C3dEditorViewModel
     /// <summary>Inserts a heat source, probe or mesh region: one undo entry.</summary>
     public void AddThermalPlace(object place)
     {
-        // a new place starts shown: a name handed out again (the lowest free one) must not inherit a deleted place's hidden tick
-        if (place switch { C3dHeatSource h => h.Name, C3dProbe p => p.Name, C3dMeshRegion m => m.Name, C3dEffectiveBlock b => b.Name, _ => null } is { } added)
-            _hiddenPlaces.Remove(added);
         switch (place)
         {
             case C3dHeatSource h:
@@ -271,9 +266,6 @@ public sealed partial class C3dEditorViewModel
                                    .Concat(ThermalPlaceNames()).Concat(NestedNames())
                                    .Where(n => !string.Equals(n, old, StringComparison.Ordinal));
         if (used.Contains(name, StringComparer.OrdinalIgnoreCase)) return $"This 3D view already has something named '{name}'.";
-        // the hidden set learns the new name BEFORE the edit rebuilds the tree (so its tick reads hidden), and keeps the old
-        // one, so an undo of the rename finds the place still hidden
-        if (_hiddenPlaces.Contains(old)) _hiddenPlaces.Add(name);
         ChangeRecords($"Rename {old} to {name}", d =>
         {
             foreach (var h in d.HeatSources.Where(h => h.Name == old)) h.Name = name;
@@ -625,10 +617,8 @@ public sealed partial class C3dEditorViewModel
     public string? PlotTemperatureOnFace(uint objectId, int face)
     {
         if (Viewer.Scene.Object(objectId) is not { } o || face < 0) return "There is no face under the cursor.";
-        // taking a face OFF is always allowed — a stale result must not pin its paint on — and only adding one is gated
-        if (!Viewer.IsTemperatureFace(o.Name, face) && PlotTemperatureRefusal() is { } why) return why;
-        PaintFace(o, face, 0, temperature: true);
-        return null;
+        // PlotOn gates adding a face (TemperaturePlotSetup) and always allows taking one off: a stale result must not pin its paint on
+        return PaintFace(o, face, 0, temperature: true);
     }
 
     /// <summary>
@@ -843,7 +833,7 @@ public sealed partial class C3dEditorViewModel
     {
         var sel = Viewer.Selection;
         string? thermalWhy = ThermalSetupRefusal();
-        string? plotWhy = PlotTemperatureRefusal();
+        var (plotSetup, plotWhy) = TemperaturePlotSetup();
         if (Viewer.SelectMode == Scene3DSelectMode.Face && sel.Count == 1 && sel[0].Face >= 0 && Viewer.Scene.Object(sel[0].Object) is { } o
             && o.Kind is not (Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Air) && BoxFaceOf(o) is null)
         {
@@ -853,7 +843,7 @@ public sealed partial class C3dEditorViewModel
             bool painted = Viewer.IsTemperatureFace(o.Name, fi);
             yield return new Viewer3DMenuItem((painted ? "✓ " : "") + "Plot Temperature", () => Report(PlotTemperatureOnFace(id, fi)),
                 Enabled: plotWhy is null || painted,
-                Tip: painted ? "Take the temperature off this face." : plotWhy ?? "Temperature on this face; again to take it off. Several faces accumulate.");
+                Tip: painted ? "Take the temperature off this face." : plotWhy ?? $"Temperature{FromSetup(plotSetup)} on this face; again to take it off. Several faces accumulate.");
             var now = ThermalBoundaryOn(face);
             string tip = thermalWhy ?? $"Writes setup '{ActiveSetupName}': a face no boundary names is insulated.";
             yield return new Viewer3DMenuItem("Thermal", Enabled: thermalWhy is null, Tip: tip, Children:
@@ -1248,11 +1238,14 @@ public sealed partial class C3dEditorViewModel
         return items;
     }
 
-    /// <summary>A place's row tick: the view's alone (a place has no Hidden in the file, and a hidden probe still reads).</summary>
-    public void SetPlaceShown(string name, bool shown)
+    /// <summary>Places' row ticks: their saved <see cref="IC3dPlace.Hidden"/>, as an object's tick is, in ONE undo entry (nothing when
+    /// none changes). Drawing only: a hidden probe still reads, and SerializeForRun clears it, so no result goes stale.</summary>
+    public void SetPlacesShown(IReadOnlyList<string> names, bool shown, string description)
     {
-        if (shown) _hiddenPlaces.Remove(name); else _hiddenPlaces.Add(name);
-        if (AllTreeItems().FirstOrDefault(t => t.Name == name && t.Kind is HeatSourceKind or ProbeKind or MeshRegionKind or EffectiveBlockKind or LumpedElementKind) is { } row) row.Sync(shown);
+        var set = names.ToHashSet(StringComparer.Ordinal);
+        if (!ChangeRecords(description, d => { foreach (var p in IC3dPlace.All(d).Where(p => set.Contains(p.Name))) p.Hidden = !shown; })) return;
+        foreach (var row in AllTreeItems().Where(t => set.Contains(t.Name) && t.Kind is HeatSourceKind or ProbeKind or MeshRegionKind or EffectiveBlockKind or LumpedElementKind))
+            row.Sync(shown);
         Viewer.RequestFrame();
     }
 

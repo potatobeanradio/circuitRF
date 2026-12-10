@@ -109,7 +109,7 @@ public static class LayoutConvert
         public StepExportView StepView = StepExportView.Auto;
 
         // brief-em3d-111 R-em3d111-3c — glTF export: the Export glTF dialog's options, one flag each.
-        public bool GltfAssembly, GltfFlags;
+        public bool GltfAssembly, GltfFlags, GltfNoLights;
         public string? GltfField;
 
         // --region: a glTF target's region name, or a picture source's pixel rectangle (brief-img-11 R-im11-1).
@@ -259,6 +259,7 @@ public static class LayoutConvert
                 case "--thicken-sheets": o.StepThicken = o.StepExportFlags = true; break;
                 case "--include-airbox": o.StepAirBox = o.StepExportFlags = true; break;
                 case "--gltf-assembly": o.GltfAssembly = o.GltfFlags = true; break;
+                case "--gltf-no-lights": o.GltfNoLights = o.GltfFlags = true; break;
                 case "--gltf-field" when i + 1 < args.Length: o.GltfField = args[++i]; o.GltfFlags = true; break;
                 case "--region" when i + 1 < args.Length: o.Region = args[++i]; break;
                 case "--design" when i + 1 < args.Length: o.Hzn.Design = args[++i]; break;
@@ -795,7 +796,7 @@ public static class LayoutConvert
         string input = Path.GetFullPath(o.Input!);
         var kind = DocumentKinds.Classify(input);
         if (kind != DocumentKind.ThreeD) return JsonRun.Fail(CliDiagnostics.ConvertGltfSource(o.Input!, DocumentKinds.Name(kind)));
-        return GltfConvert.Export(input, o.Output, o.GltfAssembly, o.GltfField, o.Region);
+        return GltfConvert.Export(input, o.Output, o.GltfAssembly, o.GltfField, o.Region, lights: !o.GltfNoLights);
     }
 
     /// <summary>A glTF path, binary or not (<c>.gltf</c> is refused as a target by name, D1).</summary>
@@ -1575,7 +1576,7 @@ public static class LayoutConvert
         Console.Error.WriteLine("              --assembly  --as-drawn  --thicken-sheets  --include-airbox  --schema ap214|ap242  --view 3d|layout  --tech <path.ctech>");
         Console.Error.WriteLine("       hertzon project (.hzn; -o <cell folder>):  --design <name> (when it holds several 3D designs)  --add-materials  --replace");
         Console.Error.WriteLine("       an import:  --crop x0,y0,x1,y1 (each with its unit: Crop to Rectangle on what was imported)");
-        Console.Error.WriteLine("       gltf target (-o <file>.glb; from a .c3d):  --gltf-assembly  --gltf-field <plot>  --region <name>");
+        Console.Error.WriteLine("       gltf target (-o <file>.glb; from a .c3d):  --gltf-assembly  --gltf-field <plot>  --region <name>  --gltf-no-lights");
         Console.Error.WriteLine("       hertzon target (-o <new>.hzn, or --into <project>.hzn; from a .c3d or a cell):  --design-name <name>");
         Console.Error.WriteLine("       --no-coalesce  keep a painted pour's individual strokes");
         Console.Error.WriteLine("       --arc-tolerance <len>  a gerber source's arc flattening, with its unit (default 1um)");

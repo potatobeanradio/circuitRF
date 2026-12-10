@@ -13,9 +13,18 @@
 // instance's own frame. A ROOT node carries the origin's translation and the Z-up → Y-up turn (−90° about x), so every viewer stands
 // the model up. Positions stay small floats, as the view keeps them, and the root's translation carries the large number in double.
 //
-// THE FIELD (R-em3d111-2) is a separate unlit mesh with linear COLOR_0. A vertex colour is interpolated between corners while the
-// view maps the VALUE per fragment, so each field triangle is subdivided — its channels interpolated as the GPU interpolates them,
-// which makes a new vertex's colour exactly the fragment's — until no edge spans more than 1/16 of the range, at most four levels.
+// THE FIELD (R-em3d111-2) is a separate unlit mesh coloured by a TEXTURE: one row of the colour map (FieldMapTexels wide, sRGB PNG,
+// sampled linearly, clamped) and TEXCOORD_0's u the vertex's place in the range. It was per-vertex COLOR_0, which the specification
+// has every viewer multiply in, but not every viewer does: one drew the field white. A base-colour texture every viewer reads, and
+// interpolating u is interpolating the VALUE, as the view does, not two colours. The view maps the value per fragment of the
+// interpolated CHANNELS, so each field triangle is still subdivided — its channels interpolated as the GPU interpolates them — until
+// no edge spans more than 1/16 of the range, at most four levels.
+//
+// LIGHTS. glTF's core has none, and the realistic view lights with an environment that no widely read extension carries. A
+// renderer that lights only with the file's own lights (a viewer's photoreal mode) drew the model black. So the file carries three
+// directional lights through KHR_lights_punctual — a key, a fill and a back light standing in for the Studio environment — in the
+// model's own frame, turned by the Look's Rotation and scaled by its Intensity. Off (GltfExportOptions.Lights) for a renderer that
+// brings its own environment, where they would light the model twice. The field's material is unlit, so they do not change it.
 //
 // DETERMINISTIC (R-em3d111-1g, gate 7): object order, first-use vertex order, lists rather than hash iteration, shortest round-trip
 // numbers and no timestamp — the same scene is the same bytes.
@@ -46,6 +55,8 @@ public sealed record GltfExportOptions
     public bool Assembly { get; init; }
     public GltfField? Field { get; init; }
     public GltfCamera? Camera { get; init; }
+    /// <summary>The three directional lights (KHR_lights_punctual): on by default, off for a renderer with its own environment.</summary>
+    public bool Lights { get; init; } = true;
 }
 
 /// <summary>What is exported: the scene, which of its objects are shown (by ID − 1), the elaboration it was built from (instance
@@ -78,7 +89,7 @@ public sealed class GltfExportResult
                        $"{Materials} material{(Materials == 1 ? "" : "s")}";
             if (InstanceNodes > 0) s += $"; {InstanceNodes} instance node{(InstanceNodes == 1 ? "" : "s")}, {Meshes} mesh{(Meshes == 1 ? "" : "es")}";
             s += Extensions.Count == 0 ? "; no extensions" : "; " + string.Join(", ", Extensions);
-            if (FieldTriangles >= 0) s += $"; field colours are per vertex; subdivided to {FieldTriangles:N0} triangles";
+            if (FieldTriangles >= 0) s += $"; field colours are a colour-map texture; subdivided to {FieldTriangles:N0} triangles";
             return s + ".";
         }
     }
@@ -92,7 +103,22 @@ public static class GltfExport
     public const int FieldLevels = 4;
 
     public const string Transmission = "KHR_materials_transmission", Ior = "KHR_materials_ior", Clearcoat = "KHR_materials_clearcoat",
-                        Volume = "KHR_materials_volume", Unlit = "KHR_materials_unlit";
+                        Volume = "KHR_materials_volume", Unlit = "KHR_materials_unlit", LightsPunctual = "KHR_lights_punctual";
+
+    /// <summary>The key light's illuminance, lux (glTF's unit for a directional light); the fill and the back light are shares of it.
+    /// Judged in one viewer's photoreal mode on a die-and-wires package: 1 lux was too dark, 3 shaded, 10 bright and the field's
+    /// colours starting to wash out. 3 is the shaded end; the Look's Intensity multiplies it (about 3.3 gives the bright 10).</summary>
+    public const double KeyLux = 3;
+
+    /// <summary>The lights: a name, the direction TOWARD the light in the model's own frame (z up, before the Look's Rotation), and
+    /// its share of <see cref="KeyLux"/>. A key above and in front on the left, a weaker fill from the right, and a back light
+    /// that picks out edges and wires against the background.</summary>
+    public static readonly IReadOnlyList<(string Name, Vector3 Toward, double Share)> LightRig =
+    [
+        ("Key light", Vector3.Normalize(new Vector3(-0.45f, -0.55f, 0.70f)), 1.0),
+        ("Fill light", Vector3.Normalize(new Vector3(0.75f, -0.35f, 0.35f)), 0.4),
+        ("Back light", Vector3.Normalize(new Vector3(0.25f, 0.85f, 0.45f)), 0.6),
+    ];
 
     /// <summary>R-em3d111-1g — <c>asset.generator</c>: circuitRF and the version every assembly carries from the repo-root VERSION
     /// file (STEP's originating system — one spelling).</summary>
@@ -176,7 +202,7 @@ public static class GltfExport
     {
         private readonly Scene3DModel _scene = source.Scene;
         private readonly GlbWriter _glb = new();
-        private readonly JsonArray _nodes = [], _meshes = [], _materials = [];
+        private readonly JsonArray _nodes = [], _meshes = [], _materials = [], _textures = [], _images = [], _samplers = [];
         private readonly List<MaterialKey> _materialKeys = [];
         private readonly SortedSet<string> _extensions = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _groupNodes = new(StringComparer.Ordinal), _instanceNodes = new(StringComparer.Ordinal);
@@ -245,11 +271,12 @@ public static class GltfExport
             long fieldTriangles = -1, capped = 0;
             if (options.Field is { } field) (fieldTriangles, capped) = Field(field);
             if (options.Camera is { } camera) Camera(camera);
+            JsonArray? lights = options.Lights ? Lights(source.Document?.Look) : null;
 
             if (_volumeNote)
                 _notes.Add("KHR_materials_volume's thickness is each object's smallest bounding-box extent: an approximation of the distance light travels through it.");
             if (fieldTriangles >= 0)
-                _notes.Add($"Field colours are per vertex; subdivided to {fieldTriangles:N0} triangles." +
+                _notes.Add($"Field colours are a colour-map texture; subdivided to {fieldTriangles:N0} triangles." +
                            (capped > 0 ? $" {capped:N0} reached the {FieldLevels}-level cap with an edge still spanning more than 1/16 of the range." : ""));
 
             var root = new JsonObject
@@ -261,7 +288,9 @@ public static class GltfExport
             };
             if (_meshes.Count > 0) root["meshes"] = _meshes;
             if (_materials.Count > 0) root["materials"] = _materials;
+            if (_textures.Count > 0) (root["textures"], root["images"], root["samplers"]) = (_textures, _images, _samplers);
             if (_cameras.Count > 0) root["cameras"] = _cameras;
+            if (lights is not null) root["extensions"] = new JsonObject { [LightsPunctual] = new JsonObject { ["lights"] = lights } };
             if (_extensions.Count > 0) root["extensionsUsed"] = new JsonArray([.. _extensions.Select(x => (JsonNode)x)]);
             byte[] bytes = _glb.Finish(root);
             return new GltfExportResult
@@ -537,7 +566,7 @@ public static class GltfExport
             var map = ColorMap3D.For(q);
             int channels = q.Array.Components * (q.Array.IsComplex ? 2 : 1);
             var positions = new List<Vector3>();
-            var colours = new List<Vector3>();
+            var uvs = new List<Vector2>();
             long capped = 0;
             var v = field.Vertices;
             for (int t = 0; t + 2 < v.Length; t += 3)
@@ -547,11 +576,21 @@ public static class GltfExport
             }
 
             int position = _glb.Vec3(positions, bounds: true);
-            int colour = _glb.Vec3(colours);
+            int uv = _glb.Vec2(uvs);
+            _images.Add(new JsonObject { ["bufferView"] = _glb.ImageView(MapTexture(map)), ["mimeType"] = "image/png" });
+            _samplers.Add(new JsonObject { ["magFilter"] = Linear, ["minFilter"] = Linear, ["wrapS"] = ClampToEdge, ["wrapT"] = ClampToEdge });
+            _textures.Add(new JsonObject { ["source"] = _images.Count - 1, ["sampler"] = _samplers.Count - 1 });
             _materials.Add(new JsonObject
             {
                 ["name"] = field.Name,
-                ["pbrMetallicRoughness"] = new JsonObject { ["baseColorFactor"] = new JsonArray(1.0, 1.0, 1.0, 1.0), ["metallicFactor"] = 0.0, ["roughnessFactor"] = 1.0 },
+                ["pbrMetallicRoughness"] = new JsonObject
+                {
+                    ["baseColorFactor"] = new JsonArray(1.0, 1.0, 1.0, 1.0), ["baseColorTexture"] = new JsonObject { ["index"] = _textures.Count - 1 },
+                    ["metallicFactor"] = 0.0, ["roughnessFactor"] = 1.0,
+                },
+                // the view draws a field from both sides, and its triangles are not wound one way: a region's boundary mixes them, and
+                // a single-sided material had a viewer cull about half of a pad's top (it speckled with what lay beneath)
+                ["doubleSided"] = true,
                 ["extensions"] = new JsonObject { [Unlit] = new JsonObject() },
             });
             _extensions.Add(Unlit);
@@ -561,7 +600,7 @@ public static class GltfExport
                 ["name"] = field.Name,
                 ["primitives"] = new JsonArray(new JsonObject
                 {
-                    ["attributes"] = new JsonObject { ["POSITION"] = position, ["COLOR_0"] = colour }, ["material"] = material, ["mode"] = 4,
+                    ["attributes"] = new JsonObject { ["POSITION"] = position, ["TEXCOORD_0"] = uv }, ["material"] = material, ["mode"] = 4,
                 }),
             });
             Node(new JsonObject { ["name"] = field.Name, ["mesh"] = _meshes.Count - 1 }, _root);
@@ -608,7 +647,41 @@ public static class GltfExport
             void Emit(double[] c, double t)
             {
                 positions.Add(new Vector3((float)c[0], (float)c[1], (float)c[2]));
-                colours.Add(LinearColour(map, t));
+                uvs.Add(new Vector2(MapU(t), 0.5f));
+            }
+        }
+
+        // ── the lights (KHR_lights_punctual) ──────────────────────────────────────────────────────────────────────────
+
+        /// <summary>The rig as lights and as nodes under the root: each node turned so its −z (where a directional light shines)
+        /// points from the light toward the model.</summary>
+        private JsonArray Lights(C3dLook? look)
+        {
+            double intensity = Math.Clamp(look?.Intensity ?? 1, 0, 10);
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)((look?.Rotation ?? 0) * Math.PI / 180));
+            var lights = new JsonArray();
+            foreach (var (name, toward, share) in LightRig)
+            {
+                lights.Add(new JsonObject
+                {
+                    ["name"] = name, ["type"] = "directional", ["color"] = new JsonArray(1.0, 1.0, 1.0), ["intensity"] = KeyLux * share * intensity,
+                });
+                var q = Quaternion.Normalize(turn * Toward(toward));
+                Node(new JsonObject
+                {
+                    ["name"] = name, ["rotation"] = new JsonArray(q.X, q.Y, q.Z, q.W),
+                    ["extensions"] = new JsonObject { [LightsPunctual] = new JsonObject { ["light"] = lights.Count - 1 } },
+                }, _root);
+            }
+            _extensions.Add(LightsPunctual);
+            return lights;
+
+            // the rotation taking +z onto `to` (so −z, the light's direction, onto −to); `to` is never straight down here
+            static Quaternion Toward(Vector3 to)
+            {
+                var axis = Vector3.Cross(Vector3.UnitZ, to);
+                float angle = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.UnitZ, to), -1f, 1f));
+                return axis.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
             }
         }
 
@@ -661,6 +734,29 @@ public static class GltfExport
         // System.Numerics is row-vector: row i is where axis i goes.
         var m = new Matrix4x4(r.X, r.Y, r.Z, 0, u.X, u.Y, u.Z, 0, b.X, b.Y, b.Z, 0, 0, 0, 0, 1);
         return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(m));
+    }
+
+    /// <summary>Texels in the field's colour-map texture: one per step of the 8-bit map, so sampling it linearly is the map.</summary>
+    public const int FieldMapTexels = 256;
+
+    private const int Linear = 9729, ClampToEdge = 33071;
+
+    /// <summary>The u at which the colour-map texture holds the map's colour at <paramref name="t"/> (0…1, clamped): the first texel's
+    /// centre at 0, the last's at 1, so a linear sampler never blends past either end.</summary>
+    public static float MapU(double t) => (float)((Math.Clamp(t, 0, 1) * (FieldMapTexels - 1) + 0.5) / FieldMapTexels);
+
+    /// <summary>The colour map as a <see cref="FieldMapTexels"/> × 1 PNG, texel k the map at k / (texels − 1), in sRGB — what a base-colour
+    /// texture is read as, and what the view shows.</summary>
+    public static byte[] MapTexture(ColorMap3D map)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(FieldMapTexels, 1, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
+        for (int k = 0; k < FieldMapTexels; k++)
+        {
+            var (r, g, b) = map.Sample(k / (float)(FieldMapTexels - 1));
+            bitmap.SetPixel(k, 0, new SkiaSharp.SKColor(r, g, b));
+        }
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     /// <summary>R-em3d111-2b — the colour map's colour at <paramref name="t"/> (sRGB, as the view shows it), decoded to the linear

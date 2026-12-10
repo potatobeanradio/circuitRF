@@ -1299,7 +1299,7 @@ public sealed class C3dPort
 /// NOT a port: it is excited by nothing and adds no row to S. Each value is an expression in the document's variables
 /// (<c>C = Ctune</c>), with the unit it was typed in; a value that is absent is not present in the element.
 /// </summary>
-public sealed class C3dLumpedElement
+public sealed class C3dLumpedElement : IC3dPlace
 {
     /// <summary>Unique across the document's objects, instances, ports and other records.</summary>
     public string Name { get; set; } = "";
@@ -1339,6 +1339,12 @@ public sealed class C3dLumpedElement
     /// geometry makes it. Written only when false.</summary>
     [DefaultValue(true)]
     public bool Model { get; set; } = true;
+
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }

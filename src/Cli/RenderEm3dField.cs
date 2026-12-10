@@ -510,7 +510,7 @@ internal static class RenderEm3dField
     private static string OnText(C3dFieldPlot plot) => plot.On switch
     {
         C3dFieldPlotOn.Surfaces => plot.IsTemperature ? "every exposed face" : "surfaces",
-        _ => $"{plot.Faces.Count} face{(plot.Faces.Count == 1 ? "" : "s")}",
+        _ => C3dFieldPlotFace.Summary(plot.Faces),
     };
 
     /// <summary>What <c>--list-fields</c> says a plot needs besides <c>--field</c>, or null for a ClipPlane plot (its own section).</summary>

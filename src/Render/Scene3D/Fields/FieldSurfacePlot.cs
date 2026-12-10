@@ -75,9 +75,23 @@ public static class FieldSurfacePlot
                 covered.Add(name);
             }
         }
+        // An object every face of which is named (a whole-object entry, object/*, or each face listed) is painted as All Faces paints
+        // one: its region's whole boundary, not nudged, standing in for the object (covered). Painted face by face, each face's paint
+        // floated a hair in front of the object's own face, and a viewer with a coarser depth buffer (an exported glTF) speckled them.
+        foreach (var g in faces.GroupBy(f => f.Object))
+        {
+            if (covered.Contains(g.Key) || scene.Objects.FirstOrDefault(o => o.Name == g.Key) is not { } so ||
+                g.Select(f => f.Face).Distinct().Count() < Math.Max(so.FaceNames.Count, 1)) continue;
+            var region = groups.Where(x => x.Name == g.Key && x.Dimension == 3).Select(x => x.Attribute).ToHashSet();
+            if (region.Count == 0) continue;
+            surfaces.Add(FieldSurfaces.RegionBoundary(vol.Mesh, array, region, origin, ct));
+            nudges.Add(Vector3.Zero);
+            objects.Add(g.Key);
+            covered.Add(g.Key);
+        }
         foreach (var f in faces)
         {
-            if (covered.Contains(f.Object)) continue;              // All Faces already paints it
+            if (covered.Contains(f.Object)) continue;              // All Faces, or the object whole, already paints it
             var region = groups.Where(g => g.Name == f.Object && g.Dimension == 3).Select(g => g.Attribute).ToHashSet();
             if (region.Count == 0 || scene.Objects.FirstOrDefault(o => o.Name == f.Object) is not { } so) continue;
             var tris = Scene3DFaces.Triangles(scene, so.Id, f.Face);
@@ -116,7 +130,10 @@ public static class FieldSurfacePlot
                 }
             }
         }
-        var wires = table is null ? [] : Wires(scene, table, step);
+        // A Faces plot that names a wire colours the wires it names, and no other: a wire's temperature is the run's T(s), so the
+        // plot's own choice of wires is the only way to see one alone. A plot that names none colours every wire the run has.
+        var named = faces.Select(f => f.Object).ToHashSet(StringComparer.Ordinal);
+        var wires = table is null ? [] : Wires(scene, table, step, table.Wires.Any(w => named.Contains(w.Wire)) ? named : null);
 
         var scale = Range(q, surfaces, wires, table, step);
         if (fixRange && steps.Count > 1)
@@ -132,7 +149,7 @@ public static class FieldSurfacePlot
             }
         scale ??= FieldColorScale.MinMax(q, []);
         string? note = surfaces.Count == 0 && wires.Count == 0
-            ? "Nothing is painted: right-click a face ▸ Plot Temperature, or View ▸ Temperature ▸ All Faces or On Clip Plane (turn the clip plane on)."
+            ? "Nothing is painted: right-click a face or an object ▸ Plot Temperature, or View ▸ Temperature ▸ All Faces or On Clip Plane (turn the clip plane on)."
             : null;
         return new FieldTemperatureBuild(surfaces, nudges, objects, reflections, wires, scale, covered, note);
     }
@@ -174,13 +191,15 @@ public static class FieldSurfacePlot
         return scale;
     }
 
-    /// <summary>R-em3d75-5 — every wire the table has T(s) for, coloured on the scene's own triangles.</summary>
-    public static List<FieldWireSurface> Wires(Scene3DModel scene, ThermalResultTable table, int step)
+    /// <summary>R-em3d75-5 — every wire the table has T(s) for, coloured on the scene's own triangles; with
+    /// <paramref name="only"/>, the wires it names alone.</summary>
+    public static List<FieldWireSurface> Wires(Scene3DModel scene, ThermalResultTable table, int step, IReadOnlySet<string>? only = null)
     {
         var list = new List<FieldWireSurface>();
         if (scene.Problem is not { } problem) return list;
         foreach (var w in table.Wires)
         {
+            if (only is not null && !only.Contains(w.Wire)) continue;
             if (scene.Objects.FirstOrDefault(o => o.Name == w.Wire) is not { } o ||
                 problem.Solids.FirstOrDefault(s => s.Name == w.Wire)?.Primitive is not Em3dSweep sweep) continue;
             var (first, count, offset) = Scene3DFaces.TrianglesAt(scene, o.Id);

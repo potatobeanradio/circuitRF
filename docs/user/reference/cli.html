@@ -2881,9 +2881,13 @@ are the same bytes when neither includes a camera.</p>
 <li>The source is a <code>.c3d</code>. What it shows is the document's own: an object the file hides is left out, and so are the
 air box, ports, boundaries and reference images.</li>
 <li><code>--gltf-assembly</code> writes each placed cell as a node that shares its meshes; without it everything is flattened.</li>
-<li><code>--gltf-field &lt;plot&gt;</code> adds a Surfaces or Faces field plot as an unlit mesh with per-vertex colours (at phase 0).
-<code>--region &lt;name&gt;</code> names the region a Surfaces plot of a volume quantity is drawn on, as <code>render --region</code> does. A
+<li><code>--gltf-field &lt;plot&gt;</code> adds a Surfaces or Faces field plot as an unlit, double-sided mesh coloured by a colour-map
+texture (at phase 0). An object the plot paints on every face, and a bond wire it colours, is left out: the field
+stands in for it, as in the 3D view. <code>--region &lt;name&gt;</code> names the region a Surfaces plot of a volume quantity is drawn on, as <code>render --region</code> does. A
 ClipPlane plot is refused.</li>
+<li>The file carries three directional lights (a key, a fill and a back light, through <code>KHR_lights_punctual</code>), turned by the
+Look's environment rotation and scaled by its intensity, so a renderer that lights only with the file's own lights does
+not draw the model black. <code>--gltf-no-lights</code> leaves them out, for a renderer that brings its own environment.</li>
 <li>The file carries the Look's camera when the document saves one (<em>Set Camera</em> in the Look panel), and no camera
 otherwise.</li>
 <li>circuitRF writes glTF and does not read it: a <code>.glb</code> or <code>.gltf</code> source is refused, and so is a <code>.gltf</code> target.</li>
@@ -2998,7 +3002,7 @@ otherwise.</li>
 <td>STEP export: the Export STEP dialog's choices, one flag each.</td>
 </tr>
 <tr>
-<td><code>--gltf-assembly</code>, <code>--gltf-field &lt;plot&gt;</code>, <code>--region &lt;name&gt;</code></td>
+<td><code>--gltf-assembly</code>, <code>--gltf-field &lt;plot&gt;</code>, <code>--region &lt;name&gt;</code>, <code>--gltf-no-lights</code></td>
 <td>glTF export: the Export glTF dialog's choices. See <a href="#convert-gltf">glTF</a>.</td>
 </tr>
 <tr>

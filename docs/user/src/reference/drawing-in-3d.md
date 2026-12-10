@@ -214,7 +214,9 @@ it, **Shift**-click adds or removes, **Esc** clears.
   **Properties** panel shows the selection's name, material, dimensions and position, every one of them
   editable. The eye buttons in its header **hide or show every row it lists**, records included — heat sources,
   probes, mesh regions, effective blocks, symmetry planes, thermal boundaries and field plots — as one undo step. An
-  object's tick is saved with the document; a record's tick (a place, a boundary, a plane) is this view's alone.
+  object's tick is saved with the document, and so is a place's (a heat source, a probe, a mesh region, an effective
+  block, a lumped element); a hidden place still takes part in a run, so hiding one leaves a result current. A
+  boundary's or a symmetry plane's tick is this view's alone.
 
 ## Snapping {#snapping}
 
@@ -1209,11 +1211,17 @@ The dialog offers:
 - **Flattened** or **Assembly**. With Assembly on, a placed cell is a node and its parts' meshes are written once,
   however often it is placed.
 - **Include camera**: the current view as the file's camera, so the other renderer opens on the same framing.
-- **Include field plot**: a drawn Surfaces or Faces plot as a separate mesh, coloured per vertex at the current
+- **Include lights** (on by default): three directional lights, a key, a fill and a back light, turned by the Look's
+  environment rotation and scaled by its intensity. glTF cannot carry the environment the realistic view lights with,
+  and a renderer that lights only with the file's own lights (a photoreal preview, for one) draws a model without them
+  black. Turn it off for a renderer that brings its own environment, where they would light the model twice. The
+  key light is 3 lux, a shaded look; raise the Look's intensity for a brighter one (about 3.3 gives 10 lux, where a
+  field's colours start to wash out).
+- **Include field plot**: a drawn Surfaces or Faces plot as a separate mesh, coloured by a colour-map texture at the current
   phase and range, with an *unlit* material so a renderer that honours it shows the colours unshaded, as the view
   does. The parts the plot stands in for are left out, as the view leaves them out. The view colours each pixel from
-  the field's value, but a file can only colour the corners of triangles, so the export divides each field triangle
-  until no edge spans more than a sixteenth of the colour range, up to four times. The summary says how many
+  the field's value, but a file carries the value only at the corners of triangles, so the export divides each field
+  triangle until no edge spans more than a sixteenth of the colour range, up to four times. The summary says how many
   triangles that made.
 
 The summary line counts the objects, triangles and materials and names the extensions the file will use, before
@@ -1572,7 +1580,11 @@ document, edited in the Properties Inspector (see {{anchor: em-3d.html#view|the 
 setup draws the temperature on every exposed face when it finishes, unless a temperature plot is already drawn. A Data
 Display opens only when the result holds a curve to plot (a sweep, Z_th or a line probe); a run with no probes and no sweep
 holds only single numbers, and the field is in the 3D view. After a run of the active thermal setup, right-click a face, *Plot Temperature*, to add that face to the temperature plot being drawn, or start one
-with it (again to take it off; several faces accumulate); *3D ▸ View ▸ Temperature ▸ All Faces* draws a plot on every
+with it (again to take it off; several faces accumulate). Right-click an object, or several selected objects or faces,
+in the view or in the object tree, and *Plot Temperature* adds every face of each object and each face picked, in one
+undo step; when all of them are shown already, it takes them off. With an EM setup active, the right-click *Plot
+Temperature* reads a thermal setup that has a result (the one a drawn temperature plot reads, otherwise the one run last),
+and the plot it makes is tied to that setup; the active setup does not change. *3D ▸ View ▸ Temperature ▸ All Faces* draws a plot on every
 exposed face, and *On Clip Plane* one on the clip plane's section — the way to see a channel under a field plate. The
 items are greyed, with the reason, when there is no thermal result or the model has changed since it ran. The colour
 range is the **true** minimum and maximum of what is painted — the peak is the answer, so it is never clipped — and the
@@ -1583,7 +1595,9 @@ another point: one control per swept variable, labelled with its value and unit 
 points as it passes them, and letting go keeps the point shown as the plot's *Solution*, one undo step. ◀ and ▶ move one point
 each. The probe table, the line plots and the hot spot follow it. Hover a painted face for the temperature there (interpolated, not the nearest
 node); a ring marks the **hot spot** with its temperature and its object. A bond wire whose run tabulated its temperature
-is coloured along its length, and hovering it names the wire and the distance along it.
+is coloured along its length, and hovering it names the wire and the distance along it. A plot that names a wire
+(right-click the wire, *Plot Temperature*) colours that wire and no other, so selecting two wires compares those two;
+a plot that names none colours every wire.
 
 **Along a line.** *Along…* on the toolbar (or *3D ▸ View ▸ Temperature ▸ Temperature Along…*) takes two points and plots
 the temperature between them, with both end temperatures and their difference — Rth by hand, with nothing added to the

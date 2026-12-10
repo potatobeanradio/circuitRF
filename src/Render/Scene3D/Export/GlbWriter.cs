@@ -48,6 +48,23 @@ public sealed class GlbWriter
         return Accessors.Count - 1;
     }
 
+    /// <summary>A VEC2 float accessor of <paramref name="values"/> (TEXCOORD_0).</summary>
+    public int Vec2(IReadOnlyList<Vector2> values)
+    {
+        var bytes = new byte[values.Count * 8];
+        for (int i = 0; i < values.Count; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(8 * i), values[i].X);
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(8 * i + 4), values[i].Y);
+        }
+        Accessor(View(bytes, ArrayBuffer), Float, values.Count, "VEC2");
+        return Accessors.Count - 1;
+    }
+
+    /// <summary>A buffer view holding an image's encoded bytes (<paramref name="bytes"/>), for an <c>images</c> entry: no target,
+    /// since it is neither vertex data nor indices (§5.11).</summary>
+    public int ImageView(byte[] bytes) => View(bytes, null);
+
     /// <summary>A SCALAR index accessor: UNSIGNED_SHORT when every index addresses fewer than 65,536 vertices, else UNSIGNED_INT.</summary>
     public int Indices(IReadOnlyList<uint> indices, int vertexCount)
     {
@@ -62,12 +79,14 @@ public sealed class GlbWriter
         return Accessors.Count - 1;
     }
 
-    private int View(byte[] bytes, int target)
+    private int View(byte[] bytes, int? target)
     {
         while (_bin.Length % 4 != 0) _bin.WriteByte(0);
         long offset = _bin.Length;
         _bin.Write(bytes);
-        BufferViews.Add(new JsonObject { ["buffer"] = 0, ["byteOffset"] = offset, ["byteLength"] = bytes.Length, ["target"] = target });
+        var view = new JsonObject { ["buffer"] = 0, ["byteOffset"] = offset, ["byteLength"] = bytes.Length };
+        if (target is { } t) view["target"] = t;
+        BufferViews.Add(view);
         return BufferViews.Count - 1;
     }
 

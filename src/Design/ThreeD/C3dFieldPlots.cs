@@ -84,11 +84,31 @@ public static class C3dDrivePower
     }
 }
 
-/// <summary>One face a <see cref="C3dFieldPlotOn.Faces"/> plot paints: <c>object/face</c>, and on a sheet the side shown.</summary>
+/// <summary>One face a <see cref="C3dFieldPlotOn.Faces"/> plot paints: <c>object/face</c>, and on a sheet the side shown; or
+/// <c>object/*</c>, every face of the object.</summary>
 public sealed class C3dFieldPlotFace
 {
-    /// <summary><c>object/face</c> — §6.4's naming, the scene's face name.</summary>
+    /// <summary>The face name that stands for every face of the object: <c>w3/*</c>. One entry per object, so it still covers
+    /// the object after an edit changes its faces; split at the last <c>/</c>, so an object whose name holds one reads too.</summary>
+    public const string EveryFace = "*";
+
+    /// <summary><c>object/face</c> — §6.4's naming, the scene's face name — or <c>object/*</c>.</summary>
     public string Face { get; set; } = "";
+
+    /// <summary>The entry for every face of <paramref name="objectName"/>.</summary>
+    public static C3dFieldPlotFace Whole(string objectName) => new() { Face = objectName + "/" + EveryFace };
+
+    /// <summary>The entry stands for every face of its object.</summary>
+    [JsonIgnore]
+    public bool IsWholeObject => Parts.Face == EveryFace;
+
+    /// <summary>A Faces plot's entries counted as a sentence says them: <c>3 faces</c>, <c>2 objects</c>, <c>2 objects, 1 face</c>.</summary>
+    public static string Summary(IReadOnlyList<C3dFieldPlotFace> faces)
+    {
+        int objects = faces.Count(f => f.IsWholeObject), single = faces.Count - objects;
+        static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
+        return objects == 0 ? Count(single, "face") : single == 0 ? Count(objects, "object") : $"{Count(objects, "object")}, {Count(single, "face")}";
+    }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public C3dFieldSide Side { get; set; }

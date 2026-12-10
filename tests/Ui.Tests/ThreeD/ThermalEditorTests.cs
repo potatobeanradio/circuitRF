@@ -168,6 +168,83 @@ public sealed class ThermalEditorTests : IDisposable
         Assert.Single(vm.Document.FieldPlots, p => p.IsTemperature);
     }
 
+    /// <summary>With an EM setup active, right-click ▸ Plot Temperature on an object reads the thermal setup that has a result and
+    /// pins the plot to it — the temperatures are a right-click away without switching setups — and the active setup stays.</summary>
+    [Fact]
+    public void PlotTemperatureWithAnEmSetupActive_ReadsTheThermalRun_AndPinsThePlotToIt()
+    {
+        var vm = Open(doc => doc.Setups.Add(EmSetupPersistence.ToEmbedded(new EmSetup { Name = "EM", Problem3D = Em3dProblemType.Driven })));
+        WriteRun(vm, (x, _, _) => 30 + x);
+        vm.SetActiveSetup("EM");
+        vm.Viewer.SelectMode = Scene3DSelectMode.Object;
+        vm.Viewer.SetSelection([Scene3DItem.OfObject(vm.Viewer.Scene.Objects.Single(o => o.Name == "block").Id)]);
+        var item = vm.DrawMenuItems().Single(i => i.Header == "Plot Temperature");
+        Assert.True(item.Enabled, item.Tip);
+        item.Run!();
+        var plot = Assert.Single(vm.Document.FieldPlots, p => p.IsTemperature);
+        Assert.Equal(("Hot", C3dFieldPlotOn.Faces, "block/*"), (plot.Setup, plot.On, Assert.Single(plot.Faces).Face));
+        Assert.Equal("EM", vm.ActiveSetupName);
+        // every face painted: the field stands in for the block (as All Faces does), so no face of it fights the paint for depth
+        uint block = vm.Viewer.Scene.Objects.Single(o => o.Name == "block").Id;
+        Until(() => vm.Viewer.View.FieldCovered.Length >= block && vm.Viewer.View.FieldCovered[block - 1], "the block was never covered by its paint");
+    }
+
+    /// <summary>A port ranks first in the pick, but not over a bond wire standing in front of it: a port sheet often lies under
+    /// the wires that land across it, and a (Shift-)click on such a wire picked the port. Away from the wire the port still wins.</summary>
+    [Fact]
+    public void AClickOnAWireInFrontOfAPort_PicksTheWire_AndThePortStillRanksFirstElsewhere()
+    {
+        var vm = Open(doc =>
+            {
+                doc.Setups.Add(EmSetupPersistence.ToEmbedded(new EmSetup { Name = "EM", Problem3D = Em3dProblemType.Driven }));
+                doc.Ports = [new C3dPort { Number = 1, Kind = Em3dPortKind.Lumped, Plane = C3dPlane.XY, Offset = 20 * Um,
+                                           Rect = new C3dRect { Min = new C3dPoint2(0, 20 * Um), Size = new C3dPoint2(20 * Um, 10 * Um) } }];
+            },
+            new C3dBox { Name = "pad", Material = "Gold", Min = new C3dPoint3(0, 30 * Um, 0), Size = new C3dPoint3(20 * Um, 20 * Um, 20 * Um) },
+            new C3dWire                                               // from the block over the port's gap to the pad
+            {
+                Name = "bond", Material = "Gold", DiameterUm = 2,
+                Points = [new C3dPoint3(10 * Um, 15 * Um, 20 * Um), new C3dPoint3(10 * Um, 25 * Um, 32 * Um), new C3dPoint3(10 * Um, 35 * Um, 20 * Um)],
+            });
+        vm.SetActiveSetup("EM");                              // the port sheets are drawn for an EM setup
+        Settle(vm);
+        var v = vm.Viewer;
+        Assert.True(v.Scene.Objects.Any(o => o.Kind == Scene3DKind.Port), string.Join(" ", v.Scene.Notes));
+        var cam = v.View.Camera;
+        cam.Yaw = 0; cam.Pitch = 1.5f;                        // from above: the port's rectangle lies under the wire's apex
+        v.View.Camera = cam;
+        v.SelectMode = Scene3DSelectMode.Object;
+        Assert.Equal(Scene3DKind.Wire, HoveredKindAt(v, 10, 25, 32));
+        Assert.Equal(Scene3DKind.Port, HoveredKindAt(v, 3, 25, 20));
+    }
+
+    /// <summary>A probe's row tick is saved with the document, as an object's is: one undo entry, still hidden when the file is
+    /// read back, and no change to any result (a run's document is compared without it, so the result stays current).</summary>
+    [Fact]
+    public void HidingAProbe_IsSavedAndOneUndoEntry_AndLeavesTheResultCurrent()
+    {
+        var vm = Open();
+        vm.AddThermalPlace(new C3dProbe { Name = "p1", Solid = "block" });
+        WriteRun(vm, (x, _, _) => 30 + x);
+        int entries = vm.UndoEntries;
+        static IEnumerable<C3dTreeItem> Walk(C3dTreeItem i) => i.Children.SelectMany(Walk).Prepend(i);
+        var row = vm.Tree.SelectMany(g => g.Items).SelectMany(Walk).Single(t => t.Kind == C3dEditorViewModel.ProbeKind && t.Name == "p1");
+        vm.SetRowsVisible([row], false, "Hide p1");
+        Assert.Equal((entries + 1, false), (vm.UndoEntries, vm.IsPlaceShown("p1")));
+        Assert.True(C3dPersistence.Deserialize(C3dPersistence.Serialize(vm.Document)).Probes.Single().Hidden);
+        Assert.Null(vm.PlotTemperatureRefusal());
+        vm.UndoRedo.Undo();
+        Assert.True(vm.IsPlaceShown("p1"));
+    }
+
+    private static Scene3DKind? HoveredKindAt(Viewer3DViewModel v, double x, double y, double z)
+    {
+        var (sx, sy, front) = v.View.Camera.Project(v.Scene.ToLocal(x * UmM, y * UmM, z * UmM), W, H);
+        Assert.True(front);
+        HoverVm(v, sx, sy);
+        return v.HoveredItem is { } h ? v.Scene.Object(h.Object)?.Kind : null;
+    }
+
     // ── 3 and 7. the range across the sweep; a step rebuilds nothing ─────────────────────────────
 
     /// <summary>
@@ -262,7 +339,9 @@ public sealed class ThermalEditorTests : IDisposable
 
     private string Results => Path.Combine(_root, "results");
 
-    private C3dEditorViewModel Open(params C3dObject[] more)
+    private C3dEditorViewModel Open(params C3dObject[] more) => Open(null, more);
+
+    private C3dEditorViewModel Open(Action<C3dDocument>? shape, params C3dObject[] more)
     {
         string ws = Path.Combine(_root, "ws" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(ws);
@@ -280,12 +359,14 @@ public sealed class ThermalEditorTests : IDisposable
             Name = "Hot", Solver3D = Em3dSolverChoice.None, Problem3D = Em3dProblemType.Thermal,
             Thermal = new CemThermal { Boundaries = [new CemThermalBoundary { Face = "block/zmin", Kind = ThermalBoundaryKind.FixedT, TempC = "25" }] },
         };
-        C3dPersistence.SaveToFile(path, new C3dDocument
+        var doc = new C3dDocument
         {
             SnapDbu = 1 * Um,
             Objects = [new C3dBox { Name = "block", Material = "Gold", Min = new C3dPoint3(0, 0, 0), Size = new C3dPoint3(20 * Um, 20 * Um, 20 * Um) }, .. more],
             Setups = [EmSetupPersistence.ToEmbedded(setup)],
-        });
+        };
+        shape?.Invoke(doc);
+        C3dPersistence.SaveToFile(path, doc);
         var fake = new PatchRecordingBackend();
         var vm = new C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => fake, () => Path.Combine(ws, ".cws"), _posted.Enqueue)
         {

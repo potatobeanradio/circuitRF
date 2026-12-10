@@ -814,6 +814,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         foreach (var item in HierarchyMenuItems()) yield return item;
         foreach (var item in SimulateMenuItems()) yield return item;
         foreach (var item in FieldMenuItems()) yield return item;         // brief-em3d-82 — beside Plot Temperature
+        foreach (var item in SelectionPlotMenuItems()) yield return item; // the selected objects or faces, each whole object's every face
         foreach (var item in SectionMenuItems()) yield return item;       // brief-dfr34-3 — Section Through…, with a field present
         foreach (var item in ThermalMenuItems()) yield return item;
         foreach (var item in WireMenuItems()) yield return item;

@@ -33,8 +33,7 @@ public sealed partial class C3dEditorViewModel
     {
         if (PlotFieldRefusal() is { } why) return why;
         if (Viewer.Scene.Object(objectId) is not { } o || face < 0) return "There is no face under the cursor.";
-        PaintFace(o, face, side, temperature: false);
-        return null;
+        return PaintFace(o, face, side, temperature: false);
     }
 
     private IEnumerable<Viewer3DMenuItem> FieldMenuItems()

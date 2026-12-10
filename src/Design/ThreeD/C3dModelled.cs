@@ -222,7 +222,7 @@ public static class C3dModelled
                          $"turned off (Model) a run has only {modelled}: no run excites it, so the plot shows nothing.");
             foreach (var f in plot.Faces)
                 if (IsOff(e, f.Parts.Object))
-                    list.Add($"Field plot '{plot.Name}' paints the face '{f.Face}', which is on '{f.Parts.Object}', not modelled: no run " +
+                    list.Add($"Field plot '{plot.Name}' paints {(f.IsWholeObject ? "every face of" : $"the face '{f.Face}', which is on")} '{f.Parts.Object}', not modelled: no run " +
                              "solves a field there, so the plot shows nothing on it.");
         }
         return list;

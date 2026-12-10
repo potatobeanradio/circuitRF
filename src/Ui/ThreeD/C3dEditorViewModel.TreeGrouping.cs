@@ -118,8 +118,9 @@ public sealed partial class C3dEditorViewModel
     /// H key and button) all call this. Each row goes to its kind's own writer, never a second copy of one:
     /// <list type="bullet">
     /// <item>saved, and ONE undo entry for the whole gesture — an object's <c>Hidden</c> (ChangeObjects; an operand's through
-    /// ChangeOperand; a group's through SetGroupVisible), the field plots' <c>Hidden</c> (one drawn at a time), the air box;</item>
-    /// <item>the view's alone, never undoable — a thermal place (SetPlaceShown), a thermal boundary and a symmetry plane (the
+    /// ChangeOperand; a group's through SetGroupVisible), the field plots' <c>Hidden</c> (one drawn at a time), the air box, a
+    /// place's <c>Hidden</c> (a heat source, probe, mesh region, effective block or lumped element: SetPlacesShown);</item>
+    /// <item>the view's alone, never undoable — a thermal boundary and a symmetry plane (the
     /// hidden sets beside it), an instance's parts and an EM face boundary's tint (the scene's visibility).</item>
     /// </list>
     /// A feature row has no visibility (its switch is Enabled). In a setup's view every tick is the view's, never an edit.
@@ -139,8 +140,8 @@ public sealed partial class C3dEditorViewModel
         // The view's own states first: a saved edit below rebuilds the tree, and the rebuilt rows read these.
         foreach (var r in rows)
         {
-            if (r.Kind is HeatSourceKind or ProbeKind or MeshRegionKind or EffectiveBlockKind or LumpedElementKind) SetPlaceShown(r.Name, visible);
-            else if (r.Kind == ThermalBoundaryKindName) SetBoundaryShown(r.Name, visible);
+            if (r.Kind is HeatSourceKind or ProbeKind or MeshRegionKind or EffectiveBlockKind or LumpedElementKind) continue;   // saved: below
+            if (r.Kind == ThermalBoundaryKindName) SetBoundaryShown(r.Name, visible);
             else if (r.Kind == SymmetryPlaneKind) SetSymmetryPlaneShown(r.Name, visible);
             else if (r.InstanceIndex >= 0 || (r.ObjectIndex < 0 && !r.IsAirBox && !r.IsGroup && r.Kind != FieldPlotKind && r.Kind != FaceImageKind))
             {
@@ -165,6 +166,9 @@ public sealed partial class C3dEditorViewModel
                     .Select(r => (r.FaceImageHost, r.FaceImageFace!)).ToList() is { Count: > 0 } faceImages)
                 SetFaceImagesHidden(faceImages, !visible);
             if (rows.Any(r => r.IsAirBox)) AirBoxShown = visible;
+            if (rows.Where(r => r.Kind is HeatSourceKind or ProbeKind or MeshRegionKind or EffectiveBlockKind or LumpedElementKind)
+                    .Select(r => r.Name).Distinct().ToList() is { Count: > 0 } places)
+                SetPlacesShown(places, visible, rows.Count == 1 ? $"{(visible ? "Show" : "Hide")} {rows[0].Name}" : description);
             foreach (var g in rows.Where(r => r.IsGroup).Select(r => r.GroupPath!).Distinct().ToList()) SetGroupVisible(g, visible);
             foreach (var r in rows.Where(r => r.OperandPath is not null && r.ObjectIndex >= 0 && !r.IsFeature).ToList())
                 ChangeOperand($"{(visible ? "Show" : "Hide")} {r.Name}", r.ObjectIndex, r.OperandPath!, o => o.Hidden = !visible);

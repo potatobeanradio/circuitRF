@@ -418,6 +418,14 @@ category filter's flyout, and `--filter-all-off` turns its All switch off first.
 `--tree-expand <row name>` (repeatable) expands every row of that name — a `.hzn` row expands to its designs — and
 `--tree-menu <row name>` opens that row's context menu, its items answering as the workspace's own actions do.
 
+**File ▸ Export ▸ glTF…** (`GltfExportSnapshot.cs`):
+
+```
+dotnet run --project tools/UiSnapshot --no-build -- --gltf-export-dialog -o out.png
+```
+
+The dialog as it opens, over an empty scene: its own layout (the choices, their defaults), not an export's summary.
+
 **A Hertzon design in the 3D editor** (`SnapshotHzn.cs`):
 
 ```

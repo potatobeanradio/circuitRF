@@ -166,6 +166,7 @@ bool planarMemoryDialog = false;
 string? readme = null;            // --readme <file.md>: a README as the workspace opens it, pictures included
 string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog and its preview on a DXF
 string? dxfMappingTech = null, dxfMappingMap = null;
+bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
@@ -340,6 +341,7 @@ for (int i = 0; i < args.Length; i++)
         case "--dxf-mapping-tech" when i + 1 < args.Length: dxfMappingTech = args[++i]; break;
         case "--dxf-mapping-map" when i + 1 < args.Length: dxfMappingMap = args[++i]; break;
         case "--unsaved-setup-dialog": unsavedSetupDialog = true; break;
+        case "--gltf-export-dialog": gltfExportDialog = true; break;
         case "--hzn-export-dialog" when i + 1 < args.Length: hznExportDialog = Path.GetFullPath(args[++i]); break;
         case "--hzn-into" when i + 1 < args.Length: hznInto = Path.GetFullPath(args[++i]); break;
         case "--hzn-name" when i + 1 < args.Length: hznName = args[++i]; break;
@@ -589,6 +591,12 @@ if (planarMemoryDialog && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ShowPlanarMemoryDialog(output, args.Contains("--accelerated"));
+}
+if (gltfExportDialog && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return GltfExportSnapshot.Show(output);
 }
 if (hznExportDialog is not null && output is not null)
 {

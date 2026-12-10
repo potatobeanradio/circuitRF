@@ -14,7 +14,7 @@ namespace CircuitRF.Ui.ThreeD;
 public sealed partial class GltfExportDialogViewModel : ObservableObject
 {
     /// <summary>The choices the last export in this session made: Assembly, Include camera, and the plot's name.</summary>
-    private static (bool Assembly, bool Camera, string? Field) s_last = (false, true, null);
+    private static (bool Assembly, bool Camera, string? Field, bool Lights) s_last = (false, true, null, true);
 
     /// <summary>The field combo's first entry.</summary>
     public const string NoField = "None";
@@ -39,6 +39,7 @@ public sealed partial class GltfExportDialogViewModel : ObservableObject
         _loading = true;
         Assembly = s_last.Assembly;
         IncludeCamera = camera is not null && s_last.Camera;
+        IncludeLights = s_last.Lights;
         FieldIndex = Math.Max(0, FieldChoices.ToList().IndexOf(s_last.Field ?? NoField));
         _loading = false;
     }
@@ -51,6 +52,7 @@ public sealed partial class GltfExportDialogViewModel : ObservableObject
 
     [ObservableProperty] private bool _assembly;
     [ObservableProperty] private bool _includeCamera;
+    [ObservableProperty] private bool _includeLights;
     [ObservableProperty] private int _fieldIndex;
 
     [ObservableProperty] private bool _planning;
@@ -67,7 +69,7 @@ public sealed partial class GltfExportDialogViewModel : ObservableObject
     public GltfField? Field => FieldIndex >= 1 && FieldIndex <= _fields.Count ? _fields[FieldIndex - 1] : null;
 
     /// <summary>The options as they stand.</summary>
-    public GltfExportOptions Options => new() { Assembly = Assembly, Field = Field, Camera = IncludeCamera ? _camera : null };
+    public GltfExportOptions Options => new() { Assembly = Assembly, Field = Field, Camera = IncludeCamera ? _camera : null, Lights = IncludeLights };
 
     /// <summary>The file built for the current choices — what Export writes.</summary>
     public GltfExportResult? Current { get; private set; }
@@ -79,6 +81,7 @@ public sealed partial class GltfExportDialogViewModel : ObservableObject
 
     partial void OnAssemblyChanged(bool value) { OnPropertyChanged(nameof(Flattened)); Replan(); }
     partial void OnIncludeCameraChanged(bool value) => Replan();
+    partial void OnIncludeLightsChanged(bool value) => Replan();
     partial void OnFieldIndexChanged(int value) => Replan();
     partial void OnPlanningChanged(bool value) => Notify();
     partial void OnWritingChanged(bool value) => Notify();
@@ -135,7 +138,7 @@ public sealed partial class GltfExportDialogViewModel : ObservableObject
     private async Task Export()
     {
         if (Current is not { } result) return;
-        s_last = (Assembly, IncludeCamera, Field?.Name);
+        s_last = (Assembly, IncludeCamera, Field?.Name, IncludeLights);
         Writing = true;
         try
         {

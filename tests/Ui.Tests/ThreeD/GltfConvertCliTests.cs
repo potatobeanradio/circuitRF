@@ -3,8 +3,8 @@
 //    1  structure: every file below passes GlbFile.Validate
 //    3  orientation and units: a 1 × 2 × 3 mm box (x, y, z) stands 3 mm tall in glTF's y after the root's turn, in metres
 //   1f  the camera: the Look's Camera when the document saves one, and none otherwise
-//    6  the field end to end: a Faces temperature plot as an unlit COLOR_0 mesh, the block it stands in for left out, each vertex's
-//       colour the map at T there, and no edge wider than 1/16 of the range
+//    6  the field end to end: a Faces temperature plot as an unlit mesh textured with the colour map, each vertex's u the map's
+//       place for T there, and no edge wider than 1/16 of the range
 //    7  deterministic: the same command twice gives the same bytes
 //    8  refusal: a .glb source refuses with its sentence
 
@@ -92,7 +92,7 @@ public sealed class GltfConvertCliTests : IDisposable
     /// x = 0 — so the drawn values run 65 + |x| from 65 to 85 °C, and the colour at a vertex is Inferno at |x| / 20. A Faces plot paints
     /// a face and stands in for no object, so the block is written as the view draws it.</summary>
     [Fact]
-    public void Gate6_AFacesPlot_IsAnUnlitVertexColouredMesh_InTheMapsColours()
+    public void Gate6_AFacesPlot_IsAnUnlitMesh_TexturedWithTheMap_AtEachVertexsValue()
     {
         string c3d = ThermalWorkspace();
         string glbPath = Out("field.glb");
@@ -102,15 +102,17 @@ public sealed class GltfConvertCliTests : IDisposable
         var field = glb.Meshes.Single(m => m.GetProperty("name").GetString() == "Top").GetProperty("primitives")[0];
         var material = glb.Materials[field.GetProperty("material").GetInt32()];
         Assert.True(material.GetProperty("extensions").TryGetProperty(GltfExport.Unlit, out _));
+        Assert.True(material.GetProperty("doubleSided").GetBoolean());          // seen from both sides, whatever a triangle's winding
         Assert.Contains(GltfExport.Unlit, glb.Json.GetProperty("extensionsUsed").EnumerateArray().Select(e => e.GetString()));
 
         var root = glb.Nodes[0].GetProperty("translation");
         double originX = root[0].GetDouble();                                  // the root's translation is the origin turned: x stays x
         var pos = glb.Vec3(field.GetProperty("attributes").GetProperty("POSITION").GetInt32());
-        var col = glb.Vec3(field.GetProperty("attributes").GetProperty("COLOR_0").GetInt32());
+        var uv = glb.Vec2(field.GetProperty("attributes").GetProperty("TEXCOORD_0").GetInt32());
         double T(int i) => Math.Abs(originX + pos[i].X) * 1e6 / 20;            // (T − 65) / (85 − 65)
         for (int i = 0; i < pos.Length; i++)
-            Assert.True(Vector3.Distance(GltfExport.LinearColour(ColorMap3D.Inferno, T(i)), col[i]) < 0.015, $"vertex {i}");
+            Assert.True(Math.Abs(GltfExport.MapU(T(i)) - uv[i].X) < 0.005, $"vertex {i}");
+        GltfExportTests.AssertTheMap(glb.BaseColorTexture(material), ColorMap3D.Inferno);
         for (int t = 0; t < pos.Length; t += 3)
             for (int k = 0; k < 3; k++) Assert.True(Math.Abs(T(t + k) - T(t + (k + 1) % 3)) <= GltfExport.FieldSpan + 1e-4);
     }

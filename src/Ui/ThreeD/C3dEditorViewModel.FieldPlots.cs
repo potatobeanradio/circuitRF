@@ -191,9 +191,9 @@ public sealed partial class C3dEditorViewModel
         });
     }
 
-    private C3dFieldPlot AddFieldPlot(bool? temperature, Action<C3dFieldPlot>? shape, bool select = true)
+    private C3dFieldPlot AddFieldPlot(bool? temperature, Action<C3dFieldPlot>? shape, bool select = true, string? setup = null)
     {
-        var plot = DefaultPlot(temperature);
+        var plot = DefaultPlot(temperature, setup);
         shape?.Invoke(plot);
         // brief-em3d-96 D1 — drawn beside the others; with four drawn, added HIDDEN — never by unticking one of the user's.
         string? full = RoomToDraw ? null : FourDrawnRefusal(plot.Name);
@@ -211,16 +211,18 @@ public sealed partial class C3dEditorViewModel
     /// <summary>
     /// A new plot's defaults: the active setup (pinned, Q3), the first solution its run saved (by value), |E| — or the
     /// temperature on every exposed face for a thermal setup — cut where the view's clip plane cuts, or on z through the middle
-    /// of the model.
+    /// of the model. <paramref name="setupName"/> pins it to another setup instead (a right-click Plot Temperature with an EM
+    /// setup active).
     /// </summary>
-    private C3dFieldPlot DefaultPlot(bool? temperature)
+    private C3dFieldPlot DefaultPlot(bool? temperature, string? setupName = null)
     {
-        var setup = ActiveSetup;
+        var setup = setupName is null || setupName == ActiveSetupDisplayName ? ActiveSetup
+                  : C3dSetups.Read(Document).FirstOrDefault(s => s.Name == setupName)?.Setup;
         bool thermal = temperature ?? setup is { IsThermal: true };
         var plot = new C3dFieldPlot
         {
             Name = C3dFieldPlot.NextName(Document.FieldPlots),
-            Setup = ActiveSetupDisplayName,
+            Setup = setupName ?? ActiveSetupDisplayName,
             Solver = setup is { Solver3D.IsCompare: true } ? setup.Solver3D.Reference : null,
             // brief-dfr31-3 — a magnetostatic run saves no E: its plot starts on B
             Quantity = thermal ? C3dFieldPlot.TemperatureQuantity : setup?.Problem3D == CircuitRF.Engine.Em3d.Em3dProblemType.Magnetostatic ? "B" : "E",
@@ -567,7 +569,7 @@ public sealed partial class C3dEditorViewModel
         var found = Discovered(request);
         if (FieldPlotResolver.PlotProblem(request, found.Items, found.Ran, Viewer.Scene.Problem, found.FieldsDeleted) is { } why) return why;
         if (p.Faces.Count > 0 && p.On == C3dFieldPlotOn.Faces && p.Faces.FirstOrDefault(f => SceneFace(f) is null) is { } gone && Viewer.Scene.Objects.Length > 0)
-            return $"The face '{gone.Face}' is no longer in the model.";
+            return gone.IsWholeObject ? $"The object '{gone.Parts.Object}' is no longer in the model." : $"The face '{gone.Face}' is no longer in the model.";
         return null;
     }
 
@@ -599,7 +601,7 @@ public sealed partial class C3dEditorViewModel
         {
             C3dFieldPlotOn.ClipPlane => $"clip {p.Axis ?? C3dAxis.Z}",
             C3dFieldPlotOn.Surfaces => p.IsTemperature ? "all faces" : "surfaces",
-            _ => $"{p.Faces.Count} face{(p.Faces.Count == 1 ? "" : "s")}",
+            _ => C3dFieldPlotFace.Summary(p.Faces),
         };
         string text = $"{q} · {p.Solution?.Describe() ?? "first saved"} · {on}";
         if (!IsViewOnly && p.Setup is { } s && s != ActiveSetupDisplayName) text += $" · {s}";
@@ -718,35 +720,7 @@ public sealed partial class C3dEditorViewModel
     /// brief-em3d-82's right-click a face ▸ Plot Field, and Plot Temperature: the face is added to the DRAWN Faces plot of that
     /// kind — or taken off it, or moved to the other side of a sheet — or, with none drawn, a new Faces plot is made with it.
     /// </summary>
-    private void PaintFace(Scene3DObject o, int face, int side, bool temperature)
-    {
-        var entry = new C3dFieldPlotFace
-        {
-            Face = FaceKey(o, face), Side = side switch { 1 => C3dFieldSide.Top, -1 => C3dFieldSide.Bottom, _ => C3dFieldSide.None },
-        };
-        // a temperature face joins the drawn plot only when that plot reads the active setup's run: Plot Temperature was
-        // offered for the ACTIVE setup, and a face added to a plot pinned to another setup would paint that setup's result.
-        // brief-em3d-96 — of several drawn, the focused one when it takes the face, else the first that does.
-        bool Takes(C3dFieldPlot t) => t is { On: C3dFieldPlotOn.Faces } && t.IsTemperature == temperature &&
-                                      (!temperature || t.Setup is null || t.Setup == ActiveSetupDisplayName);
-        if ((VisibleFieldPlot is { } focused && Takes(focused) ? focused : VisibleFieldPlots.FirstOrDefault(Takes)) is { } target)
-        {
-            string name = target.Name;
-            SetFieldPlot(name, $"Plot on {entry.Face}", p =>
-            {
-                int at = p.Faces.FindIndex(f => f.Face == entry.Face);
-                if (at >= 0 && p.Faces[at].Side == entry.Side) p.Faces.RemoveAt(at);
-                else if (at >= 0) p.Faces[at] = entry;
-                else p.Faces.Add(entry);
-            });
-            return;
-        }
-        AddFieldPlot(temperature, p =>
-        {
-            p.On = C3dFieldPlotOn.Faces;
-            p.Faces = [entry];
-        }, select: false);
-    }
+    private string? PaintFace(Scene3DObject o, int face, int side, bool temperature) => PlotOn([new PlotTarget(o.Id, face, side)], temperature);
 
     /// <summary>A thermal plot drawn on <paramref name="on"/> (every exposed face, the clip plane): the first such plot shown,
     /// or a new one; <paramref name="show"/> false hides every such plot.</summary>

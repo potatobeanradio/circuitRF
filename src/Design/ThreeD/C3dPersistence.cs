@@ -213,6 +213,8 @@ public static class C3dPersistence
                                 .Select(s => (Sheet: s, s.Image, s.Locked)).ToList();
         var faceImages = doc.Objects.SelectMany(C3dOperands.SelfAndDescendants).Where(o => o.FaceImages is not null)
                                     .Select(o => (Object: o, o.FaceImages)).ToList();
+        // a place's tick is drawing only: a hidden probe still reads and a hidden source still heats
+        var hiddenPlaces = IC3dPlace.All(doc).Where(p => p.Hidden).ToList();
         doc.FieldPlots = [];
         doc.DisplayUnit = LayoutUnit.Um;
         doc.SnapDbu = 0;
@@ -229,6 +231,7 @@ public static class C3dPersistence
         foreach (var x in instances) { x.Instance.Transparency = null; x.Instance.Appearance = null; x.Instance.Group = null; }
         foreach (var x in images) { x.Sheet.Image = null; x.Sheet.Locked = false; }
         foreach (var x in faceImages) x.Object.FaceImages = null;
+        foreach (var p in hiddenPlaces) p.Hidden = false;
         // Not modelled: left out of every run (C3dModelled.Filter), so nothing it says can make a result out of date — a reference
         // image sheet moved, above all. A port is kept whatever its Model: a run's kept document is read back for its port Z0s by
         // their document numbers (FieldDrive.RunPortZ0s).
@@ -248,6 +251,7 @@ public static class C3dPersistence
             foreach (var x in instances) { x.Instance.Transparency = x.Transparency; x.Instance.Appearance = x.Appearance; x.Instance.Group = x.Group; }
             foreach (var x in images) { x.Sheet.Image = x.Image; x.Sheet.Locked = x.Locked; }
             foreach (var x in faceImages) x.Object.FaceImages = x.FaceImages;
+            foreach (var p in hiddenPlaces) p.Hidden = true;
         }
     }
 

@@ -621,6 +621,11 @@ setup's refusals and notes, the mesh, the field) are always shown.
   sides are two different pictures. The quantity is never changed for you — a face that cannot show the
   chosen one says why under the view. On an openEMS run the face is read half a grid cell off the metal,
   where openEMS records the field.
+- **Objects, or several at once.** Right-click an object, or several selected objects or faces, in the view or in
+  the object tree: *Plot Field* paints every face of each object and each face picked, in one undo step, and when all
+  of them are shown already it takes them off. An object is saved as one entry, `object/*`, so it still covers the
+  object after an edit changes its faces. A sheet picked this way shows neither side: right-click its face alone to
+  choose one.
 - **Animation.** With the plot drawn selected, the play button at the foot of the Inspector sweeps the phase
   through one cycle and draws the instantaneous field Re{E·e^jφ}. That is the standing wave in a cavity, or
   the current running along a wire. The phase and its speed belong to the view, not the plot: they are not

@@ -854,6 +854,15 @@ internal static class DocumentSchema
             A field plot (FieldPlots) states one of its own, in the same range: what lies behind and
             under the plot shows through it, while its values, range and legend stay as they are;
             omitted, it is opaque. The realistic view's FieldOpacity multiplies onto it.
+          * A Faces plot (a FieldPlots entry with On "Faces") lists what it paints in Faces, each
+            {"Face": "object/face"}, with Side Top or Bottom on a sheet. "object/*" paints every face
+            the object has, and still covers it after an edit changes its faces; the name is split at
+            the last "/", so an object inside an instance ("U1/wire/Out/4/*") reads too. A temperature
+            plot that names a bond wire colours the wires it names and no other; one that names none
+            colours every wire the run tabulated.
+          * Hidden: true on a heat source, a probe, a mesh region, an effective block or a lumped element
+            is its object-tree tick, as an object's Hidden is: drawing only, written only when true, and a
+            run reads the place as if it were shown, so it changes no result.
           * Appearance on an object or an instance overrides its material's appearance (the .cmat
             format's Appearance keys) FIELD BY FIELD: {"Like": "Gold"} draws a copper trace gold-
             plated, {"Roughness": 0.1} polishes it, and every field it does not state is the

@@ -227,8 +227,8 @@ public sealed partial class C3dPropertiesViewModel
         PlotOffsetText = p.Offset is { } o ? FormatOffset(o) : "";
         LoadPlotOffsetRange(p);
         PlotFacesText = p.Faces.Count == 0
-            ? "None yet: right-click a face ▸ " + (p.IsTemperature ? "Plot Temperature" : "Plot Field") + " while this plot is drawn."
-            : string.Join("\n", p.Faces.Select(f => f.Face + f.Side switch { C3dFieldSide.Top => " (top side)", C3dFieldSide.Bottom => " (bottom side)", _ => "" }));
+            ? "None yet: right-click a face or an object ▸ " + (p.IsTemperature ? "Plot Temperature" : "Plot Field") + " while this plot is drawn."
+            : string.Join("\n", p.Faces.Select(f => (f.IsWholeObject ? $"{f.Parts.Object} (every face)" : f.Face) + f.Side switch { C3dFieldSide.Top => " (top side)", C3dFieldSide.Bottom => " (bottom side)", _ => "" }));
         PlotDb = p.Db;
         PlotSmooth = p.Smooth;
         PlotPercentile = p.Percentile;

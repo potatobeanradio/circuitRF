@@ -2104,9 +2104,13 @@ are the same bytes when neither includes a camera.
 - The source is a `.c3d`. What it shows is the document's own: an object the file hides is left out, and so are the
   air box, ports, boundaries and reference images.
 - `--gltf-assembly` writes each placed cell as a node that shares its meshes; without it everything is flattened.
-- `--gltf-field <plot>` adds a Surfaces or Faces field plot as an unlit mesh with per-vertex colours (at phase 0).
-  `--region <name>` names the region a Surfaces plot of a volume quantity is drawn on, as `render --region` does. A
+- `--gltf-field <plot>` adds a Surfaces or Faces field plot as an unlit, double-sided mesh coloured by a colour-map
+  texture (at phase 0). An object the plot paints on every face, and a bond wire it colours, is left out: the field
+  stands in for it, as in the 3D view. `--region <name>` names the region a Surfaces plot of a volume quantity is drawn on, as `render --region` does. A
   ClipPlane plot is refused.
+- The file carries three directional lights (a key, a fill and a back light, through `KHR_lights_punctual`), turned by the
+  Look's environment rotation and scaled by its intensity, so a renderer that lights only with the file's own lights does
+  not draw the model black. `--gltf-no-lights` leaves them out, for a renderer that brings its own environment.
 - The file carries the Look's camera when the document saves one (*Set Camera* in the Look panel), and no camera
   otherwise.
 - circuitRF writes glTF and does not read it: a `.glb` or `.gltf` source is refused, and so is a `.gltf` target.
@@ -2140,7 +2144,7 @@ are the same bytes when neither includes a camera.
 | `--material <part>=<material>` | STEP import: the material a part takes. Repeat it per part. |
 | `--part <path>` | STEP import: import only this part (its occurrence path). Repeat it per part. |
 | `--assembly`, `--as-drawn`, `--thicken-sheets`, `--include-airbox`, `--schema ap214\|ap242`, `--view 3d\|layout` | STEP export: the Export STEP dialog's choices, one flag each. |
-| `--gltf-assembly`, `--gltf-field <plot>`, `--region <name>` | glTF export: the Export glTF dialog's choices. See [glTF](#convert-gltf). |
+| `--gltf-assembly`, `--gltf-field <plot>`, `--region <name>`, `--gltf-no-lights` | glTF export: the Export glTF dialog's choices. See [glTF](#convert-gltf). |
 | `--arc-tolerance <len>` | A Gerber source: how far a chord may stray from an arc where a curve has to become a polyline, with its unit, from `1nm` to `100um`. Default `1um`, the same as **Settings ▸ General ▸ Gerber Import**. A bare number is refused. |
 | `--open-archives` | Look inside an archive when a Gerber folder holds no artwork of its own. It is unpacked to a temporary folder, imported from there, and deleted again; nothing is added to the folder you named. Without this flag, such a folder is a refusal that names the flag. |
 

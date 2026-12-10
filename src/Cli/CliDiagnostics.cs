@@ -487,7 +487,7 @@ internal static class CliDiagnostics
         "Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]\n" +
         "       formats: clay | gdsii | oasis | dxf | gerber | board; step (a source: -o <new>.c3d)\n" +
         "       step:  --material <part>=<name> (repeatable)  --part <path> (repeatable)  --tech <path.ctech>\n" +
-        "       gltf:  -o <file>.glb from a .c3d  --gltf-assembly  --gltf-field <plot>  --region <name>\n" +
+        "       gltf:  -o <file>.glb from a .c3d  --gltf-assembly  --gltf-field <plot>  --region <name>  --gltf-no-lights\n" +
         "       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)\n" +
         "       oasis:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties\n" +
         "       --no-coalesce  keep a painted pour's individual strokes\n" +
@@ -537,7 +537,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ConvertGltfFlagsWithoutGltf() => new(
         "convert.gltf.flags", DiagnosticSeverity.Error,
-        "--gltf-assembly, --gltf-field and --region apply to a glTF target (-o <file>.glb) only.");
+        "--gltf-assembly, --gltf-field, --gltf-no-lights and --region apply to a glTF target (-o <file>.glb) only.");
 
     /// <summary>The .c3d does not elaborate: its first refusal, and how many there are.</summary>
     public static Diagnostic ConvertGltfDoesNotElaborate(string first, int count) => Diagnostic.Create(

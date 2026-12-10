@@ -70,7 +70,8 @@ public sealed class GltfExportTests : IDisposable
         Assert.False(vm.Viewer.View.IsVisible(vm.SceneObject("hidden")!.Id));
 
         var glb = GlbFile.Validate(GltfExport.Build(vm.GltfSource(), new GltfExportOptions()).Bytes);
-        var names = glb.Nodes.Select(n => n.GetProperty("name").GetString()).ToList();
+        var names = glb.Nodes.Where(n => !n.TryGetProperty("extensions", out _))            // a light's node draws nothing
+                             .Select(n => n.GetProperty("name").GetString()).ToList();
         _output.WriteLine(string.Join(", ", names));
         Assert.DoesNotContain("hidden", names);
         Assert.DoesNotContain(names, n => n!.StartsWith("airbox", StringComparison.Ordinal) || n.StartsWith("port", StringComparison.OrdinalIgnoreCase));
@@ -163,12 +164,10 @@ public sealed class GltfExportTests : IDisposable
         var prim = glb.Meshes.Single().GetProperty("primitives")[0];
         Assert.Contains(GltfExport.Unlit, glb.Materials[prim.GetProperty("material").GetInt32()].GetProperty("extensions").EnumerateObject().Select(p => p.Name));
         var pos = glb.Vec3(prim.GetProperty("attributes").GetProperty("POSITION").GetInt32());
-        var col = glb.Vec3(prim.GetProperty("attributes").GetProperty("COLOR_0").GetInt32());
+        var uv = glb.Vec2(prim.GetProperty("attributes").GetProperty("TEXCOORD_0").GetInt32());
         for (int i = 0; i < pos.Length; i++)
-        {
-            var want = GltfExport.LinearColour(ColorMap3D.For(scalar), pos[i].X);
-            Assert.True(Vector3.Distance(want, col[i]) < 1e-6, $"vertex {i} at x = {pos[i].X}");
-        }
+            Assert.True(Math.Abs(GltfExport.MapU(pos[i].X) - uv[i].X) < 1e-6, $"vertex {i} at x = {pos[i].X}");
+        AssertTheMap(glb.BaseColorTexture(glb.Materials[prim.GetProperty("material").GetInt32()]), ColorMap3D.For(scalar));
         for (int t = 0; t < pos.Length; t += 3)
             for (int k = 0; k < 3; k++) Assert.True(Math.Abs(pos[t + k].X - pos[t + (k + 1) % 3].X) <= GltfExport.FieldSpan + 1e-6);
 
@@ -305,5 +304,47 @@ public sealed class GltfExportTests : IDisposable
         var errTask = proc.StandardError.ReadToEndAsync();
         proc.WaitForExit();
         return (proc.ExitCode, outTask.GetAwaiter().GetResult(), errTask.GetAwaiter().GetResult());
+    }
+
+    /// <summary>The file carries three directional lights (KHR_lights_punctual) under the root, each shining from its rig direction
+    /// turned by the Look's Rotation toward the model, at its share of the key's lux times the Look's Intensity; with Lights off it
+    /// carries none and declares no extension.</summary>
+    [Fact]
+    public void TheLights_ShineFromTheRigTurnedByTheLook_AtItsIntensity_AndOffWritesNone()
+    {
+        var doc = new C3dDocument { Look = new C3dLook { Rotation = 90, Intensity = 2 } };
+        var lit = GlbFile.Validate(GltfExport.Build(new GltfExportSource(Scene3DModel.Empty(), [], null, doc, "f"), new GltfExportOptions()).Bytes);
+        Assert.Contains(GltfExport.LightsPunctual, lit.Json.GetProperty("extensionsUsed").EnumerateArray().Select(e => e.GetString()));
+        var lights = lit.Json.GetProperty("extensions").GetProperty(GltfExport.LightsPunctual).GetProperty("lights");
+        Assert.Equal(GltfExport.LightRig.Count, lights.GetArrayLength());
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
+        foreach (var node in lit.Nodes.Where(n => n.TryGetProperty("extensions", out _)))
+        {
+            int k = node.GetProperty("extensions").GetProperty(GltfExport.LightsPunctual).GetProperty("light").GetInt32();
+            var (_, toward, share) = GltfExport.LightRig[k];
+            Assert.Equal("directional", lights[k].GetProperty("type").GetString());
+            Assert.Equal(GltfExport.KeyLux * share * 2, lights[k].GetProperty("intensity").GetDouble(), 9);
+            var r = node.GetProperty("rotation");
+            var q = new Quaternion(r[0].GetSingle(), r[1].GetSingle(), r[2].GetSingle(), r[3].GetSingle());
+            var shines = Vector3.Transform(-Vector3.UnitZ, q);                       // a directional light shines along its node's −z
+            Assert.True(Vector3.Distance(-Vector3.Transform(toward, turn), shines) < 1e-5, $"{lights[k].GetProperty("name")}: {shines}");
+        }
+        Assert.Equal(GltfExport.LightRig.Count, lit.Nodes.Count(n => n.TryGetProperty("extensions", out _)));
+
+        var dark = GlbFile.Validate(GltfExport.Build(new GltfExportSource(Scene3DModel.Empty(), [], null, doc, "f"), new GltfExportOptions { Lights = false }).Bytes);
+        Assert.False(dark.Json.TryGetProperty("extensions", out _));
+        Assert.DoesNotContain(dark.Nodes, n => n.TryGetProperty("extensions", out _));
+    }
+
+    /// <summary>The field's texture is the colour map: texel k the map's sRGB colour at k / (texels − 1).</summary>
+    internal static void AssertTheMap(SkiaSharp.SKBitmap texture, ColorMap3D map)
+    {
+        Assert.Equal((GltfExport.FieldMapTexels, 1), (texture.Width, texture.Height));
+        for (int k = 0; k < texture.Width; k++)
+        {
+            var (r, g, b) = map.Sample(k / (float)(GltfExport.FieldMapTexels - 1));
+            var c = texture.GetPixel(k, 0);
+            Assert.Equal((r, g, b), (c.Red, c.Green, c.Blue));
+        }
     }
 }
