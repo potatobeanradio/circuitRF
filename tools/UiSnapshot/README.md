@@ -418,6 +418,9 @@ category filter's flyout, and `--filter-all-off` turns its All switch off first.
 `--tree-expand <row name>` (repeatable) expands every row of that name — a `.hzn` row expands to its designs — and
 `--tree-menu <row name>` opens that row's context menu, its items answering as the workspace's own actions do.
 
+**A 3D view's Look panel**: `--c3d-look <file.c3d> -o out.png [--size WxH]` — the panel over that document's Look (its Show
+rows, lighting and field-plot settings), as the flyout beside the Realistic toggle shows it.
+
 **File ▸ Export ▸ glTF…** (`GltfExportSnapshot.cs`):
 
 ```

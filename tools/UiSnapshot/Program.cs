@@ -244,6 +244,7 @@ string? projectTree = null, revealPath = null;
 bool filterOpen = false, filterAllOff = false;
 // HZN-3: --tree-expand <row> (repeatable) and --tree-menu <row> on --project-tree; --hzn-open <file.hzn> --hzn-design <name>.
 var treeExpand = new List<string>();
+string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
 string? treeMenu = null, hznOpen = null, hznDesign = null, hznSaveDialog = null;   // HZN-5: --hzn-save-dialog changed|refused
 CircuitRF.Ui.ViewModels.Dock.ProjectTreeTool? projectTreeTool = null;
@@ -445,6 +446,7 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-open" when i + 1 < args.Length: hznOpen = Path.GetFullPath(args[++i]); break;
         case "--hzn-design" when i + 1 < args.Length: hznDesign = args[++i]; break;
         case "--hzn-look": hznLook = true; break;
+        case "--c3d-look" when i + 1 < args.Length: c3dLook = Path.GetFullPath(args[++i]); break;
         case "--hzn-save-dialog" when i + 1 < args.Length: hznSaveDialog = args[++i]; break;
         case "--filter-all-off": filterAllOff = true; break;
         case "--add-vendor-library" when i + 1 < args.Length: addVendorLibrary = Path.GetFullPath(args[++i]); break;
@@ -863,7 +865,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -944,6 +946,18 @@ else if (hznOpen is not null)
 {
     host = SnapshotHzn.Open(hznOpen, hznDesign ?? throw new InvalidOperationException("--hzn-open needs --hzn-design"),
                             sizeGiven ? width : 1100, sizeGiven ? height : 700, hznLook);
+    host.Show();
+    Pump();
+}
+else if (c3dLook is not null)
+{
+    var lookVm = new CircuitRF.Ui.ThreeD.C3dEditorViewModel(c3dLook, CircuitRF.Design.ThreeD.C3dPersistence.LoadFromFile(c3dLook),
+        CircuitRF.Ui.Viewer3D.Viewer3DBackends.Create, () => null, a => Dispatcher.UIThread.Post(a));
+    host = new Window
+    {
+        Width = sizeGiven ? width : 360, Height = sizeGiven ? height : 900,
+        Content = new CircuitRF.Ui.Views.ThreeD.LookPanel { DataContext = lookVm.LookPanel },
+    };
     host.Show();
     Pump();
 }

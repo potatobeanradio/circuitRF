@@ -875,9 +875,9 @@ internal static class DocumentSchema
             read), Rotation (degrees about +z, default 30), Intensity (0 to 10, default 1), Exposure
             (EV, -10 to +10, default 0), Background (Theme, #rrggbb, "#rrggbb,#rrggbb" a vertical
             gradient top first, or Environment). The realistic view hides the edges, the drawing grid,
-            the mesh/FDTD/section overlays, the air box, ports, boundaries and face tints, and
-            reference images; ShowEdges, ShowGrid, ShowOverlays, ShowAirBox, ShowPorts, ShowBoundaries
-            and ShowImages (true) each bring one back, drawn exactly as the default view draws it. A
+            the mesh/FDTD/section overlays, the air box, ports, boundaries and face tints, reference
+            images, and thermal probes; ShowEdges, ShowGrid, ShowOverlays, ShowAirBox, ShowPorts,
+            ShowBoundaries, ShowImages and ShowProbes (true) each bring one back, drawn exactly as the default view draws it. A
             Show key never shows what the default view hides (a hidden air box stays hidden).
             Shadows (the key light's shadows), AmbientOcclusion (contact shading where surfaces
             meet) and Ground (a shadow-catching floor under the model's lowest point, which draws

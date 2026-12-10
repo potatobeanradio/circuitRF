@@ -199,6 +199,7 @@ public static class C3dPersistence
     {
         var (plots, unit, snap, airBoxHidden, active, look) = (doc.FieldPlots, doc.DisplayUnit, doc.SnapDbu, doc.AirBoxHidden, doc.ActiveSetup, doc.Look);
         bool blockLabelsHidden = doc.EffectiveBlockLabelsHidden;
+        var treeExpanded = doc.TreeExpanded;
         var docBox = doc.AirBox;
         var bands = doc.BandSweeps;
         var setups = doc.Setups;
@@ -220,6 +221,7 @@ public static class C3dPersistence
         doc.SnapDbu = 0;
         doc.AirBoxHidden = false;
         doc.EffectiveBlockLabelsHidden = false;
+        doc.TreeExpanded = null;
         doc.AirBox = null;
         doc.ActiveSetup = null;
         doc.Look = null;
@@ -245,6 +247,7 @@ public static class C3dPersistence
             (doc.FieldPlots, doc.DisplayUnit, doc.SnapDbu, doc.AirBoxHidden, doc.ActiveSetup, doc.Look) = (plots, unit, snap, airBoxHidden, active, look);
             doc.AirBox = docBox;
             doc.EffectiveBlockLabelsHidden = blockLabelsHidden;
+            doc.TreeExpanded = treeExpanded;
             doc.BandSweeps = bands;
             doc.Setups = setups;
             foreach (var x in objects) { x.Object.Hidden = x.Hidden; x.Object.Transparency = x.Transparency; x.Object.Appearance = x.Appearance; x.Object.Group = x.Group; x.Object.DrawingLayer = x.DrawingLayer; x.Object.FlattenedFrom = x.FlattenedFrom; }

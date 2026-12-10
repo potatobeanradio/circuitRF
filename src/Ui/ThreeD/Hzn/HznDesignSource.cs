@@ -96,7 +96,7 @@ public sealed class HznDesignSource : IC3dDocumentSource
     public static C3dLook HznLook(C3dLook? look)
     {
         var l = look?.Clone() ?? new C3dLook();
-        l.ShowEdges = l.ShowGrid = l.ShowOverlays = l.ShowAirBox = l.ShowPorts = l.ShowBoundaries = l.ShowImages = true;
+        l.ShowEdges = l.ShowGrid = l.ShowOverlays = l.ShowAirBox = l.ShowPorts = l.ShowBoundaries = l.ShowImages = l.ShowProbes = true;
         return l;
     }
 

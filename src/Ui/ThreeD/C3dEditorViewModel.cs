@@ -1325,9 +1325,47 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
          : AllTreeItems().FirstOrDefault(t => t.Name == old.Name && !t.IsGroup && t.IsAirBox == old.IsAirBox && t.OperandPath == old.OperandPath &&
                                               (t.Kind == FieldPlotKind) == (old.Kind == FieldPlotKind));
 
-    // 3D editor round 1 — each node's expansion, by key, across rebuilds: written as the user opens and closes nodes,
-    // read when a rebuilt node takes its place. A group starts expanded; everything else closed.
-    private readonly Dictionary<string, bool> _expansion = new(StringComparer.Ordinal);
+    // 3D editor round 1 — each node's expansion, by key, across rebuilds: written as the user opens and closes nodes, read
+    // when a rebuilt node takes its place. A group starts expanded; everything else closed. Kept in the document
+    // (C3dDocument.TreeExpanded, only what differs from that default), so a saved file reopens with its tree as it was, and
+    // a pushed-in child, a reload and an undo each read their own document's.
+    /// <summary>Set while code opens nodes on the user's behalf (revealing a selection): written, but the file is not marked changed.</summary>
+    private bool _quietExpansion;
+
+    /// <summary>A node was opened or closed: the document's <see cref="C3dDocument.TreeExpanded"/> follows, and a change the user
+    /// made marks the file changed (as choosing the active setup does — not an undo step).</summary>
+    private void RecordExpansion(C3dTreeNode n, bool open)
+    {
+        bool byDefault = n is C3dTreeGroup;
+        var map = Document.TreeExpanded is { } m ? new Dictionary<string, bool>(m, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+        bool changed = open == byDefault ? map.Remove(n.ExpansionKey) : !(map.TryGetValue(n.ExpansionKey, out bool was) && was == open);
+        if (!changed) return;
+        if (open != byDefault) map[n.ExpansionKey] = open;
+        Document.TreeExpanded = map.Count == 0 ? null
+            : map.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        if (_quietExpansion || IsViewOnly) return;
+        _preferenceDirty = true;
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>3D editor bugs round 5 — a node the scene selected is brought into view: its group (and, for an instance's part,
+    /// its instance) opened first. Saved like any opening, but it does not mark the file changed: the user selected, they did not
+    /// open anything.</summary>
+    public void OpenTreeTo(C3dTreeItem item)
+    {
+        _quietExpansion = true;
+        try
+        {
+            foreach (var g in Tree)
+            {
+                if (g.Items.Contains(item)) g.IsExpanded = true;
+                else if (g.Items.FirstOrDefault(i => i.Children.Contains(item)) is { } parent) { g.IsExpanded = true; parent.IsExpanded = true; }
+                else continue;
+                break;
+            }
+        }
+        finally { _quietExpansion = false; }
+    }
 
     /// <summary>Stops nodes about to be thrown away from writing their expansion: a container torn down with its node
     /// may push "closed" back through the binding, which is not the user closing it.</summary>
@@ -1360,8 +1398,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
         void Restore(C3dTreeNode n, bool open)
         {
             if (n.Memory is not null) return;
-            n.IsExpanded = _expansion.TryGetValue(n.ExpansionKey, out bool o) ? o : open;
-            n.Memory = _expansion;
+            n.IsExpanded = Document.TreeExpanded?.TryGetValue(n.ExpansionKey, out bool o) == true ? o : open;
+            n.Memory = RecordExpansion;
         }
     }
 
@@ -1636,12 +1674,9 @@ public abstract partial class C3dTreeNode : ObservableObject
     public abstract string ExpansionKey { get; }
 
     /// <summary>Where a change of <see cref="IsExpanded"/> is recorded; null while the node is not (or no longer) shown.</summary>
-    internal Dictionary<string, bool>? Memory { get; set; }
+    internal Action<C3dTreeNode, bool>? Memory { get; set; }
 
-    partial void OnIsExpandedChanged(bool value)
-    {
-        if (Memory is { } m) m[ExpansionKey] = value;
-    }
+    partial void OnIsExpandedChanged(bool value) => Memory?.Invoke(this, value);
 }
 
 /// <summary>A group of the editor's tree. Code finds a group by its <see cref="Role"/>: by material, a header is a

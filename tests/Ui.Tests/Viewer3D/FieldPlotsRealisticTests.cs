@@ -384,6 +384,29 @@ public sealed class FieldPlotsRealisticTests : IDisposable
         return v;
     }
 
+    /// <summary>A clip plane's slice cuts through faces unless an object's face lies on its plane, and one that cuts through draws with
+    /// a via's tie (a constant step, no slope): the field's slope bias, meant for a plot lying ON a face, drew a line down a solid's
+    /// face where the slice's edge lay in it.</summary>
+    [Fact]
+    public void ASliceCuttingThroughFaces_DrawsWithAViasTie_AndOneOnAFaceKeepsTheFields()
+    {
+        var scene = Scene();
+        ClipPlane3D At(ClipAxis3D axis, double mm) => new() { Enabled = true, Axis = axis, Offset = (float)(mm * Mm) };
+        Assert.True(FieldSurfacePlot.CutsThroughFaces(scene, At(ClipAxis3D.Y, 5)));       // through the block's middle
+        Assert.False(FieldSurfacePlot.CutsThroughFaces(scene, At(ClipAxis3D.Z, 1)));      // on the block's top
+        Assert.False(FieldSurfacePlot.CutsThroughFaces(scene, At(ClipAxis3D.X, 2)));      // on its side
+        Assert.False(FieldSurfacePlot.CutsThroughFaces(scene, new ClipPlane3D { Enabled = true, Axis = ClipAxis3D.View, Offset = 0 }));
+
+        var f = Field();
+        var sectioned = new Scene3DFieldGeometry(f.Vertices, 1, -1, [f.Layers[0], f.Layers[1] with { Section = true }]);
+        var view = View(scene, null, realistic: false);
+        var plan = new Scene3DFramePlan();
+        var none = Scene3DOverlay.None;
+        plan.Plan(scene, view, W, H, flipY: false, pick: false, none, none, none, sectioned);
+        var ties = plan.Draws.Take(plan.DrawCount).Where(d => d.Buffer == Scene3DBuffer.Field).Select(d => (plan.LayerOf(d), d.Tie)).ToList();
+        Assert.Equal([(0u, Scene3DDepthTie.Field), (1u, Scene3DDepthTie.Via)], ties);
+    }
+
     /// <summary>The scene drawn on the CPU (RealisticPicture, the picture `render --look realistic` takes), one sample a pixel.</summary>
     private static Shot Cpu(Scene3DModel scene, Viewer3DViewState view, Scene3DFieldGeometry? field)
     {

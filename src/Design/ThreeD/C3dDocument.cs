@@ -1526,6 +1526,15 @@ public sealed class C3dDocument
     public bool EffectiveBlockLabelsHidden { get; set; }
 
     /// <summary>
+    /// The object tree's expanders, so a reopened document shows the tree as it was saved: each row whose expander differs from
+    /// its default (a group header open, every other row closed), under the editor's own key for the row, true open. Only those
+    /// rows, in ordinal key order; null when none. Display state: not undoable, and cleared by
+    /// <see cref="C3dPersistence.SerializeForRun"/>, so it never makes a result out of date. A key naming no row is ignored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, bool>? TreeExpanded { get; set; }
+
+    /// <summary>
     /// brief-em3d-106 R-em3d106-5 — the realistic view's look: environment, rotation, intensity, exposure, background, and which
     /// CAD chrome it shows again. Display state exactly as <see cref="AirBoxHidden"/> is (saved, undoable, and cleared by
     /// <see cref="C3dPersistence.SerializeForRun"/>). Null, or any key omitted, is the default. Whether the realistic view is ON is

@@ -707,3 +707,15 @@ the Solution picker finds its row by value rather than by an index into rows tha
   The key's 3 lux was judged in one viewer's photoreal mode: 1 lux too dark, 3 shaded, 10 bright and already washing out the
   field's colours, so nothing above 10 for that file. Lux are read differently from viewer to viewer; the Look's Intensity
   scales all three.
+- **The object tree's expanders are saved** (`C3dDocument.TreeExpanded`): only rows that differ from the default (a group open,
+  everything else closed), under the editor's own `ExpansionKey`, in ordinal order so a save is stable. Not an undo step: a user's
+  open/close marks the file changed as choosing the active setup does; revealing a selection (`OpenTreeTo`) writes it without
+  marking the file changed, since the user selected rather than opened. `SerializeForRun` clears it.
+- **Probes are a realistic-view Show row** (`Scene3DChrome.Probes`, `ShowProbes`): the probe overlay is gated as the port labels are.
+  New views get it on with the rest; a document whose Look never states it hides probes in the realistic view, like every row.
+- **A clip-plane plot drew a dark line down a solid's face** (its edge lies in the domain's outer faces, here a flange's side).
+  Every field draw took the bias of a plot lying ON a face: a constant plus a slope term toward the eye, clamped. A slice that cuts
+  THROUGH faces is not that case, and the slope term let a band of the slice behind the face win, from one side only. A slice on a
+  world axis with no object's bounding face on its plane is now `FieldSurface.Section` and draws with the `Via` tie (a constant step,
+  no slope); one lying on a face keeps the field's tie, which it needs to win there. The layer's draw range is split per run of
+  section/non-section surfaces (`FieldLayerRange.Section`).

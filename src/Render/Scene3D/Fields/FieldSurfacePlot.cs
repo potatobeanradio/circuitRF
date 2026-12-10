@@ -60,7 +60,7 @@ public static class FieldSurfacePlot
         if (onClip && clip.Enabled)
         {
             var e = clip.Equation;
-            surfaces.Add(FieldSection.Slice(vol.Mesh, array, origin, clip, ct));
+            surfaces.Add(Sectioned(FieldSection.Slice(vol.Mesh, array, origin, clip, ct), scene, clip));
             nudges.Add(-eps * new Vector3(e.X, e.Y, e.Z));
             objects.Add("the clip plane");
         }
@@ -251,7 +251,7 @@ public static class FieldSurfacePlot
             if (onPlane && clip.Enabled)
             {
                 var e = clip.Equation;
-                surfaces.Add(FieldSection.Slice(vol.Mesh, array, origin, clip, ct));    // brief-em3d-84 — render --field's cut
+                surfaces.Add(Sectioned(FieldSection.Slice(vol.Mesh, array, origin, clip, ct), scene, clip));    // brief-em3d-84 — render --field's cut
                 // The slice lies ON the plane; the plane's own discard would eat half of it, so it
                 // moves a hair to the kept side (n·p + d ≤ 0). Unclipped, it stays on the plane: moved, it fell behind a face
                 // lying in the plane whenever the eye was on the cut-away side.
@@ -338,5 +338,24 @@ public static class FieldSurfacePlot
 
     /// <summary>How far a surface lying on a face or a plane is moved toward the eye's side of it, scene-local metres: a part
     /// in ten thousand of the scene's diagonal.</summary>
+    /// <summary>Whether a slice on <paramref name="clip"/> cuts THROUGH the faces it meets: a world-axis plane with no object's bounding
+    /// face on it (within twice <see cref="NudgeLength"/>, which the slice may be moved by). One that lies on a face keeps the bias of a
+    /// plot lying on a face, which it needs to win there; a captured or stated normal is assumed to.</summary>
+    public static bool CutsThroughFaces(Scene3DModel scene, ClipPlane3D clip)
+    {
+        if (!clip.IsAxis) return false;
+        int a = (int)clip.Axis;
+        float tol = 2 * NudgeLength(scene);
+        foreach (var o in scene.Objects)
+        {
+            float lo = a == 0 ? o.Min.X : a == 1 ? o.Min.Y : o.Min.Z, hi = a == 0 ? o.Max.X : a == 1 ? o.Max.Y : o.Max.Z;
+            if (MathF.Abs(lo - clip.Offset) <= tol || MathF.Abs(hi - clip.Offset) <= tol) return false;
+        }
+        return true;
+    }
+
+    private static FieldSurface Sectioned(FieldSurface slice, Scene3DModel scene, ClipPlane3D clip)
+        => CutsThroughFaces(scene, clip) ? slice.AsSection() : slice;
+
     public static float NudgeLength(Scene3DModel scene) => 1e-4f * (scene.BoundsMax - scene.BoundsMin).Length();
 }

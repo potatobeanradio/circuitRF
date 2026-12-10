@@ -237,6 +237,53 @@ public sealed class ThermalEditorTests : IDisposable
         Assert.True(vm.IsPlaceShown("p1"));
     }
 
+    /// <summary>The object tree's expanders are kept in the document: a group the user closes is written (only what differs from
+    /// the default), marks the file changed, and a reopened file shows it closed. Revealing a selection opens it again without
+    /// marking the file changed, and a node back at its default leaves nothing written.</summary>
+    [Fact]
+    public void TheTreesExpanders_AreSavedInTheDocument_AndAReopenedFileShowsThem()
+    {
+        var vm = Open();
+        var group = vm.Tree.First(g => g.Items.Any(i => i.Name == "block"));
+        Assert.False(vm.IsDirty);
+        group.IsExpanded = false;
+        Assert.True(vm.IsDirty);
+        Assert.Equal([(group.ExpansionKey, false)], vm.Document.TreeExpanded!.Select(kv => (kv.Key, kv.Value)));
+        Assert.Null(vm.Save());
+
+        string ws = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(vm.FilePath)))!;
+        var fake = new PatchRecordingBackend();
+        var again = new C3dEditorViewModel(vm.FilePath, C3dPersistence.LoadFromFile(vm.FilePath), () => fake, () => Path.Combine(ws, ".cws"), _posted.Enqueue);
+        _open.Add(again);
+        again.Start();
+        Settle(again);
+        Assert.False(again.Tree.Single(g => g.ExpansionKey == group.ExpansionKey).IsExpanded);
+        Assert.False(again.IsDirty);
+
+        again.OpenTreeTo(again.Tree.SelectMany(g => g.Items).Single(i => i.Name == "block"));
+        Assert.True(again.Tree.Single(g => g.ExpansionKey == group.ExpansionKey).IsExpanded);
+        Assert.Null(again.Document.TreeExpanded);
+        Assert.False(again.IsDirty);
+    }
+
+    /// <summary>The realistic view draws the probes only when its Look shows them: a Look that never states ShowProbes hides them,
+    /// the panel's Probes box brings them back, and the box is the saved Look key.</summary>
+    [Fact]
+    public void TheRealisticView_DrawsProbes_OnlyWhenTheLookShowsThem()
+    {
+        var vm = Open(d => d.Probes = [new C3dProbe { Name = "pr", Point = new C3dPoint3(10 * Um, 10 * Um, 20 * Um) }]);
+        int Probes() { var o = new Viewer3DDrawOverlay(); vm.FillDrawOverlay(o); return o.Probes.Count + o.ProbeMarks.Count + o.Labels.Count(l => l.Item2 == "pr"); }
+        Assert.True(Probes() > 0);
+        vm.Viewer.IsRealistic = true;
+        Until(() => vm.Viewer.View.DrawsRealistic, "the realistic view never drew");
+        Assert.Equal(0, Probes());
+
+        var row = vm.LookPanel.ShowRows.Single(r => r.Label == "Probes");
+        row.IsChecked = true;
+        Assert.True(vm.Document.Look!.ShowProbes);
+        Assert.True(Probes() > 0);
+    }
+
     private static Scene3DKind? HoveredKindAt(Viewer3DViewModel v, double x, double y, double z)
     {
         var (sx, sy, front) = v.View.Camera.Project(v.Scene.ToLocal(x * UmM, y * UmM, z * UmM), W, H);

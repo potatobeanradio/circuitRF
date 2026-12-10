@@ -1524,10 +1524,12 @@ public sealed class Scene3DFramePlan
     /// </summary>
     private void AddField(Scene3DPipeline pipeline, bool blends, in Fields.FieldLayerRange r)
     {
+        // A slice cutting through faces takes a via's tie (a constant step, no slope): the field's slope term, meant for a plot lying ON
+        // a face, let a band of the slice behind a face it ends in win, a dark line down that face.
+        var tie = r.Section ? Scene3DDepthTie.Via : Scene3DDepthTie.Field;
         if (blends)
-            Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true),
-                Scene3DDepthTie.Field);
-        Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), Scene3DDepthTie.Field);
+            Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true), tie);
+        Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), tie);
     }
 
     /// <summary>Whether <paramref name="d"/> is a blended field's depth prepass (<see cref="AddField"/>): its colour block is

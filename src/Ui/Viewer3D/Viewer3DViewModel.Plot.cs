@@ -356,6 +356,33 @@ public sealed partial class Viewer3DViewModel
         FrameRequested?.Invoke();
     }
 
+    /// <summary>A layer's draw ranges from <paramref name="at"/> in the buffer: one, or one per run of its surfaces that are, or are not,
+    /// a slice cutting through faces (<see cref="FieldSurface.Section"/>), which draws with a tie of its own. One when its surfaces do not
+    /// account for its vertices.</summary>
+    private static IEnumerable<FieldLayerRange> Ranges(FieldLayer layer, int at, int index)
+    {
+        int total = layer.Geometry.Vertices.Length;
+        if (!layer.Surfaces.Any(s => s.Section) || layer.Surfaces.Sum(s => s.VertexCount) != total)
+        {
+            yield return new FieldLayerRange(at, total, index);
+            yield break;
+        }
+        int first = at, count = 0;
+        bool section = layer.Surfaces[0].Section;
+        foreach (var s in layer.Surfaces)
+        {
+            if (s.Section != section && count > 0)
+            {
+                yield return new FieldLayerRange(first, count, index, section);
+                first += count;
+                count = 0;
+            }
+            section = s.Section;
+            count += s.VertexCount;
+        }
+        if (count > 0) yield return new FieldLayerRange(first, count, index, section);
+    }
+
     /// <summary>The buffer again when any layer's triangles changed (a new version, uploaded once); the draw order alone when only
     /// the focus did (the same version: nothing uploads).</summary>
     private void RebuildFieldBuffer()
@@ -374,20 +401,21 @@ public sealed partial class Viewer3DViewModel
                 _bufferVertices = g.Vertices;
                 _bufferVersion = g.Version;
                 _bufferGeometryVersion = g.GeometryVersion;
-                _bufferRanges = [new FieldLayerRange(0, g.Vertices.Length, shown[0])];
+                _bufferRanges = [.. Ranges(_layers[shown[0]], 0, shown[0])];
             }
             else
             {
                 int total = shown.Sum(k => _layers[k].Geometry.Vertices.Length), at = 0;
                 _bufferVertices = new FieldVertex[total];
-                _bufferRanges = new FieldLayerRange[shown.Count];
+                var ranges = new List<FieldLayerRange>();
                 for (int i = 0; i < shown.Count; i++)
                 {
                     var v = _layers[shown[i]].Geometry.Vertices;
                     v.CopyTo(_bufferVertices, at);
-                    _bufferRanges[i] = new FieldLayerRange(at, v.Length, shown[i]);
+                    ranges.AddRange(Ranges(_layers[shown[i]], at, shown[i]));
                     at += v.Length;
                 }
+                _bufferRanges = [.. ranges];
                 _bufferVersion = ++_fieldVersion;
                 _bufferGeometryVersion = -1;
             }

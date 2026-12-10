@@ -25,6 +25,8 @@ public enum Scene3DChrome
     Boundaries,
     /// <summary>Reference images: image sheets and images on faces.</summary>
     Images,
+    /// <summary>Thermal probes: their marks, lines, rings and names (an editor overlay).</summary>
+    Probes,
 }
 
 /// <summary>The parsed Look: what a realistic frame needs, with no string in sight.</summary>
@@ -40,6 +42,7 @@ public sealed class RealisticLook
         (Scene3DChrome.Ports, nameof(C3dLook.ShowPorts)),
         (Scene3DChrome.Boundaries, nameof(C3dLook.ShowBoundaries)),
         (Scene3DChrome.Images, nameof(C3dLook.ShowImages)),
+        (Scene3DChrome.Probes, nameof(C3dLook.ShowProbes)),
     ];
 
     private readonly bool[] _shows = new bool[Chrome.Count];
@@ -122,7 +125,7 @@ public sealed class RealisticLook
             Shadows = look.Shadows != false, AmbientOcclusion = look.AmbientOcclusion != false, Ground = look.Ground != false,
             FieldStyle = look.FieldStyleOf(out _), FieldOpacity = (float)(look.FieldOpacityValue / C3dLook.FieldOpacityMax),
         };
-        bool?[] shows = [look.ShowEdges, look.ShowGrid, look.ShowOverlays, look.ShowAirBox, look.ShowPorts, look.ShowBoundaries, look.ShowImages];
+        bool?[] shows = [look.ShowEdges, look.ShowGrid, look.ShowOverlays, look.ShowAirBox, look.ShowPorts, look.ShowBoundaries, look.ShowImages, look.ShowProbes];
         for (int k = 0; k < shows.Length; k++) r._shows[k] = shows[k] == true;
         return r;
     }

@@ -949,7 +949,8 @@ public sealed partial class C3dEditorViewModel
                     overlay.Labels.Add((new Point3((mn.X + mx.X) / 2, (mn.Y + mx.Y) / 2, mx.Z), $"{h.Name} (in {solid})"));
                 }
             }
-        if (ShowProbes)
+        // The realistic view draws the probes only when its Look shows them (Show ▸ Probes), as it does the ports.
+        if (ShowProbes && !(Viewer.View.DrawsRealistic && !Viewer.View.Look.Shows(CircuitRF.Render.Scene3D.Look.Scene3DChrome.Probes)))
             foreach (var p in Document.Probes)
             {
                 if (!IsPlaceShown(p.Name)) continue;

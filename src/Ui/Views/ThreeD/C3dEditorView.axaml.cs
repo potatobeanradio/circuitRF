@@ -188,13 +188,7 @@ public partial class C3dEditorView : UserControl
     private void OnTreeReveal(C3dTreeItem item)
     {
         if (_vm is null) return;
-        foreach (var g in _vm.Tree)
-        {
-            if (g.Items.Contains(item)) g.IsExpanded = true;
-            else if (g.Items.FirstOrDefault(i => i.Children.Contains(item)) is { } parent) { g.IsExpanded = true; parent.IsExpanded = true; }
-            else continue;
-            break;
-        }
+        _vm.OpenTreeTo(item);
         Dispatcher.UIThread.Post(() => ObjectTree.TreeContainerFromItem(item)?.BringIntoView(), DispatcherPriority.Loaded);
     }
 

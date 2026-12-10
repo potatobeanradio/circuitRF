@@ -216,7 +216,9 @@ it, **Shift**-click adds or removes, **Esc** clears.
   probes, mesh regions, effective blocks, symmetry planes, thermal boundaries and field plots — as one undo step. An
   object's tick is saved with the document, and so is a place's (a heat source, a probe, a mesh region, an effective
   block, a lumped element); a hidden place still takes part in a run, so hiding one leaves a result current. A
-  boundary's or a symmetry plane's tick is this view's alone.
+  boundary's or a symmetry plane's tick is this view's alone. Which groups and rows are open or closed is saved too,
+  so the document reopens with the tree as you left it; opening or closing one marks the document changed but is not an
+  undo step.
 
 ## Snapping {#snapping}
 
@@ -992,14 +994,14 @@ The first time a studio is used in a session it is prepared in the background, a
 usual; the status line says *Realistic · preparing …* and then names the environment and the exposure.
 
 **What steps aside.** The CAD chrome is hidden: the edge lines, the drawing grid, the mesh, FDTD-grid and section
-overlays, the air box, ports, boundaries and face tints, and reference images. The selected object's outline and the
+overlays, the air box, ports, boundaries and face tints, reference images, and thermal probes. The selected object's outline and the
 face-mode highlights stay, because it is still the editor. A [field plot](#simulate) is drawn exactly as in the
 ordinary view unless you choose otherwise (see [Field plots in the realistic view](#realistic-fields)). An object's stated [transparency](#transparency) still applies;
 a dielectric's ordinary see-through look does not, because the appearance's `Transmission` decides that here.
 *Copy* and *Export Picture…* draw the realistic view without the hover or the selection.
 
 A new 3D view is created with a `Look` that brings all of that chrome back except the air box: its `ShowEdges`,
-`ShowGrid`, `ShowOverlays`, `ShowPorts`, `ShowBoundaries` and `ShowImages` are `true`. Untick any of them in the
+`ShowGrid`, `ShowOverlays`, `ShowPorts`, `ShowBoundaries`, `ShowImages` and `ShowProbes` are `true`. Untick any of them in the
 [Look panel](#look-panel). A `.c3d` with no `Look` block hides them all.
 
 **The `Look` block.** How the scene is lit is saved in the `.c3d`, so a picture can be made again later. Every key is
@@ -1023,7 +1025,7 @@ optional; an omitted key takes the default shown:
 | `Intensity` | 0–10, the environment's brightness |
 | `Exposure` | −10 to +10 EV |
 | `Background` | `Theme` (the view's own colour), `#rrggbb`, `"#rrggbb,#rrggbb"` (a vertical gradient, top colour first) or `Environment` (the studio itself) |
-| `ShowEdges`, `ShowGrid`, `ShowOverlays`, `ShowAirBox`, `ShowPorts`, `ShowBoundaries`, `ShowImages` | `true` brings that item back, drawn exactly as the ordinary view draws it |
+| `ShowEdges`, `ShowGrid`, `ShowOverlays`, `ShowAirBox`, `ShowPorts`, `ShowBoundaries`, `ShowImages`, `ShowProbes` | `true` brings that item back, drawn exactly as the ordinary view draws it |
 | `Shadows` | `false` turns off the key light's shadows (default on) |
 | `AmbientOcclusion` | `false` turns off the contact shading where surfaces meet (default on) |
 | `Ground` | `false` removes the shadow-catching floor under the model (default on) |
