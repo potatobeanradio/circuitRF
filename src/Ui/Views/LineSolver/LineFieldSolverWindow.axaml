@@ -67,14 +67,26 @@
             <Setter Property="MinWidth"            Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
-        <Style Selector="Border.card ComboBox.unitpick">
+        <!-- A unit prefix lives inside its box. Transparent chrome so it reads as part of
+             the field, not as a second control beside it. -->
+        <Style Selector="TextBox.num ComboBox.unitpick">
             <Setter Property="MinWidth"            Value="0"/>
-            <Setter Property="Width"               Value="70"/>
-            <Setter Property="Margin"              Value="4,0,0,0"/>
+            <Setter Property="Width"               Value="58"/>
+            <Setter Property="Margin"              Value="0,0,1,0"/>
+            <Setter Property="Padding"             Value="2,0"/>
+            <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="Background"          Value="Transparent"/>
+            <Setter Property="BorderThickness"     Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment"   Value="Stretch"/>
         </Style>
-        <Style Selector="Grid.withunit TextBox.num">
-            <Setter Property="MinWidth" Value="0"/>
+        <!-- A fixed unit, drawn inside the box and not part of the text you edit. -->
+        <Style Selector="TextBlock.inunit">
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="Opacity"           Value="0.55"/>
+            <Setter Property="Margin"            Value="4,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="IsHitTestVisible"  Value="False"/>
         </Style>
         <Style Selector="StackPanel.lblrow">
             <Setter Property="Orientation"       Value="Horizontal"/>
@@ -106,13 +118,6 @@
             <Setter Property="Opacity"           Value="0.4"/>
             <Setter Property="Margin"            Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style Selector="TextBlock.unit">
-            <Setter Property="FontSize"          Value="11"/>
-            <Setter Property="Opacity"           Value="0.7"/>
-            <Setter Property="Margin"            Value="6,0,2,0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MinWidth"          Value="36"/>
         </Style>
         <Style Selector="TextBlock.cell">
             <Setter Property="FontSize" Value="11"/>
@@ -238,30 +243,49 @@
 
                     <Border Classes="card">
                         <StackPanel Spacing="3">
-                            <TextBlock Classes="cardhdr" Text="{Binding GeometryTitle}"/>
+                            <TextBlock Classes="cardhdr" Text="Geometry"/>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="H1"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding H1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Dielectric height from the ground plane to the underside of the trace."/>
+                                         ToolTip.Tip="Dielectric height from the ground plane to the underside of the trace.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="1" Classes="lblrow" IsVisible="{Binding HasH2}"><TextBlock Classes="lbl" Text="H2"/></StackPanel>
                                 <TextBox Grid.Row="1" Grid.Column="1" Classes="num" IsVisible="{Binding HasH2}"
-                                         Text="{Binding H2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="The second dielectric height."/>
+                                         Text="{Binding H2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="The second dielectric height.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="2" Classes="lblrow" IsVisible="{Binding HasH3}"><TextBlock Classes="lbl" Text="H3"/></StackPanel>
                                 <TextBox Grid.Row="2" Grid.Column="1" Classes="num" IsVisible="{Binding HasH3}"
-                                         Text="{Binding H3Disp, UpdateSourceTrigger=LostFocus}"/>
+                                         Text="{Binding H3Disp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="W1, bottom"/></StackPanel>
                                 <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding W1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Trace width at the base, against the dielectric."/>
+                                         ToolTip.Tip="Trace width at the base, against the dielectric.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="W2, top"/></StackPanel>
                                 <TextBox Grid.Row="4" Grid.Column="1" Classes="num" Classes.bad="{Binding W2IsBad}"
                                          IsReadOnly="{Binding UseEtchFactor}"
                                          Text="{Binding W2Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Trace width at the top. Turns red when the etch profile is inverted or extreme."/>
+                                         ToolTip.Tip="Trace width at the top. Turns red when the etch profile is inverted or extreme.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Etch factor"/></StackPanel>
                                 <CheckBox Grid.Row="5" Grid.Column="1" IsChecked="{Binding UseEtchFactor}" Content="From EF"
                                           ToolTip.Tip="W2 = W1 − 2·T/EF. EF is copper thickness over the undercut on one side."/>
@@ -271,36 +295,49 @@
                                          ToolTip.Tip="Etch factor. 3.5 takes 2·T/3.5 off the lower width."/>
                                 <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="T"/></StackPanel>
                                 <TextBox Grid.Row="7" Grid.Column="1" Classes="num" Text="{Binding TDisp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Copper thickness."/>
+                                         ToolTip.Tip="Copper thickness.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="8" Classes="lblrow" IsVisible="{Binding HasSpacing}"><TextBlock Classes="lbl" Text="S"/></StackPanel>
                                 <TextBox Grid.Row="8" Grid.Column="1" Classes="num" IsVisible="{Binding HasSpacing}"
-                                         Text="{Binding SDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edge-to-edge spacing of the pair."/>
+                                         Text="{Binding SDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edge-to-edge spacing of the pair.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="9" Classes="lblrow" IsVisible="{Binding HasCoplanarGround}"><TextBlock Classes="lbl" Text="D1"/></StackPanel>
                                 <TextBox Grid.Row="9" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoplanarGround}"
-                                         Text="{Binding D1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Gap from the trace to the coplanar ground."/>
+                                         Text="{Binding D1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Gap from the trace to the coplanar ground.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="10" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C1"/></StackPanel>
                                 <TextBox Grid.Row="10" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask over the bare dielectric."/>
+                                         ToolTip.Tip="Solder mask over the bare dielectric.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="11" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C2"/></StackPanel>
                                 <TextBox Grid.Row="11" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C2Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask over the top of the trace."/>
+                                         ToolTip.Tip="Solder mask over the top of the trace.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="12" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C3"/></StackPanel>
                                 <TextBox Grid.Row="12" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C3Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask on the trace sidewalls."/>
-                                <TextBlock Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasH2}"/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasH3}"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}"/>
-                                <TextBlock Grid.Row="4" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}"/>
-                                <TextBlock Grid.Row="7" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}"/>
-                                <TextBlock Grid.Row="8" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasSpacing}"/>
-                                <TextBlock Grid.Row="9" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasCoplanarGround}"/>
-                                <TextBlock Grid.Row="10" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasSolderMask}"/>
-                                <TextBlock Grid.Row="11" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasSolderMask}"/>
-                                <TextBlock Grid.Row="12" Grid.Column="2" Classes="unit" Text="{Binding UnitSuffix}" IsVisible="{Binding HasSolderMask}"/>
+                                         ToolTip.Tip="Solder mask on the trace sidewalls.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -341,12 +378,13 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
-                                <Grid Grid.Row="7" Grid.Column="1" Classes="withunit" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at."/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsMg}"/>
-                                </Grid>
+                                <TextBox Grid.Row="7" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at.">
+                                    <TextBox.InnerRightContent>
+                                        <ComboBox Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
+                                                  ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsMg}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -358,11 +396,13 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="σ"/></StackPanel>
-                                <TextBox Grid.Column="1" Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}"/>
-                                <TextBlock Grid.Column="2" Classes="unit" Text="MS/m"/>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="MS/m"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Roughness"/></StackPanel>
                                 <ComboBox Grid.Row="1" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.RoughnessChoices}"
@@ -375,16 +415,25 @@
                                 </ComboBox>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Bottom Rq"/></StackPanel>
                                 <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding BottomRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="RMS roughness of the treated bottom face."/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="unit" Text="µm"/>
+                                         ToolTip.Tip="RMS roughness of the treated bottom face.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="µm"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Top Rq"/></StackPanel>
                                 <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding TopRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="RMS roughness of the top face."/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="unit" Text="µm"/>
+                                         ToolTip.Tip="RMS roughness of the top face.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="µm"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Plane Rq"/></StackPanel>
                                 <TextBox Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding PlaneRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="RMS roughness of the ground plane."/>
-                                <TextBlock Grid.Row="4" Grid.Column="2" Classes="unit" Text="µm"/>
+                                         ToolTip.Tip="RMS roughness of the ground plane.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="µm"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                             <CheckBox IsChecked="{Binding EnableInternalImpedance}" Content="Internal impedance"
                                       ToolTip.Tip="Filament model below the skin-effect crossover."/>
@@ -400,25 +449,28 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Fmin"/></StackPanel>
-                                <Grid Grid.Column="1" Classes="withunit" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}"/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding FreqMinUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
-                                </Grid>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <ComboBox Classes="unitpick" SelectedIndex="{Binding FreqMinUnitIndex}"
+                                                  ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Fmax"/></StackPanel>
-                                <Grid Grid.Row="1" Grid.Column="1" Classes="withunit" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding FreqMaxDisp, UpdateSourceTrigger=LostFocus}"/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding FreqMaxUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
-                                </Grid>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding FreqMaxDisp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <ComboBox Classes="unitpick" SelectedIndex="{Binding FreqMaxUnitIndex}"
+                                                  ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Points"/></StackPanel>
                                 <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding PointCount, UpdateSourceTrigger=LostFocus}"/>
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Length"/></StackPanel>
-                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding LineLengthMm, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="Line length for the S-parameters. Changing it reuses the field solution."/>
-                                    <TextBlock Grid.Column="1" Classes="unit" Text="mm"/>
-                                </Grid>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding LineLengthMm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Line length for the S-parameters. Changing it reuses the field solution.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="mm"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -431,8 +483,12 @@
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Target, Ω"/></StackPanel>
-                                <TextBox Grid.Column="1" Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Target"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="Ω"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Vary"/></StackPanel>
                                 <ComboBox Grid.Row="1" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.VaryChoices}"
@@ -443,8 +499,12 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="At, GHz"/></StackPanel>
-                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding GoalSeekFreqGHz, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="At"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding GoalSeekFreqGHz, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="GHz"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -603,12 +663,20 @@
                     </ScrollViewer>
                     <StackPanel IsVisible="{Binding ShowViaView}" Spacing="4">
                         <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
-                            <TextBlock Classes="lbl" Text="Stub, mm"/>
-                            <TextBox Grid.Column="1" Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Classes="lbl" Text="Stub"/>
+                            <TextBox Grid.Column="1" Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}">
+                                <TextBox.InnerRightContent>
+                                    <TextBlock Classes="inunit" Text="mm"/>
+                                </TextBox.InnerRightContent>
+                            </TextBox>
                             <TextBlock Grid.Row="1" Classes="lbl" Text="εr"/>
                             <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding ViaStubEr, UpdateSourceTrigger=LostFocus}"/>
-                            <TextBlock Grid.Row="2" Classes="lbl" Text="Rate, Gbps"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding ViaBitRateGbps, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Row="2" Classes="lbl" Text="Rate"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding ViaBitRateGbps, UpdateSourceTrigger=LostFocus}">
+                                <TextBox.InnerRightContent>
+                                    <TextBlock Classes="inunit" Text="Gbps"/>
+                                </TextBox.InnerRightContent>
+                            </TextBox>
                         </Grid>
                         <ComboBox ItemsSource="{x:Static vm:LineFieldSolverViewModel.ViaSignalingModes}"
                                   SelectedIndex="{Binding ViaSignalingIndex}"/>

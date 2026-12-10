@@ -210,7 +210,6 @@ public partial class LineFieldSolverViewModel : ObservableObject
         C3Disp = RoundUnit(C3Disp * scale);
         _suppressAutoSolve = false;
         OnPropertyChanged(nameof(UnitSuffix));
-        OnPropertyChanged(nameof(GeometryTitle));
     }
 
     partial void OnShowMixedModeChanged(bool value)

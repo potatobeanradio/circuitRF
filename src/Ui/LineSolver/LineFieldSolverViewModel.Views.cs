@@ -174,8 +174,6 @@ public partial class LineFieldSolverViewModel
     [ObservableProperty] private double _etchFactorDisp = 3.5;
     [ObservableProperty] private bool _w2IsBad;
 
-    public string GeometryTitle => $"Geometry, {UnitSuffix}";
-
     partial void OnUseEtchFactorChanged(bool value) => OnInputChanged();
     partial void OnEtchFactorDispChanged(double value) => OnInputChanged();
 
