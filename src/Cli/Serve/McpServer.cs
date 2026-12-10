@@ -433,7 +433,15 @@ internal sealed class McpServer
                 // A process kit's devices drawn with the process's own cells rather than the generic FET generator.
                 "A process kit's device drawn with the kit's own cells: write a Python generator in the kit folder, declare it " +
                 "with the kit's pcell-generators.json, and name it in the device's Layout in the kit's .ctech; a workspace " +
-                "referencing the kit finds it, and its scripts run once the user allows them (this server asks). Pins 1..n " +
+                "referencing the kit finds it, and its scripts run once the user allows them (this server asks). The kit's " +
+                "own drawing routines come first: where the kit carries a routine that draws a cell (its parameterised-cell " +
+                "code, or a stored layout per size) and its licence allows it, the generator runs that routine or reads that " +
+                "layout rather than drawing a new cell. Code in another language than Python is ported (translated " +
+                "routine by routine, keeping its structure, arithmetic and grid snapping, or interpreted by the generator) " +
+                "and compared with the kit's stored layouts at the smallest, a middle and the largest size; rebuild only a helper that cannot run (encrypted, or calling its own " +
+                "tool's library) from the readable code that calls it, checked against the kit's stored layouts, never " +
+                "decrypted; write a new routine only for a cell the kit does not draw, and use the FET generator only when " +
+                "the kit has no transistor cell. Pins 1..n " +
                 "in the part's terminal order. Check each size with check on a layout holding it and with lvs after Update " +
                 "Layout. A built-in passive (MIMCAP, TFR, VIAGND, ...) is named instead in the .ctech's PartLayouts, part id " +
                 "to generator; the generator takes the part's own parameters and returns its pins (1, 2; A for a ground via). " +
@@ -465,6 +473,16 @@ internal sealed class McpServer
                 "one refuses the part, naming it. Grade with model noun=validate path=<fet.cmc> model=<the part folder>; if " +
                 "the measurement had a resistor the part does not (a gate-bias resistor), grade a copy whose .cnl adds it. " +
                 "Only a library the user is licensed to run, and only while Settings allows external device workers. " +
+                "The library is usually only the nonlinear core; the network around it (pads, feeds, parasitics, often the " +
+                "N and W scaling) and which core node is the intrinsic gate, drain and source come from, in order: the kit's " +
+                "readable netlist that places the device and the formulas behind its symbol, the handbook's equivalent " +
+                "circuit, else the device's fitted network (say so in the part's Description). Never decrypt, never answer " +
+                "a licence check the library makes (stop and ask the user), and read compiled wiring code only with the " +
+                "licensee's explicit agreement. Before grading, check: the current scales with N*W; the temperature unit " +
+                "(DC at the measured temperature; move the argument between temperature and celsius); NaN or a division " +
+                "by zero means a process-corner argument fell back to 0 (its nominal value goes in the map's defaults). " +
+                "A device whose element uses a model built into the foundry's simulator cannot be native: keep the fitted " +
+                "part. 'reference process-kits' (#native-network, #native-check), " +
                 "'reference model-library-format' (#worker, #worker-map).\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +

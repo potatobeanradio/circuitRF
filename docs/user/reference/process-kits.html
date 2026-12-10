@@ -152,7 +152,10 @@ it with your own file tools and let <code>check</code> read it after every chang
 design-rule tables), the model handbook (device list, instance parameters, validated sizes, fit plots), and
 any technology summary.</li>
 <li><strong>Readable tool-kit files</strong>: plain text a tool kit carries - a substrate stack file, a layer tech file, a
-DRC deck, an LVS deck, a device-list text file.</li>
+DRC deck, an LVS deck, a device-list text file; the netlists that place each device, with the parameter
+formulas behind its symbol (where a <a href="#native-network">native part</a> finds the network around its core); and
+the routines that draw the kit's cells, with any stored cell layouts (what the devices are
+<a href="#kit-cells">drawn with</a>).</li>
 <li><strong>Measurement files</strong>: DC-IV, multi-bias S-parameters, loadpull and power sweeps, intermodulation, noise.</li>
 </ul>
 <p>Encrypted model libraries, encrypted layout-generator code, binary layout databases and compiled model
@@ -483,6 +486,68 @@ against the same measurements shows where each one is better.</p>
 <p>Run only a library you are licensed to run. circuitRF runs it unmodified and does not decrypt it. If the
 measurements include a resistor the part does not have, such as a gate-bias resistor in the test structure,
 grade a copy of the part folder whose <code>.cnl</code> adds it.</p>
+<h3 id="native-network">Where the network around the core comes from</h3>
+<p>A compiled library usually holds only the nonlinear core: the currents and charges between its own nodes. The
+pads, feed lines and parasitic elements that join it to the device's gate, drain and source sit outside it, in
+whatever places the device in the foundry's own tool, and so, often, does the scaling with <code>N</code> and <code>W</code>. The
+native part's <code>.cnl</code> has to rebuild that network. Take it from the first of these that states it:</p>
+<ol>
+<li><strong>The kit's readable netlists.</strong> The subcircuit or element definition that places the device names the
+compiled model and wires its nodes; the formulas behind the device's symbol give each element's value from
+the finger count and unit width. Copy the topology, and write each value as an expression in <code>N</code> and <code>W</code>.</li>
+<li><strong>The model handbook.</strong> An equivalent-circuit figure, its element table, and any formula it gives for the
+extrinsic elements.</li>
+<li><strong>The device's fitted network.</strong> When nothing states it, place the core inside the extrinsic network of the
+device's <a href="#step-7">fitted model</a> and say so in the part's <code>Description</code>: grading it then grades that pair,
+not the foundry's model.</li>
+</ol>
+<p>The same source says which core node is the intrinsic gate, drain and source, and which are internal nodes. When
+the part first runs, circuitRF probes the core and learns which nodes are free unknowns. That probe does not say
+which pin is which. <code>CRF_WORKER_LOG</code> and the worker's refusals name the core's parameters and arguments.</p>
+<p>Recover the network only from what the kit lets you read. Read compiled wiring code only with the licensee's
+explicit agreement, never decrypt anything, and never answer a licence check the library makes. When a library
+asks for a licence feature, stop and ask the licensee.</p>
+<h3 id="native-check">Checking a native part</h3>
+<p>Before grading a native part, check that it runs the device you meant:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>How</th>
+<th>What a failure looks like</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The core scales</td>
+<td>DC at two finger counts and two unit widths</td>
+<td>The current does not follow <code>N·W</code>: the core reads its size from other arguments, or is per unit and its wrapper scales it. The kit's netlist says which</td>
+</tr>
+<tr>
+<td>The temperature unit</td>
+<td>DC at the measurement's temperature, against the measured current</td>
+<td>Far off at room temperature, or no convergence: the argument reads the other unit. Move it between <code>temperature</code> and <code>celsius</code> in the map</td>
+</tr>
+<tr>
+<td>The process inputs</td>
+<td>The first run</td>
+<td>NaN, or a division by zero: a process-corner argument fell back to 0. Put its nominal value from the kit's process or corner definitions in the map's <code>defaults</code></td>
+</tr>
+<tr>
+<td>The range</td>
+<td>Every finger count and unit width the <code>.ccell</code> allows</td>
+<td>A network element defined only at some sizes. Give the <code>.ccell</code> parameters the same <code>Min</code>, <code>Max</code> and <code>Step</code></td>
+</tr>
+<tr>
+<td>The model</td>
+<td><code>model validate</code>, then <code>model compare</code> against the fitted part</td>
+<td>Neither part is assumed better. Say in each part's <code>Description</code> where it is better</td>
+</tr>
+</tbody>
+</table>
+<p>A device whose element uses a model built into the foundry's simulator, such as a diode whose junction
+capacitance comes from a built-in transistor model, cannot be native: the library does not contain that model.
+Keep the fitted part.</p>
 <h2 id="rules">Design rules from a manual</h2>
 <p>A manual states its rules as numbered rows: a description, a value, and a column saying <em>min</em>, <em>max</em> or
 <em>fixed</em>. Keep the manual's rule number as the rule's <code>Name</code>, so a DRC report and the manual use one name.
@@ -693,8 +758,9 @@ misses as much; otherwise say in the device's <code>Description</code> which siz
 </li>
 </ol>
 <h3 id="fet-layout">The transistor's layout</h3>
-<p>The <code>FET</code> layout generator draws a multi-finger transistor from the technology alone. Name it in the device's
-<code>Layout</code> and give the device an <code>Artwork</code>:</p>
+<p>The <code>FET</code> layout generator draws a multi-finger transistor from the technology alone. Use it when the kit has
+no transistor cell of its own; when it has one, draw the device with <a href="#kit-cells">the kit's cells</a>. Name it in
+the device's <code>Layout</code> and give the device an <code>Artwork</code>:</p>
 <pre><code class="language-json">{ &quot;Name&quot;: &quot;FET-A&quot;, &quot;Kind&quot;: &quot;Fet&quot;, &quot;Layout&quot;: &quot;FET&quot;,
   &quot;Artwork&quot;: { &quot;Gate&quot;: &quot;Gate&quot;, &quot;Ohmic&quot;: &quot;Ohmic&quot;, &quot;Active&quot;: &quot;Mesa&quot;, &quot;ContactGap&quot;: 8 } }
 </code></pre>
@@ -777,8 +843,25 @@ through its own via.</p>
 the transistor <code>DeviceRules</code> entry, so the two agree on <code>NOF</code> and <code>UGW</code>.</p>
 <h3 id="kit-cells">A device drawn by the kit's own cells</h3>
 <p>When the process's own cells may be used, draw the devices with them rather than with the <code>FET</code> generator:
-the device is then the one the foundry draws and its checks expect. A kit's cells are drawn by a Python
-generator script that the kit carries (<a href="pdk-authoring.html#python">PDK Authoring</a> gives the contract):</p>
+the device is then the one the foundry draws and its checks expect.</p>
+<p><strong>The kit's own drawing routines come first.</strong> When the kit carries a routine that draws a cell (its
+parameterised-cell code, or a stored layout per size) and its licence lets you use it, the generator runs that
+routine or reads that layout. It does not draw a new cell of its own. In this order:</p>
+<ol>
+<li><strong>Run the kit's routine as it is.</strong> Evaluate its readable code from the generator script, or read its
+stored cell, so the geometry at every size is the foundry's. Code written in another language than Python
+is ported: translate it routine by routine, keeping its structure, its arithmetic and its snapping to the
+grid, or have the generator interpret the part of that language the code uses. Either way the result is the
+foundry's routine, not a new drawing. Compare it with the kit's stored layouts at the smallest, a middle and
+the largest size.</li>
+<li><strong>Rebuild only the part that cannot run.</strong> Where a helper is encrypted or calls into its own tool's
+library, rebuild that helper alone, from the readable code that calls it, and check the result against the
+kit's stored layouts. Never decrypt it.</li>
+<li><strong>Write a new routine only for a cell the kit does not draw.</strong> Fall back to the <code>FET</code> generator only when
+the kit has no transistor cell at all.</li>
+</ol>
+<p>A kit's cells are drawn by a Python generator script that the kit carries
+(<a href="pdk-authoring.html#python">PDK Authoring</a> gives the contract):</p>
 <ol>
 <li><strong>Put the script in the kit folder</strong> and declare it with a <code>pcell-generators.json</code> at the kit's top level
 (<a href="pdk-authoring.html#declaring">declaring</a>). A workspace finds the generators of every kit its <code>.cws</code>
