@@ -62,7 +62,9 @@ public static class LineCrossSectionRenderer
         // Compute world bounding box around signal conductors, ground planes, and solder mask.
         ComputeWorldBounds(kind, parameters, problem, out double xMin, out double xMax, out double yMin, out double yMax);
 
-        float padLeft = 88f, padRight = 88f, padTop = 36f, padBottom = 38f;
+        // A field legend needs a clear column of its own. Without it the scale is drawn at the
+        // edge of the heatmap and the coplanar grounds, which are painted afterwards, cover it.
+        float padLeft = 88f, padRight = opt.Field is null ? 88f : 132f, padTop = 36f, padBottom = 38f;
         var plot = new SKRect(
             bounds.Left + padLeft,
             bounds.Top + padTop,
@@ -98,7 +100,8 @@ public static class LineCrossSectionRenderer
         // 2. Conformal dielectric polygons (e.g. solder mask).
         DrawDielectricPolygons(canvas, problem, slabLeft, slabRight, ToX, ToY, pal);
 
-        // 2b. Solved field, drawn over the dielectrics and under the metal.
+        // 2b. Solved field, drawn over the dielectrics and under the metal. The scale comes later,
+        // after the conductors, so it is not painted behind them.
         if (opt.Field is { } field)
             DrawField(canvas, field, opt.FieldIsPotential, ToX, ToY, pal);
 
@@ -134,7 +137,11 @@ public static class LineCrossSectionRenderer
 
         // 7. Engineering dimension callouts.
         if (opt.ShowDimensions)
-            DrawDimensions(canvas, kind, parameters, info, slabLeft, slabRight, ToX, ToY, opt.Unit, pal);
+            DrawDimensions(canvas, kind, parameters, info, problem, plot, slabLeft, slabRight, ToX, ToY, opt.Unit, pal);
+
+        // 7b. Field scale, in the margin reserved above, clear of the metal.
+        if (opt.Field is { } legendField)
+            DrawFieldLegend(canvas, legendField, opt.FieldIsPotential, slabRight + 12f, plot.Top + 8f, plot.Height, pal);
 
         // 8. Header title + solved badge.
         DrawHeader(canvas, bounds, info, opt, pal);
@@ -223,19 +230,25 @@ public static class LineCrossSectionRenderer
             toX(field.XMax + 0.5 * dx), toY(field.YMin - 0.5 * dy));
         using var paint = new SKPaint { IsAntialias = false };
         canvas.DrawBitmap(bmp, dst, paint);
+    }
 
-        // The legend: what the colour means, and the number at the top of the scale.
-        float lx = dst.Right + 8f, ly = dst.Top;
-        float barH = Math.Min(dst.Height, 120f);
+    private static void DrawFieldLegend(
+        SKCanvas canvas, CrossSectionFieldMap field, bool potential,
+        float x, float y, float available, Palette pal)
+    {
+        double scale = potential
+            ? Math.Max(Math.Max(Math.Abs(field.PotentialMax), Math.Abs(field.PotentialMin)), 1e-9)
+            : field.EScale;
+        float barH = Math.Min(Math.Max(available * 0.55f, 48f), 120f);
         using var legend = new SKBitmap(1, 64);
         for (int i = 0; i < 64; i++) legend.SetPixel(0, i, FieldColor(1.0 - i / 63.0, potential, pal));
-        canvas.DrawBitmap(legend, new SKRect(lx, ly, lx + 10f, ly + barH));
+        canvas.DrawBitmap(legend, new SKRect(x, y, x + 10f, y + barH));
         using var legendFont = new SKFont(SkiaFonts.PlexRegular, 9.5f);
         using var legendInk = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
         string top = potential ? $"{scale:0.##} V" : "max";
-        canvas.DrawText(top, lx + 13f, ly + 8f, legendFont, legendInk);
-        canvas.DrawText("0", lx + 13f, ly + barH, legendFont, legendInk);
-        canvas.DrawText(potential ? "Potential" : "|E|", lx, ly + barH + 12f, legendFont, legendInk);
+        canvas.DrawText(top, x + 14f, y + 8f, legendFont, legendInk);
+        canvas.DrawText("0", x + 14f, y + barH, legendFont, legendInk);
+        canvas.DrawText(potential ? "Potential" : "|E|", x, y + barH + 13f, legendFont, legendInk);
     }
 
     /// <summary>Viridis for |E|, blue–white–red for the signed potential.</summary>
@@ -415,6 +428,8 @@ public static class LineCrossSectionRenderer
         LineStructureKind kind,
         LineStructureParameters p,
         LineStructureInfo info,
+        CrossSectionProblem problem,
+        SKRect plot,
         float slabLeft,
         float slabRight,
         Func<double, float> toX,
@@ -443,14 +458,29 @@ public static class LineCrossSectionRenderer
         float yT1 = toY(p.H1);
         DrawHorizontalTag(canvas, slabRight + 10f, 0.5f * (yT0 + yT1), $"T {Fmt(p.T, unit)}", font, ink);
 
-        // Trace width W1 (and W2 if trapezoidal)
+        // Trace width. Measured from the highest signal conductor, so on a broadside pair the
+        // callout sits above the upper trace instead of across the lower one.
         double xc = info.IsDifferential && kind != LineStructureKind.BroadsideCoupledStripline
             ? -0.5 * (p.W1 + p.S)
             : 0.0;
-        float yAbove = toY(p.H1 + p.T + (info.HasSolderMask ? p.C2 : 0.0)) - 14f;
+        double yMetalTop = double.MinValue, yMetalBot = double.MaxValue;
+        foreach (var sc in problem.SignalConductors)
+        foreach (var pt in sc.Outline)
+        {
+            if (pt.Y > yMetalTop) yMetalTop = pt.Y;
+            if (pt.Y < yMetalBot) yMetalBot = pt.Y;
+        }
+        if (yMetalTop == double.MinValue) { yMetalTop = p.H1 + p.T; yMetalBot = p.H1; }
+        float yAbove = toY(yMetalTop) - 18f;
+        bool labelBelow = false;
+        if (yAbove < plot.Top + 4f)
+        {
+            yAbove = toY(yMetalBot) + 16f;
+            labelBelow = true;
+        }
         DrawHorizontalDim(canvas, toX(xc - 0.5 * p.W1), toX(xc + 0.5 * p.W1), yAbove,
             Math.Abs(p.W1 - p.W2) > 1e-6 ? $"W1/W2 {Fmt(p.W1, unit)}/{Fmt(p.W2, unit)}" : $"W {Fmt(p.W1, unit)}",
-            linePaint, font, ink);
+            linePaint, font, ink, labelBelow);
 
         // Edge-to-edge spacing S
         if (info.IsDifferential && kind != LineStructureKind.BroadsideCoupledStripline)

@@ -46,6 +46,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private readonly PlotContainerViewModel _lossContainer;
     private readonly PlotContainerViewModel _impedanceContainer;
     private readonly PlotContainerViewModel _sparamContainer;
+    private readonly PlotContainerViewModel _smithContainer;
 
     private CancellationTokenSource? _solveCts;
     private CancellationTokenSource? _auxCts;
@@ -58,6 +59,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         _lossContainer      = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 640, height: 320);
         _impedanceContainer = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 640, height: 320);
         _sparamContainer    = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 640, height: 320);
+        _smithContainer     = PlotHost.AddPlot(PlotType.Smith, FreqUnit.GHz, left: 0, top: 0, width: 420, height: 420);
 
         StackupPresets = new ObservableCollection<TechnologyStackupPreset>(
             LineSolverService.ExtractPresetsFromTechnology(technology));
@@ -109,10 +111,12 @@ public partial class LineFieldSolverViewModel : ObservableObject
     public PlotContainerViewModel LossContainer      => _lossContainer;
     public PlotContainerViewModel ImpedanceContainer => _impedanceContainer;
     public PlotContainerViewModel SParamContainer    => _sparamContainer;
+    public PlotContainerViewModel SmithContainer     => _smithContainer;
 
     public Plot LossPlot      => _lossContainer.PlotVM.Plot;
     public Plot ImpedancePlot => _impedanceContainer.PlotVM.Plot;
     public Plot SParamPlot    => _sparamContainer.PlotVM.Plot;
+    public Plot SmithPlot     => _smithContainer.PlotVM.Plot;
 
     // ── Window header & stackup presets ───────────────────────────────────────────────────────
 
@@ -626,8 +630,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         }
         LossPlot.CustomTitleOn = true;
         LossPlot.CustomTitle = "Attenuation (dB/m)";
-        LossPlot.SetXScale(AxisScale.Log);
-        LossPlot.Autoscale(force: true);
+        Frame(LossPlot);
         _lossContainer.OnPlotChanged(this, EventArgs.Empty);
         _lossContainer.RequestPlotRedraw();
     }
@@ -653,8 +656,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
             AddRealTrace(ImpedancePlot, pin.F, pin.Z, 3, (diff ? "|Zdiff|, pinned" : "|Z0|, pinned"), LineType.Dashed);
         ImpedancePlot.CustomTitleOn = true;
         ImpedancePlot.CustomTitle = diff ? "Differential and modal impedance (Ω)" : "Characteristic impedance (Ω)";
-        ImpedancePlot.SetXScale(AxisScale.Log);
-        ImpedancePlot.Autoscale(force: true);
+        Frame(ImpedancePlot);
         _impedanceContainer.OnPlotChanged(this, EventArgs.Empty);
         _impedanceContainer.RequestPlotRedraw();
     }
@@ -700,10 +702,55 @@ public partial class LineFieldSolverViewModel : ObservableObject
         }
 
         SParamPlot.CustomTitleOn = true;
-        SParamPlot.SetXScale(AxisScale.Log);
-        SParamPlot.Autoscale(force: true);
+        Frame(SParamPlot);
         _sparamContainer.OnPlotChanged(this, EventArgs.Empty);
         _sparamContainer.RequestPlotRedraw();
+
+        FillSmith(res, diff);
+    }
+
+    private void FillSmith(LineSolverResult res, bool diff)
+    {
+        SmithPlot.Traces.Clear();
+        void Add(SNP snp, int row, int col, int colorIdx, string label)
+        {
+            int idx = TraceProperties.LineColorOrder[colorIdx % TraceProperties.LineColorOrder.Length];
+            var t = new Trace(snp, MatrixType.S, row, col, DependentVarFormat.Mag, false,
+                new TraceProperties { LineColorIndex = idx, MarkerColorIndex = idx, FillColorIndex = idx, Custom = false })
+                { Label = label };
+            t.BuildPath(PlotType.Smith, SmithPlot.FreqUnits);
+            SmithPlot.Traces.Add(t);
+        }
+
+        if (diff && ShowMixedMode && res.Solve.MixedModeSnp is { } mm)
+        {
+            Add(mm, 0, 0, 1, "Sdd11");
+            Add(mm, 2, 2, 2, "Scc11");
+            SmithPlot.CustomTitle = $"Mixed mode, L = {res.Parameters.LineLengthM * 1e3:F1} mm";
+        }
+        else
+        {
+            var se = res.Solve.SingleEndedSnp;
+            Add(se, 0, 0, 1, "S11");
+            if (diff) Add(se, 2, 2, 2, "S33");
+            SmithPlot.CustomTitle = $"S11, L = {res.Parameters.LineLengthM * 1e3:F1} mm";
+        }
+        SmithPlot.CustomTitleOn = true;
+        SmithPlot.Autoscale(force: true);
+        _smithContainer.OnPlotChanged(this, EventArgs.Empty);
+        _smithContainer.RequestPlotRedraw();
+    }
+
+    /// <summary>Linear frequency, with the curves inset from the frame rather than sitting on it.</summary>
+    private static void Frame(Plot plot)
+    {
+        plot.SetXScale(AxisScale.Linear);
+        plot.Autoscale(force: true);
+        var w = plot.Axes.Window;
+        if (!(w.Width > 0) || !(w.Height > 0)) return;
+        double py = w.Height * 0.16;
+        double px = w.Width * 0.03;
+        plot.Axes.Window = new PlotRect(Math.Max(0, w.X - px), w.Y - py, w.Width + px + Math.Min(px, w.X), w.Height + 2 * py);
     }
 
     private static void AddRealTrace(Plot plot, double[] freqsHz, double[] values, int colorIdx, string label,

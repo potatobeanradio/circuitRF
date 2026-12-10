@@ -204,6 +204,16 @@ public partial class LineFieldSolverViewModel
     public bool ShowImpedanceView => ResponseView == LineSolverView.Impedance;
     public bool ShowLossView => ResponseView == LineSolverView.Loss;
     public bool ShowSParamView => ResponseView == LineSolverView.SParameters;
+    public bool ShowRectangularS => ShowSParamView && !ShowSmith;
+    public bool ShowSmithChart => ShowSParamView && ShowSmith;
+
+    [ObservableProperty] private bool _showSmith;
+
+    partial void OnShowSmithChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowRectangularS));
+        OnPropertyChanged(nameof(ShowSmithChart));
+    }
     public bool ShowTableView => ResponseView == LineSolverView.Table;
     public bool ShowToleranceView => ResponseView == LineSolverView.Tolerance;
     public bool ShowViaView => ResponseView == LineSolverView.ViaStub;
@@ -214,6 +224,8 @@ public partial class LineFieldSolverViewModel
         OnPropertyChanged(nameof(ShowImpedanceView));
         OnPropertyChanged(nameof(ShowLossView));
         OnPropertyChanged(nameof(ShowSParamView));
+        OnPropertyChanged(nameof(ShowRectangularS));
+        OnPropertyChanged(nameof(ShowSmithChart));
         OnPropertyChanged(nameof(ShowTableView));
         OnPropertyChanged(nameof(ShowToleranceView));
         OnPropertyChanged(nameof(ShowViaView));

@@ -36,6 +36,7 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
             this.FindControl<PlotControl>("LossPlotControl")?.SetValue(PlotControl.PlotThemeProperty, theme);
             this.FindControl<PlotControl>("ImpedancePlotControl")?.SetValue(PlotControl.PlotThemeProperty, theme);
             this.FindControl<PlotControl>("SParamPlotControl")?.SetValue(PlotControl.PlotThemeProperty, theme);
+            this.FindControl<PlotControl>("SmithPlotControl")?.SetValue(PlotControl.PlotThemeProperty, theme);
         }
 
         DataContextChanged += (_, _) => { ApplyTheme(); WirePlots(); };
@@ -50,6 +51,7 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
         WireOne("LossPlotControl", vm.LossContainer);
         WireOne("ImpedancePlotControl", vm.ImpedanceContainer);
         WireOne("SParamPlotControl", vm.SParamContainer);
+        WireOne("SmithPlotControl", vm.SmithContainer);
     }
 
     private void WireOne(string controlName, PlotContainerViewModel container)

@@ -185,8 +185,8 @@
         </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="300,*" RowDefinitions="250,*">
-        <Border Grid.RowSpan="2" Classes="pane">
+    <Grid ColumnDefinitions="300,Auto,*" RowDefinitions="*,Auto,*">
+        <Border Grid.RowSpan="3" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Grid.IsSharedSizeScope="True">
                     <TextBlock Classes="panelhdr" Text="Specification"/>
@@ -228,7 +228,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="{Binding GeometryTitle}"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
@@ -251,61 +251,63 @@
                                          Text="{Binding W2Disp, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="Trace width at the top. Turns red when the etch profile is inverted or extreme."/>
                                 <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Etch factor"/></StackPanel>
-                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="Auto,4,*">
-                                    <CheckBox IsChecked="{Binding UseEtchFactor}" Content="From EF"
-                                              ToolTip.Tip="W2 = W1 − 2·T/EF. EF is copper thickness over the undercut on one side."/>
-                                    <TextBox Grid.Column="2" Classes="num" MinWidth="0" IsVisible="{Binding UseEtchFactor}"
-                                             Text="{Binding EtchFactorDisp, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="Etch factor. 3.5 takes 2·T/3.5 off the lower width."/>
-                                </Grid>
-                                <StackPanel Grid.Row="6" Classes="lblrow"><TextBlock Classes="lbl" Text="T"/></StackPanel>
-                                <TextBox Grid.Row="6" Grid.Column="1" Classes="num" Text="{Binding TDisp, UpdateSourceTrigger=LostFocus}"
+                                <CheckBox Grid.Row="5" Grid.Column="1" IsChecked="{Binding UseEtchFactor}" Content="From EF"
+                                          ToolTip.Tip="W2 = W1 − 2·T/EF. EF is copper thickness over the undercut on one side."/>
+                                <StackPanel Grid.Row="6" Classes="lblrow" IsVisible="{Binding UseEtchFactor}"><TextBlock Classes="lbl" Text="EF"/></StackPanel>
+                                <TextBox Grid.Row="6" Grid.Column="1" Classes="num" IsVisible="{Binding UseEtchFactor}"
+                                         Text="{Binding EtchFactorDisp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Etch factor. 3.5 takes 2·T/3.5 off the lower width."/>
+                                <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="T"/></StackPanel>
+                                <TextBox Grid.Row="7" Grid.Column="1" Classes="num" Text="{Binding TDisp, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="Copper thickness."/>
-                                <StackPanel Grid.Row="7" Classes="lblrow" IsVisible="{Binding HasSpacing}"><TextBlock Classes="lbl" Text="S"/></StackPanel>
-                                <TextBox Grid.Row="7" Grid.Column="1" Classes="num" IsVisible="{Binding HasSpacing}"
+                                <StackPanel Grid.Row="8" Classes="lblrow" IsVisible="{Binding HasSpacing}"><TextBlock Classes="lbl" Text="S"/></StackPanel>
+                                <TextBox Grid.Row="8" Grid.Column="1" Classes="num" IsVisible="{Binding HasSpacing}"
                                          Text="{Binding SDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edge-to-edge spacing of the pair."/>
-                                <StackPanel Grid.Row="8" Classes="lblrow" IsVisible="{Binding HasCoplanarGround}"><TextBlock Classes="lbl" Text="D1"/></StackPanel>
-                                <TextBox Grid.Row="8" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoplanarGround}"
+                                <StackPanel Grid.Row="9" Classes="lblrow" IsVisible="{Binding HasCoplanarGround}"><TextBlock Classes="lbl" Text="D1"/></StackPanel>
+                                <TextBox Grid.Row="9" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoplanarGround}"
                                          Text="{Binding D1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Gap from the trace to the coplanar ground."/>
-                                <StackPanel Grid.Row="9" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C1 / C2"/></StackPanel>
-                                <Grid Grid.Row="9" Grid.Column="1" ColumnDefinitions="*,4,*" IsVisible="{Binding HasSolderMask}">
-                                    <TextBox Classes="num" MinWidth="0" Text="{Binding C1Disp, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="Solder mask over the bare dielectric."/>
-                                    <TextBox Grid.Column="2" Classes="num" MinWidth="0" Text="{Binding C2Disp, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="Solder mask over the top of the trace."/>
-                                </Grid>
+                                <StackPanel Grid.Row="10" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C1"/></StackPanel>
+                                <TextBox Grid.Row="10" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding C1Disp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Solder mask over the bare dielectric."/>
+                                <StackPanel Grid.Row="11" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C2"/></StackPanel>
+                                <TextBox Grid.Row="11" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding C2Disp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Solder mask over the top of the trace."/>
+                                <StackPanel Grid.Row="12" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C3"/></StackPanel>
+                                <TextBox Grid.Row="12" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding C3Disp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Solder mask on the trace sidewalls."/>
                             </Grid>
-                            <TextBox Classes="num" IsVisible="{Binding HasSolderMask}" Watermark="C3, sidewalls"
-                                     Text="{Binding C3Disp, UpdateSourceTrigger=LostFocus}"
-                                     ToolTip.Tip="Solder mask on the trace sidewalls, C3."/>
                         </StackPanel>
                     </Border>
 
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Dielectric"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="εr / tan δ"/></StackPanel>
-                                <Grid Grid.Column="1" ColumnDefinitions="*,4,*">
-                                    <TextBox Classes="num" MinWidth="0" Text="{Binding Er1, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="2" Classes="num" MinWidth="0" Text="{Binding TanD1, UpdateSourceTrigger=LostFocus}"/>
-                                </Grid>
-                                <StackPanel Grid.Row="1" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="εr2 / tan δ2"/></StackPanel>
-                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,4,*" IsVisible="{Binding HasSecondDielectric}">
-                                    <TextBox Classes="num" MinWidth="0" Text="{Binding Er2, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="2" Classes="num" MinWidth="0" Text="{Binding TanD2, UpdateSourceTrigger=LostFocus}"/>
-                                </Grid>
-                                <StackPanel Grid.Row="2" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr / tan δ"/></StackPanel>
-                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,4,*" IsVisible="{Binding HasSolderMask}">
-                                    <TextBox Classes="num" MinWidth="0" Text="{Binding CEr, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="2" Classes="num" MinWidth="0" Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"/>
-                                </Grid>
-                                <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
-                                <ComboBox Grid.Row="3" Grid.Column="1"
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="εr"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding Er1, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="tan δ"/></StackPanel>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding TanD1, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="εr2"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondDielectric}"
+                                         Text="{Binding Er2, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="tan δ2"/></StackPanel>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondDielectric}"
+                                         Text="{Binding TanD2, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="4" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr"/></StackPanel>
+                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding CEr, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="6" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
+                                <ComboBox Grid.Row="6" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.DispersionChoices}"
                                           SelectedItem="{Binding SelectedDispersion}"
                                           ToolTip.Tip="Wideband Debye keeps εr and tan δ causal across the sweep. Constant holds them flat.">
@@ -315,8 +317,8 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
-                                <Grid Grid.Row="4" Grid.Column="1" Classes="withunit" ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
+                                <Grid Grid.Row="7" Grid.Column="1" Classes="withunit" ColumnDefinitions="*,Auto">
                                     <TextBox Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
                                              ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at."/>
                                     <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
@@ -436,7 +438,10 @@
             </ScrollViewer>
         </Border>
 
-        <Border Grid.Column="1" Classes="pane">
+        <GridSplitter Grid.Column="1" Grid.RowSpan="3" Width="6" ResizeDirection="Columns"
+                      Background="Transparent"/>
+
+        <Border Grid.Column="2" Grid.Row="0" Classes="pane" MinHeight="140">
             <Grid RowDefinitions="Auto,*">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -482,7 +487,10 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Grid.Column="1" Classes="pane" ClipToBounds="True">
+        <GridSplitter Grid.Column="2" Grid.Row="1" Height="6" ResizeDirection="Rows"
+                      Background="Transparent"/>
+
+        <Border Grid.Row="2" Grid.Column="2" Classes="pane" ClipToBounds="True" MinHeight="140">
             <Grid RowDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal" Margin="2,0,0,4">
                     <ToggleButton Classes="plotpick" IsChecked="{Binding ShowImpedanceView}"
@@ -515,14 +523,21 @@
                     </ToggleButton>
                     <CheckBox Margin="8,0,0,0" IsVisible="{Binding ShowSParamView}"
                               IsChecked="{Binding ShowMixedMode}" Content="Mixed mode"/>
+                    <CheckBox Margin="8,0,0,0" IsVisible="{Binding ShowSParamView}"
+                              IsChecked="{Binding ShowSmith}" Content="Smith"
+                              ToolTip.Tip="The reflection coefficients on a Smith chart."/>
                 </StackPanel>
                 <Grid Grid.Row="1">
                     <ddc:PlotControl x:Name="ImpedancePlotControl" IsVisible="{Binding ShowImpedanceView}"
                                      Plot="{Binding ImpedancePlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
                     <ddc:PlotControl x:Name="LossPlotControl" IsVisible="{Binding ShowLossView}"
                                      Plot="{Binding LossPlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
-                    <ddc:PlotControl x:Name="SParamPlotControl" IsVisible="{Binding ShowSParamView}"
-                                     Plot="{Binding SParamPlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
+                    <ddc:PlotControl x:Name="SParamPlotControl" IsVisible="{Binding ShowRectangularS}"
+                                     Plot="{Binding SParamPlot}" CanDeletePlot="False" CanEditPlotProperties="False"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    <ddc:PlotControl x:Name="SmithPlotControl" IsVisible="{Binding ShowSmithChart}"
+                                     Plot="{Binding SmithPlot}" CanDeletePlot="False" CanEditPlotProperties="False"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                     <ScrollViewer IsVisible="{Binding ShowTableView}">
                         <ItemsControl ItemsSource="{Binding RlgcRows}">
                             <ItemsControl.ItemTemplate>
