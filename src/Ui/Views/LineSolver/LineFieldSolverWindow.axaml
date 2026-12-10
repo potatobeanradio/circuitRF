@@ -56,7 +56,7 @@
         <Style Selector="TextBox.num">
             <Setter Property="FontSize"            Value="11"/>
             <Setter Property="Padding"             Value="4,2"/>
-            <Setter Property="MinWidth"            Value="140"/>
+            <Setter Property="MinWidth"            Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
         <Style Selector="TextBox.bad">
@@ -64,7 +64,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource CrfWarningBrush}"/>
         </Style>
         <Style Selector="Border.card ComboBox">
-            <Setter Property="MinWidth"            Value="140"/>
+            <Setter Property="MinWidth"            Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
         <Style Selector="Border.card ComboBox.unitpick">
@@ -79,7 +79,7 @@
         <Style Selector="StackPanel.lblrow">
             <Setter Property="Orientation"       Value="Horizontal"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MinWidth"          Value="86"/>
+            <Setter Property="MinWidth"          Value="72"/>
         </Style>
         <Style Selector="ToggleButton.plotpick">
             <Setter Property="Background"      Value="Transparent"/>
@@ -110,9 +110,9 @@
         <Style Selector="TextBlock.unit">
             <Setter Property="FontSize"          Value="11"/>
             <Setter Property="Opacity"           Value="0.7"/>
-            <Setter Property="Margin"            Value="6,0,0,0"/>
+            <Setter Property="Margin"            Value="6,0,2,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MinWidth"          Value="32"/>
+            <Setter Property="MinWidth"          Value="36"/>
         </Style>
         <Style Selector="TextBlock.cell">
             <Setter Property="FontSize" Value="11"/>
