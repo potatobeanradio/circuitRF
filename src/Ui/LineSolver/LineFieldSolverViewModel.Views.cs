@@ -209,6 +209,23 @@ public partial class LineFieldSolverViewModel
 
     [ObservableProperty] private bool _showSmith;
 
+    [ObservableProperty] private bool _coating;
+
+    partial void OnCoatingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasSolderMask));
+        if (value && !_suppressAutoSolve && C1Disp <= 0 && C2Disp <= 0)
+        {
+            _suppressAutoSolve = true;
+            double inv = 1.0 / MetersPerUnit(DisplayUnit);
+            C1Disp = RoundUnit(25e-6 * inv);
+            C2Disp = RoundUnit(18e-6 * inv);
+            C3Disp = RoundUnit(20e-6 * inv);
+            _suppressAutoSolve = false;
+        }
+        OnInputChanged();
+    }
+
     partial void OnShowSmithChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowRectangularS));
@@ -241,7 +258,8 @@ public partial class LineFieldSolverViewModel
     [RelayCommand]
     private void SelectField(string name)
     {
-        if (Enum.TryParse<LineFieldView>(name, out var view)) FieldView = view;
+        if (!Enum.TryParse<LineFieldView>(name, out var view)) return;
+        FieldView = FieldView == view ? LineFieldView.Geometry : view;
     }
 
     [ObservableProperty] private bool _pinIsOn;
@@ -333,8 +351,8 @@ public partial class LineFieldSolverViewModel
     private void RefreshFieldMap()
     {
         if (FieldView == LineFieldView.Geometry || ActiveProblem is not { } problem) return;
-        LineCrossSectionRenderer.ComputeWorldBounds(
-            SelectedStructure.Kind, ActiveParameters, problem,
+        LineCrossSectionRenderer.ComputeFieldBounds(
+            SolveKind(), ActiveParameters, problem,
             out double x0, out double x1, out double y0, out double y1);
         int gen = ++_fieldGen;
         bool potential = FieldView == LineFieldView.Potential;

@@ -92,6 +92,13 @@ public static class LineCrossSectionRenderer
 
         float slabLeft = plot.Left;
         float slabRight = plot.Right;
+        // With a field on, the colour and the metal share one rectangle. Otherwise the grounds,
+        // which are drawn to the edge of the pane, run out past the heatmap.
+        if (opt.Field is { } shown)
+        {
+            slabLeft = Math.Max(plot.Left, ToX(shown.XMin));
+            slabRight = Math.Min(plot.Right, ToX(shown.XMax));
+        }
         float planeThickPx = Math.Clamp((float)(parameters.T * sy * 0.65), 7f, 14f);
 
         // 1. Horizontal dielectric slabs (skip infinite air above the board).
@@ -144,7 +151,8 @@ public static class LineCrossSectionRenderer
             DrawFieldLegend(canvas, legendField, opt.FieldIsPotential, slabRight + 12f, plot.Top + 8f, plot.Height, pal);
 
         // 8. Header title + solved badge.
-        DrawHeader(canvas, bounds, info, opt, pal);
+        float badgeRight = opt.Field is null ? bounds.Right - 12f : Math.Min(bounds.Right - 12f, slabRight - 8f);
+        DrawHeader(canvas, bounds, info, opt, pal, badgeRight);
 
         canvas.Restore();
     }
@@ -202,6 +210,29 @@ public static class LineCrossSectionRenderer
         double padY = Math.Max((yMax - yMin) * 0.14, p.T * 0.8);
         yMin -= padY * 0.55;
         yMax += padY * 0.85;
+    }
+
+    /// <summary>
+    /// The window the field is solved and drawn on: the same width the cross-section frames, and
+    /// only the board plus a little air above the metal. The framing padding would paint a block of
+    /// colour above the dielectric and leave the grounds sticking out of it.
+    /// </summary>
+    public static void ComputeFieldBounds(
+        LineStructureKind kind, LineStructureParameters p, CrossSectionProblem prob,
+        out double xMin, out double xMax, out double yMin, out double yMax)
+    {
+        ComputeWorldBounds(kind, p, prob, out xMin, out xMax, out _, out _);
+        yMin = (prob.BottomGround?.Y ?? 0.0) - Math.Max(p.T, 1e-6);
+        double top = 0.0;
+        foreach (var sc in prob.SignalConductors)
+        foreach (var pt in sc.Outline)
+            if (pt.Y > top) top = pt.Y;
+        foreach (var gc in prob.GroundConductors)
+        foreach (var pt in gc.Outline)
+            if (pt.Y > top) top = pt.Y;
+        if (prob.TopGround is { } tg && tg.Y > top) top = tg.Y;
+        yMax = top + Math.Max(p.C2, 0.2 * Math.Max(p.H1, 1e-6));
+        if (yMax <= yMin) yMax = yMin + Math.Max(p.H1, 1e-4);
     }
 
     private static void DrawField(
@@ -489,17 +520,16 @@ public static class LineCrossSectionRenderer
             DrawHorizontalDim(canvas, toX(-0.5 * p.S), toX(+0.5 * p.S), yS, $"S {Fmt(p.S, unit)}", linePaint, font, ink, labelBelow: true);
         }
 
-        // Coplanar gap D1
+        // Coplanar gap, on the same line as the trace width.
         if (info.HasCoplanarGround)
         {
             double sigEdge = info.IsDifferential ? 0.5 * (p.W1 + p.S) + 0.5 * p.W1 : 0.5 * p.W1;
-            float yD = toY(p.H1 + p.T) - 28f;
-            DrawHorizontalDim(canvas, toX(sigEdge), toX(sigEdge + p.D1), yD, $"D1 {Fmt(p.D1, unit)}", linePaint, font, ink);
+            DrawHorizontalDim(canvas, toX(sigEdge), toX(sigEdge + p.D1), yAbove, $"D1 {Fmt(p.D1, unit)}", linePaint, font, ink, labelBelow);
         }
     }
 
     private static void DrawHeader(
-        SKCanvas canvas, SKRect bounds, LineStructureInfo info, LineCrossSectionRenderOptions opt, Palette pal)
+        SKCanvas canvas, SKRect bounds, LineStructureInfo info, LineCrossSectionRenderOptions opt, Palette pal, float badgeRight)
     {
         using var titleFont = new SKFont(SkiaFonts.PlexSemiBold, 11.5f);
         using var titleInk = new SKPaint { Color = pal.LabelInk, IsAntialias = true };
@@ -513,7 +543,7 @@ public static class LineCrossSectionRenderer
                 : $"{zLbl} = {z:F2} Ω";
             using var badgeFont = new SKFont(SkiaFonts.PlexSemiBold, 11f);
             using var badgeInk = new SKPaint { Color = pal.AccentInk, IsAntialias = true };
-            canvas.DrawText(badge, bounds.Right - 12f, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
+            canvas.DrawText(badge, badgeRight, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
         }
     }
 

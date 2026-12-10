@@ -43,7 +43,7 @@ public static class LineStructureCatalog
         new(LineStructureKind.BroadsideCoupledStripline, "Broadside-Coupled Stripline", "Broadside SL",
             LineStructureCategory.Stripline, true, true, false, true, true, true, true, false, 100.0,
             "Vertically stacked differential pair between dual ground planes (H1, H2, H3)."),
-        new(LineStructureKind.CoatedCpwg, "Coated Grounded CPW (CPWG)", "CPWG",
+        new(LineStructureKind.CoatedCpwg, "Grounded CPW (CPWG)", "CPWG",
             LineStructureCategory.Coplanar, false, false, true, false, false, false, false, true, 50.0,
             "Single trace flanked by coplanar ground pours (gap D1) over a reference plane with solder mask."),
         new(LineStructureKind.EdgeCoupledCpwg, "Edge-Coupled CPWG", "Diff CPWG",
@@ -161,7 +161,8 @@ public static class LineStructureCatalog
                 signals.Add(new("sig", Trapezoid(0.0, h1, t, w1, w2), p.ConductivitySm, faceRough));
                 slabs.Add(new(0.0, h1, dSub1));
                 slabs.Add(new(h1, double.PositiveInfinity, air));
-                AddSingleTraceMask(dPolys, h1, t, w1, w2, p.C1, p.C2, p.C3, Math.Max(10.0 * h1, 6.0 * w1), dMask);
+                if (HasCoating(p))
+                    AddSingleTraceMask(dPolys, h1, t, w1, w2, p.C1, p.C2, p.C3, Math.Max(10.0 * h1, 6.0 * w1), dMask);
                 break;
 
             case LineStructureKind.EmbeddedMicrostrip:
@@ -188,8 +189,9 @@ public static class LineStructureCatalog
                 signals.Add(new("sigN", Trapezoid(+xc, h1, t, w1, w2), p.ConductivitySm, faceRough));
                 slabs.Add(new(0.0, h1, dSub1));
                 slabs.Add(new(h1, double.PositiveInfinity, air));
-                AddCoupledTraceMask(dPolys, h1, t, w1, w2, s, p.C1, p.C2, p.C3,
-                    Math.Max(10.0 * h1, 5.0 * (2 * w1 + s)), dMask);
+                if (HasCoating(p))
+                    AddCoupledTraceMask(dPolys, h1, t, w1, w2, s, p.C1, p.C2, p.C3,
+                        Math.Max(10.0 * h1, 5.0 * (2 * w1 + s)), dMask);
                 break;
             }
 
@@ -254,7 +256,7 @@ public static class LineStructureCatalog
                 grounds.Add(new("gndR", Rect(+0.5 * w1 + d1, h1, +0.5 * w1 + d1 + gW, h1 + t), p.ConductivitySm, faceRough));
                 slabs.Add(new(0.0, h1, dSub1));
                 slabs.Add(new(h1, double.PositiveInfinity, air));
-                if (p.C1 > 0 || p.C2 > 0)
+                if (HasCoating(p))
                     AddCpwgMask(dPolys, h1, t, 0.5 * w1, d1, gW, p.C1, p.C2, dMask);
                 break;
             }
@@ -270,7 +272,7 @@ public static class LineStructureCatalog
                 grounds.Add(new("gndR", Rect(+outerSig + d1, h1, +outerSig + d1 + gW, h1 + t), p.ConductivitySm, faceRough));
                 slabs.Add(new(0.0, h1, dSub1));
                 slabs.Add(new(h1, double.PositiveInfinity, air));
-                if (p.C1 > 0 || p.C2 > 0)
+                if (HasCoating(p))
                     AddCpwgMask(dPolys, h1, t, outerSig, d1, gW, p.C1, p.C2, dMask);
                 break;
             }
@@ -331,6 +333,9 @@ public static class LineStructureCatalog
 
     private static IReadOnlyList<EmPoint> Trapezoid(double xc, double y0, double t, double w1, double w2) =>
         [new(xc - 0.5 * w1, y0), new(xc + 0.5 * w1, y0), new(xc + 0.5 * w2, y0 + t), new(xc - 0.5 * w2, y0 + t)];
+
+    private static bool HasCoating(LineStructureParameters p)
+        => p.C1 > 1e-9 || p.C2 > 1e-9 || p.C3 > 1e-9;
 
     private static void AddSingleTraceMask(
         List<DielectricPolygon> polys,

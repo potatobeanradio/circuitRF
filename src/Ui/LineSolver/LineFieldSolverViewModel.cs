@@ -65,7 +65,9 @@ public partial class LineFieldSolverViewModel : ObservableObject
             LineSolverService.ExtractPresetsFromTechnology(technology));
 
         _suppressAutoSolve = true;
-        SelectedStructure = LineStructureCatalog.Info(initialKind);
+        var opened = LineStructureCatalog.Info(initialKind);
+        SelectedStructure = LineStructureCatalog.Info(BaseKind(opened.Kind));
+        Coating = opened.HasSolderMask && CanCoatKind(BaseKind(opened.Kind));
         ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(initialKind));
         GoalSeekTargetOhms = SelectedStructure.DefaultTargetOhms;
         _suppressAutoSolve = false;
@@ -76,7 +78,10 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Static option lists ───────────────────────────────────────────────────────────────────
 
-    public static IReadOnlyList<LineStructureInfo> Structures => LineStructureCatalog.All;
+    /// <summary>The line list. A solder mask is the Coating switch, not a second line.</summary>
+    public static IReadOnlyList<LineStructureInfo> Structures { get; } =
+        LineStructureCatalog.All.Where(i => i.Kind is not (
+            LineStructureKind.CoatedMicrostrip or LineStructureKind.EdgeCoupledCoatedMicrostrip)).ToList();
 
     public static IReadOnlyList<CrossSectionUnit> Units { get; } =
         [CrossSectionUnit.Microns, CrossSectionUnit.Mils, CrossSectionUnit.Millimeters];
@@ -162,7 +167,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     public bool HasH3               => SelectedStructure.HasH3;
     public bool HasSecondDielectric => SelectedStructure.HasSecondDielectric;
     public bool HasThirdDielectric  => SelectedStructure.HasThirdDielectric;
-    public bool HasSolderMask       => SelectedStructure.HasSolderMask;
+    public bool CanCoat => CanCoatKind(SelectedStructure.Kind);
+    public bool HasSolderMask => CanCoat && Coating;
     public bool HasSpacing          => SelectedStructure.IsDifferential && SelectedStructure.Kind != LineStructureKind.BroadsideCoupledStripline;
 
     partial void OnSelectedStructureChanged(LineStructureInfo value)
@@ -174,12 +180,14 @@ public partial class LineFieldSolverViewModel : ObservableObject
         OnPropertyChanged(nameof(HasH3));
         OnPropertyChanged(nameof(HasSecondDielectric));
         OnPropertyChanged(nameof(HasThirdDielectric));
+        OnPropertyChanged(nameof(CanCoat));
         OnPropertyChanged(nameof(HasSolderMask));
         OnPropertyChanged(nameof(HasSpacing));
 
         if (_suppressAutoSolve) return;
         _suppressAutoSolve = true;
         ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(value.Kind));
+        Coating = value.HasSolderMask && CanCoatKind(value.Kind);
         GoalSeekTargetOhms = value.DefaultTargetOhms;
         _suppressAutoSolve = false;
         ScheduleSolve();
@@ -482,7 +490,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     {
         var p = BuildParameters();
         ActiveParameters = p;
-        ActiveProblem = LineStructureCatalog.BuildProblem(SelectedStructure.Kind, p);
+        ActiveProblem = LineStructureCatalog.BuildProblem(SolveKind(), p);
     }
 
     private void SolveSynchronouslyForPreview()
@@ -771,8 +779,31 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Parameter marshaling ──────────────────────────────────────────────────────────────────
 
+    private static LineStructureKind BaseKind(LineStructureKind kind) => kind switch
+    {
+        LineStructureKind.CoatedMicrostrip => LineStructureKind.SurfaceMicrostrip,
+        LineStructureKind.EdgeCoupledCoatedMicrostrip => LineStructureKind.EdgeCoupledSurfaceMicrostrip,
+        _ => kind,
+    };
+
+    private static bool CanCoatKind(LineStructureKind kind) => BaseKind(kind) is
+        LineStructureKind.SurfaceMicrostrip or LineStructureKind.EdgeCoupledSurfaceMicrostrip
+        or LineStructureKind.CoatedCpwg or LineStructureKind.EdgeCoupledCpwg;
+
+    private LineStructureKind SolveKind()
+    {
+        var kind = BaseKind(SelectedStructure.Kind);
+        if (!Coating) return kind;
+        return kind switch
+        {
+            LineStructureKind.SurfaceMicrostrip => LineStructureKind.CoatedMicrostrip,
+            LineStructureKind.EdgeCoupledSurfaceMicrostrip => LineStructureKind.EdgeCoupledCoatedMicrostrip,
+            _ => kind,
+        };
+    }
+
     private LineSolverRequest BuildRequest() => new(
-        Kind: SelectedStructure.Kind,
+        Kind: SolveKind(),
         Parameters: BuildParameters(),
         FreqMinHz: Math.Max(FreqMinKHz, 0.1) * 1e3,
         FreqMaxHz: Math.Max(FreqMaxGHz, 0.1) * 1e9,
@@ -799,9 +830,9 @@ public partial class LineFieldSolverViewModel : ObservableObject
             S  = Math.Max(SDisp  * m, 2e-6),
             T  = Math.Max(TDisp  * m, 0.5e-6),
             D1 = Math.Max(D1Disp * m, 2e-6),
-            C1 = Math.Max(C1Disp * m, 0.0),
-            C2 = Math.Max(C2Disp * m, 0.0),
-            C3 = Math.Max(C3Disp * m, 0.0),
+            C1 = Coating ? Math.Max(C1Disp * m, 0.0) : 0.0,
+            C2 = Coating ? Math.Max(C2Disp * m, 0.0) : 0.0,
+            C3 = Coating ? Math.Max(C3Disp * m, 0.0) : 0.0,
             Er1 = Math.Max(Er1, 1.0),
             TanD1 = Math.Max(TanD1, 0.0),
             Er2 = Math.Max(Er2, 1.0),
