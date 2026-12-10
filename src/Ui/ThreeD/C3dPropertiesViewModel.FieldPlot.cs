@@ -4,7 +4,10 @@
 // what the step's files hold (FieldQuantity.Offered). When the data is missing the reason is shown above the fields. The
 // phase, Play and the loop period are view state: they sit at the bottom, for the plot being drawn, and are never saved.
 // A picker's rows are replaced only when they differ: a pick commits, the commit reloads this panel from inside the ComboBox's
-// own selection change, and refilling THAT ComboBox's rows there left its selection right but its box blank.
+// own selection change, and refilling THAT ComboBox's rows there left its selection right but its box blank. When the picked
+// picker's rows DO differ (a "(not offered)" or "(not saved)" row the pick makes stale), they are refilled after the
+// selection change has finished, never inside it: there the ComboBox is still enumerating its selection by index, and a list
+// that shrank under it threw out of the UI toolkit and took the application down.
 
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -191,7 +194,8 @@ public sealed partial class C3dPropertiesViewModel
         if (editor.PlotCanAddFrequency(p)) solutions.Add(new C3dPlotSolutionChoice(OtherFrequencyLabel, null, IsOther: true));
         KeepOrReplace(PlotSolutions, solutions, SameSolutionChoice);
         // The row kept, not its fresh twin: the step names no identity of its own, so a fresh instance would read as a change.
-        PlotSolution = chosen is null ? null : PlotSolutions[solutions.IndexOf(chosen)];
+        // Found by value: the rows may be the ones before the pick, refilled once its selection change is over.
+        PlotSolution = chosen is null ? null : PlotSolutions.FirstOrDefault(c => SameSolutionChoice(c, chosen)) ?? chosen;
 
         // The Quantity picker: only what the step offers (the plot's own quantity kept, marked, when it does not).
         var item = FieldPlotResolver.PickSolution(p.Solution, request.Solver, mine, editor.Viewer.Scene.Problem, p.Quantity);
@@ -241,11 +245,33 @@ public sealed partial class C3dPropertiesViewModel
         PlotStale = editor.FieldPlotStaleText(p);
     }
 
-    /// <summary>Replaces <paramref name="rows"/> with <paramref name="fresh"/> only when they differ (see the file's head).</summary>
-    private static void KeepOrReplace<T>(ObservableCollection<T> rows, IReadOnlyList<T> fresh, Func<T, T, bool>? same = null)
+    /// <summary>The rows of the picker whose pick is being committed, while it is.</summary>
+    private object? _pickingRows;
+    private bool _pickedRowsRefillPosted;
+
+    /// <summary>Commits a pick of the picker showing <paramref name="rows"/>: its rows are not refilled until the pick is over.</summary>
+    private void Picking(object rows, Action commit)
+    {
+        _pickingRows = rows;
+        try { commit(); }
+        finally { _pickingRows = null; }
+    }
+
+    /// <summary>Replaces <paramref name="rows"/> with <paramref name="fresh"/> only when they differ, and the picked picker's only
+    /// after its pick (see the file's head).</summary>
+    private void KeepOrReplace<T>(ObservableCollection<T> rows, IReadOnlyList<T> fresh, Func<T, T, bool>? same = null)
     {
         same ??= EqualityComparer<T>.Default.Equals;
         if (rows.Count == fresh.Count && rows.Zip(fresh).All(z => same(z.First, z.Second))) return;
+        if (ReferenceEquals(rows, _pickingRows))
+        {
+            if (!_pickedRowsRefillPosted)
+            {
+                _pickedRowsRefillPosted = true;
+                Editor.Post(() => { _pickedRowsRefillPosted = false; if (IsFieldPlot) Reload(); });
+            }
+            return;
+        }
         rows.Clear();
         foreach (var r in fresh) rows.Add(r);
     }
@@ -339,7 +365,7 @@ public sealed partial class C3dPropertiesViewModel
         if (value is null) return;
         string? setup = value == ActiveSetupChoice ? null : value;
         // Another setup's run saves other steps: the solution is left for the picker to name again.
-        CommitPlot($"Plot {_plotName} from {value}", p => { if (p.Setup != setup) { p.Setup = setup; p.Solution = null; } });
+        Picking(PlotSetups, () => CommitPlot($"Plot {_plotName} from {value}", p => { if (p.Setup != setup) { p.Setup = setup; p.Solution = null; } }));
     }
 
     partial void OnPlotSolverChanged(string? value)
@@ -355,7 +381,7 @@ public sealed partial class C3dPropertiesViewModel
         if (value.IsOther) { PlotOtherOpen = true; return; }
         if (value.Solution is null) return;          // the disabled "once it has run" row
         PlotOtherOpen = false;
-        CommitPlot($"Plot {_plotName} at {value.Solution!.Describe()}", p => p.Solution = value.Solution.Clone());
+        Picking(PlotSolutions, () => CommitPlot($"Plot {_plotName} at {value.Solution!.Describe()}", p => p.Solution = value.Solution.Clone()));
     }
 
     /// <summary>R-em3d83-6 — the Other frequency box's Enter: the setup saves it too, and the plot moves to it.</summary>
@@ -374,18 +400,18 @@ public sealed partial class C3dPropertiesViewModel
     partial void OnPlotQuantityChanged(C3dPlotQuantityChoice? value)
     {
         if (value is null || !value.IsEnabled) return;
-        CommitPlot($"Plot {_plotName}: {value.Label}", p => { p.Quantity = value.Quantity; p.Mode = value.Mode; });
+        Picking(PlotQuantities, () => CommitPlot($"Plot {_plotName}: {value.Label}", p => { p.Quantity = value.Quantity; p.Mode = value.Mode; }));
     }
 
     partial void OnPlotTargetChanged(string? value)
     {
         if (value is null) return;
         var on = value == OnClip ? C3dFieldPlotOn.ClipPlane : value == OnFaces ? C3dFieldPlotOn.Faces : C3dFieldPlotOn.Surfaces;
-        CommitPlot($"Plot {_plotName} on {value.ToLowerInvariant()}", p =>
+        Picking(PlotTargets, () => CommitPlot($"Plot {_plotName} on {value.ToLowerInvariant()}", p =>
         {
             p.On = on;
             if (on == C3dFieldPlotOn.ClipPlane && p.Offset is null) (p.Axis, p.Offset) = Editor.PlotClipDefault();
-        });
+        }));
     }
 
     partial void OnPlotAxisChanged(C3dAxis value) => CommitPlot($"Cut {_plotName} across {value}", p => p.Axis = value);

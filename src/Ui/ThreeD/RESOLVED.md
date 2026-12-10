@@ -654,3 +654,13 @@ panels set no TabIndex), and focused again in the rebuilt panel when focus was l
 this half (`tabOnly`). Not covered: a box rewritten in place while it is typed in (the parameter
 editor's wBond control rows' `Pull`, which runs only inside a commit). The 3D Properties panel keeps its own, more exact
 handling above. Verified headlessly; Ui.Tests has no headless window to drive it from.
+
+## A field plot's picker refilled inside its own pick ended the application (2026-12-10)
+
+A pick in the field-plot Inspector commits, and the commit reloads the panel from inside the ComboBox's own selection
+change. Rows equal to the ones shown were already kept, but a pick that made its own picker's rows differ refilled them
+there: a plot moved to a thermal setup kept its EM quantity as a "(not offered)" row, and picking the temperature dropped
+that row while the ComboBox was enumerating its selection by index. The `ArgumentOutOfRangeException` came out of the UI
+toolkit, unhandled. The picked picker's rows are now refilled after the pick has returned (`Picking`, posted `Reload`), and
+the Solution picker finds its row by value rather than by an index into rows that may be the old ones. Gate:
+`FieldPlotTests.APickThatDropsItsOwnStaleRow_RefillsThatPickerOnlyAfterThePick`.
