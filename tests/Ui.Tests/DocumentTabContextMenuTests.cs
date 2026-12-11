@@ -367,6 +367,37 @@ public class DocumentTabContextMenuTests
     }
 
     [Fact]
+    public void ACemsOpenLayoutViewOpensTheLayoutItPointsAt_NotItsCellsPrimary()
+    {
+        string ws = Path.Combine(Path.GetTempPath(), $"crf_tabcem_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(ws);
+            File.WriteAllText(Path.Combine(ws, ".cws"), "{}");
+            string own   = CircuitRF.Design.Cells.CellFolder.CreateCellFolder(ws, "Amp");
+            string other = CircuitRF.Design.Cells.CellFolder.CreateCellFolder(ws, "Board");
+            File.WriteAllText(Path.Combine(own, "layout", "Amp.clay"), "");
+            string board = Path.Combine(other, "layout", "Board.clay");
+            File.WriteAllText(board, "");
+            string cem = Path.Combine(own, "em", "Amp.cem");
+            Directory.CreateDirectory(Path.GetDirectoryName(cem)!);
+
+            static string? Layout(string cem) => CircuitRF.Ui.ViewModels.WorkspaceViewModel.RelatedViewPath(
+                cem, CircuitRF.Design.Cells.ViewType.Layout);
+
+            File.WriteAllText(cem, "{ \"FormatVersion\": 1, \"LayoutRef\": \"Board/layout/Board.clay\" }");
+            Assert.Equal(Path.GetFullPath(board), Layout(cem));                 // workspace-relative, another cell's layout
+
+            File.WriteAllText(cem, "{ \"FormatVersion\": 1, \"LayoutRef\": \"\" }");
+            Assert.Null(Layout(cem));                                          // points at nothing: hidden, no fallback
+
+            Assert.Null(CircuitRF.Ui.ViewModels.WorkspaceViewModel.CemLayoutPath(cem, "Board/3d/Board.c3d"));  // a 3D view
+            Assert.Null(CircuitRF.Ui.ViewModels.WorkspaceViewModel.CemLayoutPath(cem, "Board/layout/Gone.clay")); // missing
+        }
+        finally { try { Directory.Delete(ws, true); } catch (IOException) { } }
+    }
+
+    [Fact]
     public void OpenViewItemsOfferTheCellsOtherPrimaries_NeverTheOwnViewOrAMissingOne()
     {
         string cell = Path.Combine(Path.GetTempPath(), $"crf_tabviews_{Guid.NewGuid():N}", "Amp");

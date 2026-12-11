@@ -6,10 +6,10 @@ using CircuitRF.Ui.Commands;
 namespace CircuitRF.Ui.ViewModels;
 
 /// <summary>
-/// Open Schematic / Open Symbol / Open Layout / Open 3D View, on a document tab's own context menu — the other views of
+/// Open Schematic View / Open Symbol View / Open Layout View / Open 3D View, on a document tab's own context menu — the other views of
 /// the cell the right-clicked document belongs to. Each opens that view's PRIMARY only, the same file the Workspace
 /// Tree's cell menu opens, and each hides when the cell has no primary of that view, or when it is the document's own
-/// view.
+/// view. A <c>.cem</c>'s Open Layout View is the exception: it opens the <c>.clay</c> the setup points at.
 /// </summary>
 public partial class WorkspaceViewModel
 {
@@ -19,11 +19,44 @@ public partial class WorkspaceViewModel
     /// cell has no primary of that view.
     /// </summary>
     internal static string? RelatedViewPath(IDockable? dockable, ViewType target)
-        => (dockable as IFileBackedDocument)?.FilePath is { Length: > 0 } path ? RelatedViewPath(path, target) : null;
+    {
+        if ((dockable as IFileBackedDocument)?.FilePath is not { Length: > 0 } path) return null;
+
+        // A .cem's layout is the one it POINTS AT, not its cell's primary — read from the editor's working setup, so a
+        // Change Layout not yet saved is followed too.
+        if (target == ViewType.Layout && dockable is CircuitRF.Ui.Layout.Em.EmSetupDocument em)
+            return CemLayoutPath(path, em.ViewModel.Working.LayoutRef);
+
+        return RelatedViewPath(path, target);
+    }
+
+    /// <summary>
+    /// The <c>.clay</c> a <c>.cem</c>'s layout reference names, or null when it names nothing, names a 3D view rather
+    /// than a layout, or the file is not there. Resolved by <see cref="EmSetupResolver.ResolveLayoutPath"/> against the
+    /// nearest <c>.cws</c> above the <c>.cem</c>, which is what a run resolves it against.
+    /// </summary>
+    internal static string? CemLayoutPath(string cemPath, string? layoutRef)
+    {
+        if (layoutRef is not { Length: > 0 }) return null;
+        string full = Path.GetFullPath(cemPath);
+        string? cws = CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(full));
+        string? layout = EmSetupResolver.ResolveLayoutPath(full, layoutRef, cws);
+        return layout is not null
+               && string.Equals(Path.GetExtension(layout), CellFolder.ViewExtension(ViewType.Layout), StringComparison.OrdinalIgnoreCase)
+               && File.Exists(layout)
+            ? layout : null;
+    }
 
     /// <summary>The by-path half of <see cref="RelatedViewPath(IDockable?, ViewType)"/>.</summary>
     internal static string? RelatedViewPath(string documentPath, ViewType target)
     {
+        if (target == ViewType.Layout
+            && string.Equals(Path.GetExtension(documentPath), ".cem", StringComparison.OrdinalIgnoreCase))
+        {
+            try { return CemLayoutPath(documentPath, EmSetupPersistence.LoadFromFile(documentPath).LayoutRef); }
+            catch (Exception) { return null; }   // unreadable: nothing to point at, and the item hides
+        }
+
         var own = ViewTypeOfExtension(Path.GetExtension(documentPath));
         if (own == target) return null;
         if (CellDirOf(documentPath, own) is not { } cellDir) return null;

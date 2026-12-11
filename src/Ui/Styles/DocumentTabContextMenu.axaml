@@ -78,17 +78,18 @@
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.RevealInTree}}" />
 
-        <!-- Open Schematic / Symbol / Layout / 3D View: the other views of this document's cell, each its PRIMARY only.
-             Hidden when the cell has no primary of that view, and for the document's own view. -->
-        <MenuItem Header="Open Schematic"
+        <!-- Open Schematic View / Symbol View / Layout View / 3D View: the other views of this document's cell, each its PRIMARY only.
+             Hidden when the cell has no primary of that view, and for the document's own view. On a .cem, Open Layout View
+             opens the .clay the setup points at instead, and hides when it points at none. -->
+        <MenuItem Header="Open Schematic View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenSchematic}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSchematic}}" />
-        <MenuItem Header="Open Symbol"
+        <MenuItem Header="Open Symbol View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenSymbol}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSymbol}}" />
-        <MenuItem Header="Open Layout"
+        <MenuItem Header="Open Layout View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenLayout}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenLayout}}" />
