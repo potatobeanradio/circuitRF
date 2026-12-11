@@ -206,9 +206,15 @@ public static class ModelValidationReport
 
     // ── The document ──────────────────────────────────────────────────────────
 
-    public static ReportOptions Options(CmcDocument doc) =>
-        doc.Steps is JsonObject s && s[StepName] is JsonObject o && o["Settings"] is { } n
-            ? ReportOptions.Parse(n, $"Steps.{StepName}.Settings") : ReportOptions.Default;
+    /// <summary>The report's options as the document stores them. A report that states no Compression takes the Validate
+    /// step's, so the report's measured loadpull items and its PA classes are read at the compression the Validate step
+    /// compares at (issue #121: a Validate step at 1 dB still produced a report at the 3 dB default).</summary>
+    public static ReportOptions Options(CmcDocument doc)
+    {
+        var n = doc.Steps is JsonObject s && s[StepName] is JsonObject o ? o["Settings"] : null;
+        var options = n is not null ? ReportOptions.Parse(n, $"Steps.{StepName}.Settings") : ReportOptions.Default;
+        return n?["Compression"] is null ? options with { Compression = ModelValidation.Settings(doc).Compression } : options;
+    }
 
     public static void Validate(CmcDocument doc)
     {
@@ -220,7 +226,11 @@ public static class ModelValidationReport
     public static CmcDocument WithOptions(CmcDocument doc, ReportOptions options)
     {
         var steps = doc.Steps is JsonObject s ? (JsonObject)JsonNode.Parse(s.ToJsonString())! : new JsonObject();
-        steps[StepName] = new JsonObject { ["Settings"] = options.ToJson() };
+        // The Compression is stored only where it differs from the Validate step's, which an unstated one follows.
+        var settings = options.ToJson().AsObject();
+        settings.Remove("Compression");
+        if (options.Compression != ModelValidation.Settings(doc).Compression) settings["Compression"] = options.Compression;
+        steps[StepName] = new JsonObject { ["Settings"] = settings };
         return doc with { Steps = steps };
     }
 
@@ -242,15 +252,19 @@ public static class ModelValidationReport
                                   .Select(s => s.Name).ToList();
         // An empty DataSets would mean every set — the large-signal ones included — so with none to validate there is no run.
         var (modelPath, data, work) = ModelValidation.Prepare(cmcPath, doc, cmodelPath, rc);
+        // The items are graded as the Validate step grades them — its tolerances, biases and compression reference — at the
+        // report's compression (issue #121: the report ran on the defaults, so a loadpull file was read at 3 dB whatever
+        // either step said).
+        var settings = ModelValidation.Settings(doc) with { Compression = options.Compression };
         var validation = fitSets.Count > 0
-            ? ModelValidation.Run(cmcPath, doc, data, modelPath, ValidationSettings.Default with { DataSets = fitSets }, work, rc)
+            ? ModelValidation.Run(cmcPath, doc, data, modelPath, settings with { DataSets = fitSets }, work, rc)
             : new ValidationResult(modelPath, [], []);
         // A model FOLDER is a part placed by its own netlist (a device a worker evaluates): the validation's comparisons
         // with measurement are its report; the sections that evaluate a composed model's own equations are left out.
         var part = Directory.Exists(validation.ModelPath) ? ValidationPart.Open(validation.ModelPath) : null;
         var ctx = new ModelValidation.Context(cmcPath, doc, data, validation.ModelPath,
                                               part is null ? CmodelFile.Read(validation.ModelPath) : null,
-                                              ValidationSettings.Default with { MaxHarmonic = options.MaxHarmonic }, work, rc) { Part = part };
+                                              settings with { MaxHarmonic = options.MaxHarmonic }, work, rc) { Part = part };
         var program = part is null ? ComposedCoreProgram.Compile(ctx.Model, "report") : null;
 
         var sections = new List<ReportSection>();

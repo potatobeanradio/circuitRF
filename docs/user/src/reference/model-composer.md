@@ -1442,7 +1442,7 @@ opens on the value stored in the document or its default; **Apply** stores them.
 | R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short |
 | Radius, rings, spokes | The disc of loads round each class's optimum: its reflection-coefficient radius, and how finely it is sampled |
 | Drive start, step, max | The input-power ladder each load is driven up, in dBm |
-| Compression | How far into compression each load is driven before its performance is read, in dB |
+| Compression | How far into compression each load is driven before its performance is read, in dB. It opens on the Validate step's **Compression**, and the measured loadpull sets are compared at it too, with the Validate step's tolerances |
 
 **Generate** stores the options as **Apply** does, then runs and writes the report; **Export PDF…** writes it as one
 PDF. A section with more plots than a page holds at a readable size continues on further pages. In a document over

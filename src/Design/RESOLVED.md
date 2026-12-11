@@ -34454,3 +34454,13 @@ changes nothing else has no change, so the part simply did not appear and nothin
 the run (empty instance name), and run-level lines are posted in every case. The removal record is still kept by name.
 A component deleted from the schematic and placed again under the same name, with no run in between, is held back too,
 and the line now says how to get it back. Gate: `DeletedPCellRecreationTests`.
+
+## The Model Validation Report graded on the default validation settings (issue #121, 2026-12-11)
+
+`ModelValidationReport.Generate` ran its validation items with `ValidationSettings.Default`, narrowed only by
+`DataSets`, so the document's `Steps.Validate.Settings` never reached a report: a loadpull file measured to 1 dB
+compression was compared at the 3 dB default and dropped as reaching it at no load, while the Validate step itself
+compared it at 1 dB. The report also graded every item on the default tolerances, not the Validate step's. It now takes
+`ModelValidation.Settings(doc)` with the report's `Compression`, and the report's `Compression` opens on the Validate
+step's when the report states none — `WithOptions` stores it only where the two differ, so changing the Validate step
+later still moves an unstated report. Gate: `ModelValidationReportTests.Report_ComparesALoadpullFile_AtTheValidateStepsCompression`.

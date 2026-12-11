@@ -410,7 +410,13 @@ public static class ModelValidation
                 if (item is null) notes.Add($"{set.Name}: {set.Kind} data is not validated.");
                 else items.Add(size is null ? item : item with { Size = size, HeldOut = held is not null && size.Same(held) });
             }
-            catch (ModelingException ex) { notes.Add($"{set.Name}: not validated — {ex.Message}"); }
+            // A refusal naming the set itself drops its own "name: " prefix, so the note names the set once.
+            catch (ModelingException ex)
+            {
+                string why = ex.Input == set.Name && ex.Message.StartsWith($"{set.Name}: ", StringComparison.Ordinal)
+                    ? ex.Message[(set.Name.Length + 2)..] : ex.Message;
+                notes.Add($"{set.Name}: not validated — {why}");
+            }
             // A part's device worker that refuses one set refuses every set (a missing parameter, a library it cannot
             // load): the run is refused with the worker's own sentence. A parallel sweep hands it back wrapped.
             catch (Exception ex) when (WorkerRefusal(ex) is { } refusal)
@@ -1342,7 +1348,7 @@ public static class ModelValidation
         int reached = Enumerable.Range(0, nGrid).Count(g => double.IsFinite(measAt["Pout_dBm"][g]));
         if (reached == 0)
             throw new ModelingException(set.Name, $"the measurement reaches {G(comp)} dB compression at no load, so nothing is compared at " +
-                                                  "compression; lower the Validate step's Compression to one the data reaches.");
+                                                  "compression; lower the Compression (the Validate step's, or the report's) to one the data reaches.");
 
         var metrics = new List<ValidationMetric>();
         var parts = new List<string>();
