@@ -396,10 +396,13 @@ display counts as part of the cell whose results it shows, so in a grid each cel
 display share a row. With more documents than panes, documents of the same kind share a pane as tabs.
 The document you were working in keeps the focus.
 
-The three Tile commands arrange the documents docked in the main window only. A detached document
-stays where you put it — your operating system's own window tiling arranges those — until
-**Merge All Documents** brings it back. Floating tool panels are not documents and stay where they
-are; **View ▸ Reset Layout** is their clean-up.
+The commands act on the window that has focus. From the main window, the three Tile commands
+arrange the documents docked there; a detached document stays where you put it — your operating
+system's own window tiling arranges those — until **Merge All Documents** brings it back. From a
+window of detached documents, all four act inside that window: the Tile commands split it into panes,
+and **Merge All Documents** gathers its panes back into one tab strip, leaving the window where it is.
+Floating tool panels are not documents and stay where they are; **View ▸ Reset Layout** is their
+clean-up.
 
 ## The tool panels {#panels}
 

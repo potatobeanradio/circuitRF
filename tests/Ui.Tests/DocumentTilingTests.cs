@@ -162,6 +162,49 @@ public sealed class DocumentTilingTests
         Assert.Empty(root.Windows);
     }
 
+    /// <summary>Tiling inside a torn-off document window: that window splits around its own strip, its documents only, and
+    /// the workspace window is untouched; Merge All Documents there gathers its panes back into one strip.</summary>
+    [Fact]
+    public void TileAndMerge_InsideATornOffWindow_LeaveTheWorkspaceWindowAlone()
+    {
+        var f = new CircuitRfDockFactory();
+        var root = f.CreateLayout();
+        f.InitLayout(root);
+        f.RemoveWelcomeStub();
+        var main = Doc("main.csch");
+        var lay = Doc("board.clay");
+        var tech = Doc("pcb.ctech");
+        foreach (var d in new[] { main, lay, tech }) f.OpenDocument(d);
+
+        // board.clay torn off, pcb.ctech dropped into its window — headless, as FloatingDocumentWindowTests does it.
+        f.RemoveDockable(lay, collapse: true);
+        var window = f.CreateWindowFrom(lay)!;
+        root.Windows ??= f.CreateList<IDockWindow>();
+        root.Windows.Add(window);
+        window.Owner = root;
+        window.Factory = f;
+        f.InitDockable(window.Layout!, null);
+        var floatRoot = window.Layout!;
+        var strip = Assert.Single(DockLayoutCapture.EnumerateDocumentPanes(floatRoot).OfType<IDocumentDock>());
+        f.MoveDockable(f.DocumentDock!, strip, tech, null);
+        int mainPanes = DockLayoutCapture.EnumerateDocumentPanes(root).Count();
+
+        TileCandidate[] Candidates() => [.. DockLayoutCapture.EnumerateDocumentPanes(floatRoot)
+            .SelectMany(p => p.VisibleDockables!.Select(d => C(d, TileRole.Other, null)))];
+
+        Assert.True(f.ArrangeWindowDocuments(floatRoot, strip, DocumentTiling.Plan(Candidates(), TileArrangement.SideBySide)!));
+        var panes = DockLayoutCapture.EnumerateDocumentPanes(floatRoot).ToList();
+        Assert.Equal(2, panes.Count);
+        Assert.Same(strip, panes[0]);
+        Assert.Equal(mainPanes, DockLayoutCapture.EnumerateDocumentPanes(root).Count());
+        Assert.Equal([main], f.DocumentDock!.VisibleDockables!);
+
+        Assert.True(f.ArrangeWindowDocuments(floatRoot, strip, DocumentTiling.Plan(Candidates(), TileArrangement.MergeAll)!));
+        Assert.Equal([strip], DockLayoutCapture.EnumerateDocumentPanes(floatRoot));
+        Assert.Equal(2, strip.VisibleDockables!.Count);
+        Assert.Equal([main], f.DocumentDock!.VisibleDockables!);
+    }
+
     private static int CountTools(IDockable node) => node switch
     {
         ITool => 1,

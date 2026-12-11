@@ -17,13 +17,16 @@ namespace CircuitRF.Ui.ViewModels;
 /// panes in one step, so a schematic and the display of its results can be seen together — and
 /// Window ▸ Merge All Documents, which undoes any of them and also gathers every torn-off document.
 ///
-/// <para><b>The three Tile commands arrange docked documents only.</b> A torn-off document is in a
-/// window of its own that the user placed deliberately, and the operating system already arranges
-/// top-level windows (snap on Windows, tiling on macOS and most Linux desktops); resizing those would
-/// be a second window manager fighting the first. <b>Merge All Documents is the exception on purpose</b>:
-/// it is the clean-up for a scattered arrangement, so it brings every torn-off DOCUMENT back as a tab
-/// of the main strip and closes the windows that leaves empty. Floating TOOL panels stay where they
-/// are — they are not documents, and Reset Layout is their clean-up.</para>
+/// <para><b>Every command acts on the window that has focus.</b> With the workspace window focused, the three Tile
+/// commands arrange its docked documents; a torn-off document is in a window of its own that the user placed
+/// deliberately, and the operating system already arranges top-level windows, so those are not pulled in.
+/// <b>Merge All Documents is the exception on purpose</b> there: it is the clean-up for a scattered arrangement, so it
+/// brings every torn-off DOCUMENT back as a tab of the main strip and closes the windows that leaves empty. Floating TOOL
+/// panels stay where they are — they are not documents, and Reset Layout is their clean-up.</para>
+///
+/// <para><b>With a torn-off document window focused, all four act inside that window</b>, on its documents only: the
+/// Tile commands split it into panes, and Merge All Documents gathers its panes back into one strip. The window stays
+/// where it is. (They used to arrange the workspace window whichever window had focus.)</para>
 ///
 /// <para>Where each document goes is <see cref="DocumentTiling"/>'s decision — kind first (schematic
 /// left, results right), then cell, with a Data Display counted as part of the cell whose results it
@@ -31,11 +34,41 @@ namespace CircuitRF.Ui.ViewModels;
 /// </summary>
 public partial class WorkspaceViewModel
 {
-    /// <summary>True when the docked area holds at least two documents — one has nothing to tile with.</summary>
-    public bool CanTileDocuments => DockedDocumentCount() >= 2;
+    /// <summary>True when the window the commands act on holds at least two documents — one has nothing to tile with.</summary>
+    public bool CanTileDocuments => FocusedDocumentWindowRoot() is { } window
+        ? WindowTileCandidates(window).Count >= 2
+        : DockedDocumentCount() >= 2;
 
-    /// <summary>True when the docked area is split, or any document is in a window of its own.</summary>
-    public bool CanMergeAllDocuments => EnumerateDocumentPanes().Count() > 1 || FloatingTileCandidates().Count > 0;
+    /// <summary>True when the window the commands act on is split, or — for the workspace window — any document is in a
+    /// window of its own.</summary>
+    public bool CanMergeAllDocuments => FocusedDocumentWindowRoot() is { } window
+        ? Docking.DockLayoutCapture.EnumerateDocumentPanes(window).Count() > 1
+        : EnumerateDocumentPanes().Count() > 1 || FloatingTileCandidates().Count > 0;
+
+    /// <summary>
+    /// The root of the torn-off document window that has focus, or null when the workspace window does (or a window
+    /// holding only tool panels). The Window menu's Tile commands act on that window.
+    /// </summary>
+    internal IRootDock? FocusedDocumentWindowRoot()
+    {
+        if (_focusedWindowDocument is not { } doc || Layout is not IRootDock { Windows: { } windows }) return null;
+        foreach (var w in windows)
+            if (w?.Layout is { } wl
+                && Docking.DockLayoutCapture.EnumerateDocumentPanes(wl).Any(p => p.VisibleDockables?.Contains(doc) == true))
+                return wl;
+        return null;
+    }
+
+    /// <summary>Every document in one torn-off window, pane by pane in tree order and tab order within a pane.</summary>
+    internal static IReadOnlyList<TileCandidate> WindowTileCandidates(IRootDock windowRoot)
+    {
+        var list = new List<TileCandidate>();
+        foreach (var pane in Docking.DockLayoutCapture.EnumerateDocumentPanes(windowRoot))
+            foreach (var d in pane.VisibleDockables ?? Enumerable.Empty<IDockable>())
+                if (IsTileable(d))
+                    list.Add(new TileCandidate(d!, TileRoleOf(d!), TileCellOf(d!), ReferenceEquals(pane.ActiveDockable, d)));
+        return list;
+    }
 
     [RelayCommand] private void TileSideBySide() => TileDocuments(TileArrangement.SideBySide);
     [RelayCommand] private void TileStacked()    => TileDocuments(TileArrangement.Stacked);
@@ -49,6 +82,7 @@ public partial class WorkspaceViewModel
     /// </summary>
     public bool TileDocuments(TileArrangement arrangement)
     {
+        if (FocusedDocumentWindowRoot() is { } window) return TileWindowDocuments(window, arrangement);
         if (Layout is not IRootDock root) return false;
 
         bool merge = arrangement == TileArrangement.MergeAll;
@@ -94,6 +128,46 @@ public partial class WorkspaceViewModel
             pre.ActiveDocument = live.ActiveDocument;
         }
 
+        OnDockArrangementChanged();
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="TileDocuments"/> inside the torn-off document window whose root is <paramref name="windowRoot"/>: its
+    /// documents only, around its first document strip, and the window itself stays where it is.
+    /// </summary>
+    internal bool TileWindowDocuments(IRootDock windowRoot, TileArrangement arrangement)
+    {
+        bool merge = arrangement == TileArrangement.MergeAll;
+        var candidates = WindowTileCandidates(windowRoot);
+        var panes = Docking.DockLayoutCapture.EnumerateDocumentPanes(windowRoot).ToList();
+        if (merge ? panes.Count < 2 : candidates.Count < 2) return false;
+        if (panes.FirstOrDefault() is not IDocumentDock anchor) return false;
+
+        // The document the user was working in, in that window, keeps the focus.
+        var focus = windowRoot.FocusedDockable is { } f && candidates.Any(c => ReferenceEquals(c.Document, f)) ? f
+                  : candidates.Any(c => ReferenceEquals(c.Document, _focusedWindowDocument)) ? _focusedWindowDocument : null;
+
+        if (DocumentTiling.Plan(candidates, arrangement, focus) is not { } plan) return false;
+        try
+        {
+            if (!_factory.ArrangeWindowDocuments(windowRoot, anchor, plan))
+            {
+                Messages.Warning("The documents could not be tiled in this window.");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Messages.Warning($"The documents could not be tiled: {ex.Message}");
+            return false;
+        }
+
+        if (focus is not null && focus.Owner is IDock pane)
+        {
+            _factory.SetActiveDockable(focus);
+            _factory.SetFocusedDockable(pane, focus);
+        }
         OnDockArrangementChanged();
         return true;
     }

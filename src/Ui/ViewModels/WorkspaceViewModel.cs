@@ -18392,6 +18392,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Control),                       Command = CloseWindowCommand });
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Meta),                          Command = CloseWindowCommand });
 
+        // Window ▸ Tile Side by Side / Merge All Documents from inside a torn-off document window: the commands act on the
+        // focused window (WorkspaceViewModel.TileDocuments.cs), and the shell's own bindings never see a key pressed here.
+        // ⌘ is left to the macOS application menu, whose key equivalents already reach this window.
+        window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Control),                      Command = TileSideBySideCommand });
+        window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Control | KeyModifiers.Shift), Command = MergeAllDocumentsCommand });
+        if (!OperatingSystem.IsMacOS())
+        {
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Meta),                      Command = TileSideBySideCommand });
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Meta | KeyModifiers.Shift), Command = MergeAllDocumentsCommand });
+        }
+
         window.Closed += (_, _) =>
         {
             if (stack is not null)       stack.PropertyChanged        -= OnStackChanged;

@@ -37,8 +37,18 @@ public partial class CircuitRfDockFactory
     /// (the document area must never vanish) and the one every newly opened document lands in.</para>
     /// </summary>
     public bool ArrangeDocuments(IRootDock root, TilePlan plan)
+        => _documentDock is { } primary && ArrangeDocumentsAround(root, primary, plan);
+
+    /// <summary>
+    /// The same arrangement inside a torn-off document window: <paramref name="windowRoot"/> is that window's own root, and
+    /// <paramref name="anchor"/> — one of its document strips — takes the primary strip's part, staying the first pane.
+    /// Every planned document must already be in that window.
+    /// </summary>
+    public bool ArrangeWindowDocuments(IRootDock windowRoot, IDocumentDock anchor, TilePlan plan)
+        => ArrangeDocumentsAround(windowRoot, anchor, plan);
+
+    private bool ArrangeDocumentsAround(IRootDock root, IDocumentDock primary, TilePlan plan)
     {
-        if (_documentDock is not { } primary) return false;
         if (!IsInTree(root, primary)) return false;
 
         var all = plan.Panes.SelectMany(p => p).ToList();
