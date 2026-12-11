@@ -41,11 +41,28 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
     /// <summary>The Reveal in Workspace Tree item: shown on a file of the open workspace's tree.</summary>
     public static readonly DocumentTabMenuVisibility RevealInTree = new(Kind.RevealInTree);
 
-    /// <summary>The separator under Reveal in Workspace Tree — shown when it is AND a save item follows; otherwise the
+    /// <summary>The separator under Reveal in Workspace Tree and the Open &lt;view&gt; items — shown when any of them is
+    /// AND a save item follows; otherwise the
     /// <see cref="Any"/> separator is the next rule and two would stack.</summary>
     public static readonly DocumentTabMenuVisibility AfterRevealInTree = new(Kind.AfterRevealInTree);
 
-    private enum Kind { Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree }
+    /// <summary>Open Schematic / Open Symbol / Open Layout / Open 3D View: shown when the document belongs to a cell
+    /// that has a primary view of that kind, and that kind is not the document's own.</summary>
+    public static readonly DocumentTabMenuVisibility OpenSchematic = new(Kind.OpenSchematic);
+    public static readonly DocumentTabMenuVisibility OpenSymbol    = new(Kind.OpenSymbol);
+    public static readonly DocumentTabMenuVisibility OpenLayout    = new(Kind.OpenLayout);
+    public static readonly DocumentTabMenuVisibility OpenThreeD    = new(Kind.OpenThreeD);
+
+    private enum Kind { Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree,
+                        OpenSchematic, OpenSymbol, OpenLayout, OpenThreeD }
+
+    private static bool Opens(IDockable? dockable, ViewType view)
+        => WorkspaceViewModel.RelatedViewPath(dockable, view) is not null;
+
+    /// <summary>True when any Open &lt;view&gt; item shows.</summary>
+    private static bool AnyOpen(IDockable? dockable)
+        => Opens(dockable, ViewType.Schematic) || Opens(dockable, ViewType.Symbol)
+           || Opens(dockable, ViewType.Layout) || Opens(dockable, ViewType.ThreeD);
 
     private readonly Kind _kind;
 
@@ -57,13 +74,17 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
         bool anySave = WorkspaceViewModel.HasSaveRoute(dockable) || WorkspaceViewModel.HasSaveAsRoute(dockable);
         return _kind switch
         {
+            Kind.OpenSchematic => Opens(dockable, ViewType.Schematic),
+            Kind.OpenSymbol    => Opens(dockable, ViewType.Symbol),
+            Kind.OpenLayout    => Opens(dockable, ViewType.Layout),
+            Kind.OpenThreeD    => Opens(dockable, ViewType.ThreeD),
             Kind.Save   => WorkspaceViewModel.HasSaveRoute(dockable),
             Kind.SaveAs => WorkspaceViewModel.HasSaveAsRoute(dockable),
             Kind.RevealInTree => WorkspaceViewModel.HasTreeRevealRoute(dockable),
-            Kind.AfterRevealInTree => anySave && WorkspaceViewModel.HasTreeRevealRoute(dockable),
+            Kind.AfterRevealInTree => anySave && (WorkspaceViewModel.HasTreeRevealRoute(dockable) || AnyOpen(dockable)),
             Kind.AfterPaths => FileBackedDocumentConverter.Instance.Convert(
                                    value, targetType, parameter, culture) is true
-                               && (anySave || WorkspaceViewModel.HasTreeRevealRoute(dockable)),
+                               && (anySave || WorkspaceViewModel.HasTreeRevealRoute(dockable) || AnyOpen(dockable)),
             _           => anySave
                            || WorkspaceViewModel.HasTreeRevealRoute(dockable)
                            // the Reveal item's own rule, asked of the converter that states it

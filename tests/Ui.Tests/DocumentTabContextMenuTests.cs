@@ -350,6 +350,57 @@ public class DocumentTabContextMenuTests
     }
 
     [Fact]
+    public void OpenViewItemsFollowRevealInWorkspaceTree_AboveItsSeparator()
+    {
+        string src = Menu();
+        int menu   = src.IndexOf("<ContextMenu x:Key=", StringComparison.Ordinal);
+        int reveal = src.IndexOf("Command=\"{x:Static cmds:DocumentTabCommands.RevealInTree}\"", menu, StringComparison.Ordinal);
+        int sep    = src.IndexOf("<Separator IsVisible=\"{Binding Converter={x:Static conv:DocumentTabMenuVisibility.AfterRevealInTree}}", menu, StringComparison.Ordinal);
+        int prev   = reveal;
+        foreach (var command in new[] { "OpenSchematic", "OpenSymbol", "OpenLayout", "OpenThreeD" })
+        {
+            int at = src.IndexOf($"Command=\"{{x:Static cmds:DocumentTabCommands.{command}}}\"", menu, StringComparison.Ordinal);
+            Assert.True(at > prev && at < sep, $"{command} must sit after Reveal in Workspace Tree, in order, above its separator.");
+            Assert.Contains("CommandParameter=\"{Binding}\"", src.Substring(at, 200), StringComparison.Ordinal);
+            prev = at;
+        }
+    }
+
+    [Fact]
+    public void OpenViewItemsOfferTheCellsOtherPrimaries_NeverTheOwnViewOrAMissingOne()
+    {
+        string cell = Path.Combine(Path.GetTempPath(), $"crf_tabviews_{Guid.NewGuid():N}", "Amp");
+        try
+        {
+            CircuitRF.Design.Cells.CellFolder.CreateCellFolder(Path.GetDirectoryName(cell)!, "Amp");
+            string sch = Path.Combine(cell, "schematic", "Amp.csch");
+            string sym = Path.Combine(cell, "symbol", "Amp.csym");
+            string cem = Path.Combine(cell, "em", "Amp.cem");
+            Directory.CreateDirectory(Path.GetDirectoryName(cem)!);
+            foreach (var f in new[] { sch, sym, cem }) File.WriteAllText(f, "");
+
+            static string? Related(string doc, CircuitRF.Design.Cells.ViewType v)
+                => CircuitRF.Ui.ViewModels.WorkspaceViewModel.RelatedViewPath(doc, v);
+
+            Assert.Equal(sym, Related(sch, CircuitRF.Design.Cells.ViewType.Symbol));
+            Assert.Null(Related(sch, CircuitRF.Design.Cells.ViewType.Schematic));   // its own view
+            Assert.Null(Related(sch, CircuitRF.Design.Cells.ViewType.Layout));      // empty layout/
+            Assert.Null(Related(sch, CircuitRF.Design.Cells.ViewType.ThreeD));      // no 3d/
+            Assert.Equal(sch, Related(cem, CircuitRF.Design.Cells.ViewType.Schematic)); // a .cem in em/ belongs to the cell
+
+            // Two schematics and no primary named: not offered — only a primary opens.
+            File.WriteAllText(Path.Combine(cell, "schematic", "Other.csch"), "");
+            Assert.Null(Related(sym, CircuitRF.Design.Cells.ViewType.Schematic));
+
+            // A loose document belongs to no cell.
+            string loose = Path.Combine(Path.GetDirectoryName(cell)!, "Loose.csch");
+            File.WriteAllText(loose, "");
+            Assert.Null(Related(loose, CircuitRF.Design.Cells.ViewType.Symbol));
+        }
+        finally { try { Directory.Delete(Path.GetDirectoryName(cell)!, true); } catch (IOException) { } }
+    }
+
+    [Fact]
     public void BothSaveEntriesPassTheDockableItself_SoAFloatingTabSavesToo()
     {
         // Same reason Reveal takes the dockable: a torn-off document lives in a floating host window

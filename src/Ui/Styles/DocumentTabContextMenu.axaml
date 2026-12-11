@@ -72,11 +72,30 @@
              is the one File ▸ Save already uses; nothing is written there). -->
         <!-- Reveal in Workspace Tree: the Workspace Tree takes focus with this document's row expanded to, selected and
              scrolled into sight — for a workspace with too many files to find it by eye. Hidden on a document that is
-             not a file of the open workspace's tree. Its own separator under it shows only when a save item follows. -->
+             not a file of the open workspace's tree. The separator under it and the Open items shows only when a save item follows. -->
         <MenuItem Header="Reveal in Workspace Tree"
                   Command="{x:Static cmds:DocumentTabCommands.RevealInTree}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.RevealInTree}}" />
+
+        <!-- Open Schematic / Symbol / Layout / 3D View: the other views of this document's cell, each its PRIMARY only.
+             Hidden when the cell has no primary of that view, and for the document's own view. -->
+        <MenuItem Header="Open Schematic"
+                  Command="{x:Static cmds:DocumentTabCommands.OpenSchematic}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSchematic}}" />
+        <MenuItem Header="Open Symbol"
+                  Command="{x:Static cmds:DocumentTabCommands.OpenSymbol}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSymbol}}" />
+        <MenuItem Header="Open Layout"
+                  Command="{x:Static cmds:DocumentTabCommands.OpenLayout}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenLayout}}" />
+        <MenuItem Header="Open 3D View"
+                  Command="{x:Static cmds:DocumentTabCommands.OpenThreeD}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenThreeD}}" />
         <Separator IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.AfterRevealInTree}}" />
 
         <MenuItem Header="Save"

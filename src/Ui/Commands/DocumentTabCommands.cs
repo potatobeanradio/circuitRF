@@ -50,6 +50,21 @@ public static class DocumentTabCommands
                 workspace.RevealInWorkspaceTree(d);
         });
 
+    /// <summary>Open Schematic / Open Symbol / Open Layout / Open 3D View — the primary view of that kind of the cell the
+    /// right-clicked document belongs to. Each hides when the cell has no such primary, or when it is the document's own
+    /// view (<see cref="WorkspaceViewModel.RelatedViewPath(IDockable?, ViewType)"/>).</summary>
+    public static IRelayCommand<object?> OpenSchematic { get; } = OpenRelated(ViewType.Schematic);
+    public static IRelayCommand<object?> OpenSymbol    { get; } = OpenRelated(ViewType.Symbol);
+    public static IRelayCommand<object?> OpenLayout    { get; } = OpenRelated(ViewType.Layout);
+    public static IRelayCommand<object?> OpenThreeD    { get; } = OpenRelated(ViewType.ThreeD);
+
+    private static IRelayCommand<object?> OpenRelated(ViewType view) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                workspace.OpenRelatedView(d, view);
+        });
+
     /// <summary>
     /// Saves the right-clicked document — the tab it was invoked on, never the active one, which is
     /// the whole difference between this and File ▸ Save.

@@ -156,6 +156,7 @@ var impedanceLayers = new List<string>();
 bool impedancePanel = false;
 string? reviewPanel = null;
 string? netsPanel = null;
+string? tabMenu = null;
 string? ipc2581Steps = null, ipc2581Report = null;
 string? netsHighlight = null;
 // --figure <id>: one row of the docs' figure catalogue (FigureCatalog), rendered as DocGen renders it, light unless --dark.
@@ -333,6 +334,7 @@ for (int i = 0; i < args.Length; i++)
         case "--impedance-panel": impedancePanel = true; break;
         case "--review-panel" when i + 1 < args.Length: reviewPanel = args[++i]; break;
         case "--nets-panel" when i + 1 < args.Length: netsPanel = args[++i]; break;
+        case "--tab-menu" when i + 1 < args.Length: tabMenu = args[++i]; break;
         case "--ipc2581-steps" when i + 1 < args.Length: ipc2581Steps = Path.GetFullPath(args[++i]); break;
         case "--ipc2581-report" when i + 1 < args.Length: ipc2581Report = Path.GetFullPath(args[++i]); break;
         case "--nets" when i + 1 < args.Length: netsHighlight = args[++i]; break;
@@ -859,6 +861,12 @@ if (reviewPanel is not null && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ShowReviewPanel(reviewPanel, output, sizeGiven ? width : 420, sizeGiven ? height : 760);
+}
+if (tabMenu is not null && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return TabMenuSnapshot.Show(tabMenu, output, sizeGiven ? width : 360, sizeGiven ? height : 520);
 }
 if (netsPanel is not null && output is not null)
 {
