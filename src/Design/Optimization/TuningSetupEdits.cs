@@ -69,6 +69,19 @@ public static class TuningSetupEdits
         return next;
     }
 
+    /// <summary>Clears the opt flag of <paramref name="key"/>'s entry with no <see cref="Tunable"/> to judge it by — the
+    /// Optimizer row's Remove once the variable has left the schematic. The entry goes unless the Tuning or Yield panel still
+    /// uses it.</summary>
+    public static TuningSetup WithoutOpt(TuningSetup? setup, string key)
+    {
+        var next  = setup?.Clone() ?? new TuningSetup();
+        var entry = next.Variables.FirstOrDefault(v => v.Key == key);
+        if (entry is null) return next;
+        if (entry.Tune || entry.Stat) entry.Opt = false;
+        else next.Variables.Remove(entry);
+        return next;
+    }
+
     /// <summary>Changes one entry in place (range, scale, step), creating it from
     /// <paramref name="tunable"/> when absent.</summary>
     public static TuningSetup WithEntry(TuningSetup? setup, string key, Tunable? tunable, Action<TunableEntry> change)
