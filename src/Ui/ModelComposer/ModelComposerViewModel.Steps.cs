@@ -758,7 +758,7 @@ public sealed partial class ModelComposerViewModel
     public ObservableCollection<ParameterRow> Tolerances { get; } = [];
 
     /// <summary>The last validation's result — what the overlays draw.</summary>
-    public ValidationResult? Validation { get; private set; }
+    public ValidationResult? Validation { get; internal set; }
 
     private void RefreshValidation()
     {

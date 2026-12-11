@@ -72,7 +72,7 @@ public sealed partial class ModelComposerViewModel
     public StepPlotData? StepPlots { get; private set; }
 
     /// <summary>The plot data being computed, or null — what a test awaits.</summary>
-    internal Task? PlotsTask { get; private set; }
+    public Task? PlotsTask { get; private set; }
 
     /// <summary>How many times a step's plot data was computed — a counter, for the gate.</summary>
     public int StepPlotBuilds { get; private set; }
@@ -448,8 +448,9 @@ public sealed partial class ModelComposerViewModel
 
     private void ValidatePlot(Plot plot)
     {
-        if (Validation is not { } v) return;
+        if (Validation is not { } v) { plot.CustomTitle = $"{SelectedPlotTab} · press Validate to compare the model with the data"; return; }
         var items = v.Items;
+        plot.CustomTitle = $"{SelectedPlotTab} · the last validation compared no data set this tab shows";
         switch (SelectedPlotTab)
         {
             case STab or SmithTab:
@@ -498,10 +499,14 @@ public sealed partial class ModelComposerViewModel
             case PowerTab or ImTab:
             {
                 var kind = SelectedPlotTab == PowerTab ? ValidationKind.PowerSweep : ValidationKind.TwoTone;
-                if (items.FirstOrDefault(i => i.Kind == kind) is not { } item) return;
-                plot.CustomTitle = $"{item.Set} · against input power";
+                if ((items.FirstOrDefault(i => i.Kind == kind && i.Set == SelectedDataSet?.Name) ?? items.FirstOrDefault(i => i.Kind == kind)) is not { } item)
+                    return;
+                plot.CustomTitle = $"{item.Set} · against input power, measured (symbols) against model (lines)";
                 int c = 0;
-                foreach (string q in item.Data.Cubes.Keys.Where(n => n.EndsWith(".model", StringComparison.Ordinal)).Select(n => n[..^6]))
+                // Real cubes only: a power sweep's result also carries the model's Zin, which is complex — read as a curve it
+                // threw, and the catch around the plot cleared every curve drawn before it, so the tab was always empty.
+                foreach (string q in item.Data.Cubes.Where(kv => kv.Key.EndsWith(".model", StringComparison.Ordinal) && kv.Value.DataKind == DataKind.Real)
+                             .Select(kv => kv.Key[..^6]))
                 {
                     var model = item.Data[$"{q}.model"];
                     double[] pin = model.Axes[0].Values;
@@ -515,25 +520,58 @@ public sealed partial class ModelComposerViewModel
             }
             case LoadpullTab:
             {
-                if (items.FirstOrDefault(i => i.Kind == ValidationKind.Loadpull) is not { } item) return;
+                if ((items.FirstOrDefault(i => i.Kind == ValidationKind.Loadpull && i.Set == SelectedDataSet?.Name)
+                     ?? items.FirstOrDefault(i => i.Kind == ValidationKind.Loadpull)) is not { } item) return;
                 // At the compression the comparison is made at (owner, review 4), each side on its own drive-up.
                 double comp = item.Data.Contains("Compression") ? item.Data["Compression"].RealValues[0] : 3;
-                plot.CustomTitle = $"{item.Set} · Pout at P-{ModelValueFormat.G(comp)}dB, measured against model";
-                int c = 0;
+                plot.CustomTitle = $"{item.Set} · Pout at P-{ModelValueFormat.G(comp)}dB, measured (blue) against model (red)";
+                // On the plane chosen (issue #120). The contours were built for the Γ plane and drawn on the rectangular plot,
+                // where they drew nothing.
+                var plane = ShowsSmithPlot ? PlotType.Smith : PlotType.Rect;
+                // Both sides on one grid of levels, taken from the measurement, so a measured contour and the model's of the same
+                // Pout lie side by side; each side picking its own levels drew 20.2 against 19.8 and compared nothing.
+                (double Start, double Step)? levels = null;
                 foreach (bool model in (bool[])[false, true])
                 {
                     if (ModelStepPlots.LoadpullLayout(item.Data, model) is not { } lp) continue;
-                    var t = CubeTrace(model ? "Pout model" : "Pout", Style(c++, model ? LineType.Dashed : LineType.Solid, 1.0, null));
+                    var surface = new LoadpullSurface(lp);
+                    var colour = model ? ModelContourColour : MeasuredContourColour;
+                    var t = CubeTrace(model ? "Pout model" : "Pout", Style(0, LineType.Solid, 1.0, null));
                     t.ContourData = new ContourData
                     {
                         MetricName = "Pout_dBm", ContourConstraintKind = ConstraintKind.Compression, ConstraintValue = comp,
                         ShowIsoLines = true, DrawLabels = true, LevelMode = ContourLevelMode.Count,
+                        // Told apart by colour, the labels too; a contour has no dash. Each side's P and E take its tint.
+                        LineColor = colour, LineColorOverridden = true, LabelForeground = colour,
+                        ColorMap = model ? ContourColorMap.Autumn : ContourColorMap.Winter,
+                        // The label spacing is in the plane's own units: 30 is about one label a contour on Γ, and in ohms
+                        // labelled a long contour every 30 Ω — the Z plane was more labels than lines.
+                        LabelSpacing = plane == PlotType.Rect ? 30 * 50 : 30,
                     };
-                    try { ContourResolve.Rebuild(t, new LoadpullSurface(lp), PlotType.Smith); }
+                    try
+                    {
+                        if (levels is { } l) OnLevels(t.ContourData, l);
+                        ContourResolve.Rebuild(t, surface, plane);
+                        if (levels is null && t.ContourData.Levels.Levels is { Length: > 1 } lv)
+                        {
+                            double step = Nice((lv.Max() - lv.Min()) / 6);
+                            levels = (Math.Floor(lv.Min() / step) * step, step);
+                            OnLevels(t.ContourData, levels.Value);
+                            ContourResolve.Rebuild(t, surface, plane);
+                        }
+                    }
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException) { continue; }
                     plot.Traces.Add(t);
                 }
                 break;
+
+                static void OnLevels(ContourData cd, (double Start, double Step) l)
+                {
+                    cd.LevelMode = ContourLevelMode.Range;
+                    cd.LevelStart = l.Start;
+                    cd.LevelStep = l.Step;
+                    cd.LevelStop = l.Start + 1000 * l.Step;
+                }
             }
         }
     }
@@ -542,6 +580,9 @@ public sealed partial class ModelComposerViewModel
     /// A square map (axes vgs, vds; vds fastest) as a filled contour on the rectangular plot — x = vds, y = vgs — with its
     /// grid's outline, which frames the autoscale.
     /// </summary>
+    /// <summary>A loadpull comparison's two sides: the measurement blue, the model red.</summary>
+    private static readonly SkiaSharp.SKColor MeasuredContourColour = new(0x1F, 0x5F, 0xBF), ModelContourColour = new(0xC0, 0x39, 0x2B);
+
     private static void MapTrace(Plot plot, string name, DataCube map, double scale = 1)
     {
         double[] vgs = map.Axes[0].Values, vds = map.Axes[1].Values;
@@ -582,7 +623,7 @@ public sealed partial class ModelComposerViewModel
     internal DataSet ShownDataSet()
     {
         var ds = new DataSet();
-        var plot = IsSmithTab ? SmithPlot : RectPlot;
+        var plot = ShowsSmithPlot ? SmithPlot : RectPlot;
         string group = Name(SelectedPlotTab);
         foreach (var t in plot.Traces)
         {

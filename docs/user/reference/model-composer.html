@@ -1247,7 +1247,7 @@ setting's state, and <code>extreme</code> takes the pulse's own voltage as the s
 and output conductance, and the model follows <code>Id</code> at DC and <code>IdRF</code> above the corner set by τ. Dispersion and traps are
 not combined, in either coupling.</p>
 <h2 id="scaling">Periphery scaling</h2>
-<p>A model records the measured device's finger count <code>N0</code> and unit gate width <code>W0</code>. Export needs both. An instance's <code>N</code>
+<p>A model records the measured device's finger count <code>N0</code> and unit gate width <code>W0</code>. Export needs both. They are one setting: double-click either on the Data step to edit it, and empty either to clear both. An instance's <code>N</code>
 and <code>W</code> (one finger's width, with its unit, <code>75 um</code>; blank is <code>W0</code>) scale the model:</p>
 <table>
 <thead>
@@ -3283,11 +3283,11 @@ large, those are graded.</p>
 </tr>
 <tr>
 <td>Power, IM</td>
-<td>Pout, gain, PAE and Id, or IM3 and IM5, against input power</td>
+<td>Pout, gain, PAE and Id, or IM3 and IM5, against input power, for the data set selected (else the first)</td>
 </tr>
 <tr>
 <td>Loadpull</td>
-<td>Measured and modelled Pout contours at the compression the comparison is made at</td>
+<td>Measured (blue) and modelled (red) Pout contours, on one set of levels, at the compression the comparison is made at, for the data set selected (else the first). <strong>Plane</strong> draws them on the Smith chart (Γ) or on R and X in ohms (Z)</td>
 </tr>
 </tbody>
 </table>

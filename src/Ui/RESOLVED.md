@@ -43307,3 +43307,57 @@ by a quarter at each end, frames the plot. Only what runs further stays out, sin
 
 **Repro trap.** Copying `examples/Model Composer/synthetic-gan` alone breaks it: its network is `../GaNTwoShell/…`, and
 without it every set reports "no intrinsic data", so every model plot is empty. Copy the whole `Model Composer` folder.
+
+## Model Composer Validate: an empty Power tab, an empty Loadpull tab, and the loadpull plane (issue #120 follow-up, 2026-12-10)
+
+**The Power tab drew nothing for any power sweep.** `ValidatePlot` read every `*.model` cube of the item as a curve, and a
+power sweep's item also carries `Zin.model`, which is complex (added with the large-signal report tables). `RealValues`
+threw on it, and `RebuildPlots`' catch cleared every trace already added, so the tab showed its title and the previous
+tab's axes, labelled freq (GHz). Only real cubes are drawn now.
+
+**The Loadpull tab drew nothing either.** Its contours were rebuilt for the Γ plane (`PlotType.Smith`) but drawn on
+`RectPlot`, because only the Smith tab showed the Smith chart. `ShowsSmithPlot` now decides which plot shows: the
+Smith tab, and the Loadpull tab when its **Plane** is Γ, the default. With Plane set to Z the contours are rebuilt in ohms
+on the rectangular plot. Loadpull data are often measured on the Γ plane, so both are offered. `IsSmithTab` still decides
+what the S tab draws. The tab key `RebuildPlots` compares includes the plane. Without it a plane change was a rebuild on
+the same tab, and the rectangular plot kept its stale window, framing nothing it drew.
+
+Power and Loadpull both follow the selected data set, as the S tab does, and fall back to the first item of the kind.
+Before, a second loadpull set could not be shown.
+
+**Measured and model told apart by colour.** Both sides drew in the same dark line, one solid, one dashed, but a contour
+has no dash, so the two were indistinguishable. The measurement is now blue and the model red, their labels too, and each
+side's P and E take its tint (Winter and Autumn colormaps). Both sides use one grid of levels, taken from the
+measurement, so a level's two contours lie side by side. Before, each side picked its own levels, and 20.2 was compared
+with 19.8.
+
+**Z-plane labels.** `LabelSpacing` is in the plane's own units: 30 is about one label per contour on Γ, but in ohms it
+labelled a long contour every 30 Ω. The Z plane uses 1500.
+
+**A loadpull the model never compresses on now fails.** When the measurement reached the compression at some loads and
+the model at none, nothing was compared and the line read `over 0 load(s) ✓`. It is ✗ now and says so. A file the
+measurement itself never compresses on still throws and is not graded, as the user guide says.
+
+**Other older faults fixed on the way:**
+- Every rebuild clears `CustomTitle`, so a tab that draws nothing is titled by itself and not by the tab before it (a
+  Validate tab before any run read `dc_25C · Id(Vds)`). Validate titles its empty tabs.
+- `GroupLegend` falls back to one entry per colour when the looks exceed `MaxLegendEntries` but the colours fit. The
+  Power tab draws each quantity measured and modelled in one colour (14 looks) and had no legend.
+- Emptying N0 or W0 of a pair already set read "not set" while the document kept both values. Emptying either clears
+  both, as one undo step.
+- The import dialog's file picker opens on the `.cmc`'s folder.
+
+**The composer's Smith chart ran out of its panel.** The Data Display gives a Smith plot a canvas taller than its disc,
+with the title's row above it and the frequency rows below it (`PlotCanvasGeometry.TopLabelExtraLogical` and
+`BottomLabelExtraLogical`). The composer's `PlotControl` filled the panel instead, so on a short panel the title sat on
+the chart's top label, and the chart and its rows ran off the bottom. `PlotsPanelView.FitSmith` now sizes that canvas the
+same way, as large as fits the panel, centred. The extras grow with the width, so the width is solved for once and then
+trimmed.
+
+**A legend entry for a line with symbols showed the line alone** (`LegendRenderer.DrawSample`). Only a points-only trace
+drew its glyph, so a measured trace drawn as a line with symbols looked like a model's line in the legend. The glyph is
+now drawn on the line, in the colour the plot uses. This applies to every Data Display legend, not only the composer's.
+
+**UiSnapshot waited two minutes on a step that builds no plots.** Its `--plot-tab` wait counted `StepPlotBuilds`, which
+the Data and Pads steps never raise, so every capture there sat out the 120 s cap. It now waits on `PlotsTask`, the build
+itself, and a capture takes about 2 s.

@@ -237,7 +237,18 @@ public sealed partial class ModelComposerViewModel
                 EditPart("Clear N0 and W0", d => d.BasePeriphery, (d, v) => d with { BasePeriphery = v }, (BasePeriphery?)null);
             return;
         }
-        if (f.Length == 0 || w.Length == 0) return;      // the other half is still to be typed
+        if (f.Length == 0 || w.Length == 0)
+        {
+            // On a document with neither set, the other half is still to be typed. One emptied of a pair already set read
+            // "not set" while the document kept its value; the two are one setting, so emptying either clears both (one
+            // undo step brings them back) and both then read "not set".
+            if (Document.BasePeriphery is not null)
+            {
+                EditPart("Clear N0 and W0", d => d.BasePeriphery, (d, v) => d with { BasePeriphery = v }, (BasePeriphery?)null);
+                RefreshPeriphery();
+            }
+            return;
+        }
         if (!int.TryParse(f, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n <= 0)
         {
             Error($"N0: '{f}' is not a positive whole number.");

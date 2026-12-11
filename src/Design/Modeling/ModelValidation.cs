@@ -1364,6 +1364,13 @@ public static class ModelValidation
         Rms("PAE", "PAE", ctx.Tol.EfficiencyPoints, "pp");
         Rms("Efficiency", "DE", ctx.Tol.EfficiencyPoints, "pp");
         Rms("AMPM_deg", "AM/PM", ctx.Tol.AmPmDegrees, "°");
+        // The measurement compresses at these loads and the model at none of them: that is the model's failure, not a pass
+        // over nothing (it read "over 0 load(s) ✓").
+        if (compared == 0)
+        {
+            pass = false;
+            parts.Insert(0, $"the model reaches {G(comp)} dB compression at none of the {reached} load(s) the measurement does, driven to {G(hi)} dBm");
+        }
         var zin = Enumerable.Range(0, nGrid)
             .Where(g => double.IsFinite(measAt["Zin_real"][g]) && double.IsFinite(modelAt["Zin_real"][g]))
             .Select(g => Mismatch(new Complex(measAt["Zin_real"][g], measAt["Zin_imag"][g]), new Complex(modelAt["Zin_real"][g], modelAt["Zin_imag"][g])))

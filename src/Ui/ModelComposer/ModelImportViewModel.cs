@@ -26,6 +26,9 @@ public sealed partial class ModelImportViewModel : ObservableObject
     /// against a provisional <c>.cmc</c> in the first source's folder, named after its stem (designer round 28 — the data is
     /// chosen before the document is named), which <see cref="CmcPath"/> reports for the Save dialog to start from.
     /// </summary>
+    /// <summary>The folder the file picker opens on: the document's, or null for one not yet saved.</summary>
+    public string? StartFolder => _cmcPath is null ? null : Path.GetDirectoryName(Path.GetFullPath(_cmcPath));
+
     public ModelImportViewModel(string? cmcPath, CmcDocument doc)
     {
         _cmcPath = cmcPath;

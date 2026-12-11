@@ -87,12 +87,37 @@ public sealed partial class ModelComposerViewModel
             RectContainer.Overlay = IsBiasPlaneTab ? BiasPlaneLasso : null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSmithTab));
+            OnPropertyChanged(nameof(IsLoadpullTab));
+            OnPropertyChanged(nameof(ShowsSmithPlot));
             OnPropertyChanged(nameof(IsBiasPlaneTab));
             RebuildPlots();
         }
     }
 
     public bool IsSmithTab => SelectedPlotTab == SmithTab;
+    public bool IsLoadpullTab => SelectedPlotTab == LoadpullTab;
+    /// <summary>Whether the Smith chart is the plot shown: the Smith tab, and a loadpull tab on the Γ plane.</summary>
+    public bool ShowsSmithPlot => IsSmithTab || IsLoadpullTab && LoadpullPlane == GammaPlane;
+
+    public const string GammaPlane = "Γ", ImpedancePlane = "Z";
+    /// <summary>The planes a loadpull tab draws its contours on: the Smith chart, or rectangular R and X in ohms.</summary>
+    public IReadOnlyList<string> LoadpullPlanes { get; } = [GammaPlane, ImpedancePlane];
+    private string _loadpullPlane = GammaPlane;
+
+    /// <summary>The plane the loadpull tab draws on (issue #120: a loadpull measured on the Γ plane reads best there, one
+    /// tuned in ohms in ohms).</summary>
+    public string LoadpullPlane
+    {
+        get => _loadpullPlane;
+        set
+        {
+            if (value is null || value == _loadpullPlane || !LoadpullPlanes.Contains(value)) { OnPropertyChanged(); return; }
+            _loadpullPlane = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowsSmithPlot));
+            RebuildPlots();
+        }
+    }
     public bool IsBiasPlaneTab => SelectedPlotTab == BiasPlaneTab;
 
     private void RebuildPlotTabs()
@@ -242,12 +267,14 @@ public sealed partial class ModelComposerViewModel
     {
         if (RectContainer is null || IsChoosingKind) return;
         PlotBuilds++;
-        var plot = IsSmithTab ? SmithPlot : RectPlot;
+        var plot = ShowsSmithPlot ? SmithPlot : RectPlot;
         // Both plots are cleared, not just the one drawn: the hidden one's markers would otherwise keep their info boxes
         // on screen over the plot that replaced it.
         StashMarkers(RectPlot);
         StashMarkers(SmithPlot);
-        string key = $"{StepName}|{SelectedPlotTab}";
+        // The plane is part of the key: a loadpull tab moved to the other plane frames its new plot afresh rather than keeping
+        // that plot's window from whatever it showed last.
+        string key = $"{StepName}|{SelectedPlotTab}{(IsLoadpullTab ? "|" + LoadpullPlane : "")}";
         bool sameTab = key == _plottedKey;
         _plottedKey = key;
         // One batch over the whole refill: every Clear and Add would otherwise autoscale the plot by itself, and the
@@ -259,6 +286,9 @@ public sealed partial class ModelComposerViewModel
             RectPlot.Traces.Clear();
             SmithPlot.Traces.Clear();
             plot.CustomTitleOn = true;
+            // Cleared, so a tab that draws nothing is titled by itself and not by the tab shown before it (a Validate tab
+            // before any run read "dc_25C · Id(Vds)").
+            plot.CustomTitle = "";
             plot.CustomXLabelOn = false;
             plot.CustomYLabelOn = false;
             _biasPlanePoints = [];
@@ -305,8 +335,8 @@ public sealed partial class ModelComposerViewModel
         else if (!keep) plot.Autoscale();
         if (!keep && SelectedPlotTab == DiodeIvTab) FrameDecades(plot);
         if (!keep) _framed = (plot.Axes.Window, plot.Axes.WindowSecondary);
-        var container = IsSmithTab ? SmithContainer : RectContainer;
-        var hidden = IsSmithTab ? RectContainer : SmithContainer;
+        var container = ShowsSmithPlot ? SmithContainer : RectContainer;
+        var hidden = ShowsSmithPlot ? RectContainer : SmithContainer;
         hidden.OnPlotChanged(this, EventArgs.Empty);
         container.OnPlotChanged(this, EventArgs.Empty);
         container.RequestPlotRedraw();
@@ -631,7 +661,13 @@ public sealed partial class ModelComposerViewModel
         var groups = plot.Traces.Where(t => !t.IsContourTrace)
             .GroupBy(t => (t.Properties.LineEnabled, Dash: t.Properties.LineEnabled ? t.Properties.LineType : LineType.Solid,
                            t.Properties.LineColorIndex, Symbol: t.Properties.MarkerEnabled ? t.Properties.MarkerType : (MarkerType?)null))
-            .ToList();
+            .ToList<IEnumerable<Trace>>();
+        // Too many looks, but few colours: one entry a colour, named by what its traces share. A power sweep draws each
+        // quantity measured (symbols) and modelled (a line) in one colour, and its fourteen looks had no legend at all.
+        if (groups.Count > MaxLegendEntries
+            && plot.Traces.Where(t => !t.IsContourTrace).GroupBy(t => t.Properties.LineColorIndex).ToList<IEnumerable<Trace>>() is { } colours
+            && colours.Count <= MaxLegendEntries)
+            groups = colours;
         bool shown = groups.Count > 0 && groups.Count <= MaxLegendEntries;
         foreach (var g in groups)
         {

@@ -31,7 +31,7 @@ public partial class PlotsPanelView : UserControl
         DataContextChanged += (_, _) => Bind(DataContext as ModelComposerViewModel);
         ActualThemeVariantChanged += (_, _) => SyncTheme();
         TabStrip.LayoutUpdated += (_, _) => SyncTabs();
-        LayoutUpdated += (_, _) => SyncContainers();
+        LayoutUpdated += (_, _) => { FitSmith(); SyncContainers(); };
         KeyDown += OnKeyDown;
         AddHandler(KeyDownEvent, OnSweepKey, RoutingStrategies.Tunnel);
     }
@@ -70,6 +70,30 @@ public partial class PlotsPanelView : UserControl
     }
 
     /// <summary>
+    /// Sizes the Smith chart's canvas as the Data Display sizes a Smith plot's: as wide as the chart, and taller by the
+    /// title's row above it and the frequency rows below it (<see cref="PlotCanvasGeometry"/>), as large as fits the panel,
+    /// centred. Filling the panel instead gave the chart whatever shape the panel had: on a short one the title sat on the
+    /// chart's top label and the chart and its rows ran off the bottom. Written only when the size changes.
+    /// </summary>
+    private void FitSmith()
+    {
+        if (_vm is null) return;
+        double pw = PlotHostPanel.Bounds.Width, ph = PlotHostPanel.Bounds.Height;
+        if (pw < 1 || ph < 1) return;
+        var plot = _vm.SmithPlot;
+        double Extra(double w) => PlotCanvasGeometry.TopLabelExtraLogical(plot, w) + PlotCanvasGeometry.BottomLabelExtraLogical(plot, w);
+        // The rows grow with the width (their font is a fraction of it): solve for the width once, then trim to fit.
+        double w = Math.Min(pw, ph / (1 + Extra(pw) / pw));
+        for (int k = 0; k < 4 && w + Extra(w) > ph; k++) w *= ph / (w + Extra(w));
+        double h = Math.Min(ph, w + Extra(w));
+        w = Math.Floor(w);
+        h = Math.Floor(h);
+        if (Math.Abs(SmithPlotControl.Width - w) < 0.5 && Math.Abs(SmithPlotControl.Height - h) < 0.5) return;
+        SmithPlotControl.Width = w;
+        SmithPlotControl.Height = h;
+    }
+
+    /// <summary>
     /// Keeps each container's rectangle on the plot showing, in the info-box layer's coordinates — the Match Designer's
     /// <c>SyncPlotContainers</c>. Without it a container keeps the seed rectangle its plot host gave it, and a new marker's
     /// box is placed at the panel's top left rather than beside its marker. Both containers take the shown plot's rectangle:
@@ -78,7 +102,7 @@ public partial class PlotsPanelView : UserControl
     private void SyncContainers()
     {
         if (_vm is null) return;
-        var plot = _vm.IsSmithTab ? SmithPlotControl : RectPlotControl;
+        var plot = _vm.ShowsSmithPlot ? SmithPlotControl : RectPlotControl;
         if (plot.Bounds.Width < 1 || plot.Bounds.Height < 1) return;
         if (plot.TranslatePoint(default, MarkerInfoBoxLayer) is not { } origin) return;
         foreach (var container in new[] { _vm.RectContainer, _vm.SmithContainer })

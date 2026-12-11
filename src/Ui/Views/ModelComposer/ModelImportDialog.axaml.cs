@@ -27,9 +27,12 @@ public partial class ModelImportDialog : Window
         };
         FilesButton.Click += async (_, _) =>
         {
+            // On the .cmc's folder, where its data usually is; the picker otherwise opened wherever the system last left it.
+            IStorageFolder? start = vm.StartFolder is { } folder ? await StorageProvider.TryGetReachableFolderAsync(folder) : null;
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = "Data files",
+                SuggestedStartLocation = start,
                 AllowMultiple = true,
                 FileTypeFilter =
                 [

@@ -121,7 +121,7 @@ greyed entry, and why), each variable row's discrete text, range and best value,
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o out.png \
-    [--step <name>] [--plot-tab <name>] [--run <key>] [--marker]... [--import <data>|none] [--size WxH] [steps]
+    [--step <name>] [--plot-tab <name>] [--plane gamma|z] [--run <key>] [--marker]... [--import <data>|none] [--size WxH] [steps]
 ```
 
 | Option | Means |
@@ -132,6 +132,7 @@ dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Pas
 | `--import <data>` | Photographs the Import Data dialog instead, with `<data>` chosen as its source. On a `new:` document the importer works against its provisional `.cmc` beside the data, and prints it. |
 | `--import none` | The Import Data dialog before any source is chosen. |
 | `--plot-tab <name>` | Selects a plot tab once the step's plot data has landed, and prints the plot's traces, window and legend placement. |
+| `--plane gamma\|z` | With `--plot-tab Loadpull`, the plane the contours are drawn on: the Smith chart (the default) or R and X in ohms. |
 
 Without `--size` it takes the window's own size; `--size 1400x866` shows the whole window.
 

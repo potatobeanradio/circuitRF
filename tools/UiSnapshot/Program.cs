@@ -195,7 +195,7 @@ bool yieldRun = false, yieldSnpOff = false, yieldDisplay = false, yieldGenerate 
 var yieldExclude = new List<string>();
 string? ctech = null;
 bool optimize = false;
-string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab = null;
+string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab = null, cmcPlane = null;
 bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
 // File ▸ Export Data… over a results folder (its .npy files are the datasources); --button picks a format.
@@ -321,6 +321,7 @@ for (int i = 0; i < args.Length; i++)
         case "--export-data" when i + 1 < args.Length: exportData = Path.GetFullPath(args[++i]); break;
         case "--step" when i + 1 < args.Length: cmcStep = args[++i]; break;
         case "--plot-tab" when i + 1 < args.Length: cmcPlotTab = args[++i]; break;
+        case "--plane" when i + 1 < args.Length: cmcPlane = args[++i]; break;
         // A bare --run (nothing after it, or another flag) is the Yield panel's Run; with a value, the composer's key.
         case "--run" when i + 1 >= args.Length || args[i + 1].StartsWith('-'): yieldRun = true; break;
         case "--run" when i + 1 < args.Length: cmcRun = args[++i]; break;
@@ -1400,18 +1401,23 @@ else if (cmc is not null)
         if (cmcPlotTab is not null)
         {
             WaitIdle(composer);
-            // A model step's plot data is computed off the UI thread after the step is chosen: wait for it to land.
-            for (var until = DateTime.UtcNow.AddSeconds(120); composer.StepPlotBuilds == 0 && DateTime.UtcNow < until; Thread.Sleep(5))
+            // A model step's plot data is computed off the UI thread after the step is chosen: wait for it to land. A step
+            // that builds none (Data, Pads) has no task to wait for; counting builds instead waited the whole two minutes there.
+            for (var until = DateTime.UtcNow.AddSeconds(120); composer.PlotsTask is { IsCompleted: false } && DateTime.UtcNow < until; Thread.Sleep(5))
                 Dispatcher.UIThread.RunJobs();
+            Pump();
             composer.SelectedPlotTab = composer.PlotTabs.FirstOrDefault(t => t == cmcPlotTab)
                 ?? throw new InvalidOperationException($"--plot-tab '{cmcPlotTab}': the tabs are {string.Join(", ", composer.PlotTabs)}");
+            if (cmcPlane is not null) composer.LoadpullPlane = cmcPlane.Equals("z", StringComparison.OrdinalIgnoreCase) ? CircuitRF.Ui.ModelComposer.ModelComposerViewModel.ImpedancePlane : CircuitRF.Ui.ModelComposer.ModelComposerViewModel.GammaPlane;
             Pump();
             WaitIdle(composer);
             Pump();
-            var shown = composer.SelectedPlotTab is "Smith" ? composer.SmithPlot : composer.RectPlot;
+            var shown = composer.ShowsSmithPlot ? composer.SmithPlot : composer.RectPlot;
             var w = shown.Axes.Window;
             Console.WriteLine($"step plots built {composer.StepPlotBuilds}, data {(composer.StepPlots is null ? "none" : "yes")}, status: {composer.StatusText}");
             Console.WriteLine($"plot tab '{composer.SelectedPlotTab}': {shown.Traces.Count} trace(s), window x {w.Left:G4}..{w.Left + w.Width:G4}, y {w.Y:G4}..{w.Y + w.Height:G4}, legend {shown.Legend}, title {shown.CustomTitle}, step {composer.StepName}, tabs {string.Join("/", composer.PlotTabs)}");
+            foreach (var ct in shown.Traces.Where(t => t.IsContourTrace))
+                Console.WriteLine($"  contour {ct.CubeName}: grid {(ct.ContourData?.Grid is { } g ? $"{g.XSpace.Length}x{g.YSpace.Length}" : "none")}, \u0393 plane {ct.ContourData?.GammaPlane}, status {ct.ContourData?.Status ?? "ok"}");
         }
         // A marker per --marker on the rectangular plot's first data trace, its box placed as a new marker's is.
         var markedTrace = composer.RectPlot.Traces.FirstOrDefault(t => !t.IsAnnotation && t.Points.Count > 8);

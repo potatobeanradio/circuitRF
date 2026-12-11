@@ -869,7 +869,7 @@ not combined, in either coupling.
 
 ## Periphery scaling {#scaling}
 
-A model records the measured device's finger count `N0` and unit gate width `W0`. Export needs both. An instance's `N`
+A model records the measured device's finger count `N0` and unit gate width `W0`. Export needs both. They are one setting: double-click either on the Data step to edit it, and empty either to clear both. An instance's `N`
 and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the model:
 
 | What | Scales by |
@@ -1423,8 +1423,8 @@ large, those are graded.
 |---|---|
 | S, Smith | S at the measurement plane at the cursor's bias, measured (symbols) against model (lines) |
 | I–V | The I–V family |
-| Power, IM | Pout, gain, PAE and Id, or IM3 and IM5, against input power |
-| Loadpull | Measured and modelled Pout contours at the compression the comparison is made at |
+| Power, IM | Pout, gain, PAE and Id, or IM3 and IM5, against input power, for the data set selected (else the first) |
+| Loadpull | Measured (blue) and modelled (red) Pout contours, on one set of levels, at the compression the comparison is made at, for the data set selected (else the first). **Plane** draws them on the Smith chart (Γ) or on R and X in ohms (Z) |
 
 ## The Model Validation Report {#report}
 
