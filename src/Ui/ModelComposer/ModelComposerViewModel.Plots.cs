@@ -129,10 +129,18 @@ public sealed partial class ModelComposerViewModel
             "Network" => [CapacitanceTab, ConductanceTab, FlatnessTab, BiasPlaneTab],
             _ => [BiasPlaneTab],
         };
-        if (tabs.SequenceEqual(PlotTabs)) return;
-        PlotTabs = tabs;
-        OnPropertyChanged(nameof(PlotTabs));
-        string keep = tabs.Contains(_selectedPlotTab) ? _selectedPlotTab : tabs[0];
+        // Which tabs are disabled follows the data and the last validation, not only the tab list: the view re-reads them.
+        OnPropertyChanged(nameof(PlotTabBlocked));
+        bool same = tabs.SequenceEqual(PlotTabs);
+        if (same && PlotTabBlocked(_selectedPlotTab) is null) return;
+        if (!same)
+        {
+            PlotTabs = tabs;
+            OnPropertyChanged(nameof(PlotTabs));
+        }
+        string keep = tabs.Contains(_selectedPlotTab) && PlotTabBlocked(_selectedPlotTab) is null ? _selectedPlotTab
+            : tabs.FirstOrDefault(t => PlotTabBlocked(t) is null) ?? tabs[0];
+        if (same && keep == _selectedPlotTab) return;
         _selectedPlotTab = "";
         SelectedPlotTab = keep;
     }

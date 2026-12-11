@@ -262,7 +262,7 @@
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Bias Vgs (V)"/>
                             <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding Vgs}" ItemsSource="{Binding VgsChoices}"
-                                      PlaceholderText="{x:Static mc:ModelReportViewModel.VgsPlaceholder}" MaxDropDownHeight="260"
+                                      PlaceholderText="{Binding VgsPlaceholder}" MaxDropDownHeight="260"
                                       ToolTip.Tip="A measured gate voltage, or type any other"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
@@ -273,11 +273,11 @@
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="R_opt (Ω)"/>
-                            <TextBox Grid.Column="1" Text="{Binding Ropt}" PlaceholderText="from the knee"/>
+                            <TextBox Grid.Column="1" Text="{Binding Ropt}" PlaceholderText="{Binding RoptPlaceholder}"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Source Z (re, im Ω)"/>
-                            <TextBox Grid.Column="1" Text="{Binding SourceZ}" PlaceholderText="conjugate match"/>
+                            <TextBox Grid.Column="1" Text="{Binding SourceZ}" PlaceholderText="{Binding SourcePlaceholder}"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Source 2f0 (re, im Ω)"/>

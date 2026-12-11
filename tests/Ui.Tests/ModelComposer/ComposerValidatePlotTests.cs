@@ -76,6 +76,24 @@ public sealed class ComposerValidatePlotTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>A comparison the document has no data for is a disabled tab saying why, never one Run then shows nothing on;
+    /// a validation result of that kind enables it.</summary>
+    [Fact]
+    public async Task AValidateTab_WithNoDataBehindIt_IsBlockedWithAReason()
+    {
+        var (vm, root) = await OnValidate();
+        try
+        {
+            vm.Validation = null;
+            Assert.Null(vm.PlotTabBlocked(ModelComposerViewModel.STab));
+            Assert.Equal("No loadpull data to validate", vm.PlotTabBlocked(ModelComposerViewModel.LoadpullTab));
+            Assert.Null(vm.PlotTabBlocked(vm.SelectedPlotTab));
+            vm.Validation = new ValidationResult(vm.DocumentPath!, [new ValidationItem("lp", ValidationKind.Loadpull, true, "", new DataSet(), "")], []);
+            Assert.Null(vm.PlotTabBlocked(ModelComposerViewModel.LoadpullTab));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>N0 and W0 are one setting: emptying either clears both, and one undo brings both back.</summary>
     [Fact]
     public async Task EmptyingN0_ClearsThePair()

@@ -31,8 +31,10 @@ public sealed partial class ModelReportViewModel : ObservableObject
         FrequencyChoices = [.. c.FrequenciesGHz.Select(N)];
         VgsChoices = [.. c.Vgs.Select(N)];
         VdsChoices = [.. c.Vds.Select(N)];
-        FrequencyPlaceholder = $"{N(c.DefaultFrequencyGHz)} — the S data's median";
+        // Words first, then the values themselves once the report's own resolution has run off the UI thread.
         VdsPlaceholder = $"{N(c.DefaultVds)} — half the largest measured";
+        _loaded = true;
+        RefreshPaPlaceholders();
 
         SBiasItems = Picks(c.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"), SBiases, ';', () => SBiases = Join(SBiasItems!, "; "),
                            t => t.Split(',', StringSplitOptions.TrimEntries) is [var g, var d] ? $"Vgs {g} V, Vds {d} V" : t);
@@ -65,10 +67,50 @@ public sealed partial class ModelReportViewModel : ObservableObject
     public IReadOnlyList<string> VgsChoices { get; }
     public IReadOnlyList<string> VdsChoices { get; }
 
-    /// <summary>What an empty frequency or drain voltage means, as the value the report will take.</summary>
-    public string FrequencyPlaceholder { get; }
-    public string VdsPlaceholder { get; }
-    public const string VgsPlaceholder = "Class B: Id at 2 % of the largest";
+    /// <summary>What an empty PA field means, as the value the report will take and where it comes from — resolved by the
+    /// report's own function (<see cref="ModelValidationReport.ResolvePaConditions"/>) with the other fields as they stand,
+    /// so a stated Vds moves the Vgs, frequency, R_opt and source shown with it.</summary>
+    [ObservableProperty] private string _frequencyPlaceholder = "fT/8";
+    [ObservableProperty] private string _vgsPlaceholder = "class AB, Id at 2 % of Imax";
+    [ObservableProperty] private string _vdsPlaceholder = "half the largest measured";
+    [ObservableProperty] private string _roptPlaceholder = "from the knee";
+    [ObservableProperty] private string _sourcePlaceholder = "conjugate match";
+
+    private bool _loaded;
+    private int _paVersion;
+
+    /// <summary>The resolution running for the placeholders, or null — what a test awaits.</summary>
+    public Task? PaPlaceholdersTask { get; private set; }
+
+    partial void OnFrequencyGHzChanged(string value) => RefreshPaPlaceholders();
+    partial void OnVgsChanged(string value) => RefreshPaPlaceholders();
+    partial void OnVdsChanged(string value) => RefreshPaPlaceholders();
+    partial void OnRoptChanged(string value) => RefreshPaPlaceholders();
+
+    /// <summary>Resolves the PA conditions the fields now describe, off the UI thread; the latest edit wins. A field that does
+    /// not read, an unsaved document or one with no model yet keeps the words.</summary>
+    private void RefreshPaPlaceholders()
+    {
+        if (!_loaded || Owner.DocumentPath is not { } path || Options() is not { } o) return;
+        int version = ++_paVersion;
+        var doc = Owner.Document;
+        var data = Owner.Loaded.Data;
+        PaPlaceholdersTask = Resolve();
+
+        async Task Resolve()
+        {
+            await Task.Delay(250);                     // typing: resolve once the field settles
+            if (version != _paVersion) return;
+            var d = await Task.Run(() => ModelValidationReport.ResolvePaConditions(path, doc, data, o));
+            if (version != _paVersion || d is null) return;
+            static string S(double v) => v.ToString("G3", CultureInfo.InvariantCulture);
+            FrequencyPlaceholder = $"{S(d.FrequencyHz / 1e9)} — {d.FrequencyHint}";
+            VgsPlaceholder = $"{S(d.Vgs)} — {d.VgsHint}";
+            VdsPlaceholder = $"{S(d.Vds)} — {d.VdsHint}";
+            RoptPlaceholder = $"{S(d.RoptOhms)} — {d.RoptHint}";
+            SourcePlaceholder = $"{S(d.SourceZ.Real)}, {S(d.SourceZ.Imaginary)} — {d.SourceHint}";
+        }
+    }
 
     /// <summary>The S data's biases, "vgs, vds", then any chosen earlier that the data does not have.</summary>
     public IReadOnlyList<PickItem> SBiasItems { get; }

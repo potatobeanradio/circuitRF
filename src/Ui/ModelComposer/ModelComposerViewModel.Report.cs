@@ -56,7 +56,7 @@ public sealed partial class ModelComposerViewModel
             [.. sPoints.Where(p => double.IsFinite(p.Vgs) && double.IsFinite(p.Vds))
                        .Select(p => (Math.Round(p.Vgs, 6), Math.Round(p.Vds, 6))).Distinct().OrderBy(b => b.Item2).ThenBy(b => b.Item1)],
             Distinct(sPoints.Select(p => p.Vds)), Distinct(sPoints.Select(p => p.Vgs)),
-            ModelValidationReport.DefaultFrequencyHz(Document, Loaded.Data) / 1e9, ModelValidationReport.DefaultVds(Loaded.Data));
+            ModelValidationReport.DefaultVds(Loaded.Data));
     }
 
     /// <summary>Writes <paramref name="options"/> to <c>Steps.Report</c>; false when the document refuses them.</summary>
@@ -114,7 +114,7 @@ public sealed partial class ModelComposerViewModel
 }
 
 /// <summary>The measured values the report dialog offers — frequencies in GHz, the PA bias's voltages, the S biases, and the
-/// C–V families' fixed drain and gate voltages — and the frequency and drain voltage the report takes when none is chosen.</summary>
+/// C–V families' fixed drain and gate voltages — and the drain voltage the report takes when none is chosen.</summary>
 public sealed record ReportChoices(IReadOnlyList<double> FrequenciesGHz, IReadOnlyList<double> Vgs, IReadOnlyList<double> Vds,
                                    IReadOnlyList<(double Vgs, double Vds)> SBiases, IReadOnlyList<double> CvVds, IReadOnlyList<double> CvVgs,
-                                   double DefaultFrequencyGHz, double DefaultVds);
+                                   double DefaultVds);

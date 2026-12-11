@@ -45,6 +45,11 @@ using RfCore.Loadpull;
 
 namespace CircuitRF.Design.Modeling;
 
+/// <summary>The PA conditions a report resolves (<see cref="ModelValidationReport.ResolvePaConditions"/>): each value with where
+/// it came from in a few words — "fT/8, fT 7.75 GHz", "from the knee".</summary>
+public sealed record PaDefaults(double FrequencyHz, string FrequencyHint, double Vgs, string VgsHint, double Vds, string VdsHint,
+                                double RoptOhms, string RoptHint, Complex SourceZ, string SourceHint);
+
 /// <summary>What a report includes and how (R-mc11-6). Every field has the default the dialog opens on.</summary>
 public sealed record ReportOptions
 {
@@ -92,7 +97,9 @@ public sealed record ReportOptions
     public double GammaRadius { get; init; } = 0.75;
     public int Rings { get; init; } = 6;
     public int Spokes { get; init; } = 12;
-    public double PinStart { get; init; } = -10;
+    /// <summary>The first drive, dBm. Low enough for a high-gain stage at the default fT/8 frequency: this GaN example's class
+    /// loads are within 5 dB of P-1dB at −10 dBm there, and a first rung that high leaves the tickle too far behind to warm-start.</summary>
+    public double PinStart { get; init; } = -30;
     public double PinStep { get; init; } = 1;
     public double PinMax { get; init; } = 40;
     public double Compression { get; init; } = 3;
@@ -962,6 +969,12 @@ public static class ModelValidationReport
     {
         /// <summary>Where the frequency and the bias came from, as condition lines.</summary>
         public IReadOnlyList<string> Basis { get; init; } = [];
+        /// <summary>The same, in a few words each, for the report dialog's empty fields.</summary>
+        public string FrequencyHint { get; init; } = "";
+        public string VgsHint { get; init; } = "";
+        public string VdsHint { get; init; } = "";
+        public string RoptHint { get; init; } = "";
+        public string SourceHint { get; init; } = "";
     }
 
     /// <summary>
@@ -996,6 +1009,8 @@ public static class ModelValidationReport
         var measured = o.Vgs is null || o.Vds is null || o.FrequencyHz is null ? ModelValidation.MeasuredPaConditions(ctx) : null;
         var points = ctx.Data.Values.SelectMany(d => d.Points).Where(p => !p.Excluded).ToList();
         double vds = o.Vds ?? measured?.C.Vds ?? DefaultVds(ctx.Data);
+        string vdsHint = o.Vds is not null ? "as stated" : measured is { C.Vds: not null } ms ? $"as measured in '{ms.Set}'" : "half the largest measured";
+        string vgsHint, fHint;
         double t = ctx.Model.Temperature.Mode == TemperatureMode.Single ? ctx.Model.Temperature.T0 : 25;
         double gLo = points.Count > 0 ? points.Min(p => p.Vgs) : -5, gHi = points.Count > 0 ? points.Max(p => p.Vgs) : 0;
         // Imax from the data, not the model at (the highest vgs, the highest vds): the I–V data never reaches that corner —
@@ -1003,30 +1018,34 @@ public static class ModelValidationReport
         // where the data's largest current was 0.16 A, which made R_opt 1 Ω and every class a −60 dB attenuator.
         double imax = DataImax(ctx.Doc, ctx.Data) is var di && di > 0 ? di : Math.Abs(Id(program, gHi, vds, t));
         double vgs;
-        if (o.Vgs is { } sv) { vgs = sv; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
+        if (o.Vgs is { } sv) { vgs = sv; vgsHint = "as stated"; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
         else if (measured is { C.Vgs: { } mv } m)
         {
             vgs = mv;
+            vgsHint = $"as measured in '{m.Set}'";
             basis.Add($"Bias: as measured in '{m.Set}' — Vds {G(vds)} V" +
                       (m.C.IdQuiescent is { } iq ? $", Idq {G(iq * 1e3)} mA (Vgs {G(vgs)} V draws it in the model)" : $", Vgs {G(vgs)} V"));
         }
         else
         {
             vgs = Bisect(v => Math.Abs(Id(program, v, vds, t)) - 0.02 * imax, gLo, gHi);
+            vgsHint = "class AB, Id at 2 % of Imax";
             basis.Add($"Bias: class AB just above threshold — Vgs {G(vgs)} V, where the model draws 2 % of Imax ({G(imax * 1e3)} mA, " +
                       $"the I–V data's largest current) at Vds {G(vds)} V, half the largest measured Vds");
         }
         double f0;
-        if (o.FrequencyHz is { } sf) { f0 = sf; basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as the report's options state"); }
+        if (o.FrequencyHz is { } sf) { f0 = sf; fHint = "as stated"; basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as the report's options state"); }
         else if (measured is { C.FrequencyHz: { } mf } m2)
         {
             f0 = mf;
+            fHint = $"as measured in '{m2.Set}'";
             basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as measured in '{m2.Set}'");
         }
         else
         {
             double ft = TransitionFrequency(ctx, vgs, vds, t);
             f0 = double.IsFinite(ft) ? Nice(ft / FtDivisor) : DefaultFrequencyHz(ctx.Doc, ctx.Data);
+            fHint = double.IsFinite(ft) ? $"fT/{G(FtDivisor)}, fT {ModelValidation.GHz(ft)} GHz" : "the S data's median";
             basis.Add(double.IsFinite(ft)
                 ? $"Frequency: {ModelValidation.GHz(f0)} GHz, about fT/{G(FtDivisor)} — the model's fT is {ModelValidation.GHz(ft)} GHz at this bias " +
                   "(|h21| = 1), so the device has the gain to compress"
@@ -1034,7 +1053,46 @@ public static class ModelValidationReport
         }
         double ropt = o.RoptOhms ?? (imax > 0 ? 2 * 0.9 * vds / imax : 50);   // vknee = vds/10
         var zs = o.SourceZ ?? InputMatch(ctx, f0, vgs, vds, ropt, t);
-        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22) { Basis = basis };
+        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22)
+        {
+            Basis = basis, FrequencyHint = fHint, VgsHint = vgsHint, VdsHint = vdsHint,
+            RoptHint = o.RoptOhms is null ? "from the knee" : "as stated", SourceHint = o.SourceZ is null ? "conjugate match" : "as stated",
+        };
+    }
+
+    /// <summary>
+    /// The PA conditions the report would take with <paramref name="options"/> — each value and, in a few words, where it came
+    /// from — through the very function the report resolves them with, for the report dialog's empty fields. The model is
+    /// assembled from <paramref name="doc"/> into a scratch folder, so the document's cache is never touched. Null when the
+    /// document has no composed model to evaluate yet.
+    /// </summary>
+    public static PaDefaults? ResolvePaConditions(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
+                                                  ReportOptions options, RunControl? rc = null)
+    {
+        string scratch = Directory.CreateTempSubdirectory("crf-pa-conditions-").FullName;
+        try
+        {
+            var model = CmodelExport.Assemble(cmcPath, doc, scratch, rc: rc);
+            string modelPath = Path.Combine(scratch, "model.cmodel");
+            using (var buffer = new MemoryStream())
+            {
+                CmodelFile.Write(model with { Symbol = null }, buffer);
+                File.WriteAllBytes(modelPath, buffer.ToArray());
+            }
+            var composed = CmodelFile.Read(modelPath);
+            var ctx = new ModelValidation.Context(Path.GetFullPath(cmcPath), doc, data, modelPath, composed,
+                                                  ModelValidation.Settings(doc) with { MaxHarmonic = options.MaxHarmonic }, scratch, rc);
+            var b = PaBias(ctx, ComposedCoreProgram.Compile(composed, "report"), options);
+            return new PaDefaults(b.FrequencyHz, b.FrequencyHint, b.Vgs, b.VgsHint, b.Vds, b.VdsHint, b.Ropt, b.RoptHint, b.SourceZ, b.SourceHint);
+        }
+        catch (Exception ex) when (ex is ModelingException or CmcFormatException or IOException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+        finally
+        {
+            try { Directory.Delete(scratch, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>

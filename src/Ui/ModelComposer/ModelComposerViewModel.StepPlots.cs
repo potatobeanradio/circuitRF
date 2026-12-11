@@ -45,22 +45,31 @@ public sealed partial class ModelComposerViewModel
         _ => null,
     };
 
-    /// <summary>The comparisons the last validation ran, as tabs; every one before any has run.</summary>
-    private IReadOnlyList<string> ValidateTabs()
+    /// <summary>Every comparison the Validate step can draw, always: a tab with nothing to compare is disabled, saying why
+    /// (<see cref="PlotTabBlocked"/>), rather than offered and then dropped once a run has shown it held nothing.</summary>
+    private static IReadOnlyList<string> ValidateTabs() => [STab, SmithTab, IvTab, PowerTab, LoadpullTab, ImTab];
+
+    /// <summary>
+    /// Why the plot tab <paramref name="tab"/> cannot be chosen, or null when it can: on the Validate step, a comparison the
+    /// document holds no data set for and the last validation drew nothing of. The tab button is disabled with this as its
+    /// tooltip, so pressing Run on a tab that would show nothing is never the way a user finds out.
+    /// </summary>
+    public string? PlotTabBlocked(string tab)
     {
-        IReadOnlyList<string> all = [STab, SmithTab, IvTab, PowerTab, LoadpullTab, ImTab];
-        if (Validation is not { Items.Count: > 0 } v) return all;
-        var kinds = v.Items.Select(i => i.Kind).ToHashSet();
-        var tabs = all.Where(t => t switch
+        if (StepName != "Validate" || IsPassive || IsDiode) return null;
+        var sets = Document.DataSets;
+        bool Large(LargeSignalMeasurement m) => sets.Any(s => s.Kind == DataSetKind.LargeSignal && s.Conditions.LargeSignal?.Measurement == m);
+        bool Ran(params ValidationKind[] kinds) => Validation?.Items.Any(i => kinds.Contains(i.Kind)) == true;
+        return tab switch
         {
-            STab or SmithTab => kinds.Contains(ValidationKind.SParams),
-            IvTab => kinds.Contains(ValidationKind.DcIv) || kinds.Contains(ValidationKind.PulsedIv),
-            PowerTab => kinds.Contains(ValidationKind.PowerSweep),
-            LoadpullTab => kinds.Contains(ValidationKind.Loadpull),
-            ImTab => kinds.Contains(ValidationKind.TwoTone),
-            _ => false,
-        }).ToList();
-        return tabs.Count > 0 ? tabs : all;
+            STab or SmithTab when !sets.Any(s => s.Kind == DataSetKind.SParams) && !Ran(ValidationKind.SParams) => "No S-parameter data to validate",
+            IvTab when !sets.Any(s => s.Kind is DataSetKind.DcIv or DataSetKind.PulsedIv or DataSetKind.SimulatedTables)
+                       && !Ran(ValidationKind.DcIv, ValidationKind.PulsedIv) => "No I–V data to validate",
+            PowerTab when !Large(LargeSignalMeasurement.PowerSweep) && !Ran(ValidationKind.PowerSweep) => "No power-sweep data to validate",
+            LoadpullTab when !Large(LargeSignalMeasurement.Loadpull) && !Ran(ValidationKind.Loadpull) => "No loadpull data to validate",
+            ImTab when !Large(LargeSignalMeasurement.TwoTone) && !Ran(ValidationKind.TwoTone) => "No two-tone data to validate",
+            _ => null,
+        };
     }
 
     /// <summary>The step whose plot data the selected step draws: Export draws the Current step's model.</summary>

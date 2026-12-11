@@ -34464,3 +34464,27 @@ compared it at 1 dB. The report also graded every item on the default tolerances
 `ModelValidation.Settings(doc)` with the report's `Compression`, and the report's `Compression` opens on the Validate
 step's when the report states none — `WithOptions` stores it only where the two differ, so changing the Validate step
 later still moves an unstated report. Gate: `ModelValidationReportTests.Report_ComparesALoadpullFile_AtTheValidateStepsCompression`.
+
+## The PA-mode sections fail to converge on the synthetic GaN example at fT/8: an unstabilized source and a high first drive (2026-12-11)
+
+- **At the report's PA bias (Vgs −0.99 V, Vds 10 V) and 0.97 GHz the device is potentially unstable: K 0.055, MSG
+  17 dB.** The class source is the near-lossless conjugate of the gate, 16.9 + j368 Ω (|Γs| 0.988); against it the
+  drain sees |Γout| 2.2 at every load and, at some loads, |Γin| > 1. HB then has no stable periodic state to find, and
+  the "Gt 25–33 dB" a converged step reports is regeneration above MSG, not gain. The October vetting ran at 8 GHz,
+  near fT, where none of this arises; the fT/8 default moved the sections into the region where it does.
+- **PinStart −10 dBm is not small signal here**: through a Q≈9 gate match the class load is within 5 dB of P-1dB at
+  −10 dBm, and the 40 dB jump from the tickle defeats the warm start. The class load fails at the first step from
+  −10 dBm and compresses cleanly from −40 dBm (P-1dB Pout 21.6 dBm, DE 46 %).
+- **Measured on the Class B disc (73 loads):** as generated 53 % converged, not at the class load; PinStart −40 → 77 %;
+  PinStart −40 with a resistively loaded source 150 + j368 Ω (|Γout| 0.98, Gt 19 dB at the class load) → 97 %, in a
+  third of the time, class load P-1dB 22.2 dBm / DE 48 %.
+- **Resolution: the report's default drive start is −30 dBm** (−30 converges the same 56 of 73 Class B loads as −40, and
+  faster than −20 or −10). The source termination stays the conjugate match and PinMax stays 40 dBm: the owner keeps the
+  class source as designed, and the loadpull's compression stop is what ends a drive-up. The 17 loads still failing are
+  the potentially-unstable ones above. `DriveLadder.ContinueThroughJump` did not rescue the −10 dBm first rung: four
+  bisections of a 40 dB jump are 2.5 dB sub-steps, and they did not walk it here although 1 dB steps do.
+- **The report dialog's empty PA fields named the wrong frequency**: the hint read `DefaultFrequencyHz` (the S data's
+  median, 8 GHz) while the report took fT/8 (0.97 GHz). Every empty PA field — frequency, Vgs, Vds, R_opt, source Z — now
+  shows the value `ModelValidationReport.ResolvePaConditions` works out through the report's own `PaBias`, with its
+  origin in a few words, re-resolved as the other fields change. It assembles the model into a scratch folder, so opening
+  the dialog never writes the document's cache. Gate: `ModelReportDialogTests.TheEmptyPaFields_ShowTheValuesTheReportWillTake`.

@@ -143,6 +143,7 @@ public partial class PlotsPanelView : UserControl
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_vm is null) return;
+        if (e.PropertyName is nameof(ModelComposerViewModel.PlotTabBlocked)) SyncTabs();
         if (e.PropertyName is nameof(ModelComposerViewModel.SelectedPlotTab))
         {
             RectPlotControl.Overlay = _vm.RectContainer.Overlay;
@@ -161,7 +162,13 @@ public partial class PlotsPanelView : UserControl
     {
         if (_vm is null) return;
         foreach (var b in TabStrip.GetVisualDescendants().OfType<Button>())
+        {
             b.Classes.Set("ToolActive", b.Tag as string == _vm.SelectedPlotTab);
+            // A tab with nothing to show is disabled and says why (the style shows a disabled button's tooltip).
+            string? blocked = b.Tag is string tab ? _vm.PlotTabBlocked(tab) : null;
+            if (b.IsEnabled != (blocked is null)) b.IsEnabled = blocked is null;
+            if (!Equals(ToolTip.GetTip(b), blocked)) ToolTip.SetTip(b, blocked);
+        }
     }
 
     private void SyncTheme()

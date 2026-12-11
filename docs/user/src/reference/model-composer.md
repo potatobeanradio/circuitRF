@@ -1439,7 +1439,7 @@ opens on the value stored in the document or its default; **Apply** stores them.
 | S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current. `"SBiases": "all"` in the document, or `--s-biases all` on the command line, compares every measured bias |
 | C–V curves at Vds, at Vgs | The fixed voltage of each C–V curve. None chosen: five spread over the data |
 | PA classes | Which classes (B, J, J\*, F, F⁻¹) are loadpulled with the model, and at what frequency and bias |
-| R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short |
+| R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short; the first two show the value they work out to |
 | Radius, rings, spokes | The disc of loads round each class's optimum: its reflection-coefficient radius, and how finely it is sampled |
 | Drive start, step, max | The input-power ladder each load is driven up, in dBm |
 | Compression | How far into compression each load is driven before its performance is read, in dB. It opens on the Validate step's **Compression**, and the measured loadpull sets are compared at it too, with the Validate step's tolerances |
@@ -1455,7 +1455,7 @@ is typed instead. The C–V voltages are buttons, one per measured voltage, type
 **Select all** and **Clear all** tick or clear every value at once. Under each is how many are
 chosen, or what none chosen means: the lowest, middle and highest current for S, five voltages spread over the data
 for C–V. The frequency and the PA bias list the measured values and accept any other; left empty, each shows the value
-the report will use. Unstated, the PA classes run at a measured large-signal set's frequency, drain voltage and
+the report will use and where it comes from, worked out again as the other fields change. Unstated, the PA classes run at a measured large-signal set's frequency, drain voltage and
 quiescent current when the document has one; otherwise at an eighth of the model's fT at the bias, where the device has
 gain to compress, and at the gate voltage that draws 2 % of the I–V data's largest current at half the largest
 measured Vds (class AB just above threshold).

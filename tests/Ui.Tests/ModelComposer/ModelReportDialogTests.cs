@@ -43,6 +43,26 @@ public sealed class ModelReportDialogTests
         Assert.Equal("0, -25", reopened.Source2f0);
     }
 
+    /// <summary>An empty PA field shows the value the report will take, as the report resolves it — the frequency the fT
+    /// rule gives, not the S data's median — and a stated field moves the others' values with it.</summary>
+    [Fact]
+    public async Task TheEmptyPaFields_ShowTheValuesTheReportWillTake()
+    {
+        var vm = await ComposerFixture.Open(ExportFixture.Document());
+        var dialog = new ModelReportViewModel(vm);
+        await dialog.PaPlaceholdersTask!;
+        Assert.Contains("— fT/8", dialog.FrequencyPlaceholder);
+        Assert.Matches(@"^-?[0-9.]+ — class AB", dialog.VgsPlaceholder);
+        Assert.Matches(@"^[0-9.]+ — from the knee$", dialog.RoptPlaceholder);
+        Assert.Matches(@"^-?[0-9.]+, -?[0-9.]+ — conjugate match$", dialog.SourcePlaceholder);
+
+        string ropt = dialog.RoptPlaceholder;
+        dialog.Vds = "2";
+        await dialog.PaPlaceholdersTask!;
+        Assert.Equal("2 — as stated", dialog.VdsPlaceholder);
+        Assert.NotEqual(ropt, dialog.RoptPlaceholder);
+    }
+
     [Fact]
     public async Task TheDisplay_HoldsATabPerSection_AndItsPdfIsTheVerbs()
     {
