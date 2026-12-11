@@ -32,7 +32,6 @@ circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer
 - 2D layout editor (imports and exports Gerber, GDSII, OASIS, DXF, .kicad_pcb)
 - 3D geometry editor (imports / exports Step)
 - hierarchy for all cell view types (including 3D)
-- heterogeneous integration / Multi-Technology Assembly design
 - support for PDKs from 3rd party vendors
 - nonlinear FET modeling (and automated validation reports)
 - bondwire geometry editor and mutual inductance calculator
@@ -45,9 +44,11 @@ circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer
 - RF systems design and analysis (RF chain, link budget, etc.)
 - filter synthesis (microstrip and lumped LC, Butterworth, Chebyshev, elliptic, etc.)
 - optimal impedance matching (single, dual and tri-band LC networks - all automated)
-- one integrated design flow, from system spec design to schematic, layout and EM
 - customizable plug-in architecture (add your own tools in Python or C#)
 - [ngspice](https://ngspice.sourceforge.io/) integration (as optional transient solver)
+- supports heterogeneous integration / Multi-Technology Assembly design
+- one integrated design flow, from system spec design to schematic, layout and EM
+- workspace and document revision control (using git)
 - Documentation with examples
 - command line and MCP server ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
 

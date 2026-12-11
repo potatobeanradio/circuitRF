@@ -16636,9 +16636,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewSymbolAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewSymbolAsync(ProjectTreeNodeViewModel cellNode) => NewSymbolInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Symbol on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create Symbol View both come here.</summary>
+    private async Task NewSymbolInCellAsync(string cellDir, string cellName)
     {
-        var cellDir   = cellNode.AbsolutePath;
         // A missing symbol/ sub-folder is not an error — a cell made with only a layout has none,
         // and CellCreate's write creates it, as it does for every view type.
         var symbolDir = CellFolder.SubFolderPath(cellDir, ViewType.Symbol);
@@ -16646,7 +16649,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Symbol);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Symbol);
         var dialog = new InputNameDialog("New Symbol", "Symbol file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;
@@ -16694,13 +16697,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewSchematicAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewSchematicAsync(ProjectTreeNodeViewModel cellNode) => NewSchematicInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Schematic on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab
+    /// menu's Create Schematic View both come here.</summary>
+    private async Task NewSchematicInCellAsync(string cellDir, string cellName)
     {
-        var cellDir    = cellNode.AbsolutePath;
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Schematic);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Schematic);
         var dialog = new InputNameDialog("New Schematic", "Schematic file name (without extension):", suggested);
         dialog.OfferSchematicTemplates(ShippedSchematicTemplates.All);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
@@ -16713,7 +16719,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return;
         }
 
-        await CreateAndOpenSchematicFileAsync(cellDir, cellNode.Name, name, dialog.SelectedTemplate,
+        await CreateAndOpenSchematicFileAsync(cellDir, cellName, name, dialog.SelectedTemplate,
                                               dialog.IncludeDataDisplay);
     }
 
@@ -16824,15 +16830,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewLayoutAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewLayoutAsync(ProjectTreeNodeViewModel cellNode) => NewLayoutInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Layout on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create Layout View both come here.</summary>
+    private async Task NewLayoutInCellAsync(string cellDir, string cellName)
     {
         // A missing layout/ sub-folder is created by CellCreate's write, not refused here.
-        var cellDir   = cellNode.AbsolutePath;
 
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Layout);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Layout);
         var dialog = new InputNameDialog("New Layout", "Layout file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;
@@ -16848,14 +16857,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task New3DViewAsync(ProjectTreeNodeViewModel cellNode)
+    public Task New3DViewAsync(ProjectTreeNodeViewModel cellNode) => New3DViewInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New 3D View on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create 3D View both come here.</summary>
+    private async Task New3DViewInCellAsync(string cellDir, string cellName)
     {
-        var cellDir = cellNode.AbsolutePath;
 
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.ThreeD);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.ThreeD);
         var dialog = new InputNameDialog("New 3D View", "3D view file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;

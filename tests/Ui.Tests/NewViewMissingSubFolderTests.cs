@@ -51,6 +51,24 @@ public sealed class NewViewMissingSubFolderTests : IDisposable
         Assert.Equal(Path.GetFullPath(sub), Path.GetFullPath(Path.GetDirectoryName(written)!));
     }
 
+    /// <summary>A second view written beside a cell's only one leaves the first primary, named in the .ccell — before, the
+    /// cell had no primary of that view at all, and Open 3D View on a layout tab did nothing after New Empty 3D View.</summary>
+    [Fact]
+    public void ASecondViewKeepsTheFirstPrimary()
+    {
+        string cellDir = CellFolder.CreateCellFolder(_root, "amp");
+        CellCreate.WriteThreeDView(cellDir, "amp", new C3dDocument());
+        Assert.Equal(PrimaryState.SoleFile, CellFolder.ResolvePrimary(cellDir, ViewType.ThreeD).State);
+
+        CellCreate.WriteThreeDView(cellDir, "amp2", new C3dDocument());
+        var pr = CellFolder.ResolvePrimary(cellDir, ViewType.ThreeD);
+        Assert.Equal(PrimaryState.NamedPresent, pr.State);
+        Assert.Equal("amp.c3d", pr.ResolvedName);
+
+        CellCreate.WriteThreeDView(cellDir, "amp3", new C3dDocument());
+        Assert.Equal("amp.c3d", CellFolder.ResolvePrimary(cellDir, ViewType.ThreeD).ResolvedName);   // a named one stays
+    }
+
     [Fact]
     public void TheViewModelDoesNotRefuseAMissingSubFolder()
     {

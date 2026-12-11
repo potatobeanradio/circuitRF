@@ -423,7 +423,8 @@ category filter's flyout, and `--filter-all-off` turns its All switch off first.
 
 **A document tab's context menu**: `--tab-menu <file> -o out.png [--size WxH]` — the application's own tab menu opened
 on a file-backed document of that path, with no workspace (so Reveal in Workspace Tree and Save hide). It prints the
-visible items; the Open Schematic View / Symbol View / Layout View / 3D View entries answer from the file's cell as on a real tab.
+visible items; the Open and Create Schematic View / Symbol View / Layout View / 3D View entries, and on a `.clay` the New 3D View and
+EM Setup entries, answer from the file's cell (and the `.cws` above it) as on a real tab.
 
 **A 3D view's Look panel**: `--c3d-look <file.c3d> -o out.png [--size WxH]` — the panel over that document's Look (its Show
 rows, lighting and field-plot settings), as the flyout beside the Realistic toggle shows it.

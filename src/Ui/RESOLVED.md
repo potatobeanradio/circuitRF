@@ -43361,3 +43361,17 @@ now drawn on the line, in the colour the plot uses. This applies to every Data D
 **UiSnapshot waited two minutes on a step that builds no plots.** Its `--plot-tab` wait counted `StepPlotBuilds`, which
 the Data and Pads steps never raise, so every capture there sat out the 120 s cap. It now waits on `PlotsTask`, the build
 itself, and a capture takes about 2 s.
+
+## The document tab menu showed stale items, and a second view left a cell with no primary (2026-12-11)
+
+**The menu is one shared `ContextMenu`**, and its `DocumentTabMenuVisibility` bindings re-evaluate only when its
+DataContext changes, which is right-clicking a DIFFERENT tab. Right-clicking the same tab after the cell changed (a 3D
+view made from this very menu) showed the first right-click's items: an Open 3D View that then did nothing.
+`DocumentTabMenuRefresh` re-asks every item on `Opened`. **Not `Opening`**: that is raised by a pointer's context
+request and not by `ContextMenu.Open`, so a headless check that opens the menu directly sees nothing change.
+
+**A cell whose only view file was primary by being the only one had no primary once a second was written beside it.**
+`CellCreate`'s view writers now name that file primary in the `.ccell` first (`KeepSolePrimary`). Files written some
+other way, such as by an agent writing the folder directly, can still leave several with none named, so the menu's Open
+treats the file named after the cell, else the oldest, as the primary. A run still follows the `.ccell` only. Gates:
+`NewViewMissingSubFolderTests.ASecondViewKeepsTheFirstPrimary`, `DocumentTabContextMenuTests`.

@@ -53,16 +53,43 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
     public static readonly DocumentTabMenuVisibility OpenLayout    = new(Kind.OpenLayout);
     public static readonly DocumentTabMenuVisibility OpenThreeD    = new(Kind.OpenThreeD);
 
+    /// <summary>Create Schematic / Create Symbol / Create Layout / Create 3D View: shown in the Open item's place when the
+    /// document belongs to a cell that has no file of that view, and that kind is not the document's own.</summary>
+    public static readonly DocumentTabMenuVisibility CreateSchematic = new(Kind.CreateSchematic);
+    public static readonly DocumentTabMenuVisibility CreateSymbol    = new(Kind.CreateSymbol);
+    public static readonly DocumentTabMenuVisibility CreateLayout    = new(Kind.CreateLayout);
+    public static readonly DocumentTabMenuVisibility CreateThreeD    = new(Kind.CreateThreeD);
+
+    /// <summary>Create EM Setup / View EM Setup on a saved layout inside a workspace: Create when the layout has no setup,
+    /// View when it has one.</summary>
+    public static readonly DocumentTabMenuVisibility CreateEmSetup = new(Kind.CreateEmSetup);
+    public static readonly DocumentTabMenuVisibility ViewEmSetup   = new(Kind.ViewEmSetup);
+
+    /// <summary>New Empty 3D View / New 3D View from Layout: on a layout tab whose layout belongs to a cell.</summary>
+    public static readonly DocumentTabMenuVisibility LayoutNewThreeD = new(Kind.LayoutNewThreeD);
+
     private enum Kind { Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree,
-                        OpenSchematic, OpenSymbol, OpenLayout, OpenThreeD }
+                        OpenSchematic, OpenSymbol, OpenLayout, OpenThreeD,
+                        CreateSchematic, CreateSymbol, CreateLayout, CreateThreeD, CreateEmSetup, ViewEmSetup, LayoutNewThreeD }
 
     private static bool Opens(IDockable? dockable, ViewType view)
         => WorkspaceViewModel.RelatedViewPath(dockable, view) is not null;
 
-    /// <summary>True when any Open &lt;view&gt; item shows.</summary>
+    private static bool Creates(IDockable? dockable, ViewType view)
+        => WorkspaceViewModel.CreatableViewCell(dockable, view) is not null;
+
+    /// <summary>True when any Open &lt;view&gt;, Create &lt;view&gt;, New 3D View or EM Setup item shows. A layout in a workspace always
+    /// shows one of the two EM Setup items, so whether it has a setup is not asked here.</summary>
     private static bool AnyOpen(IDockable? dockable)
-        => Opens(dockable, ViewType.Schematic) || Opens(dockable, ViewType.Symbol)
-           || Opens(dockable, ViewType.Layout) || Opens(dockable, ViewType.ThreeD);
+    {
+        if (IsWorkspaceLayout(dockable) || WorkspaceViewModel.LayoutTabCell(dockable) is not null) return true;
+        foreach (var v in new[] { ViewType.Schematic, ViewType.Symbol, ViewType.Layout, ViewType.ThreeD })
+            if (Opens(dockable, v) || Creates(dockable, v)) return true;
+        return false;
+    }
+
+    private static bool IsWorkspaceLayout(IDockable? dockable)
+        => WorkspaceViewModel.LayoutEmSetupWorkspace(dockable) is not null;
 
     private readonly Kind _kind;
 
@@ -78,6 +105,13 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
             Kind.OpenSymbol    => Opens(dockable, ViewType.Symbol),
             Kind.OpenLayout    => Opens(dockable, ViewType.Layout),
             Kind.OpenThreeD    => Opens(dockable, ViewType.ThreeD),
+            Kind.CreateSchematic => Creates(dockable, ViewType.Schematic),
+            Kind.CreateSymbol    => Creates(dockable, ViewType.Symbol),
+            Kind.CreateLayout    => Creates(dockable, ViewType.Layout),
+            Kind.CreateThreeD    => Creates(dockable, ViewType.ThreeD),
+            Kind.CreateEmSetup   => WorkspaceViewModel.LayoutEmSetupExists(dockable) == false,
+            Kind.ViewEmSetup     => WorkspaceViewModel.LayoutEmSetupExists(dockable) == true,
+            Kind.LayoutNewThreeD => WorkspaceViewModel.LayoutTabCell(dockable) is not null,
             Kind.Save   => WorkspaceViewModel.HasSaveRoute(dockable),
             Kind.SaveAs => WorkspaceViewModel.HasSaveAsRoute(dockable),
             Kind.RevealInTree => WorkspaceViewModel.HasTreeRevealRoute(dockable),

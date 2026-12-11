@@ -58,7 +58,7 @@ public class DocumentTabContextMenuTests
         // Half two: the key. Dock.Avalonia.Themes.Fluent 12.0.0.2's DocumentTabStripItem
         // ControlTheme reads exactly this name via DynamicResource; any other spelling is an
         // override of nothing.
-        Assert.Contains("<ContextMenu x:Key=\"DocumentTabStripItemContextMenu\">", Menu(), StringComparison.Ordinal);
+        Assert.Contains("<ContextMenu x:Key=\"DocumentTabStripItemContextMenu\"", Menu(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -357,13 +357,107 @@ public class DocumentTabContextMenuTests
         int reveal = src.IndexOf("Command=\"{x:Static cmds:DocumentTabCommands.RevealInTree}\"", menu, StringComparison.Ordinal);
         int sep    = src.IndexOf("<Separator IsVisible=\"{Binding Converter={x:Static conv:DocumentTabMenuVisibility.AfterRevealInTree}}", menu, StringComparison.Ordinal);
         int prev   = reveal;
-        foreach (var command in new[] { "OpenSchematic", "OpenSymbol", "OpenLayout", "OpenThreeD" })
+        foreach (var command in new[] { "OpenSchematic", "CreateSchematic", "OpenSymbol", "CreateSymbol",
+                                        "OpenLayout", "CreateLayout", "OpenThreeD", "CreateThreeD",
+                                        "NewEmptyThreeD", "NewThreeDFromLayout", "LayoutEmSetup" })
         {
             int at = src.IndexOf($"Command=\"{{x:Static cmds:DocumentTabCommands.{command}}}\"", menu, StringComparison.Ordinal);
             Assert.True(at > prev && at < sep, $"{command} must sit after Reveal in Workspace Tree, in order, above its separator.");
             Assert.Contains("CommandParameter=\"{Binding}\"", src.Substring(at, 200), StringComparison.Ordinal);
             prev = at;
         }
+    }
+
+    /// <summary>Create &lt;view&gt; shows where the cell has no file of that view at all: never for the document's own view,
+    /// never beside a view the cell has (primary named or not), never on a loose document, and never Create Layout View on a .cem. A
+    /// layout tab offers New Empty 3D View and New 3D View from Layout instead of Create 3D View.</summary>
+    [Fact]
+    public void CreateViewItemsOfferOnlyTheViewsTheCellHasNoFileOf()
+    {
+        string cell = Path.Combine(Path.GetTempPath(), $"crf_tabcreate_{Guid.NewGuid():N}", "Amp");
+        try
+        {
+            CircuitRF.Design.Cells.CellFolder.CreateCellFolder(Path.GetDirectoryName(cell)!, "Amp");
+            string lay = Path.Combine(cell, "layout", "Amp.clay");
+            string cem = Path.Combine(cell, "em", "Amp.cem");
+            Directory.CreateDirectory(Path.GetDirectoryName(cem)!);
+            foreach (var f in new[] { lay, cem }) File.WriteAllText(f, "");
+
+            static string? Creates(string doc, CircuitRF.Design.Cells.ViewType v)
+                => CircuitRF.Ui.ViewModels.WorkspaceViewModel.CreatableViewCell(doc, v);
+
+            Assert.Equal(cell, Creates(lay, CircuitRF.Design.Cells.ViewType.Schematic));
+            Assert.Equal(cell, Creates(lay, CircuitRF.Design.Cells.ViewType.Symbol));
+            Assert.Null(Creates(lay, CircuitRF.Design.Cells.ViewType.ThreeD));        // a layout tab offers the two New 3D items
+            Assert.Equal(cell, Creates(cem, CircuitRF.Design.Cells.ViewType.ThreeD));
+            Assert.Null(Creates(lay, CircuitRF.Design.Cells.ViewType.Layout));        // its own view
+
+            // New Empty 3D View / New 3D View from Layout: on a layout tab of a cell, also once the cell has a 3D view.
+            Assert.Equal(cell, CircuitRF.Ui.ViewModels.WorkspaceViewModel.LayoutTabCell(lay));
+            Assert.Null(CircuitRF.Ui.ViewModels.WorkspaceViewModel.LayoutTabCell(cem));
+            Directory.CreateDirectory(Path.Combine(cell, "3d"));
+            File.WriteAllText(Path.Combine(cell, "3d", "Amp.c3d"), "");
+            Assert.Equal(cell, CircuitRF.Ui.ViewModels.WorkspaceViewModel.LayoutTabCell(lay));
+            Assert.Null(Creates(cem, CircuitRF.Design.Cells.ViewType.Layout));        // a .cem's layout is its reference
+            Assert.Equal(cell, Creates(cem, CircuitRF.Design.Cells.ViewType.Schematic));
+
+            // Two schematics, no primary named: the cell HAS the view, so no Create (Open opens the acting primary).
+            File.WriteAllText(Path.Combine(cell, "schematic", "A.csch"), "");
+            File.WriteAllText(Path.Combine(cell, "schematic", "B.csch"), "");
+            Assert.Null(Creates(lay, CircuitRF.Design.Cells.ViewType.Schematic));
+
+            string loose = Path.Combine(Path.GetDirectoryName(cell)!, "Loose.clay");
+            File.WriteAllText(loose, "");
+            Assert.Null(Creates(loose, CircuitRF.Design.Cells.ViewType.Schematic));  // belongs to no cell
+        }
+        finally { try { Directory.Delete(Path.GetDirectoryName(cell)!, true); } catch (IOException) { } }
+    }
+
+    /// <summary>A layout tab's EM Setup item: shown on a .clay inside the workspace, Create while the layout has no setup,
+    /// View once it has one — at the conventional path or anywhere a setup's layout resolves to it — the EM button's test.
+    /// It sits with the view items, above their separator.</summary>
+    [Fact]
+    public void ALayoutTabOffersCreateEmSetup_ThenViewEmSetupOnceOneExists()
+    {
+        string src = Menu();
+        int menu = src.IndexOf("<ContextMenu x:Key=", StringComparison.Ordinal);
+        int create3d = src.IndexOf("Command=\"{x:Static cmds:DocumentTabCommands.CreateThreeD}\"", menu, StringComparison.Ordinal);
+        int em = src.IndexOf("Command=\"{x:Static cmds:DocumentTabCommands.LayoutEmSetup}\"", menu, StringComparison.Ordinal);
+        int sep = src.IndexOf("DocumentTabMenuVisibility.AfterRevealInTree}}", menu, StringComparison.Ordinal);
+        Assert.True(create3d < em && em < sep, "The EM Setup items follow the view items, above their separator.");
+
+        string ws = Path.Combine(Path.GetTempPath(), $"crf_tabem_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(ws);
+            string cws = Path.Combine(ws, ".cws");
+            File.WriteAllText(cws, "{}");
+            string cell = CircuitRF.Design.Cells.CellFolder.CreateCellFolder(ws, "Amp");
+            string clay = Path.Combine(cell, "layout", "Amp.clay");
+            File.WriteAllText(clay, "");
+
+            static string? Workspace(string clay, string? cws) => CircuitRF.Ui.ViewModels.WorkspaceViewModel.LayoutEmSetupWorkspace(clay, cws);
+            static bool Exists(string clay, string cws) => CircuitRF.Ui.ViewModels.WorkspaceViewModel.LayoutEmSetupExists(clay, cws);
+
+            Assert.Equal(cws, Workspace(clay, cws));
+            Assert.Null(Workspace(Path.Combine(cell, "schematic", "Amp.csch"), cws));          // not a layout
+            Assert.Null(Workspace(clay, null));                                                // no workspace
+            string outside = Path.Combine(Path.GetTempPath(), $"crf_tabem_out_{Guid.NewGuid():N}.clay");
+            Assert.Null(Workspace(outside, cws));                                              // outside the workspace
+
+            Assert.False(Exists(clay, cws));                                                   // Create EM Setup
+            string elsewhere = Path.Combine(cell, "em", "sweep.cem");
+            Directory.CreateDirectory(Path.GetDirectoryName(elsewhere)!);
+            File.WriteAllText(elsewhere, "{ \"FormatVersion\": 1, \"LayoutRef\": \"Amp/layout/Amp.clay\" }");
+            Assert.True(Exists(clay, cws));                                                    // View: a setup that points at it
+
+            File.Delete(elsewhere);
+            string conventional = CircuitRF.Design.Layout.Em.EmSetupCreate.PathOf(ws, "Amp");
+            Directory.CreateDirectory(Path.GetDirectoryName(conventional)!);
+            File.WriteAllText(conventional, "");
+            Assert.True(Exists(clay, cws));                                                    // View: the conventional path
+        }
+        finally { try { Directory.Delete(ws, true); } catch (IOException) { } }
     }
 
     [Fact]
@@ -419,9 +513,14 @@ public class DocumentTabContextMenuTests
             Assert.Null(Related(sch, CircuitRF.Design.Cells.ViewType.ThreeD));      // no 3d/
             Assert.Equal(sch, Related(cem, CircuitRF.Design.Cells.ViewType.Schematic)); // a .cem in em/ belongs to the cell
 
-            // Two schematics and no primary named: not offered — only a primary opens.
+            // Two schematics and no primary named (files written outside circuitRF): the one named after the cell acts as
+            // the primary; with none so named, the oldest.
             File.WriteAllText(Path.Combine(cell, "schematic", "Other.csch"), "");
-            Assert.Null(Related(sym, CircuitRF.Design.Cells.ViewType.Schematic));
+            Assert.Equal(Path.GetFullPath(sch), Related(sym, CircuitRF.Design.Cells.ViewType.Schematic));
+            File.Move(sch, Path.Combine(cell, "schematic", "First.csch"));
+            File.SetCreationTimeUtc(Path.Combine(cell, "schematic", "First.csch"), DateTime.UtcNow.AddDays(-2));
+            File.SetCreationTimeUtc(Path.Combine(cell, "schematic", "Other.csch"), DateTime.UtcNow.AddDays(-1));
+            Assert.Equal(Path.GetFullPath(Path.Combine(cell, "schematic", "First.csch")), Related(sym, CircuitRF.Design.Cells.ViewType.Schematic));
 
             // A loose document belongs to no cell.
             string loose = Path.Combine(Path.GetDirectoryName(cell)!, "Loose.csch");

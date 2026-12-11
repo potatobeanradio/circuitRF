@@ -58,6 +58,40 @@ public static class DocumentTabCommands
     public static IRelayCommand<object?> OpenLayout    { get; } = OpenRelated(ViewType.Layout);
     public static IRelayCommand<object?> OpenThreeD    { get; } = OpenRelated(ViewType.ThreeD);
 
+    /// <summary>Create Schematic / Symbol / Layout / 3D View: the tree's New &lt;view&gt; on the right-clicked document's cell,
+    /// shown where the cell has no file of that view (<see cref="WorkspaceViewModel.CreatableViewCell(IDockable?, ViewType)"/>).</summary>
+    public static IRelayCommand<object?> CreateSchematic { get; } = CreateRelated(ViewType.Schematic);
+    public static IRelayCommand<object?> CreateSymbol    { get; } = CreateRelated(ViewType.Symbol);
+    public static IRelayCommand<object?> CreateLayout    { get; } = CreateRelated(ViewType.Layout);
+    public static IRelayCommand<object?> CreateThreeD    { get; } = CreateRelated(ViewType.ThreeD);
+
+    /// <summary>New Empty 3D View / New 3D View from Layout on a layout tab: the Workspace Tree's New ▸ 3D View and New 3D
+    /// View from Layout on the layout's cell.</summary>
+    public static IRelayCommand<object?> NewEmptyThreeD { get; } = NewThreeD(fromLayout: false);
+    public static IRelayCommand<object?> NewThreeDFromLayout { get; } = NewThreeD(fromLayout: true);
+
+    private static IRelayCommand<object?> NewThreeD(bool fromLayout) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                _ = workspace.NewThreeDViewFromLayoutTabAsync(d, fromLayout);
+        });
+
+    /// <summary>Create EM Setup / View EM Setup on a layout tab: the layout toolbar's EM button, for the right-clicked layout.</summary>
+    public static IRelayCommand<object?> LayoutEmSetup { get; } = new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                workspace.OpenOrCreateLayoutEmSetup(d);
+        });
+
+    private static IRelayCommand<object?> CreateRelated(ViewType view) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                _ = workspace.CreateRelatedViewAsync(d, view);
+        });
+
     private static IRelayCommand<object?> OpenRelated(ViewType view) => new RelayCommand<object?>(
         dockable =>
         {

@@ -36,7 +36,9 @@
       CanCloseLastDockable / the tabs-layout-dependent items) start disagreeing with Dock's.
     -->
 
-    <ContextMenu x:Key="DocumentTabStripItemContextMenu">
+    <!-- Every item's visibility is asked again each time the menu opens (DocumentTabMenuRefresh): its bindings otherwise
+         re-evaluate only when another tab is right-clicked, and a cell this menu just changed would show stale items. -->
+    <ContextMenu x:Key="DocumentTabStripItemContextMenu" conv:DocumentTabMenuRefresh.OnOpen="True">
 
         <!-- ── circuitRF ─────────────────────────────────────────────────────────────────────────
              Hidden, not disabled, for a scratch document: it has never been saved, so there is no
@@ -80,23 +82,62 @@
 
         <!-- Open Schematic View / Symbol View / Layout View / 3D View: the other views of this document's cell, each its PRIMARY only.
              Hidden when the cell has no primary of that view, and for the document's own view. On a .cem, Open Layout View
-             opens the .clay the setup points at instead, and hides when it points at none. -->
+             opens the .clay the setup points at instead, and hides when it points at none.
+             Create Schematic View / Symbol View / Layout View / 3D View take an Open item's place when the cell has NO file of
+             that view: the Workspace Tree's own New <view> on the document's cell. A .cem offers no Create Layout View. -->
         <MenuItem Header="Open Schematic View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenSchematic}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSchematic}}" />
+        <MenuItem Header="Create Schematic View"
+                  Command="{x:Static cmds:DocumentTabCommands.CreateSchematic}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.CreateSchematic}}" />
         <MenuItem Header="Open Symbol View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenSymbol}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenSymbol}}" />
+        <MenuItem Header="Create Symbol View"
+                  Command="{x:Static cmds:DocumentTabCommands.CreateSymbol}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.CreateSymbol}}" />
         <MenuItem Header="Open Layout View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenLayout}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenLayout}}" />
+        <MenuItem Header="Create Layout View"
+                  Command="{x:Static cmds:DocumentTabCommands.CreateLayout}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.CreateLayout}}" />
         <MenuItem Header="Open 3D View"
                   Command="{x:Static cmds:DocumentTabCommands.OpenThreeD}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.OpenThreeD}}" />
+        <MenuItem Header="Create 3D View"
+                  Command="{x:Static cmds:DocumentTabCommands.CreateThreeD}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.CreateThreeD}}" />
+        <!-- On a layout tab, in Create 3D View's place and whether or not the cell has a 3D view: the Workspace Tree's
+             New ▸ 3D View (empty) and New 3D View from Layout, on the layout's cell. -->
+        <MenuItem Header="New Empty 3D View"
+                  Command="{x:Static cmds:DocumentTabCommands.NewEmptyThreeD}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.LayoutNewThreeD}}" />
+        <MenuItem Header="New 3D View from Layout"
+                  Command="{x:Static cmds:DocumentTabCommands.NewThreeDFromLayout}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.LayoutNewThreeD}}" />
+
+        <!-- Create EM Setup / View EM Setup, on a saved layout inside a workspace: the layout toolbar's EM button for this
+             layout. Create when it has no setup, View when it has one (the button's own test). -->
+        <MenuItem Header="Create EM Setup"
+                  Command="{x:Static cmds:DocumentTabCommands.LayoutEmSetup}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.CreateEmSetup}}" />
+        <MenuItem Header="View EM Setup"
+                  Command="{x:Static cmds:DocumentTabCommands.LayoutEmSetup}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.ViewEmSetup}}" />
         <Separator IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.AfterRevealInTree}}" />
 
         <MenuItem Header="Save"
