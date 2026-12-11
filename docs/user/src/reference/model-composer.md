@@ -1116,17 +1116,21 @@ happens off the user interface, which stays responsive: the status strip shows t
 | Source | Files, or a folder — a Touchstone set is a folder of files |
 | Pattern | Touchstone: how each file name (or its comments) states its bias, e.g. `Vgs{vgs}_Vds{vds}_Id{id:mA}` |
 | Map | CSV, `.mat`, `.npz`, `.ds`, `.npy`: what each column or array holds, `name=quantity[:unit]`; a leading `-` reads an array negated (`-DC1.VD.i=id`). For an array file it is filled in from the array names |
+| Measured | Large signal: PowerSweep, TwoTone or Loadpull. A loadpull file sets the kind to large signal and this to Loadpull, or to PowerSweep for a file of one load (a `.satwave`) |
 | Conditions | Ambient °C, the reference plane, **Measured as** (common source or [common gate](#common-gate)), the quiescent point, and any other condition as `Key=Value` |
 
 The right side previews the first lines of the first file — for an array file, each array it holds with its shape —
 and the first points as they will be read; the line at the bottom is what the import will read, how it read any array
-not in the documented layout, or why it cannot.
+not in the documented layout, or why it cannot. A row the chosen file does not use (the pattern for a CSV, the map for
+a Touchstone set) stays in place, greyed.
 
 The **data-set list** shows each set's name, kind, ambient, reference plane, quiescent point (and pre-pulse) and point
 count, and where its charges read their capacitances: `Y`, its capacitance `table` or its `circuit set`.
 `circuitrf model explain` says the same. A capacitance table spelled as the matrix whose `C12` is positive at most of its
 points is warned about, since the matrix convention has `C12 = −Cgd`: the circuit set was probably meant. Selecting a set
-points the plots and the cursor's lists at it.
+points the plots and the cursor's lists at it. **Remove** (the button beside Import, or Remove Data Set on the list's
+right-click menu) takes the selected set out of the document as one undo step. Its files are kept. A set a step names
+in its own settings is refused until it is taken out there.
 
 Under the list, an active document shows **what its data supports**, one row per kind of data in
 [the table of what a model needs](model-data.html#needs): I–V, S or capacitances, cold-FET S, two or more temperatures, pulsed data and
@@ -1164,8 +1168,13 @@ To take a group of points out of the fit:
 Every fit after that leaves the excluded points out. To put one back, lasso or click it again, or choose **Valid** and
 lasso a whole region. **Undo** takes back one lasso at a time.
 
-**Base periphery.** N0 (fingers) and W0 (unit gate width, with its unit, e.g. `125 um`) of the measured device. Export
-needs them; until they are set the Data step shows the one warning that says so.
+**Base periphery.** N0 (fingers) and W0 (unit gate width, with its unit, e.g. `125 um`) of the measured device.
+Double-click a value to edit it. Export needs them; until they are set they read *not set*, and the Data step shows the
+one warning that says so.
+
+**Legends.** Each rectangular plot has a legend under it, one entry per look rather than per curve. A family is drawn in
+one colour, so its entries are *measured* and *model* (and *beyond the data* on the Model tabs). Other plots name each
+colour: S11 to S22, Cgs to Cm, one entry per Vds. A plot of more than twelve looks draws no legend.
 
 ## The Pads step {#pads}
 
@@ -1258,7 +1267,7 @@ that contradicts the others first ([model data](model-data.md#pitfalls)).
 | Plot tab | Shows |
 |---|---|
 | Output, Transfer | Measured Id (symbols) and the model (lines), one member per measured Vgs or Vds, at the cursor's temperature and quiescent point |
-| Model (vds), Model (vgs) | The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed and left out of the autoscale |
+| Model (vds), Model (vgs) | The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed. The autoscale takes it in while it stays inside the data's current range widened by a quarter at each end, and leaves out what runs further |
 | Error | Model minus data over the bias plane, in % of the current's range |
 | Gm, Gds | The data's own derivative (symbols) against the model, at the cursor's Vds or Vgs; with dispersion, RF Gm and Gds from the S data as well |
 | Domain | The training points and the outline of the domain beyond which the model extrapolates |

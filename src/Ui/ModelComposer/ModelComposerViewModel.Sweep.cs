@@ -129,25 +129,47 @@ public sealed partial class ModelComposerViewModel
         var cube = ds["Id"];
         double[] xs = cube.Axes[1].Values, id = cube.RealValues, inside = ds["Inside"].RealValues;
         int n = xs.Length;
+        var (lo, hi) = SweepFrameReach(sp, family.Count, n, k => inside[k] > 0.5 ? id[k] * 1e3 : double.NaN);
         for (int f = 0; f < family.Count; f++)
         {
-            // Inside the training domain the fit, solid; beyond it the model's continuation, dashed and left out of the
-            // autoscale — it can run to amperes there, and would otherwise flatten everything the model was fitted to.
+            // Inside the training domain the fit, solid. Beyond it the model's continuation, dashed: framed while it stays
+            // within reach of the data (issue #120: a member wholly beyond the domain, often the highest-current one, ran off
+            // the top of the plot), and left out of the autoscale where it runs further — it can run to amperes there, and
+            // would otherwise flatten everything the model was fitted to.
             bool In(int k) => inside[f * n + k] > 0.5;
             double Y(int k) => id[f * n + k] * 1e3;
+            bool Near(int k) => !In(k) && Y(k) >= lo && Y(k) <= hi;
+            bool Far(int k) => !In(k) && !Near(k);
+            bool Next(int k, Func<int, bool> p) => k > 0 && p(k - 1) || k < n - 1 && p(k + 1);
             string name = $"{ff} {ModelValueFormat.G(family[f])} V";
             plot.Traces.Add(Xy(name, xs, [.. Enumerable.Range(0, n).Select(k => In(k) ? Y(k) : double.NaN)], fx, "V", FamilyColour, line: true, marker: null));
-            // Beyond: every point outside, and the inside points next to one, so the dashed piece meets the solid one.
-            var beyond = Enumerable.Range(0, n).Select(k => !In(k) || k > 0 && !In(k - 1) || k < n - 1 && !In(k + 1) ? Y(k) : double.NaN).ToArray();
-            if (Enumerable.Range(0, n).Any(k => !In(k)))
+            // Each dashed piece takes the points next to it that are solid, so it meets the solid line; the far piece also
+            // takes the near points next to it, and is the only one that does, so the framed piece frames nothing far.
+            Dashed($"{name} beyond the data", k => Near(k) || In(k) && Next(k, Near), frames: true);
+            Dashed($"{name} far beyond the data", k => Far(k) || !Far(k) && Next(k, Far), frames: false);
+
+            void Dashed(string label, Func<int, bool> keep, bool frames)
             {
-                var dashed = Xy($"{name} beyond", xs, beyond, fx, "V", FamilyColour, line: true, marker: null);
-                dashed.Properties.LineType = LineType.Dashed;
-                dashed.Properties.Custom = false;
-                dashed.ExcludeFromAutoscale = true;
-                plot.Traces.Add(dashed);
+                if (!Enumerable.Range(0, n).Any(k => !In(k) && keep(k))) return;
+                var t = Xy(label, xs, [.. Enumerable.Range(0, n).Select(k => keep(k) ? Y(k) : double.NaN)], fx, "V", FamilyColour, line: true, marker: null);
+                t.Properties.LineType = LineType.Dashed;
+                t.Properties.Custom = false;
+                t.ExcludeFromAutoscale = !frames;
+                plot.Traces.Add(t);
             }
         }
+    }
+
+    /// <summary>The currents, mA, a model sweep's continuation beyond the training domain still frames the plot within: the
+    /// span of what the step's data measured and the model drew inside the domain, a quarter wider at each end. Unbounded when
+    /// there is neither to go by.</summary>
+    private static (double Lo, double Hi) SweepFrameReach(StepPlotData sp, int members, int points, Func<int, double> insideMilliamps)
+    {
+        var values = sp.Sets.SelectMany(set => R(sp.Data, $"{set}.Id.meas")).Select(v => v * 1e3)
+            .Concat(Enumerable.Range(0, members * points).Select(insideMilliamps)).Where(double.IsFinite).ToList();
+        if (values.Count == 0) return (double.NegativeInfinity, double.PositiveInfinity);
+        double lo = values.Min(), hi = values.Max(), pad = 0.25 * Math.Max(hi - lo, 1e-9);
+        return (lo - pad, hi + pad);
     }
 
     /// <summary>The C–V slices of the sweep (R-mc15-3): along one voltage over its sweep span, one family member per value of

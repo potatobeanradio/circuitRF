@@ -659,6 +659,13 @@ namespace CircuitRF.Render.DataDisplay
         public bool ExcludeFromAxisLabels { get; set; }
 
         /// <summary>
+        /// What the legend calls this trace, in place of the name its axis gives it; null is that name. For a host that
+        /// lists one entry for a group of look-alike curves (the Model Composer's one-colour families) and leaves the
+        /// rest of the group out with <see cref="ExcludeFromAxisLabels"/>.
+        /// </summary>
+        public string? LegendLabel { get; set; }
+
+        /// <summary>
         /// True where the plot's OWNER computed this trace's values and handed them to
         /// <c>SetCubeData</c> — there is no data source behind it to resolve against.
         /// </summary>

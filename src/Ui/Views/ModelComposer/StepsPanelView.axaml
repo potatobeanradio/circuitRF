@@ -121,14 +121,24 @@
 
                     <!-- ── Data ─────────────────────────────────────────────── -->
                     <StackPanel IsVisible="{Binding IsDataStep}" Spacing="4">
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
                             <TextBlock Classes="panelhdr" Text="Data sets"/>
                             <Button Grid.Column="1" Classes="tool" Command="{Binding RunCommand}" CommandParameter="import"
                                     ToolTip.Tip="Import a data set">
                                 <mi:MaterialIcon Kind="DatabaseImportOutline" Width="16" Height="16"/>
                             </Button>
+                            <!-- Issue #120: always there, greyed with nothing selected, so the import button never moves. -->
+                            <Button Grid.Column="2" Classes="tool" Command="{Binding RemoveDataSetCommand}" Margin="2,0,0,0"
+                                    ToolTip.Tip="Remove the selected data set. Its files are kept." ToolTip.ShowOnDisabled="True">
+                                <mi:MaterialIcon Kind="DatabaseRemoveOutline" Width="16" Height="16"/>
+                            </Button>
                         </Grid>
                         <ListBox Classes="rows" ItemsSource="{Binding DataSetRows}" SelectedItem="{Binding SelectedDataSet}" MaxHeight="220">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Remove Data Set" Command="{Binding RemoveDataSetCommand}"/>
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="mc:DataSetRow">
                                     <StackPanel>
@@ -176,12 +186,12 @@
                                 <Grid ColumnDefinitions="*,90">
                                     <TextBlock Classes="lbl" Text="N0"/>
                                     <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryFingers, Mode=TwoWay}"
-                                                        HorizontalContentAlignment="Right" ToolTip.Tip="Fingers of the measured device"/>
+                                                        HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Fingers of the measured device. Double-click to edit."/>
                                 </Grid>
                                 <Grid ColumnDefinitions="*,90">
                                     <TextBlock Classes="lbl" Text="W0"/>
                                     <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryWidth, Mode=TwoWay}"
-                                                        HorizontalContentAlignment="Right" ToolTip.Tip="Unit gate width, e.g. 125 um"/>
+                                                        HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Unit gate width, e.g. 125 um. Double-click to edit."/>
                                 </Grid>
                                 <SelectableTextBlock Classes="warn" Text="{Binding PeripheryWarning}"
                                            IsVisible="{Binding PeripheryWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -550,12 +560,12 @@
                                     <Grid ColumnDefinitions="*,90">
                                         <TextBlock Classes="lbl" Text="N0"/>
                                         <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryFingers, Mode=TwoWay}"
-                                                            HorizontalContentAlignment="Right" ToolTip.Tip="Fingers of the measured device"/>
+                                                            HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Fingers of the measured device. Double-click to edit."/>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,90">
                                         <TextBlock Classes="lbl" Text="W0"/>
                                         <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryWidth, Mode=TwoWay}"
-                                                            HorizontalContentAlignment="Right" ToolTip.Tip="Unit gate width, e.g. 125 um"/>
+                                                            HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Unit gate width, e.g. 125 um. Double-click to edit."/>
                                     </Grid>
                                     <SelectableTextBlock Classes="warn" Text="{Binding PeripheryWarning}"
                                                IsVisible="{Binding PeripheryWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

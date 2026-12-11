@@ -195,7 +195,7 @@ bool yieldRun = false, yieldSnpOff = false, yieldDisplay = false, yieldGenerate 
 var yieldExclude = new List<string>();
 string? ctech = null;
 bool optimize = false;
-string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null;
+string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab = null;
 bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
 // File ▸ Export Data… over a results folder (its .npy files are the datasources); --button picks a format.
@@ -315,10 +315,12 @@ for (int i = 0; i < args.Length; i++)
         case "--make-schematic": makeSchematic = true; break;
         case "--strip-geometry": stripGeometry = true; break;
         case "--scale-points" when i + 1 < args.Length: imageScalePoints = args[++i]; break;
-        case "--import" when i + 1 < args.Length: cmcImport = Path.GetFullPath(args[++i]); break;
+        // `--import none` photographs the importer before a file is chosen.
+        case "--import" when i + 1 < args.Length: cmcImport = args[++i] == "none" ? "none" : Path.GetFullPath(args[i]); break;
         case "--common-gate": cmcCommonGate = true; break;
         case "--export-data" when i + 1 < args.Length: exportData = Path.GetFullPath(args[++i]); break;
         case "--step" when i + 1 < args.Length: cmcStep = args[++i]; break;
+        case "--plot-tab" when i + 1 < args.Length: cmcPlotTab = args[++i]; break;
         // A bare --run (nothing after it, or another flag) is the Yield panel's Run; with a value, the composer's key.
         case "--run" when i + 1 >= args.Length || args[i + 1].StartsWith('-'): yieldRun = true; break;
         case "--run" when i + 1 < args.Length: cmcRun = args[++i]; break;
@@ -1364,7 +1366,7 @@ else if (cmc is not null)
     {
         // The importer as Import a data set opens it: the document's path, or null for an unsaved document.
         var importer = new CircuitRF.Ui.ModelComposer.ModelImportViewModel(composer.DocumentPath, composer.Document);
-        importer.SetSources([cmcImport]);
+        if (cmcImport != "none") importer.SetSources([cmcImport]);
         if (cmcCommonGate) importer.MeasuredAs = "common gate";
         Console.WriteLine($"importer: .cmc {importer.CmcPath} (provisional {importer.IsProvisional}); sources {string.Join(", ", importer.Sources)}");
         Console.WriteLine($"importer: pattern '{importer.Pattern}', refused {importer.Refused}: {importer.Line}");
@@ -1394,6 +1396,22 @@ else if (cmc is not null)
         {
             Console.WriteLine($"--run {cmcRun}: {(Await2(composer.RunKey(cmcRun)) ? "ok" : "false")}");
             WaitIdle(composer);
+        }
+        if (cmcPlotTab is not null)
+        {
+            WaitIdle(composer);
+            // A model step's plot data is computed off the UI thread after the step is chosen: wait for it to land.
+            for (var until = DateTime.UtcNow.AddSeconds(120); composer.StepPlotBuilds == 0 && DateTime.UtcNow < until; Thread.Sleep(5))
+                Dispatcher.UIThread.RunJobs();
+            composer.SelectedPlotTab = composer.PlotTabs.FirstOrDefault(t => t == cmcPlotTab)
+                ?? throw new InvalidOperationException($"--plot-tab '{cmcPlotTab}': the tabs are {string.Join(", ", composer.PlotTabs)}");
+            Pump();
+            WaitIdle(composer);
+            Pump();
+            var shown = composer.SelectedPlotTab is "Smith" ? composer.SmithPlot : composer.RectPlot;
+            var w = shown.Axes.Window;
+            Console.WriteLine($"step plots built {composer.StepPlotBuilds}, data {(composer.StepPlots is null ? "none" : "yes")}, status: {composer.StatusText}");
+            Console.WriteLine($"plot tab '{composer.SelectedPlotTab}': {shown.Traces.Count} trace(s), window x {w.Left:G4}..{w.Left + w.Width:G4}, y {w.Y:G4}..{w.Y + w.Height:G4}, legend {shown.Legend}, title {shown.CustomTitle}, step {composer.StepName}, tabs {string.Join("/", composer.PlotTabs)}");
         }
         // A marker per --marker on the rectangular plot's first data trace, its box placed as a new marker's is.
         var markedTrace = composer.RectPlot.Traces.FirstOrDefault(t => !t.IsAnnotation && t.Points.Count > 8);

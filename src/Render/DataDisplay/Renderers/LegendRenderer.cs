@@ -326,7 +326,7 @@ namespace CircuitRF.Render.DataDisplay
                 int i = plot.Traces.IndexOf(t);
                 string name = i >= 0 && i < minimal.Count ? minimal[i] : t.ShortDescription;
                 name = plot.PlotType == PlotType.Rect ? t.RectYLabel(name, false) : name;
-                string label = curve < 0 ? name : oneTrace ? t.FamilyCurveLabel(curve) : $"{t.FamilyCurveLabel(curve)}: {name}";
+                string label = curve < 0 ? t.LegendLabel ?? name : oneTrace ? t.FamilyCurveLabel(curve) : $"{t.FamilyCurveLabel(curve)}: {name}";
                 list.Add((t, t.IsHidden ? label + " (hidden)" : label, curve));
             }
             return list;

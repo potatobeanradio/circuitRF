@@ -43266,3 +43266,44 @@ all read `_selectedInstanceIndices` directly and moved it anyway. They now take 
 preview and the commit agree. Alt-drag duplication (`HasDuplicableSelection`) and the Properties fields stay open: a
 copy leaves the original where it is, and a typed value is deliberate.
 
+
+## Model Composer: loadpull import, removing a data set, N0/W0, legends, the Model tabs' autoscale (issue #120, 2026-12-10)
+
+**A loadpull file could not be imported from the window, for two reasons.** The importer never stated
+`Conditions.LargeSignal.Measurement`, which `CmcFile.ValidateLargeSignal` requires, so every large-signal set was refused
+before reading anything. Stating it was not enough: `ModelCommands.Preview` read every set through `DataImport.Import`,
+the POINT importer, which has no loadpull format. A large-signal set is validation-only (`CmcStamps.FeedsFits` false) and
+`ModelCommands.Import` never sends it there, so the preview refused what the import takes, and `Refused` greyed Import.
+The preview now gives the import's own one line for a validation-only set (`ValidationOnlyRead`). The dialog's
+**Measured** follows the file: `LoadpullFiles.Classify` → Satwave (one load) is a PowerSweep, any other loadpull file a
+Loadpull, and a loadpull file switches the kind to LargeSignal. `More conditions` keys `LargeSignal.*` merge into the same
+object, so a typed `LargeSignal.Measurement` still wins.
+
+**The importer's format rows are always there** (Pattern, Read from, Map, Header row, Measured), greyed where the file does
+not read them. They used to appear only once a file was chosen, so the map was not seen first and the rows below moved.
+
+**Remove data set** is an edit (`EditPart`, one undo step), not a run: the data re-open after it through `AfterEdit`'s
+data key. It is refused while a step's settings name the set (a recursive scan of `Steps`, skipping each `Result`).
+Otherwise `CurrentFit.ChosenIv` would throw on the next fit with "the document has no such data set". A fit already
+recorded is kept: removing a set is a data change, which the next open reports as stale.
+
+**N0/W0 were editable all along** (an `InlineEditText`, double-click), but an empty one draws nothing and nothing said a
+double-click opens it. They now read *not set* (Watermark) and the tooltip says to double-click.
+
+**Legends.** `Trace.LegendLabel` (Render) lets a host name a legend entry; `LegendRenderer.Entries` uses it in place of the
+axis name. The composer's `GroupLegend` groups the rectangular plot's traces by LOOK (colour, line, dash, symbol), lists
+the first of each group and hides the rest with `ExcludeFromAxisLabels`, which on a composer plot only ever affects the
+legend, because the composer writes its own axis labels. A family is one colour on purpose (an earlier review), so a
+per-trace legend would be a column of identical samples. A group is named by what its members' names share once each
+family value (`Vgs -0.6 V`) is taken out, falling back to *measured* (symbols) or *model* (a line). Below the plot,
+so it never covers the high-current corner of an I–V family. Off past 12 looks. The Smith plot keeps its label strips.
+
+**The Model tabs' autoscale.** Each member's continuation beyond the training domain was dashed AND left out of the
+autoscale. The domain is in intrinsic voltages, and the highest-vgs member of the default sweep often lies wholly outside
+it, so the strongest curve ran off the top: the GaN example's Model (vds) framed to 75 mA against 137 mA of data. The
+continuation is now split. The part inside the data's current range (measured, and the model inside the domain), widened
+by a quarter at each end, frames the plot. Only what runs further stays out, since it can reach amperes. Bounding by
+|Id| alone took in a −108 mA dip at vds 0, so the range is bounded at each end separately.
+
+**Repro trap.** Copying `examples/Model Composer/synthetic-gan` alone breaks it: its network is `../GaNTwoShell/…`, and
+without it every set reports "no intrinsic data", so every model plot is empty. Copy the whole `Model Composer` folder.

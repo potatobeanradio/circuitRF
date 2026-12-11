@@ -68,21 +68,29 @@
                     <TextBlock Classes="lbl" Text="Name"/>
                     <TextBox Grid.Column="1" Text="{Binding Name}"/>
                 </Grid>
-                <Grid ColumnDefinitions="90,*" IsVisible="{Binding IsTouchstone}">
+                <!-- Issue #120: every format's rows are always there, greyed where the chosen file does not read them, so the
+                     map is seen before a file is chosen and nothing moves when one is. -->
+                <Grid ColumnDefinitions="90,*" IsEnabled="{Binding IsTouchstone}">
                     <TextBlock Classes="lbl" Text="Pattern"/>
                     <TextBox Grid.Column="1" Text="{Binding Pattern}" ToolTip.Tip="{Binding PatternTip}"
                              PlaceholderText="none"/>
                 </Grid>
-                <Grid ColumnDefinitions="90,*" IsVisible="{Binding IsTouchstone}">
+                <Grid ColumnDefinitions="90,*" IsEnabled="{Binding IsTouchstone}">
                     <TextBlock Classes="lbl" Text="Read from"/>
                     <ComboBox Grid.Column="1" ItemsSource="{Binding PatternSources}" SelectedItem="{Binding PatternSource}" HorizontalAlignment="Stretch"/>
                 </Grid>
-                <Grid ColumnDefinitions="90,*" IsVisible="{Binding IsMapped}">
+                <Grid ColumnDefinitions="90,*" IsEnabled="{Binding IsMapped}">
                     <TextBlock Classes="lbl" Text="Map" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                    <TextBox Grid.Column="1" Text="{Binding Map}" AcceptsReturn="True" Height="70" TextWrapping="Wrap"
+                    <TextBox Grid.Column="1" Text="{Binding Map}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                             PlaceholderText="{Binding MapPlaceholder}"
                              ToolTip.Tip="name=quantity[:unit], e.g. Id=id:mA or f=freq:GHz. An array file's map is filled in from its array names; check it against the arrays listed on the right."/>
                 </Grid>
-                <CheckBox IsVisible="{Binding IsMapped}" IsChecked="{Binding Header}" Content="Header row"/>
+                <CheckBox IsEnabled="{Binding IsMappedCsv}" IsChecked="{Binding Header}" Content="Header row"/>
+                <Grid ColumnDefinitions="90,*" IsEnabled="{Binding IsLargeSignal}">
+                    <TextBlock Classes="lbl" Text="Measured"/>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Measurements}" SelectedItem="{Binding Measurement}" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="What a large-signal set measured. A loadpull file of one load (a .satwave) is also a power sweep."/>
+                </Grid>
 
                 <Border Classes="card">
                     <StackPanel Spacing="4">

@@ -96,6 +96,20 @@ public sealed partial class ModelImportViewModel : ObservableObject
     /// <summary>The raw pane's title: an array file is listed by its arrays, a text file by its first lines.</summary>
     public string RawTitle => ImportSettings.IsArrayFormat(Format) ? "Arrays in the file" : "First lines";
     public bool IsMapped => Format == ImportSettings.Csv || ImportSettings.IsArrayFormat(Format);
+    /// <summary>Only a CSV has a header row to skip.</summary>
+    public bool IsMappedCsv => Format == ImportSettings.Csv;
+    /// <summary>The map's greyed hint: its syntax where the file is read through one, else which files are.</summary>
+    public string MapPlaceholder => IsMapped ? "name=quantity[:unit], e.g. Id=id:mA" : "For a CSV or array file";
+
+    // ── issue #120: what a large-signal set measured ─────────────────────────
+
+    public IReadOnlyList<LargeSignalMeasurement> Measurements { get; } = Enum.GetValues<LargeSignalMeasurement>();
+    /// <summary>What a large-signal set measured — the condition its reader requires, which the importer did not state, so a
+    /// loadpull file was refused. Follows the file: a loadpull file of one load is a power sweep, of many a loadpull, a CSV a
+    /// power sweep; the user may choose another.</summary>
+    [ObservableProperty] private LargeSignalMeasurement _measurement = LargeSignalMeasurement.PowerSweep;
+    public bool IsLargeSignal => Kind == DataSetKind.LargeSignal;
+    partial void OnMeasurementChanged(LargeSignalMeasurement value) => UpdatePreview();
 
     public ObservableCollection<string> PreviewRaw { get; } = [];
     public ObservableCollection<string> PreviewPoints { get; } = [];
@@ -112,6 +126,12 @@ public sealed partial class ModelImportViewModel : ObservableObject
             foreach (string s in ModelCommands.Sources(_cmcPath!, inputs)) Sources.Add(s);
             _loading = true;
             Format = ModelCommands.FormatOf(Sources[0]) ?? "";
+            // A loadpull file holds large-signal data and nothing else (issue #120): the kind follows it, and what it measured
+            // follows how many loads it holds.
+            if (Format == ImportSettings.Loadpull && Kinds.Contains(DataSetKind.LargeSignal)) Kind = DataSetKind.LargeSignal;
+            Measurement = Format != ImportSettings.Loadpull ? LargeSignalMeasurement.PowerSweep
+                : RfCore.Loadpull.LoadpullFiles.Classify(SourcePath(0)) == RfCore.Loadpull.LoadpullFileFormat.Satwave
+                    ? LargeSignalMeasurement.PowerSweep : LargeSignalMeasurement.Loadpull;
             if (Name.Length == 0) Name = ModelCommands.DefaultName(_doc, inputs);
             if (IsMapped && Map.Length == 0) Map = Format == ImportSettings.Csv ? GuessMap() : SuggestArrayMap();
         }
@@ -124,6 +144,8 @@ public sealed partial class ModelImportViewModel : ObservableObject
         OnPropertyChanged(nameof(SourcesText));
         OnPropertyChanged(nameof(IsTouchstone));
         OnPropertyChanged(nameof(IsMapped));
+        OnPropertyChanged(nameof(IsMappedCsv));
+        OnPropertyChanged(nameof(MapPlaceholder));
         OnPropertyChanged(nameof(RawTitle));
         UpdatePreview();
     }
@@ -137,10 +159,13 @@ public sealed partial class ModelImportViewModel : ObservableObject
         return Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + CmcFile.Extension);
     }
 
+    /// <summary>Source <paramref name="i"/> as a full path.</summary>
+    private string SourcePath(int i) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_cmcPath!))!, Sources[i]));
+
     /// <summary>A CSV whose header names the usual quantities is mapped to them; the user edits what is not.</summary>
     private string GuessMap()
     {
-        string first = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_cmcPath!))!, Sources[0]);
+        string first = SourcePath(0);
         string? header = File.Exists(first) ? File.ReadLines(first).FirstOrDefault() : null;
         if (header is null) return "";
         var map = new List<string>();
@@ -160,7 +185,11 @@ public sealed partial class ModelImportViewModel : ObservableObject
         catch (Exception ex) when (ex is DataImportException or IOException) { return ""; }
     }
 
-    partial void OnKindChanged(DataSetKind value) => UpdatePreview();
+    partial void OnKindChanged(DataSetKind value)
+    {
+        OnPropertyChanged(nameof(IsLargeSignal));
+        UpdatePreview();
+    }
     partial void OnPatternChanged(string value) => UpdatePreview();
     partial void OnPatternSourceChanged(string value) => UpdatePreview();
     partial void OnMapChanged(string value) => UpdatePreview();
@@ -240,6 +269,7 @@ public sealed partial class ModelImportViewModel : ObservableObject
         if (Num(AmbientC) is { } t) conditions["AmbientC"] = t;
         if (Plane.Length > 0) conditions["ReferencePlane"] = Plane;
         if (MeasuredAs == "common gate") conditions["Configuration"] = "common-gate";
+        if (IsLargeSignal) conditions["LargeSignal"] = new JsonObject { ["Measurement"] = Measurement.ToString() };
         if (Num(QuiescentVgs) is { } qg && Num(QuiescentVds) is { } qd)
             conditions["Quiescent"] = new JsonObject { ["Vgs"] = qg, ["Vds"] = qd };
         foreach (string c in MoreConditions.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))

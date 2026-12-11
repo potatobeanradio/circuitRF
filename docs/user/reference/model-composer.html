@@ -2311,6 +2311,10 @@ while it ran is kept on top of the result.</li>
 <td>CSV, <code>.mat</code>, <code>.npz</code>, <code>.ds</code>, <code>.npy</code>: what each column or array holds, <code>name=quantity[:unit]</code>; a leading <code>-</code> reads an array negated (<code>-DC1.VD.i=id</code>). For an array file it is filled in from the array names</td>
 </tr>
 <tr>
+<td>Measured</td>
+<td>Large signal: PowerSweep, TwoTone or Loadpull. A loadpull file sets the kind to large signal and this to Loadpull, or to PowerSweep for a file of one load (a <code>.satwave</code>)</td>
+</tr>
+<tr>
 <td>Conditions</td>
 <td>Ambient °C, the reference plane, <strong>Measured as</strong> (common source or <a href="#common-gate">common gate</a>), the quiescent point, and any other condition as <code>Key=Value</code></td>
 </tr>
@@ -2318,12 +2322,15 @@ while it ran is kept on top of the result.</li>
 </table>
 <p>The right side previews the first lines of the first file — for an array file, each array it holds with its shape —
 and the first points as they will be read; the line at the bottom is what the import will read, how it read any array
-not in the documented layout, or why it cannot.</p>
+not in the documented layout, or why it cannot. A row the chosen file does not use (the pattern for a CSV, the map for
+a Touchstone set) stays in place, greyed.</p>
 <p>The <strong>data-set list</strong> shows each set's name, kind, ambient, reference plane, quiescent point (and pre-pulse) and point
 count, and where its charges read their capacitances: <code>Y</code>, its capacitance <code>table</code> or its <code>circuit set</code>.
 <code>circuitrf model explain</code> says the same. A capacitance table spelled as the matrix whose <code>C12</code> is positive at most of its
 points is warned about, since the matrix convention has <code>C12 = −Cgd</code>: the circuit set was probably meant. Selecting a set
-points the plots and the cursor's lists at it.</p>
+points the plots and the cursor's lists at it. <strong>Remove</strong> (the button beside Import, or Remove Data Set on the list's
+right-click menu) takes the selected set out of the document as one undo step. Its files are kept. A set a step names
+in its own settings is refused until it is taken out there.</p>
 <p>Under the list, an active document shows <strong>what its data supports</strong>, one row per kind of data in
 <a href="model-data.html#needs">the table of what a model needs</a>: I–V, S or capacitances, cold-FET S, two or more temperatures, pulsed data and
 large-signal runs. A lit row says what that data gives the model; a dim one says what would light it, in the words
@@ -2480,8 +2487,12 @@ drawn with a ×. A single click excludes the nearest point.</li>
 </ol>
 <p>Every fit after that leaves the excluded points out. To put one back, lasso or click it again, or choose <strong>Valid</strong> and
 lasso a whole region. <strong>Undo</strong> takes back one lasso at a time.</p>
-<p><strong>Base periphery.</strong> N0 (fingers) and W0 (unit gate width, with its unit, e.g. <code>125 um</code>) of the measured device. Export
-needs them; until they are set the Data step shows the one warning that says so.</p>
+<p><strong>Base periphery.</strong> N0 (fingers) and W0 (unit gate width, with its unit, e.g. <code>125 um</code>) of the measured device.
+Double-click a value to edit it. Export needs them; until they are set they read <em>not set</em>, and the Data step shows the
+one warning that says so.</p>
+<p><strong>Legends.</strong> Each rectangular plot has a legend under it, one entry per look rather than per curve. A family is drawn in
+one colour, so its entries are <em>measured</em> and <em>model</em> (and <em>beyond the data</em> on the Model tabs). Other plots name each
+colour: S11 to S22, Cgs to Cm, one entry per Vds. A plot of more than twelve looks draws no legend.</p>
 <h2 id="pads">The Pads step</h2>
 <p>The pad mode — None, OpenShort, TwoPorts or Network — and its files. The S and Smith tabs show S at the cursor's bias
 before (dashed) and after (solid) the pads come off.</p>
@@ -3054,7 +3065,7 @@ that contradicts the others first (<a href="model-data.md#pitfalls">model data</
 </tr>
 <tr>
 <td>Model (vds), Model (vgs)</td>
-<td>The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed and left out of the autoscale</td>
+<td>The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed. The autoscale takes it in while it stays inside the data's current range widened by a quarter at each end, and leaves out what runs further</td>
 </tr>
 <tr>
 <td>Error</td>

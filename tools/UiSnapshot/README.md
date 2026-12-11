@@ -121,7 +121,7 @@ greyed entry, and why), each variable row's discrete text, range and best value,
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o out.png \
-    [--step <name>] [--run <key>] [--marker]... [--import <data>] [--size WxH] [steps]
+    [--step <name>] [--plot-tab <name>] [--run <key>] [--marker]... [--import <data>|none] [--size WxH] [steps]
 ```
 
 | Option | Means |
@@ -130,6 +130,8 @@ dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Pas
 | `--run <key>` | Runs one of the step's tasks (`propose`, `analyse`, `fit`, ...) to the end, then prints the status line, any proposal note and the proposals. |
 | `--marker` | Adds a marker on the S plot's first trace, its info box placed as a new marker's is. Repeat for several. |
 | `--import <data>` | Photographs the Import Data dialog instead, with `<data>` chosen as its source. On a `new:` document the importer works against its provisional `.cmc` beside the data, and prints it. |
+| `--import none` | The Import Data dialog before any source is chosen. |
+| `--plot-tab <name>` | Selects a plot tab once the step's plot data has landed, and prints the plot's traces, window and legend placement. |
 
 Without `--size` it takes the window's own size; `--size 1400x866` shows the whole window.
 

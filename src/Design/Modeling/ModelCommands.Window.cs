@@ -167,7 +167,7 @@ public static partial class ModelCommands
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         var raw = new List<string>();
-        if (set.Sources.Count > 0 && set.Import.Format is ImportSettings.Csv or ImportSettings.Touchstone or ImportSettings.Mdif)
+        if (set.Sources.Count > 0 && set.Import.Format is ImportSettings.Csv or ImportSettings.Touchstone or ImportSettings.Mdif or ImportSettings.Loadpull)
         {
             string first = DataImport.ResolveSource(dir, set.Sources[0]);
             if (File.Exists(first))
@@ -175,6 +175,14 @@ public static partial class ModelCommands
         }
         else if (set.Sources.Count > 0 && ImportSettings.IsArrayFormat(set.Import.Format))
             raw.AddRange(ArrayListing(DataImport.ResolveSource(dir, set.Sources[0]), set.Import.Format));
+        // A validation-only set (large-signal) is not read into points: the import reads it once, as validation will, and says
+        // so in one line. The preview says the same — read through the point importer it was refused, so a loadpull file the
+        // import takes could not be imported from the window at all (issue #120).
+        if (!CmcStamps.FeedsFits(set))
+        {
+            try { return new ImportPreview(raw, [], $"{set.Name}: {set.Kind}, {set.Sources.Count} source(s), validation only{ValidationOnlyRead(cmcPath, set)}.", false); }
+            catch (Exception ex) when (ex is ModelingException or IOException) { return new ImportPreview(raw, [], ex.Message, true); }
+        }
         try
         {
             var reduced = set with { Sources = [.. set.Sources.Take(sources)] };

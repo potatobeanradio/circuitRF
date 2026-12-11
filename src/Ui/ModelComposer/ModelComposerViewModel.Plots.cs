@@ -287,6 +287,8 @@ public sealed partial class ModelComposerViewModel
             }
             if (!plot.CustomTitleOn || plot.CustomTitle.Length == 0) plot.CustomTitle = SelectedPlotTab;
             PointsOnTop(plot);
+            GroupLegend(RectPlot);
+            SmithPlot.Legend = LegendPlacement.Off;
             RestoreMarkers(plot, _plottedKey);
         }
         finally
@@ -611,6 +613,58 @@ public sealed partial class ModelComposerViewModel
         if (ordered.SequenceEqual(plot.Traces)) return;
         plot.Traces.Clear();
         foreach (var t in ordered) plot.Traces.Add(t);
+    }
+
+    /// <summary>Most entries a legend lists; a plot of more looks than this draws none, as a legend that long says less than
+    /// the plot.</summary>
+    public const int MaxLegendEntries = 12;
+
+    /// <summary>
+    /// Issue #120 — the legend under a rectangular plot: one entry per LOOK (colour, line, dash and symbol), not per trace. A
+    /// family is drawn in one colour, so a legend of its members would be a column of identical samples; what it can tell
+    /// apart is measured from model from beyond the data, and one quantity's colour from another's. A group of one keeps
+    /// its own name; a larger group is named by what its members' names share once each family value (<c>Vgs -0.6 V</c>)
+    /// is taken out. Below the plot, so it never covers the curves.
+    /// </summary>
+    private static void GroupLegend(Plot plot)
+    {
+        var groups = plot.Traces.Where(t => !t.IsContourTrace)
+            .GroupBy(t => (t.Properties.LineEnabled, Dash: t.Properties.LineEnabled ? t.Properties.LineType : LineType.Solid,
+                           t.Properties.LineColorIndex, Symbol: t.Properties.MarkerEnabled ? t.Properties.MarkerType : (MarkerType?)null))
+            .ToList();
+        bool shown = groups.Count > 0 && groups.Count <= MaxLegendEntries;
+        foreach (var g in groups)
+        {
+            var members = g.ToList();
+            for (int k = 0; k < members.Count; k++)
+            {
+                members[k].ExcludeFromAxisLabels = shown && k > 0;
+                members[k].LegendLabel = shown && k == 0 && members.Count > 1 ? GroupLabel(members) : null;
+            }
+        }
+        plot.Legend = shown ? LegendPlacement.Below : LegendPlacement.Off;
+    }
+
+    /// <summary>A family value in a trace's name: <c>Vgs -0.6 V</c>, <c>vds 2.5 V</c>.</summary>
+    private static readonly System.Text.RegularExpressions.Regex FamilyValue =
+        new(@"\b(?:[Vv](?:gs|ds|sg|dg)i?) -?[0-9.]+(?:[eE][-+]?[0-9]+)? V\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>What a group's names share with each family value taken out: all of it when they agree, else the words they
+    /// end with, else the words they start with; nothing shared is the data (symbols) or the model (a line).</summary>
+    internal static string GroupLabel(IReadOnlyList<Trace> members)
+    {
+        var rest = members.Select(t => string.Join(' ', FamilyValue.Replace(t.CubeName ?? "", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries))).ToList();
+        string label = rest.Distinct().Count() == 1 ? rest[0] : Shared(rest, fromEnd: true) is { Length: > 0 } end ? end : Shared(rest, fromEnd: false);
+        return label.Length > 0 ? label : members[0].Properties.MarkerEnabled ? "measured" : "model";
+
+        static string Shared(List<string> names, bool fromEnd)
+        {
+            var words = names.Select(n => n.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Select(w => fromEnd ? w.Reverse().ToArray() : w).ToList();
+            int k = 0;
+            while (words.All(w => k < w.Length && w[k] == words[0][k])) k++;
+            var shared = words[0].Take(k);
+            return string.Join(' ', fromEnd ? shared.Reverse() : shared);
+        }
     }
 
     /// <summary>Drawn over the points and not a reading of them: no marker lands on it.</summary>

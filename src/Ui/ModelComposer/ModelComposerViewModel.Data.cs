@@ -10,7 +10,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Design.Modeling;
+using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace CircuitRF.Ui.ModelComposer;
 
@@ -33,6 +35,7 @@ public sealed partial class ModelComposerViewModel
             if (Equals(_selectedDataSet, value)) return;
             _selectedDataSet = value;
             OnPropertyChanged();
+            RemoveDataSetCommand.NotifyCanExecuteChanged();
             RefreshCursorChoices();
             RebuildPlots();
         }
@@ -48,6 +51,7 @@ public sealed partial class ModelComposerViewModel
             foreach (var r in rows) DataSetRows.Add(r);
             _selectedDataSet = DataSetRows.FirstOrDefault(r => r.Name == keep) ?? DataSetRows.FirstOrDefault();
             OnPropertyChanged(nameof(SelectedDataSet));
+            RemoveDataSetCommand.NotifyCanExecuteChanged();
         }
         OnPropertyChanged(nameof(HasDataSets));
     }
@@ -102,6 +106,56 @@ public sealed partial class ModelComposerViewModel
         bool ok = await RunOnFile($"Importing {set.Name}", (path, rc) => ModelCommands.Import(path, set, rc));
         if (ok && DataSetRows.FirstOrDefault(r => r.Name == set.Name) is { } row) SelectedDataSet = row;
         return ok;
+    }
+
+    // ── removal (issue #120) ─────────────────────────────────────────────────
+
+    /// <summary>Removes the selected data set from the document: one undo step, its source files untouched.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveDataSet))]
+    private void RemoveDataSet()
+    {
+        if (SelectedDataSet is { } row) RemoveDataSet(row.Name);
+    }
+
+    private bool CanRemoveDataSet() => SelectedDataSet is not null;
+
+    /// <summary>
+    /// Removes data set <paramref name="name"/> — its points and exclusions with it, its source files and the fits already
+    /// recorded untouched — as one undo step; the data are then re-opened without it. Refused while a run reads the data,
+    /// and while a step names the set in its own settings, which would otherwise name a set the document no longer has.
+    /// </summary>
+    public bool RemoveDataSet(string name)
+    {
+        if (IsRunning && !_isRefresh)
+        {
+            Warn($"{TaskStage} is running; cancel it or wait for it to finish.");
+            return false;
+        }
+        if (Document.DataSets.All(s => s.Name != name)) return false;
+        if (StepNaming(name) is { } step)
+        {
+            Error($"{name}: the {step} step names it; take it out of that step's data sets first.");
+            return false;
+        }
+        return EditPart($"Remove data set {name}", d => d.DataSets, (d, sets) => d with { DataSets = sets },
+                        [.. Document.DataSets.Where(s => s.Name != name)]);
+    }
+
+    /// <summary>The step whose settings name <paramref name="set"/> anywhere (a training or validation list), or null.</summary>
+    private string? StepNaming(string set)
+    {
+        if (Document.Steps is not JsonObject steps) return null;
+        foreach (var (step, node) in steps)
+            if (Names(node)) return step;
+        return null;
+
+        bool Names(JsonNode? n) => n switch
+        {
+            JsonValue v => v.TryGetValue<string>(out var text) && text == set,
+            JsonArray a => a.Any(Names),
+            JsonObject o => o.Any(kv => kv.Key != "Result" && Names(kv.Value)),
+            _ => false,
+        };
     }
 
     // ── exclusion (R-mc14-6) ─────────────────────────────────────────────────
