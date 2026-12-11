@@ -117,6 +117,70 @@
 
     <SelectableTextBlock Text="EM" FontSize="13" FontWeight="SemiBold" Margin="2,6,0,6"/>
 
+    <!-- ── brief-emi-2 R-emi2-4: EMerge ─────────────────────────────────
+         First of the EM solvers (owner, 2026-12-10): the easiest to install on every platform, and the default 3D solver.
+         The program is a Python with EMerge importable. Blank searches CIRCUITRF_EMERGE, then the copy circuitRF
+         installed, and never PATH (SolverDiscovery.InstalledOnly). The status line is the version and whether it is
+         validated, the sparse-solver tier, then where it was found (SolverDiscovery.DescribeForSettings). -->
+    <Border Classes="group">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+          <SelectableTextBlock Text="EMerge (FEM)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <StackPanel Name="EmergeBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+          <TextBox Grid.Row="0" Grid.Column="0" Name="EmergeBox" FontSize="12"
+                   PlaceholderText="Leave blank to search (CIRCUITRF_EMERGE, then the copy circuitRF installed)"
+                   LostFocus="OnPathCommitted">
+            <ToolTip.Tip>
+              <TextBlock TextWrapping="Wrap" MaxWidth="360"
+                         Text="The Python EMerge is installed in: the interpreter itself, or the folder of its virtual environment. circuitRF asks it which EMerge it has and which sparse solver EMerge would use, and keeps the answer until that environment changes. A Python on PATH is never used on its own."/>
+            </ToolTip.Tip>
+          </TextBox>
+          <Button Grid.Row="0" Grid.Column="1" Content="Browse…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
+                  Tag="EmergeBox" Click="OnBrowse" ToolTip.Tip="Pick the environment's Python from disk"/>
+          <Button Grid.Row="1" Grid.Column="1" Name="EmergeReveal" Classes="reveal" Tag="Emerge" Click="OnReveal"/>
+          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="EmergeStatus" FontSize="11" Opacity="0.75"
+                     TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                     Margin="0,4,0,0" Text="Not checked yet.">
+            <SelectableTextBlock.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
+                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
+              </ContextMenu>
+            </SelectableTextBlock.ContextMenu>
+          </SelectableTextBlock>
+          <!-- brief-emi-3 R-emi3-4: beside the status line, the prerequisite's own installer when the faster sparse solver
+               is waiting for it (EmergeAccelerator.InstallerFor). Its label is the recipe's prerequisite name. -->
+          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <Button Name="EmergeInstall" Content="Install EMerge…" FontSize="11" Padding="8,3"
+                    HorizontalAlignment="Left" IsVisible="False" Tag="Emerge" Click="OnInstall"
+                    ToolTip.Tip="Download a Python of its own, EMerge and every package it needs, each pinned and checked, into a folder of circuitRF's. Shows what it will fetch and where it will go before anything is downloaded."/>
+            <Button Name="EmergeAccelerate" FontSize="11" Padding="8,3" HorizontalAlignment="Left" IsVisible="False"
+                    Click="OnEmergeAccelerate"
+                    ToolTip.Tip="Starts that installer, which asks you itself. When it has finished, circuitRF builds EMerge's faster sparse solver on its own: there is nothing else to press."/>
+            <!-- brief-emi-9 R-emi9-2b: when the GPU sparse solver waits only for a Rust toolchain (EmergeAccelerator.GpuEnableFor). -->
+            <Button Name="EmergeEnableGpu" Content="Enable GPU solving…" FontSize="11" Padding="8,3" HorizontalAlignment="Left"
+                    IsVisible="False" Click="OnEmergeEnableGpu"
+                    ToolTip.Tip="Fetches Rust's minimal toolchain into EMerge's own folder, builds EMerge's GPU sparse solver with it, then deletes the toolchain. Shows what it will fetch first. Your shell, PATH and any Rust you install yourself are not touched."/>
+          </StackPanel>
+          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="EmergeRemovals" Spacing="4"/>
+          <!-- brief-emi-9 R-emi9-4: where EMerge factorises, per machine (EmEmergeDevicePreference). -->
+          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <SelectableTextBlock Text="Device" FontSize="11" VerticalAlignment="Center"/>
+            <!-- Disabled, with the reason as its tooltip, until the row finds an EMerge (code-behind, Refresh). -->
+            <ComboBox Name="EmergeDeviceBox" FontSize="11" MinWidth="110" SelectionChanged="OnEmergeDeviceChanged"
+                      IsEnabled="False" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="Where EMerge solves. Install EMerge, or name one above, to choose.">
+              <ComboBoxItem Content="Automatic" Tag="auto"/>
+              <ComboBoxItem Content="CPU" Tag="cpu"/>
+              <ComboBoxItem Content="GPU" Tag="gpu"/>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
     <!-- ── Palace ─────────────────────────────────────────────────────── -->
     <Border Classes="group">
       <StackPanel>
@@ -273,69 +337,6 @@
                   Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="OpenEms" Click="OnInstall"
                   ToolTip.Tip="Download openEMS from its own upstream and install it for this computer. Shows what it will fetch and where it will go before anything is downloaded."/>
           <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="OpenEmsRemovals" Spacing="4"/>
-        </Grid>
-      </StackPanel>
-    </Border>
-
-    <!-- ── brief-emi-2 R-emi2-4: EMerge ─────────────────────────────────
-         The program is a Python with EMerge importable. Blank searches CIRCUITRF_EMERGE, then the copy circuitRF
-         installed, and never PATH (SolverDiscovery.InstalledOnly). The status line is the version and whether it is
-         validated, the sparse-solver tier, then where it was found (SolverDiscovery.DescribeForSettings). -->
-    <Border Classes="group">
-      <StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-          <SelectableTextBlock Text="EMerge (FEM)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <StackPanel Name="EmergeBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
-        </StackPanel>
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-          <TextBox Grid.Row="0" Grid.Column="0" Name="EmergeBox" FontSize="12"
-                   PlaceholderText="Leave blank to search (CIRCUITRF_EMERGE, then the copy circuitRF installed)"
-                   LostFocus="OnPathCommitted">
-            <ToolTip.Tip>
-              <TextBlock TextWrapping="Wrap" MaxWidth="360"
-                         Text="The Python EMerge is installed in: the interpreter itself, or the folder of its virtual environment. circuitRF asks it which EMerge it has and which sparse solver EMerge would use, and keeps the answer until that environment changes. A Python on PATH is never used on its own."/>
-            </ToolTip.Tip>
-          </TextBox>
-          <Button Grid.Row="0" Grid.Column="1" Content="Browse…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
-                  Tag="EmergeBox" Click="OnBrowse" ToolTip.Tip="Pick the environment's Python from disk"/>
-          <Button Grid.Row="1" Grid.Column="1" Name="EmergeReveal" Classes="reveal" Tag="Emerge" Click="OnReveal"/>
-          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="EmergeStatus" FontSize="11" Opacity="0.75"
-                     TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
-                     Margin="0,4,0,0" Text="Not checked yet.">
-            <SelectableTextBlock.ContextMenu>
-              <ContextMenu>
-                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
-                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
-              </ContextMenu>
-            </SelectableTextBlock.ContextMenu>
-          </SelectableTextBlock>
-          <!-- brief-emi-3 R-emi3-4: beside the status line, the prerequisite's own installer when the faster sparse solver
-               is waiting for it (EmergeAccelerator.InstallerFor). Its label is the recipe's prerequisite name. -->
-          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-            <Button Name="EmergeInstall" Content="Install EMerge…" FontSize="11" Padding="8,3"
-                    HorizontalAlignment="Left" IsVisible="False" Tag="Emerge" Click="OnInstall"
-                    ToolTip.Tip="Download a Python of its own, EMerge and every package it needs, each pinned and checked, into a folder of circuitRF's. Shows what it will fetch and where it will go before anything is downloaded."/>
-            <Button Name="EmergeAccelerate" FontSize="11" Padding="8,3" HorizontalAlignment="Left" IsVisible="False"
-                    Click="OnEmergeAccelerate"
-                    ToolTip.Tip="Starts that installer, which asks you itself. When it has finished, circuitRF builds EMerge's faster sparse solver on its own: there is nothing else to press."/>
-            <!-- brief-emi-9 R-emi9-2b: when the GPU sparse solver waits only for a Rust toolchain (EmergeAccelerator.GpuEnableFor). -->
-            <Button Name="EmergeEnableGpu" Content="Enable GPU solving…" FontSize="11" Padding="8,3" HorizontalAlignment="Left"
-                    IsVisible="False" Click="OnEmergeEnableGpu"
-                    ToolTip.Tip="Fetches Rust's minimal toolchain into EMerge's own folder, builds EMerge's GPU sparse solver with it, then deletes the toolchain. Shows what it will fetch first. Your shell, PATH and any Rust you install yourself are not touched."/>
-          </StackPanel>
-          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="EmergeRemovals" Spacing="4"/>
-          <!-- brief-emi-9 R-emi9-4: where EMerge factorises, per machine (EmEmergeDevicePreference). -->
-          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-            <SelectableTextBlock Text="Device" FontSize="11" VerticalAlignment="Center"/>
-            <!-- Disabled, with the reason as its tooltip, until the row finds an EMerge (code-behind, Refresh). -->
-            <ComboBox Name="EmergeDeviceBox" FontSize="11" MinWidth="110" SelectionChanged="OnEmergeDeviceChanged"
-                      IsEnabled="False" ToolTip.ShowOnDisabled="True"
-                      ToolTip.Tip="Where EMerge solves. Install EMerge, or name one above, to choose.">
-              <ComboBoxItem Content="Automatic" Tag="auto"/>
-              <ComboBoxItem Content="CPU" Tag="cpu"/>
-              <ComboBoxItem Content="GPU" Tag="gpu"/>
-            </ComboBox>
-          </StackPanel>
         </Grid>
       </StackPanel>
     </Border>

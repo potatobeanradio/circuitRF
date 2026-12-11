@@ -432,7 +432,7 @@ public sealed class AppPreferences
     public string? EmEmergeDevice { get; set; }
 
     // Owner request, 2026-11-08: the solver a new .cem starts with ("palace", "emerge" or "openems"; absent is Planar) and the
-    // solver a new .c3d setup starts with (the same spellings; absent is Palace). See EmSolverPreference.
+    // solver a new .c3d setup starts with (the same spellings; absent is EMerge, owner 2026-12-10). See EmSolverPreference.
     [JsonPropertyName("em_preferred_layout_solver")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? EmPreferredLayoutSolver { get; set; }

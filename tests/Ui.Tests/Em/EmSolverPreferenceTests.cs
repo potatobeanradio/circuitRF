@@ -17,13 +17,14 @@ public sealed class EmSolverPreferenceTests : IDisposable
 
     private static void Clear() => (EmSolverPreference.TestLayoutStore, EmSolverPreference.TestThreeDStore) = (null, null);
 
-    /// <summary>Nothing stored is Planar for a .cem and Palace for a .c3d (what new setups started on before the setting), and
-    /// choosing the default stores nothing; a chosen solver reads back; an unknown spelling is the default again.</summary>
+    /// <summary>Nothing stored is Planar for a .cem and EMerge for a .c3d (owner, 2026-12-10), and choosing the default stores
+    /// nothing; a chosen solver reads back; an unknown spelling is the default again. The Settings combos list EMerge first.</summary>
     [Fact]
     public void Defaults_RoundTrip_AndAnUnknownValueIsTheDefault()
     {
         Assert.True(EmSolverPreference.Layout.IsNone);
-        Assert.Equal(Em3dSolverId.Palace, EmSolverPreference.ThreeD);
+        Assert.Equal(Em3dSolverId.Emerge, EmSolverPreference.ThreeD);
+        Assert.Equal(Em3dSolverId.Emerge, EmSolverPreference.ThreeDChoices[0]);
 
         EmSolverPreference.Layout = Em3dSolverChoice.One(Em3dSolverId.Emerge);
         EmSolverPreference.ThreeD = Em3dSolverId.OpenEms;
@@ -32,6 +33,8 @@ public sealed class EmSolverPreferenceTests : IDisposable
 
         EmSolverPreference.Layout = Em3dSolverChoice.None;
         EmSolverPreference.ThreeD = Em3dSolverId.Palace;
+        Assert.Equal((null, "palace"), (EmSolverPreference.TestLayoutStore, EmSolverPreference.TestThreeDStore));
+        EmSolverPreference.ThreeD = Em3dSolverId.Emerge;
         Assert.Equal((null, null), (EmSolverPreference.TestLayoutStore, EmSolverPreference.TestThreeDStore));
 
         EmSolverPreference.TestLayoutStore = "thermal";
@@ -39,14 +42,14 @@ public sealed class EmSolverPreferenceTests : IDisposable
     }
 
     /// <summary>Thermal as the 3D preference is stored as such; an EM setup that must be made anyway (from a Planar .cem's
-    /// component ports) still gets Palace; choosing an EM solver again replaces it.</summary>
+    /// component ports) still gets EMerge; choosing an EM solver again replaces it.</summary>
     [Fact]
-    public void Thermal_IsA3DPreference_AndAnEmSetupStillGetsPalace()
+    public void Thermal_IsA3DPreference_AndAnEmSetupStillGetsEmerge()
     {
         EmSolverPreference.ThreeDIsThermal = true;
-        Assert.Equal(("thermal", true, Em3dSolverId.Palace),
+        Assert.Equal(("thermal", true, Em3dSolverId.Emerge),
                      (EmSolverPreference.TestThreeDStore, EmSolverPreference.ThreeDIsThermal, EmSolverPreference.ThreeD));
-        EmSolverPreference.ThreeD = Em3dSolverId.Emerge;
+        EmSolverPreference.ThreeD = Em3dSolverId.Palace;
         Assert.False(EmSolverPreference.ThreeDIsThermal);
     }
 }
