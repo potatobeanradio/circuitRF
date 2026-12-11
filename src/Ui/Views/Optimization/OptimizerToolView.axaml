@@ -326,26 +326,36 @@
                      x:Name="GoalList" MinHeight="40" Background="Transparent">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="opt:OptimizerGoalRowViewModel">
-                        <Grid ColumnDefinitions="Auto,Auto,*,60,Auto,Auto,Auto" Background="Transparent"
-                              ToolTip.Tip="{Binding Summary}">
+                        <!-- The Use ticks keep their own width; the summary and the margin bar share what is left as
+                             two star columns, the bar's capped at 60 — so in a narrow window the bar shrinks beside the
+                             summary rather than drawing over the ticks' combobox. -->
+                        <Grid Background="Transparent" ToolTip.Tip="{Binding Summary}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*" MaxWidth="70"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
                             <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" MinWidth="0" Padding="0"
                                       Margin="0,0,4,0" ToolTip.Tip="Enabled"/>
                             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center"
                                        Margin="0,0,6,0"/>
                             <!-- The goal's Use ticks: the Yield panel's goal-row control, on the same goal state. -->
-                            <Grid Grid.Column="2" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
-                                <optv:GoalUseTicksView Grid.Column="0" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Summary}" Classes="muted" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"/>
-                            </Grid>
-                            <optv:MarginBar Grid.Column="3" Fraction="{Binding Margin}" IsMet="{Binding IsMet}"
+                            <optv:GoalUseTicksView Grid.Column="2" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Text="{Binding Summary}" Classes="muted" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <optv:MarginBar Grid.Column="4" Fraction="{Binding Margin}" IsMet="{Binding IsMet}"
                                             IsVisible="{Binding HasResult}" Height="10" Margin="6,0,4,0"/>
-                            <TextBlock Grid.Column="4" Text="{Binding WorstText}" FontSize="11" MinWidth="36"
+                            <TextBlock Grid.Column="5" Text="{Binding WorstText}" FontSize="11" MinWidth="36"
                                        HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center"
                                        IsVisible="{Binding HasResult}"/>
-                            <TextBlock Grid.Column="5" Text="{Binding CornerText}" Classes="muted" Margin="4,0,0,0"
+                            <TextBlock Grid.Column="6" Text="{Binding CornerText}" Classes="muted" Margin="4,0,0,0"
                                        VerticalAlignment="Center" ToolTip.Tip="The binding corner: where this goal is worst"/>
-                            <Panel Grid.Column="6" Margin="4,0,0,0" IsVisible="{Binding HasResult}">
+                            <Panel Grid.Column="7" Margin="4,0,0,0" IsVisible="{Binding HasResult}">
                                 <mi:MaterialIcon Kind="Check" Width="13" Height="13" Foreground="#FF3CB371"
                                                  IsVisible="{Binding IsMet}"/>
                                 <mi:MaterialIcon Kind="Close" Width="13" Height="13" Foreground="#FFD94F4F"
