@@ -1286,6 +1286,12 @@ testbenches, and the `ReportCard`); `Write` → a folder with `report.npy` (one 
 card), `summary.txt` (the card as text) and `testbenches/`. The options (`ReportOptions`) live in
 `Steps.Report.Settings`.
 
+A comparison with another model (`ModelComparison.Generate`, `model compare`) runs from the Validate step too. What it
+compares with and under which conditions live in `Steps.Compare.Settings` (`CompareSettings`: `Versus`, relative to the
+`.cmc`; `Conditions` `Measured` or `Stated` with `FrequencyHz`, `Vds`, `Vgs` or `Idq`, `Size`; `RoptOhms`, `SourceZ`,
+`Sections`, `Modes`), applied over the report's options by `ModelComparison.Options`, which both the window and the verb
+call. A null model A is the document's current fit, exported into its cache as validation exports it.
+
 The report has two readers — the model's developer and its user, the designer, who may work elsewhere — and the card
 (`ModelReportCard.cs`) is written for the second:
 - **Scorecard** (the PDF's first page): one row per test, Green / Yellow / Red, with what the grade means for a design.

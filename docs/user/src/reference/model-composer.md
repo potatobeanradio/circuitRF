@@ -40,6 +40,7 @@ keywords: model extraction, device modeling, FET model, GaN HEMT, extrinsic netw
 <li><a href="#traps">The Traps step</a></li>
 <li><a href="#check">The Check step</a></li>
 <li><a href="#validate">The Validate step</a></li>
+<li><a href="#compare">Comparing with another model</a></li>
 <li><a href="#report">The Model Validation Report</a></li>
 <li><a href="#export">The Export step</a></li>
 <li><a href="#veriloga">Verilog-A export</a></li>
@@ -96,7 +97,7 @@ the data and network it came from. When either changes, the step is marked stale
 | Traps | Chooses a trap model and its coupling: fits the currents again with the trap states as inputs, or fits the strengths of a threshold shift from multi-bias S. |
 | Noise | Optional. Fits the drain noise temperature `Td`, and the gate noise `TgRi` (and `Tg`, on a network with an `Ri`) when the data supports them, from measured noise parameters. A document with no noise data exports a complete model without noise. |
 | Check | Checks that the charges conserve charge. |
-| Validate | Compares the model with every data set at the plane it was measured at. |
+| Validate | Compares the model with every data set at the plane it was measured at, and with another model of the same device. |
 | Export | Writes the `.cmodel`. |
 
 **Fit all** (`model fit --step all`) runs every step the document needs, in this order: the network if any value is
@@ -1445,6 +1446,29 @@ large, those are graded.
 | I–V | The I–V family |
 | Power, IM | Pout, gain, PAE and Id, or IM3 and IM5, against input power, for the data set selected (else the first) |
 | Loadpull | Measured (blue) and modelled (red) Pout contours, on one set of levels, at the compression the comparison is made at, for the data set selected (else the first). **Plane** draws them on the Smith chart (Γ) or on R and X in ohms (Z) |
+
+## Comparing with another model {#compare}
+
+The Validate step's **Model comparison** card puts the document's current fit (A) and another model of the same device
+(B) through the same benches: DC-IV, S at the bias, each PA class's loadpull and power sweep, and noise, as
+[`circuitrf model compare`](cli.html#model) does. **Model Comparison…** (its first button) opens a dialog to choose B
+and the conditions; ▶ runs it; the middle button opens the result in Data Display.
+
+{{ui: model-compare-dialog}}
+
+| Option | What it sets |
+|---|---|
+| B, compared with | The model A is compared with. The list holds every `.cmodel` in a process kit's `models/` folder and every FET model part in it, such as a compiled native model, for each kit added under Settings ▸ Technology and the kit the document sits in. **…** chooses any other `.cmodel`, and the folder button any model folder |
+| From the measurement | The large-signal measurement's frequency, drain voltage, bias and size. A measured quiescent current is drawn by each model at its own gate voltage. Disabled when the document has no power sweep or loadpull that states them |
+| Set here | A frequency, Vds, a gate voltage both models share or a drain current each is biased to draw (Idq), and the size both are placed at. Each lists the data's own values and accepts any other; an empty field takes the measurement's value, which it shows. With no measurement, the frequency, Vds and bias are required |
+| R_opt, Source Z | The optimum load resistance and the source's fundamental impedance. Empty: from the I–V data's largest current, and a conjugate match of the input |
+| Sections | DC I–V, S, Noise and the PA classes, and which classes are loadpulled |
+
+The load disc, drive and compression are the [report's](#report). **Apply** stores the choices in the document,
+under `Steps.Compare`, and **Compare** stores them and runs. The comparison is written to `<name>-vs-<B>/` beside the
+`.cmc`, with its Data Display document `<name>-vs-<B>.cdd` beside that folder; **Open** shows it and **Export PDF…**
+writes it as one PDF. Its grades say how closely the two models agree, against the validation's tolerances. With a
+comparison stored, `circuitrf model compare <doc.cmc>` runs the same one with no other arguments.
 
 ## The Model Validation Report {#report}
 

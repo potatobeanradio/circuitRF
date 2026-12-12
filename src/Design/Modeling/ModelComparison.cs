@@ -50,15 +50,17 @@ public static partial class ModelComparison
     /// <summary>
     /// Compares <paramref name="modelA"/> with <paramref name="modelB"/> under the conditions <paramref name="cmcPath"/>'s
     /// large-signal measurement was taken at, unless <paramref name="options"/> states them. <paramref name="size"/> places
-    /// both at that size; by default the large-signal measurement's.
+    /// both at that size; by default the large-signal measurement's. A null <paramref name="modelA"/> is the document's
+    /// current fit, exported into its cache as validation exports it.
     /// </summary>
-    public static ModelReport Generate(string? cmcPath, string modelA, string modelB, ReportOptions? options = null,
+    public static ModelReport Generate(string? cmcPath, string? modelA, string modelB, ReportOptions? options = null,
                                        DeviceSize? size = null, RunControl? rc = null)
     {
         options ??= ReportOptions.Default;
         var o = options;
         if (cmcPath is null)
         {
+            if (modelA is null) throw new ModelingException(StepName, "with no document, model A is a .cmodel or a model folder.");
             // No document: both models are placed at the composed one's base size (A's when both are composed), so a part
             // is not left at its own default size beside it. Two parts take their own defaults unless a size is stated.
             var periphery = new[] { modelA, modelB }.Select(m => Path.GetFullPath(m))
@@ -70,7 +72,7 @@ public static partial class ModelComparison
         return Generate(cmcPath, CmcFile.Read(cmcPath), modelA, modelB, o, size, rc);
     }
 
-    private static ModelReport Generate(string? cmcPath, CmcDocument doc, string modelA, string modelB, ReportOptions o,
+    private static ModelReport Generate(string? cmcPath, CmcDocument doc, string? modelA, string modelB, ReportOptions o,
                                         DeviceSize? size, RunControl? rc)
     {
         string pathB = Path.GetFullPath(modelB);
@@ -81,7 +83,7 @@ public static partial class ModelComparison
         else
         {
             // No document: no data, and a work folder of the comparison's own for the files a testbench names (a loadpull grid).
-            pathA = Path.GetFullPath(modelA);
+            pathA = Path.GetFullPath(modelA!);
             if (!File.Exists(pathA) && !Directory.Exists(pathA)) throw new ModelingException(StepName, $"'{modelA}' does not exist.");
             data = new Dictionary<string, NormalisedData>();
             work = Path.Combine(Path.GetTempPath(), "circuitRF-compare",
@@ -106,7 +108,8 @@ public static partial class ModelComparison
         size ??= DeviceSizes.Base(doc);
         var a = Ctx(pathA, size);
         var b = Ctx(pathB, size);
-        string nameA = Name(a), nameB = Name(b);
+        // The document's own fit is named after the document: its export in the cache is called model.cmodel.
+        string nameA = modelA is null ? Path.GetFileNameWithoutExtension(cmcPath) : Name(a), nameB = Name(b);
         if (nameA == nameB) { nameA += " (A)"; nameB += " (B)"; }
 
         // The reference: the first model with intrinsic access sets the class loads both models see.
@@ -139,11 +142,12 @@ public static partial class ModelComparison
 
         var sections = new List<ReportSection>
         {
-            new("Conditions", new DataSet(), [$"A: {nameA} — {Describe(a)}", $"B: {nameB} — {Describe(b)}", .. basis], new Dictionary<string, string>()),
+            new("Conditions", new DataSet(), [$"A: {nameA} — {(modelA is null ? "the document's current fit" : Describe(a))}",
+                                              $"B: {nameB} — {Describe(b)}", .. basis], new Dictionary<string, string>()),
         };
         rc?.ThrowIfCancellationRequested();
         if (dciv is not null) sections.Add(dciv.Section);
-        sections.Add(SParams(a, b, nameA, nameB, f0, vgsA, vgsB, idqA, idqB, vds, t, o));
+        if (o.SParams) sections.Add(SParams(a, b, nameA, nameB, f0, vgsA, vgsB, idqA, idqB, vds, t, o));
         if (o.Noise) sections.Add(Noise(a, b, nameA, nameB));
 
         var other = reference is null ? null : reference == a ? b : a;
@@ -190,7 +194,8 @@ public static partial class ModelComparison
                                             : "Where each model would put a class load is not compared: one model is a part placed by its own netlist.",
             ],
             Methods = [$"A: {nameA}", $"B: {nameB}", "Δ = A − B at each load both models drove to the compression."],
-            Simulation = [$"Harmonic balance: {ValidationBench.HbText(o.MaxHarmonic)}", "S-parameters at the bias, 50 Ω ports.",
+            Simulation = [$"Harmonic balance: {ValidationBench.HbText(o.MaxHarmonic)}",
+                          .. o.SParams ? ["S-parameters at the bias, 50 Ω ports."] : (string[])[],
                           .. dciv is null ? (string[])[] : ["DC-IV: both models at the same terminal voltages, DC Newton."],
                           .. sections.Any(s => s.Name == ModelValidationReport.NoiseSection && s.Data.Cubes.Count > 0)
                               ? ["Noise: the S-parameter analysis with noise at each measured noise bias, 50 Ω ports."] : (string[])[]],

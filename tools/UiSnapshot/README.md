@@ -131,6 +131,7 @@ dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Pas
 | `--marker` | Adds a marker on the S plot's first trace, its info box placed as a new marker's is. Repeat for several. |
 | `--import <data>` | Photographs the Import Data dialog instead, with `<data>` chosen as its source. On a `new:` document the importer works against its provisional `.cmc` beside the data, and prints it. |
 | `--import none` | The Import Data dialog before any source is chosen. |
+| `--compare-dialog` | Photographs the Model Comparison dialog on the document once its kit list and measurement are read, and prints the models offered and each condition's placeholder. `--compare-kit <dir>` lists that kit's models in place of the ones Settings names. |
 | `--plot-tab <name>` | Selects a plot tab once the step's plot data has landed, and prints the plot's traces, window and legend placement. |
 | `--plane gamma\|z` | With `--plot-tab Loadpull`, the plane the contours are drawn on: the Smith chart (the default) or R and X in ohms. |
 

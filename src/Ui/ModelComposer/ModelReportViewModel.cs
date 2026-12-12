@@ -223,6 +223,15 @@ public sealed partial class ModelReportViewModel : ObservableObject
 
     [ObservableProperty] private bool _dc, _thermal, _charge, _capacitanceSlices, _sParams, _paModes, _noise;
 
+    /// <summary>Why the PA class boxes are disabled: the PA classes section is off. Shared with the Model Comparison dialog.</summary>
+    public const string PaClassesOffTip =
+        "PA classes are turned off in the Sections.  Enable them in Sections panel to pick your PA classes.";
+
+    /// <summary>The PA class boxes' tooltip: none while the section is on, else why they are disabled.</summary>
+    public string? PaClassesTip => PaModes ? null : PaClassesOffTip;
+
+    partial void OnPaModesChanged(bool value) => OnPropertyChanged(nameof(PaClassesTip));
+
     /// <summary>Whether the document lists noise measurements: the Noise box is disabled without, and unticked.</summary>
     public bool HasNoise { get; }
 

@@ -1,0 +1,232 @@
+<!-- The Model Comparison dialog: the document's current fit against another model, each field opening on the document's
+     stored comparison (Steps.Compare). Apply writes it back, Compare runs it off the UI thread with the window's progress
+     and Cancel, Open shows it in Data Display and Export PDF draws every tab of its display.
+
+     Laid out as the Model Validation Report dialog is: one card per group, rounded and padded, on the window's own
+     background, and a footer of fixed-height rows so starting a run or reporting a problem moves nothing. The condition
+     fields stay where they are in both modes: from the measurement they are greyed, each showing the measured value. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="using:CircuitRF.Ui.ModelComposer"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="CircuitRF.Ui.Views.ModelComposer.ModelCompareDialog"
+        x:DataType="mc:ModelCompareViewModel"
+        Title="Model Comparison"
+        Width="600" Height="800" MinWidth="520" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SystemChromeLowColor}">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+        </Style>
+        <Style Selector="Button.foot">
+            <Setter Property="MinWidth" Value="84"/>
+            <Setter Property="Padding" Value="14,4"/>
+        </Style>
+        <!-- The picker's two buttons are one text row tall, centred on the two-row picker beside them. -->
+        <Style Selector="Button.pick">
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background"      Value="{DynamicResource SystemChromeMediumLowColor}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="12,10"/>
+        </Style>
+        <Style Selector=":is(TextBlock).lbl">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemBaseMediumColor}"/>
+        </Style>
+        <Style Selector=":is(TextBlock).hdr">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style Selector=":is(TextBlock).warn">
+            <Setter Property="Foreground" Value="{DynamicResource CrfWarningBrush}"/>
+        </Style>
+        <Style Selector=":is(TextBlock).note">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemBaseMediumColor}"/>
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+        </Style>
+        <Style Selector="CheckBox">
+            <Setter Property="Margin" Value="0,0,14,0"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="Grid.row">
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="*,Auto" Margin="16,14,16,14">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+            <StackPanel Spacing="10">
+                <!-- The two models. A is the document's fit; B a kit's model, or a .cmodel (…) or a model folder chosen. The picker shows
+                     each model on two lines, its name and where it is, closed as open: a SelectionBoxItemTemplate holding a
+                     TextBlock of Runs sent the window's first layout pass into a binding loop that overflowed the stack. -->
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="hdr" Text="Models"/>
+                        <Grid Classes="row" ColumnDefinitions="150,*">
+                            <TextBlock Classes="lbl" Text="A, this fit"/>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                <Run Text="{Binding ModelAName}" FontWeight="SemiBold"/>
+                                <Run Text="  the document's current fit" Foreground="{DynamicResource SystemBaseMediumColor}" FontSize="11"/>
+                            </TextBlock>
+                        </Grid>
+                        <Grid Classes="row" ColumnDefinitions="150,*,4,Auto,2,Auto">
+                            <TextBlock Classes="lbl" Text="B, compared with"/>
+                            <ComboBox Grid.Column="1" Name="ModelPicker" VerticalAlignment="Center" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                                      PlaceholderText="Choose a model" MaxDropDownHeight="320">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="mc:CompareModelChoice">
+                                        <StackPanel Margin="0,1" ToolTip.Tip="{Binding Path}">
+                                            <TextBlock Text="{Binding Name}"/>
+                                            <TextBlock Classes="note" Text="{Binding Where}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="3" Classes="pick" Content="…" Command="{Binding BrowseModelCommand}"
+                                    Height="26"
+                                    ToolTip.Tip="Choose a .cmodel"/>
+                            <Button Grid.Column="5" Classes="pick" Command="{Binding BrowseFolderCommand}"
+                                    Height="26"
+                                    ToolTip.Tip="Choose a model folder: a part placed by its own netlist">
+                                <mi:MaterialIcon Kind="FolderOutline" Width="16" Height="16"/>
+                            </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="150,*">
+                            <StackPanel Grid.Column="1" Spacing="1">
+                                <TextBlock Classes="note" Text="{Binding SelectedPathText}" TextTrimming="LeadingCharacterEllipsis"
+                                           ToolTip.Tip="{Binding SelectedPath}" MinHeight="15"/>
+                                <TextBlock Classes="note" Text="{Binding ModelsNote}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- The conditions: the measurement's, or stated here from the data's own values or any other typed. -->
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="hdr" Text="Conditions"/>
+                        <StackPanel Orientation="Horizontal" Spacing="20">
+                            <RadioButton GroupName="conditions" Content="From the measurement" IsChecked="{Binding UseMeasured}"
+                                         IsEnabled="{Binding HasMeasured}" ToolTip.Tip="{Binding MeasuredTip}" ToolTip.ShowOnDisabled="True"/>
+                            <RadioButton GroupName="conditions" Content="Set here" IsChecked="{Binding UseStated}"
+                                         ToolTip.Tip="A frequency, bias and size of your own; an empty field takes the measurement's"/>
+                        </StackPanel>
+                        <TextBlock Classes="note" Text="{Binding ConditionsNote}" TextWrapping="Wrap" MinHeight="30" Margin="0,0,0,2"/>
+                        <StackPanel Spacing="4" IsEnabled="{Binding UseStated}">
+                            <Grid Classes="row" ColumnDefinitions="150,*">
+                                <TextBlock Classes="lbl" Text="Frequency (GHz)"/>
+                                <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding FrequencyGHz}" ItemsSource="{Binding FrequencyChoices}"
+                                          PlaceholderText="{Binding FrequencyPlaceholder}" MaxDropDownHeight="260"
+                                          ToolTip.Tip="A frequency the data was measured at, or type any other"/>
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="150,*">
+                                <TextBlock Classes="lbl" Text="Vds (V)"/>
+                                <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding Vds}" ItemsSource="{Binding VdsChoices}"
+                                          PlaceholderText="{Binding VdsPlaceholder}" MaxDropDownHeight="260"
+                                          ToolTip.Tip="A measured drain voltage, or type any other"/>
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="150,*">
+                                <!-- What the bias states picks the field's unit: a gate voltage both share, or a drain current each
+                                     model is biased to draw at its own gate voltage. -->
+                                <ComboBox ItemsSource="{Binding BiasKinds}" SelectedIndex="{Binding BiasKindIndex}" Width="120"
+                                          HorizontalAlignment="Left" ToolTip.Tip="Vgs: the same gate voltage for both models. Idq: each model at the gate voltage that draws it"/>
+                                <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding Bias}" ItemsSource="{Binding BiasChoices}"
+                                          PlaceholderText="{Binding BiasPlaceholder}" MaxDropDownHeight="260"/>
+                            </Grid>
+                            <Grid Classes="row" ColumnDefinitions="150,*">
+                                <TextBlock Classes="lbl" Text="Size"/>
+                                <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding Size}" ItemsSource="{Binding SizeChoices}"
+                                          PlaceholderText="{Binding SizePlaceholder}" MaxDropDownHeight="260"
+                                          ToolTip.Tip="Both models are placed at this size: a measured one, or type fingers × unit width, 4x75um"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="hdr" Text="Load and source"/>
+                        <Grid Classes="row" ColumnDefinitions="150,*">
+                            <TextBlock Classes="lbl" Text="R_opt (Ω)"/>
+                            <TextBox Grid.Column="1" Text="{Binding Ropt}" PlaceholderText="from the I–V data's Imax"/>
+                        </Grid>
+                        <Grid Classes="row" ColumnDefinitions="150,*">
+                            <TextBlock Classes="lbl" Text="Source Z (re, im Ω)"/>
+                            <TextBox Grid.Column="1" Text="{Binding SourceZ}" PlaceholderText="conjugate match of the input"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="hdr" Text="Sections"/>
+                        <WrapPanel>
+                            <CheckBox Content="DC I–V" IsChecked="{Binding Dc}"/>
+                            <CheckBox Content="S" IsChecked="{Binding SParams}"/>
+                            <CheckBox Content="Noise" IsChecked="{Binding Noise}" IsEnabled="{Binding HasNoise}"
+                                      ToolTip.Tip="{Binding NoiseTip}" ToolTip.ShowOnDisabled="True"/>
+                            <CheckBox Content="PA classes" IsChecked="{Binding PaModes}"/>
+                        </WrapPanel>
+                        <!-- The classes follow their label directly, under the PA classes box they belong to. -->
+                        <StackPanel Classes="row" Orientation="Horizontal" Spacing="12" MinHeight="32" IsEnabled="{Binding PaModes}"
+                                    Background="Transparent" ToolTip.Tip="{Binding PaClassesTip}" ToolTip.ShowOnDisabled="True">
+                            <TextBlock Classes="lbl" Text="Classes"/>
+                            <WrapPanel VerticalAlignment="Center">
+                                <CheckBox Content="B" IsChecked="{Binding ClassB}"/>
+                                <CheckBox Content="J" IsChecked="{Binding ClassJ}"/>
+                                <CheckBox Content="J*" IsChecked="{Binding ClassJStar}"/>
+                                <CheckBox Content="F" IsChecked="{Binding ClassF}"/>
+                                <CheckBox Content="F⁻¹" IsChecked="{Binding ClassFInverse}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,14,0,0">
+            <Panel Height="32">
+                <SelectableTextBlock Text="{Binding Owner.StatusText}" TextWrapping="Wrap" FontSize="11" MaxLines="2"
+                                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Owner.StatusText}"
+                                     Foreground="{DynamicResource SystemBaseMediumColor}"
+                                     IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNullOrEmpty}}"/>
+                <SelectableTextBlock Classes="warn" Text="{Binding Problem}" TextWrapping="Wrap" FontSize="11" MaxLines="2"
+                                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Problem}"
+                                     IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            </Panel>
+            <Panel Height="32">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding Owner.IsRunning}">
+                    <ProgressBar Width="180" Minimum="0" Maximum="1" Value="{Binding Owner.Progress}"
+                                 IsIndeterminate="{Binding !Owner.ProgressKnown}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Classes="lbl" Text="{Binding Owner.TaskStage}" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="2" Content="{Binding Owner.CancelText}" Command="{Binding Owner.CancelCommand}"
+                            MinWidth="92" VerticalAlignment="Center"/>
+                </Grid>
+            </Panel>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Classes="foot" Content="Apply" Command="{Binding ApplySettingsCommand}"
+                        ToolTip.Tip="Keep these settings in the document"/>
+                <Button Classes="foot" Content="Compare" Command="{Binding CompareCommand}" IsDefault="True"/>
+                <Button Classes="foot" Content="Open" Command="{Binding OpenComparisonCommand}"
+                        ToolTip.Tip="Open the comparison in Data Display"/>
+                <Button Classes="foot" Content="Export PDF…" Command="{Binding ExportPdfCommand}"/>
+                <Button Classes="foot" Name="CloseButton" Content="Close" IsCancel="True"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

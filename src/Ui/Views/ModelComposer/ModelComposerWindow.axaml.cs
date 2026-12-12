@@ -219,6 +219,16 @@ public partial class ModelComposerWindow : Window, ICrfDocumentWindow
                                                      "Verilog-A source", "*.va", Path.GetDirectoryName(suggested));
         vm.PickPdfPath = name => PickSave(vm, "Export the report as PDF", name, "PDF", "*.pdf");
         vm.ShowReportDialog = report => new ModelReportDialog(report).ShowDialog(this);
+        vm.ShowCompareDialog = compare => new ModelCompareDialog(compare).ShowDialog(this);
+        vm.PickFolder = async title =>
+        {
+            IStorageFolder? start = vm.DocumentFolder is { } folder ? await StorageProvider.TryGetReachableFolderAsync(folder) : null;
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = title, AllowMultiple = false, SuggestedStartLocation = start,
+            });
+            return folders.Count > 0 ? folders[0].Path.LocalPath : null;
+        };
 
         vm.PropertyChanged += (_, e) =>
         {

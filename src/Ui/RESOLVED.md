@@ -43375,3 +43375,21 @@ request and not by `ContextMenu.Open`, so a headless check that opens the menu d
 other way, such as by an agent writing the folder directly, can still leave several with none named, so the menu's Open
 treats the file named after the cell, else the oldest, as the primary. A run still follows the `.ccell` only. Gates:
 `NewViewMissingSubFolderTests.ASecondViewKeepsTheFirstPrimary`, `DocumentTabContextMenuTests`.
+
+## A ComboBox SelectionBoxItemTemplate of Runs overflowed the stack on the first layout pass (2026-12-12)
+
+The Model Comparison dialog's model picker first had a `SelectionBoxItemTemplate`: a `TextBlock` of two `Run`s, the
+second with a `StringFormat`. Opening the dialog crashed with a stack overflow in the window's first measure. The
+repeating frames were a two-way binding writing a reference-type value back and forth inside a `ContentPresenter`'s
+`ApplyTemplate`. Every two-way binding in the dialog was set to `OneWay` and the crash stayed; removing the
+`SelectionBoxItemTemplate` alone fixed it. The picker now shows its two-line item template closed as well as open.
+Render a new dialog with `tools/UiSnapshot` before anything else: this showed nothing at build time.
+`UiSnapshot --cmc <doc.cmc> --compare-dialog [--compare-kit <kit>]` photographs this dialog.
+
+## Model Composer Validate: a quick run flashed every row's run button (2026-12-12)
+
+The rows' ▶ share one `ValidateOneCommand`, and an async `RelayCommand` reports itself not executable while any execution
+of it runs. A validation that took a few hundred milliseconds therefore greyed every row's button and lit it again, which
+read as every row having run. The validate and compare commands now allow concurrent executions, and the buttons grey on
+`IsBusyShown`, which a task sets only once it has run for `BusyShownAfter` (400 ms). A click meanwhile reaches `RunTask`,
+which refuses a second task on the status line as before. Gate: `ModelCompareDialogTests.ARun_GreysTheOtherRunButtons_OnlyOnceItIsSlow`.

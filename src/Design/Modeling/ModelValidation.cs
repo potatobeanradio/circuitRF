@@ -1080,12 +1080,29 @@ public static class ModelValidation
     /// </summary>
     internal static (string Set, LargeSignalConditions C)? MeasuredPaConditions(Context ctx)
     {
+        foreach (var (set, c) in MeasuredPaSets(ctx))
+        {
+            try { return (set.Name, Quiescent(ctx, set, c, set.Conditions.AmbientC ?? 25, [])); }
+            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { }
+        }
+        return null;
+    }
+
+    /// <summary>The first set <see cref="MeasuredPaConditions"/> would take, with its conditions as stated or read from its file
+    /// and no model biased for its quiescent current: what the measurement says, which needs no model. Null when there is none.</summary>
+    internal static (CmcDataSet Set, LargeSignalConditions C)? MeasuredPaStated(Context ctx) =>
+        MeasuredPaSets(ctx).Select(x => ((CmcDataSet, LargeSignalConditions)?)x).FirstOrDefault();
+
+    private static IEnumerable<(CmcDataSet Set, LargeSignalConditions C)> MeasuredPaSets(Context ctx)
+    {
         foreach (var set in ctx.Doc.DataSets.Where(s => s.Kind == DataSetKind.LargeSignal && s.Conditions.LargeSignal is
                                                         { Measurement: LargeSignalMeasurement.PowerSweep or LargeSignalMeasurement.Loadpull }))
         {
+            // A yield cannot sit in a try with a catch: the conditions are read inside it and handed out after it.
+            LargeSignalConditions c;
             try
             {
-                var c = set.Conditions.LargeSignal!;
+                c = set.Conditions.LargeSignal!;
                 if (set.Import.Format == ImportSettings.Loadpull && c.Measurement == LargeSignalMeasurement.PowerSweep)
                     c = SweepFromLoadpull(ctx, set).C;
                 else if (c.Measurement == LargeSignalMeasurement.Loadpull && set.Sources.Count > 0)
@@ -1099,11 +1116,10 @@ public static class ModelValidation
                     };
                 }
                 if (c.FrequencyHz is null || c.Vds is null || (c.Vgs is null && c.IdQuiescent is null)) continue;
-                return (set.Name, Quiescent(ctx, set, c, set.Conditions.AmbientC ?? 25, []));
             }
-            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { }
+            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { continue; }
+            yield return (set, c);
         }
-        return null;
     }
 
     private static ValidationItem PowerSweep(Context ctx, CmcDataSet set)

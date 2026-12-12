@@ -6,8 +6,8 @@
 // dropped would leave a data set measured under conditions nobody stated, and the step that needed it would
 // report it missing with the typo still sitting in the file. Pads and Network are kept as JSON and carried
 // verbatim, but validated through CmcExtrinsic (MC-4), their one reader; Steps is opaque except Steps.Current (MC-7),
-// Steps.Charge (MC-8), Steps.Thermal (MC-9), Steps.Traps (MC-10), Steps.Noise (NZ-4), MC-11's Export, Validate and Report, and
-// Steps.Passive (MC-12) and Steps.Diode (PK-6).
+// Steps.Charge (MC-8), Steps.Thermal (MC-9), Steps.Traps (MC-10), Steps.Noise (NZ-4), MC-11's Export, Validate and Report,
+// Steps.Compare (the window's Model Comparison), and Steps.Passive (MC-12) and Steps.Diode (PK-6).
 
 using System.Globalization;
 using System.Numerics;
@@ -448,6 +448,7 @@ public static class CmcFile
         CmodelExport.Validate(d);
         ModelValidation.Validate(d);
         ModelValidationReport.Validate(d);
+        ModelComparison.Validate(d);
         Passive.PassiveStep.Validate(d);
         Diode.DiodeStep.Validate(d);
     }

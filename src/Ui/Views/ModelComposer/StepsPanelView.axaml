@@ -470,7 +470,8 @@
                     <StackPanel IsVisible="{Binding IsValidateStep}" Spacing="4">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                             <TextBlock Classes="panelhdr" Text="Validation"/>
-                            <Button Grid.Column="1" Classes="tool" Command="{Binding ValidateAllCommand}" ToolTip.Tip="Run all">
+                            <Button Grid.Column="1" Classes="tool" Command="{Binding ValidateAllCommand}" ToolTip.Tip="Run all"
+                                    IsEnabled="{Binding !IsBusyShown}">
                                 <mi:MaterialIcon Kind="PlayBoxMultipleOutline" Width="16" Height="16"/>
                             </Button>
                             <Button Grid.Column="2" Classes="tool" Command="{Binding ShowTestbenchCommand}" ToolTip.Tip="Show testbench">
@@ -480,27 +481,8 @@
                                 <mi:MaterialIcon Kind="FileChartOutline" Width="16" Height="16"/>
                             </Button>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding ValidationRows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="mc:ValidationRow">
-                                    <Border Classes="card">
-                                        <StackPanel Spacing="1">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{Binding Set}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <Button Grid.Column="1" Classes="tool" Padding="3,1" ToolTip.Tip="Run this one"
-                                                        Command="{Binding $parent[UserControl].((mc:ModelComposerViewModel)DataContext).ValidateOneCommand}"
-                                                        CommandParameter="{Binding Set}">
-                                                    <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
-                                                </Button>
-                                            </Grid>
-                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Kind}"/>
-                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Tolerance}"/>
-                                            <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding Result}"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <!-- The tolerances first, then the comparison with another model, then one card per data set: what
+                             every result below is judged against is read before the results. -->
                         <Border Classes="card">
                             <StackPanel Spacing="3">
                                 <TextBlock Classes="panelhdr" Text="Tolerances"/>
@@ -517,6 +499,56 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
+                        <!-- The fit against another model (a kit's native part, another .cmodel): one more item under the data
+                             sets, configured in its dialog and run from here. -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="1">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                    <TextBlock Text="Model comparison" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="Optional: this model against another"/>
+                                    <Button Grid.Column="1" Classes="tool" Padding="3,1" Command="{Binding OpenCompareCommand}"
+                                            ToolTip.Tip="Model Comparison… — the model and conditions to compare with">
+                                        <mi:MaterialIcon Kind="TuneVariant" Width="12" Height="12"/>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="tool" Padding="3,1" Command="{Binding OpenComparisonCommand}"
+                                            IsEnabled="{Binding HasComparison}" ToolTip.Tip="Open the comparison in Data Display">
+                                        <mi:MaterialIcon Kind="OpenInNew" Width="12" Height="12"/>
+                                    </Button>
+                                    <Button Grid.Column="3" Classes="tool" Padding="3,1" Command="{Binding RunCompareCommand}"
+                                            IsEnabled="{Binding !IsBusyShown}" ToolTip.Tip="Compare">
+                                        <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Classes="lbl" FontSize="11" Text="{Binding CompareVersus}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding CompareVersus}"/>
+                                <TextBlock Classes="lbl" FontSize="11" Text="{Binding CompareConditionsText}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding CompareConditionsText}"/>
+                                <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding CompareResult}"
+                                                     IsVisible="{Binding CompareResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding ValidationRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="mc:ValidationRow">
+                                    <Border Classes="card">
+                                        <StackPanel Spacing="1">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Set}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <Button Grid.Column="1" Classes="tool" Padding="3,1" ToolTip.Tip="Run this one"
+                                                        IsEnabled="{Binding !$parent[UserControl].((mc:ModelComposerViewModel)DataContext).IsBusyShown}"
+                                                        Command="{Binding $parent[UserControl].((mc:ModelComposerViewModel)DataContext).ValidateOneCommand}"
+                                                        CommandParameter="{Binding Set}">
+                                                    <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
+                                                </Button>
+                                            </Grid>
+                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Kind}"/>
+                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Tolerance}"/>
+                                            <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding Result}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <!-- ── Export (R-mc15-8) ───────────────────────────────── -->

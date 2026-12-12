@@ -1129,12 +1129,18 @@ public static class FigureCatalog
             "The Values panel after the network fit: each value with its lock, its bounds, its tie, its scaling rule "
           + "and its standard error."),
 
-        new("model-report-dialog", DocModelComposerFixtures.ReportDialog, 600, 1130,
+        new("model-report-dialog", DocModelComposerFixtures.ReportDialog, 680, 1130,
             WindowFrame.Titled("Model Validation Report"),
             "The Model Validation Report dialog on the example: which sections to write; the S biases as a grid laid "
           + "out like the bias plane, three of them ticked along Vds = 10 V; the C–V voltages, two ticked and none "
           + "for Vgs; the PA classes with their frequency, bias and terminations, each empty field showing the value "
           + "it will take; and the load disc, the drive ladder and the compression."),
+
+        new("model-compare-dialog", DocModelComposerFixtures.CompareDialog, 600, 800,
+            WindowFrame.Titled("Model Comparison"),
+            "The Model Comparison dialog on the Process Kit example's fit: model B chosen from the kit's own models, the "
+          + "conditions taken from the large-signal measurement with each greyed field showing its measured value, the "
+          + "load and source left to their defaults, and the sections and PA classes to compare."),
 
         new("match-form-glyphs", DocMatchFixtures.FormGlyphs, 780, 150, null,
             "The five Match glyphs. A slash across a wave means that part of the spectrum is blocked; "

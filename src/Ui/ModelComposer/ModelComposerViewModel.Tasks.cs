@@ -68,6 +68,22 @@ public sealed partial class ModelComposerViewModel
 
     partial void OnIsRunningChanged(bool value) => CancelCommand.NotifyCanExecuteChanged();
 
+    /// <summary>
+    /// True once the running task has lasted <see cref="BusyShownAfter"/>, until it ends: what greys the run buttons that would
+    /// otherwise start a second task. A quick validation is over before it, so the other rows' ▶ do not flash disabled and back,
+    /// which read as every row having run. A click on one meanwhile is refused on the status line, as any second task is.
+    /// </summary>
+    [ObservableProperty] private bool _isBusyShown;
+
+    /// <summary>How long a task runs before its run buttons grey.</summary>
+    public static TimeSpan BusyShownAfter { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    private async Task ShowBusyLater(CancellationTokenSource run)
+    {
+        await Task.Delay(BusyShownAfter).ConfigureAwait(false);
+        PostToUi(() => { if (ReferenceEquals(_cts, run) && IsRunning) IsBusyShown = true; });
+    }
+
     partial void OnIsStoppingChanged(bool value)
     {
         OnPropertyChanged(nameof(CancelText));
@@ -123,6 +139,7 @@ public sealed partial class ModelComposerViewModel
         IsFileRunning = writesFile;
         _editsDuringRun.Clear();
         IsRunning = true;
+        _ = ShowBusyLater(cts);
         TaskStage = stage;
         Progress = 0;
         ProgressKnown = false;
@@ -151,6 +168,7 @@ public sealed partial class ModelComposerViewModel
             cts.Dispose();
             IsStopping = false;
             IsRunning = false;
+            IsBusyShown = false;
             IsFileRunning = false;
             _isRefresh = false;
             TaskStage = "";

@@ -2094,8 +2094,8 @@ internal static class ToolCatalog
                 new("compare", ["model", "compare"],
                     [new("path", false, "The .cmc whose large-signal measurement sets the conditions: frequency, bias (a stated Idq is drawn by each model at its own Vgs), size and the DC-IV span. Optional: without one, freq and bias (or idq with vds) are required.")],
                     [
-                        new("model",       "--model",       OptKind.Path,    "Model A: a .cmodel, or a model folder (a part placed by its own netlist)."),
-                        new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder."),
+                        new("model",       "--model",       OptKind.Path,    "Model A: a .cmodel, or a model folder (a part placed by its own netlist). Default with a .cmc: its current fit."),
+                        new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder. Default with a .cmc: the model its stored comparison (Steps.Compare) names."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <A>-vs-<B> beside the .cmc, or in the current directory with none."),
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the comparison as a PDF."),
                         new("sections",    "--sections",    OptKind.StrList, "Dc (the DC-IV comparison), SParams, PaModes, Noise."),

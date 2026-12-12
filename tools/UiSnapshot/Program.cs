@@ -200,6 +200,8 @@ string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab 
 bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
 bool cmcReportDialog = false;   // the Model Validation Report dialog on the document, its PA hints resolved
+bool cmcCompareDialog = false;  // the Model Comparison dialog on the document, its kit list and measurement read
+string? cmcCompareKit = null;   // --compare-kit <dir>: the process kit the comparison dialog lists models from
 // File ▸ Export Data… over a results folder (its .npy files are the datasources); --button picks a format.
 string? exportData = null;
 string? image = null, imageTech = null;
@@ -312,6 +314,8 @@ for (int i = 0; i < args.Length; i++)
         // shows the state an open workspace gives it (without it, the button says it needs one).
         case "--library-button": cmcLibraryButton = true; break;
         case "--report-dialog": cmcReportDialog = true; break;
+        case "--compare-dialog": cmcCompareDialog = true; break;
+        case "--compare-kit": cmcCompareKit = args[++i]; break;
         case "--image" when i + 1 < args.Length: image = Path.GetFullPath(args[++i]); break;
         case "--tech" when i + 1 < args.Length: imageTech = Path.GetFullPath(args[++i]); break;
         case "--digitise": digitise = true; break;
@@ -1384,6 +1388,19 @@ else if (cmc is not null)
         host = new CircuitRF.Ui.Views.ModelComposer.ModelImportDialog(importer);
         if (sizeGiven) { host.Width = width; host.Height = height; }
     }
+    else if (cmcCompareDialog)
+    {
+        if (cmcCompareKit is { } kitDir)
+            composer.CompareKitsSource = () => [(Path.GetFileName(Path.GetFullPath(kitDir).TrimEnd('/', '\\')), Path.GetFullPath(kitDir))];
+        var compare = new CircuitRF.Ui.ModelComposer.ModelCompareViewModel(composer);
+        Await(compare.LoadTask);
+        if (compare.SelectedModel is null && compare.Models.Count > 0) compare.SelectedModel = compare.Models[^1];
+        Console.WriteLine($"compare dialog: {compare.Models.Count} model(s), selected '{compare.SelectedModel?.Name}'; measured {compare.HasMeasured}: " +
+                          $"{compare.ConditionsNote} | frequency '{compare.FrequencyPlaceholder}', Vds '{compare.VdsPlaceholder}', " +
+                          $"bias '{compare.BiasPlaceholder}', size '{compare.SizePlaceholder}'");
+        host = new CircuitRF.Ui.Views.ModelComposer.ModelCompareDialog(compare);
+        if (sizeGiven) { host.Width = width; host.Height = height; }
+    }
     else if (cmcReportDialog)
     {
         var report = new CircuitRF.Ui.ModelComposer.ModelReportViewModel(composer);
@@ -1406,7 +1423,7 @@ else if (cmc is not null)
     }
     host.Show();
     Pump();
-    if (cmcImport is null && !cmcReportDialog)
+    if (cmcImport is null && !cmcReportDialog && !cmcCompareDialog)
     {
         if (cmcStep is not null)
             composer.SelectedStep = composer.Steps.FirstOrDefault(st => st.Name == cmcStep)

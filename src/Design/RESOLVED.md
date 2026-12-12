@@ -34592,3 +34592,30 @@ small sizes to the large ones. The network fit chose its rules on its own cost (
 size), which does not follow the full model's S error. Input capacitance too large at the small sizes and too small at
 the large ones is the signature of a gate pad scaled per finger where it scales with periphery. One-size fits across the
 family show which way each value moves with N and W.
+
+## Model Comparison from the window, and a stored comparison the verb reads (2026-12-12)
+
+The Validate step compares the document's current fit with another model, the comparison `model compare` already ran
+headlessly. What it compares with and the conditions are stored in `Steps.Compare.Settings` (`CompareSettings`,
+`ModelComparison.Settings.cs`), and `ModelComparison.Options(doc)` applies them over the report's options. The window and the
+verb both call it, so `model compare <doc.cmc>` with no `--model` and no `--versus` runs the dialog's comparison. A null
+model A in `ModelComparison.Generate` is the document's current fit, exported into its cache as validation exports it. It
+is named after the document, because the export is always called `model.cmodel`.
+
+**A document that stores no comparison leaves the report's options untouched.** "Measured" conditions clear the
+frequency and bias, so the measurement supplies them. Applying that to every document would have changed what an
+existing `model compare doc.cmc --model … --versus …` ran on a document whose report options state a frequency.
+
+**`--bias` replaces a stored `Idq`, and a flag edit keeps it.** The CLI re-parses the options from JSON when a flag
+changes one, and `Idq` and the DC-IV grid are not in the report's JSON. Without carrying them across, any flag silently
+dropped a stored quiescent current.
+
+**The dialog shows the measured conditions without running a model.** `ModelValidation.MeasuredPaStated` is the first
+half of `MeasuredPaConditions`: the set and what it states or what its file reads, with no quiescent bias found.
+`MeasuredPaConditions` now walks the same sets and still skips a set whose bias the model cannot reach and moves on, as
+before. A `yield` cannot sit in a `try` with a `catch`, so the conditions are read inside the `try` and handed out after it.
+
+**A kit's comparable models are listed by a bounded walk, not by the vendor-library index.** `ModelComparison.KitModels`
+takes every `.cmodel` in a kit's `models/` and every active three-pin model folder within five levels. The library
+index also scans every SPICE file in a library, which can be large, and the dialog needs only model folders. Gate:
+`ModelCompareDialogTests`.

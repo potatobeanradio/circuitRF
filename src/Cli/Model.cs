@@ -48,7 +48,7 @@ internal static class Model
         ("export",       "Writes the model: an Active document (or a .cmodel) as -o's extension says, .cmodel or Verilog-A .va; a Passive or Diode one as a cell (--cell)."),
         ("validate",     "Compares a model with the document's data at the measurement plane; exit 3 when a tolerance is missed."),
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
-        ("compare",      "Compares two models (--model, --versus) under the document's large-signal conditions, or with no document under --freq and --bias (or --idq, --vds): DC-IV, S at the bias, and each PA class's loadpull and power sweep, the differences drawn as contours."),
+        ("compare",      "Compares two models (--model, --versus) under the document's large-signal conditions, or with no document under --freq and --bias (or --idq, --vds): DC-IV, S at the bias, and each PA class's loadpull and power sweep, the differences drawn as contours. With a document, --model defaults to its current fit and --versus, with the conditions, to the comparison it stores."),
         ("scale",        "Chooses each network variable's periphery scaling rule from the other sizes' fitted documents (--sizes) and writes it; --dry-run writes nothing."),
         ("sweep",        "Builds a passive family from a --bench: evaluates it over each --vary key (by EM when its analysis runs by EM), writes each point's Touchstone beside the .cmc and imports them."),
     ];
@@ -633,17 +633,24 @@ internal static class Model
     /// <summary>`model compare`: two models through the same benches, under the document's large-signal conditions.</summary>
     private static int Compare(string? path, Args a, RunControl rc)
     {
-        if (a["--model"] is not { } ma) return Missing("compare", "--model", "the first model, A: a .cmodel or a model folder");
-        if (a["--versus"] is not { } mb) return Missing("compare", "--versus", "the model A is compared with, B: a .cmodel or a model folder");
+        // With a document, A defaults to its current fit and B to the model its stored comparison names (Steps.Compare) —
+        // the comparison the window's Model Comparison dialog runs.
+        var stored = path is null ? null : ModelComparison.Settings(CmcFile.Read(path));
+        string? ma = a["--model"];
+        if (ma is null && path is null) return Missing("compare", "--model", "the first model, A: a .cmodel or a model folder");
+        string? mb = a["--versus"] ?? stored?.VersusPath(path!);
+        if (mb is null) return Missing("compare", "--versus", "the model A is compared with, B: a .cmodel or a model folder");
         if (path is null)
         {
             // With no document nothing states the frequency or the bias: both are asked for, as a dialog would ask.
-            JsonRun.InputPath = Path.GetFullPath(ma);
+            JsonRun.InputPath = Path.GetFullPath(ma!);
             if (a["--freq"] is null) return Missing("compare", "--freq", "the fundamental: with no .cmc there is no large-signal measurement to take it from");
             if (a["--bias"] is null && !(a["--idq"] is not null && a["--vds"] is not null))
                 return Missing("compare", "--bias", "vgs,vds — or --idq with --vds: with no .cmc there is no measurement to take the bias from");
         }
-        if (ReportOptionsFrom(path, a, out var options) is int failed) return failed;
+        if (ReportOptionsFrom(path, a, out var options, compare: true) is int failed) return failed;
+        // A stated gate voltage replaces a stored quiescent current: the bias is one or the other.
+        if (a["--bias"] is not null && a["--idq"] is null) options = options with { Idq = null };
         if (a["--vds"] is { } vdsText)
         {
             if (!Number("--vds", vdsText, out double vd, out int r)) return r;
@@ -662,12 +669,12 @@ internal static class Model
                 return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--dciv", dcivText, "vgs0,vgs1,step,vdsmax with vgs1 above vgs0 and a positive step and vdsmax"));
             options = options with { DcivGrid = (d[0], d[1], d[2], d[3]) };
         }
-        DeviceSize? size = null;
+        DeviceSize? size = stored?.PlacedSize;
         if (a["--size"] is { } sz && (size = DeviceSizes.Parse(sz)) is null)
             return JsonRun.Fail(CliDiagnostics.ModelFlagValue("--size", sz, "fingers × unit width, 4x75um"));
-        string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelComparison.DefaultFolder(path, ma, mb);
-        var report = ModelComparison.Generate(path, Path.GetFullPath(ma), Path.GetFullPath(mb), options, size, rc);
-        return WriteReport("compare", path ?? Path.GetFullPath(ma), report, folder, a, rc);
+        string folder = a["-o"] is { } o ? Path.GetFullPath(o) : ModelComparison.DefaultFolder(path, ma ?? path!, mb);
+        var report = ModelComparison.Generate(path, ma is null ? null : Path.GetFullPath(ma), Path.GetFullPath(mb), options, size, rc);
+        return WriteReport("compare", path ?? Path.GetFullPath(ma!), report, folder, a, rc);
     }
 
     /// <summary>The report's folder, its display and its PDF — the functions the window calls — and the lines reported.</summary>
@@ -686,9 +693,10 @@ internal static class Model
     }
 
     /// <summary>The document's stored report options with the flags given applied; an exit code when a flag is refused.</summary>
-    private static int? ReportOptionsFrom(string? path, Args a, out ReportOptions options)
+    private static int? ReportOptionsFrom(string? path, Args a, out ReportOptions options, bool compare = false)
     {
-        options = path is null ? ReportOptions.Default : ModelValidationReport.Options(CmcFile.Read(path));
+        options = path is null ? ReportOptions.Default
+                : compare ? ModelComparison.Options(CmcFile.Read(path)) : ModelValidationReport.Options(CmcFile.Read(path));
         var json = options.ToJson().AsObject();
         bool changed = false;
         void Set(string key, JsonNode value) { json[key] = value; changed = true; }
@@ -724,7 +732,8 @@ internal static class Model
         }
         if (a["--compression"] is { } comp) { if (!Number("--compression", comp, out double v, out int r)) return r; Set("Compression", v); }
         if (a["--source"] is { } zs) { if (!Numbers("--source", zs, 2, out var v, out int r)) return r; Set("SourceZ", new JsonArray(v[0], v[1])); }
-        if (changed) options = ReportOptions.Parse(json, "report");
+        // Idq and the DC-IV grid are a comparison's and not stored in the report's JSON: carried across the re-read.
+        if (changed) options = ReportOptions.Parse(json, "report") with { Idq = options.Idq, DcivGrid = options.DcivGrid };
         return null;
     }
 

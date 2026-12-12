@@ -71,6 +71,7 @@ public sealed partial class ModelComposerViewModel
             RefreshTraps();
             RefreshNoise();
             RefreshValidation();
+            RefreshComparison();
             RefreshExport();
         }
         catch (Exception ex) when (ex is CmcFormatException or ModelingException) { }
@@ -875,10 +876,14 @@ public sealed partial class ModelComposerViewModel
         EditPart($"Validate: {row.Name} {text}", ModelValidation.Settings, ModelValidation.WithSettings, s with { Tolerances = t });
     }
 
-    [RelayCommand]
+    // Not disabled while running: the buttons grey on IsBusyShown, so a quick run does not flash every row (ValidateAsync
+    // refuses a second task itself).
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ValidateAll() => ValidateAsync(null);
 
-    [RelayCommand]
+    // Not disabled while running: the buttons grey on IsBusyShown, so a quick run does not flash every row (ValidateAsync
+    // refuses a second task itself).
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ValidateOne(string set) => ValidateAsync(set);
 
     /// <summary>
