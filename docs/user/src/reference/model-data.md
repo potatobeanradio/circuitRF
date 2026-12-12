@@ -638,6 +638,12 @@ for them before trusting a fit, and before publishing a model in a process kit.
   conduct beyond their drawn width. State `BasePeriphery.WidthOffset` (ΔW); the current fit of a document with
   several sizes reports the ΔW its sizes follow. Read it at moderate power: the largest sizes' self-heating lowers
   their current too, and an offset read at full power comes out too large.
+- **One charge core scaled by periphery has to suit every size.** A charge fitted at the base size alone and scaled
+  carries any error in the network's size rules into every other size: check the S validation size by size, not only at
+  the base. When fitting the charges on all sizes at once improves the small sizes and worsens the large ones, the
+  charges are not the problem: a network rule is. Input capacitance too large at the small sizes and too small at the
+  large ones points at the gate pad's rule. Compare each value's rule with the values that one-size fits give across the
+  family.
 - **The largest sizes heat most.** At the same power per millimetre a larger device runs hotter, so an isothermal
   model fitted at a small base size over-predicts the largest sizes' current at high drain voltage. Choose a base
   size in the middle of the family, or give the model self-heating.
@@ -680,6 +686,10 @@ for them before trusting a fit, and before publishing a model in a process kit.
   current times the resistor. A model that then matches has the right channel and the wrong gate current. Common-gate
   DC data cannot resolve the gate current that flows while the channel conducts at a high drain voltage, so a model
   fitted to it can still under-predict the rectified current at the highest drive.
+- **Validate a switch in the fixture its data were taken in.** Data measured through a gate-bias resistor is graded
+  against the model with that resistor in place: the fit document's own export keeps it. A model exported for designers
+  with the resistor removed, so they can bias the gate through their own, reads DC errors as large as the whole current
+  range against the same data. Report on the first; ship the second.
 - **Read the DC item's worst line, not only its overall RMS.** One line far off on a set with a wide current range moves
   the set's RMS very little: a whole drain-voltage line 50 mA out on a 400 mA set still reads about 2 %. Validation
   reports each set's worst line beside its RMS and grades both against the same tolerance.
@@ -689,6 +699,28 @@ for them before trusting a fit, and before publishing a model in a process kit.
   slight difference in loss then reads as a VSWR of several. Validation reports measured reflections above 0.95
   apart from the graded largest, and a model reflection above 1 (an active model) as an unbounded VSWR. Judge a fit
   by the graded figures, and look at a model reflection above 1 at once.
+
+**Noise**
+
+- **NFmin alone does not validate a noise model.** A lossless network at the input changes Rn and Γopt but leaves
+  NFmin as it was, so a model can match NFmin closely with Rn tens of per cent off and Γopt somewhere else. Grade all
+  three (the report's Noise section does). A comparison that shows only NFmin has not tested Rn or Γopt, and a noise
+  temperature fitted to NFmin alone comes out far too high, with an Rn several times the measured one.
+- **Bias each noise file at its measured drain current** (its line's `Id=` token), not at its gate voltage. The model's
+  threshold differs from the noise sample's by tens of millivolts, which near pinch-off is a large change of current and
+  of noise.
+- **Check the data's noise correlation before adding noise terms.** From each row, Gcor = (Fmin − 1)/(2·Rn) − Gopt, with
+  Gopt the real part of Yopt, and 4·Rn·Gopt·T0/Tmin = 2·Gopt/(Gopt + Gcor). A device whose noise is a gate source and a
+  drain source, with any uncorrelated noise added, keeps this at or below 2. Measured data above 2 has a negative Gcor,
+  and then:
+  - noise added in series with the gate, or across the drain, cannot bring a low Rn up without raising NFmin and moving
+    Γopt first: uncorrelated noise only pulls Gcor toward zero;
+  - noise in the source lead, which both the input and the output loop pass through, does give a negative Gcor. Model it
+    as the source access resistance running hotter than the device (a `Vnoise` in series with Rs, its density
+    √(4k·ΔT·Rs)), and fit ΔT to Rn with NFmin and Γopt watched.
+- **A narrow hump in a measured Rn, with Gcor dipping at the same frequencies, is often the extraction's own.** Rn and
+  Gcor trade against each other in a tuner extraction with NFmin unchanged. No white noise source follows it; fit the
+  trend across the band, not the hump.
 
 **Validating large signal**
 

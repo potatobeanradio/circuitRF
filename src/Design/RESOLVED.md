@@ -34568,3 +34568,27 @@ model in a comparison see the same bench, bias match and size. A side whose devi
 noise, which plotted beside a real noise model reads as a model that is merely quiet. Its pairs are not formed and its
 scorecard row is NotTested. A comparison with no noise measurements gets the report's grey row too, so tests that list a
 comparison's sections exactly now include `Noise`.
+
+**A device's measured noise can be out of reach of every gate-plus-drain noise model, and the cause is the correlation.**
+Grading a compiled device against measured noise parameters, NFmin agreed and Rn read tens of per cent low at every
+bias. Adding white noise in series with the gate, or across the drain, could not close it: each raised NFmin and moved
+Γopt well before Rn came right. The data's own correlation explains why. With Gcor = (Fmin − 1)/(2·Rn) − Gopt, the
+quantity 4·Rn·Gopt·T0/Tmin equals 2·Gopt/(Gopt + Gcor). For any intrinsic gate and drain source (correlated or not, the
+correlation being reactive) plus uncorrelated additions it stays at or below 2. The data sat above 2 through most of the
+band, i.e. Gcor was negative, which uncorrelated noise can only pull toward zero. Noise in the source lead enters both
+loops at once and does produce a negative Gcor: an excess temperature on the source access resistance (a `Vnoise` in
+series with it) brought Rn to within its spread at the cost of a few hundredths of a dB of NFmin. Two lessons for
+anyone grading noise:
+- NFmin is invariant under a lossless input network, so a comparison of NFmin alone cannot see an Rn or Γopt error.
+  The report grades all three for that reason.
+- Compute the ratio from the data before choosing a noise term to fit. Above 2, only a common-lead source can reach it.
+  A narrow Rn hump with a Gcor dip at the same frequencies is usually the tuner extraction trading Rn for Gcor and
+  is not worth modelling.
+
+**A family whose charges improve the small sizes and spoil the large ones when fitted on every size has a wrong network
+rule, not a wrong charge.** One base charge core is scaled by periphery. Fitted at the base alone, it carries the
+network's size errors into the other sizes. Refitted on every size, it averages them, and the S error moves from the
+small sizes to the large ones. The network fit chose its rules on its own cost (cold points and a few active points per
+size), which does not follow the full model's S error. Input capacitance too large at the small sizes and too small at
+the large ones is the signature of a gate pad scaled per finger where it scales with periphery. One-size fits across the
+family show which way each value moves with N and W.

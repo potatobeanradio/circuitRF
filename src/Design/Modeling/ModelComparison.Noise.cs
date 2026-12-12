@@ -60,7 +60,7 @@ public static partial class ModelComparison
         {
             int k = compared[j];
             var bk = biases[k];
-            var freq = new Axis("freq", [.. bk.Rows.Select(r => r.Hz)]);
+            var freq = new Axis("freq", [.. bk.Rows.Select(r => r.Hz)], "Hz");
             void Add(string tag, TwoPortNoise[] p)
             {
                 data.Add($"b{j}.NFmin.{tag}", new DataCube([freq], [.. p.Select(x => x.NFminDb)]));

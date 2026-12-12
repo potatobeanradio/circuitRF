@@ -77,7 +77,7 @@ public static partial class ModelValidationReport
         {
             int k = compared[j];
             var b = biases[k];
-            var freq = new Axis("freq", [.. b.Rows.Select(r => r.Hz)]);
+            var freq = new Axis("freq", [.. b.Rows.Select(r => r.Hz)], "Hz");
             var mk = model[k]!;
             Complex[] gm = [.. b.Rows.Select(r => On50(r.P))], gf = [.. mk.Select(On50)];
             data.Add($"b{j}.NFmin.meas", new DataCube([freq], [.. b.Rows.Select(r => r.P.NFminDb)]));
