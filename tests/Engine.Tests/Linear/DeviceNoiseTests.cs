@@ -317,4 +317,50 @@ public sealed class DeviceNoiseTests(ITestOutputHelper output)
         Assert.All(device, c => Assert.True(c.NoiseOff, c.InstancePath));
         Assert.DoesNotContain(nl.Components, c => c.NoiseOff && !c.InstancePath.StartsWith("X1.", StringComparison.Ordinal));
     }
+
+    private const string Wrapped = """
+        define Inner (a b)
+          R:RI a b R=100
+        end Inner
+        define Part (a b)
+          R:R1 a m R=10
+          Inner:XI m b
+        end Part
+        """;
+
+    /// <summary>Noise=no on a cell instance quiets every element the cell elaborates to, nested cells included, as it quiets a
+    /// composed FET: a device delivered as a cell is switched by the same key as one delivered as a ComposedFET.</summary>
+    [Fact]
+    public void CellInstance_NoiseNo_QuietsEveryElementItElaboratesTo()
+    {
+        using var nl = Elaborate(Wrapped + """
+
+            Port:P1  p1 0  Num=1 Z=50 Ohm
+            Part:X1  p1 0  Noise=no
+            R:R2  p1 0  R=1k
+            """);
+        var device = nl.Components.Where(c => c.InstancePath.StartsWith("X1.", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, device.Count);
+        Assert.All(device, c => Assert.True(c.NoiseOff, c.InstancePath));
+        Assert.False(nl.Components.Single(c => c.InstancePath == "R2").NoiseOff);
+    }
+
+    /// <summary>A cell that declares Noise as its own parameter keeps it: the override binds that parameter and the switch is
+    /// not taken.</summary>
+    [Fact]
+    public void CellDeclaringNoise_KeepsItAsItsParameter()
+    {
+        using var nl = Elaborate("""
+            define Part (a b)
+              parameters Noise=1
+              R:R1 a b R=10*Noise
+            end Part
+
+            Port:P1  p1 0  Num=1 Z=50 Ohm
+            Part:X1  p1 0  Noise=3
+            """);
+        var r = nl.Components.Single(c => c.InstancePath == "X1.R1");
+        Assert.False(r.NoiseOff);
+        Assert.Equal(30.0, r.Parameters["R"].AsReal(), 9);
+    }
 }

@@ -224,7 +224,9 @@ Use it for a resistor that stands in for an instrument's load, or one that is pa
 physical resistor. The part is not named in the warning, because the statement is yours. `Noise=yes`, the
 default, leaves the part as noisy as its model. The key is accepted on every part: on a `Mutual` or any
 of the inductors it couples it quiets the whole coupled group, and on a port, a source or a probe it does
-nothing (`check` says so, as `check.noise.inert-switch`). In the parameter editor it is the **Noise** check
+nothing (`check` says so, as `check.noise.inert-switch`). On an instance of a cell (a subcircuit, or a kit's
+native part) it quiets every part the cell is made of, nested cells included, as it quiets a ComposedFET's core
+and network; a cell that declares a parameter named `Noise` keeps that parameter instead. In the parameter editor it is the **Noise** check
 box in the part's own list. Its show-on-schematic box draws it on the symbol, and is off by default.
 
 #### Which part sets the noise {#sp-noise-parts}

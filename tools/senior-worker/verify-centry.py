@@ -4,7 +4,8 @@
 
 Everything here is a property of a RUNNING worker talking the device-worker protocol: the model's
 entry run against the host context, the map file's bindings, branch currents and charges turned into
-per-pin values and Jacobians, and a fault that fails one evaluation and leaves the worker serving.
+per-pin values and Jacobians, noise outputs served as noise sources, and a fault that fails one evaluation
+and leaves the worker serving.
 Exit 0 when every check passes.
 """
 
@@ -97,6 +98,10 @@ def main():
     check("a model's parameters are its parameter table",
           [p["name"] for p in d.get("params", [])] == ["Is", "N", "Cj", "Gm", "Go"])
 
+    check("describe lists the model's noise sources between its terminals' nodes",
+          d.get("noise") == [{"name": "N_thermal", "nodes": [2, 1]}, {"name": "N_shot", "nodes": [0, 1]}],
+          str(d.get("noise")))
+
     r, _ = w.call({"cmd": "defaults", "typeId": "CRF_CENTRY_DIODE"})
     got = {p["name"]: p["value"] for p in r.get("params", [])}
     check("defaults come from the map file", got == defaults, str(got))
@@ -133,6 +138,30 @@ def main():
             cerr = max(cerr, abs(C0[i][j] - cfd) / max(1e-15, abs(cfd)))
     check("G is dI/dV, both controls stamped (worst %.1e)" % gerr, gerr < 1e-5)
     check("C is dQ/dV (worst %.1e)" % cerr, cerr < 1e-5)
+
+    # Noise: the densities the evaluation writes, the same at every frequency, per bias in a batch.
+    kB, q = 1.380649e-23, 1.602176634e-19
+    def noise_expected(v):
+        i1 = expected(v, 2e-14)[0][0]
+        return [4 * kB * 300 * 0.002, 2 * q * abs(i1)]
+    freqs = [1e6, 1e9, 2e10]
+    v = [0.65, 0.0, 1.0]
+    r, b = w.call({"cmd": "noise", "handle": h, "freqCount": 3}, struct.pack("<6d", *(v + freqs)))
+    got = struct.unpack("<%dd" % (len(b) // 8), b)
+    want = noise_expected(v) * 3
+    err = max(abs(a - e) / e for a, e in zip(got, want)) if len(got) == len(want) else 1.0
+    check("noise: sourceCount 2, one density per source per frequency, the model's own (worst %.1e)" % err,
+          r.get("sourceCount") == 2 and r.get("freqCount") == 3 and err < 1e-12, str(r))
+    states = [[0.6, 0.0, 1.0], [0.7, 0.05, 1.5]]
+    r, b = w.call({"cmd": "noise_batch", "handle": h, "count": 2, "freqCount": 2},
+                  struct.pack("<8d", *(states[0] + states[1] + [1e9, 2e9])))
+    got = struct.unpack("<%dd" % (len(b) // 8), b)
+    want = [x for st in states for x in noise_expected(st) * 2]
+    err = max(abs(a - e) / e for a, e in zip(got, want)) if len(got) == len(want) else 1.0
+    check("noise_batch: each state's densities at each frequency, state-major (worst %.1e)" % err,
+          r.get("count") == 2 and err < 1e-12, str(r))
+    r, _ = w.call({"cmd": "noise", "handle": h, "freqCount": 2}, struct.pack("<4d", 0.6, 0.0, 1.0, 1e9))
+    check("a noise payload of the wrong length is refused", r.get("ok") is False, str(r))
 
     r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_TRAP", "params": {}})
     check("a model that calls an unbound slot still creates", r.get("ok") is True, str(r))

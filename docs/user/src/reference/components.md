@@ -307,6 +307,38 @@ circuit at every frequency other than DC.
 
 {{table: components/Idc}}
 
+### Noise Current Source (Inoise) {#inoise}
+
+{{symbol: inoise}}
+
+A white noise current between its two pins. `I` is the rms density in A/√Hz, so its single-sided density is
+`I²` A²/Hz at every frequency. To the signal it is an open circuit: it changes no S-parameter, bias or waveform,
+and only the [S-parameter noise analysis](simulations.html#sp-noise) and harmonic-balance noise see it. Its density
+does not follow any temperature. Use it for a noise a model's elements do not carry, such as a measured excess
+noise, or a noise current element in a netlist written for another simulator. `Noise=no` silences it.
+
+```text
+Inoise:N1  g 0  I=2 pA
+```
+
+{{table: components/Inoise}}
+
+### Noise Voltage Source (Vnoise) {#vnoise}
+
+{{symbol: vnoise}}
+
+A white noise voltage in series between its two pins. `V` is the rms density in V/√Hz, so its single-sided
+density is `V²` V²/Hz at every frequency. To the signal it is a short at DC and at every frequency, so it can be
+placed in series with whatever its noise belongs to without changing the circuit. Only the noise analyses see it,
+and `Noise=no` silences it. Two of them in a loop with nothing else, or one across an ideal voltage source, make
+the circuit unsolvable, as two ideal voltage sources would.
+
+```text
+Vnoise:N2  d x  V=3 nV
+```
+
+{{table: components/Vnoise}}
+
 ### Tone Source (VTone) {#tonesource}
 
 {{symbol: tone-source}}

@@ -523,6 +523,8 @@ public static class SymbolPortDefs
             case SymbolKind.VPulse: case SymbolKind.VPwl: case SymbolKind.VExp: case SymbolKind.VSffm: case SymbolKind.VExpr:
             case SymbolKind.IPulse: case SymbolKind.IPwl: case SymbolKind.IExp: case SymbolKind.ISffm: case SymbolKind.IExpr:
             case SymbolKind.Idc:
+            case SymbolKind.Inoise:
+            case SymbolKind.Vnoise:
             case SymbolKind.P1Tone:
             case SymbolKind.PnTone:
             case SymbolKind.ModSource:

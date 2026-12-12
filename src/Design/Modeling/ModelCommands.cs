@@ -454,6 +454,9 @@ public static partial class ModelCommands
             case "diode":
                 if (m is not null) throw new ModelingException(step, "the diode step has no method; it fits the Diode component's card and the extrinsics round it.");
                 return doc;
+            case "noise":
+                if (m is not null) throw new ModelingException(step, "the noise step has no method; it fits Td, and Tg when the data separates them.");
+                return doc;
             default:
                 throw new ModelingException(step, $"it is not a step; the steps are {string.Join(", ", Steps)} and all.");
         }

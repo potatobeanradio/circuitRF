@@ -1130,6 +1130,14 @@ public sealed partial class Elaborator
                     resolvedNodes = [..resolvedNodes, nBlock, nBias, nOuter];
                 }
 
+                // Vnoise: its gyrator's second port runs from one internal node to ground (NoiseVoltageModel), so the
+                // two nets drawn become [+, −, internal, ground].
+                if (model is NoiseVoltageModel && resolvedNodes.Length == 2)
+                {
+                    int nInt = netlist.Nodes.GetOrAssign($"__vnoise_{childPath}_int");
+                    resolvedNodes = [resolvedNodes[0], resolvedNodes[1], nInt, 0];
+                }
+
                 // P1Tone: mint one internal node (junction between V-source and Z_Port).
                 if (inst.Reference.Equals("P1Tone", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1401,6 +1409,14 @@ public sealed partial class Elaborator
                 for (int i = 0; i < Math.Min(subCell.Ports.Count, inst.NetBindings.Count); i++)
                     subPortMap[subCell.Ports[i]] = ResolveNet(inst.NetBindings[i]);
 
+                // Noise=no on a cell instance quiets every element the cell elaborates to, as it quiets a composed FET's
+                // core and network, so a device delivered as a cell (a kit's native part around an external model) is
+                // switched by the same key as one delivered as a ComposedFET. A cell that declares Noise itself keeps it.
+                bool cellNoiseOff = false;
+                if (!subCell.Parameters.Any(p => p.Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase))
+                    && !subCell.Variables.Any(v => v.Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase)))
+                    inst = TakeNoiseSwitch(inst, childPath, out cellNoiseOff, out _);
+
                 // A corner selection (brief vendorlib-13 R-vl13-2d): the corner's values become the cell's defaults
                 // for this instance, so an explicit override still wins; the selector itself binds nothing.
                 var (cornered, cornerOverrides) = CellCorner.Apply(subCell, inst.Overrides, childPath);
@@ -1414,7 +1430,9 @@ public sealed partial class Elaborator
                 WarnUnreadOverrides(inst, subCell, childPath, netlist);
                 RecordLimits(cornered, childPath, subPortMap, subScope);
 
-                FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist);
+                if (cellNoiseOff) _noiseOffDepth++;
+                try { FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist); }
+                finally { if (cellNoiseOff) _noiseOffDepth--; }
             }
         }
     }

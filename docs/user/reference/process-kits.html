@@ -474,6 +474,10 @@ against the same measurements shows where each one is better.</p>
 <td><code>model report &lt;device&gt;.cmc --model &lt;native part folder&gt;</code>: DC, S-parameters and large signal against measurement</td>
 </tr>
 <tr>
+<td>Give it the model's noise, and check it</td>
+<td><a href="model-library-format.html#worker">Noise</a>: turn the library's noise switch on in the map, make stand-ins for the foundry tool's ideal elements noiseless, and check the temperature a source sees</td>
+</tr>
+<tr>
 <td>Compare it with the fitted model on the same benches</td>
 <td><code>model compare &lt;device&gt;.cmc --model &lt;fitted .cmodel&gt; --versus &lt;native part folder&gt;</code></td>
 </tr>

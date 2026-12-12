@@ -317,6 +317,26 @@ model was given, tagged `(default)`, `(temperature)` or `(celsius)` when the ins
 through on the `ExtDevice` line (`NOF=N UGW=W`). Component Parameters then scales the device, and so does every
 linear element of the network around the core whose value the `.cnl` writes as an expression in `N` and `W`.
 
+**Noise.** A compiled model may declare noise outputs: current noise sources between two of its terminals, whose
+single-sided densities (A²/Hz) its evaluation writes. `centry_worker` lists them when the part is described and
+serves them to the [S-parameter noise analysis](simulations.html#sp-noise) and to harmonic-balance noise, at the
+bias the analysis asks for. A thermal source carries no frequency, so its density is the same at every frequency.
+Three things to check when you build such a part:
+
+- **The library's own noise switch.** Many libraries compute their noise only when a parameter turns it on, and
+  default it off. Give that parameter the value that turns it on in the map's `defaults`. With it off, every
+  density is zero and the part is silently quieter than its model. The part's user switches noise with the
+  `Noise=yes|no` every part takes, on the part instance, which quiets the whole part, network included.
+- **Elements that stand in for one of the foundry tool's ideal elements.** The network around the core may need
+  an element of the foundry's tool that circuitRF builds from parts, such as an ideal delay made of a 1 Ω input
+  resistor and a delayed controlled source. The real element is noiseless, so give the stand-in resistor
+  `Noise=no`. Left noisy, its thermal noise lands on the device's own current path and can raise NFmin by
+  several decibels.
+- **Temperature.** A source's density follows the temperature the core is given. To confirm a `celsius` argument
+  reaches it correctly, evaluate the part at two temperatures and divide a resistive source's density by 4k·g of
+  the branch it sits across: the result should be the device temperature in kelvin, or a fixed multiple of it
+  when the model adds excess noise by design. A result near the Celsius number means the conversion is wrong.
+
 **Grading it.** `circuitrf model validate fet.cmc --model <the part folder>` grades the part against measured
 data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's
 pins. If the measurement had a resistor the part does not, such as a gate-bias resistor in the test structure,

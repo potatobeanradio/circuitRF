@@ -598,6 +598,76 @@ circuit at every frequency other than DC.</p>
 <tbody>
 <tr><td>Idc</td><td><code>1</code></td><td>mA</td><td>shown</td><td>The DC current, A, delivered into +. Constant in every analysis; an open at every frequency but DC.</td></tr>
 </tbody></table>
+<h3 id="inoise">Noise Current Source (Inoise)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.57 84.32L116.57 71.57" /><path fill="#2D14C3" d="M116.57 65.19L112.64 72.55L120.49 72.55L116.57 65.19Z" /><text fill="#2D14C3" transform="translate(124.9 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="98.21, 104.55, 113.37, 121.82, 125.94, 133.43" y="172.32">
+			Inoise
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.57 84.32L116.57 71.57" /><path fill="#9684FA" d="M116.57 65.19L112.64 72.55L120.49 72.55L116.57 65.19Z" /><text fill="#9684FA" transform="translate(124.9 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="98.21, 104.55, 113.37, 121.82, 125.94, 133.43" y="172.32">
+			Inoise
+	</text></svg></span>
+</span><figcaption>Inoise</figcaption></figure>
+<p>A white noise current between its two pins. <code>I</code> is the rms density in A/√Hz, so its single-sided density is
+<code>I²</code> A²/Hz at every frequency. To the signal it is an open circuit: it changes no S-parameter, bias or waveform,
+and only the <a href="simulations.html#sp-noise">S-parameter noise analysis</a> and harmonic-balance noise see it. Its density
+does not follow any temperature. Use it for a noise a model's elements do not carry, such as a measured excess
+noise, or a noise current element in a netlist written for another simulator. <code>Noise=no</code> silences it.</p>
+<pre><code class="language-text">Inoise:N1  g 0  I=2 pA
+</code></pre>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>+</td></tr>
+<tr><td>2</td><td>−</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. A noise source has no sign: its density is the same whichever way round it is placed.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<tbody>
+<tr><td>I</td><td><code>1</code></td><td>pA</td><td>shown</td></tr>
+</tbody></table>
+<h3 id="vnoise">Noise Voltage Source (Vnoise)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><text fill="#D26328" transform="translate(116.57 68.63)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#2D14C3" transform="translate(116.57 81.38)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#2D14C3" transform="translate(125.39 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="96.59, 106.16, 114.98, 123.43, 127.55, 135.04" y="172.32">
+			Vnoise
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><text fill="#F58C4B" transform="translate(116.57 68.63)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#9684FA" transform="translate(116.57 81.38)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#9684FA" transform="translate(125.39 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="96.59, 106.16, 114.98, 123.43, 127.55, 135.04" y="172.32">
+			Vnoise
+	</text></svg></span>
+</span><figcaption>Vnoise</figcaption></figure>
+<p>A white noise voltage in series between its two pins. <code>V</code> is the rms density in V/√Hz, so its single-sided
+density is <code>V²</code> V²/Hz at every frequency. To the signal it is a short at DC and at every frequency, so it can be
+placed in series with whatever its noise belongs to without changing the circuit. Only the noise analyses see it,
+and <code>Noise=no</code> silences it. Two of them in a loop with nothing else, or one across an ideal voltage source, make
+the circuit unsolvable, as two ideal voltage sources would.</p>
+<pre><code class="language-text">Vnoise:N2  d x  V=3 nV
+</code></pre>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>+</td></tr>
+<tr><td>2</td><td>−</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. A noise source has no sign: its density is the same whichever way round it is placed.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<tbody>
+<tr><td>V</td><td><code>1</code></td><td>nV</td><td>shown</td></tr>
+</tbody></table>
 <h3 id="tonesource">Tone Source (VTone)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M111.42 75L112.28 76.67L113.14 78.17L113.99 79.36L114.85 80.13L115.71 80.39L116.57 80.13L117.43 79.36L118.28 78.17L119.14 76.67L120 75L120.86 73.33L121.72 71.83L122.58 70.64L123.43 69.87L124.29 69.61L125.15 69.87L126.01 70.64L126.87 71.83L127.72 73.33L128.58 75" /><text fill="#D26328" transform="translate(113.87 43.13)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
@@ -8728,6 +8798,8 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#tonesource">VTone</a></td><td>ToneSource</td><td>Sources</td></tr>
 <tr><td><a href="#currenttonesource">ITone</a></td><td>CurrentToneSource</td><td>Sources</td></tr>
 <tr><td><a href="#idc">Idc</a></td><td>Idc</td><td>Sources</td></tr>
+<tr><td><a href="#inoise">Inoise</a></td><td>Inoise</td><td>Sources</td></tr>
+<tr><td><a href="#vnoise">Vnoise</a></td><td>Vnoise</td><td>Sources</td></tr>
 <tr><td><a href="#vswitch">VSwitch</a></td><td>VSwitch</td><td>Sources</td></tr>
 <tr><td><a href="#vpulse">V_Pulse</a></td><td>VPulse</td><td>Sources</td></tr>
 <tr><td><a href="#vpwl">V_PWL</a></td><td>VPwl</td><td>Sources</td></tr>

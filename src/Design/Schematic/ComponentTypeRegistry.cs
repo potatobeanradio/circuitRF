@@ -274,6 +274,13 @@ public static class ComponentTypeRegistry
             SearchTerms: ["Expression", "I_Expr", "behavioural", "time", "transient", "current"]),
         [SymbolKind.Idc] = new("Idc", "I", Category: ComponentCategory.Sources,
             SearchTerms: ["Idc", "DC current", "current source", "bias", "I"]),
+        // The white noise sources: seen only by the noise analyses, an open circuit and a short to everything else.
+        [SymbolKind.Inoise] = new("Inoise", "N", Category: ComponentCategory.Sources,
+            SearchTerms: ["Inoise", "noise", "noise current", "current noise", "white noise", "shot noise", "A/rtHz"],
+            IsCommon: false),
+        [SymbolKind.Vnoise] = new("Vnoise", "N", Category: ComponentCategory.Sources,
+            SearchTerms: ["Vnoise", "noise", "noise voltage", "voltage noise", "white noise", "V/rtHz"],
+            IsCommon: false),
         // brief-trn-3 — the voltage-controlled switch, under Sources beside the controlled sources ("S", the dialect's letter).
         [SymbolKind.VSwitch] = new("VSwitch", "S", Category: ComponentCategory.Sources,
             SearchTerms: ["VSwitch", "switch", "voltage-controlled switch", "VSWITCH", "Ron", "Roff", "transient", "converter"]),
@@ -1395,6 +1402,9 @@ public static class ComponentTypeRegistry
         SymbolKind.IPulse or SymbolKind.IPwl or SymbolKind.IExp or SymbolKind.ISffm or SymbolKind.IExpr or SymbolKind.Idc =>
             "A positive value is delivered INTO the + terminal and drawn out of the −, as the arrow on the + lead shows.",
 
+        SymbolKind.Inoise or SymbolKind.Vnoise =>
+            "A noise source has no sign: its density is the same whichever way round it is placed.",
+
         SymbolKind.P1Tone or SymbolKind.PnTone or SymbolKind.ModSource =>
             "+ is the RF output and − the reference, normally ground — Term's own convention, since "
           + "this is a source with Term's internal resistance in front of it. The source's internal "
@@ -1457,6 +1467,8 @@ public static class ComponentTypeRegistry
         SymbolKind.ISffm         => "I_SFFM",
         SymbolKind.IExpr         => "I_Expr",
         SymbolKind.Idc           => "Idc",
+        SymbolKind.Inoise        => "Inoise",
+        SymbolKind.Vnoise        => "Vnoise",
         SymbolKind.VSwitch       => VSwitchModel.TypeName,
         SymbolKind.Vccs          => "VCCS",
         SymbolKind.Vcvs          => "VCVS",
@@ -1746,6 +1758,8 @@ public static class ComponentTypeRegistry
         or SymbolKind.FetCurtice or SymbolKind.FetCurticeCubic or SymbolKind.FetStatz or SymbolKind.FetMaterka
         or SymbolKind.FetAngelov or SymbolKind.PFetCurtice or SymbolKind.PFetStatz or SymbolKind.PFetMaterka
         or SymbolKind.ComposedFET
+        // The noise sources: their whole purpose.
+        or SymbolKind.Inoise or SymbolKind.Vnoise
         // A source with an impedance (brief NZ-7 follow-up): noiseless by default, its impedance thermal in an envelope run
         // when ticked (NoiseSwitchDefault).
         or SymbolKind.P1Tone or SymbolKind.PnTone or SymbolKind.ModSource;
@@ -3390,6 +3404,8 @@ public static class ComponentTypeRegistry
             case SymbolKind.VExpr:      return [new("Expr", "\"sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
             case SymbolKind.IExpr:      return [new("Expr", "\"1e-3*sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
             case SymbolKind.Idc:        return [new("Idc", "1", "mA", true, UnitDimension.Current)];
+            case SymbolKind.Inoise:     return [new("I", "1", "pA", true, UnitDimension.Current)];
+            case SymbolKind.Vnoise:     return [new("V", "1", "nV", true, UnitDimension.Voltage)];
             // brief-trn-3 — the switch's four; Hyst and TransitionPoints are added by hand when wanted.
             case SymbolKind.VSwitch:    return [new("Ron", "1", "Ω", true, UnitDimension.Resistance),
                                                 new("Roff", "1", "GΩ", true, UnitDimension.Resistance),
@@ -5096,6 +5112,8 @@ public static class ComponentTypeRegistry
             case "VTONE":  kind = SymbolKind.ToneSource;    return true;
             case "ITONE":  kind = SymbolKind.CurrentToneSource; return true;
             case "IDC":    kind = SymbolKind.Idc;           return true;
+            case "INOISE": kind = SymbolKind.Inoise;        return true;
+            case "VNOISE": kind = SymbolKind.Vnoise;        return true;
             case "VCCS":
             case "G":      kind = SymbolKind.Vccs;          return true;
             case "MIXER":

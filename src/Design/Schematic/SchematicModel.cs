@@ -787,6 +787,14 @@ public enum SymbolKind
     /// X[i]/Y[i], and one pin per PinX[k] row at PinX/PinY, PinW wide, facing PinDir. No circuit model unless Model is
     /// open, which leaves its pins open. Appended so no existing kind's ordinal moves.</summary>
     MShape,
+    /// <summary>White noise current source (engine "Inoise"): I, the rms density in A/√Hz, between + (0,−200) and − (0,+200).
+    /// An open circuit to the signal; seen only by the noise analyses. A circle holding a current arrow and an "n".
+    /// Appended so no existing kind's ordinal moves.</summary>
+    Inoise,
+    /// <summary>White noise voltage source in series (engine "Vnoise"): V, the rms density in V/√Hz, between + (0,−200) and
+    /// − (0,+200). A short to the signal; seen only by the noise analyses. A circle holding + and − and an "n". Appended so
+    /// no existing kind's ordinal moves.</summary>
+    Vnoise,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

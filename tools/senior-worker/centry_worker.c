@@ -7,10 +7,12 @@
  * evaluation function, and declares its nonlinear branches: for each, the two terminals it flows
  * between, whether it is a current or a charge, and the terminal pairs whose voltages control it.
  * The evaluation function, given those control voltages, writes every branch's value and its
- * derivative with respect to every control.
+ * derivative with respect to every control. A model may also declare NOISE outputs, each a current
+ * noise source between two terminals: the evaluation writes its single-sided density, A^2/Hz, into a
+ * row of the state's result block, and the worker serves it through the protocol's noise commands.
  *
  * This worker hosts exactly that and serves the result over circuitRF's device-worker protocol
- * (describe / create / eval / destroy / shutdown; see tools/DeviceWorkerExample/README.md): each
+ * (describe / create / eval / noise / noise_batch / defaults / destroy / shutdown; see tools/DeviceWorkerExample/README.md): each
  * model is a device with one pin per terminal, and the worker turns branch values into the per-pin
  * currents, charges and Jacobians the protocol carries. Nothing about any model is compiled in --
  * the terminals, branches, controls and parameters all come from the model's own entry.
@@ -282,12 +284,20 @@ typedef long (MSABI *model_fn)(void* state);
 
 #define MAX_MODELS 256
 #define MAX_PARAMS 128
+#define MAX_NOISE  32
+/* A noise source: a current noise between terminals np and nn (1-based; 0 is the ground reference),
+ * whose density is the value of its noise output, at (row, col) of the evaluation's result block. */
+typedef struct { void* out; char name[64]; int np, nn; int row, col; } NoiseSrc;
+
 typedef struct {
     const char* name;
     entry_fn    entry;
     int         pins;                    /* the terminal signature's length */
     int         nparams;
     const char* param[MAX_PARAMS];
+    /* the noise sources its entry declares, found once at describe: -1 until then, -2 when the entry failed */
+    int nnoise;
+    NoiseSrc noise[MAX_NOISE];
 } Model;
 static Model g_model[MAX_MODELS];
 static int   g_nmodel;
@@ -303,6 +313,9 @@ static int   g_nmodel;
  *   0x100  a handle on element k: (ctx, k, ...)                   -> an object standing for element k
  *   0x128  declare a branch:      (a handle on its element, -, -, name, n+, n-, ncontrols, then
  *          (c+, c-) per control)
+ *   0x138  declare a noise source:  (a handle on its element, -, -, name, n+, n-, its noise output, then
+ *          keyword/value settings this worker does not read). The source's density is the output's
+ *          value, which the evaluation writes into the result block (see the evaluation state).
  *   0x1b8  bind an output to an element: (ctx, output, a handle on the element). The branch of that
  *          element then carries the output: its value is the output's port in the evaluation's
  *          current or charge vector, its derivatives that port's row.
@@ -314,6 +327,7 @@ static int   g_nmodel;
 #define S_HANDLE    (0x100 / 8)
 #define S_NODE      (0x110 / 8)
 #define S_BRANCH    (0x128 / 8)
+#define S_NOISE     (0x138 / 8)
 #define S_DECLARE   (0x180 / 8)
 #define S_BIND      (0x1b8 / 8)
 #define S_LOOKUP    (0x1d0 / 8)
@@ -331,7 +345,8 @@ static int   g_nmodel;
 #define MAX_CTRL   64
 #define MAX_PORT   128
 #define MAXPINS    128
-typedef struct { void* obj; char name[64]; model_fn fn; int kind, port; int nargs; const char* arg[MAX_PARAMS]; } Decl;
+/* row: for a noise output, the row of the state's result block its value is written to; port is the column. */
+typedef struct { void* obj; char name[64]; model_fn fn; int kind, port, row; int nargs; const char* arg[MAX_PARAMS]; } Decl;
 typedef struct { void* obj; char name[64]; int np, nn; int nctrl; int cp[MAX_CTRL], cn[MAX_CTRL]; int elem; int iport, qport; } Branch;
 
 typedef struct {
@@ -340,6 +355,7 @@ typedef struct {
     /* what the entry declared */
     Decl   decl[MAX_DECL];    int ndecl;
     Branch br[MAX_BRANCH];    int nbr;
+    NoiseSrc ns[MAX_NOISE];   int nns;
     model_fn calc, eval;
     int    calc_decl;
     int    nctrl; int cp[MAX_CTRL], cn[MAX_CTRL];
@@ -434,6 +450,8 @@ MSABI void crf_cm_dispatch(int id, uint64_t* f, uint64_t* stk) {
         if (k == KIND_CURRENT || k == KIND_CHARGE || k == KIND_NOISE) {
             d->kind = k;
             d->port = (int)(uint32_t)stk[at + 3];
+            /* A noise output names the result-block row its value goes to two words on, its column three on. */
+            if (k == KIND_NOISE) d->row = (int)(uint32_t)stk[at + 2];
         }
         return;
     }
@@ -455,6 +473,16 @@ MSABI void crf_cm_dispatch(int id, uint64_t* f, uint64_t* stk) {
         for (int c = 0; c < n; c++) { b->cp[c] = node_of(stk[7 + 2 * c]); b->cn[c] = node_of(stk[8 + 2 * c]); }
         b->elem = -1;
         for (int k = 0; k < in->nh; k++) if ((uint64_t)(uintptr_t)in->hobj[k] == f[0]) b->elem = in->hidx[k];
+        return;
+    }
+    case S_NOISE: {
+        void* obj = fresh(in); f[8] = (uint64_t)(uintptr_t)obj;
+        if (in->nns >= MAX_NOISE) { in->nns++; return; }   /* counted, so build refuses the excess */
+        NoiseSrc* z = &in->ns[in->nns++];
+        memset(z, 0, sizeof *z);
+        snprintf(z->name, sizeof z->name, "%s", cstr(f[3]));
+        z->np = node_of(stk[4]); z->nn = node_of(stk[5]);
+        z->out = (void*)(uintptr_t)stk[6];
         return;
     }
     case S_BIND: {
@@ -483,7 +511,8 @@ static void* g_ctx_stub[CTX_SLOTS];
  * The block a parameter or evaluation function receives (byte offsets):
  *   0x08 / 0x10  instance / model name           0x48  double* controls (0-based)
  *   0x90 / 0x98  double** dI / dQ rows: [port][control], both 1-based
- *   0xa0 / 0xa8  double*  I / Q by port, 1-based  0xb0  double** result rows (row 1 = the results, 1-based)
+ *   0xa0 / 0xa8  double*  I / Q by port, 1-based  0xb0  double** result rows (row 1 = the results, 1-based;
+ *                a noise output's value goes to the row and column its declaration names)
  *   0xd0 int nargs   0xe0 int* present[k]   0xe8 double** argument k (1-based)   0x110 message function
  * A function-valued argument is passed as a pointer to its first element. */
 #define STATE_BYTES 0x400
@@ -513,18 +542,20 @@ static void state_init(State* s, Instance* in, int nargs, double** args, double*
 }
 
 /* ================================================================ create */
-static void free_instance(int h) {
-    Instance* in = g_inst[h];
-    if (!in) return;
+static void release(Instance* in) {
     for (int k = 0; k < in->nobj; k++) free(in->objs[k]);
     free(in->result);
     free(in);
+}
+static void free_instance(int h) {
+    if (!g_inst[h]) return;
+    release(g_inst[h]);
     g_inst[h] = NULL;
 }
 
-static const char* build(Instance* in) {
+/* The model's entry, against a recording context: what it declares lands in the instance. */
+static const char* run_entry(Instance* in) {
     static char why[512];
-    /* the entry, against a recording context */
     uint8_t* ctx = calloc(1, CTX_SLOTS * 8 + 0x400);
     if (!ctx) return "out of memory";
     for (int k = 0; k < CTX_SLOTS; k++) memcpy(ctx + 8 * k, &g_ctx_stub[k], 8);
@@ -537,7 +568,33 @@ static const char* build(Instance* in) {
     free(ctx);
     if (!ok) { snprintf(why, sizeof why, "setting up %s: %s", in->m->name, fault_text()); return why; }
     if (rc != 0) { snprintf(why, sizeof why, "%s's entry function refused the instance (returned %ld)", in->m->name, rc); return why; }
+    return NULL;
+}
 
+/* Ties every declared noise source to its noise output's place in the result block. A source that names
+ * no noise output, or a place outside the block, or a terminal the model does not have, is a refusal:
+ * dropping it would make the device quieter than its model with nothing to say so. */
+static const char* resolve_noise(Instance* in) {
+    static char why[512];
+    if (in->nns > MAX_NOISE) { snprintf(why, sizeof why, "%s declares %d noise sources; this worker serves at most %d", in->m->name, in->nns, MAX_NOISE); return why; }
+    for (int k = 0; k < in->nns; k++) {
+        NoiseSrc* z = &in->ns[k];
+        const Decl* d = NULL;
+        for (int j = 0; j < in->ndecl; j++) if (in->decl[j].obj == z->out && in->decl[j].kind == KIND_NOISE) d = &in->decl[j];
+        if (!d) { snprintf(why, sizeof why, "%s: noise source %s names no noise output", in->m->name, z->name); return why; }
+        if (d->row < 1 || d->row > 3 || d->port < 1 || d->port > MAX_PARAMS + 1) { snprintf(why, sizeof why, "%s: noise output %s is written at row %d, column %d of the result block, outside it", in->m->name, d->name, d->row, d->port); return why; }
+        if (z->np < 0 || z->np > in->m->pins || z->nn < 0 || z->nn > in->m->pins || z->np == z->nn) { snprintf(why, sizeof why, "%s: noise source %s joins terminals %d and %d of %d", in->m->name, z->name, z->np, z->nn, in->m->pins); return why; }
+        z->row = d->row; z->col = d->port;
+    }
+    return NULL;
+}
+
+static const char* build(Instance* in) {
+    static char why[512];
+    const char* bad = run_entry(in);
+    if (bad) return bad;
+    if ((bad = resolve_noise(in))) return bad;
+    int ok; long rc = 0;
     /* the parameter function: the declaration whose arguments are named */
     in->calc_decl = -1;
     for (int k = 0; k < in->ndecl; k++) if (in->decl[k].nargs > 0) { in->calc_decl = k; in->calc = in->decl[k].fn; break; }
@@ -592,6 +649,7 @@ static const char* build(Instance* in) {
     if (!s) return "out of memory";
     state_init(s, in, cd->nargs, args, NULL);
     GUARDED(ok, rc = in->calc(s));
+    (void)rc;
     if (!ok) { free(s); snprintf(why, sizeof why, "%s's parameter function: %s", in->m->name, fault_text()); return why; }
     in->result = calloc(MAX_PARAMS + 2, sizeof(double));
     memcpy(in->result, s->res[1], sizeof(double) * (MAX_PARAMS + 2));
@@ -601,6 +659,7 @@ static const char* build(Instance* in) {
 
 /* ================================================================ eval */
 static double g_I[MAXPINS], g_Q[MAXPINS], g_G[MAXPINS][MAXPINS], g_C[MAXPINS][MAXPINS];
+static double g_N[MAX_NOISE];            /* the noise sources' densities, A^2/Hz, of the last evaluation */
 
 static int eval_one(Instance* in, const double* v) {
     int n = in->m->pins;
@@ -614,6 +673,7 @@ static int eval_one(Instance* in, const double* v) {
     GUARDED(ok, rc = in->eval(&s));
     if (!ok) { LOGF("%s: evaluation failed: %s\n", in->m->name, fault_text()); return 0; }
     (void)rc;
+    for (int k = 0; k < in->nns; k++) g_N[k] = s.res[in->ns[k].row][in->ns[k].col];
     for (int k = 0; k < in->nbr; k++) {
         const Branch* b = &in->br[k];
         for (int cur = 1; cur >= 0; cur--) {
@@ -641,6 +701,19 @@ static int eval_one(Instance* in, const double* v) {
 }
 
 /* ================================================================ commands */
+/* A model's noise sources, from one run of its entry with no parameters set: what describe reports. */
+static void learn_noise(Model* m) {
+    if (m->nnoise != -1) return;
+    Instance* in = calloc(1, sizeof *in);
+    if (!in) { m->nnoise = -2; return; }
+    in->m = m;
+    const char* why = run_entry(in);
+    if (!why) why = resolve_noise(in);
+    if (why) { LOGF("describe %s: %s; it is listed with no noise sources\n", m->name, why); m->nnoise = -2; }
+    else { m->nnoise = in->nns; memcpy(m->noise, in->ns, sizeof(NoiseSrc) * (size_t)in->nns); }
+    release(in);
+}
+
 static void cmd_describe(void) {
     size_t cap = 1 << 16, o = 0; char* out = malloc(cap);
     if (!out) { send_err("out of memory"); return; }
@@ -656,6 +729,11 @@ static void cmd_describe(void) {
         for (int p = 0; p < m->nparams; p++) PUT("%s{\"name\":\"%s\",\"kind\":\"double\"}", p ? "," : "", m->param[p]);
         PUT("],\"nodes\":[");
         for (int n = 0; n < m->pins; n++) PUT("%s{\"index\":%d,\"external\":true,\"slavedTo\":null}", n ? "," : "", n);
+        PUT("],\"noise\":[");
+        learn_noise(m);
+        /* Terminal t is node t-1; 0, the ground reference, is -1. */
+        for (int k = 0; k < m->nnoise; k++)
+            PUT("%s{\"name\":\"%s\",\"nodes\":[%d,%d]}", k ? "," : "", m->noise[k].name, m->noise[k].np - 1, m->noise[k].nn - 1);
         PUT("]}");
     }
     PUT("]}");
@@ -686,6 +764,14 @@ static void cmd_create(const char* js, size_t jl) {
         }
 
     const char* why = build(in);
+    if (!why) {
+        learn_noise(m);
+        int same = m->nnoise == in->nns;
+        for (int k = 0; same && k < in->nns; k++)
+            same = m->noise[k].np == in->ns[k].np && m->noise[k].nn == in->ns[k].nn && m->noise[k].row == in->ns[k].row && m->noise[k].col == in->ns[k].col;
+        static char diff[256];
+        if (!same) { snprintf(diff, sizeof diff, "%s declares %d noise source(s) with these parameters and %d at describe; this worker needs one set per model", m->name, in->nns, m->nnoise < 0 ? 0 : m->nnoise); why = diff; }
+    }
     if (why) { LOGF("create %s: %s\n", m->name, why); free_instance(h); send_err(why); return; }
     in->used = 1;
 
@@ -738,6 +824,37 @@ static void cmd_eval(const char* js, size_t jl, const double* bin, uint32_t binL
     free(out);
 }
 
+/* noise / noise_batch: each state evaluated as eval evaluates it, then every source's density at every
+ * frequency asked. A model's noise outputs carry no frequency, so a density is the same at each. */
+static void noise_reply(const char* js, size_t jl, const double* bin, uint32_t binLen, int batch) {
+    double dh, dc = 1, df;
+    if (!json_num(js, jl, "handle", &dh) || !json_num(js, jl, "freqCount", &df) || (batch && !json_num(js, jl, "count", &dc))) { send_err(batch ? "missing handle/count/freqCount" : "missing handle/freqCount"); return; }
+    int h = (int)dh, count = (int)dc, F = (int)df;
+    if (h < 0 || h >= MAX_INST || !g_inst[h] || !g_inst[h]->used) { send_err("bad handle"); return; }
+    if (count <= 0 || F < 0) { send_err("count must be positive and freqCount not negative"); return; }
+    Instance* in = g_inst[h];
+    int n = in->m->pins, S = in->nns;
+    if ((size_t)binLen != ((size_t)n * (size_t)count + (size_t)F) * sizeof(double)) { send_err("the noise payload is not count*n voltages then freqCount frequencies"); return; }
+    size_t outLen = (size_t)count * (size_t)F * (size_t)S * sizeof(double);
+    double* out = malloc(outLen ? outLen : 1);
+    if (!out) { send_err("out of memory"); return; }
+    for (int t = 0; t < count; t++) {
+        if (!eval_one(in, bin + (size_t)t * (size_t)n)) { free(out); send_err("the model's evaluation failed at a noise bias"); return; }
+        for (int k = 0; k < S; k++)
+            if (!isfinite(g_N[k]) || g_N[k] < 0) {
+                static char why[256];
+                snprintf(why, sizeof why, "%s: noise source %s's density is %g", in->m->name, in->ns[k].name, g_N[k]);
+                free(out); send_err(why); return;
+            }
+        for (int f = 0; f < F; f++) memcpy(out + ((size_t)t * (size_t)F + (size_t)f) * (size_t)S, g_N, sizeof(double) * (size_t)S);
+    }
+    char hdr[160];
+    if (batch) snprintf(hdr, sizeof hdr, "{\"ok\":true,\"sourceCount\":%d,\"count\":%d,\"freqCount\":%d}", S, count, F);
+    else       snprintf(hdr, sizeof hdr, "{\"ok\":true,\"sourceCount\":%d,\"freqCount\":%d}", S, F);
+    send_frame(hdr, out, (uint32_t)outLen);
+    free(out);
+}
+
 static void cmd_defaults(const char* js, size_t jl) {
     char typeId[128];
     if (!json_str(js, jl, "typeId", typeId, sizeof typeId)) { send_err("missing typeId"); return; }
@@ -771,6 +888,8 @@ static int dispatch(const char* cmd, const char* js, size_t jl, const unsigned c
     if      (!strcmp(cmd, "describe")) cmd_describe();
     else if (!strcmp(cmd, "create"))   cmd_create(js, jl);
     else if (!strcmp(cmd, "eval"))     cmd_eval(js, jl, (const double*)bin, bl);
+    else if (!strcmp(cmd, "noise"))       noise_reply(js, jl, (const double*)bin, bl, 0);
+    else if (!strcmp(cmd, "noise_batch")) noise_reply(js, jl, (const double*)bin, bl, 1);
     else if (!strcmp(cmd, "defaults")) cmd_defaults(js, jl);
     else if (!strcmp(cmd, "destroy"))  cmd_destroy(js, jl);
     else return 0;
@@ -876,6 +995,7 @@ int main(int argc, char** argv) {
         if (np < 0 || np > MAX_PARAMS) np = 0;
         for (int p = 0; p < np && pt; p++) { const char* pn; memcpy(&pn, pt + 48 * (size_t)p + 8, 8); if (pn) m->param[m->nparams++] = pn; }
         if (!m->entry || m->pins <= 0 || m->pins > MAXPINS) { LOGF("skipping %s: %d terminals\n", name, m->pins); continue; }
+        m->nnoise = -1;
         g_nmodel++;
     }
     LOGF("worker ready: %d models, model=%s\n", g_nmodel, argv[1]);

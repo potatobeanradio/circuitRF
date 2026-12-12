@@ -131,7 +131,12 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
 
     /// <summary>The Noise row: a check box in the part's own parameter list, on the kinds the noise analysis can make
     /// noisy (<see cref="ComponentTypeRegistry.HasNoiseSwitch"/>).</summary>
-    public bool ShowNoiseRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasNoiseSwitch(_target.Symbol);
+    public bool ShowNoiseRow => IsNotEmptyState && _target is not null && HasNoiseRow(_target);
+
+    /// <summary>Whether a part gets the Noise row: a kind the registry names, or an instance of a cell, which the switch quiets
+    /// whole (a kit's native part around an external model, or any subcircuit).</summary>
+    private static bool HasNoiseRow(EditableComponent comp) =>
+        ComponentTypeRegistry.HasNoiseSwitch(comp.Symbol) || comp.CellRef is { Length: > 0 };
 
     /// <summary>The row's default when the part says nothing (<see cref="ComponentTypeRegistry.NoiseSwitchDefault"/>): ticked
     /// on a part, unticked on a source with an impedance.</summary>
@@ -1265,7 +1270,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                     param.Name.Equals(ComponentModelFactory.VerilogAOpVarsParam,
                                       StringComparison.OrdinalIgnoreCase)) continue;
                 // The Noise row owns `Noise` (brief NZ-1), on every kind that has one.
-                if (ComponentTypeRegistry.HasNoiseSwitch(comp.Symbol) &&
+                if (HasNoiseRow(comp) &&
                     param.Name.Equals(ComponentTypeRegistry.NoiseParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 // …and its symbol picker owns `Symbol` and `Terminals` (brief-vendorlib-7).
                 if (comp.Symbol == SymbolKind.VerilogA && IsVerilogASymbolPanelParameter(param.Name)) continue;

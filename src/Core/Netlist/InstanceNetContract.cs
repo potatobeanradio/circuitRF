@@ -45,7 +45,10 @@ public static class InstanceNetContract
         // count nothing states.
         ResistorModel or CapacitorModel or InductorModel
             or SeriesRlcBranchModel or ParallelRlcBranchModel
-            or BeadModel or ShortModel or SemiCapacitorModel or MatchModel                    => 2,
+            or BeadModel or ShortModel or SemiCapacitorModel or MatchModel
+            or NoiseCurrentModel                                                              => 2,
+        // Two nets drawn; the elaborator appends the gyrator's internal node and ground.
+        NoiseVoltageModel                                                                     => 2,
 
         // Port and Term take a signal net and a reference net. The schematic draws one pin and the
         // extractor appends "0", which is why the symbol's pin count is not this number.

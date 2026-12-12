@@ -527,6 +527,26 @@ model was given, tagged <code>(default)</code>, <code>(temperature)</code> or <c
 <p><strong>A part a designer can size.</strong> Put the periphery parameters (fingers, unit width) in the <code>.ccell</code> and pass them
 through on the <code>ExtDevice</code> line (<code>NOF=N UGW=W</code>). Component Parameters then scales the device, and so does every
 linear element of the network around the core whose value the <code>.cnl</code> writes as an expression in <code>N</code> and <code>W</code>.</p>
+<p><strong>Noise.</strong> A compiled model may declare noise outputs: current noise sources between two of its terminals, whose
+single-sided densities (A²/Hz) its evaluation writes. <code>centry_worker</code> lists them when the part is described and
+serves them to the <a href="simulations.html#sp-noise">S-parameter noise analysis</a> and to harmonic-balance noise, at the
+bias the analysis asks for. A thermal source carries no frequency, so its density is the same at every frequency.
+Three things to check when you build such a part:</p>
+<ul>
+<li><strong>The library's own noise switch.</strong> Many libraries compute their noise only when a parameter turns it on, and
+default it off. Give that parameter the value that turns it on in the map's <code>defaults</code>. With it off, every
+density is zero and the part is silently quieter than its model. The part's user switches noise with the
+<code>Noise=yes|no</code> every part takes, on the part instance, which quiets the whole part, network included.</li>
+<li><strong>Elements that stand in for one of the foundry tool's ideal elements.</strong> The network around the core may need
+an element of the foundry's tool that circuitRF builds from parts, such as an ideal delay made of a 1 Ω input
+resistor and a delayed controlled source. The real element is noiseless, so give the stand-in resistor
+<code>Noise=no</code>. Left noisy, its thermal noise lands on the device's own current path and can raise NFmin by
+several decibels.</li>
+<li><strong>Temperature.</strong> A source's density follows the temperature the core is given. To confirm a <code>celsius</code> argument
+reaches it correctly, evaluate the part at two temperatures and divide a resistive source's density by 4k·g of
+the branch it sits across: the result should be the device temperature in kelvin, or a fixed multiple of it
+when the model adds excess noise by design. A result near the Celsius number means the conversion is wrong.</li>
+</ul>
 <p><strong>Grading it.</strong> <code>circuitrf model validate fet.cmc --model &lt;the part folder&gt;</code> grades the part against measured
 data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's
 pins. If the measurement had a resistor the part does not, such as a gate-bias resistor in the test structure,

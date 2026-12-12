@@ -75,6 +75,8 @@ public static class BuiltInSymbols
     private static readonly Symbol _iToneSrc     = BuildCurrentToneSource();
     private static readonly Dictionary<SymbolKind, Symbol> _waveSrc = BuildWaveformSources();
     private static readonly Symbol _idcSrc       = BuildIdc();
+    private static readonly Symbol _inoiseSrc    = BuildInoise();
+    private static readonly Symbol _vnoiseSrc    = BuildVnoise();
     private static readonly Symbol _vswitch      = BuildVSwitch();
     private static readonly Symbol _vccs         = BuildVccs();
     private static readonly Symbol _vcvs         = BuildVcvs();
@@ -335,6 +337,8 @@ public static class BuiltInSymbols
             case SymbolKind.ToneSource: return _toneSrc;
             case SymbolKind.CurrentToneSource: return _iToneSrc;
             case SymbolKind.Idc:        return _idcSrc;
+            case SymbolKind.Inoise:     return _inoiseSrc;
+            case SymbolKind.Vnoise:     return _vnoiseSrc;
             case SymbolKind.VSwitch:    return _vswitch;
             case SymbolKind.VPulse or SymbolKind.VPwl or SymbolKind.VExp or SymbolKind.VSffm or SymbolKind.VExpr
               or SymbolKind.IPulse or SymbolKind.IPwl or SymbolKind.IExp or SymbolKind.ISffm or SymbolKind.IExpr:
@@ -1102,6 +1106,27 @@ public static class BuiltInSymbols
         L(   0,   38,   0,  -14),           // arrow shaft
         Poly(true, 0, -40, -16, -10, 16, -10),   // arrowhead, tip toward pin 1
     ], SymbolKind.Idc);
+
+    // ── Inoise / Vnoise — the white noise sources: Idc's and Vdc's circle, its arrow or its + and −, with an "n" beside it so
+    // a noise source is never read as a bias source. Pins: (0,-200) + / (0,+200) −.
+
+    private static Symbol BuildInoise() => Sym([
+        L(   0, -200,   0,  -60),
+        Circ(  0,    0,  60),
+        L(   0,   60,   0,  200),
+        L( -14,   38, -14,  -14),               // arrow shaft, left of centre to leave room for the n
+        Poly(true, -14, -40, -30, -10, 2, -10),  // arrowhead, tip toward pin 1
+        Txt("n", 20, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Inoise);
+
+    private static Symbol BuildVnoise() => Sym([
+        L(   0, -200,   0,  -60),
+        Circ(  0,    0,  60),
+        L(   0,   60,   0,  200),
+        Txt("+", -14, -26, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
+        Txt("−", -14, +26, fontSize: PolarityFontSize),
+        Txt("n", 22, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Vnoise);
 
     // ── VSwitch (brief-trn-3 R-trn3-4) — the voltage-controlled switch. Pins: [0] p (0,-200), [1] n (0,+200), [2] ctrl+ (-300,-100),
     // [3] ctrl- (-300,+100), VCCS's layout. The switched pair is a blade hinged at the lower contact, drawn open, swinging towards

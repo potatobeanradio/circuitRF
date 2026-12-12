@@ -14,6 +14,10 @@
  *   current branch a->k:  Is*(exp(v1/(N*Vt)) - 1)            (exp through the bound callback)
  *   charge  branch a->k:  Cj*v1
  *   current branch d->k:  Gm*v1 + Go*v2                      (depends on BOTH controls)
+ *   noise source  d->k:   4*k*300*Go       A^2/Hz              (thermal, at 300 K)
+ *   noise source  a->k:   2*q*|I(a->k)|    A^2/Hz              (shot: depends on the bias)
+ * Each noise density is a NOISE output the evaluation writes into row 3 of the result block, as
+ * a library of this kind does, and a noise source (context slot 0x138) ties it to two terminals.
  * CRF_CENTRY_TRAP: the same, but its evaluation calls crf_fake_unbound.
  *
  * Build: build.sh centry  ->  build/fake_centry.dll  (x86-64 Windows, zig cc). */
@@ -31,6 +35,7 @@ typedef double (MSABI *math_fn)(double);
 #define C_HANDLE  0x100
 #define C_NODE    0x110
 #define C_BRANCH  0x128
+#define C_NOISE   0x138
 #define C_DECLARE 0x180
 #define C_BIND    0x1b8
 #define SLOT(ctx, off) (*(void**)((char*)(ctx) + (off)))
@@ -38,6 +43,7 @@ typedef double (MSABI *math_fn)(double);
 /* ---- output kinds */
 #define K_CURRENT 0x245LL
 #define K_CHARGE  0x0a6LL
+#define K_NOISE   0x386LL
 #define JUNK      0x7ff8000000000000LL
 
 /* ---- evaluation state (byte offsets) */
@@ -79,6 +85,10 @@ static long eval_common(void* s, int trap) {
     I[1] = Is * (e - 1);   dI[1][1] = Is * e / NVt;
     I[2] = Gm * v1 + Go * v2; dI[2][1] = Gm; dI[2][2] = Go;
     Q[1] = Cj * v1;        dQ[1][1] = Cj;
+    double* noise = F(s, S_RES, double**)[3];
+    double i1 = I[1] < 0 ? -I[1] : I[1];
+    noise[1] = 4 * 1.380649e-23 * 300 * Go;
+    noise[2] = 2 * 1.602176634e-19 * i1;
     return 0;
 }
 static MSABI long eval_diode(void* s) { return eval_common(s, 0); }
@@ -99,6 +109,9 @@ static long entry_common(void* ctx, void* evalfn) {
                         JUNK | K_CURRENT, JUNK, JUNK, JUNK | 1);
     void* oi2 = declare(ctx, "out_i2", 2LL, (void*)0, 0LL, 0LL, JUNK | 1, JUNK | K_CURRENT, JUNK, JUNK, JUNK | 2);
     void* oq1 = declare(ctx, "out_q1", 3LL, (void*)0, 0LL, 0LL, JUNK | 1, JUNK | K_CHARGE,  JUNK, JUNK, JUNK | 1);
+    /* A noise output names its result-block row two words after its kind and its column three after. */
+    void* on1 = declare(ctx, "out_n1", 4LL, (void*)0, 0LL, 0LL, JUNK | 1, JUNK | K_NOISE, JUNK, JUNK | 3, JUNK | 1);
+    void* on2 = declare(ctx, "out_n2", 5LL, (void*)0, 0LL, 0LL, JUNK | 1, JUNK | K_NOISE, JUNK, JUNK | 3, JUNK | 2);
 
     obj_fn node = (obj_fn)SLOT(ctx, C_NODE);
     void* a = node(ctx, 1LL, 0LL); void* k = node(ctx, 2LL, 0LL); void* d = node(ctx, 3LL, 0LL);
@@ -111,6 +124,10 @@ static long entry_common(void* ctx, void* evalfn) {
         branch(owner, (void*)0, 0LL, b[i].name, b[i].p, b[i].n, 2LL, a, k, d, k);
         bind(ctx, b[i].out, handle(ctx, b[i].elem, (void*)0));
     }
+    /* Noise sources: (element, -, -, name, n+, n-, its noise output, then settings the host does not need). */
+    obj_fn noise = (obj_fn)SLOT(ctx, C_NOISE);
+    noise(handle(ctx, 4LL, ctx), (void*)0, 0LL, "N_thermal", d, k, on1, 0x98bLL, 0LL);
+    noise(handle(ctx, 5LL, ctx), (void*)0, 0LL, "N_shot", a, k, on2, 0x98bLL, 0LL);
     return 0;
 }
 static MSABI long entry_diode(void* ctx) { return entry_common(ctx, (void*)eval_diode); }

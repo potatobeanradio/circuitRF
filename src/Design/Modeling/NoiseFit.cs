@@ -108,6 +108,9 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
             {
                 var b = CmcExtrinsic.Obj(n!, $"{field}.Biases");
                 double D(string k) => b[k]?.GetValue<double>() ?? throw new CmcFormatException($"{field}.Biases.{k}", "it is missing.");
+                // Written as an int: a JsonValue holding an int will not convert to a double, and the record is read back
+                // from memory (CmcFile.Write validates it) as well as from text.
+                int Points() => b["Points"]?.GetValue<int>() ?? throw new CmcFormatException($"{field}.Biases.Points", "it is missing.");
                 var curves = new List<(double, TwoPortNoise, TwoPortNoise)>();
                 if (b["Curves"] is JsonArray ca)
                     foreach (var pt in ca)
@@ -118,7 +121,7 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
                         curves.Add((v[0], P(1), P(5)));
                     }
                 list.Add(new NoiseBiasFit(D("Vgs"), D("Vds"), b["Tg"]?.GetValue<double>() ?? double.NaN, D("Td"),
-                                          (int)D("Points"), D("NFminError"), D("GammaOptError"), D("RnError")) { Curves = curves });
+                                          Points(), D("NFminError"), D("GammaOptError"), D("RnError")) { Curves = curves });
             }
         return new NoiseFitRecord(list);
     }
@@ -172,8 +175,8 @@ public static class NoiseFit
 
     /// <summary>
     /// What the export writes as <c>Core.Noise</c>: null with no record. <c>Td</c> is a constant from one bias, and from
-    /// several the plane <c>a + b·vgs + c·vds</c> through them by least squares; <c>Tg</c> the same, when every bias fitted
-    /// it.
+    /// several the plane <c>a + b·vgs + c·vds</c> through them by least squares, each input held at the edge of the measured
+    /// range; <c>Tg</c> the same, when every bias fitted it.
     /// </summary>
     /// <remarks>Noise is optional: a document with no noise data, or whose data has been removed since the fit, exports a
     /// model with no <c>Core.Noise</c> at all — a complete model, whose core is named as noiseless.</remarks>
@@ -186,12 +189,22 @@ public static class NoiseFit
     private static NoiseValue Value(IReadOnlyList<NoiseBiasFit> biases, Func<NoiseBiasFit, double> t)
     {
         if (biases.Select(b => (b.Vgs, b.Vds)).Distinct().Count() == 1) return NoiseValue.Of(biases.Average(t));
-        // A plane in (vgs, vds), least squares; the degenerate directions (every bias at one vgs, say) take no slope.
-        var rows = biases.Select(b => new[] { 1.0, b.Vgs, b.Vds }).ToList();
+        // A plane in (vgs, vds), least squares, about the biases' mean. A direction with no spread (every bias at one vds,
+        // say) takes no term: left in uncentred, a constant column is collinear with the intercept, and the minimum-norm
+        // solution splits the intercept between them, so the term carries an arbitrary slope into every extrapolation.
+        double mg = biases.Average(b => b.Vgs), md = biases.Average(b => b.Vds);
+        bool byVgs = biases.Any(b => Math.Abs(b.Vgs - mg) > 1e-9), byVds = biases.Any(b => Math.Abs(b.Vds - md) > 1e-9);
+        var rows = biases.Select(b => new[] { 1.0, byVgs ? b.Vgs - mg : 0.0, byVds ? b.Vds - md : 0.0 }).ToList();
         var y = biases.Select(t).ToArray();
         var c = LeastSquares(rows, y);
         string Lit(double x) => x.ToString("R", CultureInfo.InvariantCulture);
-        string expr = $"{Lit(c[0])}+({Lit(c[1])})*vgs+({Lit(c[2])})*vds";
+        // Each input is held at the measured range's edge: outside it Td is the nearest measured bias's, not the line's
+        // continuation, which runs negative below the lowest bias and without bound above the highest.
+        string Held(string v, Func<NoiseBiasFit, double> of, double mean) =>
+            $"(min(max({v},{Lit(biases.Min(of))}),{Lit(biases.Max(of))})-({Lit(mean)}))";
+        string expr = Lit(c[0]);
+        if (byVgs) expr += $"+({Lit(c[1])})*{Held("vgs", b => b.Vgs, mg)}";
+        if (byVds) expr += $"+({Lit(c[2])})*{Held("vds", b => b.Vds, md)}";
         return NoiseValue.Of(Constituent.Equation(expr, [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds]));
     }
 

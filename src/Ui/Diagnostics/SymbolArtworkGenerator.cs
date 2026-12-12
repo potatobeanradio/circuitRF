@@ -69,6 +69,8 @@ public static class SymbolArtworkGenerator
         (SymbolKind.ToneSource,      "tone-source",       2),
         (SymbolKind.CurrentToneSource, "current-tone-source", 2),
         (SymbolKind.Idc,             "idc",               2),
+        (SymbolKind.Inoise,          "inoise",            2),
+        (SymbolKind.Vnoise,          "vnoise",            2),
         (SymbolKind.VSwitch,         "vswitch",           4),
         (SymbolKind.VPulse,          "v-pulse",           2),
         (SymbolKind.VPwl,            "v-pwl",             2),

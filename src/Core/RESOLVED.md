@@ -5509,3 +5509,51 @@ pool as it does to a single provider. Gate: `WorkerInstanceReuseTests`.
 living in another folder kept its relative table path, and the path was then resolved against the wrong directory. Found
 by `OwningRootPathTests`' source scan, which fails on any `ResolveFileReference` call whose parameter the predicate does not
 name. `Amp.File` is now a `Path`. The elaborator strips its quotes, so the quoted path a rebase writes reads back unchanged.
+
+## A compiled model's noise never reached the noise analysis, and a cell had no noise switch (2026-12-11)
+
+**The C-entry worker dropped every noise output.** A library of that kind declares noise outputs beside its
+currents and charges, and ties each to two terminals with a separate noise-source declaration. The worker skipped
+both, so every part built on such a library was noiseless in the S-parameter and harmonic-balance noise analyses.
+Only the resistors around the core were noisy, and an NF from such a part read optimistic with nothing to say so
+(the noiseless-parts warning only names a part that declares no sources at all; the part's resistors kept it off
+that list). The worker now serves them (`tools/senior-worker/README.md`, Noise). Two findings shape it:
+
+- **The density is written by the evaluation, into the result block.** Not into the current vector and not into
+  any other field of the state: probing every field with sentinels found nothing until the result rows were read.
+  The value already includes `4kT` at the temperature the model was given, so the host passes it on unscaled.
+- **Libraries commonly gate their noise behind a parameter that defaults to off.** With it off the densities are
+  all zero, which looks like a model with no noise rather than a switch left off. The map's default has to turn
+  it on; the part's user switches noise with `Noise=yes|no`, not with that parameter.
+
+**`Noise=no` on a cell instance now quiets every element the cell elaborates to**, nested cells included, using
+the same depth counter the ComposedFET path already used. Before this, the switch was taken on primitives and on a
+ComposedFET only, so a device delivered as a cell (a kit's native part) could not be switched off by the key every
+other part takes, and the GUI drew no Noise box on it. A cell that declares a parameter or variable named `Noise`
+keeps it as its own: the override binds that parameter and the switch is not taken. The parameter editor now
+draws the Noise box on any cell instance (`ParameterEditorViewModel.HasNoiseRow`).
+
+**A stand-in for an ideal element must be noiseless.** A native part rebuilds the network around a compiled core
+from circuitRF parts, and one element of the foundry tool's network, an ideal delay, is built here as a 1 Ω input
+resistor driving a delayed controlled source. That resistor's thermal noise sits on the device's own current path
+and dominated everything else: NFmin rose several-fold across the band and Rn by more than an order of magnitude.
+Any resistor that exists only to emulate an ideal element carries `Noise=no`. Gates:
+`DeviceNoiseTests.CellInstance_NoiseNo_QuietsEveryElementItElaboratesTo`,
+`DeviceNoiseTests.CellDeclaringNoise_KeepsItAsItsParameter`, `PartNoiseSwitchTests.ACellInstance_HasTheBox`,
+`verify-centry.py`'s noise checks.
+
+## White noise sources, and how a series noise voltage reaches a current-only noise analysis (2026-12-11)
+
+`Inoise` (a current in parallel, an open circuit to the signal) and `Vnoise` (a voltage in series, a short to the
+signal) exist so a model can state a noise its elements do not carry, and so a netlist written for a simulator
+that has such elements can be rebuilt here. Both take an rms density (A/√Hz, V/√Hz) and declare one source through
+`ComponentModel.NoiseSources`, so the S-parameter and harmonic-balance noise analyses read them exactly as they
+read a device's.
+
+Every noise source in those analyses is a current between two nodes, mapped onto node rows only; a series voltage
+needs a branch row they never look at. `Vnoise` is therefore a 1 S gyrator whose second port runs from an internal
+node (`__vnoise_{path}_int`, minted by the elaborator) to ground and carries only a noise current of density V². A
+gyrator port driven by nothing but a current source holds the other port at `−i/g` with zero impedance, which is an
+ideal series voltage source, with no branch unknown and no special case in either analysis. The internal node's
+diagonal is zero, as an ideal source's branch row is. Gates: `NoiseSourcePartsTests` (each gives the closed-form
+F = 2 on a matched thru; `Vnoise` leaves S21 = 1 exactly).

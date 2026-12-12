@@ -325,7 +325,9 @@ and they are not named.</p>
 physical resistor. The part is not named in the warning, because the statement is yours. <code>Noise=yes</code>, the
 default, leaves the part as noisy as its model. The key is accepted on every part: on a <code>Mutual</code> or any
 of the inductors it couples it quiets the whole coupled group, and on a port, a source or a probe it does
-nothing (<code>check</code> says so, as <code>check.noise.inert-switch</code>). In the parameter editor it is the <strong>Noise</strong> check
+nothing (<code>check</code> says so, as <code>check.noise.inert-switch</code>). On an instance of a cell (a subcircuit, or a kit's
+native part) it quiets every part the cell is made of, nested cells included, as it quiets a ComposedFET's core
+and network; a cell that declares a parameter named <code>Noise</code> keeps that parameter instead. In the parameter editor it is the <strong>Noise</strong> check
 box in the part's own list. Its show-on-schematic box draws it on the symbol, and is off by default.</p>
 <h4 id="sp-noise-parts">Which part sets the noise</h4>
 <p>A two-port run also writes <code>NFc</code> and <code>NFpct</code> on a <code>part</code>

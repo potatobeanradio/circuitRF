@@ -312,6 +312,7 @@ The second category folder, `Native/`, shows as its own submenu under the kit in
 | Understand how a compiled model runs, and allow it | [How a kit's models are evaluated](pdk-integration.html#models). It runs only while **Settings ▸ Security & Permissions ▸ External Device Workers** allows it. |
 | Grade it against measurements, with the statistics a fitted model gets | `model validate <device>.cmc --model <native part folder>` ([`model`](cli.html#model); the MCP server's `model` tool, `noun=validate`) |
 | Write its validation report | `model report <device>.cmc --model <native part folder>`: DC, S-parameters and large signal against measurement |
+| Give it the model's noise, and check it | [Noise](model-library-format.html#worker): turn the library's noise switch on in the map, make stand-ins for the foundry tool's ideal elements noiseless, and check the temperature a source sees |
 | Compare it with the fitted model on the same benches | `model compare <device>.cmc --model <fitted .cmodel> --versus <native part folder>` |
 | Draw it on a layout | Name the device in `part.cpart`'s `Device`, as for [a second model](#step-8) |
 

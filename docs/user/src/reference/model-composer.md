@@ -1332,8 +1332,14 @@ stays at the device temperature and `Td` is fitted alone.
 
 The readout gives each bias's temperatures and the RMS difference between measured and modelled NFmin (dB), Γopt and Rn
 (relative), and then the two side by side at each frequency. **Export** writes them as the `.cmodel`'s `Noise` block: a
-constant from one bias, and from several a plane in `vgs` and `vds` fitted through them. This is the one noise fit the
-composer does; it does not extract noise in any other way.
+constant from one bias, and from several a plane in `vgs` and `vds` fitted through them. A voltage every bias shares
+(data measured at one Vds, say) gives the plane no term in it, so Td does not move along it. Td at a bias outside the
+measured ones is an extrapolation. This is the one noise fit the composer does; it does not extract noise in any other way.
+
+**Reading the fit.** Td sets Rn most directly, so judge Td by Rn's error first. When the model's NFmin is still low at
+the Td that matches Rn, the model is missing some of the device's gate-side noise. Do not raise Td until NFmin
+matches: Rn then comes out two or three times too high, Γopt moves, and NFmin climbs too steeply with frequency. A Td
+of several thousand kelvin above what Rn supports is a sign of exactly this.
 
 ## The Traps step {#traps}
 

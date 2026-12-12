@@ -34488,3 +34488,26 @@ later still moves an unstated report. Gate: `ModelValidationReportTests.Report_C
   shows the value `ModelValidationReport.ResolvePaConditions` works out through the report's own `PaBias`, with its
   origin in a few words, re-resolved as the other fields change. It assembles the model into a scratch folder, so opening
   the dialog never writes the document's cache. Gate: `ModelReportDialogTests.TheEmptyPaFields_ShowTheValuesTheReportWillTake`.
+
+## The Noise step could not run headless, could not save its own result, and put a slope on an unmeasured axis (2026-12-11)
+
+Three defects, all found the first time the step ran on a real foundry noise data set rather than a synthetic one:
+
+- **`model fit --step noise` was refused as "not a step"** while the same message listed `noise` among the steps.
+  `ModelCommands.Configure` had a case for every other step and none for this one, so the step was reachable only
+  from the window. Gate: `NoiseFitTests.FitStepNoise_ReachesTheStep`.
+- **A finished fit threw while saving.** The record writes `Points` as an int, and `CmcFile.Write` validates the
+  document by parsing the in-memory nodes, where a `JsonValue` holding an int refuses `GetValue<double>()`. Read back
+  from text the same value converts, so a test that round-trips through a string never sees it, and the existing
+  unit test called `FitBias`, which saves nothing. Gate: `NoiseFitTests.Record_ReadsBackFromMemoryAndText`.
+- **Td's plane took an arbitrary slope along an axis the data did not span.** Noise data is very often measured at
+  one Vds and several currents. With the inputs uncentred, a constant `vds` column is collinear with the intercept,
+  and the minimum-norm least-squares solution splits the intercept between them: the export carried a `vds` slope
+  of the intercept's own size, which moved Td by thousands of kelvin at a Vds one volt away from the measurement.
+  The comment above the fit claimed exactly the opposite. The plane is now fitted about the biases' mean, and a
+  direction with no spread has no term at all. Gate: `NoiseFitTests.Plane_TakesNoSlopeAlongAnUnspannedDirection`.
+
+**A Td fitted to NFmin alone is not a drain temperature.** When the model lacks some of the device's gate-side
+noise, its NFmin falls short at the Td that matches Rn, and raising Td until NFmin matches roughly triples the
+model's Rn and drags Γopt away. Fit Td on the whole noise correlation, as the step does, and read Rn's error
+beside NFmin's: Rn is the parameter Td sets most directly.

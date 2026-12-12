@@ -87,6 +87,26 @@ public sealed class PartNoiseSwitchTests
         Assert.Contains(r1.Overrides, o => o.Name == "Noise" && o.Expression == "yes");
     }
 
+    /// <summary>An instance of a cell (a kit's native part, any subcircuit) has the box whatever its symbol's kind: the switch
+    /// quiets the whole cell. Unticked writes <c>Noise=no</c>, owned by the box rather than a text row.</summary>
+    [Fact]
+    public void ACellInstance_HasTheBox()
+    {
+        var (editor, comp, _) = Open(SymbolKind.Term, "X1");
+        Assert.False(editor.ShowNoiseRow);
+
+        var model = new SchematicEditModel();
+        var cell  = new EditableComponent { InstanceName = "X2", Symbol = SymbolKind.Term, CellRef = "../../FET" };
+        model.Components.Add(cell);
+        var cellEditor = new ParameterEditorViewModel();
+        cellEditor.SetTargetDirect(new SchematicViewModel(model), cell, showClose: false);
+        Assert.True(cellEditor.ShowNoiseRow);
+        Assert.True(cellEditor.PartNoise);
+        cellEditor.PartNoise = false;
+        Assert.Equal("no", Assert.Single(cell.Parameters, p => p.Name == "Noise").Expression);
+        Assert.DoesNotContain(cellEditor.Rows, r => r.Name == "Noise");
+    }
+
     /// <summary>No box on a part with no noise to switch off — a port, an ideal source.</summary>
     [Theory]
     [InlineData(SymbolKind.Term)]

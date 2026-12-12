@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Globalization;
 using System.IO.Compression;
 using System.Numerics;
@@ -93,6 +94,46 @@ public sealed class NoiseFitTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(1.0, fit.Tg / Tg, 1e-3);
         Assert.Equal(1.0, fit.Td / Td, 1e-3);
         Assert.True(fit.NfMinErrorDb < 1e-3, $"{fit.NfMinErrorDb}");
+    }
+
+    /// <summary>Biases all at one Vds give Td no vds term: the plane has no slope along a direction the data does not span,
+    /// so an extrapolation to another Vds does not move.</summary>
+    [Fact]
+    public void Plane_TakesNoSlopeAlongAnUnspannedDirection()
+    {
+        var td = NoiseFit.CoreNoiseOf(new NoiseFitRecord([
+            new NoiseBiasFit(-0.6, 2, double.NaN, 3000, 5, 0, 0, 0),
+            new NoiseBiasFit(-0.3, 2, double.NaN, 4500, 5, 0, 0, 0)])).Td!;
+        string expr = td.Function!.Expressions.Single().Value;
+        Assert.DoesNotContain("vds", expr);
+        Assert.Contains("vgs", expr);
+
+        // Held at the measured range: below the lowest Vgs and above the highest, Td is the edge bias's.
+        double At(double vgs) => new CircuitRF.Core.Expressions.Evaluator().Eval(expr.Replace("vgs", $"({vgs.ToString(CultureInfo.InvariantCulture)})"),
+                                                                             new CircuitRF.Core.Expressions.Scope("t")).AsReal();
+        Assert.Equal(3000, At(-2.0), 6);
+        Assert.Equal(4500, At(+0.5), 6);
+        Assert.Equal(3750, At(-0.45), 6);
+    }
+
+    /// <summary>A fit record reads back as written, from memory (which the document's write validates) and from text.</summary>
+    [Fact]
+    public void Record_ReadsBackFromMemoryAndText()
+    {
+        var rec = new NoiseFitRecord([new NoiseBiasFit(-0.4, 2, double.NaN, 1500, 7, 0.02, 0.03, 0.04)]);
+        Assert.Equal(7, NoiseFitRecord.Parse(rec.ToJson(), "r").Biases[0].Points);
+        Assert.Equal(7, NoiseFitRecord.Parse(JsonNode.Parse(rec.ToJson().ToJsonString())!, "r").Biases[0].Points);
+    }
+
+    /// <summary><c>model fit --step noise</c> reaches the Noise step: a document with no noise data is refused by the step
+    /// itself, naming what it lacks, not as an unknown step.</summary>
+    [Fact]
+    public void FitStepNoise_ReachesTheStep()
+    {
+        string cmc = Path.Combine(_dir, "fet.cmc");
+        ModelCommands.New(cmc, CmcKind.Active, "gan-two-shell", new BasePeriphery(4, "125 um"));
+        var e = Assert.Throws<ModelingException>(() => ModelCommands.Fit(cmc, "noise"));
+        Assert.Contains("no measured noise data", e.Message);
     }
 
     /// <summary>The measurement: the model's own noise parameters on 50 Ω at one bias, from the S-parameter noise analysis.</summary>
