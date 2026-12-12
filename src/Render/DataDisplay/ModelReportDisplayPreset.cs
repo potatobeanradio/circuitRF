@@ -154,9 +154,10 @@ public static class ModelReportDisplayPreset
             }
             tabs.Add((tab.Name, placed));
         }
-        if (tabs.Count == 0) throw new InvalidDataException($"{Path.GetFileName(cddPath)} has no plot to draw.");
-        // The card, when the report wrote one: a folder written before it existed still draws its plots.
+        // The card, when the report wrote one: a folder written before it existed still draws its plots. With a card, a report
+        // whose every section is a note (nothing could be compared) is still a document: the scorecard says why.
         string card = Path.Combine(Path.GetDirectoryName(source)!, ReportCard.FileName);
+        if (tabs.Count == 0 && !File.Exists(card)) throw new InvalidDataException($"{Path.GetFileName(cddPath)} has no plot to draw.");
         var pages = File.Exists(card)
             ? ModelReportPages.Build(ReportCard.Read(card), tabs, (canvas, plots, p) => PlotComposer.Render(canvas, plots, RenderTheme.Light, settings, p), page)
             : [.. tabs.Select(t => (Action<SkiaSharp.SKCanvas>)(canvas => PlotComposer.Render(canvas, t.Plots, RenderTheme.Light, settings, page)))];

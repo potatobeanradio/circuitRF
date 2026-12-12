@@ -203,8 +203,11 @@ internal static class ModelReportPages
         {
             float[] w = Columns(flow.Width, 54, 150, 230);
             flow.Row(w, [("", flow.SmallBold), ("Test", flow.SmallBold), ("Result", flow.SmallBold), ("What it means", flow.SmallBold)], null);
-            foreach (var r in card.Scores)
-                flow.Row(w, [("", flow.Small), ($"{r.Section} · {r.Test}", flow.Small), (r.Result, flow.Small), (r.Meaning, flow.Small)], r.Grade);
+            for (int i = 0; i < card.Scores.Count; i++)
+            {
+                var r = card.Scores[i];
+                flow.Row(w, [("", flow.Small), ($"{r.Section} · {r.Test}", flow.Small), (r.Result, flow.Small), (r.Meaning, flow.Small)], r.Grade, shaded: i % 2 == 1);
+            }
         }
 
         flow.Heading(card.Comparison ? "What is compared" : "Where the model is supported by data");
@@ -216,13 +219,10 @@ internal static class ModelReportPages
 
         if (card.Comparison) return;     // a comparison reads no data set
         flow.Heading("Data");
-        float[] cw = Columns(flow.Width, 78, 70, 82, 46, 112, 112, 64);
-        flow.Row(cw, [("Set", flow.SmallBold), ("Kind", flow.SmallBold), ("Used for", flow.SmallBold), ("Points", flow.SmallBold),
-                      ("Vgs", flow.SmallBold), ("Vds", flow.SmallBold), ("Ambient", flow.SmallBold), ("Also", flow.SmallBold)], null);
-        foreach (var c in card.Coverage)
-            flow.Row(cw, [(c.Set, flow.Small), (c.Kind, flow.Small), (c.UsedFor, flow.Small),
-                          (c.Points + (c.Excluded > 0 ? $" (+{c.Excluded} excl.)" : ""), flow.Small),
-                          (c.Vgs, flow.Small), (c.Vds, flow.Small), (c.AmbientC, flow.Small), (c.Other, flow.Small)], null);
+        // Sized to its contents, so a set's name (one word) is never wrapped: the wider columns give up the room.
+        flow.Table(new ReportTable("", ["Set", "Kind", "Used for", "Points", "Vgs", "Vds", "Ambient", "Also"],
+            [.. card.Coverage.Select(c => (IReadOnlyList<string>)[c.Set, c.Kind, c.UsedFor, c.Points + (c.Excluded > 0 ? $" (+{c.Excluded} excl.)" : ""),
+                                                                  c.Vgs, c.Vds, c.AmbientC, c.Other])]));
     }
 
     private static void Section(Flow flow, SectionText s, bool heading)
@@ -232,28 +232,23 @@ internal static class ModelReportPages
         if (s.Conditions.Count > 0)
         {
             flow.Para("Conditions", flow.SmallBold, Ink);
-            foreach (string c in s.Conditions)
+            bool tabled = s.ConditionTables.Count > 0;
+            foreach (string c in tabled ? s.ConditionNotes : s.Conditions)
                 if (c.StartsWith("  ", StringComparison.Ordinal)) flow.Bullet(c.Trim(), indent: 22);
                 else flow.Para(c, flow.Small, Ink, indent: 10);
+            foreach (var t in s.ConditionTables) flow.Table(t);
         }
-        // With tables, the section's first line is their summary in a sentence, and only the lines after it are drawn.
-        var results = s.Lines.Skip(s.TablesSummarise && s.Tables.Count > 0 ? 1 : 0).ToList();
-        if (results.Count > 0)
+        // Results as tables where the section gives them, the lines they do not carry above; else its lines. With other
+        // tables, the section's first line is their summary in a sentence, and only the lines after it are drawn.
+        bool resultTables = s.ResultTables.Count > 0;
+        var results = resultTables ? [.. s.ResultNotes] : s.Lines.Skip(s.TablesSummarise && s.Tables.Count > 0 ? 1 : 0).ToList();
+        if (results.Count > 0 || resultTables)
         {
             flow.Para("Results", flow.SmallBold, Ink);
             foreach (string l in results) flow.Bullet(l);
+            foreach (var t in s.ResultTables) flow.Table(t);
         }
-        foreach (var t in s.Tables)
-        {
-            flow.Space(3);
-            flow.Para(t.Title, flow.SmallBold, Ink);
-            // The impedance columns carry a complex value, so they take more of the width than a scalar's.
-            float[] weights = [.. t.Headers.Select(h => h.Contains('Ω') ? 1.7f : 1f)];
-            float unit = (flow.Width - 6 * (weights.Length - 1)) / weights.Sum();
-            float[] w = [.. weights.Select(x => x * unit)];
-            flow.Row(w, [.. t.Headers.Select(h => (h, flow.TinyBold))], null);
-            foreach (var r in t.Rows) flow.Row(w, [.. r.Select(c => (c, flow.Tiny))], null);
-        }
+        foreach (var t in s.Tables) flow.Table(t);
         foreach (string n in s.TableNotes) flow.Para(n, flow.Tiny, Muted);
     }
 
@@ -359,18 +354,136 @@ internal static class ModelReportPages
         }
 
         /// <summary>One table row: each cell wrapped in its column; a grade, when given, fills the first cell as a swatch.</summary>
-        public void Row(float[] widths, (string Text, Style Style)[] cells, Grade? grade)
+        public void Row(float[] widths, (string Text, Style Style)[] cells, Grade? grade, bool shaded = false)
         {
             var wrapped = cells.Select((c, i) => Wrap(c.Text, c.Style, widths[i])).ToArray();
             float h = wrapped.Select((l, i) => Math.Max(1, l.Count) * cells[i].Style.Line).Max() + 4;
             Need(h);
             float x = Left, y = Y;
+            if (shaded) Band(y, h, StripeFill);
             if (grade is { } g) Swatch(x, y + 1, widths[0], Small.Line, g);
             for (int i = 0; i < cells.Length; i++)
             {
                 for (int k = 0; k < wrapped[i].Count; k++)
                     Text(wrapped[i][k], x, y + cells[i].Style.Size + k * cells[i].Style.Line, cells[i].Style, grade == Grade.NotTested ? Muted : Ink);
                 x += widths[i] + 6;
+            }
+            float ry = y + h - 1;
+            Draw(c => { using var p = new SKPaint { Color = Rule, StrokeWidth = 0.4f, IsAntialias = true }; c.DrawLine(Left, ry, Left + Width, ry, p); });
+            Y += h;
+        }
+
+        /// <summary>A table header's fill, and the very light grey every other row is laid on so a row is easy to follow.</summary>
+        private static readonly SKColor HeaderFill = new(0xEE, 0xEE, 0xEE), StripeFill = new(0xF3, 0xF3, 0xF3);
+
+        private void Band(float y, float h, SKColor colour) => Draw(c =>
+        {
+            using var p = new SKPaint { Color = colour, IsAntialias = true };
+            c.DrawRect(new SKRect(Left, y, Left + Width, y + h - 1), p);
+        });
+
+        /// <summary>The space between a table's columns, page points.</summary>
+        private const float ColumnGap = 8;
+
+        /// <summary>
+        /// A table across the page: each column as wide as its widest cell (wrapped where the whole would not fit), numbers
+        /// right-aligned, a pass mark coloured. One that runs onto another page repeats its header at the foot of the page it
+        /// leaves and at the head of the page it continues on.
+        /// </summary>
+        public void Table(ReportTable t)
+        {
+            if (t.Rows.Count == 0) return;
+            Space(3);
+            int n = t.Headers.Count;
+            // Small type when the table fits the width in it, else tiny.
+            var (body, head) = (Small, SmallBold);
+            float[] natural = Natural(t, body, head);
+            if (natural.Sum() + ColumnGap * (n - 1) > Width) { (body, head) = (Tiny, TinyBold); natural = Natural(t, body, head); }
+            float[] w = Fit(t, natural, body, head);
+            bool[] numeric = [.. Enumerable.Range(0, n).Select(c => t.Rows.All(r => c >= r.Count || IsNumber(r[c])))];
+
+            float RowHeight(IReadOnlyList<string> cells, Style s) =>
+                Enumerable.Range(0, n).Max(c => Math.Max(1, Wrap(c < cells.Count ? cells[c] : "", s, w[c]).Count)) * s.Line + 4;
+            float headH = RowHeight(t.Headers, head);
+            // The title, the header and the first row together — and room for the header at the foot when more rows follow.
+            float titleH = t.Title.Length > 0 ? Wrap(t.Title, SmallBold, Width).Count * SmallBold.Line + 1 : 0;
+            Need(titleH + headH + RowHeight(t.Rows[0], body) + (t.Rows.Count > 1 ? headH : 0));
+            if (t.Title.Length > 0) Para(t.Title, SmallBold, Ink);
+            TableRow(t.Headers, w, head, headH, numeric, header: true);
+            for (int i = 0; i < t.Rows.Count; i++)
+            {
+                var r = t.Rows[i];
+                float h = RowHeight(r, body);
+                // A row other than the last leaves room under it for the header a page break would draw at the foot.
+                float need = h + (i < t.Rows.Count - 1 ? headH : 0);
+                if (Y + need > Bottom && Y > _page.Margin + headH + 1)
+                {
+                    TableRow(t.Headers, w, head, headH, numeric, header: true);
+                    NewPage();
+                    TableRow(t.Headers, w, head, headH, numeric, header: true);
+                }
+                TableRow(r, w, body, h, numeric, header: false, shaded: i % 2 == 1);
+            }
+            Y += 3;
+        }
+
+        /// <summary>Each column's natural width: its widest cell or header on one line.</summary>
+        private static float[] Natural(ReportTable t, Style body, Style head) =>
+            [.. Enumerable.Range(0, t.Headers.Count).Select(c => Math.Max(Measure(t.Headers[c], head),
+                    t.Rows.Select(r => c < r.Count ? Measure(r[c], body) : 0).DefaultIfEmpty(0).Max()))];
+
+        /// <summary>The columns fitted to the page: their natural widths spread over the width when they fit, else the widest
+        /// narrowed (down to their longest word) until they do.</summary>
+        private float[] Fit(ReportTable t, float[] natural, Style body, Style head)
+        {
+            int n = natural.Length;
+            float room = Width - ColumnGap * (n - 1);
+            float[] min = [.. Enumerable.Range(0, n).Select(c => Math.Min(natural[c], Math.Max(
+                t.Headers[c].Split(' ').Max(x => Measure(x, head)),
+                t.Rows.SelectMany(r => c < r.Count ? r[c].Split(' ') : []).Select(x => Measure(x, body)).DefaultIfEmpty(0).Max())))];
+            if (natural.Sum() <= room)
+            {
+                // A narrow table keeps its columns near their own widths rather than spreading a few across the page.
+                float extra = natural.Sum() < 0.6f * room ? Math.Min(24, (room - natural.Sum()) / n) : (room - natural.Sum()) / n;
+                return [.. natural.Select(x => x + extra)];
+            }
+            float[] w = [.. natural];
+            for (int pass = 0; pass < 50 && w.Sum() > room; pass++)
+            {
+                float over = w.Sum() - room;
+                float slack = Enumerable.Range(0, n).Sum(c => w[c] - min[c]);
+                if (slack <= 0.5f) break;
+                for (int c = 0; c < n; c++) w[c] -= over * (w[c] - min[c]) / slack;
+            }
+            return w;
+        }
+
+        private static bool IsNumber(string s) =>
+            s is "" or "—" || (s.Length > 0 && (char.IsDigit(s[0]) || s[0] is '-' or '+' or '−' or '.') && !s.Contains(' ') || s.StartsWith("Infinity", StringComparison.Ordinal));
+
+        private void TableRow(IReadOnlyList<string> cells, float[] w, Style s, float h, bool[] numeric, bool header, bool shaded = false)
+        {
+            float y = Y;
+            if (header || shaded) Band(y, h, header ? HeaderFill : StripeFill);
+            float x = Left;
+            for (int i = 0; i < w.Length; i++)
+            {
+                var lines = Wrap(i < cells.Count ? cells[i] : "", s, w[i]);
+                SKColor colour = !header && i < cells.Count && cells[i] == "✓" ? Colour(Grade.Green)
+                               : !header && i < cells.Count && cells[i] == "✗" ? Colour(Grade.Red) : Ink;
+                for (int k = 0; k < lines.Count; k++)
+                {
+                    float tx = numeric[i] ? x + w[i] - Measure(lines[k], s) : x;
+                    // A value followed by its pass mark: the value in ink, the mark in its colour.
+                    if (!header && lines[k].Length > 2 && (lines[k].EndsWith(" ✓", StringComparison.Ordinal) || lines[k].EndsWith(" ✗", StringComparison.Ordinal)))
+                    {
+                        string head = lines[k][..^1];
+                        Text(head, tx, y + s.Size + 1 + k * s.Line, s, Ink);
+                        Text(lines[k][^1..], tx + Measure(head, s), y + s.Size + 1 + k * s.Line, s, lines[k][^1] == '✓' ? Colour(Grade.Green) : Colour(Grade.Red));
+                    }
+                    else Text(lines[k], tx, y + s.Size + 1 + k * s.Line, s, colour);
+                }
+                x += w[i] + ColumnGap;
             }
             float ry = y + h - 1;
             Draw(c => { using var p = new SKPaint { Color = Rule, StrokeWidth = 0.4f, IsAntialias = true }; c.DrawLine(Left, ry, Left + Width, ry, p); });

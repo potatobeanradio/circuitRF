@@ -221,6 +221,9 @@ public sealed record ValidationItem(string Set, ValidationKind Kind, bool Passed
     public IReadOnlyList<string> Conditions { get; init; } = [];
     /// <summary>The measures it is judged by.</summary>
     public IReadOnlyList<ValidationMetric> Metrics { get; init; } = [];
+    /// <summary>Its line as table cells, header and value, in the line's order and without the set or the pass mark (the
+    /// report's results table gives both); empty for a kind that writes only its line.</summary>
+    public IReadOnlyList<(string Header, string Value)> Cells { get; init; } = [];
     /// <summary>The points (or drive levels) the solve did not converge at, out of <see cref="Count"/>.</summary>
     public int Failed { get; init; }
     public int Count { get; init; }
@@ -631,6 +634,14 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
             ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgsAt[k0], vds[k0], f, nd.Z0, measuredAs))
         {
+            Cells =
+            [
+                ("S error median", G(median)), ("S error 95 %", G(p95)),
+                ("S11 VSWR median", G(Quantile(vswr11, 0.5))), ("S11 VSWR max", G(max11)),
+                ("S22 VSWR median", G(Quantile(vswr22, 0.5))), ("S22 VSWR max", G(max22)),
+                ("|S| > " + G(NearLossless) + ": S11 VSWR max", lossless11.Count > 0 ? $"{G(Worst(lossless11))} ({lossless11.Count})" : "—"),
+                ("|S| > " + G(NearLossless) + ": S22 VSWR max", lossless22.Count > 0 ? $"{G(Worst(lossless22))} ({lossless22.Count})" : "—"),
+            ],
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
@@ -835,6 +846,13 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.DcIv, pass, line, ds,
             ValidationBench.Dc(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0]))
         {
+            Cells =
+            [
+                ("Id RMS (% of range)", Pct(rel).Replace(" %", "")),
+                ("Worst line (% of range)", worst is { } wc ? Pct(wc.Relative).Replace(" %", "") : "—"),
+                ("Worst line at", worst is { } wa ? wa.Name : "—"),
+                ("Not converged", failed > 0 ? $"{failed}" : "—"),
+            ],
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
@@ -1237,12 +1255,19 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.PowerSweep, pass,
                                   $"Power {set.Name}: {string.Join(" · ", parts)} {Mark(pass)}", ds, cnl)
         {
+            Cells = PartCells(parts),
             Conditions = [.. LargeSignalConditionsText(ctx, c, pin, t, twoTone: false), .. notes],
             Metrics = metrics,
             Failed = Unconverged(pout), Count = pin.Length,
             Applied = c,
         };
     }
+
+    /// <summary>A large-signal line's parts as table cells: each "label value unit" part as a column "label (unit)"; a part that
+    /// is a sentence ("compression not reached …") gives no cell, and stays in the line.</summary>
+    private static IReadOnlyList<(string Header, string Value)> PartCells(IEnumerable<string> parts) =>
+        [.. parts.Select(p => System.Text.RegularExpressions.Regex.Match(p, @"^(.+?) ([+−-]?[\d.]+(?:e[+−-]?\d+)?|NaN|Infinity) (dB|dBm|pp|%|°)$"))
+                 .Where(m => m.Success).Select(m => ($"{m.Groups[1].Value} ({m.Groups[3].Value})", m.Groups[2].Value))];
 
     /// <summary>A phase difference in degrees, folded into (−180, 180].</summary>
     private static double Unwrapped(double deg) => deg - 360 * Math.Ceiling((deg - 180) / 360);
@@ -1308,6 +1333,7 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.TwoTone, pass,
                                   $"Two-tone {set.Name}: {string.Join(" · ", parts)} {Mark(pass)}", ds, cnl)
         {
+            Cells = PartCells(parts),
             Conditions = LargeSignalConditionsText(ctx, c, pin, t, twoTone: true),
             Metrics = metrics,
             Failed = carrier.Count(v => !double.IsFinite(v)), Count = pin.Length,

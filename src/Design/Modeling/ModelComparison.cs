@@ -200,7 +200,9 @@ public static partial class ModelComparison
                           .. sections.Any(s => s.Name == ModelValidationReport.NoiseSection && s.Data.Cubes.Count > 0)
                               ? ["Noise: the S-parameter analysis with noise at each measured noise bias, 50 Ω ports."] : (string[])[]],
             Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys])
-                            { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise })],
+                            { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise,
+                              ResultTables = s.ResultTables, ResultNotes = s.ResultNotes,
+                              ConditionTables = s.ConditionTables, ConditionNotes = s.ConditionNotes })],
         };
         return new ModelReport(pathA, sections) { Card = card };
     }
@@ -376,6 +378,18 @@ public static partial class ModelComparison
         };
         var section = new ReportSection("DC-IV", ds, lines, files)
         {
+            // The quantities each model gives, side by side; the agreement line above them.
+            ResultTables =
+            [
+                new ReportTable("", ["Quantity", "A", "B"],
+                [
+                    ["Largest drain current on the grid", Ma(imaxA), Ma(imaxB)],
+                    [$"Peak gm at Vds {G(vds)} V", Ms(pA >= 0 ? gmA[pA] : double.NaN), Ms(pB >= 0 ? gmB[pB] : double.NaN)],
+                    ["Vgs of the peak gm", pA >= 0 ? $"{G(vgsT[pA])} V" : "—", pB >= 0 ? $"{G(vgsT[pB])} V" : "—"],
+                    ["Largest gate current on the grid", Ma(IgMax(ra.Ig)), Ma(IgMax(rb.Ig))],
+                ]),
+            ],
+            ResultNotes = [lines[0], .. lines.Skip(4)],
             Conditions =
             [
                 $"Grid: Vgs {G(lo)} to {G(vgsLines[^1])} V by {G(step)} V ({nVgs} lines), Vds 0 to {G(vdsMax)} V ({nVds} points); {basis}",
@@ -503,8 +517,23 @@ public static partial class ModelComparison
             new("S", "S11 agreement", $"VSWR between the models median {G(m11)} where |S11| ≤ {G(ModelValidation.NearLossless)}; |ΔS11| median {G(Med(d11))}", Band(m11), Meaning(Band(m11), "input match")),
             new("S", "S22 agreement", $"VSWR between the models median {G(m22)} where |S22| ≤ {G(ModelValidation.NearLossless)}; |ΔS22| median {G(Med(d22))}", Band(m22), Meaning(Band(m22), "output match")),
         };
+        IReadOnlyList<string> SRow(string name, double[]? v, bool[]? edge, double[] d) =>
+            [name, v is null ? "—" : G(Med(Graded(v, edge!))), v is null ? "—" : G(Max(Graded(v, edge!))), G(Med(d)), G(Max(d)),
+             v is null ? "—" : G(v[k0]) + (edge![k0] ? " *" : ""), G(d[k0])];
+        var sNotes = new List<string>();
+        if (edge11.Any(e => e) || edge22.Any(e => e))
+            sNotes.Add($"VSWR medians and maxima leave out the frequencies where |S| is above {G(ModelValidation.NearLossless)}" +
+                       Apart("S11", v11, d11, edge11) + Apart("S22", v22, d22, edge22));
+        if (edge11[k0] || edge22[k0]) sNotes.Add($"* |S| above {G(ModelValidation.NearLossless)} at {ModelValidation.GHz(f0)} GHz");
+        sNotes.Add($"|S21| at {ModelValidation.GHz(f0)} GHz: A {G(20 * Math.Log10(Complex.Abs(sa[k0, 1, 0])))} dB, B {G(20 * Math.Log10(Complex.Abs(sb[k0, 1, 0])))} dB");
         return new ReportSection("S", ds, lines, new Dictionary<string, string>())
         {
+            ResultTables =
+            [
+                new ReportTable("", ["Entry", "VSWR median", "VSWR max", "|Δ| median", "|Δ| max", $"VSWR at {ModelValidation.GHz(f0)} GHz", $"|Δ| at {ModelValidation.GHz(f0)} GHz"],
+                    [SRow("S11", v11, edge11, d11), SRow("S22", v22, edge22, d22), SRow("S21", null, null, d21)]).WithoutEmptyColumns(),
+            ],
+            ResultNotes = sNotes,
             Conditions = [$"Bias: A Vgs {G(vgsA)} V, Idq {Ma(idqA)}; B Vgs {G(vgsB)} V, Idq {Ma(idqB)}; Vds {G(vds)} V; " +
                           $"{n} frequencies {ModelValidation.GHz(lo)}–{ModelValidation.GHz(hi)} GHz, 50 Ω ports",
                           $"VSWR between the two answers: s = (z₂ − z₁)/(z₂ + z₁*), (1 + |s|)/(1 − |s|) — 1 where they agree. It is drawn at every frequency " +
@@ -579,6 +608,7 @@ public static partial class ModelComparison
         ds.Add("__Freq", new DataCube([new Axis("freq", [f0], "Hz")], [f0]));
         var groups = new Dictionary<string, DataSet>(StringComparer.Ordinal) { [ModelGroup(g, true)] = Trim(lpA), [ModelGroup(g, false)] = Trim(lpB) };
         var sweepLines = new List<string>();
+        var sweepRows = new List<IReadOnlyList<string>>();
         var sweepDs = new DataSet();
         groups[SweepGroup(g)] = sweepDs;
         foreach (var (tag, sw) in new[] { ("A", swA), ("B", swB) })
@@ -599,6 +629,8 @@ public static partial class ModelComparison
             sweepLines.Add(len == 0 ? $"{tag}: the power sweep did not converge at the class load" :
                 $"{tag}: small-signal Gt {G(gt[0])} dB; Pout max {G(pout.Max())} dBm, DE max {G(de.Max())} %, " +
                 $"{G(gt.Max() - gt[^1])} dB compression at the last step ({G(step.Values[^1])} dBm available)");
+            sweepRows.Add(len == 0 ? [tag, "did not converge", "—", "—", "—", "—"]
+                : [tag, G(gt[0]), G(pout.Max()), G(de.Max()), G(gt.Max() - gt[^1]), G(step.Values[^1])]);
         }
 
         // The optimum loads and the class load, each model at each.
@@ -674,9 +706,21 @@ public static partial class ModelComparison
                                $"B {Zs(Z("B", l.j))} Ω (VSWR {G(v[^1])}); largest VSWR over the drive-up {G(v.Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max())}");
             }
         }
+        int firstSweep = lines.Count;
         lines.AddRange(sweepLines.Select(l => $"{label} power sweep at the class load, {l}"));
         lines.AddRange(ownLoad);
         lines.AddRange(notes.Select(n => $"{label}: {n}"));
+        var (bandTable, bandOthers) = ModelValidationReport.BandNotes(label, notes);
+        var resultTables = new List<ReportTable>
+        {
+            new($"{label}: power sweep at the class load", ["Model", "Small-signal Gt (dB)", "Pout max (dBm)", "DE max (%)",
+                                                            "Compression at the last step (dB)", "Last step (dBm available)"], sweepRows),
+        };
+        if (bandTable is not null) resultTables.Add(bandTable);
+        var resultNotes = new List<string> { lines[0] };
+        resultNotes.AddRange(lines.Skip(firstSweep + 2).Take(sweepLines.Count - 2).Select(l => l));   // the Zin line
+        resultNotes.AddRange(ownLoad);
+        resultNotes.AddRange(bandOthers);
         int convA = lpA["StopCode"].RealValues.Count(x => x is 0 or 1), convB = lpB["StopCode"].RealValues.Count(x => x is 0 or 1);
         var conditions = new List<string>
         {
@@ -696,6 +740,7 @@ public static partial class ModelComparison
         return new ReportSection(label, ds, lines, files)
         {
             Conditions = conditions, Scores = scores, Tables = tables, Groups = groups,
+            ResultTables = resultTables, ResultNotes = resultNotes,
             TableNotes = [$"ZL_2f0 = {ModelValidation.Ohms(loads.Length > 1 ? loads[1] : 0)}" + (loads.Length > 2 ? $", ZL_3f0 = {ModelValidation.Ohms(loads[2])}" : "")],
         };
     }

@@ -48,10 +48,28 @@ public sealed record SectionText(string Name, IReadOnlyList<string> Conditions, 
     public IReadOnlyList<string> TableNotes { get; init; } = [];
     /// <summary>The first line restates the tables, so a page that draws them leaves it out.</summary>
     public bool TablesSummarise { get; init; }
+    /// <summary>The results as tables, one row per set or bias. A page draws <see cref="ResultNotes"/> and these in place
+    /// of <see cref="Lines"/>; the text keeps the lines. Empty: the page draws the lines.</summary>
+    public IReadOnlyList<ReportTable> ResultTables { get; init; } = [];
+    /// <summary>The lines the result tables do not carry, drawn above them.</summary>
+    public IReadOnlyList<string> ResultNotes { get; init; } = [];
+    /// <summary>The conditions as tables, one row per set or bias; a page draws <see cref="ConditionNotes"/> and these in
+    /// place of <see cref="Conditions"/>, as with the results.</summary>
+    public IReadOnlyList<ReportTable> ConditionTables { get; init; } = [];
+    public IReadOnlyList<string> ConditionNotes { get; init; } = [];
 }
 
 /// <summary>A table a section reports: its title, its column headers and its rows of cells, as text.</summary>
-public sealed record ReportTable(string Title, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows);
+public sealed record ReportTable(string Title, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows)
+{
+    /// <summary>The table without the columns no row fills (every cell "—" or empty).</summary>
+    public ReportTable WithoutEmptyColumns()
+    {
+        var keep = Enumerable.Range(0, Headers.Count).Where(c => Rows.Any(r => c < r.Count && r[c] is not ("" or "—"))).ToList();
+        return keep.Count == Headers.Count ? this
+            : this with { Headers = [.. keep.Select(c => Headers[c])], Rows = [.. Rows.Select(r => (IReadOnlyList<string>)[.. keep.Select(c => c < r.Count ? r[c] : "")])] };
+    }
+}
 
 /// <summary>The report's text — <c>report.json</c>.</summary>
 public sealed record ReportCard

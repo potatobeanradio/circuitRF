@@ -28,8 +28,7 @@ public static partial class ModelComparison
 
         int[] compared = [.. Enumerable.Range(0, biases.Count).Where(k => ra.Model[k] is not null && rb.Model[k] is not null)];
         foreach (int k in Enumerable.Range(0, biases.Count).Where(k => ra.Model[k] is null || rb.Model[k] is null))
-            lines.Add($"Noise {biases[k].File}: not compared — no gate voltage within {G(NoiseFit.NoiseMatchShift)} V of {G(biases[k].Vgs)} V " +
-                      $"draws its {G(1e3 * (biases[k].Id ?? 0))} mA at Vds {G(biases[k].Vds)} V in {(ra.Model[k] is null ? "A" : "B")}.");
+            lines.Add(ra.Model[k] is null ? ra.NotCompared(biases[k], k, "A") : rb.NotCompared(biases[k], k, "B"));
         if (compared.Length == 0) return ModelValidationReport.NoNoise([.. lines]);
 
         var data = new DataSet();
@@ -56,6 +55,8 @@ public static partial class ModelComparison
             "Differences are first − second: NFmin in dB, Rn relative to the second; Γopt as the VSWR between the two answers, " +
             "s = (z₂ − z₁)/(z₂ + z₁*), (1 + |s|)/(1 − |s|), 1 where they agree, with |ΔΓ| beside it",
         };
+        int general = conditions.Count;
+        var biasRows = new List<IReadOnlyList<string>>();
         for (int j = 0; j < compared.Length; j++)
         {
             int k = compared[j];
@@ -84,6 +85,8 @@ public static partial class ModelComparison
             }
             string at = bk.Id is { } id ? $"Id {G(1e3 * id)} mA (Vgs A {G(ra.VgsAt[k])} V, B {G(rb.VgsAt[k])} V)" : $"Vgs {G(bk.Vgs)} V";
             conditions.Add($"'{bk.File}' at {at}, Vds {G(bk.Vds)} V{ModelValidationReport.SizeText(bk.N, bk.W)}");
+            biasRows.Add([bk.File, ModelValidationReport.SizeText(bk.N, bk.W).TrimStart(',', ' '), bk.Id is { } ic ? G(1e3 * ic) : "—",
+                          bk.Id is null ? G(bk.Vgs) : G(ra.VgsAt[k]), bk.Id is null ? G(bk.Vgs) : G(rb.VgsAt[k]), G(bk.Vds)]);
         }
 
         static double Med(List<double> v) { var s = v.Order().ToList(); return s.Count > 0 ? s[s.Count / 2] : double.NaN; }
@@ -94,7 +97,7 @@ public static partial class ModelComparison
             var s = stats[p];
             double nfRms = ModelValidationReport.Rms(s.Nf), vMed = Med(s.Vswr), rnRms = ModelValidationReport.Rms(s.Rn);
             rows.Add([pairs[p].Name, ModelValidationReport.Signed(s.Nf.Average()), G(nfRms), G(vMed), G(s.Vswr.Max()), G(Med(s.DGamma)),
-                      $"{G(100 * rnRms)} %"]);
+                      G(100 * rnRms)]);
             lines.Add($"{pairs[p].Name}: NFmin Δ mean {ModelValidationReport.Signed(s.Nf.Average())} dB, RMS {G(nfRms)} dB; Γopt VSWR median " +
                       $"{G(vMed)}, largest {G(s.Vswr.Max())} (|ΔΓ| median {G(Med(s.DGamma))}); Rn Δ RMS {G(100 * rnRms)} %");
             var grade = ReportGrades.Worst(ReportGrades.Banded(nfRms, ReportGrades.NoiseNfGreen, ReportGrades.NoiseNfYellow),
@@ -118,10 +121,14 @@ public static partial class ModelComparison
         {
             Conditions = conditions,
             Scores = scores,
-            Tables = pairs.Count > 0
+            // The pairs' lines are the table's rows: a page draws the table and the other lines.
+            ResultTables = pairs.Count > 0
                 ? [new ReportTable($"Noise over {compared.Length} bias(es)",
-                       ["Pair", "NFmin Δ mean dB", "NFmin Δ RMS dB", "Γopt VSWR median", "Γopt VSWR max", "|ΔΓ| median", "Rn Δ RMS"], rows)]
+                       ["Pair", "NFmin Δ mean (dB)", "NFmin Δ RMS (dB)", "Γopt VSWR median", "Γopt VSWR max", "|ΔΓ| median", "Rn Δ RMS (%)"], rows)]
                 : [],
+            ResultNotes = [.. lines.Take(lines.Count - pairs.Count)],
+            ConditionTables = [new ReportTable("", ["File", "Size", "Id (mA)", "Vgs A (V)", "Vgs B (V)", "Vds (V)"], biasRows).WithoutEmptyColumns()],
+            ConditionNotes = [.. conditions.Take(general)],
         };
     }
 }

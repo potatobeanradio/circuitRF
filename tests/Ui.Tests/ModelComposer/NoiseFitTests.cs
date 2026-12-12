@@ -406,7 +406,7 @@ public sealed class NoiseFitTests(ITestOutputHelper output) : IDisposable
 
         var both = ModelComparison.Generate(cmc, a, b, o).Sections.Single(s => s.Name == "Noise");
         foreach (string line in both.Lines) output.WriteLine(line);
-        Assert.Equal(["A–B", "A–measured", "B–measured"], both.Tables.Single().Rows.Select(r => r[0]));
-        Assert.StartsWith("+", both.Tables.Single().Rows[0][1]);
+        Assert.Equal(["A–B", "A–measured", "B–measured"], both.ResultTables.Single().Rows.Select(r => r[0]));
+        Assert.StartsWith("+", both.ResultTables.Single().Rows[0][1]);
     }
 }

@@ -34619,3 +34619,23 @@ before. A `yield` cannot sit in a `try` with a `catch`, so the conditions are re
 takes every `.cmodel` in a kit's `models/` and every active three-pin model folder within five levels. The library
 index also scans every SPICE file in a library, which can be large, and the dialog needs only model folders. Gate:
 `ModelCompareDialogTests`.
+
+**The report PDF's results and conditions are tables built from the numbers, never parsed back out of the text lines.**
+Each section still writes its lines (summary.txt, the CLI and report.json keep them unchanged) and, beside them,
+`ResultTables`/`ResultNotes` and `ConditionTables`/`ConditionNotes`: the page draws the tables and the notes in place of
+the lines when a section gives tables, and the lines otherwise. A validation item carries its line as `Cells` where the
+line is formed, so a table cannot drift from the text by a regex missing a new phrasing. A set-by-set conditions block
+becomes one table whose columns are the condition labels; a condition that reads the same for every set is a note above
+it. Two layout traps: a table's title, header and first row must move to a new page together, with room kept for the
+repeated header at the foot when more rows follow, or a header is left alone at the bottom of a page; and a narrow table
+spread across the full width reads worse than one kept near its natural column widths.
+
+**A noise comparison over damaged or unreachable data ends as a report, never an exception or a NaN grade.**
+The report and the comparison read each noise file's rows through one filter before anything is simulated: a row whose
+values are not finite, whose frequency is zero or below or repeats one already read, whose NFmin is below 0 dB, whose
+|Γopt| is 1 or more or whose Rn is zero or below is left out, and the section names how many and why. A bias whose
+simulation throws, or whose model noise comes out non-finite, is left out with that reason rather than failing the
+whole report; when nothing at all can be compared the note says so instead of claiming the Noise step lists nothing.
+The PDF still prints when every section is a note: with a scorecard there is always something to say, and refusing it
+("no plot to draw") left a user with no document explaining why. Gate: `NoiseReportRobustnessTests`, which takes each
+damaged case through Generate, the folder write, the `.npy` read-back and the PDF, for the report and the comparison.
