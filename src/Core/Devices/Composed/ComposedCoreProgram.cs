@@ -113,6 +113,7 @@ public sealed class ComposedCoreProgram
         {
             program.NoiseTg = Temp(noise.Tg, "Tg");
             program.NoiseTd = Temp(noise.Td, "Td");
+            program.NoiseTgRi = Temp(noise.TgRi, "TgRi");
         }
         return program;
     }
@@ -121,6 +122,7 @@ public sealed class ComposedCoreProgram
     /// a constant or an absent one.</summary>
     internal ComposedFunction? NoiseTg { get; private set; }
     internal ComposedFunction? NoiseTd { get; private set; }
+    internal ComposedFunction? NoiseTgRi { get; private set; }
 
     /// <summary>
     /// The seeds of a DC operating point: <paramref name="vgs"/>, <paramref name="vds"/>, <paramref name="t"/> (°C) when

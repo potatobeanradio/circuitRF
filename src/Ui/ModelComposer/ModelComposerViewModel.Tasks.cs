@@ -364,7 +364,11 @@ public sealed partial class ModelComposerViewModel
     }
 
     /// <summary>The Run button's tooltip: what it runs, or that the step has nothing to run.</summary>
-    public string RunTip => RunItems.FirstOrDefault() is { } first ? $"Run: {first.Label}" : "Nothing to run in this step";
+    public string RunTip => NoiseRunBlocked ? NoNoiseDataTip
+        : RunItems.FirstOrDefault() is { } first ? $"Run: {first.Label}" : "Nothing to run in this step";
+
+    /// <summary>The Noise step with no noise file listed: its Run is greyed, as its settings are.</summary>
+    private bool NoiseRunBlocked => StepName == "Noise" && !HasNoiseData;
 
     /// <summary>The Run button's runs and tooltip follow the step and the document.</summary>
     private void NotifyRunItems()
@@ -377,7 +381,7 @@ public sealed partial class ModelComposerViewModel
     [RelayCommand(CanExecute = nameof(CanRun))]
     private Task Run(string? key) => RunKey(key ?? RunItems.FirstOrDefault()?.Key);
 
-    private bool CanRun(string? key) => !IsChoosingKind && RunItems.Count > 0;
+    private bool CanRun(string? key) => !IsChoosingKind && RunItems.Count > 0 && !NoiseRunBlocked;
 
     /// <summary>Runs <paramref name="key"/> for the selected step. Returns when it finished, failed or was refused.</summary>
     public Task<bool> RunKey(string? key) => key switch

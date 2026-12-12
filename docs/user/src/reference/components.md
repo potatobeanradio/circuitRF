@@ -4050,8 +4050,11 @@ entries below are the glyph, the pins and the parameter table.</p>
 **Noise.** The extrinsic network is thermal at the device's own temperature, which includes the self-heating rise at
 the operating point; the thermal network (`Rth`, `Cth`) carries heat, not current, and has no noise. The core's noise is
 the model's optional `Noise` block: a drain temperature `Td` (noise current `4k·Td·gds` across the intrinsic
-drain–source), a gate temperature `Tg` (the temperature of the network's element named `Ri`), and `Kf`/`Af`. Each
-temperature is a constant, an equation or a table over the core's `vgs`, `vds` and temperature, in kelvin. A model
+drain–source), a gate noise `TgRi` (noise current `4k·TgRi·ω²·Cgs²` across the intrinsic gate–source, with the core's own
+Cgs at the bias; the gate temperature times an intrinsic resistance in series with Cgs, in kelvin-ohms at the base
+periphery, scaled as a resistance), a gate temperature `Tg` (the temperature of the network's element named `Ri`), and
+`Kf`/`Af`. Each of `Td`, `TgRi` and `Tg` is a constant, an equation or a table over the core's `vgs`, `vds` and
+temperature. A model
 without the block is complete; its core is named as noiseless. The [Model Composer](model-composer.html) fits the block
 from measured noise parameters in its Noise step.
 

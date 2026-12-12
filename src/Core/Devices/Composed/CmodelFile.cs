@@ -262,10 +262,10 @@ public static class CmodelFile
         };
     }
 
-    private static readonly string[] NoiseKeys = ["Tg", "Td", "Kf", "Af"];
+    private static readonly string[] NoiseKeys = ["Tg", "Td", "TgRi", "Kf", "Af"];
 
-    /// <summary><c>Core.Noise</c> (brief NZ-4): <c>Tg</c>, <c>Td</c> as a number (kelvin) or a constituent object; <c>Kf</c>,
-    /// <c>Af</c> as numbers.</summary>
+    /// <summary><c>Core.Noise</c> (brief NZ-4): <c>Tg</c>, <c>Td</c> (kelvin) and <c>TgRi</c> (kelvin-ohms) as a number or a
+    /// constituent object; <c>Kf</c>, <c>Af</c> as numbers.</summary>
     private static ModelNoise ParseNoise(JsonElement n)
     {
         if (n.ValueKind != JsonValueKind.Object) throw new CmodelFormatException("Core.Noise", "it is not an object.");
@@ -281,7 +281,7 @@ public static class CmodelFile
         }
         return new ModelNoise(Temp("Tg"), Temp("Td"),
                               n.TryGetProperty("Kf", out _) ? Num(n, "Kf", "Core.Noise.Kf") : 0.0,
-                              n.TryGetProperty("Af", out _) ? Num(n, "Af", "Core.Noise.Af") : 1.0);
+                              n.TryGetProperty("Af", out _) ? Num(n, "Af", "Core.Noise.Af") : 1.0) { TgRi = Temp("TgRi") };
     }
 
     private static readonly string[] ThermalKeys = ["Rth", "Cth", "Ladder", "RthSlope", "Tref"];
@@ -571,7 +571,7 @@ public static class CmodelFile
     }
 
     /// <summary>
-    /// <c>Core.Noise</c>: each temperature a positive finite constant, or an equation or table reading the core's own
+    /// <c>Core.Noise</c>: each temperature (and <c>TgRi</c>) a positive finite constant, or an equation or table reading the core's own
     /// <c>vgs</c>, <c>vds</c> and temperature (no trap state); <c>Kf</c> finite and not negative, <c>Af</c> positive; and a
     /// <c>Tg</c> only where the network has the <c>Ri</c> it heats.
     /// </summary>
@@ -584,7 +584,9 @@ public static class CmodelFile
             string field = $"Core.Noise.{key}";
             if (v.Constant is { } k)
             {
-                if (!(double.IsFinite(k) && k > 0)) throw new CmodelFormatException(field, "it is not a temperature in kelvin above zero.");
+                if (!(double.IsFinite(k) && k > 0))
+                    throw new CmodelFormatException(field, key == "TgRi" ? "it is not a product of kelvin and ohms above zero."
+                                                                         : "it is not a temperature in kelvin above zero.");
                 return;
             }
             var c = v.Function!;
@@ -594,6 +596,7 @@ public static class CmodelFile
         }
         Temp(n.Tg, "Tg");
         Temp(n.Td, "Td");
+        Temp(n.TgRi, "TgRi");
         if (!(double.IsFinite(n.Kf) && n.Kf >= 0)) throw new CmodelFormatException("Core.Noise.Kf", "it is not a flicker coefficient of zero or more.");
         if (!(double.IsFinite(n.Af) && n.Af > 0)) throw new CmodelFormatException("Core.Noise.Af", "it is not a flicker exponent above zero.");
         if (n.Tg is not null && !network.HasElement(ModelNoise.GateResistorName))
@@ -1073,7 +1076,7 @@ public static class CmodelFile
             if (m.Core.Noise is { } noise)
             {
                 w.WriteStartObject("Noise");
-                foreach (var (key, v) in new[] { ("Tg", noise.Tg), ("Td", noise.Td) })
+                foreach (var (key, v) in new[] { ("Tg", noise.Tg), ("Td", noise.Td), ("TgRi", noise.TgRi) })
                 {
                     if (v is null) continue;
                     if (v.Constant is { } k) w.WriteNumber(key, k);

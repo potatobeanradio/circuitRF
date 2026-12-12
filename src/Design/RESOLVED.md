@@ -34511,3 +34511,25 @@ Three defects, all found the first time the step ran on a real foundry noise dat
 noise, its NFmin falls short at the Td that matches Rn, and raising Td until NFmin matches roughly triples the
 model's Rn and drags Γopt away. Fit Td on the whole noise correlation, as the step does, and read Rn's error
 beside NFmin's: Rn is the parameter Td sets most directly.
+
+## The Noise step: a family's sizes, and a gate noise drain temperature cannot stand in for (2026-12-12)
+
+**A family fitted every noise file at its base periphery.** A noise source named only its file and bias, and the bench
+placed the model with no size, so a file measured on another size was fitted as if it were the base one: in the gate
+test, a 3000 K drain temperature measured on a larger size read back at roughly twice that. A source now carries
+`Fingers` and `UnitWidth`, as a data set's conditions do, the bench places the model at them, and each bias's record
+keeps them. The Model Composer's line takes the size as a last token, `6x40` (fingers × unit width in µm).
+
+**Drain noise alone leaves Γopt at the chart's edge.** With measured S11 matched, a pHEMT model fitted with Td alone
+put |Γopt| much nearer the edge than the measurement, at every Td, and its NFmin came out low at the Td that matched
+Rn. The missing piece is an uncorrelated noise current at the intrinsic gate: the gate half of the two-temperature model, an intrinsic resistance in series with Cgs at a gate
+temperature, which at the gate–source terminals is `4k·Tg·Ri·ω²·Cgs²`. Three things that look like it and are not:
+- **`Tg` on an `Ri` in the extrinsic network.** There `Ri` is in series with the whole gate, so its noise is a series
+  voltage that raises Rn with NFmin; it matched only at gate temperatures far above any physical one.
+- **A physical source resistance.** Some fits carry Rs near zero (the current function absorbs it); setting it to a
+  realistic value left NFmin where it was.
+- **Reweighting the least squares** toward NFmin: no gain.
+`Core.Noise.TgRi` (kelvin-ohms at the base periphery, scaled as a resistance) is now that source, with Cgs the core's own
+`∂Qg/∂vgs + ∂Qg/∂vds` at the bias, carried on `NoiseDensity`'s frequency-dependent part with exponent −2 so the
+S-parameter and harmonic-balance noise analyses take it unchanged. The step fits it with Td. A term the data does not support is left out, and
+a model whose own input S is wrong stays wrong: the noise is fitted after the input, not past it.

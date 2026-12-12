@@ -144,14 +144,24 @@ public sealed record CoreConstituents(
 /// <summary>
 /// <c>Core.Noise</c> (brief NZ-4): the two-temperature FET noise of the core. <see cref="Td"/>, the drain temperature, puts
 /// <c>4k·Td·gds</c> across the intrinsic drain–source; <see cref="Tg"/>, the gate temperature, is the temperature the
-/// extrinsic network's element named <c>Ri</c> is thermal at; <see cref="Kf"/>/<see cref="Af"/> a flicker current
-/// <c>Kf·|Id|^Af / f</c> on the drain. Temperatures in kelvin, each a constant or a constituent evaluated at the core's own
-/// <c>vgs</c>, <c>vds</c> and temperature. Absent ones are off.
+/// extrinsic network's element named <c>Ri</c> is thermal at; <see cref="TgRi"/> the gate noise of an intrinsic resistance in
+/// series with Cgs; <see cref="Kf"/>/<see cref="Af"/> a flicker current <c>Kf·|Id|^Af / f</c> on the drain. Temperatures in
+/// kelvin, each a constant or a constituent evaluated at the core's own <c>vgs</c>, <c>vds</c> and temperature. Absent ones
+/// are off.
 /// </summary>
 public sealed record ModelNoise(NoiseValue? Tg = null, NoiseValue? Td = null, double Kf = 0.0, double Af = 1.0)
 {
     /// <summary>The element of the extrinsic network <see cref="Tg"/> heats.</summary>
     public const string GateResistorName = "Ri";
+
+    /// <summary>
+    /// The gate temperature times the intrinsic gate resistance in series with Cgs, kelvin-ohms, at the base periphery
+    /// (scaled by its inverse, as a resistance is). The core puts <c>4k·TgRi·ω²·Cgs²</c> across its intrinsic gate–source,
+    /// with Cgs its own at the bias, uncorrelated with the drain noise: the gate half of the two-temperature model, which a
+    /// resistor in the extrinsic network cannot stand in for, because there it is in series with the whole gate rather than
+    /// with Cgs alone. Null: off.
+    /// </summary>
+    public NoiseValue? TgRi { get; init; }
 }
 
 /// <summary>A <c>Core.Noise</c> temperature: a constant (a bare number in the file) or a constituent (an equation or a

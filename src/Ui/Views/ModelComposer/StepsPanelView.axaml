@@ -373,7 +373,15 @@
                         </Grid>
                         <TextBox Text="{Binding NoiseSources, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="NoWrap"
                                  FontSize="11" ToolTip.Tip="{x:Static mc:ModelComposerViewModel.NoiseSourcesTip}"/>
-                        <Grid ColumnDefinitions="*,110">
+                        <!-- Greyed until a noise file is listed; the file box above stays live, since it is how the data arrives. -->
+                        <Grid ColumnDefinitions="*,110" IsEnabled="{Binding HasNoiseData}" Background="Transparent"
+                              ToolTip.ShowOnDisabled="True">
+                            <Grid.Styles>
+                                <Style Selector="Grid:disabled">
+                                    <Setter Property="Opacity" Value="0.4"/>
+                                    <Setter Property="ToolTip.Tip" Value="{x:Static mc:ModelComposerViewModel.NoNoiseDataTip}"/>
+                                </Style>
+                            </Grid.Styles>
                             <TextBlock Classes="lbl" Text="Measured at (°C)"/>
                             <ctl:InlineEditText Grid.Column="1" Text="{Binding NoiseAmbient, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
                         </Grid>

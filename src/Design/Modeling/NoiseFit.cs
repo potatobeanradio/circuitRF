@@ -19,8 +19,9 @@ using ComposedNoise = CircuitRF.Core.Devices.Composed.ModelNoise;
 namespace CircuitRF.Design.Modeling;
 
 /// <summary>One measured noise data file and the bias it was taken at. A table names its biases per row and needs
-/// neither.</summary>
-public sealed record NoiseSource(string Path, double? Vgs = null, double? Vds = null);
+/// neither. <see cref="Fingers"/> and <see cref="UnitWidth"/> (metres) name the size it was measured on, as a data set's
+/// conditions do, for a model that scales: without them the bench places the model at its base periphery.</summary>
+public sealed record NoiseSource(string Path, double? Vgs = null, double? Vds = null, int? Fingers = null, double? UnitWidth = null);
 
 /// <summary>The step's settings: the measured files, and the ambient the device was measured at, °C.</summary>
 public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double AmbientC = 25.0)
@@ -35,6 +36,8 @@ public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double
             var o = new JsonObject { ["Path"] = s.Path };
             if (s.Vgs is { } g) o["Vgs"] = g;
             if (s.Vds is { } d) o["Vds"] = d;
+            if (s.Fingers is { } n) o["Fingers"] = n;
+            if (s.UnitWidth is { } w) o["UnitWidth"] = w;
             a.Add(o);
         }
         return new JsonObject { ["Sources"] = a, ["AmbientC"] = AmbientC };
@@ -49,9 +52,15 @@ public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double
             foreach (var n in a)
             {
                 var s = CmcExtrinsic.Obj(n!, $"{field}.Sources");
-                CmcExtrinsic.Only(s, $"{field}.Sources", ["Path", "Vgs", "Vds"]);
+                CmcExtrinsic.Only(s, $"{field}.Sources", ["Path", "Vgs", "Vds", "Fingers", "UnitWidth"]);
                 string path = s["Path"]?.GetValue<string>() ?? throw new CmcFormatException($"{field}.Sources.Path", "it is missing.");
-                list.Add(new NoiseSource(path, s["Vgs"]?.GetValue<double>(), s["Vds"]?.GetValue<double>()));
+                int? fingers = s["Fingers"]?.GetValue<int>();
+                double? unit = s["UnitWidth"]?.GetValue<double>();
+                if (fingers is < 1) throw new CmcFormatException($"{field}.Sources.Fingers", "it is a finger count, 1 or more.");
+                if (unit is { } u && !(u > 0)) throw new CmcFormatException($"{field}.Sources.UnitWidth", "it is a width in metres, above 0.");
+                if (fingers.HasValue != unit.HasValue)
+                    throw new CmcFormatException($"{field}.Sources", $"'{path}' names one of Fingers and UnitWidth; a size is both.");
+                list.Add(new NoiseSource(path, s["Vgs"]?.GetValue<double>(), s["Vds"]?.GetValue<double>(), fingers, unit));
             }
         return new NoiseFitSettings(list, o["AmbientC"]?.GetValue<double>() ?? 25.0);
     }
@@ -68,6 +77,19 @@ public sealed record NoiseBiasFit(double Vgs, double Vds, double Tg, double Td, 
     /// <summary>The modelled noise parameters at each measured frequency, Γopt on 50 Ω — what the step plots against the
     /// measurement.</summary>
     public IReadOnlyList<(double Hz, TwoPortNoise Measured, TwoPortNoise Modelled)> Curves { get; init; } = [];
+
+    /// <summary>The gate noise of an intrinsic resistance in series with Cgs, kelvin-ohms at the base periphery, or NaN when the
+    /// data did not support it (<see cref="ComposedNoise.TgRi"/>).</summary>
+    public double TgRi { get; init; } = double.NaN;
+
+    /// <summary>The size the bias was fitted at, as its source names it; null at the model's base periphery.</summary>
+    public int?    Fingers   { get; init; }
+    /// <summary>Metres; set with <see cref="Fingers"/>.</summary>
+    public double? UnitWidth { get; init; }
+
+    /// <summary><c>6x40 µm</c>, or empty at the base periphery.</summary>
+    public string Size => Fingers is { } n && UnitWidth is { } w
+        ? string.Create(CultureInfo.InvariantCulture, $"{n}x{w * 1e6:G4} µm") : "";
 }
 
 /// <summary>The step's record: one fit per bias.</summary>
@@ -76,7 +98,8 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
     public bool FittedTg => Biases.Count > 0 && Biases.All(b => double.IsFinite(b.Tg));
 
     public IReadOnlyList<string> Report => [.. Biases.Select(b => string.Create(CultureInfo.InvariantCulture,
-        $"noise at Vgs {b.Vgs:G4} V, Vds {b.Vds:G4} V: {(double.IsFinite(b.Tg) ? $"Tg {b.Tg:G5} K, " : "")}Td {b.Td:G5} K; " +
+        $"noise {(b.Size.Length > 0 ? $"on {b.Size} " : "")}at Vgs {b.Vgs:G4} V, Vds {b.Vds:G4} V: {(double.IsFinite(b.Tg) ? $"Tg {b.Tg:G5} K, " : "")}" +
+        $"{(double.IsFinite(b.TgRi) ? $"TgRi {b.TgRi:G4} K·Ω, " : "")}Td {b.Td:G5} K; " +
         $"NFmin {b.NfMinErrorDb:G3} dB, Γopt {b.GammaOptError:G3}, Rn {100 * b.RnError:G3}% RMS over {b.Points} point(s)."))];
 
     public JsonObject ToJson()
@@ -87,6 +110,9 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
             var o = new JsonObject { ["Vgs"] = b.Vgs, ["Vds"] = b.Vds, ["Td"] = b.Td, ["Points"] = b.Points,
                                      ["NFminError"] = b.NfMinErrorDb, ["GammaOptError"] = b.GammaOptError, ["RnError"] = b.RnError };
             if (double.IsFinite(b.Tg)) o["Tg"] = b.Tg;
+            if (double.IsFinite(b.TgRi)) o["TgRi"] = b.TgRi;
+            if (b.Fingers is { } n) o["Fingers"] = n;
+            if (b.UnitWidth is { } w) o["UnitWidth"] = w;
             // Each point: Hz, then NFmin dB, Re Γopt, Im Γopt and Rn Ω measured, then the same modelled.
             var curves = new JsonArray();
             foreach (var (hz, m, f) in b.Curves)
@@ -121,7 +147,13 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
                         curves.Add((v[0], P(1), P(5)));
                     }
                 list.Add(new NoiseBiasFit(D("Vgs"), D("Vds"), b["Tg"]?.GetValue<double>() ?? double.NaN, D("Td"),
-                                          Points(), D("NFminError"), D("GammaOptError"), D("RnError")) { Curves = curves });
+                                          Points(), D("NFminError"), D("GammaOptError"), D("RnError"))
+                {
+                    Curves = curves,
+                    TgRi = b["TgRi"]?.GetValue<double>() ?? double.NaN,
+                    Fingers = b["Fingers"]?.GetValue<int>(),
+                    UnitWidth = b["UnitWidth"]?.GetValue<double>(),
+                });
             }
         return new NoiseFitRecord(list);
     }
@@ -184,9 +216,15 @@ public static class NoiseFit
         Settings(doc).Sources.Count > 0 && Record(doc) is { Biases.Count: > 0 } r ? CoreNoiseOf(r) : null;
 
     public static ComposedNoise CoreNoiseOf(NoiseFitRecord r)
-        => new(r.FittedTg ? Value(r.Biases, b => b.Tg) : null, Value(r.Biases, b => b.Td));
+        => new(r.FittedTg ? Value(r.Biases, b => b.Tg) : null, Value(r.Biases, b => b.Td))
+        {
+            // A bias whose data did not support the gate term is zero there, as its own fit had it; the plane is floored at
+            // zero, since a density cannot be negative between biases either.
+            TgRi = r.Biases.Any(b => double.IsFinite(b.TgRi))
+                ? Value(r.Biases, b => double.IsFinite(b.TgRi) ? b.TgRi : 0.0, floorAtZero: true) : null,
+        };
 
-    private static NoiseValue Value(IReadOnlyList<NoiseBiasFit> biases, Func<NoiseBiasFit, double> t)
+    private static NoiseValue Value(IReadOnlyList<NoiseBiasFit> biases, Func<NoiseBiasFit, double> t, bool floorAtZero = false)
     {
         if (biases.Select(b => (b.Vgs, b.Vds)).Distinct().Count() == 1) return NoiseValue.Of(biases.Average(t));
         // A plane in (vgs, vds), least squares, about the biases' mean. A direction with no spread (every bias at one vds,
@@ -205,6 +243,7 @@ public static class NoiseFit
         string expr = Lit(c[0]);
         if (byVgs) expr += $"+({Lit(c[1])})*{Held("vgs", b => b.Vgs, mg)}";
         if (byVds) expr += $"+({Lit(c[2])})*{Held("vds", b => b.Vds, md)}";
+        if (floorAtZero) expr = $"max({expr},0)";
         return NoiseValue.Of(Constituent.Equation(expr, [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds]));
     }
 
@@ -271,52 +310,63 @@ public static class NoiseFit
     // ── The fit ───────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Fits <c>Td</c> — and <c>Tg</c>, when the network has an <c>Ri</c> and the data separates the two — at one bias. The
-    /// noise correlation of the whole device is linear in both temperatures, <c>C(Tg, Td) = C₀ + Tg·C_g + Td·C_d</c>, with
-    /// <c>C₀</c> the rest of the model — the network's parasitics at the device's temperature, which is the de-embedding.
-    /// Three simulations of <paramref name="model"/> give <c>C₀</c>, <c>C_g</c> and <c>C_d</c> at the measured frequencies;
-    /// the temperatures are then the least-squares fit of the measured chain correlation, each entry normalised by 4kT0 and
-    /// 50 Ω. A negative or ill-separated <c>Tg</c> is not reported: <c>Td</c> is refitted alone, with <c>Ri</c> at the
-    /// device temperature.
+    /// Fits <c>Td</c> at one bias, with the gate terms the data supports: <c>TgRi</c>, the gate noise of an intrinsic
+    /// resistance in series with Cgs, and <c>Tg</c> when the network has an <c>Ri</c>. The noise correlation of the whole
+    /// device is linear in each, <c>C = C₀ + Tg·C_g + TgRi·C_r + Td·C_d</c>, with <c>C₀</c> the rest of the model — the
+    /// network's parasitics at the device's temperature, which is the de-embedding. A simulation per term gives its
+    /// <c>C_x</c> at the measured frequencies; the terms are then the least-squares fit of the measured chain correlation,
+    /// each entry normalised by 4kT0 and 50 Ω. The fullest set whose every term comes out positive and separated is kept,
+    /// <c>TgRi</c> before <c>Tg</c>; a term left out is not reported (an <c>Ri</c> then stays at the device temperature).
     /// </summary>
     public static NoiseBiasFit FitBias(ComposedModel model, double vgs, double vds,
-                                       IReadOnlyList<(double Hz, TwoPortNoise P)> measured, double ambientC, string scratchDir)
+                                       IReadOnlyList<(double Hz, TwoPortNoise P)> measured, double ambientC, string scratchDir,
+                                       int? fingers = null, double? unitWidth = null)
     {
         if (measured.Count == 0) throw new ModelingException(StepName, "a bias has no noise data.");
         double[] hz = [.. measured.Select(m => m.Hz)];
         bool canTg = ComposedNetworkTemplate.Build(model.Network).HasElement(ComposedNoise.GateResistorName);
         const double T1 = 1.0, Step = 1000.0;
 
-        Mat<Complex>[] Run(NoiseValue? tg, double td, string tag) =>
-            Simulate(model with { Core = model.Core with { Noise = new ComposedNoise(tg, NoiseValue.Of(td)) } },
-                     vgs, vds, hz, ambientC, scratchDir, tag);
+        Mat<Complex>[] Run(double? tg, double td, double? tgri, string tag) =>
+            Simulate(model with { Core = model.Core with { Noise = new ComposedNoise(tg is { } g ? NoiseValue.Of(g) : null, NoiseValue.Of(td))
+                                                               { TgRi = tgri is { } r ? NoiseValue.Of(r) : null } } },
+                     vgs, vds, hz, ambientC, scratchDir, tag, fingers, unitWidth);
+        Mat<Complex>[] Less(Mat<Complex>[] x, params (double K, Mat<Complex>[] C)[] terms) =>
+            [.. x.Select((m, i) => terms.Aggregate(m, (acc, t) => acc - new Complex(t.K, 0) * t.C[i]))];
 
         var cm = measured.Select(m => NoiseMetrics.ChainCorrelation(m.P)).ToArray();
-        var a  = Run(canTg ? NoiseValue.Of(T1) : null, T1, "a");
-        var d  = Run(canTg ? NoiseValue.Of(T1) : null, T1 + Step, "d");
-        var cd = Diff(d, a, Step);
+        // Without Tg: Ri, if there is one, at the device temperature — the model with no Tg at all.
+        var h  = Run(null, T1, T1, "h");
+        var cd = Diff(Run(null, T1 + Step, T1, "d"), h, Step);
+        var cr = Diff(Run(null, T1, T1 + Step, "r"), h, Step);
+        var c0 = Less(h, (T1, cd), (T1, cr));
 
-        double tg = double.NaN, td;
+        double tg = double.NaN, tgri = double.NaN, td;
         if (canTg)
         {
-            var g  = Run(NoiseValue.Of(T1 + Step), T1, "g");
-            var cg = Diff(g, a, Step);
-            var c0 = a.Select((x, i) => x - new Complex(T1, 0) * cg[i] - new Complex(T1, 0) * cd[i]).ToArray();
-            var (x, ok) = Solve(cm, c0, [cg, cd]);
-            if (ok && x[0] > 0 && x[1] > 0) { tg = x[0]; td = x[1]; return Report(); }
+            var a   = Run(T1, T1, T1, "a");
+            var cg  = Diff(Run(T1 + Step, T1, T1, "g"), a, Step);
+            var c0g = Less(a, (T1, cg), (T1, cd), (T1, cr));
+            var (x, ok) = Solve(cm, c0g, [cg, cr, cd]);
+            if (ok && x.All(v => v > 0)) { (tg, tgri, td) = (x[0], x[1], x[2]); return Report(); }
+            var (y, okr) = Solve(cm, c0, [cr, cd]);
+            if (okr && y.All(v => v > 0)) { (tgri, td) = (y[0], y[1]); return Report(); }
+            var (z, okg) = Solve(cm, Less(a, (T1, cg), (T1, cd)), [cg, cd]);
+            if (okg && z.All(v => v > 0)) { (tg, td) = (z[0], z[1]); return Report(); }
         }
-        // Td alone: Ri, if there is one, at the device temperature — the model with no Tg at all.
-        var h   = Run(null, T1, "h");
-        var c0d = h.Select((x, i) => x - new Complex(T1, 0) * cd[i]).ToArray();
-        var (y, _) = Solve(cm, c0d, [cd]);
-        tg = double.NaN;
-        td = y[0];
+        else
+        {
+            var (y, okr) = Solve(cm, c0, [cr, cd]);
+            if (okr && y.All(v => v > 0)) { (tgri, td) = (y[0], y[1]); return Report(); }
+        }
+        var (w, _) = Solve(cm, c0, [cd]);
+        td = w[0];
         return Report();
 
         NoiseBiasFit Report()
         {
             // The modelled correlation at the fit, from the same runs: back to noise parameters on 50 Ω.
-            var fitted = Run(double.IsFinite(tg) ? NoiseValue.Of(tg) : null, td, "fit");
+            var fitted = Run(double.IsFinite(tg) ? tg : null, td, double.IsFinite(tgri) ? tgri : null, "fit");
             double nf = 0, gm = 0, rn = 0;
             var curves = new List<(double, TwoPortNoise, TwoPortNoise)>();
             for (int i = 0; i < hz.Length; i++)
@@ -329,7 +379,8 @@ public static class NoiseFit
                 rn += Math.Pow((mod.Rn - meas.Rn) / meas.Rn, 2);
             }
             int n = hz.Length;
-            return new NoiseBiasFit(vgs, vds, tg, td, n, Math.Sqrt(nf / n), Math.Sqrt(gm / n), Math.Sqrt(rn / n)) { Curves = curves };
+            return new NoiseBiasFit(vgs, vds, tg, td, n, Math.Sqrt(nf / n), Math.Sqrt(gm / n), Math.Sqrt(rn / n))
+                { Curves = curves, Fingers = fingers, UnitWidth = unitWidth, TgRi = tgri };
         }
     }
 
@@ -372,12 +423,13 @@ public static class NoiseFit
     /// analysis of the device between 50 Ω ports, biased through ideal tees (1 H feeds, 1 F blocks — lossless, so noiseless).
     /// </summary>
     private static Mat<Complex>[] Simulate(ComposedModel model, double vgs, double vds, double[] hz, double ambientC,
-                                           string scratchDir, string tag)
+                                           string scratchDir, string tag, int? fingers, double? unitWidth)
     {
         Directory.CreateDirectory(scratchDir);
         string file = System.IO.Path.Combine(scratchDir, $"noise-{tag}-{Guid.NewGuid():N}.cmodel");
         CmodelFile.Write(model, file);
         string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        string size = fingers is { } nf && unitWidth is { } uw ? $"  N={nf}  W={N(uw)}" : "";
         string cnl = $"""
             temp = {N(ambientC)}
             Port:P1  p1 0  Num=1 Z=50 Ohm
@@ -388,7 +440,7 @@ public static class NoiseFit
             L:LD  vd d  L=1 H
             Vdc:VG  vg 0  Vdc={N(vgs)}
             Vdc:VD  vd 0  Vdc={N(vds)}
-            ComposedFET:X1  g d 0  File="{file}"
+            ComposedFET:X1  g d 0  File="{file}"{size}
             """;
         try
         {
@@ -431,7 +483,7 @@ public static class NoiseFit
                 foreach (var (vgs, vds, rows) in Read(source, dir))
                 {
                     rc?.ThrowIfCancellationRequested();
-                    fits.Add(FitBias(model, vgs, vds, rows, settings.AmbientC, scratch));
+                    fits.Add(FitBias(model, vgs, vds, rows, settings.AmbientC, scratch, source.Fingers, source.UnitWidth));
                 }
             var record = new NoiseFitRecord(fits);
             CmcFile.Write(cmcPath, Apply(CmcFile.Read(cmcPath), settings, record));

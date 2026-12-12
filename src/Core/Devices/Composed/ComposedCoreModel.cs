@@ -157,7 +157,8 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
 
     /// <summary>
     /// The core's noise sources, from the model's <c>Core.Noise</c>: <c>4k·Td·gds</c> across the intrinsic drain–source
-    /// when <c>Td</c> is stated, and flicker <c>Kf·|Id|^Af / f</c> there when <c>Kf</c> is. <c>Tg</c> is not a source of
+    /// when <c>Td</c> is stated, flicker <c>Kf·|Id|^Af / f</c> there when <c>Kf</c> is, and the gate noise
+    /// <c>4k·TgRi·ω²·Cgs²</c> across the intrinsic gate–source when <c>TgRi</c> is. <c>Tg</c> is not a source of
     /// the core: it is the temperature of the network's <c>Ri</c>, which the noise analysis takes thermal at it
     /// (<see cref="GateNoiseKelvin"/>). No block, or one with neither, declares none.
     /// </summary>
@@ -170,6 +171,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         if (Loaded.Model.Core.Noise is not { } n) return list;
         if (n.Td is not null) list.Add(NoiseSourceDecl.OnPort("thermal_gds", 1));
         if (n.Kf != 0) list.Add(NoiseSourceDecl.OnPort("flicker", 1));
+        if (n.TgRi is not null) list.Add(NoiseSourceDecl.OnPort("gate_cgs", 0));
         return list;
     }
 
@@ -199,10 +201,19 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         int P = PortCount;
         var i = new double[P];
         var dg = new double[P, P];
-        EvaluateInto(v, i, new double[P], dg, new double[P, P]);
+        var dc = new double[P, P];
+        EvaluateInto(v, i, new double[P], dg, dc);
         int k = 0;
         if (n.Td is { } td) into[k++] = NoiseDensity.Thermal(dg[1, 1], NoiseTemperature(td, _p.NoiseTd, v));
-        if (n.Kf != 0) into[k] = NoiseDensity.Flicker(n.Kf, n.Af, i[1]);
+        if (n.Kf != 0) into[k++] = NoiseDensity.Flicker(n.Kf, n.Af, i[1]);
+        if (n.TgRi is { } tgri)
+        {
+            // Cgs = ∂Qg/∂vgs at constant vgd = ∂Qg/∂vgs + ∂Qg/∂vds, already scaled to this instance; TgRi is a resistance
+            // at the base periphery, so it scales by the inverse. The ω² rides the frequency-dependent part, exponent −2.
+            double cgs = Math.Max(0.0, dc[0, 0] + dc[0, 1]);
+            double w2c2 = 4 * Math.PI * Math.PI * cgs * cgs;
+            into[k] = new NoiseDensity(0, 4 * Temperature.Boltzmann * NoiseTemperature(tgri, _p.NoiseTgRi, v) / _scale * w2c2, -2);
+        }
     }
 
     public override int       PortCount => 2 + InternalStateNodeCount + (_thermal ? 1 : 0);

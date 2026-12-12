@@ -146,7 +146,7 @@ the data and network it came from. When either changes, the step is marked stale
 </tr>
 <tr>
 <td>Noise</td>
-<td>Optional. Fits the drain noise temperature <code>Td</code>, and the gate temperature <code>Tg</code> when the data supports both, from measured noise parameters. A document with no noise data exports a complete model without noise.</td>
+<td>Optional. Fits the drain noise temperature <code>Td</code>, and the gate noise <code>TgRi</code> (and <code>Tg</code>, on a network with an <code>Ri</code>) when the data supports them, from measured noise parameters. A document with no noise data exports a complete model without noise.</td>
 </tr>
 <tr>
 <td>Check</td>
@@ -3147,25 +3147,35 @@ and the words <em>one temperature</em> instead: the model it builds has no tempe
 <p>The step is optional: a model needs no noise data to be built, exported or simulated, and one exported without it has no
 <code>Noise</code> block, its core named as noiseless by the noise analysis.</p>
 <p><strong>Data.</strong> One file per line in the box. A Touchstone two-port with a noise block takes its bias after the path,
-<code>file.s2p Vgs Vds</code>. Anything else is a table that states its own biases, one row per line:
+<code>file.s2p Vgs Vds</code>, then, for a model that scales, the size the file was measured on as fingers <code>x</code> unit width in µm
+(<code>file.s2p -0.45 2 6x40</code>): the fit places the model at that size, and without it at the base periphery. Anything else is a table that states its own biases, one row per line:
 <code>Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω</code>, with Γopt on 50 Ω and <code>#</code> or <code>!</code> starting a comment. <strong>Measured at</strong>
 is the ambient the data was taken at, °C.</p>
 <p><strong>Fit</strong> (Run). At each bias the model the earlier steps built is simulated with the same S-parameter noise analysis a
 schematic runs, between 50 Ω ports. Every part of the extrinsic network is in that simulation at the device's
 temperature, self-heating included, so its noise is taken out of the measurement by the model itself: that is the
 de-embedding, and it uses the model's own network. What is left is fitted by least squares on the noise correlation:
-<code>Td</code>, the drain temperature (a noise current <code>4k·Td·gds</code> across the intrinsic drain–source), and <code>Tg</code>, the temperature of
-the network's element named <code>Ri</code>, when the network has one and the data separates the two. Otherwise <code>Ri</code>, if present,
-stays at the device temperature and <code>Td</code> is fitted alone.</p>
+<code>Td</code>, the drain temperature (a noise current <code>4k·Td·gds</code> across the intrinsic drain–source); <code>TgRi</code>, the gate noise (a
+noise current <code>4k·TgRi·ω²·Cgs²</code> across the intrinsic gate–source, Cgs the core's own at the bias, uncorrelated with the
+drain noise); and <code>Tg</code>, the temperature of the network's element named <code>Ri</code>, when the network has one. <code>TgRi</code> is the gate
+temperature times an intrinsic resistance in series with Cgs, in kelvin-ohms at the base periphery; the two are not
+separable from noise data, so the product is the parameter, and it scales as a resistance does. A term the data does not
+support (it comes out negative, or cannot be told apart from the others) is left out, <code>TgRi</code> last, and <code>Td</code> is always
+fitted.</p>
 <p>The readout gives each bias's temperatures and the RMS difference between measured and modelled NFmin (dB), Γopt and Rn
 (relative), and then the two side by side at each frequency. <strong>Export</strong> writes them as the <code>.cmodel</code>'s <code>Noise</code> block: a
-constant from one bias, and from several a plane in <code>vgs</code> and <code>vds</code> fitted through them. A voltage every bias shares
+constant from one bias, and from several a plane in <code>vgs</code> and <code>vds</code> fitted through them (<code>TgRi</code> floored at zero, a
+bias that did not support it counting as zero). A voltage every bias shares
 (data measured at one Vds, say) gives the plane no term in it, so Td does not move along it. Td at a bias outside the
 measured ones is an extrapolation. This is the one noise fit the composer does; it does not extract noise in any other way.</p>
-<p><strong>Reading the fit.</strong> Td sets Rn most directly, so judge Td by Rn's error first. When the model's NFmin is still low at
-the Td that matches Rn, the model is missing some of the device's gate-side noise. Do not raise Td until NFmin
-matches: Rn then comes out two or three times too high, Γopt moves, and NFmin climbs too steeply with frequency. A Td
-of several thousand kelvin above what Rn supports is a sign of exactly this.</p>
+<p><strong>Reading the fit.</strong> Td sets Rn most directly, and <code>TgRi</code> sets NFmin and Γopt. A transistor whose measured Γopt is well
+inside the chart while its S11 is near the edge needs the gate term: with drain noise alone, the model's Γopt stays near
+the edge at every Td, and NFmin comes out low at the Td that matches Rn. Do not raise Td until NFmin matches: Rn then
+comes out two or three times too high, Γopt moves, and NFmin climbs too steeply with frequency. A gate noise in the
+extrinsic network (<code>Tg</code> on an <code>Ri</code> in series with the whole gate) does not stand in for <code>TgRi</code> either: it raises Rn with
+NFmin, and matches only at gate temperatures far above any physical one. When neither term brings Γopt in, look at the
+model's own input first: compare its S11 with the S the noise file carries. Noise cannot be fitted past an input
+capacitance or loss the earlier steps got wrong.</p>
 <h2 id="traps">The Traps step</h2>
 <p>The trap model (None, CaptureEmission, Custom), its coupling, a toggle per state, the time constants, and for Custom
 each state's dynamics and DC expressions with the result of the fixed-point check. A state the data cannot support shows

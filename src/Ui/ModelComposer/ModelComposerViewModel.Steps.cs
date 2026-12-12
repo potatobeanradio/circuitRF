@@ -459,18 +459,27 @@ public sealed partial class ModelComposerViewModel
 
     /// <summary>The measured noise data, one file per line: a path, then Vgs and Vds for a Touchstone file (a table names
     /// its own biases).</summary>
-    [ObservableProperty] private string _noiseSources = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoiseData))] private string _noiseSources = "";
     [ObservableProperty] private string _noiseAmbient = "";
     /// <summary>The fit, one bias per line, and under each the measured and modelled noise parameters by frequency.</summary>
     [ObservableProperty] private string _noiseResult = "";
 
+    /// <summary>Whether a noise file is listed: the rest of the step, and its Run, are greyed until one is.</summary>
+    public bool HasNoiseData => NoiseSources.Trim().Length > 0;
+
+    /// <summary>Why the Noise step's settings and Run are greyed.</summary>
+    public const string NoNoiseDataTip = "Add a noise file first.";
+
     public const string NoiseSourcesTip =
-        "One file per line. A .s2p with a noise block: path Vgs Vds. A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
+        "One file per line. A .s2p with a noise block: path Vgs Vds, then the size it was measured on for a model that scales " +
+        "(fingers x unit width in µm, e.g. 6x40). A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
 
     private void RefreshNoise()
     {
         var s = NoiseFit.Settings(Document);
-        NoiseSources = string.Join("\n", s.Sources.Select(x => x.Vgs is { } g && x.Vds is { } d ? $"{x.Path} {Num(g)} {Num(d)}" : x.Path));
+        NoiseSources = string.Join("\n", s.Sources.Select(x => x.Vgs is { } g && x.Vds is { } d
+            ? $"{x.Path} {Num(g)} {Num(d)}" + (x.Fingers is { } n && x.UnitWidth is { } w ? $" {n}x{Num(w * 1e6)}" : "")
+            : x.Path));
         NoiseAmbient = Num(s.AmbientC);
         NoiseResult = NoiseFit.Record(Document) is { } r ? NoiseText(r) : "";
     }
@@ -510,12 +519,22 @@ public sealed partial class ModelComposerViewModel
 
     partial void OnNoiseSourcesChanged(string value)
     {
+        NotifyRunItems();
         var list = new List<NoiseSource>();
         foreach (string line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // An optional last token "<fingers>x<unit width, µm>": the size the file was measured on.
+            (int N, double W)? size = null;
+            if (f.Length >= 4 && f[^1].Split('x', 'X') is [var fn, var fw]
+                && int.TryParse(fn, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) && n > 0
+                && TryNum(fw, out double wum) && wum > 0)
+            {
+                size = (n, wum * 1e-6);
+                f = f[..^1];
+            }
             if (f.Length >= 3 && TryNum(f[^2], out double g) && TryNum(f[^1], out double d))
-                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d));
+                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d, size?.N, size?.W));
             else list.Add(new NoiseSource(line));
         }
         EditNoise(s => s with { Sources = list }, "data");

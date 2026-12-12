@@ -185,7 +185,7 @@
                     <mi:MaterialIcon Kind="PackageVariantClosedPlus" Width="16" Height="16"/>
                 </Button>
                 <Border Classes="rule"/>
-                <Button Name="RunButton" Classes="tool" Command="{Binding RunCommand}" ToolTip.Tip="{Binding RunTip}">
+                <Button Name="RunButton" Classes="tool" Command="{Binding RunCommand}" ToolTip.Tip="{Binding RunTip}" ToolTip.ShowOnDisabled="True">
                     <mi:MaterialIcon Kind="Play" Width="16" Height="16"/>
                 </Button>
                 <Button Name="RunMenuButton" Classes="tool" Padding="2,3" ToolTip.Tip="The step's runs">
