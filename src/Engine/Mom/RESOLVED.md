@@ -19546,3 +19546,39 @@ footprint is refused naming M2, a drawn via stopping at M2 is refused naming the
 `InternalPortTests`, `MultiLevelPortTests`, `PlanarPortTests`, `TwoCutPortTests`, `Pcm7ViaWallTests`,
 `Pcm10VerticalFarFieldTests`, `PlanarDcPointTests`, `ConformalConductionTests` (106), `PortReturnConductorTests`,
 `PortContextMenuTests`.
+
+## A round turn drawn as a stacked line failed the band (2026-12-12)
+
+A round spiral drawn as a regular polygon (two metal levels a fraction of a micron apart, joined by a via ring along the
+turn) failed its planar run with "A band element's ring must be counter-clockwise with a positive area" (area −1.9e-28 m²). Every
+drawn vertex is on the 1 nm grid and nothing in the artwork is degenerate: the sliver's corners are points the mesher
+made. Four defects, each hidden behind the one before it:
+
+1. **A block's columns ignored the post's facets.** A curved-row block cut its arc pair at its own uniform step, a degree
+   or two off the drawn facets, and the via ring's chords crossed those column edges part-way along. `PlanarBandPosts.OnBlockRow`
+   accepted a post chord as a row line when its two ENDS were at a row radius, so the chord was taken as lying on the row
+   when it ran across three cells. It now also requires every cut vertex strictly inside the chord's span to lie on the
+   chord. With that right, every column was dropped and the turn staircased, so a block whose arc pair carries post
+   vertices now cuts at those vertices' angles (`PostCutAngles`, angles within 1e-4 rad merged to their mean), and a facet
+   longer than the step rule wants is split at points ON its chord, so the post's edges stay row lines.
+2. **Triangles spilled into dropped metal.** At the turn's cut end the triangulation followed the outline into corners of
+   metal held by empty grid cells beside a removed cell, and BST-11's area check refused the whole level (a few µm² of
+   excess). An empty cell beside a removed one now gets faces when it holds metal.
+3. **A triangle with no height.** A vertex a rounding error off a constrained edge gives a triangle of zero area, which
+   failed the solve instead of the mesh. Such a triangle (twice its area under 1e-9 of its longest edge squared) now
+   fails its region, which goes back to the grid with the usual warning.
+4. **The close-level gate.** With columns at the facets, the largest cell straddling the gap was a whole facet, past
+   the cell/separation of 200 MIM-14 measured; splitting facets along their chords brought it back inside.
+
+The spiral then meshes as curved rows on two arc pairs, both levels, and runs. `RoundStackedTurnBandTests` builds the
+same shape (a polygonal turn on two levels with a via ring, cut off between vertices) and fails on the old mesher with no
+curved rows on either level.
+
+**The dry run's time was a fiftieth of the run.** `em --dry-run` quoted "about 41 s for 20 points (the factor alone; the
+fill is extra)" for this setup, and the run took 45 minutes in Debug: about 2.3 minutes a point, nearly all of it the
+fill. Measured one point at a time in Release over six shipped examples, the fill cost 0.4 to 70 µs per support pair
+(the larger where vias or close levels add terms), and the core build and calibration standards, also outside the
+figure, were 16 s and 28 s on the Tee against a factor of 0.7 s. No count of N or of pairs predicts that, so the dry run
+no longer totals the factor: it gives the factor a point and says the fill is not estimated, and the run states the
+measured time of a point, and the rest of the sweep at that rate, after its second point (`PlanarSolve.PointTimeNote`;
+the second, because the first also builds the cores).

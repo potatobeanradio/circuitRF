@@ -937,7 +937,10 @@ sentence about imported outlines when they make it low) and the memory limits. O
 `em.dry-run.estimate`, restates those numbers in a line, which is what the MCP server sends as an `em`
 run's first progress notification (§11.6). The planar factor time is the dense `c·N³` the mesh budget
 quotes, or the accelerated solve's near-field factor; the fill is not in it, and Palace has no solve-time
-estimate to state. A 3D setup's size row does give the geometry build's time when it passes a minute,
+estimate to state. The line gives the factor time a point and no sweep total, and says the fill is not estimated:
+the fill, the core build and the calibration standards depend on the geometry far more than on N, and a factor-only
+total once read 41 s for a 45-minute run. The run itself states the measured time of a point, and the rest of the
+sweep at that rate, after its second point. A 3D setup's size row does give the geometry build's time when it passes a minute,
 from the script's outline points, and names Crop to New Cell past ten. It solves nothing and writes nothing; a planar dry run meshes as `check` does.
 `--component`, `--bands` and `--solver` are refused beside it (`cli.em.dry-run-needs-setup`): the first
 two are not one setup file, and `explain` sizes the setup's own solver. MCP: `run analysis=em

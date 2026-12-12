@@ -601,6 +601,12 @@ internal sealed partial class PlanarBandMesher
         // metal but no cell of this level (BST-11: a PMS-3 stacked interior's cells are all on its lower level, and with no
         // face to stop it the upper level's triangulation ran across the interior and paired its edges with the grid cells
         // beyond)
+        // — or a position with no cell whose square still holds some of the metal (a corner of a drawn outline that crosses
+        // it, as at a round turn's cut end): with no face there the region's triangles followed the outline into metal the
+        // grid had dropped and the region does not own, and BST-11 refused the region
+        var ringBoxes = _rings.Select(r => (r.Min(q => q.X), r.Min(q => q.Y), r.Max(q => q.X), r.Max(q => q.Y))).ToArray();
+        bool BesideRemoved(int ix, int iy, int p) =>
+            (ix > 0 && removed[p - 1]) || (ix + 1 < _nx && removed[p + 1]) || (iy > 0 && removed[p - _nx]) || (iy + 1 < _ny && removed[p + _nx]);
         for (int iy = 0; iy < _ny; iy++)
             for (int ix = 0; ix < _nx; ix++)
             {
@@ -608,7 +614,8 @@ internal sealed partial class PlanarBandMesher
                 if (removed[p]) continue;
                 if (_in.CellAt[p] < 0
                     && (DomainFixesOffForTest
-                        || !(_in.Veto[p] && InMetal(new BandPt(0.5 * (_gx[ix] + _gx[ix + 1]), 0.5 * (_gy[iy] + _gy[iy + 1]))))))
+                        || !((_in.Veto[p] && InMetal(new BandPt(0.5 * (_gx[ix] + _gx[ix + 1]), 0.5 * (_gy[iy] + _gy[iy + 1]))))
+                             || (BesideRemoved(ix, iy, p) && MetalAreaIn(ringBoxes, _gx[ix], _gy[iy], _gx[ix + 1], _gy[iy + 1]) > 0))))
                     continue;
                 if (ix > 0 && removed[p - 1]) segs[comp[p - 1]].Add((new BandPt(_gx[ix], _gy[iy]), new BandPt(_gx[ix], _gy[iy + 1]), false));
                 if (ix + 1 < _nx && removed[p + 1]) segs[comp[p + 1]].Add((new BandPt(_gx[ix + 1], _gy[iy]), new BandPt(_gx[ix + 1], _gy[iy + 1]), false));
@@ -729,7 +736,17 @@ internal sealed partial class PlanarBandMesher
                 foreach (var (a, b, d) in cdt.LiveTriangles())
                 {
                     if (BandTriangulation.IsSuper(a) || BandTriangulation.IsSuper(b) || BandTriangulation.IsSuper(d)) continue;
-                    if (InDomain((1.0 / 3) * (cdt.V[a] + cdt.V[b] + cdt.V[d]))) regionTris[c].Add((cdt.V[a], cdt.V[b], cdt.V[d]));
+                    if (!InDomain((1.0 / 3) * (cdt.V[a] + cdt.V[b] + cdt.V[d]))) continue;
+                    // A vertex a rounding error off a constrained edge leaves a triangle along that edge with no height: valid to the
+                    // exact predicates, but its area does not survive the conversion to metres and a basis across it has none to
+                    // divide by. The region goes back to the grid, as one whose vertex lands exactly on a constrained edge does.
+                    BandPt pa = cdt.V[a], pb = cdt.V[b], pd = cdt.V[d];
+                    double twice = Math.Abs((pb - pa).Cross(pd - pa));
+                    double longest = Math.Max((pb - pa).Len, Math.Max((pd - pb).Len, (pa - pd).Len));
+                    if (twice <= 1e-9 * longest * longest)
+                        throw new InvalidOperationException(
+                            $"a triangle with no height along ({pa.X:F6}, {pa.Y:F6})–({pd.X:F6}, {pd.Y:F6}) µm: a vertex lies a rounding error off a constrained edge");
+                    regionTris[c].Add((pa, pb, pd));
                 }
                 RegionProbeForSpike?.Invoke(_in.LayerIndex, c, list.Select(x => (ToM(x.A), ToM(x.B), x.Protected)).ToList(),
                     outlineSegs[c].Select(x => (ToM(x.A), ToM(x.B))).ToList(),
@@ -1590,7 +1607,8 @@ internal sealed partial class PlanarBandMesher
         int nPitch = (int)Math.Ceiling(0.5 * (ri + ro) * phi / (MaxStep(xs) * AlongPitchScaleForSpike));
         double sagStep = 2 * Math.Acos(Math.Clamp(1 - sagMax / ro, -1, 1));
         int nSag = sagStep > 0 ? (int)Math.Ceiling(phi / sagStep) : n;
-        n = Math.Min(n, Math.Max(2, Math.Max(nPitch, nSag)));
+        int nRule = Math.Max(2, Math.Max(nPitch, nSag));
+        n = Math.Min(n, nRule);
         if (n < 3) return;                               // no trapezoid column between the two triangulated end columns
         // R-pcm5b-10 — the first and last columns are triangle columns (they couple the rows, which a curved row's
         // trapezoids never do, and they absorb a drawn end that is not exactly radial), and they need only be half a
@@ -1621,11 +1639,50 @@ internal sealed partial class PlanarBandMesher
         double skewN = Math.Max(0, Math.IEEERemainder(a0 + phi - Ang(i0), 2 * Math.PI));
         double c1 = a0 + skew0 + end0, cN1 = a0 + phi - skewN - endN;
         if (!(cN1 - c1 > 0.5 * dth)) return;            // no room for a trapezoid column between the two end columns
-        var cut = new double[n + 1];
-        for (int k = 0; k <= n; k++)
-            cut[k] = k == 0 ? a0 : k == n ? a0 + phi : c1 + (k - 1) * (cN1 - c1) / (n - 2);
         var radii = ys.Select(y => ri + y).ToArray();
         radii[0] = ri; radii[^1] = ro;
+        double[] cut;
+        // (facet k sits between, fraction along it) for a cut ON a drawn chord rather than on the circle; null for the rest
+        (int Lo, int Hi, double T)[]? onChord = null;
+        // A post drawn with its own facets (a round via ring along a round turn) is a row line only where the block's cuts
+        // are its vertices: cut anywhere else, its chords run inside the row's and cross the columns' faces part-way along
+        // them. So a block carrying such a post is cut at the post's vertex angles, and its end columns are the facets
+        // beyond the first and last of them. An interior facet longer than the step rule's column is divided ALONG its chords,
+        // at one fraction on every row: on concentric facets those points share a ray from the centre, so each column is
+        // still a curved-row trapezoid and the post's chords are still its row lines.
+        if (PostCutAngles(cU, a0, phi, skew0, phi - skewN, radii) is { Length: >= 2 } postCuts)
+        {
+            double[] facet = [a0, .. postCuts, a0 + phi];
+            double want = phi / nRule;
+            var list = new List<(int Lo, int Hi, double T)> { (0, 0, 0) };
+            for (int f = 0; f + 1 < facet.Length; f++)
+            {
+                bool end = f == 0 || f == facet.Length - 2;
+                int m = end ? 1 : Math.Max(1, (int)Math.Ceiling((facet[f + 1] - facet[f]) / want - 1e-9));
+                for (int sIdx = 1; sIdx <= m; sIdx++) list.Add(sIdx == m ? (f + 1, f + 1, 0) : (f, f + 1, (double)sIdx / m));
+            }
+            n = list.Count - 1;
+            onChord = [.. list];
+            cut = new double[n + 1];
+            for (int k = 0; k <= n; k++)
+            {
+                var (lo, hi, t) = onChord[k];
+                if (t == 0) { cut[k] = facet[lo]; continue; }
+                // the angle of the point a fraction t along the chord from facet lo to facet hi (any radius: they share a ray)
+                double x = (1 - t) * Math.Cos(facet[lo]) + t * Math.Cos(facet[hi]), y = (1 - t) * Math.Sin(facet[lo]) + t * Math.Sin(facet[hi]);
+                cut[k] = facet[lo] + Math.IEEERemainder(Math.Atan2(y, x) - facet[lo], 2 * Math.PI);
+            }
+            var facetIndex = new int[facet.Length];
+            for (int k = 0; k <= n; k++) if (onChord[k].T == 0) facetIndex[onChord[k].Lo] = k;
+            for (int k = 0; k <= n; k++) if (onChord[k].T != 0) onChord[k] = (facetIndex[onChord[k].Lo], facetIndex[onChord[k].Hi], onChord[k].T);
+            c1 = cut[1]; cN1 = cut[n - 1];
+        }
+        else
+        {
+            cut = new double[n + 1];
+            for (int k = 0; k <= n; k++)
+                cut[k] = k == 0 ? a0 : k == n ? a0 + phi : c1 + (k - 1) * (cN1 - c1) / (n - 2);
+        }
         var cache = new Dictionary<(int, int), BandPt>();
         BandPt Interp(BandPt lo, BandPt hi, int j)
         {
@@ -1647,6 +1704,15 @@ internal sealed partial class PlanarBandMesher
             BandPt q;
             if (k == 0) q = Interp(iN, o0, j);            // the inner run ENDS on the θ₀ line, the outer run starts there
             else if (k == n) q = Interp(i0, oN, j);
+            else if (onChord is not null && onChord[k].T != 0)
+            {
+                var (lo, hi, t) = onChord[k];
+                BandPt pl = P(lo, j), ph = P(hi, j);
+                EmPoint el = _exact[pl], eh = _exact[ph];
+                var m = new EmPoint(el.X + t * (eh.X - el.X), el.Y + t * (eh.Y - el.Y));
+                q = ToU(m);
+                _exact[q] = m;
+            }
             else
             {
                 double rM = radii[j] * 1e-6;

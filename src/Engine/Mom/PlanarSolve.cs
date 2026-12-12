@@ -3499,10 +3499,12 @@ public static class PlanarSolve
         // inside DeembedAt. Their wall clock and the DUT's overlap once the cap allows it, so each is
         // measured on its own Stopwatch and the two no longer sum to the point's elapsed time. Note
         // that `sw` is the driver's SHARED stopwatch and must never be restarted from a work item.
+        int pointsSolved = 0;
         (PlanarFrequencyKernel Kernel, Mat<Complex> Raw, Vec<Complex>[] Currents, Mat<Complex> Y,
          double KernelMs, double DutMs, double StandardsMs)
         SolveRawAt(double f)
         {
+            var pointClock = Stopwatch.StartNew();
             // The kernel fit is sequential and cheap (~0.2 s, L8c's Tier 8) and everything below
             // needs it, so it is not part of the fan-out.
             // What will ACTUALLY be filled here, not how many standards exist: a calibrator solves the
@@ -3561,6 +3563,8 @@ public static class PlanarSolve
             foreach (var w in pending) w.Commit();
 
             var r = PlanarExcitation.RawScattering(sol!.Y, z0);
+            if (++pointsSolved == 2 && freqs.Length > 2)
+                control?.Notes?.Invoke(new RunNote(false, PointTimeNote(pointClock.Elapsed.TotalSeconds, freqs.Length - 2, st.Adaptive is not null)));
             return (k, r, sol.Currents.ToArray(), sol.Y, kMs, dMs, sMs);
         }
 
@@ -5740,6 +5744,16 @@ public static class PlanarSolve
             ? $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with each other"
             : $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with {SpanWords(p.Pair.LoB, p.Pair.HiB, p.GroundB, fmt)}") +
         $" ({fmt(p.SeparationM)}, ρ/λ {p.RhoOverLambda:G3} against {p.Limit})";
+
+    /// <summary>The time a run will take, measured rather than estimated: the dry run's figure is the factor's alone, and on
+    /// most meshes the fill, the calibration standards and the kernel fit are the larger part of a point (on a two-level
+    /// stacked spiral, the factor was a fiftieth of it). Taken from the SECOND point, because the first also builds the
+    /// frequency-independent cores, once.</summary>
+    internal static string PointTimeNote(double secondsPerPoint, int remaining, bool adaptive) =>
+        $"A frequency point takes about {Seconds(secondsPerPoint)}; " +
+        (adaptive
+            ? $"the adaptive sweep solves at most {remaining} more, about {Seconds(secondsPerPoint * remaining)} at most."
+            : $"the remaining {remaining} take about {Seconds(secondsPerPoint * remaining)}.");
 
     private static string Seconds(double s) =>
         s < 90 ? $"{s:0} s" : s < 5400 ? $"{s / 60:0} min" : $"{s / 3600:0.0} h";

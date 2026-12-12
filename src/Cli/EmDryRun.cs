@@ -111,10 +111,13 @@ internal static class EmDryRun
             // line with no time reads as a quick run (brief-paa-1: a 6×6 patch array estimated this way ran past 30 minutes).
             if (em.MemoryIsLowerBound && em.FactorSecondsPerPoint is null)
                 s += ", factor time not estimated (the near set is too large to analyse; it may take many minutes a point)";
+            // The factor is the only part of a point's time known before the run: the fill, the calibration standards and the
+            // core build depend on the geometry far more than on N (a fill pair cost 0.4 µs on a plain line and 70 µs beside
+            // vias), so no total is given — a total of the factor alone once read as 41 s for a 45-minute run. The run states
+            // the measured time of a point, and the rest of the sweep at that rate, after its second point.
             if (em.FactorSecondsPerPoint is { } t)
-                s += $", factoring about {Duration(t)} a point" +
-                     (em.FactorSecondsTotal is { } total && em.Points is { } n ? $", about {Duration(total)} for {n:N0} points" : "") +
-                     " (the factor alone; the fill is extra)";
+                s += $", factoring {(t < 1 ? "" : "about ")}{Duration(t)} a point; the fill, often far longer, is not estimated, and the run states" +
+                     " the measured time per point after its second point";
             if (em.DirectVerticalSecondsPerPoint is { } dv)
                 s += $", plus about {Duration(dv)} a point for the direct via-kernel tables" +
                      (em.Points is { } np ? $", about {Duration(dv * np)} for {np:N0} points" : "");
