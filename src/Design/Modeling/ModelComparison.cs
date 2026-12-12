@@ -33,7 +33,7 @@ using RfCore.Loadpull;
 
 namespace CircuitRF.Design.Modeling;
 
-public static class ModelComparison
+public static partial class ModelComparison
 {
     private const string StepName = "compare";
 
@@ -144,6 +144,7 @@ public static class ModelComparison
         rc?.ThrowIfCancellationRequested();
         if (dciv is not null) sections.Add(dciv.Section);
         sections.Add(SParams(a, b, nameA, nameB, f0, vgsA, vgsB, idqA, idqB, vds, t, o));
+        if (o.Noise) sections.Add(Noise(a, b, nameA, nameB));
 
         var other = reference is null ? null : reference == a ? b : a;
         if (o.PaModes)
@@ -190,7 +191,9 @@ public static class ModelComparison
             ],
             Methods = [$"A: {nameA}", $"B: {nameB}", "Δ = A − B at each load both models drove to the compression."],
             Simulation = [$"Harmonic balance: {ValidationBench.HbText(o.MaxHarmonic)}", "S-parameters at the bias, 50 Ω ports.",
-                          .. dciv is null ? (string[])[] : ["DC-IV: both models at the same terminal voltages, DC Newton."]],
+                          .. dciv is null ? (string[])[] : ["DC-IV: both models at the same terminal voltages, DC Newton."],
+                          .. sections.Any(s => s.Name == ModelValidationReport.NoiseSection && s.Data.Cubes.Count > 0)
+                              ? ["Noise: the S-parameter analysis with noise at each measured noise bias, 50 Ω ports."] : (string[])[]],
             Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys])
                             { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise })],
         };

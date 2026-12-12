@@ -377,4 +377,36 @@ public sealed class NoiseFitTests(ITestOutputHelper output) : IDisposable
         for (int q = 0; q < hz.Length; q++) Assert.Equal(meas[q], fit[q], 2);
         Assert.Contains("stated -0.6 V", noise.Lines[1]);
     }
+
+    /// <summary>KN-4: <c>model compare</c>'s Noise section. A model whose noise made the data matches it; one with no core
+    /// noise is labelled and left undrawn, never plotted as a noise model; two noisy models give the A–B pair, A hotter.</summary>
+    [Fact]
+    public void Compare_NoiseSection_PairsTheModelsAndTheMeasurement()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        var m = CmodelFile.Read(Example());
+        ComposedModel With(double td) => m with { Core = m.Core with { Noise = new ModelNoise(null, NoiseValue.Of(td)) { TgRi = NoiseValue.Of(700) } } };
+        string a = Write(With(2500), "a.cmodel"), b = Write(With(1500), "b.cmodel");
+        double[] hz = [2e9, 6e9, 10e9];
+        var rows = Simulate(With(2500), -0.5, 20, hz, 25, "  N=4  W=0.000125");
+        File.WriteAllLines(Path.Combine(dir, "noise.txt"), rows.Select(r => string.Create(CultureInfo.InvariantCulture,
+            $"-0.5 20 {r.Hz:R} {r.P.NFminDb:R} {r.P.GammaOpt.Magnitude:R} {r.P.GammaOpt.Phase * 180 / Math.PI:R} {r.P.Rn:R}")));
+        CmcFile.Write(cmc, NoiseFit.WithSettings(CmcFile.Read(cmc),
+            new NoiseFitSettings([new CircuitRF.Design.Modeling.NoiseSource("noise.txt", Fingers: 4, UnitWidth: 125e-6)])));
+        var o = ReportOptions.Default with { Dc = false, PaModes = false, FrequencyHz = 2e9, Vgs = -0.5, Vds = 20 };
+
+        var quiet = ModelComparison.Generate(cmc, a, Example(), o).Sections.Single(s => s.Name == "Noise");
+        foreach (string line in quiet.Lines) output.WriteLine(line);
+        Assert.Contains(quiet.Lines, l => l.StartsWith("B ") && l.Contains("no channel noise"));
+        Assert.False(quiet.Data.Contains("b0.NFmin.B"));
+        Assert.Equal(Grade.Green, quiet.Scores.Single(r => r.Test == "A–measured noise").Grade);
+        Assert.Equal(Grade.NotTested, quiet.Scores.Single(r => r.Test == "B noise").Grade);
+        Assert.DoesNotContain(quiet.Scores, r => r.Test == "A–B noise");
+
+        var both = ModelComparison.Generate(cmc, a, b, o).Sections.Single(s => s.Name == "Noise");
+        foreach (string line in both.Lines) output.WriteLine(line);
+        Assert.Equal(["A–B", "A–measured", "B–measured"], both.Tables.Single().Rows.Select(r => r[0]));
+        Assert.StartsWith("+", both.Tables.Single().Rows[0][1]);
+    }
 }

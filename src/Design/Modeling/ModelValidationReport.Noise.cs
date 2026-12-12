@@ -43,68 +43,11 @@ public static partial class ModelValidationReport
     internal static ReportSection Noise(ModelValidation.Context ctx)
     {
         var settings = NoiseFit.Settings(ctx.Doc);
-        var biases = new List<(string File, double Vgs, double Vds, int? N, double? W, double? Id, IReadOnlyList<(double Hz, TwoPortNoise P)> Rows)>();
-        var lines = new List<string>();
-        foreach (var source in settings.Sources)
-        {
-            try
-            {
-                foreach (var (vgs, vds, rows) in NoiseFit.Read(source, ctx.Dir))
-                    biases.Add((Path.GetFileName(source.Path), vgs, vds, source.Fingers, source.UnitWidth, source.Id, rows));
-            }
-            catch (ModelingException ex) { lines.Add($"Noise: {source.Path} not compared — {ex.Message}"); }
-        }
+        var (biases, lines) = NoiseBiases(ctx);
         if (biases.Count == 0) return NoNoise([.. lines]);
-
-        ctx.Rc?.BeginStage("Report: noise", biases.Count);
-        var model = new TwoPortNoise[biases.Count][];
-        // The model's own gate voltage at each bias: the one drawing the file's drain current when it states one, else the
-        // stated one; NaN where no gate voltage near the stated one draws it.
-        var vgsAt = new double[biases.Count];
-        var benches = new string[biases.Count];
-        IReadOnlyList<NoiseModelRow>? table = null;
-        System.Threading.Tasks.Parallel.For(0, biases.Count,
-            new ParallelOptions { CancellationToken = ctx.Rc?.Token ?? CancellationToken.None, MaxDegreeOfParallelism = Environment.ProcessorCount },
-            k =>
-            {
-                var b = biases[k];
-                double[] f = [.. b.Rows.Select(r => r.Hz)];
-                var at = b.N is { } n && b.W is { } w ? ctx with { At = new DeviceSize(n, w) } : ctx;
-                string device = at.Device(false, "g", "d");
-                double vgs = b.Id is { } id
-                    ? ModelValidation.GateVoltageFor(device, settings.AmbientC, b.Vds, id, b.Vgs, NoiseFit.NoiseMatchShift, b.File) ?? double.NaN
-                    : b.Vgs;
-                vgsAt[k] = vgs;
-                if (!double.IsFinite(vgs)) { ctx.Rc?.TickStage(); return; }
-                string cnl = ValidationBench.Noise(b.File, device, settings.AmbientC, vgs, b.Vds, f, NoiseFit.ReferenceOhm);
-                benches[k] = cnl;
-                var (lib, tb) = new CnlReader().Read(cnl);
-                using var nl = new Elaborator(lib).Elaborate(tb);
-                var ds = SParameterEngine.Run(nl, lib, tb, null, f, HbCircuitRun.Settings().WithNoise(true));
-                // The devices among the silent rows: a nonlinear part the noise analysis has no noise for. A linear helper
-                // inside a part (a controlled source, a resistor the part quiets) is the part's own design, not a finding.
-                if (Volatile.Read(ref table) is null)
-                {
-                    var devices = nl.Components.Where(ec => ec.IsNonlinear).Select(ec => ec.InstancePath).ToHashSet(StringComparer.Ordinal);
-                    Interlocked.CompareExchange(ref table,
-                        [.. SParameterNoise.Table(nl, f).Where(r => r.Kind == NoiseModelKind.Noiseless && !r.ByDefinition
-                                                                    && r.Label.Split('+').Any(devices.Contains))], null);
-                }
-                var s = ds["S"];
-                var cs = ds["Cs"];
-                var z0 = new[] { new Complex(NoiseFit.ReferenceOhm, 0), new Complex(NoiseFit.ReferenceOhm, 0) };
-                model[k] = new TwoPortNoise[f.Length];
-                for (int q = 0; q < f.Length; q++)
-                {
-                    var sm = new Mat<Complex>(2, 2);
-                    var cm = new Mat<Complex>(2, 2);
-                    for (int i = 0; i < 2; i++)
-                        for (int j = 0; j < 2; j++) { sm[i, j] = (Complex)s[q, i, j]; cm[i, j] = (Complex)cs[q, i, j]; }
-                    model[k][q] = NoiseMetrics.FromWaves(sm, cm, z0, NoiseFit.ReferenceOhm);
-                }
-                ctx.Rc?.TickStage();
-            });
-        ctx.Rc?.ThrowIfCancellationRequested();
+        var run = RunNoise(ctx, biases, settings.AmbientC, "Report: noise");
+        var (model, vgsAt, benches) = (run.Model, run.VgsAt, run.Benches);
+        IReadOnlyList<string> table = run.Silent;
 
         var data = new DataSet();
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -135,22 +78,23 @@ public static partial class ModelValidationReport
             int k = compared[j];
             var b = biases[k];
             var freq = new Axis("freq", [.. b.Rows.Select(r => r.Hz)]);
-            Complex[] gm = [.. b.Rows.Select(r => On50(r.P))], gf = [.. model[k].Select(On50)];
+            var mk = model[k]!;
+            Complex[] gm = [.. b.Rows.Select(r => On50(r.P))], gf = [.. mk.Select(On50)];
             data.Add($"b{j}.NFmin.meas", new DataCube([freq], [.. b.Rows.Select(r => r.P.NFminDb)]));
-            data.Add($"b{j}.NFmin.model", new DataCube([freq], [.. model[k].Select(p => p.NFminDb)]));
+            data.Add($"b{j}.NFmin.model", new DataCube([freq], [.. mk.Select(p => p.NFminDb)]));
             data.Add($"b{j}.Gopt.meas", new DataCube([freq], gm));
             data.Add($"b{j}.Gopt.model", new DataCube([freq], gf));
             data.Add($"b{j}.Rn.meas", new DataCube([freq], [.. b.Rows.Select(r => r.P.Rn)]));
-            data.Add($"b{j}.Rn.model", new DataCube([freq], [.. model[k].Select(p => p.Rn)]));
+            data.Add($"b{j}.Rn.model", new DataCube([freq], [.. mk.Select(p => p.Rn)]));
 
-            var nf = b.Rows.Select((r, q) => model[k][q].NFminDb - r.P.NFminDb).ToList();
+            var nf = b.Rows.Select((r, q) => mk[q].NFminDb - r.P.NFminDb).ToList();
             var vs = gm.Select((g, q) => RfHelpers.VswrFromGamma(g, gf[q])).ToList();
-            var rn = b.Rows.Select((r, q) => model[k][q].Rn / r.P.Rn - 1).ToList();
+            var rn = b.Rows.Select((r, q) => mk[q].Rn / r.P.Rn - 1).ToList();
             dNf.AddRange(nf); vswr.AddRange(vs); dRn.AddRange(rn);
             dGamma.AddRange(gm.Select((g, q) => Complex.Abs(gf[q] - g)));
             string size = SizeText(b.N, b.W);
             string bench = $"Noise.b{j}.cnl";
-            files[bench] = benches[k];
+            files[bench] = benches[k]!;
             string at = b.Id is { } id
                 ? $"Id {G(1e3 * id)} mA (model Vgs {G(vgsAt[k])} V{(Math.Abs(vgsAt[k] - b.Vgs) >= 5e-4 ? $", stated {G(b.Vgs)} V" : "")})"
                 : $"Vgs {G(b.Vgs)} V";
@@ -160,7 +104,7 @@ public static partial class ModelValidationReport
         }
 
         // A device the noise analysis found nothing to make noise of: the finding, in one line, ahead of the numbers.
-        var silent = (table ?? []).Select(r => r.Label).ToList();
+        var silent = table.ToList();
         if (silent.Count > 0)
             lines.Insert(0, $"Noise: {string.Join(", ", silent)} {(silent.Count == 1 ? "has" : "have")} no noise of {(silent.Count == 1 ? "its" : "their")} own; " +
                             "the model's figures are its network's thermal noise only.");
@@ -184,6 +128,88 @@ public static partial class ModelValidationReport
         return new ReportSection(NoiseSection, data, lines, files) { Conditions = conditions, Scores = scores };
     }
 
+    /// <summary>One measured noise bias: its file, the stated bias, the size and drain current its line names, its rows.</summary>
+    internal sealed record NoiseBias(string File, double Vgs, double Vds, int? N, double? W, double? Id,
+                                     IReadOnlyList<(double Hz, TwoPortNoise P)> Rows);
+
+    /// <summary>A model's noise at each bias: its noise parameters per row (null where no gate voltage biased it at the
+    /// file's current), the gate voltage it ran at, each bench, and the nonlinear parts it had no noise for.</summary>
+    internal sealed record NoiseRun(TwoPortNoise[]?[] Model, double[] VgsAt, string?[] Benches, IReadOnlyList<string> Silent);
+
+    /// <summary>Every bias the Noise step lists, and a line for each file that could not be read.</summary>
+    internal static (List<NoiseBias> Biases, List<string> Lines) NoiseBiases(ModelValidation.Context ctx)
+    {
+        var biases = new List<NoiseBias>();
+        var lines = new List<string>();
+        foreach (var source in NoiseFit.Settings(ctx.Doc).Sources)
+        {
+            try
+            {
+                foreach (var (vgs, vds, rows) in NoiseFit.Read(source, ctx.Dir))
+                    biases.Add(new NoiseBias(Path.GetFileName(source.Path), vgs, vds, source.Fingers, source.UnitWidth, source.Id, rows));
+            }
+            catch (ModelingException ex) { lines.Add($"Noise: {source.Path} not compared — {ex.Message}"); }
+        }
+        return (biases, lines);
+    }
+
+    /// <summary>
+    /// <paramref name="ctx"/>'s model at every bias: placed at the bias's size, at the gate voltage drawing the bias's drain
+    /// current when it states one, between 50 Ω ports through ideal tees with the S-parameter analysis's noise.
+    /// </summary>
+    internal static NoiseRun RunNoise(ModelValidation.Context ctx, IReadOnlyList<NoiseBias> biases, double ambientC, string stage)
+    {
+        ctx.Rc?.BeginStage(stage, biases.Count);
+        var model = new TwoPortNoise[]?[biases.Count];
+        var vgsAt = new double[biases.Count];
+        var benches = new string?[biases.Count];
+        IReadOnlyList<string>? silent = null;
+        System.Threading.Tasks.Parallel.For(0, biases.Count,
+            new ParallelOptions { CancellationToken = ctx.Rc?.Token ?? CancellationToken.None, MaxDegreeOfParallelism = Environment.ProcessorCount },
+            k =>
+            {
+                var b = biases[k];
+                double[] f = [.. b.Rows.Select(r => r.Hz)];
+                var at = b.N is { } n && b.W is { } w ? ctx with { At = new DeviceSize(n, w) } : ctx;
+                string device = at.Device(false, "g", "d");
+                double vgs = b.Id is { } id
+                    ? ModelValidation.GateVoltageFor(device, ambientC, b.Vds, id, b.Vgs, NoiseFit.NoiseMatchShift, b.File) ?? double.NaN
+                    : b.Vgs;
+                vgsAt[k] = vgs;
+                if (!double.IsFinite(vgs)) { ctx.Rc?.TickStage(); return; }
+                string cnl = ValidationBench.Noise(b.File, device, ambientC, vgs, b.Vds, f, NoiseFit.ReferenceOhm);
+                benches[k] = cnl;
+                var (lib, tb) = new CnlReader().Read(cnl);
+                using var nl = new Elaborator(lib).Elaborate(tb);
+                var ds = SParameterEngine.Run(nl, lib, tb, null, f, HbCircuitRun.Settings().WithNoise(true));
+                // The devices among the silent rows: a nonlinear part the noise analysis has no noise for. A linear helper
+                // inside a part (a controlled source, a resistor the part quiets) is the part's own design, not a finding.
+                if (Volatile.Read(ref silent) is null)
+                {
+                    var devices = nl.Components.Where(ec => ec.IsNonlinear).Select(ec => ec.InstancePath).ToHashSet(StringComparer.Ordinal);
+                    Interlocked.CompareExchange(ref silent,
+                        [.. SParameterNoise.Table(nl, f).Where(r => r.Kind == NoiseModelKind.Noiseless && !r.ByDefinition
+                                                                    && r.Label.Split('+').Any(devices.Contains)).Select(r => r.Label)], null);
+                }
+                var s = ds["S"];
+                var cs = ds["Cs"];
+                var z0 = new[] { new Complex(NoiseFit.ReferenceOhm, 0), new Complex(NoiseFit.ReferenceOhm, 0) };
+                var row = new TwoPortNoise[f.Length];
+                for (int q = 0; q < f.Length; q++)
+                {
+                    var sm = new Mat<Complex>(2, 2);
+                    var cm = new Mat<Complex>(2, 2);
+                    for (int i = 0; i < 2; i++)
+                        for (int j = 0; j < 2; j++) { sm[i, j] = (Complex)s[q, i, j]; cm[i, j] = (Complex)cs[q, i, j]; }
+                    row[q] = NoiseMetrics.FromWaves(sm, cm, z0, NoiseFit.ReferenceOhm);
+                }
+                model[k] = row;
+                ctx.Rc?.TickStage();
+            });
+        ctx.Rc?.ThrowIfCancellationRequested();
+        return new NoiseRun(model, vgsAt, benches, silent ?? []);
+    }
+
     private static ScoreRow Score(string test, string result, Grade grade, string what, string? side) =>
         new(NoiseSection, test, result, grade, grade switch
         {
@@ -193,16 +219,16 @@ public static partial class ModelValidationReport
         });
 
     /// <summary>Γopt on 50 Ω, whatever impedance the file stated it on.</summary>
-    private static Complex On50(TwoPortNoise p)
+    internal static Complex On50(TwoPortNoise p)
     {
         var y = p.Yopt * NoiseFit.ReferenceOhm;
         return (1 - y) / (1 + y);
     }
 
-    private static string SizeText(int? n, double? w) =>
+    internal static string SizeText(int? n, double? w) =>
         n is { } fingers && w is { } width ? string.Create(CultureInfo.InvariantCulture, $", {fingers}x{width * 1e6:G4} µm") : "";
 
-    private static double Rms(IReadOnlyCollection<double> v) => Math.Sqrt(v.Sum(x => x * x) / v.Count);
+    internal static double Rms(IReadOnlyCollection<double> v) => Math.Sqrt(v.Sum(x => x * x) / v.Count);
 
-    private static string Signed(double v) => (v >= 0 ? "+" : "−") + G(Math.Abs(v));
+    internal static string Signed(double v) => (v >= 0 ? "+" : "−") + G(Math.Abs(v));
 }

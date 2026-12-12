@@ -2098,7 +2098,7 @@ internal static class ToolCatalog
                         new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <A>-vs-<B> beside the .cmc, or in the current directory with none."),
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the comparison as a PDF."),
-                        new("sections",    "--sections",    OptKind.StrList, "Dc (the DC-IV comparison), SParams, PaModes."),
+                        new("sections",    "--sections",    OptKind.StrList, "Dc (the DC-IV comparison), SParams, PaModes, Noise."),
                         new("classes",     "--classes",     OptKind.StrList, "PA classes, each its own harmonic terminations: B, J, JStar, F, FInverse."),
                         new("freq",        "--freq",        OptKind.Str,     "The fundamental (10GHz). Default: the large-signal measurement's."),
                         new("bias",        "--bias",        OptKind.Str,     "vgs,vds at the device plane, the same for both. Default: the measurement's."),

@@ -376,17 +376,19 @@ public static class ModelReportDisplayPreset
                 p.Legend = LegendPlacement.Below;
                 return p;
             }
-            plots.Add(Pair(Rect($"NFmin · {bias}", "freq (GHz)", "dB",
-                Trace(src, $"{g}.b{k}.NFmin.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "NFmin measured"),
-                Trace(src, $"{g}.b{k}.NFmin.model", Freq, colour: 1, line: true, label: "NFmin model"))));
-            var smith = Pair(Smith($"Γopt · {bias}",
-                Trace(src, $"{g}.b{k}.Gopt.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "Γopt measured"),
-                Trace(src, $"{g}.b{k}.Gopt.model", Freq, colour: 1, line: true, label: "Γopt model")));
+            // The measurement as symbols, then each model present as a line: the report's "model", or a comparison's A and B
+            // (a side with no channel noise has no cubes, and so no trace).
+            var sides = new[] { ("model", "model", 1), ("A", "A", 1), ("B", "B", 2) }.Where(x => ds.Contains($"b{k}.NFmin.{x.Item1}")).ToList();
+            TraceConfig[] Of(string q, string label) =>
+            [
+                Trace(src, $"{g}.b{k}.{q}.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: $"{label} measured"),
+                .. sides.Select(x => Trace(src, $"{g}.b{k}.{q}.{x.Item1}", Freq, colour: x.Item3, line: true, label: $"{label} {x.Item2}")),
+            ];
+            plots.Add(Pair(Rect($"NFmin · {bias}", "freq (GHz)", "dB", Of("NFmin", "NFmin"))));
+            var smith = Pair(Smith($"Γopt · {bias}", Of("Gopt", "Γopt")));
             if (FreqSpan(ds[$"b{k}.Gopt.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
             plots.Add(smith);
-            plots.Add(Pair(Rect($"Rn · {bias}", "freq (GHz)", "Ω",
-                Trace(src, $"{g}.b{k}.Rn.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "Rn measured"),
-                Trace(src, $"{g}.b{k}.Rn.model", Freq, colour: 1, line: true, label: "Rn model"))));
+            plots.Add(Pair(Rect($"Rn · {bias}", "freq (GHz)", "Ω", Of("Rn", "Rn"))));
         }
         return plots;
     }

@@ -34560,3 +34560,11 @@ current match, now one function both use — searched within `NoiseFit.NoiseMatc
 **The silent-device line names nonlinear parts only.** A part placed by its netlist can hold linear helpers with no
 noise of their own (a controlled source, a resistor the part sets `Noise=no` on); naming them said the device was
 noiseless when it was not.
+
+**`model compare` runs both models through the report's own noise bench (KN-4).** `ModelValidationReport.RunNoise` is
+the one per-model noise run; the report calls it once and the comparison twice, so a model graded alone and the same
+model in a comparison see the same bench, bias match and size. A side whose device has no noise model is labelled
+"no channel noise" and has no cubes, so the display draws no trace for it: its figures would be its network's thermal
+noise, which plotted beside a real noise model reads as a model that is merely quiet. Its pairs are not formed and its
+scorecard row is NotTested. A comparison with no noise measurements gets the report's grey row too, so tests that list a
+comparison's sections exactly now include `Noise`.
