@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -708,6 +709,25 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
     /// <summary>Rename this cell folder. Visible only for Cell nodes.</summary>
     public IAsyncRelayCommand RenameCellCommand { get; }
 
+    /// <summary>Save As Cell in New Workspace… — on a cell row the cell itself, on a view row the view's cell.</summary>
+    public IAsyncRelayCommand SaveCellToNewWorkspaceCommand { get; }
+
+    /// <summary>Save As View in New Workspace… — a view row's own file, with what it needs.</summary>
+    public IAsyncRelayCommand SaveViewToNewWorkspaceCommand { get; }
+
+    /// <summary>Close Workspace, on a cell or folder row — the tree header's own item, reachable without scrolling to
+    /// the top.</summary>
+    public IAsyncRelayCommand CloseWorkspaceCommand { get; }
+
+    /// <summary>The rows that offer Close Workspace: a cell and a folder of the user's own.</summary>
+    public bool OffersCloseWorkspace => IsCell || Kind == NodeKind.UserFolder;
+
+    /// <summary>A cell view's row (<c>.csch</c>, <c>.csym</c>, <c>.clay</c>, <c>.c3d</c>): shows both Save As … in New
+    /// Workspace items. Decided by the extension alone — the menu is bound for every row, so no disk is asked here; the
+    /// command refuses in words a file that turns out to be in no cell.</summary>
+    public bool IsCellViewFile => IsViewFile
+        && Path.GetExtension(AbsolutePath).ToLowerInvariant() is ".csch" or ".csym" or ".clay" or ".c3d";
+
     /// <summary>Save this node: cell saves all dirty views; file saves only itself.</summary>
     public IAsyncRelayCommand SaveCommand { get; }
 
@@ -1065,6 +1085,18 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
         RenameCellCommand = new AsyncRelayCommand(
             () => _actions?.RenameCellAsync(this) ?? Task.CompletedTask,
             () => _actions is not null && IsOwnCell);
+
+        SaveCellToNewWorkspaceCommand = new AsyncRelayCommand(
+            () => _actions?.SaveToNewWorkspaceAsync(this, NewWorkspaceScope.Cell) ?? Task.CompletedTask,
+            () => _actions is not null && (IsOwnCell || IsCellViewFile));
+
+        SaveViewToNewWorkspaceCommand = new AsyncRelayCommand(
+            () => _actions?.SaveToNewWorkspaceAsync(this, NewWorkspaceScope.View) ?? Task.CompletedTask,
+            () => _actions is not null && IsCellViewFile);
+
+        CloseWorkspaceCommand = new AsyncRelayCommand(
+            () => _actions?.CloseWorkspaceFromTreeAsync() ?? Task.CompletedTask,
+            () => _actions is not null && OffersCloseWorkspace);
 
         SaveCommand = new AsyncRelayCommand(
             () => _actions?.SaveNodeAsync(this) ?? Task.CompletedTask);

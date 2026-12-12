@@ -68,9 +68,12 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
     /// <summary>New Empty 3D View / New 3D View from Layout: on a layout tab whose layout belongs to a cell.</summary>
     public static readonly DocumentTabMenuVisibility LayoutNewThreeD = new(Kind.LayoutNewThreeD);
 
+    /// <summary>Save As Cell / View in New Workspace… and the separator under them: a saved cell view inside a workspace.</summary>
+    public static readonly DocumentTabMenuVisibility NewWorkspace = new(Kind.NewWorkspace);
+
     private enum Kind { Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree,
                         OpenSchematic, OpenSymbol, OpenLayout, OpenThreeD,
-                        CreateSchematic, CreateSymbol, CreateLayout, CreateThreeD, CreateEmSetup, ViewEmSetup, LayoutNewThreeD }
+                        CreateSchematic, CreateSymbol, CreateLayout, CreateThreeD, CreateEmSetup, ViewEmSetup, LayoutNewThreeD, NewWorkspace }
 
     private static bool Opens(IDockable? dockable, ViewType view)
         => WorkspaceViewModel.RelatedViewPath(dockable, view) is not null;
@@ -114,6 +117,7 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
             Kind.LayoutNewThreeD => WorkspaceViewModel.LayoutTabCell(dockable) is not null,
             Kind.Save   => WorkspaceViewModel.HasSaveRoute(dockable),
             Kind.SaveAs => WorkspaceViewModel.HasSaveAsRoute(dockable),
+            Kind.NewWorkspace => NewWorkspaceFromCell.Applies(WorkspaceViewModel.CellViewPathOf(dockable)),
             Kind.RevealInTree => WorkspaceViewModel.HasTreeRevealRoute(dockable),
             Kind.AfterRevealInTree => anySave && (WorkspaceViewModel.HasTreeRevealRoute(dockable) || AnyOpen(dockable)),
             Kind.AfterPaths => FileBackedDocumentConverter.Instance.Convert(

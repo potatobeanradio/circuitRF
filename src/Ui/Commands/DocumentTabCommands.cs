@@ -135,4 +135,22 @@ public static class DocumentTabCommands
                 await workspace.SaveAsFromTabAsync(d);
         },
         AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    /// <summary>Save As Cell in New Workspace… — the right-clicked view's whole cell, with what it needs, into a new
+    /// workspace that then opens. See <c>WorkspaceViewModel.SaveToNewWorkspace.cs</c>.</summary>
+    public static IAsyncRelayCommand<object?> SaveCellToNewWorkspace { get; } = new AsyncRelayCommand<object?>(
+        dockable => ToNewWorkspace(dockable, NewWorkspaceScope.Cell),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    /// <summary>Save As View in New Workspace… — the right-clicked view alone, with what it needs.</summary>
+    public static IAsyncRelayCommand<object?> SaveViewToNewWorkspace { get; } = new AsyncRelayCommand<object?>(
+        dockable => ToNewWorkspace(dockable, NewWorkspaceScope.View),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    private static async Task ToNewWorkspace(object? dockable, NewWorkspaceScope scope)
+    {
+        if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace
+            && WorkspaceViewModel.CellViewPathOf(d) is { Length: > 0 } path)
+            await workspace.SaveToNewWorkspaceAsync(path, null, scope, workspace.HostWindowOf(d));
+    }
 }

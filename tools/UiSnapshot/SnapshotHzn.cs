@@ -40,6 +40,10 @@ internal static class SnapshotHzn
                    ?? throw new InvalidOperationException($"--tree-menu: '{menuRow}' has no row on screen");
         grid.ContextMenu!.Open(grid);
         pump();
+        // The row's separators are decided by the view's Opening handler, which a programmatic Open does not raise here:
+        // decide them as it would, so the picture shows the separators the application shows.
+        CircuitRF.Ui.Controls.MenuSeparators.Track(grid.ContextMenu);
+        pump();
     }
 
     /// <summary>The window for <c>--hzn-open</c>.</summary>

@@ -151,6 +151,18 @@
 
         <Separator IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.Any}}" />
 
+        <!-- A saved cell view inside a workspace: the cell (or this view) and the files it needs, into a new workspace
+             that then opens (WorkspaceViewModel.SaveToNewWorkspace.cs). -->
+        <MenuItem Header="Save As Cell in New Workspace…"
+                  Command="{x:Static cmds:DocumentTabCommands.SaveCellToNewWorkspace}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.NewWorkspace}}" />
+        <MenuItem Header="Save As View in New Workspace…"
+                  Command="{x:Static cmds:DocumentTabCommands.SaveViewToNewWorkspace}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.NewWorkspace}}" />
+        <Separator IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.NewWorkspace}}" />
+
         <!-- ── Dock.Avalonia.Themes.Fluent 12.0.0.2, verbatim ───────────────────────────────── -->
         <MenuItem Header="{DynamicResource DocumentTabStripItemFloatString}"
                   Command="{Binding Owner.Factory.FloatDockable}"
