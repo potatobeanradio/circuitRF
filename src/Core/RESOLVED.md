@@ -5557,3 +5557,34 @@ gyrator port driven by nothing but a current source holds the other port at `−
 ideal series voltage source, with no branch unknown and no special case in either analysis. The internal node's
 diagonal is zero, as an ideal source's branch row is. Gates: `NoiseSourcePartsTests` (each gives the closed-form
 F = 2 on a matched thru; `Vnoise` leaves S21 = 1 exactly).
+
+## A passive compiled model was noiseless, and the worker's map read keys across models (2026-12-11)
+
+**A model with no noise outputs.** A switch core commonly declares no noise, so a part built on one was noiseless
+whether it was on or off. The worker now serves thermal noise from the map (`"thermalNoise"`,
+`tools/senior-worker/README.md`, Thermal noise): 4kT times each pair's weight in the symmetric part of the core's
+own G at the bias. Three findings shaped it:
+
+- **Pairing by reciprocity misses conductance.** Serving only pairs whose two entries are both negative (a
+  resistor's signature) left out a channel that a core senses on one pair of terminals and injects on another,
+  separated by milliohms: its entries are one-sided. The symmetric part over every coupled pair is the
+  thermal noise of a passive core; its few negative weights are small, and clamping them to zero is invisible in NF.
+- **A conductance routed through the network around the core is not in G.** Where a core drives its channel
+  from a current it senses through a delay stand-in (a 1 Ω resistor and a delayed controlled source), G carries
+  only the sense and the drive, and the channel appears once that loop is closed. Without the closure an on-state
+  switch reads well below its passive-network NF; with it, simulated NF equals 10·log10(1/G_A) on and off when the
+  delay is set to zero. With the delay in place the two drift apart at high frequency, because the noise is taken
+  at zero frequency while the delay changes the loss.
+- **A heat port is not a pair.** Its rows carry power sensitivities, and including them made the noise
+  covariance indefinite (NaN NF). `"thermalSkip"` leaves them out.
+- **The added noise can be turned off per instance.** A simulator that gives the model only the noise it
+  declares shows such a switch noiseless apart from its network, with an NF well below its insertion loss, so a
+  user comparing the two would see an advantage that is not physical. The noise stays on by default, and the
+  worker declares one extra instance parameter, `thermalNoise` (0 serves zero), so a part can expose the other
+  simulator's result on purpose. It is declared only for a model the map gave thermal sources, because the host
+  refuses any parameter `describe` does not list.
+
+**`json_object` returned a length that ran to the end of the enclosing text**, so a search inside one model's map
+section found a key from a later model's section whenever the first lacked it. Any key one model sets and another
+does not (`temperature`, `celsius`, `defaults`, `arguments`) could leak forward. It now returns the object's own
+extent. Gate: `verify-centry.py`'s thermal checks, whose map sets different thermal keys per model.

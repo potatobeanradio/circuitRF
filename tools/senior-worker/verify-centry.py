@@ -92,7 +92,8 @@ def main():
     w = start(full)
     r, _ = w.call({"cmd": "describe"})
     types = {t["typeId"]: t for t in r.get("types", [])}
-    check("describe lists both models", set(types) == {"CRF_CENTRY_DIODE", "CRF_CENTRY_TRAP"}, str(list(types)))
+    check("describe lists every model", set(types) == {"CRF_CENTRY_DIODE", "CRF_CENTRY_TRAP", "CRF_CENTRY_CHANNEL"},
+          str(list(types)))
     d = types.get("CRF_CENTRY_DIODE", {})
     check("a model's pins are its terminal signature", d.get("externalPinCount") == 3)
     check("a model's parameters are its parameter table",
@@ -203,6 +204,59 @@ def main():
     r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}, "temperatureK": 350.0})
     check("a celsius argument creates", r.get("ok") is True, str(r))
     w.close()
+    # Thermal noise the map adds: 4kT g per pair, g = -(G[a][b] + G[b][a])/2 at the bias, served as 0 when negative.
+    kB, T = 1.380649e-23, 300.15
+    th = os.path.join(tmp, "map-thermal.json")
+    json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"}, "defaults": defaults,
+               "models": {"CRF_CENTRY_DIODE": {"thermalNoise": "all"},
+                          "CRF_CENTRY_TRAP": {"thermalNoise": [[2, 1]]},
+                          "CRF_CENTRY_CHANNEL": {"thermalNoise": "all", "thermalLoops": [[2, 4, 2.0]],
+                                                 "thermalSkip": [3, 5]}}}, open(th, "w"))
+    w = start(th)
+    r, _ = w.call({"cmd": "describe"})
+    types = {t["typeId"]: t for t in r.get("types", [])}
+    check("\"all\": the model's own sources, then every pair its current branches couple",
+          [s["nodes"] for s in types["CRF_CENTRY_DIODE"]["noise"]] == [[2, 1], [0, 1], [0, 1], [0, 2], [1, 2]],
+          str(types["CRF_CENTRY_DIODE"]["noise"]))
+    check("... a pair through a closed loop is found, and no pair touches a loop or skipped terminal",
+          [s["nodes"] for s in types["CRF_CENTRY_CHANNEL"]["noise"]] == [[0, 1]], str(types["CRF_CENTRY_CHANNEL"]["noise"]))
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_DIODE", "params": {}, "temperatureK": T})
+    v = [0.65, 0.0, 1.0]
+    r, b = w.call({"cmd": "noise", "handle": r["handle"], "freqCount": 1}, struct.pack("<4d", *(v + [1e9])))
+    got = struct.unpack("<%dd" % (len(b) // 8), b)
+    import math
+    gd = 1e-14 * math.exp(0.65 / 0.025852) / 0.025852
+    want = [4 * kB * T * (gd + 0.025), 0.0, 4 * kB * T * (0.002 + 0.025)]
+    err = max(abs(a - e) / max(e, 1e-30) for a, e in zip(got[2:], want)) if len(got) == 5 else 1.0
+    check("... each pair's density is 4kT times its symmetric weight, a negative one served as 0 (worst %.1e)" % err,
+          err < 1e-9, str(got))
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_TRAP", "params": {}, "temperatureK": T})
+    check("listed pairs: served after the model's own", r.get("ok") is True
+          and [s["nodes"] for s in types["CRF_CENTRY_TRAP"]["noise"]] == [[2, 1], [0, 1], [2, 1]], str(r))
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_CHANNEL", "params": {"Go": -6.0}, "temperatureK": T})
+    r, b = w.call({"cmd": "noise", "handle": r["handle"], "freqCount": 1}, struct.pack("<7d", 0.3, 0.1, 0, 0, 0.2, 0, 1e9))
+    got = struct.unpack("<%dd" % (len(b) // 8), b)
+    want = 4 * kB * T * 2.0 * 0.05 * 6.0          # R Gm |Go|: the channel conductance the loop closes
+    check("a loop is closed before the conductance is read: 4kT R Gm |Go|", len(got) == 1 and abs(got[0] / want - 1) < 1e-9,
+          str(got))
+    check("a model given thermal noise declares the instance parameter thermalNoise, default 1",
+          [p["name"] for p in types["CRF_CENTRY_CHANNEL"]["params"]][-1] == "thermalNoise", str(types["CRF_CENTRY_CHANNEL"]["params"]))
+    r, _ = w.call({"cmd": "defaults", "typeId": "CRF_CENTRY_CHANNEL"})
+    check("... and lists its default", {p["name"]: p["value"] for p in r.get("params", [])}.get("thermalNoise") == 1, str(r))
+    r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_CHANNEL", "params": {"Go": -6.0, "thermalNoise": 0}, "temperatureK": T})
+    r, b = w.call({"cmd": "noise", "handle": r["handle"], "freqCount": 1}, struct.pack("<7d", 0.3, 0.1, 0, 0, 0.2, 0, 1e9))
+    got = struct.unpack("<%dd" % (len(b) // 8), b)
+    check("thermalNoise=0 serves zero in each thermal source's place", got == (0.0,), str(got))
+    w.close()
+    for bad in ({"thermalNoise": [[0]]}, {"thermalNoise": "all", "thermalLoops": [[2, 2, 1.0]]},
+                {"thermalNoise": "all", "thermalSkip": [9]}):
+        m = os.path.join(tmp, "map-bad.json")
+        json.dump({"entry": "crf_fake_centry_init", "callbacks": {"crf_fake_exp": "exp"}, "defaults": defaults,
+                   "models": {"CRF_CENTRY_CHANNEL": bad}}, open(m, "w"))
+        w = start(m)
+        r, _ = w.call({"cmd": "create", "typeId": "CRF_CENTRY_CHANNEL", "params": {}, "temperatureK": T})
+        check("a malformed %s refuses the create" % list(bad)[-1], r.get("ok") is False and list(bad)[-1] in r.get("error", ""), str(r))
+        w.close()
     log.close()
 
     log_text = open(os.path.join(tmp, "worker.log")).read()

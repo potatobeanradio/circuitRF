@@ -513,7 +513,11 @@ point's name nor any parameter defaults, so the map supplies them:</p>
 </tr>
 </tbody>
 </table>
-<p><code>defaults</code>, <code>arguments</code>, <code>temperature</code> and <code>celsius</code> may also sit at the top level, for every model.</p>
+<p>| <code>thermalNoise</code> | Thermal noise for a model that declares no noise of its own: <code>&quot;all&quot;</code>, or a list of terminal pairs <code>[[a, b], …]</code> (0-based, in the <code>ExtDevice</code> line's terminal order). See <strong>Noise</strong> below. |
+| <code>thermalLoops</code> | <code>[[sense, drive, ohms], …]</code>: an element of the network around the core that sets terminal <code>drive</code>'s voltage to <code>−ohms</code> times the current into terminal <code>sense</code>. |
+| <code>thermalSkip</code> | Terminals no <code>&quot;all&quot;</code> pair touches, such as a heat port. |</p>
+<p><code>defaults</code>, <code>arguments</code>, <code>temperature</code> and <code>celsius</code> may also sit at the top level, for every model. The three
+thermal keys are per model only.</p>
 <p><strong>Where an argument's value comes from.</strong> Each argument of the parameter function takes, in this order:</p>
 <ol>
 <li>the instance's own value;</li>
@@ -546,6 +550,29 @@ several decibels.</li>
 reaches it correctly, evaluate the part at two temperatures and divide a resistive source's density by 4k·g of
 the branch it sits across: the result should be the device temperature in kelvin, or a fixed multiple of it
 when the model adds excess noise by design. A result near the Celsius number means the conversion is wrong.</li>
+</ul>
+<p><strong>A model that declares no noise.</strong> A passive model, such as a switch FET, often has no noise outputs, so it is
+noiseless in every analysis. <code>&quot;thermalNoise&quot;: &quot;all&quot;</code> in its map section gives it thermal noise: for every pair of
+terminals its current branches couple, a source of density 4kT·g at the device temperature, where g is the pair's
+weight in the symmetric part of the core's conductance matrix at the bias, (−G[a][b] − G[b][a])/2. A negative
+weight is served as zero. For a passive core this is its thermal noise exactly, both on and off.</p>
+<ul>
+<li><strong>A conductance routed through the network.</strong> A core may pass a current through the network around it, for
+example a channel that is driven through a delay stand-in from a current the core senses at another terminal.
+That channel's conductance is not in G until the loop is closed. List each such loop under <code>thermalLoops</code>,
+and the worker closes it before reading g. The loop's own terminals are left out of the pairs.</li>
+<li><strong>Terminals that carry no current.</strong> List a heat port's two terminals, and the reference terminals of a
+loop that sit on ground, under <code>thermalSkip</code>.</li>
+<li><strong>Checking it.</strong> Bias the part on and off with every element in the test bench noisy (a gate-bias resistor
+included), and compare the simulated NF with the passive-network value 10·log10(1/G_A), where
+G_A = |S21|²/(1 − |S22|²), with the part at 290 K and driven from 50 Ω. They agree when every conductance has been found. Where the
+network delays the drive, the two drift apart at high frequency: the noise holds at its zero-frequency value
+while the delay changes the loss.</li>
+<li><strong>Turning it off for one instance.</strong> A model given thermal noise takes one more instance parameter,
+<code>thermalNoise</code>, default 1; <code>thermalNoise=0</code> serves zero for every source this key added and leaves the model's
+own noise as it is. A part can pass it through as a cell parameter. Use it only to compare with a simulator that
+gives the model just the noise it declares: there the part is noiseless apart from its network, and its NF reads
+below its insertion loss.</li>
 </ul>
 <p><strong>Grading it.</strong> <code>circuitrf model validate fet.cmc --model &lt;the part folder&gt;</code> grades the part against measured
 data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's

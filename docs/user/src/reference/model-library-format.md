@@ -301,7 +301,12 @@ point's name nor any parameter defaults, so the map supplies them:
 | `temperature` | Arguments that take the device temperature in kelvin unless the instance sets them. |
 | `celsius` | Arguments the library reads in degrees Celsius. A kelvin value such an argument takes (the device temperature, or the parameter an `arguments` entry names) is converted; its own `defaults` value is written in Celsius. |
 
-`defaults`, `arguments`, `temperature` and `celsius` may also sit at the top level, for every model.
+| `thermalNoise` | Thermal noise for a model that declares no noise of its own: `"all"`, or a list of terminal pairs `[[a, b], …]` (0-based, in the `ExtDevice` line's terminal order). See **Noise** below. |
+| `thermalLoops` | `[[sense, drive, ohms], …]`: an element of the network around the core that sets terminal `drive`'s voltage to `−ohms` times the current into terminal `sense`. |
+| `thermalSkip` | Terminals no `"all"` pair touches, such as a heat port. |
+
+`defaults`, `arguments`, `temperature` and `celsius` may also sit at the top level, for every model. The three
+thermal keys are per model only.
 
 **Where an argument's value comes from.** Each argument of the parameter function takes, in this order:
 1. the instance's own value;
@@ -336,6 +341,29 @@ Three things to check when you build such a part:
   reaches it correctly, evaluate the part at two temperatures and divide a resistive source's density by 4k·g of
   the branch it sits across: the result should be the device temperature in kelvin, or a fixed multiple of it
   when the model adds excess noise by design. A result near the Celsius number means the conversion is wrong.
+
+**A model that declares no noise.** A passive model, such as a switch FET, often has no noise outputs, so it is
+noiseless in every analysis. `"thermalNoise": "all"` in its map section gives it thermal noise: for every pair of
+terminals its current branches couple, a source of density 4kT·g at the device temperature, where g is the pair's
+weight in the symmetric part of the core's conductance matrix at the bias, (−G[a][b] − G[b][a])/2. A negative
+weight is served as zero. For a passive core this is its thermal noise exactly, both on and off.
+
+- **A conductance routed through the network.** A core may pass a current through the network around it, for
+  example a channel that is driven through a delay stand-in from a current the core senses at another terminal.
+  That channel's conductance is not in G until the loop is closed. List each such loop under `thermalLoops`,
+  and the worker closes it before reading g. The loop's own terminals are left out of the pairs.
+- **Terminals that carry no current.** List a heat port's two terminals, and the reference terminals of a
+  loop that sit on ground, under `thermalSkip`.
+- **Checking it.** Bias the part on and off with every element in the test bench noisy (a gate-bias resistor
+  included), and compare the simulated NF with the passive-network value 10·log10(1/G_A), where
+  G_A = |S21|²/(1 − |S22|²), with the part at 290 K and driven from 50 Ω. They agree when every conductance has been found. Where the
+  network delays the drive, the two drift apart at high frequency: the noise holds at its zero-frequency value
+  while the delay changes the loss.
+- **Turning it off for one instance.** A model given thermal noise takes one more instance parameter,
+  `thermalNoise`, default 1; `thermalNoise=0` serves zero for every source this key added and leaves the model's
+  own noise as it is. A part can pass it through as a cell parameter. Use it only to compare with a simulator that
+  gives the model just the noise it declares: there the part is noiseless apart from its network, and its NF reads
+  below its insertion loss.
 
 **Grading it.** `circuitrf model validate fet.cmc --model <the part folder>` grades the part against measured
 data with the same statistics as a fitted model. The part is placed through its own netlist, at the device's
