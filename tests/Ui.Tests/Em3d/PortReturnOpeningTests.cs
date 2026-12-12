@@ -162,6 +162,31 @@ public sealed class PortReturnOpeningTests : IDisposable
         Assert.Contains("along the line", refusal, StringComparison.Ordinal);
     }
 
+    // ── A stacked line: the lower level joined to the line by a post is the line's own metal, not its return ──────────
+
+    /// <summary>A line drawn on Metal2 over the same line on Metal1, joined by a post along it, with a port at each end. The
+    /// sheet runs from Metal1's underside to the backside plane; Metal1 is not taken as an unmarked return, which put the
+    /// sheet across the gap between the line's own two levels.</summary>
+    [Fact]
+    public void AStackedLine_PortSheetRunsFromItsLowestLevelToTheGround()
+    {
+        var tech = ShippedTechnologies.Load("mmic-GaAs_2LM_100um");
+        LayerKey metal1 = new(1, 0), metal2 = new(2, 0), post = new(3, 0);
+        var g = Generate(tech,
+        [
+            Rect(metal1, 0, -0.01, 0.4, 0.01), Rect(metal2, 0, -0.01, 0.4, 0.01), Rect(post, 0.002, -0.008, 0.398, 0.008),
+            Port("P1", 0, 0, metal2, LayoutRotation.R0), Port("P2", 0.4, 0, metal2, LayoutRotation.R180),
+        ]);
+        Assert.True(g.Ok, g.Refusal ?? g.PortRefusal);
+        foreach (int n in new[] { 1, 2 })
+        {
+            var port = PortOf(g, n);
+            Assert.StartsWith("Metal1/", port.PositiveObject, StringComparison.Ordinal);
+            Assert.True(port.Max.Z - port.Min.Z > 90e-6, $"port {n}'s sheet is {(port.Max.Z - port.Min.Z) * 1e6:F3} µm tall");
+        }
+        Assert.DoesNotContain(g.Notes, n => n.Contains("not marked as a ground reference", StringComparison.Ordinal));
+    }
+
     // ── R-5 — unmarked solid metal before any marked plane ──────────────────────────────────────────
 
     private static readonly LayerKey L1 = new(1, 0), L2 = new(2, 0), L3 = new(3, 0), L4 = new(4, 0);

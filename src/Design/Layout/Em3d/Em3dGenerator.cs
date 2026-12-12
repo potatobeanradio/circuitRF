@@ -753,6 +753,33 @@ public static class Em3dGenerator
                     var pre = EdgePortSheet.Span(lo, hi, portAcross, hStack, statedWidth, useEdge: false);
                     if (pre.Rule != EdgePortSheetRule.Edge) (lo, hi) = (pre.Lo, pre.Hi);
                 }
+                // A stacked line: metal joined to the port's piece by a via, under the line's end and about as wide as the line
+                // there, is the line's own conductor, not its return. The walk down starts below the lowest such level and the walk up above the highest,
+                // and the sheet stands on that level's face; before, the walk took the joined metal as the return and the sheet
+                // spanned the dielectric between the line's own two levels.
+                (PlanarExtractor.StackBand Band, Piece Piece) Outermost(bool up)
+                {
+                    var cur = (Band: band, Piece: piece);
+                    double at0 = edgeAt + inward * 1e-6 * (hi - lo), mid0 = (lo + hi) / 2;
+                    for (int guard = 0; guard < bands.Count; guard++)
+                    {
+                        var next = _g.JoinedByVia(cur.Band, cur.Piece)
+                                     .Where(j => up ? j.Band.BottomM >= cur.Band.TopM - 1e-12 : j.Band.TopM <= cur.Band.BottomM + 1e-12)
+                                     // the same LINE: about as wide as the line at its end, and not a marked ground plane — a
+                                     // line grounded through a via to a plane under it still returns through that plane
+                                     .Where(j => !j.Band.Layer.IsGroundReference &&
+                                                 Chord(j.Piece.Poly, at0, sheetAlongX, mid0) is { } c &&
+                                                 c.Lo >= lo - (hi - lo) && c.Hi <= hi + (hi - lo))
+                                     .OrderBy(j => up ? j.Band.BottomM : -j.Band.TopM)
+                                     .FirstOrDefault();
+                        if (next.Piece is null) break;
+                        cur = next;
+                    }
+                    return cur;
+                }
+                var downEnd = Outermost(up: false);
+                var upEnd   = Outermost(up: true);
+
                 ReturnSide? landed;
                 Dictionary<int, (double At, double Gap)> moves;
                 var openings = new Dictionary<int, (double Along, double Across, double Inward)>();
@@ -819,13 +846,14 @@ public static class Em3dGenerator
                             Short: gap is not null);
                     }
                     var walks = new[] { false, true }
-                        .Select(up => ReturnWalk(bands, band, up, stated?.Layer, floorPlane, EndCover)).ToList();
+                        .Select(up => ReturnWalk(bands, up ? upEnd.Band : downEnd.Band, up, stated?.Layer, floorPlane, EndCover)).ToList();
                     landed = walks.Where(w => w.Band is not null)
-                                  .MinBy(w => w.Above ? w.Band!.BottomM - band.TopM : band.BottomM - w.Band!.TopM);
+                                  .MinBy(w => w.Above ? w.Band!.BottomM - upEnd.Band.TopM : downEnd.Band.BottomM - w.Band!.TopM);
                     if (landed is null)
                         return EndReturnRefusal(p.Number, band, stated, walks, useEdge && pass == 0);
                     if (pass > 0 || wave || useEdge) break;
-                    double sigZ = piece.IsSheet ? piece.SheetZ : landed.Above ? piece.ZTop : piece.ZBottom;
+                    var sp = landed.Above ? upEnd.Piece : downEnd.Piece;
+                    double sigZ = sp.IsSheet ? sp.SheetZ : landed.Above ? sp.ZTop : sp.ZBottom;
                     double retZ = landed.Piece is not { } rp0 ? floorZ
                                 : rp0.IsSheet ? rp0.SheetZ : landed.Above ? rp0.ZBottom : rp0.ZTop;
                     var span = EdgePortSheet.Span(edgeLo, edgeHi, portAcross, Math.Abs(retZ - sigZ), statedWidth, useEdge);
@@ -867,11 +895,16 @@ public static class Em3dGenerator
                     }
                 }
 
-                double sigFace = piece.IsSheet ? piece.SheetZ : above ? piece.ZTop : piece.ZBottom;
+                var sig = above ? upEnd : downEnd;
+                double sigFace = sig.Piece.IsSheet ? sig.Piece.SheetZ : above ? sig.Piece.ZTop : sig.Piece.ZBottom;
                 double zLo = above ? sigFace : retFace, zHi = above ? retFace : sigFace;
                 if (!(zHi > zLo))
                     return $"Port {p.Number}'s return plane '{retBand.Layer.Name}' is not separated from " +
-                           $"'{band.Layer.Name}' by any height, so the port's sheet would be empty.";
+                           $"'{sig.Band.Layer.Name}' by any height, so the port's sheet would be empty.";
+                if (sig.Band.Index != band.Index)
+                    _notes.Add($"Port {p.Number}'s line on '{band.Layer.Name}' is joined by vias to '{sig.Band.Layer.Name}' " +
+                               $"{(above ? "above" : "below")} it, which also reaches the line's end: that metal is the line's own, " +
+                               $"so the port's sheet runs from '{sig.Band.Layer.Name}'.");
 
                 // brief-dfr32-2 R-dfr32-2-2, R-pw1-3 — say why the sheet is narrower than its edge, and how to change it, in
                 // the words the planar run uses for its cut (EdgePortSheet.Describe).
@@ -908,20 +941,20 @@ public static class Em3dGenerator
                     _                   => new Point3(0, -1, 0),
                 };
                 var centre = new Point3((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
-                var lumped = new Em3dPort(p.Number, $"port/{p.Number}", piece.Name, negative, min, max,
+                var lumped = new Em3dPort(p.Number, $"port/{p.Number}", sig.Band.Index == band.Index ? piece.Name : sig.Piece.Name, negative, min, max,
                                           new Point3(0, 0, above ? -1 : 1), p.Z0,
                                           // R-em3d3-2c — a Tier A port's reference plane IS its sheet.
                                           new Em3dReferencePlane(centre, normal, 0));
                 ports.Add(lumped);
                 _portReturns[p.Number] = new(retBand.Layer.Name, above, landed.Piece is null, DecidedBy(stated));
-                _notes.Add($"Port {p.Number} at its line's end is {(wave ? "a wave port returning through" : $"a vertical lumped sheet {Length(hi - lo)} wide and {Length(zHi - zLo)} tall from '{band.Layer.Name}' {(above ? "up" : "down")} to")} " +
+                _notes.Add($"Port {p.Number} at its line's end is {(wave ? "a wave port returning through" : $"a vertical lumped sheet {Length(hi - lo)} wide and {Length(zHi - zLo)} tall from '{sig.Band.Layer.Name}' {(above ? "up" : "down")} to")} " +
                            $"'{retBand.Layer.Name}'{(landed.Piece is null ? " (the air box's floor)" : "")}" +
                            (landed.Passed.Count > 0 ? $", passing through the opening in {string.Join(", ", landed.Passed.Select(q => $"'{q}'"))}" : "") +
                            $"{(wave ? $", {(above ? "above" : "below")} the line" : "")}: {(landed.Unmarked ? UnmarkedReason(retBand) : ReturnReason(stated))}.");
                 // R-dfr34-1-4 — each opening the sheet passed through on its way, by layer and size.
                 foreach (var ob in bands.Where(b => openings.ContainsKey(b.Index) &&
-                                                    (above ? b.BottomM >= band.TopM - 1e-12 && b.TopM <= retBand.BottomM + 1e-12
-                                                           : b.TopM <= band.BottomM + 1e-12 && b.BottomM >= retBand.TopM - 1e-12))
+                                                    (above ? b.BottomM >= sig.Band.TopM - 1e-12 && b.TopM <= retBand.BottomM + 1e-12
+                                                           : b.TopM <= sig.Band.BottomM + 1e-12 && b.BottomM >= retBand.TopM - 1e-12))
                                       .OrderBy(b => above ? b.BottomM : -b.TopM))           // in the walk's order, nearest first
                 {
                     var hole = openings[ob.Index];

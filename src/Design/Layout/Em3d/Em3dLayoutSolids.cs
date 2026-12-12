@@ -1512,6 +1512,26 @@ public static class Em3dLayoutSolids
         }
 
         /// <summary>The nets of the pieces a via's footprint centre lands on, at its top and bottom.</summary>
+        /// <summary>The pieces a via joins to <paramref name="piece"/> on <paramref name="band"/>: on the far conductor of every
+        /// via that has a footprint vertex inside both. A footprint vertex rather than its centre, because a via drawn as a ring
+        /// along a curved line has its centre in no metal at all; the metal encloses the via, so its outline is inside both.</summary>
+        internal IEnumerable<(PlanarExtractor.StackBand Band, Piece Piece)> JoinedByVia(PlanarExtractor.StackBand band, Piece piece)
+        {
+            foreach (var (shape, _, top, bottom) in _viaSpans)
+            {
+                var other = top.Index == band.Index ? bottom : bottom.Index == band.Index ? top : null;
+                if (other is null || !Pieces.TryGetValue(other.Index, out var list)) continue;
+                foreach (var fp in ViaFootprint(shape))
+                {
+                    if (fp.Outer.Count == 0) continue;
+                    var v = fp.Outer[0];
+                    if (!piece.Poly.Contains(v.X, v.Y)) continue;
+                    foreach (var q in list)
+                        if (q.Poly.Contains(v.X, v.Y)) yield return (other, q);
+                }
+            }
+        }
+
         private List<string> ViaLandingNets(LayoutShape shape, PlanarExtractor.StackBand top, PlanarExtractor.StackBand bottom)
         {
             var fp = ViaFootprint(shape).ToList();

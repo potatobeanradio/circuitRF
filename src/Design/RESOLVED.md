@@ -34666,3 +34666,23 @@ conductors both have metal under it, the shortest span when several qualify, els
 `EmCellCutout`'s landing check counts the ends of every entry on the layer. A layer bound to one entry never
 reaches the choice, so a technology that shares no via layer reads exactly as before. `LayoutNets` spans point
 vias by layer and is unchanged: a board does not share a via layer. Gate: `tests/Ui.Tests/Layout/ViaLandingTests.cs`.
+
+## A 3D port on a stacked line returned through the line's own lower level (2026-12-12)
+
+A line drawn on two metal levels joined by a post along it, with an edge port at its end, got a 3D port sheet across the
+dielectric BETWEEN its own two levels: the return walk met the other level's metal covering the whole sheet, and since
+that level is not marked as a ground reference it was taken as the return under R-dfr34-1-5's rule ("covers the whole
+sheet before any marked plane", with a note). That rule is right for a plane and wrong for the line's own metal. It hit
+every BST stacked-line fixture (27 generator dumps: a 3 µm sheet from Metal1 up to Metal2) and a round spiral's stacked
+feed brought into a 3D view from its layout.
+
+The port now starts from the line's outermost level on each side: metal joined to the port's piece by a via
+(`Em3dLayoutSolids.Builder.JoinedByVia`, by a footprint VERTEX, since a via drawn as a ring along a curved line has its
+centre in no metal), under the line's end, and the SAME line there — its chord across the end within one line width of
+the port's edge, and not a marked ground plane. The walk down starts below the lowest such level and the walk up above
+the highest, and the sheet stands on that level's face, with a note naming it. The two conditions on "the same line" are
+both needed: without them the Interdigital and Balun examples, whose lines are grounded through a plated via to the
+bottom plane, took that plane as the line's own metal and refused their ports. The BST 3D reference (`testdata/bst/F2`)
+stated its ports by hand from the ground plane to Metal1, which is what the generator now builds, so no committed
+reference used the wrong sheet. Gate: `PortReturnOpeningTests.AStackedLine_PortSheetRunsFromItsLowestLevelToTheGround`,
+which fails on the old walk with the sheet on Metal2.
