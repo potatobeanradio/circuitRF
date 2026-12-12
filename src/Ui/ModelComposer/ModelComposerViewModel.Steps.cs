@@ -472,13 +472,15 @@ public sealed partial class ModelComposerViewModel
 
     public const string NoiseSourcesTip =
         "One file per line. A .s2p with a noise block: path Vgs Vds, then the size it was measured on for a model that scales " +
-        "(fingers x unit width in µm, e.g. 6x40). A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
+        "(fingers x unit width in µm, e.g. 6x40), then the drain current it was measured at, Id=<mA>mA, to bias the model at that current " +
+        "rather than at Vgs. A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
 
     private void RefreshNoise()
     {
         var s = NoiseFit.Settings(Document);
         NoiseSources = string.Join("\n", s.Sources.Select(x => x.Vgs is { } g && x.Vds is { } d
             ? $"{x.Path} {Num(g)} {Num(d)}" + (x.Fingers is { } n && x.UnitWidth is { } w ? $" {n}x{Num(w * 1e6)}" : "")
+              + (x.Id is { } id ? $" Id={Num(id * 1e3)}mA" : "")
             : x.Path));
         NoiseAmbient = Num(s.AmbientC);
         NoiseResult = NoiseFit.Record(Document) is { } r ? NoiseText(r) : "";
@@ -524,6 +526,14 @@ public sealed partial class ModelComposerViewModel
         foreach (string line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // An optional last token "Id=<mA>mA": the drain current the file was measured at.
+            double? id = null;
+            if (f.Length >= 4 && f[^1].StartsWith("Id=", StringComparison.OrdinalIgnoreCase)
+                && f[^1][3..].TrimEnd('A', 'a').TrimEnd('m') is var ma && TryNum(ma, out double mA))
+            {
+                id = mA * 1e-3;
+                f = f[..^1];
+            }
             // An optional last token "<fingers>x<unit width, µm>": the size the file was measured on.
             (int N, double W)? size = null;
             if (f.Length >= 4 && f[^1].Split('x', 'X') is [var fn, var fw]
@@ -534,7 +544,7 @@ public sealed partial class ModelComposerViewModel
                 f = f[..^1];
             }
             if (f.Length >= 3 && TryNum(f[^2], out double g) && TryNum(f[^1], out double d))
-                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d, size?.N, size?.W));
+                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d, size?.N, size?.W, id));
             else list.Add(new NoiseSource(line));
         }
         EditNoise(s => s with { Sources = list }, "data");

@@ -718,32 +718,41 @@ public static class ModelValidation
         var recorded = points.Where(k => double.IsFinite(nd.Points[k].Id)).ToArray();
         if (recorded.Length == 0) return (at, matched);
         double floor = MatchFloor * recorded.Max(k => Math.Abs(nd.Points[k].Id));
-        var settings = HbCircuitRun.Settings();
         System.Threading.Tasks.Parallel.ForEach(recorded.Where(k => Math.Abs(nd.Points[k].Id) >= floor && Math.Abs(vds[k]) > 1e-6),
                                                 Parallel(ctx), k =>
         {
-            double target = nd.Points[k].Id, ambient = AmbientOf(set, nd.Points[k]);
-            double Id(double v)
-            {
-                var (lib, tb) = Read(ValidationBench.Dc(set.Name, device, ambient, v, vds[k]));
-                using var nl = new Elaborator(lib).Elaborate(tb);
-                var r = NonlinearDcEngine.Run(nl, settings);
-                return r.Converged ? r.ProbeCurrents["IPD"] - target : double.NaN;
-            }
-            // Drain current rises with gate voltage: bracket within the window, then bisect to 0.1 mV.
-            double lo = vgs[k] - MatchMaxShift, hi = vgs[k] + MatchMaxShift, fLo = Id(lo), fHi = Id(hi);
-            if (!(fLo <= 0 && fHi >= 0)) return;
-            for (int n = 0; n < 30 && hi - lo > 1e-4; n++)
-            {
-                double mid = 0.5 * (lo + hi), fm = Id(mid);
-                if (!double.IsFinite(fm)) return;
-                if (fm <= 0) lo = mid; else hi = mid;
-            }
-            at[k] = 0.5 * (lo + hi);
+            if (GateVoltageFor(device, AmbientOf(set, nd.Points[k]), vds[k], nd.Points[k].Id, vgs[k], MatchMaxShift, set.Name) is not { } v) return;
+            at[k] = v;
             matched[k] = true;
         });
         ctx.Rc?.ThrowIfCancellationRequested();
         return (at, matched);
+    }
+
+    /// <summary>
+    /// The gate voltage, within <paramref name="window"/> of <paramref name="guess"/>, at which <paramref name="device"/> (on
+    /// g, d) draws <paramref name="id"/> at <paramref name="vds"/> in a DC solve at <paramref name="ambientC"/>; null when no
+    /// voltage in the window does. Drain current rises with gate voltage: bracket within the window, then bisect to 0.1 mV.
+    /// </summary>
+    internal static double? GateVoltageFor(string device, double ambientC, double vds, double id, double guess, double window, string set = "bias")
+    {
+        var settings = HbCircuitRun.Settings();
+        double F(double v)
+        {
+            var (lib, tb) = Read(ValidationBench.Dc(set, device, ambientC, v, vds));
+            using var nl = new Elaborator(lib).Elaborate(tb);
+            var r = NonlinearDcEngine.Run(nl, settings);
+            return r.Converged ? r.ProbeCurrents["IPD"] - id : double.NaN;
+        }
+        double lo = guess - window, hi = guess + window;
+        if (!(F(lo) <= 0 && F(hi) >= 0)) return null;
+        for (int n = 0; n < 30 && hi - lo > 1e-4; n++)
+        {
+            double mid = 0.5 * (lo + hi), fm = F(mid);
+            if (!double.IsFinite(fm)) return null;
+            if (fm <= 0) lo = mid; else hi = mid;
+        }
+        return 0.5 * (lo + hi);
     }
 
     /// <summary>The condition line saying where the model's gate voltage was moved to the measured current, and how far.</summary>

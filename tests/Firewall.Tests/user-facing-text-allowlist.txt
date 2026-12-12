@@ -2182,3 +2182,7 @@ src/Engine/Modeling/Ann/AnnTrainer.cs|the bounds' directions are distinct input 
 src/Core/Devices/Composed/ComposedCoreProgram.cs|ZeroAt input '{zero.Input}' has no seed in this model.
 src/Engine/Modeling/Ann/AnnTrainer.cs|a function zeroed along a line has its constant fixed already; it takes no anchor.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the zeroed input is an input index, 0 to {d - 1}, held at a finite value.
+src/Core/Devices/NoiseSourceModels.cs|Vnoise '{c.InstancePath}': expected 2 nets; got {c.Nodes.Length - 2}.
+src/Core/Devices/NoiseSourceModels.cs|{type}: {name} is an rms noise density ({(name == 
+src/RfCore/Export/NpyReader.cs|'{t}' is not a number.
+src/RfCore/Export/NpyReader.cs|The file's metadata is not valid JSON ({e.Message}).

@@ -34533,3 +34533,30 @@ temperature, which at the gate–source terminals is `4k·Tg·Ri·ω²·Cgs²`. 
 `∂Qg/∂vgs + ∂Qg/∂vds` at the bias, carried on `NoiseDensity`'s frequency-dependent part with exponent −2 so the
 S-parameter and harmonic-balance noise analyses take it unchanged. The step fits it with Td. A term the data does not support is left out, and
 a model whose own input S is wrong stays wrong: the noise is fitted after the input, not past it.
+
+## The report's Noise section, and a grade for a comparison not made (KN-3, 2026-12-12)
+
+**The section runs one bench per measured bias, for a composed model and a part alike.** It reads the biases the Noise
+step lists (`NoiseFit.Read`, the step's own reader) and places the model through validation's `Context.Device`, so a
+model folder is placed by its own netlist at the file's size exactly as the S section places it. The bench is the S
+bench with `Noise=yes`, and Γopt is compared on 50 Ω on both sides whatever the file's reference. Whether any device is
+silent comes from `SParameterNoise.Table` on the first bias's netlist, the table the noise analysis warns from, rather
+than from the model file: a part's noise is not knowable from its folder.
+
+**A comparison with no data is a grade of its own, `NotTested`, last in the enum.** The scorecard lists noise even
+when the document has no noise measurements, drawn grey as NO DATA, so the reader sees that noise is a comparison the
+report makes. `ReportGrades.Overall` drops those rows before grading: a missing comparison is not a failed one, and
+placing the value last keeps `Worst`'s `Max()` and every stored grade's integer unchanged.
+
+**The dialog's Noise box keeps the stored setting when it is disabled.** Without measurements the box shows unticked,
+but `Options()` returns `Noise = true`, so the document does not store a section list without Noise and data added
+later is reported without the user finding the box again.
+
+**Noise is compared at the measured drain current when the source states one (2026-12-12).** A noise file states a gate
+voltage, which is one model's: two models of one device seldom share a threshold, so a second model placed at that
+voltage is compared at another current. A source's optional `Id` (amperes) makes both the Noise step and the report
+bias each model at its own gate voltage for that current, through `ModelValidation.GateVoltageFor` — the S section's
+current match, now one function both use — searched within `NoiseFit.NoiseMatchShift` (0.5 V) of the stated voltage.
+**The silent-device line names nonlinear parts only.** A part placed by its netlist can hold linear helpers with no
+noise of their own (a controlled source, a resistor the part sets `Noise=no` on); naming them said the device was
+noiseless when it was not.

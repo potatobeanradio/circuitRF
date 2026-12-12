@@ -87,7 +87,7 @@ public sealed partial class ModelComposerViewModel
             ReportDocument = cdd;
             var scores = report.Card.Scores;
             string counts = string.Join(", ", Enum.GetValues<Grade>().Select(g => (g, n: scores.Count(r => r.Grade == g)))
-                                                  .Where(x => x.n > 0).Select(x => $"{x.n} {x.g}"));
+                                                  .Where(x => x.n > 0).Select(x => $"{x.n} {ReportCard.GradeName(x.g).ToLowerInvariant()}"));
             Info($"Report: overall {report.Card.Overall}" + (counts.Length > 0 ? $" ({counts})" : "") +
                  $" · {ModelReportDisplayPreset.Tabs(report).Count} section(s) · {Path.GetFileName(cdd)}.");
         });

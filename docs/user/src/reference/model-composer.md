@@ -1319,7 +1319,11 @@ The step is optional: a model needs no noise data to be built, exported or simul
 
 **Data.** One file per line in the box. A Touchstone two-port with a noise block takes its bias after the path,
 `file.s2p Vgs Vds`, then, for a model that scales, the size the file was measured on as fingers `x` unit width in µm
-(`file.s2p -0.45 2 6x40`): the fit places the model at that size, and without it at the base periphery. Anything else is a table that states its own biases, one row per line:
+(`file.s2p -0.45 2 6x40`): the fit places the model at that size, and without it at the base periphery. Last, the drain
+current the file was measured at, `Id=12.5mA`: the model is then biased at the gate voltage that draws that current at
+the stated Vds, searched within 0.5 V of the stated Vgs, rather than at the stated Vgs. Noise data is quoted by current,
+and two models of one device seldom share a threshold, so this is how each is compared at the device's own bias. The
+fit's readout gives the current and the model's gate voltage, and the plane is fitted over the model's gate voltages. Anything else is a table that states its own biases, one row per line:
 `Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω`, with Γopt on 50 Ω and `#` or `!` starting a comment. **Measured at**
 is the ambient the data was taken at, °C.
 
@@ -1451,7 +1455,7 @@ opens on the value stored in the document or its default; **Apply** stores them.
 
 | Option | What it sets |
 |---|---|
-| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S, the PA classes and the measured large-signal sets. Leaving one out skips its runs too, and the PA classes are the slow one |
+| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S, the PA classes, the measured large-signal sets and Noise. Leaving one out skips its runs too, and the PA classes are the slow one. Noise is disabled when the Noise step lists no measurements |
 | S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current. `"SBiases": "all"` in the document, or `--s-biases all` on the command line, compares every measured bias |
 | C–V curves at Vds, at Vgs | The fixed voltage of each C–V curve. None chosen: five spread over the data |
 | PA classes | Which classes (B, J, J\*, F, F⁻¹) are loadpulled with the model, and at what frequency and bias |
@@ -1480,7 +1484,8 @@ measured Vds (class AB just above threshold).
 `<name>-report.cdd`, beside that folder: one tab per section — the bias points of every data set, I–V families, the ΔQ
 maps, the C–V families with the fixed voltage as the legend, S at the chosen biases, the Rth plot, each measured power
 sweep against the model, and per PA class its Pout and drain-efficiency contours, with the maximum-power (P) and
-maximum-efficiency (E) loads marked, and the region where the drive-up converged. Each PA class's page has three
+maximum-efficiency (E) loads marked, the region where the drive-up converged, and per noise bias NFmin, Γopt and
+Rn against frequency. Each PA class's page has three
 tables at the compression point: the MXP load (headed by its VSWR to the class's theoretical load), the MXE load and
 the class's own load. Each lists the frequency, VDD, Idq, Zs, Zin, ZL, Pout, drain efficiency, Gt, AM–PM and IRL, with the harmonic
 terminations they share under them. A harmonic termination the network's own loss would put at a negative resistance
@@ -1498,13 +1503,16 @@ The summary is written for whoever uses the model in a design, who may not be wh
   means for a design. A comparison with data is Green within the validation's tolerance, Yellow within twice it, and Red
   beyond; points where the solve failed make it Yellow (up to 5 % of them) or Red. Rth is Green within 10 % of the
   data's and Yellow within 25 %; a charge within 2 % and 5 % of its range; a PA class when HB converges at its load and
-  over 95 % (Yellow: 75 %) of the disc about it.
+  over 95 % (Yellow: 75 %) of the disc about it. Noise is Green for an NFmin RMS error up to 0.25 dB (Yellow: 0.5 dB), a
+  median Γopt VSWR up to 1.5 (Yellow: 2.5) and an Rn RMS error up to 15 % (Yellow: 30 %). Without noise measurements
+  its row is grey, **No data**: a comparison the report makes once the Noise step lists data, left out of the overall
+  grade.
 - **Overall grade.** DC, Charge, S and Thermal are the core sections. Each takes the grade that covers 80 % of its
   rows, so a single size is graded by its worst row and a family by all but its few outlying sizes; the overall grade
   is the worst of them. Large signal, the PA classes and data that could not be compared each take their median row's
   grade, and lower the overall grade to Yellow at most. A large-signal comparison depends on the stated terminations as
   much as on the model, and the PA classes are the model's predictions, so a Red row there asks for a look rather than
-  condemning the model.
+  condemning the model. Noise is a supporting section too.
 - **Where the model is supported by data**: the bias range the currents and charges were trained over, the hottest
   point in the I–V data, the temperatures, the frequencies checked, whether large-signal data was compared, and what
   the model does outside that range.
@@ -1513,6 +1521,12 @@ The summary is written for whoever uses the model in a design, who may not be wh
 - **Data**: every data set, what it was used for, its points and bias values, its temperatures and frequencies. A
   report run on a `.cmodel` against data gathered for it names a set as a fit's when its file has the content of a
   source the model's provenance lists, so the S set its charges were fitted to reads as the C–V fit's.
+
+The Noise page compares each bias the [Noise step](#noise) lists: the model at that bias (at the drain current its line
+states, when it states one, as the S section matches each model to the measured current), placed at the size its file
+names, between 50 Ω ports through ideal bias tees with the S-parameter analysis's noise, against the measured NFmin, Γopt
+(on 50 Ω) and Rn. A model part is compared the same way, and a device the noise analysis finds no noise model for is
+named in the section's first line: its figures are then the network's thermal noise alone.
 
 The DC page also plots gm against Vgs at the nominal drain voltage, measured against the model, for every set
 that sweeps the gate finely there. The nominal Vds is the PA sections' own: the one the report's options state, a

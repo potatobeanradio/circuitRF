@@ -106,6 +106,8 @@
                             <CheckBox Content="C–V" IsChecked="{Binding CapacitanceSlices}"/>
                             <CheckBox Content="S" IsChecked="{Binding SParams}"/>
                             <CheckBox Content="PA classes" IsChecked="{Binding PaModes}"/>
+                            <CheckBox Content="Noise" IsChecked="{Binding Noise}" IsEnabled="{Binding HasNoise}"
+                                      ToolTip.Tip="{Binding NoiseTip}" ToolTip.ShowOnDisabled="True"/>
                         </WrapPanel>
                     </StackPanel>
                 </Border>

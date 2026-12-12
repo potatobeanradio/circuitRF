@@ -28,7 +28,9 @@ using CircuitRF.Engine;
 namespace CircuitRF.Design.Modeling;
 
 /// <summary>A test's grade, for the model's user.</summary>
-public enum Grade { Green, Yellow, Red }
+/// <summary>A scorecard row's grade. <see cref="NotTested"/> is a comparison the report could make and did not, for want of
+/// data: drawn grey, to say the comparison exists, and left out of the overall grade.</summary>
+public enum Grade { Green, Yellow, Red, NotTested }
 
 /// <summary>One scorecard row: the section, the test, its result, its grade and what the grade means for a design.</summary>
 public sealed record ScoreRow(string Section, string Test, string Result, Grade Grade, string Meaning);
@@ -82,10 +84,14 @@ public sealed record ReportCard
         JsonSerializer.Deserialize<ReportCard>(File.ReadAllText(path), Json) ?? new ReportCard();
 
     /// <summary>What each grade means, in the words the card opens with.</summary>
+    /// <summary>A grade as the card prints it: GREEN, YELLOW, RED, or NO DATA.</summary>
+    public static string GradeName(Grade g) => g == Grade.NotTested ? "NO DATA" : g.ToString().ToUpperInvariant();
+
     public static string Legend(Grade g) => g switch
     {
         Grade.Green => "very good to excellent",
         Grade.Yellow => "usable, with something specific the designer should know",
+        Grade.NotTested => "not in this report: no data to compare against",
         _ => "does not reasonably match the measurement, or does not converge",
     };
 
@@ -96,10 +102,10 @@ public sealed record ReportCard
         sb.Append("MODEL VALIDATION REPORT\n");
         sb.Append($"Model: {Model}\nDocument: {Document}\n\n");
         sb.Append($"SCORECARD — overall {Overall.ToString().ToUpperInvariant()}\n");
-        foreach (var g in Enum.GetValues<Grade>()) sb.Append($"  {g}: {Legend(g)}\n");
+        foreach (var g in Enum.GetValues<Grade>()) sb.Append($"  {GradeName(g)}: {Legend(g)}\n");
         sb.Append('\n');
         foreach (var r in Scores)
-            sb.Append($"  [{r.Grade.ToString().ToUpperInvariant(),-6}] {r.Section} · {r.Test}: {r.Result}\n           {r.Meaning}\n");
+            sb.Append($"  [{GradeName(r.Grade),-7}] {r.Section} · {r.Test}: {r.Result}\n           {r.Meaning}\n");
         Block(sb, "WHERE THE MODEL IS SUPPORTED BY DATA", Validity);
         Block(sb, "HOW THE MODEL WAS FITTED", Methods);
         Block(sb, "SIMULATOR SETTINGS", Simulation);
@@ -159,6 +165,10 @@ public static class ReportGrades
     public const double RthGreen = 0.10, RthYellow = 0.25;
     /// <summary>The charge check: RMS difference, % of each charge's range, Green and Yellow limits.</summary>
     public const double ChargeGreen = 2, ChargeYellow = 5;
+    /// <summary>The Noise section (KN-3): NFmin's RMS error, dB; Γopt's median complex VSWR; Rn's RMS relative error.</summary>
+    public const double NoiseNfGreen = 0.25, NoiseNfYellow = 0.5;
+    public const double NoiseVswrGreen = 1.5, NoiseVswrYellow = 2.5;
+    public const double NoiseRnGreen = 0.15, NoiseRnYellow = 0.3;
     /// <summary>A PA class's loadpull disc: the share of loads HB converged at, Green and Yellow limits.</summary>
     public const double DiscGreen = 0.95, DiscYellow = 0.75;
 
@@ -182,6 +192,7 @@ public static class ReportGrades
     /// </summary>
     public static Grade Overall(IReadOnlyList<ScoreRow> rows)
     {
+        rows = [.. rows.Where(r => r.Grade != Grade.NotTested)];
         if (rows.Count == 0) return Grade.Green;
         static string Group(string section) => section.StartsWith("Class ", StringComparison.Ordinal) ? "PA classes" : section;
         var core = Grade.Green;
@@ -392,6 +403,9 @@ public static class ReportGrades
             $"DC tests: Newton, residual tolerance {G(AnalysisSettings.Default.NonlinearAbsTol)}, at most {AnalysisSettings.Default.NonlinearMaxIter} iterations.",
             "Every test is an ordinary .cnl in testbenches/ — circuitrf dc, sparam, hb or lp runs it as written.",
         };
+        if (ModelValidationReport.HasNoiseMeasurements(ctx.Doc))
+            simulation.Insert(3, "Noise tests: the S-parameter analysis with noise at each measured bias and frequency, the device between " +
+                                 "50 Ω ports through ideal bias tees.");
         if (model is null)
             return (validity, [$"Model: the part {ctx.Part?.Cell}, placed at each measured size by its own N and W. Nothing in it " +
                                "was fitted to this data."], simulation, coverage);

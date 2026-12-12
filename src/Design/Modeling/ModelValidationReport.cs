@@ -61,6 +61,8 @@ public sealed record ReportOptions
     public bool PaModes { get; init; } = true;
     /// <summary>Each measured power sweep or loadpull against the model, at compression.</summary>
     public bool LargeSignal { get; init; } = true;
+    /// <summary>The model's noise parameters against each bias the Noise step lists (KN-3).</summary>
+    public bool Noise { get; init; } = true;
 
     /// <summary>The biases the S plots pick out (the nearest measured point of each set); empty: the lowest, middle and
     /// highest drain current of each set.</summary>
@@ -119,7 +121,7 @@ public sealed record ReportOptions
         "Sections", "SBiases", "FixedVds", "FixedVgs", "Modes", "FrequencyHz", "Vgs", "Vds", "MaxHarmonic", "SourceZ", "Source2f0",
         "RoptOhms", "GammaRadius", "Rings", "Spokes", "PinStart", "PinStep", "PinMax", "Compression",
     ];
-    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes", "LargeSignal"];
+    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes", "LargeSignal", "Noise"];
 
     public static ReportOptions Parse(JsonNode node, string f)
     {
@@ -145,7 +147,7 @@ public sealed record ReportOptions
         {
             Dc = sections.Contains("Dc"), Thermal = sections.Contains("Thermal"), Charge = sections.Contains("Charge"),
             CapacitanceSlices = sections.Contains("CapacitanceSlices"), SParams = sections.Contains("SParams"),
-            PaModes = sections.Contains("PaModes"), LargeSignal = sections.Contains("LargeSignal"),
+            PaModes = sections.Contains("PaModes"), LargeSignal = sections.Contains("LargeSignal"), Noise = sections.Contains("Noise"),
             SBiases = biases, SEveryBias = every, FixedVds = Ns("FixedVds"), FixedVgs = Ns("FixedVgs"), Modes = modes,
             FrequencyHz = N("FrequencyHz"), Vgs = N("Vgs"), Vds = N("Vds"), MaxHarmonic = (int)(N("MaxHarmonic") ?? d.MaxHarmonic),
             SourceZ = Z("SourceZ"), Source2f0 = Z("Source2f0"), RoptOhms = N("RoptOhms"),
@@ -159,7 +161,7 @@ public sealed record ReportOptions
     {
         var d = Default;
         var o = new JsonObject();
-        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal];
+        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal, Noise];
         if (on.Any(x => !x)) o["Sections"] = new JsonArray([.. SectionNames.Where((_, i) => on[i]).Select(s => (JsonNode)s)]);
         if (SEveryBias) o["SBiases"] = "all";
         else if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
@@ -207,7 +209,7 @@ public sealed record ModelReport(string ModelPath, IReadOnlyList<ReportSection> 
     public ReportCard Card { get; init; } = new();
 }
 
-public static class ModelValidationReport
+public static partial class ModelValidationReport
 {
     public const string StepName = "Report";
 
@@ -336,6 +338,7 @@ public static class ModelValidationReport
             sections.Add(SPicked(validation.Items.Where(i => i.Kind == ValidationKind.SParams), options));
         var large = validation.Items.Where(i => i.Kind is ValidationKind.PowerSweep or ValidationKind.Loadpull or ValidationKind.TwoTone).ToList();
         if (options.LargeSignal && large.Count > 0) sections.Add(LargeSignal(ctx, large, options));
+        if (options.Noise) sections.Add(HasNoiseMeasurements(doc) ? Noise(ctx) : NoNoise());
         if (program is not null && options.PaModes)
         {
             var bias = paBias = PaBias(ctx, program, options);

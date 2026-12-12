@@ -33,6 +33,7 @@ internal static class ModelReportPages
     {
         Grade.Green => new SKColor(0x2E, 0x9E, 0x44),
         Grade.Yellow => new SKColor(0xE8, 0xA2, 0x00),
+        Grade.NotTested => new SKColor(0xB4, 0xB4, 0xB4),
         _ => new SKColor(0xD0, 0x34, 0x2C),
     };
 
@@ -368,7 +369,7 @@ internal static class ModelReportPages
             for (int i = 0; i < cells.Length; i++)
             {
                 for (int k = 0; k < wrapped[i].Count; k++)
-                    Text(wrapped[i][k], x, y + cells[i].Style.Size + k * cells[i].Style.Line, cells[i].Style, Ink);
+                    Text(wrapped[i][k], x, y + cells[i].Style.Size + k * cells[i].Style.Line, cells[i].Style, grade == Grade.NotTested ? Muted : Ink);
                 x += widths[i] + 6;
             }
             float ry = y + h - 1;
@@ -381,7 +382,7 @@ internal static class ModelReportPages
             using var fill = new SKPaint { Color = Colour(g), IsAntialias = true };
             c.DrawRoundRect(new SKRect(x, y, x + w, y + h), 2.5f, 2.5f, fill);
             using var white = new SKPaint { Color = SKColors.White, IsAntialias = true };
-            string t = g.ToString().ToUpperInvariant();
+            string t = ReportCard.GradeName(g);
             float tw = RendererText.MeasureTextWithFallback(t, SmallBold.Primary, SmallBold.Fallback);
             // The name is capitals, so it is centred by its cap height: the baseline half a cap below the middle.
             float cap = SmallBold.Primary.Metrics.CapHeight is > 0 and var ch ? ch : -0.7f * SmallBold.Primary.Metrics.Ascent;

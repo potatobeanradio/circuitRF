@@ -263,12 +263,118 @@ public sealed class NoiseFitTests(ITestOutputHelper output) : IDisposable
             Assert.False(vm.HasNoiseData);
             Assert.False(vm.RunCommand.CanExecute(null));
             Assert.Equal(CircuitRF.Ui.ModelComposer.ModelComposerViewModel.NoNoiseDataTip, vm.RunTip);
+            // The report dialog's Noise box: disabled and unticked, the setting kept for data added later.
+            var dialog = new CircuitRF.Ui.ModelComposer.ModelReportViewModel(vm);
+            Assert.False(dialog.HasNoise);
+            Assert.False(dialog.Noise);
+            Assert.True(dialog.Options()!.Noise);
 
             vm.NoiseSources = "noise.s2p -0.4 2";
             Assert.True(vm.HasNoiseData);
             Assert.True(vm.RunCommand.CanExecute(null));
             Assert.Equal("Run: Fit", vm.RunTip);
+            // The size and the drain current read off the line, and are written back as typed.
+            vm.NoiseSources = "noise.s2p -0.4 2 6x40 Id=12.5mA";
+            var listed = Assert.Single(NoiseFit.Settings(vm.Document).Sources);
+            Assert.Equal(("noise.s2p", -0.4, 2.0, 6), (listed.Path, listed.Vgs!.Value, listed.Vds!.Value, listed.Fingers!.Value));
+            Assert.Equal(40e-6, listed.UnitWidth!.Value, 12);
+            Assert.Equal("noise.s2p -0.4 2 6x40 Id=12.5mA", vm.NoiseSources);
+            Assert.Equal(0.0125, listed.Id!.Value, 12);
+            Assert.True(new CircuitRF.Ui.ModelComposer.ModelReportViewModel(vm) is { HasNoise: true, Noise: true });
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>KN-3: the report's Noise section, run on a model whose noise made the measurement, gives that measurement
+    /// back — NFmin, Γopt and Rn — and grades all three Green.</summary>
+    [Fact]
+    public void Report_NoiseSection_GivesBackTheModelsOwnNoise()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        var m = CmodelFile.Read(Example());
+        var noisy = m with { Core = m.Core with { Noise = new ModelNoise(null, NoiseValue.Of(2500)) { TgRi = NoiseValue.Of(700) } } };
+        string model = Write(noisy, "noisy.cmodel");
+        double[] hz = [2e9, 6e9, 10e9];
+        var rows = Simulate(noisy, -0.5, 20, hz, 25, "  N=4  W=0.000125");
+        File.WriteAllLines(Path.Combine(dir, "noise.txt"), rows.Select(r => string.Create(CultureInfo.InvariantCulture,
+            $"-0.5 20 {r.Hz:R} {r.P.NFminDb:R} {r.P.GammaOpt.Magnitude:R} {r.P.GammaOpt.Phase * 180 / Math.PI:R} {r.P.Rn:R}")));
+        var doc = NoiseFit.WithSettings(CmcFile.Read(cmc),
+            new NoiseFitSettings([new CircuitRF.Design.Modeling.NoiseSource("noise.txt", Fingers: 4, UnitWidth: 125e-6)]));
+        CmcFile.Write(cmc, doc);
+
+        var off = ReportOptions.Default with { Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, PaModes = false, LargeSignal = false };
+        var noise = ModelValidationReport.Generate(cmc, model, off).Sections.Single(s => s.Name == "Noise");
+        foreach (string line in noise.Lines) output.WriteLine(line);
+        double[] meas = noise.Data["b0.NFmin.meas"].RealValues, fit = noise.Data["b0.NFmin.model"].RealValues;
+        for (int q = 0; q < hz.Length; q++) Assert.Equal(meas[q], fit[q], 6);
+        double[] rnMeas = noise.Data["b0.Rn.meas"].RealValues, rnFit = noise.Data["b0.Rn.model"].RealValues;
+        Complex[] gMeas = noise.Data["b0.Gopt.meas"].ComplexValues, gFit = noise.Data["b0.Gopt.model"].ComplexValues;
+        for (int q = 0; q < hz.Length; q++)
+        {
+            Assert.Equal(1.0, rnFit[q] / rnMeas[q], 6);
+            Assert.True(Complex.Abs(gFit[q] - gMeas[q]) < 1e-6, $"Γopt {gFit[q]} vs {gMeas[q]}");
+        }
+        Assert.All(noise.Scores, r => Assert.Equal(Grade.Green, r.Grade));
+        Assert.Single(noise.Files);
+        Assert.DoesNotContain(noise.Lines, l => l.Contains("no noise of its own"));
+        // The same data against the model without core noise: the finding comes first, naming the core alone.
+        var silent = ModelValidationReport.Generate(cmc, Example(), off).Sections.Single(s => s.Name == "Noise");
+        Assert.StartsWith("Noise: X1.core has no noise of its own", silent.Lines[0]);
+    }
+
+    /// <summary>KN-3: with no noise measurements the section is a note, and the scorecard still lists noise, greyed
+    /// (NotTested), without touching the overall grade.</summary>
+    [Fact]
+    public void Report_WithoutNoiseData_ListsNoiseGreyed()
+    {
+        string cmc = ExportFixture.Document();
+        var off = ReportOptions.Default with { Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, PaModes = false, LargeSignal = false };
+        var report = ModelValidationReport.Generate(cmc, Example(), off);
+        var noise = report.Sections.Single(s => s.Name == "Noise");
+        Assert.Equal(ModelValidationReport.NoNoiseMeasurements, noise.Lines[0]);
+        Assert.Equal(Grade.NotTested, Assert.Single(noise.Scores).Grade);
+        Assert.Equal(Grade.Green, ReportGrades.Overall([new ScoreRow("DC", "t", "", Grade.Green, ""), noise.Scores[0]]));
+        Assert.Contains("[NO DATA", report.Card.ToText());
+    }
+
+    /// <summary>A noise file that states its drain current is compared at the model's gate voltage for that current, not at
+    /// the gate voltage it states: stated 0.1 V off, the section still gives back the model's own noise.</summary>
+    [Fact]
+    public void Report_NoiseSection_BiasesAtTheStatedDrainCurrent()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        var m = CmodelFile.Read(Example());
+        var noisy = m with { Core = m.Core with { Noise = new ModelNoise(null, NoiseValue.Of(2500)) { TgRi = NoiseValue.Of(700) } } };
+        string model = Write(noisy, "noisy.cmodel");
+        double[] hz = [2e9, 6e9, 10e9];
+        var rows = Simulate(noisy, -0.5, 20, hz, 25, "  N=4  W=0.000125");
+        File.WriteAllLines(Path.Combine(dir, "noise.txt"), rows.Select(r => string.Create(CultureInfo.InvariantCulture,
+            $"-0.6 20 {r.Hz:R} {r.P.NFminDb:R} {r.P.GammaOpt.Magnitude:R} {r.P.GammaOpt.Phase * 180 / Math.PI:R} {r.P.Rn:R}")));
+        // The model's drain current at the true bias, -0.5 V.
+        var (lib, tb) = new CnlReader().Read($"""
+            temp = 25
+            Vdc:VG  g 0  Vdc=-0.5
+            Vdc:VD  vd 0  Vdc=20
+            IProbe:IPD  vd d
+            ComposedFET:X1  g d 0  File="{model}"  N=4  W=0.000125
+            analysis DC1 type=dc
+            """);
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        double id = NonlinearDcEngine.Run(nl, AnalysisSettings.Default).ProbeCurrents["IPD"];
+        Assert.True(id > 1e-4, $"Id {id}");
+        var doc = NoiseFit.WithSettings(CmcFile.Read(cmc),
+            new NoiseFitSettings([new CircuitRF.Design.Modeling.NoiseSource("noise.txt", -0.6, 20, 4, 125e-6, id)]));
+        CmcFile.Write(cmc, doc);
+
+        var off = ReportOptions.Default with { Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, PaModes = false, LargeSignal = false };
+        var noise = ModelValidationReport.Generate(cmc, model, off).Sections.Single(s => s.Name == "Noise");
+        foreach (string line in noise.Lines) output.WriteLine(line);
+        Assert.Equal(-0.5, noise.Data["Vgs"].RealValues[0], 3);
+        Assert.Equal(id, noise.Data["Id"].RealValues[0]);
+        double[] meas = noise.Data["b0.NFmin.meas"].RealValues, fit = noise.Data["b0.NFmin.model"].RealValues;
+        for (int q = 0; q < hz.Length; q++) Assert.Equal(meas[q], fit[q], 2);
+        Assert.Contains("stated -0.6 V", noise.Lines[1]);
     }
 }

@@ -26,6 +26,7 @@ public sealed partial class ModelReportViewModel : ObservableObject
     public ModelReportViewModel(ModelComposerViewModel owner)
     {
         Owner = owner;
+        HasNoise = ModelValidationReport.HasNoiseMeasurements(owner.Document);
         Load(ModelValidationReport.Options(owner.Document));
         var c = owner.ReportChoicesNow();
         FrequencyChoices = [.. c.FrequenciesGHz.Select(N)];
@@ -220,7 +221,14 @@ public sealed partial class ModelReportViewModel : ObservableObject
     private static string Join(IEnumerable<PickItem> items, string separator) =>
         string.Join(separator, items.Where(i => i.IsChecked).Select(i => i.Text));
 
-    [ObservableProperty] private bool _dc, _thermal, _charge, _capacitanceSlices, _sParams, _paModes;
+    [ObservableProperty] private bool _dc, _thermal, _charge, _capacitanceSlices, _sParams, _paModes, _noise;
+
+    /// <summary>Whether the document lists noise measurements: the Noise box is disabled without, and unticked.</summary>
+    public bool HasNoise { get; }
+
+    /// <summary>The Noise box's tooltip.</summary>
+    public string NoiseTip => HasNoise ? "Each noise measurement the Noise step lists, against the model"
+                                       : "No noise measurements: the Noise step lists none";
     [ObservableProperty] private bool _classB, _classJ, _classJStar, _classF, _classFInverse;
     [ObservableProperty] private string _sBiases = "", _fixedVds = "", _fixedVgs = "";
     [ObservableProperty] private string _frequencyGHz = "", _vgs = "", _vds = "", _ropt = "", _sourceZ = "", _source2f0 = "";
@@ -236,6 +244,7 @@ public sealed partial class ModelReportViewModel : ObservableObject
     private void Load(ReportOptions o)
     {
         Dc = o.Dc; Thermal = o.Thermal; Charge = o.Charge; CapacitanceSlices = o.CapacitanceSlices; SParams = o.SParams; PaModes = o.PaModes;
+        Noise = HasNoise && o.Noise;
         ClassB = o.Modes.Contains(PaClass.B); ClassJ = o.Modes.Contains(PaClass.J); ClassJStar = o.Modes.Contains(PaClass.JStar);
         ClassF = o.Modes.Contains(PaClass.F); ClassFInverse = o.Modes.Contains(PaClass.FInverse);
         SBiases = o.SEveryBias ? "all" : string.Join("; ", o.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"));
@@ -262,6 +271,8 @@ public sealed partial class ModelReportViewModel : ObservableObject
             return ReportOptions.Default with
             {
                 Dc = Dc, Thermal = Thermal, Charge = Charge, CapacitanceSlices = CapacitanceSlices, SParams = SParams, PaModes = PaModes,
+                // Without measurements the box is off but the setting is kept, so noise data added later is reported.
+                Noise = !HasNoise || Noise,
                 Modes = modes,
                 SEveryBias = SBiases.Trim() == "all",
                 SBiases = SBiases.Trim() == "all" ? [] : [.. SBiases.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

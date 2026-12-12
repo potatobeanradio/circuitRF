@@ -2077,7 +2077,7 @@ internal static class ToolCatalog
                     [
                         new("model",       "--model",       OptKind.Path,    "The .cmodel to report, or a model folder (reported against measurement only). Default: the document's current state."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <name>-report beside the .cmc."),
-                        new("sections",    "--sections",    OptKind.StrList, "Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes."),
+                        new("sections",    "--sections",    OptKind.StrList, "Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal, Noise."),
                         new("sBiases",     "--s-biases",    OptKind.Str,     "The S plots' biases: all, or vgs,vds;vgs,vds (each set's nearest point)."),
                         new("classes",     "--classes",     OptKind.StrList, "PA classes: B, J, F, FInverse, …"),
                         new("freq",        "--freq",        OptKind.Str,     "The PA fundamental (2GHz)."),

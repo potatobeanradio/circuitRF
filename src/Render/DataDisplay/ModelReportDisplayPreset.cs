@@ -87,6 +87,7 @@ public static class ModelReportDisplayPreset
                 "C-V" => CapacitanceVoltage(section.Data, g, sourceRef),
                 "S" => SParams(section.Data, g, sourceRef),
                 "Large signal" => LargeSignal(section.Data, g, sourceRef),
+                ModelValidationReport.NoiseSection => Noise(section.Data, g, sourceRef),
                 _ when section.Data.Contains("GammaLoad") => Mode(section.Name, g, sourceRef),
                 _ => [],
             };
@@ -351,6 +352,41 @@ public static class ModelReportDisplayPreset
                 if (FreqSpan(ds[$"{set}.S.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
                 plots.Add(smith);
             }
+        }
+        return plots;
+    }
+
+    /// <summary>KN-3: per measured bias, NFmin and Rn against frequency and Γopt on a Smith chart — measured symbols,
+    /// model lines.</summary>
+    private static List<PlotContainerConfig> Noise(DataSet ds, string g, string src)
+    {
+        var plots = new List<PlotContainerConfig>();
+        if (!ds.Contains("Vgs")) return plots;
+        double[] vgs = ds["Vgs"].RealValues, vds = ds["Vds"].RealValues, n = ds["Fingers"].RealValues, w = ds["UnitWidth"].RealValues;
+        double[] id = ds.Contains("Id") ? ds["Id"].RealValues : [.. vgs.Select(_ => double.NaN)];
+        AxisSlice[] Freq = [new AxisSlice("freq", AxisRole.KeepAsX, 0)];
+        for (int k = 0; k < vgs.Length; k++)
+        {
+            string bias = (double.IsFinite(id[k]) ? FormattableString.Invariant($"Id {1e3 * id[k]:G3} mA (Vgs {vgs[k]:G3} V), Vds {vds[k]:G3} V")
+                                                  : FormattableString.Invariant($"Vgs {vgs[k]:G3} V, Vds {vds[k]:G3} V")) +
+                          (n[k] > 0 ? FormattableString.Invariant($", {n[k]:G}x{w[k] * 1e6:G4} µm") : "");
+            PlotContainerConfig Pair(PlotContainerConfig p)
+            {
+                p.Traces = LinesOnTop(p.Traces);
+                p.Legend = LegendPlacement.Below;
+                return p;
+            }
+            plots.Add(Pair(Rect($"NFmin · {bias}", "freq (GHz)", "dB",
+                Trace(src, $"{g}.b{k}.NFmin.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "NFmin measured"),
+                Trace(src, $"{g}.b{k}.NFmin.model", Freq, colour: 1, line: true, label: "NFmin model"))));
+            var smith = Pair(Smith($"Γopt · {bias}",
+                Trace(src, $"{g}.b{k}.Gopt.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "Γopt measured"),
+                Trace(src, $"{g}.b{k}.Gopt.model", Freq, colour: 1, line: true, label: "Γopt model")));
+            if (FreqSpan(ds[$"b{k}.Gopt.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
+            plots.Add(smith);
+            plots.Add(Pair(Rect($"Rn · {bias}", "freq (GHz)", "Ω",
+                Trace(src, $"{g}.b{k}.Rn.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: "Rn measured"),
+                Trace(src, $"{g}.b{k}.Rn.model", Freq, colour: 1, line: true, label: "Rn model"))));
         }
         return plots;
     }

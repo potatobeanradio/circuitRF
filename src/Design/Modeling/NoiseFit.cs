@@ -20,8 +20,12 @@ namespace CircuitRF.Design.Modeling;
 
 /// <summary>One measured noise data file and the bias it was taken at. A table names its biases per row and needs
 /// neither. <see cref="Fingers"/> and <see cref="UnitWidth"/> (metres) name the size it was measured on, as a data set's
-/// conditions do, for a model that scales: without them the bench places the model at its base periphery.</summary>
-public sealed record NoiseSource(string Path, double? Vgs = null, double? Vds = null, int? Fingers = null, double? UnitWidth = null);
+/// conditions do, for a model that scales: without them the bench places the model at its base periphery. <see cref="Id"/>,
+/// amperes, is the drain current the file was measured at: with it, each model is biased at the gate voltage that draws it
+/// at <see cref="Vds"/> (searched about <see cref="Vgs"/>), as an S comparison is, so a model whose threshold differs from
+/// the device's is compared at the device's current rather than at its gate voltage.</summary>
+public sealed record NoiseSource(string Path, double? Vgs = null, double? Vds = null, int? Fingers = null, double? UnitWidth = null,
+                                 double? Id = null);
 
 /// <summary>The step's settings: the measured files, and the ambient the device was measured at, °C.</summary>
 public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double AmbientC = 25.0)
@@ -38,6 +42,7 @@ public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double
             if (s.Vds is { } d) o["Vds"] = d;
             if (s.Fingers is { } n) o["Fingers"] = n;
             if (s.UnitWidth is { } w) o["UnitWidth"] = w;
+            if (s.Id is { } id) o["Id"] = id;
             a.Add(o);
         }
         return new JsonObject { ["Sources"] = a, ["AmbientC"] = AmbientC };
@@ -52,7 +57,7 @@ public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double
             foreach (var n in a)
             {
                 var s = CmcExtrinsic.Obj(n!, $"{field}.Sources");
-                CmcExtrinsic.Only(s, $"{field}.Sources", ["Path", "Vgs", "Vds", "Fingers", "UnitWidth"]);
+                CmcExtrinsic.Only(s, $"{field}.Sources", ["Path", "Vgs", "Vds", "Fingers", "UnitWidth", "Id"]);
                 string path = s["Path"]?.GetValue<string>() ?? throw new CmcFormatException($"{field}.Sources.Path", "it is missing.");
                 int? fingers = s["Fingers"]?.GetValue<int>();
                 double? unit = s["UnitWidth"]?.GetValue<double>();
@@ -60,7 +65,10 @@ public sealed record NoiseFitSettings(IReadOnlyList<NoiseSource> Sources, double
                 if (unit is { } u && !(u > 0)) throw new CmcFormatException($"{field}.Sources.UnitWidth", "it is a width in metres, above 0.");
                 if (fingers.HasValue != unit.HasValue)
                     throw new CmcFormatException($"{field}.Sources", $"'{path}' names one of Fingers and UnitWidth; a size is both.");
-                list.Add(new NoiseSource(path, s["Vgs"]?.GetValue<double>(), s["Vds"]?.GetValue<double>(), fingers, unit));
+                double? vgs = s["Vgs"]?.GetValue<double>(), vds = s["Vds"]?.GetValue<double>(), id = s["Id"]?.GetValue<double>();
+                if (id is { } i && (!double.IsFinite(i) || vgs is null || vds is null))
+                    throw new CmcFormatException($"{field}.Sources.Id", $"'{path}': a drain current goes with the Vgs and Vds it is searched from.");
+                list.Add(new NoiseSource(path, vgs, vds, fingers, unit, id));
             }
         return new NoiseFitSettings(list, o["AmbientC"]?.GetValue<double>() ?? 25.0);
     }
@@ -87,6 +95,10 @@ public sealed record NoiseBiasFit(double Vgs, double Vds, double Tg, double Td, 
     /// <summary>Metres; set with <see cref="Fingers"/>.</summary>
     public double? UnitWidth { get; init; }
 
+    /// <summary>The drain current the bias was matched to, amperes, or NaN when the model was placed at the stated gate
+    /// voltage; <see cref="Vgs"/> is then the model's own gate voltage at that current.</summary>
+    public double Id { get; init; } = double.NaN;
+
     /// <summary><c>6x40 µm</c>, or empty at the base periphery.</summary>
     public string Size => Fingers is { } n && UnitWidth is { } w
         ? string.Create(CultureInfo.InvariantCulture, $"{n}x{w * 1e6:G4} µm") : "";
@@ -98,7 +110,7 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
     public bool FittedTg => Biases.Count > 0 && Biases.All(b => double.IsFinite(b.Tg));
 
     public IReadOnlyList<string> Report => [.. Biases.Select(b => string.Create(CultureInfo.InvariantCulture,
-        $"noise {(b.Size.Length > 0 ? $"on {b.Size} " : "")}at Vgs {b.Vgs:G4} V, Vds {b.Vds:G4} V: {(double.IsFinite(b.Tg) ? $"Tg {b.Tg:G5} K, " : "")}" +
+        $"noise {(b.Size.Length > 0 ? $"on {b.Size} " : "")}at {(double.IsFinite(b.Id) ? $"Id {1e3 * b.Id:G4} mA (Vgs {b.Vgs:G4} V)" : $"Vgs {b.Vgs:G4} V")}, Vds {b.Vds:G4} V: {(double.IsFinite(b.Tg) ? $"Tg {b.Tg:G5} K, " : "")}" +
         $"{(double.IsFinite(b.TgRi) ? $"TgRi {b.TgRi:G4} K·Ω, " : "")}Td {b.Td:G5} K; " +
         $"NFmin {b.NfMinErrorDb:G3} dB, Γopt {b.GammaOptError:G3}, Rn {100 * b.RnError:G3}% RMS over {b.Points} point(s)."))];
 
@@ -113,6 +125,7 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
             if (double.IsFinite(b.TgRi)) o["TgRi"] = b.TgRi;
             if (b.Fingers is { } n) o["Fingers"] = n;
             if (b.UnitWidth is { } w) o["UnitWidth"] = w;
+            if (double.IsFinite(b.Id)) o["Id"] = b.Id;
             // Each point: Hz, then NFmin dB, Re Γopt, Im Γopt and Rn Ω measured, then the same modelled.
             var curves = new JsonArray();
             foreach (var (hz, m, f) in b.Curves)
@@ -153,6 +166,7 @@ public sealed record NoiseFitRecord(IReadOnlyList<NoiseBiasFit> Biases)
                     TgRi = b["TgRi"]?.GetValue<double>() ?? double.NaN,
                     Fingers = b["Fingers"]?.GetValue<int>(),
                     UnitWidth = b["UnitWidth"]?.GetValue<double>(),
+                    Id = b["Id"]?.GetValue<double>() ?? double.NaN,
                 });
             }
         return new NoiseFitRecord(list);
@@ -165,6 +179,10 @@ public static class NoiseFit
     public const double ReferenceOhm = 50.0;
 
     public const string StepName = "Noise";
+
+    /// <summary>How far from a source's stated gate voltage the one drawing its drain current is searched, V: wider than
+    /// an S comparison's, since a noise file's stated bias may be another model's gate voltage at that current.</summary>
+    public const double NoiseMatchShift = 0.5;
 
 
     // ── The document ──────────────────────────────────────────────────────────
@@ -478,12 +496,25 @@ public static class NoiseFit
         try
         {
             var model = CmodelExport.Assemble(cmcPath, doc with { Steps = WithoutNoise(doc.Steps) }, scratch);
+            string modelFile = System.IO.Path.Combine(scratch, "bias.cmodel");
+            Directory.CreateDirectory(scratch);
+            CmodelFile.Write(model, modelFile);
             var fits = new List<NoiseBiasFit>();
             foreach (var source in settings.Sources)
-                foreach (var (vgs, vds, rows) in Read(source, dir))
+                foreach (var (stated, vds, rows) in Read(source, dir))
                 {
                     rc?.ThrowIfCancellationRequested();
-                    fits.Add(FitBias(model, vgs, vds, rows, settings.AmbientC, scratch, source.Fingers, source.UnitWidth));
+                    double vgs = stated;
+                    if (source.Id is { } id)
+                    {
+                        string device = ValidationBench.Device(modelFile, source.Fingers ?? model.BasePeriphery.Fingers, false, "g", "d",
+                                                               w: source.UnitWidth);
+                        vgs = ModelValidation.GateVoltageFor(device, settings.AmbientC, vds, id, stated, NoiseMatchShift)
+                              ?? throw new ModelingException(source.Path,
+                                     $"no gate voltage within {NoiseMatchShift:G3} V of {stated:G4} V draws its {1e3 * id:G4} mA at Vds {vds:G4} V in the model.");
+                    }
+                    var fit = FitBias(model, vgs, vds, rows, settings.AmbientC, scratch, source.Fingers, source.UnitWidth);
+                    fits.Add(source.Id is { } i ? fit with { Id = i } : fit);
                 }
             var record = new NoiseFitRecord(fits);
             CmcFile.Write(cmcPath, Apply(CmcFile.Read(cmcPath), settings, record));
