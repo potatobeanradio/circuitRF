@@ -319,8 +319,7 @@ internal static class MatWriter
             for (int i = 0; i < ax.Values.Length; i++)
             {
                 if (i > 0) sb.Append(',');
-                sb.Append(ax.Values[i].ToString("G17",
-                    System.Globalization.CultureInfo.InvariantCulture));
+                NpyWriter.AppendJsonDouble(sb, ax.Values[i]);
             }
             sb.Append(']');
 

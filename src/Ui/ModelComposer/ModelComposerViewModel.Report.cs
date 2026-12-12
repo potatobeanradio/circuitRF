@@ -105,7 +105,8 @@ public sealed partial class ModelComposerViewModel
             Info($"Wrote {Path.GetFileName(pdfPath)}.");
             return true;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                                         or System.Text.Json.JsonException)
         {
             Error(ex.Message);
             return false;

@@ -130,7 +130,7 @@ entry).  Field names are assigned to be unique within the file:
 
 Per-entry keys: **`group`** (the group name; `""` for the default group), **`cube`** (the
 cube name within that group), **`kind`** (`"Complex"` or `"Real"`), and **`axes`**.  Each
-axis has `name`, `unit`, `values` (G17 round-trip precision), and an optional `labels`
+axis has `name`, `unit`, `values` (G17 round-trip precision; a non-finite value is the string `"NaN"`, `"Infinity"` or `"-Infinity"`, which `np.array(values, float)` reads), and an optional `labels`
 array (present only when the axis carries string labels, e.g. the `node` axis of `V` and
 branch-current cubes).  Node/branch name arrays are stored in `__meta__` (not as separate
 structured fields) because NumPy structured arrays cannot hold variable-length strings
