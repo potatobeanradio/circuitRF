@@ -164,13 +164,14 @@ public static class PCellWireHostServices
     /// <summary>
     /// Reads one operand's rings out of the payload.
     ///
-    /// <para><b>Every ring is normalised to positive orientation, deliberately.</b> Under
+    /// <para><b>An operand's rings are made a plain union, deliberately.</b> Under
     /// <see cref="LayoutClipper.Rule"/> (NonZero, stated once for the whole repository and never
     /// varied per call site) two rings of opposite winding CANCEL rather than combine — so a set of
     /// separate figures whose winding a generator never thought about would silently lose regions.
-    /// Normalising makes an operand's rings a plain union, which is what a list of figures means.
-    /// The cost is that an input ring cannot itself carry a hole; the script side does not produce
-    /// one, and a donut is refused there rather than mis-clipped here.</para>
+    /// <see cref="AsUnion"/> resolves each ring to the region it encloses before combining them,
+    /// which is what a list of figures means, whatever the winding and even for a ring that touches
+    /// itself. The cost is that an input ring cannot itself carry a hole: a shape needing one is
+    /// subtracted as its outer ring with the hole added to the clip operand.</para>
     /// </summary>
     private static Paths64 ReadRings(IReadOnlyList<int>? counts, ReadOnlySpan<long> payload,
                                      ref int at, string which)
@@ -192,11 +193,46 @@ public static class PCellWireHostServices
             for (int i = 0; i < vertices; i++, at += 2)
                 path.Add(new Point64(payload[at], payload[at + 1]));
 
-            if (Clipper.Area(path) < 0) path.Reverse();
             paths.Add(path);
         }
 
-        return paths;
+        return AsUnion(paths);
+    }
+
+    /// <summary>
+    /// One operand's rings as the UNION of the regions each ring encloses on its own.
+    ///
+    /// <para>Reversing a ring whose signed area is negative is not enough: a ring that touches or
+    /// crosses itself can enclose two lobes of OPPOSITE winding (a strip joined to a half-plane along
+    /// a shared edge is one), and its total area says nothing about either lobe. Beside another ring
+    /// the negative lobe cancels the positive one where they overlap, and that area silently drops
+    /// out of the operand. Each ring is therefore resolved alone under the fill rule first, which
+    /// turns it into positive outlines (and, rarely, holes of its own).</para>
+    /// </summary>
+    private static Paths64 AsUnion(Paths64 rings)
+    {
+        var resolved = new List<Paths64>(rings.Count);
+        bool anyHole = false;
+        foreach (var ring in rings)
+        {
+            var region = Clipper.Union(new Paths64 { ring }, LayoutClipper.Rule);
+            foreach (var p in region) anyHole |= Clipper.Area(p) < 0;
+            resolved.Add(region);
+        }
+
+        // Positive outlines only: side by side they are already a union under NonZero.
+        if (!anyHole)
+        {
+            var all = new Paths64();
+            foreach (var r in resolved) all.AddRange(r);
+            return all;
+        }
+
+        // A ring enclosing a hole of its own: another ring's outline would cancel that hole's
+        // negative winding, so the regions are combined by real unions instead.
+        var union = new Paths64();
+        foreach (var r in resolved) union = Clipper.Union(union, r, LayoutClipper.Rule);
+        return union;
     }
 
     /// <summary>

@@ -77,6 +77,8 @@ public static class ReferenceLibrary
         // brief-pk-1 R-pk1-6: a semiconductor process as a technology — the four process fields, the method of building
         // one from a foundry's documents, and its traps.
         "process-kits",
+        // The PCell generator API a kit's cells are drawn with: what a ported drawing routine maps onto (process-kits' #kit-cells).
+        "pdk-authoring",
         ComponentNotesTopic,
     ];
 

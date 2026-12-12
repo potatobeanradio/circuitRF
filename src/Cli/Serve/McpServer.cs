@@ -445,7 +445,13 @@ internal sealed class McpServer
                 "in the part's terminal order. Check each size with check on a layout holding it and with lvs after Update " +
                 "Layout. A built-in passive (MIMCAP, TFR, VIAGND, ...) is named instead in the .ctech's PartLayouts, part id " +
                 "to generator; the generator takes the part's own parameters and returns its pins (1, 2; A for a ground via). " +
-                "'reference process-kits' (#kit-cells) has the steps.\n" +
+                "'reference process-kits' (#kit-cells) has the steps. A ported routine keeps its drawing operations: circles, " +
+                "donuts and arcs become polygons at the side count the routine asks for (the facets set the spacing the rules " +
+                "measure), layer booleans and sizing go to the generator API's clip and offset (computed by circuitRF), a shape " +
+                "with a hole is one Polygon with holes, and the routine's parameter limits are each Parameter's minimum/maximum, " +
+                "with the generator refusing a value outside them. Take each range from the foundry's own definition of the cell " +
+                "(the layout cell's parameter checks, else the range checks of the kit's simulator-side definition of the same " +
+                "component), never from what passes DRC. 'reference pdk-authoring' is the generator API.\n" +
                 // A process kit's own passives as kit parts with the kit's parameters, not only its transistors and diodes.
                 "A process kit's own passives (spirals, mesa and thin-film resistors, MIM and other capacitors, pads, back " +
                 "vias): make a kit part for EVERY passive cell the kit has, each taking that cell's own parameters and drawn by " +

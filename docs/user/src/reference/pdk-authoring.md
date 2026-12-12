@@ -88,6 +88,7 @@ packages** — a cell author should need nothing but an interpreter to get start
 | Pins | `Pin(name, x, y, layer, width, outward_deg)` |
 | Parameters | `params.length()` `.real()` `.integer()` `.flag()` `.text()`, each with a default |
 | Technology | `tech.signal_layer` `tech.ground_layer` `tech.layer_named(…)` `tech.stackup` |
+| Layer booleans | `clip(rule, subject, clip)` (`and` `or` `not` `xor`) and `offset(delta, rings)`, computed by circuitRF |
 | Warnings | `Result(diagnostics=[…])` |
 | Refusing | `raise` — circuitRF reports it, naming the cell |
 
@@ -98,6 +99,13 @@ technology still generates geometry — so have a fallback.
 
 `diagnostics` is **not** an error channel. It is for a generator that *did* produce geometry and has a
 caveat about it. To refuse outright, raise.
+
+`clip` and `offset` ask circuitRF to do the boolean, so a cell's result and the layout editor's own
+Subtract or Offset agree to the database unit. Both take rings of `(x, y)` in database units and
+return regions, each with its outer ring and its holes. Each operand is the union of its rings, and a
+ring counts as the region it encloses, even one that touches or crosses itself. To cut a shape that
+has a hole, pass its outer ring as the subject and add the hole to the clip rings. They work only while
+circuitRF is running the generator; run on its own, a call raises `HostUnavailable`.
 
 ### Six things worth knowing before writing a real cell
 

@@ -557,6 +557,25 @@ A kit's cells are drawn by a Python generator script that the kit carries
    on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
    was transcribed too broadly: narrow the rule, not the cell.
 
+**What a ported routine maps onto.** The generator API covers the drawing operations a foundry routine
+uses, so a port keeps them rather than approximating:
+
+- **Circles, donuts and arcs** become polygons at the side count the routine asks for, placed as the kit's
+  own tools place them (a vertex on the circle, or the circle inscribed), because the facets set the spacing
+  the rules measure. A round spiral drawn with fewer sides than the kit's is a different inductor.
+- **Layer booleans** (and, or, not, xor) and **sizing** go to `clip` and `offset`
+  ([PDK Authoring](pdk-authoring.html#python)), which circuitRF computes as its own editor does. A cut ring
+  may touch or cross itself.
+- **A shape with a hole** is one `Polygon` with `holes`, not two shapes.
+- **Same-layer metal that overlaps**, such as a turn and the arm leaving it, may be merged with `clip("or", ...)`
+  for a tidy drawing; it is one conductor either way.
+- **The routine's parameter limits** (minimum, maximum, step) are declared on each `Parameter` with `minimum`
+  and `maximum`, which the editor shows. They are advisory, so the generator refuses a value outside the kit's
+  range itself, with a diagnostic that names the range. Take the range from the foundry's own definition of the
+  cell: the layout cell's parameter checks, or, where those state none, the range checks the kit's simulator-side
+  definition of the same component makes. A range read off what passes DRC is not the foundry's: a size the
+  routine was never meant to draw can pass the rules and still not be a device the foundry characterised.
+
 **A built-in passive drawn by the kit's cell.** A MIM capacitor, thin-film resistor or ground via is
 circuitRF's own part, not a kit device, so it has no `Devices` entry to name a generator. Name it in
 `PartLayouts` instead: `"PartLayouts": { "MIMCAP": "KIT_MIM", "TFR": "KIT_TFR", "VIAGND": "KIT_VIA" }`.

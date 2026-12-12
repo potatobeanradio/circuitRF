@@ -163,6 +163,41 @@ public sealed class PCellBooleanChannelTests
     }
 
     /// <summary>
+    /// An operand's rings are a plain union even when one ring touches itself and its two lobes wind
+    /// in OPPOSITE directions: here a strip joined to a half-plane along a shared edge, cut together
+    /// with a hole ring. Normalising each ring by its total area left the strip winding against the
+    /// hole, the two cancelled where they overlap, and that piece survived the subtraction as a
+    /// region of its own.
+    /// </summary>
+    [PythonFact]
+    public void ASelfTouchingClipRing_DoesNotCancelAnotherClipRing()
+    {
+        string script = WriteScript("""
+            @crf.generator("OP", [])
+            def op(params, tech):
+                square = [(0, 0), (400, 0), (400, 400), (0, 400)]
+                hole = [(100, 100), (300, 100), (300, 300), (100, 300)]
+                strip_and_lower_half = [(210, 400), (190, 400), (190, 200), (400, 200),
+                                        (400, 0), (0, 0), (0, 200), (210, 200)]
+                polys = crf.clip("not", [square], [hole, strip_and_lower_half])
+                shapes = [crf.Polygon(crf.Layer(1, 0), [c for pt in p.outer for c in pt],
+                                      holes=[[c for pt in h for c in pt] for h in p.holes])
+                          for p in polys]
+                return crf.Result(shapes=shapes, pins=[])
+            """);
+
+        using var runner = PythonRunner.Start(script);
+        runner.Describe();
+        var shapes = Run(script, runner).Shapes.Cast<PolygonShape>().ToList();
+
+        // What is left is the upper half minus the hole and minus the strip: two pieces either side
+        // of the strip, 400x200 - 200x100 - 20x100. A third piece inside the strip is the defect.
+        Assert.Equal(2, shapes.Count);
+        Assert.All(shapes, s => Assert.True(s.Holes is null || s.Holes.Count == 0));
+        Assert.Equal(400L * 200 - 200L * 100 - 20L * 100, shapes.Sum(s => SignedArea(s.Xy)));
+    }
+
+    /// <summary>
     /// Several booleans in one generate, each answered in turn. This is the property that makes the
     /// channel usable at all: servicing a request must not consume the reply the host is waiting
     /// for, or the conversation desynchronises after the first call.

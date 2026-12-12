@@ -362,6 +362,13 @@ public static class PlanarExtractor
             ignoredLayers[s.Layer] = ignoredLayers.GetValueOrDefault(s.Layer) || s is not PathShape { Width: <= 0 };
         }
 
+        // A via on a drawing layer several entries share is the one landing on metal at both its ends with the shortest
+        // span (ViaLanding) — the same choice the connectivity behind DRC and LVS makes, read off the same metal.
+        var viaMetal = conductorShapes.Select(c => (c.Shape, c.Band.Layer))
+            .Concat(groundShapes.SelectMany(g => g.Bands.Select(b => (g.Shape, b.Layer)))).ToList();
+        viaShapes = ViaLanding.Rebind(viaShapes, viaMetal, tech, l => l.Plated != false);
+        regionViaShapes = ViaLanding.Rebind(regionViaShapes, viaMetal, tech, l => l.Plated != false);
+
         // EM-TFR — clipped where metal covers it, and joined to its level's outline: every question the
         // run asks about the outline (the mesh's sizing, a port's feed, what is connected) is about both.
         var bandByIndex = filmShapes.Select(f => f.Band).DistinctBy(b => b.Index).ToDictionary(b => b.Index);

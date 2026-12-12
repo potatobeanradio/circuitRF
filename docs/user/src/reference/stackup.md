@@ -436,7 +436,7 @@ extractor turns what you drew into a real vertical current path.
 A **path** on a via layer is ignored, with a note — a path is a centreline and encloses no area, so
 there is no footprint to mesh. Draw the region instead.
 
-Three rules the extractor applies, each reported when it bites:
+The rules the extractor applies:
 
 - **A via may pass through any number of dielectrics** between its two conductors, with no metal where
   one dielectric meets the next, and the planar kernel solves it as one via. A via that passes another
@@ -452,6 +452,12 @@ Three rules the extractor applies, each reported when it bites:
   the conducting cross-section. The run reports that it did. **A drawn region is not squared** — the
   substitution exists so a circle nobody drew does not staircase, and an outline you drew already is
   the footprint, so it is meshed as it stands.
+- **A drawing layer several via entries share lands on the first metal beneath it.** A semiconductor
+  process often has one via mask whose cut joins the metal above to whatever is under it: a capacitor's
+  top plate where there is one, the metal below elsewhere. Bind that layer to one via entry per landing.
+  Each via drawn there is the entry whose two conductors both have metal under it, the shortest span
+  when more than one qualifies, so a via on a top plate never reaches the bottom plate through it. The
+  layout's connectivity, DRC, LVS and the 3D view read it the same way.
 
 <div class="callout note">
 <span class="label">Where a via sits on the cross-section means nothing</span>

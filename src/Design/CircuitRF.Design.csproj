@@ -201,6 +201,8 @@
                       LogicalName="CircuitRF.Design.Reference.model-data.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\process-kits.md"
                       LogicalName="CircuitRF.Design.Reference.process-kits.md" />
+    <EmbeddedResource Include="..\..\docs\user\src\reference\pdk-authoring.md"
+                      LogicalName="CircuitRF.Design.Reference.pdk-authoring.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\model-library-format.md"
                       LogicalName="CircuitRF.Design.Reference.model-library-format.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\protected-models.md"

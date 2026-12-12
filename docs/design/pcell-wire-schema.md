@@ -509,12 +509,15 @@ layout stores describe the same thing.
 
 ### 8.3 Two rules that are easy to get wrong
 
-**Every incoming ring is normalised to positive orientation.** Under circuitRF's single fill rule
-(NonZero, stated once for the whole repository) two rings of opposite winding *cancel* rather than
-combine — so a set of separate figures whose winding a generator never thought about would silently
-lose regions. Normalising makes an operand's rings a plain union, which is what a list of figures
-means. The cost is that an input ring cannot itself carry a hole; a shape needing one is built out
-of the result rather than fed in as one.
+**An operand's rings are a plain union, whatever their winding.** Under circuitRF's single fill
+rule (NonZero, stated once for the whole repository) two rings of opposite winding *cancel* rather
+than combine — so a set of separate figures whose winding a generator never thought about would
+silently lose regions. Reversing each ring by its total signed area is not enough: a ring that
+touches or crosses itself can enclose two lobes of opposite winding, and beside another ring the
+negative lobe cancels where they overlap. So each ring is first resolved alone, under the fill rule,
+into the region it encloses, and those regions are combined. The cost is that an input ring cannot
+itself carry a hole; a shape needing one is subtracted as its outer ring, with the hole added to the
+clip operand.
 
 **A bound on service calls per exchange.** A script looping forever on service calls would otherwise
 hold the host's own lock and hang with no diagnosis. Real cells measured against a vendor kit issue

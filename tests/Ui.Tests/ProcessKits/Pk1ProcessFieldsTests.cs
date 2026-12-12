@@ -149,6 +149,18 @@ public sealed class Pk1ProcessFieldsTests : IDisposable
             Assert.Contains(field, run.StdOut, StringComparison.Ordinal);
     }
 
+    /// <summary>An agent porting a kit's drawing routine finds the generator API through the server: the method page points to
+    /// it, and it is served, booleans and all.</summary>
+    [Fact]
+    public void Reference_ServesTheGeneratorApi_ThatTheKitCellsMethodPointsTo()
+    {
+        string method = ReferenceLibrary.Read(ReferenceLibrary.Find("process-kits")!);
+        Assert.Contains("clip", method, StringComparison.Ordinal);
+        var api = ReferenceLibrary.Find("pdk-authoring");
+        Assert.NotNull(api);
+        Assert.Contains("offset(delta, rings)", ReferenceLibrary.Read(api!), StringComparison.Ordinal);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────────────
 
     private sealed record CliRun(int ExitCode, string StdOut, string StdErr);

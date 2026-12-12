@@ -34639,3 +34639,30 @@ whole report; when nothing at all can be compared the note says so instead of cl
 The PDF still prints when every section is a note: with a scorecard there is always something to say, and refusing it
 ("no plot to draw") left a user with no document explaining why. Gate: `NoiseReportRobustnessTests`, which takes each
 damaged case through Generate, the folder write, the `.npy` read-back and the PDF, for the report and the comparison.
+
+**A generator's `clip` operand is the union of the regions its rings enclose, each ring resolved on its own first.**
+The host used to reverse any ring whose total signed area was negative and then clip under NonZero. That is not enough
+for a ring that touches or crosses itself: a strip joined to a half-plane along a shared edge encloses two lobes of
+opposite winding, and the total area only fixes the larger. Beside another ring (a hole passed as a clip ring, say)
+the smaller lobe cancelled where the two overlapped, and that area silently stayed in the result as metal of its own.
+`AsUnion` now resolves each ring alone under the fill rule, then concatenates the positive outlines, or unions the
+regions pairwise when a ring encloses a hole of its own. Gate: `PCellBooleanChannelTests.ASelfTouchingClipRing_DoesNotCancelAnotherClipRing`,
+which fails on the old reading.
+
+## A via on a drawing layer two via entries share joined everything under it
+
+A semiconductor process draws one via mask whose cut lands on the first metal beneath it: a capacitor's top plate
+where there is one, the metal below elsewhere. Its technology states that as two via entries on one drawing layer,
+the plain one spanning the metal below and the metal above, the other spanning the top plate and the metal above.
+Every reader took the first entry for the layer (a `TryAdd` binding, a `FirstOrDefault`), and DRC connectivity ran
+each entry over the layer's pieces in turn. The plain entry's barrel passes the top plate on its way down, so a via
+on a top plate joined both plates: LVS reported a capacitor to ground as a short, and the planar and 3D runs
+modelled the capacitor shorted.
+
+`ViaLanding` makes one choice for every reader: where several entries share a layer, a via is the entry whose two
+conductors both have metal under it, the shortest span when several qualify, else the first. It is applied in
+`DrcConnectivity` (a shared-layer via piece is run only by its chosen entry), in `PlanarExtractor` and
+`Em3dLayoutSolids` (the via lists are rebound against the conductor shapes they already hold), and
+`EmCellCutout`'s landing check counts the ends of every entry on the layer. A layer bound to one entry never
+reaches the choice, so a technology that shares no via layer reads exactly as before. `LayoutNets` spans point
+vias by layer and is unchanged: a board does not share a via layer. Gate: `tests/Ui.Tests/Layout/ViaLandingTests.cs`.

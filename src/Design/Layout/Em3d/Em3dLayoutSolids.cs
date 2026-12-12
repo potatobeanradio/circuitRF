@@ -381,6 +381,10 @@ public static class Em3dLayoutSolids
                 else if (filmBinding.TryGetValue(s.Layer, out int filmLevel)) filmShapes.Add((s, filmLevel));
             }
 
+            // A via on a drawing layer several entries share spans only to the first metal under it (ViaLanding), as in the planar run.
+            viaShapes = ViaLanding.Rebind(viaShapes, conductorShapes.Select(c => (c.Shape, _bandByIndex[c.Level].Layer)), tech,
+                                          l => l.Plated != false);
+
             if (nonPlated > 0)
                 Notes.Add($"{nonPlated} via stackup entr(y/ies) are marked NON-PLATED: their holes are drilled through " +
                           "their span as air, never metal. Their artwork is unchanged.");
