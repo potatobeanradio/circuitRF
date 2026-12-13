@@ -128,15 +128,16 @@ public static class Viewer3DVectorExport
     {
         public static VectorLook Plain => new(false, Em3dFieldBands.Count, false);
 
-        /// <summary>The look Settings ▸ General ▸ Window Capture gives Copy as Vector and Export as Vector: filled when 3D views
-        /// are Filled lines, with its number of bands, and no grid.</summary>
+        /// <summary>The look Settings ▸ General ▸ Window Capture gives Copy as Vector and Export as Vector: plain lines when 3D views
+        /// are Lines and filled otherwise, with its number of bands, and no grid. They are vector whatever 3D views says: Bitmap is
+        /// Copy Window's choice, and gives them the default, Filled Lines.</summary>
         public static VectorLook ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings s) => Of(s, grid: false);
 
-        /// <summary>Filled Lines follows Show Edges (Settings ▸ General ▸ 3D View): its edges in the view's ink, or none. Lines are the
-        /// drawing itself and keep each object's own colour.</summary>
+        /// <summary>Filled unless 3D views are Lines (Bitmap takes the default); Filled Lines follows Show Edges (Settings ▸ General ▸
+        /// 3D View): its edges in the view's ink, or none. Lines are the drawing itself and keep each object's own colour.</summary>
         public static VectorLook Of(CircuitRF.Ui.Capture.WindowCaptureSettings s, bool grid)
         {
-            bool fills = s.ThreeD == CircuitRF.Ui.Capture.WindowCapture3D.FilledLines;
+            bool fills = s.ThreeD != CircuitRF.Ui.Capture.WindowCapture3D.Lines;
             return new(fills, s.FieldBands, grid, fills ? CircuitRF.Ui.Viewer3D.Edges3DPreference.Show : null);
         }
     }

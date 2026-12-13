@@ -1168,7 +1168,7 @@ A model too large to work out what is hidden leaves its plots and mesh out, and 
 
 The plots' number of bands, and whether each object is also **filled** with its colour where it shows (shaded by the way
 each face is turned), follow the **Field bands** and **3D views** settings of
-[Window Capture in Settings](settings.html#window-capture): with *Filled Lines*, the default there, they fill, and their outlines follow
+[Window Capture in Settings](settings.html#window-capture): they fill unless that is *Lines* (with *Bitmap*, which is for Copy Window, they fill too), and their outlines follow
 [Show Edges](settings.html#view-3d) — near-black with it on, as the view draws them, and none with it off. A large model can take
 a while to draw: the drawing is made in the background, and if it takes longer than a second a progress row appears in
 the Messages panel; right-click it and choose **Cancel** to stop it.

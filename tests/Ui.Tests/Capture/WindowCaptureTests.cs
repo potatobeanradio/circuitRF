@@ -12,6 +12,7 @@ using CircuitRF.Render;
 using CircuitRF.Ui.Capture;
 using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.Theming;
+using CircuitRF.Ui.Viewer3D;
 using CircuitRF.Ui.Views.Dialogs;
 using SkiaSharp;
 using Xunit;
@@ -217,6 +218,22 @@ public class WindowCaptureTests
     [InlineData(Key.V, PhysicalKey.V, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift, false, false)]
     public void Shortcut_IsExactlyTheGesture(Key key, PhysicalKey physical, KeyModifiers modifiers, bool mac, bool expected)
         => Assert.Equal(expected, WindowCaptureShortcut.Matches(key, physical, modifiers, mac));
+
+    [Theory]
+    [InlineData(WindowCapture3D.FilledLines, true)]
+    [InlineData(WindowCapture3D.Lines, false)]
+    [InlineData(WindowCapture3D.Bitmap, true)]   // Bitmap is Copy Window's choice: Copy as Vector stays vector, in the default look
+    public void CopyAsVector_IsFilledUnlessLinesIsChosen(WindowCapture3D threeD, bool filled)
+    {
+        Edges3DPreference.TestOverrideActive = true;
+        try
+        {
+            var look = CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.VectorLook.ForCopy(WindowCaptureSettings.Default with { ThreeD = threeD });
+            Assert.Equal(filled, look.Fills);
+            Assert.False(look.Grid);
+        }
+        finally { Edges3DPreference.TestOverrideActive = false; Edges3DPreference.TestOverrideStore = null; }
+    }
 
     [Fact]
     public void Settings_DefaultWhenUnset_RoundTrip_AndTheCombosMatchTheEnums()

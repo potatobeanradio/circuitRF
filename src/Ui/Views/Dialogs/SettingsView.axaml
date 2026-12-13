@@ -336,7 +336,7 @@
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="3D views:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Name="Capture3DCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
-                                          ToolTip.Tip="Filled Lines: the view as vector lines, hidden edges removed, with each object filled in its colour, its field plots as bands of colour, its mesh and its grid. Lines: the same without the fills. Bitmap: a 3D view as the screen shows it, shading, field plots, mesh and grid included, as an image inside the vector copy. Copy as Vector and Export as Vector fill the objects when Filled Lines is chosen."/>
+                                          ToolTip.Tip="Filled Lines: the view as vector lines, hidden edges removed, with each object filled in its colour, its field plots as bands of colour, its mesh and its grid. Lines: the same without the fills. Bitmap: a 3D view as the screen shows it, shading, field plots, mesh and grid included, as an image inside the vector copy. Copy as Vector and Export as Vector are always vector: plain lines when Lines is chosen, filled otherwise."/>
                                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Field bands:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureBandsCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"

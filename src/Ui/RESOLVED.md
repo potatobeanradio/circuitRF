@@ -43509,3 +43509,9 @@ box row's lines now go under a slot with `Scene3DFramePlan.AirPullFlag` (8 in `i
 in both views, so the air box is what shows. A boundary condition's sheet, which is also the air box row and lies on a solid's
 face (a heat sink on `flange/zmin`), ties as a port does (`TieOf`: Boundary → Port), over the face. The vector picture draws
 the air box after every other line for the same reason.
+
+### Copy as Vector is vector whatever Copy Window's 3D views setting says
+
+`VectorLook.ForCopy` filled the objects only when Window Capture's 3D views was Filled Lines, so with Bitmap chosen (a Copy Window
+choice that means nothing to a command that only makes vector) Copy as Vector and Export as Vector gave plain Lines. They now
+fill unless Lines is chosen: Bitmap takes the default, Filled Lines (`VectorLook.Of`; `WindowCaptureTests.CopyAsVector_…`).
