@@ -19582,3 +19582,177 @@ figure, were 16 s and 28 s on the Tee against a factor of 0.7 s. No count of N o
 no longer totals the factor: it gives the factor a point and says the fill is not estimated, and the run states the
 measured time of a point, and the rest of the sweep at that rate, after its second point (`PlanarSolve.PointTimeNote`;
 the second, because the first also builds the cores).
+
+## BST-15 — the band's low-frequency 1/f error: the grounded port read a strip as its cell (2026-12-12)
+
+Brief: `docs/briefs/brief-bst-15-band-low-frequency.md`. Harness: `tools/PcmBandSpike --bst15 table|conserve|wcheck|setup`
+(`Bst15.cs`), Release, one solve at a time under the RSS watchdog. Fixture: `RoundStackedTurnFixture` (a half turn of a
+24-sided polygon, 14 µm wide, on two levels joined by a via ring, a straight stacked feed and a raw grounded edge port
+at each end). Apparent L is Im(−1/Y12)/ω.
+
+### 1. The cause
+
+**The grounded edge port's update and the band fill test the removed port pulse over different areas.**
+
+- `PlanarGroundedEdgePort.Solve` removes each port rooftop's outer pulse by a low-rank update whose column W = D P S it
+  forms from `PlanarBasisFunctions.Halves`: every basis's two halves as WHOLE cells.
+- The band fill puts a band basis's pulse on its own half. Where a band element meets a grid cell on part of that
+  cell's side, the half on the grid cell is the STRIP of it the shared edge spans (PCM-4), not the cell.
+- For those bases the update subtracts the outer pulse's potential averaged over the cell, and the matrix holds it
+  averaged over the strip. The difference stays in the system as the potential of a charge I/(jω) at the port, seen by
+  those rows only, so it reads as a series reactance in 1/ω. It is positive: a negative series capacitance.
+- The sensitivity is what makes a small mismatch large. The outer cell's self potential times 1/ω is tens of kΩ at
+  1 GHz, so a part in 10⁴ of it left on a few rows is of the order of the turn's own reactance.
+
+`--bst15 wcheck` forms W both ways on the same factorisation (lossless fill settings). On the fixture with 10 µm feeds,
+28 bases (14 a level, every one a grid cell against a triangle) differ, by at most 2.9e-4 of the outer cell's self
+potential, and no other basis differs at all:
+
+| W | L at 0.5 / 1 / 3 GHz, nH |
+|---|---|
+| as the solve forms it (whole cells) | 0.3675 / 0.2003 / 0.1363 |
+| from the band fill's own halves | 0.1252 / 0.1253 / 0.1270 |
+
+The round spiral that prompted the brief gives the same result: its 1/f term goes when W is formed from the fill's
+halves, and nothing else was changed.
+
+**What it is not.** Not a non-conserving junction, not the close-level scalar terms, not the facet subdivision or the
+post cut angles, not the band verticals. Two levels matter only through the mesh: the two-level turn has grid cells
+inside the turn that meet triangles on part of a side, and the one-level turn at two cells across has none (at five
+across it has two, and the term: §3).
+
+**The fixture needed short feeds to show it.** The mismatch is the difference of a potential over a strip and over its
+cell, so it falls with distance from the port. The 1/f² coefficient of L against feed length (from 0.5 and 3 GHz):
+
+| feed | 5 µm | 10 µm | 20 µm | 35 µm | 60 µm |
+|---|---|---|---|---|---|
+| nH·GHz² | 0.074 | 0.076 | 0.043 | 0.016 | none measurable |
+
+A de-embedded run keeps the band off each port's calibrated end run, so its strips are farther from the port than any
+of these. Not measured here.
+
+### 2. The brief's table
+
+Gap 0.2 µm, 10 µm feeds, two cells across unless stated. Band L / staircase L in nH; VSWR is the complex VSWR between
+the band's and the staircase's S11 (S22 is the same to four decimals).
+
+| row | 1 GHz | 2 GHz | 3 GHz | 10 GHz | VSWR 1 / 2 / 3 / 10 GHz | \|ΔS21\| 1 … 10 GHz |
+|---|---|---|---|---|---|---|
+| the fixture | 0.2088 / 0.1560 | 0.1495 / 0.1553 | 0.1376 / 0.1549 | 0.1277 / 0.1537 | 1.0072 / 1.0033 / 1.0072 / 1.0339 | 3.7e-3 … 1.6e-2 |
+| 60 µm feeds | 0.2005 / 0.2082 | 0.1964 / 0.2092 | 0.1947 / 0.2089 | 0.1917 / 0.2074 | 1.0013 / 1.0033 / 1.0055 / 1.0203 | 6.4e-4 … 9.6e-3 |
+| 2. one level | 0.1286 / 0.1460 | 0.1283 / 0.1530 | 0.1281 / 0.1542 | 0.1276 / 0.1548 | 1.0074 / 1.0094 / 1.0120 / 1.0351 | 3.7e-3 … 1.7e-2 |
+| 3. gap 1 µm | 0.2327 / 0.1448 | 0.1529 / 0.1441 | 0.1369 / 0.1436 | 0.1236 / 0.1423 | 1.0112 / 1.0031 / 1.0034 / 1.0245 | 5.7e-3 … 1.1e-2 |
+| 3. gap 3 µm | 0.2420 / 0.1353 | 0.1508 / 0.1346 | 0.1325 / 0.1342 | 0.1172 / 0.1329 | 1.0135 / 1.0044 / 1.0018 / 1.0205 | 6.8e-3 … 9.6e-3 |
+| 4. no facet subdivision | 0.3528 / 0.1560 | 0.1853 / 0.1553 | 0.1535 / 0.1549 | 0.1291 / 0.1537 | 1.0250 / 1.0078 / 1.0029 / 1.0325 | 1.2e-2 … 1.5e-2 |
+| 4. and no post cut angles | the same figures | | | | | |
+| 6. verticals at the minimum (2) | 0.2088 / 0.1560 | 0.1495 / 0.1553 | 0.1376 / 0.1549 | 0.1277 / 0.1537 | as the fixture | |
+| 6. every vertical kept (142) | 0.2089 / 0.1560 | 0.1496 / 0.1553 | 0.1374 / 0.1549 | 0.1277 / 0.1537 | 1.0072 / 1.0033 / 1.0073 / 1.0338 | 3.7e-3 … 1.6e-2 |
+
+- **Row 1, charge conservation**: 696 band bases; every half's flux through its shared edge is 1 to 7e-15, nothing
+  leaves through another side, no hanging vertex and no side covered by bases over part of its length. The mesh
+  conserves. The strip halves are conforming; it is the port update that reads them as cells.
+- **Row 2**: the one-level turn at two cells across has no strip half and no 1/f term.
+- **Row 3**: the term does not shrink as the gap opens (0.080, 0.108 and 0.123 nH·GHz² at 0.2, 1 and 3 µm, from the
+  1 and 3 GHz columns).
+- **Row 4**: without the subdivision the band has more triangles against grid cells and the term is larger.
+- **Row 5, BST-13's 15° stacked line** (`R15_05`, raw, 350 µm feeds): band 0.7985 / 0.7867 nH at 1 / 3 GHz against the
+  staircase's 0.8119 / 0.7997. No 1/f term; its band is far from its ports. The BST-12/13 fixtures all have such feeds.
+- **Row 6**: the verticals do not move it.
+
+**The staircase at two cells across is not a reference for this turn.** Away from the 1/f term the band reads 17 %
+below it (10 GHz, and the one-level row at every frequency). On the one-level turn the staircase converges on the band:
+0.1281 / 0.1297 / 0.1286 nH at 1 / 3 / 10 GHz at four across and 0.1223 / 0.1288 / 0.1280 at eight, against the band's
+0.1286 / 0.1281 / 0.1276 at two. A gate that compares the two needs the staircase at four across or more.
+
+**Side defect, not fixed**: with the lower level's turn inset by exactly the post's enclosure (its edge on the via's
+edge) the band mesh of this fixture grows to about 100,000 cells.
+
+### 3. Part B — the fix (2026-12-12)
+
+**A band basis's row of W is the band fill's own.** `PlanarBandFill.PortRows` returns, for a band basis with a half on
+a strip of a grid cell, `Σ_h div_h·∫_h∫_outer G_q / A_outer` over its own two halves: the moments its row of Z was
+filled from. `PlanarGroundedEdgePort.Solve` takes it as `ownRow` and forms every other row from whole cells as before
+(a grid basis, a vertical, a wall, a band basis on whole supports), so a mesh with no strip half solves as it did.
+`PlanarSolveContext` passes it on all four band paths (one level and several, dense and accelerated). The seam
+`PlanarGroundedEdgePort.WholeCellRowsForTest` (spike variant `cellrows`) keeps the old rows measurable.
+
+**The fixture** (gap 0.2 µm, 10 µm feeds, band at two cells across), L in nH:
+
+| GHz | 0.5 | 1 | 2 | 3 | 10 | 20 |
+|---|---|---|---|---|---|---|
+| band, whole-cell rows | 0.4346 | 0.2088 | 0.1495 | 0.1376 | 0.1277 | |
+| band, its own rows | 0.1318 | 0.1310 | 0.1296 | 0.1287 | 0.1269 | 0.1259 |
+| staircase, four across | 0.1294 | 0.1271 | 0.1275 | 0.1279 | 0.1274 | 0.1265 |
+| staircase, eight across | 0.1324 | 0.1292 | 0.1274 | 0.1265 | 0.1252 | 0.1243 |
+| VSWR, band against four across | 1.0008 | 1.0009 | 1.0006 | 1.0005 | 1.0004 | 1.0008 |
+
+The band is within 1.4 / 1.7 / 1.7 % of the staircase at eight across at 1 / 2 / 3 GHz (3.1 / 1.7 / 0.6 % at four
+across, whose 1 GHz figure is its own scatter: it reads lower at 1 GHz than at 0.5 and 2). What is left of the band's
+fall with frequency is in the staircase too.
+
+**One level has the defect wherever it has a strip.** The one-level turn at five cells across has two such bases:
+
+| GHz | 0.25 | 0.5 | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| whole-cell rows | 0.3118 | 0.1794 | 0.1417 | 0.1311 | 0.1285 |
+| its own rows | 0.1287 | 0.1286 | 0.1283 | 0.1276 | 0.1269 |
+
+`Bst15GroundedPortOnBandTests` solves that mesh at 0.5 and 1 GHz (4 s) and asks for one inductance to 2 %: the ratio
+is 1.266 with whole-cell rows and 1.002 with the basis's own. The two-level fixture is the same measurement at 74 s
+in Debug, so the routine test is the one-level one.
+
+**The 3D reference.** `testdata/bst/T10` is the fixture's artwork on the shipped technology's own levels (6 µm between
+them), and `results/T10 Ref.emerge.s2p` an EMerge solve of it with full-height lumped ports (`testdata/bst/README.md`).
+Band at two across, staircase at eight, L in nH and the pairwise complex VSWR on S11 (S22 is the same to three
+decimals) with |ΔS21|:
+
+| GHz | band | staircase | EMerge | band \| staircase | band \| EMerge | staircase \| EMerge |
+|---|---|---|---|---|---|---|
+| 1 | 0.1130 | 0.1113 | 0.2096 | 1.0006, 2.6e-4 | 1.0088, 7.7e-3 | 1.0091, 7.8e-3 |
+| 2 | 0.1119 | 0.1096 | 0.2079 | 1.0008, 3.4e-4 | 1.0176, 1.5e-2 | 1.0183, 1.6e-2 |
+| 3 | 0.1115 | 0.1095 | 0.2071 | 1.0010, 3.5e-4 | 1.0264, 2.3e-2 | 1.0273, 2.3e-2 |
+| 5 | 0.1108 | 0.1091 | 0.2062 | 1.0013, 4.2e-4 | 1.0443, 3.8e-2 | 1.0456, 3.9e-2 |
+| 10 | 0.1100 | 0.1085 | 0.2047 | 1.0024, 7.4e-4 | 1.0898, 7.6e-2 | 1.0924, 7.7e-2 |
+| 15 | 0.1094 | 0.1081 | 0.2029 | 1.0033, 8.9e-4 | 1.1362, 1.1e-1 | 1.1399, 1.1e-1 |
+| 20 | 0.1089 | 0.1077 | 0.2006 | 1.0041, 1.1e-3 | 1.1826, 1.5e-1 | 1.1874, 1.5e-1 |
+
+- **Band against staircase**: L within 1.5 / 2.1 / 1.8 % at 1 / 2 / 3 GHz, VSWR at most 1.0041 from 1 to 20 GHz. With
+  whole-cell rows the band read 0.1904 / 0.1319 / 0.1205 nH at 1 / 2 / 3 GHz.
+- **Band against EMerge: within VSWR 1.10 to 10 GHz, 1.14 at 15 GHz and 1.18 at 20 GHz. The gate of 1.10 is not met
+  above 10 GHz, and the staircase misses it by the same amount.** The difference is the reference's ports, not the turn:
+  EMerge reads 0.098 nH more than both planar meshes at every frequency, the series inductance of its two 100 µm port
+  sheets, which the planar edge port does not have. With 98 pH taken off the reference (half at each port) it reads
+  0.1116 / 0.1099 / 0.1092 / 0.1085 / 0.1078 / 0.1074 / 0.1071 nH, the band within 1.3 to 2.1 % of it, and the VSWR is
+  1.0035 / 1.0072 / 1.0109 / 1.0182 / 1.0365 / 1.0548 / 1.0729: under 1.10 throughout, and still rising as f, a shunt
+  term of about 11 fF at each port sheet.
+- With whole-cell rows the band agreed with the raw reference at 1 GHz to VSWR 1.0009. That was the 1/f term standing
+  in for the port sheets' inductance at one frequency.
+
+**The accelerated solve takes the same rows.** With the accelerator on, the one-level turn at five across reads
+0.1794 / 0.1417 / 0.1285 nH at 0.5 / 1 / 3 GHz with whole-cell rows and 0.1286 / 0.1283 / 0.1269 with its own: the dense
+figures.
+
+**The BST-12/13 fixtures at 1 GHz** (raw, grounded edge ports, band against staircase at the product mesh, L in nH).
+Their gates were measured at 10 to 30 GHz; their feeds are 200 µm or longer and none shows a 1/f term:
+
+| fixture | band, 1 / 3 GHz | staircase, 1 / 3 GHz |
+|---|---|---|
+| `R15_05` | 0.7985 / 0.7867 | 0.8119 / 0.7997 |
+| `R30_05` | 0.7934 / 0.7816 | 0.8071 / 0.7980 |
+| `R45_05` | 0.7852 / 0.7735 | 0.8040 / 0.7920 |
+| `F2` | 0.6195 / 0.6115 | 0.6323 / 0.6238 |
+
+`R15_05` reads the same figures with whole-cell rows (§2, row 5).
+
+The round spiral that prompted the brief has no 1/f term with the fix.
+
+**Tests.** `Bst15GroundedPortOnBandTests`, `RoundStackedTurnBandTests`, `Pcm5RimBandMesherTests`,
+`Pcm5bBandSpeedAndCostTests`, `Pcm6ConsumerTests`, `Pcm6bBandGeneralKernelTests`, `Pcm6bBandAimTests`,
+`Pcm7ViaWallTests`, `Bst10`–`Bst13`, `GroundedEdgePortTests`, `Bst6StackedFeedTests`, `Bst8PostVerticalsTests`,
+`MimThinLayerTests` and `RunNoteTests` pass, run by class.
+
+**Open.**
+- A de-embedded run's strips are farther from its ports than any feed measured here; its residue before the fix was
+  not measured.
+- `testdata/bst`'s `.gitignore` had no line for an EMerge run folder: a workspace made before that solver keeps the
+  ignore list it was made with. Added by hand there.

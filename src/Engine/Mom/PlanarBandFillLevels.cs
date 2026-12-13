@@ -528,6 +528,34 @@ public static partial class PlanarBandFill
         }
     }
 
+    /// <summary>
+    /// <b>BST-15 — the grounded edge port's column entry of a band basis whose pulse is not on whole cells.</b> The port's
+    /// update (<see cref="PlanarGroundedEdgePort"/>) removes a port rooftop's outer pulse from every row, and reads each
+    /// row's own two pulses as whole cells. A band basis's half on a grid cell is the STRIP of it its edge spans, and the
+    /// band rows hold the outer pulse's potential over that strip: for such a basis this returns
+    /// <c>Σ_h div_h·∫_h∫_outer G_q / A_outer</c> over its own two halves, the very moments its row was filled from. Null
+    /// for every other basis (a grid basis, a vertical, a wall, a band basis on whole supports), which takes the cell form.
+    /// Without it the difference stays in the system as the potential of a charge I/(jω) at the port, a series reactance
+    /// in 1/ω (RESOLVED.md §BST-15).
+    /// </summary>
+    internal static Func<int, int, Complex?> PortRows(PlanarBandCores cores, BandPairings pr)
+    {
+        var mesh = cores.Mesh;
+        return (basis, outerCell) =>
+        {
+            if (cores.IsGridBasis(basis)) return null;
+            var b = mesh.Bases[basis];
+            if (b.Direction == PlanarBasisDirection.Z || b.IsWall) return null;
+            var h0 = cores.Halves[2 * basis]; var h1 = cores.Halves[2 * basis + 1];
+            var (pa, pb) = PlanarBasisFunctions.Halves(mesh, b);
+            int ca = cores.SupportOfCell[pa.CellIndex], cb = cores.SupportOfCell[pb.CellIndex];
+            if ((h0.Support == ca && h1.Support == cb) || (h0.Support == cb && h1.Support == ca)) return null;
+            int so = cores.SupportOfCell[outerCell];
+            return (h0.Div * ScalarMoment(cores, pr, h0.Support, so) + h1.Div * ScalarMoment(cores, pr, h1.Support, so))
+                   / cores.Supports[so].Area;
+        };
+    }
+
     /// <summary>The scalar kernel's unnormalised pulse moment <c>∫_s ∫_c G_q</c> over two supports, on the pairing their
     /// levels name, shallow images treated as the band rows treat them — the scalar half of PairKernel, alone.</summary>
     internal static Complex ScalarMoment(PlanarBandCores cores, BandPairings pr, int s, int c)

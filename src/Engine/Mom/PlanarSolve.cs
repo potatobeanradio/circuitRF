@@ -315,8 +315,9 @@ public sealed class PlanarSolveContext
                                                       FactorProgress);
             return Excite(LastAccelerator,
                           () => _band is { } ab
-                              ? PlanarBandFill.PulsePotential(ab.Value, k.Scalar, SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
-                              : SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar),
+                              ? BandPort(ab.Value, PlanarBandFill.BandPairings.Single(ab.Value, null, k.Scalar),
+                                         SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
+                              : (SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar), null),
                           omega);
         }
 
@@ -327,12 +328,13 @@ public sealed class PlanarSolveContext
             // its rooftops see every cell's pulse).
             var bandSystem = PlanarSystem.Build(bandCores.Value, k.VectorPotential, k.Scalar, omega);
             return Excite(bandSystem,
-                          () => PlanarBandFill.PulsePotential(bandCores.Value, k.Scalar, SingleLevelPulse(EntryCores, k.Scalar)),
+                          () => BandPort(bandCores.Value, PlanarBandFill.BandPairings.Single(bandCores.Value, null, k.Scalar),
+                                         SingleLevelPulse(EntryCores, k.Scalar)),
                           omega);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
-        return Excite(system, () => SingleLevelPulse(EntryCores, k.Scalar), omega);
+        return Excite(system, () => (SingleLevelPulse(EntryCores, k.Scalar), null), omega);
     }
 
     // ── LFE — the grounded edge port ───────────────────────────────────────────────────────────
@@ -343,15 +345,30 @@ public sealed class PlanarSolveContext
     // brief-icp-2a — an Uncalibrated Port is grounded at EVERY frequency: where the run grounds no edge port (SeriesGap, or
     // above the de-embedded run's crossover) the update is applied to the uncalibrated ports alone. A raw series-gap edge
     // port is an open circuit, and the crossover exists for calibration standards this port does not have.
-    private PlanarPortSolution Excite(IPlanarOperator op, Func<Func<int, int, Complex>> pulse, double omega)
+    // BST-15 — on a band mesh the update also takes the band fill's own rows (PlanarBandFill.PortRows): a band basis whose
+    // half is a strip of a grid cell holds the outer pulse's potential over the strip, not over the cell.
+    private PlanarPortSolution Excite(IPlanarOperator op,
+                                      Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
     {
         if (Settings.EdgePortGroundedAt(omega / (2.0 * Math.PI)) && _hasGroundedEdgePort)
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega);
+        {
+            var (pulse, ownRow) = port();
+            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, ownRow: ownRow);
+        }
         if (_hasUncalibratedPort || _hasAlwaysGroundedPort)
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega,
-                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number));
+        {
+            var (pulse, ownRow) = port();
+            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega,
+                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number), ownRow);
+        }
         return PlanarExcitation.Solve(op, Ports);
     }
+
+    /// <summary>The grounded edge port's two readings of a band mesh at one frequency: the on-demand cell-pulse potential
+    /// and the band rows' own column entries, on the same pairings.</summary>
+    private static (Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow) BandPort(
+        PlanarBandCores cores, PlanarBandFill.BandPairings pr, Func<int, int, Complex> grid)
+        => (PlanarBandFill.PulsePotential(cores, pr, grid), PlanarBandFill.PortRows(cores, pr));
 
     private readonly bool _hasGroundedEdgePort;
     private readonly bool _hasUncalibratedPort;
@@ -423,9 +440,9 @@ public sealed class PlanarSolveContext
                 _aimGeometry.Value, bset, Levels, 2.0 * Math.PI * fHz, factorProgress: FactorProgress);
             return Excite(LastBorderedAccelerator,
                           () => _band is { } ab
-                              ? PlanarBandFill.PulsePotential(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
-                                                              MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
-                              : MultiLevelPulse(_aimGeometry.Value.EntryCores, bset),
+                              ? BandPort(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
+                                         MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
+                              : (MultiLevelPulse(_aimGeometry.Value.EntryCores, bset), null),
                           2.0 * Math.PI * fHz);
         }
 
@@ -438,12 +455,12 @@ public sealed class PlanarSolveContext
             double w = 2.0 * Math.PI * fHz;
             var bandSystem = PlanarSystem.BuildMultiLevel(bandCores.Value, mset, Levels, w);
             return Excite(bandSystem,
-                          () => PlanarBandFill.PulsePotential(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
-                                                              MultiLevelPulse(EntryCores, mset)),
+                          () => BandPort(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
+                                         MultiLevelPulse(EntryCores, mset)),
                           w);
         }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
-        return Excite(system, () => MultiLevelPulse(EntryCores, mset), 2.0 * Math.PI * fHz);
+        return Excite(system, () => (MultiLevelPulse(EntryCores, mset), null), 2.0 * Math.PI * fHz);
     }
 
     /// <summary>The raw s-parameters at the ports' own declared reference impedances.</summary>

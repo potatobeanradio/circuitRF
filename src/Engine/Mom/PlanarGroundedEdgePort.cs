@@ -34,6 +34,12 @@
 // of P the update needs — read through the fill's OWN on-demand P (PlanarPulsePotential), so the
 // pulse removed is the pulse the fill put there to the last few ulps.
 //
+// BST-15 — W'S ROWS ARE EACH BASIS'S OWN PULSES, AND ON A BAND MESH THOSE ARE NOT ALWAYS WHOLE CELLS. A band basis whose
+// edge spans part of a grid cell's side carries its pulse on a STRIP of that cell, and its row of Z holds the outer pulse's
+// potential over the strip. Removing the cell's average instead leaves the difference in the system: the potential of a
+// charge I/(jω) at the port, seen by those rows only, which is a series reactance in 1/ω. So such a row of W is the band
+// fill's own (PlanarBandFill.PortRows), passed in as `ownRow`.
+//
 // WHAT IT COSTS: 2K extra right-hand sides per frequency against one factorisation (K = the port
 // rooftops, ~10-30 a port), K columns of P, and one dense 2K×2K solve.
 
@@ -63,6 +69,11 @@ public enum PlanarEdgePortReturn
 /// </summary>
 public static class PlanarGroundedEdgePort
 {
+    /// <summary>BST-15 — a measurement seam, not a setting: true forms every row of W from whole cells, as before the band
+    /// rows' own halves were read, so what that replaced stays measurable (tools/PcmBandSpike --bst15, variant
+    /// <c>cellrows</c>). Process-wide.</summary>
+    internal static bool WholeCellRowsForTest;
+
     /// <summary>One port rooftop whose outer pulse is removed: the basis, its outer cell, and the
     /// sign that pulse carries in <see cref="PlanarBasisFunctions.Halves"/>.</summary>
     public readonly record struct Terminal(int Basis, int OuterCell, double Sign);
@@ -113,10 +124,14 @@ public static class PlanarGroundedEdgePort
     /// from. Falls through to <see cref="PlanarExcitation.Solve(IPlanarOperator, IReadOnlyList{PlanarPortResolution})"/>
     /// unchanged when no port applies.
     /// </summary>
+    /// <param name="ownRow">BST-15 — <c>(basis, outer cell)</c> → that basis's entry of W as its own row holds it, or null
+    /// to form it from the basis's two whole cells. A band basis whose half is a strip of a grid cell carries its pulse
+    /// on the strip, so the potential removed from its row must be the strip's (<see cref="PlanarBandFill.PortRows"/>).</param>
     public static PlanarPortSolution Solve(IPlanarOperator system, PlanarMesh mesh,
                                            IReadOnlyList<PlanarPortResolution> ports,
                                            Func<int, int, Complex> pulse, double omega,
-                                           Func<PlanarPortResolution, bool>? include = null)
+                                           Func<PlanarPortResolution, bool>? include = null,
+                                           Func<int, int, Complex?>? ownRow = null)
     {
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -159,7 +174,8 @@ public static class PlanarGroundedEdgePort
             for (int i = 0; i < n; i++)
             {
                 var (ha, hb) = halves[i];
-                w[i] = ha.Sign * ct[ha.CellIndex] + hb.Sign * ct[hb.CellIndex];
+                w[i] = (WholeCellRowsForTest ? null : ownRow?.Invoke(i, outerCells[t]))
+                       ?? ha.Sign * ct[ha.CellIndex] + hb.Sign * ct[hb.CellIndex];
             }
             l[k + t] = w;
         }

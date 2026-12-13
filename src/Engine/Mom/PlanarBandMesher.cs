@@ -107,6 +107,13 @@ internal sealed partial class PlanarBandMesher
     /// wall-to-wall stack, as BST-12 did, so a near-parallel pair (a flank rounded to the database grid) falls back to
     /// triangles. Process-wide; its tests run alone.</summary>
     internal static bool NearParallelWallsOffForTest;
+    /// <summary>BST-15 Part A seams: <see cref="FacetSubdivisionOffForTest"/> keeps a post-cut block at one column a facet
+    /// (no split along the chord); <see cref="PostCutAnglesOffForTest"/> cuts every block uniformly, as before the round-turn
+    /// fix. Off in every product run.</summary>
+    internal static bool FacetSubdivisionOffForTest;
+    internal static bool PostCutAnglesOffForTest;
+    /// <summary>BST-15 Part A seam: no arc pair is meshed as curved rows, so every level's curved metal is triangles.</summary>
+    internal static bool CurvedRowsOffForTest;
 
     /// <summary>BST-14 Part A spike levers (tools/PcmBandSpike --bst14), each a measurement seam, never a setting; every one
     /// at its default leaves every mesh bit-identical. Process-wide; the harness runs one configuration at a time.
@@ -332,6 +339,7 @@ internal sealed partial class PlanarBandMesher
         }
         ReadPosts();
         FindArcPairs();
+        if (CurvedRowsOffForTest) _blocks.Clear();
         ReflattenChains();
         foreach (var r in _rings) _ringBox.Add((new BandPt(r.Min(p => p.X), r.Min(p => p.Y)), new BandPt(r.Max(p => p.X), r.Max(p => p.Y))));
         for (int r = 0; r < _rings.Count; r++)
@@ -1650,7 +1658,7 @@ internal sealed partial class PlanarBandMesher
         // beyond the first and last of them. An interior facet longer than the step rule's column is divided ALONG its chords,
         // at one fraction on every row: on concentric facets those points share a ray from the centre, so each column is
         // still a curved-row trapezoid and the post's chords are still its row lines.
-        if (PostCutAngles(cU, a0, phi, skew0, phi - skewN, radii) is { Length: >= 2 } postCuts)
+        if (!PostCutAnglesOffForTest && PostCutAngles(cU, a0, phi, skew0, phi - skewN, radii) is { Length: >= 2 } postCuts)
         {
             double[] facet = [a0, .. postCuts, a0 + phi];
             double want = phi / nRule;
@@ -1658,7 +1666,7 @@ internal sealed partial class PlanarBandMesher
             for (int f = 0; f + 1 < facet.Length; f++)
             {
                 bool end = f == 0 || f == facet.Length - 2;
-                int m = end ? 1 : Math.Max(1, (int)Math.Ceiling((facet[f + 1] - facet[f]) / want - 1e-9));
+                int m = end || FacetSubdivisionOffForTest ? 1 : Math.Max(1, (int)Math.Ceiling((facet[f + 1] - facet[f]) / want - 1e-9));
                 for (int sIdx = 1; sIdx <= m; sIdx++) list.Add(sIdx == m ? (f + 1, f + 1, 0) : (f, f + 1, (double)sIdx / m));
             }
             n = list.Count - 1;

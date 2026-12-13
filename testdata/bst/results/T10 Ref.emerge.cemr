@@ -1,0 +1,137 @@
+{
+  "FormatVersion": 1,
+  "Stamp": "20261213T014755Z-afb727c7",
+  "Written": "2026-12-12T18:47:55.713288-07:00",
+  "Product": "1.10.7",
+  "Solver": {
+    "Name": "EMerge",
+    "Version": "3.0.10",
+    "Device": "cpu"
+  },
+  "Files": {
+    "Snp": "T10 Ref.emerge.s2p",
+    "Npy": "T10 Ref.emerge_em.npy",
+    "Fields": null
+  },
+  "Ports": [
+    {
+      "Number": 1,
+      "Name": "port/1",
+      "Z0Re": 50,
+      "Z0Im": 0,
+      "Kind": "Plane",
+      "Part": null,
+      "Pins": null,
+      "Position": {
+        "X": 6.14695E-05,
+        "Y": -1E-05
+      }
+    },
+    {
+      "Number": 2,
+      "Name": "port/2",
+      "Z0Re": 50,
+      "Z0Im": 0,
+      "Kind": "Plane",
+      "Part": null,
+      "Pins": null,
+      "Position": {
+        "X": -6.14695E-05,
+        "Y": -1E-05
+      }
+    }
+  ],
+  "Frequencies": {
+    "SweepHz": [
+      1000000000,
+      2000000000,
+      3000000000,
+      4000000000,
+      5000000000,
+      6000000000,
+      7000000000,
+      8000000000,
+      9000000000,
+      10000000000,
+      11000000000,
+      12000000000,
+      13000000000,
+      14000000000,
+      15000000000,
+      16000000000,
+      17000000000,
+      18000000000,
+      19000000000,
+      20000000000
+    ],
+    "FarFieldHz": [],
+    "FieldSetHz": []
+  },
+  "Setup": {
+    "FormatVersion": 1,
+    "Name": "T10 Ref",
+    "Frequency": {
+      "StartExpr": "1",
+      "StopExpr": "20",
+      "StepExpr": "",
+      "NumPoints": 20,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    },
+    "Port1Z0Real": 50,
+    "Port1Z0Imag": 0,
+    "Port2Z0Real": 50,
+    "Port2Z0Imag": 0,
+    "Mesh": {
+      "MinCellsAcrossWidth": 6,
+      "EdgeCells": 3,
+      "EdgeFractionOfWidth": 0.03,
+      "EdgeGrowthRatio": 1.7,
+      "TruncationHeights": 20,
+      "TruncationTailCells": 12
+    },
+    "DispersionCorrection": false,
+    "Solver3D": "Emerge",
+    "AirBox": {
+      "XMin": {
+        "PaddingUm": 300
+      },
+      "XMax": {
+        "PaddingUm": 300
+      },
+      "YMin": {
+        "PaddingUm": 300
+      },
+      "YMax": {
+        "PaddingUm": 300
+      },
+      "ZMax": {
+        "PaddingUm": 300
+      }
+    },
+    "EMerge": {
+      "Quality": "Accurate",
+      "EdgeRefinement": 0.012,
+      "AdaptiveSweep": false,
+      "AdaptiveMesh": 0,
+      "SaveFieldsGHz": []
+    }
+  },
+  "SetupSource": {
+    "File": "../T10/3d/T10.c3d",
+    "Embedded": "Ref"
+  },
+  "ThreeDView": "{\n\t\u0022FormatVersion\u0022: 1,\n\t\u0022DbuPerMicron\u0022: 1000,\n\t\u0022DisplayUnit\u0022: \u0022Um\u0022,\n\t\u0022SnapDbu\u0022: 0,\n\t\u0022TechRef\u0022: \u0022../../tech/mmic-GaAs_2LM_100um.ctech\u0022,\n\t\u0022Objects\u0022: [],\n\t\u0022Instances\u0022: [\n\t\t{\n\t\t\t\u0022Name\u0022: \u0022U1\u0022,\n\t\t\t\u0022CellRef\u0022: \u0022..\u0022,\n\t\t\t\u0022View\u0022: \u0022Layout\u0022\n\t\t}\n\t],\n\t\u0022Ports\u0022: [\n\t\t{\n\t\t\t\u0022Number\u0022: 1,\n\t\t\t\u0022Name\u0022: \u0022P1\u0022,\n\t\t\t\u0022Kind\u0022: \u0022Lumped\u0022,\n\t\t\t\u0022Plane\u0022: \u0022XZ\u0022,\n\t\t\t\u0022Offset\u0022: -10000,\n\t\t\t\u0022Rect\u0022: {\n\t\t\t\t\u0022Min\u0022: [54529, 3000],\n\t\t\t\t\u0022Size\u0022: [13881, 100000]\n\t\t\t},\n\t\t\t\u0022Z0\u0022: \u002250\u0022,\n\t\t\t\u0022FromLayout\u0022: {\n\t\t\t\t\u0022Instance\u0022: \u0022U1\u0022,\n\t\t\t\t\u0022Port\u0022: 1,\n\t\t\t\t\u0022Taken\u0022: {\n\t\t\t\t\t\u0022Plane\u0022: \u0022XZ\u0022,\n\t\t\t\t\t\u0022Offset\u0022: -10000,\n\t\t\t\t\t\u0022Min\u0022: [54529, 3000],\n\t\t\t\t\t\u0022Size\u0022: [13881, 100000]\n\t\t\t\t}\n\t\t\t}\n\t\t},\n\t\t{\n\t\t\t\u0022Number\u0022: 2,\n\t\t\t\u0022Name\u0022: \u0022P2\u0022,\n\t\t\t\u0022Kind\u0022: \u0022Lumped\u0022,\n\t\t\t\u0022Plane\u0022: \u0022XZ\u0022,\n\t\t\t\u0022Offset\u0022: -10000,\n\t\t\t\u0022Rect\u0022: {\n\t\t\t\t\u0022Min\u0022: [-68410, 3000],\n\t\t\t\t\u0022Size\u0022: [13881, 100000]\n\t\t\t},\n\t\t\t\u0022Z0\u0022: \u002250\u0022,\n\t\t\t\u0022FromLayout\u0022: {\n\t\t\t\t\u0022Instance\u0022: \u0022U1\u0022,\n\t\t\t\t\u0022Port\u0022: 2,\n\t\t\t\t\u0022Taken\u0022: {\n\t\t\t\t\t\u0022Plane\u0022: \u0022XZ\u0022,\n\t\t\t\t\t\u0022Offset\u0022: -10000,\n\t\t\t\t\t\u0022Min\u0022: [-68410, 3000],\n\t\t\t\t\t\u0022Size\u0022: [13881, 100000]\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t],\n\t\u0022Look\u0022: {\n\t\t\u0022ShowEdges\u0022: true,\n\t\t\u0022ShowGrid\u0022: true,\n\t\t\u0022ShowOverlays\u0022: true,\n\t\t\u0022ShowPorts\u0022: true,\n\t\t\u0022ShowBoundaries\u0022: true,\n\t\t\u0022ShowImages\u0022: true,\n\t\t\u0022ShowProbes\u0022: true\n\t},\n\t\u0022Setups\u0022: [\n\t\t{\n\t\t\t\u0022FormatVersion\u0022: 1,\n\t\t\t\u0022Name\u0022: \u0022Ref\u0022,\n\t\t\t\u0022Frequency\u0022: {\n\t\t\t\t\u0022StartExpr\u0022: \u00221\u0022,\n\t\t\t\t\u0022StopExpr\u0022: \u002220\u0022,\n\t\t\t\t\u0022StepExpr\u0022: \u0022\u0022,\n\t\t\t\t\u0022NumPoints\u0022: 20,\n\t\t\t\t\u0022Mode\u0022: \u0022PointCount\u0022,\n\t\t\t\t\u0022Kind\u0022: \u0022Linear\u0022,\n\t\t\t\t\u0022StartUnit\u0022: \u0022GHz\u0022,\n\t\t\t\t\u0022StopUnit\u0022: \u0022GHz\u0022,\n\t\t\t\t\u0022StepUnit\u0022: \u0022GHz\u0022\n\t\t\t},\n\t\t\t\u0022Solver3D\u0022: \u0022Emerge\u0022,\n\t\t\t\u0022EMerge\u0022: {\n\t\t\t\t\u0022Quality\u0022: \u0022Accurate\u0022,\n\t\t\t\t\u0022AdaptiveSweep\u0022: false,\n\t\t\t\t\u0022AdaptiveMesh\u0022: 0,\n\t\t\t\t\u0022SaveFieldsGHz\u0022: [],\n\t\t\t\t\u0022EdgeRefinement\u0022: 0.012\n\t\t\t},\n\t\t\t\u0022AirBox\u0022: {\n\t\t\t\t\u0022XMin\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 300\n\t\t\t\t},\n\t\t\t\t\u0022XMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 300\n\t\t\t\t},\n\t\t\t\t\u0022YMin\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 300\n\t\t\t\t},\n\t\t\t\t\u0022YMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 300\n\t\t\t\t},\n\t\t\t\t\u0022ZMax\u0022: {\n\t\t\t\t\t\u0022PaddingUm\u0022: 300\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t]\n}",
+  "Geometry": {
+    "GeometryHash": "7e70720bd619d66a",
+    "MeshHash": "504e6ffe78c6e2c1",
+    "PortHash": "a7d5ecd383e2a6cb",
+    "ModelRevision": "EMerge 3.0.10",
+    "MeshSize": 17201,
+    "MeshUnit": "tetrahedra",
+    "Unknowns": 117222
+  }
+}
