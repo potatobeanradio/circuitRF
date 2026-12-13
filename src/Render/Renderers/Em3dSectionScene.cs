@@ -120,6 +120,14 @@ public sealed record Em3dScene(
     public IReadOnlyList<(Uv A, Uv B)> Marks { get; init; } = [];
     public IReadOnlyList<(Uv At, string Text)> MarkLabels { get; init; } = [];
 
+    /// <summary>brief-em3d-144 — the 3D view's surface field plots as colour bands (Em3dFieldBands), in the order the view draws them:
+    /// painted after any region fill and before every line. Only a picture of the view carries them.</summary>
+    public IReadOnlyList<Em3dSceneField> Fields { get; init; } = [];
+
+    /// <summary>brief-em3d-144 R-em3d144-6 — the mesh's boundary wireframe (Em3dMeshLines), one stroke per group colour: painted above
+    /// the fields and the fills. Only a picture of the view carries it.</summary>
+    public IReadOnlyList<Em3dMeshStroke> Mesh { get; init; } = [];
+
     /// <summary>The names of the objects this picture draws, regions then lines, in draw order.</summary>
     public IEnumerable<string> Objects =>
         Regions.Select(r => r.Object).Concat(Lines.Select(l => l.Object)).Distinct(StringComparer.Ordinal);

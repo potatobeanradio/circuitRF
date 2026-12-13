@@ -134,9 +134,13 @@ public static class FieldPicture
     /// brief-em3d-96 D3 — the legends stacked down the right, one below the next (8 px apart at scale 1), all one width — the
     /// widest's; a legend that would run past the bottom is not drawn, and the last one drawn ends with "+N more".
     /// </summary>
+    /// <para>brief-em3d-144 — <paramref name="drawText"/> draws each string instead of <c>canvas.DrawText</c>: the 3D view's vector picture
+    /// passes one that writes text as outlines.</para>
     public static void Paint(SKCanvas canvas, int width, int height, float scale, IReadOnlyList<FieldPictureLegend> legends,
-                             string? caption, bool dark, SKTypeface typeface, string? indicator = null)
+                             string? caption, bool dark, SKTypeface typeface, string? indicator = null,
+                             Action<string, float, float, SKFont, SKPaint>? drawText = null)
     {
+        drawText ??= (t, x, y, f, p) => canvas.DrawText(t, x, y, f, p);
         var ink = dark ? new SKColor(235, 235, 240) : new SKColor(30, 32, 38);
         var box = dark ? new SKColor(28, 30, 34, 215) : new SKColor(250, 250, 252, 225);
         using var font = new SKFont(typeface, 12 * scale);
@@ -160,7 +164,7 @@ public static class FieldPicture
                 float h = Height(lg, more);
                 canvas.DrawRoundRect(new SKRect(x0, y0, x0 + w, y0 + h), 4 * scale, 4 * scale, fill);
                 float y = y0 + pad + line * 0.8f;
-                if (lg.Lines.Count > 0) canvas.DrawText(lg.Lines[0], x0 + pad, y, font, text);
+                if (lg.Lines.Count > 0) drawText(lg.Lines[0], x0 + pad, y, font, text);
                 y += line * 0.4f;
                 var stops = lg.Map.Stops;
                 using var bar = new SKPaint
@@ -173,12 +177,12 @@ public static class FieldPicture
                 if (lg.Range is { } range)
                 {
                     string lo = FieldColorScale.G(range.Lo), hi = FieldColorScale.G(range.Hi);
-                    canvas.DrawText(lo, x0 + pad, y, font, text);
-                    canvas.DrawText(hi, x0 + pad + barW - font.MeasureText(hi), y, font, text);
+                    drawText(lo, x0 + pad, y, font, text);
+                    drawText(hi, x0 + pad + barW - font.MeasureText(hi), y, font, text);
                     y += line;
                 }
-                for (int i = 1; i < lg.Lines.Count; i++, y += line) canvas.DrawText(lg.Lines[i], x0 + pad, y, font, text);
-                if (more) canvas.DrawText(MoreLine(legends.Count - shown), x0 + pad, y, font, text);
+                for (int i = 1; i < lg.Lines.Count; i++, y += line) drawText(lg.Lines[i], x0 + pad, y, font, text);
+                if (more) drawText(MoreLine(legends.Count - shown), x0 + pad, y, font, text);
                 y0 += h + gap;
             }
             if (shown > 0) stackBottom = y0 - gap + IndicatorGap * scale;
@@ -188,14 +192,14 @@ public static class FieldPicture
             // R-em3d109-4b — small, in the legend's secondary text colour, right under the stack (alone in its corner with no legend)
             using var small = new SKFont(typeface, IndicatorSize * scale);
             using var secondary = new SKPaint { Color = ink.WithAlpha(IndicatorAlpha), IsAntialias = true };
-            canvas.DrawText(indicator, stackRight - small.MeasureText(indicator), stackBottom + IndicatorSize * scale, small, secondary);
+            drawText(indicator, stackRight - small.MeasureText(indicator), stackBottom + IndicatorSize * scale, small, secondary);
         }
         if (caption is { Length: > 0 })
         {
             float w = font.MeasureText(caption) + 2 * pad;
             float y0 = height - pad - line - pad;
             canvas.DrawRoundRect(new SKRect(pad, y0, pad + w, y0 + line + pad), 4 * scale, 4 * scale, fill);
-            canvas.DrawText(caption, 2 * pad, y0 + line * 0.85f, font, text);
+            drawText(caption, 2 * pad, y0 + line * 0.85f, font, text);
         }
     }
 

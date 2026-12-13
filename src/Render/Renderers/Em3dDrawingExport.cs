@@ -89,6 +89,10 @@ public sealed record Em3dPictureChrome
     public bool AxisIndicator { get; init; }
     /// <summary>The scale bar: its length in metres and its label, or null for none.</summary>
     public (double Metres, string Label)? ScaleBar { get; init; }
+
+    /// <summary>brief-em3d-144 R-em3d144-5 — the field's legends (top right) when a field is drawn: each the overlay's colour bar, its
+    /// range at the ends and its lines, as FieldPicture paints a picture's.</summary>
+    public IReadOnlyList<CircuitRF.Render.Scene3D.Fields.FieldPictureLegend> Legends { get; init; } = [];
 }
 
 /// <summary>
@@ -161,6 +165,8 @@ public static class Em3dDrawingExport
         return new Em3dOutlineOptions { Hidden = hidden, NonOccluding = through is { Count: > 0 } ? through : null };
     }
 
+    private static string? Join(string? a, string? b) => a is null ? b : b is null ? a : a + " " + b;
+
     /// <summary>"Section A–A · XZ at y = 1.2 mm" — lettered in order, as a drawing letters its cuts.</summary>
     public static string SectionTitle(int index, Em3dScene scene)
     {
@@ -205,12 +211,36 @@ public static class Em3dDrawingExport
                                             float maxSide = 720f, Em3dPictureWindow? window = null, Em3dPictureChrome? chrome = null,
                                             IReadOnlyDictionary<string, Scene3DTransparency>? transparency = null,
                                             IReadOnlyDictionary<string, CircuitRF.Design.ThreeD.C3dPlacedImage>? images = null,
-                                            IReadOnlyList<Scene3DPlacedFaceImage>? faceImages = null, Em3dPictureMarks? marks = null)
+                                            IReadOnlyList<Scene3DPlacedFaceImage>? faceImages = null, Em3dPictureMarks? marks = null,
+                                            IReadOnlyList<Em3dPictureField>? fields = null, Em3dPictureMesh? mesh = null,
+                                            Em3dSectionPlane? section = null)
     {
         var request = new Em3dDrawingRequest { Hidden = hidden, ObjectTransparency = transparency };
         var shown = Without(problem, omit);
-        var scene = Em3dSectionScene.Outline(shown, projection,
-                                             OutlineOptions(request.Hidden, request.ObjectTransparency, request.TransparentObjectsOcclude), out string? note);
+        // brief-em3d-144 — a field plot is drawn over the lines behind it, as the view draws it: an opaque plot hides the edges and the mesh
+        // behind it (Surfaces), and the objects the plots stand in for are left out of the lines as the view leaves them out
+        var covered = fields is { Count: > 0 } ? Em3dFieldBands.Covered(fields) : new HashSet<string>();
+        var options = OutlineOptions(request.Hidden, request.ObjectTransparency, request.TransparentObjectsOcclude) with
+        {
+            Section = section,
+            Surfaces = fields is { Count: > 0 } ? Em3dFieldBands.Surfaces(fields, section) : [],
+        };
+        var scene = Em3dSectionScene.Outline(covered.Count > 0 ? Without(shown, covered) : shown, projection, options, out string? note,
+                                             out var occlusion);
+        // the field plots as colour bands and the mesh as lines, hidden by what hides the lines, kept to the window when there is one
+        (Uv, Uv)? frame = window is { HalfWidth: > 0, HalfHeight: > 0 } fw
+            ? (new Uv(fw.Centre.U - fw.HalfWidth, fw.Centre.V - fw.HalfHeight), new Uv(fw.Centre.U + fw.HalfWidth, fw.Centre.V + fw.HalfHeight))
+            : null;
+        if (fields is { Count: > 0 })
+        {
+            scene = scene with { Fields = Em3dFieldBands.Build(fields, occlusion, frame, out string? fieldNote) };
+            note = Join(note, fieldNote);
+        }
+        if (mesh is { Lines.Length: > 0 })
+        {
+            scene = scene with { Mesh = Em3dMeshLines.Build(mesh, occlusion, frame, out string? meshNote) };
+            note = Join(note, meshNote);
+        }
         scene = scene with { Images = [.. Em3dSceneImages.Of(shown, images, projection.Project),
                                        .. Em3dSceneImages.OfFaces(faceImages ?? [], projection.Project, omit)] };
         if (marks is not null)

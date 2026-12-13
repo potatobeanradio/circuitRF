@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Render;
 using CircuitRF.Render.Scene3D;
+using CircuitRF.Render.Scene3D.Fields;
 using CircuitRF.Ui.Clipboard;
 using CircuitRF.Ui.ThreeD;
 using CircuitRF.Ui.Viewer3D;
@@ -99,6 +100,17 @@ public static class Viewer3DVectorExport
         return new Em3dPictureWindow(CameraProjection(vm).Project(new Point3(x, y, z)), half * aspect, half);
     }
 
+    /// <summary>brief-em3d-144 R-em3d144-8 — the plane the view cuts its solids on (View.Clip: the toolbar's, or the mesh plane's while
+    /// it shows), in world metres; null when nothing is cut.</summary>
+    internal static Em3dSectionPlane? Section(Viewer3DViewModel vm)
+    {
+        var clip = vm.View.Clip;
+        if (!clip.Enabled) return null;
+        var e = clip.Equation;
+        var (ox, oy, oz) = vm.Scene.Origin;
+        return new Em3dSectionPlane(new Point3(e.X, e.Y, e.Z), e.W - (e.X * ox + e.Y * oy + e.Z * oz));
+    }
+
     /// <summary>The page's longer side, in points (≈10 in, the size a pasted picture lands at).</summary>
     private const float MaxSide = 720f;
 
@@ -121,15 +133,27 @@ public static class Viewer3DVectorExport
             AxisIndicator = vm.ShowAxisIndicator,
             ScaleBar = vm.ShowScaleLegend && bar > 0 ? (bar, vm.FormatLength(bar)) : null,
         };
-        return Em3dDrawingExport.Picture(problem, CameraProjection(vm), Colours(vm.Scene), theme, HiddenNames(vm), maxSide: MaxSide,
-                                         window: window, chrome: chrome, transparency: Transparencies(vm.Scene), images: vm.Scene.PlacedImages,
-                                         faceImages: vm.Scene.PlacedFaceImages, marks: vm.EditHost?.PictureMarks());
+        // brief-em3d-144 — the surface plots at the phase on screen, and their colour bars when one is drawn
+        var fields = vm.VectorFields();
+        var picture = Em3dDrawingExport.Picture(problem, CameraProjection(vm), Colours(vm.Scene), theme, HiddenNames(vm), maxSide: MaxSide,
+                                                window: window, chrome: chrome, transparency: Transparencies(vm.Scene), images: vm.Scene.PlacedImages,
+                                                faceImages: vm.Scene.PlacedFaceImages, marks: vm.EditHost?.PictureMarks(), fields: fields,
+                                                mesh: vm.ShowMesh && vm.MeshOverlay.Lines.Length + vm.SectionOverlay.Lines.Length > 0
+                                                    ? new Em3dPictureMesh(vm.MeshOverlay.Lines, vm.Scene.Origin) { Section = vm.SectionOverlay.Lines }
+                                                    : null,
+                                                section: Section(vm));
+        if (picture.Scene.Fields.Count > 0 && vm.FieldLegendVisible)
+            picture = picture with
+            {
+                Chrome = chrome with { Legends = [.. vm.FieldLegendGroups.Select(g => new FieldPictureLegend(g.Lines, g.Map, g.Scale))] },
+            };
+        return picture;
     }
 
     public static MenuItem CopyItem(Control pane, Func<Viewer3DViewModel?> vm, Action<string> report)
     {
         var item = new MenuItem { Header = CopyHeader };
-        ToolTip.SetTip(item, "The view as lines — silhouettes and sharp edges, hidden edges removed — framed as the view is, for a document or a slide. On Windows it pastes as a metafile.");
+        ToolTip.SetTip(item, "The view as lines — silhouettes and sharp edges, hidden edges removed — with its field plots as colour bands and the mesh when it shows, cut on the clip plane and framed as the view is, for a document or a slide. On Windows it pastes as a metafile.");
         item.Click += async (_, _) => { if (vm() is { } v) await CopyAsync(pane, v, report); };
         return item;
     }
@@ -178,7 +202,9 @@ public static class Viewer3DVectorExport
             transfer.Add(item);
             await clipboard.SetDataAsync(transfer);
         }
+        int plots = picture.Scene.Fields.Count;
         report($"Copied the view as vector ({picture.Scene.Lines.Count:N0} lines, " +
+               (plots > 0 ? $"{plots} field plot{(plots == 1 ? "" : "s")}, " : "") +
                (vm.View.Camera.Projection == Projection3D.Perspective ? "perspective" : "orthographic") + ", hidden edges removed)." +
                (picture.Note is { } note ? " " + note : ""));
     }
@@ -186,7 +212,7 @@ public static class Viewer3DVectorExport
     public static MenuItem ExportItem(Func<Window?> owner, Control pane, Func<Viewer3DViewModel?> vm, Func<string> documentPath, Action<string> report)
     {
         var item = new MenuItem { Header = ExportHeader };
-        ToolTip.SetTip(item, "The view as lines, to an SVG or PDF file.");
+        ToolTip.SetTip(item, "The view as lines, with its field plots as colour bands and the mesh when it shows, to an SVG or PDF file.");
         item.Click += async (_, _) => { if (owner() is { } w && vm() is { } v) await ExportAsync(w, pane, v, documentPath(), report); };
         return item;
     }

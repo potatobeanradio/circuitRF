@@ -18,7 +18,7 @@
 // has every viewer multiply in, but not every viewer does: one drew the field white. A base-colour texture every viewer reads, and
 // interpolating u is interpolating the VALUE, as the view does, not two colours. The view maps the value per fragment of the
 // interpolated CHANNELS, so each field triangle is still subdivided — its channels interpolated as the GPU interpolates them — until
-// no edge spans more than 1/16 of the range, at most four levels.
+// no edge spans more than 1/16 of the range, at most four levels (FieldSubdivision, the rule the vector picture uses too).
 //
 // LIGHTS. glTF's core has none, and the realistic view lights with an environment that no widely read extension carries. A
 // renderer that lights only with the file's own lights (a viewer's photoreal mode) drew the model black. So the file carries three
@@ -564,16 +564,11 @@ public static class GltfExport
         {
             var q = field.Quantity;
             var map = ColorMap3D.For(q);
-            int channels = q.Array.Components * (q.Array.IsComplex ? 2 : 1);
             var positions = new List<Vector3>();
             var uvs = new List<Vector2>();
-            long capped = 0;
-            var v = field.Vertices;
-            for (int t = 0; t + 2 < v.Length; t += 3)
-            {
-                if ((t & 0xFFF) == 0) ct.ThrowIfCancellationRequested();
-                capped += Split(Corner(v[t]), Corner(v[t + 1]), Corner(v[t + 2]), 0);
-            }
+            // brief-em3d-144 R-em3d144-1 — the subdivision is FieldSubdivision's, shared with the 3D view's vector picture
+            long capped = FieldSubdivision.Subdivide(field.Vertices, q, field.Scale, field.PhaseRad, FieldSpan, FieldLevels,
+                                                     (a, b, c) => { Emit(a); Emit(b); Emit(c); }, ct);
 
             int position = _glb.Vec3(positions, bounds: true);
             int uv = _glb.Vec2(uvs);
@@ -606,48 +601,10 @@ public static class GltfExport
             Node(new JsonObject { ["name"] = field.Name, ["mesh"] = _meshes.Count - 1 }, _root);
             return (positions.Count / 3, capped);
 
-            // a corner: its position and its channels, as FieldView.Pack laid them out (real parts, then imaginary)
-            double[] Corner(in FieldVertex f)
+            void Emit(FieldCorner c)
             {
-                var c = new double[3 + channels];
-                c[0] = f.X; c[1] = f.Y; c[2] = f.Z;
-                int comps = q.Array.Components;
-                c[3] = f.R0;
-                if (comps == 3) { c[4] = f.R1; c[5] = f.R2; }
-                if (q.Array.IsComplex)
-                {
-                    c[3 + comps] = f.I0;
-                    if (comps == 3) { c[3 + comps + 1] = f.I1; c[3 + comps + 2] = f.I2; }
-                }
-                return c;
-            }
-
-            double At(double[] c) => field.Scale.Position(q.Evaluate(c.AsSpan(3), field.PhaseRad));
-
-            double[] Mid(double[] a, double[] b)
-            {
-                var m = new double[a.Length];
-                for (int i = 0; i < m.Length; i++) m[i] = 0.5 * (a[i] + b[i]);
-                return m;
-            }
-
-            long Split(double[] a, double[] b, double[] c, int level)
-            {
-                double ta = At(a), tb = At(b), tc = At(c);
-                double span = Math.Max(Math.Abs(ta - tb), Math.Max(Math.Abs(tb - tc), Math.Abs(tc - ta)));
-                if (span > FieldSpan && level < FieldLevels)
-                {
-                    var ab = Mid(a, b); var bc = Mid(b, c); var ca = Mid(c, a);
-                    return Split(a, ab, ca, level + 1) + Split(ab, b, bc, level + 1) + Split(ca, bc, c, level + 1) + Split(ab, bc, ca, level + 1);
-                }
-                Emit(a, ta); Emit(b, tb); Emit(c, tc);
-                return span > FieldSpan ? 1 : 0;
-            }
-
-            void Emit(double[] c, double t)
-            {
-                positions.Add(new Vector3((float)c[0], (float)c[1], (float)c[2]));
-                uvs.Add(new Vector2(MapU(t), 0.5f));
+                positions.Add(new Vector3((float)c.X, (float)c.Y, (float)c.Z));
+                uvs.Add(new Vector2(MapU(c.T), 0.5f));
             }
         }
 

@@ -219,9 +219,10 @@ public static class WindowCapture
                 if (substitute is null) notes.Add($"The 3D view could not be drawn as lines: {why}");
                 else
                 {
+                    // brief-em3d-144 — the field plots are drawn as colour bands and the mesh as lines; the view's own field, drawn with no
+                    // plot, is not
                     var left = new List<string>();
-                    if (vm.FieldDrawn.Vertices.Length > 0) left.Add("field plot");
-                    if (vm.MeshOverlay.Lines.Length > 0) left.Add("mesh");
+                    if (vm.FieldDrawn.Vertices.Length > 0 && vm.VectorFields().Count == 0) left.Add("field");
                     if (left.Count > 0)
                         notes.Add($"The 3D view's {string.Join(" and ", left)} cannot be drawn as lines and {(left.Count > 1 ? "were" : "was")} " +
                                   $"left out; {ThreeDSettingPath} ▸ Picture draws {(left.Count > 1 ? "them" : "it")}.");

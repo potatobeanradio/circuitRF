@@ -1153,6 +1153,19 @@ An object given a [transparency](#transparency) above 0 **hides nothing** in a v
 behind it are drawn as solid lines, as seeing through it means on paper, while it keeps its own edges. A section fills
 it at its transparency.
 
+*Copy as Vector* and *Export as Vector…* also draw what the view shows of a solved model:
+
+- **Field plots**, surface and clip-plane alike, as **32 bands of colour**, each the colour map's colour at the middle
+  of its band, with the hidden parts removed as edges are. An opaque plot is solid, with no gaps between its bands; a
+  plot given a transparency draws each band at it. The plot's colour bar is drawn where the view shows it. An opaque
+  plot hides the edges behind it, and an object it is drawn on in place of is left out, as the view leaves it out.
+- **The mesh**, when it is showing, as thin lines in the view's colours with the hidden ones removed. A very fine mesh
+  is left out, and the message after the copy says so.
+- **The clip plane**: what the view cuts away is left out of the lines and the surface plots. A clip-plane plot is never
+  cut, and the mesh is drawn whole, as the view draws them.
+
+A model too large to work out what is hidden leaves its plots and mesh out, and the message says so.
+
 Every picture carries what the toolbar's middle group shows: the **axis indicator**, the **drawing grid** and
 the **scale legend** (the scale bar, bottom right; also *3D ▸ View ▸ Scale Legend*) — turn one off and it
 leaves the pictures too. *Copy* and *Export Picture…* also keep a measurement with its numbers and the

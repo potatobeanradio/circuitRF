@@ -16,6 +16,7 @@
 using System.Globalization;
 using System.Text;
 using CircuitRF.Engine.Em3d;
+using CircuitRF.Render.Scene3D;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -81,6 +82,10 @@ public static class Em3dDrawingSheet
                 Grow(l.A.U, l.A.V + l.WidthM / 2); Grow(l.A.U, l.A.V - l.WidthM / 2);
             }
         }
+        // brief-em3d-144 — a field plot's bands (band 0 of a nested plot is all of it; an exact plot's are its pieces)
+        foreach (var f in scene.Fields)
+            foreach (var b in f.Nested ? f.Bands.Take(1) : f.Bands)
+                foreach (var ring in b.Rings) foreach (var q in ring) Grow(q.U, q.V);
         if (double.IsInfinity(u0)) return (scene.FrameMin, scene.FrameMax);
         return (new Uv(u0, v0), new Uv(u1, v1));
     }
@@ -311,6 +316,10 @@ public static class Em3dDrawingSheet
             }
             text.Color = ink;
         }
+        // brief-em3d-144 R-em3d144-5 — the field's colour bars, top right, as the overlay draws them; text as outlines when asked
+        if (chrome.Legends.Count > 0)
+            CircuitRF.Render.Scene3D.Fields.FieldPicture.Paint(canvas, (int)Math.Round(w), (int)Math.Round(h), k, chrome.Legends, null, false,
+                SkiaFonts.PlexRegular, drawText: (t, x, y, f, paint) => Em3dText.Draw(canvas, textAsPaths, t, x, y, SKTextAlign.Left, f, paint));
         if (chrome.ScaleBar is { } bar && scale > 0)
         {
             float len = (float)(bar.Metres * scale);
@@ -373,6 +382,40 @@ public static class Em3dDrawingSheet
             stroke.StrokeWidth = 0.75f;
             stroke.PathEffect = null;
             canvas.DrawPath(path, stroke);
+        }
+
+        // brief-em3d-144 R-em3d144-4 — the field plots, after the fills and under every line, so the objects' edges stay on top
+        foreach (var f in scene.Fields)
+            foreach (var band in f.Bands)
+            {
+                using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
+                foreach (var ring in band.Rings) if (ring.Count >= 3) path.AddPoly([.. ring.Select(Map)], close: true);
+                if (cull && !path.Bounds.IntersectsWithInclusive(rect)) continue;
+                fill.Color = band.Colour.WithAlpha(f.Alpha);
+                canvas.DrawPath(path, fill);
+            }
+
+        // R-em3d144-6 — the mesh, above the fields and fills: one path per group colour, the first group's ink swapped for the variant
+        if (scene.Mesh.Count > 0)
+        {
+            using var thin = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Em3dMeshLines.Stroke,
+                                           StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+            var (lr, lg, lb) = MeshOverlay.LightInk; var (dr, dg, db) = MeshOverlay.DarkInk;
+            SKColor light = new(lr, lg, lb), dark = new(dr, dg, db);
+            foreach (var m in scene.Mesh)
+            {
+                using var path = new SKPath();
+                foreach (var line in m.Polylines)
+                {
+                    if (line.Count < 2) continue;
+                    path.MoveTo(Map(line[0]));
+                    for (int i = 1; i < line.Count; i++) path.LineTo(Map(line[i]));
+                }
+                if (cull && !path.Bounds.IntersectsWithInclusive(rect)) continue;
+                thin.Color = style.Variant == ColorVariant.Dark && m.Colour == light ? dark
+                           : style.Variant != ColorVariant.Dark && m.Colour == dark ? light : m.Colour;
+                canvas.DrawPath(path, thin);
+            }
         }
 
         foreach (var l in scene.Lines)

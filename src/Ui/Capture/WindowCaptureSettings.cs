@@ -36,7 +36,8 @@ public enum WindowCapture3D
     /// <summary>What the screen shows — shading, transparency, field plots, mesh — as an embedded picture.</summary>
     Picture,
 
-    /// <summary>The view as lines (silhouettes and sharp edges, hidden edges removed): vector, but no field plot or mesh.</summary>
+    /// <summary>The view as lines (silhouettes and sharp edges, hidden edges removed), its field plots as colour bands and its mesh
+    /// as lines (brief-em3d-144): all vector.</summary>
     Lines,
 }
 

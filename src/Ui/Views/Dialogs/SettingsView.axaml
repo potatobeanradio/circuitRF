@@ -307,7 +307,7 @@
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="3D views:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Name="Capture3DCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
-                                          ToolTip.Tip="Picture: a 3D view as the screen shows it, shading, field plots and mesh included, as an image inside the vector copy. Lines: the view's edges as vector lines, hidden edges removed, without field plots or mesh."/>
+                                          ToolTip.Tip="Picture: a 3D view as the screen shows it, shading, field plots and mesh included, as an image inside the vector copy. Lines: the view as vector lines, hidden edges removed, with its field plots as bands of colour and its mesh."/>
                                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Shortcut:" FontSize="12" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Row="3" Grid.Column="1" Name="CaptureShortcutText" FontSize="12" VerticalAlignment="Center"/>
                                 </Grid>

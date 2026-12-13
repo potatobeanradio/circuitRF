@@ -6023,3 +6023,76 @@ exactly what the current tree draws (zoomed-out-z e7be3a…, dark ZY 7ca48b…),
 The goldens and their theory were removed; the zoom test compares Auto with Normal at the default zoom instead, which
 holds on every platform.
 
+
+## Field plots, the mesh and the section plane in the 3D view's vector picture (2026-12-13)
+
+brief-em3d-144. *Copy as Vector*, *Export as Vector…* and Copy Window's *Lines* draw the view's field plots as colour
+bands, the mesh as lines, and cut on the view's clip plane. Findings worth keeping:
+
+**Perspective vector pictures hid near edges behind far faces.** `Em3dProjection.Depth` in perspective returned
+`Toward·e − f²/ahead`, which DEcreases toward the eye, while every caller treats a larger depth as nearer. Orthographic
+was right, so only the GUI's perspective vector picture (`WithEye`) was affected — `render --field` and Export Drawing
+are always orthographic. It is now `Toward·e − 2f + f²/ahead`: affine in 1/distance, increasing toward the eye, and
+equal to the orthographic depth at the focal distance. Every orthographic outline is byte-identical before and after;
+every perspective one changes (the Wilkinson example went from 16 drawn edges to 790 — before, the slab's underside
+hid its traces). Found by gate 3's perspective case: a field leaked out from under a box.
+
+**A plot's covered objects must not occlude it.** A surface plot is drawn on the SOLVER mesh's tessellation, which on
+a curved object lies up to a sagitta off `Em3dTessellation`'s (24 facets against 32 on a via barrel). Tested against
+its own object the plot speckles into stripes. The view never meets this because it does not draw an object a plot
+stands in for (`FieldLayer.Covered`, `Scene3DFramePlan.FieldCovered`); the picture does the same, leaving the covered
+objects out of the occluders and putting every OPAQUE plot's own triangles in (`Em3dOcclusion.Variant`). A transparent
+plot hides nothing, as a transparent object hides nothing. Its covered object's edges are still drawn, over the bands.
+
+**A plot is drawn over the lines behind it, as the view draws it.** The first version drew every line after every fill,
+so a bond wire behind a temperature slice, and a via inside a board under a surface plot, showed through it. An opaque
+plot's own triangles are now among the outline's occluders (`Em3dOutlineOptions.Surfaces`), so the edges and the mesh
+behind it are removed by the same hidden-edge test, and the lines in front of it stay. Painting the plots last instead
+would have been wrong: it would cover the wires that pass in front of the slice. The objects the plots stand in for are
+left out of the lines too, unless a plot is see-through — the GPU's rule (`Scene3DFramePlan.IsDrawn`,
+`FieldShowsThrough`) — so a model a surface plot covers whole copies with no outline at all, as the view shows it.
+
+**Half-hidden triangles leave hairs; a band drops what is thinner than 1e-4 of the picture.** A triangle partly hidden is
+split in four up to four times and each piece kept or dropped by its centroid. On a long, thin bond-wire triangle, and on
+a slice where wires cross in front of it, that left thousands of islands and holes 0.001-0.03 pt wide along every edge
+where one thing hides another: 90 % of the points in a band, none of the picture. A slice behind seven wires wrote
+13.2 MB. Each band's union now goes through a `PolyTree64` and drops any island or hole whose mean width (2·area /
+perimeter) is under `Em3dFieldBands.MinWidth` = 1e-4 of the picture, 0.07 pt on a 720 pt page. A dropped island takes
+its holes with it, and a dropped hole the islands inside it, so the bands still paint even-odd. The same slice writes
+1.45 MB in 2.1 s, down from 2.7 s, because the nested unions no longer carry the hairs. The die-to-heatsink plot went
+from 2.6 MB to 433 kB.
+
+**Bands, not interpolated colour.** The plot is subdivided exactly as glTF subdivides it (`FieldSubdivision`, shared;
+glTF bytes unchanged), at a span of 1/32, and each projected triangle is cut into the 32 bands of the range. An opaque
+plot is drawn as NESTED fills (band k covers bands k…31) so no anti-aliasing seam can show the background between two
+bands; a transparent one draws exact bands, as nesting would stack its alpha. Gate 6: 100,352 field triangles give
+32 bands in 41 paths, 1.02 MB of SVG, 0.8 s.
+
+**Svg.Skia is not in Ui.Tests.** Version 5.2.1 brings SkiaSharp 4.148 into a project pinned at 3.119, so the gate
+tests rasterise through `Em3dVectorPicture.Png` (the same SKPicture the SVG is written from) and the SVG itself was
+checked with Svg.Skia outside the suite: at 4×, 1,746,362 pixels inside an opaque plot, none of them not opaque.
+
+**The mesh cap is in edges, measured.** Joined into polylines per colour, a boundary edge costs ~15.7 bytes of SVG
+(30,200 edges 0.47 MB, 120,400 1.89 MB, 270,600 4.26 MB; ~32 unjoined). `Em3dMeshLines.MaxEdges` = 400,000 is
+~6.3 MB at worst. Over it the mesh is left out with a note. The die-to-heatsink mesh (541,993 tetrahedra, 76,648
+boundary triangles) copies at 4.0 MB.
+
+**The section plane: go.** The spike clipped every part's triangles to the kept side (n·p + d ≤ 0, a vertex on the
+plane kept, as the shader keeps it) before the feature edges and the occluders. A cut edge's point is computed from its
+ends in index order, so the two triangles sharing it agree. **Left open, not capped.** The view builds no cap: a cut
+solid shows its own back faces flat, so the cut READS as capped, and the hidden-edge test on the open mesh draws the
+cut's outline as the boundary the clip leaves, while the back faces still hide what lies behind them. A real cap was
+tried and dropped: it hid a via inside a cut substrate that the view shows, and the clip-plane plot's slice — drawn a
+nudge of 1e-4 of the scene behind the section plane, far beyond the hidden-edge tolerance — vanished under it. Cost:
+nothing measurable. On every shipped `.c3d`, cut at mid-y, the largest (*Test Pad Capacitance ▸ As built*, 4,752
+triangles) outlines in 0.02 s cut or uncut, far below the 400,000-triangle budget; a cut removes triangles about as
+often as it adds them.
+
+**What the plane cuts follows the shader, not a rule.** `fs_field` skips the clip for a ClipPlane plot's slice
+(`fmode.w`), so the picture never cuts one (`Em3dPictureField.Unclipped`) while it cuts every surface plot.
+`fs_line` never tests the plane, so the view draws the whole wireframe — the removed side's too — and so does the
+picture, with the section edges (`MeshOverlay.Section`) added under the same cap. Gate 9:
+`Em3dVectorFieldTests.Gate9_…`.
+
+**Copy Window copies a planar layout's mesh as vector already** (`--clay … --planar-mesh … --build-mesh
+--window-capture`: no image in the SVG, the mesh one 245 kB path), so nothing was owed there.

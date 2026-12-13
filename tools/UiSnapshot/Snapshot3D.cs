@@ -33,6 +33,10 @@ using CircuitRF.Ui.Viewer3D;
 // editor's DrawClick. Before the second click the pick is written to <out>.pick.png (the rubber band from the first point to the
 // second, over the GPU's pixels); the final picture is the view the command leaves: the plot, the clip plane and the camera.
 // --undo then undoes once more and writes <out>.undo.png. Like --select it starts the headless platform for the overlay.
+//
+// --vector <out.svg|.pdf> (brief-em3d-144) also writes Copy as Vector's picture of the same view — lines, surface field plots and
+// (when --mesh shows it) the mesh — so the vector picture can be set beside the GPU's. --clip axis:fraction[:flip] turns the view's
+// clip plane on first.
 internal static class Snapshot3D
 {
     public static int Run(string[] args)
@@ -41,7 +45,7 @@ internal static class Snapshot3D
         bool undo = false;
         bool live = false;
         bool mesh = false;
-        string? meshPlane = null;
+        string? meshPlane = null, vector = null, clip = null;
         int w = 1200, h = 800;
         bool realistic = false, fit = false, list = false;
         bool? ortho = null;
@@ -79,6 +83,8 @@ internal static class Snapshot3D
                 case "--undo": undo = true; break;
                 case "--mesh": mesh = true; break;
                 case "--mesh-plane" when i + 1 < args.Length: meshPlane = args[++i]; break;
+                case "--vector" when i + 1 < args.Length: vector = args[++i]; break;
+                case "--clip" when i + 1 < args.Length: clip = args[++i]; break;
                 default: Console.Error.WriteLine($"unknown option {args[i]}"); return 2;
             }
         }
@@ -195,6 +201,33 @@ internal static class Snapshot3D
                 Console.WriteLine($"Tip: {vm.Viewer.MeshTip}");
                 Console.WriteLine($"{vm.Viewer.MeshText} | plane: {vm.Viewer.MeshPlaneText} | section lines: {vm.Viewer.SectionOverlay.Lines.Length / 2}");
                 Console.WriteLine($"Stale: {vm.Viewer.MeshStaleText ?? "(current)"}");
+            }
+
+            // brief-em3d-144 — --clip axis:fraction[:flip] turns the toolbar's clip plane on (x, y, z or view; the fraction 0-1 across the
+            // scene along it, as the slider places it), so the vector picture's section can be set beside the GPU's.
+            if (clip is not null)
+            {
+                var cp = clip.Split(':');
+                vm.Viewer.ClipAxis = Enum.Parse<ClipAxis3D>(cp[0], ignoreCase: true);
+                vm.Viewer.ClipPosition = double.Parse(cp[1], CultureInfo.InvariantCulture);
+                vm.Viewer.ClipFlip = cp.Length > 2 && cp[2] == "flip";
+                vm.Viewer.ClipEnabled = true;
+                var settle = Stopwatch.StartNew();
+                while (settle.ElapsedMilliseconds < 1000) { while (posted.TryDequeue(out var job)) job(); Thread.Sleep(20); }
+            }
+
+            // brief-em3d-144 — --vector <out.svg|.pdf>: Copy as Vector's picture of the same view (Viewer3DVectorExport.Picture), the pane
+            // the picture's size, beside the GPU's
+            if (vector is not null)
+            {
+                var watch = Stopwatch.StartNew();
+                var lines = CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.Picture(vm.Viewer, w, h, out string? whyNot);
+                if (lines is null) { Console.Error.WriteLine($"no vector picture: {whyNot}"); return 1; }
+                if (vector.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(vector, lines.Pdf());
+                else File.WriteAllText(vector, lines.Svg());
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Vector: {lines.Scene.Lines.Count:N0} lines, {lines.Scene.Fields.Count} field plot(s) ({lines.Scene.Fields.Sum(f => f.Bands.Count)} bands), " +
+                    $"{new FileInfo(vector).Length / 1024.0:N0} kB, {watch.Elapsed.TotalSeconds:N1} s{(lines.Note is { } n ? " — " + n : "")}"));
             }
 
             bool overlay = select is not null || section is not null;
