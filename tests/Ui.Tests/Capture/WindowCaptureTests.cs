@@ -173,6 +173,22 @@ public class WindowCaptureTests
     }
 
     [Fact]
+    public void ARunInAPlatformFont_IsSetInDejaVu_WhenDejaVuHasItsCharacters()
+    {
+        // Inter has no "▸", so the platform draws it in a font of its own choosing; a run no substitute covers is left alone
+        const string svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+            <text font-family="Some Platform Font" font-size="12" x="0" y="10">▸</text>
+            <text font-family="Some Platform Font" font-size="12" x="20" y="10">漢</text>
+            </svg>
+            """;
+        string embedded = WindowCaptureDocument.WithFonts(svg, WindowCaptureFonts.Resolve);
+        var families = Regex.Matches(embedded, @"<text[^>]*font-family=""([^""]+)""").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(["DejaVu Sans", "Some Platform Font"], families);
+        Assert.Contains("@font-face{font-family:\"DejaVu Sans\"", embedded);
+    }
+
+    [Fact]
     public void CaptureScope_RestoresTheFlag_EvenWhenTheCaptureThrows()
     {
         Assert.False(UiArtworkGenerator.HeadlessCapture);
@@ -201,9 +217,9 @@ public class WindowCaptureTests
     public void Settings_DefaultWhenUnset_RoundTrip_AndTheCombosMatchTheEnums()
     {
         Assert.Equal(WindowCaptureSettings.Default, WindowCaptureSettings.From(new AppPreferences()));
-        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Svg, WindowCaptureText.Text, WindowCapture3D.Picture),
+        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Svg, WindowCaptureText.Text, WindowCapture3D.FilledLines),
                      WindowCaptureSettings.From(new AppPreferences(), windows: false));
-        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Emf, WindowCaptureText.Text, WindowCapture3D.Picture),
+        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Emf, WindowCaptureText.Text, WindowCapture3D.FilledLines),
                      WindowCaptureSettings.From(new AppPreferences(), windows: true));
 
         // EMF forces outlines but keeps the saved Text choice for when SVG or PDF is chosen again; saved on Windows and
@@ -217,16 +233,27 @@ public class WindowCaptureTests
         {
             WindowCaptureFormat = WindowCaptureFormat.Pdf,
             WindowCaptureText = WindowCaptureText.Outlines,
-            WindowCapture3D = WindowCapture3D.Lines,
+            WindowCapture3D = WindowCapture3D.FilledLines,
+            WindowCaptureFieldBands = 64,
         };
         var back = JsonSerializer.Deserialize<AppPreferences>(JsonSerializer.Serialize(prefs))!;
         Assert.Equal(WindowCaptureSettings.From(prefs), WindowCaptureSettings.From(back));
+        Assert.Equal(64, WindowCaptureSettings.From(back).FieldBands);
+        Assert.Equal(WindowCapture3D.FilledLines, WindowCaptureSettings.From(back).ThreeD);
+        // a band count the combo does not offer (a hand-edited file) reads as the default
+        Assert.Equal(CircuitRF.Render.Em3dFieldBands.Count, WindowCaptureSettings.From(new AppPreferences { WindowCaptureFieldBands = 7 }).FieldBands);
 
         // The combos are positional: row i is ordinal i.
         Assert.Equal(Enum.GetNames<WindowCaptureFormat>().Select(n => n.ToUpperInvariant()), SettingsView.WindowCaptureChoices.FormatFor(windows: true));
         Assert.Equal(["SVG", "PDF"], SettingsView.WindowCaptureChoices.FormatFor(windows: false));
         Assert.Equal(Enum.GetNames<WindowCaptureText>(), SettingsView.WindowCaptureChoices.Text);
-        Assert.Equal(Enum.GetNames<WindowCapture3D>(), SettingsView.WindowCaptureChoices.ThreeD);
+        // the 3D combo has its own order, best first: each row names its value, every value has a row, and the saved numbers are fixed
+        Assert.Equal(SettingsView.WindowCaptureChoices.ThreeDOrder.Select(v => v.ToString()),
+                     SettingsView.WindowCaptureChoices.ThreeD.Select(r => r.Replace(" ", "")));
+        Assert.Equal(Enum.GetValues<WindowCapture3D>().Order(), SettingsView.WindowCaptureChoices.ThreeDOrder.Order());
+        Assert.Equal([0, 1, 2], new[] { (int)WindowCapture3D.Bitmap, (int)WindowCapture3D.Lines, (int)WindowCapture3D.FilledLines });
+        Assert.Equal(WindowCapture3D.FilledLines, SettingsView.WindowCaptureChoices.ThreeDOrder[0]);
+        Assert.Equal(CircuitRF.Render.Em3dFieldBands.Choices.Select(b => b.ToString()), SettingsView.WindowCaptureChoices.Bands);
     }
 
     [Theory]

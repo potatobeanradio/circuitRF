@@ -429,16 +429,7 @@ an impedance for each new port number in the ones it has. An impedance set in a 
 <p><strong>Default Ruler Size Mode</strong>, Fixed by default, is the size mode a ruler starts in when it is placed. A Fixed
 ruler's readout is the same size on screen at every zoom; a Scaled one is a height in the layout and grows and
 shrinks with the artwork. Rulers already placed keep their own mode, which the Properties panel changes.</p>
-<h3 id="units">Units</h3>
-<p><strong>Length</strong> and <strong>Frequency</strong>, <em>Automatic</em> by default, are the units circuitRF uses for anything new. A preferred
-length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
-CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
-Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
-fields of <strong>Create Schematic from Artwork</strong> show. Either one changes only how a value is shown: no stored number
-and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
-can still choose its own. <em>Automatic</em> takes the technology's unit for length and, for frequency, the unit that
-suits each value.</p>
-<h3 id="gerber-import">Gerber Import</h3>
+<p>The last two settings in the box are for importing Gerber and board files.</p>
 <p><strong>Coalesce imported painted fill into regions</strong>, on by default, turns a copper pour that a Gerber or board file
 paints as thousands of abutting strokes back into the one region it paints — the shape that draws quickly,
 meshes for EM and checks against design rules. Off, every primitive arrives exactly as it was authored. The import
@@ -448,13 +439,26 @@ import turns an arc into straight segments — round pads and strokes, arcs in p
 shown in the <strong>Length</strong> unit chosen under Units. Smaller follows curves more closely and makes the layout larger and
 slower to work with: 1 µm is far finer than any PCB process, and a tenth of that can more than double the size of a
 board with many curved pours. It applies to the next import; a board already imported keeps its shapes.</p>
+<h3 id="units">Units</h3>
+<p><strong>Length</strong> and <strong>Frequency</strong>, <em>Automatic</em> by default, are the units circuitRF uses for anything new. A preferred
+length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
+CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
+Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
+fields of <strong>Create Schematic from Artwork</strong> show. Either one changes only how a value is shown: no stored number
+and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
+can still choose its own. <em>Automatic</em> takes the technology's unit for length and, for frequency, the unit that
+suits each value.</p>
 <h3 id="window-capture">Window Capture</h3>
 <p><strong>Edit ▸ Copy Window</strong> puts the window that has focus on the clipboard as a vector picture, with the
 same frame and title bar as the window pictures in this documentation. <strong>Ctrl+Alt+Shift+C</strong> (<strong>Cmd+Option+Shift+C</strong>
-on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog.
+on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog. The
+box's title shows the key.
 A popup that is open at the time, such as <strong>Plot Properties</strong> or an open list, is copied with the window. Tooltips
 are left out. On macOS every window, dialogs included, shows <strong>Copy Window</strong> in its <strong>Edit</strong> menu. A bitmap of the same
 picture is always put on the clipboard as well, for an application that accepts no vector format.</p>
+<p>A window holding a large 3D view drawn as lines can take a while to copy. The copy is made in the background, and if
+it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
+<strong>Cancel</strong> to stop it, and nothing is copied.</p>
 <table>
 <thead>
 <tr>
@@ -473,11 +477,11 @@ picture is always put on the clipboard as well, for an application that accepts 
 </tr>
 <tr>
 <td><strong>3D views</strong></td>
-<td><em>Picture</em>, the default, puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. <em>Lines</em> draws the view as vector lines with hidden edges removed, its field plots as bands of colour and its mesh as thin lines, the same drawing as the 3D view's <strong>Copy as Vector</strong>. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way.</td>
+<td><em>Filled Lines</em>, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. <em>Lines</em> draws the same without the fills, the same drawing as the 3D view's <strong>Copy as Vector</strong>. <em>Bitmap</em> puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. While <em>Filled Lines</em> is chosen, the 3D view's <strong>Copy as Vector</strong> and <strong>Export as Vector…</strong> fill their objects too. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way.</td>
 </tr>
 <tr>
-<td><strong>Shortcut</strong></td>
-<td>The key that copies the window, for reference.</td>
+<td><strong>Field bands</strong></td>
+<td>How many bands of colour a field plot is drawn in when a 3D view is copied as lines: <em>16</em>, <em>32</em> (the default), <em>64</em> or <em>128</em>. More bands follow the colour map more smoothly and make a larger file. It applies to <strong>Copy as Vector</strong> and <strong>Export as Vector…</strong> too.</td>
 </tr>
 </tbody>
 </table>

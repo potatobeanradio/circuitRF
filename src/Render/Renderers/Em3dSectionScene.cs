@@ -120,9 +120,26 @@ public sealed record Em3dScene(
     public IReadOnlyList<(Uv A, Uv B)> Marks { get; init; } = [];
     public IReadOnlyList<(Uv At, string Text)> MarkLabels { get; init; } = [];
 
+    /// <summary>"Filled lines": each object's visible faces (Em3dFills), painted first, under the image sheets, the field plots and every
+    /// line. Only a picture of the view carries them, and only when asked for.</summary>
+    public IReadOnlyList<Em3dSceneFill> Fills { get; init; } = [];
+
     /// <summary>brief-em3d-144 — the 3D view's surface field plots as colour bands (Em3dFieldBands), in the order the view draws them:
     /// painted after any region fill and before every line. Only a picture of the view carries them.</summary>
     public IReadOnlyList<Em3dSceneField> Fields { get; init; } = [];
+
+    /// <summary>The drawing plane's grid (Em3dGridLines), as the view draws it: painted over the fills and the fields, under the mesh and
+    /// every line. Only Copy Window's picture of a view carries it, and only while the view shows it.</summary>
+    public IReadOnlyList<Em3dGridSegment> Grid { get; init; } = [];
+
+    /// <summary>The ports as the view draws them (Em3dPortFills): each one's visible checkerboard and arrow, painted over the fields and
+    /// the grid, and its outline or arrow lines over that. Only a picture of the view carries them.</summary>
+    public IReadOnlyList<Em3dScenePortFill> PortFills { get; init; } = [];
+    public IReadOnlyList<Em3dScenePortLine> PortLines { get; init; } = [];
+
+    /// <summary>The air box's edges, where they show, as the view draws them (its object "airbox"): over the fills and the fields,
+    /// under the ports. Only a picture of the view carries them, and only while the view shows the air box.</summary>
+    public IReadOnlyList<Em3dScenePortLine> AirBox { get; init; } = [];
 
     /// <summary>brief-em3d-144 R-em3d144-6 — the mesh's boundary wireframe (Em3dMeshLines), one stroke per group colour: painted above
     /// the fields and the fills. Only a picture of the view carries it.</summary>

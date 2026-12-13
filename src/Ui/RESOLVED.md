@@ -43393,3 +43393,74 @@ of it runs. A validation that took a few hundred milliseconds therefore greyed e
 read as every row having run. The validate and compare commands now allow concurrent executions, and the buttons grey on
 `IsBusyShown`, which a task sets only once it has run for `BusyShownAfter` (400 ms). A click meanwhile reaches `RunTask`,
 which refuses a second task on the status line as before. Gate: `ModelCompareDialogTests.ARun_GreysTheOtherRunButtons_OnlyOnceItIsSlow`.
+
+## Copy Window of a torn-off document recorded only the window's frame (2026-12-13)
+
+A torn-off window (`CrfHostWindow`, Dock's `HostWindow`) wraps its content in Dock's `OverlayHost`, and Dock's theme
+gives that host its `OverlayLayers` through a DynamicResource whose entry (`DockDefaultOverlayLayers`) is NOT shared.
+Every resource change therefore hands the host a new collection, and `OverlayHost.RebuildPipeline` puts a new
+`BusyOverlayControl` (with the dock content under it) in place of the old one. The new one is realised a
+dispatcher job later, and `UpdateLayout` alone does not bring it back. Copy Window merges `DocsPaintRemap` into the
+application's resources for the length of the recording, so the torn-off window recorded 16 drawing operations
+against 3,198 a moment before: the title bar and an empty body. The workspace window has no `OverlayHost` and was
+unaffected.
+
+The fix is `CrfHostWindow.PinOverlayLayers`, which Copy Window calls before it records: the host's current collection
+is set again as a local value, so the DynamicResource no longer replaces it. The layers are the same dialog and busy
+overlays either way. A root dock that opts out of deferred presentation (`IDeferredContentPresentation`) was tried
+first and changes nothing: the window's own `DeferredContentPresenter` was never the one emptying.
+
+Ui.Tests has no UI platform, so there is no test of this. The check is UiSnapshot's
+`--float-capture <file.c3d> -o out.svg [--window-capture --capture-3d lines]`, which opens the `.c3d` in a real
+workspace window, floats its tab through the dock factory and copies the floating window the way Copy Window does.
+
+## Copy Window and Copy as Vector off the UI thread, with a deferred progress row (2026-12-13)
+
+Both used to draw on the UI thread, which on a large solved model (field bands, mesh, hidden lines) froze the window for
+seconds with no way out. What must stay on the UI thread does, and nothing else:
+
+- **On the UI thread:** reading the view model. `Viewer3DVectorExport.Prepare` snapshots every input (fields,
+  projection, colours, hidden names, transparency, images, marks, mesh, section, grid, legends) and returns a closure
+  over the snapshot, so the drawing never touches the view model from another thread. Copy Window's `Record` of the
+  visual tree, and its *Picture* 3D mode (a GPU read-back), are UI-thread work by nature.
+- **Off it:** the closures (`Em3dDrawingExport.Picture`, one 3D pane after another, "3D view i of N") and the
+  SVG/PDF/EMF build. Each takes the cancellation token and checks it between stages.
+- **The row** is `DeferredProgressRow` with `WindowCapture.ProgressAppearsAfter` (1 s): a copy that finishes sooner shows
+  nothing, which is most of them. Right-click Cancel ends it with "nothing was copied". The toast is still shown, but the
+  Messages panel line is skipped when the row has already said it. A `_copying` guard drops a second shortcut press
+  while one copy is running.
+
+**The grid was missing from Copy Window's Lines mode** because nothing passed it: Picture mode draws it with the GPU
+frame (`Scene3DFramePlan`), while the lines path had no grid at all. `GridOf` builds it from the view's
+`DrawingGrid` only when it is visible, through the same `PlaneGrid.SpacingFor` the shader's uniforms come from.
+Copy as Vector deliberately passes none (`VectorLook.ForCopy`).
+
+**Copy as Vector and Export as Vector report to the Messages panel only.** They used to report through the 3D editor's
+`StatusMessage`, which the editor draws on the viewport (`ViewportLine`), so the result sat over the model. The Messages
+panel got a line only when the progress row had appeared (after 1 s). `Work.Say` now settles the row when it appeared,
+and posts the line itself when it did not. The status line is used only where there is no Messages panel. Copy (the
+picture) and Export Drawing still report on the status line.
+
+### Window Capture's 3D choice: Filled Lines first and the default; Picture is Bitmap (2026-12-13)
+
+`AppPreferences` writes enums as NUMBERS (no string converter), so `WindowCapture3D` keeps its values (Bitmap = 0, Lines = 1,
+FilledLines = 2) and was renamed freely; the Settings combo lists them in its own order through
+`WindowCaptureChoices.ThreeDOrder` instead of by ordinal. Reordering the enum would have silently swapped every saved choice.
+
+### The 3D overlay's labels are set in Inter (2026-12-13)
+
+The overlay (gizmo letters, scale bar, port and drawing labels, field legends) built its `FormattedText` on `Typeface.Default`:
+the PLATFORM's font, not Inter, since `.WithInterFont()` only registers a collection and the Fluent theme names Inter for
+controls. Copy Window embeds only our faces (`WindowCaptureFonts`), so those labels were the one text in a pasted SVG naming a
+font it did not carry; one reader drew them with a faint box behind each. They now use `fonts:Inter#Inter, $Default`. Doing so
+exposed a second leak: Copy Window turns Inter's contextual alternates off through `TextElement.FontFeatures`, which controls
+inherit and a `FormattedText` never reads, and with them on Skia's SVG device dropped the "—" and the "=" of a legend line.
+The overlay's `Label` sets `-calt` on each of its own.
+
+### A glyph Inter lacks is set in DejaVu in a capture's SVG (2026-12-13)
+
+Inter has no "▸" (U+25B8, the Settings-path arrow in many messages), so Avalonia draws it in a font the platform picks, and
+the capture's SVG named that family for the one glyph: the only text a reader without the platform's fonts had to guess at.
+`SvgFontEmbed.Embed` now sets a run whose family is not ours in the first of `WindowCaptureDocument.Substitutes` (DejaVu Sans,
+which has most symbols) that has all of its characters, and embeds it with the rest. Skia writes every glyph's x, so the run
+stays where the platform put it. A run no substitute covers (CJK, say) is left to the reader as before.

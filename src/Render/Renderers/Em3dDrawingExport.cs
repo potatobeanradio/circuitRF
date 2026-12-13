@@ -213,7 +213,8 @@ public static class Em3dDrawingExport
                                             IReadOnlyDictionary<string, CircuitRF.Design.ThreeD.C3dPlacedImage>? images = null,
                                             IReadOnlyList<Scene3DPlacedFaceImage>? faceImages = null, Em3dPictureMarks? marks = null,
                                             IReadOnlyList<Em3dPictureField>? fields = null, Em3dPictureMesh? mesh = null,
-                                            Em3dSectionPlane? section = null)
+                                            Em3dSectionPlane? section = null, int bands = Em3dFieldBands.Count, bool fills = false,
+                                            Em3dPictureGrid? grid = null, CancellationToken ct = default)
     {
         var request = new Em3dDrawingRequest { Hidden = hidden, ObjectTransparency = transparency };
         var shown = Without(problem, omit);
@@ -222,23 +223,52 @@ public static class Em3dDrawingExport
         var covered = fields is { Count: > 0 } ? Em3dFieldBands.Covered(fields) : new HashSet<string>();
         var options = OutlineOptions(request.Hidden, request.ObjectTransparency, request.TransparentObjectsOcclude) with
         {
+            Whole = true,
             Section = section,
             Surfaces = fields is { Count: > 0 } ? Em3dFieldBands.Surfaces(fields, section) : [],
         };
         var scene = Em3dSectionScene.Outline(covered.Count > 0 ? Without(shown, covered) : shown, projection, options, out string? note,
                                              out var occlusion);
+        ct.ThrowIfCancellationRequested();
         // the field plots as colour bands and the mesh as lines, hidden by what hides the lines, kept to the window when there is one
         (Uv, Uv)? frame = window is { HalfWidth: > 0, HalfHeight: > 0 } fw
             ? (new Uv(fw.Centre.U - fw.HalfWidth, fw.Centre.V - fw.HalfHeight), new Uv(fw.Centre.U + fw.HalfWidth, fw.Centre.V + fw.HalfHeight))
             : null;
+        if (fills)
+        {
+            scene = scene with { Fills = Em3dFills.Build(occlusion, frame, out string? fillNote, ct) };
+            note = Join(note, fillNote);
+        }
         if (fields is { Count: > 0 })
         {
-            scene = scene with { Fields = Em3dFieldBands.Build(fields, occlusion, frame, out string? fieldNote) };
+            scene = scene with { Fields = Em3dFieldBands.Build(fields, occlusion, frame, out string? fieldNote, ct, bands) };
             note = Join(note, fieldNote);
+        }
+        if (grid is not null && frame is { } gridFrame)
+        {
+            // hidden as the lines are, by the objects and the opaque plots
+            var hides = occlusion.HoldsSurfaces || fields is not { Count: > 0 } ? occlusion : occlusion.Variant(null, Em3dFieldBands.Surfaces(fields, section));
+            scene = scene with { Grid = Em3dGridLines.Build(grid, hides, gridFrame, out string? gridNote, ct) };
+            note = Join(note, gridNote);
+        }
+        if (omit?.Contains(Scene3DBuilder.AirBoxEdgesName) != true)
+        {
+            var box = new List<Em3dScenePortLine>();
+            var edges = Scene3DBuilder.BoxEdges(problem.Boundary);
+            for (int i = 0; i + 1 < edges.Count; i += 2)
+                if (projection.ClipNear(edges[i], edges[i + 1]) is { } seg)
+                    occlusion.Split(seg.A, seg.B, (x, y, hidden) => { if (!hidden) box.Add(new(projection.Project(x), projection.Project(y))); });
+            scene = scene with { AirBox = box };
+        }
+        if (problem.Ports.Count > 0)
+        {
+            var (portFills, portLines) = Em3dPortFills.Build(problem.Ports, occlusion, frame, omit, out string? portNote, ct);
+            scene = scene with { PortFills = portFills, PortLines = portLines };
+            note = Join(note, portNote);
         }
         if (mesh is { Lines.Length: > 0 })
         {
-            scene = scene with { Mesh = Em3dMeshLines.Build(mesh, occlusion, frame, out string? meshNote) };
+            scene = scene with { Mesh = Em3dMeshLines.Build(mesh, occlusion, frame, out string? meshNote, ct: ct) };
             note = Join(note, meshNote);
         }
         scene = scene with { Images = [.. Em3dSceneImages.Of(shown, images, projection.Project),

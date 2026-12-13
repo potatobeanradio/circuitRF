@@ -90,6 +90,21 @@ public sealed class RealisticViewTests : IDisposable
         view.Look = RealisticLook.From(look);
     }
 
+    /// <summary>The realistic view's Look hides the drawing grid unless it says ShowGrid; Copy Window's lines read the same rule as the
+    /// frame (DrawnGrid), so a picture never carries a grid the screen hides.</summary>
+    [Fact]
+    public void TheDrawnGrid_InTheRealisticView_IsTheLooksToShow()
+    {
+        var view = new Viewer3DViewState { DrawingGrid = new DrawingGridSettings() };
+        Assert.NotNull(view.DrawnGrid);
+        Realistic(view);
+        Assert.Null(view.DrawnGrid);
+        Realistic(view, new C3dLook { ShowGrid = true });
+        Assert.NotNull(view.DrawnGrid);
+        view.DrawingGrid.Visible = false;
+        Assert.Null(view.DrawnGrid);
+    }
+
     private static string Key(in Scene3DDraw d) => $"{d.Pipeline}/{d.Buffer}/{d.First}/{d.Count}/{d.Transform}/{d.Tie}/{d.Texture}/{d.Object}";
 
     [Fact]

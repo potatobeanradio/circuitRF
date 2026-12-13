@@ -44,7 +44,7 @@ public sealed record Em3dPictureField(string Name, FieldVertex[] Vertices, Field
     public bool Unclipped { get; init; }
 }
 
-/// <summary>One colour band of a field in the picture: band <see cref="Index"/> of <see cref="Em3dFieldBands.Count"/>, its colour, and
+/// <summary>One colour band of a field in the picture: band <see cref="Index"/> of the picture's bands (<see cref="Em3dFieldBands.Count"/> unless asked otherwise), its colour, and
 /// its shape (rings in picture coordinates, filled even-odd).</summary>
 public sealed record Em3dFieldBand(int Index, SKColor Colour, IReadOnlyList<IReadOnlyList<Uv>> Rings);
 
@@ -53,12 +53,12 @@ public sealed record Em3dSceneField(string Name, IReadOnlyList<Em3dFieldBand> Ba
 
 public static class Em3dFieldBands
 {
-    /// <summary>The bands across the range.</summary>
+    /// <summary>The bands across the range, unless the picture asks for another number (Settings ▸ General ▸ Window Capture ▸ Field
+    /// bands).</summary>
     public const int Count = 32;
 
-    /// <summary>The subdivision's span: one band, so the error the picture's linear interpolation adds under perspective stays below
-    /// one band.</summary>
-    public const double Span = 1.0 / Count;
+    /// <summary>The numbers of bands offered.</summary>
+    public static readonly int[] Choices = [16, 32, 64, 128];
 
     /// <summary>How many times a triangle half hidden is split in four before its centroid decides.</summary>
     public const int HideLevels = 4;
@@ -80,9 +80,12 @@ public static class Em3dFieldBands
     /// drawn and <paramref name="note"/> says why — a field is never drawn through the model.
     /// </summary>
     public static IReadOnlyList<Em3dSceneField> Build(IReadOnlyList<Em3dPictureField> fields, Em3dOcclusion occlusion, (Uv Min, Uv Max)? window,
-                                                      out string? note, CancellationToken ct = default)
+                                                      out string? note, CancellationToken ct = default, int count = Count)
     {
         note = null;
+        count = Math.Clamp(count, 2, 256);
+        // The subdivision's span: one band, so the error the picture's linear interpolation adds under perspective stays below one band.
+        double bandSpan = 1.0 / count;
         var drawn = fields.Where(f => f.Vertices.Length >= 3).ToList();
         if (drawn.Count == 0) return [];
         if (occlusion.OverBudget)
@@ -106,11 +109,11 @@ public static class Em3dFieldBands
         var result = new List<Em3dSceneField>();
         foreach (var f in drawn)
         {
-            var pieces = new Paths64[Count];
-            for (int k = 0; k < Count; k++) pieces[k] = [];
+            var pieces = new Paths64[count];
+            for (int k = 0; k < count; k++) pieces[k] = [];
             var o = f.Origin;
             var cut = f.Unclipped ? null : section;
-            FieldSubdivision.Subdivide(f.Vertices, f.Quantity, f.Scale, f.PhaseRad, Span, GltfExport.FieldLevels, (a, b, c) =>
+            FieldSubdivision.Subdivide(f.Vertices, f.Quantity, f.Scale, f.PhaseRad, bandSpan, GltfExport.FieldLevels, (a, b, c) =>
             {
                 if (cut is not { } plane) { Keep(World(a), World(b), World(c), 0); return; }
                 // R-em3d144-8 — a surface plot is cut on the view's section plane, as the view cuts it
@@ -123,8 +126,8 @@ public static class Em3dFieldBands
             bool nested = alpha == 255;
             var bands = new List<Em3dFieldBand>();
             Paths64 above = [];
-            var shapes = new Paths64?[Count];
-            for (int k = Count - 1; k >= 0; k--)
+            var shapes = new Paths64?[count];
+            for (int k = count - 1; k >= 0; k--)
             {
                 ct.ThrowIfCancellationRequested();
                 if (pieces[k].Count == 0) continue;
@@ -134,10 +137,10 @@ public static class Em3dFieldBands
                 if (nested) above = above.Count == 0 ? exact : Union([.. above, .. exact], MinWidth * Resolution);
                 shapes[k] = nested ? above : exact;
             }
-            for (int k = 0; k < Count; k++)
+            for (int k = 0; k < count; k++)
             {
                 if (shapes[k] is not { Count: > 0 } shape) continue;
-                var (r, g, b) = map.Sample((k + 0.5f) / Count);
+                var (r, g, b) = map.Sample((k + 0.5f) / count);
                 bands.Add(new Em3dFieldBand(k, new SKColor(r, g, b), [.. shape.Select(path => (IReadOnlyList<Uv>)[.. path.Select(pt => new Uv(pt.X * unit, pt.Y * unit))])]));
             }
             if (bands.Count > 0) result.Add(new Em3dSceneField(f.Name, bands, alpha, nested));
@@ -168,13 +171,13 @@ public static class Em3dFieldBands
                 var pa = p.Project(a.X); var pb = p.Project(b.X); var pc = p.Project(c.X);
                 Span<(double U, double V, double T)> tri = [(pa.U, pa.V, a.T), (pb.U, pb.V, b.T), (pc.U, pc.V, c.T)];
                 double lo = Math.Min(a.T, Math.Min(b.T, c.T)), hi = Math.Max(a.T, Math.Max(b.T, c.T));
-                int k0 = BandOf(lo), k1 = BandOf(hi);
+                int k0 = BandOf(lo, count), k1 = BandOf(hi, count);
                 if (k0 == k1) { Add(k0, tri); return; }
                 for (int k = k0; k <= k1; k++)
                 {
                     var poly = new List<(double U, double V, double T)>(tri.ToArray());
-                    if (k > k0) poly = ClipT(poly, (double)k / Count, above: true);
-                    if (k < k1) poly = ClipT(poly, (double)(k + 1) / Count, above: false);
+                    if (k > k0) poly = ClipT(poly, (double)k / count, above: true);
+                    if (k < k1) poly = ClipT(poly, (double)(k + 1) / count, above: false);
                     if (poly.Count >= 3) Add(k, [.. poly]);
                 }
             }
@@ -268,7 +271,7 @@ public static class Em3dFieldBands
         => (byte)Math.Round(255 * (1 - FieldUniforms.Transparency(f.Transparency)));
 
     /// <summary>The band value <paramref name="t"/> (0-1) falls in; 1 is the top band's.</summary>
-    public static int BandOf(double t) => Math.Clamp((int)Math.Floor(t * Count), 0, Count - 1);
+    public static int BandOf(double t, int count = Count) => Math.Clamp((int)Math.Floor(t * count), 0, count - 1);
 
     private static (Point3 X, double T) Mid((Point3 X, double T) a, (Point3 X, double T) b)
         => (new Point3(0.5 * (a.X.X + b.X.X), 0.5 * (a.X.Y + b.X.Y), 0.5 * (a.X.Z + b.X.Z)), 0.5 * (a.T + b.T));

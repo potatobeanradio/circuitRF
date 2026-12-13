@@ -497,6 +497,9 @@ for (int i = 0; i < args.Length; i++)
         case "--scroll-end": scrollEnd = true; break;
         // brief-wsc — Edit ▸ Copy Window's own path (WindowCapture.Record + Build) instead of the docs figures':
         // -o out.svg or out.pdf chooses the format, and the fallback PNG and the outlined SVG are written beside it.
+        case "--float-capture" when i + 1 < args.Length: i++; break;
+        case "--copy-async": break;
+        case "--copy-vector": break;   // with --float-capture: the 3D view's Copy as Vector, and where its report went   // with --float-capture: Edit ▸ Copy Window's own CopyAsync too, and what it said
         case "--window-capture": SnapshotSave.WindowCapture = SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default; break;
         case "--capture-text" when i + 1 < args.Length:
             SnapshotSave.WindowCapture = (SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default)
@@ -540,6 +543,14 @@ if (figureId is not null && output is not null)
         dark ? CircuitRF.Render.ColorVariant.Dark : CircuitRF.Render.ColorVariant.Light, output, row.Chrome, row.MustContainPopup);
     Console.WriteLine($"wrote {output} ({row.Caption})");
     return 0;
+}
+// --float-capture <c3d>: the .c3d's tab torn off, and Copy Window on its floating window (FloatCapture.cs).
+if (Array.IndexOf(args, "--float-capture") is int floatAt and >= 0 && floatAt + 1 < args.Length && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return FloatCapture.Run(Path.GetFullPath(args[floatAt + 1]), output, SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default,
+                            copyAsync: args.Contains("--copy-async"), copyVector: args.Contains("--copy-vector"));
 }
 // An .svg output: controls that rasterise for live-frame speed draw as geometry, as in a docs figure.
 if (output is not null && SnapshotSave.IsSvg(output) && SnapshotSave.WindowCapture is null)

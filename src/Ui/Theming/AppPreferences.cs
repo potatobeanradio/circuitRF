@@ -922,6 +922,11 @@ public sealed class AppPreferences
     [JsonPropertyName("window_capture_3d")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CircuitRF.Ui.Capture.WindowCapture3D? WindowCapture3D { get; set; }
+
+    /// <summary>The colour bands a field plot is drawn in, in a 3D view's vector picture (Em3dFieldBands.Choices); null is 32.</summary>
+    [JsonPropertyName("window_capture_field_bands")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? WindowCaptureFieldBands { get; set; }
 }
 
 /// <summary>One entry of the per-user vendor-library list (<see cref="AppPreferences.VendorLibraries"/>).</summary>

@@ -356,8 +356,8 @@ public sealed class Viewer3DOverlay : Control
             for (int c = 0; c < rows[i].Length; c++)
             {
                 bool heading = i == 0;
-                var ft = new FormattedText(rows[i][c], CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                                           heading && c == 0 ? new Typeface(FontFamily.Default, weight: FontWeight.SemiBold) : Typeface.Default,
+                var ft = Label(rows[i][c], CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                                           heading && c == 0 ? new Typeface(Face.FontFamily, weight: FontWeight.SemiBold) : Face,
                                            heading && c > 0 ? 11 : 12, ink);
                 double x = x0 + pad + (c == 0 ? 0 : label + (c - 1) * col);
                 using (ctx.PushOpacity(heading && c > 0 ? 0.7 : 1)) ctx.DrawText(ft, new Point(x, y));
@@ -826,7 +826,7 @@ public sealed class Viewer3DOverlay : Control
         var secondary = ink is ISolidColorBrush sc
             ? new ImmutableSolidColorBrush(Color.FromArgb(FieldPicture.IndicatorAlpha, sc.Color.R, sc.Color.G, sc.Color.B))
             : ink;
-        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, FieldPicture.IndicatorSize, secondary);
+        var t = Label(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, FieldPicture.IndicatorSize, secondary);
         ctx.DrawText(t, new Point(w - LegendInset - t.Width, top));
     }
 
@@ -836,8 +836,8 @@ public sealed class Viewer3DOverlay : Control
         var groups = vm.FieldLegendGroups;
         if (groups.Count == 0) return LegendTop;
         const double barW = 220, barH = 12, pad = 8, line = 16, gap = 8, top = LegendTop;
-        var texts = groups.Select(g => g.Lines.Select(l => new FormattedText(l, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                                                                              Typeface.Default, 12, ink)).ToList()).ToList();
+        var texts = groups.Select(g => g.Lines.Select(l => Label(l, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                                                              Face, 12, ink)).ToList()).ToList();
         double widest = texts.Max(t => t.Count == 0 ? 0 : t.Max(x => x.Width));
         double bw = vm.HeldLegendWidth(Math.Max(barW, widest)) + 2 * pad;
         double Height(int k, bool more) => 2 * pad + barH + line * (texts[k].Count + 1 + (more ? 1 : 0));
@@ -856,15 +856,15 @@ public sealed class Viewer3DOverlay : Control
             y += line + 2;
             ctx.FillRectangle(LegendBar(g.Map), new Rect(x0 + pad, y, barW, barH));
             y += barH + 2;
-            var lo = new FormattedText(FieldColorScale.G(g.Scale.Lo), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, ink);
-            var hi = new FormattedText(FieldColorScale.G(g.Scale.Hi), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, ink);
+            var lo = Label(FieldColorScale.G(g.Scale.Lo), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 11, ink);
+            var hi = Label(FieldColorScale.G(g.Scale.Hi), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 11, ink);
             ctx.DrawText(lo, new Point(x0 + pad, y));
             ctx.DrawText(hi, new Point(x0 + pad + barW - hi.Width, y));
             y += line;
             for (int i = 1; i < texts[k].Count; i++, y += line) ctx.DrawText(texts[k][i], new Point(x0 + pad, y));
             if (more)
-                ctx.DrawText(new FormattedText(FieldPicture.MoreLine(groups.Count - shown), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                                               Typeface.Default, 12, ink), new Point(x0 + pad, y));
+                ctx.DrawText(Label(FieldPicture.MoreLine(groups.Count - shown), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                               Face, 12, ink), new Point(x0 + pad, y));
             y0 += bh + gap;
         }
         return shown > 0 ? y0 - gap + FieldPicture.IndicatorGap : top;
@@ -921,6 +921,24 @@ public sealed class Viewer3DOverlay : Control
         };
     }
 
+    /// <summary>Every label the overlay draws is set in Inter, the interface's own font (.WithInterFont()). Typeface.Default is the
+    /// PLATFORM's font, a family Copy Window cannot embed (WindowCaptureFonts knows only ours), so its labels reached a pasted SVG
+    /// naming a font the reader has to guess at, while every other word of the window was carried with it.</summary>
+    private static readonly Typeface Face = new(new FontFamily("fonts:Inter#Inter, $Default"));
+
+    /// <summary>Inter's contextual alternates off, as Copy Window turns them off for the window's controls (WindowCapture): Skia's SVG
+    /// device drops a glyph with no character, and Inter swaps in such glyphs for a dash or an equals sign beside other characters.
+    /// The window's setting is inherited by controls and never reaches a FormattedText, so the overlay carries its own.</summary>
+    private static readonly FontFeatureCollection NoAlternates = FontFeatureCollection.Parse("-calt");
+
+    /// <summary>A label of the overlay's: a FormattedText with <see cref="NoAlternates"/>.</summary>
+    private static FormattedText Label(string text, CultureInfo culture, FlowDirection direction, Typeface face, double size, IBrush? brush)
+    {
+        var ft = new FormattedText(text, culture, direction, face, size, brush);
+        ft.SetFontFeatures(NoAlternates);
+        return ft;
+    }
+
     private static void AxisIndicator(DrawingContext ctx, in Camera3D cam, Point o, IBrush ink)
     {
         var r = cam.Right; var u = cam.Up; var f = cam.Forward;
@@ -938,7 +956,7 @@ public sealed class Viewer3DOverlay : Control
             var (axis, brush, name) = axes[k];
             var tip = new Point(o.X + AxisArm * Vector3.Dot(r, axis), o.Y - AxisArm * Vector3.Dot(u, axis));
             ctx.DrawLine(new Pen(brush, 2.5, lineCap: PenLineCap.Round), o, tip);
-            var ft = new FormattedText(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, brush);
+            var ft = Label(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 11, brush);
             var d = tip - o;
             double len = Math.Max(1e-6, Math.Sqrt(d.X * d.X + d.Y * d.Y));
             var at = tip + new Point(d.X / len * 8, d.Y / len * 8) - new Point(ft.Width / 2, ft.Height / 2);
@@ -962,11 +980,11 @@ public sealed class Viewer3DOverlay : Control
         ctx.DrawLine(pen, left, right);
         ctx.DrawLine(pen, left + new Point(0, -5), left + new Point(0, 5));
         ctx.DrawLine(pen, right + new Point(0, -5), right + new Point(0, 5));
-        var ft = new FormattedText(vm.FormatLength(len), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, ink);
+        var ft = Label(vm.FormatLength(len), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 11, ink);
         ctx.DrawText(ft, new Point((left.X + right.X - ft.Width) / 2, right.Y - ft.Height - 5));
         if (cam.Projection == Projection3D.Perspective)
         {
-            var note = new FormattedText("at the orbit centre", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 9, ink);
+            var note = Label("at the orbit centre", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 9, ink);
             ctx.DrawText(note, new Point(right.X - note.Width, right.Y + 4));
         }
     }
@@ -982,7 +1000,7 @@ public sealed class Viewer3DOverlay : Control
     {
         if (labels.Count == 0) return;
         IBrush ink = dark ? Brushes.White : Brushes.Black;
-        var texts = labels.Select(l => new FormattedText(l.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, ink)).ToList();
+        var texts = labels.Select(l => Label(l.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, 11, ink)).ToList();
         var placed = Viewer3DLabelLayout.Place([.. labels.Select(l => l.At)], [.. texts.Select(t => new Size(t.Width + 8, t.Height + 6))], w, h);
         var boxes = springs is null
             ? placed
@@ -1001,7 +1019,7 @@ public sealed class Viewer3DOverlay : Control
 
     private static void Text(DrawingContext ctx, string text, Point at, IBrush ink, double size, bool dark)
     {
-        var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, size, ink);
+        var ft = Label(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, size, ink);
         var box = new Rect(at.X - 4, at.Y - 3, ft.Width + 8, ft.Height + 6);
         ctx.FillRectangle(new SolidColorBrush(dark ? Color.FromArgb(200, 30, 32, 36) : Color.FromArgb(215, 250, 250, 252)), box, 3);
         ctx.DrawText(ft, at);

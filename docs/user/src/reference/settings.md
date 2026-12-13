@@ -178,18 +178,7 @@ an impedance for each new port number in the ones it has. An impedance set in a 
 ruler's readout is the same size on screen at every zoom; a Scaled one is a height in the layout and grows and
 shrinks with the artwork. Rulers already placed keep their own mode, which the Properties panel changes.
 
-### Units
-
-**Length** and **Frequency**, *Automatic* by default, are the units circuitRF uses for anything new. A preferred
-length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
-CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
-Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
-fields of **Create Schematic from Artwork** show. Either one changes only how a value is shown: no stored number
-and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
-can still choose its own. *Automatic* takes the technology's unit for length and, for frequency, the unit that
-suits each value.
-
-### Gerber Import
+The last two settings in the box are for importing Gerber and board files.
 
 **Coalesce imported painted fill into regions**, on by default, turns a copper pour that a Gerber or board file
 paints as thousands of abutting strokes back into the one region it paints &mdash; the shape that draws quickly,
@@ -202,21 +191,37 @@ shown in the **Length** unit chosen under Units. Smaller follows curves more clo
 slower to work with: 1 µm is far finer than any PCB process, and a tenth of that can more than double the size of a
 board with many curved pours. It applies to the next import; a board already imported keeps its shapes.
 
+### Units
+
+**Length** and **Frequency**, *Automatic* by default, are the units circuitRF uses for anything new. A preferred
+length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
+CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
+Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
+fields of **Create Schematic from Artwork** show. Either one changes only how a value is shown: no stored number
+and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
+can still choose its own. *Automatic* takes the technology's unit for length and, for frequency, the unit that
+suits each value.
+
 ### Window Capture {#window-capture}
 
 **Edit ▸ Copy Window** puts the window that has focus on the clipboard as a vector picture, with the
 same frame and title bar as the window pictures in this documentation. **Ctrl+Alt+Shift+C** (**Cmd+Option+Shift+C**
-on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog.
+on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog. The
+box's title shows the key.
 A popup that is open at the time, such as **Plot Properties** or an open list, is copied with the window. Tooltips
 are left out. On macOS every window, dialogs included, shows **Copy Window** in its **Edit** menu. A bitmap of the same
 picture is always put on the clipboard as well, for an application that accepts no vector format.
+
+A window holding a large 3D view drawn as lines can take a while to copy. The copy is made in the background, and if
+it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
+**Cancel** to stop it, and nothing is copied.
 
 | Control | What it does |
 |---|---|
 | **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. |
 | **Text** | *Text*, the default, keeps words as text, so they can be searched and edited after pasting. Both formats carry circuitRF's fonts with them, so the text shows in the right font on a computer that does not have them installed. *Outlines* turns every letter into a shape, so the picture looks the same everywhere, but its words are no longer text. |
-| **3D views** | *Picture*, the default, puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. *Lines* draws the view as vector lines with hidden edges removed, its field plots as bands of colour and its mesh as thin lines, the same drawing as the 3D view's **Copy as Vector**. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
-| **Shortcut** | The key that copies the window, for reference. |
+| **3D views** | *Filled Lines*, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. *Lines* draws the same without the fills, the same drawing as the 3D view's **Copy as Vector**. *Bitmap* puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. While *Filled Lines* is chosen, the 3D view's **Copy as Vector** and **Export as Vector…** fill their objects too. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
+| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64* or *128*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too. |
 
 ## Technology {#technology}
 

@@ -231,6 +231,11 @@ public sealed class Viewer3DViewState
     /// <summary>Whether this frame draws realistically: asked for, and the environment is ready.</summary>
     public bool DrawsRealistic => Realistic && Environment is not null;
 
+    /// <summary>The drawing grid this view draws, or null: shown, and in the realistic view shown by the Look as well (its Grid
+    /// chrome row). The frame plan and the vector picture both read it, so a picture never carries a grid the screen hides.</summary>
+    public DrawingGridSettings? DrawnGrid
+        => DrawingGrid is { Visible: true } g && (!DrawsRealistic || Look.Shows(Scene3DChrome.Grid)) ? g : null;
+
     /// <summary>Resets visibility to the scene's defaults when the object list changed shape; keeps the
     /// user's toggles across a regeneration that kept the same objects.</summary>
     public void Adopt(Scene3DModel scene, IReadOnlyList<string>? previousNames)
@@ -624,7 +629,7 @@ public sealed class Scene3DFramePlan
         // the translucent objects (so it shows faintly through a dielectric). Uniforms only: nothing uploads.
         // Before the lines and overlays, which draw over it, and followed by the hovered object drawn again (HoverOverGrid).
         GridSpacing = default;
-        if (view.DrawingGrid is { Visible: true } dg)
+        if (view.DrawnGrid is { } dg)
         {
             GridSpacing = PlaneGrid.Fill(Uniforms.AsSpan(GridAt), scene, cam, dg, width, height, flipY);
             if (GridSpacing.MinorDbu > 0)
@@ -869,7 +874,7 @@ public sealed class Scene3DFramePlan
         if (GroundDrawn) Add(ref Draws, ref DrawCount, Scene3DPipeline.Ground, Scene3DBuffer.None, 0, 6);
         // the drawing grid, before the lines and overlays (which draw over it) and followed by the hovered object drawn again
         GridSpacing = default;
-        if (look.Shows(Scene3DChrome.Grid) && view.DrawingGrid is { Visible: true } dg)
+        if (view.DrawnGrid is { } dg)
         {
             GridSpacing = PlaneGrid.Fill(Uniforms.AsSpan(GridAt), scene, cam, dg, width, height, flipY);
             if (GridSpacing.MinorDbu > 0)

@@ -6096,3 +6096,79 @@ picture, with the section edges (`MeshOverlay.Section`) added under the same cap
 
 **Copy Window copies a planar layout's mesh as vector already** (`--clay … --planar-mesh … --build-mesh
 --window-capture`: no image in the SVG, the mesh one 245 kB path), so nothing was owed there.
+
+## Filled lines, the band count and the drawing grid in Copy Window's 3D lines (2026-12-13)
+
+**Filled lines** (`Em3dFills`, `Em3dFillPicture.cs`) fills each object where it shows, under the lines. The visible part
+of each triangle is worked out exactly, not by a painter's sort: a solid's back faces are culled (unless the clip plane
+cuts it, when its inside shows), a sheet is two-sided, and for each projected triangle every opaque triangle overlapping
+it in the bucket grid is clipped against it (Sutherland–Hodgman). The depth at the overlap's centroid decides which is in
+front; a coplanar tie goes by `Em3dPrecedence` (the view's z-order for coincident faces), then part index. A triangle's
+visible part is Clipper's difference of it less what hides it, and the parts are unioned per (object, shade level) with
+the field bands' `MinWidth` pruning, so a face is one path, not thousands of triangles with hairline seams. Six shade
+levels from a fixed light (`Toward + 0.6 Up − 0.4 Right`), floor 0.66, are enough to read the form and keep the path
+count small. Objects with a transparency are painted after the opaque ones, far to near.
+
+**The band count** is a parameter of `Em3dFieldBands.Build` (16, 32 or 64 from Settings; the default stays 32). The
+gates for 32 bands are unchanged because the default is.
+
+**The grid** (`Em3dGridLines`, `Em3dGridPicture.cs`) copies fs_grid's arithmetic, not its look, and three things in it
+were wrong at first:
+
+- **Metres per pixel must be the shader's** — `max(fwidth(u), fwidth(v))`, the larger of the plane's two coordinates'
+  change across one pixel, measured on screen by casting three rays one pixel apart. Taking the cell's size from the
+  distance alone (`MinorPixels · focus / ahead`) ignores foreshortening: at a grazing look the view fades the minor
+  lines long before that formula does, and the picture was far denser than the screen. The picture's length per view
+  pixel is passed in (`Em3dPictureGrid.PixelUv`, the window's height over the pane's) rather than rederived from
+  `PlaneGrid.Focus`, which falls back to another point when the look is near edge-on.
+- **In perspective, a line is cut into pieces along the PICTURE**, each at its own alpha. Cut along the line in the
+  world, a coarse level's pieces are tens of metres long and each one's middle lies at the horizon, where the fade is
+  0: the axis lines vanished entirely.
+- **Each level scans its own box** about the eye's foot, sized by that level's reach. The farthest level's box scanned
+  at the minor step is millions of lines, which tripped the line cap and left the grid out of every perspective view.
+
+The grid is hidden as the lines are: an object above the plane hides it, and a face lying in the plane does not
+(`Em3dOcclusion`'s depth tolerance). Unlike the GPU view, a default-translucent dielectric hides it too; that is the
+picture's convention for lines since brief-em3d-92, where only an object with a stated transparency hides nothing. The
+stroke is 0.6 pt, one view pixel on a 720 pt page of a ~1,200 px pane; at 0.4 pt the lines disappeared over a dark
+object's fill.
+
+**The realistic view hides the grid through its Look, not the toolbar's flag.** Its frame drew the grid only when
+`Look.Shows(Scene3DChrome.Grid)` and `DrawingGrid.Visible` were both true. The vector picture checked only `Visible`,
+so Copy Window's lines put a grid into a realistic view whose screen showed none. The rule is now one property,
+`Viewer3DViewState.DrawnGrid`, read by both frame-plan passes and by `Viewer3DVectorExport.GridOf`.
+
+### A picture of the 3D view draws its solids whole, and its ports (2026-12-13)
+
+**A field plot stuck out past the end of a flange in a 3D view's vector picture, and not on screen.** It was not line weight.
+`Em3dOutline.Outline` clamps every box to `Em3dSectionScene.Frame`, which frames a DRAWING SHEET's views on the content: a
+slab (a box as wide as the air box: a substrate, a package flange) is left out of the lateral extent and then cut to the
+content plus 15 %. On a sheet that is the point; in a picture of the view it left the flange shorter than the view draws it,
+and a plot reaching the flange's true end overhung the cropped one. `Em3dOutlineOptions.Whole` skips the clamp (the frame is
+the air box), and only `Em3dDrawingExport.Picture` sets it; Export Drawing's sheets are unchanged.
+
+**Ports were never in the picture at all**: the scene carried `Ports` for the section renderer's hatched sheets, and
+`Em3dDrawing.PaintView` drew none. `Em3dPortFills` now draws each port from `Scene3DBuilder.PortDrawing`, which makes the
+same choices as the view's own port loop (a lumped port's checkerboard and arrow, a ring's radial cells, a gap's patch,
+a wave port's sheet and arrow), so the picture cannot drift from the screen. A port lies in the face it sits on, so it is
+hidden by sampling (corners and centroid, split where they disagree), as the field bands are, not by its edges.
+
+### A TopoMap's fill in a document is drawn without a layer (2026-12-13)
+
+Copy Window's SVG of a loadpull display showed the contour lines over empty plots. `ContourRenderer.DrawTopoMapFill`
+composites its bands through one `SaveLayer` alpha, and Skia's SVG device drops a layer's contents (the Smith-grid finding
+above). PDF kept it. Inside `PlotDocumentScope` (which Copy Window, File ▸ Export and the CLI all enter) each band is drawn
+once as its own region, lo ≤ v < hi, built cell by cell by the same boundary walk as the ≥ regions, at the layer's alpha;
+the regions do not overlap, so the composite is the layer's. The screen keeps the layer. The colormap's pure black is
+nudged one bit, since the SVG device writes a black fill with no paint and its opacity goes with it: the darkest band came
+out an opaque slab. **Two other plot layers have the same loss and are not fixed yet**: a dimmed (stale) trace
+(`PlotRenderer`, `DimPaint`) and the stability circles' unstable shading (`TraceRenderer_MarkerRenderer`).
+
+### The air box in a picture of the view; 128 field bands (2026-12-13)
+
+The view draws the air box's twelve edges (`Scene3DBuilder.AirBoxEdgesName`) and the vector picture drew none of them, so Copy
+Window and Copy as Vector lost it. `Em3dDrawingExport.Picture` now splits the same edges (`Scene3DBuilder.BoxEdges`) against
+the occlusion, as the port outlines are, and paints the visible pieces in the view's ink (`Scene3DBuilder.AirBoxInk`), unless the
+hidden set names the object. That set (`Viewer3DVectorExport.HiddenNames`) now also holds what the realistic look's Show rows
+switch off (`Scene3DFramePlan.ChromeOfObject`: air box, ports, images, boundaries), which the view leaves out without hiding.
+`Em3dFieldBands.Choices` gained 128; on the thermal fixture it is 12.5 MB of SVG in 5.2 s against 1.4 MB in 2.1 s at 32.

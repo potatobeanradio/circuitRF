@@ -34,6 +34,8 @@ using CircuitRF.Ui.Viewer3D;
 // second, over the GPU's pixels); the final picture is the view the command leaves: the plot, the clip plane and the camera.
 // --undo then undoes once more and writes <out>.undo.png. Like --select it starts the headless platform for the overlay.
 //
+// --fills, --grid and --bands n draw the vector picture as Settings ▸ General ▸ Window Capture would: objects filled (Filled lines),
+// the view's drawing grid (Copy Window's), field plots in n colour bands.
 // --vector <out.svg|.pdf> (brief-em3d-144) also writes Copy as Vector's picture of the same view — lines, surface field plots and
 // (when --mesh shows it) the mesh — so the vector picture can be set beside the GPU's. --clip axis:fraction[:flip] turns the view's
 // clip plane on first.
@@ -46,6 +48,8 @@ internal static class Snapshot3D
         bool live = false;
         bool mesh = false;
         string? meshPlane = null, vector = null, clip = null;
+        bool vectorFills = false, vectorGrid = false;
+        int vectorBands = CircuitRF.Render.Em3dFieldBands.Count;
         int w = 1200, h = 800;
         bool realistic = false, fit = false, list = false;
         bool? ortho = null;
@@ -84,6 +88,9 @@ internal static class Snapshot3D
                 case "--mesh": mesh = true; break;
                 case "--mesh-plane" when i + 1 < args.Length: meshPlane = args[++i]; break;
                 case "--vector" when i + 1 < args.Length: vector = args[++i]; break;
+                case "--fills": vectorFills = true; break;
+                case "--grid": vectorGrid = true; break;
+                case "--bands" when i + 1 < args.Length: vectorBands = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--clip" when i + 1 < args.Length: clip = args[++i]; break;
                 default: Console.Error.WriteLine($"unknown option {args[i]}"); return 2;
             }
@@ -221,12 +228,17 @@ internal static class Snapshot3D
             if (vector is not null)
             {
                 var watch = Stopwatch.StartNew();
-                var lines = CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.Picture(vm.Viewer, w, h, out string? whyNot);
-                if (lines is null) { Console.Error.WriteLine($"no vector picture: {whyNot}"); return 1; }
+                var look = new CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.VectorLook(vectorFills, vectorBands, vectorGrid);
+                var draw = CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.Prepare(vm.Viewer, w, h, look, out string? whyNot);
+                if (draw is null) { Console.Error.WriteLine($"no vector picture: {whyNot}"); return 1; }
+                var lines = draw(CancellationToken.None);
+                if (vectorGrid && CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.GridOf(vm.Viewer, h) is { } g)
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Grid: normal ({g.Normal.X},{g.Normal.Y},{g.Normal.Z}) at {g.Offset * 1e3:0.####} mm, minor {g.Minor * 1e3:0.####} mm, major every {g.MajorEvery}, {g.MinorPixels:0.#} px"));
                 if (vector.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(vector, lines.Pdf());
                 else File.WriteAllText(vector, lines.Svg());
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"Vector: {lines.Scene.Lines.Count:N0} lines, {lines.Scene.Fields.Count} field plot(s) ({lines.Scene.Fields.Sum(f => f.Bands.Count)} bands), " +
+                    $"Vector: {lines.Scene.Lines.Count:N0} lines, {lines.Scene.Fills.Count} fills, {lines.Scene.Grid.Count:N0} grid pieces, {lines.Scene.PortFills.Select(f => f.Port).Distinct().Count()} port(s), {lines.Scene.Fields.Count} field plot(s) ({lines.Scene.Fields.Sum(f => f.Bands.Count)} bands), " +
                     $"{new FileInfo(vector).Length / 1024.0:N0} kB, {watch.Elapsed.TotalSeconds:N1} s{(lines.Note is { } n ? " — " + n : "")}"));
             }
 

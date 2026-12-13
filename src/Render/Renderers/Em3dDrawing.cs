@@ -365,6 +365,19 @@ public static class Em3dDrawingSheet
         using var stroke = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
         using var dash = SKPathEffect.CreateDash([3f, 2f], 0);
 
+        // "Filled lines" — the objects' visible faces, in the view's colours at their shade, under everything else
+        foreach (var f in scene.Fills)
+        {
+            using var path = new SKPath { FillType = SKPathFillType.Winding };
+            foreach (var ring in f.Rings) if (ring.Count >= 3) path.AddPoly([.. ring.Select(Map)], close: true);
+            if (cull && !path.Bounds.IntersectsWithInclusive(rect)) continue;
+            var colour = style.ObjectColours.TryGetValue(f.Object, out var own) ? own.WithAlpha(0xFF) : Fill(style, st, scene, f.Object, f.Role, f.Material);
+            colour = new SKColor((byte)Math.Round(colour.Red * f.Shade), (byte)Math.Round(colour.Green * f.Shade), (byte)Math.Round(colour.Blue * f.Shade));
+            if (style.ObjectTransparency?.TryGetValue(f.Object, out var t) == true) colour = colour.WithAlpha(t.Alpha(colour.Alpha));
+            fill.Color = colour;
+            canvas.DrawPath(path, fill);
+        }
+
         // brief-em3d-101 — an outline's image sheets, in the fill's slot: under every line.
         if (scene.Images.Count > 0) Em3dSceneImages.Draw(canvas, scene.Images, Map, style.ObjectTransparency);
 
@@ -394,6 +407,60 @@ public static class Em3dDrawingSheet
                 fill.Color = band.Colour.WithAlpha(f.Alpha);
                 canvas.DrawPath(path, fill);
             }
+
+        // the drawing plane's grid, over the fills and the fields and under the mesh and the lines, as the view draws it: one path a colour
+        if (scene.Grid.Count > 0)
+        {
+            using var thin = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Em3dGridLines.Stroke, StrokeCap = SKStrokeCap.Butt };
+            foreach (var group in scene.Grid.GroupBy(g => g.Colour))
+            {
+                using var path = new SKPath();
+                foreach (var g in group) { path.MoveTo(Map(g.A)); path.LineTo(Map(g.B)); }
+                if (cull && !path.Bounds.IntersectsWithInclusive(rect)) continue;
+                thin.Color = group.Key;
+                canvas.DrawPath(path, thin);
+            }
+        }
+
+        // the air box's edges, as the view draws them: a thin line in the view's ink
+        if (scene.AirBox.Count > 0)
+        {
+            var (ar, ag, ab) = Scene3DBuilder.AirBoxInk(style.Variant == ColorVariant.Dark);
+            using var boxPen = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.75f, Color = new SKColor(ar, ag, ab),
+                                             StrokeCap = SKStrokeCap.Round };
+            using var path = new SKPath();
+            foreach (var l in scene.AirBox) { path.MoveTo(Map(l.A)); path.LineTo(Map(l.B)); }
+            canvas.DrawPath(path, boxPen);
+        }
+
+        // the ports, as the view draws them: the checkerboard (the pin colour and its partner) at the view's port alpha, the arrow over
+        // it, then the outline in the pin colour
+        if (scene.PortFills.Count > 0 || scene.PortLines.Count > 0)
+        {
+            var pin = Em3dSectionRenderer.Sk(style.Theme.Resolve(ColorRole.LayoutPCellPin, style.Variant));
+            var (partner, arrow) = Scene3DBuilder.CheckerInks(pin.Red, pin.Green, pin.Blue);
+            foreach (var pf in scene.PortFills)
+            {
+                using var path = new SKPath { FillType = SKPathFillType.Winding };
+                foreach (var ring in pf.Rings) if (ring.Count >= 3) path.AddPoly([.. ring.Select(Map)], close: true);
+                if (cull && !path.Bounds.IntersectsWithInclusive(rect)) continue;
+                fill.Color = pf.Ink switch
+                {
+                    Em3dPortInk.Partner => new SKColor(partner.R, partner.G, partner.B, Scene3DBuilder.PortAlpha),
+                    Em3dPortInk.Arrow   => new SKColor(arrow.R, arrow.G, arrow.B),
+                    _                   => pin.WithAlpha(Scene3DBuilder.PortAlpha),
+                };
+                canvas.DrawPath(path, fill);
+            }
+            if (scene.PortLines.Count > 0)
+            {
+                using var portPen = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.75f, Color = pin.WithAlpha(255),
+                                                  StrokeCap = SKStrokeCap.Round };
+                using var path = new SKPath();
+                foreach (var l in scene.PortLines) { path.MoveTo(Map(l.A)); path.LineTo(Map(l.B)); }
+                canvas.DrawPath(path, portPen);
+            }
+        }
 
         // R-em3d144-6 — the mesh, above the fields and fills: one path per group colour, the first group's ink swapped for the variant
         if (scene.Mesh.Count > 0)

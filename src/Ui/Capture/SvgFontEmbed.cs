@@ -6,7 +6,10 @@
 // text asks for, so the text stays text and every viewer that reads @font-face draws it in the right face.
 //
 // Framework-free (System.Xml.Linq and SkiaSharp), so the test suite runs it with no UI platform. Faces come from the
-// caller; a family the caller does not resolve is the platform's, and is left to the viewer.
+// caller. A family the caller does not resolve is the platform's: a glyph the window's font lacks ("▸" is not in Inter) is
+// drawn by a font the platform picks, which the reader may not have. Such a run is set in the first of the caller's
+// substitutes that has every one of its characters, and embedded with the rest; Skia writes each glyph's x, so the run keeps
+// its place. A run no substitute covers is left to the viewer.
 
 using System;
 using System.Collections.Generic;
@@ -29,7 +32,9 @@ public static class SvgFontEmbed
 
     /// <summary><paramref name="svg"/> with an @font-face rule for every face of ours its text is set in.</summary>
     /// <param name="resolve">The face for a family, a CSS weight (100-900) and italic; null means "not one of ours".</param>
-    public static string Embed(string svg, Func<string, int, bool, SKTypeface?> resolve, out Report report)
+    /// <param name="substitutes">Families of ours, in order, to set a run in when its own family is not one of ours.</param>
+    public static string Embed(string svg, Func<string, int, bool, SKTypeface?> resolve, out Report report,
+                               IReadOnlyList<string>? substitutes = null)
     {
         var doc = XDocument.Parse(svg, LoadOptions.PreserveWhitespace);
         var uses = new Dictionary<(string Family, int Weight, bool Italic), HashSet<int>>();
@@ -37,8 +42,14 @@ public static class SvgFontEmbed
         {
             string family = SvgTextOutlines.FirstFamily((string?)text.Attribute("font-family"));
             if (family.Length == 0) continue;
-            var key = (family, SvgTextOutlines.Weight((string?)text.Attribute("font-weight")),
-                       ((string?)text.Attribute("font-style")) is "italic" or "oblique");
+            int weight = SvgTextOutlines.Weight((string?)text.Attribute("font-weight"));
+            bool italic = ((string?)text.Attribute("font-style")) is "italic" or "oblique";
+            if (resolve(family, weight, italic) is null && Substitute(text.Value, weight, italic, resolve, substitutes) is { } sub)
+            {
+                text.SetAttributeValue("font-family", sub);
+                family = sub;
+            }
+            var key = (family, weight, italic);
             if (!uses.TryGetValue(key, out var set)) uses[key] = set = [];
             foreach (var rune in SvgTextOutlines.Collapse(text.Value).EnumerateRunes()) set.Add(rune.Value);
         }
@@ -76,6 +87,21 @@ public static class SvgFontEmbed
                { OmitXmlDeclaration = true, Indent = false, NewLineHandling = System.Xml.NewLineHandling.None }))
             doc.Save(w);
         return sb.ToString();
+    }
+
+    /// <summary>The first of <paramref name="substitutes"/> whose face has every character of <paramref name="value"/>.</summary>
+    private static string? Substitute(string value, int weight, bool italic, Func<string, int, bool, SKTypeface?> resolve,
+                                      IReadOnlyList<string>? substitutes)
+    {
+        var runes = SvgTextOutlines.Collapse(value).EnumerateRunes().Where(r => !Rune.IsWhiteSpace(r)).Select(r => r.Value).ToList();
+        if (runes.Count == 0 || substitutes is null) return null;
+        foreach (var family in substitutes)
+        {
+            if (resolve(family, weight, italic) is not { } face) continue;
+            using var font = new SKFont(face);
+            if (runes.All(c => font.GetGlyph(c) != 0)) return family;
+        }
+        return null;
     }
 
     /// <summary>The font file a face was loaded from; null for a face in a collection or one with no stream.</summary>

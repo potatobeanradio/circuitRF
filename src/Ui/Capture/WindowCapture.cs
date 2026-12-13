@@ -17,12 +17,15 @@
 //
 // A 3D VIEW draws its frame in a composition visual a recording never sees, so each visible pane is handed a picture to
 // draw in its own place for the recording (Viewer3DPane.CaptureSubstitute): the GPU's frame re-rendered offscreen
-// (WindowCapture3D.Picture) or the view as lines (WindowCapture3D.Lines).
+// (WindowCapture3D.Bitmap) or the view as lines (WindowCapture3D.Lines, FilledLines), its grid included when it shows one. The
+// lines are drawn off the UI thread before the recording (Prepare3DAsync): on a large model with field plots, a mesh or fills they
+// take seconds, and the window stays live meanwhile, with a progress row that cancels after ProgressAppearsAfter.
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -33,6 +36,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using CircuitRF.Render.Scene3D.Fields;
 using CircuitRF.Ui.Diagnostics;
+using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Viewer3D;
 using CircuitRF.Ui.Views.Viewer3D;
 using SkiaSharp;
@@ -69,31 +73,74 @@ public static class WindowCapture
     public static TopLevel? WindowFor(TopLevel? source)
         => source is Window w ? w : ActiveWindow() ?? source;
 
-    /// <summary>Copy <paramref name="window"/> to the clipboard as the settings say, and report what was copied.</summary>
+    /// <summary>How long a copy must still be running before its progress row appears in the Messages panel: most copies are
+    /// done well within it, and a row for each would bury the panel.</summary>
+    public static readonly TimeSpan ProgressAppearsAfter = TimeSpan.FromSeconds(1);
+
+    private static bool _copying;
+
+    /// <summary>Copy <paramref name="window"/> to the clipboard as the settings say, and report what was copied. A 3D view drawn as
+    /// lines is drawn off the UI thread, and the slow part of a large model's copy, with the field plots, the mesh and the fills, can be
+    /// seconds: past <see cref="ProgressAppearsAfter"/> a progress row shows it, and its right-click menu cancels it.</summary>
     public static async Task CopyAsync(TopLevel window)
     {
         long now = Stopwatch.GetTimestamp();
+        if (_copying) return;
         if (_lastStart != long.MinValue && Stopwatch.GetElapsedTime(_lastStart, now).TotalMilliseconds < RepeatWindowMs) return;
         _lastStart = now;
+        _copying = true;
+        try { await CopyCoreAsync(window); }
+        finally { _copying = false; }
+    }
 
+    private static async Task CopyCoreAsync(TopLevel window)
+    {
         var settings = WindowCaptureSettings.Current();
         var notes = new List<string>();
+        using var cts = new CancellationTokenSource();
+        var cancellation = new RunCancellation("copying the window", cts.Cancel);
+        var sink = Views.WorkspaceLocator.For(window)?.Messages;
+        var row = sink is null ? null : new DeferredProgressRow(sink, "Copying the window", ProgressAppearsAfter, cancellation);
         WindowCapturePayload payload;
+        var panes = new List<(Viewer3DPane Pane, SKPicture Substitute)>();
         try
         {
-            using var document = Record(window, settings, notes);
-            payload = await Task.Run(() => Build(document, settings, WindowCaptureFonts.Resolve, notes));
+            panes = await Prepare3DAsync(window, settings, notes, row, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            var drawn = panes;
+            panes = [];   // Record owns them from here: it disposes them, thrown or not
+            using var document = Record(window, settings, notes, drawn);
+            row?.Report("Copying the window", "writing the copy", indeterminate: true);
+            payload = await Task.Run(() => Build(document, settings, WindowCaptureFonts.Resolve, notes), cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellation.Finish();
+            foreach (var (_, substitute) in panes) substitute.Dispose();
+            const string cancelled = "Copy Window was cancelled: nothing was copied.";
+            if (row?.Finish(MessageLevel.Info, cancelled) != true) Report(window, cancelled, error: false, posted: false);
+            return;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or OutOfMemoryException
                                       or System.IO.IOException or System.Xml.XmlException)
         {
-            Report(window, "The window could not be copied: " + e.Message, error: true);
+            cancellation.Finish();
+            foreach (var (_, substitute) in panes) substitute.Dispose();
+            string text = "The window could not be copied: " + e.Message;
+            Report(window, text, error: true, posted: row?.Finish(MessageLevel.Warning, text) == true);
             return;
         }
+        finally { cancellation.Finish(); }
 
         bool done = await WindowCaptureClipboard.SetAsync(window, payload);
-        if (!done) { Report(window, "The window could not be copied: it has no clipboard.", error: true); return; }
-        Report(window, Describe(settings, payload, notes), error: false);
+        if (!done)
+        {
+            const string none = "The window could not be copied: it has no clipboard.";
+            Report(window, none, error: true, posted: row?.Finish(MessageLevel.Warning, none) == true);
+            return;
+        }
+        string said = Describe(settings, payload, notes);
+        Report(window, said, error: false, posted: row?.Finish(MessageLevel.Success, said) == true);
     }
 
     /// <summary>
@@ -101,11 +148,22 @@ public static class WindowCapture
     /// what was left out goes to <paramref name="notes"/>. On the UI thread.
     /// </summary>
     public static WindowCaptureDocument Record(TopLevel window, WindowCaptureSettings settings, List<string> notes)
+        => Record(window, settings, notes, Prepare3D(window, settings, notes));
+
+    /// <summary>As above, with each 3D pane's picture already drawn (<see cref="Prepare3DAsync"/>); they are given to their panes for
+    /// the recording and disposed after it.</summary>
+    public static WindowCaptureDocument Record(TopLevel window, WindowCaptureSettings settings, List<string> notes,
+                                               List<(Viewer3DPane Pane, SKPicture Substitute)> panes)
     {
         var size = window.Bounds.Size;
-        if (size.Width < 1 || size.Height < 1) throw new InvalidOperationException("the window has no size.");
-
-        var panes = Prepare3D(window, settings, notes);
+        if (size.Width < 1 || size.Height < 1)
+        {
+            foreach (var (_, substitute) in panes) substitute.Dispose();
+            throw new InvalidOperationException("the window has no size.");
+        }
+        foreach (var (pane, substitute) in panes) pane.CaptureSubstitute = substitute;
+        // A torn-off window rebuilds its content on any resource change, the remap below included (CrfHostWindow).
+        CircuitRF.Ui.ViewModels.Dock.CrfHostWindow.PinOverlayLayers(window);
         SKPicture picture;
         bool hadFeatures = window.IsSet(Avalonia.Controls.Documents.TextElement.FontFeaturesProperty);
         var features = Avalonia.Controls.Documents.TextElement.GetFontFeatures(window);
@@ -198,41 +256,77 @@ public static class WindowCapture
                                                                              List<string> notes)
     {
         var prepared = new List<(Viewer3DPane, SKPicture)>();
+        foreach (var (pane, picture, lines) in Plan3D(window, settings, notes))
+            if ((picture ?? Drawn(lines!, CancellationToken.None, notes)) is { } substitute) prepared.Add((pane, substitute));
+        return prepared;
+    }
+
+    /// <summary>Each visible 3D pane's picture for the recording: a GPU picture on the UI thread, lines drawn on a worker, one pane
+    /// after another, with <paramref name="row"/> told which.</summary>
+    private static async Task<List<(Viewer3DPane Pane, SKPicture Substitute)>> Prepare3DAsync(
+        TopLevel window, WindowCaptureSettings settings, List<string> notes, DeferredProgressRow? row, CancellationToken ct)
+    {
+        var plan = Plan3D(window, settings, notes);
+        var prepared = new List<(Viewer3DPane, SKPicture)>();
+        try
+        {
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var (pane, picture, lines) = plan[i];
+                if (picture is not null) { prepared.Add((pane, picture)); continue; }
+                row?.Report("Copying the window", plan.Count > 1 ? $"3D view {i + 1} of {plan.Count}" : "the 3D view", indeterminate: true);
+                var lineNotes = new List<string>();
+                var substitute = await Task.Run(() => Drawn(lines!, ct, lineNotes), ct);
+                notes.AddRange(lineNotes);
+                if (substitute is not null) prepared.Add((pane, substitute));
+            }
+        }
+        catch
+        {
+            foreach (var (_, substitute) in prepared) substitute.Dispose();
+            foreach (var (_, picture, _) in plan) picture?.Dispose();
+            throw;
+        }
+        return prepared;
+    }
+
+    /// <summary>A pane's lines, drawn: null with a note when they could not be.</summary>
+    private static SKPicture? Drawn(Func<CancellationToken, SKPicture> lines, CancellationToken ct, List<string> notes)
+    {
+        try { return lines(ct); }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or OutOfMemoryException)
+        {
+            notes.Add($"The 3D view could not be drawn as lines: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>What each visible 3D pane will be drawn as, read on the UI thread: a GPU picture, taken now, or the lines to draw.</summary>
+    private static List<(Viewer3DPane Pane, SKPicture? Picture, Func<CancellationToken, SKPicture>? Lines)> Plan3D(
+        TopLevel window, WindowCaptureSettings settings, List<string> notes)
+    {
+        var plan = new List<(Viewer3DPane, SKPicture?, Func<CancellationToken, SKPicture>?)>();
         foreach (var pane in window.GetVisualDescendants().OfType<Viewer3DPane>())
         {
             if (!pane.IsEffectivelyVisible || pane.Bounds.Width < 1 || pane.Bounds.Height < 1) continue;
             if (pane.DataContext is not Viewer3DViewModel vm) continue;
 
-            SKPicture? substitute = null;
-            if (settings.ThreeD == WindowCapture3D.Picture)
+            if (settings.ThreeD == WindowCapture3D.Bitmap)
             {
-                substitute = PictureOf(pane, vm, out string? why);
-                if (substitute is null)
-                {
-                    substitute = LinesOf(pane, vm, settings, out _);
-                    notes.Add($"The 3D view's picture could not be drawn ({why}); it was copied as lines.");
-                }
+                if (PictureOf(pane, vm, out string? why) is { } picture) { plan.Add((pane, picture, null)); continue; }
+                notes.Add($"The 3D view's picture could not be drawn ({why}); it was copied as lines.");
+                if (LinesOf(pane, vm, settings with { ThreeD = WindowCapture3D.Lines }, out _) is { } fallback) plan.Add((pane, null, fallback));
+                continue;
             }
-            else
-            {
-                substitute = LinesOf(pane, vm, settings, out string? why);
-                if (substitute is null) notes.Add($"The 3D view could not be drawn as lines: {why}");
-                else
-                {
-                    // brief-em3d-144 — the field plots are drawn as colour bands and the mesh as lines; the view's own field, drawn with no
-                    // plot, is not
-                    var left = new List<string>();
-                    if (vm.FieldDrawn.Vertices.Length > 0 && vm.VectorFields().Count == 0) left.Add("field");
-                    if (left.Count > 0)
-                        notes.Add($"The 3D view's {string.Join(" and ", left)} cannot be drawn as lines and {(left.Count > 1 ? "were" : "was")} " +
-                                  $"left out; {ThreeDSettingPath} ▸ Picture draws {(left.Count > 1 ? "them" : "it")}.");
-                }
-            }
-            if (substitute is null) continue;
-            pane.CaptureSubstitute = substitute;
-            prepared.Add((pane, substitute));
+            var lines = LinesOf(pane, vm, settings, out string? whyNot);
+            if (lines is null) { notes.Add($"The 3D view could not be drawn as lines: {whyNot}"); continue; }
+            // brief-em3d-144 — the field plots are drawn as colour bands and the mesh as lines; the view's own field, drawn with no
+            // plot, is not
+            if (vm.FieldDrawn.Vertices.Length > 0 && vm.VectorFields().Count == 0)
+                notes.Add($"The 3D view's field cannot be drawn as lines and was left out; {ThreeDSettingPath} ▸ Bitmap draws it.");
+            plan.Add((pane, null, lines));
         }
-        return prepared;
+        return plan;
     }
 
     /// <summary>The GPU's frame of <paramref name="pane"/>, drawn again offscreen at <see cref="PicturePixelsPerDip"/>,
@@ -258,22 +352,26 @@ public static class WindowCapture
     }
 
     /// <summary><paramref name="pane"/>'s view as lines (Copy as Vector's drawing) the pane's size in DIPs, without its axis
-    /// indicator and scale bar (the overlay draws both), in the window's own light or dark ink.</summary>
-    private static SKPicture? LinesOf(Viewer3DPane pane, Viewer3DViewModel vm, WindowCaptureSettings settings, out string? why)
+    /// indicator and scale bar (the overlay draws both), in the window's own light or dark ink; filled, and with the view's grid when
+    /// it shows one, as <paramref name="settings"/> say. Read on the UI thread; the drawing returned runs on any.</summary>
+    private static Func<CancellationToken, SKPicture>? LinesOf(Viewer3DPane pane, Viewer3DViewModel vm, WindowCaptureSettings settings, out string? why)
     {
         float pw = (float)pane.Bounds.Width, ph = (float)pane.Bounds.Height;
-        var lines = Viewer3DVectorExport.Picture(vm, pw, ph, out why);
-        if (lines is null) return null;
-        lines = lines with
+        var look = new Viewer3DVectorExport.VectorLook(settings.ThreeD == WindowCapture3D.FilledLines, settings.FieldBands, Grid: true);
+        var draw = Viewer3DVectorExport.Prepare(vm, pw, ph, look, out why);
+        if (draw is null) return null;
+        bool outlines = settings.Outlines;
+        var variant = CircuitRF.Render.ThemeService.CurrentVariant;
+        return ct =>
         {
-            Chrome = null,
-            Style = lines.Style with { TextAsPaths = settings.Outlines, Variant = CircuitRF.Render.ThemeService.CurrentVariant },
+            var lines = draw(ct);
+            lines = lines with { Chrome = null, Style = lines.Style with { TextAsPaths = outlines, Variant = variant } };
+            using var recorder = new SKPictureRecorder();
+            var canvas = recorder.BeginRecording(new SKRect(0, 0, pw, ph));
+            canvas.Scale(pw / lines.Width, ph / lines.Height);
+            lines.Draw(canvas);
+            return recorder.EndRecording();
         };
-        using var recorder = new SKPictureRecorder();
-        var canvas = recorder.BeginRecording(new SKRect(0, 0, pw, ph));
-        canvas.Scale(pw / lines.Width, ph / lines.Height);
-        lines.Draw(canvas);
-        return recorder.EndRecording();
     }
 
     // ── Reporting ────────────────────────────────────────────────────────────
@@ -295,9 +393,10 @@ public static class WindowCapture
 
     /// <summary>The result in the Messages panel of the workspace the window belongs to, and briefly on the window
     /// itself, since the shortcut is pressed with no panel in view.</summary>
-    private static void Report(TopLevel window, string text, bool error)
+    /// <param name="posted">The progress row already says it, so the Messages panel is not told twice.</param>
+    private static void Report(TopLevel window, string text, bool error, bool posted)
     {
-        var sink = Views.WorkspaceLocator.For(window)?.Messages;
+        var sink = posted ? null : Views.WorkspaceLocator.For(window)?.Messages;
         if (error) sink?.Warning(text); else sink?.Info(text);
 
         var toasts = Toasts.GetValue(window, w => new WindowNotificationManager(w)

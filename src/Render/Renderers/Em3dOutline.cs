@@ -160,6 +160,11 @@ public sealed record Em3dOutlineOptions
     /// <summary>Solid and sheet names left out entirely — what the 3D view has hidden.</summary>
     public IReadOnlySet<string>? Omit { get; init; }
 
+    /// <summary>The 3D view's picture: every solid drawn whole, as the view draws it. A drawing sheet frames its views on the content
+    /// (Em3dSectionScene.Frame) and cuts a slab — a box as wide as the air box, a board's substrate or a package's flange — down to it;
+    /// in a picture of the view that left the slab shorter than on screen, and a field plot reaching its true end stuck out past it.</summary>
+    public bool Whole { get; init; }
+
     /// <summary>brief-em3d-92 — solid and sheet names whose edges are drawn but which hide nothing: see-through objects
     /// (Em3dDrawingExport.OutlineOptions decides which). Null: everything drawn occludes.</summary>
     public IReadOnlySet<string>? NonOccluding { get; init; }
@@ -205,7 +210,7 @@ public static partial class Em3dSectionScene
         var box = problem.Boundary;
         double largest = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
         double tol = Math.Max(1e-15, SnapFraction * largest);
-        var (fMin, fMax) = Frame(problem, tol);
+        var (fMin, fMax) = options.Whole ? (box.Min, box.Max) : Frame(problem, tol);
         var dielectrics = problem.Solids.Where(s => s.Role == Em3dRole.Dielectric)
                                  .Select(s => s.Material).Distinct(StringComparer.Ordinal).ToList();
         bool Omitted(string name) => options.Omit?.Contains(name) == true;
@@ -216,7 +221,7 @@ public static partial class Em3dSectionScene
         {
             if (s.Role == Em3dRole.Air || Omitted(s.Name)) continue;
             Em3dTriangleMesh mesh;
-            if (s.Primitive is Em3dBox b)
+            if (s.Primitive is Em3dBox b && !options.Whole)
             {
                 var lo = new Point3(Math.Max(b.Min.X, fMin.X), Math.Max(b.Min.Y, fMin.Y), Math.Max(b.Min.Z, fMin.Z));
                 var hi = new Point3(Math.Min(b.Max.X, fMax.X), Math.Min(b.Max.Y, fMax.Y), Math.Min(b.Max.Z, fMax.Z));
@@ -260,10 +265,14 @@ public static partial class Em3dSectionScene
         // The surfaces (opaque field plots) hide but are not counted against the budget, as a field's own triangles never were.
         List<OutlinePart> hiders = options.NonOccluding is { } through ? [.. parts.Where(p => !through.Contains(p.Name))] : [.. parts];
         foreach (var m in options.Surfaces) hiders.Add(new OutlinePart("", Em3dRole.Conductor, "", 0, true, m));
+        var precedence = Em3dPrecedence.Of(problem);
         occlusion = new Em3dOcclusion(hiders, projection, Math.Max(span, 1e-30), parts.Sum(p => (long)p.Mesh.Triangles.Count), options.TriangleBudget)
         {
             Section = options.Section,
             HoldsSurfaces = options.Surfaces.Count > 0,
+            Drawn = parts,
+            Through = options.NonOccluding,
+            Precedence = precedence,
         };
         var mode = options.Hidden;
         Occluder? occluder = null;
@@ -293,7 +302,6 @@ public static partial class Em3dSectionScene
         }
 
         // Precedence is paint order, as the isometric's; hidden edges first, so a visible edge over one is not dashed.
-        var precedence = Em3dPrecedence.Of(problem);
         lines = [.. lines.OrderBy(l => l.Hidden ? 0 : 1).ThenBy(l => precedence.Of(l.Role, l.Order, l.IsSheet))];
 
         var ports = problem.Ports.Select(p =>
@@ -530,6 +538,15 @@ public sealed class Em3dOcclusion
     /// <summary>The opaque field plots' triangles are among the occluders already (<see cref="Em3dOutlineOptions.Surfaces"/>).</summary>
     public bool HoldsSurfaces { get; init; }
 
+    /// <summary>Every part the outline drew, occluding or not, as cut: what the fills are made of (Em3dFills).</summary>
+    internal IReadOnlyList<Em3dSectionScene.OutlinePart> Drawn { get; init; } = [];
+
+    /// <summary>The parts that hide nothing (Em3dOutlineOptions.NonOccluding): transparent objects.</summary>
+    internal IReadOnlySet<string>? Through { get; init; }
+
+    /// <summary>The problem's overlap rule: which of two faces on one plane is on top.</summary>
+    internal Em3dPrecedence? Precedence { get; init; }
+
     /// <summary>Over <see cref="Budget"/>: the outline drew its hidden edges, and nothing may be hidden by this query.</summary>
     public bool OverBudget => Triangles > Budget;
 
@@ -558,6 +575,9 @@ public sealed class Em3dOcclusion
     {
         var parts = new List<Em3dSectionScene.OutlinePart>(without is { Count: > 0 } ? _parts.Where(p => !without.Contains(p.Name)) : _parts);
         foreach (var m in extra) parts.Add(new Em3dSectionScene.OutlinePart("", Em3dRole.Conductor, "", 0, true, m));
-        return new Em3dOcclusion(parts, Projection, Span, Triangles, Budget) { Section = Section, HoldsSurfaces = HoldsSurfaces || extra.Count > 0 };
+        return new Em3dOcclusion(parts, Projection, Span, Triangles, Budget)
+        {
+            Section = Section, HoldsSurfaces = HoldsSurfaces || extra.Count > 0, Drawn = Drawn, Through = Through, Precedence = Precedence,
+        };
     }
 }

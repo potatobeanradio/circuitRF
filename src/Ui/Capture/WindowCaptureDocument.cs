@@ -65,9 +65,13 @@ public sealed class WindowCaptureDocument(SKPicture body, float width, float hei
     }
 
     /// <summary>The SVG with the faces its text is set in embedded (<see cref="SvgFontEmbed"/>), so a viewer without the
-    /// application's fonts installed still draws them.</summary>
+    /// application's fonts installed still draws them. A run the platform drew because Inter lacks a glyph ("▸") is set in
+    /// DejaVu Sans, which has most symbols, when it covers the run.</summary>
     public static string WithFonts(string svg, Func<string, int, bool, SKTypeface?> resolve)
-        => SvgFontEmbed.Embed(svg, resolve, out _);
+        => SvgFontEmbed.Embed(svg, resolve, out _, Substitutes);
+
+    /// <summary>Our families a run in a platform font is set in, in order (<see cref="SvgFontEmbed.Embed"/>).</summary>
+    public static readonly IReadOnlyList<string> Substitutes = ["DejaVu Sans"];
 
     /// <summary>The framed window as a one-page PDF the window's size in points, fonts embedded.</summary>
     public byte[] Pdf() => Pdf(Size, Draw);

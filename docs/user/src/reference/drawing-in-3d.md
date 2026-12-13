@@ -1166,11 +1166,18 @@ it at its transparency.
 
 A model too large to work out what is hidden leaves its plots and mesh out, and the message says so.
 
+The plots' number of bands, and whether each object is also **filled** with its colour where it shows (shaded by the way
+each face is turned), follow the **Field bands** and **3D views** settings of
+[Window Capture in Settings](settings.html#window-capture): with *Filled Lines*, the default there, they fill. A large model can take
+a while to draw: the drawing is made in the background, and if it takes longer than a second a progress row appears in
+the Messages panel; right-click it and choose **Cancel** to stop it.
+
 Every picture carries what the toolbar's middle group shows: the **axis indicator**, the **drawing grid** and
 the **scale legend** (the scale bar, bottom right; also *3D ▸ View ▸ Scale Legend*) — turn one off and it
 leaves the pictures too. *Copy* and *Export Picture…* also keep a measurement with its numbers and the
-selection's highlight; neither keeps the cursor's hover label, the snap marker or the move handles. A vector
-picture has no drawing grid.
+selection's highlight; neither keeps the cursor's hover label, the snap marker or the move handles. *Copy as
+Vector* and *Export as Vector…* draw no drawing grid; **Edit ▸ Copy Window** with its 3D views drawn as lines draws it
+when it is showing, hidden by the objects above it as the view hides it.
 
 ### Export Drawing… {#export-drawing}
 

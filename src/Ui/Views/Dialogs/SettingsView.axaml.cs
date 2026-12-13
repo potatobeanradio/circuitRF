@@ -209,8 +209,10 @@ public partial class SettingsView : Window
                 && !tip.Contains("EMF", StringComparison.Ordinal))
                 ToolTip.SetTip(CaptureTextCombo, tip + " EMF always uses Outlines.");
             Capture3DCombo.ItemsSource = WindowCaptureChoices.ThreeD;
-            Capture3DCombo.SelectedIndex = (int)capture.ThreeD;
-            CaptureShortcutText.Text = CircuitRF.Ui.Capture.WindowCaptureShortcut.Text;
+            Capture3DCombo.SelectedIndex = Array.IndexOf(WindowCaptureChoices.ThreeDOrder, capture.ThreeD);
+            CaptureBandsCombo.ItemsSource = WindowCaptureChoices.Bands;
+            CaptureBandsCombo.SelectedIndex = Array.IndexOf(CircuitRF.Render.Em3dFieldBands.Choices, capture.FieldBands);
+            CaptureTitle.Text = $"Window Capture ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text})";
 
             CheckDrcOnExportCheck.IsChecked = prefs.CheckDrcOnExport ?? true;
 
@@ -350,7 +352,12 @@ public partial class SettingsView : Window
         /// <summary>The rows offered: EMF is Windows only, and is last, so the rest keep their ordinals.</summary>
         public static string[] FormatFor(bool windows) => windows ? Format : Format[..2];
         public static readonly string[] Text = ["Text", "Outlines"];
-        public static readonly string[] ThreeD = ["Picture", "Lines"];
+        /// <summary>The 3D rows, best first; <see cref="ThreeDOrder"/> is each row's value (the enum's values are saved, so they
+        /// keep their order and the combo has its own).</summary>
+        public static readonly string[] ThreeD = ["Filled Lines", "Lines", "Bitmap"];
+        public static readonly CircuitRF.Ui.Capture.WindowCapture3D[] ThreeDOrder =
+            [CircuitRF.Ui.Capture.WindowCapture3D.FilledLines, CircuitRF.Ui.Capture.WindowCapture3D.Lines, CircuitRF.Ui.Capture.WindowCapture3D.Bitmap];
+        public static readonly string[] Bands = [.. CircuitRF.Render.Em3dFieldBands.Choices.Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture))];
     }
 
     /// <summary>EMF draws text as outlines, so the Text combo shows Outlines and is disabled while EMF is chosen. The
@@ -371,7 +378,8 @@ public partial class SettingsView : Window
     private void OnWindowCaptureChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_updatingGeneral) return;
-        if (CaptureFormatCombo.SelectedIndex < 0 || CaptureTextCombo.SelectedIndex < 0 || Capture3DCombo.SelectedIndex < 0) return;
+        if (CaptureFormatCombo.SelectedIndex < 0 || CaptureTextCombo.SelectedIndex < 0 || Capture3DCombo.SelectedIndex < 0
+            || CaptureBandsCombo.SelectedIndex < 0) return;
         var format = (CircuitRF.Ui.Capture.WindowCaptureFormat)CaptureFormatCombo.SelectedIndex;
         if (ReferenceEquals(sender, CaptureFormatCombo))
             ShowCaptureText(format, CircuitRF.Ui.Capture.WindowCaptureSettings.Current().Text);
@@ -380,7 +388,8 @@ public partial class SettingsView : Window
         {
             p.WindowCaptureFormat = format;
             if (!emf) p.WindowCaptureText = (CircuitRF.Ui.Capture.WindowCaptureText)CaptureTextCombo.SelectedIndex;
-            p.WindowCapture3D = (CircuitRF.Ui.Capture.WindowCapture3D)Capture3DCombo.SelectedIndex;
+            p.WindowCapture3D = WindowCaptureChoices.ThreeDOrder[Capture3DCombo.SelectedIndex];
+            p.WindowCaptureFieldBands = CircuitRF.Render.Em3dFieldBands.Choices[CaptureBandsCombo.SelectedIndex];
         });
     }
 

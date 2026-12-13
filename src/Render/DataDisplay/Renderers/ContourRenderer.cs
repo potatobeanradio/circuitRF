@@ -83,6 +83,29 @@ namespace CircuitRF.Render.DataDisplay
                 canvas.ClipPath(circlePath, antialias: true);
             }
 
+            // A DOCUMENT (Copy Window, File ▸ Export, circuitrf plot): no layer. Skia's SVG device drops a
+            // layer's contents entirely (src/Render/RESOLVED.md, "SaveLayer content does not reach the file"),
+            // so each band is drawn ONCE as its own region, lo ≤ v < hi, at the layer's alpha. The regions do
+            // not overlap, so what reaches the page is the layer's composite: the grid shows through every band
+            // equally and no band shows through another.
+            if (PlotDocumentScope.IsActive)
+            {
+                using var bandPaint = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
+                for (int k = 0; k < nBands; k++)
+                {
+                    double lo = k == 0 ? double.NegativeInfinity : levels.Levels[k - 1];
+                    double hi = k == nBands - 1 ? double.PositiveInfinity : levels.Levels[k];
+                    using var band = BuildBandRegionPath(grid, lo, hi, tf);
+                    // pure black nudged one bit: Skia's SVG device writes a black fill with no paint and drops its
+                    // opacity with it, so the darkest band of a map reached the file as an opaque slab
+                    var c = palette[k] is { Red: 0, Green: 0, Blue: 0 } ? new SKColor(1, 1, 1) : palette[k];
+                    bandPaint.Color = c.WithAlpha(TopoLayerAlpha);
+                    canvas.DrawPath(band, bandPaint);
+                }
+                if (needsClip) canvas.Restore();
+                return;
+            }
+
             // Composite all bands opaquely among themselves, then apply one global
             // alpha so the grid underneath shows through without inter-band blending.
             using var layerPaint = new SKPaint { Color = new SKColor(0, 0, 0, TopoLayerAlpha) };
@@ -158,6 +181,58 @@ namespace CircuitRF.Render.DataDisplay
                 }
             }
             return path;
+        }
+
+        /// <summary>
+        /// The region lo ≤ v &lt; hi, cell by cell, for a document's layer-free fill (DrawTopoMapFill). Each cell's
+        /// polygon walks its boundary as <see cref="BuildCellGeqPolygon"/> does, keeping the corners inside the band
+        /// and every crossing of lo or hi in the order the edge meets them, so a band's edges are the ≥ paths' edges
+        /// and neighbouring bands meet on them without overlapping.
+        /// </summary>
+        private static SKPath BuildBandRegionPath(SurfaceGrid grid, double lo, double hi, TransformSet tf)
+        {
+            int res  = grid.XSpace.Length;
+            var path = new SKPath { FillType = SKPathFillType.Winding };
+            Span<SKPoint> poly = stackalloc SKPoint[12];
+            for (int yi = 0; yi < res - 1; yi++)
+                for (int xi = 0; xi < res - 1; xi++)
+                {
+                    double vBL = grid.Values[yi * res + xi],       vBR = grid.Values[yi * res + xi + 1];
+                    double vTR = grid.Values[(yi + 1) * res + xi + 1], vTL = grid.Values[(yi + 1) * res + xi];
+                    if (double.IsNaN(vBL) || double.IsNaN(vBR) || double.IsNaN(vTR) || double.IsNaN(vTL)) continue;
+                    double xL = grid.XSpace[xi], xR = grid.XSpace[xi + 1], yB = grid.YSpace[yi], yT = grid.YSpace[yi + 1];
+                    int n = 0;
+                    AddBandEdge(lo, hi, vBL, vBR, xL, yB, xR, yB, tf, poly, ref n); // bottom
+                    AddBandEdge(lo, hi, vBR, vTR, xR, yB, xR, yT, tf, poly, ref n); // right
+                    AddBandEdge(lo, hi, vTR, vTL, xR, yT, xL, yT, tf, poly, ref n); // top
+                    AddBandEdge(lo, hi, vTL, vBL, xL, yT, xL, yB, tf, poly, ref n); // left
+                    if (n < 3) continue;
+                    path.MoveTo(poly[0]);
+                    for (int i = 1; i < n; i++) path.LineTo(poly[i]);
+                    path.Close();
+                }
+            return path;
+        }
+
+        /// <summary>One cell edge of a band: its start corner if inside the band, then each crossing of lo or hi the
+        /// edge makes, nearer first. The crossings use <see cref="AddEdge"/>'s test and interpolation.</summary>
+        private static void AddBandEdge(
+            double lo, double hi, double vStart, double vEnd,
+            double xStart, double yStart, double xEnd, double yEnd,
+            TransformSet tf, Span<SKPoint> outPoly, ref int n)
+        {
+            if (vStart >= lo && vStart < hi) outPoly[n++] = tf.ToCanvas(xStart, yStart, useSecondary: false);
+            double tLo = Crossing(lo), tHi = Crossing(hi);
+            if (tLo > tHi) (tLo, tHi) = (tHi, tLo);
+            if (tLo <= 1) outPoly[n++] = tf.ToCanvas(xStart + tLo * (xEnd - xStart), yStart + tLo * (yEnd - yStart), useSecondary: false);
+            if (tHi <= 1) outPoly[n++] = tf.ToCanvas(xStart + tHi * (xEnd - xStart), yStart + tHi * (yEnd - yStart), useSecondary: false);
+
+            // +∞ for no crossing, so it sorts after a real one and fails the ≤ 1 test
+            double Crossing(double level)
+            {
+                if (double.IsInfinity(level) || (vStart >= level) == (vEnd >= level)) return double.PositiveInfinity;
+                return Math.Clamp((level - vStart) / (vEnd - vStart), 0.0, 1.0);
+            }
         }
 
         /// <summary>

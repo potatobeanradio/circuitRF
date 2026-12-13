@@ -343,7 +343,7 @@ public static class Scene3DBuilder
 
         var conductorColours = Em3dSectionRenderer.ObjectColours(problem, origins, tech, theme, variant);
         var pin = theme.Resolve(ColorRole.LayoutPCellPin, variant);
-        var ink = dark ? (R: (byte)205, G: (byte)210, B: (byte)215) : (R: (byte)60, G: (byte)64, B: (byte)70);
+        var ink = AirBoxInk(dark);
         var dielectrics = problem.Solids.Where(s => s.Role == Em3dRole.Dielectric && options.Wireframe?.Invoke(s.Name) != true)
                                  .Select(s => s.Material).Distinct(StringComparer.Ordinal).ToList();
         var materials = problem.Materials.Select((m, i) => (m, i)).ToDictionary(t => t.m.Name, t => t, StringComparer.Ordinal);
@@ -1175,6 +1175,39 @@ public static class Scene3DBuilder
     }
 
     /// <summary>3D editor bugs round 9 — a rectangular port's four edges, as pairs of points.</summary>
+    /// <summary>
+    /// A port as the view draws it, for the vector picture (Em3dPortFills): the triangles, each vertex's ink (0 the pin colour, 1 its
+    /// checker partner, 2 the arrow) and the lines over it (pairs of points, world metres) — the choices of the port loop in
+    /// <see cref="Build"/>, so the picture's checkerboard, arrow and outline are the screen's.
+    /// </summary>
+    internal static (Em3dTriangleMesh Mesh, byte[] Ink, List<Point3> Lines) PortDrawing(Em3dPort p, IReadOnlyList<Em3dPort> all)
+    {
+        static byte[] Inks(uint[] rgba) => [.. rgba.Select(c => (byte)c)];
+        if (p.Cylinder is { } gap)
+        {
+            var patch = gap.Patch.Tessellate(p.Name);
+            return (patch, new byte[patch.Vertices.Count], PortArrow(p));
+        }
+        if (p.Kind == Em3dPortKind.Lumped && p.Annulus is { } ring && RingCheckerboard(p, ring, 0, 1, 2) is { } ringBoard)
+            return (ringBoard.Mesh, Inks(ringBoard.Rgba), RingOutline(p, ring));
+        if (p.Kind == Em3dPortKind.Lumped && p.Annulus is null && Checkerboard(p, 0, 1, 2) is { } board)
+        {
+            var lines = Outline(p);
+            if (p.Wall is not null) lines.AddRange(WallPortLines(p, all));
+            return (board.Mesh, Inks(board.Rgba), lines);
+        }
+        var (verts, tris) = p.FaceGroup is { } g && p.VoltagePath is { } path && all.First(q => q.FaceGroup == g) != p
+            ? TerminalStrip(p, path) : PortSheet(p);
+        return (new Em3dTriangleMesh(verts, tris), new byte[verts.Count], PortArrow(p));
+    }
+
+    /// <summary>The checker partner and the arrow's colour for a port of pin colour (r, g, b), as the view draws them.</summary>
+    internal static ((byte R, byte G, byte B) Partner, (byte R, byte G, byte B) Arrow) CheckerInks(byte r, byte g, byte b)
+    {
+        var (partner, arrow) = CheckerColours(r, g, b);
+        return (((byte)partner, (byte)(partner >> 8), (byte)(partner >> 16)), ((byte)arrow, (byte)(arrow >> 8), (byte)(arrow >> 16)));
+    }
+
     private static List<Point3> Outline(Em3dPort p)
     {
         var (verts, _) = PortSheet(p);
@@ -1281,7 +1314,12 @@ public static class Scene3DBuilder
         return lines;
     }
 
-    private static List<Point3> BoxEdges(Em3dAirBox b)
+    /// <summary>The air box's edges' ink, as the view draws them: light on a dark theme, dark on a light one.</summary>
+    internal static (byte R, byte G, byte B) AirBoxInk(bool dark)
+        => dark ? ((byte)205, (byte)210, (byte)215) : ((byte)60, (byte)64, (byte)70);
+
+    /// <summary>The air box's twelve edges, as pairs of points.</summary>
+    internal static List<Point3> BoxEdges(Em3dAirBox b)
     {
         var (lo, hi) = (b.Min, b.Max);
         Point3 C(int k) => new((k & 1) == 0 ? lo.X : hi.X, (k & 2) == 0 ? lo.Y : hi.Y, (k & 4) == 0 ? lo.Z : hi.Z);

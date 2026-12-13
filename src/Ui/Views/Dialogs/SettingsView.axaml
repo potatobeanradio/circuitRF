@@ -7,7 +7,7 @@
         x:Class="CircuitRF.Ui.Views.Dialogs.SettingsView"
         Title="circuitRF Settings"
         Width="790"
-        Height="640"
+        Height="700"
         MinWidth="790"
         MinHeight="440"
         WindowStartupLocation="CenterOwner"
@@ -113,9 +113,11 @@
                      each subject in its own Border.group box, two boxes to a row so the whole page fits the
                      dialog's default height with no scroll bar. The ScrollViewer stays for a window the user
                      has made SHORTER than that. Boxes on one row share its height (Grid rows stretch them).
+                     Eight boxes, four rows: Gerber Import's two settings live in the Layout box and Window Capture
+                     takes its place, with the dialog 700 px tall (2026-12-13; a ninth box had brought the bar back).
                      Labels sit in a 110 px column so every ComboBox in a box starts at the same x. -->
                 <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto,8,Auto">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto">
                         <Grid.Styles>
                             <Style Selector="Border.group">
                                 <Setter Property="Background" Value="{DynamicResource SystemChromeMediumLowColor}"/>
@@ -245,7 +247,12 @@
 
                         <!-- Layout. Link orientation — designer report (round 15): the schematic and the layout
                              may be drawn independently. The ruler combo's index == RulerSizeMode ordinal, which is
-                             serialized as a number in preferences.json. -->
+                             serialized as a number in preferences.json. The Gerber import's two settings close the box (they
+                             were a box of their own until General outgrew its height). Coalesce — R-rf3-7, ON by default: an
+                             imported board whose pours arrived as tens of thousands of painted scanlines is neither editable
+                             copper nor meshable; the switch is for comparing an import against its CAM source or chasing an
+                             import bug. Arc tolerance — designer feedback round 25: shown in the Units box's Length unit,
+                             stored in microns; GerberImport.DefaultArcToleranceMicrons when unset. -->
                         <Border Grid.Row="6" Grid.Column="0" Classes="group">
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="groupTitle" Text="Layout"/>
@@ -266,6 +273,20 @@
                                     <ComboBox  Name="DefaultRulerSizeModeCombo" FontSize="12" MinWidth="100"
                                           SelectionChanged="OnDefaultRulerSizeModeChanged"
                                           ToolTip.Tip="The size mode a ruler starts in when it is placed. Fixed: its readout is the same size on screen at every zoom. Scaled: its readout is a height in the layout and grows and shrinks with the artwork. Rulers already placed keep their own mode."/>
+                                </StackPanel>
+                                <CheckBox  Name="CoalesceRasterFillCheck"
+                                          Content="Coalesce imported painted fill into regions" FontSize="12"
+                                          IsCheckedChanged="OnCoalesceRasterFillChanged"
+                                          ToolTip.Tip="Some CAM tools paint a copper pour as thousands of abutting strokes instead of one filled region. Importing Gerber or a board file turns those back into the region they paint, which is the shape that draws quickly, meshes for EM and checks against design rules. Turn it off to get the primitives exactly as they were authored — the import reports every layer it coalesces either way."/>
+                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                            ToolTip.Tip="How far a straight segment may stray from a curve when a Gerber import turns an arc into straight segments: round pads and strokes, arcs in pours, holes and thermals. Smaller follows the curve more closely and makes the layout much larger and slower; 1 µm is far finer than any PCB process. Applies to the next import.">
+                                    <TextBlock Text="Gerber arc tolerance:" FontSize="12"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox   Name="GerberArcToleranceBox" FontSize="12" Width="80"
+                                               LostFocus="OnGerberArcToleranceLostFocus"
+                                               KeyDown="OnGerberArcToleranceKeyDown"/>
+                                    <TextBlock Name="GerberArcToleranceUnit" FontSize="12"
+                                               VerticalAlignment="Center"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -291,10 +312,11 @@
                         </Border>
 
                         <!-- Window Capture — brief-wsc. What Edit ▸ Copy Window, and its shortcut in every window,
-                             put on the clipboard. Each combo's index == its enum's ordinal (SettingsView.WindowCaptureChoices). -->
-                        <Border Grid.Row="8" Grid.Column="0" Classes="group">
+                             put on the clipboard; the shortcut is in the title (SettingsView). Each combo's index == its enum's
+                             ordinal (SettingsView.WindowCaptureChoices), except Field bands, which is Em3dFieldBands.Choices. -->
+                        <Border Grid.Row="6" Grid.Column="2" Classes="group">
                             <StackPanel>
-                                <TextBlock Classes="groupTitle" Text="Window Capture"/>
+                                <TextBlock Classes="groupTitle" Name="CaptureTitle" Text="Window Capture"/>
                                 <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
                                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Format:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureFormatCombo"
@@ -307,37 +329,15 @@
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="3D views:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Name="Capture3DCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
-                                          ToolTip.Tip="Picture: a 3D view as the screen shows it, shading, field plots and mesh included, as an image inside the vector copy. Lines: the view as vector lines, hidden edges removed, with its field plots as bands of colour and its mesh."/>
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Shortcut:" FontSize="12" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Name="CaptureShortcutText" FontSize="12" VerticalAlignment="Center"/>
+                                          ToolTip.Tip="Filled Lines: the view as vector lines, hidden edges removed, with each object filled in its colour, its field plots as bands of colour, its mesh and its grid. Lines: the same without the fills. Bitmap: a 3D view as the screen shows it, shading, field plots, mesh and grid included, as an image inside the vector copy. Copy as Vector and Export as Vector fill the objects when Filled Lines is chosen."/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Field bands:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureBandsCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="How many bands of colour a field plot is drawn in when a 3D view is drawn as lines, by Copy Window, Copy as Vector and Export as Vector. More bands follow the field more smoothly and make a larger file."/>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <!-- Gerber Import (owner: the two Gerber-specific settings together). Coalesce — R-rf3-7, ON by default: an imported board whose pours arrived as
-                             tens of thousands of painted scanlines is neither editable copper nor meshable; the
-                             switch is for comparing an import against its CAM source or chasing an import bug.
-                             Arc tolerance — designer feedback round 25: shown in the Units box's Length unit,
-                             stored in microns; GerberImport.DefaultArcToleranceMicrons when unset. -->
-                        <Border Grid.Row="6" Grid.Column="2" Classes="group">
-                            <StackPanel Spacing="6">
-                                <TextBlock Classes="groupTitle" Text="Gerber Import"/>
-                                <CheckBox  Name="CoalesceRasterFillCheck"
-                                          Content="Coalesce imported painted fill into regions" FontSize="12"
-                                          IsCheckedChanged="OnCoalesceRasterFillChanged"
-                                          ToolTip.Tip="Some CAM tools paint a copper pour as thousands of abutting strokes instead of one filled region. Importing Gerber or a board file turns those back into the region they paint, which is the shape that draws quickly, meshes for EM and checks against design rules. Turn it off to get the primitives exactly as they were authored — the import reports every layer it coalesces either way."/>
-                                <StackPanel Orientation="Horizontal" Spacing="8"
-                                            ToolTip.Tip="How far a straight segment may stray from a curve when a Gerber import turns an arc into straight segments: round pads and strokes, arcs in pours, holes and thermals. Smaller follows the curve more closely and makes the layout much larger and slower; 1 µm is far finer than any PCB process. Applies to the next import.">
-                                    <TextBlock Text="Gerber arc tolerance:" FontSize="12"
-                                               VerticalAlignment="Center"/>
-                                    <TextBox   Name="GerberArcToleranceBox" FontSize="12" Width="80"
-                                               LostFocus="OnGerberArcToleranceLostFocus"
-                                               KeyDown="OnGerberArcToleranceKeyDown"/>
-                                    <TextBlock Name="GerberArcToleranceUnit" FontSize="12"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
                     </Grid>
                 </ScrollViewer>
             </TabItem>

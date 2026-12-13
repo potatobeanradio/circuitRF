@@ -212,8 +212,10 @@ public sealed class Em3dVectorFieldTests(ITestOutputHelper output)
         int bands = pic.Scene.Fields.Single().Bands.Count;
         int paths = Regex.Matches(svg, "<path").Count;
         output.WriteLine($"{v.Length / 3:N0} triangles, {bands} bands, {paths} paths, {svg.Length / 1024.0 / 1024.0:N2} MB, {watch.Elapsed.TotalSeconds:N1} s");
-        // the post's own edges are lines (Skia writes a line as a path too), so: the bands, plus one per drawn line at most
-        Assert.True(paths <= bands + pic.Scene.Lines.Count, $"{paths} paths for {bands} bands and {pic.Scene.Lines.Count} lines");
+        // the post's own edges are lines (Skia writes a line as a path too), so: the bands, plus one per drawn line at most, plus the
+        // air box's one path
+        int box = pic.Scene.AirBox.Count > 0 ? 1 : 0;
+        Assert.True(paths <= bands + pic.Scene.Lines.Count + box, $"{paths} paths for {bands} bands, {pic.Scene.Lines.Count} lines and {box} air box");
     }
 
     // ── gate 7: budget ──────────────────────────────────────────────────────────────────────────
