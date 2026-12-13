@@ -393,6 +393,10 @@ public sealed class Scene3DModel
     /// distance along a ray within which a tint and the face under it are one place (Scene3DPicking.TintTie).</summary>
     public float TintLift { get; init; }
 
+    /// <summary>Show Edges' ink (RGBA8, R in the low byte): the default view draws each body's feature edges in it
+    /// (Scene3DFramePlan.InkedEdges). <see cref="Scene3DBuilder.EdgeInk"/> for the theme the scene was built for.</summary>
+    public uint EdgeInk { get; init; }
+
     /// <summary>brief-em3d-90 — whether any object is a face-boundary tint: hover asks the CPU about tints only then.</summary>
     public bool HasTints => _hasTints ??= Objects.Any(o => o.Tint);
     private bool? _hasTints;

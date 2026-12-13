@@ -150,6 +150,15 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IDisposable
         Source = new Scene3DSource(build);
         Source.SceneReady += s => _post(() => Adopt(s));
         Source.BuildFailed += (gen, ex) => _post(() => BuildFailed(gen, ex));
+        View.ShowEdges = Edges3DPreference.Show;
+        Edges3DPreference.Changed += OnEdgesChanged;
+    }
+
+    /// <summary>Show Edges changed in Settings: this view follows at once.</summary>
+    private void OnEdgesChanged()
+    {
+        View.ShowEdges = Edges3DPreference.Show;
+        RequestFrame();
     }
 
     /// <summary>Messages for the Messages panel — (text, is a warning). The shell posts them; a test reads them.</summary>
@@ -1402,6 +1411,7 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Edges3DPreference.Changed -= OnEdgesChanged;
         _debounce?.Dispose();
         _stallTimer?.Dispose();
         _overlayCts?.Cancel();

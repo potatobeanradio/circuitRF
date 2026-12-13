@@ -44,7 +44,8 @@ clipboard, instead of the docs path above. `-o` ending in `.svg` or `.pdf` picks
 (the bitmap fallback) is written beside it.
 `--capture-text text|outlines` and `--capture-3d picture|lines` set the other two choices. Nothing is merged or set
 for the whole run: the capture's own scopes do it, as they do in the application. Notes (a field plot left out of
-Lines, a paint the SVG lost) are printed as `note: …`.
+Lines, a paint the SVG lost) are printed as `note: …`. `--messages --copy-midway` copies the Messages panel as a slow copy finds it: scrolled to its end by the copy's own
+progress row after being asked for at its top; the picture must show the top and no "Copying the window" row.
 
 **A docs figure**, by its catalogue id (`FigureCatalog`), rendered by the same `Build` and `RenderScene` call DocGen
 makes, into any path — for a picture of a view this tool does not otherwise open (the Match Designer, the Analyses

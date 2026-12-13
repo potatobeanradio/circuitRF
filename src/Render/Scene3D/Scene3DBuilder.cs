@@ -353,7 +353,7 @@ public static class Scene3DBuilder
             return pal[Math.Max(0, dielectrics.IndexOf(material)) % pal.Length];
         }
 
-        var b = new Accumulator(L) { SplitShading = options.SplitShadingCreases };
+        var b = new Accumulator(L) { SplitShading = options.SplitShadingCreases, EdgeInk = EdgeInk(dark) };
         var imageNotes = new List<string>();
         // brief-em3d-101 Phase B — the objects face images are on, and each one's triangles once it is tessellated.
         var faceImageObjects = new HashSet<string>(options.FaceImages?.Select(u => u.Object) ?? [], StringComparer.Ordinal);
@@ -1314,6 +1314,13 @@ public static class Scene3DBuilder
         return lines;
     }
 
+    /// <summary>
+    /// Show Edges' ink (Scene3DModel.EdgeInk): near-black on either theme, a shade deeper on the dark one. Shaded models in
+    /// engineering CAD draw their edges dark on any background; a light edge on a dark theme reads as a selection or a wireframe,
+    /// and a face is lit to a mid tone in either theme, so a dark edge separates it from its neighbour as well there.
+    /// </summary>
+    public static uint EdgeInk(bool dark) => dark ? Scene3DVertex.Pack(16, 18, 22, 255) : Scene3DVertex.Pack(34, 37, 43, 255);
+
     /// <summary>The air box's edges' ink, as the view draws them: light on a dark theme, dark on a light one.</summary>
     internal static (byte R, byte G, byte B) AirBoxInk(bool dark)
         => dark ? ((byte)205, (byte)210, (byte)215) : ((byte)60, (byte)64, (byte)70);
@@ -1340,6 +1347,7 @@ public static class Scene3DBuilder
     {
         /// <summary>brief-em3d-90 — how far the face tints were lifted off their faces (metres), or 0 with none.</summary>
         public float TintLift;
+        public uint EdgeInk;
 
         private readonly List<Scene3DObject> _objects = [];
         private readonly List<Scene3DVertex> _verts = [];
@@ -1778,7 +1786,7 @@ public static class Scene3DBuilder
                 GeometryObjectCount = ownedObjects, GeometryBatchCount = ownedBatches, GeometryEdgeBatchCount = ownedEdges,
                 UnitBox = unitBox,
                 BoundsMin = bmin, BoundsMax = bmax, ContentMin = cmin, ContentMax = cmax,
-                Problem = problem, Notes = notes ?? [], TintLift = TintLift,
+                Problem = problem, Notes = notes ?? [], TintLift = TintLift, EdgeInk = EdgeInk,
                 Images = [.. _images], ImageVertices = [.. _imageVerts], ImageBatches = [.. _imageBatches], PlacedImages = PlacedImages,
                 PlacedFaceImages = [.. PlacedFaceImages], FaceImageProblems = FaceImageProblems,
                 Appearances = appearances, AppearanceFallbacks = fallbacks,

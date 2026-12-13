@@ -31,6 +31,32 @@ public sealed class LiveProgressMessageTests
         return (new LiveProgressMessage(entry, Inline), entry);
     }
 
+    /// <summary>Copy Window records the window with its own progress row out of the panel: the row leaves the list for the scope
+    /// and comes back where it was, rows posted meanwhile included.</summary>
+    [Fact]
+    public void Withdraw_TakesTheRowOutOfItsList_AndPutsItBackWhereItWas()
+    {
+        var list = new List<MessageEntry>
+        {
+            new(MessageLevel.Info, "before", null, System.DateTime.Now),
+            new(MessageLevel.Info, "after", null, System.DateTime.Now),
+        };
+        var entry = new MessageEntry(MessageLevel.Info, "Copying the window", null, System.DateTime.Now);
+        list.Insert(1, entry);
+        var live = new LiveProgressMessage(entry, Inline) { Owner = list };
+
+        using (live.Withdraw())
+        {
+            Assert.DoesNotContain(entry, list);
+            Assert.Equal(["before", "after"], list.Select(e => e.Text));
+        }
+        Assert.Equal(["before", "Copying the window", "after"], list.Select(e => e.Text));
+
+        // a row in no list has nothing to withdraw
+        var (alone, _) = NewLive();
+        alone.Withdraw().Dispose();
+    }
+
     /// <summary>While the operation waits on a question its row draws no bar, whatever it is told meanwhile, and the bar comes back
     /// as it stands once the question is answered.</summary>
     [Fact]

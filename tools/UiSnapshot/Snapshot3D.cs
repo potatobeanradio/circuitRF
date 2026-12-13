@@ -89,6 +89,12 @@ internal static class Snapshot3D
                 case "--mesh-plane" when i + 1 < args.Length: meshPlane = args[++i]; break;
                 case "--vector" when i + 1 < args.Length: vector = args[++i]; break;
                 case "--fills": vectorFills = true; break;
+                case "--dark": CircuitRF.Render.ThemeService.CurrentVariant = CircuitRF.Render.ColorVariant.Dark; break;
+                // Show Edges off for this run, on screen and in the vector picture (never written to the preferences file)
+                case "--no-edges":
+                    CircuitRF.Ui.Viewer3D.Edges3DPreference.TestOverrideActive = true;
+                    CircuitRF.Ui.Viewer3D.Edges3DPreference.TestOverrideStore = false;
+                    break;
                 case "--grid": vectorGrid = true; break;
                 case "--bands" when i + 1 < args.Length: vectorBands = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--clip" when i + 1 < args.Length: clip = args[++i]; break;
@@ -228,7 +234,8 @@ internal static class Snapshot3D
             if (vector is not null)
             {
                 var watch = Stopwatch.StartNew();
-                var look = new CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.VectorLook(vectorFills, vectorBands, vectorGrid);
+                var look = new CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.VectorLook(vectorFills, vectorBands, vectorGrid,
+                    vectorFills ? CircuitRF.Ui.Viewer3D.Edges3DPreference.Show : null);
                 var draw = CircuitRF.Ui.Views.Viewer3D.Viewer3DVectorExport.Prepare(vm.Viewer, w, h, look, out string? whyNot);
                 if (draw is null) { Console.Error.WriteLine($"no vector picture: {whyNot}"); return 1; }
                 var lines = draw(CancellationToken.None);

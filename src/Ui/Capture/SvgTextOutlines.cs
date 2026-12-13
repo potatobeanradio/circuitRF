@@ -51,59 +51,9 @@ public static class SvgTextOutlines
         foreach (var text in doc.Descendants(Svg + "text").ToList())
         {
             runs++;
-            string family = FirstFamily((string?)text.Attribute("font-family"));
-            int weight = Weight((string?)text.Attribute("font-weight"));
-            bool italic = ((string?)text.Attribute("font-style")) is "italic" or "oblique";
-            float size = Num((string?)text.Attribute("font-size"), 16f);
-
-            if (!faces.TryGetValue((family, weight, italic), out var face))
-                faces[(family, weight, italic)] = face = resolve(family, weight, italic) ?? Platform(family, weight, italic);
-
-            var xs = Numbers((string?)text.Attribute("x"));
-            var ys = Numbers((string?)text.Attribute("y"));
-            string chars = Collapse(text.Value);
-
-            using var font = new SKFont(face, size) { Subpixel = true };
-            using var path = new SKPath();
-            int i = 0;
-            float penX = xs.Count > 0 ? xs[0] : 0, penY = ys.Count > 0 ? ys[0] : 0;
-            foreach (var rune in chars.EnumerateRunes())
-            {
-                float x = i < xs.Count ? xs[i] : penX;
-                float y = i < ys.Count ? ys[i] : ys.Count > 0 ? ys[^1] : 0;
-                i++;
-
-                var (glyphFont, glyph) = Glyph(font, face, rune.Value, size);
-                try
-                {
-                    if (glyph == 0)
-                    {
-                        if (!Rune.IsWhiteSpace(rune)) missing++;
-                        penX = x + font.MeasureText(rune.ToString());
-                        continue;
-                    }
-                    using var outline = glyphFont.GetGlyphPath(glyph);
-                    if (outline is { IsEmpty: false })
-                    {
-                        path.AddPath(outline, x, y);
-                        glyphs++;
-                    }
-                    penX = x + glyphFont.GetGlyphWidths([glyph])[0];
-                }
-                finally
-                {
-                    if (!ReferenceEquals(glyphFont, font)) glyphFont.Dispose();
-                }
-            }
-
-            if (path.IsEmpty) { text.Remove(); continue; }
-
-            var replacement = new XElement(Svg + "path");
-            foreach (var a in text.Attributes())
-                if (!a.IsNamespaceDeclaration && !TextOnly.Contains(a.Name.LocalName) && a.Name.LocalName != "space")
-                    replacement.SetAttributeValue(a.Name, a.Value);
-            replacement.SetAttributeValue("d", path.ToSvgPathData());
-            text.ReplaceWith(replacement);
+            var (g, m) = Outline(text, resolve, faces);
+            glyphs += g;
+            missing += m;
         }
 
         // The faces are the caller's (shared, cached) or the platform's: none is disposed here.
@@ -114,6 +64,68 @@ public static class SvgTextOutlines
                { OmitXmlDeclaration = true, Indent = false, NewLineHandling = System.Xml.NewLineHandling.None }))
             doc.Save(w);
         return sb.ToString();
+    }
+
+    /// <summary>Replaces one <c>&lt;text&gt;</c> by its glyphs' outlines (or removes it, when nothing in it draws).</summary>
+    /// <returns>The glyph outlines written, and the characters no face could draw.</returns>
+    internal static (int Glyphs, int Missing) Outline(XElement text, Func<string, int, bool, SKTypeface?> resolve,
+                                                      Dictionary<(string, int, bool), SKTypeface> faces)
+    {
+        int glyphs = 0, missing = 0;
+        string family = FirstFamily((string?)text.Attribute("font-family"));
+        int weight = Weight((string?)text.Attribute("font-weight"));
+        bool italic = ((string?)text.Attribute("font-style")) is "italic" or "oblique";
+        float size = Num((string?)text.Attribute("font-size"), 16f);
+
+        if (!faces.TryGetValue((family, weight, italic), out var face))
+            faces[(family, weight, italic)] = face = resolve(family, weight, italic) ?? Platform(family, weight, italic);
+
+        var xs = Numbers((string?)text.Attribute("x"));
+        var ys = Numbers((string?)text.Attribute("y"));
+        string chars = Collapse(text.Value);
+
+        using var font = new SKFont(face, size) { Subpixel = true };
+        using var path = new SKPath();
+        int i = 0;
+        float penX = xs.Count > 0 ? xs[0] : 0;
+        foreach (var rune in chars.EnumerateRunes())
+        {
+            float x = i < xs.Count ? xs[i] : penX;
+            float y = i < ys.Count ? ys[i] : ys.Count > 0 ? ys[^1] : 0;
+            i++;
+
+            var (glyphFont, glyph) = Glyph(font, face, rune.Value, size);
+            try
+            {
+                if (glyph == 0)
+                {
+                    if (!Rune.IsWhiteSpace(rune)) missing++;
+                    penX = x + font.MeasureText(rune.ToString());
+                    continue;
+                }
+                using var outline = glyphFont.GetGlyphPath(glyph);
+                if (outline is { IsEmpty: false })
+                {
+                    path.AddPath(outline, x, y);
+                    glyphs++;
+                }
+                penX = x + glyphFont.GetGlyphWidths([glyph])[0];
+            }
+            finally
+            {
+                if (!ReferenceEquals(glyphFont, font)) glyphFont.Dispose();
+            }
+        }
+
+        if (path.IsEmpty) { text.Remove(); return (glyphs, missing); }
+
+        var replacement = new XElement(Svg + "path");
+        foreach (var a in text.Attributes())
+            if (!a.IsNamespaceDeclaration && !TextOnly.Contains(a.Name.LocalName) && a.Name.LocalName != "space")
+                replacement.SetAttributeValue(a.Name, a.Value);
+        replacement.SetAttributeValue("d", path.ToSvgPathData());
+        text.ReplaceWith(replacement);
+        return (glyphs, missing);
     }
 
     /// <summary>The run's own face when it has the character; otherwise the platform's face for it, so a character the

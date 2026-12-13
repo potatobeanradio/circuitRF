@@ -14,6 +14,10 @@ static class SnapshotSave
     /// <summary>Set by <c>--window-capture</c> (and <c>--capture-text</c> / <c>--capture-3d</c>).</summary>
     public static WindowCaptureSettings? WindowCapture { get; set; }
 
+    /// <summary>As Copy Window has them when its copy finishes: the scrollers where they were when it was asked for, and its own
+    /// progress row, withdrawn for the recording (--messages --copy-midway).</summary>
+    public static (CircuitRF.Ui.Capture.ScrollSnapshot Scrolls, CircuitRF.Ui.Messages.IProgressMessage Row)? Midway { get; set; }
+
     public static bool IsSvg(string path) => path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
 
     public static void Save(TopLevel window, string path)
@@ -29,7 +33,11 @@ static class SnapshotSave
         bool pdf = path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
         settings = settings with { Format = pdf ? WindowCaptureFormat.Pdf : WindowCaptureFormat.Svg };
         var notes = new List<string>();
-        using var document = CircuitRF.Ui.Capture.WindowCapture.Record(window, settings, notes);
+        CircuitRF.Ui.Capture.WindowCaptureDocument recorded;
+        if (Midway is { } m)
+            using (m.Row.Withdraw()) recorded = CircuitRF.Ui.Capture.WindowCapture.Record(window, settings, notes, [], m.Scrolls);
+        else recorded = CircuitRF.Ui.Capture.WindowCapture.Record(window, settings, notes);
+        using var document = recorded;
         var payload = CircuitRF.Ui.Capture.WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, notes);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         if (pdf) File.WriteAllBytes(path, payload.Pdf!);

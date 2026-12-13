@@ -43464,3 +43464,48 @@ the capture's SVG named that family for the one glyph: the only text a reader wi
 `SvgFontEmbed.Embed` now sets a run whose family is not ours in the first of `WindowCaptureDocument.Substitutes` (DejaVu Sans,
 which has most symbols) that has all of its characters, and embeds it with the rest. Skia writes every glyph's x, so the run
 stays where the platform put it. A run no substitute covers (CJK, say) is left to the reader as before.
+
+### "▸" in a window capture: outlined, not substituted
+
+The substitution above did not hold. Avalonia's font manager searches the application's own fonts first, so in the app the
+"▸" run is already DejaVu Sans, bundled and embedded as @font-face, and still drew wrong in several SVG viewers: those ignore
+@font-face, look the family up by name, and on a machine without DejaVu draw a box. A glyph only a fallback face has cannot
+rely on any font. `SvgFontEmbed.Embed` now draws a run in a family that is not ours, or in one of
+`WindowCaptureDocument.Fallbacks` (DejaVu Sans), as its glyphs' outlines (`SvgTextOutlines.Outline`, split out of
+`Convert`), from the face the screen drew it in and at the x Skia wrote. Those few characters stop being selectable; the
+text in Inter and Plex stays text. `UiSnapshot --messages --window-capture -o x.svg` now goes through Copy Window and posts
+a line with "▸" to check it.
+
+### Show Edges (Settings ▸ General ▸ 3D View)
+
+The default 3D view draws each body's feature edges in a near-black ink (`Scene3DBuilder.EdgeInk`), as shaded models are
+drawn in engineering CAD; on by default, per user (`Edges3DPreference`, `view3d_show_edges`), and announced so open views
+redraw at once. The draws reuse the selection outline's `EdgeBatches` through the ordinary Lines pipeline under a COPY of
+the object's slot with bit 4 of `id.y` set and the ink in `id.z` (`Scene3DFramePlan.FlagSlot`): `vs` swaps the colour,
+pulls the line `EDGE_PULL` of NDC depth towards the eye so the face it lies on never wins the depth test, and marks the
+face `EDGE_FACE` so `fs_line` clips it on the section plane as the faces are clipped. Chrome (air box, ports, boundaries,
+plane waves) and wireframe objects are left alone: their lines are already their drawing. The realistic view ignores it —
+it has its own Edges row, and an inked edge is not part of that row (`RealisticViewTests` Gate1 excludes it). A moved
+object's preview takes one more slot per edge batch, which `OperationsGateTests`' slot budget counts.
+Copy Window's Filled Lines and Copy as Vector follow it (`VectorLook.Of` → `Em3dDrawingStyle.Edges`): on, every object
+line in the same ink at 0.75 px; off, the fills alone. Lines keeps each object's own colours either way.
+
+### Copy Window recorded its own progress row, and the panel scrolled to it
+
+A copy that took past `ProgressAppearsAfter` (a 3D view drawn as vector) put its "Copying the window" row in the Messages
+panel before the window was recorded, and the panel scrolled to its end to show it, so the copy held both. The copy is of the
+window at the instant it was asked for: `ScrollSnapshot.Take` keeps every scroller's offset when the command runs (before
+any await), `WindowCapture.Record` puts them back for the recording and returns each to where it is now after it, and the row
+steps out of the list for the recording (`IProgressMessage.Withdraw`, which `LiveProgressMessage` does through its owning
+list) and back in at its place. Recording is synchronous on the UI thread, so neither is ever seen on screen. A row of
+another operation still running stays in the picture: it was there when the copy was asked for.
+`UiSnapshot --messages --copy-midway --window-capture -o x.svg` plays the sequence.
+
+### The air box over the lines and faces it lies on
+
+Where the air box's edges lie on an object's (a flange filling the air box's base), Show Edges' inked edges, pulled towards
+the eye, hid them, and in the realistic view the air box line and the flange's faces met at one depth and speckled. The air
+box row's lines now go under a slot with `Scene3DFramePlan.AirPullFlag` (8 in `id.y`), which `vs` pulls twice `EDGE_PULL`,
+in both views, so the air box is what shows. A boundary condition's sheet, which is also the air box row and lies on a solid's
+face (a heat sink on `flange/zmin`), ties as a port does (`TieOf`: Boundary → Port), over the face. The vector picture draws
+the air box after every other line for the same reason.

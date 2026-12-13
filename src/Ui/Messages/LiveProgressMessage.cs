@@ -32,6 +32,23 @@ internal sealed class LiveProgressMessage(MessageEntry entry, Action<Action> mar
 
     public void Hold(bool held) => marshal(() => Entry.ProgressHeld = held);
 
+    /// <summary>The list the row is in (MessagesTool.Messages); null for a row that is in none.</summary>
+    internal System.Collections.Generic.IList<MessageEntry>? Owner { get; init; }
+
+    public IDisposable Withdraw()
+    {
+        int at = Owner?.IndexOf(Entry) ?? -1;
+        if (at < 0) return NoScope.Instance;
+        Owner!.RemoveAt(at);
+        return new Restore(() => { if (!Owner.Contains(Entry)) Owner.Insert(Math.Min(at, Owner.Count), Entry); });
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        private Action? _undo = undo;
+        public void Dispose() { _undo?.Invoke(); _undo = null; }
+    }
+
     public void Finish(MessageLevel level, string outcome, bool keepBar = true)
         => marshal(() =>
         {

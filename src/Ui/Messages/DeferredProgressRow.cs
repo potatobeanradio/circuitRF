@@ -70,6 +70,10 @@ internal sealed class DeferredProgressRow
         _row.Update(_text, _counter, _percent, _indeterminate);
     }
 
+    /// <summary>The row out of the panel until the scope is disposed (<see cref="IProgressMessage.Withdraw"/>); nothing to do
+    /// while it has not appeared. UI thread.</summary>
+    public IDisposable Withdraw() => _row?.Withdraw() ?? NoScope.Instance;
+
     /// <summary>Reports progress from the working thread. Cheap when the row has not appeared yet —
     /// it only records the state.</summary>
     public void Report(string text, string? counter = null, double? percent = null, bool indeterminate = false)

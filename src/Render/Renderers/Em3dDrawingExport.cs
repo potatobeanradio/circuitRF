@@ -214,7 +214,7 @@ public static class Em3dDrawingExport
                                             IReadOnlyList<Scene3DPlacedFaceImage>? faceImages = null, Em3dPictureMarks? marks = null,
                                             IReadOnlyList<Em3dPictureField>? fields = null, Em3dPictureMesh? mesh = null,
                                             Em3dSectionPlane? section = null, int bands = Em3dFieldBands.Count, bool fills = false,
-                                            Em3dPictureGrid? grid = null, CancellationToken ct = default)
+                                            Em3dPictureGrid? grid = null, bool? edges = null, CancellationToken ct = default)
     {
         var request = new Em3dDrawingRequest { Hidden = hidden, ObjectTransparency = transparency };
         var shown = Without(problem, omit);
@@ -254,9 +254,9 @@ public static class Em3dDrawingExport
         if (omit?.Contains(Scene3DBuilder.AirBoxEdgesName) != true)
         {
             var box = new List<Em3dScenePortLine>();
-            var edges = Scene3DBuilder.BoxEdges(problem.Boundary);
-            for (int i = 0; i + 1 < edges.Count; i += 2)
-                if (projection.ClipNear(edges[i], edges[i + 1]) is { } seg)
+            var boxEdges = Scene3DBuilder.BoxEdges(problem.Boundary);
+            for (int i = 0; i + 1 < boxEdges.Count; i += 2)
+                if (projection.ClipNear(boxEdges[i], boxEdges[i + 1]) is { } seg)
                     occlusion.Split(seg.A, seg.B, (x, y, hidden) => { if (!hidden) box.Add(new(projection.Project(x), projection.Project(y))); });
             scene = scene with { AirBox = box };
         }
@@ -281,7 +281,10 @@ public static class Em3dDrawingExport
                 MarkLabels = [.. marks.Labels.Where(l => projection.Ahead(l.At) >= Em3dProjection.NearFraction * projection.Focal)
                                              .Select(l => (projection.Project(l.At), l.Text))],
             };
-        var style = new Em3dDrawingStyle(colours, theme, ColorVariant.Light) { Legend = false, Transparent = true, ObjectTransparency = transparency };
+        var style = new Em3dDrawingStyle(colours, theme, ColorVariant.Light)
+        {
+            Legend = false, Transparent = true, ObjectTransparency = transparency, Edges = edges,
+        };
         if (window is not { HalfWidth: > 0, HalfHeight: > 0 } win)
         {
             var (w, h, scale) = Em3dDrawingSheet.PictureSize(scene, maxSide);

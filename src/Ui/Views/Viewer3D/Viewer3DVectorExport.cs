@@ -121,15 +121,24 @@ public static class Viewer3DVectorExport
     private const float MaxSide = 720f;
 
     /// <summary>How a picture of the view is drawn besides its lines: the objects filled ("Filled lines"), the field plots' number of
-    /// colour bands, and the drawing plane's grid (Copy Window only: Copy as Vector and Export as Vector never draw it).</summary>
-    internal readonly record struct VectorLook(bool Fills, int Bands, bool Grid)
+    /// colour bands, and the drawing plane's grid (Copy Window only: Copy as Vector and Export as Vector never draw it).
+    /// <see cref="Edges"/> is Em3dDrawingStyle.Edges: null each object's edges in its own colour, true in the view's Show Edges ink,
+    /// false none.</summary>
+    internal readonly record struct VectorLook(bool Fills, int Bands, bool Grid, bool? Edges = null)
     {
         public static VectorLook Plain => new(false, Em3dFieldBands.Count, false);
 
         /// <summary>The look Settings ▸ General ▸ Window Capture gives Copy as Vector and Export as Vector: filled when 3D views
         /// are Filled lines, with its number of bands, and no grid.</summary>
-        public static VectorLook ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings s)
-            => new(s.ThreeD == CircuitRF.Ui.Capture.WindowCapture3D.FilledLines, s.FieldBands, false);
+        public static VectorLook ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings s) => Of(s, grid: false);
+
+        /// <summary>Filled Lines follows Show Edges (Settings ▸ General ▸ 3D View): its edges in the view's ink, or none. Lines are the
+        /// drawing itself and keep each object's own colour.</summary>
+        public static VectorLook Of(CircuitRF.Ui.Capture.WindowCaptureSettings s, bool grid)
+        {
+            bool fills = s.ThreeD == CircuitRF.Ui.Capture.WindowCapture3D.FilledLines;
+            return new(fills, s.FieldBands, grid, fills ? CircuitRF.Ui.Viewer3D.Edges3DPreference.Show : null);
+        }
     }
 
     /// <summary>The current view — what the pane (<paramref name="paneW"/> × <paramref name="paneH"/> DIPs) shows, at its
@@ -182,7 +191,8 @@ public static class Viewer3DVectorExport
             var picture = Em3dDrawingExport.Picture(problem, projection, colours, theme, hidden, maxSide: MaxSide,
                                                     window: window, chrome: chrome, transparency: transparency, images: images,
                                                     faceImages: faceImages, marks: marks, fields: fields, mesh: mesh, section: section,
-                                                    bands: look.Bands, fills: look.Fills, grid: grid, ct: ct);
+                                                    bands: look.Bands, fills: look.Fills, grid: grid, edges: look.Edges,
+                                                    ct: ct);
             if (picture.Scene.Fields.Count > 0 && legends is not null) picture = picture with { Chrome = chrome with { Legends = legends } };
             return picture;
         };

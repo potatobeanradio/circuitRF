@@ -173,19 +173,24 @@ public class WindowCaptureTests
     }
 
     [Fact]
-    public void ARunInAPlatformFont_IsSetInDejaVu_WhenDejaVuHasItsCharacters()
+    public void ARunInAPlatformFont_IsDrawnAsItsOutline_AndOurFontStaysText()
     {
-        // Inter has no "▸", so the platform draws it in a font of its own choosing; a run no substitute covers is left alone
+        // Inter has no "▸", so the platform draws it in a font of its own choosing, which a viewer may not have and many viewers
+        // would not take from an @font-face either: the run becomes a path, and a run in one of ours stays text with its face embedded
+        // (IBM Plex Sans here: Inter loads through the UI platform's assets, which a test has not got). The bundled fallback the
+        // application draws "▸" in, DejaVu Sans, is outlined as well: a viewer ignoring @font-face would look it up by name
         const string svg = """
-            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
-            <text font-family="Some Platform Font" font-size="12" x="0" y="10">▸</text>
-            <text font-family="Some Platform Font" font-size="12" x="20" y="10">漢</text>
+            <svg xmlns="http://www.w3.org/2000/svg" width="80" height="20">
+            <text font-family="Some Platform Font" font-size="12" x="0" y="10" fill="#123456">▸</text>
+            <text font-family="IBM Plex Sans" font-size="12" x="20" y="10">Run</text>
+            <text font-family="DejaVu Sans" font-size="12" x="60" y="10">▸</text>
             </svg>
             """;
         string embedded = WindowCaptureDocument.WithFonts(svg, WindowCaptureFonts.Resolve);
         var families = Regex.Matches(embedded, @"<text[^>]*font-family=""([^""]+)""").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(["DejaVu Sans", "Some Platform Font"], families);
-        Assert.Contains("@font-face{font-family:\"DejaVu Sans\"", embedded);
+        Assert.Equal(["IBM Plex Sans"], families);
+        Assert.Matches(@"<path[^>]*fill=""#123456""[^>]* d=""M|<path[^>]* d=""M[^""]*""[^>]*fill=""#123456""", embedded);
+        Assert.Contains("@font-face{font-family:\"IBM Plex Sans\"", embedded);
     }
 
     [Fact]

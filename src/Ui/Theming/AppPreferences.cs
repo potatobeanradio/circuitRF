@@ -489,6 +489,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? View3DHertzonInteractivity { get; set; }
 
+    // Show Edges (Settings ▸ General ▸ 3D View): the default 3D view draws every body's edges in a dark ink. Per user, a matter of
+    // taste like the theme, never in the .c3d. Null means the shipped default (on). See Edges3DPreference.
+    [JsonPropertyName("view3d_show_edges")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? View3DShowEdges { get; set; }
+
     [JsonPropertyName("snap3d_kinds")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Snap3DKinds { get; set; }

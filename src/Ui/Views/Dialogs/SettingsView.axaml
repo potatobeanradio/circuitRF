@@ -192,15 +192,22 @@
 
                         <!-- 3D View: whether a .c3d opens in the realistic view, which is a property of this machine's
                              GPU rather than of the design (Realistic3DPreference); which mouse and keys steer the 3D views
-                             (Interaction3DPreference); and whether a 3D view with no usable GPU interop draws in software
+                             (Interaction3DPreference); whether the default view draws its bodies' edges (Edges3DPreference,
+                             beside the first on one row); and whether a 3D view with no usable GPU interop draws in software
                              (View3DSoftwarePresent; Linux only, the one renderer that can). -->
                         <Border Grid.Row="4" Grid.Column="0" Classes="group">
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="groupTitle" Text="3D View"/>
-                                <CheckBox  Name="RealisticOnOpenCheck" FontSize="12"
-                                          Content="Open 3D designs in realistic view"
-                                          IsCheckedChanged="OnRealisticOnOpenChanged"
-                                          ToolTip.Tip="Opens every 3D design with the realistic view already on, as if you had pressed its toolbar button. The look itself — environment, exposure, edges, grid — is saved in each design. Leave this off on a machine whose graphics card makes the realistic view slow; the toolbar button still turns it on for one design."/>
+                                <StackPanel Orientation="Horizontal" Spacing="24">
+                                    <CheckBox  Name="RealisticOnOpenCheck" FontSize="12"
+                                              Content="Open in Realistic View"
+                                              IsCheckedChanged="OnRealisticOnOpenChanged"
+                                              ToolTip.Tip="Opens every 3D design with the realistic view already on, as if you had pressed its toolbar button. The look itself — environment, exposure, edges, grid — is saved in each design. Leave this off on a machine whose graphics card makes the realistic view slow; the toolbar button still turns it on for one design."/>
+                                    <CheckBox  Name="ShowEdgesCheck" FontSize="12"
+                                              Content="Show Edges"
+                                              IsCheckedChanged="OnShowEdgesChanged"
+                                              ToolTip.Tip="Draws every object's edges as a thin dark line in the 3D view, so its faces stand apart. On by default. Copy Window's Filled Lines and Copy as Vector follow it. The realistic view has its own Edges setting in its look. Takes effect at once."/>
+                                </StackPanel>
                                 <CheckBox  Name="HertzonInteractivityCheck" FontSize="12"
                                           Content="Use Hertzon interactivity"
                                           IsCheckedChanged="OnHertzonInteractivityChanged"

@@ -440,7 +440,7 @@ for (int i = 0; i < args.Length; i++)
         case "--pick" when i + 1 < args.Length: csymPick = args[++i]; break;
         case "--dark": dark = true; break;
         case "--figure" when i + 1 < args.Length: figureId = args[++i]; break;
-        case "--messages" or "--film-prompt" or "--run-progress": break;
+        case "--messages" or "--film-prompt" or "--run-progress" or "--copy-midway": break;
         case "--run-messages" when i + 1 < args.Length: i++; break;
         case "--category" when i + 1 < args.Length: paletteCategory = args[++i]; break;
         case "--search" when i + 1 < args.Length: paletteSearch = args[++i]; break;
@@ -3307,7 +3307,7 @@ static int ShowMessagesPanel(string path, double w, double h)
     var tool = new MessagesTool();
     tool.Post(MessageLevel.Info, "Plain message before");
     tool.Post(MessageLevel.Info, "Wrote results to", "/tmp/demo/results/SP1.s2p");
-    tool.Post(MessageLevel.Info, "Plain message between");
+    tool.Post(MessageLevel.Info, "Plain message between ▸ a glyph Inter lacks");
     tool.PostAction(MessageLevel.Info, "circuitRF 1.6.3 installed", "Relaunch", () => Task.CompletedTask);
     tool.Post(MessageLevel.Info, "Plain message after");
     tool.PostItems(MessageLevel.Warning, "Three places need attention", [new("one"), new("two"), new("three")]);
@@ -3316,6 +3316,24 @@ static int ShowMessagesPanel(string path, double w, double h)
     var window = new Window { Width = w, Height = h, Content = new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } };
     window.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+    if (Environment.GetCommandLineArgs().Contains("--copy-midway"))
+    {
+        // Copy Window asked for with the panel scrolled to its top; the copy takes long enough for its progress row to appear,
+        // which scrolls the panel to its end. The capture must show neither.
+        for (int k = 1; k <= 30; k++) tool.Post(MessageLevel.Info, $"Filler message {k}");
+        for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroller.Offset = default;
+        window.UpdateLayout();
+        var scrolls = CircuitRF.Ui.Capture.ScrollSnapshot.Take(window);
+        var copying = tool.BeginProgress("Copying the window");
+        for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+        Console.WriteLine($"asked at offset 0; while copying the panel is at {scroller.Offset.Y:0} of {scroller.Extent.Height - scroller.Viewport.Height:0}");
+        SnapshotSave.Midway = (scrolls, copying);
+        SnapshotSave.Save(window, path);
+        Console.WriteLine($"after the copy the panel is at {scroller.Offset.Y:0}; the row is {(tool.Messages.Contains(((CircuitRF.Ui.Messages.LiveProgressMessage)copying).Entry) ? "back" : "missing")}");
+        return 0;
+    }
     foreach (var item in window.GetVisualDescendants().OfType<ListBoxItem>())
     {
         var entry = (MessageEntry)item.DataContext!;
@@ -3332,7 +3350,7 @@ static int ShowMessagesPanel(string path, double w, double h)
         Console.WriteLine($"row '{entry.Text}': y {row.Y:0.0}, height {item.Bounds.Height:0.0}; text y {textAt.Y:0.0} height {text.Bounds.Height:0.0} "
                         + $"(centre {textAt.Y + text.Bounds.Height / 2:0.0}){inline}");
     }
-    window.CaptureRenderedFrame()!.Save(path);
+    SnapshotSave.Save(window, path);
     Console.WriteLine($"wrote {path}");
     return 0;
 }

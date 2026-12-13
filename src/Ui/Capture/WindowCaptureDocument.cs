@@ -65,13 +65,15 @@ public sealed class WindowCaptureDocument(SKPicture body, float width, float hei
     }
 
     /// <summary>The SVG with the faces its text is set in embedded (<see cref="SvgFontEmbed"/>), so a viewer without the
-    /// application's fonts installed still draws them. A run the platform drew because Inter lacks a glyph ("▸") is set in
-    /// DejaVu Sans, which has most symbols, when it covers the run.</summary>
+    /// application's fonts installed still draws them. A run drawn in a fallback face because Inter lacks a glyph ("▸" falls to
+    /// the bundled DejaVu Sans) is drawn as its outline, which needs no font at all: a viewer that ignores embedded fonts looks a
+    /// family up by name, and one without DejaVu draws a box.</summary>
     public static string WithFonts(string svg, Func<string, int, bool, SKTypeface?> resolve)
-        => SvgFontEmbed.Embed(svg, resolve, out _, Substitutes);
+        => SvgFontEmbed.Embed(svg, resolve, out _, f => Fallbacks.Contains(f));
 
-    /// <summary>Our families a run in a platform font is set in, in order (<see cref="SvgFontEmbed.Embed"/>).</summary>
-    public static readonly IReadOnlyList<string> Substitutes = ["DejaVu Sans"];
+    /// <summary>The bundled families text falls back to for a glyph its own face lacks (the font manager searches the
+    /// application's fonts first, so "▸" comes out in DejaVu Sans).</summary>
+    public static readonly IReadOnlySet<string> Fallbacks = new HashSet<string>(StringComparer.Ordinal) { "DejaVu Sans" };
 
     /// <summary>The framed window as a one-page PDF the window's size in points, fonts embedded.</summary>
     public byte[] Pdf() => Pdf(Size, Draw);

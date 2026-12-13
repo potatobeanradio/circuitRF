@@ -190,6 +190,7 @@ public partial class SettingsView : Window
             SyncThemeButtons(prefs.Appearance ?? AppearanceMode.System);
 
             RealisticOnOpenCheck.IsChecked = Realistic3DPreference.OnOpen;
+            ShowEdgesCheck.IsChecked = CircuitRF.Ui.Viewer3D.Edges3DPreference.Show;
             PlotsAsCardsCheck.IsChecked = CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots;
             HertzonInteractivityCheck.IsChecked = CircuitRF.Ui.Viewer3D.Interaction3DPreference.Hertzon;
             SoftwarePresentCheck.IsChecked = prefs.View3DSoftwarePresent ?? true;
@@ -292,6 +293,13 @@ public partial class SettingsView : Window
     {
         if (_updatingGeneral) return;
         Realistic3DPreference.OnOpen = RealisticOnOpenCheck.IsChecked == true;
+    }
+
+    // Takes effect at once: every open 3D view redraws.
+    private void OnShowEdgesChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        CircuitRF.Ui.Viewer3D.Edges3DPreference.Show = ShowEdgesCheck.IsChecked == true;
     }
 
     // Takes effect at once: every 3D view reads it on each press.

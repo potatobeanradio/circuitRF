@@ -98,7 +98,7 @@ changes no plot already on one.
 
 ### 3D View {#view-3d}
 
-**Open 3D designs in realistic view** opens every 3D design with the realistic view already on, as if you had
+**Open in Realistic View** opens every 3D design with the realistic view already on, as if you had
 pressed its toolbar button. It is off by default, and it takes effect the next time a design opens — one
 already open keeps whatever its toolbar button says.
 
@@ -106,6 +106,13 @@ It is a setting rather than something a design remembers because whether the rea
 enough to leave on depends on **your** graphics card, not on the design. A design someone with a faster
 machine sends you opens the way you have chosen here. The look itself — environment, exposure, edges,
 grid — *is* saved in each design, so turning the view on shows it the way it was set up.
+
+**Show Edges** draws the edges of every object in a 3D view as a thin, near-black line, so each face stands apart
+from its neighbours and a thin layer stays visible against the one under it. It is on by default and takes effect
+at once, in views already open too. It applies to the ordinary view only: the realistic view has its own **Edges**
+setting in its look. Copy Window's *Filled Lines* and the 3D view's **Copy as Vector** follow it — with it on,
+their objects are outlined in the same near-black; with it off, they are fills alone. *Lines* is a drawing of the
+edges and keeps them either way.
 
 **Use Hertzon interactivity** steers every 3D view with Hertzon's mouse buttons instead of circuitRF's own. It is
 on by default and takes effect at once, in views already open too. With it on:

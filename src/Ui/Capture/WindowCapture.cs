@@ -95,6 +95,8 @@ public static class WindowCapture
 
     private static async Task CopyCoreAsync(TopLevel window)
     {
+        // every scroller where it is at the instant of the command: the copy is of that window, however the panels move meanwhile
+        var scrolls = ScrollSnapshot.Take(window);
         var settings = WindowCaptureSettings.Current();
         var notes = new List<string>();
         using var cts = new CancellationTokenSource();
@@ -109,7 +111,10 @@ public static class WindowCapture
             cts.Token.ThrowIfCancellationRequested();
             var drawn = panes;
             panes = [];   // Record owns them from here: it disposes them, thrown or not
-            using var document = Record(window, settings, notes, drawn);
+            // the window as it was when the copy was asked for: this copy's own progress row is not part of it
+            WindowCaptureDocument recorded;
+            using (row?.Withdraw()) recorded = Record(window, settings, notes, drawn, scrolls);
+            using var document = recorded;
             row?.Report("Copying the window", "writing the copy", indeterminate: true);
             payload = await Task.Run(() => Build(document, settings, WindowCaptureFonts.Resolve, notes), cts.Token);
         }
@@ -152,8 +157,10 @@ public static class WindowCapture
 
     /// <summary>As above, with each 3D pane's picture already drawn (<see cref="Prepare3DAsync"/>); they are given to their panes for
     /// the recording and disposed after it.</summary>
+    /// <param name="scrolls">Where the window's scrollers were when the copy was asked for (<see cref="ScrollSnapshot.Take"/>):
+    /// put back for the recording, then returned to where they are now.</param>
     public static WindowCaptureDocument Record(TopLevel window, WindowCaptureSettings settings, List<string> notes,
-                                               List<(Viewer3DPane Pane, SKPicture Substitute)> panes)
+                                               List<(Viewer3DPane Pane, SKPicture Substitute)> panes, ScrollSnapshot? scrolls = null)
     {
         var size = window.Bounds.Size;
         if (size.Width < 1 || size.Height < 1)
@@ -165,6 +172,7 @@ public static class WindowCapture
         // A torn-off window rebuilds its content on any resource change, the remap below included (CrfHostWindow).
         CircuitRF.Ui.ViewModels.Dock.CrfHostWindow.PinOverlayLayers(window);
         SKPicture picture;
+        var scrolled = scrolls?.Apply();
         bool hadFeatures = window.IsSet(Avalonia.Controls.Documents.TextElement.FontFeaturesProperty);
         var features = Avalonia.Controls.Documents.TextElement.GetFontFeatures(window);
         try
@@ -181,6 +189,7 @@ public static class WindowCapture
         {
             if (hadFeatures) Avalonia.Controls.Documents.TextElement.SetFontFeatures(window, features);
             else window.ClearValue(Avalonia.Controls.Documents.TextElement.FontFeaturesProperty);
+            scrolled?.Dispose();
             window.UpdateLayout();
             foreach (var (pane, substitute) in panes)
             {
@@ -357,7 +366,7 @@ public static class WindowCapture
     private static Func<CancellationToken, SKPicture>? LinesOf(Viewer3DPane pane, Viewer3DViewModel vm, WindowCaptureSettings settings, out string? why)
     {
         float pw = (float)pane.Bounds.Width, ph = (float)pane.Bounds.Height;
-        var look = new Viewer3DVectorExport.VectorLook(settings.ThreeD == WindowCapture3D.FilledLines, settings.FieldBands, Grid: true);
+        var look = Viewer3DVectorExport.VectorLook.Of(settings, grid: true);
         var draw = Viewer3DVectorExport.Prepare(vm, pw, ph, look, out why);
         if (draw is null) return null;
         bool outlines = settings.Outlines;
@@ -406,5 +415,43 @@ public static class WindowCapture
         });
         toasts.Show(new Notification(error ? "Not copied" : "Window copied", text,
                                      error ? NotificationType.Warning : NotificationType.Success, TimeSpan.FromSeconds(4)));
+    }
+}
+
+/// <summary>
+/// Every scroller of a window and its offset, taken the instant Copy Window is asked for. A copy can take seconds with the window
+/// live, and meanwhile the Messages panel scrolls to its newest row (its own progress row among them) and anything else may move;
+/// the copy is of the window as it was asked for, so the recording puts each offset back and returns it after.
+/// </summary>
+public sealed class ScrollSnapshot
+{
+    private readonly List<(ScrollViewer Viewer, Vector Offset)> _offsets;
+
+    private ScrollSnapshot(List<(ScrollViewer, Vector)> offsets) => _offsets = offsets;
+
+    /// <summary>The offsets now. UI thread.</summary>
+    public static ScrollSnapshot Take(TopLevel window)
+        => new([.. window.GetVisualDescendants().OfType<ScrollViewer>().Select(v => (v, v.Offset))]);
+
+    /// <summary>Each scroller still in the window at its offset then; disposing the scope returns it to its offset now. UI thread.</summary>
+    public IDisposable Apply()
+    {
+        var now = new List<(ScrollViewer, Vector)>();
+        foreach (var (viewer, offset) in _offsets)
+        {
+            if (!viewer.IsAttachedToVisualTree() || viewer.Offset == offset) continue;
+            now.Add((viewer, viewer.Offset));
+            viewer.Offset = offset;
+        }
+        return new Undo(now);
+    }
+
+    private sealed class Undo(List<(ScrollViewer Viewer, Vector Offset)> now) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var (viewer, offset) in now) viewer.Offset = offset;
+            now.Clear();
+        }
     }
 }

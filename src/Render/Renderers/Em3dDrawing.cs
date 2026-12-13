@@ -31,6 +31,10 @@ public sealed record Em3dDrawingStyle(IReadOnlyDictionary<string, SKColor> Objec
     /// <summary>A material legend beside the views.</summary>
     public bool Legend { get; init; } = true;
 
+    /// <summary>The objects' edges in a picture of the 3D view: null each in its own darker colour (Lines), true all in the view's
+    /// Show Edges ink (<see cref="Scene3D.Scene3DBuilder.EdgeInk"/>, on paper), false none (Filled Lines with Show Edges off).</summary>
+    public bool? Edges { get; init; }
+
     /// <summary>Labels as glyph outlines (<see cref="Em3dText"/>).</summary>
     public bool TextAsPaths { get; init; } = true;
 
@@ -422,17 +426,6 @@ public static class Em3dDrawingSheet
             }
         }
 
-        // the air box's edges, as the view draws them: a thin line in the view's ink
-        if (scene.AirBox.Count > 0)
-        {
-            var (ar, ag, ab) = Scene3DBuilder.AirBoxInk(style.Variant == ColorVariant.Dark);
-            using var boxPen = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.75f, Color = new SKColor(ar, ag, ab),
-                                             StrokeCap = SKStrokeCap.Round };
-            using var path = new SKPath();
-            foreach (var l in scene.AirBox) { path.MoveTo(Map(l.A)); path.LineTo(Map(l.B)); }
-            canvas.DrawPath(path, boxPen);
-        }
-
         // the ports, as the view draws them: the checkerboard (the pin colour and its partner) at the view's port alpha, the arrow over
         // it, then the outline in the pin colour
         if (scene.PortFills.Count > 0 || scene.PortLines.Count > 0)
@@ -485,11 +478,13 @@ public static class Em3dDrawingSheet
             }
         }
 
-        foreach (var l in scene.Lines)
+        uint edgeRgba = Scene3DBuilder.EdgeInk(dark: false);
+        var edgeInk = new SKColor((byte)edgeRgba, (byte)(edgeRgba >> 8), (byte)(edgeRgba >> 16));
+        foreach (var l in style.Edges == false ? [] : scene.Lines)
         {
             if (l.Role == Em3dRole.Air) continue;
             var colour = Fill(style, st, scene, l.Object, l.Role, l.Material);
-            var ink = l.Role == Em3dRole.Conductor ? colour : st.BandEdge.WithAlpha(0xFF);
+            var ink = style.Edges == true ? edgeInk : l.Role == Em3dRole.Conductor ? colour : st.BandEdge.WithAlpha(0xFF);
             if (l.Hidden)
             {
                 stroke.Color = ink.WithAlpha(0x8C);
@@ -501,12 +496,24 @@ public static class Em3dDrawingSheet
                 stroke.Color = ink;
                 stroke.PathEffect = null;
                 stroke.StrokeWidth = !outline && l.IsSheet ? Math.Max(1.5f, (float)(l.WidthM * scale))
-                                   : l.Role == Em3dRole.Conductor ? 1f : 0.75f;
+                                   : style.Edges == true ? 0.75f : l.Role == Em3dRole.Conductor ? 1f : 0.75f;
             }
             var (a, b) = (Map(l.A), Map(l.B));
             if (cull && !SKRect.Create(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y), MathF.Abs(a.X - b.X), MathF.Abs(a.Y - b.Y))
                                .IntersectsWithInclusive(rect)) continue;
             canvas.DrawLine(a, b, stroke);
+        }
+
+        // the air box's edges, as the view draws them: a thin line in the view's ink, over every other line, so where an object's edge lies
+        // on one the air box is what shows
+        if (scene.AirBox.Count > 0)
+        {
+            var (ar, ag, ab) = Scene3DBuilder.AirBoxInk(style.Variant == ColorVariant.Dark);
+            using var boxPen = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.75f, Color = new SKColor(ar, ag, ab),
+                                             StrokeCap = SKStrokeCap.Round };
+            using var path = new SKPath();
+            foreach (var l in scene.AirBox) { path.MoveTo(Map(l.A)); path.LineTo(Map(l.B)); }
+            canvas.DrawPath(path, boxPen);
         }
 
         // The view's lumped elements, over everything as the view draws them: its overlay's yellow-green, darkened for paper.

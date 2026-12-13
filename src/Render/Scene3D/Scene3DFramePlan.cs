@@ -133,7 +133,7 @@ public enum Scene3DDepthTie : sbyte
     /// <summary>brief-em3d-101 R-em3d101-10 — an image mapped onto a face: wins over the face it lies on (any kind of object's),
     /// and gives way to a port's surface or a field plot on that face. Also an image sheet whose image is <c>InFront</c>.</summary>
     FaceImage = 2,
-    /// <summary>A port's surface: wins over the metal it lies on.</summary>
+    /// <summary>A port's surface, or a boundary condition's sheet: wins over the metal it lies on.</summary>
     Port = 3,
     /// <summary>A field plot's slice or painted faces: the datum, so it wins over any geometry lying where it lies.</summary>
     Field = 4,
@@ -200,6 +200,9 @@ public sealed class Viewer3DViewState
     /// <summary>The cursor, device pixels from the top-left; negative when it is not over the view.</summary>
     public float CursorX = -1, CursorY = -1;
     public bool ShowMesh, ShowMeshSection, ShowGrid;
+    /// <summary>Show Edges (Settings ▸ General ▸ 3D View): the default view draws each object's feature edges in the scene's
+    /// <see cref="Scene3DModel.EdgeInk"/>. The realistic view has its own Edges row and ignores this.</summary>
+    public bool ShowEdges = true;
     /// <summary>brief-em3d-29 — draw the field geometry.</summary>
     public bool ShowField;
     /// <summary>Objects a field surface is drawn ON (a conductor, a solid's faces): their own triangles
@@ -319,6 +322,26 @@ public sealed class Scene3DFramePlan
     /// <c>id.y</c> (x = k &amp; 1, y = k &gt;&gt; 1; 0 is no offset), applied after projection by the vertex shader.</summary>
     public const int EdgePasses = 4;
 
+    /// <summary>Show Edges — the bit of a slot's <c>id.y</c> that has <c>vs</c> draw a line in the ink packed in <c>id.z</c>, pulled
+    /// <see cref="EdgePull"/> of the clip depth towards the eye (scene.wgsl's EDGE_PULL), and clipped by the section plane.</summary>
+    public const uint EdgeInkFlag = 4;
+
+    /// <summary>The bit of a slot's <c>id.y</c> that has <c>vs</c> pull a line twice <see cref="EdgePull"/> towards the eye, colour
+    /// and clipping untouched: the air box's edges, so where an inked edge or a face lies on one the air box is what shows.</summary>
+    public const uint AirPullFlag = 8;
+
+    /// <summary>scene.wgsl's EDGE_PULL: how far an inked edge is drawn in front of the face it lies on, in NDC depth.</summary>
+    public const float EdgePull = 2e-5f;
+
+    /// <summary>scene.wgsl's EDGE_FACE: the face an inked edge's fragments carry, so fs_line clips them by the section plane. No edge
+    /// vertex packs it: its low half would be FaceUnknown, whose edges are never built.</summary>
+    public const uint EdgeFace = 0xFFFFFFFE;
+
+    /// <summary>Whether Show Edges draws <paramref name="o"/>'s feature edges: a body of the design, not chrome (the air box, a port, a
+    /// boundary, a plane wave) and not a wireframe object, whose edges are already its whole drawing.</summary>
+    public static bool InkedEdges(Scene3DObject o)
+        => !o.Wireframe && o.Kind is not (Scene3DKind.Air or Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Excitation);
+
     /// <summary>3D editor bugs round 3 — the opacity an opaque object is drawn at while it is selected in Object mode
     /// (fs_color; a translucent one keeps its own when that is already less). Drawn with the translucent objects,
     /// sorted among them and writing no depth, so what it hides shows through; the ID pass is unchanged.</summary>
@@ -351,6 +374,8 @@ public sealed class Scene3DFramePlan
             Scene3DKind.Body when scene.Objects[id - 1].Role is Em3dRole.Dielectric or Em3dRole.Air => Scene3DDepthTie.Behind,
             Scene3DKind.Via => Scene3DDepthTie.Via,
             Scene3DKind.Port => Scene3DDepthTie.Port,
+            // a boundary condition's sheet (the air box row) lies on a solid's face, a heat sink on a flange's base: it is drawn over it
+            Scene3DKind.Boundary => Scene3DDepthTie.Port,
             _ => Scene3DDepthTie.None,
         };
 
@@ -641,8 +666,24 @@ public sealed class Scene3DFramePlan
         else Uniforms.AsSpan(GridAt, PlaneGrid.Floats).Clear();
         if (GridSpacing.MinorDbu > 0) HoverOverGrid(scene, view, preview, realistic: false);
         foreach (var lb in scene.LineBatches)
-            if (view.IsVisible(lb.ObjectId))
-                AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+        {
+            if (!view.IsVisible(lb.ObjectId)) continue;
+            int from = DrawCount;
+            AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+            // the air box's edges over every other line and face they lie on
+            if (ChromeOfObject(scene, scene.Objects[(int)lb.ObjectId - 1]) == Scene3DChrome.AirBox)
+                for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, AirPullFlag, 0);
+        }
+        // Show Edges: each body's feature edges (the selection outline's own batches) in the scene's ink, under a slot that says so
+        if (view.ShowEdges)
+            foreach (var eb in scene.EdgeBatches)
+            {
+                if (!view.IsVisible(eb.ObjectId) || !InkedEdges(scene.Objects[eb.ObjectId - 1])) continue;
+                int from = DrawCount;
+                AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, eb.FirstVertex, eb.VertexCount, identity: true,
+                         eb.Element);
+                for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, EdgeInkFlag, scene.EdgeInk);
+            }
         // brief-em3d-48 R-em3d48-3c — an element over the budget: its bounding box, stated on screen.
         if (LodBoxedElements > 0)
             for (int e = 0; e < _elements; e++)
@@ -891,7 +932,13 @@ public sealed class Scene3DFramePlan
         foreach (var lb in scene.LineBatches)
             if (view.IsVisible(lb.ObjectId)
                 && (_chromeOf[lb.ObjectId - 1] >= 0 ? Shows(view, lb.ObjectId) : edges || scene.Objects[lb.ObjectId - 1].Wireframe))
+            {
+                int from = DrawCount;
                 AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+                // the air box's edges over every other line and face they lie on, as in the default view
+                if (_chromeOf[lb.ObjectId - 1] == (sbyte)Scene3DChrome.AirBox)
+                    for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, AirPullFlag, 0);
+            }
         // an element over the triangle budget stands in for geometry, not chrome: its box is drawn as the default view draws it
         if (LodBoxedElements > 0)
             for (int e = 0; e < _elements; e++)
@@ -1317,6 +1364,25 @@ public sealed class Scene3DFramePlan
         }
     }
 
+    /// <summary>A slot copying <paramref name="slot"/> (matrix and id offset) with <paramref name="flags"/> in <c>id.y</c> and
+    /// <paramref name="ink"/> in <c>id.z</c> — Show Edges' <see cref="EdgeInkFlag"/>, the air box's <see cref="AirPullFlag"/>: made
+    /// once a frame however many draws share it.</summary>
+    private int FlagSlot(int slot, uint flags, uint ink)
+    {
+        if (_flagSlots.TryGetValue((slot, flags), out int made)) return made;
+        int at = _nextSlot;
+        EnsureSlots(at + 1);
+        var m = ReadMatrix(slot, out uint idOff);
+        WriteSlot(at, m, idOff);
+        Transforms[TransformFloats * at + 17] = BitConverter.UInt32BitsToSingle(flags);
+        Transforms[TransformFloats * at + 18] = BitConverter.UInt32BitsToSingle(ink);
+        _nextSlot = at + 1;
+        _flagSlots[(slot, flags)] = at;
+        return at;
+    }
+
+    private readonly Dictionary<(int Slot, uint Flags), int> _flagSlots = [];
+
     private int EdgeSlots(int slot)
     {
         if (slot >= _edgeSlotsOf.Length)
@@ -1550,6 +1616,7 @@ public sealed class Scene3DFramePlan
     private void WriteTransforms(Scene3DPreview? preview)
     {
         _fieldSlots = _fieldDepthSlots = -1;
+        _flagSlots.Clear();
         foreach (int e in _comboUsed) _comboStart[e] = -1;
         _comboUsed.Clear();
         int copies = Math.Min(preview?.Copies.Length ?? 0, MaxPreviewCopies);

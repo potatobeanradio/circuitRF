@@ -105,13 +105,40 @@ public sealed class RealisticViewTests : IDisposable
         Assert.Null(view.DrawnGrid);
     }
 
+    [Fact]
+    public void ShowEdge_InksEachBodysEdges_InTheDefaultViewOnly()
+    {
+        var (scene, view, mesh) = Fixture();
+        static bool Inked(Scene3DFramePlan p, in Scene3DDraw d) => d.Pipeline == Scene3DPipeline.Lines && p.LayerOf(d) == Scene3DFramePlan.EdgeInkFlag;
+        var plan = Plan(scene, view, mesh);
+        var inked = Draws(plan).Where(d => Inked(plan, d)).Select(d => d.Object).ToHashSet();
+        var bodies = scene.EdgeBatches.Select(e => e.ObjectId).Where(id => Scene3DFramePlan.InkedEdges(scene.Objects[(int)id - 1])).ToHashSet();
+        Assert.NotEmpty(bodies);
+        Assert.Equal(bodies, inked);
+        Assert.Contains(scene.Objects, o => !Scene3DFramePlan.InkedEdges(o));   // chrome and wireframes are left as they are
+        // the air box's lines are pulled past the inked edges, so where one lies on the other the air box shows
+        var airBox = Draws(plan).Where(d => d.Pipeline == Scene3DPipeline.Lines && d.Object > 0
+                                            && Scene3DFramePlan.ChromeOfObject(scene, scene.Objects[d.Object - 1]) == Scene3DChrome.AirBox).ToList();
+        Assert.NotEmpty(airBox);
+        Assert.All(airBox, d => Assert.Equal(Scene3DFramePlan.AirPullFlag, plan.LayerOf(d)));
+
+        view.ShowEdges = false;
+        plan = Plan(scene, view, mesh);
+        Assert.DoesNotContain(Draws(plan), d => Inked(plan, d));
+        view.ShowEdges = true;
+        Realistic(view);
+        plan = Plan(scene, view, mesh);
+        Assert.DoesNotContain(Draws(plan), d => Inked(plan, d));
+    }
+
     private static string Key(in Scene3DDraw d) => $"{d.Pipeline}/{d.Buffer}/{d.First}/{d.Count}/{d.Transform}/{d.Tie}/{d.Texture}/{d.Object}";
 
     [Fact]
     public void Gate1_EveryMaterialIsLit_NoChromeIsDrawn_AndEachShowKeyBringsBackExactlyItsRow()
     {
         var (scene, view, mesh) = Fixture();
-        var plain = Draws(Plan(scene, view, mesh));
+        var plainPlan = Plan(scene, view, mesh);
+        var plain = Draws(plainPlan);
         // the fixture has every row but Edges: its only scene lines outside a chrome row were a wireframe's, which are its body.
         // Probes are the editor's overlay, drawn by no frame-plan draw (ThermalEditorTests holds that row).
         foreach (var (row, _) in RealisticLook.Chrome.Where(c => c.Row is not (Scene3DChrome.Edges or Scene3DChrome.Probes)))
@@ -139,7 +166,10 @@ public sealed class RealisticViewTests : IDisposable
             typeof(C3dLook).GetProperty(key)!.SetValue(look, true);
             Realistic(view, look);
             var shown = Draws(Plan(scene, view, mesh)).Select(d => Key(d)).Order(StringComparer.Ordinal).ToList();
-            var want = bare.Select(d => Key(d)).Concat(plain.Where(d => Scene3DFramePlan.ChromeOf(scene, d) == row).Select(d => Key(d)))
+            // Show Edges' inked edges are the default view's alone (Settings ▸ 3D View): the look's Edges row does not bring them back
+            var want = bare.Select(d => Key(d))
+                           .Concat(plain.Where(d => Scene3DFramePlan.ChromeOf(scene, d) == row && plainPlan.LayerOf(d) != Scene3DFramePlan.EdgeInkFlag)
+                                        .Select(d => Key(d)))
                            .Order(StringComparer.Ordinal).ToList();
             Assert.Equal(want, shown);
         }
@@ -443,7 +473,10 @@ public sealed class RealisticViewTests : IDisposable
         // and brief 109's two are FieldPlotsRealisticTests'
         string[] brief109 = ["FIELD_SHEEN_ROUGHNESS", "SRGB_DECODE_BREAK"];
         Assert.All(brief109, n => Assert.True(consts.ContainsKey(n), n));
-        Assert.Equal(floats.Length + 3 + brief107.Length + brief109.Length, consts.Count);
+        // Show Edges' two: how far an inked edge is pulled towards the eye, and the face its fragments carry
+        Assert.Equal(Scene3DFramePlan.EdgePull, (float)F("EDGE_PULL"));
+        Assert.Equal(Scene3DFramePlan.EdgeFace, U("EDGE_FACE"));
+        Assert.Equal(floats.Length + 3 + brief107.Length + brief109.Length + 2, consts.Count);
     }
 
     // ── 6. Metal offscreen ────────────────────────────────────────────────────────────────────────────────────────
