@@ -6172,3 +6172,15 @@ the occlusion, as the port outlines are, and paints the visible pieces in the vi
 hidden set names the object. That set (`Viewer3DVectorExport.HiddenNames`) now also holds what the realistic look's Show rows
 switch off (`Scene3DFramePlan.ChromeOfObject`: air box, ports, images, boundaries), which the view leaves out without hiding.
 `Em3dFieldBands.Choices` gained 128; on the thermal fixture it is 12.5 MB of SVG in 5.2 s against 1.4 MB in 2.1 s at 32.
+
+### Filled Lines: a pin through a bore came out as a sawtooth
+
+`Em3dFills.Build` decided, per pair of overlapping triangles, which was nearer at the overlap's centroid and hid all of the
+overlap on that answer. Where two faces cross — a pin's long facets passing through a bore's end face — the nearer one
+changes along the overlap, so each facet either ran on over the face or was cut short, and the face got holes beside it.
+The depth difference is linear across the overlap, so its sign at the overlap's corners settles it: all one way, as before;
+crossing, the occluder is cut on the line where the two depths meet (`Nearer`) and only its nearer side hides. And what is
+subtracted is now the occluding triangle itself (cut, when they cross), not the overlap: the overlap clipped to a facet seen
+almost edge-on rounded into slivers that left the facet showing through what was in front of it (the hairlines across the
+bore's end). The difference with the triangle clips it anyway. `Em3dVectorFillAndGridTests` holds it with a pin through a
+wall: no gap in the wall's outline, and no overlap past the hairline the fills' MinWidth leaves along an outline.

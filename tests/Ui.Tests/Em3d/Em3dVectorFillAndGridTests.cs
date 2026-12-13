@@ -7,6 +7,7 @@ using CircuitRF.Render;
 using CircuitRF.Render.Scene3D;
 using CircuitRF.Render.Scene3D.Fields;
 using SkiaSharp;
+using Clipper2Lib;
 using Xunit;
 
 namespace CircuitRF.Ui.Tests.Em3d;
@@ -52,6 +53,57 @@ public sealed class Em3dVectorFillAndGridTests
         Assert.Equal(100 * Mm * Mm, high, 1e-6 * Mm * Mm);
         Assert.Empty(Em3dDrawingExport.Picture(problem, Em3dProjection.Standard(Em3dStandardView.Top), NoColours, ColorTheme.BuiltIn, null)
                                       .Scene.Fills);
+    }
+
+    [Fact]
+    public void FilledLines_APinThroughAWall_IsCutWhereItMeetsTheWall_WithNoGapAndNoOverlap()
+    {
+        // The pin's long facets cross the wall's face, so which of the two is nearer changes along each overlap. Deciding it once
+        // per overlap ran some facets on over the wall (a sawtooth) and cut a hole in the wall beside others; subtracting the
+        // overlap clipped to a facet seen almost edge-on left slivers of the pin showing through the wall.
+        var wall = Box("wall", -2, -3, -3, 0, 3, 3);
+        var pin = new Em3dSolid("pin", "Copper", Em3dRole.Conductor,
+                                new Em3dCylinder(new Point3(-4 * Mm, 0, 0), new Point3(4 * Mm, 0, 0), 0.5 * Mm), 1);
+        var projection = Em3dProjection.Standard(Em3dStandardView.Isometric);
+        var pic = Em3dDrawingExport.Picture(Problem(wall, pin), projection, NoColours, ColorTheme.BuiltIn, null, fills: true);
+        static PathsD Paths(IEnumerable<Em3dSceneFill> fills)
+            => [.. fills.SelectMany(f => f.Rings).Select(r => new PathD(r.Select(q => new PointD(q.U / Mm, q.V / Mm))))];
+        var w = Clipper.Union(Paths(pic.Scene.Fills.Where(f => f.Object == "wall")), FillRule.NonZero);
+        var p = Clipper.Union(Paths(pic.Scene.Fills.Where(f => f.Object == "pin")), FillRule.NonZero);
+        double pinArea = Clipper.Area(p);
+        Assert.True(pinArea > 1, "the pin shows where it leaves the wall");
+
+        // no gap: the wall's outline (its corners' hull) is all wall or pin
+        var corners = new List<PointD>();
+        foreach (double x in new[] { -2.0, 0 }) foreach (double y in new[] { -3.0, 3 }) foreach (double z in new[] { -3.0, 3 })
+        {
+            var q = projection.Project(new Point3(x * Mm, y * Mm, z * Mm));
+            corners.Add(new PointD(q.U / Mm, q.V / Mm));
+        }
+        var hull = Clipper.Union([.. Hull(corners)], FillRule.NonZero);
+        double gap = Math.Abs(Clipper.Area(Clipper.Difference(hull, Clipper.Union(w, p, FillRule.NonZero), FillRule.NonZero)));
+        Assert.True(gap < 1e-3, $"the wall has a gap of {gap:G3} mm²");
+        // no overlap past a hairline along the pin's outline (a hole thinner than the fills' MinWidth is filled in)
+        double both = Math.Abs(Clipper.Area(Clipper.Intersect(w, p, FillRule.NonZero)));
+        Assert.True(both < 0.005 * pinArea, $"the wall and the pin overlap by {both:G3} mm² of the pin's {pinArea:G3}");
+    }
+
+    private static IEnumerable<PathD> Hull(List<PointD> pts)
+    {
+        var s = pts.OrderBy(q => q.x).ThenBy(q => q.y).ToList();
+        double Cross(PointD o, PointD a, PointD b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+        var h = new List<PointD>();
+        foreach (var pass in new[] { s, Enumerable.Reverse(s).ToList() })
+        {
+            int start = h.Count;
+            foreach (var q in pass)
+            {
+                while (h.Count >= start + 2 && Cross(h[^2], h[^1], q) <= 0) h.RemoveAt(h.Count - 1);
+                h.Add(q);
+            }
+            h.RemoveAt(h.Count - 1);
+        }
+        yield return new PathD(h);
     }
 
     [Fact]

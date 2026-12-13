@@ -127,16 +127,27 @@ public static class Em3dFills
                         if (o.MaxDepth < t.MinDepth - depthEps) continue;   // wholly behind
                         var overlap = Overlap(t, o);
                         if (overlap.Count < 3) continue;
-                        double cu = 0, cv = 0;
-                        foreach (var q in overlap) { cu += q.U; cv += q.V; }
-                        cu /= overlap.Count; cv /= overlap.Count;
-                        double dt = t.DepthAt(cu, cv), dov = o.DepthAt(cu, cv);
-                        bool hides = dov > dt + depthEps
-                                  || (Math.Abs(dov - dt) <= depthEps && o.Part != t.Part
-                                      && (o.Precedence > t.Precedence || (o.Precedence == t.Precedence && o.Part > t.Part)));
-                        if (!hides) continue;
-                        var path = new Path64(overlap.Count);
-                        foreach (var q in overlap) path.Add(new Point64(Q(q.U), Q(q.V)));
+                        // how much nearer o is than t, at each corner of the overlap: linear across it, so where the two cross (a pin
+                        // through a bore's end) the overlap is cut on the line they meet along and only o's nearer side hides t
+                        double lo = double.MaxValue, hi = double.MinValue;
+                        foreach (var q in overlap)
+                        {
+                            double d = o.DepthAt(q.U, q.V) - t.DepthAt(q.U, q.V);
+                            lo = Math.Min(lo, d); hi = Math.Max(hi, d);
+                        }
+                        if (hi <= depthEps && lo >= -depthEps)
+                        {
+                            // one plane: the precedence the solvers resolve an overlap by
+                            if (o.Part == t.Part || !(o.Precedence > t.Precedence || (o.Precedence == t.Precedence && o.Part > t.Part))) continue;
+                        }
+                        else if (hi <= depthEps) continue;              // t is nearer throughout
+                        // What hides t is o itself (or, where they cross, o's nearer side): the difference with t below clips it.
+                        // Subtracting the overlap instead, clipped to a facet seen almost edge-on, left slivers of it showing through.
+                        List<Uv> hider = [o.A, o.B, o.C];
+                        if (lo < -depthEps) hider = Nearer(hider, t, o);   // they cross: the side where o is nearer
+                        if (hider.Count < 3) continue;
+                        var path = new Path64(hider.Count);
+                        foreach (var q in hider) path.Add(new Point64(Q(q.U), Q(q.V)));
                         double area = Clipper.Area(path);
                         if (area == 0) continue;
                         if (area < 0) path.Reverse();   // one orientation, so NonZero is a union
@@ -185,6 +196,26 @@ public static class Em3dFills
                            p.Toward.Z + 0.6 * p.Up.Z - 0.4 * p.Right.Z);
         double len = Math.Sqrt(Dot(l, l));
         return new Point3(l.X / len, l.Y / len, l.Z / len);
+    }
+
+    /// <summary>The part of <paramref name="poly"/> where <paramref name="o"/> is nearer than <paramref name="t"/>: their depth difference
+    /// is linear in the picture, so this is one half-plane, cut where it is zero.</summary>
+    private static List<Uv> Nearer(List<Uv> poly, in Tri t, in Tri o)
+    {
+        var d = new double[poly.Count];
+        for (int k = 0; k < poly.Count; k++) d[k] = o.DepthAt(poly[k].U, poly[k].V) - t.DepthAt(poly[k].U, poly[k].V);
+        var next = new List<Uv>(poly.Count + 1);
+        for (int k = 0; k < poly.Count; k++)
+        {
+            int n = (k + 1) % poly.Count;
+            if (d[k] > 0) next.Add(poly[k]);
+            if ((d[k] > 0) != (d[n] > 0))
+            {
+                double f = d[k] / (d[k] - d[n]);
+                next.Add(new Uv(poly[k].U + f * (poly[n].U - poly[k].U), poly[k].V + f * (poly[n].V - poly[k].V)));
+            }
+        }
+        return next;
     }
 
     /// <summary><paramref name="t"/> clipped to <paramref name="o"/>: both counter-clockwise in the picture, so each of
