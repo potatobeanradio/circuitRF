@@ -39,8 +39,11 @@ namespace CircuitRF.Ui.Diagnostics;
 /// re-points the pure-black ones. <see cref="SvgLint"/> is the backstop: a shape that still reaches
 /// the SVG with no paint fails generation and names itself.</para>
 ///
-/// <para>Merged by <c>tools/DocGen</c>'s <c>DocsApp</c> only. The shipping application never sees
-/// it.</para>
+/// <para>Merged for a whole run by <c>tools/DocGen</c>'s <c>DocsApp</c> and UiSnapshot's <c>.svg</c> output. The
+/// application merges it only inside <see cref="Scope"/>, for one Copy Window (brief-wsc): it is built from
+/// the brushes as they are at that moment and taken away again before the capture returns. It is never merged for
+/// good, because it is a snapshot of the theme: merged last, it would go on overriding a brush that a later colour
+/// theme or appearance change re-tints.</para>
 /// </summary>
 public static class DocsPaintRemap
 {
@@ -120,6 +123,29 @@ public static class DocsPaintRemap
 
         remapped = report;
         return result;
+    }
+
+    /// <summary>
+    /// brief-wsc — the remap built from <paramref name="app"/>'s brushes as they are now, merged last until the scope is
+    /// disposed. Resource changes reach their consumers synchronously, so a capture taken inside the scope draws the
+    /// remapped brushes, and since nothing is presented until the UI thread yields, the screen never shows them.
+    /// </summary>
+    public static IDisposable Scope(Application app)
+    {
+        var dictionary = Build(app);
+        app.Resources.MergedDictionaries.Add(dictionary);
+        return new Unmerge(app, dictionary);
+    }
+
+    private sealed class Unmerge(Application app, ResourceDictionary dictionary) : IDisposable
+    {
+        private bool _done;
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            app.Resources.MergedDictionaries.Remove(dictionary);
+        }
     }
 
     /// <summary>Convenience for the generator: build against <see cref="Application.Current"/>.</summary>

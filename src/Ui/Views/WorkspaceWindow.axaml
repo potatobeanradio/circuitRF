@@ -214,6 +214,11 @@
                         <NativeMenuItem Header="Copy"       Command="{Binding CopyCommand}"/>
                         <NativeMenuItem Header="Paste"      Command="{Binding PasteCommand}"/>
                         <NativeMenuItemSeparator/>
+                        <!-- brief-wsc. The gesture is the one WindowCaptureShortcut handles in every window; a second request
+                             from the same key press is dropped (WindowCapture.RepeatWindowMs). -->
+                        <NativeMenuItem Header="Copy Window" Command="{Binding CopyWindowCommand}" Gesture="Meta+Alt+Shift+C"
+                                        ToolTip="Copies this window as a vector picture"/>
+                        <NativeMenuItemSeparator/>
                         <!-- brief-bsp-2. No Gesture: a bare B as a menu key equivalent would take the letter from every text field. -->
                         <NativeMenuItem Header="Flip to Other Side" Command="{Binding FlipLayoutSelectionCommand}" ToolTip="B. The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document."/>
                         <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
@@ -1276,6 +1281,14 @@
                           Command="{Binding PasteCommand}"
                           InputGesture="Ctrl+V">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ContentPaste" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <!-- brief-wsc. InputGesture only DISPLAYS the key; WindowCaptureShortcut handles it in every window. -->
+                <MenuItem Header="Copy _Window"
+                          Command="{Binding CopyWindowCommand}"
+                          InputGesture="Ctrl+Alt+Shift+C"
+                          ToolTip.Tip="Copies this window as a vector picture">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="MonitorScreenshot" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <Separator/>
                 <!-- brief-bsp-2. InputGesture only DISPLAYS the key; B itself is the layout canvas's. Mirrored in the NativeMenu above. -->

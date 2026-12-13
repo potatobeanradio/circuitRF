@@ -201,6 +201,43 @@ internal static class WindowsClipboard
         }
     }
 
+    /// <summary>
+    /// brief-wsc R-wsc-6 — Copy Window, in one session: CF_ENHMETAFILE first (built from
+    /// <paramref name="emfSvg"/>, the capture with its text as outlines, so office applications paste it in the fonts it
+    /// was drawn in), then the chosen vector format (<paramref name="pdf"/> or <paramref name="svg"/>; the other is
+    /// null), then <paramref name="png"/> LAST — the fallback, for an application that reads no vector type.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static bool SetWindowCapture(IntPtr hwnd, string emfSvg, byte[]? pdf, string? svg, byte[]? png, float pageW, float pageH)
+    {
+        IntPtr hEmf = IntPtr.Zero;
+        if (emfSvg.Length > 0)
+        {
+            IntPtr[] fontHandles = RegisterFonts();
+            try   { hEmf = SvgToEmfHandle(emfSvg, pageW, pageH); }
+            finally { UnregisterFonts(fontHandles); }
+        }
+
+        if (!OpenClipboard(hwnd))
+        {
+            if (hEmf != IntPtr.Zero) DeleteEnhMetaFile(hEmf);
+            return false;
+        }
+        try
+        {
+            EmptyClipboard();
+            if (hEmf != IntPtr.Zero && SetClipboardData(CF_ENHMETAFILE, hEmf) == IntPtr.Zero) DeleteEnhMetaFile(hEmf);
+            if (pdf is not null) SetBytesOnClipboard(RegisterClipboardFormat("application/pdf"), pdf);
+            if (!string.IsNullOrEmpty(svg)) SetBytesOnClipboard(RegisterClipboardFormat("image/svg+xml"), Encoding.UTF8.GetBytes(svg!));
+            if (png is not null) SetBytesOnClipboard(RegisterClipboardFormat("PNG"), png);
+            return true;
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
     /// <summary>True when the clipboard holds the registered <c>PNG</c> format — the one <see cref="SetClipboard"/>
     /// writes, and the one browsers and screenshot tools put beside the device-independent bitmap. Opens nothing.</summary>
     [SupportedOSPlatform("windows")]

@@ -71,6 +71,9 @@ public partial class App : Application
         // A tooltip never outlives the click that opens a dialog, or its window losing activation.
         Controls.ToolTipDismissGuard.Install();
 
+        // brief-wsc — Copy Window's shortcut, in every window this process opens.
+        Capture.WindowCaptureShortcut.Install();
+
         // A double-click on the splitter beside the Workspace tree sizes that pane to its rows.
         Docking.SplitterFitsWorkspaceTree.Install();
 

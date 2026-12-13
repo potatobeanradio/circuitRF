@@ -129,11 +129,33 @@ public sealed class Viewer3DPane : Control
 
     public IBrush? Background { get => GetValue(BackgroundProperty); set => SetValue(BackgroundProperty, value); }
 
+    /// <summary>
+    /// brief-wsc R-wsc-5 — what this pane draws in its own place while Copy Window records the window, sized
+    /// to <see cref="Visual.Bounds"/> in DIPs; null the rest of the time. The GPU frame lives in a composition visual that
+    /// a recording of the visual tree never sees, so without this the capture would show the pane's background alone.
+    /// </summary>
+    internal SkiaSharp.SKPicture? CaptureSubstitute { get; set; }
+
     /// <summary>Hit-testable everywhere: the composition visual draws on top, but pointer input is ours.</summary>
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Background ?? Brushes.Transparent, new Rect(Bounds.Size));
+        if (CaptureSubstitute is { } picture) { context.Custom(new CaptureDraw(new Rect(Bounds.Size), picture)); return; }
         if (_soft && _bmp is not null) context.DrawImage(_bmp, new Rect(Bounds.Size));
+    }
+
+    private sealed class CaptureDraw(Rect bounds, SkiaSharp.SKPicture picture) : Avalonia.Rendering.SceneGraph.ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+        public bool Equals(Avalonia.Rendering.SceneGraph.ICustomDrawOperation? other) => false;
+        public bool HitTest(Point p) => bounds.Contains(p);
+        public void Dispose() { }
+        public void Render(Avalonia.Media.ImmediateDrawingContext context)
+        {
+            if (context.TryGetFeature<Avalonia.Skia.ISkiaSharpApiLeaseFeature>() is not { } feature) return;
+            using var lease = feature.Lease();
+            lease.SkCanvas.DrawPicture(picture);
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)

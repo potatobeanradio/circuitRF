@@ -202,6 +202,22 @@ shown in the **Length** unit chosen under Units. Smaller follows curves more clo
 slower to work with: 1 µm is far finer than any PCB process, and a tenth of that can more than double the size of a
 board with many curved pours. It applies to the next import; a board already imported keeps its shapes.
 
+### Window Capture {#window-capture}
+
+**Edit ▸ Copy Window** puts the window that has focus on the clipboard as a vector picture, with the
+same frame and title bar as the window pictures in this documentation. **Ctrl+Alt+Shift+C** (**Cmd+Option+Shift+C**
+on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog.
+A popup that is open at the time, such as **Plot Properties** or an open list, is copied with the window. Tooltips
+are left out. On macOS every window, dialogs included, shows **Copy Window** in its **Edit** menu. A bitmap of the same
+picture is always put on the clipboard as well, for an application that accepts no vector format.
+
+| Control | What it does |
+|---|---|
+| **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. |
+| **Text** | *Text*, the default, keeps words as text, so they can be searched and edited after pasting. Both formats carry circuitRF's fonts with them, so the text shows in the right font on a computer that does not have them installed. *Outlines* turns every letter into a shape, so the picture looks the same everywhere, but its words are no longer text. |
+| **3D views** | *Picture*, the default, puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. *Lines* draws the view's edges as vector lines with hidden edges removed, the same drawing as the 3D view's **Copy as Vector**. Lines cannot show a field plot or the mesh, and when one of them is showing, the message after the copy says it was left out. The rest of the window is vector either way. |
+| **Shortcut** | The key that copies the window, for reference. |
+
 ## Technology {#technology}
 
 {{ui: settings-technology}}

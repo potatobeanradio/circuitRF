@@ -24,6 +24,7 @@ public partial class WBondMenuView : UserControl
     public WBondMenuView()
     {
         InitializeComponent();
+        if (NativeMenu.GetMenu(this) is { } menu) Capture.WindowCaptureMenu.AddTo(menu);   // brief-wsc: Edit ▸ Copy Window
         AttachedToVisualTree += (_, _) => AttachNativeMenuIfOwnWindow();
     }
 

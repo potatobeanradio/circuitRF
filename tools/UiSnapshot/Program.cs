@@ -358,6 +358,8 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-into" when i + 1 < args.Length: hznInto = Path.GetFullPath(args[++i]); break;
         case "--hzn-name" when i + 1 < args.Length: hznName = args[++i]; break;
         case "--settings-general": settingsGeneral = true; break;
+        // brief-wsc: Settings ▸ General's Window Capture group as Windows shows it (EMF offered, and the default).
+        case "--capture-as-windows": CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows = true; break;
         case "--settings-solvers": settingsSolvers = true; break;
         case "--settings-technology" when i + 1 < args.Length: settingsTechKit = Path.GetFullPath(args[++i]); break;
         case "--analysis-dialog" when i + 1 < args.Length: analysisDialog = Path.GetFullPath(args[++i]); break;
@@ -493,6 +495,17 @@ for (int i = 0; i < args.Length; i++)
         case "--cell" when i + 1 < args.Length: gdsfactoryCell = args[++i]; break;
         case "--workspace" when i + 1 < args.Length: gdsfactoryWorkspace = Path.GetFullPath(args[++i]); break;
         case "--scroll-end": scrollEnd = true; break;
+        // brief-wsc — Edit ▸ Copy Window's own path (WindowCapture.Record + Build) instead of the docs figures':
+        // -o out.svg or out.pdf chooses the format, and the fallback PNG and the outlined SVG are written beside it.
+        case "--window-capture": SnapshotSave.WindowCapture = SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default; break;
+        case "--capture-text" when i + 1 < args.Length:
+            SnapshotSave.WindowCapture = (SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default)
+                with { Text = Enum.Parse<CircuitRF.Ui.Capture.WindowCaptureText>(args[++i], ignoreCase: true) };
+            break;
+        case "--capture-3d" when i + 1 < args.Length:
+            SnapshotSave.WindowCapture = (SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default)
+                with { ThreeD = Enum.Parse<CircuitRF.Ui.Capture.WindowCapture3D>(args[++i], ignoreCase: true) };
+            break;
         case "--open-expanders": openExpanders = true; break;
         case "--size" when i + 1 < args.Length:
             var wh = args[++i].Split('x');
@@ -529,7 +542,7 @@ if (figureId is not null && output is not null)
     return 0;
 }
 // An .svg output: controls that rasterise for live-frame speed draw as geometry, as in a docs figure.
-if (output is not null && SnapshotSave.IsSvg(output))
+if (output is not null && SnapshotSave.IsSvg(output) && SnapshotSave.WindowCapture is null)
 {
     CircuitRF.Ui.Diagnostics.UiArtworkGenerator.HeadlessCapture = true;
     SnapshotApp.DocsRemap = true;
@@ -3501,10 +3514,28 @@ static int ShowSettingsGeneral(string path, double w, double h)
     settings.Show();
     void Settle() { for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); settings.UpdateLayout(); } }
     Settle();
-    settings.FindControl<CheckBox>("EmSetupOnUpdateCheck")?.BringIntoView();
+    bool asWindows = CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && !OperatingSystem.IsWindows();
+    if (asWindows) settings.FindControl<ComboBox>("CaptureFormatCombo")?.BringIntoView();
+    else settings.FindControl<CheckBox>("EmSetupOnUpdateCheck")?.BringIntoView();
     Settle();
     settings.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}");
+    if (asWindows)
+    {
+        // The Window Capture group before and after choosing SVG: Text is Outlines and disabled under EMF only.
+        var format = settings.FindControl<ComboBox>("CaptureFormatCombo")!;
+        var text = settings.FindControl<ComboBox>("CaptureTextCombo")!;
+        string State() => $"format {format.SelectedItem}, text {text.SelectedItem} ({(text.IsEnabled ? "enabled" : "disabled")})";
+        Console.WriteLine("as Windows: " + State());
+        format.SelectedIndex = 0;
+        Settle();
+        string after = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path) + ".svg-chosen.png");
+        settings.CaptureRenderedFrame()!.Save(after);
+        Console.WriteLine($"SVG chosen: {State()}; wrote {after}");
+        format.SelectedIndex = 2;
+        Settle();
+        Console.WriteLine("EMF again: " + State());
+    }
     return 0;
 }
 

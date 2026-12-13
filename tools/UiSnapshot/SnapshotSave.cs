@@ -1,20 +1,44 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
+using CircuitRF.Ui.Capture;
 using CircuitRF.Ui.Diagnostics;
 
 /// <summary>
 /// Writes a captured top level by the output's extension: <c>.svg</c> is vector, drawn through
 /// <see cref="UiArtworkGenerator.RenderShownWindow"/> (the docs figures' SVG device, post-pass and lints);
-/// anything else is the headless frame as a PNG, as before.
+/// anything else is the headless frame as a PNG, as before. With <c>--window-capture</c>, Copy Window's own
+/// path instead (brief-wsc): <c>.svg</c> or <c>.pdf</c>, with <c>.fallback.png</c> and <c>.outlined.svg</c> beside it.
 /// </summary>
 static class SnapshotSave
 {
+    /// <summary>Set by <c>--window-capture</c> (and <c>--capture-text</c> / <c>--capture-3d</c>).</summary>
+    public static WindowCaptureSettings? WindowCapture { get; set; }
+
     public static bool IsSvg(string path) => path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
 
     public static void Save(TopLevel window, string path)
     {
+        if (WindowCapture is { } settings) { SaveCapture(window, path, settings); return; }
         if (!IsSvg(path)) { window.CaptureRenderedFrame()!.Save(path); return; }
         foreach (string note in UiArtworkGenerator.RenderShownWindow(window, path))
             Console.WriteLine("lint: " + note);
+    }
+
+    private static void SaveCapture(TopLevel window, string path, WindowCaptureSettings settings)
+    {
+        bool pdf = path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+        settings = settings with { Format = pdf ? WindowCaptureFormat.Pdf : WindowCaptureFormat.Svg };
+        var notes = new List<string>();
+        using var document = CircuitRF.Ui.Capture.WindowCapture.Record(window, settings, notes);
+        var payload = CircuitRF.Ui.Capture.WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, notes);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        if (pdf) File.WriteAllBytes(path, payload.Pdf!);
+        else File.WriteAllText(path, payload.Svg!);
+        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
+        File.WriteAllBytes(stem + ".fallback.png", payload.Png);
+        if (payload.EmfSvg is not null) File.WriteAllText(stem + ".outlined.svg", payload.EmfSvg);
+        Console.WriteLine($"window capture: {settings.Format}, text {settings.Text}, 3D {settings.ThreeD}; " +
+                          $"{new FileInfo(path).Length / 1024.0:N0} kB, framed {payload.Width:0} x {payload.Height:0} pt");
+        foreach (string note in notes) Console.WriteLine("note: " + note);
     }
 }

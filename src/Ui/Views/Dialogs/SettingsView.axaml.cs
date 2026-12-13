@@ -199,6 +199,19 @@ public partial class SettingsView : Window
 
             TransparentBgCheck.IsChecked = prefs.CopyTransparentBackground ?? true;
 
+            // brief-wsc — index == enum ordinal, for all three.
+            var capture = CircuitRF.Ui.Capture.WindowCaptureSettings.From(prefs);
+            CaptureFormatCombo.ItemsSource = WindowCaptureChoices.FormatFor(CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows);
+            CaptureFormatCombo.SelectedIndex = (int)capture.Format;
+            CaptureTextCombo.ItemsSource = WindowCaptureChoices.Text;
+            ShowCaptureText(capture.Format, capture.Text);
+            if (CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && ToolTip.GetTip(CaptureTextCombo) is string tip
+                && !tip.Contains("EMF", StringComparison.Ordinal))
+                ToolTip.SetTip(CaptureTextCombo, tip + " EMF always uses Outlines.");
+            Capture3DCombo.ItemsSource = WindowCaptureChoices.ThreeD;
+            Capture3DCombo.SelectedIndex = (int)capture.ThreeD;
+            CaptureShortcutText.Text = CircuitRF.Ui.Capture.WindowCaptureShortcut.Text;
+
             CheckDrcOnExportCheck.IsChecked = prefs.CheckDrcOnExport ?? true;
 
             // R-lvs12-1e: the LVS gate's default is OFF, deliberately — see AppPreferences.
@@ -326,6 +339,49 @@ public partial class SettingsView : Window
     {
         if (_updatingGeneral || CopyColorCombo.SelectedIndex < 0) return;
         AppPreferencesIo.Update(p => p.CopyColorMode = (CopyColorMode)CopyColorCombo.SelectedIndex);
+    }
+
+    /// <summary>brief-wsc — the Window Capture combos' rows. Positional: index == the enum's ordinal, which is what
+    /// preferences.json stores, so a row is APPENDED with its member, never inserted.</summary>
+    internal static class WindowCaptureChoices
+    {
+        public static readonly string[] Format = ["SVG", "PDF", "EMF"];
+
+        /// <summary>The rows offered: EMF is Windows only, and is last, so the rest keep their ordinals.</summary>
+        public static string[] FormatFor(bool windows) => windows ? Format : Format[..2];
+        public static readonly string[] Text = ["Text", "Outlines"];
+        public static readonly string[] ThreeD = ["Picture", "Lines"];
+    }
+
+    /// <summary>EMF draws text as outlines, so the Text combo shows Outlines and is disabled while EMF is chosen. The
+    /// saved Text choice is left alone and comes back when SVG or PDF is chosen again.</summary>
+    private void ShowCaptureText(CircuitRF.Ui.Capture.WindowCaptureFormat format, CircuitRF.Ui.Capture.WindowCaptureText saved)
+    {
+        bool emf = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Emf;
+        bool was = _updatingGeneral;
+        _updatingGeneral = true;
+        try
+        {
+            CaptureTextCombo.SelectedIndex = (int)(emf ? CircuitRF.Ui.Capture.WindowCaptureText.Outlines : saved);
+            CaptureTextCombo.IsEnabled = !emf;
+        }
+        finally { _updatingGeneral = was; }
+    }
+
+    private void OnWindowCaptureChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        if (CaptureFormatCombo.SelectedIndex < 0 || CaptureTextCombo.SelectedIndex < 0 || Capture3DCombo.SelectedIndex < 0) return;
+        var format = (CircuitRF.Ui.Capture.WindowCaptureFormat)CaptureFormatCombo.SelectedIndex;
+        if (ReferenceEquals(sender, CaptureFormatCombo))
+            ShowCaptureText(format, CircuitRF.Ui.Capture.WindowCaptureSettings.Current().Text);
+        bool emf = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Emf;
+        AppPreferencesIo.Update(p =>
+        {
+            p.WindowCaptureFormat = format;
+            if (!emf) p.WindowCaptureText = (CircuitRF.Ui.Capture.WindowCaptureText)CaptureTextCombo.SelectedIndex;
+            p.WindowCapture3D = (CircuitRF.Ui.Capture.WindowCapture3D)Capture3DCombo.SelectedIndex;
+        });
     }
 
     private void OnTransparentBgChanged(object? sender, RoutedEventArgs e)

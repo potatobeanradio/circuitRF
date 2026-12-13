@@ -38,6 +38,14 @@ exactly as the steps left it; light unless `--dark`. An SVG run also merges the 
 brush does not become an opaque slab; a PNG run takes neither. A lint finding is printed (`lint: …`) rather than
 thrown. The 3D view (`--c3d`) is a GPU capture and stays a PNG.
 
+**Copy Window's own path** (brief-wsc): add `--window-capture` to any window capture and the window goes
+through `WindowCapture.Record` and `WindowCapture.Build`, exactly what Edit ▸ Copy Window puts on the
+clipboard, instead of the docs path above. `-o` ending in `.svg` or `.pdf` picks the format, and `<out>.fallback.png`
+(the bitmap fallback) is written beside it.
+`--capture-text text|outlines` and `--capture-3d picture|lines` set the other two choices. Nothing is merged or set
+for the whole run: the capture's own scopes do it, as they do in the application. Notes (a field plot left out of
+Lines, a paint the SVG lost) are printed as `note: …`.
+
 **A docs figure**, by its catalogue id (`FigureCatalog`), rendered by the same `Build` and `RenderScene` call DocGen
 makes, into any path — for a picture of a view this tool does not otherwise open (the Match Designer, the Analyses
 panel):
@@ -178,6 +186,10 @@ Update Layout from Schematic ticked, scrolled to the Layout group's options:
 dotnet run --project tools/UiSnapshot --no-build -- --settings-general -o out.png [--dark] [--size WxH]
 CRF_STATE_DIR=<scratch> dotnet run --project tools/UiSnapshot --no-build -- --settings-solvers -o out.png [--dark] [--size WxH]
 ```
+
+`--capture-as-windows` with `--settings-general` shows the Window Capture group as Windows has it (EMF offered and the
+default), scrolled to it. It writes a second picture, `<out>.svg-chosen.png`, after choosing SVG, and prints the Text
+combo's value and whether it is enabled at each step.
 
 **The technology editor** opens on a `.ctech` as the workspace opens one (the file's own content, its libraries
 resolved by the editor — copy a `.cmat` it names beside it). `--tab n` picks the section (0 Layers, 1 Stackup, 2 DRC

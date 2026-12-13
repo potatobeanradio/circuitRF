@@ -907,6 +907,21 @@ public sealed class AppPreferences
     [JsonPropertyName("oasis_standard_properties")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OasisStandardProperties { get; set; }
+
+    // brief-wsc — Settings ▸ General ▸ Window Capture: what Copy Window puts on the clipboard. Per USER: how
+    // someone pastes pictures into their documents is a working habit, not a property of a design. Null is each one's
+    // default (SVG, text as text, a 3D view as its picture). Ordinals, like every enum here: APPEND members only.
+    [JsonPropertyName("window_capture_format")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCaptureFormat? WindowCaptureFormat { get; set; }
+
+    [JsonPropertyName("window_capture_text")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCaptureText? WindowCaptureText { get; set; }
+
+    [JsonPropertyName("window_capture_3d")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCapture3D? WindowCapture3D { get; set; }
 }
 
 /// <summary>One entry of the per-user vendor-library list (<see cref="AppPreferences.VendorLibraries"/>).</summary>

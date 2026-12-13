@@ -60,6 +60,7 @@ public partial class HarmonicaMenuView : UserControl
     {
         InitializeComponent();
         _ownMenu    = NativeMenu.GetMenu(this);
+        if (_ownMenu is not null) Capture.WindowCaptureMenu.AddTo(_ownMenu);   // brief-wsc: Edit ▸ Copy Window
         _attachedTo = this;
         DataContextChanged     += (_, _) => OnViewModelChanged();
         AttachedToVisualTree   += (_, _) => { RecomputeAttachment(); RebuildNativeBandMenus(); };

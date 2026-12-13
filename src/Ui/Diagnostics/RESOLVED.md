@@ -780,3 +780,66 @@ stuck open fails the run instead of hanging it). Any new fixture that opens a wo
 
 `image-dialog-layout-picture` was left as committed: the layout-picture reader now finds no parts on its fixture, and
 image recognition is not being worked on, so `reference/create-from-image.md` was stamped current rather than recaptured.
+
+## Copy Window: what the docs capture path needed before a live window could use it (brief-wsc, 2026-12-13)
+
+`src/Ui/Capture/` records the focused window once (`UiArtworkGenerator.Record`) and draws SVG, PDF and the PNG
+fallback from that one `SKPicture`, framed by `WindowFrame.Draw`. Five things about the docs path were found on the
+way, each one of which would have broken a live capture in silence:
+
+- **`SettleAnimations` must never run on a live window.** It sets every control's `Transitions` to null for good. That
+  is fine for a throwaway docs window and would strip every transition from the application's window. The live
+  capture leaves it out: a window on screen has long since settled.
+- **`DocsPaintRemap` is merged only for the length of one capture** (`DocsPaintRemap.Scope`), never permanently. It
+  is built from the brushes as they are when it is built and merged last, so a permanent merge would go on overriding
+  a brush that a later colour theme or appearance change re-tints. Resource changes reach their consumers
+  synchronously, and the compositor presents only after the UI thread yields, so the scoped merge never reaches the
+  screen. Verified on the LC Filter Designer: no dropped paint in the live-path SVG, with nothing merged for the run.
+- **Skia's SVG writer indents the characters inside every `<text>`**, and its `x` list counts the characters left
+  after SVG's default white-space handling (newlines dropped, ends trimmed, runs of spaces as one). The outline pass
+  read the indentation as glyphs and shifted every position after it. `SvgTextOutlines.Collapse` is that rule, and the
+  outline test's pixel comparison fails (mean difference 5.5 against a 1.5 limit) without it.
+- **Skia's PDF device embeds fonts and has no switch to draw glyphs as paths**, and SkiaSharp cannot intercept a
+  text blob. A PDF with outlines is therefore drawn from the outlined SVG through Svg.Skia, the reader the plugin
+  image view already ships. There is no new dependency.
+- **The GPU 3D view is a composition visual, which a recording of the visual tree never sees**: the capture would
+  show the pane's background alone. `Viewer3DPane.CaptureSubstitute` is drawn in its place for the recording. For
+  *Picture* it is the frame rendered again offscreen at 2 pixels per DIP. `Viewer3DViewModel.CopyScale` (4) would put
+  tens of megabytes of PNG inside a clipboard SVG. For *Lines* it is Copy as Vector's drawing, without its own axis
+  indicator and scale bar, because the overlay control draws both.
+
+- **A text-mode SVG carries its fonts** (`SvgFontEmbed`, `TrueTypeSubset`). A presentation application pasting an SVG
+  that only NAMES Inter and IBM Plex Sans drew every word in a serif substitute, because neither is installed. An
+  `@font-face` rule per face, under the family, weight and style the text asks for, with a TrueType font in a
+  `data:` URL, is honoured there: checked by pasting the same capture with and without the rules. Each face is cut to
+  the glyphs the capture uses. Glyph ids are kept and only `glyf`/`loca` are rewritten, so `cmap` and `hmtx` need no
+  change. The layout tables are dropped, because the SVG positions every character. A face is about 20-55 kB, and the
+  LC Filter Designer's capture went from 143 kB to 308 kB.
+- **A text-mode PDF copy makes no SVG at all.** It once did, and the SVG's lint note ("lost their paint") was
+  reported for a PDF that does not have the problem.
+
+On Windows the format can be *EMF* (the default there), *SVG* or *PDF*, and only the chosen one goes on the clipboard
+before the PNG. EMF is appended to `WindowCaptureFormat`, so the other ordinals in `preferences.json` keep their meaning.
+EMF saved on Windows reads as SVG on any other platform. While EMF is chosen the Text combo shows Outlines and is
+disabled. The saved Text choice is not overwritten, so SVG or PDF brings it back.
+
+- **An open popup is a window of its own, and the recording missed it** (Plot Properties, reported). On the desktop
+  a flyout, a drop-down list or a context menu opens in a `PopupRoot`, a top level the operating system floats over
+  the window, so the window's visual tree does not hold it. A flyout's `Popup` is not in that tree either, so it
+  cannot be looked for at capture time. `WindowCapturePopups` notes every `Popup` as it opens, through a class
+  handler on `Popup.IsOpen`. At capture time it records each one still open over this window (following a submenu's
+  chain of popups down to the window) and draws it at its offset. Tooltips are left out. `Popup.Host` is not public
+  in this Avalonia version: the root is `TopLevel.GetTopLevel(popup.Child)`. The headless platform draws flyouts in
+  the window's overlay layer, so UiSnapshot shows that case only.
+- **On macOS a dialog has no menu bar of its own**, so Edit ▸ Copy Window could not be found there. A window that
+  opens with no `NativeMenu` gets one holding Edit ▸ Copy Window (`WindowCaptureMenu`). A window with its own menu
+  gets the item appended to that menu's Edit. Dock floats are left alone, because the workspace attaches its menu to
+  them on activation. The harmonicaRF and wBond menu views add the item themselves.
+
+The Windows metafile is always built from the OUTLINED SVG, whatever the Text setting: GDI+ draws a metafile's text
+in an installed font, and the application's fonts are not installed.
+
+**Open.** Under UiSnapshot, *Lines* on the Wilkinson `.c3d` drew only the substrate's outline, with no traces and no
+air box, in both variants. It is `Viewer3DVectorExport.Picture`, the same call as Copy as Vector, and the outline
+drawing does include sheets. The likely cause is `HiddenNames` reading the view's visibility flags, which the
+headless host never fills because its frame pipeline never runs. This is not yet checked in the application.

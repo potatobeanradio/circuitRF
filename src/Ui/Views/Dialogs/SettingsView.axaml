@@ -115,7 +115,7 @@
                      has made SHORTER than that. Boxes on one row share its height (Grid rows stretch them).
                      Labels sit in a 110 px column so every ComboBox in a box starts at the same x. -->
                 <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto,8,Auto">
                         <Grid.Styles>
                             <Style Selector="Border.group">
                                 <Setter Property="Background" Value="{DynamicResource SystemChromeMediumLowColor}"/>
@@ -286,6 +286,30 @@
                                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="PreferredFrequencyUnitCombo"
                                           FontSize="12" MinWidth="180"
                                           SelectionChanged="OnPreferredFrequencyUnitChanged"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Window Capture — brief-wsc. What Edit ▸ Copy Window, and its shortcut in every window,
+                             put on the clipboard. Each combo's index == its enum's ordinal (SettingsView.WindowCaptureChoices). -->
+                        <Border Grid.Row="8" Grid.Column="0" Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Window Capture"/>
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Format:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureFormatCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="The vector format the window is copied in. A picture is always put beside it, for an application that takes neither."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Text:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureTextCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="Text: the words stay text, searchable and editable, with circuitRF's fonts carried in the copy. Outlines: every letter is a shape, the same everywhere, but no longer text."/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="3D views:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Name="Capture3DCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="Picture: a 3D view as the screen shows it, shading, field plots and mesh included, as an image inside the vector copy. Lines: the view's edges as vector lines, hidden edges removed, without field plots or mesh."/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Shortcut:" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Name="CaptureShortcutText" FontSize="12" VerticalAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
                         </Border>

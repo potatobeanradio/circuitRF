@@ -1,0 +1,238 @@
+// brief-wsc — Copy Window. Everything here runs with no UI platform: a picture drawn by the test stands in for
+// a recorded window, because recording a live one needs a display (tools/UiSnapshot --window-capture is that check).
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Avalonia.Input;
+using CircuitRF.Render;
+using CircuitRF.Ui.Capture;
+using CircuitRF.Ui.Diagnostics;
+using CircuitRF.Ui.Theming;
+using CircuitRF.Ui.Views.Dialogs;
+using SkiaSharp;
+using Xunit;
+
+namespace CircuitRF.Ui.Tests.Capture;
+
+public class WindowCaptureTests
+{
+    private const float W = 320, H = 180;
+    private const string Title = "Probe Window";
+
+    /// <summary>A stand-in for a recorded window: a filled panel and two lines of text in our own fonts.</summary>
+    private static WindowCaptureDocument Document()
+    {
+        using var recorder = new SKPictureRecorder();
+        var c = recorder.BeginRecording(new SKRect(0, 0, W, H));
+        using (var fill = new SKPaint { Color = new SKColor(0x30, 0x60, 0x90) })
+            c.DrawRect(new SKRect(20, 20, 160, 90), fill);
+        using var ink = new SKPaint { Color = new SKColor(0x20, 0x20, 0x20), IsAntialias = true };
+        using (var font = new SKFont(SkiaFonts.PlexRegular, 14))
+            c.DrawText("Source impedance 50 Ω", 20, 130, font, ink);
+        using (var bold = new SKFont(SkiaFonts.PlexBold, 18))
+            c.DrawText("Filter response", 20, 160, bold, ink);
+        return new WindowCaptureDocument(recorder.EndRecording(), W, H, Title, ColorVariant.Light, SkiaFonts.PlexSemiBold);
+    }
+
+    private static SKBitmap Raster(Action<SKCanvas> draw, SKSize size)
+    {
+        var bmp = new SKBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var c = new SKCanvas(bmp);
+        c.Clear(SKColors.White);
+        draw(c);
+        return bmp;
+    }
+
+    private static SKBitmap RasterSvg(string svg)
+    {
+        using var reader = new global::Svg.Skia.SKSvg();
+        using var input = new System.IO.MemoryStream(Encoding.UTF8.GetBytes(svg));
+        var picture = reader.Load(input)!;
+        return Raster(c => c.DrawPicture(picture), new SKSize(picture.CullRect.Right, picture.CullRect.Bottom));
+    }
+
+    /// <summary>Mean absolute difference per channel, 0-255.</summary>
+    private static double MeanDifference(SKBitmap a, SKBitmap b)
+    {
+        Assert.Equal(a.Width, b.Width);
+        Assert.Equal(a.Height, b.Height);
+        long sum = 0;
+        for (int y = 0; y < a.Height; y++)
+            for (int x = 0; x < a.Width; x++)
+            {
+                SKColor p = a.GetPixel(x, y), q = b.GetPixel(x, y);
+                sum += Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue);
+            }
+        return sum / (3.0 * a.Width * a.Height);
+    }
+
+    [Fact]
+    public void Svg_IsTheWindowFramedWithItsTitle()
+    {
+        using var doc = Document();
+        string svg = doc.Svg([]);
+        var size = WindowFrame.FramedSize(W, H);
+        Assert.Equal(new SKSize(W + 2, H + WindowFrame.TitleBarHeight + 2), size);
+        Assert.Contains($"width=\"{size.Width:0}\"", svg);
+        Assert.Contains($"height=\"{size.Height:0}\"", svg);
+        Assert.Contains(Title, svg);
+        Assert.True(SvgLint.HasDrawingElements(svg));
+    }
+
+    [Fact]
+    public void Outlines_LeaveNoTextAndNoFont_AndLookTheSame()
+    {
+        using var doc = Document();
+        string svg = doc.Svg([]);
+        Assert.Contains("<text", svg);
+
+        var notes = new List<string>();
+        string outlined = WindowCaptureDocument.Outlined(svg, WindowCaptureFonts.Resolve, notes);
+        Assert.DoesNotContain("<text", outlined);
+        Assert.DoesNotContain("font-family", outlined);
+        Assert.Empty(notes);
+
+        // The outlines against the recording drawn straight to pixels: a glyph in the wrong place, face or size would
+        // move whole strokes, far above antialiasing's share.
+        using var direct = Raster(doc.Draw, doc.Size);
+        using var fromOutlines = RasterSvg(outlined);
+        Assert.True(MeanDifference(direct, fromOutlines) < 1.5, $"mean difference {MeanDifference(direct, fromOutlines):0.00}");
+    }
+
+    [Fact]
+    public void Pdf_TextEmbedsFonts_OutlinesHaveNone_BothTheFramedSizeInPoints()
+    {
+        using var doc = Document();
+        var size = doc.Size;
+        string box = $"/MediaBox [0 0 {size.Width:0} {size.Height:0}]";
+
+        string text = Encoding.Latin1.GetString(doc.Pdf());
+        Assert.StartsWith("%PDF-", text);
+        Assert.Contains(box, text);
+        Assert.Contains("/FontFile", text);
+
+        string outlined = WindowCaptureDocument.Outlined(doc.Svg([]), WindowCaptureFonts.Resolve, []);
+        string paths = Encoding.Latin1.GetString(WindowCaptureDocument.PdfFromSvg(outlined));
+        Assert.StartsWith("%PDF-", paths);
+        Assert.Contains(box, paths);
+        Assert.DoesNotContain("/Type /Font", paths);
+    }
+
+    [Fact]
+    public void Build_PutsTheChosenFormatAndAPngFallback()
+    {
+        using var doc = Document();
+        var svgDefault = WindowCaptureSettings.DefaultFor(windows: false);
+        var pdf = WindowCapture.Build(doc, svgDefault with { Format = WindowCaptureFormat.Pdf }, WindowCaptureFonts.Resolve, []);
+        Assert.NotNull(pdf.Pdf);
+        Assert.Null(pdf.Svg);
+        Assert.Null(pdf.EmfSvg);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, pdf.Png.Take(4));
+
+        var svg = WindowCapture.Build(doc, svgDefault with { Text = WindowCaptureText.Outlines }, WindowCaptureFonts.Resolve, []);
+        Assert.Null(svg.Pdf);
+        Assert.Null(svg.EmfSvg);
+        Assert.DoesNotContain("<text", svg.Svg);
+
+        // EMF: only the metafile's SVG, and its text is outlines whatever the Text setting.
+        var emf = WindowCapture.Build(doc, svgDefault with { Format = WindowCaptureFormat.Emf }, WindowCaptureFonts.Resolve, []);
+        Assert.Null(emf.Pdf);
+        Assert.Null(emf.Svg);
+        Assert.Contains("<path", emf.EmfSvg);
+        Assert.DoesNotContain("<text", emf.EmfSvg);
+
+        using var png = SKBitmap.Decode(pdf.Png);
+        Assert.Equal((int)Math.Ceiling(doc.Size.Width * WindowCaptureDocument.PngScale), png.Width);
+    }
+
+    [Fact]
+    public void TextSvg_CarriesItsFaces_CutToTheGlyphsItUses()
+    {
+        using var doc = Document();
+        string svg = WindowCapture.Build(doc, WindowCaptureSettings.DefaultFor(windows: false), WindowCaptureFonts.Resolve, []).Svg!;
+        Assert.Contains("<text", svg);
+
+        var faces = Regex.Matches(svg, @"@font-face\{font-family:""([^""]+)"";font-weight:(\d+);[^}]*base64,([A-Za-z0-9+/=]+)");
+        Assert.Equal(["IBM Plex Sans 400", "IBM Plex Sans 600"],
+                     faces.Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").Order());
+
+        // The body text's face: a character it draws keeps its outline, one nothing draws has none, and the file is a
+        // fraction of the face it was cut from.
+        byte[] regular = Convert.FromBase64String(faces.Single(m => m.Groups[2].Value == "400").Groups[3].Value);
+        using var face = SKTypeface.FromData(SKData.CreateCopy(regular));
+        Assert.NotNull(face);
+        using var font = new SKFont(face, 14);
+        using (var used = font.GetGlyphPath(font.GetGlyph('Ω'))) Assert.False(used is null || used.IsEmpty);
+        using (var unused = font.GetGlyphPath(font.GetGlyph('Z'))) Assert.True(unused is null || unused.IsEmpty);
+        using var full = SkiaFonts.PlexRegular.OpenStream();
+        Assert.True(regular.Length < full.Length / 2, $"{regular.Length} of {full.Length} bytes");
+    }
+
+    [Fact]
+    public void CaptureScope_RestoresTheFlag_EvenWhenTheCaptureThrows()
+    {
+        Assert.False(UiArtworkGenerator.HeadlessCapture);
+        void Capture()
+        {
+            using var scope = UiArtworkGenerator.CaptureScope();
+            Assert.True(UiArtworkGenerator.HeadlessCapture);
+            throw new InvalidOperationException("capture failed");
+        }
+        Assert.Throws<InvalidOperationException>(Capture);
+        Assert.False(UiArtworkGenerator.HeadlessCapture);
+    }
+
+    [Theory]
+    [InlineData(Key.C, PhysicalKey.C, KeyModifiers.Meta | KeyModifiers.Alt | KeyModifiers.Shift, true, true)]
+    [InlineData(Key.C, PhysicalKey.C, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift, false, true)]
+    [InlineData(Key.None, PhysicalKey.C, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift, false, true)]   // another layout
+    [InlineData(Key.C, PhysicalKey.C, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift, true, false)]      // macOS wants Cmd
+    [InlineData(Key.C, PhysicalKey.C, KeyModifiers.Control | KeyModifiers.Shift, false, false)]                       // wBond's Copy as Graphic
+    [InlineData(Key.C, PhysicalKey.C, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift | KeyModifiers.Meta, false, false)]
+    [InlineData(Key.V, PhysicalKey.V, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift, false, false)]
+    public void Shortcut_IsExactlyTheGesture(Key key, PhysicalKey physical, KeyModifiers modifiers, bool mac, bool expected)
+        => Assert.Equal(expected, WindowCaptureShortcut.Matches(key, physical, modifiers, mac));
+
+    [Fact]
+    public void Settings_DefaultWhenUnset_RoundTrip_AndTheCombosMatchTheEnums()
+    {
+        Assert.Equal(WindowCaptureSettings.Default, WindowCaptureSettings.From(new AppPreferences()));
+        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Svg, WindowCaptureText.Text, WindowCapture3D.Picture),
+                     WindowCaptureSettings.From(new AppPreferences(), windows: false));
+        Assert.Equal(new WindowCaptureSettings(WindowCaptureFormat.Emf, WindowCaptureText.Text, WindowCapture3D.Picture),
+                     WindowCaptureSettings.From(new AppPreferences(), windows: true));
+
+        // EMF forces outlines but keeps the saved Text choice for when SVG or PDF is chosen again; saved on Windows and
+        // read anywhere else, it is SVG.
+        var emf = new AppPreferences { WindowCaptureFormat = WindowCaptureFormat.Emf, WindowCaptureText = WindowCaptureText.Text };
+        Assert.True(WindowCaptureSettings.From(emf, windows: true).Outlines);
+        Assert.Equal(WindowCaptureText.Text, WindowCaptureSettings.From(emf, windows: true).Text);
+        Assert.Equal(WindowCaptureFormat.Svg, WindowCaptureSettings.From(emf, windows: false).Format);
+
+        var prefs = new AppPreferences
+        {
+            WindowCaptureFormat = WindowCaptureFormat.Pdf,
+            WindowCaptureText = WindowCaptureText.Outlines,
+            WindowCapture3D = WindowCapture3D.Lines,
+        };
+        var back = JsonSerializer.Deserialize<AppPreferences>(JsonSerializer.Serialize(prefs))!;
+        Assert.Equal(WindowCaptureSettings.From(prefs), WindowCaptureSettings.From(back));
+
+        // The combos are positional: row i is ordinal i.
+        Assert.Equal(Enum.GetNames<WindowCaptureFormat>().Select(n => n.ToUpperInvariant()), SettingsView.WindowCaptureChoices.FormatFor(windows: true));
+        Assert.Equal(["SVG", "PDF"], SettingsView.WindowCaptureChoices.FormatFor(windows: false));
+        Assert.Equal(Enum.GetNames<WindowCaptureText>(), SettingsView.WindowCaptureChoices.Text);
+        Assert.Equal(Enum.GetNames<WindowCapture3D>(), SettingsView.WindowCaptureChoices.ThreeD);
+    }
+
+    [Theory]
+    [InlineData("\n\t\t\tLC Filter Designer\n\t\t", "LC Filter Designer")]
+    [InlineData("  a   b  ", "a b")]
+    [InlineData("\n\t\t\n", "")]
+    public void TextRuns_AreReadWithSvgWhiteSpaceRules(string raw, string expected)
+        => Assert.Equal(expected, SvgTextOutlines.Collapse(raw));
+}

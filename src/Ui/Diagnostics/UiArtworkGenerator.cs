@@ -399,10 +399,28 @@ public static class UiArtworkGenerator
     /// slide scales them down (owner, 2026-08-24). Set for the whole run rather than per figure,
     /// because the cache is owned by the control and the fixture never sees it.</para>
     ///
-    /// <para>It must never be set by the application. <see cref="HeadlessCapture"/> is what a control
-    /// tests; nothing switches it on but the docs factory.</para>
+    /// <para>The application sets it in exactly one place: <see cref="CaptureScope"/>, for the length of one
+    /// synchronous Copy Window (brief-wsc), so a live capture is vector where a docs figure is, and shows
+    /// no measured time. Nothing else in the application may set it; the docs factory sets it for a whole run.</para>
     /// </summary>
     public static bool HeadlessCapture { get; set; }
+
+    /// <summary>
+    /// brief-wsc R-wsc-3 — <see cref="HeadlessCapture"/> on until the returned scope is disposed, then back to what it
+    /// was, whether or not the capture threw. The application's only way of setting it.
+    /// </summary>
+    public static IDisposable CaptureScope()
+    {
+        bool was = HeadlessCapture;
+        HeadlessCapture = true;
+        return new Restore(() => HeadlessCapture = was);
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        private Action? _undo = undo;
+        public void Dispose() { _undo?.Invoke(); _undo = null; }
+    }
 
     /// <summary>The size report from the most recent <see cref="RenderScene"/>, for the run total.</summary>
     public static SvgPostPass.Report LastReport { get; private set; }
