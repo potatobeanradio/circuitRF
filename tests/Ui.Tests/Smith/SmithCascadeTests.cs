@@ -156,6 +156,31 @@ public sealed class SmithCascadeTests : IDisposable
     }
 
     /// <summary>
+    /// <b>A near-short shunt L is drawn as its arc, not as a chord.</b> 1.24 pH at 2 GHz from 50 Ω is a
+    /// susceptance of about −3200 Y₀, so scaling it by t covers the whole quarter circle from the centre
+    /// to the short inside t &lt; 0.001; the sampler's midpoint landed beside the end, on the chord, and
+    /// the curve was one straight line. Every segment's midpoint must now lie on the g = 1 circle to
+    /// within a canvas unit, and the curve must reach its top.
+    /// </summary>
+    [Fact]
+    public void ANearShortShuntL_IsDrawnAsItsArc()
+    {
+        var d = Design(Element(SmithElementKind.L, SmithPlacement.Shunt, v => v.LHenry = 1.2407794645764063e-12));
+        d.Generator.Rows.Clear();
+        d.Generator.Rows.Add(new SmithGeneratorRow(2e9, 50.0, 0.0));
+
+        var g = Assert.Single(SmithCascade.Trajectories(d, 2e9, Canvas)).Gamma;
+        var centre = new Complex(-0.5, 0.0);   // g = 1: through the centre and the short
+
+        Assert.Contains(g, p => p.Imaginary > 0.49);
+        for (int i = 1; i < g.Count; i++)
+        {
+            double sagitta = 200.0 * Math.Abs(((g[i - 1] + g[i]) / 2 - centre).Magnitude - 0.5);
+            Assert.True(sagitta < 1.0, $"segment {i} of {g.Count} cuts {sagitta:F1} canvas units inside the arc");
+        }
+    }
+
+    /// <summary>
     /// <b>2. A 135° open stub is ONE continuous polyline.</b> Past a quarter wave <c>tan θ</c> runs
     /// through a pole and the susceptance sweeps to +∞ and returns from −∞ — which on the chart is
     /// not a discontinuity at all but the closed constant-conductance circle, traversed through the

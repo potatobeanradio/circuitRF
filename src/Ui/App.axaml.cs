@@ -480,7 +480,7 @@ public partial class App : Application
                 if (string.IsNullOrWhiteSpace(thenOpenDocument) || !File.Exists(thenOpenDocument))
                     OpenFiles(vm, [workspacePath!]);
                 else
-                    _ = OpenWorkspaceThenDocumentsAsync(vm, workspacePath!, [thenOpenDocument!]);
+                    _ = OpenWorkspaceThenDocumentsAsync(vm, workspacePath!, [thenOpenDocument!], p => vm.OpenDocumentByPath(p));
             },
             Avalonia.Threading.DispatcherPriority.Background);
 
@@ -734,7 +734,11 @@ public partial class App : Application
     /// a folder should not get twelve windows; the rest are named in a message rather than dropped
     /// silently.</para>
     /// </summary>
-    private static void OpenFiles(WorkspaceViewModel vm, IReadOnlyList<string> paths)
+    /// <param name="fromMenu">File ▸ Open File… (<c>WorkspaceViewModel.OpenFileFromMenu</c>): the user chose these
+    /// files in circuitRF's own picker, so a file outside the operating systems' type registrations is still
+    /// opened if circuitRF can open it at all — a Touchstone file, an import, a part library — and is NAMED if
+    /// it cannot, rather than dropped (<see cref="WorkspaceViewModel.OpenAnyFile"/>).</param>
+    internal static void OpenFiles(WorkspaceViewModel vm, IReadOnlyList<string> paths, bool fromMenu = false)
     {
         // Sorted into workspace-vs-documents BEFORE anything opens, rather than acted on in arrival
         // order. A workspace switch REPLACES the window's documents, so a document opened first and a
@@ -817,19 +821,26 @@ public partial class App : Application
                 case ".cmc":
                     documents.Add(path);
                     break;
+
+                // Anything else is dropped on a file-manager open, where only the registered types can
+                // arrive; from File ▸ Open File… it is the user's own pick and goes to the wider opener.
+                default:
+                    if (fromMenu) documents.Add(path);
+                    break;
             }
         }
 
         OpenExtraWorkspaceWindows(vm, workspaces.Skip(1).ToList());
 
+        Action<string> open = fromMenu ? vm.OpenAnyFile : p => vm.OpenDocumentByPath(p);
         if (workspaces.Count == 0)
         {
             foreach (string doc in documents)
-                vm.OpenDocumentByPath(doc);
+                open(doc);
             return;
         }
 
-        _ = OpenWorkspaceThenDocumentsAsync(vm, workspaces[0], documents);
+        _ = OpenWorkspaceThenDocumentsAsync(vm, workspaces[0], documents, open);
     }
 
     /// <summary>
@@ -861,13 +872,13 @@ public partial class App : Application
     /// document opened into the outgoing workspace is one the switch throws away.
     /// </summary>
     private static async Task OpenWorkspaceThenDocumentsAsync(
-        WorkspaceViewModel vm, string cwsPath, IReadOnlyList<string> documents)
+        WorkspaceViewModel vm, string cwsPath, IReadOnlyList<string> documents, Action<string> open)
     {
         try   { await vm.OpenWorkspacePathAsync(cwsPath); }
         catch { /* the workspace open reports its own failure through Messages */ }
 
         foreach (string doc in documents)
-            vm.OpenDocumentByPath(doc);
+            open(doc);
     }
 
     // ---- macOS Dock icon -------------------------------------------------------

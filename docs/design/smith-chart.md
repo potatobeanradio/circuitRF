@@ -423,6 +423,13 @@ Only the component of the drag that the parameter can reach is used; the perpend
 discarded. That is not an approximation — it is what "drag along the arc" means, and it is why the
 gripper follows the curve rather than the cursor.
 
+**The perpendicular is measured on the chart, in Γ.** Every row above except TLIN on Z₀ moves its node
+along a generalised circle on the chart (a line in the element's own Z or Y plane, carried through Möbius
+maps), so Γ_d is first moved to the nearest point of that circle and the table then reads it, exactly.
+Taking the real or imaginary part of an off-curve Z_d or Y_d directly is a projection in that plane
+instead, and near the short or the open it is badly conditioned: a shunt L of 170 pH at 2 GHz
+(Γ ≈ −0.993) moved 5 % per pixel across its curve, so the value did not follow the mouse.
+
 **The TLIN's Z₀ inverse** is the one that is not a one-liner. Requiring `Z_out = Z_d` in the line equation
 and treating Z₀ as the unknown gives `j·tanθ·Z₀² + (Z_k − Z_d)·Z₀ − j·tanθ·Z_k·Z_d = 0`, a complex
 quadratic in Z₀ whose two roots are computed directly; the tool takes the root with positive real part

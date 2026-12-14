@@ -528,6 +528,21 @@ namespace CircuitRF.Render.DataDisplay
                     ContourRenderer.DrawOptimaMarkers(canvas, cd, tf, canvasSize);
                     continue;
                 }
+                // On a Smith or polar plot the viewport is the square that bounds the unit circle, so
+                // a curve or a dot ON the rim lost the half of its width outside that square — a thick
+                // trajectory along |Γ| = 1, the Smith Chart's load point a hair from the short. There
+                // each trace is clipped to the viewport grown by its OWN extent (TraceBleedPx): half
+                // its line, or its marker, and a pixel of antialiasing. A zoomed chart's curves then
+                // still stop at its edge, at their centre line, rather than running on into the margin.
+                float bleed = plot.PlotType.IsComplex() ? TraceBleedPx(trace.Properties, canvasSize) : 0f;
+                if (bleed > 0f)
+                {
+                    var wide = ViewportClipRect(tf.Viewport, canvasSize);
+                    wide.Inflate(bleed, bleed);
+                    canvas.Restore();
+                    canvas.Save();
+                    canvas.ClipRect(wide);
+                }
                 // A trace whose analysis the optimizer is not running is stale (R-to10-7): dimmed.
                 bool dim = plot.DimmedTraces.Contains(trace);
                 if (dim) canvas.SaveLayer(DimPaint);
@@ -554,6 +569,12 @@ namespace CircuitRF.Render.DataDisplay
                 if (plotIsRect && trace.NormalFit is not null)
                     StatisticsRenderer.DrawNormalFit(canvas, canvasSize, trace, plot, tf, theme);
                 if (dim) canvas.Restore();
+                if (bleed > 0f)
+                {
+                    canvas.Restore();
+                    canvas.Save();
+                    canvas.ClipRect(ViewportClipRect(tf.Viewport, canvasSize));
+                }
             }
 
             // ---- The goals' spec lines (brief-yield-8 R-ya8-3) --------------
@@ -567,22 +588,39 @@ namespace CircuitRF.Render.DataDisplay
             //
             //  HERE, and not after this method returns, because the z-order is the requirement: an
             //  overlay draws ABOVE the trajectories and BELOW the markers (harmonicaRF's own rule,
-            //  docs/design/smith-chart.md §5.4), and the markers are drawn further down. It is also
-            //  inside the viewport clip the traces were drawn in, so a handle at the edge of the
-            //  chart is cut off exactly as a marker there is.
+            //  docs/design/smith-chart.md §5.4), and the markers are drawn further down.
+            //
+            //  ITS CLIP IS ITS OWN. On a Smith or polar plot the viewport is the square that bounds
+            //  the unit circle, so a gripper on a node near |Γ| = 1 — a shunt L of a few hundred pH
+            //  sits a hair from the short — lost the half of its ring outside that square. There the
+            //  clip is the viewport grown by OverlayBleedPx, which is a ring and its stroke. A
+            //  rectangular plot keeps the viewport exactly: its overlays (a filter mask, a lasso)
+            //  draw lines that run to the plot's edge and must stop there.
             //
             //  It is an Action rather than an interface because nothing below the firewall may name
             //  a control's seam: what arrives here is already bound to the canvas and the transform
             //  of THIS frame, which is IPlotOverlay's first rule seen from the other side.
-            overlay?.Invoke(canvas, tf);
+            canvas.Restore();
+            if (overlay is not null)
+            {
+                var overlayClip = ViewportClipRect(tf.Viewport, canvasSize);
+                if (plot.PlotType.IsComplex()) overlayClip.Inflate(OverlayBleedPx, OverlayBleedPx);
+                canvas.Save();
+                canvas.ClipRect(overlayClip);
+                overlay(canvas, tf);
+                canvas.Restore();
+            }
 
             if (plot.PlotType == PlotType.Rect)
+            {
+                canvas.Save();
+                canvas.ClipRect(ViewportClipRect(tf.Viewport, canvasSize));
                 foreach (var trace in plot.Traces)
                     foreach (var marker in trace.Markers)
                         if (marker.IsMulti && !trace.IsHidden)
                             MarkerRenderer.DrawMultiMarkerLine(canvas, canvasSize, marker, trace, tf, theme);
-
-            canvas.Restore();
+                canvas.Restore();
+            }
 
             // ---- Title, x-axis label, and global Y labels ----
             if (detail == PlotDetail.Full)
@@ -709,6 +747,24 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         // ---- Viewport clip rect -----------------------------------------
+
+        /// <summary>How far past the viewport an overlay on a Smith or polar plot may draw, in canvas pixels:
+        /// a gripper ring's radius and its hovered stroke, so a handle on the rim is whole.</summary>
+        public const float OverlayBleedPx = 6f;
+
+        /// <summary>
+        /// How far past the viewport one trace on a Smith or polar plot may draw: half its line, or its
+        /// marker (a glyph's corner, and its outline), whichever reaches further — TraceRenderer's own
+        /// sizes, which scale with the canvas — plus a pixel of antialiasing.
+        /// </summary>
+        public static float TraceBleedPx(TraceProperties props, (double W, double H) canvas)
+        {
+            float lw   = (float)(Math.Min(canvas.W, canvas.H) / 200.0);
+            float line = props.LineEnabled   ? lw * (float)props.LineWidth / 2f : 0f;
+            float mark = props.MarkerEnabled ? lw * ((float)props.MarkerSize * 1.5f + 0.25f) : 0f;
+            float b    = MathF.Max(line, mark);
+            return float.IsFinite(b) && b > 0f ? b + 1f : 0f;
+        }
 
         public static SKRect ViewportClipRect(PlotRect viewport, (double W, double H) canvas)
         {

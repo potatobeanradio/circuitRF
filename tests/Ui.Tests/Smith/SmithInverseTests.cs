@@ -128,6 +128,55 @@ public sealed class SmithInverseTests
           + $"rather than {target}.");
     }
 
+    /// <summary>
+    /// <b>A cursor moved straight ACROSS the curve on the chart recovers the same value</b> — the
+    /// perpendicular is measured in Γ, the plane the hand moves in. Every row but a line's Z₀ (whose
+    /// locus is not a circle on the chart), and the reported case: a shunt L of 170 pH at 2 GHz from
+    /// 50 Ω sits at Γ ≈ −0.993, where projecting in Y moved L by 5 % for one pixel across the curve.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Table))]
+    public void ACursorAcrossTheCurveOnTheChart_DoesNotMoveTheValue(
+        SmithElementKind kind, SmithPlacement placement, SmithParameter p, double from, double to)
+    {
+        if (kind == SmithElementKind.Tline && p == SmithParameter.Z0) return;
+        var design = OneElement(Base(kind, placement));
+        AssertAcrossIsInert(design, p, to, ZIn, DesignHz, $"{kind}/{placement}/{p}");
+    }
+
+    [Fact]
+    public void ACursorAcrossAShuntLNearTheShort_DoesNotMoveTheValue()
+    {
+        var e = new SmithElement { Kind = SmithElementKind.L, Placement = SmithPlacement.Shunt, Name = "L1" };
+        var d = new SmithDesign();
+        d.Chart.Z0Ohm = ChartZ0;
+        d.Generator.Rows.Add(new SmithGeneratorRow(2e9, 50.0, 0.0));
+        d.Elements.Add(e);
+        AssertAcrossIsInert(d, SmithParameter.L, 170e-12, new Complex(50, 0), 2e9, "shunt L 170 pH");
+    }
+
+    /// <summary>Puts <paramref name="p"/> at <paramref name="value"/>, takes the locus's normal on the chart
+    /// from two nearby values, and solves at the node pushed 1 and 3 "pixels" (1/250 of the radius) along
+    /// that normal, both ways.</summary>
+    private static void AssertAcrossIsInert(SmithDesign d, SmithParameter p, double value, Complex zIn, double fHz, string what)
+    {
+        var e = d.Elements[0];
+        Complex At(double v) { Set(e, p, v); return SmithCascade.Gamma(SmithCascade.Evaluate(d, fHz)[^1].Z, ChartZ0); }
+
+        Complex on      = At(value);
+        Complex tangent = At(value * (1 + 1e-6)) - At(value * (1 - 1e-6));
+        Set(e, p, value);
+        Complex normal  = Complex.ImaginaryOne * tangent / tangent.Magnitude;
+
+        foreach (double px in new[] { 1.0, -1.0, 3.0, -3.0 })
+        {
+            var r = SmithInverse.Solve(d, 0, p, zIn, on + normal * (px / 250.0), fHz, ChartZ0);
+            Assert.False(r.Pinned, $"{what} at {px:+0;-0} px pinned: {r.PinReason}");
+            Assert.True(Math.Abs(r.Value - value) <= 1e-6 * Math.Abs(value),
+                $"{what}: {px:+0;-0} px across the curve solved {r.Value}, not {value}.");
+        }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  2. The TLIN's Z₀ quadratic (R-smith3-2)
     // ═════════════════════════════════════════════════════════════════════════

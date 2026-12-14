@@ -6184,3 +6184,19 @@ subtracted is now the occluding triangle itself (cut, when they cross), not the 
 almost edge-on rounded into slivers that left the facet showing through what was in front of it (the hairlines across the
 bore's end). The difference with the triangle clips it anyway. `Em3dVectorFillAndGridTests` holds it with a pin through a
 wall: no gap in the wall's outline, and no overlap past the hairline the fills' MinWidth leaves along an outline.
+
+## Smith/polar: handles, curves, dots and labels on the rim were cut off (2026-12-14)
+
+On a Smith or polar plot the viewport is the square that bounds the unit circle, and the overlay seam and
+every trace drew inside that clip, so anything at |Γ| ≈ 1 near the left, right, top or bottom of the
+chart lost the part outside the square: a Smith Chart gripper, the load point under it, half the width of
+a thick (selected) trajectory running down the rim. `PlotRenderer` now draws the overlay in the viewport
+grown by `OverlayBleedPx` (6 px: a ring and its stroke) and each trace in the viewport grown by its OWN
+extent (`TraceBleedPx`: half its line or its marker, plus a pixel), on those two plot types only. A zoomed
+chart's curves therefore still stop at its edge, at their centre line, and a rectangular plot's overlays
+(a filter mask, a lasso) keep the exact viewport.
+
+The load-point labels are chrome and could not be fixed by a bleed, since a box centred on a point at the
+rim hangs half a box past it. `SmithChartChrome.DrawLoadLabels` slides each box sideways to fit inside the
+square, and flips it to the other side of its point when it would leave at the top or bottom. Obstacle
+avoidance runs from the slid position. A point zoomed or panned out of view keeps its label beside it.

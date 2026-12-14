@@ -1527,41 +1527,22 @@ public static class LayoutConvert
         Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", _ => "board",
     };
 
-    internal static Fmt? DetectSource(string path)
+    /// <summary>The source format, by <see cref="InterchangeDetect"/> — the rule File ▸ Open File… uses too.</summary>
+    internal static Fmt? DetectSource(string path) => From(InterchangeDetect.Detect(path));
+
+    private static Fmt? DetectTarget(string path) => From(InterchangeDetect.ByExtension(path));
+
+    private static Fmt? From(InterchangeFormat? f) => f switch
     {
-        if (Directory.Exists(path)) return Fmt.Gerber;
-        if (ByExtension(path) is { } byExt) return byExt;
-
-        // No telling extension. Gerber and Excellon files are named however the toolchain that wrote
-        // them felt like, so the answer comes from the content — through the classifier the import
-        // itself uses, never a second rule. A STEP file says so on its first line (ISO 10303-21's
-        // header), which StepImport reads — the one line of STEP text read outside the worker.
-        if (StepImport.LooksLikeStep(path)) return Fmt.Step;
-        // An OASIS file says so in its first 13 bytes (brief-oasis-gdstk.md §10a); nothing else begins that way.
-        if (StreamInterchange.LooksLikeOasis(path)) return Fmt.Oasis;
-        // By its root element, whatever the file is called (R-ipx4-3a). Before the Gerber classifier, which reads text.
-        if (Ipc2581Reader.LooksLikeIpc2581(path)) return Fmt.Ipc2581;
-        try
-        {
-            var kind = GerberFileClassifier.Classify(path).Kind;
-            if (kind is GerberFileKind.Artwork or GerberFileKind.Drill or GerberFileKind.JobFile) return Fmt.Gerber;
-        }
-        catch (IOException) { /* fall through to "cannot tell" */ }
-        return null;
-    }
-
-    private static Fmt? DetectTarget(string path) => ByExtension(path);
-
-    private static Fmt? ByExtension(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".clay" => Fmt.Clay,
-        ".gds" or ".gdsii" or ".gds2" => Fmt.Gdsii,
-        ".oas" or ".oasis" => Fmt.Oasis,
-        ".dxf" => Fmt.Dxf,
-        ".kicad_pcb" => Fmt.Board,
-        ".cvg" => Fmt.Ipc2581,
-        ".step" or ".stp" => Fmt.Step,
-        _ => null,
+        InterchangeFormat.Clay    => Fmt.Clay,
+        InterchangeFormat.Gdsii   => Fmt.Gdsii,
+        InterchangeFormat.Oasis   => Fmt.Oasis,
+        InterchangeFormat.Dxf     => Fmt.Dxf,
+        InterchangeFormat.Gerber  => Fmt.Gerber,
+        InterchangeFormat.Board   => Fmt.Board,
+        InterchangeFormat.Step    => Fmt.Step,
+        InterchangeFormat.Ipc2581 => Fmt.Ipc2581,
+        _                         => null,
     };
 
     private static int Usage()

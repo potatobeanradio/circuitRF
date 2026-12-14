@@ -25,13 +25,26 @@ public partial class WorkspaceViewModel
         return p.Circuit;
     }
 
+    private bool ActiveSchematicHoldsPhasedArray() =>
+        ResolveActiveDocumentForCommands() is SchematicDocument doc
+        && doc.ViewModel.EditModel.Components.Any(c => c.Symbol == SymbolKind.PhasedArray);
+
+    /// <summary>Called as the Tools menu opens (both surfaces): the items whose answer can change without a document or workspace
+    /// change — an array placed or deleted — are asked again, so none is offered that would do nothing.</summary>
+    public void RefreshToolsMenu()
+    {
+        OpenPhasedArrayToolCommand.NotifyCanExecuteChanged();
+        OpenPCellDesignerCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>
     /// Tools ▸ Phased Array: the tool on the selected Phased Antenna Array of the active schematic — the one selected, else the only one in
     /// the schematic, else the user picks which.
-    /// <para>Greyed unless a schematic is the active document, as the Design menu's schematic items are; enablement is raised in both of
-    /// the workspace's fan-outs (the shell's own tab changes, and a torn-off window taking focus).</para>
+    /// <para>Greyed unless the active document is a schematic holding a Phased Antenna Array; enablement is raised in both of the
+    /// workspace's fan-outs (the shell's own tab changes, and a torn-off window taking focus) and again as Tools opens
+    /// (<see cref="RefreshToolsMenu"/>), since placing or deleting an array changes the answer without changing the document.</para>
     /// </summary>
-    [RelayCommand(CanExecute = nameof(IsSchematicDocumentActive))]
+    [RelayCommand(CanExecute = nameof(ActiveSchematicHoldsPhasedArray))]
     private async Task OpenPhasedArrayTool()
     {
         var owner = ResolveOwner(null);

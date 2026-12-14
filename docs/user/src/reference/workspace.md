@@ -457,6 +457,12 @@ unsaved is offered to you first, the dock layout is rebuilt from your Window Lay
 documents the incoming workspace's `.cwsuser` had open are reopened. **File ▸ Open Recent** is the
 same operation against a list of the last few.
 
+**File ▸ Open File…** takes any file and works out what it is. A workspace or a circuitRF document
+(a schematic, layout, Smith chart, rail, 3D view, Data Display…) opens as it would from the Project
+panel; a Touchstone file opens in the S-Parameter Viewer; a GDSII, OASIS, DXF, Gerber, board,
+IPC-2581 or STEP file goes to its import; a loadpull or other data file joins the workspace's Known
+Files. A file it cannot read is named in the Messages panel. You can pick several at once.
+
 You do not need a workspace at all to get started. With no workspace open, **File ▸ New Schematic**
 opens a scratch sheet that belongs to no cell and no folder (with one open, it creates a new cell); wire it up and simulate it immediately. If it turns out to be
 worth keeping, **File ▸ Save Schematic As…** puts it into a workspace as a cell. With no workspace

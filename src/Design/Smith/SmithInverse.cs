@@ -3,31 +3,33 @@
 //
 // CLOSED FORM IN EVERY CASE, and that is not luck. A gripper changes exactly ONE parameter of one
 // element, and the reachable set of a single free parameter is a known locus — a line, a ray or a
-// circle — so the answer is the PROJECTION of the drag point onto it. There is no search, no
-// Newton step and no tolerance anywhere in this file.
+// circle — so the answer is the PROJECTION of the drag point onto it. There is no search and no
+// Newton step anywhere in this file.
 //
 // ONLY THE COMPONENT OF THE DRAG THE PARAMETER CAN REACH IS USED; the perpendicular component is
 // discarded. That is not an approximation — it is what "drag along the arc" means, and it is why
 // the gripper follows the curve rather than the cursor.
 //
-// WHICH PLANE THE PROJECTION HAPPENS IN IS THE ONE REAL DESIGN DECISION HERE, and it is: the plane
-// in which the active parameter's own contribution is a STRAIGHT LINE.
+// THE PROJECTION HAPPENS ON THE CHART, IN Γ (SmithInverse.ChartProjection.cs): the locus there is a
+// circle or a line, known exactly, and the drag point is moved onto it before anything below reads
+// it. Measured in the plane the hand moves in, motion across the curve changes nothing.
 //
-//   - The single-parameter kinds (R, L, C) project in the PLACEMENT's own additive form — Z for a
-//     series element, Y for a shunt one. There the element's contribution is Z_out = Z_in + Z_e (or
-//     Y_out = Y_in + Y_e), the locus is a straight line through Z_in, and taking the real or the
-//     imaginary part IS the orthogonal projection onto it. This is what §4.3's table spells out,
-//     and why a shunt R reads Re(Y_d) − Re(Y_in) rather than Re(Z_d − Z_in): the reachable set of a
-//     shunt conductance is a horizontal ray in Y and nothing at all like one in Z.
+// The formulas below then READ the value off that point in the plane where the parameter's own
+// contribution is a STRAIGHT LINE — which, for a point already on the locus, is exact whichever
+// part they take:
 //
-//   - The COMPOSITE kinds (SRLC, PRLC, Z1P) project in their OWN form instead — Z for SRLC and Z1P,
-//     Y for PRLC — because that is the one plane where all of their parameters are simultaneously
-//     linear. For an SRLC in SHUNT the required element admittance Y_e = Y_d − Y_in is still exact,
-//     so inverting it to Z_e loses nothing; the projection then happens on the straight line where
-//     the parameter lives. The consequence worth stating: for those cross-placement cases the
-//     answer is the orthogonal projection in Z rather than in Y, which is exact for every REACHABLE
-//     drag and merely a choice for an unreachable one. Both readings invert; this one is the one
-//     whose arithmetic is a one-liner per parameter instead of a circle fit.
+//   - The single-parameter kinds (R, L, C) in the PLACEMENT's own additive form — Z for a series
+//     element, Y for a shunt one: Z_out = Z_in + Z_e (or Y_out = Y_in + Y_e). This is what §4.3's
+//     table spells out, and why a shunt R reads Re(Y_d) − Re(Y_in).
+//
+//   - The COMPOSITE kinds (SRLC, PRLC, Z1P) in their OWN form — Z for SRLC and Z1P, Y for PRLC —
+//     the one plane where all of their parameters are simultaneously linear. For an SRLC in SHUNT
+//     the required element admittance Y_e = Y_d − Y_in is still exact, so inverting it to Z_e loses
+//     nothing.
+//
+// (Projecting in those planes instead, as this file once did, is exact on the curve and badly
+// conditioned off it: near the short circuit the map from Γ to Y is singular, and a pixel across
+// a shunt L's curve swung its value by percent.)
 //
 // PHYSICALITY IS ENFORCED AT THE PIN, AND REPORTED — never silently. L, C and R are non-negative, a
 // TLIN's Z₀ is positive, an electrical length is non-negative. WHERE the pin lands depends on how
@@ -68,7 +70,7 @@ public readonly record struct InverseResult(double Value, bool Pinned, string? P
 /// §4.3's inverse: the value of one element's active parameter that puts the walk's next node at
 /// the drag point. See this file's header for the projection rule and the pinning rule.
 /// </summary>
-public static class SmithInverse
+public static partial class SmithInverse
 {
     /// <summary>
     /// Below this, a line's <c>tan θ</c> is taken as zero and the line transforms nothing.
@@ -149,6 +151,11 @@ public static class SmithInverse
             return Hold(e, p, current,
                 "the impedance arriving at this element is not finite, so there is nothing to "
               + "transform");
+
+        // The cursor onto the curve as the CHART draws it — see SmithInverse.ChartProjection.cs. Every
+        // formula below reads a point that is already on the locus, so "the component of the drag the
+        // parameter can reach" is measured in the plane the hand moves in.
+        gammaDrag = ProjectOntoLocus(e, p, zIn, gammaDrag, fHz, z0Chart);
 
         // Γ_d = 1 is the open circuit, where Z_d is infinite and no finite component reaches it.
         Complex zd = z0Chart * (Complex.One + gammaDrag) / (Complex.One - gammaDrag);

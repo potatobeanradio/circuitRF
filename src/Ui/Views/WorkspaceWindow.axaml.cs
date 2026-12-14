@@ -975,14 +975,16 @@ public partial class WorkspaceWindow : Window
                     if (sub is NativeMenuItem { Header: "Plugins", Menu: { } plugins }) _pluginsNativeMenu = plugins;
                 if (_pluginsNativeMenu is null) return;
                 RebuildPluginsMenus();
-                tools.NeedsUpdate += (_, _) => RebuildPluginsMenus();
+                tools.NeedsUpdate += (_, _) => { RebuildPluginsMenus(); _vm?.RefreshToolsMenu(); };
                 return;
             }
     }
 
     private void OnToolsMenuOpened(object? sender, RoutedEventArgs e)
     {
-        if (ReferenceEquals(e.Source, sender)) RebuildPluginsMenus();
+        if (!ReferenceEquals(e.Source, sender)) return;
+        RebuildPluginsMenus();
+        _vm?.RefreshToolsMenu();
     }
 
     /// <summary>Both surfaces from one catalogue read — manifests only, nothing started.</summary>

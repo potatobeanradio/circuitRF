@@ -43553,3 +43553,45 @@ the layout rows, a Gerber Import box of its own again, and the DRC/LVS checks be
 - The tick moved to its own page, Settings ▸ Vendor Libraries, below Technology: the per-user list, Add / Remove
   (forget; no workspace changes) / Validate / Reveal, process kits not shown. Manage Libraries is now only the open
   workspace's references.
+
+## Smith Chart status strip shifted the chart by a pixel when a warning appeared (2026-12-14)
+
+The strip sits in an Auto row under two star rows, so any change in its height moves the chart and the
+network. Measured headlessly: 24 px with the reading, 23 px with a warning. The reading's `Γ ∠ Ω` come
+from a fallback face whose line is taller than the plain warning text's, at the same 10 pt; a long
+warning also wrapped to a second line. Fixed by giving every state of the strip one line at a fixed
+`LineHeight`/`Height`, `NoWrap` with an ellipsis and the full sentence on hover. **Any one-line status
+area that alternates text with and without symbol glyphs has this trap**: give it a fixed line height,
+not the font's own.
+
+## File ▸ Open File…: any file, and circuitRF works out what it is (2026-12-14)
+
+The File menu's Open entries were one per kind, each filtered to its own extension, so a document of a
+kind without an entry (a `.csmith`, `.crail`, `.c3d`) could be opened only from the Project panel or a
+file manager. **Open File…** (both File menus, `WorkspaceViewModel.OpenAny.cs`) picks any files and
+hands them to `App.OpenFiles` — the file-manager dispatcher — with `fromMenu: true`, so workspaces open
+first and their documents after, exactly as a double-click does. The flag is what lets a type outside
+the OS registrations through: from a file manager only registered types can arrive and the switch
+still drops the rest (`WBondStandaloneTests` holds that list against the three platforms), but from the
+menu they go to `OpenAnyFile`, which tries `OpenDocumentByPath` first and then routes by
+`RouteFor`: Touchstone → S-Parameter Viewer; GDSII/OASIS/DXF/Gerber/board/IPC-2581 → that import with
+the path handed in (each `Import…Async` takes an optional path that skips its picker; everything after
+the pick is unchanged); STEP → the active 3D view's import; a loadpull/data file → Known Files; a
+picture → a sentence naming Digitise Image and Import Image; anything else → "does not recognise".
+Where the import needs what is not there (no workspace, no 3D view, no gdstk) it says so rather than
+doing nothing.
+
+**The interchange sniffing is one rule, `InterchangeDetect` in `src/Design`**, moved out of
+`circuitrf convert`'s `LayoutConvert.DetectSource`, which now maps through it. A second copy would let
+the CLI convert a file the application calls unrecognised. `.cchain` and `.cmat` were added to
+`OpenDocumentByPath`: the tree opened them, a path did not.
+
+**Then, the same day: the Open ▸ submenu was removed** from all three
+File menus (native, in-window, and a torn-off window's `TornOffFileMenuView`), at the owner's direction.
+Open File… covers every kind it listed, so its six per-kind commands (`OpenSchematicFile`,
+`OpenTechnologyFile`, `OpenSymbolFile`, `OpenLayoutFile`, `OpenDataDisplayFile`, `OpenPartLibraryFile`)
+went with it; each was a picker in front of the opener `OpenDocumentByPath` already calls. `OpenWBondFile`
+stays: it is held back for v2, not replaced. **Ctrl/⌘+O stays on Open Workspace…** — it was moved to
+Open File… briefly and moved back, because opening a workspace is what users do most; Open File… has no
+shortcut. `FileMenuRestructureTests` pins the new band; `OpenFileMenuTests.CtrlO_IsOpenWorkspace` pins the
+gesture.

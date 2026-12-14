@@ -285,7 +285,7 @@ public static partial class SmithCascade
             Complex m = G(tm);
             used++;
 
-            queue.Enqueue((t0, t1, tm, a, b, m), -ChordError(toCanvas(m), toCanvas(a), toCanvas(b)));
+            queue.Enqueue((t0, t1, tm, a, b, m), -SegmentError(toCanvas(m), toCanvas(a), toCanvas(b), tolerance));
         }
 
         for (int i = 1; i < n; i++)
@@ -304,6 +304,29 @@ public static partial class SmithCascade
         }
 
         return [.. samples.Values];
+    }
+
+    /// <summary>
+    /// How badly the chord a–b stands in for the curve through its parameter midpoint <paramref name="m"/>:
+    /// the chord error, or — when m sits within a quarter of the segment's length of one END — the
+    /// segment's whole length, so it is split again.
+    /// </summary>
+    /// <remarks>
+    /// <b>The chord test alone is blind when the parameter races through one end.</b> A shunt L of
+    /// 1.24 pH at 2 GHz is a susceptance of about −3200 Y₀: scaling it by t puts the whole arc from
+    /// Γ_in round to the short inside t &lt; 0.001, so Γ(½) is already beside Γ(1), lies on the chord
+    /// from Γ(0) to Γ(1), and the curve was drawn as that one straight line. A midpoint that close to
+    /// an end says the curve between them is unresolved whatever its distance from the chord, and
+    /// bisecting toward the fast end converges in a dozen steps. A segment already under
+    /// <paramref name="tolerance"/> long is never split for it.
+    /// </remarks>
+    private static double SegmentError((double X, double Y) m, (double X, double Y) a, (double X, double Y) b, double tolerance)
+    {
+        double chord = ChordError(m, a, b);
+        double am = Math.Sqrt((m.X - a.X) * (m.X - a.X) + (m.Y - a.Y) * (m.Y - a.Y));
+        double mb = Math.Sqrt((b.X - m.X) * (b.X - m.X) + (b.Y - m.Y) * (b.Y - m.Y));
+        double length = am + mb;
+        return length > tolerance && Math.Min(am, mb) < 0.25 * length ? Math.Max(chord, length) : chord;
     }
 
     /// <summary>Perpendicular distance from <paramref name="p"/> to the segment a–b. A degenerate

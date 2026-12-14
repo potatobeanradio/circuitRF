@@ -427,6 +427,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         NewCellInWorkspaceCommand.NotifyCanExecuteChanged();
         NewThreeDDesignCommand.NotifyCanExecuteChanged();
         NewPhasedArrayCommand.NotifyCanExecuteChanged();
+        OpenPCellDesignerCommand.NotifyCanExecuteChanged();   // Tools ▸ PCell Designer needs a workspace
         RaiseImageCommandsChanged();   // brief-img-6 R-im6-1/2: enabled whenever a workspace is open
         NewFolderInWorkspaceCommand.NotifyCanExecuteChanged();
         ExportDataCommand.NotifyCanExecuteChanged();
@@ -4961,56 +4962,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         }
     }
 
-    /// <summary>Opens a .csch file and loads it into a docked Schematic tab — mirrors
-    /// <see cref="OpenLayoutFile"/> exactly. brief-file-menu-restructure.md §1.2: File → Open →
-    /// "Open Schematic…" didn't exist as a menu command before this brief (schematics were previously
-    /// reachable only via the project tree or New Schematic); reuses the existing
-    /// <see cref="OpenOrActivateSchematic"/> path, no new opening logic.</summary>
-    [RelayCommand]
-    private async Task OpenSchematicFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Schematic",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Schematic") { Patterns = ["*.csch"] },
-                new FilePickerFileType("All Files")           { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        OpenOrActivateSchematic(result[0].Path.LocalPath);
-    }
-
-    /// <summary>Opens a .clay file and loads it into a docked Layout Editor tab.</summary>
-    [RelayCommand]
-    private async Task OpenLayoutFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Layout",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Layout") { Patterns = ["*.clay"] },
-                new FilePickerFileType("All Files")        { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        await OpenOrActivateLayoutAsync(result[0].Path.LocalPath);
-    }
-
     // ── Import GDSII Library (docs/sonnet-briefs/brief-L4a-gdsii-interchange.md §8) ──────────────
     // StreamInterchange.Import does the actual read/reconcile/CellFolder-creation work, through the
     // route the menu entry names (brief-oasis-gdstk.md §7b: circuitRF's own GDSII reader, or gdstk's
@@ -5051,24 +5002,30 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     public string GdstkExportOasisTip => GdstkUnavailableReason ??
         "Write OASIS through gdstk. Requires an active layout document.";
 
-    private async Task ImportStreamLibraryAsync(Window? owner, StreamRoute route)
+    private async Task ImportStreamLibraryAsync(Window? owner, StreamRoute route, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
         string title = $"Import {route.DisplayName()}";
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = route == StreamRoute.OasisGdstk ? title : $"{title} Library",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType(route == StreamRoute.OasisGdstk ? "OASIS" : "GDSII Stream") { Patterns = [.. route.FilePatterns()] },
-                new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = route == StreamRoute.OasisGdstk ? title : $"{title} Library",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(route == StreamRoute.OasisGdstk ? "OASIS" : "GDSII Stream") { Patterns = [.. route.FilePatterns()] },
+                    new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
@@ -5083,13 +5040,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // Absent is silent (nearly every kit states nothing); present-but-unreadable is
                 // reported, because those are two different situations needing two different answers.
                 var pinRules = PinInferenceRules.Load(
-                    Path.Combine(Path.GetDirectoryName(files[0].Path.LocalPath)!, PinInferenceRules.FileName),
+                    Path.Combine(Path.GetDirectoryName(picked)!, PinInferenceRules.FileName),
                     out string? rulesProblem);
                 if (rulesProblem is not null)
                     Dispatcher.UIThread.Post(() => Messages.Warning(rulesProblem));
 
                 return StreamInterchange.Import(
-                    route, files[0].Path.LocalPath, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
+                    route, picked, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     preferSourceResolution: false,
                     pinRules: pinRules,
                     resolveLayerMapping: rows =>
@@ -5127,7 +5084,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // "nothing appears" even though the import fully succeeded. Name what happened and where, and
         // open the top-level cell automatically when it's unambiguous.
         var workspaceName = Path.GetFileName(Path.GetDirectoryName(CurrentWorkspacePath));
-        var sourceFileName = Path.GetFileName(files[0].Path.LocalPath);
+        var sourceFileName = Path.GetFileName(picked);
         var cellNames = result.CreatedCellDirs.Select(Path.GetFileName).ToList();
         Messages.Success(
             $"Imported {cellNames.Count} cell(s) from \"{sourceFileName}\" into \"{workspaceName}\": " +
@@ -5283,23 +5240,29 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportDxfLibrary(Window? owner) => ImportDxfLibraryAsync(owner);
     private bool CanImportDxfLibrary() => CurrentWorkspacePath is not null;
 
-    private async Task ImportDxfLibraryAsync(Window? owner)
+    private async Task ImportDxfLibraryAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import DXF Library",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("DXF Drawing")  { Patterns = ["*.dxf"] },
-                new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import DXF Library",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("DXF Drawing")  { Patterns = ["*.dxf"] },
+                    new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
@@ -5309,7 +5272,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             result = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(files[0].Path.LocalPath);
+                using var stream = File.OpenRead(picked);
                 return CircuitRF.Design.Layout.Interchange.DxfImport.Import(
                     stream, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     resolveUnits: rawInsUnits => Dispatcher.UIThread
@@ -5329,7 +5292,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                         : Dispatcher.UIThread
                             .InvokeAsync(() => ResolveDxfMappingAsync(window, techRes.Tech!, request))
                             .GetAwaiter().GetResult(),
-                    importName: Path.GetFileNameWithoutExtension(files[0].Path.LocalPath));
+                    importName: Path.GetFileNameWithoutExtension(picked));
             });
         }
         catch (Exception ex)
@@ -5374,27 +5337,33 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportBoard(Window? owner) => ImportBoardAsync(owner);
     private bool CanImportBoard() => CurrentWorkspacePath is not null;
 
-    private async Task ImportBoardAsync(Window? owner)
+    private async Task ImportBoardAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import Board",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Board") { Patterns = ["*.kicad_pcb"] },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import Board",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Board") { Patterns = ["*.kicad_pcb"] },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
-        var boardName = Path.GetFileNameWithoutExtension(files[0].Path.LocalPath);
+        var boardName = Path.GetFileNameWithoutExtension(picked);
 
         // Owner, 2026-08-25: one board file can produce dozens of cells, and dropped at the workspace
         // root they bury everything the user actually authored. They go in a folder named after the
@@ -5410,7 +5379,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             result = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(files[0].Path.LocalPath);
+                using var stream = File.OpenRead(picked);
                 return CircuitRF.Design.Layout.Interchange.PcbImport.Import(
                     stream, importDir, boardName, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     // R-rf3-7. The user's own preference, read at the moment of the import rather than
@@ -5464,26 +5433,32 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportIpc2581(Window? owner) => ImportIpc2581Async(owner);
     private bool CanImportIpc2581() => CurrentWorkspacePath is not null;
 
-    private async Task ImportIpc2581Async(Window? owner)
+    private async Task ImportIpc2581Async(Window? owner, string? given = null)
     {
         const string Title = "Import IPC-2581";
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = Title,
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("IPC-2581") { Patterns = ["*.xml", "*.cvg"] },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = Title,
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("IPC-2581") { Patterns = ["*.xml", "*.cvg"] },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
-        string path = files[0].Path.LocalPath;
+        string path = picked;
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
         var boardName = Path.GetFileNameWithoutExtension(path);
@@ -5792,39 +5767,45 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportGerber(Window? owner) => ImportGerberAsync(owner);
     private bool CanImportGerber() => CurrentWorkspacePath is not null;
 
-    private async Task ImportGerberAsync(Window? owner)
+    private async Task ImportGerberAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import Gerber",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                // A CONVENIENCE, never a decision: what a file IS is settled by content
-                // (GerberFileClassifier), so nothing here can admit or exclude a file from the import
-                // — a set whose artwork this list misses still imports correctly once picked through
-                // "All Files". The list is worth keeping current anyway, because a set that shows up
-                // as an empty folder reads as "circuitRF cannot open this" and the user never reaches
-                // the second filter. `.gdo` (artwork) and `.ncd` (drill) were added on that basis
-                // after a two-layer board arrived with every file spelled that way, 2026-09-17.
-                new FilePickerFileType("Gerber / Drill")
-                {
-                    Patterns = ["*.gbr", "*.gbrjob", "*.gdo", "*.gtl", "*.gbl", "*.gts", "*.gbs",
-                                "*.gto", "*.gbo", "*.gtp", "*.gbp", "*.gko", "*.gm1",
-                                "*.drl", "*.ncd", "*.xln", "*.txt"],
-                },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import Gerber",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    // A CONVENIENCE, never a decision: what a file IS is settled by content
+                    // (GerberFileClassifier), so nothing here can admit or exclude a file from the import
+                    // — a set whose artwork this list misses still imports correctly once picked through
+                    // "All Files". The list is worth keeping current anyway, because a set that shows up
+                    // as an empty folder reads as "circuitRF cannot open this" and the user never reaches
+                    // the second filter. `.gdo` (artwork) and `.ncd` (drill) were added on that basis
+                    // after a two-layer board arrived with every file spelled that way, 2026-09-17.
+                    new FilePickerFileType("Gerber / Drill")
+                    {
+                        Patterns = ["*.gbr", "*.gbrjob", "*.gdo", "*.gtl", "*.gbl", "*.gts", "*.gbs",
+                                    "*.gto", "*.gbo", "*.gtp", "*.gbp", "*.gko", "*.gm1",
+                                    "*.drl", "*.ncd", "*.xln", "*.txt"],
+                    },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
-        string chosen = files[0].Path.LocalPath;
+        string chosen = picked;
 
         // ── ONE live row for the whole thing (owner report, 2026-09-04) ──────────────────────────
         //
@@ -8001,55 +7982,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// cleanly — is reported to Messages, because a stackup that is silently approximate produces
     /// numbers that converge and are wrong.</para>
     /// </summary>
-    /// <summary>
-    /// Opens a `.ctech` from anywhere — <b>no workspace required</b>.
-    ///
-    /// <para>A technology is a portable, self-contained file. Requiring a workspace to look at one
-    /// was an accident of the only entry points being the project tree and the import flow, not a
-    /// property of the format: <see cref="OpenOrActivateTech"/> has always needed nothing but a
-    /// path. Someone sent a `.ctech` and wanting to read its rules should not have to create a
-    /// workspace first.</para>
-    /// </summary>
-    [RelayCommand]
-    private async Task OpenTechnologyFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Open Technology",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Technology") { Patterns = ["*.ctech"] }],
-        });
-        if (files.Count == 0) return;
-
-        OpenOrActivateTech(files[0].Path.LocalPath);
-    }
-
-    /// <summary>
-    /// File ▸ Open ▸ Open Part Library… — R-rail24-1a's "a Part Library row on the same menu the
-    /// other document types are on". Mirrors <see cref="OpenTechnologyFile"/>, which is the closest
-    /// analogue: a file that opens on its own, with or without a workspace.
-    /// </summary>
-    [RelayCommand]
-    private async Task OpenPartLibraryFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Open Part Library",
-            AllowMultiple = false,
-            FileTypeFilter =
-                [new FilePickerFileType("Part Library") { Patterns = ["*" + PartLibraryIo.Extension] }],
-        });
-        if (files.Count == 0) return;
-
-        OpenOrActivatePartLibrary(files[0].Path.LocalPath);
-    }
-
     [RelayCommand(CanExecute = nameof(HasWorkspaceOpen))]
     private async Task ImportTechnology(Window? owner)
     {
@@ -12381,63 +12313,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         window.Show();
     }
 
-    /// <summary>Opens a .csym file and loads it into a docked Symbol Editor tab.</summary>
-    [RelayCommand]
-    private async Task OpenSymbolFile(Window? owner)
-    {
-        // NativeMenu passes a null owner on macOS ($parent[Window] is null there) — resolve the host
-        // window the same way the other File commands do, or the picker never opens.
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Symbol",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Symbol") { Patterns = ["*.csym"] },
-                new FilePickerFileType("All Files")        { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        // Delegate to the shared open path so File→Open Symbol gets the same wiring as the project tree:
-        // dedup (don't reopen the same file twice), SymbolSaved/SaveError routing (so save errors surface),
-        // and the cell-dirty hook. This works for an ORPHAN .csym (one not inside a cell) too — it opens
-        // materialized at its own path, so editing and saving writes straight back to that file on disk.
-        OpenOrActivateSymbol(result[0].Path.LocalPath);
-    }
-
-    [RelayCommand]
-    private async Task OpenDataDisplayFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title         = "Open Data Display",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Data Display") { Patterns = ["*.cdd"] },
-                new FilePickerFileType("All Files")              { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        try
-        {
-            await using var s = await result[0].OpenReadAsync();
-            await OpenDataDisplayFromFileAsync(result[0].Path.LocalPath, s);
-        }
-        catch (InvalidDataException ex) { Messages.Error($"Cannot open Data Display: {ex.Message}"); }
-        catch (Exception ex)            { Messages.Error($"Failed to open Data Display: {ex.Message}"); }
-    }
-
     // ---- ITreeActions — double-click, context-menu actions ------------------
 
     // ── Open / activate (dedup by absolute path) ──────────────────────────────
@@ -12541,6 +12416,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case ".csmith": OpenSmithPath(abs);           return true;
             case ".c3d":   OpenOrActivateC3dEditor(abs);  return true;
             case ".cmc":   OpenModelComposerPath(abs);    return true;
+            // Two the project tree already opens (OpenNode), so a path names them as the tree does.
+            case ".cchain": Views.Chain.ChainBudgetWindow.ShowForFile(abs, Views.WorkspaceLocator.WindowFor(this)); return true;
+            case ".cmat":   OpenOrActivateMaterials(abs); return true;
             // R-rail24-1a — the part library. Deliberately ABSENT from App.OpenFiles' own switch,
             // which is held shut against the three operating systems' type registrations: a `.crlib`
             // is opened from the design that references it, not from a file manager, and claiming the

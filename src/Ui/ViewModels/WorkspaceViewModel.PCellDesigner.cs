@@ -12,11 +12,14 @@ namespace CircuitRF.Ui.ViewModels;
 
 public partial class WorkspaceViewModel
 {
+    private bool IsWorkspaceOpenForPCellDesigner() => CurrentWorkspaceRoot is not null;
+
     /// <summary>
     /// Tools ▸ PCell Designer…: the designer on the active schematic's cell when it is designed, else on a new designed
-    /// cell <c>PCell1</c> (<c>PCell2</c>, … when taken) in the workspace (brief-pcd-6 D3).
+    /// cell <c>PCell1</c> (<c>PCell2</c>, … when taken) in the workspace (brief-pcd-6 D3). Greyed with no workspace open: a designed
+    /// cell is a cell of one, so there is nothing it could open on.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsWorkspaceOpenForPCellDesigner))]
     private void OpenPCellDesigner()
     {
         if (CurrentWorkspaceRoot is not { } root)

@@ -54,6 +54,22 @@ public sealed class Pcd6DesignerTests : IDisposable
         Assert.Contains("OpenPCellDesignerOn", File.ReadAllText(Source("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs")));
     }
 
+    /// <summary>Tools ▸ PCell Designer… is greyed with no workspace open — a designed cell is a cell of one, so the entry would
+    /// only have said so in Messages — and offered once one is.</summary>
+    [Fact]
+    public void ToolsEntry_IsGreyedUntilAWorkspaceIsOpen()
+    {
+        Directory.CreateDirectory(_scratch);
+        string cws = Path.Combine(_scratch, ".cws");
+        File.WriteAllText(cws, "{}");
+        var vm = new CircuitRF.Ui.ViewModels.WorkspaceViewModel();
+        Assert.False(vm.OpenPCellDesignerCommand.CanExecute(null));
+        vm.CurrentWorkspacePath = cws;
+        Assert.True(vm.OpenPCellDesignerCommand.CanExecute(null));
+        vm.CurrentWorkspacePath = null;
+        Assert.False(vm.OpenPCellDesignerCommand.CanExecute(null));
+    }
+
     /// <summary>R-pcd6-2 and R-pcd6-3: the canvas is the plan at the Value column, not at the defaults; a pin's pose is
     /// read off the plan.</summary>
     [Fact]

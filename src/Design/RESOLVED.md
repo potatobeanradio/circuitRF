@@ -34686,3 +34686,24 @@ bottom plane, took that plane as the line's own metal and refused their ports. T
 stated its ports by hand from the ground plane to Metal1, which is what the generator now builds, so no committed
 reference used the wrong sheet. Gate: `PortReturnOpeningTests.AStackedLine_PortSheetRunsFromItsLowestLevelToTheGround`,
 which fails on the old walk with the sheet on Metal2.
+
+## Smith Chart gripper did not follow the mouse near the rim (2026-12-14)
+
+`SmithInverse` read a dragged value by taking the real or imaginary part of the cursor's Z or Y: exact on
+the curve, and an orthogonal projection in THAT plane off it. Near the short or the open the map from Γ to
+Y or Z is singular, so a cursor a pixel off the curve read a very different value. A shunt L of 170 pH at
+2 GHz from 50 Ω (Γ ≈ −0.993): one pixel across the curve moved L by 5 %, ten pixels by 30 %, in either
+direction depending on the side. Every parameter but a line's Z₀ moves its node along a generalised circle
+on the chart (a line in the element's own plane, carried through Möbius maps), so the cursor is now
+projected onto that circle in Γ first (`SmithInverse.ChartProjection.cs`) and the existing formulas read a
+point already on the curve. Pinning is unchanged. `SmithInverseTests.ACursorAcross…` fails 29 of 30 rows
+without the projection.
+
+## A near-short shunt L drew its trajectory as a straight line (2026-12-14)
+
+A trajectory scales the element's immittance by t. A shunt L of 1.24 pH at 2 GHz is about −3200 Y₀, so
+the whole arc from Γ_in to the short happens inside t < 0.001. The adaptive sampler's first midpoint,
+Γ(½), already sat beside Γ(1) and on the chord from Γ(0), so the chord test passed and the curve was one
+straight line. `SmithCascade.SegmentError` now also splits a segment whose midpoint lies within a quarter
+of its length of one end (and that is longer than the tolerance): bisecting toward the fast end resolves
+it in about a dozen steps. Gate: `SmithCascadeTests.ANearShortShuntL_IsDrawnAsItsArc`.
