@@ -97,6 +97,8 @@ public static class WindowCapture
     {
         // every scroller where it is at the instant of the command: the copy is of that window, however the panels move meanwhile
         var scrolls = ScrollSnapshot.Take(window);
+        // what Save to File… suggests, read now: the document that has focus when the copy is asked for
+        string name = WindowCaptureSnapshot.NameFor(window);
         var settings = WindowCaptureSettings.Current();
         var notes = new List<string>();
         using var cts = new CancellationTokenSource();
@@ -145,8 +147,16 @@ public static class WindowCapture
             return;
         }
         string said = Describe(settings, payload, notes);
-        Report(window, said, error: false, posted: row?.Finish(MessageLevel.Success, said) == true);
+        // Save to File… writes THIS copy, whatever the clipboard holds by the time it is pressed
+        var snapshot = WindowCaptureSnapshot.Of(payload, settings.Format, name);
+        Func<Task> save = () => snapshot.SaveAsync(SaveOwner(window), sink);
+        bool posted = row?.FinishWithAction(MessageLevel.Success, said, WindowCaptureSnapshot.SaveLabel, save) == true;
+        Report(window, said, error: false, posted: posted, saveAction: save);
     }
+
+    /// <summary>The window a Save to File… picker opens over: the copied one while it is open, else the one with focus.</summary>
+    private static TopLevel SaveOwner(TopLevel copied)
+        => copied is Window { IsVisible: false } ? ActiveWindow() ?? copied : copied;
 
     /// <summary>
     /// <paramref name="window"/> recorded as it is now, with its 3D views drawn as <paramref name="settings"/> say;
@@ -406,10 +416,13 @@ public static class WindowCapture
     /// <summary>The result in the Messages panel of the workspace the window belongs to, and briefly on the window
     /// itself, since the shortcut is pressed with no panel in view.</summary>
     /// <param name="posted">The progress row already says it, so the Messages panel is not told twice.</param>
-    private static void Report(TopLevel window, string text, bool error, bool posted)
+    /// <param name="saveAction">A copy's Save to File…, the button on its row.</param>
+    private static void Report(TopLevel window, string text, bool error, bool posted, Func<Task>? saveAction = null)
     {
         var sink = posted ? null : Views.WorkspaceLocator.For(window)?.Messages;
-        if (error) sink?.Warning(text); else sink?.Info(text);
+        if (error) sink?.Warning(text);
+        else if (saveAction is not null) sink?.PostAction(MessageLevel.Info, text, WindowCaptureSnapshot.SaveLabel, saveAction);
+        else sink?.Info(text);
 
         var toasts = Toasts.GetValue(window, w => new WindowNotificationManager(w)
         {

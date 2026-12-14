@@ -84,6 +84,9 @@ internal static class WindowsClipboard
     [DllImport("gdi32.dll")]
     private static extern bool DeleteEnhMetaFile(IntPtr hemf);
 
+    [DllImport("gdi32.dll")]
+    private static extern uint GetEnhMetaFileBits(IntPtr hemf, uint nSize, byte[]? lpData);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hWnd);
 
@@ -236,6 +239,28 @@ internal static class WindowsClipboard
         {
             CloseClipboard();
         }
+    }
+
+    /// <summary>
+    /// Copy Window's Save to File… for an EMF capture: the same metafile <see cref="SetWindowCapture"/> puts on the
+    /// clipboard, built from <paramref name="emfSvg"/>, as the bytes of an <c>.emf</c> file; null when it could not be built.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal static byte[]? WindowCaptureEmfBytes(string emfSvg, float pageW, float pageH)
+    {
+        IntPtr[] fontHandles = RegisterFonts();
+        IntPtr hEmf;
+        try   { hEmf = SvgToEmfHandle(emfSvg, pageW, pageH); }
+        finally { UnregisterFonts(fontHandles); }
+        if (hEmf == IntPtr.Zero) return null;
+        try
+        {
+            uint size = GetEnhMetaFileBits(hEmf, 0, null);
+            if (size == 0) return null;
+            var bytes = new byte[size];
+            return GetEnhMetaFileBits(hEmf, size, bytes) == size ? bytes : null;
+        }
+        finally { DeleteEnhMetaFile(hEmf); }
     }
 
     /// <summary>True when the clipboard holds the registered <c>PNG</c> format — the one <see cref="SetClipboard"/>

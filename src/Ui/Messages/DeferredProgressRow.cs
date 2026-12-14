@@ -109,4 +109,17 @@ internal sealed class DeferredProgressRow
         _ = filePath;   // the live row carries no file link; the caller posts one if it needs it
         return true;
     }
+
+    /// <summary>As <see cref="Finish"/>, the settled row carrying a button (<see cref="IProgressMessage.CompleteWithAction"/>).
+    /// False when the row never appeared: the caller posts the line, and its button, itself.</summary>
+    public bool FinishWithAction(MessageLevel level, string outcome, string actionLabel, System.Func<System.Threading.Tasks.Task> action)
+    {
+        _appear.Stop();
+        if (_settled) return _row is not null;
+        _settled = true;
+
+        if (_row is null) return false;
+        _row.CompleteWithAction(level, outcome, actionLabel, action);
+        return true;
+    }
 }

@@ -3314,6 +3314,7 @@ static int ShowMessagesPanel(string path, double w, double h)
     tool.Post(MessageLevel.Info, "Plain message between ▸ a glyph Inter lacks");
     tool.PostAction(MessageLevel.Info, "circuitRF 1.6.3 installed", "Relaunch", () => Task.CompletedTask);
     tool.Post(MessageLevel.Info, "Plain message after");
+    tool.PostAction(MessageLevel.Info, "Copied the window as SVG (412 kB).", CircuitRF.Ui.Capture.WindowCaptureSnapshot.SaveLabel, () => Task.CompletedTask);
     tool.PostItems(MessageLevel.Warning, "Three places need attention", [new("one"), new("two"), new("three")]);
     var live = tool.BeginProgress("S-parameter analysis SP1");
     live.Update("S-parameter analysis SP1", "12 / 51", 24);

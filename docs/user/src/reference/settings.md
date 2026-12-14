@@ -348,6 +348,12 @@ A window holding a large 3D view drawn as lines can take a while to copy. The co
 it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
 **Cancel** to stop it, and nothing is copied.
 
+Each copy's line in the Messages panel has a **Save to File…** button that saves that copy, independent of what is
+currently on the clipboard, so you can copy several windows and save them afterwards. It saves in the format the copy
+was made in: PNG for *Bitmap*, otherwise SVG, PDF or EMF. The file name it suggests is the tab name of the document
+that had focus when you copied, or the window's title. Clearing the Messages panel discards the copies its lines were
+holding.
+
 | Control | What it does |
 |---|---|
 | **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. *Bitmap* copies the window as a bitmap only, with its 3D views as the screen shows them, so **Text** cannot be changed while it is chosen; the **3D Views** box still sets how **Copy as Vector** draws, which stays vector. |

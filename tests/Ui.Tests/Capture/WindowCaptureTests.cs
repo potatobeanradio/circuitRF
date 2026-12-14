@@ -158,6 +158,55 @@ public class WindowCaptureTests
     }
 
     [Fact]
+    public void SaveToFile_WritesTheCopyInTheFormatItWasCopiedIn_Only()
+    {
+        using var doc = Document();
+        var settings = WindowCaptureSettings.DefaultFor(windows: false);
+        WindowCaptureSnapshot Snap(WindowCaptureFormat f)
+            => WindowCaptureSnapshot.Of(WindowCapture.Build(doc, settings with { Format = f }, WindowCaptureFonts.Resolve, []),
+                                        f, "lna.csch — circuitRF");
+
+        var bitmap = Snap(WindowCaptureFormat.Bitmap);
+        Assert.Equal("png", bitmap.Extension);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, bitmap.Bytes()!.Take(4));
+
+        var svg = Snap(WindowCaptureFormat.Svg);
+        Assert.Equal("svg", svg.Extension);
+        Assert.Contains("<svg", Encoding.UTF8.GetString(svg.Bytes()!));
+
+        var pdf = Snap(WindowCaptureFormat.Pdf);
+        Assert.Equal("pdf", pdf.Extension);
+        Assert.StartsWith("%PDF-", Encoding.Latin1.GetString(pdf.Bytes()!));
+
+        var emf = Snap(WindowCaptureFormat.Emf);
+        Assert.Equal("emf", emf.Extension);
+        if (!OperatingSystem.IsWindows()) Assert.Null(emf.Bytes());
+        else Assert.Equal(new byte[] { 1, 0, 0, 0 }, emf.Bytes()!.Take(4));   // EMR_HEADER
+
+        // the window's name, as it is: the picker appends the extension itself
+        Assert.Equal("lna.csch — circuitRF", svg.SuggestedName);
+    }
+
+    [Fact]
+    public void SaveToFile_IsNamedAfterTheFocusedDocumentsTab_ElseTheWindow()
+    {
+        var f = new CircuitRF.Ui.ViewModels.Dock.CircuitRfDockFactory();
+        var root = f.CreateLayout();
+        f.InitLayout(root);
+        f.RemoveWelcomeStub();
+        var doc = new CircuitRF.Ui.ViewModels.Dock.StubDocument("• amp.csch", CircuitRF.Ui.ViewModels.Dock.StubDocument.StubKind.Welcome);
+        f.OpenDocument(doc);
+
+        f.SetFocusedDockable((Dock.Model.Core.IDock)doc.Owner!, doc);
+        Assert.Equal("amp.csch", WindowCaptureSnapshot.NameFor(root, "circuitRF — demo"));   // without the unsaved mark
+
+        var messages = f.MessagesTool!;
+        f.SetFocusedDockable((Dock.Model.Core.IDock)messages.Owner!, messages);   // a panel is not a document
+        Assert.Equal("circuitRF — demo", WindowCaptureSnapshot.NameFor(root, "circuitRF — demo"));
+        Assert.Equal("Settings", WindowCaptureSnapshot.NameFor(null, "Settings"));   // a dialog has no dock
+    }
+
+    [Fact]
     public void TextSvg_CarriesItsFaces_CutToTheGlyphsItUses()
     {
         using var doc = Document();
