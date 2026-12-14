@@ -941,8 +941,10 @@ public sealed class UserVendorLibrary
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("path")] public string Path { get; set; } = "";
 
-    /// <summary>Whether File ▸ New Workspace references it. On by default (overview D3).</summary>
-    [JsonPropertyName("use_in_new_workspaces")] public bool UseInNewWorkspaces { get; set; } = true;
+    /// <summary>Whether File ▸ New Workspace references it, ticked on Settings ▸ Vendor Libraries. OFF for a library
+    /// added from now on (owner, 2026-12-13): on by default, every library added to any one workspace went into every
+    /// later one, from a tick nobody had seen. An entry already saved keeps the value it was written with.</summary>
+    [JsonPropertyName("use_in_new_workspaces")] public bool UseInNewWorkspaces { get; set; }
 }
 
 public static class AppPreferencesIo

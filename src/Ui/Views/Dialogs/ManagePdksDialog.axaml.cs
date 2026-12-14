@@ -103,18 +103,6 @@ public partial class ManagePdksDialog : Window
         public string Line1 => $"{Name}   ·   {(IsExternal ? "outside this workspace" : "inside this workspace")}";
         public string Line2 => ResolvedPath ?? Vendor?.StoredPath ?? "";
 
-        /// <summary>Whether File ▸ New Workspace references this library — the per-user list.</summary>
-        public bool UseInNewWorkspaces
-        {
-            get => IsVendor && !IsProcessKit && (UserVendorLibraries.UseInNewWorkspaces(Name) ?? false);
-            set
-            {
-                if (!IsVendor || IsProcessKit) return;
-                if (value && UserVendorLibraries.UseInNewWorkspaces(Name) is null && ResolvedPath is { } p)
-                    UserVendorLibraries.Remember(Name, p);
-                UserVendorLibraries.SetUseInNewWorkspaces(Name, value);
-            }
-        }
     }
 
     private Context? _ctx;
@@ -136,7 +124,7 @@ public partial class ManagePdksDialog : Window
 
     private void OnIndexBuilt(string root) => Dispatcher.UIThread.Post(() => Refresh());
 
-    /// <summary>Kind · name and path · state/parts · (vendor rows) Use in new workspaces.</summary>
+    /// <summary>Kind · name and path · state/parts.</summary>
     /// <remarks>
     /// Must tolerate a null row: when Remove shrinks the list, Avalonia recycles the removed row's
     /// container and builds this template once more with NO item while clearing it. An unguarded
@@ -145,7 +133,7 @@ public partial class ManagePdksDialog : Window
     private static FuncDataTemplate<LibraryRow> RowTemplate() => new((row, _) =>
     {
         if (row is null) return new TextBlock();
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,Auto") };
         grid.Children.Add(new TextBlock
         {
             Text = row.Kind, FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Top,
@@ -162,22 +150,8 @@ public partial class ManagePdksDialog : Window
         var state = new TextBlock { Text = row.State, FontSize = 11, Margin = new Avalonia.Thickness(10, 0, 0, 0) };
         Grid.SetColumn(state, 2);
         grid.Children.Add(state);
-        // A process kit is offered to new workspaces from Settings ▸ Technologies, with its technology; this per-library
-        // tick would add only its devices.
-        if (row.IsVendor && !row.IsProcessKit)
-        {
-            var use = new CheckBox
-            {
-                Content   = "New workspaces",
-                FontSize  = 11,
-                IsChecked = row.UseInNewWorkspaces,
-                Margin    = new Avalonia.Thickness(12, -4, 0, 0),
-            };
-            ToolTip.SetTip(use, "Reference this library from every new workspace you create.");
-            use.IsCheckedChanged += (_, _) => row.UseInNewWorkspaces = use.IsChecked == true;
-            Grid.SetColumn(use, 3);
-            grid.Children.Add(use);
-        }
+        // Whether new workspaces reference a library is Settings ▸ Vendor Libraries' question (owner, 2026-12-13): it is
+        // the user's, not this workspace's, and asked here it went unseen.
         return grid;
     });
 

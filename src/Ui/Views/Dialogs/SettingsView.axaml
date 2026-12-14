@@ -245,6 +245,13 @@
                 <dlg:TechnologySettingsView/>
             </TabItem>
 
+            <!-- ── Vendor Libraries (owner, 2026-12-13) ────────────────────────────
+                 The vendor part libraries this user keeps, and which of them File ▸ New Workspace references.
+                 Per-user, as Technology is; one workspace's own references are File ▸ Manage Libraries. -->
+            <TabItem Header="Vendor Libraries">
+                <dlg:VendorLibrariesSettingsView/>
+            </TabItem>
+
             <!-- ── Solvers (brief-em3d-6 R-em3d6-4a; first headed "3D EM") ────────
                  One row per program a 3D EM run can need — Palace, Gmsh, openEMS — each saying what was
                  found, where, which version, whether circuitRF has validated it and how it was found. The

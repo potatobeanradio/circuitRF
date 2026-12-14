@@ -28,6 +28,17 @@ public static class UserVendorLibraries
             p.VendorLibraries = list;
         });
 
+    /// <summary>Forgets <paramref name="name"/>: Settings ▸ Vendor Libraries' Remove. No workspace changes — one that
+    /// references the library keeps it — and nothing on disk is touched.</summary>
+    public static void Forget(string name)
+        => AppPreferencesIo.Update(p =>
+            p.VendorLibraries?.RemoveAll(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Settings ▸ Vendor Libraries' list: every remembered library but the process kits, which Settings ▸
+    /// Technology offers with their technology.</summary>
+    public static IReadOnlyList<UserVendorLibrary> Listed()
+        => [.. All().Where(l => l.Name.Length > 0 && l.Path.Length > 0 && !IsProcessKit(l.Path))];
+
     public static void SetUseInNewWorkspaces(string name, bool use)
         => AppPreferencesIo.Update(p =>
         {
@@ -36,10 +47,19 @@ public static class UserVendorLibraries
                 hit.UseInNewWorkspaces = use;
         });
 
-    /// <summary>What File ▸ New Workspace references: every ticked entry.</summary>
+    /// <summary>What File ▸ New Workspace references: every ticked entry that is not a process kit. A kit is remembered
+    /// here like any library — so it can be repaired from where the user last had it — but it reaches new workspaces
+    /// only through Settings ▸ Technology, with its technology, and Manage Libraries shows no tick for one: an entry
+    /// ticked by default went into every new workspace with no switch to stop it.</summary>
     public static IReadOnlyList<(string Name, string Path)> ForNewWorkspace()
-        => [.. All().Where(l => l.UseInNewWorkspaces && l.Name.Length > 0 && l.Path.Length > 0)
+        => [.. All().Where(l => l.UseInNewWorkspaces && l.Name.Length > 0 && l.Path.Length > 0 && !IsProcessKit(l.Path))
                     .Select(l => (l.Name, l.Path))];
+
+    private static bool IsProcessKit(string path)
+    {
+        try { return CircuitRF.Design.ProcessKits.ProcessKits.IsKit(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
 
     /// <summary>Where this user last had a library of that name, when that folder still exists.</summary>
     public static string? ExistingPathFor(string name)

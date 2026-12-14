@@ -153,7 +153,7 @@ public class SettingsDialogHelpAndTooltipsTests
     {
         string page = Read("docs", "user", "src", "reference", "settings.md");
 
-        foreach (var id in new[] { "settings-general", "settings-technology", "settings-3d-em", "settings-copy-export",
+        foreach (var id in new[] { "settings-general", "settings-technology", "settings-vendor-libraries", "settings-3d-em", "settings-copy-export",
                                    "settings-layout", "settings-security", "settings-revision-control", "settings-plugins",
                                    "settings-color-theme", "settings-wirebonds" })
         {
@@ -162,7 +162,7 @@ public class SettingsDialogHelpAndTooltipsTests
         }
 
         int tabs = Occurrences(Dialog("SettingsView.axaml"), "<TabItem Header=");
-        Assert.Equal(10, tabs);
+        Assert.Equal(11, tabs);
     }
 
     /// <summary>

@@ -43538,3 +43538,18 @@ the layout rows, a Gerber Import box of its own again, and the DRC/LVS checks be
   has no visual tree. A TextBlock a template made from a string content is skipped, so a check box counts once.
 - `DocGen --page` refuses a page citing a figure that has never been captured, so settings.html waits for a figure run
   (`settings-copy-export` and `settings-layout` are new, and every Settings figure now shows the topic list).
+
+### New workspaces gained libraries nobody added; Settings ▸ Vendor Libraries (2026-12-13)
+
+- Every library added to any workspace is remembered per user (`UserVendorLibraries`), and the remembered entry's
+  `use_in_new_workspaces` defaulted to TRUE, so it went into every later workspace. The only switch was a tick in
+  Manage Libraries, which is one workspace's dialog, so the cause was invisible. **Process kits were remembered the
+  same way but Manage Libraries hides the tick for a kit**, so a kit went into every new workspace with no switch at
+  all. `ForNewWorkspace` now leaves process kits out (Settings ▸ Technology offers a kit, with its technology), and a
+  newly remembered library starts unticked; entries already saved keep the value written with them.
+- `WorkspaceCreate` skipped a repeated library by NAME only. A kit remembered under its folder's name and then added
+  by `ProcessKits.ApplyTo` under the kit's own name was referenced twice, listing every part twice. It now references
+  a folder once, including the kit the workspace is created on (`Pk2ProcessKitFolderTests`).
+- The tick moved to its own page, Settings ▸ Vendor Libraries, below Technology: the per-user list, Add / Remove
+  (forget; no workspace changes) / Validate / Reveal, process kits not shown. Manage Libraries is now only the open
+  workspace's references.

@@ -43,6 +43,7 @@ public partial class SettingsView
     [
         new("General",                 MaterialIconKind.CogOutline,          null, "launch startup appearance theme dark light units messages 3D view"),
         new("Technology",              MaterialIconKind.LayersTripleOutline, null, "stackup ctech process kit pdk new workspace"),
+        new("Vendor Libraries",        MaterialIconKind.Bookshelf,           null, "parts SPICE models library new workspace palette"),
         new("Solvers",                 MaterialIconKind.CubeOutline,         null, "EM 3D simulator mesh install"),
         new("Copy / Image Export",     MaterialIconKind.ContentCopy,         null, "clipboard picture image paste vector svg pdf emf bitmap export"),
         new("Layout",                  MaterialIconKind.VectorSquare,        null, "ruler update layout from schematic footprint Gerber import arc export artwork DRC LVS GDSII DXF"),

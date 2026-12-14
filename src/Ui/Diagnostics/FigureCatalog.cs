@@ -658,6 +658,12 @@ public static class FigureCatalog
           + "one is made of, and which one new workspaces open on. Your own .ctech files are added "
           + "here and are offered from then on; the ones circuitRF ships cannot be removed."),
 
+        new("settings-vendor-libraries", DocSettingsFixtures.VendorLibraries,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Vendor Libraries: the vendor part libraries you keep, and which of them File > New Workspace "
+          + "references from the start. Empty until a library is added here or to a workspace."),
+
         new("settings-security", DocSettingsFixtures.Security,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
             WindowFrame.Titled("circuitRF Settings"),

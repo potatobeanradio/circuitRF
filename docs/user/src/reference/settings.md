@@ -4,7 +4,7 @@ slug: reference/settings.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Settings
 lede: Every topic of the circuitRF Settings dialog, control by control — what each one changes, when it takes effect, and which of them are shared with harmonicaRF and wBond.
-keywords: preferences, options, configuration, search settings, copy, export, gerber import, theme, dark mode, colours, colors, technology, ctech, stackup, default technology
+keywords: preferences, options, configuration, search settings, copy, export, gerber import, theme, dark mode, colours, colors, technology, ctech, stackup, default technology, vendor library, part library
 ---
 
 <nav class="toc">
@@ -13,6 +13,7 @@ keywords: preferences, options, configuration, search settings, copy, export, ge
 <li><a href="#opening">Opening it, and when a change takes effect</a></li>
 <li><a href="#general">General</a></li>
 <li><a href="#technology">Technology</a></li>
+<li><a href="#vendor-libraries">Vendor Libraries</a></li>
 <li><a href="#em3d">Solvers</a></li>
 <li><a href="#copy-export">Copy / Image Export</a></li>
 <li><a href="#layout">Layout</a></li>
@@ -218,6 +219,25 @@ To author or edit a technology rather than install one, see
 {{anchor: stackup.html|the stackup chapter}} — the technology editor is where its layers, its stackup
 and its design rules are written, and **File ▸ Save As** from it produces exactly the `.ctech` this
 page installs.
+
+## Vendor Libraries {#vendor-libraries}
+
+{{ui: settings-vendor-libraries}}
+
+The vendor part libraries you keep, and which of them to include as a reference in each new workspace. A library you
+add to a workspace is listed here too. This list is yours, on this machine, and nothing in it is stored
+with a workspace. What one workspace references is in **File ▸ Manage Libraries**, and that is saved with the
+workspace.
+
+| Control | What it does |
+|---|---|
+| **Include as reference in new workspace** | Ticked, every workspace you create from then on includes this library as a reference, and its parts are in its palette. A workspace that already exists is not changed. A library starts unticked. |
+| **Add…** | Keeps a folder of vendor part models in the list, under the folder's name. A process kit is not added here: add it on the [Technology](#technology) page, which offers its technology too. |
+| **Remove** | Asks, then takes the library off the list, so no new workspace includes it. Workspaces that already include it keep it, and the folder is not touched. |
+| **Validate** | Re-reads the library and reports the parts it offers and the files it could not read, with a green, amber or red mark. |
+| **Reveal in Finder** | Shows the library's folder (Explorer on Windows, File Manager on Linux). |
+
+Right-click a library in the list for the same actions. A library marked **New workspaces** in the list is ticked.
 
 ## Solvers {#em3d}
 

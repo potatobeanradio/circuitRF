@@ -331,8 +331,9 @@ following its own folders, and choosing it lists its parts with value-aware sear
 [A vendor library's parts](schematic-editor.html#palette-vendor). **Add Vendor Library…** is at the
 bottom of that menu too.
 
-**Use in new workspaces.** Every library you add is remembered for you, and **File ▸ New Workspace**
-references the ones ticked *New workspaces* in Manage Libraries. They are ticked by default. If a
+**Use in new workspaces.** Every library you add is remembered for you, in
+{{anchor: settings.html#vendor-libraries|Settings ▸ Vendor Libraries}}, and **File ▸ New Workspace** references the
+ones ticked there. A library starts unticked. If a
 workspace opens and one of its libraries is missing, the Messages pane says so once per library. When you
 have that library somewhere else under the same name, the message offers **Repair**.
 

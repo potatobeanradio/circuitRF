@@ -159,13 +159,23 @@ public static class WorkspaceCreate
     /// user's own list (each entry ticked Use in new workspaces), the CLI passes only what
     /// <c>--vendor-library</c> names. A preference is an ARGUMENT here, never read from a preferences
     /// file. Nothing is read from the libraries — the reference is written, and the index is built
-    /// when the workspace opens. A name given twice keeps its first path.
+    /// when the workspace opens. A name given twice keeps its first path, and a folder given twice — or the process kit
+    /// the workspace is created on, which <see cref="ProcessKits.ProcessKits.ApplyTo"/> adds under its own name — is
+    /// referenced once: two names for one folder listed every part twice.
     /// </param>
     /// <param name="processKitDir">
     /// brief-pk-2 R-pk2-2: a process kit to design on, in place of <paramref name="technologyId"/> (which must then be
     /// null). The kit is REFERENCED, never copied: the workspace's default technology is the kit's own <c>.ctech</c> and
     /// the kit's published devices are a part library under the kit's name (<see cref="ProcessKits.ProcessKits.ApplyTo"/>).
     /// </param>
+    /// <summary>A folder's full path without a trailing separator, for comparing two references to it; null if it is not
+    /// a usable path.</summary>
+    private static string? FullFolder(string path)
+    {
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
     public static WorkspaceCreateResult Create(string parentDir, string name, string? technologyId,
                                                LayoutUnit? displayUnit = null,
                                                IReadOnlyList<(string Name, string Path)>? vendorLibraries = null,
@@ -204,12 +214,15 @@ public static class WorkspaceCreate
             cws.DefaultTechRef = Path.GetRelativePath(workspaceDir, techPath);
         }
 
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (processKitDir is not null && FullFolder(processKitDir) is { } kitFolder) folders.Add(kitFolder);
         foreach (var (libName, libPath) in vendorLibraries ?? [])
         {
             if (string.IsNullOrWhiteSpace(libName) || string.IsNullOrWhiteSpace(libPath)) continue;
             cws.VendorLibraries ??= [];
             if (cws.VendorLibraries.Any(r => string.Equals(r.Name, libName, StringComparison.OrdinalIgnoreCase)))
                 continue;
+            if (FullFolder(libPath) is { } folder && !folders.Add(folder)) continue;
             cws.VendorLibraries.Add(new CwsVendorLibraryRef
             {
                 Name = libName.Trim(),

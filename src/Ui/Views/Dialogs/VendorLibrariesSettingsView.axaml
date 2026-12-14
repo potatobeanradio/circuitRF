@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dialogs="clr-namespace:CircuitRF.Ui.Views.Dialogs"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="CircuitRF.Ui.Views.Dialogs.VendorLibrariesSettingsView">
+
+    <!--
+      Settings > Vendor Libraries (owner, 2026-12-13). The vendor part libraries this USER keeps, and which of them
+      File > New Workspace references from the start. Per-user, like Technology beside it: nothing here is stored with
+      a workspace, and File > Manage Libraries is where one workspace's own references are added and removed. The
+      "New workspaces" tick lived in that dialog until this page existed, which is how a library added to one workspace
+      went into every later one with no visible cause.
+
+      Process kits are remembered in the same list but not shown here: Technology offers a kit, with its technology.
+    -->
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+
+        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,10">
+            <TextBlock Text="Vendor Libraries" FontSize="11" FontWeight="SemiBold" Opacity="0.55"/>
+            <TextBlock FontSize="11" Opacity="0.7" TextWrapping="Wrap"
+                       Text="The vendor part libraries you keep, and which of them to include as a reference in each new workspace. A library you add to a workspace is listed here too. A workspace's own libraries are in File &#9656; Manage Libraries, and nothing here changes a workspace that already exists."/>
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="300,12,*">
+
+            <Border Grid.Column="0"
+                    BorderBrush="{DynamicResource ThemeBorderMidBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    ClipToBounds="True">
+                <Panel>
+                    <TextBlock Name="EmptyText" FontSize="11" Opacity="0.6" Margin="10" TextWrapping="Wrap"
+                               IsVisible="False"
+                               Text="No vendor libraries yet. Add a folder of SPICE models, or add a library to a workspace, and it is listed here."/>
+                    <ListBox Name="LibList"
+                             SelectionMode="Single"
+                             SelectionChanged="OnSelectionChanged"
+                             ContextRequested="OnLibListContextRequested"
+                             Padding="2">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="dialogs:VendorLibraryRowModel">
+                                <Grid ColumnDefinitions="*,Auto" Margin="2,3">
+                                    <StackPanel Grid.Column="0" Spacing="1">
+                                        <TextBlock Text="{Binding Name}" FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Opacity="0.55"
+                                                   TextTrimming="PrefixCharacterEllipsis"/>
+                                    </StackPanel>
+                                    <!-- Outlined, as Technology's Default marker is, so it reads on the selected row too. -->
+                                    <Border Grid.Column="1"
+                                            IsVisible="{Binding UseInNewWorkspaces}"
+                                            VerticalAlignment="Center"
+                                            Margin="6,0,2,0" Padding="5,1"
+                                            CornerRadius="3"
+                                            BorderThickness="1"
+                                            BorderBrush="{DynamicResource ThemeBorderMidBrush}">
+                                        <TextBlock Text="New workspaces" FontSize="9.5" FontWeight="SemiBold"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Panel>
+            </Border>
+
+            <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="10">
+
+                    <TextBlock Name="DetailName" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+
+                    <Grid Name="DetailGrid" ColumnDefinitions="110,*" RowDefinitions="Auto,4,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Folder:" FontSize="12" Opacity="0.7"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Name="DetailFolder" FontSize="12" TextWrapping="Wrap"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Parts:" FontSize="12" Opacity="0.7"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Name="DetailParts" FontSize="12" TextWrapping="Wrap"/>
+                    </Grid>
+
+                    <CheckBox Name="UseCheck" FontSize="12"
+                              Content="Include as reference in new workspace"
+                              IsCheckedChanged="OnUseChanged"
+                              ToolTip.Tip="Ticked, every new workspace you create includes this library as a reference, so its parts are in that workspace's palette. A workspace that already exists is not changed."/>
+
+                    <!-- Validate's result: the Messages panel's glyph and colour for its verdict, as in Manage Libraries. -->
+                    <Grid Name="ResultRow" ColumnDefinitions="Auto,*" IsVisible="False">
+                        <mi:MaterialIcon Grid.Column="0" Name="ResultIcon" Width="16" Height="16"
+                                         Margin="0,0,6,0" VerticalAlignment="Top"/>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Name="ResultHeadline" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <ItemsControl Name="ResultLines">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <SelectableTextBlock Text="{Binding}" FontSize="11" Opacity="0.85" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar Name="BusyBar" IsVisible="False" IsIndeterminate="True" Height="3"/>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+            <Button Name="AddButton" Content="Add..." FontSize="12" Padding="8,4" Click="OnAddClick"
+                    ToolTip.Tip="Keeps a folder of vendor part models in this list, under the folder's name. No workspace includes it until you tick Include as reference in new workspace, or add it to one in File ▸ Manage Libraries."/>
+            <Button Name="RemoveButton" Content="Remove" FontSize="12" Padding="8,4" Click="OnRemoveClick"
+                    ToolTip.Tip="Takes the library off this list, so no new workspace includes it. Workspaces that already include it keep it, and the folder is not touched."/>
+            <Button Name="ValidateButton" Content="Validate" FontSize="12" Padding="8,4" Click="OnValidateClick"
+                    ToolTip.Tip="Re-reads the library and reports the parts it offers and the files it could not read."/>
+            <Button Name="RevealButton" FontSize="12" Padding="8,4" Click="OnRevealClick"
+                    ToolTip.Tip="Shows the library's folder."/>
+        </StackPanel>
+
+        <TextBlock Grid.Row="3" Name="StatusText" FontSize="11" Opacity="0.75"
+                   TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
+
+    </Grid>
+</UserControl>

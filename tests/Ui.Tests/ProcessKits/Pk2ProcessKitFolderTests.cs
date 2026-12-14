@@ -121,6 +121,20 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
         Assert.Contains("2 to 8", off.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A workspace created on a kit that is ALSO in the libraries handed to New Workspace, under another name — the user's
+    /// own list remembers a kit by its folder's name, the kit adds itself under its own — references the kit once. Twice
+    /// listed every one of its parts twice.
+    /// </summary>
+    [Fact]
+    public void AKitAlsoInTheNewWorkspaceLibraries_IsReferencedOnce()
+    {
+        string kit = MakeKit();
+        var ws = WorkspaceCreate.Create(_dir, "ws", null, vendorLibraries: [("remembered-name", kit)], processKitDir: kit);
+        var refs = WorkspacePersistence.LoadFromFile(ws.CwsPath).VendorLibraries ?? [];
+        Assert.Single(refs);
+    }
+
     // ── R-pk2-7, R-pk2-4 ────────────────────────────────────────────────────────────────────
 
     [Fact]
