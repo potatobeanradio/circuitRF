@@ -3554,7 +3554,11 @@ static int ShowSettingsGeneral(string path, double w, double h)
         // The Window Capture group before and after choosing SVG: Text is Outlines and disabled under EMF only.
         var format = settings.FindControl<ComboBox>("CaptureFormatCombo")!;
         var text = settings.FindControl<ComboBox>("CaptureTextCombo")!;
-        string State() => $"format {format.SelectedItem}, text {text.SelectedItem} ({(text.IsEnabled ? "enabled" : "disabled")})";
+        var threeD = settings.FindControl<ComboBox>("Capture3DCombo")!;
+        var bands = settings.FindControl<ComboBox>("CaptureBandsCombo")!;
+        string State() => $"format {format.SelectedItem}, text {text.SelectedItem} ({(text.IsEnabled ? "enabled" : "disabled")}), "
+                          + $"3D views {threeD.SelectedItem} ({(threeD.IsEnabled ? "enabled" : "disabled")}), "
+                          + $"bands {bands.SelectedItem} ({(bands.IsEnabled ? "enabled" : "disabled")})";
         Console.WriteLine("as Windows: " + State());
         format.SelectedIndex = 0;
         Settle();
@@ -3564,6 +3568,15 @@ static int ShowSettingsGeneral(string path, double w, double h)
         format.SelectedIndex = 2;
         Settle();
         Console.WriteLine("EMF again: " + State());
+        // Bitmap: Text disabled, showing its saved choice; 3D views and Field bands stay, for Copy as Vector.
+        format.SelectedIndex = 3;
+        Settle();
+        string bitmap = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path) + ".bitmap-chosen.png");
+        settings.CaptureRenderedFrame()!.Save(bitmap);
+        Console.WriteLine($"Bitmap chosen: {State()}; wrote {bitmap}");
+        format.SelectedIndex = 0;
+        Settle();
+        Console.WriteLine("SVG again: " + State());
     }
     return 0;
 }

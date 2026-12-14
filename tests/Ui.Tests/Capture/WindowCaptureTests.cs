@@ -146,6 +146,13 @@ public class WindowCaptureTests
         Assert.Contains("<path", emf.EmfSvg);
         Assert.DoesNotContain("<text", emf.EmfSvg);
 
+        // Bitmap: the PNG alone.
+        var bitmap = WindowCapture.Build(doc, svgDefault with { Format = WindowCaptureFormat.Bitmap }, WindowCaptureFonts.Resolve, []);
+        Assert.Null(bitmap.Pdf);
+        Assert.Null(bitmap.Svg);
+        Assert.Null(bitmap.EmfSvg);
+        Assert.Equal(pdf.Png, bitmap.Png);
+
         using var png = SKBitmap.Decode(pdf.Png);
         Assert.Equal((int)Math.Ceiling(doc.Size.Width * WindowCaptureDocument.PngScale), png.Width);
     }
@@ -266,8 +273,18 @@ public class WindowCaptureTests
         Assert.Equal(CircuitRF.Render.Em3dFieldBands.Count, WindowCaptureSettings.From(new AppPreferences { WindowCaptureFieldBands = 7 }).FieldBands);
 
         // The combos are positional: row i is ordinal i.
-        Assert.Equal(Enum.GetNames<WindowCaptureFormat>().Select(n => n.ToUpperInvariant()), SettingsView.WindowCaptureChoices.FormatFor(windows: true));
-        Assert.Equal(["SVG", "PDF"], SettingsView.WindowCaptureChoices.FormatFor(windows: false));
+        foreach (bool windows in new[] { true, false })
+        {
+            var rows = SettingsView.WindowCaptureChoices.FormatFor(windows);
+            var order = SettingsView.WindowCaptureChoices.FormatOrderFor(windows);
+            Assert.Equal(order.Select(f => f.ToString()), rows.Select(r => r.Length == 3 ? r[0] + r[1..].ToLowerInvariant() : r));
+        }
+        Assert.Equal(Enum.GetValues<WindowCaptureFormat>(), SettingsView.WindowCaptureChoices.FormatOrderFor(windows: true));
+        Assert.Equal(["SVG", "PDF", "Bitmap"], SettingsView.WindowCaptureChoices.FormatFor(windows: false));
+        var bitmap = new AppPreferences { WindowCaptureFormat = WindowCaptureFormat.Bitmap, WindowCapture3D = WindowCapture3D.Lines };
+        Assert.Equal(WindowCaptureFormat.Bitmap, WindowCaptureSettings.From(bitmap, windows: false).Format);
+        Assert.Equal(WindowCapture3D.Bitmap, WindowCaptureSettings.From(bitmap, windows: false).ThreeDDrawn);
+        Assert.Equal(WindowCapture3D.Lines, WindowCaptureSettings.From(bitmap, windows: false).ThreeD);
         Assert.Equal(Enum.GetNames<WindowCaptureText>(), SettingsView.WindowCaptureChoices.Text);
         // the 3D combo has its own order, best first: each row names its value, every value has a row, and the saved numbers are fixed
         Assert.Equal(SettingsView.WindowCaptureChoices.ThreeDOrder.Select(v => v.ToString()),

@@ -320,15 +320,16 @@
 
                         <!-- Window Capture — brief-wsc. What Edit ▸ Copy Window, and its shortcut in every window,
                              put on the clipboard; the shortcut is in the title (SettingsView). Each combo's index == its enum's
-                             ordinal (SettingsView.WindowCaptureChoices), except Field bands, which is Em3dFieldBands.Choices. -->
+                             ordinal (SettingsView.WindowCaptureChoices), except Format and 3D views, which have their own row order, and Field bands,
+                             which is Em3dFieldBands.Choices. -->
                         <Border Grid.Row="6" Grid.Column="2" Classes="group">
                             <StackPanel>
                                 <TextBlock Classes="groupTitle" Name="CaptureTitle" Text="Window Capture"/>
                                 <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Format:" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Copy Window:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureFormatCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
-                                          ToolTip.Tip="The vector format the window is copied in. A picture is always put beside it, for an application that takes neither."/>
+                                          ToolTip.Tip="SVG, PDF and EMF copy the window as a vector picture, with a bitmap beside it for an application that takes no vector format. Bitmap copies a bitmap only, with 3D views as the screen shows them."/>
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Text:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureTextCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"

@@ -41,7 +41,7 @@ thrown. The 3D view (`--c3d`) is a GPU capture and stays a PNG.
 **Copy Window's own path** (brief-wsc): add `--window-capture` to any window capture and the window goes
 through `WindowCapture.Record` and `WindowCapture.Build`, exactly what Edit ▸ Copy Window puts on the
 clipboard, instead of the docs path above. `-o` ending in `.svg` or `.pdf` picks the format, and `<out>.fallback.png`
-(the bitmap fallback) is written beside it.
+(the bitmap fallback) is written beside it; `.png` is the Bitmap format, the bitmap alone.
 `--capture-text text|outlines` and `--capture-3d picture|lines` set the other two choices. Nothing is merged or set
 for the whole run: the capture's own scopes do it, as they do in the application. Notes (a field plot left out of
 Lines, a paint the SVG lost) are printed as `note: …`. `--messages --copy-midway` copies the Messages panel as a slow copy finds it: scrolled to its end by the copy's own
@@ -189,8 +189,9 @@ CRF_STATE_DIR=<scratch> dotnet run --project tools/UiSnapshot --no-build -- --se
 ```
 
 `--capture-as-windows` with `--settings-general` shows the Window Capture group as Windows has it (EMF offered and the
-default), scrolled to it. It writes a second picture, `<out>.svg-chosen.png`, after choosing SVG, and prints the Text
-combo's value and whether it is enabled at each step.
+default), scrolled to it. It writes a second picture, `<out>.svg-chosen.png`, after choosing SVG, and a third,
+`<out>.bitmap-chosen.png`, after choosing Bitmap, and prints the Text, 3D views and Field bands combos' values and whether each is
+enabled at each step.
 
 **The technology editor** opens on a `.ctech` as the workspace opens one (the file's own content, its libraries
 resolved by the editor — copy a `.cmat` it names beside it). `--tab n` picks the section (0 Layers, 1 Stackup, 2 DRC

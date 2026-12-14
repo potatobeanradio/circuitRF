@@ -176,6 +176,27 @@ public sealed class Em3dVectorFieldTests(ITestOutputHelper output)
         Assert.True(seen > 100_000);
     }
 
+    /// <summary>Every number of bands Settings offers, the largest included, gives that many nested bands in order, band k the sheet at
+    /// or above k/n.</summary>
+    [Fact]
+    public void EveryOfferedBandCount_GivesThatManyBands_EachTheSheetAboveIt()
+    {
+        var problem = Problem(Box("post", 20, 20, -1, 21, 21, 0));
+        var top = Em3dProjection.Standard(Em3dStandardView.Top);
+        Em3dSectionScene.Outline(problem, top, new Em3dOutlineOptions(), out _, out var occlusion);
+        Assert.Equal(256, Em3dFieldBands.Choices.Max());
+        foreach (int n in Em3dFieldBands.Choices)
+        {
+            var field = Em3dFieldBands.Build([Ramp(0)], occlusion, null, out _, count: n).Single();
+            Assert.Equal(Enumerable.Range(0, n), field.Bands.Select(b => b.Index));
+            foreach (var b in field.Bands)
+            {
+                double expected = (1 - (double)b.Index / n) * 100 * Mm * Mm;
+                Assert.True(Math.Abs(Area(b.Rings) - expected) <= 1e-6 * 100 * Mm * Mm, $"{n} bands, band {b.Index}: {Area(b.Rings)} m², expected {expected}");
+            }
+        }
+    }
+
     /// <summary>A plot with a Transparency is painted as exact, separate bands at its alpha: band k's shape is the sheet between k/32
     /// and (k+1)/32 only.</summary>
     [Fact]

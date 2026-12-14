@@ -128,7 +128,7 @@ public static class Viewer3DVectorExport
     {
         public static VectorLook Plain => new(false, Em3dFieldBands.Count, false);
 
-        /// <summary>The look Settings ▸ General ▸ Window Capture gives Copy as Vector and Export as Vector: plain lines when 3D views
+        /// <summary>The look Settings ▸ General ▸ Copy Window & Copy as Vector gives Copy as Vector and Export as Vector: plain lines when 3D views
         /// are Lines and filled otherwise, with its number of bands, and no grid. They are vector whatever 3D views says: Bitmap is
         /// Copy Window's choice, and gives them the default, Filled Lines.</summary>
         public static VectorLook ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings s) => Of(s, grid: false);

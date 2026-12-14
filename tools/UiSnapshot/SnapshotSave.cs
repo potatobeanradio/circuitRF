@@ -31,7 +31,8 @@ static class SnapshotSave
     private static void SaveCapture(TopLevel window, string path, WindowCaptureSettings settings)
     {
         bool pdf = path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
-        settings = settings with { Format = pdf ? WindowCaptureFormat.Pdf : WindowCaptureFormat.Svg };
+        bool png = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+        settings = settings with { Format = pdf ? WindowCaptureFormat.Pdf : png ? WindowCaptureFormat.Bitmap : WindowCaptureFormat.Svg };
         var notes = new List<string>();
         CircuitRF.Ui.Capture.WindowCaptureDocument recorded;
         if (Midway is { } m)
@@ -40,10 +41,11 @@ static class SnapshotSave
         using var document = recorded;
         var payload = CircuitRF.Ui.Capture.WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, notes);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        if (pdf) File.WriteAllBytes(path, payload.Pdf!);
-        else File.WriteAllText(path, payload.Svg!);
         string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
-        File.WriteAllBytes(stem + ".fallback.png", payload.Png);
+        if (pdf) File.WriteAllBytes(path, payload.Pdf!);
+        else if (png) File.WriteAllBytes(path, payload.Png);
+        else File.WriteAllText(path, payload.Svg!);
+        if (!png) File.WriteAllBytes(stem + ".fallback.png", payload.Png);
         if (payload.EmfSvg is not null) File.WriteAllText(stem + ".outlined.svg", payload.EmfSvg);
         Console.WriteLine($"window capture: {settings.Format}, text {settings.Text}, 3D {settings.ThreeD}; " +
                           $"{new FileInfo(path).Length / 1024.0:N0} kB, framed {payload.Width:0} x {payload.Height:0} pt");

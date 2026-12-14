@@ -209,26 +209,28 @@ and no result changes, an existing workspace, layout or schematic keeps the unit
 can still choose its own. *Automatic* takes the technology's unit for length and, for frequency, the unit that
 suits each value.
 
-### Window Capture {#window-capture}
+### Copy Window & Copy as Vector {#window-capture}
 
-**Edit ▸ Copy Window** puts the window that has focus on the clipboard as a vector picture, with the
+**Edit ▸ Copy Window** puts the window that has focus on the clipboard as a picture, vector unless **Copy Window** is *Bitmap*, with the
 same frame and title bar as the window pictures in this documentation. **Ctrl+Alt+Shift+C** (**Cmd+Option+Shift+C**
 on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog. The
 box's title shows the key.
 A popup that is open at the time, such as **Plot Properties** or an open list, is copied with the window. Tooltips
-are left out. On macOS every window, dialogs included, shows **Copy Window** in its **Edit** menu. A bitmap of the same
-picture is always put on the clipboard as well, for an application that accepts no vector format.
+are left out. On macOS every window, dialogs included, shows **Copy Window** in its **Edit** menu. With a vector format, a
+bitmap of the same picture is put on the clipboard as well, for an application that accepts no vector format.
 
 A window holding a large 3D view drawn as lines can take a while to copy. The copy is made in the background, and if
 it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
 **Cancel** to stop it, and nothing is copied.
 
+**3D views** and **Field bands** also set how the 3D view's **Copy as Vector** and **Export as Vector…** draw.
+
 | Control | What it does |
 |---|---|
-| **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. |
+| **Copy Window** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. *Bitmap* copies the window as a bitmap only, with its 3D views as the screen shows them, so **Text** cannot be changed while it is chosen; **3D views** and **Field bands** still set how **Copy as Vector** draws, which stays vector. |
 | **Text** | *Text*, the default, keeps words as text, so they can be searched and edited after pasting. Both formats carry circuitRF's fonts with them, so the text shows in the right font on a computer that does not have them installed. *Outlines* turns every letter into a shape, so the picture looks the same everywhere, but its words are no longer text. |
 | **3D views** | *Filled Lines*, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. *Lines* draws the same without the fills, the same drawing as the 3D view's **Copy as Vector**. *Bitmap* puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. The 3D view's **Copy as Vector** and **Export as Vector…** are always vector: they draw *Lines* when *Lines* is chosen and *Filled Lines* otherwise, *Bitmap* included. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
-| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64* or *128*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too. |
+| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64*, *128* or *256*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too. |
 
 ## Technology {#technology}
 

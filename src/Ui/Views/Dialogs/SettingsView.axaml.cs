@@ -200,20 +200,21 @@ public partial class SettingsView : Window
 
             TransparentBgCheck.IsChecked = prefs.CopyTransparentBackground ?? true;
 
-            // brief-wsc — index == enum ordinal, for all three.
+            // brief-wsc — Text's index == its enum ordinal; Format and 3D views have their own row order.
             var capture = CircuitRF.Ui.Capture.WindowCaptureSettings.From(prefs);
-            CaptureFormatCombo.ItemsSource = WindowCaptureChoices.FormatFor(CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows);
-            CaptureFormatCombo.SelectedIndex = (int)capture.Format;
+            bool onWindows = CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows;
+            CaptureFormatCombo.ItemsSource = WindowCaptureChoices.FormatFor(onWindows);
+            CaptureFormatCombo.SelectedIndex = Array.IndexOf(WindowCaptureChoices.FormatOrderFor(onWindows), capture.Format);
             CaptureTextCombo.ItemsSource = WindowCaptureChoices.Text;
-            ShowCaptureText(capture.Format, capture.Text);
             if (CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && ToolTip.GetTip(CaptureTextCombo) is string tip
                 && !tip.Contains("EMF", StringComparison.Ordinal))
                 ToolTip.SetTip(CaptureTextCombo, tip + " EMF always uses Outlines.");
             Capture3DCombo.ItemsSource = WindowCaptureChoices.ThreeD;
             Capture3DCombo.SelectedIndex = Array.IndexOf(WindowCaptureChoices.ThreeDOrder, capture.ThreeD);
+            ShowCaptureText(capture.Format, capture.Text);
             CaptureBandsCombo.ItemsSource = WindowCaptureChoices.Bands;
             CaptureBandsCombo.SelectedIndex = Array.IndexOf(CircuitRF.Render.Em3dFieldBands.Choices, capture.FieldBands);
-            CaptureTitle.Text = $"Window Capture ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text})";
+            CaptureTitle.Text = $"Copy Window ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text}) & Copy as Vector";
 
             CheckDrcOnExportCheck.IsChecked = prefs.CheckDrcOnExport ?? true;
 
@@ -355,10 +356,17 @@ public partial class SettingsView : Window
     /// preferences.json stores, so a row is APPENDED with its member, never inserted.</summary>
     internal static class WindowCaptureChoices
     {
-        public static readonly string[] Format = ["SVG", "PDF", "EMF"];
+        public static readonly string[] Format = ["SVG", "PDF", "EMF", "Bitmap"];
 
-        /// <summary>The rows offered: EMF is Windows only, and is last, so the rest keep their ordinals.</summary>
-        public static string[] FormatFor(bool windows) => windows ? Format : Format[..2];
+        /// <summary>The rows offered: EMF is Windows only.</summary>
+        public static string[] FormatFor(bool windows) => windows ? Format : ["SVG", "PDF", "Bitmap"];
+
+        /// <summary>Each <see cref="FormatFor"/> row's value.</summary>
+        public static CircuitRF.Ui.Capture.WindowCaptureFormat[] FormatOrderFor(bool windows) => windows
+            ? [CircuitRF.Ui.Capture.WindowCaptureFormat.Svg, CircuitRF.Ui.Capture.WindowCaptureFormat.Pdf,
+               CircuitRF.Ui.Capture.WindowCaptureFormat.Emf, CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap]
+            : [CircuitRF.Ui.Capture.WindowCaptureFormat.Svg, CircuitRF.Ui.Capture.WindowCaptureFormat.Pdf,
+               CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap];
         public static readonly string[] Text = ["Text", "Outlines"];
         /// <summary>The 3D rows, best first; <see cref="ThreeDOrder"/> is each row's value (the enum's values are saved, so they
         /// keep their order and the combo has its own).</summary>
@@ -368,17 +376,19 @@ public partial class SettingsView : Window
         public static readonly string[] Bands = [.. CircuitRF.Render.Em3dFieldBands.Choices.Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture))];
     }
 
-    /// <summary>EMF draws text as outlines, so the Text combo shows Outlines and is disabled while EMF is chosen. The
-    /// saved Text choice is left alone and comes back when SVG or PDF is chosen again.</summary>
+    /// <summary>EMF draws text as outlines, so the Text combo shows Outlines and is disabled while EMF is chosen; a Bitmap
+    /// copy has no text, so Text is disabled while it is chosen. 3D views and Field bands stay: Copy as Vector uses both. The saved Text choice is
+    /// left alone and comes back when SVG or PDF is chosen again.</summary>
     private void ShowCaptureText(CircuitRF.Ui.Capture.WindowCaptureFormat format, CircuitRF.Ui.Capture.WindowCaptureText saved)
     {
         bool emf = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Emf;
+        bool bitmap = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap;
         bool was = _updatingGeneral;
         _updatingGeneral = true;
         try
         {
             CaptureTextCombo.SelectedIndex = (int)(emf ? CircuitRF.Ui.Capture.WindowCaptureText.Outlines : saved);
-            CaptureTextCombo.IsEnabled = !emf;
+            CaptureTextCombo.IsEnabled = !emf && !bitmap;
         }
         finally { _updatingGeneral = was; }
     }
@@ -388,14 +398,14 @@ public partial class SettingsView : Window
         if (_updatingGeneral) return;
         if (CaptureFormatCombo.SelectedIndex < 0 || CaptureTextCombo.SelectedIndex < 0 || Capture3DCombo.SelectedIndex < 0
             || CaptureBandsCombo.SelectedIndex < 0) return;
-        var format = (CircuitRF.Ui.Capture.WindowCaptureFormat)CaptureFormatCombo.SelectedIndex;
+        var format = WindowCaptureChoices.FormatOrderFor(CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows)[CaptureFormatCombo.SelectedIndex];
         if (ReferenceEquals(sender, CaptureFormatCombo))
             ShowCaptureText(format, CircuitRF.Ui.Capture.WindowCaptureSettings.Current().Text);
-        bool emf = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Emf;
+        bool textShown = format is not (CircuitRF.Ui.Capture.WindowCaptureFormat.Emf or CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap);
         AppPreferencesIo.Update(p =>
         {
             p.WindowCaptureFormat = format;
-            if (!emf) p.WindowCaptureText = (CircuitRF.Ui.Capture.WindowCaptureText)CaptureTextCombo.SelectedIndex;
+            if (textShown) p.WindowCaptureText = (CircuitRF.Ui.Capture.WindowCaptureText)CaptureTextCombo.SelectedIndex;
             p.WindowCapture3D = WindowCaptureChoices.ThreeDOrder[Capture3DCombo.SelectedIndex];
             p.WindowCaptureFieldBands = CircuitRF.Render.Em3dFieldBands.Choices[CaptureBandsCombo.SelectedIndex];
         });

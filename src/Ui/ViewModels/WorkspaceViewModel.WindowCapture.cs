@@ -8,7 +8,7 @@ public partial class WorkspaceViewModel
 {
     /// <summary>
     /// Edit ▸ Copy Window (brief-wsc): the window that has focus to the clipboard, as
-    /// Settings ▸ General ▸ Window Capture says. Posted, so the menu that was clicked has closed before the window is
+    /// Settings ▸ General ▸ Copy Window & Copy as Vector says. Posted, so the menu that was clicked has closed before the window is
     /// recorded. The shortcut does the same from any window (<see cref="WindowCaptureShortcut"/>).
     /// </summary>
     [RelayCommand]

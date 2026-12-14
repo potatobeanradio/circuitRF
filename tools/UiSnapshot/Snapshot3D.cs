@@ -34,7 +34,7 @@ using CircuitRF.Ui.Viewer3D;
 // second, over the GPU's pixels); the final picture is the view the command leaves: the plot, the clip plane and the camera.
 // --undo then undoes once more and writes <out>.undo.png. Like --select it starts the headless platform for the overlay.
 //
-// --fills, --grid and --bands n draw the vector picture as Settings ▸ General ▸ Window Capture would: objects filled (Filled lines),
+// --fills, --grid and --bands n draw the vector picture as Settings ▸ General ▸ Copy Window & Copy as Vector would: objects filled (Filled lines),
 // the view's drawing grid (Copy Window's), field plots in n colour bands.
 // --vector <out.svg|.pdf> (brief-em3d-144) also writes Copy as Vector's picture of the same view — lines, surface field plots and
 // (when --mesh shows it) the mesh — so the vector picture can be set beside the GPU's. --clip axis:fraction[:flip] turns the view's

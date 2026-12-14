@@ -1,4 +1,4 @@
-// brief-wsc — Copy Window: the Settings ▸ General ▸ Window Capture choices.
+// brief-wsc — Copy Window: the Settings ▸ General ▸ Copy Window & Copy as Vector choices.
 //
 // Each enum is stored in preferences.json as its ORDINAL and the Settings combobox that sets it is a positional array
 // (SettingsView.WindowCaptureChoices), so a member is APPENDED, never inserted.
@@ -8,7 +8,7 @@ using CircuitRF.Ui.Theming;
 
 namespace CircuitRF.Ui.Capture;
 
-/// <summary>The vector format a window capture is put on the clipboard in.</summary>
+/// <summary>The format a window capture is put on the clipboard in: a vector format with a bitmap beside it, or a bitmap alone.</summary>
 public enum WindowCaptureFormat
 {
     Svg,
@@ -18,6 +18,9 @@ public enum WindowCaptureFormat
     /// picture. GDI+ draws a metafile's text in an INSTALLED font and the application's fonts are not installed, so an EMF
     /// capture's text is always outlines, whatever the Text choice.</summary>
     Emf,
+
+    /// <summary>A bitmap and nothing else, 3D views as the screen shows them; the Text and 3D views choices do not apply.</summary>
+    Bitmap,
 }
 
 /// <summary>How a window capture's text is written.</summary>
@@ -63,6 +66,12 @@ public sealed record WindowCaptureSettings(WindowCaptureFormat Format, WindowCap
 
     public static WindowCaptureSettings DefaultFor(bool windows)
         => new(windows ? WindowCaptureFormat.Emf : WindowCaptureFormat.Svg, WindowCaptureText.Text, WindowCapture3D.FilledLines);
+
+    /// <summary>Whether the capture is a bitmap alone.</summary>
+    public bool IsBitmap => Format == WindowCaptureFormat.Bitmap;
+
+    /// <summary>How the capture draws a 3D view: as chosen, or as the screen shows it when the capture is a bitmap.</summary>
+    public WindowCapture3D ThreeDDrawn => IsBitmap ? WindowCapture3D.Bitmap : ThreeD;
 
     /// <summary>Whether the capture's text is drawn as outlines: chosen, or forced by EMF.</summary>
     public bool Outlines => Text == WindowCaptureText.Outlines || Format == WindowCaptureFormat.Emf;

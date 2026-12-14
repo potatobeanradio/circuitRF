@@ -914,7 +914,7 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OasisStandardProperties { get; set; }
 
-    // brief-wsc — Settings ▸ General ▸ Window Capture: what Copy Window puts on the clipboard. Per USER: how
+    // brief-wsc — Settings ▸ General ▸ Copy Window & Copy as Vector: what Copy Window puts on the clipboard. Per USER: how
     // someone pastes pictures into their documents is a working habit, not a property of a design. Null is each one's
     // default (SVG, text as text, a 3D view as its picture). Ordinals, like every enum here: APPEND members only.
     [JsonPropertyName("window_capture_format")]

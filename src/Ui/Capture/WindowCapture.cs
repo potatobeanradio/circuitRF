@@ -1,5 +1,5 @@
 // brief-wsc — Copy Window: the focused top-level window, framed as the docs figures are, on the clipboard as
-// SVG or PDF with a PNG fallback.
+// SVG, PDF or EMF with a PNG fallback, or as the PNG alone (WindowCaptureFormat.Bitmap).
 //
 // RECORDING. The window is drawn once into an SKPicture through the docs figures' own entry (UiArtworkGenerator.Record),
 // synchronously on the UI thread and inside four scopes that the capture alone needs, each undone before it returns:
@@ -49,10 +49,10 @@ public static class WindowCapture
     public const string MenuHeader = "Copy Window";
 
     /// <summary>The menu item's tooltip, wherever it appears (WorkspaceWindow.axaml spells it too).</summary>
-    public const string MenuToolTip = "Copies this window as a vector picture";
+    public const string MenuToolTip = "Copies this window as a picture";
 
     /// <summary>The Settings line that changes how a 3D view is drawn, as a note names it.</summary>
-    public const string ThreeDSettingPath = "Settings ▸ General ▸ Window Capture ▸ 3D views";
+    public const string ThreeDSettingPath = "Settings ▸ General ▸ Copy Window & Copy as Vector ▸ 3D views";
 
     /// <summary>A second request this soon after one is the same key press reaching two handlers (a menu's key
     /// equivalent and the window's own), and is dropped.</summary>
@@ -242,6 +242,7 @@ public static class WindowCapture
                                              Func<string, int, bool, SKTypeface?> resolve, List<string> notes)
     {
         var size = document.Size;
+        if (settings.IsBitmap) return new WindowCapturePayload(null, null, document.Png(), null, size.Width, size.Height);
         if (settings.Format == WindowCaptureFormat.Emf)
         {
             string forMetafile = WindowCaptureDocument.Outlined(document.Svg(notes), resolve, notes);
@@ -320,7 +321,7 @@ public static class WindowCapture
             if (!pane.IsEffectivelyVisible || pane.Bounds.Width < 1 || pane.Bounds.Height < 1) continue;
             if (pane.DataContext is not Viewer3DViewModel vm) continue;
 
-            if (settings.ThreeD == WindowCapture3D.Bitmap)
+            if (settings.ThreeDDrawn == WindowCapture3D.Bitmap)
             {
                 if (PictureOf(pane, vm, out string? why) is { } picture) { plan.Add((pane, picture, null)); continue; }
                 notes.Add($"The 3D view's picture could not be drawn ({why}); it was copied as lines.");
@@ -388,7 +389,9 @@ public static class WindowCapture
     private static string Describe(WindowCaptureSettings settings, WindowCapturePayload payload, List<string> notes)
     {
         string text;
-        if (settings.Format == WindowCaptureFormat.Emf) text = "Copied the window as EMF.";
+        if (settings.IsBitmap)
+            text = $"Copied the window as a bitmap ({Math.Ceiling(payload.Width * WindowCaptureDocument.PngScale):0} × {Math.Ceiling(payload.Height * WindowCaptureDocument.PngScale):0} pixels).";
+        else if (settings.Format == WindowCaptureFormat.Emf) text = "Copied the window as EMF.";
         else
         {
             string format = settings.Format == WindowCaptureFormat.Pdf ? "PDF" : "SVG";

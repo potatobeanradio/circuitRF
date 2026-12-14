@@ -19,8 +19,9 @@ public static class WindowCaptureShortcut
     /// <summary>The gesture as menus show it on this platform.</summary>
     public static KeyGesture Gesture => new(Key.C, Primary(OperatingSystem.IsMacOS()) | KeyModifiers.Alt | KeyModifiers.Shift);
 
-    /// <summary>The gesture spelled for a user: "Cmd+Option+Shift+C" on macOS, "Ctrl+Alt+Shift+C" elsewhere.</summary>
-    public static string Text => OperatingSystem.IsMacOS() ? "Cmd+Option+Shift+C" : "Ctrl+Alt+Shift+C";
+    /// <summary>The gesture spelled for a user: "⌥⇧⌘C" on macOS, as its menus show it (Option, Shift, Command, in Apple's order),
+    /// "Ctrl+Alt+Shift+C" elsewhere.</summary>
+    public static string Text => OperatingSystem.IsMacOS() ? "⌥⇧⌘C" : "Ctrl+Alt+Shift+C";
 
     private static KeyModifiers Primary(bool mac) => mac ? KeyModifiers.Meta : KeyModifiers.Control;
 

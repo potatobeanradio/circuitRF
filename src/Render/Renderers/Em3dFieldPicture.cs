@@ -53,12 +53,12 @@ public sealed record Em3dSceneField(string Name, IReadOnlyList<Em3dFieldBand> Ba
 
 public static class Em3dFieldBands
 {
-    /// <summary>The bands across the range, unless the picture asks for another number (Settings ▸ General ▸ Window Capture ▸ Field
+    /// <summary>The bands across the range, unless the picture asks for another number (Settings ▸ General ▸ Copy Window & Copy as Vector ▸ Field
     /// bands).</summary>
     public const int Count = 32;
 
     /// <summary>The numbers of bands offered.</summary>
-    public static readonly int[] Choices = [16, 32, 64, 128];
+    public static readonly int[] Choices = [16, 32, 64, 128, 256];
 
     /// <summary>How many times a triangle half hidden is split in four before its centroid decides.</summary>
     public const int HideLevels = 4;
