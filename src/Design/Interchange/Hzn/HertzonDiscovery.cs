@@ -77,8 +77,9 @@ public sealed class HertzonDiscovery
     /// <summary>Forgets every answer, so the next check asks again.</summary>
     public void Forget() { lock (_gate) _probed.Clear(); }
 
-    internal static IReadOnlyList<string> DefaultSearchDirectories()
+    internal static IReadOnlyList<string> DefaultSearchDirectories(Func<string, string?>? environment = null)
     {
+        environment ??= Environment.GetEnvironmentVariable;
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var list = new List<string>();
         if (OperatingSystem.IsWindows())
@@ -88,7 +89,16 @@ public sealed class HertzonDiscovery
         }
         else
         {
-            list.Add(Path.Combine(home, ".local", "share", "hertzon", ".venv", "bin"));
+            // Hertzon's Linux install.sh installs to $XDG_DATA_HOME/hertzon, which is ~/.local/share/hertzon only while the
+            // variable is unset. The XDG spec ignores a relative value, and so does this.
+            if (OperatingSystem.IsLinux() && environment("XDG_DATA_HOME")?.Trim() is { Length: > 0 } xdg && Path.IsPathRooted(xdg))
+                list.Add(Path.Combine(xdg, "hertzon", ".venv", "bin"));
+            string localShare = Path.Combine(home, ".local", "share", "hertzon", ".venv", "bin");
+            if (!list.Contains(localShare)) list.Add(localShare);
+            // Hertzon's macOS install.sh puts the program and its environment here, and hertzon-cli inside its .venv:
+            // the launcher it writes to ~/.local/bin is `hertzon` alone, so without this a default install is not found.
+            if (OperatingSystem.IsMacOS())
+                list.Add(Path.Combine(home, "Library", "Application Support", "Hertzon", ".venv", "bin"));
             list.Add(Path.Combine(home, ".local", "bin"));
             if (OperatingSystem.IsMacOS()) list.Add("/opt/homebrew/bin");
             list.Add("/usr/local/bin");

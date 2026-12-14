@@ -34707,3 +34707,20 @@ the whole arc from Γ_in to the short happens inside t < 0.001. The adaptive sam
 straight line. `SmithCascade.SegmentError` now also splits a segment whose midpoint lies within a quarter
 of its length of one end (and that is longer than the tolerance): bisecting toward the fast end resolves
 it in about a dozen steps. Gate: `SmithCascadeTests.ANearShortShuntL_IsDrawnAsItsArc`.
+
+## Hertzon's default macOS install was not found (2026-12-14)
+
+Hertzon's macOS `install.sh` installs to `~/Library/Application Support/Hertzon`, with `hertzon-cli` in that
+folder's `.venv/bin`. The only thing it puts on PATH is a `hertzon` launcher in `~/.local/bin`, and a
+Finder-launched circuitRF sees no shell PATH anyway. `HertzonDiscovery.DefaultSearchDirectories` listed the
+Linux layout (`~/.local/share/hertzon/.venv/bin`), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`,
+none of which holds `hertzon-cli` on a Mac, so a default install needed its path typed into Settings ▸ Solvers.
+On macOS the Application Support folder's `.venv/bin` is now searched after the Linux one. Gate:
+`HertzonCliTests.OnAMac_TheFolderHertzonsInstallerUses_IsSearched`.
+
+The Linux installer has the same shape one level less obviously: it installs to `$XDG_DATA_HOME/hertzon`, and
+`~/.local/share` is only that variable's default. On Linux `$XDG_DATA_HOME/hertzon/.venv/bin` is searched first
+when the variable holds an absolute path (a relative value is ignored, as the XDG spec says), and the default
+folder is not listed twice when the two agree. Windows needed nothing: its installer's
+`%LOCALAPPDATA%\Programs\Hertzon\.venv\Scripts` was already searched. Gate:
+`HertzonCliTests.OnLinux_XdgDataHome_IsSearchedWhereHertzonsInstallerPutsIt` (its Linux half runs on Linux CI).

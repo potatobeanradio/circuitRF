@@ -114,6 +114,41 @@ public sealed class HertzonCliTests : IDisposable
         Assert.Equal(folder, last.Installation.Path);
     }
 
+    /// <summary>Hertzon's macOS installer puts hertzon-cli in its own environment under Application Support, and only a
+    /// `hertzon` launcher on PATH — so that folder has to be searched, or a default install is never found.</summary>
+    [Fact]
+    public void OnAMac_TheFolderHertzonsInstallerUses_IsSearched()
+    {
+        var dirs = HertzonDiscovery.DefaultSearchDirectories();
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string mac = Path.Combine(home, "Library", "Application Support", "Hertzon", ".venv", "bin");
+        if (OperatingSystem.IsMacOS()) Assert.Contains(mac, dirs);
+        else Assert.DoesNotContain(mac, dirs);
+    }
+
+    /// <summary>On Linux Hertzon's installer honours XDG_DATA_HOME, so a user who moved it gets Hertzon there: searched
+    /// first, a relative value ignored as the XDG spec says, and the default not listed twice.</summary>
+    [Fact]
+    public void OnLinux_XdgDataHome_IsSearchedWhereHertzonsInstallerPutsIt()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string localShare = Path.Combine(home, ".local", "share", "hertzon", ".venv", "bin");
+        string moved = Path.Combine(Path.GetTempPath(), "xdg-data");
+        var withXdg = HertzonDiscovery.DefaultSearchDirectories(k => k == "XDG_DATA_HOME" ? moved : null);
+        var relative = HertzonDiscovery.DefaultSearchDirectories(k => k == "XDG_DATA_HOME" ? "data" : null);
+        var atDefault = HertzonDiscovery.DefaultSearchDirectories(k => k == "XDG_DATA_HOME" ? Path.Combine(home, ".local", "share") : null);
+        string movedBin = Path.Combine(moved, "hertzon", ".venv", "bin");
+
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal(movedBin, withXdg[0]);
+            Assert.Contains(localShare, withXdg);
+            Assert.DoesNotContain(relative, d => d.StartsWith("data", StringComparison.Ordinal));
+            Assert.Single(atDefault, d => d == localShare);
+        }
+        else Assert.DoesNotContain(movedBin, withXdg);
+    }
+
     [StubFact]
     public void ANamedProgramThatDoesNotWork_IsReported_AndNeverReplacedByOneFoundElsewhere()
     {
