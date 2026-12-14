@@ -171,6 +171,7 @@ bool gltfExportDialog = false;                                   // File > Expor
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
+string? settingsTopic = null, settingsSearch = null;
 bool settingsSolvers = false;
 bool reviewRun = false;
 bool solverGeometry = false;          // brief-icp-7: with --component-ports, the layout's solver-geometry preview on
@@ -358,6 +359,9 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-into" when i + 1 < args.Length: hznInto = Path.GetFullPath(args[++i]); break;
         case "--hzn-name" when i + 1 < args.Length: hznName = args[++i]; break;
         case "--settings-general": settingsGeneral = true; break;
+        // The Settings dialog on one topic (its title, e.g. "Copy / Image Export"), and/or with a search typed.
+        case "--settings-topic" when i + 1 < args.Length: settingsGeneral = true; settingsTopic = args[++i]; break;
+        case "--settings-search" when i + 1 < args.Length: settingsGeneral = true; settingsSearch = args[++i]; break;
         // brief-wsc: Settings ▸ General's Window Capture group as Windows shows it (EMF offered, and the default).
         case "--capture-as-windows": CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows = true; break;
         case "--settings-solvers": settingsSolvers = true; break;
@@ -884,7 +888,7 @@ if (settingsGeneral && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
-    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0);
+    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0, settingsTopic, settingsSearch);
 }
 if (reviewPanel is not null && output is not null)
 {
@@ -3534,7 +3538,7 @@ static int ShowSettingsSolvers(string path, double w, double h)
     return 0;
 }
 
-static int ShowSettingsGeneral(string path, double w, double h)
+static int ShowSettingsGeneral(string path, double w, double h, string? topic = null, string? search = null)
 {
     CircuitRF.Ui.AppDataRoot.RedirectTo(Path.Combine(Path.GetTempPath(), "crf-settings-" + Guid.NewGuid().ToString("N")[..8]));
     CircuitRF.Ui.Theming.AppPreferencesIo.Update(p => p.EmSetupOnUpdateLayout = true);
@@ -3544,6 +3548,16 @@ static int ShowSettingsGeneral(string path, double w, double h)
     void Settle() { for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); settings.UpdateLayout(); } }
     Settle();
     bool asWindows = CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && !OperatingSystem.IsWindows();
+    if (topic is not null || search is not null)
+    {
+        if (topic is not null) settings.SelectTab(topic);
+        if (search is not null) settings.FindControl<TextBox>("SearchBox")!.Text = search;
+        Settle();
+        settings.CaptureRenderedFrame()!.Save(path);
+        Console.WriteLine($"wrote {path}; hits per topic: {string.Join(", ", settings.SearchHitCounts)}; "
+                          + $"status '{settings.FindControl<TextBlock>("SearchStatus")!.Text}'");
+        return 0;
+    }
     if (asWindows) settings.FindControl<ComboBox>("CaptureFormatCombo")?.BringIntoView();
     else settings.FindControl<CheckBox>("EmSetupOnUpdateCheck")?.BringIntoView();
     Settle();

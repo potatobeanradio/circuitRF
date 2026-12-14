@@ -87,15 +87,9 @@ public partial class SettingsView : Window
         _originalTheme    = ThemeService.Active;
 
         InitializeComponent();
+        BuildTopicList();
         Loaded    += OnLoaded;
         Activated += OnActivatedRefresh;
-    }
-
-    /// <summary>brief-em3d-64 R-em3d64-5b — opens on the tab whose header is <paramref name="header"/> (the refusal on open's
-    /// <i>Open Settings ▸ Solvers</i>); an unknown header leaves the first tab selected.</summary>
-    public void SelectTab(string header)
-    {
-        if (Tabs.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == header) is { } tab) Tabs.SelectedItem = tab;
     }
 
     /// <summary>
@@ -195,7 +189,9 @@ public partial class SettingsView : Window
             HertzonInteractivityCheck.IsChecked = CircuitRF.Ui.Viewer3D.Interaction3DPreference.Hertzon;
             SoftwarePresentCheck.IsChecked = prefs.View3DSoftwarePresent ?? true;
 
-            CopyColorCombo.ItemsSource   = new[] { "Follow System", "Force Light", "Force Dark" };
+            // Index == CopyColorMode ordinal. "As on Screen" is FollowSystem: the variant circuitRF is drawing in now
+            // (ThemeService.CurrentVariant), which Appearance ▸ Theme can pin regardless of the system.
+            CopyColorCombo.ItemsSource   = new[] { "As on Screen", "Light", "Dark" };
             CopyColorCombo.SelectedIndex = (int)(prefs.CopyColorMode ?? CopyColorMode.FollowSystem);
 
             TransparentBgCheck.IsChecked = prefs.CopyTransparentBackground ?? true;
@@ -214,7 +210,7 @@ public partial class SettingsView : Window
             ShowCaptureText(capture.Format, capture.Text);
             CaptureBandsCombo.ItemsSource = WindowCaptureChoices.Bands;
             CaptureBandsCombo.SelectedIndex = Array.IndexOf(CircuitRF.Render.Em3dFieldBands.Choices, capture.FieldBands);
-            CaptureTitle.Text = $"Copy Window ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text}) & Copy as Vector";
+            CaptureTitle.Text = $"Copy Window ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text})";
 
             CheckDrcOnExportCheck.IsChecked = prefs.CheckDrcOnExport ?? true;
 

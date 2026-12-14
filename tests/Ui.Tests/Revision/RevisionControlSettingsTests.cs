@@ -71,53 +71,30 @@ public class RevisionControlSettingsTests
     public void TheTabIsImmediatelyAfterSecurityAndPermissions()
     {
         Assert.Equal(
-            // "Solvers" (the solver paths) arrived with brief-em3d-6, at the end, first headed "3D EM". "Plugins" sits
-            // between Security & Permissions and Revision Control, where brief-plg-6 placed it.
-            ["General", "Technology", "Security & Permissions", "Plugins", "Revision Control", "Color Theme",
-             "Wirebonds", "Solvers"],
+            // The topic list's order (owner, 2026-12-13), which the pages follow.
+            ["General", "Technology", "Solvers", "Copy / Image Export", "Layout", "Security & Permissions", "Revision Control",
+             "Plugins", "Color Theme", "Wirebond Defaults"],
             TabHeaders());
     }
 
-    // ── Gate 2: one row at MinWidth ───────────────────────────────────────────────────────────────
+    // ── Gate 2: the pages are chosen from the topic list ─────────────────────────────────────────
 
     /// <summary>
-    /// The tab strip occupies ONE ROW with five headers, and both halves of the fix are present.
-    ///
-    /// <para><b>The structural property, not a rendered pixel</b> — which is what <c>Ui.Tests</c>
-    /// asserts. The pixels were measured separately, with a throwaway headless harness at
-    /// <c>MinWidth="620"</c>: on the theme's own metrics the five headers come to 850 px against 592 px
-    /// of usable width and two of them land on a second row; with the style below they come to 529 px,
-    /// one row, 63 px spare. The measurement is in the XAML's own comment.</para>
-    ///
-    /// <para><b>Scoped, never a global TabItem selector</b> — this dialog is not the only
-    /// <c>TabControl</c> in the application, and a global one would re-metric the technology editor's
-    /// strip as a side effect.</para>
+    /// The tab strip ran out of width at eight headers, so a list of topics on the left chooses the page
+    /// (owner, 2026-12-13). The TabControl stays as the page host with its strip hidden; the list is built
+    /// from <c>SettingsView.Topics</c>, whose order and titles must be the TabItems' own, or a row would
+    /// open another topic's page.
     /// </summary>
     [Fact]
-    public void TheTabStripIsAStackPanelWithAScopedStyleThatPinsTheHeaderSize()
+    public void TheTopicListChoosesThePageAndTheStripIsHidden()
     {
+        Assert.Equal(TabHeaders(), CircuitRF.Ui.Views.Dialogs.SettingsView.Topics.Select(t => t.Title).ToList());
+
         string xaml = StripXaml(Dialog("SettingsView.axaml"));
-
-        int panel = xaml.IndexOf("<TabControl.ItemsPanel>", StringComparison.Ordinal);
-        Assert.True(panel >= 0,
-            "SettingsView's TabControl has no ItemsPanel override. TabControl's DEFAULT ItemsPanel is a "
-          + "WrapPanel: headers that do not fit spill onto a second row, they do not clip, and nothing "
-          + "errors.");
-
-        string panelBlock = xaml[panel..xaml.IndexOf("</TabControl.ItemsPanel>", panel, StringComparison.Ordinal)];
-        Assert.Contains("<StackPanel", panelBlock);
-        Assert.Contains("Orientation=\"Horizontal\"", panelBlock);
-
-        int styles = xaml.IndexOf("<TabControl.Styles>", StringComparison.Ordinal);
-        Assert.True(styles >= 0,
-            "The horizontal StackPanel alone makes one row a PROMISE; the scoped TabItem style is what "
-          + "makes it a FIT. Without it the five headers measure 850 px against 592 px.");
-
-        string styleBlock = xaml[styles..xaml.IndexOf("</TabControl.Styles>", styles, StringComparison.Ordinal)];
-        Assert.Contains("Selector=\"TabItem\"", styleBlock);
-        Assert.Contains("Property=\"FontSize\"", styleBlock);
-        Assert.Contains("Property=\"Padding\"", styleBlock);
-        Assert.Contains("Property=\"MinHeight\"", styleBlock);
+        Assert.Contains("Name=\"TopicList\"", xaml);
+        Assert.Contains("Name=\"SearchBox\"", xaml);
+        Assert.Contains("Selector=\"TabControl#Tabs /template/ ItemsPresenter#PART_ItemsPresenter\"", xaml);
+        Assert.DoesNotContain("<TabControl.ItemsPanel>", xaml);
     }
 
     // ── Gate 3: the figures renumber, and each shows the tab it claims ────────────────────────────
@@ -143,11 +120,14 @@ public class RevisionControlSettingsTests
         {
             ("General",         "General"),
             ("Technology",      "Technology"),
+            ("Em3dSolvers",     "Solvers"),
+            ("CopyExport",      "Copy / Image Export"),
+            ("Layout",          "Layout"),
             ("Security",        "Security & Permissions"),
-            ("Plugins",         "Plugins"),
             ("RevisionControl", "Revision Control"),
+            ("Plugins",         "Plugins"),
             ("ColorTheme",      "Color Theme"),
-            ("Wirebonds",       "Wirebonds"),
+            ("Wirebonds",       "Wirebond Defaults"),
         };
 
         foreach (var (method, header) in expected)

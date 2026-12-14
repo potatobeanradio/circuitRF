@@ -625,17 +625,31 @@ public static class FigureCatalog
             "The same panel with a layout resolved: the kernel the registry chose and why, the "
           + "resolved ports, the mesh report and the technology's stackup."),
 
-        // ── Settings, one figure per tab ──────────────────────────────────────────
-        // 720x506 is the dialog's OWN declared size (720x540) less the synthetic title bar, so a
-        // reader is looking at the window their own build opens rather than a re-proportioned one.
-        // The tab strip is in every figure: it is how the page's six sections are told apart.
+        // ── Settings, one figure per topic ────────────────────────────────────────
+        // DocSettingsFixtures.Width x Height is the dialog's OWN declared size less the synthetic title
+        // bar, so a reader is looking at the window their own build opens rather than a re-proportioned
+        // one. The topic list is in every figure, with that figure's topic selected.
 
         new("settings-general", DocSettingsFixtures.General,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
             WindowFrame.Titled("circuitRF Settings"),
-            "Settings, General: what circuitRF does on launch, how a copied picture is coloured, "
-          + "whether an export is design-rule checked first, and how the Messages panel stamps its "
-          + "lines. Help at the leading edge of the footer opens this chapter."),
+            "Settings, General: what circuitRF does on launch, light or dark, how the Messages panel "
+          + "stamps its lines, the units new things use, and how the 3D views open and steer. The topics "
+          + "are listed on the left, under the search box. The ? beside Revert opens "
+          + "this chapter."),
+
+        new("settings-copy-export", DocSettingsFixtures.CopyExport,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Copy / Image Export: the colours and background of a copied picture, what Copy Window "
+          + "copies, and how a 3D view is drawn as a vector picture."),
+
+        new("settings-layout", DocSettingsFixtures.Layout,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Layout: how Update Layout from Schematic places parts, the size mode a new ruler "
+          + "starts in, how a Gerber import turns painted fill and arcs into shapes, and the checks run before "
+          + "artwork is exported."),
 
         new("settings-technology", DocSettingsFixtures.Technology,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
@@ -674,7 +688,7 @@ public static class FigureCatalog
         new("settings-wirebonds", DocSettingsFixtures.Wirebonds,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
             WindowFrame.Titled("circuitRF Settings"),
-            "Settings, Wirebonds: the defaults a newly drawn wire is created with, and the built-in "
+            "Settings, Wirebond Defaults: the defaults a newly drawn wire is created with, and the built-in "
           + "assembly rule for how close two wires may pass."),
 
         new("settings-3d-em", DocSettingsFixtures.Em3dSolvers,

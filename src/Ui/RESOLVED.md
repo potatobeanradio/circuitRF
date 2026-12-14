@@ -43515,3 +43515,26 @@ the air box after every other line for the same reason.
 `VectorLook.ForCopy` filled the objects only when Window Capture's 3D views was Filled Lines, so with Bitmap chosen (a Copy Window
 choice that means nothing to a command that only makes vector) Copy as Vector and Export as Vector gave plain Lines. They now
 fill unless Lines is chosen: Bitmap takes the default, Filled Lines (`VectorLook.Of`; `WindowCaptureTests.CopyAsVector_…`).
+
+### Settings: topics on the left, with a search (2026-12-13)
+
+The tab strip had run out of width at eight headers, so the owner asked for a list of topics down the left with icons
+and a search box above it, room to grow, and the dialog allowed to widen (1000 px; ~730 px of page, inset on every side).
+No page repeats its topic as a heading: the selected row beside it already says it.
+Copy / Image Export gathers the copy colours, transparency, Copy Window and 3D-as-vector — picture exports only; Layout takes
+the layout rows, a Gerber Import box of its own again, and the DRC/LVS checks before an artwork export; Wirebonds is Wirebond Defaults. The Help button is the "?"
+(HelpCircleOutline) the other windows use.
+
+- **The TabControl is still the page host, with its strip hidden** (`TabControl#Tabs /template/ ItemsPresenter#PART_ItemsPresenter`).
+  Every page is created and shown as before (Solvers still discovers when first shown), and `SelectTab`, the docs fixtures and
+  the tests that bracket a page by its `<TabItem Header=…>` all kept working. `SettingsView.Topics` must list the TabItems'
+  headers in order; `RevisionControlSettingsTests.TheTopicListChoosesThePageAndTheStripIsHidden` holds it.
+- **The list's `SelectionChanged` fires inside `InitializeComponent`**, before the `Tabs` field is assigned — a NullReference
+  at construction. The handler returns until both fields exist.
+- **A search highlight cannot be a `Background` style.** Fluent's CheckBox and ComboBox templates paint their own parts per
+  state, so the class style showed on text blocks only. The mark is a tinted Border on the adorner layer, which covers every
+  control alike and moves nothing; an outline on it did not draw, so it is a tint alone.
+- Search reads each control's own text, a combo box's entries and its tooltip, over the LOGICAL tree, since an unshown page
+  has no visual tree. A TextBlock a template made from a string content is skipped, so a check box counts once.
+- `DocGen --page` refuses a page citing a figure that has never been captured, so settings.html waits for a figure run
+  (`settings-copy-export` and `settings-layout` are new, and every Settings figure now shows the topic list).

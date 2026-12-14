@@ -52,7 +52,7 @@ public static class WindowCapture
     public const string MenuToolTip = "Copies this window as a picture";
 
     /// <summary>The Settings line that changes how a 3D view is drawn, as a note names it.</summary>
-    public const string ThreeDSettingPath = "Settings ▸ General ▸ Copy Window & Copy as Vector ▸ 3D views";
+    public const string ThreeDSettingPath = "Settings ▸ Copy / Image Export ▸ 3D Views ▸ Draw as";
 
     /// <summary>A second request this soon after one is the same key press reaching two handlers (a menu's key
     /// equivalent and the window's own), and is dropped.</summary>
