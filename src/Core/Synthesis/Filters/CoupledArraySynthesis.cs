@@ -209,6 +209,21 @@ public static class CoupledArraySynthesis
     internal static ParameterRefusalException Refuse(string code, string template, params (string Name, object? Value)[] args)
         => new(Diagnostic.Create("synthesis.mcla." + code, DiagnosticSeverity.Error, template, args));
 
+    /// <summary>
+    /// The electrical length the grounding via under strip <paramref name="k"/>'s short adds to it at
+    /// <paramref name="omega"/>: a short through the via's inductance (a VIAGND on the board, its default drill,
+    /// <see cref="ViaFormulas.GoldfarbPucelInductance"/>) is a short atan(ωL·Y)/β further on, Y and β the strip's own with
+    /// its neighbours grounded. On a 1.6 mm board it is a fifth of a 45° combline resonator; the strips are drawn that
+    /// much shorter, so the via completes them.
+    /// </summary>
+    internal static double ViaLength(MultiLineSection section, int k, double omega, MicrostripSubstrate sub)
+    {
+        double lv = ViaFormulas.GoldfarbPucelInductance(sub.HMeters, ComponentModelFactory.DefaultViaDrillMeters / 2);
+        double y = C0 * Math.Sqrt(section.C0[k, k] * section.C[k, k]);
+        double beta = omega * Math.Sqrt(section.C[k, k] / section.C0[k, k]) / C0;
+        return Math.Atan(omega * lv * y) / beta;
+    }
+
     internal static string Mm(double m) => (m * 1e3).ToString("0.######", CultureInfo.InvariantCulture) + "mm";
 
     internal static string Pf(double f) => (f * 1e12).ToString("0.######", CultureInfo.InvariantCulture) + "pF";
@@ -274,7 +289,8 @@ public sealed class CoupledArrayInterdigitalRealiser : IFilterRealiser
                 + "smaller h gives the terminating strips room.", ("h", H));
         var (ws, gaps, section) = CoupledArraySynthesis.Fit(ground, mutual, spec.Z0, sub, cancel: cancel);
         int mid = ws.Length / 2;
-        double l = CoupledArraySynthesis.C0 / Math.Sqrt(section.Modes.Eeff.Average()) / (4 * f0) - CoupledArraySynthesis.Extension(ws[mid], sub);
+        double l = CoupledArraySynthesis.C0 / Math.Sqrt(section.Modes.Eeff.Average()) / (4 * f0) - CoupledArraySynthesis.Extension(ws[mid], sub)
+                 - CoupledArraySynthesis.ViaLength(section, mid, 2 * Math.PI * f0, sub);
         var a = new CoupledArraySpec(ws, gaps, l, CoupledArrayForm.Interdigital, CoupledArrayFeed.Coupled, null, 0, 0,
             [.. Enumerable.Repeat(CoupledArrayPlan.DefaultC, ws.Length)]);
         return new FilterRealisation(ComponentModelFactory.CoupledArrayTypeName, CoupledArraySynthesis.Parameters(a), CoupledArraySynthesis.Sites(a, sub),
@@ -373,6 +389,14 @@ public sealed class CoupledArrayComblineRealiser : IFilterRealiser
             return ye * (yt + Complex.ImaginaryOne * ye * t2) / (ye + Complex.ImaginaryOne * yt * t2);
         }
         c[0] = c[n - 1] = c[0] - (AtEnd(1 / spec.Z0) - AtEnd(0)).Imaginary / omega;
+        // Lengths so far are electrical, from an ideal short; each strip's via is part of it, so the drawn strip and the
+        // tap's distance from its short are that much shorter.
+        double via = CoupledArraySynthesis.ViaLength(section, n / 2, omega, sub);
+        l -= via;
+        tap -= CoupledArraySynthesis.ViaLength(section, 0, omega, sub);
+        if (!(tap > 0))
+            throw CoupledArraySynthesis.Refuse("via", "The end resonators' tap would sit inside their grounding via; a "
+                + "narrower band, or a thinner board, puts it on the strip.");
         double wf = LadderPlan.Width(spec.Z0, f0, sub);
         var a = new CoupledArraySpec(ws, gaps, l, CoupledArrayForm.Combline, CoupledArrayFeed.Tapped, null, tap, wf, c);
         var p = CoupledArraySynthesis.Parameters(a);

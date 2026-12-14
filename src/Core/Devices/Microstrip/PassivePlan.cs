@@ -11,7 +11,16 @@ namespace CircuitRF.Core.Devices.Microstrip;
 /// otherwise).
 /// </summary>
 public sealed record MicrostripSubstrate(
-    double HMeters, double TMeters, double EpsR, double SigmaSPerM, double TanD, double RoughnessMeters = 0.0);
+    double HMeters, double TMeters, double EpsR, double SigmaSPerM, double TanD, double RoughnessMeters = 0.0)
+{
+    /// <summary>The narrowest strip the process makes on the signal layer (its DRC minimum width), 0 when unknown. The
+    /// electrical models ignore it; a synthesis that sizes copper keeps to it.</summary>
+    public double MinWidthMeters { get; init; }
+
+    /// <summary>The narrowest gap between two strips the process makes on the signal layer (its DRC minimum spacing), 0
+    /// when unknown. As <see cref="MinWidthMeters"/>.</summary>
+    public double MinSpacingMeters { get; init; }
+}
 
 /// <summary>
 /// One piece of a planned passive: an EXISTING microstrip part, placed. The model stamps it through that

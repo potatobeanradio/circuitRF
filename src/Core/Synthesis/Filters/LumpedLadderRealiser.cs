@@ -60,6 +60,47 @@ public sealed class LumpedLadderRealiser : IFilterRealiser
         return new FilterRealisation(ComponentModelFactory.LadderTypeName, parameters, sites, notes);
     }
 
+    /// <summary>A chip inductor's own capacitance across it, and a chip capacitor's own inductance: what sets each one's
+    /// self-resonance. Typical of 0402 and 0603 parts.</summary>
+    public const double PartCapacitance = 0.15e-12, PartInductance = 0.5e-9;
+
+    /// <summary>The smallest parts that hold their values against their own pads: an inductor about twice its pads'
+    /// inductance, a capacitor about three times their capacitance.</summary>
+    public const double SmallestL = 1e-9, SmallestC = 0.3e-12;
+
+    /// <summary>
+    /// The first part out of a chip part's reach at the band's centre (a lowpass's or highpass's cutoff), as a refusal; null
+    /// when every part is in reach. A part is in reach when it is no smaller than <see cref="SmallestL"/> or
+    /// <see cref="SmallestC"/> and the band is under half its self-resonance (<see cref="PartCapacitance"/>,
+    /// <see cref="PartInductance"/>), where it is still within a third of its value.
+    /// </summary>
+    private static Diagnostic? OutOfReach(LumpedLadder ladder, FilterSpec spec)
+    {
+        double w = 2.0 * Math.PI * spec.CentreHz;
+        string advice = spec.Band == FilterBand.Bandpass
+            ? "A wider band, or a lower one, gives values in reach; a narrow one wants a coupled-resonator filter."
+            : "A lower cutoff gives values in reach.";
+        static string F(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
+        foreach (var part in ladder.Arms.SelectMany(a => a.Parts))
+        {
+            bool l = part.Role == PlanSiteRole.L;
+            string value = l ? $"{F(part.Value * 1e9, "0.###")} nH inductor" : $"{F(part.Value * 1e12, "0.###")} pF capacitor";
+            double smallest = l ? SmallestL : SmallestC;
+            if (part.Value < smallest)
+                return Diagnostic.Create("synthesis.proto.out-of-reach", DiagnosticSeverity.Error,
+                    "Lumped ladder: a {value} is under the {min} a chip part holds its value to against its own pads. {advice}",
+                    ("value", value), ("min", l ? $"{F(SmallestL * 1e9, "0.#")} nH" : $"{F(SmallestC * 1e12, "0.#")} pF"),
+                    ("advice", advice));
+            double srf = 1.0 / (2.0 * Math.PI * Math.Sqrt(part.Value * (l ? PartCapacitance : PartInductance)));
+            if (spec.CentreHz <= srf / 2.0) continue;
+            return Diagnostic.Create("synthesis.proto.out-of-reach", DiagnosticSeverity.Error,
+                "Lumped ladder: a chip {value} resonates by itself near {srf} GHz, so at {f} GHz it is no longer the part "
+              + "its value says. {advice}",
+                ("value", value), ("srf", F(srf / 1e9, "0.##")), ("f", F(spec.CentreHz / 1e9, "0.###")), ("advice", advice));
+        }
+        return null;
+    }
+
     private static (LumpedLadder? Ladder, Diagnostic? Why) Try(FilterSpec spec)
     {
         if (spec.Band == FilterBand.Bandstop)
@@ -68,7 +109,8 @@ public sealed class LumpedLadderRealiser : IFilterRealiser
         try
         {
             bool zeros = spec.Response is FilterResponse.Elliptic or FilterResponse.InvChebyshev;
-            return (LumpedLadder.For(spec, seriesFirst: spec.Band == FilterBand.Highpass && !zeros), null);
+            var ladder = LumpedLadder.For(spec, seriesFirst: spec.Band == FilterBand.Highpass && !zeros);
+            return (ladder, OutOfReach(ladder, spec));
         }
         catch (ParameterRefusalException e) when (e.Diagnostic is not null)
         {

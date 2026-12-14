@@ -53,12 +53,22 @@ public abstract class LadderRealiser : IFilterRealiser
                 "{name}: one of its lines is an impedance no width on this substrate gives ({why}).", ("name", Name),
                 ("why", e.Message));
         }
+        // A line wider than 10·H is past MLIN's own fit, and a filter drawn with one is a shape the bench cannot vouch for.
+        double widest = sections.Max(x => x switch { LadderLine l => l.W, LadderStub b => b.W, _ => 0.0 });
+        if (widest > LadderSteppedImpedanceRealiser.WidestOverH * substrate.HMeters * 1.0001)
+            throw Refuse("synthesis.ladder.too-wide",
+                "{name}: it needs a line {w} mm wide, past the 10·H ({hi} mm) a microstrip line is modelled to on this board. "
+              + "A wider band, or a thicker board, keeps its lines in reach.", ("name", Name), ("w", Fmt(widest * 1e3)),
+                ("hi", Fmt(LadderSteppedImpedanceRealiser.WidestOverH * substrate.HMeters * 1e3)));
+        // The plan's own sites: a shorted stub's end is a via site, which the bench and Place ground.
+        SiteValue[] sites = [.. LadderPlan.Build(sections, spec.Z0, f, substrate).Plan.Sites
+            .Select(x => new SiteValue(x.Role.ToString(), x.PinA, x.PinB, x.Value ?? 0))];
         return new FilterRealisation(ComponentModelFactory.LadderTypeName, new Dictionary<string, string>
         {
             ["Sections"] = LadderPlan.Format(sections),
             ["Z0"] = spec.Z0.ToString("0.######", CultureInfo.InvariantCulture) + " Ohm",
             ["F"] = (f / 1e9).ToString("0.#########", CultureInfo.InvariantCulture) + " GHz",
-        }, [], [.. Notes, .. WidthNote(sections, substrate)]);
+        }, sites, [.. Notes, .. WidthNote(sections, substrate)]);
     }
 
     /// <summary>A note when a line or stub is narrower than <see cref="LadderSteppedImpedanceRealiser.NarrowestOverH"/>·H
@@ -112,10 +122,10 @@ public sealed class LadderSteppedImpedanceRealiser : LadderRealiser
     }
 
     /// <summary>The low and high impedances: those given, or MLIN's at <see cref="WidestOverH"/> and
-    /// <see cref="NarrowestOverH"/> at F.</summary>
+    /// <see cref="NarrowestOverH"/> (or the board's minimum width, when wider) at F.</summary>
     internal static (double Low, double High) Impedances(double? zLow, double? zHigh, double f, MicrostripSubstrate s)
         => (zLow ?? BranchLinePlan.Line(WidestOverH * s.HMeters, s).LineParameters(f).Z0,
-            zHigh ?? BranchLinePlan.Line(NarrowestOverH * s.HMeters, s).LineParameters(f).Z0);
+            zHigh ?? BranchLinePlan.Line(Math.Max(NarrowestOverH * s.HMeters, s.MinWidthMeters), s).LineParameters(f).Z0);
 }
 
 /// <summary>The open-stub lowpass, Richards and Kuroda (<see cref="LadderSynthesis.KurodaStubs"/>).</summary>

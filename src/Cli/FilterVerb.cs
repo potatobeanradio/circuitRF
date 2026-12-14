@@ -143,7 +143,7 @@ internal static class FilterVerb
         if (output is null && (pcell is null || toSchematic || em)) return JsonRun.Fail(CliDiagnostics.FilterOutputRequired());
 
         FilterRealisation realisation;
-        try { realisation = chosen.Realise(spec, substrate); }
+        try { realisation = FilterSynthesisService.Realise(chosen, spec, substrate); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { return JsonRun.Fail(CliDiagnostics.FilterRealiserRefused(chosen.Name, ex.Message)); }
 

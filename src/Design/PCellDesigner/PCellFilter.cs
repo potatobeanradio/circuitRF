@@ -191,7 +191,7 @@ public static class PCellFilter
                 rows[p.Name] = p.Unit.Length > 0 ? $"{e} {p.Unit}" : e;
         }
         if (!ComponentTypeRegistry.TryParseCode(ComponentModelFactory.CoupledResonatorTypeName, out var mcrc, out _) || part.Symbol != mcrc)
-            return No($"{name}'s {PartName} is not an MCRC: polish corrects hairpins and open loops in a row.");
+            return No($"{name}'s {PartName} is not an MCRC: a cell's polish tunes a coupled-resonator filter's lengths, gaps and tap.");
         var realisation = new FilterRealisation(ComponentModelFactory.CoupledResonatorTypeName, rows, [], []);
         if (FilterPolish.Refusal(realisation) is { } refusal) return No(refusal.Message);
 

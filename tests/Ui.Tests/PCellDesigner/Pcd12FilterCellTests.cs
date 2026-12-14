@@ -40,6 +40,7 @@ public class Pcd12FilterCellTests(Xunit.Abstractions.ITestOutputHelper output)
         var vm = new FilterDesignerViewModel(null, realisers: [Realiser], technology: ws.Tech) { WorkspaceRoot = () => ws.Root };
         string? opened = null;
         vm.OpenDesigner = (cell, _) => opened = cell;
+        (vm.F1, vm.F2) = ("2.2 GHz", "2.6 GHz");   // Spec, not the Designer's default
         await vm.Realising;
         Assert.True(vm.MakePCellCommand.CanExecute(null), vm.MakePCellTip);
         vm.MakePCellCommand.Execute(null);

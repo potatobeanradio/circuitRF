@@ -579,14 +579,19 @@ Designer is.
   - The button is greyed, its tooltip giving the reason, where `FilterEmService.Refusal` refuses: the bench's background
     task runs the service's own checks before anything is meshed (the drawing, its pins, each site's port). With no
     substrate the tooltip says so.
-- **Polish** runs `FilterPolish.Run` (§6c, three passes on the bench) on a worker. It is enabled where
-  `FilterPolish.Refusal` passes: hairpins and open loops in a row.
+- **Polish** runs `FilterPolish.Run` (§6c) on a worker. It is enabled for a bandpass realisation with dimensions to tune
+  (`FilterPolish.Refusal`); a lowpass, highpass or bandstop has no coupling matrix to tune to.
   - The polished part replaces the realiser's entry in the kept realisations. The plot, the metrics, What Place writes
     and Place all take it, and selecting the realiser again gives it.
   - The status line gives the worst return loss across the band before and after.
 - **Calibrate from EM**, once the realisation has an EM run: one polish pass with the EM response in place of the
   bench's (`Run`'s `response`), so the curves are corrected at the EM output, then the corrected part on EM. It starts
   from the `PolishAim` the part was solved for, so it builds on a polish rather than undoing it. One pass per click.
+- **Examples.** `FilterExamples.For(name)` (`src/Design/Filters/`) lists each realiser's specifications, best first, each
+  measured on both shipped boards (§6c). While the specification is still the Designer's own, picking a realiser loads
+  the first of its examples the board builds (`PickExampleAsync`, through the kept realisations) and polishes it once,
+  as on opening. Editing any field ends it. Where the board builds none, the specification stays and the status gives
+  the first example's refusal.
 - **Tools ▸ Filter Designer…** (both menu surfaces) opens it on no part: the default specification, every family. Place
   targets the schematic active when it opened, and its technology gives the substrate, else the workspace's default.
   Opened with no schematic, Place asks the workspace at the click (`WorkspaceViewModel.FilterPlaceTarget`): the schematic
@@ -767,12 +772,19 @@ edge-coupled or zig-zag chain, which has no k or Qe to measure), `out-of-curve`.
   realised MCRC until the matrix its bench extracts to is the synthesised one. It sits beside `FilterSynthesisService`,
   whose bench it runs.
 
-**Off the samples.** These need no model:
+**Off the lossless response.** The matrix the fit below extracts, run with no loss (`CouplingMatrix.Response` at Qu = ∞)
+over the samples' frequencies, gives the following. The fit itself evaluated at s = −δ + jω is the same response for an
+ideal filter, but off the axis it amplifies the fit's error on a real one: a polished hairpin whose every matrix entry
+passed read 1 dB of ripple that way.
 - the band, where |S21| is within the ripple of its peak (3 dB for a response without a ripple), each edge interpolated
   linearly in dB; its centre √(f1·f2) and its width f2 − f1;
 - the ripple, |S21|'s peak less its lowest across the spec's band;
-- the worst return loss across the spec's band;
-- the insertion loss at the spec's centre.
+- the worst return loss across the spec's band.
+
+Read off the lossy samples, a filter tuned exactly to its synthesis fails all four on a real board: the passband sags
+toward its edges, so the band narrows, the ripple grows and the return loss falls (the Designer's own ideal at the
+board's Qu did). The loss is reported, not checked: the insertion loss, read off the samples at the spec's centre, and the
+unloaded Q.
 
 **The fit.** The samples within ω = ±3 of the band (`Window`), with ω = (f/f0 − f0/f)/FBW. S11 = F/E and S21 = P/E
 share E, monic of degree N; F is of degree N, and P of the spec's count of transmission zeros. They are fitted over
@@ -845,10 +857,50 @@ three passes, against the lossless prototype's 16.4 dB; the passes give 14.2, 15
 
 The three passes take about 25 s, most of it in `FromCouplings`.
 
+The return losses above were read off the lossy samples. Since 2026-12-13 the checks read the extracted matrix's lossless
+response instead, and Polish keeps the pass with the best of that. On the Designer's default since then, a three-pole
+0.1 dB Chebyshev from 2.35 to 2.45 GHz, the coupled-feed hairpin passes every check after one Polish, in about 3 s.
+
+**Tuning every family (2026-12-13).** The passes above need curves to re-solve, so they serve only hairpins and open
+loops. After them, or alone for every other bandpass realiser, `Tune` adjusts the dimensions themselves against the
+bench: damped Gauss-Newton on their logarithms, the residual each resonator's extracted self-coupling and each target
+coupling's |M| less the target's. The Jacobian is by finite differences, its columns solved in parallel, with Broyden
+updates between them.
+- **The knobs** (`Knobs`): an MCRC's `L`k, `S`k and `Tap`; an MCLA's `L`, `S[k]`, `Tap` and either its `C[k]`
+  (combline, with the C site each loads) or its `W[k]` (interdigital); an MLAD's section widths, lengths and gaps and its
+  site parts' values.
+- **Symmetry first.** Mirror-image knobs that start equal move together; if that does not settle it, each moves alone,
+  for a drawing that is not quite its own mirror image.
+- **A correction, not a redesign.** Lengths stay within ±10 % of where they started, gaps and taps within a factor of
+  two, widths within a third and part values within a factor of two, and no gap or width goes under the board's minimum
+  (`MicrostripSubstrate.MinSpacingMeters`, `MinWidthMeters`). Unbounded, it found an interdigital with 22 µm gaps.
+- **Budget**: 60 solves a phase and 20 s; the step kept is one the board can make, then the fewest failed checks, then the
+  best return loss.
+
+**What each realiser builds (2026-12-13).** Each realiser's example (§6) was chosen by realising and polishing a grid of
+specifications on the shipped 20 mil RO4350B and on 1.6 mm FR-4, both with 6 mil rules:
+
+| Realiser | Example | RO4350B | FR-4 |
+|---|---|---|---|
+| Hairpin, coupled feed | 3 % or 4 % at 2.4 GHz | passes (2.37–2.43 GHz, 5.0 dB) | passes (2.35–2.45 GHz, 6.7 dB) |
+| Hairpin, tapped feed | 2.3–2.5 GHz | passes, 1.5 dB | refuses: Qe out of the tap's reach |
+| Open loop, inline | 2.35–2.45 GHz | passes, 3.1 dB | refuses: the tap lands on a corner |
+| Edge-coupled, zig-zag | 5.7–5.9 GHz | pass, 2.7 and 2.8 dB | pass, 6.6 and 7.4 dB |
+| Combline | 2.3–2.5 GHz | passes, 1.0 dB | passes, 0.9 dB |
+| Shorted stub | 2.0–2.8 GHz | passes, 0.3 dB | refuses: stubs wider than long |
+| Lumped ladder | 100–150 MHz | passes | passes |
+
+The interdigital refuses on RO4350B (its terminating lines' gap is about 0.1 mm at every band tried) and lands far from
+its band on FR-4, which Polish does not recover within its budget; the stepped-impedance hairpin's feed gap is under the
+rule on RO4350B and its centre section shorter than its fold on FR-4; the end-coupled line's gaps couple too weakly at
+6 mil. None of these has an example. The lowpass and bandstop examples build within the rules and are judged by the plot.
+
 **Refusals.** `synthesis.extract.*`: `band` (not a bandpass), `lengths` (the sample counts differ), `target` (a target
-not N+2 square), `samples` (too few samples within the window, or under two in the band). `synthesis.polish.form`: not
-an MCRC of hairpins or open loops in a row. Cohn's chains have no k or Qe to re-solve, the cross square realises only
-|k14|, and MCLA is closed form (§7).
+not N+2 square), `samples` (too few samples within the window, or under two in the band). `synthesis.polish.form`: a
+part with nothing to tune. `synthesis.fab` (`FilterSynthesisService.Realise`): a strip or gap under the board's minimum,
+named. `synthesis.ladder.too-wide`: a ladder line past 10·H; `synthesis.ladder.junctions-overlap`: a shorted stub as wide
+as it is long. `synthesis.proto.out-of-reach`: a lumped part under 1 nH or 0.3 pF, or used above half its
+self-resonance.
 
 **Tests.**
 - `tests/Core.Tests/Synthesis/FilterExtractionTests.cs`:

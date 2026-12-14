@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
@@ -12,6 +14,7 @@ using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.PCells;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Diagnostics;
 using CircuitRF.Engine;
 using NumFlat;
 using RfCore;
@@ -26,14 +29,87 @@ namespace CircuitRF.Design.Filters;
 /// </summary>
 public static class FilterSynthesisService
 {
-    /// <summary>The microstrip substrate between <paramref name="signal"/> and <paramref name="ground"/> (the stack's own
-    /// defaults when null), as a run resolves it; null, with why, when the technology has none.</summary>
+    /// <summary>
+    /// The microstrip substrate between <paramref name="signal"/> and <paramref name="ground"/> (the stack's own defaults
+    /// when null), as a run resolves it, with the signal layer's DRC minimum width and spacing, or
+    /// <see cref="StandardPcbMinimum"/> where the technology states none; null, with why, when the technology has none.
+    /// </summary>
     public static MicrostripSubstrate? Substrate(Technology? technology, string? signal, string? ground, out string? refusal)
     {
         var (s, failure, _) = SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(signal, ground));
         refusal = failure?.Reason;
-        return s is null ? null
-            : new MicrostripSubstrate(s.HeightMeters, s.ThicknessMeters, s.RelativePermittivity, s.ConductivitySPerM, s.LossTangent);
+        if (s is null) return null;
+        double Rule(DrcRuleKind kind) => technology!.DrcRules
+            .Where(r => r.Kind == kind && r.Layer == s.SignalLayer && r.RegionA is null && r.ValueDbu > 0)
+            .Select(r => r.ValueDbu * 1e-6 / LayoutUnits.DefaultDbuPerMicron).DefaultIfEmpty(StandardPcbMinimum).Max();
+        return new MicrostripSubstrate(s.HeightMeters, s.ThicknessMeters, s.RelativePermittivity, s.ConductivitySPerM, s.LossTangent)
+        {
+            MinWidthMeters = Rule(DrcRuleKind.MinWidth),
+            MinSpacingMeters = Rule(DrcRuleKind.MinSpacing),
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="realiser"/>'s realisation of <paramref name="spec"/> on <paramref name="substrate"/>, refused as the
+    /// realiser refuses and also when the board cannot make it (<see cref="FabRefusal"/>): what the Filter Designer and
+    /// <c>circuitrf filter</c> offer.
+    /// </summary>
+    public static FilterRealisation Realise(IFilterRealiser realiser, FilterSpec spec, MicrostripSubstrate? substrate,
+        CancellationToken cancel = default)
+    {
+        var r = realiser.Realise(spec, substrate, cancel);
+        if (substrate is not null && FabRefusal(r, substrate) is { } why)
+            throw new ParameterRefusalException(Diagnostic.Create("synthesis.fab", DiagnosticSeverity.Error,
+                "{name}: {why}", ("name", realiser.Name), ("why", why)));
+        return r;
+    }
+
+    /// <summary>The minimum width and spacing taken for a board whose technology states none, and for no technology: a
+    /// standard PCB process's 6 mil (0.1524 mm).</summary>
+    public const double StandardPcbMinimum = 152.4e-6;
+
+    /// <summary>
+    /// Why <paramref name="realisation"/> cannot be made on <paramref name="substrate"/>'s process, or null: the first
+    /// strip narrower than its minimum width or gap narrower than its minimum spacing, as the part states them (an MCRC's
+    /// widths and gaps, an MCLA's strips and gaps, an MLAD's lines, stubs and gaps). A design that breaks its board's
+    /// rules is not a design for that board, however well it simulates.
+    /// </summary>
+    public static string? FabRefusal(FilterRealisation realisation, MicrostripSubstrate substrate)
+    {
+        foreach (var (what, meters, isGap) in Dimensions(realisation))
+        {
+            double min = isGap ? substrate.MinSpacingMeters : substrate.MinWidthMeters;
+            if (min > 0 && meters < min * (1 - 1e-9))
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"its {what} is {meters * 1e3:0.###} mm, under this board's minimum {(isGap ? "spacing" : "width")} of {min * 1e3:0.###} mm.");
+        }
+        return null;
+    }
+
+    /// <summary>Every strip width and gap <paramref name="r"/> states, in metres, each with what it is and whether it is a
+    /// gap.</summary>
+    public static IEnumerable<(string What, double Meters, bool IsGap)> Dimensions(FilterRealisation r)
+    {
+        static double? Mm(string text) => text.EndsWith("mm", StringComparison.Ordinal)
+            && double.TryParse(text[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v * 1e-3 : null;
+        foreach (var (key, text) in r.Parameters)
+        {
+            if (Mm(text) is not { } m || m <= 0) continue;
+            if (Regex.IsMatch(key, @"^(W|Wc|Wf|W\[\d+\])$")) yield return ($"strip width {key}", m, false);
+            else if (Regex.IsMatch(key, @"^(S\d+|Sx|Gap|S\[\d+\])$")) yield return ($"gap {key}", m, true);
+        }
+        if (r.Parameters.TryGetValue("Sections", out var sections))
+        {
+            int i = 0;
+            foreach (string section in sections.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                i++;
+                string kind = section.Split('(')[0].Trim();
+                foreach (Match f in Regex.Matches(section, @"\b(W|W1|W2|S)=([0-9.eE+-]+)(?=mm|[,)\s])"))
+                    if (double.TryParse(f.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) && mm > 0)
+                        yield return (f.Groups[1].Value == "S" ? $"{kind} {i}'s gap" : $"{kind} {i}'s width", mm * 1e-3, f.Groups[1].Value == "S");
+            }
+        }
     }
 
     /// <summary>The realised part as a palette drop makes it, each row the realisation states set to its value. A value

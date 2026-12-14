@@ -5588,3 +5588,51 @@ own G at the bias. Three findings shaped it:
 section found a key from a later model's section whenever the first lacked it. Any key one model sets and another
 does not (`temperature`, `celsius`, `defaults`, `arguments`) could leak forward. It now returns the object's own
 extent. Gate: `verify-centry.py`'s thermal checks, whose map sets different thermal keys per model.
+
+## Filter extraction: the spec checks judged the board's loss as mistuning (2026-12-13)
+
+**`FilterExtraction.Extract` read the centre, bandwidth, ripple and return loss off the lossy samples** and held them to
+the lossless spec within 2 %. On a real board (Qu ≈ 111 on the shipped 20 mil stack) the passband sags toward its edges,
+so a filter tuned exactly to its synthesis failed all four; the Filter Designer's own ideal-at-Qu curve would have too.
+The Designer opened on 9 of 11 checks failing, and no realiser on no spec surveyed passed. The four now come from the
+extracted matrix run with no loss (`CouplingMatrix.Response` at Qu = ∞); the loss stays reported as the insertion loss
+and Qu, with no verdict. Gate: `FilterExtractionTests.AnIdealChebyshev_ShowsItsSpec(111)`.
+
+**Do not take the loss out by evaluating the fit at s = −δ + jω.** It is the same response for an ideal filter (the gate
+above passes either way), but off the axis it amplifies the rational fit's error on a real one: a polished hairpin whose
+every matrix entry and return loss passed read 1 dB of ripple and a 17 MHz band that way. The matrix is consistent with the
+matrix checks by construction.
+
+**What the same survey found, and what became of it (2026-12-13):**
+- **Shorted stubs and arrays ignored their grounding vias.** A shorted end is a VIAGND on the bench and on Place, a short
+  through ~0.5 nH on 1.6 mm, which a line reaches atan(ωL·Y) further on: the combline on FR-4 landed at 2.1 GHz for 2.4.
+  The combline's and interdigital's strips are now drawn that much shorter (`CoupledArraySynthesis.ViaLength`), and a
+  shorted ladder stub likewise (`LadderSynthesis.ViaAngle`). Tests that ground those pins on node 0 no longer describe the
+  part, so `CoupledArraySynthesisTests` and `LadderRealiserTests` ground them through a VIAGND too.
+- **The ladder realisations had no via sites at all**, so a shorted stub floated on the bench and on Place; they carry the
+  plan's sites now.
+- **Shorted-stub lengths ran from junction centres**, while MTEE/MCROSS draw a stub from its through line's edge and a line
+  between stub edges: on FR-4 a 12 mm wide stub on a 4.8 mm line landed 20 % low. Drawn to those planes now
+  (`JunctionPlanes`); a stub as wide as it is long is refused, as no junction model describes it.
+- **Polish and the fab check never read a ladder's dimensions**: their patterns wanted `W=1.2,` where `LadderPlan.Format`
+  writes `W=1.2mm,`. Every MLAD went untuned and unchecked.
+- **The lumped ladder's reach was a reactance window, Z0/10 to 5·Z0**, which refused a 3 pF capacitor at 180 MHz and every
+  5-pole elliptic. It is now what limits a chip part: under 1 nH or 0.3 pF its pads rival it, and above half its
+  self-resonance (0.15 pF across an inductor, 0.5 nH in a capacitor) it is no longer its value. At 2.4 GHz the pads and
+  vias of a 1 nH part still detune a third-of-an-octave filter beyond what its values can absorb; at VHF it passes.
+- **The ripple check was four times stricter than return loss**: 2 % on 0.1 dB is 0.002 dB, while 2 % on 16.43 dB is
+  0.33 dB. It now passes the ripple whose return loss is 98 % of the spec's (0.108 dB for 0.1 dB).
+- **An unbounded tuner makes unbuildable filters.** The first Polish for every family found an interdigital with 22 µm gaps,
+  asymmetric strips and a 0.1 mm strip; it is bounded around the synthesis and floored at the board's rules (`FilterPolish`).
+
+**Still open:** the interdigital on 1.6 mm FR-4 lands far from its band (17.8 dB loss at 2.4 GHz, 8 % wide) and Polish does
+not recover it in 20 s; on 20 mil RO4350B its terminating lines need a 0.1 mm gap. The stepped-impedance hairpin refuses on
+both shipped boards. Neither has a Designer example (`FilterExamples`).
+
+**With no technology the Designer had nothing that could build the default.** Every microstrip realiser refused for want of a
+substrate, leaving the lumped LC ladder, whose MLAD body then ran on the part's built-in default board anyway (εr 4.4,
+1.6 mm) and whose pads swamp a 4 % ladder's 0.048 pF series capacitor: 11 of 11 checks failed, with the same six ideal
+parts wired directly giving a perfect response. The Designer now designs on that same default board when there is no
+technology (`FilterDesignerViewModel.NoTechnologyBoard`), which is what `MicrostripSubstrateInjection` leaves a placed part
+on, so the placed part simulates as designed.
+
