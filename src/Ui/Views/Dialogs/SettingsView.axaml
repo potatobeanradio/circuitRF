@@ -413,32 +413,53 @@
                  security setting first and a convenience second, and a user auditing what this
                  binary is permitted to do should find it in one place. -->
             <TabItem Header="Security &amp; Permissions">
+                <!-- Each section in a Border.group box (owner, 2026-12-13). The three views harmonicaRF also hosts
+                     have their own small heading turned off here and take the box's title instead, so harmonicaRF's
+                     dialog, which has no boxes, keeps its headings. -->
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="0">
+                    <StackPanel Spacing="8">
 
                         <!-- External PDKs: which kits may run their own artwork scripts, one row per
                              kit (PCellTrustSettingsView). The controls and their handlers live there,
-                             as the workers' and updates' do below. -->
-                        <dlg:PCellTrustSettingsView/>
+                             as the workers' and updates' do below. Its title is in its own header row,
+                             beside the filter and Clear All. -->
+                        <Border Classes="group">
+                            <dlg:PCellTrustSettingsView/>
+                        </Border>
 
                         <!-- External device workers. The OTHER kind of program a kit can make
                              circuitRF run: pcell-generators.json ships scripts, device-provider.json
                              ships a worker, and until 2026-08-25 only the first of the two asked.
                              Same one-control-two-hosts arrangement as the Updates section below. -->
-                        <dlg:ExternalWorkerSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="External Device Workers"/>
+                                <dlg:ExternalWorkerSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Updates. The controls and their handlers live in UpdateSettingsView so
                              that harmonicaRF's own dialog — which does not use SettingsView at all —
                              hosts the SAME implementation rather than a second copy of it. Both read
                              and write the same two AppPreferences properties; neither owns them. -->
-                        <dlg:UpdateSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Updates"/>
+                                <dlg:UpdateSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
                         <!-- The Verilog-A compiler, LAST on this page (owner, 2026-09-03). It belongs
                              here at all because it names a program circuitRF is permitted to RUN,
                              which is the question this page answers — but it is the one control here
                              that most users never touch (blank means "use PATH"), so it sits below
                              the two that govern what runs without being asked. -->
-                        <dlg:VerilogACompilerSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Verilog-A Compiler"/>
+                                <dlg:VerilogACompilerSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
                     </StackPanel>
                 </ScrollViewer>

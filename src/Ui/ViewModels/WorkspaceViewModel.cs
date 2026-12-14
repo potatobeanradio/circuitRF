@@ -1611,7 +1611,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     // ---- File commands -------------------------------------------------------
 
     [RelayCommand]
-    private async Task NewWorkspace(Window? owner)
+    private Task NewWorkspace(Window? owner) => NewWorkspaceAsync(owner, technologyId: null);
+
+    /// <param name="technologyId">The technology the dialog opens on, or null for the default.</param>
+    private async Task NewWorkspaceAsync(Window? owner, string? technologyId)
     {
         var window = ResolveOwner(owner);
         if (window is null) return;
@@ -1625,13 +1628,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 "Open a new window instead — circuitRF will ask there for the new workspace's name "
                 + "and folder, and this window keeps the run, its progress and its Stop button.",
                 "New Window",
-                NewWorkspaceInNewWindow))
+                () => NewWorkspaceInNewWindow(technologyId)))
             return;
 
         if (HasAnyDirtyWork(includeFloated: false) && !await PromptSaveBeforeClose(window, "creating a new workspace", includeFloated: false))
             return;
 
-        var result = await new NewWorkspaceDialog(_lastWorkspaceParentDir).ShowDialog<NewWorkspaceResult?>(window);
+        var result = await new NewWorkspaceDialog(_lastWorkspaceParentDir, technologyId).ShowDialog<NewWorkspaceResult?>(window);
         if (result is null) return;
 
         var workspaceDir = Path.Combine(result.ParentDir, result.Name);
@@ -9384,16 +9387,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// File ▸ New Workspace's alternative: a second window, already asking for the new workspace's
     /// name and folder. Posted at Background so it lands after the new window's own deferred
     /// <c>ApplyLayoutPreferences</c> — that call REBUILDS the dock, and a New Workspace running
-    /// against a dock that is about to be replaced is the same defect in a smaller box.
+    /// against a dock that is about to be replaced is the same defect in a smaller box. Also Settings ▸
+    /// Technology's Create New Workspace…, which names the technology the dialog opens on.
     /// </summary>
-    private static void NewWorkspaceInNewWindow()
+    internal static void NewWorkspaceInNewWindow(string? technologyId = null)
     {
         var window = App.NewWorkspaceWindow();
         Dispatcher.UIThread.Post(
             () =>
             {
                 if (window.DataContext is WorkspaceViewModel vm)
-                    _ = vm.NewWorkspaceCommand.ExecuteAsync(window);
+                    _ = vm.NewWorkspaceAsync(window, technologyId);
             },
             DispatcherPriority.Background);
     }

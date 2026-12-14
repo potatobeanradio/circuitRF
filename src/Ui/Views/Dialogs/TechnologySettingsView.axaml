@@ -38,6 +38,7 @@
                 <ListBox Name="TechList"
                          SelectionMode="Single"
                          SelectionChanged="OnSelectionChanged"
+                         ContextRequested="OnTechListContextRequested"
                          Padding="2">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="dialogs:TechnologyRowModel">

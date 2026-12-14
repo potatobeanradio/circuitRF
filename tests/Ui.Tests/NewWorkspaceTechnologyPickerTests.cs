@@ -103,7 +103,7 @@ public sealed class NewWorkspaceTechnologyPickerTests
     {
         string src = ReadRepoFile(Path.Combine("src", "Ui", "ViewModels", "WorkspaceViewModel.cs"));
 
-        int methodStart = src.IndexOf("private async Task NewWorkspace(Window? owner)", StringComparison.Ordinal);
+        int methodStart = src.IndexOf("private async Task NewWorkspaceAsync(Window? owner, string? technologyId)", StringComparison.Ordinal);
         Assert.True(methodStart >= 0, "NewWorkspace not found");
         int methodEnd = src.IndexOf("\n    private", methodStart + 1, StringComparison.Ordinal);
         Assert.True(methodEnd > methodStart, "could not find the end of NewWorkspace");

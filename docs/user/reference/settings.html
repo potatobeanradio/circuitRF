@@ -72,7 +72,8 @@ the workspace, and it is the only thing on this dialog that does. Everything els
 Settings…</strong>, <code>⌘</code> <code>,</code> — where that platform's users look for it.</p>
 <p>The dialog is <strong>not modal</strong>. It stays open while you carry on working, so you can change a setting and
 watch what it does without closing anything.</p>
-<p>The topics are listed down the left side; click one to show its page. To find a setting without
+<p>The topics are listed down the left side; click one to show its page. Settings opens on the topic you last looked
+at, until circuitRF quits; after that it opens on General. To find a setting without
 knowing its topic, type in the <strong>Search settings</strong> box above the list. Every setting whose name, choices or
 tooltip holds all the words you type is highlighted on its page, each topic with a match shows how many
 it has, and the topics with none are dimmed. If the page showing has no match, the first topic that has
@@ -628,6 +629,10 @@ here, and you can add your own.</p>
 </tr>
 </tbody>
 </table>
+<p>Right-click a technology in the list for <strong>Set as Default</strong>, <strong>Create New Workspace…</strong>, <strong>Open Folder</strong> and
+<strong>Remove</strong>, which names the technology. <strong>Create New Workspace…</strong> closes Settings and opens a new window, already asking
+for the new workspace with that technology chosen. <strong>Open Folder</strong> shows a technology you added in its folder, or opens
+a process kit's folder; the technologies circuitRF ships are built in and have no folder.</p>
 <p>Selecting a technology shows what it is made of — how many drawing layers it declares, how many
 conductors, dielectrics and vias are in its stackup, what those add up to, how many design rules it
 carries and which units its editors open in. It is enough to tell two boards apart without opening
@@ -1153,6 +1158,11 @@ bitmap of the same picture is put on the clipboard as well, for an application t
 <p>A window holding a large 3D view drawn as lines can take a while to copy. The copy is made in the background, and if
 it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
 <strong>Cancel</strong> to stop it, and nothing is copied.</p>
+<p>Each copy's line in the Messages panel has a <strong>Save to File…</strong> button that saves that copy, independent of what is
+currently on the clipboard, so you can copy several windows and save them afterwards. It saves in the format the copy
+was made in: PNG for <em>Bitmap</em>, otherwise SVG, PDF or EMF. The file name it suggests is the tab name of the document
+that had focus when you copied, or the window's title. Clearing the Messages panel discards the copies its lines were
+holding.</p>
 <table>
 <thead>
 <tr>

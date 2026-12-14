@@ -20,8 +20,9 @@
 
   <StackPanel Spacing="0">
     <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
-      <TextBlock Grid.Column="0" Text="External PDKs — Generated Artwork" FontSize="11" FontWeight="SemiBold"
-                 Opacity="0.55" VerticalAlignment="Bottom"/>
+      <!-- groupTitle: SettingsView's box title, the one host. -->
+      <TextBlock Grid.Column="0" Text="External PDKs — Generated Artwork" Classes="groupTitle" Margin="0"
+                 VerticalAlignment="Center"/>
       <!-- Always present, so nothing in this row moves as kits are cleared: with hundreds of answers
            recorded, finding one kit by scrolling is not a way to find it. Matches the name or the path. -->
       <TextBox Grid.Column="1" Name="FilterBox" Width="200" FontSize="11" Margin="0,0,8,0"
@@ -35,7 +36,10 @@
     <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,0,0,8"
                Text="Kits that draw their cells with their own Python code. circuitRF asks once per kit; change any answer here."/>
 
+    <!-- A faint wash, so the list is set apart from both the Settings box it sits in and the window (owner,
+         2026-12-13): CrfSubCardBrush, the card-inside-a-card shade. -->
     <Border CornerRadius="4" BorderThickness="1" ClipToBounds="True"
+            Background="{DynamicResource CrfSubCardBrush}"
             BorderBrush="{DynamicResource CrfTileBorderBrush}">
       <Panel>
         <TextBlock Name="EmptyText" FontSize="12" Opacity="0.6" Margin="10,10" TextWrapping="Wrap"

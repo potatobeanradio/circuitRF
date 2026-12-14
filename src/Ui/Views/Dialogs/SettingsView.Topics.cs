@@ -59,6 +59,8 @@ public partial class SettingsView
 
     private void BuildTopicList()
     {
+        // Read first: the list keeps a row selected, so adding the first row selects it and records topic 0.
+        int start = LastTopic;
         foreach (var topic in Topics)
         {
             Control icon = topic.Icon is { } kind
@@ -85,8 +87,12 @@ public partial class SettingsView
             TopicList.Items.Add(new ListBoxItem { Content = row, Tag = topic.Title });
         }
         _topicMatches = Enumerable.Repeat(true, Topics.Length).ToArray();
-        TopicList.SelectedIndex = 0;
+        TopicList.SelectedIndex = start;
     }
+
+    /// <summary>The topic last shown, so the next Settings dialog opens on it. For this run of circuitRF only: never
+    /// saved (owner, 2026-12-13).</summary>
+    internal static int LastTopic { get; private set; }
 
     /// <summary>The <see cref="WirebondGlyph"/> drawn in the list's text colour, as the Material icons are.</summary>
     private static Control GlyphIcon()
@@ -117,7 +123,10 @@ public partial class SettingsView
         // Raised while InitializeComponent is still assigning the named fields, before Tabs is set.
         if (Tabs is null || TopicList is null) return;
         if (TopicList.SelectedIndex >= 0 && TopicList.SelectedIndex < Tabs.ItemCount)
+        {
             Tabs.SelectedIndex = TopicList.SelectedIndex;
+            LastTopic = TopicList.SelectedIndex;
+        }
     }
 
     /// <summary>brief-em3d-64 R-em3d64-5b — opens on the topic titled <paramref name="header"/> (the refusal on open's

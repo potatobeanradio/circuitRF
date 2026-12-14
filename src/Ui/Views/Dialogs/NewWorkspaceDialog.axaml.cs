@@ -48,7 +48,9 @@ public partial class NewWorkspaceDialog : Window
 
     public NewWorkspaceDialog() => InitializeComponent();
 
-    public NewWorkspaceDialog(string defaultParentDir) : this()
+    /// <param name="technologyId">The technology to open on in place of the default: Settings ▸ Technology's
+    /// Create New Workspace… on one row.</param>
+    public NewWorkspaceDialog(string defaultParentDir, string? technologyId = null) : this()
     {
         _parentDir = defaultParentDir;
         UpdateSuggestedName();
@@ -69,8 +71,9 @@ public partial class NewWorkspaceDialog : Window
         _techItems = items;
         TechCombo.ItemsSource = items;
 
-        string defaultId = TechnologyCatalog.DefaultId;
-        TechCombo.SelectedItem = items.FirstOrDefault(i => i.Id == defaultId) ?? items[0];
+        string openOn = technologyId ?? TechnologyCatalog.DefaultId;
+        TechCombo.SelectedItem = items.FirstOrDefault(i => string.Equals(i.Id, openOn, StringComparison.OrdinalIgnoreCase))
+                              ?? items.FirstOrDefault(i => i.Id == TechnologyCatalog.DefaultId) ?? items[0];
 
         UpdateView();
         NameBox.Focus();

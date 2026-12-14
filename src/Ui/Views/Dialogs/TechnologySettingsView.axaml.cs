@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Material.Icons;
+using Material.Icons.Avalonia;
 using Avalonia.Platform.Storage;
 using CircuitRF.Ui.Theming;
 
@@ -172,6 +176,71 @@ public partial class TechnologySettingsView : UserControl
     {
         StatusText.Text      = text ?? "";
         StatusText.IsVisible = text is { Length: > 0 };
+    }
+
+    // ── The row menu ─────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A right-click on a technology: Set as Default, Create New Workspace… on it, Open Folder (where this one is) and
+    /// Remove (named, so the menu says which) — the buttons' own actions on that row, selected first so the pane beside the
+    /// list names what the menu acts on (owner, 2026-12-13). One menu,
+    /// filled for the row and opened on the list: MaterialsTableView's pattern, and its summary says why a menu on the
+    /// row template does not work.
+    /// </summary>
+    private void OnTechListContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext
+                is not TechnologyRowModel row) return;
+        e.Handled = true;
+        TechList.SelectedItem = row;
+
+        var items = new List<Control>
+        {
+            MenuItem("Set as Default", MaterialIconKind.StarOutline, !row.IsDefault, () => OnSetDefaultClick(null, new RoutedEventArgs())),
+            MenuItem("Create New Workspace…", MaterialIconKind.FolderPlus, true, () => CreateWorkspaceOn(row)),
+            MenuItem("Open Folder", MaterialIconKind.FolderOpenOutline, FolderOf(row) is not null, () => RevealRow(row)),
+            new Separator(),
+            MenuItem($"Remove {row.Name}", MaterialIconKind.DeleteOutline, row.IsUserInstalled, () => OnRemoveClick(null, new RoutedEventArgs())),
+        };
+
+        RowMenu.ItemsSource = items;
+        RowMenu.Open(TechList);
+    }
+
+    /// <summary>The list's row menu, filled for the row right-clicked.</summary>
+    internal ContextMenu RowMenu { get; } = new();
+
+    private static MenuItem MenuItem(string header, MaterialIconKind icon, bool enabled, Action act)
+    {
+        var item = new MenuItem
+        {
+            Header = header, IsEnabled = enabled,
+            Icon   = new MaterialIcon { Kind = icon, Width = 16, Height = 16 },
+        };
+        item.Click += (_, _) => act();
+        return item;
+    }
+
+    /// <summary>Where a technology is on disk: a process kit's folder, or the .ctech file of one you added (shown
+    /// selected in its folder). Null for one circuitRF ships, which is built in and has no folder.</summary>
+    private static string? FolderOf(TechnologyRowModel row)
+        => row.Entry.IsProcessKit ? row.Entry.KitDir
+         : row.Entry.IsUserInstalled ? row.Entry.FilePath
+         : null;
+
+    private void RevealRow(TechnologyRowModel row)
+    {
+        if (FolderOf(row) is not { } path) return;
+        if (!File.Exists(path) && !Directory.Exists(path)) { Status($"{path} is not there any more."); return; }
+        FileReveal.Reveal(path, ex => Status(ex.Message));
+    }
+
+    /// <summary>A new window asking for a new workspace, its technology already this one. Settings closes as Close
+    /// closes it, keeping what was changed, so the new window is not left behind a dialog.</summary>
+    private void CreateWorkspaceOn(TechnologyRowModel row)
+    {
+        if (TopLevel.GetTopLevel(this) is SettingsView settings) settings.CloseKeepingChanges();
+        CircuitRF.Ui.ViewModels.WorkspaceViewModel.NewWorkspaceInNewWindow(row.Id);
     }
 
     // ── Add ──────────────────────────────────────────────────────────────────

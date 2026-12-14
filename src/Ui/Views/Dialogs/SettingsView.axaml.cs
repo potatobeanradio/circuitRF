@@ -942,7 +942,11 @@ public partial class SettingsView : Window
         Close();
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => CloseKeepingChanges();
+
+    /// <summary>What Close does. Also a page's action that goes on elsewhere, such as Technology's Create New
+    /// Workspace…, which opens a new window.</summary>
+    internal void CloseKeepingChanges()
     {
         // Persist the current active theme as the user preference.
         var activeName = ThemeService.Active.Name;

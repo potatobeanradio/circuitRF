@@ -46,7 +46,8 @@ Settings…**, `⌘` `,` — where that platform's users look for it.
 The dialog is **not modal**. It stays open while you carry on working, so you can change a setting and
 watch what it does without closing anything.
 
-The topics are listed down the left side; click one to show its page. To find a setting without
+The topics are listed down the left side; click one to show its page. Settings opens on the topic you last looked
+at, until circuitRF quits; after that it opens on General. To find a setting without
 knowing its topic, type in the **Search settings** box above the list. Every setting whose name, choices or
 tooltip holds all the words you type is highlighted on its page, each topic with a match shows how many
 it has, and the topics with none are dimmed. If the page showing has no match, the first topic that has
@@ -172,6 +173,11 @@ here, and you can add your own.
 | **Remove** | Stops offering a technology you added, and deletes circuitRF's copy of it. It asks first. Only your own can be removed; the four circuitRF ships cannot. |
 | **Set as Default** | Makes the selected technology the one the New Workspace picker opens pre-selected on. |
 | **Open Folder** | Opens the folder your technologies live in. A `.ctech` copied there by hand is offered exactly as one added here. |
+
+Right-click a technology in the list for **Set as Default**, **Create New Workspace…**, **Open Folder** and
+**Remove**, which names the technology. **Create New Workspace…** closes Settings and opens a new window, already asking
+for the new workspace with that technology chosen. **Open Folder** shows a technology you added in its folder, or opens
+a process kit's folder; the technologies circuitRF ships are built in and have no folder.
 
 Selecting a technology shows what it is made of — how many drawing layers it declares, how many
 conductors, dielectrics and vias are in its stackup, what those add up to, how many design rules it
