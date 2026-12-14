@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="CircuitRF.Ui.Views.Dialogs.ManagePdksDialog"
         Title="Manage Libraries"
         Width="720"
@@ -52,6 +53,7 @@
                          BorderThickness="0"
                          SelectionChanged="OnSelectionChanged"
                          PointerPressed="OnListPointerPressed"
+                         ContextRequested="OnRefListContextRequested"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </Grid>
         </Border>
@@ -76,10 +78,17 @@
                 Padding="10,7"
                 Margin="0,0,0,10">
             <StackPanel Spacing="5">
-                <TextBlock x:Name="ResultHeadline"
-                           Classes="result"
-                           FontSize="11"
-                           TextWrapping="Wrap"/>
+                <!-- Validate's verdict beside its headline: the Messages panel's own glyphs and colours (owner,
+                     2026-12-13) — green check, amber alert, red alert. Hidden for any other action's result. -->
+                <Grid ColumnDefinitions="Auto,*">
+                    <mi:MaterialIcon x:Name="ResultIcon" Grid.Column="0" Width="16" Height="16"
+                                     Margin="0,0,6,0" VerticalAlignment="Top" IsVisible="False"/>
+                    <TextBlock x:Name="ResultHeadline" Grid.Column="1"
+                               Classes="result"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </Grid>
                 <!-- Adding or validating a kit READS it, which on a real one is a few hundred
                      milliseconds of file enumeration and netlist parsing. Without this the dialog
                      simply sat there. Indeterminate: the read has no honest denominator. -->

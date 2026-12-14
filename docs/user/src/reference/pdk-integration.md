@@ -265,6 +265,9 @@ and its part count.
 | **Reveal** | Opens the kit folder in your file manager |
 | **Validate** | Runs the check below on the selected kit |
 
+Right-click a library in the list for **Reveal in Finder** (Explorer on Windows, File Manager on Linux), **Validate**
+and **Remove**, which names the library.
+
 Every action reports in the dialog **and** posts to the Messages pane — the dialog gets dismissed, and
 the record of what you added, removed or validated should outlive it.
 

@@ -181,7 +181,8 @@ public partial class TechnologySettingsView : UserControl
     // ── The row menu ─────────────────────────────────────────────────────────
 
     /// <summary>
-    /// A right-click on a technology: Set as Default, Create New Workspace… on it, Open Folder (where this one is) and
+    /// A right-click on a technology: Set as Default, Create New Workspace… on it, Reveal in Finder (FileReveal.Label, the
+    /// word every right-click menu here uses; where this one is) and
     /// Remove (named, so the menu says which) — the buttons' own actions on that row, selected first so the pane beside the
     /// list names what the menu acts on (owner, 2026-12-13). One menu,
     /// filled for the row and opened on the list: MaterialsTableView's pattern, and its summary says why a menu on the
@@ -198,9 +199,10 @@ public partial class TechnologySettingsView : UserControl
         {
             MenuItem("Set as Default", MaterialIconKind.StarOutline, !row.IsDefault, () => OnSetDefaultClick(null, new RoutedEventArgs())),
             MenuItem("Create New Workspace…", MaterialIconKind.FolderPlus, true, () => CreateWorkspaceOn(row)),
-            MenuItem("Open Folder", MaterialIconKind.FolderOpenOutline, FolderOf(row) is not null, () => RevealRow(row)),
+            MenuItem(FileReveal.Label, MaterialIconKind.FolderSearchOutline, FolderOf(row) is not null, () => RevealRow(row)),
             new Separator(),
-            MenuItem($"Remove {row.Name}", MaterialIconKind.DeleteOutline, row.IsUserInstalled, () => OnRemoveClick(null, new RoutedEventArgs())),
+            // "_" marks a menu's access key and is swallowed; "__" is a literal one.
+            MenuItem($"Remove {row.Name.Replace("_", "__")}", MaterialIconKind.DeleteOutline, row.IsUserInstalled, () => OnRemoveClick(null, new RoutedEventArgs())),
         };
 
         RowMenu.ItemsSource = items;

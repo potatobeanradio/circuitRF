@@ -174,10 +174,11 @@ here, and you can add your own.
 | **Set as Default** | Makes the selected technology the one the New Workspace picker opens pre-selected on. |
 | **Open Folder** | Opens the folder your technologies live in. A `.ctech` copied there by hand is offered exactly as one added here. |
 
-Right-click a technology in the list for **Set as Default**, **Create New Workspace…**, **Open Folder** and
-**Remove**, which names the technology. **Create New Workspace…** closes Settings and opens a new window, already asking
-for the new workspace with that technology chosen. **Open Folder** shows a technology you added in its folder, or opens
-a process kit's folder; the technologies circuitRF ships are built in and have no folder.
+Right-click a technology in the list for **Set as Default**, **Create New Workspace…**, **Reveal in Finder** (Explorer
+on Windows, File Manager on Linux) and **Remove**, which names the technology. **Create New Workspace…** closes Settings
+and opens a new window, already asking for the new workspace with that technology chosen. **Reveal in Finder** shows a
+technology you added in its folder, or opens a process kit's folder; the technologies circuitRF ships are built in and
+have no folder.
 
 Selecting a technology shows what it is made of — how many drawing layers it declares, how many
 conductors, dielectrics and vias are in its stackup, what those add up to, how many design rules it
