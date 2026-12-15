@@ -19,6 +19,9 @@ TestResults/
 # Field pictures for Create from Image (brief-img-12): pictures users bring, never committed. Only the folder's
 # README.md is, which says what goes in each picture folder.
 /testdata/image-sources/*/
+# ABL files circuitRF did not write (brief ABL-1 R-abl-01), never committed. Only the folder's README.md is.
+/testdata/abl-sources/*
+!/testdata/abl-sources/README.md
 # The schematic-picture training data home (brief-iml-1 R-iml1-1) lives OUTSIDE the repository, and every tool in
 # tools/schematic-ml refuses one inside it. This guards the case of someone pointing CRF_ML_DATA in here anyway.
 **/circuitRF-ml-data/

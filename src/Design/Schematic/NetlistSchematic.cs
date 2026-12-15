@@ -60,6 +60,11 @@ public sealed record ExactPlacement
     /// netlist line binds.</summary>
     public IReadOnlyDictionary<string, ExactCell> Cells { get; init; } = new Dictionary<string, ExactCell>();
 
+    /// <summary>Instances drawn as the component given, by instance name: its kind and parameters are kept as they are, and the
+    /// netlist line binds one net per pin it DRAWS, in pin order. For a source that says which component it is (brief ABL-1),
+    /// where the line alone would not: several kinds share one engine type.</summary>
+    public IReadOnlyDictionary<string, ExactPart> Parts { get; init; } = new Dictionary<string, ExactPart>();
+
     /// <summary>Nets drawn without a net label when one connected group of their wires reaches every pin — a net the
     /// source never named, whose name here is only the netlist's handle for it.</summary>
     public IReadOnlySet<string> QuietNets { get; init; } = new HashSet<string>();
@@ -81,6 +86,9 @@ public readonly record struct BoardHint(long X, long Y, double? AxisDeg = null);
 /// <summary>A cell instance an <see cref="ExactPlacement"/> draws: the <c>CellRef</c> it stores and its symbol's pins,
 /// local, in port order.</summary>
 public sealed record ExactCell(string CellRef, IReadOnlyList<(float X, float Y)> Pins);
+
+/// <summary>A component made by the source's reader, and its drawn pins in port order.</summary>
+public sealed record ExactPart(EditableComponent Component, IReadOnlyList<(float X, float Y)> Pins);
 
 /// <summary>
 /// A drawn schematic from a netlist (brief-agent-authoring-overview.md AA-6): every instance placed
@@ -283,6 +291,12 @@ public static class NetlistSchematic
                 if (cell.Pins.Count == inst.NetBindings.Count) items.Add(CellItem(inst, cell));
                 else refusals.Add($"{inst.InstanceName}: its cell's symbol has {cell.Pins.Count} pin(s) and the line binds "
                                 + $"{inst.NetBindings.Count} net(s).");
+                continue;
+            }
+            if (exact is not null && exact.Parts.TryGetValue(inst.InstanceName, out var made))
+            {
+                if (made.Pins.Count == inst.NetBindings.Count) items.Add(new Item { Comp = made.Component, Nets = [.. inst.NetBindings], Local = [.. made.Pins] });
+                else refusals.Add($"{inst.InstanceName}: its symbol has {made.Pins.Count} pin(s) and the line binds {inst.NetBindings.Count} net(s).");
                 continue;
             }
             if (MapInstance(inst, schematicDirectory, out string? why) is { } item) items.Add(item);

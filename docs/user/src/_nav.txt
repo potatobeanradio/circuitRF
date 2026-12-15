@@ -39,6 +39,7 @@ reference/signal-designer.html     | The modulated signal a MOD_Source plays - L
 reference/vias.html                | VIA and VIAGND: a via's L, R and C from the stackup, the formulas, and how they compare with a 3D solve.
 reference/spice-import.html        | Importing a SPICE .model card or .subckt: what is carried, what is not, and why.
 reference/schematic-import.html    | A schematic from another editor as a cell of its own: what becomes a native part, what stays a symbol, and the connectivity check.
+reference/abl-interchange.html    | Importing the cells of an ABL library and writing a schematic to one: what is carried each way, and what each part becomes.
 reference/system-components.html   | The ideal blocks a system diagram is drawn out of, and where passive intermod comes from.
 reference/dynamic-symbols.html     | Components whose symbol changes with their parameters.
 reference/symbol-editor.html       | Drawing and editing a symbol.

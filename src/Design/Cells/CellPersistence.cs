@@ -381,6 +381,13 @@ public sealed class CcellFile
     public string? MatchDesign { get; set; }
 
     /// <summary>
+    /// The library part this symbol-only cell stands for, when an ABL import made it (R-abl-32): what an ABL export writes
+    /// an instance of the cell back as. Null on every other cell, and omitted from the file.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CcellLibraryPart? LibraryPart { get; set; }
+
+    /// <summary>
     /// Where this cell came from, when an importer built it rather than a person drawing it.
     /// <c>WhenWritingNull</c>, so every hand-drawn cell's <c>.ccell</c> stays byte-identical.
     /// </summary>
@@ -507,6 +514,24 @@ public sealed class CcellImportProvenance
     /// WOULD write (same definition?) and against what is on disk now (edited since?).
     /// </summary>
     public string ContentHash { get; set; } = "";
+}
+
+/// <summary>A part of a library that came with no drawing and no model: its library and cell, its pins in the order of the
+/// cell's symbol, and the names of its parameters.</summary>
+public sealed class CcellLibraryPart
+{
+    public string Library { get; set; } = "";
+    public string Cell    { get; set; } = "";
+    public string View    { get; set; } = "";
+    public List<CcellLibraryPin> Pins { get; set; } = [];
+    public List<string> Parameters { get; set; } = [];
+}
+
+public sealed class CcellLibraryPin
+{
+    public string Terminal { get; set; } = "";
+    public int    Number   { get; set; }
+    public string Pin      { get; set; } = "";
 }
 
 /// <summary>Which library model a cell was copied from (brief vendorlib-12 R-vl12-3c): the library by name, the part

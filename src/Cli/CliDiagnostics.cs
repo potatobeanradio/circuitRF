@@ -478,7 +478,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ConvertUnknownFormat(string format) => Diagnostic.Create(
         "convert.args.unknown-format", DiagnosticSeverity.Error,
-        "Unknown format '{format}'. Known: clay, gdsii, oasis, dxf, gerber, board, step, gltf, ipc2581.", ("format", format));
+        "Unknown format '{format}'. Known: clay, gdsii, oasis, dxf, gerber, board, step, gltf, ipc2581, abl.", ("format", format));
 
     /// <summary>The usage text itself, recorded so a document says what stderr said. Both lines,
     /// because both were printed.</summary>
@@ -604,7 +604,7 @@ internal static class CliDiagnostics
     public static Diagnostic ConvertTargetUnrecognised(string output) => Diagnostic.Create(
         "convert.target.unrecognised", DiagnosticSeverity.Error,
         "'{output}' does not name a format. Give it a known extension " +
-        "(.clay, .gds, .oas, .dxf, .kicad_pcb) or say --to clay|gdsii|oasis|dxf|gerber|board.", ("output", output));
+        "(.clay, .gds, .oas, .dxf, .kicad_pcb) or say --to clay|gdsii|oasis|dxf|gerber|board|abl.", ("output", output));
 
     public static Diagnostic ConvertClayToClay() => new(
         "convert.clay-to-clay", DiagnosticSeverity.Error,
@@ -751,6 +751,38 @@ internal static class CliDiagnostics
     public static Diagnostic ConvertIpc2581Target() => new(
         "convert.ipc2581.target", DiagnosticSeverity.Error,
         "IPC-2581 is import only: circuitRF reads it and does not write it. Nothing was written.");
+
+    public static Diagnostic ConvertAblTarget(string format) => Diagnostic.Create(
+        "convert.abl.target", DiagnosticSeverity.Error,
+        "An ABL library is imported as cells with schematics, and circuitRF reads no layout from one, so it cannot become {format}. "
+        + "Give -o a folder. Nothing was written.", ("format", format));
+
+    public static Diagnostic ConvertAblFlags() => new(
+        "convert.abl.flags", DiagnosticSeverity.Error,
+        "An ABL source takes -o <folder>, --cell, --map and --list-cells; the layout and technology flags do not apply to it. Nothing was written.");
+
+    public static Diagnostic ConvertAblNoCell(string cell, string input) => Diagnostic.Create(
+        "convert.abl.no-cell", DiagnosticSeverity.Error,
+        "{input} has no cell named '{cell}'. Nothing was written.", ("input", input), ("cell", cell));
+
+    public static Diagnostic ConvertPartMapWrongKind() => new(
+        "convert.abl.map", DiagnosticSeverity.Error,
+        "--map says what a part of an ABL library becomes, and this source is not one. Nothing was written.");
+
+    public static Diagnostic ConvertAblBadMap(string text) => Diagnostic.Create(
+        "convert.abl.bad-map", DiagnosticSeverity.Error,
+        "--map takes PART=COMPONENT, for example FET=VCCS, and '{text}' is not that. Nothing was written.", ("text", text));
+
+    public static Diagnostic ImportAblFlags() => new(
+        "import.abl.flags", DiagnosticSeverity.Error,
+        "--port, --symbol-cell and --codepage do not apply to an ABL library. Nothing was written.");
+
+    public static Diagnostic AblRefused(string reason) => Diagnostic.Create(
+        "convert.abl.refused", DiagnosticSeverity.Error, "{reason}", ("reason", reason));
+
+    public static Diagnostic AblNotMatched() => new(
+        "convert.abl.not-matched", DiagnosticSeverity.Error,
+        "An imported schematic does not have the nets the file names. The cells were written; the differences are listed above.");
 
     public static Diagnostic ConvertStepsNeedIpc2581(string format) => Diagnostic.Create(
         "convert.ipc2581.step-flags", DiagnosticSeverity.Error,

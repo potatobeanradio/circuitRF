@@ -92,6 +92,9 @@ public partial class WorkspaceViewModel
                     case InterchangeFormat.Ipc2581:
                         Import(ImportIpc2581Command, "IPC-2581", () => ImportIpc2581Async(null, path));
                         return;
+                    case InterchangeFormat.Abl:
+                        Import(ImportAblCommand, "ABL", () => ImportSchematicFileAsync(path, null));
+                        return;
                 }
                 break;
 

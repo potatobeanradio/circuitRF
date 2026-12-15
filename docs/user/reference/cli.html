@@ -382,7 +382,7 @@ convention behind both.</p>
 </tr>
 <tr>
 <td><code>import schematic</code></td>
-<td>a <code>.kicad_sch</code>, EDIF 2.0.0 or binary <code>.DSN</code> design</td>
+<td>a <code>.kicad_sch</code>, EDIF 2.0.0 or binary <code>.DSN</code> design, or an ABL library</td>
 <td>The same code <strong>File ▸ Import ▸ Schematic…</strong> runs</td>
 <td>A cell folder with its schematic, and a folder of symbol cells beside it</td>
 </tr>
@@ -2814,6 +2814,12 @@ conversion here and the same conversion through the GUI produce the same bytes.<
 <td>refused: import only</td>
 </tr>
 <tr>
+<td>ABL</td>
+<td>its root element; <code>--to abl</code> as a target</td>
+<td>its schematics, into a <strong>folder</strong> of cells</td>
+<td>from a cell folder, a <code>.csch</code> or a workspace</td>
+</tr>
+<tr>
 <td>STEP</td>
 <td><code>.step</code>, <code>.stp</code></td>
 <td>into a <strong>new <code>.c3d</code></strong></td>
@@ -2821,7 +2827,8 @@ conversion here and the same conversion through the GUI produce the same bytes.<
 </tr>
 </tbody>
 </table>
-<p><strong>Every ordered pair works</strong> — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
+<p><a href="abl-interchange.html">ABL</a> holds schematics here, so it pairs with circuitRF cells and not with the layout formats.
+Among the layout formats, <strong>every ordered pair works</strong> — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
 rest. There is no privileged direction and no hub format you have to route through by hand: a
 conversion is an import followed by an export, and <code>convert</code> does both.</p>
 <p>Formats are read off the paths. A folder means Gerber; a file with no telling extension is classified
@@ -2942,7 +2949,7 @@ otherwise.</li>
 </tr>
 <tr>
 <td><code>--from &lt;fmt&gt;</code>, <code>--to &lt;fmt&gt;</code></td>
-<td><code>clay</code>, <code>gdsii</code>, <code>oasis</code>, <code>dxf</code>, <code>gerber</code>, <code>board</code>, <code>step</code>, <code>ipc2581</code> (a source only), <code>gltf</code> (a target only). Say it when the path does not.</td>
+<td><code>clay</code>, <code>gdsii</code>, <code>oasis</code>, <code>dxf</code>, <code>gerber</code>, <code>board</code>, <code>step</code>, <code>ipc2581</code> (a source only), <code>abl</code>, <code>gltf</code> (a target only). Say it when the path does not.</td>
 </tr>
 <tr>
 <td><code>--engine native\|gdstk</code></td>
@@ -3337,6 +3344,14 @@ part goes where the import's map sends it, and no Port is made. The format is re
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>--cell N</code></td>
+<td>the new cell's name; for an <a href="abl-interchange.html">ABL library</a>, the cell to import. The options below do not apply to ABL, except <code>--list</code>, which lists its cells and what each part becomes</td>
+</tr>
+<tr>
+<td><code>--map PART=COMPONENT</code></td>
+<td>an ABL library: what a part becomes, such as <code>HEMT=FET_Statz</code>, or <code>PART=symbol</code> for a symbol with no model. Repeatable</td>
+</tr>
 <tr>
 <td><code>--port &lt;ref-or-net&gt;</code></td>
 <td>make a connector (by reference) or a net (by name) a circuitRF Port; repeat it, in port order. With any Port, <code>SP1</code> is added</td>

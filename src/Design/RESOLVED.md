@@ -34748,3 +34748,20 @@ The design is `em-3d.md` §7.5. These are the traps met while building it.
   on, so every x64 host would have counted as one core. The fake host has no such file, so nothing failed. A line starting *processor* now puts the blank back.
 - **What a refusal about a host's program tells the user to do is about that host.** "Name it in Settings ▸ Solvers" is this computer's advice.
 - **openEMS's memory is an estimate** (250 MB + 100 bytes a cell), used for the queue and for the refusal. It has not been measured on a large grid.
+
+## ABL import and export: nets from names, and what a file does not say (brief ABL-1, 2026-12-15)
+
+Facts and their evidence are in `docs/design/abl-interchange.md`. What was learned building it:
+
+- **A pin with a net name and no position rules out the geometry build.** `SchematicImportBuild` finds nets from drawn wires and pin positions. A part from a
+  library outside the file has no pin positions, so its nets would be lost. Building from the names and drawing afterwards keeps the circuit whatever the drawing does.
+- **A wired ground is one net with several symbols.** Naming it 0 and letting the drawing label it put a ground on every pin and dropped the wires. Each wired piece that has a
+  ground symbol is drawn as a quiet net of its own with the symbol at the source's place.
+- **An undefined variable is the honest form of an unreadable value.** An empty one fails with a parse error at position 0 that names nothing.
+- **`ComponentTypeRegistry.EngineReference` is not `Term` for a Term.** The export asked it for every part and refused both terminations of a two-port.
+- **A symbol pin's `PortIndex` starts at 0 for a built-in and at 1 for most symbol files**, and `ExtractionResult.PinNets` hands it over as it is. Keyed by it, a wBond came back with its
+  two ends on each other's nets. Pins are matched by their order within the instance.
+- **A substrate typed on a microstrip part loses to the technology's**, which extraction appends after it (the last one read wins). Values that must hold go in a technology.
+- **An instance of a cell with Terms and no Pin works only because extraction takes the Terms for ports.** A file that keeps them as Terms gives a cell with no ports, and the instance is skipped.
+- **`.xml` is now a schematic extension**, so a drag of any `.xml` over a schematic is accepted and one that is not a design is an error line on the drop. It names two formats here
+  (ABL and IPC-2581), and the root element decides.

@@ -443,6 +443,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportBoardCommand.NotifyCanExecuteChanged();
         ImportGerberCommand.NotifyCanExecuteChanged();
         ImportIpc2581Command.NotifyCanExecuteChanged();
+        ImportAblCommand.NotifyCanExecuteChanged();
         ImportComponentCommand.NotifyCanExecuteChanged();
         ImportSchematicCommand.NotifyCanExecuteChanged();
         ImportDataCommand.NotifyCanExecuteChanged();
@@ -17787,6 +17788,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();
         ExportBoardCommand.NotifyCanExecuteChanged();
+        ExportAblCommand.NotifyCanExecuteChanged();
         // The three companion tables, in BOTH fan-outs for the reason stated above them — Gerber's
         // own scar is two lines up, and it is the whole reason this comment is here twice.
         ExportBoardNetlistCommand.NotifyCanExecuteChanged();
@@ -18135,6 +18137,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();
         ExportBoardCommand.NotifyCanExecuteChanged();
+        ExportAblCommand.NotifyCanExecuteChanged();
         // The three companion tables, in BOTH fan-outs for the reason stated above them — Gerber's
         // own scar is two lines up, and it is the whole reason this comment is here twice.
         ExportBoardNetlistCommand.NotifyCanExecuteChanged();

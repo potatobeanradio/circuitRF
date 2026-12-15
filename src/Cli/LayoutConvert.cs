@@ -38,7 +38,7 @@ public static class LayoutConvert
     /// second rule for it — an interchange file they could not name would read as a file circuitRF
     /// does not handle, when in fact `convert` handles it.
     /// </summary>
-    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581 }
+    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581, Abl }
 
     private sealed class Options
     {
@@ -53,6 +53,9 @@ public static class LayoutConvert
         public bool ListSteps;
         public Fmt? From, To;
         public bool ListCells;
+
+        /// <summary>An ABL source's <c>--map PART=COMPONENT</c> choices.</summary>
+        public readonly List<string> PartMap = [];
         public int DbuPerMicron = 1000;
 
         // brief-oasis-gdstk.md §7d — which GDSII reader or writer a gdsii source or target goes through.
@@ -153,6 +156,7 @@ public static class LayoutConvert
                 case "--cell" when i + 1 < args.Length: o.Cell = args[++i]; break;
                 case "--name" when i + 1 < args.Length: o.Name = args[++i]; break;
                 case "--list-cells": o.ListCells = true; break;
+                case "--map" when i + 1 < args.Length: o.PartMap.Add(args[++i]); break;
                 case "--step" when i + 1 < args.Length: o.Ipc2581Step = args[++i]; break;
                 case "--list-steps": o.ListSteps = true; break;
                 case "--tech" when i + 1 < args.Length: o.TechPath = args[++i]; break;
@@ -299,6 +303,18 @@ public static class LayoutConvert
         JsonRun.InputPath = o.Input;
         if (!File.Exists(o.Input) && !Directory.Exists(o.Input))
             return JsonRun.Fail(CliDiagnostics.ConvertInputNotFound(o.Input));
+
+        // brief ABL-1 R-abl-72: schematics, not artwork, so neither end goes through the layout readers and writers below.
+        if (o.To == Fmt.Abl) return AblVerb.Export(o.Input, o.Output, o.Cell);
+        if ((o.From ?? DetectSource(o.Input)) == Fmt.Abl)
+        {
+            if (o.To is not (null or Fmt.Clay)) return JsonRun.Fail(CliDiagnostics.ConvertAblTarget(Name(o.To.Value)));
+            if (o.TechPath is not null || o.IntoTech is not null || o.Crop is not null || o.Name is not null || o.KeepCells is not null)
+                return JsonRun.Fail(CliDiagnostics.ConvertAblFlags());
+            return AblVerb.Import(o.Input, o.Output, o.Cell, o.ListCells, o.PartMap);
+        }
+
+        if (o.PartMap.Count > 0) return JsonRun.Fail(CliDiagnostics.ConvertPartMapWrongKind());
 
         // R-gt-7. Refused as a PAIR with --tech rather than ordered, and refused BY FORMAT for anything that is
         // not a Gerber set or a board file, before anything is read: every other importer already keeps the
@@ -1510,6 +1526,7 @@ public static class LayoutConvert
         "gerber" or "rs274x" or "excellon" => Fmt.Gerber,
         "board" or "kicad_pcb" => Fmt.Board,   // the extension is a data format; the bare product name is not ours to use
         "ipc2581" => Fmt.Ipc2581,
+        "abl" => Fmt.Abl,
         "step" or "stp" => Fmt.Step,
         "gltf" or "glb" => Fmt.Gltf,
         "image" or "picture" => Fmt.Image,
@@ -1524,7 +1541,7 @@ public static class LayoutConvert
     internal static string Name(Fmt f) => f switch
     {
         Fmt.Clay => "clay", Fmt.Gdsii => "GDSII", Fmt.Oasis => "OASIS", Fmt.Dxf => "DXF",
-        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", _ => "board",
+        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", Fmt.Abl => "ABL", _ => "board",
     };
 
     /// <summary>The source format, by <see cref="InterchangeDetect"/> — the rule File ▸ Open File… uses too.</summary>
@@ -1542,13 +1559,14 @@ public static class LayoutConvert
         InterchangeFormat.Board   => Fmt.Board,
         InterchangeFormat.Step    => Fmt.Step,
         InterchangeFormat.Ipc2581 => Fmt.Ipc2581,
+        InterchangeFormat.Abl     => Fmt.Abl,
         _                         => null,
     };
 
     private static int Usage()
     {
         Console.Error.WriteLine("Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]");
-        Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only)");
+        Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only) | abl (schematics)");
         Console.Error.WriteLine("       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)");
         Console.Error.WriteLine("       oasis target:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties");
         Console.Error.WriteLine("       step source (-o <new>.c3d):  --material <part>=<name> (repeatable)  --part <path>[#<solid>] (repeatable)  --tech <path.ctech>");
@@ -1566,6 +1584,7 @@ public static class LayoutConvert
         Console.Error.WriteLine("       --join-tolerance <len>  with --layer-map: how far apart two open ends may close (default 1um)");
         Console.Error.WriteLine("       gerber, board or ipc2581 source, clay target:  --into-tech <path.ctech>  import into that technology and write none");
         Console.Error.WriteLine("       ipc2581 source (found by its root element, or .cvg):  --step <name>  --list-steps  every step with its layers and nets, writing nothing");
+        Console.Error.WriteLine("       abl source (found by its root element; -o <folder>):  --cell <name>  --list-cells  --map PART=COMPONENT    abl target (from a cell, .csch or workspace):  --to abl");
         Console.Error.WriteLine("       picture source (png, jpeg, bmp, gif, webp; --from image):  --scale <len>/px | --dpi <n> |");
         Console.Error.WriteLine("              --scale-points x0,y0,x1,y1=<len> | --scale auto   --tech <id|path.ctech>");
         Console.Error.WriteLine("              --layer-map \"#rrggbb=<layer>|drill|outline|silk|ignore,...\"  --preset <name>");

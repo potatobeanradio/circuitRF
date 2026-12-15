@@ -30,6 +30,8 @@ keywords: import schematic, schematic import, foreign schematic, kicad_sch, EDIF
 | EDIF 2.0.0 | `.edf`, `.edn`, `.edif` | the pages, the symbols, and the nets the file declares |
 | binary `.DSN` design | `.dsn` | versions 2.0 and 3.2 of the compound-file design format, hierarchy included in 3.2, and the nets the file declares |
 
+An **ABL** library holds several cells, and has a dialog of its own: see [ABL libraries](abl-interchange.html).
+
 A file is recognised by what is in it, not by its name. A `.dsn` that is a kit symbol or a board-routing file is
 not mistaken for a design.
 

@@ -5,12 +5,13 @@
 // decides which import a file goes to. A second copy in either would let a file the CLI converts be
 // "not recognised" by the application, or the other way round.
 
+using CircuitRF.Design.Interchange.Abl;
 using CircuitRF.Design.ThreeD.Step;
 
 namespace CircuitRF.Design.Layout.Interchange;
 
 /// <summary>An interchange format circuitRF reads.</summary>
-public enum InterchangeFormat { Clay, Gdsii, Oasis, Dxf, Gerber, Board, Step, Ipc2581 }
+public enum InterchangeFormat { Clay, Gdsii, Oasis, Dxf, Gerber, Board, Step, Ipc2581, Abl }
 
 public static class InterchangeDetect
 {
@@ -29,6 +30,7 @@ public static class InterchangeDetect
         if (StreamInterchange.LooksLikeOasis(path)) return InterchangeFormat.Oasis;
         // By its root element, whatever the file is called. Before the Gerber classifier, which reads text.
         if (Ipc2581Reader.LooksLikeIpc2581(path)) return InterchangeFormat.Ipc2581;
+        if (AblReader.LooksLikeAbl(path)) return InterchangeFormat.Abl;
         try
         {
             var kind = GerberFileClassifier.Classify(path).Kind;

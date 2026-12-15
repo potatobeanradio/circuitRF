@@ -128,6 +128,7 @@
                                     <NativeMenuItem Header="Board…" Command="{Binding ImportBoardCommand}"        CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="Gerber…" Command="{Binding ImportGerberCommand}"      CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="IPC-2581…" Command="{Binding ImportIpc2581Command}"   CommandParameter="{Binding $parent[Window]}"/>
+                                    <NativeMenuItem Header="ABL…" Command="{Binding ImportAblCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Import the cells of an ABL library, each with its schematic. The dialog suggests what each part becomes, and you can choose another component. Requires an open workspace."/>
                                     <NativeMenuItem Header="STEP…" ToolTip="{Binding ThreeDImportStepTip}" Command="{Binding ImportStepCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <!-- brief-sar-11: anatomy into the active 3D view. -->
                                     <NativeMenuItem Header="Voxel Model…" ToolTip="{Binding ThreeDImportAnatomyTip}" Command="{Binding ImportVoxelModelCommand}" CommandParameter="{Binding $parent[Window]}"/>
@@ -155,6 +156,7 @@
                                     <NativeMenuItem Header="DXF"    Command="{Binding ExportDxfCommand}"/>
                                     <NativeMenuItem Header="Gerber" Command="{Binding ExportGerberCommand}"/>
                                     <NativeMenuItem Header="Board…" Command="{Binding ExportBoardCommand}"/>
+                                    <NativeMenuItem Header="ABL…" Command="{Binding ExportAblCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Write the active schematic as an ABL library. Every component and every cell it places is written. Requires an active schematic."/>
                                     <NativeMenuItem Header="STEP…" ToolTip="{Binding ThreeDExportStepTip}" Command="{Binding ExportStepCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="glTF…" ToolTip="{Binding ThreeDExportGltfTip}" Command="{Binding ExportGltfCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="Hertzon Project…" ToolTip="{Binding ThreeDExportHertzonTip}" Command="{Binding ExportHertzonCommand}" CommandParameter="{Binding $parent[Window]}"/>
@@ -1036,6 +1038,10 @@
                               Command="{Binding ImportIpc2581Command}"
                               CommandParameter="{Binding $parent[Window]}"
                               ToolTip.Tip="Import one step of an IPC-2581 file as one flat cell and a technology of its own: copper, nets, vias and the stackup. A file is known by its root element, whatever it is called."/>
+                    <MenuItem Header="_ABL…"
+                              Command="{Binding ImportAblCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Import the cells of an ABL library, each with its schematic. The dialog suggests what each part becomes, and you can choose another component. Requires an open workspace."/>
                     <MenuItem Header="_STEP…"
                               Command="{Binding ImportStepCommand}"
                               CommandParameter="{Binding $parent[Window]}"
@@ -1111,6 +1117,10 @@
                     <MenuItem Header="_Board…"
                               Command="{Binding ExportBoardCommand}"
                               ToolTip.Tip="Write this layout as a .kicad_pcb board: stackup, nets, tracks, vias, copper zones and footprints. Design rules are never written — set them on the receiving side. Requires an active layout document."/>
+                    <MenuItem Header="_ABL…"
+                              Command="{Binding ExportAblCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Write the active schematic as an ABL library. Every component and every cell it places is written. Requires an active schematic."/>
                     <MenuItem Header="_STEP…"
                               Command="{Binding ExportStepCommand}"
                               CommandParameter="{Binding $parent[Window]}"

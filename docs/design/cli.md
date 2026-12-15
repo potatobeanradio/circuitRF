@@ -67,7 +67,7 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `new cell` | a workspace + a name | `CellCreate.Create` | a cell folder and one empty-but-valid file per `--views` |
 | `new view3d` | a cell folder + `--from-layout` [`--name`] | `C3dHierarchy.NewFromLayout` + `CellCreate.WriteThreeDView` | a `.c3d` placing the cell's layout as an instance with View Layout, its 3D setups embedded, each Planar `.cem` with component ports made a 3D setup carrying that list (LCP-6; one note per setup says what came across), and its port labels as ports — Design ▸ New 3D View from Layout (brief-emb-1) |
 | `import part` | a component file or folder | `ComponentRead` + `ComponentImport.Import` | a cell folder holding the land patterns and the symbol |
-| `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
+| `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`, or an ABL library, §3) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
 | `import pdk` | a kit folder + `--into <workspace>` | `PdkWorkspaceImport.Import` | the `.cws` kit reference, and the kit's parametric-cell declaration when it ships one — §34 |
 | `import voxels` | a label volume (`.nii[.gz]`, DiscMaterial `.h5`, raw, or a `.node`/`.ele` mesh voxelised) + `--into x.c3d` | `AnatomyImport.PlanVoxels` + `ApplyVoxels` | the volume copied beside the `.c3d` and one `VoxelBody` (sar.md §13) |
 | `import surfaces` | closed surfaces (STL, OBJ, PLY) or a folder of them + `--into x.c3d` | `AnatomyImport.PlanSurfaces` + `ApplySurfaces` | each file copied beside the `.c3d` and one `Mesh` per surface, outermost first |
@@ -247,6 +247,16 @@ nothing; both flags on another source are refused (`convert.ipc2581.step-flags`)
 File ▸ Import ▸ IPC-2581 calls, a source scan holds that, and the tree it writes is compared byte for byte with the
 in-process call. `check` names such a file through `DocumentKinds.Classify` as interchange. A refused or cancelled import
 into a folder it created leaves no folder, for every source.
+
+**ABL carries schematics through `convert`, so it never meets the layout readers and writers** (brief ABL-1 R-abl-72).
+`src/Cli/AblVerb.cs` answers both directions before the layout flow starts: a source is `AblReader.Read` and
+`AblImport.Import` into a folder of cells, a target is `AblExport.Write` from a cell folder, a `.csch` or every cell of a
+workspace. A source is found by its root element; a target needs `--to abl`. An ABL source with a layout target is
+refused (`convert.abl.target`), and so are the layout and technology flags (`convert.abl.flags`). `--cell` picks one cell
+and those it places; `--list-cells` lists them. `--map PART=COMPONENT` (repeatable; `PART=symbol` for no model) is the
+dialog's Becomes list, and a part or component nobody has is a refusal. `import schematic` sends an ABL library to the same verb, where `--cell`
+picks rather than names, `--list` lists the cells and what each part becomes, and `--port`, `--symbol-cell` and `--codepage` are refused. A schematic
+that does not have the nets the file names exits 1 with the cells written, as `import schematic` does.
 
 ## 3. The anatomy of a run verb
 

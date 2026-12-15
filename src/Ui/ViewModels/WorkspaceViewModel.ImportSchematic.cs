@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Input;
+using CircuitRF.Design.Interchange.Abl;
 using CircuitRF.Design.Schematic.Import;
 using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Schematic;
@@ -68,6 +69,7 @@ public partial class WorkspaceViewModel : ISchematicFileDropHost
     private async Task ShowImportSchematicDialogAsync(Window? owner, string path, string targetFolder)
     {
         if (owner is null) return;
+        if (AblReader.LooksLikeAbl(path)) { await ShowImportAblDialogAsync(owner, path, targetFolder); return; }
         using var vm = new ImportSchematicViewModel(path, targetFolder);
         var result = await new ImportSchematicDialog(vm).ShowDialog<SchematicImportResult?>(owner);
         if (result is not null) ReportSchematicImport(result);
@@ -114,6 +116,8 @@ public partial class WorkspaceViewModel : ISchematicFileDropHost
     {
         const string command = ImportSchematicCommandName;
         string file = Path.GetFileName(path);
+        // A library holds cells, not one drawing to build in: its dialog offers them (brief ABL-1 R-abl-71).
+        if (AblReader.LooksLikeAbl(path)) { await ImportSchematicFileAsync(path, null); return; }
         if (_paste is not null)
         {
             Messages.Error($"{command}: {file} was not built — another drop or paste is still reading.");

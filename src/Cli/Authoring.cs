@@ -967,6 +967,7 @@ public static class Authoring
         string? source = null, into = null, cell = null, codePageText = null;
         var ports = new List<string>();
         var symbolCells = new List<string>();
+        var partMap = new List<string>();
         bool list = false;
 
         for (int i = 0; i < args.Length; i++)
@@ -977,6 +978,7 @@ public static class Authoring
                 case "--cell" when i + 1 < args.Length: cell = args[++i]; break;
                 case "--port" when i + 1 < args.Length: ports.Add(args[++i]); break;
                 case "--symbol-cell" when i + 1 < args.Length: symbolCells.Add(args[++i]); break;
+                case "--map" when i + 1 < args.Length: partMap.Add(args[++i]); break;
                 case "--codepage" when i + 1 < args.Length: codePageText = args[++i]; break;
                 case "--list": list = true; break;
                 default:
@@ -997,6 +999,15 @@ public static class Authoring
             codePage = cp;
         }
         if (!File.Exists(source)) return JsonRun.Fail(CliDiagnostics.ImportSourceNotFound(source));
+
+        // A library of cells rather than one drawing: --cell says which, and each keeps its own name (brief ABL-1 R-abl-72).
+        if (CircuitRF.Design.Interchange.Abl.AblReader.LooksLikeAbl(source))
+        {
+            if (ports.Count > 0 || symbolCells.Count > 0 || codePageText is not null) return JsonRun.Fail(CliDiagnostics.ImportAblFlags());
+            if (into is not null && !Directory.Exists(into) && !File.Exists(into)) return JsonRun.Fail(CliDiagnostics.NewParentNotFound(Path.GetFullPath(into)));
+            return AblVerb.Import(source, into, cell, list, partMap, listParts: true);
+        }
+        if (partMap.Count > 0) return JsonRun.Fail(CliDiagnostics.ConvertPartMapWrongKind());
 
         var read = SchematicImport.Read(source, codePage);
         if (!read.Ok) return JsonRun.Fail(CliDiagnostics.ImportRefused(read.Refusal!));

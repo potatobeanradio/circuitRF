@@ -2962,6 +2962,14 @@ void OpenImportSchematic(string file)
     // Into a throwaway folder: the dialog only reads until Import is pressed.
     string into = Path.Combine(Path.GetTempPath(), "crf-snap-import-" + Guid.NewGuid().ToString("N")[..8]);
     Directory.CreateDirectory(into);
+    if (CircuitRF.Design.Interchange.Abl.AblReader.LooksLikeAbl(file))
+    {
+        var abl = new CircuitRF.Ui.ViewModels.ImportAblViewModel(file, into);
+        _ = new CircuitRF.Ui.Views.Dialogs.ImportAblDialog(abl).ShowDialog<object?>(host);
+        for (int k = 0; k < 1500 && !abl.Loaded.IsCompleted; k++) { Pump(); Thread.Sleep(20); }
+        for (int k = 0; k < 50; k++) { Pump(); Thread.Sleep(20); }
+        return;
+    }
     var vm = new CircuitRF.Ui.ViewModels.ImportSchematicViewModel(file, into);
     _ = new CircuitRF.Ui.Views.Dialogs.ImportSchematicDialog(vm).ShowDialog<object?>(host);
     for (int k = 0; k < 1500 && !vm.Loaded.IsCompleted; k++) { Pump(); Thread.Sleep(20); }

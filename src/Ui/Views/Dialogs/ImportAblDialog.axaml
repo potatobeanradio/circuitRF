@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CircuitRF.Ui.ViewModels"
+        x:Class="CircuitRF.Ui.Views.Dialogs.ImportAblDialog"
+        x:DataType="vm:ImportAblViewModel"
+        Title="Import ABL"
+        Width="980" Height="620"
+        MinWidth="680" MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <!-- brief ABL-1 R-abl-71: the library's cells on the left, what each part becomes on the right, the report under it. -->
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="230,12,*" Margin="16,14,16,14">
+
+        <Grid Grid.Row="0" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Margin="0,0,0,10">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Source" FontSize="12" Margin="0,0,12,0"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SourcePath}" FontSize="12" TextWrapping="Wrap"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FormatText}" FontSize="11" Opacity="0.7" Margin="0,2,0,0"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Into folder" FontSize="12" Margin="0,6,12,0"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TargetFolder}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </Grid>
+
+        <DockPanel Grid.Row="1" Grid.Column="0">
+            <TextBlock DockPanel.Dock="Top" Text="Cells" FontSize="11" Opacity="0.7" Margin="4,0,4,2"/>
+            <Border BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1" CornerRadius="3">
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Cells}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ImportAblCellRow">
+                                <CheckBox IsChecked="{Binding Import}" IsEnabled="{Binding HasSchematic}" Margin="4,0"
+                                          ToolTip.Tip="The cells it places are imported with it.">
+                                    <StackPanel Margin="0,3">
+                                        <TextBlock Text="{Binding Name}" FontSize="12"/>
+                                        <TextBlock Text="{Binding Views}" FontSize="11" Opacity="0.6" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </DockPanel>
+
+        <Grid Grid.Row="1" Grid.Column="2" RowDefinitions="Auto,*,Auto,130">
+            <Grid Grid.Row="0" ColumnDefinitions="120,130,210,*" Margin="5,0,5,2">
+                <TextBlock Grid.Column="0" Text="Part" FontSize="11" Opacity="0.7"/>
+                <TextBlock Grid.Column="1" Text="Instances" FontSize="11" Opacity="0.7"/>
+                <TextBlock Grid.Column="2" Text="Becomes" FontSize="11" Opacity="0.7"/>
+                <TextBlock Grid.Column="3" Text="Differences" FontSize="11" Opacity="0.7" Margin="8,0,0,0"/>
+            </Grid>
+            <Border Grid.Row="1" BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1" CornerRadius="3">
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Parts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ImportAblPartRow">
+                                <Grid ColumnDefinitions="120,130,210,*" Margin="4,1">
+                                    <TextBlock Grid.Column="0" Text="{Binding Cell}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Instances}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Instances}" Margin="0,0,8,0"/>
+                                    <ComboBox Grid.Column="2" ItemsSource="{Binding Choices}" SelectedIndex="{Binding Choice}" FontSize="12"
+                                              MinHeight="24" Padding="8,2" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Differences}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Differences}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+            <TextBlock Grid.Row="2" Text="Report" FontSize="11" Opacity="0.7" Margin="4,10,4,2"/>
+            <Border Grid.Row="3" BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1" CornerRadius="3">
+                <ScrollViewer Padding="6,4">
+                    <SelectableTextBlock Text="{Binding ReportText}" FontSize="11" TextWrapping="Wrap"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="2" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+            <TextBlock Grid.Column="0" Text="{Binding Refusal}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
+                       Foreground="{DynamicResource CrfWarningBrush}"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Content="Cancel" Width="80" HorizontalContentAlignment="Center" IsCancel="True" Click="OnCancel"/>
+                <Button Content="Import" Width="80" HorizontalContentAlignment="Center" IsDefault="True"
+                        IsEnabled="{Binding CanImport}" Click="OnImport"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -156,7 +156,7 @@ convention behind both.</p>
 | `import part` | a component file or folder | The same code **Import Component** runs | A cell folder holding the land patterns and the symbol |
 | `import model` | a library model folder | The same code **Copy to Workspace…** runs | A cell folder: the model as an ordinary, editable cell |
 | `sign` | a model library folder | The same signing `check` and the library rows verify with | `library.sums` and `library.sig` in the library; `--new-key` writes a key file |
-| `import schematic` | a `.kicad_sch`, EDIF 2.0.0 or binary `.DSN` design | The same code **File ▸ Import ▸ Schematic…** runs | A cell folder with its schematic, and a folder of symbol cells beside it |
+| `import schematic` | a `.kicad_sch`, EDIF 2.0.0 or binary `.DSN` design, or an ABL library | The same code **File ▸ Import ▸ Schematic…** runs | A cell folder with its schematic, and a folder of symbol cells beside it |
 | `render` | a `.csch`, `.csym`, `.clay` or `.cdd`, a cell folder, or a workspace | The same Skia renderers the editors draw every frame with | A `.svg`, `.pdf` or `.png`, where `-o` says |
 | `check` | a workspace, a cell folder, or one document | Every validator the application already uses | **Nothing** — findings to stdout |
 | `explain` | the same | Resolution only — no analysis | **Nothing** — the walk and the answer, to stdout |
@@ -2005,9 +2005,11 @@ conversion here and the same conversion through the GUI produce the same bytes.
 | Gerber + Excellon | a **folder**, or one Gerber/drill file | ✓ | a **folder** |
 | Board | `.kicad_pcb` | ✓ | ✓ |
 | IPC-2581 | its root element, or `.cvg` | one step | refused: import only |
+| ABL | its root element; `--to abl` as a target | its schematics, into a **folder** of cells | from a cell folder, a `.csch` or a workspace |
 | STEP | `.step`, `.stp` | into a **new `.c3d`** | from a `.c3d`, a `.clay`, a cell folder, or any source above |
 
-**Every ordered pair works** — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
+[ABL](abl-interchange.html) holds schematics here, so it pairs with circuitRF cells and not with the layout formats.
+Among the layout formats, **every ordered pair works** — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
 rest. There is no privileged direction and no hub format you have to route through by hand: a
 conversion is an import followed by an export, and `convert` does both.
 
@@ -2154,7 +2156,7 @@ are the same bytes when neither includes a camera.
 | Option | What it does |
 |---|---|
 | `-o, --output <path>` | The file to write — or the **folder**, for `gerber` and `clay`; a file-shaped path there is refused. Required. |
-| `--from <fmt>`, `--to <fmt>` | `clay`, `gdsii`, `oasis`, `dxf`, `gerber`, `board`, `step`, `ipc2581` (a source only), `gltf` (a target only). Say it when the path does not. |
+| `--from <fmt>`, `--to <fmt>` | `clay`, `gdsii`, `oasis`, `dxf`, `gerber`, `board`, `step`, `ipc2581` (a source only), `abl`, `gltf` (a target only). Say it when the path does not. |
 | `--engine native\|gdstk` | Which GDSII reader or writer a GDSII source or target goes through. Default `native`. See [OASIS](#convert-oasis). |
 | `--oas-compression <0-9>`, `--oas-validation none\|crc32\|checksum32`, `--oas-standard-properties` | OASIS export: the Export OASIS dialog's options. Defaults `6`, `crc32`, off. |
 | `--cell <name>` | Which cell to export, when the source holds several. |
@@ -2514,6 +2516,8 @@ part goes where the import's map sends it, and no Port is made. The format is re
 
 | Option | |
 |---|---|
+| `--cell N` | the new cell's name; for an [ABL library](abl-interchange.html), the cell to import. The options below do not apply to ABL, except `--list`, which lists its cells and what each part becomes |
+| `--map PART=COMPONENT` | an ABL library: what a part becomes, such as `HEMT=FET_Statz`, or `PART=symbol` for a symbol with no model. Repeatable |
 | `--port <ref-or-net>` | make a connector (by reference) or a net (by name) a circuitRF Port; repeat it, in port order. With any Port, `SP1` is added |
 | `--symbol-cell <ref>` | keep a part that would become a native R, L or C as the source's own symbol |
 | `--codepage N` | how EDIF and binary `.DSN` text that is not UTF-8 is decoded; 1252 by default |

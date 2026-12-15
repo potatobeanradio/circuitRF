@@ -460,7 +460,7 @@ same operation against a list of the last few.
 **File ▸ Open File…** takes any file and works out what it is. A workspace or a circuitRF document
 (a schematic, layout, Smith chart, rail, 3D view, Data Display…) opens as it would from the Project
 panel; a Touchstone file opens in the S-Parameter Viewer; a GDSII, OASIS, DXF, Gerber, board,
-IPC-2581 or STEP file goes to its import; a loadpull or other data file joins the workspace's Known
+IPC-2581, ABL or STEP file goes to its import; a loadpull or other data file joins the workspace's Known
 Files. A file it cannot read is named in the Messages panel. You can pick several at once.
 
 You do not need a workspace at all to get started. With no workspace open, **File ▸ New Schematic**

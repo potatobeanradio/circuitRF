@@ -162,6 +162,10 @@
                 <MenuItem Header="IPC-_2581…"
                           Command="{Binding ImportIpc2581Command}"
                           CommandParameter="{Binding $parent[Window]}"/>
+                <MenuItem Header="_ABL…"
+                          Command="{Binding ImportAblCommand}"
+                          CommandParameter="{Binding $parent[Window]}"
+                          ToolTip.Tip="Import the cells of an ABL library, each with its schematic. The dialog suggests what each part becomes, and you can choose another component. Requires an open workspace."/>
                 <MenuItem Header="_STEP…"
                           Command="{Binding ImportStepCommand}"
                           CommandParameter="{Binding $parent[Window]}"
@@ -204,6 +208,10 @@
                 <MenuItem Header="_Board…"
                           Command="{Binding ExportBoardCommand}"
                           ToolTip.Tip="Requires an active layout document."/>
+                <MenuItem Header="_ABL…"
+                          Command="{Binding ExportAblCommand}"
+                          CommandParameter="{Binding $parent[Window]}"
+                          ToolTip.Tip="Write the active schematic as an ABL library. Every component and every cell it places is written. Requires an active schematic."/>
                 <MenuItem Header="_STEP…"
                           Command="{Binding ExportStepCommand}"
                           CommandParameter="{Binding $parent[Window]}"

@@ -1285,14 +1285,16 @@ internal static class ToolCatalog
                   + "no readable part is refused."),
                 // brief-schimp-5 R-si5-6 — the dialog's fields as arguments; every default is the dialog's.
                 new("schematic", ["import", "schematic"],
-                    [new("path", true, "The schematic design file: .kicad_sch, EDIF 2.0.0 (.edf, .edn, .edif) or a binary .DSN. Classified by content.")],
+                    [new("path", true, "The schematic design file: .kicad_sch, EDIF 2.0.0 (.edf, .edn, .edif), a binary .DSN or an ABL library. Classified by content.")],
                     [
                         new("into",        "--into",        OptKind.Path,      "The workspace or folder the cell is created in."),
-                        new("cell",        "--cell",        OptKind.Str,       "The new cell's name. Default: the file's stem."),
+                        new("cell",        "--cell",        OptKind.Str,       "The new cell's name. Default: the file's stem. For an ABL library, the cell to import, with those it places. Default: all."),
                         new("port",        "--port",        OptKind.StrRepeat, "A connector's reference or a net's name to make a circuitRF Port, in port order. "
                                                                              + "None by default; with any, the default S-parameter analysis is added."),
                         new("symbolCell",  "--symbol-cell", OptKind.StrRepeat, "A reference to import as the source's own symbol (a cell with no model) "
                                                                              + "instead of a native R, L or C."),
+                        new("map",         "--map",         OptKind.StrMap,    "An ABL library: what a part becomes, {\"FET\": \"VCCS\"}; the value is a component of 'reference components', or symbol for one "
+                                                                             + "with no model. list says what each part becomes by default."),
                         new("codepage",    "--codepage",    OptKind.Integer,   "The ANSI code page an EDIF or binary .DSN file's text is read in. Default 1252."),
                         new("list",        "--list",        OptKind.Flag,      "Report the pages, what each part becomes and what may be a port; write nothing."),
                         Summary,
@@ -1330,7 +1332,7 @@ internal static class ToolCatalog
 
         new("convert",
             "Convert artwork from one format to another, in either direction: export a layout (.clay) to "
-          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, or import the interchange formats, and IPC-2581, which is import only, to .clay. Formats come from the paths; "
+          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, or import the interchange formats, and IPC-2581, which is import only, to .clay. An ABL library is imported as cells with schematics, and schematics of a cell, .csch or workspace are exported with to=abl. Formats come from the paths; "
           + "from and to override. OASIS, and GDSII with engine gdstk, go through the gdstk worker. "
           + "A STEP product of several solids imports as one object per solid, gathered in a group named after the file. "
           + "A picture of a layout (png, jpeg, bmp, gif, webp) is traced onto layers at a stated scale, then written as any "
@@ -1341,11 +1343,12 @@ internal static class ToolCatalog
                     [new("path", true, "The file or folder to convert. A folder is a Gerber file set; a picture is traced.")],
                     [
                         Output,
-                        new("from",       "--from",        OptKind.Str,  "The source format when the path does not say: clay, gdsii, oasis, dxf, gerber, board, ipc2581, image."),
+                        new("from",       "--from",        OptKind.Str,  "The source format when the path does not say: clay, gdsii, oasis, dxf, gerber, board, ipc2581, abl, image."),
                         new("to",         "--to",          OptKind.Str,  "The target format when the path does not say."),
                         new("cell",       "--cell",        OptKind.Str,  "Which cell, when the source holds several."),
                         new("name",       "--name",        OptKind.Str,  "What to call the written file set (gerber)."),
                         new("listCells",  "--list-cells",  OptKind.Flag, "Report what the input holds and write nothing."),
+                        new("map",        "--map",         OptKind.StrMap, "An ABL source: what a part becomes, {\"FET\": \"VCCS\"}, or symbol for one with no model."),
                         new("step",       "--step",        OptKind.Str,  "An IPC-2581 source: the step to import. A file holding several is refused until one is named."),
                         new("listSteps",  "--list-steps",  OptKind.Flag, "An IPC-2581 source: every step with its layer and net counts, writing nothing."),
                         new("tech",       "--tech",        OptKind.PathOrName,
