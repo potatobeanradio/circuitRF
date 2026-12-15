@@ -1,5 +1,16 @@
 # DataDisplay — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## 2026-12-15 — a table exported as .txt held one row of NaN (issue #126)
+
+`PlotExporter.WriteTabText` walked `Trace.Data.Frequencies`. A trace of a run keeps its values in a cube, and its
+`Data` is a one-frequency placeholder, so the file held a header and a single `1.000 NaN NaN` row. It now writes
+`TableRenderer.BuildCopyGrid`, as Copy Table Data does: the drawn columns, every row. `BuildCopyGrid` no longer takes a
+canvas size and no longer builds a layout, which wrote back the table's scroll position. `ColumnHeader` is the one
+place a header takes its source prefix, for the drawing and the export.
+
+Two Touchstone traces on different frequency grids now export a frequency column each, as the table draws them. They
+used to share one merged column with NaN in the gaps.
+
 ## 2026-11-25 — marker table Lock Position and Card Background; Background cards on by default
 
 The marker table's right-click menu has **Lock Position** (`Plot.MarkerTablePositionLocked`) and **Card Background**

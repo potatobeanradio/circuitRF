@@ -3436,9 +3436,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private async Task CopyTableDataToClipboardAsync()
         {
             if (_plot is null) return;
-            float zoom = (float)(ContainerProvider?.Invoke()?.ZoomLevel ?? 1.0);
-
-            var (headers, rows) = TableRenderer.BuildCopyGrid(_plot, (Bounds.Width, Bounds.Height), zoom);
+            var (headers, rows) = TableRenderer.BuildCopyGrid(_plot);
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(string.Join("\t", headers));

@@ -515,28 +515,14 @@ namespace CircuitRF.Ui.DataDisplay
 
         internal static void WriteTabText(string path, Plot plot, bool showFilePrefix)
         {
-            var    sb        = new StringBuilder();
-            double freqScale = plot.FreqUnits.Scale();
+            // The table's own columns. A run's traces hold their values in a cube, not in Trace.Data, whose
+            // placeholder has one frequency: walking that wrote one row of NaN (issue #126).
+            var (headers, rows) = TableRenderer.BuildCopyGrid(plot, showFilePrefix);
 
-            sb.Append($"Freq ({plot.FreqUnits.Description()})");
-            foreach (var trace in plot.Traces)
-            {
-                sb.Append('\t');
-                sb.Append(trace.HasLabel ? trace.Label : showFilePrefix ? trace.Description : trace.ShortDescription);
-            }
-            sb.AppendLine();
-
-            foreach (double freq in TableRenderer.GetSortedFrequencies(plot))
-            {
-                // As the table draws it: "S3" is no .NET specifier, so Engineering threw here and the export failed.
-                sb.Append(plot.FormatString.Format(freq * freqScale, plot.MaximumFractionDigits));
-                foreach (var trace in plot.Traces)
-                {
-                    sb.Append('\t');
-                    sb.Append(TableRenderer.FormatTraceCell(trace, freq));
-                }
-                sb.AppendLine();
-            }
+            var sb = new StringBuilder();
+            sb.AppendLine(string.Join('\t', headers));
+            foreach (var row in rows)
+                sb.AppendLine(string.Join('\t', row));
 
             File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
         }

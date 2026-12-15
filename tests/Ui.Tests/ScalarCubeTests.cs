@@ -115,7 +115,7 @@ public sealed class ScalarCubeTests
         Assert.Contains("0.04", cellText);   // contains the value digits
 
         // The rendered grid is literally 1 column x 1 data row (2 rows counting the header).
-        var (headers, rows) = TableRenderer.BuildCopyGrid(plot, (400.0, 200.0));
+        var (headers, rows) = TableRenderer.BuildCopyGrid(plot);
         Assert.Single(headers);
         Assert.Single(rows);
         Assert.Single(rows[0]);
