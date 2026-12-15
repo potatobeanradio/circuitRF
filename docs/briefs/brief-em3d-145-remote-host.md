@@ -20,6 +20,9 @@ A 3D EM problem can be larger than the computer it is drawn on. Palace can run n
 subsystem; EMerge and openEMS run natively only. Nothing sends a solve to a workstation on the network. What works today is
 installing circuitRF on the workstation as well and running `circuitrf em` there on a shared or copied workspace.
 
+The use this is built around: start a run at work from a laptop, undock, go home, connect again, and get the results. So a
+run belongs to the host once it has started, and the connection is only how it is watched.
+
 ## What already exists to build on
 
 - **Every mesher and solver is a separate program started in one loop**, `PalaceRun.RunProcess(ProcessStartInfo, …)`: the
@@ -58,15 +61,17 @@ brief. The refusal names the solver, the host, where circuitRF looked, and that 
 the host, and results are brought back here before anything reads them. Everything after the solve (the Touchstone, the
 `.npy`, the field plots, SAR) is unchanged. Palace's mesh is still made here by the local Gmsh.
 
-**D5. One supervisor holds the run on the host.** A constant shell script, sent with the run and never spliced with a value,
-starts the solver as its own process group and keeps it tied to the connection. It owns the connection's standard input as
-a control channel: pass this line to the solver, write openEMS's `ABORT` file, stop. Stop, end of input, or no heartbeat
-for two minutes ends the whole group, TERM and then KILL after 5 s. So a cancelled run needs no second connection, and a
-lost connection leaves nothing running on someone else's workstation.
+**D5. One supervisor holds the run on the host, and does not need the connection.** A constant shell script, sent with the
+run and never spliced with a value, detaches from the login that started it and starts the solver as its own process group.
+Everything it says and everything the solver prints goes to files in the run's folder on the host. It takes its orders from
+a control file there: pass this line to the solver, write openEMS's `ABORT` file, stop. This computer reads the files from
+where it left off and appends the orders, so being connected, connected again, or never disconnected are the same thing.
+Stop ends the whole group, TERM and then KILL after 5 s.
 
-**D6. A lost connection fails the run, and says so.** The message names the host, how long the run had gone, and that the
-solver was stopped. Sleeping the computer for more than two minutes does the same. Keeping a run going and attaching to it
-again is brief 146's M3, built on D5's supervisor.
+**D6. A lost connection does not stop the run.** circuitRF keeps trying to reconnect, says that it is, and carries on where
+it left off. This holds through sleep, a change of network, and circuitRF being closed and opened again. So that nothing is
+left for good on someone else's workstation, the supervisor itself stops a run nobody has connected to for **3 days**, and
+deletes a finished run's folder after **7**.
 
 **D7. Automatic never picks a host.** A solve goes to another computer only because the user chose it.
 
@@ -85,9 +90,9 @@ again is brief 146's M3, built on D5's supervisor.
   reply begins after a marker line circuitRF asked for; what comes before it is ignored.
 - **R-em3d145-4 Finding `ssh`.** `PATH`, then on Windows the system's own OpenSSH folder. The 32-bit build must look through
   `Sysnative`, as `WslExe` does. None found is a refusal naming the Windows optional feature.
-- **R-em3d145-5 Staging.** The key is a hash of this computer's name and the run directory, so two computers, or two setups,
-  never share a directory. The directory is removed when the leg ends, after the fields are back. One left by a lost
-  connection, whose supervisor is gone, is removed the next time the same computer connects.
+- **R-em3d145-5 Staging.** The folder's key is a hash of this computer's name and the run directory, so two computers, or two
+  setups, never share one. It is readable by the user's account only, holds a fingerprint of the inputs, and is removed when
+  its results are back here.
 - **R-em3d145-6 Palace.** An `SshPalaceRunner` behind `IPalaceRunner`, with the same order as the subsystem's: CSVs and
   `palace.json`, the results published, then the fields, counted in MB. The second-mode and face-mode checks run there too.
 - **R-em3d145-7 The host's numbers, not this computer's.** Cores, GPUs and memory are the host's. Admission is judged against
@@ -117,6 +122,31 @@ again is brief 146's M3, built on D5's supervisor.
   found or not answering; host key unknown or changed; authentication would have prompted; not 64-bit Linux; solver not
   found; solver version not supported; not enough memory; staging folder not writable or full.
 
+### Reconnecting
+
+- **R-em3d145-20 Start, or join.** Starting a step on the host is one call that first looks for that step: the same key and
+  the same input fingerprint, running or finished, is joined; anything else is started. A dropped connection, a restarted
+  circuitRF and a run that was never interrupted therefore take one path. The fingerprint is what stops an old answer being
+  taken for a changed problem.
+- **R-em3d145-21 The run's record here.** Each remote run has a record in this computer's per-user state: the host, the key,
+  the document and setup **as they were sent**, and how far it has got. With it, circuitRF collects a run after a restart by
+  repeating the run's own steps on the stored inputs: the mesh is reused, the solve is joined, and the rest is as ever. It
+  does so when the workspace is next opened. If the design has changed since, the result shows as *Stale*, as it does today.
+- **R-em3d145-22 What goes on while away.** The step in progress finishes. A step this computer starts next waits for it:
+  Palace's second-mode and face-mode checks, a sweep's next solve, openEMS's next port. The run says so when it reconnects:
+  *Port 2 of 4 finished at 18:42; starting port 3.* Brief 146 removes this limit for a host that has circuitRF.
+- **R-em3d145-23 A host that ends programs at logout.** Some Linux systems do. Test starts a small program through the
+  supervisor, disconnects, connects again and looks for it. Where a user service can outlive the login, the supervisor uses
+  one. Where nothing can, Test says *Runs on this host stop if the connection is lost*, and so does each run's first note.
+- **R-em3d145-24 What the user sees.** The run's row stays and reads *Reconnecting to lab-box… (last heard 14:07)*. Retries
+  slow down to one a minute and start at once when the computer wakes. Stop pressed while disconnected is kept and delivered
+  on reconnecting, and says that. Quitting circuitRF with a remote run going asks **Leave it running**, **Stop it** or
+  **Cancel**. Simulating a setup whose earlier, different run is still going asks before stopping that one.
+- **R-em3d145-25 The host's runs.** Settings ▸ Remote lists the selected host's runs started from this computer: the setup,
+  when it started, and *running*, *finished* or *failed*, with **Collect**, **Stop** and **Remove**.
+  `circuitrf remote runs|collect|stop|remove --host <host>` does the same, and running the same `circuitrf em … --host`
+  command again joins the run it started. A run whose folder is gone, after a restart of the host or its 7 days, says which.
+
 ## M2 — EMerge
 
 - **R-em3d145-12 A runner seam.** `EmergeRun.Solve` gets the same here-or-there interface Palace has. The driver sent is
@@ -125,7 +155,8 @@ again is brief 146's M3, built on D5's supervisor.
   `PYVISTA_OFF_SCREEN` and `EMERGE_STD_LOGLEVEL` are set in the remote command, and the host's own `PYTHON*` and
   `VIRTUAL_ENV` are cleared there, as `EmergeRun.StartInfo` does here.
 - **R-em3d145-14 The memory question.** The driver's question is answered over the supervisor's control channel, judged on
-  the host's memory. Its three answers behave as they do here.
+  the host's memory. Its three answers behave as they do here. Asked while disconnected, it waits for the answer, and the
+  run's row says that a question is waiting as soon as it reconnects.
 - **R-em3d145-15 Discovery and speed.** The host's EMerge is found and probed as a local one is, its sparse solvers and GPU
   solver included, and the probe is cached per host and path. The GPU-to-CPU fallback runs on the host.
 
@@ -133,7 +164,8 @@ again is brief 146's M3, built on D5's supervisor.
 
 - **R-em3d145-16 The early stop.** A second connection streams the probe files as they grow into the same files in the run
   directory here, so `ProbeTail`, the decay test and the step count are unchanged. Where a local run writes `ABORT`, a
-  remote one sends that control line. If the probe stream fails, the run says so and goes on to its own step limit.
+  remote one sends that order. While disconnected nothing tests the decay, so the port may run to its own step limit. On
+  reconnecting, the probe files catch up and the test decides at once.
 - **R-em3d145-17 The kernel files.** openEMS skips a file it cannot read and still exits 0, so `CheckKernelFiles` is repeated
   on the host after staging, by SHA-256.
 - **R-em3d145-18 The ports.** One port at a time, as now. Each port's probes come back as it finishes; the field dumps of all
@@ -143,7 +175,8 @@ again is brief 146's M3, built on D5's supervisor.
 
 - **R-em3d145-19** `em-3d.md` §7.3 and §7.5 say what was built and that it covers all three solvers. The user's 3D EM page
   gains a link to a new page, **Running on another computer**: set up a key, check that `ssh <host>` works in a terminal, add
-  the host, Test, choose it under *Run on*, Simulate. The page is general, so brief 146 adds to it. `cli.md` gains the flag.
+  the host, Test, choose it under *Run on*, Simulate. It covers leaving a run and collecting it later, from another network
+  too: if `ssh <host>` works there, so does this. The page is general, so brief 146 adds to it. `cli.md` gains the flag.
   The Settings page's table gains *Remote*.
 
 ## Gates
@@ -157,23 +190,29 @@ on any Linux or macOS machine with no network, as the fake `wsl.exe` does for th
 3. **Noise.** A login script that prints before every command changes nothing.
 4. **Never a prompt.** Each refusal of R-em3d145-11 is produced by the fake and returns within the connection timeout.
 5. **Cancel.** A run cancelled mid-solve leaves no process of its group and no staging directory.
-6. **Connection lost.** The fake is killed mid-solve: the group ends on its own, and the run fails with D6's message.
+6. **Connection lost.** The connection is killed at four points: while staging, mid-solve, between two steps, and while the
+   fields come back. Each time the run reconnects and its result is the uninterrupted one, byte for byte.
 7. **Fields.** A truncated stream leaves no partial folder, and the published results stand.
-8. **openEMS stops early.** A model that decays before its step limit stops within a few seconds of the local run's stop.
-9. **The subsystem is unchanged.** Its existing gates pass on the lifted interface.
-10. **A real host.** Once per solver, on a real Linux machine over a real network, from macOS and from Windows, including a
-    run whose network cable is pulled. This one is run by hand and recorded in the completion note.
+8. **circuitRF closed.** The process is ended mid-solve and started again: it finds its record and collects the result, for a
+   design unchanged and for one edited since. The same run never starts twice, and changed inputs never join an old run.
+9. **Left alone.** With the two limits shortened, an unattended run stops itself and a finished folder is deleted, with
+   nobody connected.
+10. **openEMS stops early.** A model that decays before its step limit stops within a few seconds of the local run's stop.
+11. **The subsystem is unchanged.** Its existing gates pass on the lifted interface.
+12. **A real host.** Once per solver, on a real Linux machine over a real network, from macOS and from Windows. One run is
+    started on one network, the laptop is put to sleep, and the results are collected from another. This one is run by hand
+    and recorded in the completion note.
 
 ## Open questions
 
 | # | Question | Default here |
 |---|---|---|
-| O1 | Should a lost connection stop the run, or leave it running to attach to later? | Stop it (D6). Brief 146 keeps its runs going and reattaches (its M3); a solver run could follow it there. |
+| O1 | Are 3 days unattended and 7 days kept the right limits (D6)? | Yes, the same for every host. They can become settings if someone needs longer. |
 | O2 | Build all three milestones, or ship M1 and wait for feedback? | Ship M1, then M2 and M3. |
 
 ## Out of scope
 
-- Batch queues and multi-node clusters: a queue needs submit, wait and fetch, which is more than reattaching.
+- Batch queues and multi-node clusters: a queue decides when a run starts, which is more than reconnecting.
 - Windows or macOS hosts. A Windows workstation is reachable when its Linux subsystem runs an SSH server of its own.
 - Installing a solver on the host, and meshing for Palace there.
 - Splitting one problem, or the points of a sweep, across several hosts.
