@@ -591,7 +591,9 @@ no ngspice discovered it is refused with the way to install one (`circuitrf solv
 `circuitrf netlist <design> -o deck.cir` writes the deck an ngspice run would use without running it, and exits 1 writing
 nothing when an element has no exact translation, listing every one ([ngspice](transient.html#ngspice)).
 
-Exit **0** when it ran, **1** refused or failed, **130** cancelled.
+Exit **0** when every run reached its `Stop`, **1** refused or failed, **2** when one stopped before it, **130** cancelled. A run
+that [stops early](transient.html) still prints and writes everything up to that time. `Tran.StoppedAt_s`, which only such a
+run has, is the time it stopped at in seconds.
 
 ## `em` — electromagnetic extraction {#em}
 
@@ -4093,7 +4095,7 @@ it offers, what it refuses and how to install circuitRF unattended are on
 | **130** | Stopped — a run cancelled at a work boundary, by `em`'s own stop or by a `serve` client's cancellation |
 
 **`2` is deliberately not the same test for every verb.** `hb` and `dc` fail on any non-converged
-solve. A loadpull grid in which some points do not converge is a normal and useful result — the edge
+solve, and `tran` on a run that stopped before its `Stop`. A loadpull grid in which some points do not converge is a normal and useful result — the edge
 of a Γ grid routinely will not — so `lp` returns `2` only when **every** grid point failed, and `lpp`
 only when neither optimum converged and there is no follow-on grid. A rule that failed the whole run
 on one bad point would make the exit code useless in a script.

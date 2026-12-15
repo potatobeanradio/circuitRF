@@ -808,12 +808,13 @@ public static class CircuitEvaluation
     /// converge, with <paramref name="detail"/> naming those points by their sweep values; true when every point did; null
     /// when the inner analysis carries no such cube (an S-parameter sweep has nothing to converge). Before this a sweep
     /// always reported null, which every reader took as converged — the Model Composer example's power sweep failed six
-    /// rungs with nothing saying so.
+    /// rungs with nothing saying so. A transient has no such cube: its sweep did not converge when a point stopped before Stop.
     /// </summary>
     internal static bool? SweepConverged(DataSet ds, out string? detail)
     {
         detail = null;
-        if (!ds.Contains("Converged") || ds["Converged"] is not { DataKind: DataKind.Real } cube) return null;
+        if (!ds.Contains("Converged") || ds["Converged"] is not { DataKind: DataKind.Real } cube)
+            return ds.Contains(CircuitRF.Engine.Transient.TransientRunner.StoppedCube) ? false : null;
         var values = cube.RealValues;
         var failed = new List<string>();
         for (int i = 0; i < values.Length; i++)

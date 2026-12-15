@@ -547,7 +547,7 @@ symptom and not the cause.
 | 130 | stopped — `em`, `fields`, `render`, `rail`, `smith`, `snp`, `lvs`, `opt`, `yield` and `recognize`, and only when the run was cancelled at a work boundary (§8.4, §28.3, §13.6, §17.5, §18.6, §19.4, §24.3, §25.3, §26.5, §33). All of them write NOTHING on a cancellation |
 
 `2` is deliberately **not** the same test for every verb. `hb` and `dc` fail on any non-converged
-solve. A loadpull grid in which some points do not converge is a normal, useful result — the edge of
+solve, and `tran` on a run that stopped before its Stop time (§45). A loadpull grid in which some points do not converge is a normal, useful result — the edge of
 a Γ grid routinely will not — so `lp` returns `2` only when **every** grid point failed, and `lpp`
 only when neither optimum converged and there is no follow-on grid. A rule that failed the whole run
 on one bad point would make the exit code useless in a script.
@@ -5336,7 +5336,8 @@ a global before elaboration.
   ngspice the run is refused with the sentence naming Settings ▸ Solvers and `circuitrf solver install ngspice`, never run native; an
   element the deck cannot write exactly, a non-zero exit, a missing rawfile or vector are refusals carrying ngspice's last message.
   Ctrl-C kills ngspice and everything it started (exit 130).
-- **Exit codes:** 0 ran · 1 refused or failed · 130 cancelled.
+- **Exit codes:** 0 reached Stop · 1 refused or failed · 2 stopped before Stop · 130 cancelled. A run the step floor stopped prints and
+  writes what it has, `Tran.StoppedAt_s` (s) included, and then exits 2; under `--json` its status is `not-converged`.
 - `explain --analysis` adds the solver, the step bound and its reason, the steps that bound implies over Stop, and the circuit's slowest time
   constant against Stop (`TransientEngine.Plan`: the run's own setup with nothing solved, so a refusal there is the run's word for word).
 - MCP: `run analysis=tran` (`ToolCatalog`'s `tran` sub-verb, the same options).

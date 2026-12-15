@@ -18,7 +18,8 @@ namespace CircuitRF.Cli;
 /// <para>stdout carries a summary per recorded net and IProbe (the value at Stop, the least and the most) and the run's counters; the
 /// waveforms are in <c>-o</c>'s file, and in <c>--json</c> up to <see cref="JsonRun.InlineCubeLimit"/> values unless <c>--all</c>.</para>
 ///
-/// <para><b>Exit codes:</b> 0 ran · 1 refused or failed · 130 cancelled.</para>
+/// <para><b>Exit codes:</b> 0 reached Stop · 1 refused or failed · 2 stopped before Stop (<c>Tran.StoppedAt_s</c>), what it has
+/// printed and written · 130 cancelled.</para>
 /// </summary>
 internal static class Tran
 {
@@ -169,12 +170,13 @@ internal static class Tran
             Console.WriteLine($"Wrote {output}");
             JsonRun.AddOutput(JsonRun.KindOf(output), output);
         }
-        return 0;
+        // A run the step floor stopped keeps its output up to there, so it is not a failure — and not a finished run either.
+        return result.Convergence.Any(c => c.Converged == false) ? 2 : 0;
     }
 
     /// <summary>One line per signal of a [time, signal] cube: its value at Stop, its least and its most. A swept cube (more
     /// axes) is named and left to the file.</summary>
-    private static void Summarise(Dictionary<string, DataCube> cubes, string name, string unit)
+    internal static void Summarise(Dictionary<string, DataCube> cubes, string name, string unit)
     {
         if (!cubes.TryGetValue(name, out var cube)) return;
         if (cube.Axes.Count != 2 || cube.Axes[0].Name != "time")
@@ -184,13 +186,14 @@ internal static class Tran
         }
         var inv = CultureInfo.InvariantCulture;
         int nt = cube.Axes[0].Values.Length, ns = cube.Axes[1].Values.Length;
+        double[] values = cube.RealValues;   // RealValues copies the whole cube, so it is read once, not per point
         var labels = cube.Axes[1].Labels ?? [.. Enumerable.Range(0, ns).Select(i => i.ToString(inv))];
         Console.WriteLine(string.Format(inv, "  {0}  ({1} points, {2:G4} to {3:G4} s)     at Stop        min        max",
             name, nt, cube.Axes[0].Values[0], cube.Axes[0].Values[^1]));
         for (int s = 0; s < ns; s++)
         {
-            double last = cube.RealValues[(nt - 1) * ns + s], lo = double.PositiveInfinity, hi = double.NegativeInfinity;
-            for (int t = 0; t < nt; t++) { double v = cube.RealValues[t * ns + s]; lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            double last = values[(nt - 1) * ns + s], lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+            for (int t = 0; t < nt; t++) { double v = values[t * ns + s]; lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
             Console.WriteLine(string.Format(inv, "    {0,-20} {1,12:G6} {2,10:G6} {3,10:G6} {4}", labels[s], last, lo, hi, unit));
         }
     }

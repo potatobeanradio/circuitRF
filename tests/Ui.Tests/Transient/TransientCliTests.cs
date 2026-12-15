@@ -144,6 +144,45 @@ public sealed class TransientCliTests(ITestOutputHelper output) : IDisposable
         Assert.DoesNotContain("Tran.AcceptedSteps", cli.StdOut);
     }
 
+    /// <summary>Issue #127 — a run that stops before Stop exits 2 with its output written and the reason on stderr, alone and as
+    /// every point of a sweep; the same bench reaching Stop exits 0. The cubic source takes the net to infinity in finite time.</summary>
+    [Theory]
+    [InlineData("1", "", 2)]
+    [InlineData("1", "analysis SW1 type=parametric_sweep Var=Vin Inner=TR1 Values=1,1.001", 2)]
+    [InlineData("0.2", "", 0)]
+    public void ARunThatStopsBeforeStop_Exits2_WithItsOutputWritten(string vin, string sweep, int exit)
+    {
+        string cnl = Write("stop.cnl", $"""
+            Vdc:V1 in 0 Vdc=Vin
+            R:R1 in out R=1 kOhm
+            C:C1 out 0 C=1 nF
+            SDD:X1 out 0 I[1,0]=-1e-3*_v1^3
+            Vin = {vin}
+            analysis TR1 type=tran Stop=4e-6 Step=20e-9 InitialState=zero
+            {sweep}
+            """);
+        string npy = Path.Combine(_dir, "stop.npy");
+        var cli = RunCli("tran", cnl, "-o", npy);
+        Assert.True(cli.ExitCode == exit, cli.StdOut + cli.StdErr);
+        Assert.True(File.Exists(npy));
+        Assert.Equal(exit == 2, cli.StdOut.Contains("Tran.StoppedAt_s"));
+        Assert.Equal(exit == 2, cli.StdErr.Contains("the run stopped there"));
+    }
+
+    /// <summary>Issue #128 — the summary's cost follows the number of stored values. It copied the whole cube for each value it
+    /// read, 800 MB for this 80 kB one.</summary>
+    [Fact]
+    public void TheSummary_ReadsTheCubeOnce()
+    {
+        const int nt = 1000, ns = 10;
+        var cube = new DataCube([new Axis("time", [.. Enumerable.Range(0, nt).Select(i => i * 1e-12)], "s"),
+                                 new Axis("node", [.. Enumerable.Range(0, ns).Select(i => (double)i)], "V")], new double[nt * ns]);
+        var cubes = new System.Collections.Generic.Dictionary<string, DataCube> { ["V"] = cube };
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        CircuitRF.Cli.Tran.Summarise(cubes, "V", "V");
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20 * nt * ns * sizeof(double));
+    }
+
     private static (int ExitCode, string StdOut, string StdErr) RunCli(params string[] args) => RunCliWith(new(), args);
 
     private static (int ExitCode, string StdOut, string StdErr) RunCliWith(System.Collections.Generic.Dictionary<string, string> env, params string[] args)

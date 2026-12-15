@@ -142,11 +142,11 @@ public static class TransientRunner
             double fHi = nl.Components.Select(c => c.Model).OfType<Core.Devices.ModSourceModel>().Select(TransientModulated.HighestHz).Max();
             p = p with { StepS = Math.Min(p.StopS / 1000, 1 / (20 * fHi)) };
         }
-        return Pack(new TransientEngine(nl, settings).Run(p, control), nl);
+        return Pack(new TransientEngine(nl, settings).Run(p, control), nl, p.Name);
     }
 
-    /// <summary>The DataSet of one run.</summary>
-    public static DataSet Pack(TransientRunResult r, ElaboratedNetlist nl)
+    /// <summary>The DataSet of one run of the analysis <paramref name="name"/>.</summary>
+    public static DataSet Pack(TransientRunResult r, ElaboratedNetlist nl, string name = "")
     {
         var ds = new DataSet();
         int nt = r.Time.Length, nn = r.NodeNames.Length, np = r.ProbeNames.Length;
@@ -199,7 +199,8 @@ public static class TransientRunner
         if (r.StoppedAtS is double stoppedAt)
         {
             ds.Add(StoppedCube, DataCube.Scalar(stoppedAt));
-            nl.AddWarning(r.StopReason ?? "transient: the run stopped before Stop.");
+            // keyed by analysis, so a sweep (which merges only keyed warnings from its points) says it too, for its first stopped point
+            nl.AddWarningOnce(StoppedCube + ":" + name, r.StopReason ?? "transient: the run stopped before Stop.");
         }
         return ds;
     }

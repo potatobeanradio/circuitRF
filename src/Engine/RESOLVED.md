@@ -5883,3 +5883,19 @@ infinite voltage. A model validation report over a family model hit both at one 
 an unhandled exception, losing every other section. A non-finite trial point is now refused before any device is
 evaluated, and a composed model's exception is a refusal like an external device's. Gate:
 `tests/Engine.Tests/DcComposedRefusalTests.cs`.
+
+## A transient that stops early exits 2, and its summary no longer copies the result per value (2026-12-15, issues #127 and #128)
+
+- **Exit code.** CircuitEvaluation already marked a run the step floor stopped as not converged, but `circuitrf tran` failed
+  only on an entry with a message, so it exited 0. It now prints and writes what the run has, then exits 2.
+- **A sweep** of transients has no `Converged` cube, so one whose every point stopped counted as unknown and read as converged.
+  `SweepConverged` now reads `Tran.StoppedAt_s`. The stop warning is keyed, since a sweep merges only keyed warnings from its
+  points; before, the sweep never said why.
+- **Still open:** a sweep where some points stop and others finish cannot be stacked (their time axes differ) and fails whole, with
+  the axis lengths as its message. It exits 1.
+- **The time that grew with the run** was not in the engine. `DataCube.RealValues` copies the whole cube on every read, and
+  `Tran.Summarise` read it once per point per net, after the solve: (points x nets)². 5,001 points of 62 nets took 131 s, and take
+  0.7 s now; 20,001 points take 1.5 s. `TsvWriter` (`-o out.txt`) did the same per row, for every kind of run.
+- **The rule:** read `RealValues` or `ComplexValues` into a local before a loop.
+- Gates: `TransientCliTests.ARunThatStopsBeforeStop_Exits2_WithItsOutputWritten`, `TransientCliTests.TheSummary_ReadsTheCubeOnce`,
+  `TsvWriterTests.TsvWriter_ReadsTheCubeOnce` (allocated bytes, not time).
