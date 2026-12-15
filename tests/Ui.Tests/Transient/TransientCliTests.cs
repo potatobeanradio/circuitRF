@@ -169,6 +169,42 @@ public sealed class TransientCliTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(exit == 2, cli.StdErr.Contains("the run stopped there"));
     }
 
+    /// <summary>A sweep with one point that stops and one that finishes keeps both, whichever comes first: the stopped one equals its
+    /// own run up to the time it stopped and is NaN after it, and the warning names it.</summary>
+    [Theory]
+    [InlineData("1,0.2", 0)]
+    [InlineData("0.2,1", 1)]
+    public void ASweepWithAStoppedPoint_KeepsEveryPoint(string values, int stoppedAt)
+    {
+        string Bench(string vin, string sweep) => $"""
+            Vdc:V1 in 0 Vdc=Vin
+            R:R1 in out R=1 kOhm
+            C:C1 out 0 C=1 nF
+            SDD:X1 out 0 I[1,0]=-1e-3*_v1^3
+            Vin = {vin}
+            analysis TR1 type=tran Stop=4e-6 Step=20e-9 InitialState=zero
+            {sweep}
+            """;
+        var swept = Evaluate(Write("mix.cnl", Bench("1", $"analysis SW1 type=parametric_sweep Var=Vin Inner=TR1 Values={values}")), "TR1", false);
+        var alone = Evaluate(Write("alone.cnl", Bench("1", "")), "TR1", false).Results[0].Data["V"];
+        var finished = Evaluate(Write("done.cnl", Bench("0.2", "")), "TR1", false).Results[0].Data["V"];
+        var ds = swept.Results[0].Data;
+        var v = ds["V"];
+        Assert.Equal([2, 201, 2], v.Axes.Select(a => a.Length));
+        Assert.Equal(finished.Axes[0].Values, v.Axes[1].Values);
+        int cut = alone.RealValues.Length;
+        Assert.InRange(cut, 2, 400);
+        double[] all = v.RealValues, stopped = all[(402 * stoppedAt)..(402 * stoppedAt + 402)], done = all[(402 * (1 - stoppedAt))..(402 * (1 - stoppedAt) + 402)];
+        Assert.Equal(alone.RealValues, stopped[..cut]);
+        Assert.All(stopped[cut..], x => Assert.True(double.IsNaN(x)));
+        Assert.Equal(finished.RealValues, done);
+        double[] at = ds["Tran.StoppedAt_s"].RealValues;
+        Assert.InRange(at[stoppedAt], 1e-6, 4e-6);
+        Assert.True(double.IsNaN(at[1 - stoppedAt]));
+        Assert.Contains(swept.Warnings, w => w.Contains("1 of 2 point(s)") && w.Contains("Vin = 1."));
+        Assert.False(swept.Convergence.Single().Converged);
+    }
+
     /// <summary>Issue #128 — the summary's cost follows the number of stored values. It copied the whole cube for each value it
     /// read, 800 MB for this 80 kB one.</summary>
     [Fact]

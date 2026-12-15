@@ -5891,8 +5891,10 @@ evaluated, and a composed model's exception is a refusal like an external device
 - **A sweep** of transients has no `Converged` cube, so one whose every point stopped counted as unknown and read as converged.
   `SweepConverged` now reads `Tran.StoppedAt_s`. The stop warning is keyed, since a sweep merges only keyed warnings from its
   points; before, the sweep never said why.
-- **Still open:** a sweep where some points stop and others finish cannot be stacked (their time axes differ) and fails whole, with
-  the axis lengths as its message. It exits 1.
+- **A sweep where some points stop and others finish** could not be stacked, since their time axes differ, and failed whole with the
+  axis lengths as its message. The points share one output grid, so a stopped one is now NaN past its stop time
+  (`TransientSweep.Align`), `Tran.StoppedAt_s` is NaN where the run reached Stop, and a warning names the stopped points. A cube
+  of a stopped point whose axis is not the start of a finished one's (a spectrum of a shorter baseband record) is all NaN there.
 - **The time that grew with the run** was not in the engine. `DataCube.RealValues` copies the whole cube on every read, and
   `Tran.Summarise` read it once per point per net, after the solve: (points x nets)². 5,001 points of 62 nets took 131 s, and take
   0.7 s now; 20,001 points take 1.5 s. `TsvWriter` (`-o out.txt`) did the same per row, for every kind of run.

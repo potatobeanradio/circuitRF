@@ -386,6 +386,18 @@ public static class ParametricSweepEngine
             for (int i = 0; i < datasets.Count; i++) datasets[i] ??= NaNLike(template);
         }
 
+        // A transient the step floor stopped is shorter than one that reached Stop: NaN past the time it stopped, the others kept.
+        if (inner is TransientAnalysis && Transient.TransientSweep.Stopped(datasets) is { Count: > 0 } stopped)
+        {
+            const int Named = 8;
+            string points = string.Join("; ", stopped.Take(Named).Select(i => DriveText(sweep.SweepVarName, sweepValues[i], effUnit, baseUnit, outerDrive)))
+                          + (stopped.Count > Named ? $"; and {stopped.Count - Named} more" : "");
+            diagnosticsInto?.AddWarningOnce($"tran-sweep-stopped:{sweep.Name}:{outerDrive}",
+                $"'{inner.Name}' stopped before Stop at {stopped.Count} of {datasets.Count} point(s) of sweep '{sweep.Name}': {points}. " +
+                $"Past the time in {Transient.TransientRunner.StoppedCube} those points are NaN.");
+        }
+        datasets = Transient.TransientSweep.Align(datasets);
+
         // Loadpull frequency sweep: when every per-point DataSet carries a __Freq tone carrier and the
         // tone varies across points, the swept variable IS the tone frequency. Stack with a "freq" axis
         // (Hz) built from the resolved per-point tones — LoadpullSurface keys the frequency dimension on

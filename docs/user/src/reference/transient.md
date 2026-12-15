@@ -130,7 +130,8 @@ The result carries the run's counters, `Tran.AcceptedSteps`, `Tran.RejectedSteps
 A circuit the engine cannot step past (its step shrinks below `MaxStep / 2^40`) stops there and keeps everything up to
 that time. A warning gives the time and what failed: the net whose Newton update or local error was largest, or a solution
 that was not finite. `Tran.StoppedAt_s` holds the time in seconds (a run that reached `Stop` has no such value), the run is
-reported as not converged, and `circuitrf tran` [exits 2](cli.html#exit).
+reported as not converged, and `circuitrf tran` [exits 2](cli.html#exit). A sweep keeps every point: one that stopped is NaN
+past its stop time, `Tran.StoppedAt_s` is NaN at the points that reached `Stop`, and a warning names the ones that did not.
 
 ## What runs in time {#elements}
 
