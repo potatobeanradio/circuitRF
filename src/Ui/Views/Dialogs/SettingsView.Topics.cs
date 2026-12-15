@@ -45,6 +45,7 @@ public partial class SettingsView
         new("Technology",              MaterialIconKind.LayersTripleOutline, null, "stackup ctech process kit pdk new workspace"),
         new("Vendor Libraries",        MaterialIconKind.Bookshelf,           null, "parts SPICE models library new workspace palette"),
         new("Solvers",                 MaterialIconKind.CubeOutline,         null, "EM 3D simulator mesh install"),
+        new("Remote",                  MaterialIconKind.ServerNetwork,       null, "host ssh another computer workstation server Linux queue run on EM 3D"),
         new("Copy / Image Export",     MaterialIconKind.ContentCopy,         null, "clipboard picture image paste vector svg pdf emf bitmap export"),
         new("Layout",                  MaterialIconKind.VectorSquare,        null, "ruler update layout from schematic footprint Gerber import arc export artwork DRC LVS GDSII DXF"),
         new("Security & Permissions",  MaterialIconKind.ShieldLockOutline,   null, "trust allow scripts workers updates Verilog-A compiler"),

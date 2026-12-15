@@ -111,7 +111,8 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
         // 16 since process-kits joined (brief-pk-1): the method of building a process kit from a foundry's documents,
         // which an agent has to be able to find through the server.
         // 17 since pdk-authoring joined: the generator API a kit's cells are drawn with, which that method points to.
-        Assert.True(ReferenceLibrary.TopicNames.Count < 18,
+        // 18 since remote-host joined (brief-em3d-145): an agent sets a Linux host up from it, through the server alone.
+        Assert.True(ReferenceLibrary.TopicNames.Count < 19,
                     "the topic set has grown past a curated one; R-aut6-2 says reading is the expensive direction.");
     }
 

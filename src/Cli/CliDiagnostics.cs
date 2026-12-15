@@ -5249,6 +5249,19 @@ internal static class CliDiagnostics
         "impedance.line.unanswered", DiagnosticSeverity.Warning,
         "impedance: {row}: the {column} has no answer — {why}", ("row", row), ("column", column), ("why", why));
 
+    // ── remote (brief-em3d-145) ───────────────────────────────────────────────────────────────────────
+
+    /// <summary>What was asked of <c>remote</c>, or of <c>--host</c>, cannot be: nothing was contacted or changed.</summary>
+    public static Diagnostic RemoteArgs(string text) => Diagnostic.Create("remote.args", DiagnosticSeverity.Error, "{text}", ("text", text));
+
+    /// <summary>The host was asked and could not answer, or refused.</summary>
+    public static Diagnostic RemoteFailed(string text) => Diagnostic.Create("remote.failed", DiagnosticSeverity.Error, "{text}", ("text", text));
+
+    public static Diagnostic RemoteWarning(string text) => Diagnostic.Create("remote.host", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
+    /// <summary><c>em --dry-run --host</c>: what the host would do with the run.</summary>
+    public static Diagnostic RemoteEstimate(string text) => Diagnostic.Create("remote.estimate", DiagnosticSeverity.Info, "{text}", ("text", text));
+
     // ── solver (brief-em3d-24 R-em3d24-7) ─────────────────────────────────────────────────────────────
 
     public static Diagnostic SolverNounRequired() => Diagnostic.Create(

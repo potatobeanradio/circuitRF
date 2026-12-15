@@ -11,6 +11,7 @@ using System.Text;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Design.Remote;
 using CircuitRF.Design.Results;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Diagnostics;
@@ -52,7 +53,7 @@ public static partial class Em3dRunService
         {
             var (readiness, log, setup) = (run.Readiness, run.Log, run.Setup);
             var o = readiness.Single(r => r.Tool == SolverTool.OpenEms).Installation!;
-            log.Notes.Add($"Solver: openEMS {o.DescribeVersion()} at {o.Path}.");
+            log.Notes.Add($"Solver: openEMS {o.DescribeVersion()} at {o.Where}.");
             // brief-sar-1 — an untested openEMS runs, and the run says so among its Warnings, as Gmsh's does.
             if (readiness.Single(r => r.Tool == SolverTool.OpenEms).Warning is { } untested) log.Warnings.Add(untested);
             // brief-em3d-136 §6 — the device is Palace's setting; openEMS is unaffected by it.
@@ -96,7 +97,8 @@ public static partial class Em3dRunService
             // brief-dfr27-5 R-dfr27-5-2 — how long it will take, before anything starts: asked about past an hour.
             if (_plan is { } plan &&
                 run.Memory.AdmitTime(OpenEmsTimeEstimate.Verdict(plan.Grid, plan.Lowering.Ports.Count,
-                                                                 OpenEmsTimeEstimate.Cores(run.MaxCores)), run.Log) is { } declined)
+                                                                 run.Host is { } away ? run.MaxCores ?? away.Session.Cores().Count
+                                                                                  : OpenEmsTimeEstimate.Cores(run.MaxCores)), run.Log) is { } declined)
                 Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("openems-time", declined));
         }
 
@@ -207,6 +209,23 @@ public static partial class Em3dRunService
         double slowest = problem.Materials.Select(m => Math.Sqrt(Math.Max(1, m.Epsr) * Math.Max(1, m.Mur))).DefaultIfEmpty(1).Max();
         double settleS = grid.ExcitationS + 2 * diagonal * slowest / 299_792_458.0;
 
+        // ── brief-em3d-145 — on a host: what its queue is told, and whether it fits there at all ───────────
+        SshOpenEmsRunner? away = null;
+        if (run.Host is { } host)
+        {
+            int cores = maxCores ?? host.Session.Cores().Count;
+            long memory = OpenEmsMemoryBytes(grid.Cells);
+            if (memory > host.Memory.Bytes)
+                return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(MemoryRefusalSource,
+                    $"openEMS needs about {MachineMemory.Format(memory)} for {grid.Cells:N0} cells, more than {host.Memory.Owner} {MachineMemory.Format(host.Memory.Bytes)}, so it cannot " +
+                    "run there. A larger smallest cell (the openEMS section's MinCellUm), fewer cells per wavelength or a smaller air box makes the grid smaller."));
+            // Earlier runs there say how long one port takes, the estimate does when there are none; the place is for all of them.
+            var one = host.Expected(new HostAsk("openems", $"openems {openEms.DescribeVersion()}".ToLowerInvariant(), (double)grid.Cells * grid.Steps, cores, memory));
+            double seconds = one.ExpectedSeconds > 0 ? (double)one.ExpectedSeconds * Math.Max(1, n) : OpenEmsTimeEstimate.Seconds(grid, n, cores);
+            away = new SshOpenEmsRunner(host, openEms, lowering, runDir, maxCores, one with { ExpectedSeconds = (long)Math.Clamp(seconds, 1, 1e9) });
+            log.Notes.Add($"openEMS runs on {host.Host}; the results come back to the run directory here.");
+        }
+
         // ── One run per port (R-em3d9-3a) ─────────────────────────────────────────────────────
         int? threads = maxCores is { } c ? EmSolveCores.Sanitise(c) : null;
         var runs = new List<OpenEmsPortRun>();
@@ -220,7 +239,7 @@ public static partial class Em3dRunService
             try
             {
                 r = OpenEmsRun.RunPort(runDir, lowering, k, openEms.Path, threads, runSettings.EndCriterionDb,
-                                       grid.ExcitationS, control, ct, settleS, limits, grid.Cells, grid.TimeStepEstimateS);
+                                       grid.ExcitationS, control, ct, settleS, limits, grid.Cells, grid.TimeStepEstimateS, away);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -273,7 +292,7 @@ public static partial class Em3dRunService
             OpenEmsFarField.DeletePhaseSnapshots(waveDir);
             string? rcsNpy = WriteNpy(run.Paths(Me).NpyPath, rcs, log);
             string? waveOpen = runs[0].Converged ? null : "openEMS stopped at its step limit: not converged.";
-            return new Leg(Me, EmRunStatus.Ok, null, rcs, rcsNpy, null, "openEMS " + openEms.DescribeVersion(), NotConverged: waveOpen);
+            return new Leg(Me, EmRunStatus.Ok, null, rcs, rcsNpy, null, "openEMS " + openEms.DescribeRun(), NotConverged: waveOpen);
         }
 
         // ── The transform (R-em3d9-4) ────────────────────────────────────────────────────────
@@ -359,6 +378,8 @@ public static partial class Em3dRunService
                                                                              openEms, runs, dcLines, stamp, wallLines),
                                       staging, fieldManifest);
 
+        away?.BringFields(published.Snp ?? published.Npy, log, control, ct);
+
         var comparisonFacts = new Em3dComparisonFacts(lowering.DielectricFitHz, lowering.PecSolids, lowering.SubCellWires,
                                                       [.. runs.Where(r => !r.Converged).Select(r => r.Port)]);
         // brief-em3d-98 — openEMS's own signal: each port's run converged or stopped at the step limit (OpenEmsPortRun.Converged).
@@ -367,9 +388,13 @@ public static partial class Em3dRunService
             : $"openEMS stopped at its step limit {(open.Count == 1 ? $"exciting port {open[0].Port}" : $"exciting ports {string.Join(", ", open.Select(r => r.Port))}")}" +
               (open.Where(r => !double.IsNaN(r.DecayDb)).Select(r => r.DecayDb).DefaultIfEmpty(double.NaN).Max() is var worst && !double.IsNaN(worst)
                    ? $" at {Db(worst)} against {Db(runSettings.EndCriterionDb)}" : "") + ": not converged.";
-        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "openEMS " + openEms.DescribeVersion(), comparisonFacts,
+        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "openEMS " + openEms.DescribeRun(), comparisonFacts,
                        NotConverged: notConverged, RecordPath: published.Record);
     }
+
+    /// <summary>brief-em3d-145 — the memory an openEMS run of <paramref name="cells"/> cells is given a place for on a host: six field and
+    /// twelve coefficient components of four bytes each in every cell, the dumps, and the program.</summary>
+    internal static long OpenEmsMemoryBytes(long cells) => 250_000_000 + 100 * cells;
 
     /// <summary>brief-sar-6 — the source a SAR refusal is forwarded under.</summary>
     public const string SarSource = "em3d-sar";
@@ -621,6 +646,7 @@ public static partial class Em3dRunService
         if (lowering.SubCellWires.Count > 0)
             lines.Add("circuitRF-EM 3D sub-cell wires: " + string.Join(", ", lowering.SubCellWires.Select(Ascii)));
         lines.Add($"circuitRF-EM 3D operating temperature: {R(problem.OperatingTempC)} C");
+        lines.AddRange(openEms.HeaderLines());
         lines.AddRange(dcLines ?? []);                                // brief-emdc-2 R-emdc2-4
 
         double z0 = problem.Ports.OrderBy(p => p.Number).First().Z0.Real;

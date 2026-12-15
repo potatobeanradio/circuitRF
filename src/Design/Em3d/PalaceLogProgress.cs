@@ -434,6 +434,9 @@ public sealed class PalaceStageTracker
     public PalaceRunSummary Summary => new(_initialElements, _finalElements, _unknowns, _refinementPasses, _samples,
                                            _peak, _seconds, !_parser.Unrecognised);
 
+    /// <summary>brief-em3d-145 — where Palace runs, after its name in the stage, when that is not this computer: "on lab-box".</summary>
+    public string? Place { get; init; }
+
     /// <summary>The stage every Palace run opens on.</summary>
     public void Begin()
     {
@@ -637,8 +640,9 @@ public sealed class PalaceStageTracker
 
     private string PassLabel()
     {
-        string pass = TotalPasses > 1 ? $"Solving: refinement pass {_pass} of {TotalPasses}"
-                                      : "Solving: pass 1 of 1 (no refinement)";
+        string solving = Place is { } p ? $"Solving (Palace {p})" : "Solving";
+        string pass = TotalPasses > 1 ? $"{solving}: refinement pass {_pass} of {TotalPasses}"
+                                      : $"{solving}: pass 1 of 1 (no refinement)";
         return _unknowns is { } n ? $"{pass} · {n.ToString("N0", CultureInfo.InvariantCulture)} unknowns" : pass;
     }
 

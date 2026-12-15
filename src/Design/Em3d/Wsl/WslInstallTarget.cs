@@ -124,7 +124,7 @@ internal sealed class WslInstallTarget(WslSession session) : InstallTarget
     public override int Cores() => Math.Max(1, session.Cores().Count);
 
     public override bool TryProbe(SolverDiscovery discovery, string program, out SolverInstallation? installation, out string? why)
-        => discovery.TryProbeInSubsystem(session, program, SolverHowFound.Installed,
+        => discovery.TryProbeIn(session, program, SolverHowFound.Installed,
                                          $"installed by circuitRF in the Linux subsystem distribution '{session.Distribution}'",
                                          out installation, out why);
 

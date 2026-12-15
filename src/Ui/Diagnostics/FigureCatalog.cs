@@ -703,6 +703,12 @@ public static class FigureCatalog
             "Settings, Solvers: one row per program a 3D EM run can need - Palace, Gmsh and openEMS - "
           + "with a path to name it and a line saying what circuitRF found. Blank means search."),
 
+        new("settings-remote", DocSettingsFixtures.Remote,
+            DocSettingsFixtures.Width, 760,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Remote: a Linux host with its cores, memory and solvers, where 3D EM runs, the host's queue, and its limits, "
+          + "one of them set by its administrator."),
+
         // ── The 3D EM guide: one section through each cell of examples/3D EM/ ─────────────
         // Drawn by Em3dSectionRenderer from the example's own .cem, exactly as `render --section
         // xz@y=0um` draws it. The 3D VIEW's pictures are not here: they need a GPU and a window, so

@@ -233,7 +233,7 @@ public static class EmergeMemory
     /// </summary>
     public static Em3dMemoryVerdict Verdict(EmergeMeshCounts mesh, EmergeSettings settings, EmergeLinearSolve solve,
                                             long physicalBytes, bool iterativeAvailable = false, bool eigenmode = false,
-                                            bool scattering = false, EmergeAnalysis? analysis = null)
+                                            bool scattering = false, EmergeAnalysis? analysis = null, Em3dMemoryScope? scope = null)
     {
         long unknowns = Unknowns(mesh.Edges, mesh.Triangles, settings.ElementOrder);
         // brief-emi-12 — a SPARTA run with its analysis in hand is priced from it; otherwise, from the unknowns
@@ -251,6 +251,6 @@ public static class EmergeMemory
                    $"{unknowns.ToString("N0", CultureInfo.InvariantCulture)} unknowns, for {Describe(solve)}" +
                    (fromAnalysis ? $", whose analysis predicts a {MachineMemory.Format(analysis!.FactorBytes!.Value)} factor and " +
                                    $"{MachineMemory.Format(analysis.FrontBytes!.Value)} of fronts." : "."),
-            solver: "EMerge");
+            scope: scope, solver: "EMerge");
     }
 }

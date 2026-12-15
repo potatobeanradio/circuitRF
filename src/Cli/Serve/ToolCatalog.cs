@@ -296,6 +296,13 @@ internal static class ToolCatalog
         EmOptions[0],
     ];
 
+    private const string OneHost = "Default: the host 3D EM runs use, or the only one saved.";
+
+    private static ToolOption RemoteHostOption(string without)
+        => new("host", "--host", OptKind.Str, "The host: a saved host's name, or what is typed after ssh. " + without);
+
+    private static readonly ToolPositional RemoteRun = new("run", false, "The run, by its name or id as 'runs' reports it, or all.");
+
     // brief-img-11 R-im11-5 — a picture source's flags, the same on convert and recognize. Every one is read by
     // PictureFlags.Take, which both verbs' argument loops call first.
     private static readonly ToolOption[] PictureTraceOptions =
@@ -875,6 +882,11 @@ internal static class ToolCatalog
                        + "are held to it: one reaching it is stopped and the run refused, writing nothing. A planar run's size "
                        + "is checked against it before anything is filled. Default: this machine's memory; a run started "
                        + "with force past its size check keeps none."),
+                     new("host", "--host", OptKind.Str,
+                         "Solve a 3D setup on a Linux host over ssh: a saved host's name, what is typed after ssh, or local for this "
+                       + "computer. Default: what Settings > Remote says. Meshing with Gmsh and reading the results stay here, and the "
+                       + "files land where a run here puts them. With dryRun, the host's memory and queue are reported and nothing is sent. "
+                       + "A lost connection does not end the run: 'remote action=collect' brings it back."),
                      new("cores", "--cores", OptKind.Integer,
                          "How many Palace processes or solver threads this run may use: Settings ▸ Solvers ▸ Cores for this run only. "
                        + "Default: one per physical core; 'solver' says how many this machine has, and more than that is refused. Each "
@@ -2240,8 +2252,38 @@ internal static class ToolCatalog
             [
                 new("", [ "solver", "list" ], [],
                     [new("capability", "--capability", OptKind.Str,
-                         "gpu: also ask whether Palace solves on a GPU (a one-element solve, so only when asked).")], ""),
+                         "gpu: also ask whether Palace solves on a GPU (a one-element solve, so only when asked)."),
+                     new("host", "--host", OptKind.Str,
+                         "Ask a Linux host instead of this computer: a saved host's name, or what is typed after ssh.")], ""),
             ]),
+
+        // brief-em3d-145 — Linux computers EM runs are sent to over SSH. Each action is the CLI's own noun. Nothing here needs, or runs,
+        // a command with administrator rights: 'check' prints those for the person.
+        new("remote",
+            "Linux computers 3D EM runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
+          + "that are there. To set up a host read 'reference remote-host', call action=check, apply what it lists, and call it again "
+          + "until it is clean. Ask the person before any command check marks as needing administrator rights, before anything that "
+          + "touches the SSH server, keys or accounts, and before stopping or removing a run you did not start.",
+            "action",
+            "What to do.",
+            [
+                new("check", ["remote", "check"], [], [RemoteHostOption("Without it, the computer this server runs on.")],
+                    "Every step of setting up a host: ok, missing with the command that fixes it, or not checked. Changes nothing."),
+                new("status", ["remote", "status"], [], [RemoteHostOption(OneHost)],
+                    "What the host is: cores, memory, limits, and its queue with the times it expects."),
+                new("config", ["remote", "config"], [],
+                    [RemoteHostOption(OneHost),
+                     new("set", "--set", OptKind.StrRepeat, "key=value, one per limit; key= puts its default back. 'reference remote-host' lists the keys. Without it, the limits are read.")],
+                    "Read the host's limits, or change the account's own. One the administrator has set is refused."),
+                new("runs", ["remote", "runs"], [], [RemoteHostOption(OneHost)],
+                    "This computer's runs there: running, waiting, finished and not collected yet."),
+                new("collect", ["remote", "collect"], [RemoteRun], [RemoteHostOption(OneHost)],
+                    "Bring a run's results back, waiting for it when it is still going. The files land where its own run would have put them."),
+                new("stop", ["remote", "stop"], [RemoteRun], [RemoteHostOption(OneHost)], "Stop a run there. What it had done is lost."),
+                new("later", ["remote", "later"], [RemoteRun], [RemoteHostOption(OneHost)], "Put a waiting run at the end of the queue."),
+                new("remove", ["remote", "remove"], [RemoteRun], [RemoteHostOption(OneHost)], "Delete a run there, with any results not collected."),
+            ],
+            Annotations: [("destructiveHint", true), ("openWorldHint", true)]),
 
         // brief-plg-5: plugins — tools other people write, which circuitRF runs as separate programs. brief-plg-6 §5 adds
         // `install` and `uninstall`: installing puts files on disk and runs nothing, so an agent may do it for a source the

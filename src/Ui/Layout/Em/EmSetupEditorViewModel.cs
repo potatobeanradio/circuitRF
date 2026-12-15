@@ -2267,7 +2267,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     }
 
     /// <summary>The one-line note R-emp-6 asks for: this is a machine setting, not part of the design.</summary>
-    public string SolveCoresNote =>
+    public string SolveCoresNote => !CoresApply ? $"For this computer only. {EmRunHost.Current?.Display} has its own limits." :
         $"A machine setting, not part of this design — it is not saved in the .cem, and it changes no " +
         $"answer. This machine reports {EmSolveCores.ProcessorCount} core(s).";
 

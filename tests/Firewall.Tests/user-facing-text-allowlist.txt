@@ -1051,6 +1051,8 @@ src/Engine/Em3d/FdtdPortTransform.cs|There must be one run per port, each carryi
 # brief-em3d-26 — argument guards on a programmer's error (a relative path where a Linux one is needed,
 # a removal of a path too short to be one circuitRF made); no user reaches either.
 src/Design/Em3d/Wsl/WslPaths.cs|'{linuxPath}' is not an absolute Linux path.
+src/Design/Remote/SshSession.cs|refusing to remove '{path}': not a path circuitRF made.
+src/Design/Remote/RemoteScripts.cs|The script {name} is missing from this build.
 src/Design/Em3d/Wsl/WslSession.cs|refusing to remove '{linuxPath}': not a path circuitRF made.
 
 # ── brief-em3d-31 (2026-09-26) ─────────────────────────────────────────────────────

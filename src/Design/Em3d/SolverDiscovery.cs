@@ -104,12 +104,22 @@ public sealed record SolverInstallation(
     SolverHowFound HowFound, string HowFoundText, string? Release, string? Distribution = null, EmergeProbe? Emerge = null)
 {
     /// <summary>The path as a person reads it: with the distribution named when it is in the Linux subsystem.</summary>
-    public string Where => Distribution is null ? Path : $"{Path} in the Linux subsystem distribution '{Distribution}'";
+    public string Where => Host is { } h ? $"{Path} on {h.Display}"
+                         : Distribution is null ? Path : $"{Path} in the Linux subsystem distribution '{Distribution}'";
+
+    /// <summary>brief-em3d-145 — the remote host it is on; null: this computer.</summary>
+    public Remote.RemoteHost? Host { get; init; }
 
     /// <summary>Whether this is a version circuitRF has validated (em-3d.md §5.3).</summary>
     public bool Validated => Release is not null;
 
     /// <summary>The version as a person reads it: <c>0.18.1 (0dc74cd, schema 1-7-0)</c>.</summary>
+    /// <summary>brief-em3d-145 R-em3d145-9 — the version, and the host it ran on when that is not this computer: what a result says.</summary>
+    public string DescribeRun() => Host is { } h ? $"{DescribeVersion()} on {h.Display}" : DescribeVersion();
+
+    /// <summary>The same as a line of a Touchstone's header; none for a run on this computer.</summary>
+    internal IEnumerable<string> HeaderLines() => Host is { } h ? ["circuitRF-EM solved on: " + Em3dRunService.Ascii(h.Display)] : [];
+
     public string DescribeVersion()
     {
         string detail = Tool switch
@@ -382,8 +392,11 @@ public sealed partial class SolverDiscovery
 
     /// <inheritdoc cref="ReadinessFor(Em3dSolverChoice)"/>
     public static IReadOnlyList<SolverReadiness> ReadinessFor(Em3dSolverChoice solver, EmSetup? setup,
-                                                              PalaceDevice device = PalaceDevice.Cpu)
-        => ToolsFor(solver).Select(t => For(t).Check(CapabilitiesFor(t, setup, device))).ToList();
+                                                              PalaceDevice device = PalaceDevice.Cpu, Remote.SshSession? host = null)
+        // brief-em3d-145 D4 — on a host, the solver is the host's and the mesh is still made here.
+        => ToolsFor(solver).Select(t => host is not null && t != SolverTool.Gmsh
+                                            ? For(t).CheckOn(host, CapabilitiesFor(t, setup, device))
+                                            : For(t).Check(CapabilitiesFor(t, setup, device))).ToList();
 
     // ── per-instance data ────────────────────────────────────────────────────────────────────
 
@@ -713,13 +726,19 @@ public sealed partial class SolverDiscovery
         var found = Find(out var rejected);
         if (found is null)
             return new SolverReadiness(Tool, Name, null, rejected, [], DescribeFailure(rejected, windows));
+        return Judge(found, rejected, required, null);
+    }
+
+    private SolverReadiness Judge(SolverInstallation found, IReadOnlyList<string> rejected, IReadOnlySet<SolverCapability> required,
+                                  Remote.SshSession? host)
+    {
         if (!Runs(found))
             return new SolverReadiness(Tool, Name, found, rejected, [], DescribeUnvalidated(found));
         // brief-emi-12 — an EMerge older than the driver is written for runs nothing, and says how to upgrade it
         if (Tool == SolverTool.Emerge && EmergeSolver.TooOldRefusal(found) is { } tooOld)
             return new SolverReadiness(Tool, Name, found, rejected, [], tooOld);
 
-        var verdicts = required.Order().Select(c => Probe(found, c)).ToList();
+        var verdicts = required.Order().Select(c => Probe(found, c, host)).ToList();
         string? refusal = verdicts.FirstOrDefault(v => !v.Available) is { } missing
             ? DescribeMissingCapability(found, missing)
             : null;
@@ -731,7 +750,10 @@ public sealed partial class SolverDiscovery
     /// Whether the program can do <paramref name="capability"/>, from the cache when the same binary has
     /// been asked before (R-em3d6-3b). Only Palace has anything to probe in this build.
     /// </summary>
-    public SolverCapabilityVerdict Probe(SolverInstallation installation, SolverCapability capability)
+    public SolverCapabilityVerdict Probe(SolverInstallation installation, SolverCapability capability) => Probe(installation, capability, null);
+
+    /// <param name="host">The session the installation was found through, when it is on a remote host.</param>
+    internal SolverCapabilityVerdict Probe(SolverInstallation installation, SolverCapability capability, Remote.SshSession? host)
     {
         ArgumentNullException.ThrowIfNull(installation);
         if (Tool != SolverTool.Palace)
@@ -743,16 +765,16 @@ public sealed partial class SolverDiscovery
         bool inSubsystem = installation.Distribution is not null;
         if (inSubsystem && Subsystem is null)
             return new SolverCapabilityVerdict(capability, false, "the Linux subsystem is not available on this machine.", false);
-        var session = inSubsystem ? new Wsl.WslSession(Subsystem!, installation.Distribution!) : null;
-        string key = inSubsystem ? $"wsl:{installation.Distribution}:{installation.Path}" : installation.Path;
-        string? stamp = session is null ? Stamp(installation.Path) : SubsystemStamp(session, installation.Path);
+        Remote.ILinuxSession? session = host ?? (Remote.ILinuxSession?)(inSubsystem ? new Wsl.WslSession(Subsystem!, installation.Distribution!) : null);
+        string key = session is null ? installation.Path : $"{session.CacheKey}:{installation.Path}";
+        string? stamp = session is null ? Stamp(installation.Path) : StampIn(session, installation.Path);
         if (stamp is not null && CapabilityCache.Read(CacheFile, key, stamp, capability) is { } hit)
             return hit with { FromCache = true };
 
         Interlocked.Increment(ref _capabilityProbes);
         var (verdict, definitive) = session is null
             ? RunPalaceProbe(installation.Path, capability)
-            : RunPalaceProbeInSubsystem(session, installation.Path, capability);
+            : RunPalaceProbeIn(session, installation.Path, capability);
 
         // Only a definite YES is kept. A probe that timed out or could not start says nothing about the
         // build, and neither does every failed dry run: exit 134 is also what an MPI, environment or
@@ -871,8 +893,12 @@ public sealed partial class SolverDiscovery
     public string DescribeUntested(SolverInstallation installation)
         => $"{Name} at '{installation.Where}' reports version {installation.DescribeVersion()}, which circuitRF has not " +
            $"tested; tested: {string.Join(", ", ValidatedVersions.Select(v => v.ToString()))}. circuitRF runs it anyway. " +
-           $"If {(Tool == SolverTool.Gmsh ? "meshing" : "a run")} fails or a result looks wrong, point circuitRF at a tested {Name} in Settings ▸ Solvers or with " +
-           $"{EnvironmentVariable}.";
+           $"If {(Tool == SolverTool.Gmsh ? "meshing" : "a run")} fails or a result looks wrong, point circuitRF at a tested {Name} {NamedIn(installation)}.";
+
+    /// <summary>Where another copy is named: Settings ▸ Solvers is this computer's alone, so on a host only the account's profile can.</summary>
+    private string NamedIn(SolverInstallation installation)
+        => installation.Host is { } h ? $"with {EnvironmentVariable} in your account's profile on {h.Display}"
+                                      : $"in Settings ▸ Solvers or with {EnvironmentVariable}";
 
     /// <summary>The refusal for a program found at a version circuitRF has not validated (R-em3d6-2b). For an
     /// <see cref="UntestedRuns"/> tool no run reaches it (<see cref="DescribeUntested"/> instead); the install
@@ -888,8 +914,7 @@ public sealed partial class SolverDiscovery
                            "produces a plausible wrong answer rather than an error.";
         return $"{Name} at '{installation.Where}' ({installation.HowFoundText}) reports version " +
                $"{installation.DescribeVersion()}, which circuitRF has not validated, so this 3D setup will not run. " +
-               $"Validated: {list}. {why} Point circuitRF at a validated {Name} in Settings ▸ Solvers or with " +
-               $"{EnvironmentVariable}; “{ManualInstallSection}” in the EM Setup reference ({ManualInstallPage}) " +
+               $"Validated: {list}. {why} Point circuitRF at a validated {Name} {NamedIn(installation)}; “{ManualInstallSection}” in the EM Setup reference ({ManualInstallPage}) " +
                "says how each was installed.";
     }
 
@@ -910,11 +935,11 @@ public sealed partial class SolverDiscovery
     private string DescribeNoGpu(SolverInstallation installation, SolverCapabilityVerdict verdict)
     {
         string instead = "Choose CPU under Device in the EM Setup panel (headless: --device cpu)";
-        string elsewhere = $"point circuitRF at a GPU build of {Name} in Settings ▸ Solvers or with {EnvironmentVariable} " +
+        string elsewhere = $"point circuitRF at a GPU build of {Name} {NamedIn(installation)} " +
                            $"(see “{GpuSection}” in the EM Setup reference, {GpuPage})";
         if (verdict.Devices == 0)
-            return $"{Name} at '{installation.Where}' supports GPUs but found none on this machine, so this run cannot use " +
-                   $"one. {instead}, or make a GPU visible to {Name} here.";
+            return $"{Name} at '{installation.Where}' supports GPUs but found none on {installation.Host?.Display ?? "this machine"}, so this run cannot use " +
+                   $"one. {instead}, or make a GPU visible to {Name} {(installation.Host is null ? "here" : "there")}.";
         if (verdict.Detail == GpuNotBuiltDetail)
             return $"{Name} at '{installation.Where}' was built without GPU support, so it would run on the CPU. {instead}, " +
                    $"or {elsewhere}.";

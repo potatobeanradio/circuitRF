@@ -43605,3 +43605,11 @@ follower's place and leader id into the checkpoint, and it runs before any redra
 a content change. The plot being edited is exempt, so making the link and the move it causes are one step.
 `MarkerFollowTests.DraggingTheLeader_TakesItsFollowers_AndUndoTakesThemAllBack` holds it, with one follower on the
 leader's plot and one on another.
+
+## Where a run goes, said in as few words as possible (brief-em3d-145, 2026-12-15)
+
+- **Settings ▸ Solvers is this computer's, and says nothing of hosts.** A line there about the host in use read as though the page configured it.
+  Settings ▸ Remote holds everything about hosts.
+- **The place is shown where the action is**: *on lab-box* beside Simulate, and the computer's name at the end of each progress stage.
+- **With a host chosen the panel must not grey a 3D solver that is missing here**, and Cores, which is this computer's, is off. The host's
+  own check refuses a solver it does not have.

@@ -65,7 +65,7 @@ internal static class Solver
     private static int Usage()
     {
         string tools = string.Join("|", ToolIds);
-        Console.Error.WriteLine("usage: circuitrf solver list [--capability gpu]");
+        Console.Error.WriteLine("usage: circuitrf solver list [--capability gpu] [--host <host>]");
         Console.Error.WriteLine($"       circuitrf solver install <{tools}> [--version <v>] [--gpu] [--yes]");
         Console.Error.WriteLine($"       circuitrf solver remove <{tools}> [--version <v>] [--yes]");
         Console.Error.WriteLine("       circuitrf solver remove --all [--yes]");
@@ -81,6 +81,7 @@ internal static class Solver
     private static int List(string[] args)
     {
         bool gpu = false;
+        CircuitRF.Design.Remote.RemoteHost? host = null;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--capability" && i + 1 < args.Length)
@@ -90,8 +91,16 @@ internal static class Solver
                     return JsonRun.Fail(CliDiagnostics.SolverUnknownCapability(asked));
                 gpu = true;
             }
+            else if (args[i] == "--host" && i + 1 < args.Length)
+            {
+                // brief-em3d-145 — what another computer has. The saved choice does not apply: with no --host this lists this one.
+                host = Em3dHostSolvers.HostFor(args[++i], out string? why);
+                if (why is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("solver list: " + why));
+            }
             else return JsonRun.Fail(CliDiagnostics.SolverUnknownOption("list", args[i]));
         }
+
+        if (host is not null) return ListOn(host);
 
         var report = new List<SolverJson>();
         foreach (var tool in AllTools)
@@ -147,6 +156,30 @@ internal static class Solver
         Console.WriteLine($"This machine: {cores.Count} physical core{(cores.Count == 1 ? "" : "s")} ({cores.How}), " +
                           $"{Environment.ProcessorCount} logical, {memoryGB:0.#} GB of memory.");
         Console.WriteLine($"  {coresNote}");
+        return 0;
+    }
+
+    /// <summary>The 3D solvers a host has, as Settings ▸ Remote's Test lists them, and the computer itself.</summary>
+    private static int ListOn(CircuitRF.Design.Remote.RemoteHost host)
+    {
+        var session = new CircuitRF.Design.Remote.SshSession(host);
+        var status = session.Status(out var failure, RunHost.Cancellation);
+        if (status is null) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure!.Sentence));
+        var report = new List<SolverJson>();
+        foreach (var r in Em3dHostSolvers.Check(session))
+        {
+            string state = r.Installation is null ? "not found" : "found";
+            Console.WriteLine($"{Em3dHostSolvers.Line(r)}{(r.Installation is { } i ? $" at {i.Path}" : "")}");
+            if (r.Installation is not null && r.Refusal is { } why) Console.WriteLine($"  {why}");
+            foreach (var c in r.Capabilities) Console.WriteLine($"  {Describe(c.Capability)}: {(c.Available ? "yes" : "no")} — {c.Detail}");
+            report.Add(new SolverJson(SolverHomes.ToolId(r.Tool), r.Name, state, Em3dHostSolvers.Line(r), r.Installation?.Path, r.Installation?.Version,
+                r.Installation is { } f ? Route(f.HowFound) : null, r.Installation?.Validated,
+                [.. r.Capabilities.Select(c => new SolverCapabilityJson(CapabilityId(c.Capability), Describe(c.Capability), c.Available, c.Detail) { Devices = c.Devices })],
+                null) { Tier = r.Installation?.Emerge?.TierText });
+        }
+        JsonRun.Solvers = report;
+        JsonRun.Remote = Remote.StatusJson(status);
+        Console.WriteLine($"{host.Display}: {CircuitRF.Design.Remote.HostReport.Machine(status)} The mesh for Palace is made on this computer.");
         return 0;
     }
 

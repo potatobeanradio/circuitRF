@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Setting up a host</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/reference/remote-host.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Reference Guide</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Setting up a host</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="remote-runs.html" title="Previous: Running on another computer"><span class="arrow">‹</span><span class="name">Running on another computer</span></a>
+      <a class="next" href="palace-windows.html" title="Next: Installing Palace on Windows"><span class="name">Installing Palace on Windows</span><span class="arrow">›</span></a>
+    </nav>
+  </div>
+
+  <h1>Setting up a host</h1>
+  <p class="lede">Make a Linux workstation ready to take 3D EM runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.</p>
+
+<p>A host is a Linux computer that solves runs sent from other people's circuitRF. There is no circuitRF service to install or keep running. Each run arrives over
+SSH under the account of the person who sent it, and takes its turn in a queue.</p>
+<p><strong><code>circuitrf remote check</code> is this page as a command.</strong> It goes through the same steps in the same order and reports each as <em>ok</em>, <em>missing</em> with the command that
+fixes it, or <em>not checked</em>. It changes nothing. Run it on the host, or from another computer with <code>--host you@lab-box</code>.</p>
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#machine">The computer</a></li>
+<li><a href="#tools">Standard tools</a></li>
+<li><a href="#ssh-server">The SSH server</a></li>
+<li><a href="#account">An account for each person</a></li>
+<li><a href="#keys">Their keys</a></li>
+<li><a href="#solver">A solver</a></li>
+<li><a href="#limits">Limits: host.conf</a></li>
+<li><a href="#work-folder">Where runs are kept</a></li>
+<li><a href="#logout">After logout</a></li>
+<li><a href="#shared-queue">One queue for everybody</a></li>
+<li><a href="#accepting">Taking runs, and pausing</a></li>
+</ol>
+<p>Then: <a href="#test">Test it from the other computer</a> · <a href="#looking-after">Updating, and removing it all</a> · <a href="#agents">For an AI agent</a></p>
+</nav>
+<h2 id="machine">The computer</h2>
+<p>64-bit Linux, x64 or arm64. Memory decides how large a problem it can take. Check:</p>
+<pre><code>uname -sm          # Linux x86_64, or Linux aarch64
+nproc; free -g
+</code></pre>
+<h2 id="tools">Standard tools</h2>
+<p><code>flock</code>, <code>setsid</code>, <code>free</code>, <code>ps</code>, <code>awk</code>, <code>tar</code> and <code>df</code>. Almost every distribution has them already.</p>
+<pre><code>sudo apt-get install util-linux procps tar       # Debian, Ubuntu
+sudo dnf install util-linux procps-ng tar        # Fedora, RHEL and relatives
+</code></pre>
+<p>Check: <code>command -v flock setsid free ps awk tar df</code> prints seven paths.</p>
+<h2 id="ssh-server">The SSH server</h2>
+<pre><code>sudo apt-get install openssh-server &amp;&amp; sudo systemctl enable --now ssh      # Debian, Ubuntu
+sudo dnf install openssh-server &amp;&amp; sudo systemctl enable --now sshd         # Fedora, RHEL and relatives
+</code></pre>
+<p>Check, from another computer: <code>ssh you@lab-box hostname</code>. If it does not answer, look at the firewall (port 22).</p>
+<p>People who will connect from outside need the same way in as for any other work on that machine, such as a VPN. circuitRF adds none.</p>
+<h2 id="account">An account for each person</h2>
+<pre><code>sudo adduser alex
+</code></pre>
+<p>An ordinary account, with <strong>no administrator rights</strong>. Runs never need any.</p>
+<p><strong>Not one shared account.</strong> Everyone using it could read and stop everyone else's runs and see their designs. With an account each, a run's
+folder is readable by its owner only, and the queue shows other people only that a run is there, not whose it is or what it is of.</p>
+<p>Check: <code>id alex</code> lists neither <code>sudo</code> nor <code>wheel</code>.</p>
+<h2 id="keys">Their keys</h2>
+<p>circuitRF never types a password, so each person signs in with a key. They make it and put it there themselves:
+<a href="remote-runs.html#key">A key, so that nothing asks for a password</a>. If the server takes no passwords at all, they send you the one line of their
+<code>.pub</code> file and you add it to <code>~/.ssh/authorized_keys</code> in their account. The file must belong to them, with mode 600, in a folder <code>.ssh</code> with mode 700.</p>
+<p>Check, from their computer: <code>ssh -o BatchMode=yes alex@lab-box true</code> ends without a word.</p>
+<p><strong>Removing someone's access:</strong> delete their line from <code>authorized_keys</code>, or lock the account with <code>sudo usermod -L -e 1 alex</code>. Runs already going are not
+stopped by that. <code>sudo pkill -u alex</code> does it.</p>
+<h2 id="solver">A solver</h2>
+<p>At least one of <strong>Palace</strong>, <strong>EMerge</strong> and <strong>openEMS</strong>, on the host. Each person's circuitRF looks, in this order, in the place its environment variable
+names (<code>CIRCUITRF_PALACE</code>, <code>CIRCUITRF_EMERGE</code>, <code>CIRCUITRF_OPENEMS</code>, set in the login profile), in copies circuitRF installed in that account, in Spack trees,
+in conda environments, and on the <code>PATH</code> of a login shell. EMerge is taken only from the first two.</p>
+<p><strong>With circuitRF on the host</strong>, from its Linux package, in the account that will use the solver:</p>
+<pre><code>circuitrf solver install emerge --yes       # ready-built packages
+circuitrf solver install palace --yes       # built from source: allow an hour or more
+circuitrf solver install openems --yes
+</code></pre>
+<p><strong>By hand:</strong> <a href="em-setup.html#install-3d-solvers">Installing the 3D solvers by hand</a>.</p>
+<p><strong>One copy for everybody:</strong> install it in a folder all accounts can read, and name the program in <code>/etc/profile.d/circuitrf.sh</code>:</p>
+<pre><code>export CIRCUITRF_PALACE=/opt/palace/bin/palace
+</code></pre>
+<p>Gmsh is not needed. The meshes Palace solves are made on the sender's computer.</p>
+<p>Check: <code>circuitrf solver list --host you@lab-box</code>, from the other computer.</p>
+<h2 id="limits">Limits: host.conf</h2>
+<p>Every limit has a default, so this file is optional. The administrator's is <code>/etc/circuitrf/host.conf</code>, and a key set there cannot be changed by anyone else.
+Each account may set the others in <code>~/.config/circuitrf/host.conf</code>, or in circuitRF under <strong>Settings ▸ Remote ▸ This host's limits</strong>.</p>
+<pre><code># /etc/circuitrf/host.conf
+max_memory_gb = 200
+memory_reserve_gb = 16
+keep_results_days = 14
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unattended_days</code></td>
+<td>3</td>
+<td>Stops a run nobody has connected to for this many days. 0: never. Time in the queue does not count.</td>
+</tr>
+<tr>
+<td><code>keep_results_days</code></td>
+<td>7</td>
+<td>Deletes a finished run's folder after this many days. 0: never.</td>
+</tr>
+<tr>
+<td><code>max_jobs</code></td>
+<td>1</td>
+<td>Runs solving at once.</td>
+</tr>
+<tr>
+<td><code>max_small_jobs</code></td>
+<td>2</td>
+<td>Small runs that may go beside those: under 2 GB and under five minutes. 0: none.</td>
+</tr>
+<tr>
+<td><code>max_memory_gb</code></td>
+<td>all</td>
+<td>The most memory all runs together may use.</td>
+</tr>
+<tr>
+<td><code>memory_reserve_gb</code></td>
+<td>a tenth of the memory, at least 2</td>
+<td>Memory always left for the person at that computer.</td>
+</tr>
+<tr>
+<td><code>max_cores</code></td>
+<td>all</td>
+<td>The most cores all runs together may use.</td>
+</tr>
+<tr>
+<td><code>accept</code></td>
+<td>yes</td>
+<td><code>no</code> finishes what is there and takes nothing new.</td>
+</tr>
+<tr>
+<td><code>work_folder</code></td>
+<td><code>~/.circuitrf/runs</code></td>
+<td>Where runs are kept.</td>
+</tr>
+</tbody>
+</table>
+<p>A change applies at once, to runs already there too. Leave <code>max_jobs</code> at 1 unless there is memory for two: each solver uses every core it is given, so two at once are
+each slower.</p>
+<p>Check: <code>circuitrf remote config --host you@lab-box</code> prints each value and which file it comes from. A misspelled key or a value that is not a number is reported, and the default is kept.</p>
+<h2 id="work-folder">Where runs are kept</h2>
+<p>In each account's <code>~/.circuitrf/runs</code>, removed when the results are collected. Saved fields can take many gigabytes. If the home folders are small, name a folder on a larger
+disk that every account can write to:</p>
+<pre><code>sudo install -d -m 1777 /data/circuitrf
+echo 'work_folder = /data/circuitrf' | sudo tee -a /etc/circuitrf/host.conf
+</code></pre>
+<p>Runs of different people do not mix there: each run's folder belongs to its sender and is closed to everyone else.</p>
+<p>Check: <code>circuitrf remote check</code> says which folder is used and how much is free.</p>
+<h2 id="logout">After logout</h2>
+<p>A run must go on when its sender disconnects. Some systems end everything an account started when it logs out. One command for each account turns that off for it:</p>
+<pre><code>sudo loginctl enable-linger alex
+</code></pre>
+<p>Check, from the other computer: <strong>Test</strong> in Settings ▸ Remote, or <code>circuitrf remote check --host alex@lab-box</code>. Both start a small program, disconnect, and look whether it is still there.</p>
+<h2 id="shared-queue">One queue for everybody</h2>
+<p>Without this, each account has a queue of its own, and two people's runs start at the same time. One folder that everyone can write to makes it one queue:</p>
+<pre><code>sudo install -d -m 1777 /var/lib/circuitrf/queue
+sudo install -m 666 /dev/null /var/lib/circuitrf/queue/.lock
+</code></pre>
+<p>What is in it is numbers: memory, cores, times and the solver's name. No person, no design and no path.</p>
+<p>Check: <code>circuitrf remote check</code> names the folder.</p>
+<h2 id="accepting">Taking runs, and pausing</h2>
+<p>Before maintenance, let the host finish what it has and take nothing new:</p>
+<pre><code>echo 'accept = no' | sudo tee -a /etc/circuitrf/host.conf
+</code></pre>
+<p>Senders are told, and runs waiting in the queue still get their turn. Remove the line to open it again. <code>circuitrf remote status</code> shows what is still there.</p>
+<h2 id="test">Test it from the other computer</h2>
+<pre><code>circuitrf remote check --host you@lab-box
+</code></pre>
+<p>When every step is <em>ok</em>, or <em>not required</em>, add the host in <strong>Settings ▸ Remote</strong> and send a small run. <a href="remote-runs.html">Running on another computer</a> is the page for the people who will use it.</p>
+<h2 id="looking-after">Updating, and removing it all</h2>
+<p><strong>Updating a solver:</strong> pause the host, wait until <code>circuitrf remote status</code> shows nothing running, install the new version, and open it again.</p>
+<p><strong>After a restart</strong>, runs that were going are lost and say so. Their senders start them again.</p>
+<p><strong>Removing everything:</strong> <code>~/.circuitrf</code> and <code>~/.config/circuitrf</code> in each account, <code>/etc/circuitrf</code>, <code>/var/lib/circuitrf</code>, and the solvers.
+<code>circuitrf solver remove &lt;name&gt; --yes</code> removes one that circuitRF installed.</p>
+<h2 id="agents">For an AI agent</h2>
+<p>This page is <code>circuitrf reference remote-host</code>, and the MCP server's <code>remote</code> tool has the same actions as the command. The route is: <code>action=check</code>, apply what it lists,
+<code>action=check</code> again, until nothing required is missing.</p>
+<p><strong>Do yourself:</strong> anything inside the account you were given. That is installing a solver there, writing <code>~/.config/circuitrf/host.conf</code>, and looking at the queue.</p>
+<p><strong>Ask the person first, each time</strong>, showing the exact command:</p>
+<ul>
+<li>anything that needs administrator rights. <code>check</code> marks those steps, and circuitRF prints such a command but never runs it;</li>
+<li>anything that touches the SSH server, anybody's keys, or accounts;</li>
+<li><code>remote stop</code> or <code>remote remove</code> for a run you did not start.</li>
+</ul>
+<p>Do not ask for a password, and do not put one in a command. If <code>ssh</code> would ask for one, the step to fix is <a href="#keys">the key</a>.</p>
+
+<nav class="page-nav">
+  <a class="prev" href="remote-runs.html"><span class="dir">Previous</span><span class="name">Running on another computer</span></a>
+  <a class="next" href="palace-windows.html"><span class="dir">Next</span><span class="name">Installing Palace on Windows</span></a>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

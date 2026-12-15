@@ -69,6 +69,12 @@ public sealed partial class EmSetupEditorViewModel
     /// <summary>True when this setup is a 3D one: the planar controls below are kept but not read.</summary>
     public bool Is3DSetup => !Solver3DChoice.Value.IsNone || IsThermalSetup;
 
+    /// <summary>brief-em3d-145 — a 3D EM solve can go to another computer; circuitRF's own planar and thermal solves run here.</summary>
+    public bool CanRunOnHost => Is3DSetup && !IsThermalSetup;
+
+    /// <summary>Cores is a setting of this computer, so it is off while the setup is solved on another one.</summary>
+    public bool CoresApply => !CanRunOnHost || EmRunHost.Current is null;
+
     // What a 3D run does NOT read is hidden while one is chosen, rather than shown and ignored. What
     // it DOES read stays: the frequency sweep, each port's Z0 (EmSetup.ResolvePortZ0), the solve region
     // and the core cap. The hidden fields stay in the .cem untouched, so switching back to Planar finds
@@ -108,7 +114,7 @@ public sealed partial class EmSetupEditorViewModel
     public string? MeshBlockedReason => Is3DSetup ? CircuitRF.Design.Em3d.Em3dRunService.MeshButtonRefusal(Working) : null;
 
     public string MeshButtonTip => MeshBlockedReason ?? (Is3DSetup
-        ? "Make the mesh a run would solve on, with no solve. An unchanged mesh is reused, by this and by Simulate."
+        ? "Make the mesh a run would solve on, with no solve" + (CoresApply ? "" : ", on this computer") + ". An unchanged mesh is reused, by this and by Simulate."
         : "Compute the mesh only — no solve.");
 
     /// <summary>The Stackup group. A .c3d setup has no layout and no technology — its geometry is the 3D model — so
@@ -224,6 +230,9 @@ public sealed partial class EmSetupEditorViewModel
     private void RaiseSolverDependents()
     {
         OnPropertyChanged(nameof(Is3DSetup));
+        OnPropertyChanged(nameof(CanRunOnHost));
+        OnPropertyChanged(nameof(CoresApply));
+        OnPropertyChanged(nameof(SolveCoresNote));
         OnPropertyChanged(nameof(IsPalaceSetup));
         OnPropertyChanged(nameof(IsOpenEmsSetup));
         OnPropertyChanged(nameof(IsEmergeSetup));

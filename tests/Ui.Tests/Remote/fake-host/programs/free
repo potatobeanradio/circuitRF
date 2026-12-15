@@ -1,0 +1,5 @@
+#!/bin/sh
+# The host's memory is what the test says: total and available bytes, in the file `memory`.
+read -r t a < "$CRF_FAKE_HOST/memory"
+printf '               total        used        free      shared  buff/cache   available\n'
+printf 'Mem:    %s %s %s 0 0 %s\n' "$t" "$((t - a))" "$a" "$a"

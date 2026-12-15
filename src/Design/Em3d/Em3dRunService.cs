@@ -36,6 +36,7 @@ using System.Text;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Design.Remote;
 using CircuitRF.Design.Results;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Diagnostics;
@@ -256,11 +257,30 @@ public static partial class Em3dRunService
                                     PalaceDevice device = PalaceDevice.Cpu, long? memoryCeilingBytes = null,
                                     EmergeDevice emergeDevice = EmergeDevice.Auto, EmRunTarget? target = null, string? threeDViewText = null)
     {
-        RunStarting?.Invoke(resultsRoot, memoryCeilingBytes);
+        EmRunResult On(RemoteRunRequest? remote, RunLog log)
+            => RunOn(remote, log, setup, build, resultsRoot, ct, control, maxCores, confirmMemory, keepRecord, device, memoryCeilingBytes, emergeDevice, target, threeDViewText);
+        // brief-em3d-145 — a mesh is made here wherever the solve would run.
+        var request = control?.MeshOnly == true ? null : target?.Remote;
         var log = new RunLog(control);
-        var memory = new MemoryGate(confirmMemory);
+        if (request is null) return On(null, log);
+        try { return On(request, log); }
+        catch (RemoteRefusalException e) { return log.Result(EmRunStatus.Refused, e.Diagnostic); }
+        catch (OperationCanceledException) when (request.RunHere) { return On(null, new RunLog(control)); }
+    }
+
+    private static EmRunResult RunOn(RemoteRunRequest? remote, RunLog log, EmSetup setup, Func<EmSetup, Em3dGenerationResult> build, string resultsRoot,
+                                     CancellationToken ct, RunControl? control, int? maxCores, Func<Em3dMemoryVerdict, bool>? confirmMemory,
+                                     Action<Em3dSolverId, string>? keepRecord, PalaceDevice device, long? memoryCeilingBytes,
+                                     EmergeDevice emergeDevice, EmRunTarget? target, string? threeDViewText)
+    {
+        RunStarting?.Invoke(resultsRoot, memoryCeilingBytes);
+        var memory = new MemoryGate(confirmMemory) { Collected = remote?.Collect is not null };
         var choice = setup.Solver3D;
         bool compare = choice.IsCompare;
+        // brief-em3d-145 — a run collected later was asked about its memory before it was sent.
+        if (remote?.Collect is { } sent && sent.Options.GetValueOrDefault("asked") != "0")
+            memory.Answered(sent.Options.GetValueOrDefault("iterative") == "1",
+                            int.TryParse(sent.Options.GetValueOrDefault("processes"), out int cap) && cap > 0 ? cap : null);
 
         if (StaticSolverRefusal(setup) is { } staticOnly)
             return log.Result(EmRunStatus.Refused, EmDiagnostics.Forwarded("em3d-static", staticOnly));
@@ -272,7 +292,12 @@ public static partial class Em3dRunService
         // is refused here, before Gmsh.
         // brief-em3d-136 R-em3d136-3d — and, for a GPU run, whether this Palace solves on a GPU and how many it sees.
         bool standIn = Em3dSolvers.Of(choice).Any(d => LegStandIn?.Invoke(resultsRoot, d) is not null);
-        var readiness = standIn ? [] : SolverDiscovery.ReadinessFor(choice, setup, device);
+        // brief-em3d-145 — the host is reached first: whether it takes runs, then each solver as it has it.
+        using var host = remote is null ? null
+            : Em3dHostRun.Open(remote, setup.Name is { Length: > 0 } title ? title : EmRunService.ResolveResultKey(setup),
+                               RunDirectory(resultsRoot, setup, choice.IsCompare ? choice.Reference : choice.Solvers[0]), control, ct, log, out string? unreachable) is { } reached
+                ? reached : throw new RemoteRefusalException(EmDiagnostics.Forwarded(Em3dHostRun.Source, unreachable));
+        var readiness = standIn ? [] : SolverDiscovery.ReadinessFor(choice, setup, device, host?.Session);
         // brief-icp-10 — a mesh-only run starts no Palace: Gmsh makes the mesh, so a missing Palace does not stop it.
         if (control?.MeshOnly == true)
             readiness = [.. readiness.Where(r => r.Proceeds || r.Tool != SolverTool.Palace)];
@@ -288,7 +313,7 @@ public static partial class Em3dRunService
         if (legs.Count == 0) return log.Result(EmRunStatus.Refused, EmDiagnostics.ThreeDSolverNotBuilt(choice.ToString()));
         // Solves already running here, in this process or any other (an agent's serve, the application, a CLI run): the size
         // check below counts the whole machine for this run alone.
-        if (!standIn && ActiveSolves.RunningWarning(MachineMemory.PhysicalBytes) is { } busy) log.Warnings.Add(busy);
+        if (!standIn && host is null && ActiveSolves.RunningWarning(MachineMemory.PhysicalBytes) is { } busy) log.Warnings.Add(busy);
         // brief-dfr35-1 R-dfr35-1-5 — the mesh Gmsh makes for Palace, whichever else a comparison runs: the other solvers mesh
         // inside their own drivers, or not at all.
         bool meshOnly = control?.MeshOnly == true;
@@ -305,7 +330,7 @@ public static partial class Em3dRunService
         // returns, here and (by a lock file in its home) in every other process, so Uninstall refuses
         // rather than deleting a solver from under the run. A program circuitRF did not install holds nothing.
         string holder = $"the 3D EM run of '{(setup.Name is { Length: > 0 } n ? n : EmRunService.ResolveResultKey(setup))}'";
-        using var inUse = Install.SolverInUse.HoldPrograms(readiness.Where(r => r.Installation?.Distribution is null)
+        using var inUse = Install.SolverInUse.HoldPrograms(readiness.Where(r => r.Installation is { Distribution: null, Host: null })
                                                                    .Select(r => r.Installation?.Path), holder);
         // brief-em3d-26 — one installed inside a Linux subsystem distribution is held by its Windows-side mirror.
         using var inUseInSubsystem = readiness.Select(r => r.Installation).OfType<SolverInstallation>()
@@ -314,7 +339,7 @@ public static partial class Em3dRunService
 
         // ── each solver's settings ────────────────────────────────────────────────────────────
         var run = new RunContext(setup, build, resultsRoot, ct, control, maxCores, device, readiness, log, memory, memoryCeilingBytes,
-                                 emergeDevice) { Target = target, ThreeDViewText = threeDViewText };
+                                 emergeDevice) { Target = target, ThreeDViewText = threeDViewText, Host = host };
         foreach (var leg in legs) leg.Configure(run);
         using var legHolds = new Holds([.. legs.Select(l => l.Hold(holder)).OfType<IDisposable>()]);
         // One solver stops at its first refusal. A comparison goes on while any could still run, so the
@@ -396,6 +421,8 @@ public static partial class Em3dRunService
             problem = onGrid;
             if (CircuitRF.Design.ThreeD.C3dWallPorts.BoxModeNote(problem) is { } boxed) log.Notes.Add(boxed);      // R-pwl6-4
         }
+        if (host is not null)
+            (host.Gate, host.Fingerprint) = (memory, RemoteJob.Hash([Em3dWallCalibration.CacheKey(problem, Em3dWallCalibration.CacheSettings(setup), choice.ToString()), device.ToString(), emergeDevice.ToString()]));
         foreach (var leg in legs) leg.Prepare(problem, run);
         if (RadiationPatternIgnored(setup) is { } noPattern) log.Notes.Add(noPattern);
         if (legs.FirstOrDefault(l => l.Stop is not null)?.Stop is { } refused)
@@ -435,10 +462,13 @@ public static partial class Em3dRunService
         if (!compare)
         {
             var only = legs[0];
-            return Single(Recorded(setup, resultsRoot, only.Solver.Id, keepRecord, () =>
-                only.Execute(problem, run.Paths(only.Solver.Id).SnpBase, run)), log);
+            var leg = Recorded(setup, resultsRoot, only.Solver.Id, keepRecord, () => only.Execute(problem, run.Paths(only.Solver.Id).SnpBase, run));
+            if (!ct.IsCancellationRequested) host?.Finished();
+            return Single(leg, log);
         }
-        return RunCompare(legs, choice.Reference, problem, setup, resultsRoot, run, keepRecord);
+        var compared = RunCompare(legs, choice.Reference, problem, setup, resultsRoot, run, keepRecord);
+        if (!ct.IsCancellationRequested) host?.Finished();
+        return compared;
     }
 
     /// <summary>
@@ -845,6 +875,9 @@ public static partial class Em3dRunService
         /// <summary>brief-cosim-pattern-1 R-cp1-1 — the 3D view's document as text, when the run came from one.</summary>
         public string? ThreeDViewText { get; init; }
 
+        /// <summary>brief-em3d-145 — the computer the solvers run on, when it is not this one.</summary>
+        public Em3dHostRun? Host { get; init; }
+
         /// <summary>What the run's problem was built from, once it has been: the component ports the record names.</summary>
         public Em3dGenerationResult? Generated { get; set; }
 
@@ -877,7 +910,7 @@ public static partial class Em3dRunService
     internal static Leg StoppedLeg(Em3dSolverId solver, string name, ProcessStop stop, ProcessLimits limits,
                                    IReadOnlyList<Em3dMemoryRemedy> remedies, string? logPath, string? before = null)
         => Leg.Failed(solver, EmRunStatus.Refused, EmDiagnostics.Forwarded(
-               stop.Reason == ProcessStopReason.Memory ? MemoryCeilingSource : DiskFloorSource,
+               stop.Reason == ProcessStopReason.Memory ? MemoryCeilingSource : stop.Reason == ProcessStopReason.Host ? Em3dHostRun.Source : DiskFloorSource,
                before + stop.Sentence(name, limits.CeilingOwner, remedies, logPath)));
 
     /// <summary>The diagnostic source of <c>--mesh-only</c>'s refusal of a setup Gmsh does not mesh for.</summary>
@@ -1081,8 +1114,14 @@ public static partial class Em3dRunService
         private Em3dMemoryLevel _posted = Em3dMemoryLevel.Fits;
         private bool _confirmed;
 
+        /// <summary>brief-em3d-145 — the run was sent earlier and is being collected: how long it takes was asked then.</summary>
+        public bool Collected { get; init; }
+
         /// <summary>brief-emi-10 — the user forced the run past its size check: its processes keep no memory ceiling.</summary>
         public bool Forced => _confirmed;
+
+        /// <summary>brief-em3d-145 — the answers an earlier start of this run was given.</summary>
+        public void Answered(bool iterative, int? processes) => (_confirmed, UseIterative, ProcessCap) = (true, iterative, processes);
 
         /// <summary>The last verdict the gate was given: its remedies are what a run stopped at its ceiling names.</summary>
         public Em3dMemoryVerdict? Last { get; private set; }
@@ -1102,7 +1141,7 @@ public static partial class Em3dRunService
         {
             if (verdict.Text is not { } text) return null;
             if (verdict.Level != Em3dMemoryLevel.Severe) { log.Notes.Add(text); return null; }
-            if (confirm is null) { log.Warnings.Add(text); return null; }
+            if (confirm is null || Collected) { log.Warnings.Add(text); return null; }
             if (!confirm(verdict)) return text + " It was not started.";
             log.Warnings.Add(text + " It was started anyway, as confirmed.");
             return null;
@@ -1115,9 +1154,12 @@ public static partial class Em3dRunService
             if (verdict.Level == Em3dMemoryLevel.Fits || verdict.Text is null) return null;
             // A run that will not fit is asked about below 150 % too, where someone can be asked, and --force counts as the answer:
             // otherwise it starts with its ceiling and is stopped at it, with no way to choose to let it swap. With neither, a warning.
-            if ((verdict.Level == Em3dMemoryLevel.Severe || verdict.PastMemory && confirm is not null) && !_confirmed)
+            if ((verdict.Level == Em3dMemoryLevel.Severe || verdict.Never || verdict.PastMemory && confirm is not null) && !_confirmed)
             {
-                if (confirm?.Invoke(verdict) != true)
+                // brief-em3d-145 — a host's limit is asked about only when a remedy the run takes itself would fit it.
+                if (verdict.Never && (verdict.Applicable.Count == 0 || confirm?.Invoke(verdict) != true || verdict.Choice.Remedy is null))
+                    return verdict.Text;
+                if (!verdict.Never && confirm?.Invoke(verdict) != true)
                     return verdict.Text + " To start it anyway, confirm it when Simulate asks, or pass --force to `circuitrf em`.";
                 // brief-dfr27-5 R-dfr27-5-5 — a remedy the run takes itself: it fits, so it keeps its memory ceiling.
                 if (verdict.Choice.Remedy is { Iterative: true } iterative)
@@ -1159,6 +1201,6 @@ public static partial class Em3dRunService
 
     private static string Fmt(double v) => v.ToString("G4", CultureInfo.InvariantCulture);
 
-    private static string Ascii(string s)
+    internal static string Ascii(string s)
         => new(s.Replace("µm", "um").Replace("–", "-").Replace("×", "x").Select(ch => ch < 128 ? ch : '?').ToArray());
 }

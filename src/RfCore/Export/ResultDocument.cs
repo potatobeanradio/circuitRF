@@ -216,7 +216,10 @@ namespace RfCore.Export
         // `filter lc`: the LC Filter Designer's ladder — the specification, the terminations and each element at
         // its exact and its series-snapped value.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        System.Text.Json.Nodes.JsonObject? LcFilter = null);
+        System.Text.Json.Nodes.JsonObject? LcFilter = null,
+        // brief-em3d-145: `remote` — a host's check list, state, limits or runs.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        System.Text.Json.Nodes.JsonObject? Remote = null);
 
     /// <summary>
     /// Where an <c>em</c> run put its temporary files — so a caller can tell which disk a run filled, or why it was refused.

@@ -337,6 +337,9 @@ return JsonRun.Finish(exit);
     // headless spelling: a build machine installs a 3D solver the way the GUI does, from the same recipe,
     // and the verb holds none of the logic — see its header.
     "solver"    => CircuitRF.Cli.Solver.Run,
+    // brief-em3d-145: a Linux computer runs are sent to. ONE verb with nouns; it owns no remote logic — every noun calls the
+    // src/Design/Remote function Settings ▸ Remote calls.
+    "remote"    => a => CircuitRF.Cli.Remote.Run(a, CollectRemote),
     // The one output the command line did not have: a picture (brief-render-2-render-verb.md). It
     // owns no rendering — every pixel comes out of the same CircuitRF.Render the application draws
     // each frame with, which is the whole reason RND-1 put that project below the firewall.
@@ -1768,6 +1771,8 @@ static int RunEm(string[] args)
     // brief-emi-10 R-emi10-4 — a lower memory ceiling for this run's solver processes than this machine's memory; no flag is
     // the machine's.
     long? memoryLimit = null;
+    // brief-em3d-145 R-em3d145-34 — `em --host lab-box`: the computer a 3D solve runs on; `local` is this one, and none given is the saved choice.
+    string? hostText = null;
     // The Cores setting's headless spelling: the GUI passes its preference, and a refusal's advice to use fewer processes needs a way to do it here.
     int? maxCores = null;
     var emSets = new List<(string Name, string Expr)>();
@@ -1778,6 +1783,7 @@ static int RunEm(string[] args)
     // would not mesh before its first point. The device and limit go to explain as typed.
     bool dryRun = false;
     string? deviceText = null, memoryLimitText = null;
+    double memoryLimitGb = 0;
     // brief-dfr35-1 R-dfr35-1-5 — `em --mesh-only`: the run as far as its mesh, in its own folder, and no solver.
     bool meshOnly = false;
     // brief-emb-1 R-emb1-8 — `em x.c3d --component-ports "C1,C2"|"*"`: component ports added to the setup for this run only.
@@ -1833,6 +1839,9 @@ static int RunEm(string[] args)
             case "--workspace" when i + 1 < args.Length:
                 workspace = args[++i];
                 break;
+            case "--host" when i + 1 < args.Length:
+                hostText = args[++i];
+                break;
             case "--dry-run":
                 dryRun = true;
                 break;
@@ -1856,8 +1865,7 @@ static int RunEm(string[] args)
                 memoryLimitText = text;
                 if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double gb))
                     return JsonRun.Fail(CliDiagnostics.EmMemoryLimit($"--memory-limit takes a number of GB, not '{text}'."));
-                if (CircuitRF.Design.Em3d.Em3dMemoryLimit.Refusal(gb, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } badLimit)
-                    return JsonRun.Fail(CliDiagnostics.EmMemoryLimit(badLimit));
+                memoryLimitGb = gb;
                 memoryLimit = CircuitRF.Design.Em3d.Em3dMemoryLimit.Bytes(gb);
                 break;
             }
@@ -1912,6 +1920,15 @@ static int RunEm(string[] args)
         }
     }
 
+    var emHost = CircuitRF.Design.Em3d.Em3dHostSolvers.HostFor(hostText, out string? hostWhy);
+    if (hostWhy is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("em: " + hostWhy));
+    // The limit is judged on the memory of the computer that solves: a host's own limits are its check.
+    if (memoryLimitText is not null && (hostText is null || emHost is null) &&
+        CircuitRF.Design.Em3d.Em3dMemoryLimit.Refusal(memoryLimitGb, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } badLimit)
+        return JsonRun.Fail(CliDiagnostics.EmMemoryLimit(badLimit));
+    if (hostText is not null && emHost is not null && (meshOnly || component is not null))
+        return JsonRun.Fail(CliDiagnostics.RemoteArgs($"em: {(meshOnly ? "--mesh-only" : "--component")} runs on this computer, so --host does not apply to it."));
+
     if (adopt is not null)
     {
         JsonRun.InputPath = adopt;
@@ -1940,7 +1957,7 @@ static int RunEm(string[] args)
             return JsonRun.Fail(CliDiagnostics.EmThreeDSetup(input, "--dry-run is not offered for a Hertzon design; explain names the setup that would run."));
         if (portAt is not null && componentPorts is null)
             return JsonRun.Fail(CliDiagnostics.EmComponentPorts("--port-at applies to the entries --component-ports names, and none were given."));
-        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt, meshSets);
+        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt, meshSets, emHost);
     }
 
     // The scratch folder Settings ▸ Solvers names, read now so a change there reaches the next run (an MCP server runs many
@@ -1970,7 +1987,7 @@ static int RunEm(string[] args)
     if (input is null)
     {
         int code = JsonRun.Fail(CliDiagnostics.InputRequired("em", ".cem or .c3d"));
-        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--force] [--set var=expr] [--mesh Key=Value ...]");
+        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--host <host>|local] [--force] [--set var=expr] [--mesh Key=Value ...]");
         Console.Error.WriteLine("       circuitrf em --adopt <file.sNp>");
         Console.Error.WriteLine("       circuitrf em [<workspace dir | .cws | .ctech>] --component \"SPIRAL N=3 W=10 um ...\" -o out.sNp [--freq start:stop:step]");
         return code;
@@ -2157,8 +2174,19 @@ static int RunEm(string[] args)
         EnsureOutputDirectory(output);
         if (setup.IsThermal) setup.SnpOutputPathOverride = Path.GetFullPath(output);
     }
+    // A saved choice is for 3D EM runs; --host on any other setup says why it cannot be.
+    if (!setup.Is3D || setup.IsThermal || meshOnly)
+    {
+        if (hostText is not null && emHost is not null)
+            return JsonRun.Fail(CliDiagnostics.RemoteArgs($"em: --host sends a 3D EM solve to another computer, and '{setup.Name}' is a {(setup.IsThermal ? "thermal" : "planar")} setup, which circuitRF solves here."));
+        emHost = null;
+    }
+    // Headless there is nobody to ask: a run that must wait is sent and waits, and an earlier one that is still going is not stopped.
+    CircuitRF.Design.Em3d.RemoteRunRequest? RemoteRequest() => emHost is null ? null : new(emHost) { Replace = _ => false };
+    if (emHost is not null) Console.Error.WriteLine($"[circuitRF] solving on: {emHost.Display}{(hostText is null ? " (Settings ▸ Remote; --host local keeps it here)" : "")}");
     var emTarget = new EmRunTarget
     {
+        Remote = RemoteRequest(),
         TouchstoneDestination = output is not null && !setup.IsThermal ? Path.GetFullPath(output) : null,
         SetupPath = Path.GetFullPath(cemPath),
         EmbeddedSetup = embeddedName,
@@ -2205,7 +2233,8 @@ static int RunEm(string[] args)
             {
                 bandResult = EmRunService.RunThreeDView(bandRun, threeD!, threeDPath!, DocumentKinds.AncestorCws(threeDPath!), resultsRoot,
                                                         RunHost.Cancellation, EmProgressToStderr(), maxCores: maxCores, confirmMemory: force ? _ => true : null,
-                                                        device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice);
+                                                        device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
+                                                        target: emHost is null ? null : new EmRunTarget { SetupPath = cemPath, EmbeddedSetup = band.Name, Remote = RemoteRequest() });
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { return JsonRun.Fail(CliDiagnostics.RunFailed(FailureMessage(ex, input))); }
             if (ReportEmRun(bandResult, bandRun, cemPath) is var code and not 0) return code;
@@ -2235,6 +2264,15 @@ static int RunEm(string[] args)
     }
 
     return ReportEmRun(result, setup, cemPath);
+}
+
+/// <summary><c>remote collect</c>: a run taken up again from its record and reported as <c>em</c> reports it.</summary>
+static int CollectRemote(CircuitRF.Design.Remote.RemoteRunRecord record)
+{
+    var setup = EmSetupPersistence.Deserialize(record.SetupText);
+    Console.Error.WriteLine($"[circuitRF] collecting '{record.Title}' from {record.Host.Display}");
+    return ReportEmRun(CircuitRF.Design.Em3d.Em3dCollect.Run(record, EmProgressToStderr(), RunHost.Cancellation), setup,
+                       record.Options.GetValueOrDefault("setupPath") is { Length: > 0 } path ? path : record.DocumentPath);
 }
 
 /// <summary>
@@ -3285,6 +3323,8 @@ static int PrintHelp()
     Console.WriteLine($"  solver list            ({string.Join(", ", CircuitRF.Design.Em3d.CircuitSolvers.AllTools.Select(t => CircuitRF.Design.Em3d.SolverDiscovery.For(t).Name))}: found where, which version, what they can do)");
     Console.WriteLine($"  solver install <{string.Join("|", Solver.ToolIds)}> [--yes]  (from its own upstream; without --yes,");
     Console.WriteLine("                          prints what it would fetch and where it would go, and exits 1)");
+    Console.WriteLine("  remote check|status|config|runs|collect|stop|later|remove [--host <host>]");
+    Console.WriteLine("                          (a Linux computer 3D solves are sent to: setting it up, its queue, your runs)");
     Console.WriteLine("  serve   --root <dir>   (a protocol server on stdin/stdout, for an external client)");
     Console.WriteLine("  --version              (the version of this build, and nothing else)");
     Console.WriteLine();
@@ -3310,6 +3350,8 @@ static int PrintHelp()
     Console.WriteLine("                          Simulate writes, so a schematic's SnP reference holds.");
     Console.WriteLine("  --workspace <file.cws>  the workspace paths resolve against. Default: the");
     Console.WriteLine("                          nearest .cws above the .cem, then its own directory.");
+    Console.WriteLine("  --host <host>|local     where a 3D solve runs: a saved host, or what you type after");
+    Console.WriteLine("                          ssh. Default: the choice in Settings ▸ Remote.");
     Console.WriteLine();
     Console.WriteLine("rail options:");
     Console.WriteLine("  --rail NAME             which rail. Omitted runs them ALL, in dependency order.");

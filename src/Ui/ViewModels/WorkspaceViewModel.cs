@@ -2802,6 +2802,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // nothing and writes nothing, which is what keeps a colleague's glance at a folder on a share
         // from starting a history in somebody else's directory.
         OnWorkspaceOpenedForRevision();
+
+        TakeUpRemoteRuns(cwsPath);
     }
 
     /// <summary>
@@ -9440,8 +9442,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <param name="meshOnly">brief-dfr36-1 — the run's path as far as its mesh: <see cref="RunControl.MeshOnly"/>, and the outcome is the
     /// mesh's size and what a solve of it would need.</param>
     private async Task<bool> RunEmSetupAsync(EmSetupEditorViewModel vm, EmSetup? runSetup,
-                                             Func<EmSetup, RunControl, string, EmRunResult>? run, bool meshOnly = false,
-                                             string? resultsRootOverride = null)
+                                             Func<EmSetup, RunControl, string, EmRunPlace, EmRunResult>? run, bool meshOnly = false,
+                                             string? resultsRootOverride = null, CircuitRF.Design.Em3d.RemoteRunRequest? takenUp = null, bool here = false)
     {
         var baseDir = CurrentWorkspacePath is { } cws
             ? Path.GetDirectoryName(cws)!
@@ -9476,12 +9478,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             try { threeD = C3dPersistence.LoadFromFile(cemThreeD!); }
             catch (Exception ex) { Messages.Error($"The 3D view {cemThreeD} cannot be read: {ex.Message}"); return false; }
             string c3dPath = cemThreeD!;
-            run = (s, control, root) => EmRunService.RunThreeDView(s, threeD, c3dPath, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(c3dPath)), root, default, control,
-                                                                  EmSolveCorePreference.Preferred, ConfirmEmMemory, fromCem: true,
+            run = (s, control, root, place) => EmRunService.RunThreeDView(s, threeD, c3dPath, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(c3dPath)), root, default, control,
+                                                                  place.Cores, ConfirmEmMemory, fromCem: true,
                                                                   device: EmPalaceDevicePreference.Preferred,
-                                                                  memoryCeilingBytes: EmMemoryLimitPreference.CeilingBytes,
-                                                                  emergeDevice: EmEmergeDevicePreference.Preferred,
-                                                                  target: new EmRunTarget { SetupPath = vm.FilePath });
+                                                                  memoryCeilingBytes: place.MemoryCeiling,
+                                                                  emergeDevice: place.EmergeOn,
+                                                                  target: new EmRunTarget { SetupPath = vm.FilePath, Remote = place.Remote });
         }
         var source = run is null ? ResolveEmLayout(vm.FilePath, vm.Working.LayoutRef) : null;
 
@@ -9517,6 +9519,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         _emRunRows.AddRange([sweepLive, stageLive]);
 
         var emWorkDescriptor = $"the {noun} run '{setup.Name}'";
+        // brief-em3d-145 — the computer it is solved on: a run taken up again goes back to its own, and any other follows Settings ▸ Remote.
+        var where = new EmRunPlace(takenUp ?? (here ? null : RemoteFor(setup, meshOnly)));
 
         EmRunResult result;
         // brief-dfr27-5 R-dfr27-5-3 — what the run says, posted the moment it says it (a 3D run's steps take hours), and
@@ -9616,13 +9620,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // synchronous side of the await below, removed in the finally, so the window is
                 // exactly the interval in which the run has a surface to lose.
                 _emWorkInFlight.Add(emWorkDescriptor);
+                if (where.Remote is { } remote) _remoteRuns[emWorkDescriptor] = (remote, cancellation.Cancel);
                 // R-emp-6/R-emcli-3 — the core cap is a MACHINE preference, so it is read HERE, on the
                 // UI side that owns the preferences file, and handed to the run service as an
                 // argument. EmRunService itself lives in CircuitRF.Design and cannot reach it.
-                result = await Task.Run(() => run is not null ? run(setup, control, resultsRoot) : EmRunService.Run(
-                    setup, source, resultsRoot, default, control, EmSolveCorePreference.Preferred, ConfirmEmMemory,
-                    EmPalaceDevicePreference.Preferred, EmMemoryLimitPreference.CeilingBytes, EmEmergeDevicePreference.Preferred,
-                    new EmRunTarget { SetupPath = vm.FilePath }));
+                result = await Task.Run(() => run is not null ? run(setup, control, resultsRoot, where) : EmRunService.Run(
+                    setup, source, resultsRoot, default, control, where.Cores, ConfirmEmMemory,
+                    EmPalaceDevicePreference.Preferred, where.MemoryCeiling, where.EmergeOn,
+                    new EmRunTarget { SetupPath = vm.FilePath, Remote = where.Remote }));
             }
             catch (Exception ex)
             {
@@ -9634,6 +9639,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             {
                 cancellation.Finish();
                 _emWorkInFlight.Remove(emWorkDescriptor);
+                _remoteRuns.Remove(emWorkDescriptor);
                 _emRunRows.Remove(sweepLive);
                 _emRunRows.Remove(stageLive);
                 vm.IsRunning       = false;
@@ -9645,6 +9651,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // brief-em3d-28 R-em3d28-3b: a Palace run leaves a mesh; an open 3D view offers it now.
                 if (setup.Is3D || setup.IsThermal) Refresh3DViewOverlays(vm.FilePath);
             }
+        }
+
+        // The answer to a busy host was to run here instead: nothing was sent, and the run starts again on this computer.
+        if (where.Remote is { RunHere: true } && takenUp is null)
+        {
+            stageLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — runs on this computer instead");
+            sweepLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — not sent to {where.Remote.Host.Display}");
+            return await RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true);
         }
 
         // ── A FAILED run: the error is the LAST line, and nothing follows it ───────────────────
@@ -10074,6 +10088,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 return await new Views.Dialogs.SaveChangesDialog(
                     verdict.Text ?? "", saveLabel: "Run Anyway", dontSaveLabel: null, cancelLabel: "Cancel",
                     title: "This Run May Take a Long Time").ShowDialog<SaveChangesResult>(owner) == SaveChangesResult.Save;
+            // brief-em3d-145 — a run that cannot fit on its host is refused there, so the only question is whether a remedy is taken.
+            if (verdict.Never)
+                return verdict.Applicable is [var remedy, ..] && AnswerEmMemoryWithRemedy(
+                    await new Views.Dialogs.SaveChangesDialog(
+                        verdict.Lead + (verdict.Options.Count > 0 ? "\n\n" + CircuitRF.Design.Em3d.Em3dMemoryVerdict.OptionsHeader : ""),
+                        saveLabel: remedy.Iterative ? "Use the Iterative Solver" : $"Run on {remedy.Processes} Process{(remedy.Processes == 1 ? "" : "es")}",
+                        dontSaveLabel: null, cancelLabel: "Don't Simulate", title: "This Run Does Not Fit in Memory",
+                        bullets: verdict.Options, footer: verdict.Closing).ShowDialog<SaveChangesResult>(owner), verdict, remedy);
             // A run started anyway swaps, and how much room the disk has for that is what decides whether it finishes.
             string? room = verdict.LiftsCeiling && verdict.File is null && CircuitRF.Design.Em3d.DiskFloor.SwapPath is { } swap && verdict.EstimateBytes is { } estimate
                 ? CircuitRF.Design.Em3d.DiskFloor.SwapRoom(estimate, verdict.PhysicalBytes, CircuitRF.Design.Em3d.DiskFloor.Read(swap))

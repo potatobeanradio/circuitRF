@@ -104,7 +104,16 @@ public static partial class Em3dRunService
             // brief-em3d-135 R-em3d135-1e — an untested Gmsh runs, and the run says so among its Warnings.
             if (readiness.Single(r => r.Tool == SolverTool.Gmsh).Warning is { } untested) log.Warnings.Add(untested);
             var settings = _settings = PalaceSettings.Resolve(setup.Palace);
-            if (p?.Distribution is not null)
+            if (run.Host is { } host && p is not null)
+            {
+                string? home = host.Session.Home(out _);
+                var (mpirun, how) = home is null ? (null, "its home folder could not be read") : Wsl.WslPalace.FindMpiLauncher(host.Session, home, p.Path);
+                _runner = new SshPalaceRunner(host, p, mpirun, how, PalaceConfigWriter.FieldDirectories(settings));
+                _memory = host.Memory;
+                log.Notes.Add($"Palace runs on {host.Host}; the mesh is made here, and the results come back to the run directory here. MPI: " +
+                              $"{(mpirun is { } m ? $"{SpackInstalls.FoldPadding(m)}" : "none, so Palace runs on one process")}.");
+            }
+            else if (p?.Distribution is not null)
             {
                 if (SolverDiscovery.For(SolverTool.Palace).Subsystem is not { } wsl)
                     Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-subsystem",
@@ -309,6 +318,15 @@ public static partial class Em3dRunService
             return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(MemoryRefusalSource,
                 tooBig + $" The mesh is kept in {runDir}, so a run started anyway reuses it."));
         if (cpu && memory.ProcessCap is { } chosen && chosen < processes) (processes, processNote) = (chosen, null);
+        // brief-em3d-145 — what the host's queue is told, from the mesh as it is. After TakeIterativeIfChosen's answer, below.
+        void TellHost()
+        {
+            if (runner is not SshPalaceRunner there) return;
+            long size = meshed.Tetrahedra ?? Em3dMeshCheck.Check(Path.Combine(runDir, GmshGeoWriter.MeshFile), lowering.Groups)?.Tetrahedra ?? 0;
+            string kind = $"palace {palace.DescribeVersion()} {problem.Type} o{settings.ElementOrder} r{settings.AdaptiveMaxIterations} {settings.LinearSolver} {plan.Device}".ToLowerInvariant();
+            there.Ask = new("palace", kind, size, processes,
+                            size > 0 ? MeshMemoryVerdict(size, settings, physical, plan.Memory, problem.IsStatic, cpu ? processes : null).EstimateBytes ?? 0 : 0);
+        }
         // brief-dfr32-3 R-dfr32-3-2 (owner decision D1 b) — what the saved fields will weigh, beside the memory figure, before Palace.
         if (meshed.Tetrahedra is { } meshTets && PalaceFieldFiles.EstimateNote(problem, settings, meshTets, runDir) is { } fieldsNote)
             log.Notes.Add(fieldsNote);
@@ -319,8 +337,10 @@ public static partial class Em3dRunService
                                                                    problem.IsStatic, cpu ? processes : null) is { } counted)
             log.Notes.Add(counted);
         if (processNote is not null) log.Notes.Add(processNote);
+        TellHost();
         var tracker = new PalaceStageTracker(settings.AdaptiveMaxIterations, settings.SweepAdaptiveTol, control,
-                                             electrostatic: problem.Type == Em3dProblemType.Electrostatic);
+                                             electrostatic: problem.Type == Em3dProblemType.Electrostatic)
+        { Place = run.Host is { } away ? $"on {away.Host}" : null };
         PalaceStep solved;
         string? mpiNote;
         // brief-em3d-115 — a terminal face whose two modes travel at one speed (a stripline, any homogeneous fill) is refused:
@@ -564,7 +584,7 @@ public static partial class Em3dRunService
 
         // R-em3d21-5a — the one line that says what the run cost, the last thing the run says.
         log.Notes.Add(CompletionSummary(summary, quality, wall.Elapsed, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker), RecordPath: published.Record);
     }
 
@@ -658,7 +678,7 @@ public static partial class Em3dRunService
         string? npyPath = WriteNpy(npyTarget, data, log);
         bringFields?.Invoke(npyPath);
         log.Notes.Add(CompletionSummary(tracker.Summary, setup.Palace?.Quality ?? PalaceQuality.Standard, wall, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker));
     }
 
@@ -795,7 +815,7 @@ public static partial class Em3dRunService
         string? npyPath = WriteNpy(npyTarget, data, log);
         bringFields?.Invoke(npyPath);
         log.Notes.Add(CompletionSummary(tracker.Summary, setup.Palace?.Quality ?? PalaceQuality.Standard, wall, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker));
     }
 
@@ -1042,6 +1062,7 @@ public static partial class Em3dRunService
         // exactly as the write stamp does.
         lines.Add(RunProvenancePrefix + RunProvenance(summary, quality));
         lines.Add(CostProvenancePrefix + CostProvenance(summary, wall));
+        lines.AddRange(palace.HeaderLines());
         lines.AddRange(dcLines);                              // brief-emdc-2 R-emdc2-4
 
         double z0 = problem.Ports.OrderBy(p => p.Number).First().Z0.Real;

@@ -19,12 +19,11 @@
 //
 // The Linux run directory is circuitRF's scratch space and is removed when the leg ends.
 
-using System.ComponentModel;
 using System.Diagnostics;
-using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text;
 using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Design.Remote;
 using CircuitRF.Engine;
 using CircuitRF.Engine.Em3d;
 
@@ -84,11 +83,8 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
     public static IReadOnlyList<string> CopyOut(IEnumerable<string> postproFiles, IReadOnlyList<string> fieldDirectories)
         => postproFiles.Select(f => f.Replace('\\', '/'))
                        .Where(f => (f.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) || WslPaths.Name(f) == "palace.json")
-                                   && !UnderAny(f, fieldDirectories))
+                                   && !TarStream.UnderAny(f, fieldDirectories))
                        .Order(StringComparer.Ordinal).ToList();
-
-    private static bool UnderAny(string relative, IReadOnlyList<string> directories)
-        => directories.Any(d => relative.StartsWith(d.TrimEnd('/') + "/", StringComparison.Ordinal));
 
     /// <summary>The field directories under <c>postpro/</c> the setup asked Palace to write
     /// (<see cref="PalaceConfigWriter.FieldDirectories"/>). Empty copies no field back — which is what every run did
@@ -160,22 +156,23 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
             return new(null, $"The saved fields could not be listed in the Linux subsystem ({e.Message}). {Lost}");
         }
         if (manifest.Count == 0) return PalaceFieldCopy.None;
-        var dirs = FieldDirectories.Where(d => manifest.Any(m => UnderAny(m.Relative, [d]))).ToList();
+        var dirs = FieldDirectories.Where(d => manifest.Any(m => TarStream.UnderAny(m.Relative, [d]))).ToList();
         long total = manifest.Sum(m => m.Length);
         var progress = new CopyProgress(control, total);
         var clock = Stopwatch.StartNew();
         try
         {
             control?.BeginStage(FieldsCopyLabel, progress.TotalMb, "MB");
-            string? streamFailure = StreamFields(linuxPost, to, dirs, progress, ct) ?? Mismatch(to, manifest);
+            string? streamFailure = TarStream.Receive(session.Stream(["tar", "-cf", "-", "--", .. dirs], linuxPost), to, dirs, progress, ct)
+                                    ?? TarStream.Mismatch(to, manifest);
             string how = "as one stream";
             if (streamFailure is not null)
             {
-                RemoveFields(to, dirs);
+                TarStream.Remove(to, dirs);
                 progress.Restart();
                 control?.BeginStage(FieldsCopyLabel, progress.TotalMb, "MB");
                 CopyFiles(from, to, manifest, progress, ct);
-                if (Mismatch(to, manifest) is { } still) throw new IOException(still);
+                if (TarStream.Mismatch(to, manifest) is { } still) throw new IOException(still);
                 how = $"file by file, because the single stream failed ({streamFailure.TrimEnd('.')})";
             }
             progress.Finish();
@@ -184,12 +181,12 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
         }
         catch (OperationCanceledException)
         {
-            RemoveFields(to, dirs);
+            TarStream.Remove(to, dirs);
             return new(null, $"The saved fields were not copied out of the Linux subsystem: the run was stopped while they were. {Lost}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            RemoveFields(to, dirs);
+            TarStream.Remove(to, dirs);
             return new(null, $"The saved fields could not be copied out of the Linux subsystem ({e.Message}). {Lost}");
         }
     }
@@ -206,100 +203,6 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
                 files.Add((Path.GetRelativePath(fromPost, f.FullName).Replace('\\', '/'), f.Length));
         }
         return files;
-    }
-
-    /// <summary>The first file of <paramref name="manifest"/> that is not in <paramref name="toPost"/> at its own size, in a
-    /// phrase; null when every one is.</summary>
-    internal static string? Mismatch(string toPost, IReadOnlyList<(string Relative, long Length)> manifest)
-    {
-        foreach (var (rel, length) in manifest)
-        {
-            var f = new FileInfo(Path.Combine(toPost, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!f.Exists) return $"{rel} did not arrive";
-            if (f.Length != length) return $"{rel} arrived as {f.Length:N0} bytes of {length:N0}";
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// <c>tar -cf - &lt;field directories&gt;</c> in the staging <c>postpro/</c>, read off wsl.exe's standard output and
-    /// unpacked into <paramref name="toPost"/>. Null when tar exited 0 having sent a well-formed archive; otherwise why not.
-    /// An entry outside the field directories is refused rather than written.
-    /// </summary>
-    private string? StreamFields(string linuxPost, string toPost, IReadOnlyList<string> dirs, CopyProgress progress, CancellationToken ct)
-    {
-        var psi = session.Wsl.StartInfo(session.Arguments(["tar", "-cf", "-", "--", .. dirs], linuxPost));
-        Process? p;
-        try { p = Process.Start(psi); }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { return e.Message; }
-        if (p is null) return "wsl.exe did not start";
-        using (p)
-        {
-            void Kill()
-            {
-                try { if (!p.HasExited) p.Kill(entireProcessTree: true); }
-                catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }
-            }
-            if (psi.RedirectStandardInput) p.StandardInput.Close();
-            // As bytes: wsl.exe's own messages are UTF-16LE and tar's are UTF-8 relayed through it (WslText.Decode decides).
-            var errBytes = new MemoryStream();
-            var stderr = psi.RedirectStandardError ? p.StandardError.BaseStream.CopyToAsync(errBytes) : Task.CompletedTask;
-            using var stop = ct.Register(Kill);
-            string root = Path.GetFullPath(toPost).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            try
-            {
-                using var reader = new TarReader(new CountingStream(p.StandardOutput.BaseStream, progress.Add), leaveOpen: true);
-                while (reader.GetNextEntry() is { } entry)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    string name = entry.Name.Replace('\\', '/');
-                    if (name.StartsWith("./", StringComparison.Ordinal)) name = name[2..];
-                    string dest = Path.GetFullPath(Path.Combine(toPost, name.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar)));
-                    bool inside = dirs.Any(d => name.TrimEnd('/') == d.TrimEnd('/') || UnderAny(name, [d]));
-                    if (!inside || !dest.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Kill();
-                        return $"the stream held '{entry.Name}', which is not under the field folders";
-                    }
-                    switch (entry.EntryType)
-                    {
-                        case TarEntryType.Directory:
-                            Directory.CreateDirectory(dest);
-                            break;
-                        case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
-                            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                            entry.ExtractToFile(dest, overwrite: true);
-                            break;
-                        // A link or a device: Palace writes neither, and the manifest check finds anything that should have been a file.
-                    }
-                }
-                // The reader stops at the end-of-archive marker, but tar pads its output to a whole record (10 KB by default)
-                // and a Windows pipe holds about 4 KB: left unread, that padding blocks wsl.exe on its write and it never exits.
-                p.StandardOutput.BaseStream.CopyTo(Stream.Null);
-            }
-            catch (OperationCanceledException) { Kill(); throw; }
-            catch (Exception e) when (e is InvalidDataException or IOException or FormatException or ArgumentException
-                                          or UnauthorizedAccessException)
-            {
-                if (ct.IsCancellationRequested) { Kill(); ct.ThrowIfCancellationRequested(); }
-                // A tar (or wsl.exe) that failed is a better reason than what the reader made of its truncated output.
-                if (p.WaitForExit(TimeSpan.FromSeconds(2)) && p.ExitCode != 0) return Exited();
-                Kill();
-                return e.Message;
-            }
-            p.WaitForExit();
-            ct.ThrowIfCancellationRequested();
-            return p.ExitCode != 0 ? Exited() : null;
-
-            string Exited()
-            {
-                bool read;
-                try { read = stderr.Wait(TimeSpan.FromSeconds(5)); }
-                catch (AggregateException) { read = false; }
-                string said = read ? WslText.Decode(errBytes.ToArray()).Trim() : "";
-                return $"tar exited {p.ExitCode}" + (said.Length > 0 ? $": {said.Split('\n')[^1].Trim()}" : "");
-            }
-        }
     }
 
     /// <summary>The share copy: each file of <paramref name="manifest"/>, counted as it goes.</summary>
@@ -322,64 +225,6 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
                 dst.Write(buffer, 0, n);
                 progress.Add(n);
             }
-        }
-    }
-
-    /// <summary>A field copy that did not finish leaves nothing behind: a partial folder would read as a run's fields.</summary>
-    private static void RemoveFields(string toPost, IReadOnlyList<string> dirs)
-    {
-        foreach (string d in dirs)
-            try
-            {
-                string path = Path.Combine(toPost, d.Replace('/', Path.DirectorySeparatorChar));
-                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>A copy's bytes, on its stage in whole MB, never past the stage's own total.</summary>
-    private sealed class CopyProgress(RunControl? control, long totalBytes)
-    {
-        private long _bytes, _mb;
-
-        public long TotalMb { get; } = Math.Max(1, (totalBytes + (1L << 20) - 1) >> 20);
-
-        public void Restart() => (_bytes, _mb) = (0, 0);
-
-        /// <summary>The stage at its total: the last part-MB, which whole-MB counting never reaches by itself.</summary>
-        public void Finish() => Add(Math.Max(0, (TotalMb << 20) - _bytes));
-
-        public void Add(long bytes)
-        {
-            _bytes += bytes;
-            long mb = Math.Min(TotalMb, _bytes >> 20);
-            if (mb <= _mb) return;
-            control?.TickStage(mb - _mb);
-            _mb = mb;
-        }
-    }
-
-    /// <summary>A read-only stream that reports each read's byte count.</summary>
-    private sealed class CountingStream(Stream inner, Action<long> read) : Stream
-    {
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override int Read(byte[] buffer, int offset, int count) => Counted(inner.Read(buffer, offset, count));
-
-        public override int Read(Span<byte> buffer) => Counted(inner.Read(buffer));
-
-        private int Counted(int n)
-        {
-            if (n > 0) read(n);
-            return n;
         }
     }
 

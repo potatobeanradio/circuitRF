@@ -108,6 +108,9 @@ it like a Palace on this computer. Gmsh, openEMS and EMerge run natively.
 [Installing Palace on Windows](palace-windows.html) walks through it step by step, and
 [EM Setup ▸ Palace on Windows](em-setup.html#palace-windows) has what each missing piece's message says.
 
+**On another computer.** A Linux workstation you reach with `ssh` can do the solving, with nothing installed here but Gmsh for a
+Palace run. [Running on another computer](remote-runs.html) sets it up.
+
 **By hand.** If you prefer to build the solvers yourself, circuitRF finds them on `PATH`, in a Spack
 install tree, in a conda environment, or where you name them in **Settings ▸ Solvers**. An EMerge of your
 own is never taken from `PATH`: name its Python, or its virtual environment's folder, in that row or in

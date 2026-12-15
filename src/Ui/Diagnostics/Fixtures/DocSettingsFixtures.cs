@@ -1,5 +1,8 @@
 using System;
+using System.Linq;
 using Avalonia.Controls;
+using CircuitRF.Design.Em3d;
+using CircuitRF.Design.Remote;
 using CircuitRF.Ui.Views.Dialogs;
 
 namespace CircuitRF.Ui.Diagnostics.Fixtures;
@@ -54,11 +57,29 @@ public static class DocSettingsFixtures
     /// </summary>
     public static FigureScene Em3dSolvers() => Tab(3);
 
+    /// <summary>Remote (brief-em3d-145): one host, added and tested. It is a made-up computer, and nothing is connected to.</summary>
+    public static FigureScene Remote()
+    {
+        var status = HostStatus.Parse(new RemoteHost("you@lab-box", "lab-box"),
+            "system Linux x86_64\nuser you\nhome /home/you\nlogical 64\n"
+            + string.Concat(Enumerable.Range(0, 32).Select(i => $"cpu processor : {i}\ncpu physical id : 0\ncpu core id : {i}\n"))
+            + "file user ~/.config/circuitrf/host.conf\nadmin max_memory_gb = 200\nuser keep_results_days = 14\n"
+            + "memory 264000000 236000000 195312500 25000000\nwork /home/you/.circuitrf/runs\nwritable 1\ndisk 1900000000 800000000\n"
+            + "linger yes\nqueue 1 /var/lib/circuitrf/queue\nclock 100000\n");
+        SolverReadiness Found(SolverTool tool, string version, string? release) => new(tool, SolverDiscovery.For(tool).Name,
+            new(tool, "/opt/" + tool, version, null, "", SolverHowFound.Path, "", release), [], [], null);
+        RemoteSettingsView.SampleForCapture = (status,
+            [Found(SolverTool.Palace, "0dc74cd", "0.18.1"), Found(SolverTool.Emerge, "3.0.10", "3.0.10"),
+             new(SolverTool.OpenEms, SolverDiscovery.For(SolverTool.OpenEms).Name, null, [], [], "Not found.")]);
+        try { return Tab(4); }
+        finally { RemoteSettingsView.SampleForCapture = null; }
+    }
+
     /// <summary>Copy / Image Export: copied pictures, Copy Window, and 3D views as vector.</summary>
-    public static FigureScene CopyExport() => Tab(4);
+    public static FigureScene CopyExport() => Tab(5);
 
     /// <summary>Layout: Update Layout from Schematic, the default ruler mode, Gerber import, and the checks before an artwork export.</summary>
-    public static FigureScene Layout() => Tab(5);
+    public static FigureScene Layout() => Tab(6);
 
     /// <summary>Security &amp; Permissions: what circuitRF may RUN, and what it may FETCH.
     ///
@@ -72,7 +93,7 @@ public static class DocSettingsFixtures
             ("/opt/envs/rf/lib/python3.12/site-packages/synthkit", true, "/opt/envs/rf/bin/python3"),
             ("/home/you/kits/mmic-pcells", false, null),
         ];
-        try { return Tab(6); }
+        try { return Tab(7); }
         finally { PCellTrustSettingsView.RowsForCapture = null; }
     }
 
@@ -83,18 +104,18 @@ public static class DocSettingsFixtures
     /// and a figure that depended on whether the generating machine had git installed would not be
     /// reproducible.</para>
     /// </summary>
-    public static FigureScene RevisionControl() => Tab(7);
+    public static FigureScene RevisionControl() => Tab(8);
 
     /// <summary>Plugins (brief-plg-6): the paste-a-link box, the install buttons, and the Installed and Available lists — empty,
     /// as a new installation shows them, because <c>tools/DocGen</c> redirects the per-user state directory to a throwaway
     /// one.</summary>
-    public static FigureScene Plugins() => Tab(8);
+    public static FigureScene Plugins() => Tab(9);
 
     /// <summary>Color Theme: the role list, the RGBA editor and the light/dark variant toggle.</summary>
-    public static FigureScene ColorTheme() => Tab(9);
+    public static FigureScene ColorTheme() => Tab(10);
 
     /// <summary>Wirebond Defaults: the per-user creation defaults, and the built-in wire-clearance rule.</summary>
-    public static FigureScene Wirebonds() => Tab(10);
+    public static FigureScene Wirebonds() => Tab(11);
 
     // ── Shared ────────────────────────────────────────────────────────────────
 

@@ -19,18 +19,10 @@ namespace CircuitRF.Design.Em3d.Wsl;
 
 /// <summary>What one short wsl.exe call returned. <see cref="Stdout"/> is kept as BYTES: wsl.exe's own
 /// output (a listing, an error) is UTF-16LE when redirected, while a Linux program's is UTF-8, and only
-/// the caller knows which it asked for.</summary>
+/// the caller knows which it asked for (<see cref="Remote.LinuxOutput.Text"/>, <see cref="Remote.LinuxOutput.Message"/>).</summary>
 /// <param name="Failure">Set when wsl.exe could not be started or did not answer in time.</param>
 public sealed record WslOutput(int ExitCode, byte[] Stdout, byte[] Stderr, string? Failure)
-{
-    /// <summary>A Linux program's output: UTF-8.</summary>
-    public string Text => Encoding.UTF8.GetString(Stdout);
-
-    /// <summary>wsl.exe's own words, from either stream, decoded as it wrote them.</summary>
-    public string Message => (WslText.Decode(Stdout) + "\n" + WslText.Decode(Stderr)).Trim();
-
-    public bool Ok => Failure is null && ExitCode == 0;
-}
+    : Remote.LinuxOutput(ExitCode, Stdout, Stderr, Failure);
 
 /// <summary>
 /// wsl.exe, and the \\wsl.localhost\ share. The real implementation is <see cref="WslExe"/>; a test

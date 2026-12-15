@@ -34724,3 +34724,27 @@ when the variable holds an absolute path (a relative value is ignored, as the XD
 folder is not listed twice when the two agree. Windows needed nothing: its installer's
 `%LOCALAPPDATA%\Programs\Hertzon\.venv\Scripts` was already searched. Gate:
 `HertzonCliTests.OnLinux_XdgDataHome_IsSearchedWhereHertzonsInstallerPutsIt` (its Linux half runs on Linux CI).
+
+## 3D EM on a remote Linux host: what the transport and the supervisor have to get right (brief-em3d-145, 2026-12-15)
+
+The design is `em-3d.md` §7.5. These are the traps met while building it.
+
+- **The client must not be needed for anything that decides the next step.** The supervisor takes the whole list of steps up front (`WANT`), so
+  openEMS's ports follow each other with nobody connected. What stays with the client is the watch that ends a decayed port early.
+- **A finished job gives its place up at once.** Holding it until the results were collected blocked the queue behind a laptop that was away.
+- **An order is for one running step.** `abort <step>` that arrived after its step had ended would have ended the next one, so it is compared with
+  the step running now. A failed or stopped step clears the rest of the list and their `ordered` marks, or a resumed run skips them.
+- **A restarted step must forget the answers given to its earlier run.** EMerge's questions are numbered within a step. The old numbers made a resumed
+  run take a new question's answer for one it already had.
+- **"Finished while out of reach" needs both ends of the interval.** A port that ended before the connection was lost was reported as having
+  ended during it. The step's end time is compared with when the connection went and when it came back.
+- **openEMS's model is checked on the host before it starts.** The step runs `sha256sum -c` against the sender's sums and refuses with exit 96. A
+  truncated upload would otherwise be solved, and answer.
+- **A memory limit of nothing is not "no limit".** With all memory taken or reserved the cap is 0, which every check read as unknown and let
+  through. It is clamped to 1 byte.
+- **A question that could not be asked is asked when the results are collected.** EMerge knows its memory need only after its mesh; with the client away the
+  run goes on within the host's limit, the record keeps `asked 0`, and collection asks.
+- **`/proc/cpuinfo` without its blank lines is one processor.** The host's answer is a grep of it, and the blank line is what the parser ends a processor
+  on, so every x64 host would have counted as one core. The fake host has no such file, so nothing failed. A line starting *processor* now puts the blank back.
+- **What a refusal about a host's program tells the user to do is about that host.** "Name it in Settings ▸ Solvers" is this computer's advice.
+- **openEMS's memory is an estimate** (250 MB + 100 bytes a cell), used for the queue and for the refusal. It has not been measured on a large grid.

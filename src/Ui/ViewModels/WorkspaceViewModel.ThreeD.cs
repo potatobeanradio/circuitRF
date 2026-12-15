@@ -658,13 +658,14 @@ public partial class WorkspaceViewModel
         var panel = c3d.SetupEditor?.ViewModel is { IsEmbedded: true } shown && !fromCem &&
                     C3dSetups.ForRun(shown.Working, path).Name == setup.Name
             ? shown : new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel(path, setup.Clone(), embedded: true);
-        bool ok = await RunEmSetupAsync(panel, setup, (s, control, root) => EmRunService.RunThreeDView(
-            s, document, path, cws, root, default, control, CircuitRF.Ui.Layout.Em.EmSolveCorePreference.Preferred, ConfirmEmMemory, fromCem,
+        bool ok = await RunEmSetupAsync(panel, setup, (s, control, root, place) => EmRunService.RunThreeDView(
+            s, document, path, cws, root, default, control, place.Cores, ConfirmEmMemory, fromCem,
             device: CircuitRF.Ui.Layout.Em.EmPalaceDevicePreference.Preferred,
-            memoryCeilingBytes: CircuitRF.Ui.Layout.Em.EmMemoryLimitPreference.CeilingBytes,
-            emergeDevice: CircuitRF.Ui.Layout.Em.EmEmergeDevicePreference.Preferred,
+            memoryCeilingBytes: place.MemoryCeiling,
+            emergeDevice: place.EmergeOn,
             elaborator: elaborator,
-            target: fromCem ? null : new EmRunTarget { SetupPath = held?.FilePath ?? path, EmbeddedSetup = setupName ?? c3d.ActiveSetupName }),
+            target: fromCem ? place.Remote is null ? null : new EmRunTarget { Remote = place.Remote }
+                            : new EmRunTarget { SetupPath = held?.FilePath ?? path, EmbeddedSetup = setupName ?? c3d.ActiveSetupName, Remote = place.Remote }),
             meshOnly, resultsRootOverride);
         if (ok && meshOnly && (setupName is null || setupName == c3d.ActiveSetupName)) c3d.Viewer.ShowMeshWhenAvailable = true;
         // brief-em3d-98 R-em3d98-6 — whichever setup ran, and however it ended (a cancelled run's status changed too).

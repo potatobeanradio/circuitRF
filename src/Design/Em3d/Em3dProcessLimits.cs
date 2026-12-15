@@ -18,7 +18,13 @@ using System.Globalization;
 namespace CircuitRF.Design.Em3d;
 
 /// <summary>Why a process tree was stopped, or not started.</summary>
-public enum ProcessStopReason { Memory, Disk }
+public enum ProcessStopReason
+{
+    Memory, Disk,
+
+    /// <summary>brief-em3d-145 — the remote host it ran on ended it; <see cref="ProcessStop.Words"/> says why.</summary>
+    Host,
+}
 
 /// <summary>
 /// brief-emi-10 — what stopped a process tree: its footprint reaching the ceiling, or a volume's free space falling below the
@@ -37,6 +43,9 @@ public sealed record ProcessStop(ProcessStopReason Reason, long ReadingBytes, lo
     /// held to its ceiling less this. 0 when it was the only one.</summary>
     public long SharedBytes { get; init; }
 
+    /// <summary>The whole sentence, where the figures above do not say it.</summary>
+    public string? Words { get; init; }
+
     /// <summary>
     /// The sentence a run stopped this way shows, naming <paramref name="solver"/> and what it was doing. A memory stop while
     /// meshing says a runaway is the likely cause; while solving, that the problem is larger than this machine, with
@@ -46,6 +55,7 @@ public sealed record ProcessStop(ProcessStopReason Reason, long ReadingBytes, lo
     /// <param name="logPath">The run's log, which a runaway's sentence points at.</param>
     public string Sentence(string solver, string ceilingOwner, IReadOnlyList<Em3dMemoryRemedy> remedies, string? logPath)
     {
+        if (Words is { } words) return words;
         string doing = Meshing ? "meshing" : "solving";
         if (Reason == ProcessStopReason.Disk)
         {

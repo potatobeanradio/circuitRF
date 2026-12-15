@@ -149,6 +149,10 @@ public sealed class RunControl
         }
     }
 
+    /// <summary>How a stage is written for whoever watches, when its own name is not all there is to say: a run whose stages are on
+    /// two computers names the computer. Null: as it is. <see cref="Stage"/> stays the stage's own name.</summary>
+    public Func<string, string>? ShownStage { get; set; }
+
     /// <summary>Units finished so far, across every analysis in the run.</summary>
     public long Completed => Interlocked.Read(ref _completed);
 
@@ -259,7 +263,7 @@ public sealed class RunControl
     {
         _sinceLastReport.Restart();
         Progress?.Report(new RunProgress(
-            _stage, done, Total,
+            ShownStage?.Invoke(_stage) ?? _stage, done, Total,
             Interlocked.Read(ref _stageCompleted), Interlocked.Read(ref _stageTotal), _stageUnit, _stageDetail));
     }
 }

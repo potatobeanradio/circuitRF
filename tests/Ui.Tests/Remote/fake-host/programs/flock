@@ -1,0 +1,8 @@
+#!/usr/bin/perl
+# flock [-n] <descriptor>, for a computer that has none.
+use Fcntl ':flock';
+my $op = LOCK_EX;
+while (@ARGV && $ARGV[0] =~ /^-/) { my $a = shift; $op |= LOCK_NB if $a eq '-n'; $op = LOCK_UN if $a eq '-u'; }
+my $fd = shift;
+open(my $f, '>&=', $fd) or open($f, '<&=', $fd) or exit 66;
+exit(flock($f, $op) ? 0 : 1);

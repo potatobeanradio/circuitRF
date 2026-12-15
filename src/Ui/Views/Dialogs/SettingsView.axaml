@@ -263,6 +263,15 @@
                 </ScrollViewer>
             </TabItem>
 
+            <!-- ── Remote (brief-em3d-145 R-em3d145-8) ─────────────────────────
+                 The computers runs can be sent to, which work goes to one, the runs there and that host's
+                 own limits. Built in code, in RemoteSettingsView. -->
+            <TabItem Header="Remote">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <dlg:RemoteSettingsView/>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- ── Copy / Image Export ───────────────────────────────────────────────
                  Everything that decides what a copied or exported PICTURE looks like, in one place (owner,
                  2026-12-13) — not artwork: the checks before a GDSII/DXF/Gerber export are on Layout. Two

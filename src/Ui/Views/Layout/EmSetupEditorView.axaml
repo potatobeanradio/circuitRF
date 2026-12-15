@@ -421,6 +421,9 @@
                     </Button.ContextMenu>
                 </Button>
 
+                <!-- brief-em3d-145 R-em3d145-9: the computer it is solved on, when that is not this one. -->
+                <shared:RunHostButton Margin="4,0,0,0" Applies="{Binding ViewModel.CanRunOnHost}"/>
+
                 <!-- brief-em3d-28 R-em3d28-5: what is about to be solved, in 3D, before any solve. -->
                 <Button Name="Show3DButton" Margin="4,0,0,0"
                         Command="{Binding ViewModel.Show3DCommand}" IsVisible="{Binding ViewModel.ShowGeometryReference}"
@@ -2350,6 +2353,7 @@
                 <ComboBox Width="200" FontSize="11"
                           ItemsSource="{Binding ViewModel.SolveCoreChoices}"
                           SelectedItem="{Binding ViewModel.SelectedSolveCores}"
+                          IsEnabled="{Binding ViewModel.CoresApply}"
                           DisplayMemberBinding="{Binding Label}"
                           ToolTip.Tip="How many cores the full-wave solver may use at once. Automatic uses the whole machine. Lowering it leaves cores free for other work and makes the run slower; it never changes the answer."/>
                 <TextBlock Classes="colhdr" TextWrapping="Wrap"
@@ -2363,7 +2367,7 @@
                   <ComboBox Name="PalaceDeviceCombo" Width="200" FontSize="11"
                             ItemsSource="{Binding ViewModel.PalaceDeviceChoices}"
                             SelectedItem="{Binding ViewModel.SelectedPalaceDevice}"
-                            ToolTip.Tip="Where Palace solves on this machine. GPU needs a build of Palace compiled with GPU support; circuitRF then runs one Palace process per GPU it finds. A machine setting: it is not saved in the .cem."/>
+                            ToolTip.Tip="What Palace solves on, on the computer it runs on. GPU needs a build of Palace compiled with GPU support; circuitRF then runs one Palace process per GPU it finds. A machine setting: it is not saved in the .cem."/>
                 </StackPanel>
 
                   </StackPanel>

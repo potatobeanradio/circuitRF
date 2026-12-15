@@ -72,6 +72,8 @@ public static class ReferenceLibrary
         // analysis: a tool's schema names the run, and neither names the cubes a plot has to ask for.
         "simulations",
         "cosimulation",
+        // brief-em3d-145 R-em3d145-37: setting up the Linux computer runs are sent to, for a person or an agent.
+        "remote-host",
         // A receive chain's budget: the .cchain format, its parts and the formulas the `chain` verb applies.
         "chain-budget",
         // brief-pk-1 R-pk1-6: a semiconductor process as a technology — the four process fields, the method of building

@@ -1,0 +1,2 @@
+#!/bin/sh
+case "$1" in -s) cat "$CRF_FAKE_HOST/system" 2>/dev/null || echo Linux ;; -m) /usr/bin/uname -m 2>/dev/null || /bin/uname -m ;; *) echo Linux ;; esac

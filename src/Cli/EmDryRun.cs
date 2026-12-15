@@ -23,7 +23,7 @@ internal static class EmDryRun
     /// <c>check</c>'s half reads a <c>.cem</c> with the same list, so the estimate is of the problem the run would solve.</param>
     public static int Run(string input, string? setupName, string? device, string? memoryLimit, int? maxCores = null,
                           string? componentPorts = null, string? portAt = null,
-                          IReadOnlyList<(string Key, string Value)>? mesh = null)
+                          IReadOnlyList<(string Key, string Value)>? mesh = null, CircuitRF.Design.Remote.RemoteHost? host = null)
     {
         // The estimate is the run's: check meshes the problem with the list the run would build, not the file's own.
         List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries = null;
@@ -47,13 +47,13 @@ internal static class EmDryRun
             JsonRun.Note(CliDiagnostics.EmMeshOverridden(said));
         }
         Check.PlanarMeshOverride.Value = mesh is { Count: > 0 } ? mesh : null;
-        try { return Estimate(input, setupName, device, memoryLimit, maxCores, componentPorts, portAt, entries); }
+        try { return Estimate(input, setupName, device, memoryLimit, maxCores, componentPorts, portAt, entries, host); }
         finally { Check.PlanarMeshOverride.Value = null; }
     }
 
     private static int Estimate(string input, string? setupName, string? device, string? memoryLimit, int? maxCores,
                                 string? componentPorts, string? portAt,
-                                List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries)
+                                List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries, CircuitRF.Design.Remote.RemoteHost? host)
     {
         Check.ComponentPortsOverride.Value = entries;
         int checkExit;
@@ -70,11 +70,14 @@ internal static class EmDryRun
         if (portAt is not null) { explainArgs.Add("--port-at"); explainArgs.Add(portAt); }
         int explainExit = Explain.Run([.. explainArgs]);
 
-        if (Line(JsonRun.Check, JsonRun.Explain) is { } line)
+        // brief-em3d-145 R-em3d145-25 — a solve that goes to another computer is judged on that one: its memory, its queue.
+        if (JsonRun.Explain?.Em3d is null) host = null;
+        if (Line(JsonRun.Check, JsonRun.Explain, limits: host is null) is { } line)
         {
             Console.WriteLine("Estimate:  " + line);
             JsonRun.Note(CliDiagnostics.EmDryRunEstimate(line));
         }
+        if (host is not null) return OnHost(host, checkExit != 0 || explainExit != 0 ? 1 : 0);
         if (CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
         {
             Console.Error.WriteLine("warning: " + busy);
@@ -83,9 +86,29 @@ internal static class EmDryRun
         return checkExit != 0 || explainExit != 0 ? 1 : 0;
     }
 
+    private static int OnHost(CircuitRF.Design.Remote.RemoteHost host, int exit)
+    {
+        var status = new CircuitRF.Design.Remote.SshSession(host).Status(out var failure, RunHost.Cancellation);
+        if ((failure?.Sentence ?? status?.Unusable) is { } bad || status is null)
+            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? status?.Unusable ?? ""));
+        var em3d = JsonRun.Explain!.Em3d!;
+        long memory = em3d.Size.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).Max(r => r.MemoryBytes) ?? 0;
+        var says = new List<string> { $"On {host.Display}: {CircuitRF.Design.Remote.HostReport.Machine(status)}", CircuitRF.Design.Remote.HostReport.Queue(status) };
+        if (memory > status.CapBytes)
+        {
+            says.Add($"The run is estimated at {CircuitRF.Design.Em3d.MachineMemory.Format(memory)}, so it cannot run there.");
+            exit = 1;
+        }
+        string text = string.Join(" ", says);
+        Console.WriteLine(text);
+        JsonRun.Note(CliDiagnostics.RemoteEstimate(text));
+        JsonRun.Remote = Remote.StatusJson(status);
+        return exit;
+    }
+
     /// <summary>The estimate, restated from the two reports in one line; null when neither carries one (a setup
     /// refused before it was meshed or lowered — the refusal is then the answer).</summary>
-    internal static string? Line(CheckReportJson? check, ExplainReportJson? explain)
+    internal static string? Line(CheckReportJson? check, ExplainReportJson? explain, bool limits = true)
     {
         var parts = new List<string>();
 
@@ -132,7 +155,7 @@ internal static class EmDryRun
             var own = rows.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var row in own.Count > 0 || em3d.Size.Any(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)) ? own : rows)
                 parts.Add($"{row.Backend}: {row.Note}");
-            if (em3d.Limits is { Count: > 0 } limits) parts.Add(string.Join(" ", limits));
+            if (limits && em3d.Limits is { Count: > 0 } words) parts.Add(string.Join(" ", words));
         }
 
         return parts.Count == 0 ? null : string.Join(" ", parts.Select(p => p.TrimEnd('.') + "."));

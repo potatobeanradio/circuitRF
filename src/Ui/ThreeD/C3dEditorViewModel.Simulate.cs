@@ -605,6 +605,9 @@ public sealed partial class C3dEditorViewModel
     public string? SimulateBlockedReason
         => ActiveSetup is { } setup ? EmSetupEditorViewModel.CompareBlockingReasonFor(setup, Em3dSolverInstallState.Known) : null;
 
+    /// <summary>brief-em3d-145 — the active setup is a 3D EM solve, which can go to another computer.</summary>
+    public bool CanRunOnHost => IsEditable && EmRunHost.Applies(ActiveSetup);
+
     private bool CanSimulateActive() => SimulateBlockedReason is null;
 
     /// <summary>brief-dfr36-1 R-dfr36-1-1 — Mesh: the active setup's mesh with no solve. A solve's memory check does not apply to it.</summary>
@@ -620,6 +623,7 @@ public sealed partial class C3dEditorViewModel
     public void RefreshSimulateGate()
     {
         OnPropertyChanged(nameof(SimulateBlockedReason));
+        OnPropertyChanged(nameof(CanRunOnHost));
         SimulateActiveCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(MeshBlockedReason));
         MeshActiveCommand.NotifyCanExecuteChanged();

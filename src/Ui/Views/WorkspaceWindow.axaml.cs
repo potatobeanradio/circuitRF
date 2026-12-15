@@ -607,7 +607,10 @@ public partial class WorkspaceWindow : Window
         // whatever it has solved exists only in the process that is about to end. Asked once per
         // window, like the save prompt, and on the same two-pass quit path, so cancelling here leaves
         // every window open (MW1 R-mw1-18).
-        if (_vm.IsEmWorkInFlight && !await _vm.ConfirmDespiteEmWork(
+        // brief-em3d-145 R-em3d145-18 — a run on another computer goes on without circuitRF, so it has a question of its own.
+        var remote = _vm.IsEmWorkInFlight ? await _vm.ConfirmDespiteRemoteRunsAsync(this) : null;
+        if (remote == false) return false;
+        if (remote is null && _vm.IsEmWorkInFlight && !await _vm.ConfirmDespiteEmWork(
                 this,
                 quitting
                     ? "Quitting circuitRF ENDS it. An EM sweep writes nothing until it finishes, so "
@@ -619,6 +622,7 @@ public partial class WorkspaceWindow : Window
                       + "solved so far.",
                 quitting ? "Quit anyway" : "Close it anyway"))
             return false;
+        _vm.LeaveRemoteRunsGoing();
 
         if (!_vm.HasAnyDirtyWork())
         {

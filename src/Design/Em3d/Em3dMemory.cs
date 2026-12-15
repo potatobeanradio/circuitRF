@@ -387,6 +387,9 @@ public sealed record Em3dMemoryVerdict(Em3dMemoryLevel Level, long? EstimateByte
     /// the planar solver's is not.</summary>
     public bool LiftsCeiling { get; init; }
 
+    /// <summary>It will not be started as it stands whatever is answered: only one of <see cref="Applicable"/> can make it run.</summary>
+    public bool Never { get; init; }
+
     /// <summary>Past the confirmation with no remedy that is a setting and fits: the question says so, and its default is
     /// not to run.</summary>
     public bool NothingFits => Level == Em3dMemoryLevel.Severe && !Remedies.Any(r => r.Fits(PhysicalBytes));
@@ -412,9 +415,13 @@ public sealed record Em3dMemoryVerdict(Em3dMemoryLevel Level, long? EstimateByte
         string pct = (share * 100).ToString("0", CultureInfo.InvariantCulture);
         // Designer feedback round 11 — the warning had grown to a paragraph; the estimate's provenance
         // (the highest memory per unknown measured) is in the user guide, and "errs high" is what a reader needs of it.
+        // brief-em3d-145 R-em3d145-7 — a host starts nothing past its limit. Past it by the mesh's own count, or far past it by the
+        // estimate made before there is a mesh (which errs high), there is nothing to ask.
+        bool never = scope is { Firm: true } && (level == Em3dMemoryLevel.Severe || share > 1 && basis is not null);
         string head = (basis is null ? "" : basis + " ") + $"{solver} may need about {MachineMemory.Format(e)}, {pct} % of " +
                       $"{scope?.Owner ?? "this machine's"} {MachineMemory.Format(physical)}" +
-                      (level == Em3dMemoryLevel.Severe
+                      (never ? ", so it cannot run there. "
+                       : level == Em3dMemoryLevel.Severe
                           ? ". At that size the run will very likely swap or be killed by the operating system. "
                           : share > 1
                               ? ", so it will probably be stopped before it finishes. "
@@ -428,12 +435,12 @@ public sealed record Em3dMemoryVerdict(Em3dMemoryLevel Level, long? EstimateByte
         if (level == Em3dMemoryLevel.Severe && !useful.Any(r => r.Fits(physical)))
             closing = $"No setting fits it in {scope?.Owner ?? "this machine's"} {MachineMemory.Format(physical)}" +
                       (useful.Any(r => r.Sized) ? "; only a smaller crop would" : "") +
-                      ". As it stands, the run would very likely be stopped for memory part-way through.";
+                      (never ? "." : ". As it stands, the run would very likely be stopped for memory part-way through.");
         var raise = scope?.Remedy?.Invoke(e);
         if (raise?.Text is { } r) closing = (closing + " " + r).TrimStart();
         return new(level, e, physical, (head + tail + (closing.Length > 0 ? " " + closing : "")).Trim(), raise?.File)
         {
-            Remedies = remedies, LiftsCeiling = true, Lead = head.TrimEnd(),
+            Remedies = remedies, LiftsCeiling = !never, Never = never, Lead = head.TrimEnd(),
             Options = [.. options.Select(o => char.ToUpperInvariant(o[0]) + o[1..])], Closing = closing,
         };
     }
@@ -450,7 +457,12 @@ public sealed record Em3dMemoryVerdict(Em3dMemoryLevel Level, long? EstimateByte
 /// <param name="Remedy">Given the estimate, the sentence about the setting that raises
 /// <paramref name="Bytes"/> and the file it lives in — or the sentence saying raising it cannot be enough.
 /// Null: nothing to say.</param>
-public sealed record Em3dMemoryScope(long Bytes, string Owner, Func<long, Em3dScopeRemedy?>? Remedy);
+public sealed record Em3dMemoryScope(long Bytes, string Owner, Func<long, Em3dScopeRemedy?>? Remedy)
+{
+    /// <summary>brief-em3d-145 R-em3d145-7 — a remote host's limit: nothing past it is ever started there, so a run that cannot
+    /// fit is refused and nobody is offered to start it anyway.</summary>
+    public bool Firm { get; init; }
+}
 
 /// <summary>What <see cref="Em3dMemoryScope.Remedy"/> says, and the file it names (null when it names none).</summary>
 public sealed record Em3dScopeRemedy(string Text, string? File);

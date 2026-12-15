@@ -72,7 +72,7 @@ public class RevisionControlSettingsTests
     {
         Assert.Equal(
             // The topic list's order (owner, 2026-12-13), which the pages follow.
-            ["General", "Technology", "Vendor Libraries", "Solvers", "Copy / Image Export", "Layout", "Security & Permissions", "Revision Control",
+            ["General", "Technology", "Vendor Libraries", "Solvers", "Remote", "Copy / Image Export", "Layout", "Security & Permissions", "Revision Control",
              "Plugins", "Color Theme", "Wirebond Defaults"],
             TabHeaders());
     }
@@ -122,6 +122,7 @@ public class RevisionControlSettingsTests
             ("Technology",      "Technology"),
             ("VendorLibraries", "Vendor Libraries"),
             ("Em3dSolvers",     "Solvers"),
+            ("Remote",          "Remote"),
             ("CopyExport",      "Copy / Image Export"),
             ("Layout",          "Layout"),
             ("Security",        "Security & Permissions"),

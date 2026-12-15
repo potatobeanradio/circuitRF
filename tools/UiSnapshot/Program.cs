@@ -172,6 +172,7 @@ string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
 string? settingsTopic = null, settingsSearch = null;
+string? settingsHost = null;
 bool settingsSolvers = false;
 bool reviewRun = false;
 bool solverGeometry = false;          // brief-icp-7: with --component-ports, the layout's solver-geometry preview on
@@ -364,6 +365,8 @@ for (int i = 0; i < args.Length; i++)
         case "--settings-search" when i + 1 < args.Length: settingsGeneral = true; settingsSearch = args[++i]; break;
         // brief-wsc: Settings ▸ General's Window Capture group as Windows shows it (EMF offered, and the default).
         case "--capture-as-windows": CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows = true; break;
+        // brief-em3d-145: with CRF_STATE_DIR on a scratch folder, adds this host, sends 3D EM to it, presses Test and waits for the answers.
+        case "--settings-host" when i + 1 < args.Length: settingsHost = args[++i]; break;
         case "--settings-solvers": settingsSolvers = true; break;
         case "--settings-technology" when i + 1 < args.Length: settingsTechKit = Path.GetFullPath(args[++i]); break;
         case "--analysis-dialog" when i + 1 < args.Length: analysisDialog = Path.GetFullPath(args[++i]); break;
@@ -888,7 +891,7 @@ if (settingsGeneral && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
-    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0, settingsTopic, settingsSearch);
+    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0, settingsTopic, settingsSearch, settingsHost);
 }
 if (reviewPanel is not null && output is not null)
 {
@@ -3539,9 +3542,21 @@ static int ShowSettingsSolvers(string path, double w, double h)
     return 0;
 }
 
-static int ShowSettingsGeneral(string path, double w, double h, string? topic = null, string? search = null)
+static int ShowSettingsGeneral(string path, double w, double h, string? topic = null, string? search = null, string? host = null)
 {
-    CircuitRF.Ui.AppDataRoot.RedirectTo(Path.Combine(Path.GetTempPath(), "crf-settings-" + Guid.NewGuid().ToString("N")[..8]));
+    if (host is not null && Environment.GetEnvironmentVariable("CRF_STATE_DIR") is not { Length: > 0 })
+    {
+        Console.Error.WriteLine("--settings-host writes the host into Settings: set CRF_STATE_DIR to a scratch folder first.");
+        return 2;
+    }
+    if (host is null) CircuitRF.Ui.AppDataRoot.RedirectTo(Path.Combine(Path.GetTempPath(), "crf-settings-" + Guid.NewGuid().ToString("N")[..8]));
+    else if (host.Length > 0)
+        CircuitRF.Design.Remote.RemoteSettings.Update(s =>
+        {
+            var h = CircuitRF.Design.Remote.RemoteHost.Parse(host, null, out _)!;
+            s.Add(h);
+            s.Choose(CircuitRF.Design.Remote.RemoteWork.Em3d, h);
+        });
     CircuitRF.Ui.Theming.AppPreferencesIo.Update(p => p.EmSetupOnUpdateLayout = true);
     var settings = new CircuitRF.Ui.Views.Dialogs.SettingsView(null);
     if (w > 0) { settings.Width = w; settings.Height = h; }
@@ -3554,6 +3569,13 @@ static int ShowSettingsGeneral(string path, double w, double h, string? topic = 
         if (topic is not null) settings.SelectTab(topic);
         if (search is not null) settings.FindControl<TextBox>("SearchBox")!.Text = search;
         Settle();
+        if (host is { Length: > 0 })
+        {
+            settings.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content is "Test")?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Settle();
+            settings.CaptureRenderedFrame()!.Save(Path.ChangeExtension(path, ".testing.png"));
+            for (var end = DateTime.UtcNow.AddSeconds(25); DateTime.UtcNow < end;) { Thread.Sleep(50); Settle(); }
+        }
         settings.CaptureRenderedFrame()!.Save(path);
         Console.WriteLine($"wrote {path}; hits per topic: {string.Join(", ", settings.SearchHitCounts)}; "
                           + $"status '{settings.FindControl<TextBlock>("SearchStatus")!.Text}'");

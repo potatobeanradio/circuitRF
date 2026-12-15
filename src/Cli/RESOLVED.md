@@ -3820,3 +3820,10 @@ so once, as a note naming them by analysis (`MeasurementEvaluator`; `Measurement
 `AnalysisNotInRunException` naming the analysis). A measure naming an analysis the bench does not declare is still an
 error. This replaces the warning brief-paa-10 gave such a measure. The application runs every analysis, so it is
 unchanged. Gate: `MeasuresOfAnalysesNotRunTests`.
+
+## `remote`, and a run whose process was killed (brief-em3d-145, 2026-12-15)
+
+- **Ctrl-C and a kill mean different things on a host.** Ctrl-C cancels there too. A killed process leaves the run going, and its record is what
+  `remote collect` finds. The record is written before the first byte is sent, so a run closed during the upload is collected as well.
+- **A repeated MCP option cannot fill a repeated positional.** `remote config key=value …` has no option spelling, so the verb also takes
+  `--set key=value` and the tool advertises that.

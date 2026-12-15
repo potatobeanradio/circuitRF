@@ -5403,3 +5403,24 @@ calls, so the two write the same bytes.
 Gate: `tests/Ui.Tests/PCellDesigner/Pcd7PCellVerbTests.cs` (each noun as a process against the in-process call, byte
 for byte; a comment-stripped scan that `PCellVerb.cs` holds no logic), and `ServeProtocolAdapterTests`' tool list and
 argument probe.
+
+## 48. `remote`, and `--host` — runs on a Linux host (brief-em3d-145)
+
+`circuitrf remote check|status|config|runs|collect|stop|later|remove [--host <host>] …`, `em --host <host>|local` and
+`solver list --host <host>`. `em-3d.md` §7.5 is the design.
+
+- **The verb owns nothing.** `src/Cli/Remote.cs` parses, refuses and reports. `check` is `Em3dHostSolvers.CheckHost`, `status` and `config`
+  are `HostReport` and `HostConf`, `runs`/`stop`/`later`/`remove` are `RemoteRuns` and `collect` is `Em3dCollect.Run`: the functions
+  Settings ▸ Remote calls.
+- **Which host.** `--host` is a saved host's name or an ssh destination, and an unsaved one works. With none, the host 3D EM runs use, then the only one
+  saved. `check` alone takes none to mean this computer, since that is how a host's own administrator runs it.
+- **`em` follows the saved choice with no flag**, as Simulate does, and `--host local` overrides it. A planar or thermal run ignores the saved
+  choice. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds.
+- **`--dry-run` sends nothing.** It asks the host for its memory and queue and judges the estimate against them.
+- **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a host*, in order, with the same ids; a test
+  holds the two together.
+- **An administrator's command is printed, never run.**
+- **MCP:** the `remote` tool, `action=` the noun, and `host` on `run analysis=em` and `solver`. `--set key=value` is `config`'s positional in the
+  spelling a repeated tool option needs.
+
+Gate: `tests/Ui.Tests/Remote/RemoteCliTests.cs` and `RemoteAgentTests.cs`.

@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:shared="using:CircuitRF.Ui.Views.Shared"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v3="using:CircuitRF.Ui.Viewer3D"
              xmlns:t3="using:CircuitRF.Ui.ThreeD"
@@ -355,6 +356,8 @@
                         Background="Transparent" BorderThickness="0" Padding="4,2">
                     <mi:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18"/>
                 </Button>
+                <!-- brief-em3d-145 R-em3d145-9 — the computer it is solved on, when that is not this one. -->
+                <shared:RunHostButton Applies="{Binding ViewModel.CanRunOnHost}"/>
                 <!-- brief-dfr36-1 R-dfr36-1-1 — the active setup's mesh with no solve. Greyed in place, with the reason, on a setup with
                      no Gmsh mesh; it is stopped from its progress row in the Messages panel, as a run is. -->
                 <Button IsVisible="{Binding ViewModel.IsEditable}" Command="{Binding ViewModel.MeshActiveCommand}"

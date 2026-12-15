@@ -35,7 +35,7 @@ public static class WslPalace
     /// trees; then the distribution's login-shell <c>PATH</c>. A named launcher in Settings is a WINDOWS
     /// path and cannot run inside, so it is not consulted here.
     /// </summary>
-    public static (string? Path, string How) FindMpiLauncher(WslSession session, string home, string palace)
+    public static (string? Path, string How) FindMpiLauncher(Remote.ILinuxSession session, string home, string palace)
     {
         string beside = WslPaths.Combine(WslPaths.Parent(palace), "mpirun");
         if (session.Exists(beside)) return (beside, "found beside Palace");
@@ -43,18 +43,15 @@ public static class WslPalace
         var trees = SolverDiscovery.SubsystemRecords(session, home, SolverTool.Palace)
             .Where(r => r.SpackInstallTree is not null && palace.StartsWith(r.Home.TrimEnd('/') + "/", StringComparison.Ordinal))
             .Select(r => r.SpackInstallTree!).ToList();
-        if (trees.Count > 0 && SpackInstalls.MpiLauncherFor(palace, trees, session.ToWindows) is { } own)
+        if (trees.Count > 0 && SpackInstalls.MpiLauncherFor(palace, trees, session) is { } own)
             return (own, "the MPI Palace was built with, from the Spack tree circuitRF installed it in");
 
         string[] roots = [WslPaths.Combine(home, "spack", "opt", "spack"), WslPaths.Combine(home, "opt", "spack"), "/opt/spack"];
-        if (SpackInstalls.MpiLauncherFor(palace, roots, session.ToWindows) is { } linked)
+        if (SpackInstalls.MpiLauncherFor(palace, roots, session) is { } linked)
             return (linked, "the MPI Palace was built with, from its Spack installation");
 
-        var run = session.Exec(["bash", "-lc", WslSession.LoginShellCommandV, "bash", "mpirun"]);
-        string path = run.Text.Trim().Split('\n').FirstOrDefault()?.Trim() ?? "";
-        if (run.Ok && path.StartsWith('/')) return (path, "found on the distribution's PATH");
-        return (null, $"no MPI launcher (mpirun) was found beside Palace, in its Spack installation or on the PATH of " +
-                      $"the Linux subsystem distribution '{session.Distribution}'");
+        if (session.OnLoginPath("mpirun") is { } path) return (path, "found on its PATH");
+        return (null, $"no MPI launcher (mpirun) was found {session.Where}: not beside Palace, in its Spack installation or on the PATH");
     }
 
     /// <summary>

@@ -1097,8 +1097,9 @@ Every location runs the same input files, so a result does not depend on where i
 order, and when none is, the refusal names the one action that would make one available.
 *Built in brief-em3d-26:* the setting is Palace's alone and shown on Windows only — *Automatic*,
 *Native*, or *Linux subsystem: &lt;distribution&gt;* (`PalaceLocation`, stored as `em3d_palace_location`).
-A path named in Settings or in `CIRCUITRF_PALACE` still outranks every location. The container and
-remote rows are not built.
+A path named in Settings or in `CIRCUITRF_PALACE` still outranks every location. The container row is
+not built. The remote row is built for Palace, EMerge and openEMS (brief-em3d-145, §7.5), and it is never
+part of *Automatic*: a run goes to a host only when Settings ▸ Remote or `--host` says so.
 
 **openEMS and Gmsh pose no location problem** — both publish native builds for Windows, macOS and
 Linux, so on every platform installing them is downloading an archive and, at most, naming it in
@@ -1193,6 +1194,25 @@ laptop cannot hold, and **it is the same on every client operating system** — 
 Linux workstation or a cluster has the full Palace, including multi-node MPI, with nothing installed
 locally at all. circuitRF holds no credential for it, on the terms `history`'s network operations
 already follow: it uses whatever SSH is configured with, and a prompt is a refusal, not a hang.
+
+*Built in brief-em3d-145* for Palace, EMerge and openEMS. One host is one Linux computer; a cluster's scheduler and multi-node MPI
+are not built.
+
+- **Two parts.** `src/Design/Remote/` is the transport, the host's limits, its queue and the jobs on it, and names no solver.
+  `src/Design/Em3d/Hosts/` is what each 3D solver sends, runs and brings back. The other kinds of run (brief 146) use the first part.
+- **The platform's own `ssh` program**, with `BatchMode=yes`. There is no SSH library, and no password or key is ever held.
+- **Nothing is installed on the host.** The shell scripts in `src/Design/Remote/Scripts/` are sent with each run into a folder of its own. A
+  supervisor started from them outlives the login, waits in the queue, runs the steps it was ordered, and records how each ended.
+- **The connection is not the run.** The client follows a run by reading files, so it can go away and return, after a restart too: every run
+  has a record on the client (`RemoteRunRecord`) and the run folder here holds what the solve was made from. A results folder is published
+  by the same code as a local run's.
+- **What stays here**: the model, Gmsh's mesh, reading and checking the results. EMerge makes its own mesh, so it meshes on the host, and its
+  memory is judged there between its mesh and its solve. openEMS gets all its ports at once and works through them with nobody connected; the
+  watch that ends a decayed port early is the client's, so it works only while connected.
+- **Memory is the host's**, in every check, with the host's `host.conf` limits. Settings ▸ Solvers ▸ Cores and Memory limit are this computer's.
+- **The queue** is a folder of numbered tickets behind one lock. A ticket holds memory, cores, a time and the solver's name, never a person, a
+  design or a path. Start times come from the history the host keeps of its own runs, and with none they are *unknown*.
+- **A finished run holds no place.** The next one starts at once, and the results wait for collection for `keep_results_days`.
 
 ### 7.6 The Windows position, in order
 

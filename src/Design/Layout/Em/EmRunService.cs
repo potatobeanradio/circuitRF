@@ -693,12 +693,14 @@ public static class EmRunService
         try
         {
             EmResultPorts? resultPorts = null;
+            if (target?.Remote is { } remote && source is { Technology: not null })
+                remote.Record = r => CircuitRF.Design.Em3d.Em3dCollect.KeepLayout(r, setup, source, resultsRoot, target, device, emergeDevice, maxCores);
             var result = RunCore(setup, source, resultsRoot, ct, control, maxCores, confirmMemory, device, memoryCeilingBytes, emergeDevice, target,
                                  ports => resultPorts = ports);
             // brief-lcp-7 R-lcp7-2 — a run that built component ports writes its _cosim netlist, Planar and 3D alike, and with Create
             // schematic on makes the _cosim cell in place of _sim: a TermG on a part's port has no part on it.
             result = WithCoSim(WithPassivity(result), setup, resultsRoot, target?.WriteCoSim == false ? null : resultPorts is { ComponentPorts: true } built ? built.Ports : null);
-            string? cellDir = source is null ? null : CellFolder.SiblingView(source.AbsolutePath, ViewType.Layout, ViewType.Schematic).CellDir;
+            string? cellDir = source is null ? null : CellFolder.SiblingView(target?.Remote?.OriginalOf(source.AbsolutePath) ?? source.AbsolutePath, ViewType.Layout, ViewType.Schematic).CellDir;
             return WithCell(result, setup, resultsRoot, cellDir, resultPorts?.Ports,
                             () => source is null ? new Dictionary<int, EmPortFace>() : EmSnpSchematic.FacesOf(source, setup));
         }
@@ -789,10 +791,17 @@ public static class EmRunService
             CircuitRF.Design.ThreeD.C3dRunInputs? inputs = null;
             CircuitRF.Design.Layout.Em3d.Em3dGenerationResult? assembled = null;
             var notKept = new List<string>();
+            // brief-em3d-145 R-em3d145-15 — a run collected later is built again from what was sent.
+            var away = target?.Remote;
+            string readPath = away?.Reading(documentPath) ?? documentPath;
+            string? readCws = workspaceCws is null ? null : away?.Reading(workspaceCws) ?? workspaceCws;
+            if (away is not null)
+                away.Record = r => CircuitRF.Design.Em3d.Em3dCollect.KeepDocument(r, setup, document, documentPath, workspaceCws, assembled?.FilesRead ?? [], fromCem,
+                                                                                 resultsRoot, target!, device, emergeDevice, maxCores);
             var result = CircuitRF.Design.Em3d.Em3dRunService.Run(setup, s =>
                 {
-                    var generated = CircuitRF.Design.ThreeD.C3dProblemAssembly.Assemble(s, document, documentPath, workspaceCws, elaborator, fromCem);
-                    if (generated.Ok) inputs = CircuitRF.Design.ThreeD.C3dRunInputs.Take(document, documentPath, generated.FilesRead);
+                    var generated = CircuitRF.Design.ThreeD.C3dProblemAssembly.Assemble(s, document, readPath, readCws, elaborator, fromCem);
+                    if (generated.Ok) inputs = CircuitRF.Design.ThreeD.C3dRunInputs.Take(document, documentPath, generated.FilesRead, away is null ? null : away.OriginalOf);
                     assembled = generated;
                     return generated;
                 },

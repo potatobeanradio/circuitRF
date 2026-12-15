@@ -877,7 +877,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         // (brief-review-2) is the Layout Review, a reviewer's checklist over the same artwork.
         // `job` (brief EMB-5) follows a run or check started with async=true — server state, like `batch`.
         Assert.Equal(["run", "check", "explain", "create", "import", "convert", "render", "netlist", "plot",
-                      "find", "lvs", "recognize", "impedance", "review", "read", "model", "pcell", "history", "solver", "plugin", "reference", "batch",
+                      "find", "lvs", "recognize", "impedance", "review", "read", "model", "pcell", "history", "solver", "remote", "plugin", "reference", "batch",
                       "job"],
                      tools);
 
@@ -1055,6 +1055,15 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["plugin/run"]         = ["id"],
             ["plugin/install"]     = ["source"],
             ["plugin/uninstall"]   = ["id"],
+            // brief-em3d-145 R-em3d145-37: the `remote` verb's nouns.
+            ["remote/check"]       = [],
+            ["remote/status"]      = [],
+            ["remote/config"]      = [],
+            ["remote/runs"]        = [],
+            ["remote/collect"]     = ["run"],
+            ["remote/stop"]        = ["run"],
+            ["remote/later"]       = ["run"],
+            ["remote/remove"]      = ["run"],
         };
 
         using var server = Start(Root);
@@ -1536,7 +1545,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
     /// pipe's buffer, and a sequential reader deadlocks against it — the same trap EmCliVerbTests
     /// records.</para>
     /// </summary>
-    private sealed class ServeSession : IDisposable
+    internal sealed class ServeSession : IDisposable
     {
         private readonly Process                       _proc;
         private readonly List<string>                  _stdout = [];

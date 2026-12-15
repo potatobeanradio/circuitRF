@@ -119,7 +119,8 @@ public sealed partial class EmSetupEditorViewModel
 
     private static string? SolverUnavailable(Em3dSolverDescriptor solver, EmSetup setup, IReadOnlyDictionary<Em3dSolverId, bool>? installed)
     {
-        if (installed is { } known && known.TryGetValue(solver.Id, out bool present) && !present)
+        // brief-em3d-145 — on a host, which solvers are there is the run's own check: none is greyed for being missing here.
+        if (EmRunHost.Current is null && installed is { } known && known.TryGetValue(solver.Id, out bool present) && !present)
             return NotInstalledTip;
         return solver.Refusal(setup) is { } refusal ? FirstSentence(refusal) : null;
     }
@@ -132,6 +133,9 @@ public sealed partial class EmSetupEditorViewModel
     public void UpdateSolverAvailability(IReadOnlyDictionary<Em3dSolverId, bool>? installed = null)
     {
         if (installed is not null) _installed = installed;
+        OnPropertyChanged(nameof(CoresApply));
+        OnPropertyChanged(nameof(SolveCoresNote));
+        OnPropertyChanged(nameof(MeshButtonTip));
         foreach (var row in _solverRows.Where(r => !r.IsCompare && !r.Value.IsNone))
         {
             row.DisabledReason = SolverUnavailable(Em3dSolvers.Get(row.Value.Reference));

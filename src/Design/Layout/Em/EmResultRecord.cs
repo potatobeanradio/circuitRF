@@ -116,6 +116,10 @@ public sealed record EmRunTarget
 
     /// <summary>The name of the setup embedded in <see cref="SetupPath"/>; null for a <c>.cem</c>.</summary>
     public string? EmbeddedSetup { get; init; }
+
+    /// <summary>brief-em3d-145 — the computer a 3D run is solved on when it is not this one, and the questions it may have on the
+    /// way. Null: this computer.</summary>
+    public CircuitRF.Design.Em3d.RemoteRunRequest? Remote { get; init; }
 }
 
 /// <summary>Which solver wrote a result.</summary>
@@ -125,6 +129,8 @@ public sealed class EmResultSolver
     public string Version { get; set; } = "";
     /// <summary><c>cpu</c>, <c>gpu</c> or <c>auto</c>; null on an adopted result, which does not say.</summary>
     public string? Device { get; set; }
+    /// <summary>brief-em3d-145 — the computer it ran on; null: the one that wrote this record.</summary>
+    public string? Host { get; set; }
 }
 
 /// <summary>The result's files, each relative to the record.</summary>
@@ -328,7 +334,7 @@ public sealed partial class EmResultRecord
             Stamp = stamp,
             Written = DateTimeOffset.Now,
             Product = ProductVersion(),
-            Solver = new EmResultSolver { Name = r.Solver, Version = r.SolverVersion, Device = r.Device },
+            Solver = new EmResultSolver { Name = r.Solver, Version = r.SolverVersion, Device = r.Device, Host = r.Target?.Remote is { RunHere: false } away ? away.Host.Display : null },
             Files = new EmResultFiles
             {
                 Snp = Relative(paths.RecordPath, snp),

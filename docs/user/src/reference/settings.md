@@ -15,6 +15,7 @@ keywords: preferences, options, configuration, search settings, copy, export, ge
 <li><a href="#technology">Technology</a></li>
 <li><a href="#vendor-libraries">Vendor Libraries</a></li>
 <li><a href="#em3d">Solvers</a></li>
+<li><a href="#remote">Remote</a></li>
 <li><a href="#copy-export">Copy / Image Export</a></li>
 <li><a href="#layout">Layout</a></li>
 <li><a href="#security">Security &amp; Permissions</a></li>
@@ -342,6 +343,20 @@ missing or does not start, what is wrong and what fixes it; commands that need i
 while they are disabled. **Check again** looks for it once more without restarting circuitRF. circuitRF
 keeps the shapes it builds on disk, so a document with a large imported part reopens at once; the row
 shows how much space that takes, and **Clear** deletes it (anything needed is rebuilt).
+
+## Remote {#remote}
+
+{{ui: settings-remote}}
+
+Linux computers that solve for this one. [Running on another computer](remote-runs.html) walks through it.
+
+| Control | What it does |
+|---|---|
+| **Run on ▸ 3D EM** | Where Simulate solves a 3D setup: *This computer* or a host. The button beside Simulate changes the same choice. |
+| **Hosts** | The computers you have added. **Add Host…** takes what you type after `ssh`. **Remove** forgets one, and deletes nothing there. |
+| **Test** | Connects, and reports the computer, its solvers and whether runs go on after a lost connection. |
+| **Runs on** *host* | Its queue, and the runs started from this computer, with **Collect**, **Move Back**, and **Stop** or **Remove**. |
+| **This host's limits** | Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. [The list](remote-host.html#limits). |
 
 ## Copy / Image Export {#copy-export}
 

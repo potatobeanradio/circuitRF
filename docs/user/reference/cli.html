@@ -903,7 +903,9 @@ listed, unless <code>--all</code> asks for every cube. With <code>--solver ngspi
 no ngspice discovered it is refused with the way to install one (<code>circuitrf solver install ngspice</code>), never run natively.
 <code>circuitrf netlist &lt;design&gt; -o deck.cir</code> writes the deck an ngspice run would use without running it, and exits 1 writing
 nothing when an element has no exact translation, listing every one (<a href="transient.html#ngspice">ngspice</a>).</p>
-<p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
+<p>Exit <strong>0</strong> when every run reached its <code>Stop</code>, <strong>1</strong> refused or failed, <strong>2</strong> when one stopped before it, <strong>130</strong> cancelled. A run
+that <a href="transient.html">stops early</a> still prints and writes everything up to that time. <code>Tran.StoppedAt_s</code>, which only such a
+run has, is the time it stopped at in seconds.</p>
 <h2 id="em"><code>em</code> — electromagnetic extraction</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf em &lt;setup.cem&gt; [-o out.sNp] [--workspace file.cws]</code></pre>
 <p><code>em</code> is the only verb that does not take a <code>.cnl</code>. It takes a <strong><code>.cem</code> EM setup</strong> — the document the
@@ -915,6 +917,9 @@ otherwise; that needs a GPU build of Palace, and <a href="em-setup.html#palace-g
 EMerge run is <code>auto</code> unless <code>--device</code> says otherwise, whatever <strong>Settings ▸ Solvers</strong> holds, and <code>auto</code> solves on the
 CPU, which is as fast as the GPU or faster (<a href="em-solvers.html#emerge-gpu">EMerge on a GPU</a>); <code>--device gpu</code> uses the GPU.
 <code>--device gpu</code> is refused on a run that uses neither Palace nor EMerge.</p>
+<p><code>--host &lt;host&gt;</code> solves a 3D setup on a <a href="remote-runs.html">Linux computer</a> over <code>ssh</code>; <code>--host local</code> solves it here. Without
+either, <strong>Settings ▸ Remote</strong> decides. With <code>--dry-run</code> the host's memory and queue are reported and nothing is sent. Ctrl-C stops
+the run there. A run whose command was ended in another way goes on, and <a href="#remote"><code>remote collect</code></a> brings it back.</p>
 <p><code>--cores &lt;n&gt;</code> is Settings ▸ Solvers ▸ Cores for this run: how many Palace processes or solver threads it may use. A run that
 does not say uses one process per physical core, and <a href="#solver"><code>solver list</code></a> says how many this machine has. Each Palace
 process holds its own share of the mesh and its own solver data, so more processes take more memory and fewer take less, more
@@ -1253,29 +1258,59 @@ analyse. Point this EM setup at a layout that exists.
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf solver list [--capability gpu]
 <span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--gpu] [--yes]
 <span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove --all [--yes]</code></pre>
+<span class="prompt">$ </span>circuitrf solver remove --all [--yes]
+<span class="prompt">$ </span>circuitrf solver list --host &lt;host&gt;</code></pre>
 <p>The install assistant of <strong>Settings ▸ Solvers</strong>, with no window: the same recipes, the same install record, the
 same removal. A build machine installs a solver this way.</p>
 <ul>
-<li><strong><code>list</code></strong> prints what each Settings row shows: found or not, the version and whether circuitRF has validated or
+<li><p><strong><code>list</code></strong> prints what each Settings row shows: found or not, the version and whether circuitRF has validated or
 tested it, where it is and how it was found, and the command that would install it here. EMerge's line adds the
 sparse solver it would use (<em>fast sparse solver</em>, or the single-threaded baseline with what to install) and
 whether its GPU sparse solver is installed. <code>--capability gpu</code> also asks Palace whether it solves on a GPU, which
-costs a one-element solve. Read-only: it installs and builds nothing.</li>
-<li><strong><code>list</code></strong> ends with this machine's physical and logical cores and its memory (<code>machine</code> in <code>--json</code>), which is what
-<a href="#em-inputs"><code>em --cores</code></a> is chosen against.</li>
-<li><strong><code>list</code></strong> adds an <code>update:</code> line for an EMerge circuitRF installed when it has tested a newer one (<code>update</code> in
-<code>--json</code>). <code>solver install emerge --yes</code> installs it beside the older one, and new runs use it.</li>
-<li><strong><code>install &lt;tool&gt;</code></strong> prints what it would fetch, from where, where it would go and what it cost when measured,
+costs a one-element solve. Read-only: it installs and builds nothing.</p>
+</li>
+<li><p><strong><code>list</code></strong> ends with this machine's physical and logical cores and its memory (<code>machine</code> in <code>--json</code>), which is what
+<a href="#em-inputs"><code>em --cores</code></a> is chosen against.</p>
+</li>
+<li><p><strong><code>list</code></strong> adds an <code>update:</code> line for an EMerge circuitRF installed when it has tested a newer one (<code>update</code> in
+<code>--json</code>). <code>solver install emerge --yes</code> installs it beside the older one, and new runs use it.</p>
+</li>
+<li><p><strong><code>install &lt;tool&gt;</code></strong> prints what it would fetch, from where, where it would go and what it cost when measured,
 and exits <strong>1</strong> having fetched nothing. <strong><code>--yes</code></strong> agrees and installs. <code>circuitrf solver install emerge --yes</code>
 installs EMerge into a Python of its own, with its sparse solvers. <strong><code>--gpu</code></strong> adds nothing to the install, since EMerge's GPU
 sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
-<a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</li>
-<li><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
-one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</li>
+<a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</p>
+</li>
+<li><p><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
+one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</p>
+</li>
+<li><p><strong><code>list --host &lt;host&gt;</code></strong> looks on a <a href="remote-runs.html">Linux host</a> instead. Installing and removing are for the computer
+the command runs on.</p>
+</li>
 </ul>
 <p>Exit <strong>0</strong> when installed (or already installed) or removed, <strong>1</strong> when refused or failed, with the report on
 stderr, <strong>130</strong> when cancelled.</p>
+<hr />
+<h2 id="remote"><code>remote</code> — the Linux computers runs are sent to</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf remote check [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
+<span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
+<p><a href="remote-runs.html">Running on another computer</a> says what a host is. <code>--host</code> takes a saved host's name or what you type
+after <code>ssh</code>. Without it, the host 3D EM runs use, or the only one saved.</p>
+<ul>
+<li><strong><code>check</code></strong> goes through <a href="remote-host.html">Setting up a host</a> and reports each step as <em>ok</em>, <em>missing</em> with the command that
+fixes it, or <em>not checked</em>. Without <code>--host</code> it checks the computer it runs on. It changes nothing. Exit <strong>1</strong> when a
+required step is missing.</li>
+<li><strong><code>status</code></strong> prints the host's cores, memory and limits, and its queue with the times it expects.</li>
+<li><strong><code>config</code></strong> prints the <a href="remote-host.html#limits">limits</a> and which file each comes from. <code>key=value</code> changes your account's own, and
+<code>key=</code> puts its default back. One the administrator has set is refused.</li>
+<li><strong><code>runs</code></strong> lists the runs this computer started there.</li>
+<li><strong><code>collect</code></strong> brings a run's results back to where a run here would have written them, waiting for it if it is still going.</li>
+<li><strong><code>stop</code></strong> ends a run. <strong><code>later</code></strong> puts a waiting one at the end of the queue. <strong><code>remove</code></strong> deletes one that has ended, with any
+results not collected.</li>
+</ul>
 <hr />
 <h2 id="opt"><code>opt</code> — optimizing from the command line</h2>
 <pre><code class="language-text">circuitrf opt &lt;schematic.csch | netlist.cnl&gt; [flags]
@@ -4912,7 +4947,7 @@ it offers, what it refuses and how to install circuitRF unattended are on
 </tbody>
 </table>
 <p><strong><code>2</code> is deliberately not the same test for every verb.</strong> <code>hb</code> and <code>dc</code> fail on any non-converged
-solve. A loadpull grid in which some points do not converge is a normal and useful result — the edge
+solve, and <code>tran</code> on a run that stopped before its <code>Stop</code>. A loadpull grid in which some points do not converge is a normal and useful result — the edge
 of a Γ grid routinely will not — so <code>lp</code> returns <code>2</code> only when <strong>every</strong> grid point failed, and <code>lpp</code>
 only when neither optimum converged and there is no follow-on grid. A rule that failed the whole run
 on one bad point would make the exit code useless in a script.</p>

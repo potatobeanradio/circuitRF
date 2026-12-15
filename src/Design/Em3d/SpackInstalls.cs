@@ -89,51 +89,60 @@ public static class SpackInstalls
 
     // ── brief-em3d-26: a Spack tree inside a Linux subsystem distribution ─────────────────────
 
-    /// <summary>
-    /// <see cref="Find(string, IReadOnlyList{string}?)"/> for a tree in ANOTHER filesystem — a Linux
-    /// subsystem distribution's, read through its <c>\\wsl.localhost\</c> share. <paramref name="linuxRoots"/>
-    /// and every prefix the database records are Linux paths; <paramref name="local"/> maps one to the path
-    /// this process opens. Prefixes are returned as Linux paths, because that is where they run.
-    /// </summary>
-    internal static IReadOnlyList<Install> Find(string package, IReadOnlyList<string> linuxRoots, Func<string, string> local)
-        => ForeignDatabases(linuxRoots, local).SelectMany(d => d.Values)
-                      .Where(i => string.Equals(i.Name, package, StringComparison.Ordinal) && DirectoryExists(local(i.Prefix)))
-                      .OrderByDescending(i => i.InstalledAt)
-                      .ThenBy(i => i.Prefix, StringComparer.Ordinal)
-                      .ToList();
-
-    /// <summary><see cref="MpiLauncherFor(string, IReadOnlyList{string}?)"/> for a Linux <paramref name="program"/>
-    /// in another filesystem; the launcher is returned as a Linux path.</summary>
-    internal static string? MpiLauncherFor(string program, IReadOnlyList<string> linuxRoots, Func<string, string> local)
+    /// <summary><see cref="Find(string, IReadOnlyList{string}?)"/> inside another Linux system.</summary>
+    internal static IReadOnlyList<Install> Find(string package, IReadOnlyList<string> linuxRoots, Remote.ILinuxSession session)
     {
-        foreach (var db in ForeignDatabases(linuxRoots, local))
+        var named = ForeignDatabases(linuxRoots, session).SelectMany(d => d.Values)
+                        .Where(i => string.Equals(i.Name, package, StringComparison.Ordinal)).ToList();
+        var there = named.Count == 0 ? new HashSet<string>() : session.Existing([.. named.Select(i => i.Prefix)]);
+        return named.Where(i => there.Contains(i.Prefix))
+                    .OrderByDescending(i => i.InstalledAt)
+                    .ThenBy(i => i.Prefix, StringComparer.Ordinal)
+                    .ToList();
+    }
+
+    /// <summary><see cref="MpiLauncherFor(string, IReadOnlyList{string}?)"/> inside another Linux system.</summary>
+    internal static string? MpiLauncherFor(string program, IReadOnlyList<string> linuxRoots, Remote.ILinuxSession session)
+    {
+        foreach (var db in ForeignDatabases(linuxRoots, session))
         {
             var owner = db.Values.FirstOrDefault(i => program.StartsWith(i.Prefix.TrimEnd('/') + "/", StringComparison.Ordinal));
             if (owner is null) continue;
             var mpi = owner.Dependencies.FirstOrDefault(d => d.Virtuals.Contains("mpi", StringComparer.Ordinal));
             if (mpi is null || !db.TryGetValue(mpi.Hash, out var provider)) return null;
             string launcher = provider.Prefix.TrimEnd('/') + "/bin/mpirun";
-            return FileExists(local(launcher)) ? launcher : null;
+            return session.Exists(launcher) ? launcher : null;
         }
         return null;
     }
 
-    private static IEnumerable<Dictionary<string, Install>> ForeignDatabases(IReadOnlyList<string> linuxRoots, Func<string, string> local)
+    /// <summary>The databases under <paramref name="linuxRoots"/>, level by level as <see cref="DatabaseFiles"/> walks them, every
+    /// root's level in one question.</summary>
+    private static IEnumerable<Dictionary<string, Install>> ForeignDatabases(IReadOnlyList<string> linuxRoots, Remote.ILinuxSession session)
     {
-        foreach (string root in linuxRoots)
+        var level = linuxRoots.ToList();
+        for (int depth = 0; depth < 64 && level.Count > 0; depth++)
         {
-            string mapped;
-            try { mapped = local(root); }
-            catch (ArgumentException) { continue; }
-            foreach (string file in DatabaseFiles(mapped))
-                if (Load(file) is { } installs) yield return installs;
+            string Db(string dir) => dir.TrimEnd('/') + "/.spack-db/index.json";
+            var here = session.Existing([.. level.Select(Db)]);
+            var texts = here.Count == 0 ? new Dictionary<string, string>() : session.ReadTexts([.. level.Select(Db).Where(here.Contains)]);
+            foreach (string dir in level)
+                if (texts.TryGetValue(Db(dir), out string? json) && ParsedOnce(session.CacheKey + ":" + Db(dir), json) is { } installs)
+                    yield return installs;
+            var open = level.Where(d => !here.Contains(Db(d))).ToList();
+            level = open.Count == 0 ? [] : [.. session.Directories(open).Where(d => d[(d.LastIndexOf('/') + 1)..].StartsWith("__spack_p", StringComparison.Ordinal))];
         }
     }
 
-    private static bool DirectoryExists(string path)
+    private static readonly Dictionary<string, (string Json, Dictionary<string, Install>? Installs)> Foreign = new(StringComparer.Ordinal);
+
+    /// <summary>A database is megabytes: it is parsed again only when its text has changed.</summary>
+    private static Dictionary<string, Install>? ParsedOnce(string key, string json)
     {
-        try { return Directory.Exists(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        lock (Gate) if (Foreign.TryGetValue(key, out var hit) && hit.Json == json) return hit.Installs;
+        var installs = Parse(json);
+        lock (Gate) Foreign[key] = (json, installs);
+        return installs;
     }
 
     // ── reading the databases ────────────────────────────────────────────────────────────────

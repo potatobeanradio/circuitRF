@@ -611,6 +611,10 @@ EMerge run is `auto` unless `--device` says otherwise, whatever **Settings ▸ S
 CPU, which is as fast as the GPU or faster ([EMerge on a GPU](em-solvers.html#emerge-gpu)); `--device gpu` uses the GPU.
 `--device gpu` is refused on a run that uses neither Palace nor EMerge.
 
+`--host <host>` solves a 3D setup on a [Linux computer](remote-runs.html) over `ssh`; `--host local` solves it here. Without
+either, **Settings ▸ Remote** decides. With `--dry-run` the host's memory and queue are reported and nothing is sent. Ctrl-C stops
+the run there. A run whose command was ended in another way goes on, and [`remote collect`](#remote) brings it back.
+
 `--cores <n>` is Settings ▸ Solvers ▸ Cores for this run: how many Palace processes or solver threads it may use. A run that
 does not say uses one process per physical core, and [`solver list`](#solver) says how many this machine has. Each Palace
 process holds its own share of the mesh and its own solver data, so more processes take more memory and fewer take less, more
@@ -910,7 +914,8 @@ analyse. Point this EM setup at a layout that exists.
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf solver list [--capability gpu]
 <span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--gpu] [--yes]
 <span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove --all [--yes]</code></pre>
+<span class="prompt">$ </span>circuitrf solver remove --all [--yes]
+<span class="prompt">$ </span>circuitrf solver list --host &lt;host&gt;</code></pre>
 
 The install assistant of **Settings ▸ Solvers**, with no window: the same recipes, the same install record, the
 same removal. A build machine installs a solver this way.
@@ -932,8 +937,35 @@ same removal. A build machine installs a solver this way.
 - **`remove <tool>`** removes a copy circuitRF installed, after printing the space it frees; `--all` removes every
   one. Again nothing happens without `--yes`. A program circuitRF did not install is never removed.
 
+- **`list --host <host>`** looks on a [Linux host](remote-runs.html) instead. Installing and removing are for the computer
+  the command runs on.
+
 Exit **0** when installed (or already installed) or removed, **1** when refused or failed, with the report on
 stderr, **130** when cancelled.
+
+---
+
+## `remote` — the Linux computers runs are sent to {#remote}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf remote check [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
+<span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
+
+[Running on another computer](remote-runs.html) says what a host is. `--host` takes a saved host's name or what you type
+after `ssh`. Without it, the host 3D EM runs use, or the only one saved.
+
+- **`check`** goes through [Setting up a host](remote-host.html) and reports each step as *ok*, *missing* with the command that
+  fixes it, or *not checked*. Without `--host` it checks the computer it runs on. It changes nothing. Exit **1** when a
+  required step is missing.
+- **`status`** prints the host's cores, memory and limits, and its queue with the times it expects.
+- **`config`** prints the [limits](remote-host.html#limits) and which file each comes from. `key=value` changes your account's own, and
+  `key=` puts its default back. One the administrator has set is refused.
+- **`runs`** lists the runs this computer started there.
+- **`collect`** brings a run's results back to where a run here would have written them, waiting for it if it is still going.
+- **`stop`** ends a run. **`later`** puts a waiting one at the end of the queue. **`remove`** deletes one that has ended, with any
+  results not collected.
 
 ---
 

@@ -134,9 +134,10 @@ comes. There is nothing to install, nothing to start at boot, and nothing to fai
     **3D EM (Palace, EMerge, openEMS)**; brief 146 adds three more below it. Every row starts at *This computer*. Removing a
     host that a row uses puts the row back to *This computer*, and the confirmation says so.
 
-  The *Solvers* page stays about this computer. While 3D EM runs on a host, one line at its top says so and opens the Remote
-  page. Nothing on either page moves when a choice changes, and Test never blocks the window.
-- **R-em3d145-9 Say where.** The solve stage, the run's first note and the result's provenance name the host:
+  The *Solvers* page is for solving on this computer only, and nothing about a host appears there. Nothing on the Remote page
+  moves when a choice changes, and Test never blocks the window.
+- **R-em3d145-9 Say where.** In a few words, everywhere: what happens on this computer and what on the host. Each stage of a
+  remote run ends in the computer it is on (`Meshing (Gmsh) · this computer`). The solve stage, the run's first note and the result's provenance name the host:
   `solving (Palace on lab-box)`. The 3D EM panel shows the host beside its Simulate button when it is not *This computer*;
   clicking it opens Settings ▸ Remote.
 - **R-em3d145-10 CLI.** `circuitrf em … --host <host>` runs there and `--host local` runs here, either one overriding the
@@ -204,9 +205,9 @@ comes. There is nothing to install, nothing to start at boot, and nothing to fai
 - **R-em3d145-21 Small jobs.** A job expected to use less than 2 GB and finish within 5 minutes may run beside a large one,
   up to `max_small_jobs`, when its memory fits. So a ten-second run does not wait overnight behind a field solve. A job with
   no estimate is not small.
-- **R-em3d145-22 A job is the whole run,** every step and port of it, so two runs' steps are never interleaved. A run whose
-  next step waits for this computer gives up its place after 10 minutes without a connection, and takes the first place in
-  the queue when it is back.
+- **R-em3d145-22 The queue never waits for anybody to collect.** When a job's solve ends, the next job starts; the finished
+  one's results stay on the host, to be collected at any time (`keep_results_days`). A run of several steps, followed as it
+  goes, keeps its place for the 10 seconds it takes to send the next one. A step that comes later waits first in the queue.
 - **R-em3d145-23 Several people.** Each account on the host has its own queue, and the memory check sees everybody's
   programs. For one queue across accounts, an administrator creates `/var/lib/circuitrf/queue` as R-em3d145-35's page shows,
   and every supervisor uses it when it is there. It holds no design name and no path: another user's job appears as its kind,
