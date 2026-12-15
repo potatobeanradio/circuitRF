@@ -533,6 +533,7 @@
                         <NativeMenuItemSeparator/>
                         <NativeMenuItem Header="Run"  Command="{Binding RunAnalysisCommand}"  Gesture="Meta+R"/>
                         <NativeMenuItem Header="Stop" Command="{Binding StopAnalysisCommand}" Gesture="Meta+OemPeriod"/>
+                        <NativeMenuItem Header="Run On"><NativeMenuItem.Menu><NativeMenu/></NativeMenuItem.Menu></NativeMenuItem>
                         <NativeMenuItem Header="Mesh Only" Command="{Binding MeshOnlyCommand}"/>
                         <NativeMenuItem Header="Run in Hertzon" Command="{Binding RunInHertzonFromEditorCommand}"/>
                     </NativeMenu>
@@ -1685,6 +1686,9 @@
                           Command="{Binding StopAnalysisCommand}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="Stop" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="Run _On" x:Name="RunOnMenuItem">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ServerNetwork" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="_Mesh Only"
                           Command="{Binding MeshOnlyCommand}"
                           ToolTip.Tip="The mesh a run of the 3D view's active setup would solve on, with no solve.">
@@ -2072,7 +2076,7 @@
 
                 <!-- Run / Stop Analysis -->
                 <Button Command="{Binding RunAnalysisCommand}"
-                        ToolTip.Tip="Run Analysis (Ctrl+R)"
+                        ToolTip.Tip="{Binding RunToolTip}"
                         Background="Transparent" BorderThickness="0" Padding="4,2">
                     <mi:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18"/>
                 </Button>

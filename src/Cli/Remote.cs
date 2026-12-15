@@ -5,7 +5,7 @@ using CircuitRF.Design.Remote;
 namespace CircuitRF.Cli;
 
 /// <summary>
-/// <c>circuitrf remote &lt;check|status|config|runs|collect|stop|later|remove&gt;</c> — brief-em3d-145: a Linux computer runs are sent
+/// <c>circuitrf remote &lt;check|status|config|runs|collect|stop|later|remove&gt;</c> — brief-em3d-145: a remote computer runs are sent
 /// to. ONE verb with nouns. It owns nothing but its arguments and its printing: each noun calls the <c>src/Design/Remote</c>
 /// function Settings ▸ Remote calls, and <c>collect</c> is <see cref="Em3dCollect"/>, which opening the workspace calls.
 /// Exit codes: 0 done, 1 refused, failed or a required step of <c>check</c> missing, 130 cancelled.
@@ -55,7 +55,7 @@ internal static class Remote
         SshFailure? failure = null;
         var status = session is null ? ThisHost.Status() : session.Status(out failure, ct);
         if (status is null)
-            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? "This computer does not run Linux, so it cannot be a host."));
+            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? "This computer runs Windows, so it cannot be a host: one must run 64-bit Linux or macOS."));
         return noun switch
         {
             "status" => rest.Count > 0 ? Extra(noun, rest[0]) : Status(status),

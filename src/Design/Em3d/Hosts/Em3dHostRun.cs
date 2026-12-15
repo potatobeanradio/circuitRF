@@ -12,6 +12,9 @@ namespace CircuitRF.Design.Em3d;
 /// <summary>The answer to a host that is busy.</summary>
 public enum RemoteAnswer { Send, RunHere, Cancel }
 
+/// <summary>What a design sets and a host's circuitRF does not have.</summary>
+public sealed record RemoteLacks(RemoteHost Host, string Version, IReadOnlyList<string> What, string Sentence);
+
 /// <summary>A run that would wait: what to ask, in a sentence, and the figures behind it.</summary>
 public sealed record RemoteBusy(RemoteHost Host, string Sentence, HostForecast Forecast);
 
@@ -19,6 +22,15 @@ public sealed record RemoteBusy(RemoteHost Host, string Sentence, HostForecast F
 public sealed class RemoteRunRequest(RemoteHost host)
 {
     public RemoteHost Host { get; } = host;
+
+    /// <summary>The kind of work this is, which is what its record says.</summary>
+    public RemoteWork Work { get; init; } = RemoteWork.Em3d;
+
+    /// <summary>Asked before a run goes without settings that host's circuitRF does not have. Null: it does not go.</summary>
+    public Func<RemoteLacks, RemoteAnswer>? Lacks { get; init; }
+
+    /// <summary>Asked before a process kit's files are copied to the host. Null: they are not.</summary>
+    public Func<RunKit, bool>? SendKit { get; init; }
 
     /// <summary>Asked before a run that would wait its turn is sent. Null: it is sent, and waits.</summary>
     public Func<RemoteBusy, RemoteAnswer>? Busy { get; init; }
@@ -31,12 +43,24 @@ public sealed class RemoteRunRequest(RemoteHost host)
 
     public bool CollectOnly => Collect is not null;
 
+    /// <summary>An answer the user gave is remembered; one a command line's flag gave is for that run.</summary>
+    public bool KeepsAnswers { get; init; } = true;
+
     /// <summary>Where a file the run reads is to be read from.</summary>
     internal string Reading(string path) => Collect?.Reading(path) ?? path;
     internal string OriginalOf(string path) => Collect?.OriginalOf(path) ?? path;
 
     /// <summary>The run was told to stay here after all: run it again without a host.</summary>
     public bool RunHere { get; internal set; }
+
+    /// <summary>The host did not take the run, or could not finish it, and that is not the design's doing: it can be run here instead.</summary>
+    public bool NotRun { get; internal set; }
+
+    /// <summary>The document's other setups have been checked against this host: once a request, though it may run several.</summary>
+    internal bool OthersChecked { get; set; }
+
+    /// <summary>What the run says before anything else of itself: which way a 3D run went.</summary>
+    internal string? FirstNote { get; set; }
 
     private int _leave;
 
@@ -155,7 +179,7 @@ internal sealed class Em3dHostRun : IDisposable
             }
         }
         // Kept before anything is sent, so there is no moment at which a run is on the host and this computer does not know it.
-        var record = new RemoteRunRecord(_key, Session.Host, RemoteWork.Em3d, _title, DateTimeOffset.Now) 
+        var record = new RemoteRunRecord(_key, Session.Host, _request.Work, _title, DateTimeOffset.Now)
         {
             Folder = job.Folder,
             Options = new Dictionary<string, string>
@@ -182,6 +206,14 @@ internal sealed class Em3dHostRun : IDisposable
             _log.Notes.Add(RemoteTest.EndsAtLogout(Session.Host));
         _solving = true;
         return job;
+    }
+
+    /// <summary>Keeps what a run collected later needs to know of how it was sent.</summary>
+    public void Note(Dictionary<string, string> options)
+    {
+        if (_record is not { } r || CollectOnly) return;
+        _record = r with { Options = new Dictionary<string, string>([.. r.Options.Where(o => !options.ContainsKey(o.Key)), .. options]) };
+        _record.Write();
     }
 
     /// <summary>The solver asks about its memory on the host, once it has meshed there: until <see cref="Answered"/>, the run's record says
@@ -383,7 +415,7 @@ internal sealed class Em3dHostRun : IDisposable
         _job = null;
         if (_request.Leaving && !_finished) return;
         if (job.TryRemove() is null) { _record?.Forget(); return; }
-        ((_record ?? new(_key, Session.Host, RemoteWork.Em3d, _title, DateTimeOffset.Now)) with { Folder = job.Folder, Debt = RemoteDebt.Remove }).Write();
+        ((_record ?? new(_key, Session.Host, _request.Work, _title, DateTimeOffset.Now)) with { Folder = job.Folder, Debt = RemoteDebt.Remove }).Write();
         _log.Notes.Add(_finished ? $"The run's folder on {Host} is removed when that computer can be reached again."
                                  : $"{Host} cannot be reached, so the run goes on there for now: Stop is kept, and delivered when it can be reached again.");
         _hold?.Dispose();

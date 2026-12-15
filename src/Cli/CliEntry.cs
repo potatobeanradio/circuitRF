@@ -130,6 +130,9 @@ CircuitRF.Render.RenderTypefaceInstaller.Install();
 // must never have to tell "no output" apart from "output I could not parse" (R-aut1-3). Taking them
 // here also means no verb's own argument loop has to learn about them, and `convert`'s
 // unknown-option refusal cannot trip over one.
+// `--host` sends the whole command to another computer, flags and all, so it is taken before any of them (brief-em3d-146).
+if (HostVerb.Run(ref args) is { } there) return there;
+
 args = JsonRun.TakeFlags(args);
 
 // --kits <dir> makes externally-provided devices work headlessly, the same way opening a workspace
@@ -238,6 +241,9 @@ return JsonRun.Finish(exit);
     /// <summary>The function each verb runs, or null for a word that is not a verb.</summary>
     private static Func<string[], int>? Dispatch(string verb) => verb switch
     {
+    // brief-em3d-146: the window's Simulate — every enabled analysis of a bench into one result, its measurements across them.
+    // It owns no simulation: plan, execute and the results file are src/Design's, the calls the window makes.
+    "simulate" => CircuitRF.Cli.Simulate.Run,
     "sparam" => RunSparam,
     "dc"     => RunDc,
     "hb"     => RunHb,
@@ -337,7 +343,7 @@ return JsonRun.Finish(exit);
     // headless spelling: a build machine installs a 3D solver the way the GUI does, from the same recipe,
     // and the verb holds none of the logic — see its header.
     "solver"    => CircuitRF.Cli.Solver.Run,
-    // brief-em3d-145: a Linux computer runs are sent to. ONE verb with nouns; it owns no remote logic — every noun calls the
+    // brief-em3d-145: a remote computer runs are sent to. ONE verb with nouns; it owns no remote logic — every noun calls the
     // src/Design/Remote function Settings ▸ Remote calls.
     "remote"    => a => CircuitRF.Cli.Remote.Run(a, CollectRemote),
     // The one output the command line did not have: a picture (brief-render-2-render-verb.md). It
@@ -1773,6 +1779,8 @@ static int RunEm(string[] args)
     long? memoryLimit = null;
     // brief-em3d-145 R-em3d145-34 — `em --host lab-box`: the computer a 3D solve runs on; `local` is this one, and none given is the saved choice.
     string? hostText = null;
+    bool ignoreUnknown = false;
+    var kitsToSend = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     // The Cores setting's headless spelling: the GUI passes its preference, and a refusal's advice to use fewer processes needs a way to do it here.
     int? maxCores = null;
     var emSets = new List<(string Name, string Expr)>();
@@ -1841,6 +1849,12 @@ static int RunEm(string[] args)
                 break;
             case "--host" when i + 1 < args.Length:
                 hostText = args[++i];
+                break;
+            case "--host-ignore-unknown":
+                ignoreUnknown = true;
+                break;
+            case "--send-kit" when i + 1 < args.Length:
+                kitsToSend.Add(args[++i]);
                 break;
             case "--dry-run":
                 dryRun = true;
@@ -1920,7 +1934,9 @@ static int RunEm(string[] args)
         }
     }
 
-    var emHost = CircuitRF.Design.Em3d.Em3dHostSolvers.HostFor(hostText, out string? hostWhy);
+    var emHost = CircuitRF.Design.Em3d.Em3dHostSolvers.HostFor(hostText,
+        CircuitRF.Design.Em3d.Em3dHostSolvers.WorkOf(CircuitRF.Design.Em3d.Em3dHostSolvers.AllSetupsIn(input) is { Count: > 1 } inFile && setupName is not null
+            ? inFile.FirstOrDefault(s => s.Name == setupName) : CircuitRF.Design.Em3d.Em3dHostSolvers.AllSetupsIn(input).FirstOrDefault()), out string? hostWhy);
     if (hostWhy is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("em: " + hostWhy));
     // The limit is judged on the memory of the computer that solves: a host's own limits are its check.
     if (memoryLimitText is not null && (hostText is null || emHost is null) &&
@@ -2174,15 +2190,13 @@ static int RunEm(string[] args)
         EnsureOutputDirectory(output);
         if (setup.IsThermal) setup.SnpOutputPathOverride = Path.GetFullPath(output);
     }
-    // A saved choice is for 3D EM runs; --host on any other setup says why it cannot be.
-    if (!setup.Is3D || setup.IsThermal || meshOnly)
-    {
-        if (hostText is not null && emHost is not null)
-            return JsonRun.Fail(CliDiagnostics.RemoteArgs($"em: --host sends a 3D EM solve to another computer, and '{setup.Name}' is a {(setup.IsThermal ? "thermal" : "planar")} setup, which circuitRF solves here."));
-        emHost = null;
-    }
+    if (meshOnly) emHost = null;
     // Headless there is nobody to ask: a run that must wait is sent and waits, and an earlier one that is still going is not stopped.
-    CircuitRF.Design.Em3d.RemoteRunRequest? RemoteRequest() => emHost is null ? null : new(emHost) { Replace = _ => false };
+    CircuitRF.Design.Em3d.RemoteRunRequest? RemoteRequest() => emHost is null ? null : new(emHost)
+    {
+        Work = CircuitRF.Design.Em3d.Em3dHostSolvers.WorkOf(setup), Replace = _ => false, KeepsAnswers = false, SendKit = k => kitsToSend.Contains(k.Name),
+        Lacks = ignoreUnknown ? _ => CircuitRF.Design.Em3d.RemoteAnswer.Send : null,
+    };
     if (emHost is not null) Console.Error.WriteLine($"[circuitRF] solving on: {emHost.Display}{(hostText is null ? " (Settings ▸ Remote; --host local keeps it here)" : "")}");
     var emTarget = new EmRunTarget
     {
@@ -2269,6 +2283,7 @@ static int RunEm(string[] args)
 /// <summary><c>remote collect</c>: a run taken up again from its record and reported as <c>em</c> reports it.</summary>
 static int CollectRemote(CircuitRF.Design.Remote.RemoteRunRecord record)
 {
+    if (record.Work == CircuitRF.Design.Remote.RemoteWork.Circuit) return HostVerb.Collect(record);
     var setup = EmSetupPersistence.Deserialize(record.SetupText);
     Console.Error.WriteLine($"[circuitRF] collecting '{record.Title}' from {record.Host.Display}");
     return ReportEmRun(CircuitRF.Design.Em3d.Em3dCollect.Run(record, EmProgressToStderr(), RunHost.Cancellation), setup,
@@ -2296,6 +2311,7 @@ static int ReportEmRun(EmRunResult result, EmSetup setup, string cemPath)
     // weight of the core count. Grouping is only half the answer — the order is the other half.
     // Designer feedback round 11 — a sentence naming a file (the memory warning's .wslconfig) carries its path
     // beside it in EmRunResult.MessageFiles, which the Messages panel shows as a link; a terminal prints it.
+    CircuitRF.Design.Em3d.HostEmRun.KeepForCaller(result);
     string WithFile(string s) => result.MessageFiles?.GetValueOrDefault(s) is { } f ? $"{s} ({f})" : s;
     // brief-dfr27-5 R-dfr27-5-3 — a line the run already printed as it went is not printed twice; --json still has every one.
     var printed = EmStreamed.Value ?? [];
@@ -2537,7 +2553,7 @@ static RunControl EmProgressToStderr(bool meshOnly = false)
     // the host's token is what makes a long run cancellable (R-aut5-8). With no host both are absent
     // and this is the same control it always was, writing the same bytes to stderr.
     var observer = RunHost.Observer;
-    return new RunControl
+    var control = new RunControl
     {
         MeshOnly = meshOnly,
         Token    = RunHost.Cancellation,
@@ -2561,6 +2577,11 @@ static RunControl EmProgressToStderr(bool meshOnly = false)
             Console.Error.WriteLine((n.Warning ? "warning: " : "note: ") + text);
         },
     };
+    // brief-em3d-146: a planar run can be stopped early and keep the points it has, so a host's job action=stop reaches it.
+    var stop = new CircuitRF.Design.Circuit.RunHold { CanPause = false };
+    stop.Told += order => { if (order == "stop") control.RequestStop(); };
+    RunHost.Offer(stop);
+    return control;
 }
 
 /// <summary>brief-dfr27-5 — the lines the current EM run printed as it went (<see cref="EmProgressToStderr"/>), per thread so
@@ -3162,7 +3183,7 @@ static AnalysisSettings DcSettingsFrom(string[] args)
 /// no workspace (then <paramref name="given"/> is what was written, for the refusal). The last one
 /// given wins.
 /// </summary>
-static string[] TakeHostWorkspace(string[] args, out string? given, out string? root)
+internal static string[] TakeHostWorkspace(string[] args, out string? given, out string? root)
 {
     given = null;
     root  = null;
@@ -3272,6 +3293,7 @@ static int PrintHelp()
     Console.WriteLine("circuitRF — headless RF simulator");
     Console.WriteLine();
     Console.WriteLine("Commands:");
+    Console.WriteLine("  simulate <file.cnl|.csch> [-a name]... [--dry-run]  (every enabled analysis and the measurements, as Simulate runs them)");
     Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp]");
     Console.WriteLine("           (NDF=yes on the directive adds the normalized determinant function");
     Console.WriteLine("            and the network's right-half-plane pole count)");
@@ -3324,7 +3346,7 @@ static int PrintHelp()
     Console.WriteLine($"  solver install <{string.Join("|", Solver.ToolIds)}> [--yes]  (from its own upstream; without --yes,");
     Console.WriteLine("                          prints what it would fetch and where it would go, and exits 1)");
     Console.WriteLine("  remote check|status|config|runs|collect|stop|later|remove [--host <host>]");
-    Console.WriteLine("                          (a Linux computer 3D solves are sent to: setting it up, its queue, your runs)");
+    Console.WriteLine("                          (a remote computer runs are sent to: setting it up, its queue, your runs)");
     Console.WriteLine("  serve   --root <dir>   (a protocol server on stdin/stdout, for an external client)");
     Console.WriteLine("  --version              (the version of this build, and nothing else)");
     Console.WriteLine();

@@ -8,7 +8,7 @@ public static class RemoteScripts
 {
     /// <summary>The scripts a run's folder holds.</summary>
     public static IReadOnlyList<string> Staged { get; } =
-        ["lib.sh", "supervisor.sh", "follow.sh", "peek.sh", "launch.sh", "lost.sh", "order.sh"];
+        ["lib.sh", "supervisor.sh", "follow.sh", "peek.sh", "launch.sh", "lost.sh", "order.sh", "serve.sh", "verb.sh"];
 
     private static readonly Dictionary<string, string> Read = [];
 

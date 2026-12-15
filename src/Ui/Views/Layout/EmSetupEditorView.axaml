@@ -422,7 +422,7 @@
                 </Button>
 
                 <!-- brief-em3d-145 R-em3d145-9: the computer it is solved on, when that is not this one. -->
-                <shared:RunHostButton Margin="4,0,0,0" Applies="{Binding ViewModel.CanRunOnHost}"/>
+                <shared:RunHostButton Margin="4,0,0,0" Work="{Binding ViewModel.HostWork}"/>
 
                 <!-- brief-em3d-28 R-em3d28-5: what is about to be solved, in 3D, before any solve. -->
                 <Button Name="Show3DButton" Margin="4,0,0,0"

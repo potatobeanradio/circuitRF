@@ -959,6 +959,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         // exactly when this gate is worth being reminded of.
         var positionals = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["run/simulate"]      = ["path"],
             ["run/sparam"]        = ["path"],
             ["run/dc"]            = ["path"],
             ["run/hb"]            = ["path"],

@@ -1,16 +1,35 @@
 // brief-em3d-145 R-em3d145-8 — the 3D solvers a host has: Test's table, `solver list --host` and the solver step of `remote check`.
 
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Remote;
+using CircuitRF.Design.ThreeD;
 
 namespace CircuitRF.Design.Em3d;
 
+/// <summary>A program some of a document's setups need, and what stops them having it: <paramref name="Solver"/>'s own refusal.</summary>
+public sealed record Em3dSetupGap(SolverReadiness Solver, IReadOnlyList<string> Setups)
+{
+    /// <summary>"Setups 'a' and 'b' cannot run on lab-box. Palace was not found on lab-box. …"</summary>
+    public string Sentence(string host)
+        => $"Setup{(Setups.Count == 1 ? "" : "s")} {string.Join(", ", Setups.Select(s => $"'{s}'"))} cannot run on {host}. {Solver.Refusal}";
+}
+
 public static class Em3dHostSolvers
 {
-    /// <summary>The programs a host is asked for. The mesh is made here, so Gmsh is not among them.</summary>
-    public static IReadOnlyList<SolverTool> Tools { get; } = [.. Em3dSolvers.Tools.Where(t => t != SolverTool.Gmsh)];
+    /// <summary>The programs a host is asked for: the solvers, then Gmsh, which a thermal run there needs and a Palace run can do without.</summary>
+    public static IReadOnlyList<SolverTool> Tools { get; } = [.. Em3dSolvers.Tools.Where(t => t != SolverTool.Gmsh), SolverTool.Gmsh];
 
     public static IReadOnlyList<SolverReadiness> Check(SshSession session)
         => [.. Tools.Select(t => SolverDiscovery.For(t).CheckOn(session, SolverDiscovery.CapabilitiesFor(t)))];
+
+    /// <summary><paramref name="onHost"/> with the Gmsh a Palace run sent there would use: this computer's, or the host's where its circuitRF makes
+    /// the whole run and there is none here.</summary>
+    public static IReadOnlyList<SolverReadiness> ForRuns(SshSession session, IReadOnlyList<SolverReadiness> onHost)
+    {
+        var gmsh = SolverDiscovery.Gmsh.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh));
+        if (!gmsh.Proceeds && onHost.FirstOrDefault(r => r.Tool == SolverTool.Gmsh) is { Proceeds: true } there && HostApp.Find(session, out _) is not null) gmsh = there;
+        return [.. onHost.Where(r => r.Tool != SolverTool.Gmsh), gmsh];
+    }
 
     private static IReadOnlyList<SolverReadiness> CheckHere()
         => [.. Tools.Select(t => SolverDiscovery.For(t).Check(SolverDiscovery.CapabilitiesFor(t)))];
@@ -23,19 +42,63 @@ public static class Em3dHostSolvers
     internal static IReadOnlyList<RemoteCheckItem> Items(SshSession? session)
     {
         var found = session is null ? CheckHere() : Check(session);
-        bool any = found.Any(r => r.Proceeds);
+        bool any = found.Any(r => r.Proceeds && r.Tool != SolverTool.Gmsh);
         bool circuitRf = session is null || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
         return [.. found.Select(r => r.Proceeds
             ? new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Ok, $"{Line(r)} at {r.Installation!.Path}.")
-            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? "Not found." : r.Refusal ?? "It cannot be used.",
+            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Thermal runs there need it; Palace's mesh is made on the sender's computer." : "Not found." : r.Refusal ?? "It cannot be used.",
                                   circuitRf ? $"circuitrf solver install {Install.SolverHomes.ToolId(r.Tool)} --yes"
-                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any))];
+                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && r.Tool != SolverTool.Gmsh))];
     }
 
     /// <summary>R-em3d145-36 — everything setting up a host puts in place, for <paramref name="session"/>'s host or this computer.</summary>
     public static IReadOnlyList<RemoteCheckItem> CheckHost(SshSession? session, CancellationToken ct = default)
         => RemoteCheck.Run(session, _ => Items(session), ct);
 
-    /// <summary>The one line 3D EM runs show for where they run: <paramref name="flag"/> as typed, else the saved choice.</summary>
-    public static RemoteHost? HostFor(string? flag, out string? refusal) => RemoteSettings.Load().Resolve(flag, RemoteWork.Em3d, out refusal);
+    /// <summary>The 3D EM solves a document holds: a <c>.cem</c>'s one setup, or every one a <c>.c3d</c> embeds. What cannot be read
+    /// is left out: the run or <c>check</c> says so.</summary>
+    /// <param name="text">A <c>.c3d</c>'s document as it is being edited, in place of the file's.</param>
+    public static IReadOnlyList<EmSetup> SetupsIn(string? path, string? text = null) => [.. AllSetupsIn(path, text).Where(s => s is { Is3D: true, IsThermal: false })];
+
+    /// <summary>Every setup a document holds, planar and thermal ones too.</summary>
+    public static IReadOnlyList<EmSetup> AllSetupsIn(string? path, string? text = null)
+    {
+        try
+        {
+            if (path is null) return [];
+            IEnumerable<EmSetup> all = Path.GetExtension(path).Equals(".c3d", StringComparison.OrdinalIgnoreCase)
+                ? C3dSetups.Read(text is null ? C3dPersistence.LoadFromFile(path) : C3dPersistence.Deserialize(text)).Select(s => s.Setup).OfType<EmSetup>()
+                : [EmSetupPersistence.LoadFromFile(path)];
+            return [.. all];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or FormatException or NotSupportedException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Every program <paramref name="setups"/> need that they cannot have with <paramref name="session"/>'s host solving, each
+    /// looked for once however many setups need it: all of a document's solves are known about before the first one is started.</summary>
+    public static IReadOnlyList<Em3dSetupGap> Missing(IEnumerable<EmSetup> setups, SshSession session, PalaceDevice device = PalaceDevice.Cpu)
+    {
+        var found = new Dictionary<string, (SolverReadiness Ready, List<string> Setups)>();
+        foreach (var setup in setups)
+            foreach (var tool in SolverDiscovery.ToolsFor(setup.Solver3D))
+            {
+                var needs = SolverDiscovery.CapabilitiesFor(tool, setup, device);
+                string key = tool + ":" + string.Join(",", needs.Order());
+                if (!found.TryGetValue(key, out var at))
+                    found[key] = at = (tool == SolverTool.Gmsh ? SolverDiscovery.For(tool).Check(needs) : SolverDiscovery.For(tool).CheckOn(session, needs), []);
+                at.Setups.Add(setup.Name);
+            }
+        // One sentence for one thing wrong, whichever capability it was met under.
+        return [.. found.Values.Where(f => !f.Ready.Proceeds).GroupBy(f => f.Ready.Refusal)
+                        .Select(g => new Em3dSetupGap(g.First().Ready, [.. g.SelectMany(f => f.Setups).Distinct()]))];
+    }
+
+    /// <summary>Which of the saved choices says where <paramref name="setup"/> runs.</summary>
+    public static RemoteWork WorkOf(EmSetup? setup) => setup is null ? RemoteWork.Em3d : setup.IsThermal ? RemoteWork.Thermal : setup.Is3D ? RemoteWork.Em3d : RemoteWork.Planar;
+
+    /// <summary>Where a run of this kind goes: <paramref name="flag"/> as typed, else the saved choice.</summary>
+    public static RemoteHost? HostFor(string? flag, RemoteWork work, out string? refusal) => RemoteSettings.Load().Resolve(flag, work, out refusal);
 }

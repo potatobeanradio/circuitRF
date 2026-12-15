@@ -14,7 +14,7 @@ using Material.Icons.Avalonia;
 namespace CircuitRF.Ui.Views.Dialogs;
 
 /// <summary>
-/// Settings ▸ Remote (brief-em3d-145 R-em3d145-8): the Linux computers runs can be sent to, which kinds of work go to one, the
+/// Settings ▸ Remote (brief-em3d-145 R-em3d145-8): the remote computers runs can be sent to, which kinds of work go to one, the
 /// runs on the host selected, and that host's own limits. Everything it shows comes from <c>src/Design/Remote</c>, which the
 /// <c>remote</c> verb reads too; every question to a host is asked off the UI thread, and an answer for a host no longer selected
 /// is dropped.
@@ -28,12 +28,16 @@ public sealed class RemoteSettingsView : UserControl
         public string? Failure;
         public bool? Outlives;
         public IReadOnlyList<SolverReadiness>? Solvers;
+        public (HostApp? App, string? Trouble)? App;
         public IReadOnlyList<RemoteRunRow>? Runs;
         public bool Testing;
+
+        /// <summary>How far installing circuitRF there is, and what came of it.</summary>
+        public string? Installing, NotInstalled;
     }
 
     /// <summary>The docs figure's host: what the page shows with one added and tested, with no connection made. Never set by the application.</summary>
-    internal static (HostStatus Status, IReadOnlyList<SolverReadiness> Solvers)? SampleForCapture { get; set; }
+    internal static (HostStatus Status, IReadOnlyList<SolverReadiness> Solvers, HostApp? App)? SampleForCapture { get; set; }
 
     private readonly RemoteHost? _sample = SampleForCapture?.Status.Host;
 
@@ -42,16 +46,23 @@ public sealed class RemoteSettingsView : UserControl
         if (_sample is null) return RemoteSettings.Load();
         var s = new RemoteSettings();
         s.Add(_sample);
-        s.Choose(RemoteWork.Em3d, _sample);
+        foreach (var work in Enum.GetValues<RemoteWork>()) s.Choose(work, _sample);
         return s;
     }
 
     private static readonly Dictionary<string, Seen> Known = new(StringComparer.Ordinal);
 
     private readonly ListBox _hosts = new() { MaxHeight = 120, Margin = new(0, 6, 0, 0) };
-    private readonly Button _test = Small("Test", "Connect, and look for the solvers there"), _remove = Small("Remove", "Forget this host");
+    private readonly Button _test = Small("Test", "Connect, and look for circuitRF and the solvers there"), _remove = Small("Remove", "Forget this host");
     private readonly Grid _table = new() { ColumnDefinitions = new("110,*"), Margin = new(0, 8, 0, 0) };
-    private readonly ComboBox _em3d = new() { FontSize = 11, MinWidth = 180 };
+    /// <summary>The kinds of work, each with the computer it runs on.</summary>
+    private readonly (RemoteWork Work, string Name, ComboBox Choice)[] _kinds =
+    [
+        (RemoteWork.Circuit, "Circuit simulation", new() { FontSize = 11, MinWidth = 180 }),
+        (RemoteWork.Planar, "Planar EM", new() { FontSize = 11, MinWidth = 180 }),
+        (RemoteWork.Em3d, "3D EM (Palace, EMerge, openEMS)", new() { FontSize = 11, MinWidth = 180 }),
+        (RemoteWork.Thermal, "Thermal", new() { FontSize = 11, MinWidth = 180 }),
+    ];
     private readonly Border _runOn, _runs, _limits;
     private readonly TextBlock _runsTitle = Title(""), _limitsTitle = Title("");
     private readonly StackPanel _runsBody = new() { Spacing = 4 };
@@ -66,7 +77,8 @@ public sealed class RemoteSettingsView : UserControl
         _test.Click += (_, _) => { if (Selected is { } h) _ = TestAsync(h); };
         _remove.Click += (_, _) => _ = RemoveAsync();
         _hosts.SelectionChanged += (_, _) => { if (!_loading) { ShowHost(); _ = AskAsync(); } };
-        _em3d.SelectionChanged += (_, _) => OnRunOnChanged();
+        foreach (var (work, _, choice) in _kinds)
+            choice.SelectionChanged += (_, _) => { if (!_loading && choice.SelectedItem is ComboBoxItem item) RemoteSettings.Update(s => s.Choose(work, item.Tag as RemoteHost)); };
 
         var refresh = new Button
         {
@@ -81,11 +93,18 @@ public sealed class RemoteSettingsView : UserControl
         runsHead.Children.Add(_runsTitle);
 
         var runOn = new Grid { ColumnDefinitions = new("Auto,Auto") };
-        var what = Text("3D EM (Palace, EMerge, openEMS)");
-        (what.FontSize, what.VerticalAlignment, what.Margin) = (12, VerticalAlignment.Center, new(0, 0, 10, 0));
-        runOn.Children.Add(what);
-        Grid.SetColumn(_em3d, 1);
-        runOn.Children.Add(_em3d);
+        foreach (var (_, name, choice) in _kinds)
+        {
+            int at = runOn.RowDefinitions.Count;
+            runOn.RowDefinitions.Add(new(GridLength.Auto));
+            var what = Text(name);
+            (what.FontSize, what.VerticalAlignment, what.Margin) = (12, VerticalAlignment.Center, new(0, 0, 10, 0));
+            choice.Margin = new(0, 2);
+            Grid.SetRow(what, at);
+            Grid.SetRow(choice, at);
+            Grid.SetColumn(choice, 1);
+            runOn.Children.AddRange([what, choice]);
+        }
 
         _runOn = Group(Title("Run on"), runOn);
         _runs = Group(runsHead, _runsBody);
@@ -94,13 +113,13 @@ public sealed class RemoteSettingsView : UserControl
         {
             Children =
             {
-                Group(Title("Hosts"), Text("A Linux computer you sign in to with SSH. It solves; everything else stays on this computer.", 0.75), _hosts,
+                Group(Title("Hosts"), Text("A remote computer you sign in to with SSH, running Linux or macOS. Runs are made there and their results come back to this computer.", 0.75), _hosts,
                       new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(0, 8, 0, 0), Children = { add, _test, _remove } }, _table),
                 _runOn, _runs, _limits,
             },
         };
         if (SampleForCapture is { } sample)
-            Known[sample.Status.Host.Destination] = new() { Status = sample.Status, Outlives = true, Solvers = sample.Solvers, Runs = [] };
+            Known[sample.Status.Host.Destination] = new() { Status = sample.Status, Outlives = true, Solvers = sample.Solvers, App = (sample.App, null), Runs = [] };
         Load();
         Loaded += (_, _) => { if (!_asked && _sample is null) { _asked = true; _ = AskAsync(); } };
         AttachedToVisualTree += (_, _) => RemoteSettings.Changed += OnSettingsChanged;
@@ -147,7 +166,7 @@ public sealed class RemoteSettingsView : UserControl
         try
         {
             var settings = Saved();
-            string? keep = Selected?.Destination ?? settings.HostFor(RemoteWork.Em3d)?.Destination;
+            string? keep = Selected?.Destination ?? _kinds.Select(k => settings.HostFor(k.Work)).FirstOrDefault(h => h is not null)?.Destination;
             _hosts.Items.Clear();
             foreach (var h in settings.Hosts)
             {
@@ -157,20 +176,17 @@ public sealed class RemoteSettingsView : UserControl
                 _hosts.Items.Add(new ListBoxItem { Content = row, Tag = h, Padding = new(8, 4) });
             }
             _hosts.SelectedIndex = settings.Hosts.Count == 0 ? -1 : Math.Max(0, settings.Hosts.FindIndex(h => h.Destination == keep));
-            _em3d.Items.Clear();
-            _em3d.Items.Add(new ComboBoxItem { Content = "This computer" });
-            foreach (var h in settings.Hosts) _em3d.Items.Add(new ComboBoxItem { Content = h.Display, Tag = h });
-            var on = settings.HostFor(RemoteWork.Em3d);
-            _em3d.SelectedIndex = on is null ? 0 : 1 + settings.Hosts.FindIndex(h => h.Destination == on.Destination);
+            foreach (var (work, _, choice) in _kinds)
+            {
+                choice.Items.Clear();
+                choice.Items.Add(new ComboBoxItem { Content = "This computer" });
+                foreach (var h in settings.Hosts) choice.Items.Add(new ComboBoxItem { Content = h.Display, Tag = h });
+                var on = settings.HostFor(work);
+                choice.SelectedIndex = on is null ? 0 : 1 + settings.Hosts.FindIndex(h => h.Destination == on.Destination);
+            }
         }
         finally { _loading = false; }
         ShowHost();
-    }
-
-    private void OnRunOnChanged()
-    {
-        if (_loading || _em3d.SelectedItem is not ComboBoxItem item) return;
-        RemoteSettings.Update(s => s.Choose(RemoteWork.Em3d, item.Tag as RemoteHost));
     }
 
     private async Task AddAsync()
@@ -185,9 +201,10 @@ public sealed class RemoteSettingsView : UserControl
     private async Task RemoveAsync()
     {
         if (Selected is not { } host || TopLevel.GetTopLevel(this) is not Window owner) return;
-        bool used = RemoteSettings.Load().HostFor(RemoteWork.Em3d)?.Destination == host.Destination;
+        var saved = RemoteSettings.Load();
+        var used = _kinds.Where(k => saved.HostFor(k.Work)?.Destination == host.Destination).Select(k => k.Name).ToList();
         int left = RemoteRunRecord.All().Count(r => r.Host.Destination == host.Destination && r.Debt == RemoteDebt.None);
-        string text = $"Forget {host.Display}?" + (used ? " 3D EM runs on it now, and goes back to this computer." : "") +
+        string text = $"Forget {host.Display}?" + (used.Count == 0 ? "" : $" {string.Join(" and ", used)} run{(used.Count == 1 ? "s" : "")} on it now, and go{(used.Count == 1 ? "es" : "")} back to this computer.") +
                       (left == 0 ? "" : $" {left} run{(left == 1 ? "" : "s")} started from this computer {(left == 1 ? "is" : "are")} still there. {(left == 1 ? "It is" : "They are")} collected when the workspace is next opened.");
         if (await new SaveChangesDialog(text, saveLabel: "Remove", dontSaveLabel: null, cancelLabel: "Cancel", title: "Remove Host", destructive: true)
                 .ShowDialog<SaveChangesResult>(owner) != SaveChangesResult.Save) return;
@@ -201,7 +218,7 @@ public sealed class RemoteSettingsView : UserControl
         var seen = Of(host);
         if (seen.Testing) return;
         seen.Testing = true;
-        (seen.Failure, seen.Solvers, seen.Status) = (null, null, null);
+        (seen.Failure, seen.Solvers, seen.App, seen.Status, seen.NotInstalled) = (null, null, null, null, null);
         ShowHost();
         try
         {
@@ -211,12 +228,34 @@ public sealed class RemoteSettingsView : UserControl
             if (test.Refusal is null)
             {
                 ShowHost();
+                seen.App = await Task.Run(() => HostApp.Check(session));
+                ShowHost();
                 seen.Solvers = await Task.Run(() => Em3dHostSolvers.Check(session));
+                CircuitRF.Ui.Layout.Em.Em3dSolverInstallState.SetOnHost(host, await Task.Run(() => Em3dHostSolvers.ForRuns(session, seen.Solvers)));
                 seen.Runs = await Task.Run(() => RemoteRuns.List(session, test.Status!, out _));
             }
         }
         finally { seen.Testing = false; }
         ShowHost();
+    }
+
+    /// <summary>R-em3d146-30 — this circuitRF's own release, put in the account on <paramref name="host"/>.</summary>
+    private async Task InstallAppAsync(RemoteHost host, HostStatus status)
+    {
+        var seen = Of(host);
+        if (seen.Installing is not null || seen.Testing) return;
+        void Say(string text) => Dispatcher.UIThread.Post(() =>
+        {
+            if (seen.Installing is null) return;
+            seen.Installing = text;
+            if (Selected?.Destination == host.Destination) ShowHost();
+        });
+        (seen.Installing, seen.NotInstalled) = ("Looking…", null);
+        ShowHost();
+        try { seen.NotInstalled = await Updates.HostAppRelease.InstallAsync(new SshSession(host), status, Say); }
+        catch (Exception e) when (e is not OperationCanceledException) { seen.NotInstalled = e.Message; }
+        finally { seen.Installing = null; }
+        if (seen.NotInstalled is null) await TestAsync(host); else if (Selected?.Destination == host.Destination) ShowHost();
     }
 
     /// <summary>The selected host's state and runs, asked again.</summary>
@@ -252,6 +291,14 @@ public sealed class RemoteSettingsView : UserControl
         string wait = seen.Testing ? "…" : seen.Failure is not null ? "—" : "Not tested yet";
         Row("Connection", seen.Failure ?? (seen.Status is not null ? "Connected" + (seen.Outlives == false ? ". " + RemoteTest.EndsAtLogout(host) : "") : seen.Testing ? "Connecting…" : "Not tested yet"));
         Row("Computer", seen.Status is { MemoryBytes: > 0 } s ? HostReport.Machine(s) : wait);
+        const string Circuits = "circuitRF";
+        if (seen.App is not { } app) Row(Circuits, seen.Testing && seen.Failure is null ? "Looking…" : wait);
+        else if (seen.Installing is { } step) Row(Circuits, step);
+        else if (seen.NotInstalled is { } why) Row(Circuits, why, link: "How to…");
+        else if (app.App is not { } there) Row(Circuits, "Not found", link: "Install…", install: Offer());
+        else Row(Circuits, $"{there.Version}, {(there.Against == "matches" ? "matches this computer" : $"{there.Against} than this computer's {HostApp.Here}")}" + (app.Trouble is { } trouble ? ". " + trouble : ""),
+                 install: there.Against == "matches" ? null : Offer());
+        Action? Offer() => _sample is null && seen.Status is { } on && HostAppInstall.Processor(on) is not null ? () => _ = InstallAppAsync(host, on) : null;
         foreach (var tool in Em3dHostSolvers.Tools)
         {
             var r = seen.Solvers?.FirstOrDefault(x => x.Tool == tool);
@@ -264,7 +311,7 @@ public sealed class RemoteSettingsView : UserControl
         ShowLimits(host, seen);
     }
 
-    private void Row(string name, string value, string? link = null)
+    private void Row(string name, string value, string? link = null, Action? install = null)
     {
         int at = _table.RowDefinitions.Count;
         _table.RowDefinitions.Add(new(GridLength.Auto));
@@ -273,7 +320,14 @@ public sealed class RemoteSettingsView : UserControl
         Grid.SetRow(label, at);
         _table.Children.Add(label);
         Control cell = Text(value);
-        if (link is not null)
+        if (install is not null)
+        {
+            // R-em3d146-30: in this account there, by this computer; the host's own installation is not touched.
+            var put = Small($"Install {HostApp.Here} on {Selected!.Display}", $"Downloads circuitRF {HostApp.Here} to this computer, checks it, and puts it in your account on {Selected.Display}. It needs no administrator there.");
+            put.Click += (_, _) => install();
+            cell = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cell, put } };
+        }
+        else if (link is not null)
         {
             var open = new Button { Content = link, FontSize = 11, Padding = new(4, 0), Background = Brushes.Transparent, BorderThickness = new(0) };
             open.Bind(ForegroundProperty, open.GetResourceObservable("SystemControlHyperlinkTextBrush"));
@@ -332,7 +386,7 @@ public sealed class RemoteSettingsView : UserControl
 
     private void ShowLimits(RemoteHost host, Seen seen)
     {
-        _limitsTitle.Text = "This host's limits";
+        _limitsTitle.Text = $"Host Configuration ({host.Display})";
         // An edit in progress is not thrown away by an answer that arrives meanwhile.
         if (_limitsBody.Children.OfType<TextBox>().Any(b => b.IsFocused)) return;
         _limitsBody.Children.Clear();

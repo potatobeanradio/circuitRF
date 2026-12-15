@@ -157,6 +157,8 @@ run_step() {
     setsid sh "$S/cmd.sh" <&8 >>"$S/out" 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- &
     p=$!
     put "$S/group" "$p"
+    # A Mac left alone goes to sleep, with the solver in it. It stays awake for as long as this one runs.
+    [ $MAC = 1 ] && { caffeinate -i -w "$p" </dev/null >/dev/null 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- & }
     exec 6>&- 7>&- 8>&-
     wait "$p"; c=$?
     put "$S/code" "$c"
@@ -253,5 +255,6 @@ put finished "$(now)"
 while ours "$J"; do
   awk -v k="$(conf keep_results_days 7)" -v f="$(cat finished 2>/dev/null || echo 0)" -v n="$(now)" 'BEGIN { exit !(k > 0 && n - f > k * 86400) }' && { rm -rf "$J"; exit 0; }
   [ "$(conf keep_results_days 7)" = 0 ] && exit 0
-  sleep "${CIRCUITRF_IDLE_SECONDS:-60}"
+  # Without the lock: this sleep outlives a supervisor that is killed, and the folder's removal waits for the lock to go.
+  sleep "${CIRCUITRF_IDLE_SECONDS:-60}" 6>&- 7>&-
 done

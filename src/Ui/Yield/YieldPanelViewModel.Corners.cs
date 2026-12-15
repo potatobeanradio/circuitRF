@@ -122,22 +122,25 @@ public sealed partial class YieldPanelViewModel
 
     // ---- Run ---------------------------------------------------------------------------
 
-    private void RunCorners(PreparedCircuit circuit, string? source)
+    private void RunCorners(PreparedCircuit circuit, string? source, CornerOptions? taken)
     {
         var cts = new CancellationTokenSource();
-        bool mc = MonteCarloAtEachCorner || Mode != YieldMode.Corners;
+        bool mc = taken?.MonteCarlo ?? (MonteCarloAtEachCorner || Mode != YieldMode.Corners);
         var listed = Mode == YieldMode.Corners ? null : Settings.CornerNames;
         string? path = source is null ? null : mc ? StatisticalRun.ResultPathFor(source) : CornerRun.ResultPathFor(source);
         CornerRun? run = null;
-        run = CornerRun.Create(circuit, new CornerOptions
+        var options = (taken ?? new()
         {
             Corners      = listed is null ? null : [.. listed],
             MonteCarlo   = mc,
             Mode         = Mode == YieldMode.MonteCarlo ? StatisticalMode.MonteCarlo : StatisticalMode.Yield,
+        }) with
+        {
             Cancellation = cts.Token,
             ResultPath   = path,
             Progress     = new Inline<CornerProgress>(p => { var r = run; PostToUi(() => ApplyCornerProgress(r, p)); }),
-        });
+        };
+        run = CornerRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
             Problem($"Refused: {refusal.Render()}");
@@ -154,11 +157,12 @@ public sealed partial class YieldPanelViewModel
         HasRunReadouts = true;
         TrialsDoneText = $"0 / {run.Corners.Count + 1}";
 
+        var host = AskHost(circuit, cts.Token);
         _task = StartBackground(() =>
         {
             CornerResult? result = null;
             string? crash = null;
-            try { result = run.Run(); }
+            try { result = There<CornerResult, CornerProgress>(host, circuit, options, path, null, options.Progress.Report) ?? run.Run(); }
             catch (Exception ex) { crash = ex.Message; }
             PostToUi(() => FinishCorners(run, result, crash));
         });

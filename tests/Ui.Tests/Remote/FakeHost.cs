@@ -32,7 +32,8 @@ public sealed class FakeHost : IDisposable
 
     public static string Source([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "fake-host");
 
-    public FakeHost(long memoryGb = 64, long availableGb = 60)
+    /// <param name="solversHere">False: this computer's installed solvers are not found here, as on one that only sends runs away.</param>
+    public FakeHost(long memoryGb = 64, long availableGb = 60, bool solversHere = true, bool mac = false)
     {
         foreach (string d in new[] { "home", "pids", "etc/circuitrf", "bin" }) Directory.CreateDirectory(Path.Combine(Root, d));
         foreach (string f in Directory.GetFiles(Path.Combine(Source(), "programs")))
@@ -42,7 +43,13 @@ public sealed class FakeHost : IDisposable
             MakeExecutable(to);
         }
         Memory(memoryGb, availableGb);
-        File.WriteAllText(Path.Combine(Root, "env"), "COPYFILE_DISABLE=1; export COPYFILE_DISABLE\nSHELL=/bin/bash; export SHELL\n");
+        // A Mac has none of these: what circuitRF gives it instead is what runs.
+        if (mac)
+        {
+            foreach (string f in new[] { "flock", "setsid", "free", "nproc", "loginctl" }) File.Delete(Path.Combine(Root, "bin", f));
+            File.WriteAllText(Path.Combine(Root, "system"), "Darwin\n");
+        }
+        File.WriteAllText(Path.Combine(Root, "env"), "SHELL=/bin/bash; export SHELL\n");
         string ssh = Path.Combine(Root, "ssh");
         File.Copy(Path.Combine(Source(), "ssh"), ssh);
         MakeExecutable(ssh);
@@ -51,7 +58,7 @@ public sealed class FakeHost : IDisposable
         // This computer's own state is a folder here too, and its installed solvers stay found.
         string solvers = CircuitRF.Design.Em3d.Install.SolverHomes.DefaultRoot, state = Path.Combine(Root, "this-computer");
         Directory.CreateDirectory(state);
-        if (Directory.Exists(solvers)) Directory.CreateSymbolicLink(Path.Combine(state, "solvers"), solvers);
+        if (solversHere && Directory.Exists(solvers)) Directory.CreateSymbolicLink(Path.Combine(state, "solvers"), solvers);
         Environment.SetEnvironmentVariable(CircuitRF.Design.UserStateDirectory.EnvironmentVariable, state);
         RemoteLink.Pace = [TimeSpan.FromMilliseconds(200)];
     }
@@ -130,9 +137,14 @@ public sealed class FakeHost : IDisposable
         Environment.SetEnvironmentVariable("CRF_FAKE_HOST", null);
         Environment.SetEnvironmentVariable(CircuitRF.Design.UserStateDirectory.EnvironmentVariable, _state);
         RemoteLink.Pace = _pace;
+        // The supervisors first, then what each was running: its command line need not name this folder, and without its supervisor it runs forever.
+        string runs = Path.Combine(Home, ".circuitrf", "runs");
+        string[] steps = Directory.Exists(runs) ? [.. Directory.GetFiles(runs, "group", SearchOption.AllDirectories).Select(f => File.ReadAllText(f).Trim()).Where(g => g.Length > 1)] : [];
         foreach (string line in Processes())
             try { Process.GetProcessById(int.Parse(line.TrimStart().Split(' ')[0])).Kill(); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        foreach (string group in steps)
+            using (var kill = Process.Start(new ProcessStartInfo("/bin/kill", ["-KILL", "--", "-" + group]) { RedirectStandardError = true })!) kill.WaitForExit();
         try { Directory.Delete(Root, recursive: true); } catch (IOException) { }
     }
 }

@@ -200,9 +200,8 @@ public sealed class CenteringRun
     private double[][]? _virtual;
     private bool _surrogate;
 
-    private readonly ManualResetEventSlim _resume = new(true);
-    private readonly ManualResetEventSlim _held = new(false);
-    private volatile bool _stop;
+    /// <summary>Pause, Resume and Stop, for whoever shows the run.</summary>
+    public RunHold Hold { get; } = new();
 
     private CenteringRun(PreparedCircuit circuit, CenteringOptions options)
     {
@@ -315,16 +314,16 @@ public sealed class CenteringRun
     /// <summary>Simulations run on the common trials so far.</summary>
     public long Evaluations => _trials?.Evaluations ?? 0;
 
-    public void Pause() => _resume.Reset();
+    public void Pause() => Hold.Pause();
 
-    public void Resume() => _resume.Set();
+    public void Resume() => Hold.Resume();
 
     /// <summary>Ends the search after the iteration in flight; the best point is still verified.</summary>
-    public void Stop() { _stop = true; _resume.Set(); }
+    public void Stop() => Hold.Stop();
 
-    public bool IsPaused => _held.IsSet;
+    public bool IsPaused => Hold.IsHeld;
 
-    public WaitHandle Held => _held.WaitHandle;
+    public WaitHandle Held => Hold.Held;
 
     /// <summary>The last run's result; null before one finishes.</summary>
     public CenteringResult? Result { get; private set; }
@@ -604,14 +603,7 @@ public sealed class CenteringRun
             int told = 0;
             while (true)
             {
-                if (_stop) { reason = "stopped"; break; }
-                if (!_resume.IsSet)
-                {
-                    _held.Set();
-                    _resume.Wait(ct);
-                    _held.Reset();
-                    if (_stop) { reason = "stopped"; break; }
-                }
+                if (Hold.Wait(ct)) { reason = "stopped"; break; }
                 ct.ThrowIfCancellationRequested();
 
                 var asked = alg.Ask();
@@ -671,7 +663,7 @@ public sealed class CenteringRun
             // A standard-value (E-series) nominal is searched continuously and ends on the series, as the Optimizer's
             // runs end; the draws around it stay continuous, since a built part varies continuously within its
             // tolerance. A Stop ends with no snap, as the Optimizer's does.
-            if (!_stop && bestU is not null && best is not null && Algorithm != Discrete.AlgorithmId
+            if (!Hold.Stopped && bestU is not null && best is not null && Algorithm != Discrete.AlgorithmId
                 && SnapPreferred(bestU, ct) is { } snap)
             {
                 if (snap.Best is { } s)

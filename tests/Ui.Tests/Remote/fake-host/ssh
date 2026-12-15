@@ -21,6 +21,7 @@ echo $$ > "$R/pids/$$"
 HOME="$R/home"; export HOME
 PATH="$R/bin:$PATH"; export PATH
 CIRCUITRF_ETC="$R/etc"; export CIRCUITRF_ETC
+CIRCUITRF_ROOT="$R"; export CIRCUITRF_ROOT
 CIRCUITRF_QUEUE="$R/shared-queue"; export CIRCUITRF_QUEUE
 [ -f "$R/env" ] && . "$R/env"
 cd "$HOME" || exit 255

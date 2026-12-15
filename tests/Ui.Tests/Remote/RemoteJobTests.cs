@@ -76,6 +76,7 @@ public sealed class RemoteJobTests
             Assert.Equal(trouble, failure!.Trouble);
             Assert.Contains(fix, failure.Sentence);
         }
+        Assert.Contains("runs Windows", SshFailure.NoCommands(h.Host, "'sh' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n").Sentence);
         h.Set("fail", null);
         h.Set("system", "FreeBSD\n");
         Assert.Contains("64-bit Linux", h.Session.Status(out _)!.Unusable);
@@ -92,6 +93,7 @@ public sealed class RemoteJobTests
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void AStepIsStartedOnce_AndJoinedAfterThat()
     {
         using var h = new FakeHost();
@@ -123,6 +125,7 @@ public sealed class RemoteJobTests
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void ConnectionLostMidRun_TheRunGoesOnAndNothingIsMissed()
     {
         using var h = new FakeHost();
@@ -149,6 +152,7 @@ public sealed class RemoteJobTests
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void Cancel_LeavesNoProcessAndNoFolder()
     {
         using var h = new FakeHost();
@@ -166,7 +170,43 @@ public sealed class RemoteJobTests
         Assert.False(Directory.Exists(job.Folder));
     }
 
+    /// <summary>A Mac is a host with nothing added to it: what it says of itself, a program that outlives its login, files both ways, and a stop
+    /// that reaches a child in a process group of its own, which a Mac's ps cannot name by session.</summary>
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
+    public void AMacIsAHost()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        using var h = new FakeHost(mac: true);
+        var test = RemoteTest.Run(h.Session);
+        Assert.Null(test.Refusal);
+        Assert.True(test.Outlives);
+        var s = test.Status!;
+        Assert.Equal(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes, s.MemoryBytes);
+        Assert.InRange(s.AvailableBytes, 1, s.MemoryBytes);
+        Assert.Equal(CircuitRF.Engine.Em3d.PhysicalCores.Current.Count, s.Cores.Count);
+        Assert.All(RemoteCheck.Run(h.Session, _ => []).Take(2), i => Assert.Equal(CheckState.Ok, i.State));
+
+        var job = Job(h);
+        job.Open(Facts(), _ => true, false, null, default);
+        var (result, _) = Run(job, Step("cat in.txt > out.txt", "solve", RemoteFile.Of("in.txt", "hello\n")));
+        Assert.Equal(0, result.ExitCode);
+        string to = Path.Combine(h.Root, "back");
+        Assert.Null(job.Bring("", job.List("", ["out.txt"], default), to, null, "", default));
+        Assert.Equal("hello\n", File.ReadAllText(Path.Combine(to, "out.txt")));
+
+        using var stop = new CancellationTokenSource();
+        string rank = h.WriteProgram("rank.pl", "#!/usr/bin/perl\nsetpgrp(0, 0); $SIG{TERM} = 'IGNORE'; sleep 1 while 1;\n");
+        Assert.ThrowsAny<OperationCanceledException>(() => job.Run(Step($"{rank} & sleep 0.5; echo up; wait", "ranks"),
+            new RemoteStepWatch { OnLine = _ => stop.Cancel() }, false, null, stop.Token));
+        Assert.NotEmpty(h.Processes("rank.pl"));
+        Assert.Null(job.TryRemove());
+        Assert.Empty(h.Processes("rank.pl"));
+        Assert.Empty(h.Processes("supervisor.sh"));
+    }
+
+    [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void LeftAlone_TheRunStopsItselfAndItsFolderGoes()
     {
         using var h = new FakeHost();

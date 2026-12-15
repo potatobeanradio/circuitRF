@@ -70,7 +70,7 @@ public static class DocSettingsFixtures
             new(tool, "/opt/" + tool, version, null, "", SolverHowFound.Path, "", release), [], [], null);
         RemoteSettingsView.SampleForCapture = (status,
             [Found(SolverTool.Palace, "0dc74cd", "0.18.1"), Found(SolverTool.Emerge, "3.0.10", "3.0.10"),
-             new(SolverTool.OpenEms, SolverDiscovery.For(SolverTool.OpenEms).Name, null, [], [], "Not found.")]);
+             new(SolverTool.OpenEms, SolverDiscovery.For(SolverTool.OpenEms).Name, null, [], [], "Not found."), Found(SolverTool.Gmsh, "4.15.0", "4.15.0")], new HostApp("/usr/bin/circuitrf", HostApp.Here));
         try { return Tab(4); }
         finally { RemoteSettingsView.SampleForCapture = null; }
     }

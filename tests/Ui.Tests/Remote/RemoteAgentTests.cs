@@ -16,6 +16,7 @@ public sealed class RemoteAgentTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => _host.Dispose();
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void ABareHost_IsSetUpFromWhatCheckLists()
     {
         string cli = typeof(CircuitRF.Cli.CliEntry).Assembly.Location.Replace(".Verbs.dll", ".dll");
@@ -36,7 +37,7 @@ public sealed class RemoteAgentTests(ITestOutputHelper output) : IDisposable
         File.Move(free, free + ".gone");
         var bare = Check();
         Assert.Equal((1, false), (bare.Exit, bare.Ready));
-        Assert.Equal(["accepting", "solver", "tools"], bare.Steps.Values.Where(i => Text(i, "state") == "missing").Select(i => Text(i, "step")).Order());
+        Assert.Equal(["accepting", "circuitrf", "solver", "tools"], bare.Steps.Values.Where(i => Text(i, "state") == "missing").Select(i => Text(i, "step")).Order());
 
         // Each is put right as its line says. The tools need an administrator, and the check says that too.
         Assert.True(bare.Steps["tools"]["administrator"]!.GetValue<bool>());

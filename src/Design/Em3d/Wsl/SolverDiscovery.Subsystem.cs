@@ -246,8 +246,10 @@ public sealed partial class SolverDiscovery
     /// <c>.partial</c> or <c>.removing</c> directory is never read), newest first.</summary>
     internal static IReadOnlyList<InstallRecord> SubsystemRecords(ILinuxSession session, string home, SolverTool tool)
     {
-        string toolDir = WslPaths.Combine(home, SubsystemSolverRoot, SolverHomes.ToolId(tool));
-        var files = session.Directories([toolDir])
+        // On a host these are also the folders its own circuitRF installs solvers in (SolverHomes.DefaultRoots), on Linux and on a Mac.
+        string[] roots = session is SshSession ? [SubsystemSolverRoot, ".local/share/circuitRF/solvers", "Library/Application Support/circuitRF/solvers", ".circuitRF/solvers"]
+                                               : [SubsystemSolverRoot];
+        var files = session.Directories([.. roots.Select(r => WslPaths.Combine(home, [.. r.Split('/'), SolverHomes.ToolId(tool)]))])
             .Where(d => !d.EndsWith(SolverHomes.PartialSuffix, StringComparison.Ordinal) && !d.EndsWith(SolverHomes.RemovingSuffix, StringComparison.Ordinal))
             .Select(d => WslPaths.Combine(d, SolverHomes.RecordFile)).ToList();
         return files.Count == 0 ? []

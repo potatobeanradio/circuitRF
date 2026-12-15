@@ -251,6 +251,8 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
             tar.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, f.Name)
             {
                 DataStream = new CountingStream(read, progress.Add), Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                // Long ago, whatever the two clocks say: a file the run writes there is then always the newer one.
+                ModificationTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero),
             });
         }
     }
@@ -513,10 +515,10 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
     // ── bringing files back ──────────────────────────────────────────────────────────────────
 
     /// <summary>Every file under <paramref name="names"/> in <paramref name="folder"/> of the run's files, by its path there and its size.</summary>
-    public IReadOnlyList<(string Relative, long Length)> List(string folder, IReadOnlyList<string> names, CancellationToken ct)
+    public IReadOnlyList<(string Relative, long Length)> List(string folder, IReadOnlyList<string> names, CancellationToken ct, string? newerThan = null)
     {
         var run = link.Ask(c => link.Session.Run(
-            ["sh", "-c", "find \"$@\" -type f 2>/dev/null | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"$f\"; done", "sh", .. names],
+            ["sh", "-c", "n=$1; shift; if [ -n \"$n\" ]; then find \"$@\" -type f -newer \"$n\" 2>/dev/null; else find \"$@\" -type f 2>/dev/null; fi | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"$f\"; done", "sh", newerThan ?? "", .. names],
             cwd: At(folder), timeout: TimeSpan.FromMinutes(10), ct: c), ct);
         return [.. run.Text.Split('\n').Select(l => l.Split(' ', 2)).Where(f => f.Length == 2)
                        .Select(f => (f[1], long.TryParse(f[0], out long n) ? n : -1)).Where(f => f.Item2 >= 0)];

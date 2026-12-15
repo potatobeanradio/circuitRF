@@ -177,6 +177,12 @@ convention behind both.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>simulate</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>Every enabled analysis of the bench, as <strong>Simulate</strong> does in the window</td>
+<td><code>results/&lt;name&gt;.npy</code>, or <code>-o</code></td>
+</tr>
+<tr>
 <td><code>sparam</code></td>
 <td><code>.cnl</code> or <code>.csch</code></td>
 <td>The linear S-parameter engine over a frequency sweep</td>
@@ -546,6 +552,22 @@ read as the file name — and a flag that carries an override, like
 <code class="nowrap">--set</code>, would simply not be applied, giving you a run that answers a
 different question with nothing to say so.</p>
 </div>
+<hr />
+<h2 id="simulate"><code>simulate</code> — the whole bench</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf simulate &lt;bench.cnl | bench.csch&gt; [-a name]… [--set var=expr]… [-o out.npy] [--dry-run]</code></pre>
+<p>What <strong>Simulate</strong> does in the window: every enabled analysis into one result, with the <code>measure</code> lines evaluated across all of them. It writes
+<code>results/&lt;name&gt;.npy</code> where the window would, or <code>-o</code>. <code>-a</code> runs only the analyses named. The other run verbs each run one analysis.</p>
+<p><code>--dry-run</code> solves nothing. It prints the nodes, the points and the memory the run would need, or says that only the solve can tell.</p>
+<p>Exit codes: <strong>0</strong> done, <strong>1</strong> refused or an analysis failed (what finished is written), <strong>2</strong> an analysis did not converge.</p>
+<h3 id="run-host">On another computer: <code>--host</code></h3>
+<p><code>simulate</code> and every verb below that simulates a circuit, <code>opt</code> and <code>yield</code> included, take <code>--host &lt;host&gt;</code>: the same command, run by the circuitRF on a
+<a href="remote-runs.html">remote computer</a>. It prints the same, writes its files where the command here would, and ends with the same exit code.
+Without the flag, <strong>Settings ▸ Remote ▸ Run on ▸ Circuit simulation</strong> decides, and <code>--host local</code> runs here.</p>
+<ul>
+<li><code>--host-ignore-unknown</code> runs although the host's version does not know a setting the design uses. Without it that is a refusal naming the setting.</li>
+<li><code>--send-kit &lt;kit&gt;</code> agrees to copying that process kit's files to the host.</li>
+<li>Flags that change the design, such as <code>--save-preset</code> and <code>--apply</code>, are refused with a host.</li>
+</ul>
 <hr />
 <h2 id="sparam"><code>sparam</code> — S-parameters</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp]</code></pre>
@@ -917,7 +939,7 @@ otherwise; that needs a GPU build of Palace, and <a href="em-setup.html#palace-g
 EMerge run is <code>auto</code> unless <code>--device</code> says otherwise, whatever <strong>Settings ▸ Solvers</strong> holds, and <code>auto</code> solves on the
 CPU, which is as fast as the GPU or faster (<a href="em-solvers.html#emerge-gpu">EMerge on a GPU</a>); <code>--device gpu</code> uses the GPU.
 <code>--device gpu</code> is refused on a run that uses neither Palace nor EMerge.</p>
-<p><code>--host &lt;host&gt;</code> solves a 3D setup on a <a href="remote-runs.html">Linux computer</a> over <code>ssh</code>; <code>--host local</code> solves it here. Without
+<p><code>--host &lt;host&gt;</code> solves the setup on a <a href="remote-runs.html">remote computer</a> over <code>ssh</code>; <code>--host local</code> solves it here. Without
 either, <strong>Settings ▸ Remote</strong> decides. With <code>--dry-run</code> the host's memory and queue are reported and nothing is sent. Ctrl-C stops
 the run there. A run whose command was ended in another way goes on, and <a href="#remote"><code>remote collect</code></a> brings it back.</p>
 <p><code>--cores &lt;n&gt;</code> is Settings ▸ Solvers ▸ Cores for this run: how many Palace processes or solver threads it may use. A run that
@@ -1284,14 +1306,14 @@ sparse solver comes with it, and says at the end whether this computer solves on
 <li><p><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
 one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</p>
 </li>
-<li><p><strong><code>list --host &lt;host&gt;</code></strong> looks on a <a href="remote-runs.html">Linux host</a> instead. Installing and removing are for the computer
+<li><p><strong><code>list --host &lt;host&gt;</code></strong> looks on a <a href="remote-runs.html">host</a> instead. Installing and removing are for the computer
 the command runs on.</p>
 </li>
 </ul>
 <p>Exit <strong>0</strong> when installed (or already installed) or removed, <strong>1</strong> when refused or failed, with the report on
 stderr, <strong>130</strong> when cancelled.</p>
 <hr />
-<h2 id="remote"><code>remote</code> — the Linux computers runs are sent to</h2>
+<h2 id="remote"><code>remote</code> — the remote computers runs are sent to</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf remote check [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]

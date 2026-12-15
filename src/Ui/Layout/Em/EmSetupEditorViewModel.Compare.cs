@@ -29,12 +29,41 @@ public static class Em3dSolverInstallState
     /// <summary>Raised on the caller's thread when a read has finished.</summary>
     public static event Action? Changed;
 
-    /// <summary>Reads again, off the calling thread, and raises <see cref="Changed"/> back on it.</summary>
+    /// <summary>brief-em3d-145 — what the host runs go to said about each program: null while it has not been asked, could not be
+    /// reached, or runs stay here.</summary>
+    private static (string Destination, DateTime When, IReadOnlyList<SolverReadiness> Found)? _onHost;
+
+    /// <summary>How long a host's answer is believed. Each panel that opens asks, and one question is several connections.</summary>
+    private static readonly TimeSpan HostAnswerLasts = TimeSpan.FromMinutes(2);
+
+    /// <summary>Why <paramref name="solver"/> cannot run on the chosen host, as that host last answered; null: it can, or it is not known.</summary>
+    public static string? MissingOnHost(Em3dSolverDescriptor solver)
+        => EmRunHost.Current is { } host && _onHost is { } at && at.Destination == host.Destination
+            ? at.Found.FirstOrDefault(r => solver.Tools.Contains(r.Tool) && !r.Proceeds)?.Refusal
+            : null;
+
+    /// <summary>A host's answer that was asked for elsewhere (Settings ▸ Remote ▸ Test), so the panels do not ask again.</summary>
+    public static void SetOnHost(CircuitRF.Design.Remote.RemoteHost host, IReadOnlyList<SolverReadiness> found)
+    {
+        _onHost = (host.Destination, DateTime.UtcNow, found);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Reads again, off the calling thread, and raises <see cref="Changed"/> back on it: this machine's solvers, then the
+    /// chosen host's, which takes a connection and so comes a moment later.</summary>
     public static async Task RefreshAsync()
     {
         var read = await Task.Run(() => Probe());
         Known = read;
         Changed?.Invoke();
+        if (EmRunHost.Current is not { } host || (_onHost is { } at && at.Destination == host.Destination && DateTime.UtcNow - at.When < HostAnswerLasts)) return;
+        var found = await Task.Run(() =>
+        {
+            var session = new CircuitRF.Design.Remote.SshSession(host);
+            if (session.Status(out _) is not { Unusable: null }) return null;
+            return Em3dHostSolvers.ForRuns(session, Em3dHostSolvers.Check(session));
+        });
+        if (found is not null) SetOnHost(host, found);
     }
 
     /// <summary>Sets <see cref="Known"/> directly and raises <see cref="Changed"/> — a test's read.</summary>
@@ -119,8 +148,12 @@ public sealed partial class EmSetupEditorViewModel
 
     private static string? SolverUnavailable(Em3dSolverDescriptor solver, EmSetup setup, IReadOnlyDictionary<Em3dSolverId, bool>? installed)
     {
-        // brief-em3d-145 — on a host, which solvers are there is the run's own check: none is greyed for being missing here.
-        if (EmRunHost.Current is null && installed is { } known && known.TryGetValue(solver.Id, out bool present) && !present)
+        // brief-em3d-145 — with a host chosen it is the host's solvers that count: none is greyed for being missing here.
+        if (EmRunHost.Current is not null)
+        {
+            if (Em3dSolverInstallState.MissingOnHost(solver) is { } missing) return FirstSentence(missing);
+        }
+        else if (installed is { } known && known.TryGetValue(solver.Id, out bool present) && !present)
             return NotInstalledTip;
         return solver.Refusal(setup) is { } refusal ? FirstSentence(refusal) : null;
     }

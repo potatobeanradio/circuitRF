@@ -1195,13 +1195,18 @@ Linux workstation or a cluster has the full Palace, including multi-node MPI, wi
 locally at all. circuitRF holds no credential for it, on the terms `history`'s network operations
 already follow: it uses whatever SSH is configured with, and a prompt is a refusal, not a hang.
 
-*Built in brief-em3d-145* for Palace, EMerge and openEMS. One host is one Linux computer; a cluster's scheduler and multi-node MPI
+*Built in brief-em3d-145* for Palace, EMerge and openEMS. One host is one computer running Linux or macOS; a cluster's scheduler and multi-node MPI
 are not built.
 
 - **Two parts.** `src/Design/Remote/` is the transport, the host's limits, its queue and the jobs on it, and names no solver.
   `src/Design/Em3d/Hosts/` is what each 3D solver sends, runs and brings back. The other kinds of run (brief 146) use the first part.
 - **The platform's own `ssh` program**, with `BatchMode=yes`. There is no SSH library, and no password or key is ever held.
-- **Nothing is installed on the host.** The shell scripts in `src/Design/Remote/Scripts/` are sent with each run into a folder of its own. A
+- **With circuitRF on the host as well as the solver** (and Gmsh, for Palace), the whole run is made there by its own `em`, so a job of several ports or setups goes
+  on to its results with nobody connected (brief-em3d-146, `HostEmRun`). Otherwise the solver's steps are sent one at a time, as described here. The run's first
+  note says which.
+- **Solvers are looked for on the host only.** A run that goes there needs none here, and on Windows no Linux subsystem. Every enabled setup of the `.c3d` is checked
+  against the host before the first one is meshed.
+- **Nothing is installed on the host** by a run. The shell scripts in `src/Design/Remote/Scripts/` are sent with each run into a folder of its own. A
   supervisor started from them outlives the login, waits in the queue, runs the steps it was ordered, and records how each ended.
 - **The connection is not the run.** The client follows a run by reading files, so it can go away and return, after a restart too: every run
   has a record on the client (`RemoteRunRecord`) and the run folder here holds what the solve was made from. A results folder is published

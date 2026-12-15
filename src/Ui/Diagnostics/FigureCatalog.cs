@@ -706,7 +706,7 @@ public static class FigureCatalog
         new("settings-remote", DocSettingsFixtures.Remote,
             DocSettingsFixtures.Width, 760,
             WindowFrame.Titled("circuitRF Settings"),
-            "Settings, Remote: a Linux host with its cores, memory and solvers, where 3D EM runs, the host's queue, and its limits, "
+            "Settings, Remote: a remote host with its cores, memory, circuitRF and solvers, where each kind of work runs, the host's queue, and its configuration, "
           + "one of them set by its administrator."),
 
         // ── The 3D EM guide: one section through each cell of examples/3D EM/ ─────────────

@@ -5414,7 +5414,7 @@ Gate: `tests/Ui.Tests/PCellDesigner/Pcd7PCellVerbTests.cs` (each noun as a proce
 for byte; a comment-stripped scan that `PCellVerb.cs` holds no logic), and `ServeProtocolAdapterTests`' tool list and
 argument probe.
 
-## 48. `remote`, and `--host` — runs on a Linux host (brief-em3d-145)
+## 48. `simulate`, `remote`, and `--host` — runs on a remote host (brief-em3d-145, 146)
 
 `circuitrf remote check|status|config|runs|collect|stop|later|remove [--host <host>] …`, `em --host <host>|local` and
 `solver list --host <host>`. `em-3d.md` §7.5 is the design.
@@ -5424,8 +5424,8 @@ argument probe.
   Settings ▸ Remote calls.
 - **Which host.** `--host` is a saved host's name or an ssh destination, and an unsaved one works. With none, the host 3D EM runs use, then the only one
   saved. `check` alone takes none to mean this computer, since that is how a host's own administrator runs it.
-- **`em` follows the saved choice with no flag**, as Simulate does, and `--host local` overrides it. A planar or thermal run ignores the saved
-  choice. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds.
+- **`em` follows the saved choice with no flag**, as Simulate does, and `--host local` overrides it. A planar or thermal run follows the
+  choice for its own kind. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds.
 - **`--dry-run` sends nothing.** It asks the host for its memory and queue and judges the estimate against them.
 - **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a host*, in order, with the same ids; a test
   holds the two together.
@@ -5433,4 +5433,31 @@ argument probe.
 - **MCP:** the `remote` tool, `action=` the noun, and `host` on `run analysis=em` and `solver`. `--set key=value` is `config`'s positional in the
   spelling a repeated tool option needs.
 
-Gate: `tests/Ui.Tests/Remote/RemoteCliTests.cs` and `RemoteAgentTests.cs`.
+### 48.1 `simulate`
+
+Every other run verb runs one analysis. This one is the window's Simulate: `CircuitEvaluation`'s plan and execute, and `ResultsWriter.WriteRun` for the
+file. `--dry-run` is `CircuitRunEstimate`: nodes, points and memory, or no memory where only the solve can tell. Exit 0, 1, 2 and 130 as the other run
+verbs have them.
+
+### 48.2 What a host runs
+
+One call of `serve` in the host's own circuitRF (`HostServe`), started by the same supervisor as a 3D solver's step and with its input and output
+kept as files. So it has its place in the queue, outlives the connection, and is read again from any line. `HostCircuitRun`, `HostEmRun` and `HostStudy` say
+what is sent for each kind.
+
+### 48.3 `--host` on a circuit verb
+
+`src/Cli/HostVerb.cs` knows no verb: it sends the file the command names with everything it reads (`RunInputs`), runs the same arguments there, and
+prints what that printed with this computer's paths in it. A flag that changes the design is refused.
+
+- **Versions.** `HostFit` looks up what the design uses in the tables the host's `reference` and `tools/list` give. A key at its default is dropped. One that is set is
+  a refusal, unless `--host-ignore-unknown`. An unknown analysis or component is always one.
+- **`--send-kit <name>`** answers the question the window asks before a kit's files are copied.
+
+### 48.4 `job action=stop|pause|resume`
+
+`stop` ends after the batch in flight and keeps the best point or the finished trials; on a planar EM sweep it keeps the solved points. `pause` and `resume` are for
+an optimization and a yield run. A corner run has none of them, here as in the panel. A run offers its `RunHold` through `RunHost.Offer`, and the panels use the
+same call for a run on a host. `circuitrf.data` in a progress notification is the run's own progress record, which is what a panel reads.
+
+Gate: `tests/Ui.Tests/Remote/RemoteCliTests.cs`, `RemoteAgentTests.cs`, `HostCircuitTests.cs`, `HostEmTests.cs` and `HostStudyTests.cs`.

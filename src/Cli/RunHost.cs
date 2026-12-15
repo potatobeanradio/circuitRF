@@ -1,3 +1,4 @@
+using CircuitRF.Design.Circuit;
 using CircuitRF.Engine;
 
 namespace CircuitRF.Cli;
@@ -30,7 +31,7 @@ internal static class RunHost
     /// call's token and observer must reach that call's verb and no other's. An AsyncLocal rather than a thread
     /// static because a verb's own parallel work (a sweep's Parallel.For, a mesher's tasks) reads the same control.
     /// </summary>
-    private static readonly AsyncLocal<(RunControl Control, Action<RunProgress>? Observer)?> _host = new();
+    private static readonly AsyncLocal<(RunControl Control, Action<RunProgress>? Observer, Action<RunHold>? Hold)?> _host = new();
 
     /// <summary>Set by <c>serve</c> for the duration of one tool call; null on a command line.</summary>
     public static RunControl? Control => _host.Value?.Control;
@@ -43,16 +44,19 @@ internal static class RunHost
     /// stderr. Null on a command line, which is what keeps <c>em</c>'s stderr byte-identical.</summary>
     public static Action<RunProgress>? Observer => _host.Value?.Observer;
 
+    /// <summary>Gives whoever hosts this run its Pause, Resume and Stop (<c>job action=pause</c>). Nothing on a command line.</summary>
+    public static void Offer(RunHold hold) => _host.Value?.Hold?.Invoke(hold);
+
     /// <summary>Installs a host for one invocation. Returns a scope that removes it again, so a
     /// cancelled call cannot leave a cancelled token behind for the next one.</summary>
-    public static IDisposable Install(CancellationToken ct, Action<RunProgress>? observer)
+    public static IDisposable Install(CancellationToken ct, Action<RunProgress>? observer, Action<RunHold>? hold = null)
     {
         var previous = _host.Value;
         _host.Value = (new RunControl
         {
             Token    = ct,
             Progress = observer is null ? null : new Synchronous(observer),
-        }, observer);
+        }, observer, hold);
         return new Scope(previous);
     }
 
@@ -72,7 +76,7 @@ internal static class RunHost
         public void Report(RunProgress value) => observer(value);
     }
 
-    private sealed class Scope((RunControl Control, Action<RunProgress>? Observer)? previous) : IDisposable
+    private sealed class Scope((RunControl Control, Action<RunProgress>? Observer, Action<RunHold>? Hold)? previous) : IDisposable
     {
         public void Dispose() => _host.Value = previous;
     }

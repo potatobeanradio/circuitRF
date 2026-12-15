@@ -1,6 +1,8 @@
 using System.Globalization;
 using CircuitRF.Engine.Mom;
+using CircuitRF.Design.Em3d;
 using RfCore.Export;
+using RemoteSession = CircuitRF.Design.Remote.SshSession;
 
 namespace CircuitRF.Cli;
 
@@ -55,6 +57,17 @@ internal static class EmDryRun
                                 string? componentPorts, string? portAt,
                                 List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries, CircuitRF.Design.Remote.RemoteHost? host)
     {
+        // brief-em3d-145 R-em3d145-25 — a solve that goes to another computer is judged on that one: reached first, then its solvers
+        // for every setup in the file, its memory and its queue.
+        var solves = host is null ? [] : Em3dHostSolvers.AllSetupsIn(input);
+        RemoteSession? on = null;
+        if (host is not null && solves.Count > 0)
+        {
+            on = new RemoteSession(host);
+            var status = on.Status(out var failure, RunHost.Cancellation);
+            if ((failure?.Sentence ?? status?.Unusable) is { } bad) return JsonRun.Fail(CliDiagnostics.RemoteFailed(bad));
+        }
+
         Check.ComponentPortsOverride.Value = entries;
         int checkExit;
         try { checkExit = Check.Run([input]); }
@@ -68,16 +81,17 @@ internal static class EmDryRun
         if (maxCores is { } cores) { explainArgs.Add("--cores"); explainArgs.Add(cores.ToString(CultureInfo.InvariantCulture)); }
         if (componentPorts is not null) { explainArgs.Add("--component-ports"); explainArgs.Add(componentPorts); }
         if (portAt is not null) { explainArgs.Add("--port-at"); explainArgs.Add(portAt); }
-        int explainExit = Explain.Run([.. explainArgs]);
+        int explainExit;
+        ExplainEm3d.SolvingOn.Value = on;
+        try { explainExit = Explain.Run([.. explainArgs]); }
+        finally { ExplainEm3d.SolvingOn.Value = null; }
 
-        // brief-em3d-145 R-em3d145-25 — a solve that goes to another computer is judged on that one: its memory, its queue.
-        if (JsonRun.Explain?.Em3d is null) host = null;
-        if (Line(JsonRun.Check, JsonRun.Explain, limits: host is null) is { } line)
+        if (Line(JsonRun.Check, JsonRun.Explain, limits: on is null) is { } line)
         {
             Console.WriteLine("Estimate:  " + line);
             JsonRun.Note(CliDiagnostics.EmDryRunEstimate(line));
         }
-        if (host is not null) return OnHost(host, checkExit != 0 || explainExit != 0 ? 1 : 0);
+        if (on is not null) return OnHost(on, solves, device, checkExit != 0 || explainExit != 0 ? 1 : 0);
         if (CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
         {
             Console.Error.WriteLine("warning: " + busy);
@@ -86,13 +100,19 @@ internal static class EmDryRun
         return checkExit != 0 || explainExit != 0 ? 1 : 0;
     }
 
-    private static int OnHost(CircuitRF.Design.Remote.RemoteHost host, int exit)
+    private static int OnHost(RemoteSession session, IReadOnlyList<CircuitRF.Design.Layout.Em.EmSetup> solves, string? device, int exit)
     {
-        var status = new CircuitRF.Design.Remote.SshSession(host).Status(out var failure, RunHost.Cancellation);
-        if ((failure?.Sentence ?? status?.Unusable) is { } bad || status is null)
-            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? status?.Unusable ?? ""));
-        var em3d = JsonRun.Explain!.Em3d!;
-        long memory = em3d.Size.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).Max(r => r.MemoryBytes) ?? 0;
+        var host = session.Host;
+        foreach (string gap in solves.Where(s => !s.Is3D || s.IsThermal).GroupBy(s => s.IsThermal).Select(g => HostEmRun.Missing(g.First(), session) is { } why
+                     ? new Em3dSetupGap(new(SolverTool.Gmsh, "", null, [], [], why), [.. g.Select(s => s.Name)]).Sentence(host.Display) : null).OfType<string>())
+            exit = JsonRun.Fail(CliDiagnostics.RemoteFailed(gap));
+        foreach (var gap in Em3dHostSolvers.Missing(solves.Where(s => s is { Is3D: true, IsThermal: false }), session, EmergeDevices.Parse(device ?? "") == EmergeDevice.Gpu ? PalaceDevice.Gpu : PalaceDevice.Cpu))
+            exit = JsonRun.Fail(CliDiagnostics.RemoteFailed(gap.Sentence(host.Display)));
+        var status = session.Status(out var failure, RunHost.Cancellation);
+        if (failure is not null || status is null) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? ""));
+        var em3d = JsonRun.Explain?.Em3d;
+        long memory = em3d?.Size.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).Max(r => r.MemoryBytes) ?? 0;
+        if (memory == 0) memory = JsonRun.Check?.Documents.FirstOrDefault(d => d.Em is not null)?.Em?.MemoryBytes ?? 0;
         var says = new List<string> { $"On {host.Display}: {CircuitRF.Design.Remote.HostReport.Machine(status)}", CircuitRF.Design.Remote.HostReport.Queue(status) };
         if (memory > status.CapBytes)
         {

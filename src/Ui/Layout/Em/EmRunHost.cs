@@ -3,11 +3,11 @@ using CircuitRF.Design.Remote;
 
 namespace CircuitRF.Ui.Layout.Em;
 
-/// <summary>brief-em3d-145 — the computer 3D EM runs go to, for the windows that show it: Settings ▸ Remote's choice, read once and
+/// <summary>brief-em3d-145 — the computer each kind of run goes to, for the windows that show it: Settings ▸ Remote's choices, read once and
 /// again whenever it changes.</summary>
 public static class EmRunHost
 {
-    private static RemoteHost? _host;
+    private static RemoteSettings _settings = new();
     private static bool _read;
 
     static EmRunHost() => RemoteSettings.Changed += () =>
@@ -22,13 +22,19 @@ public static class EmRunHost
     public static event Action? Changed;
 
     /// <summary>The host, or null for this computer.</summary>
-    public static RemoteHost? Current { get { if (!_read) Read(); return _host; } }
+    public static RemoteHost? Current => For(RemoteWork.Em3d);
 
-    private static void Read() => (_host, _read) = (RemoteSettings.Load().HostFor(RemoteWork.Em3d), true);
+    /// <summary>The host <paramref name="work"/> goes to, or null for this computer.</summary>
+    public static RemoteHost? For(RemoteWork work) { if (!_read) Read(); return _settings.HostFor(work); }
 
-    /// <summary>Whether a run of <paramref name="setup"/> can go to a host at all: a 3D EM solve, not a planar or thermal one.</summary>
-    public static bool Applies(EmSetup? setup) => setup is { Is3D: true, IsThermal: false };
+    /// <summary>The saved hosts, as Settings ▸ Remote lists them.</summary>
+    public static IReadOnlyList<RemoteHost> Hosts { get { if (!_read) Read(); return _settings.Hosts; } }
 
-    /// <summary>"on lab-box" beside Simulate, or null when the run stays here.</summary>
-    public static string? Label(EmSetup? setup) => Applies(setup) && Current is { } h ? $"on {h.Display}" : null;
+    private static void Read() => (_settings, _read) = (RemoteSettings.Load(), true);
+
+    /// <summary>Whether <paramref name="setup"/> is solved by a 3D EM solver, which the host it goes to must have.</summary>
+    public static bool Is3DEm(EmSetup? setup) => setup is { Is3D: true, IsThermal: false };
+
+    /// <summary>The host a run of <paramref name="setup"/> goes to, or null for this computer.</summary>
+    public static RemoteHost? Of(EmSetup setup) => For(CircuitRF.Design.Em3d.Em3dHostSolvers.WorkOf(setup));
 }

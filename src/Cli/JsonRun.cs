@@ -93,6 +93,7 @@ internal static class JsonRun
         public System.Text.Json.Nodes.JsonObject? Hertzon;
         public System.Text.Json.Nodes.JsonObject? LcFilter;
         public System.Text.Json.Nodes.JsonObject? Remote;
+        public System.Text.Json.Nodes.JsonObject? Simulate;
         public TextWriter? Sink;
         public List<ResultOutput> Outputs = [];
         public List<DiagnosticJson> Diagnostics = [];
@@ -322,6 +323,8 @@ internal static class JsonRun
     /// <summary><c>filter lc</c> — the ladder the LC Filter Designer builds: specification, terminations, elements.</summary>
     /// <summary>brief-em3d-145 — <c>remote</c>'s answer, and the host's state in an <c>em --dry-run</c> naming one.</summary>
     public static System.Text.Json.Nodes.JsonObject? Remote { get => S.Remote; set => S.Remote = value; }
+    /// <summary>What <c>simulate</c> says beside its cubes, or with none.</summary>
+    public static System.Text.Json.Nodes.JsonObject? Simulate { get => S.Simulate; set => S.Simulate = value; }
     public static System.Text.Json.Nodes.JsonObject? LcFilter { get => S.LcFilter; set => S.LcFilter = value; }
 
     /// <summary>
@@ -331,6 +334,9 @@ internal static class JsonRun
     /// it directly would land in the middle of a JSON-RPC frame and the client would see a parse
     /// error with no indication of the cause (R-aut5-2).</para>
     /// </summary>
+    /// <summary>The standard output a document goes to once <c>--json</c> has taken it.</summary>
+    internal static TextWriter Stdout => Sink ?? _stdout ?? Console.Out;
+
     public static TextWriter? Sink { get => S.Sink; set => S.Sink = value; }
 
     /// <summary>
@@ -393,6 +399,7 @@ internal static class JsonRun
         Hertzon             = null;
         LcFilter            = null;
         Remote              = null;
+        Simulate            = null;
         _summaryOnly        = false;
         _diagnosticsSummary = false;
         Malformed           = null;
@@ -662,7 +669,7 @@ internal static class JsonRun
         // the report is the domain shape §2.4 asks for — so a refused run still answers with its
         // report rather than with nothing at all.
         if (Data is not { } ds)
-            return Rail is null && Scratch is null ? null : new ResultPayload(null, null, Rail: Rail, Scratch: Scratch);
+            return Rail is null && Scratch is null && Simulate is null ? null : new ResultPayload(null, null, Rail: Rail, Scratch: Scratch, Simulate: Simulate);
 
         // R-aut9-9's axis narrowing. It runs FIRST, so everything below — the shape, the loadpull
         // projection and the cubes alike — describes what the caller asked for rather than what the
@@ -715,7 +722,7 @@ internal static class JsonRun
         // either schema to say which — so a caller now always learns what the run produced and can
         // then decide what to ask for.
         return new ResultPayload(summary, groups, Shape: ResultDocumentWriter.Shape(ds),
-                                 Narrowed: narrowed, Wsprobes: Wsprobes, Ndf: Ndf, Rail: Rail, Scratch: Scratch, Hertzon: Hertzon);
+                                 Narrowed: narrowed, Wsprobes: Wsprobes, Ndf: Ndf, Rail: Rail, Scratch: Scratch, Hertzon: Hertzon, Simulate: Simulate);
     }
 
     /// <summary>

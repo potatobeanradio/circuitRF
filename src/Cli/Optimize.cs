@@ -114,6 +114,7 @@ internal static class Optimize
 
         // ── 1. The circuit, prepared as Simulate prepares it ──────────────────
         string full = Path.GetFullPath(input);
+        if (HostedStudy.IsHere) return HostVerb.Study(full);
         var circuit = kind == DocumentKind.Schematic
             ? CircuitSource.PrepareSchematic(full)
             : PreparedCircuit.FromFile(full, Path.GetDirectoryName(full));
@@ -226,6 +227,7 @@ internal static class Optimize
                                 $"{enabledGoals} goal(s) with {run.AlgorithmId}" +
                                 (run.EvaluationsPerPoint > 1
                                     ? $" at {string.Join(", ", run.CornerNames)} ({run.EvaluationsPerPoint} evaluations per point)" : ""));
+        RunHost.Offer(run.Hold);
         var result = run.Run();
         foreach (var note in result.Notes.Skip(reported)) Report(note);
 

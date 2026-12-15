@@ -43,6 +43,10 @@ public sealed record SshFailure(SshTrouble Trouble, string Sentence)
     /// <summary>The login worked and the command did not run: an account with no shell, or one held to a single command.</summary>
     public static SshFailure NoCommands(RemoteHost host, string said)
     {
+        // Its SSH server hands a command to cmd or to PowerShell, and both say this of `sh`.
+        if (said.Contains("not recognized", StringComparison.OrdinalIgnoreCase) || said.Contains("CommandNotFoundException", StringComparison.Ordinal))
+            return new(SshTrouble.NoCommands, $"{host.Display} runs Windows, which cannot be a host: {RemoteHost.Systems}. Its Linux subsystem (WSL 2) can be one, " +
+                                              "with an SSH server of its own.");
         string last = Last(said);
         return new(SshTrouble.NoCommands, $"{host.Display} let you in but did not run circuitRF's command{(last.Length > 0 ? $" (it said: {last})" : "")}. " +
             "The account needs an ordinary shell. Ask whoever looks after that computer.");

@@ -4,6 +4,7 @@ echo "user $(id -un)"
 echo "system $(uname -s) $(uname -m)"
 for t in flock setsid free awk tar df ps mkfifo; do command -v $t >/dev/null 2>&1 || echo "missing $t"; done
 grep -E '^(physical id|core id|processor)' /proc/cpuinfo 2>/dev/null | sed 's/^/cpu /'
+[ $MAC = 1 ] && echo "physical $(/usr/sbin/sysctl -n hw.physicalcpu)"
 echo "logical $(nproc 2>/dev/null)"
 for f in "$ETC/host.conf" "$MINE"; do
   w=user; [ "$f" = "$MINE" ] || w=admin

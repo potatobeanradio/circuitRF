@@ -187,9 +187,8 @@ public sealed class SensitivityRun
     private readonly List<SensitivityExcluded> _excluded = [];
     private bool _measures;
 
-    private readonly ManualResetEventSlim _resume = new(true);
-    private readonly ManualResetEventSlim _held = new(false);
-    private volatile bool _stop;
+    /// <summary>Pause, Resume and Stop, for whoever shows the run.</summary>
+    public RunHold Hold { get; } = new();
 
     private SensitivityRun(PreparedCircuit circuit, SensitivityOptions options)
     {
@@ -485,14 +484,14 @@ public sealed class SensitivityRun
     /// already holds (R-sens1-3).</summary>
     public int EvaluationsToSpend => _eval is null ? 0 : Maps().Count(m => !_eval.IsCached(m));
 
-    public void Pause() => _resume.Reset();
-    public void Resume() => _resume.Set();
+    public void Pause() => Hold.Pause();
+    public void Resume() => Hold.Resume();
 
     /// <summary>Ends the run after the batch in flight; what has evaluated is ranked.</summary>
-    public void Stop() { _stop = true; _resume.Set(); }
+    public void Stop() => Hold.Stop();
 
-    public bool IsPaused => _held.IsSet;
-    public WaitHandle Held => _held.WaitHandle;
+    public bool IsPaused => Hold.IsHeld;
+    public WaitHandle Held => Hold.Held;
 
     public SensitivityResult? Result { get; private set; }
 
@@ -577,7 +576,7 @@ public sealed class SensitivityRun
         var sw = Stopwatch.StartNew();
         var notes = new List<Diagnostic>(_notes);
         long before = Evaluations;
-        _stop = false;
+        Hold.Again();
 
         var maps = Maps();
         var byKey = new Dictionary<string, PointEvaluation>(StringComparer.Ordinal);
@@ -587,14 +586,9 @@ public sealed class SensitivityRun
             int batch = Math.Max(1, _eval!.Parallelism);
             for (int next = 0; next < maps.Count; next += batch)
             {
-                if (!_resume.IsSet)
-                {
-                    _held.Set();
-                    WaitHandle.WaitAny([_resume.WaitHandle, ct.WaitHandle]);
-                    _held.Reset();
-                }
+                bool stopped = Hold.Wait(ct);
                 ct.ThrowIfCancellationRequested();
-                if (_stop && next > 0) { reason = $"stopped after {byKey.Count} of {maps.Count} evaluations"; break; }
+                if (stopped && next > 0) { reason = $"stopped after {byKey.Count} of {maps.Count} evaluations"; break; }
                 var chunk = maps.Skip(next).Take(batch).ToList();
                 var results = _eval.EvaluateValues([.. chunk.Select(m => new ValuePoint(m))], keepData: _measures, ct);
                 for (int j = 0; j < chunk.Count; j++) byKey[OptimizationRun.CacheKeyOf(chunk[j])] = results[j];

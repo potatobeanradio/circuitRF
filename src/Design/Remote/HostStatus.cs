@@ -54,16 +54,21 @@ public sealed record HostStatus(RemoteHost Host)
     public DateTimeOffset Here(long hostTime)
         => DateTimeOffset.FromUnixTimeSeconds(hostTime).AddSeconds(_readAt.ToUnixTimeSeconds() - Clock).ToLocalTime();
 
+    /// <summary>Its platform, as a build's folder is named: <c>linux-x64</c>.</summary>
+    public string Rid => (System.StartsWith("Darwin", StringComparison.Ordinal) ? "osx-" : "linux-") + (System.EndsWith("x86_64", StringComparison.Ordinal) ? "x64" : "arm64");
+
     private readonly DateTimeOffset _readAt = DateTimeOffset.Now;
 
-    /// <summary>Why no run can be sent there at all, or null: not 64-bit Linux, a tool missing, nowhere to put a run.</summary>
+    public bool IsMac => System is "Darwin arm64" or "Darwin x86_64";
+
+    /// <summary>Why no run can be sent there at all, or null: neither 64-bit Linux nor macOS, a tool missing, nowhere to put a run.</summary>
     public string? Unusable
     {
         get
         {
             string h = Host.Display;
-            if (System is not ("Linux x86_64" or "Linux aarch64" or "Linux arm64"))
-                return $"{h} runs {(System.Length == 0 ? "a system circuitRF could not identify" : System)}. A host must run 64-bit Linux.";
+            if (!IsMac && System is not ("Linux x86_64" or "Linux aarch64" or "Linux arm64"))
+                return $"{h} runs {(System.Length == 0 ? "a system circuitRF could not identify" : System)}; {RemoteHost.Systems}.";
             if (Missing.Count > 0)
                 return $"{h} lacks {string.Join(", ", Missing)}, which circuitRF uses to hold a run there. Install {(Missing.Count == 1 ? "it" : "them")} " +
                        "from that system's packages (flock and setsid are in util-linux, free and ps in procps).";
@@ -105,12 +110,12 @@ public sealed record HostStatus(RemoteHost Host)
         var memory = Numbers(V("memory"));
         var disk = Numbers(V("disk"));
         string[] queue = V("queue").Split(' ', 2);
-        int? physical = PhysicalCores.ParseProcCpuinfo(cpu.ToString());
+        int? physical = int.TryParse(V("physical"), NumberStyles.None, CultureInfo.InvariantCulture, out int told) && told > 0 ? told : PhysicalCores.ParseProcCpuinfo(cpu.ToString());
         int logical = int.TryParse(V("logical"), NumberStyles.None, CultureInfo.InvariantCulture, out int l) && l > 0 ? l : 1;
         return new HostStatus(host)
         {
             Home = V("home"), User = V("user"), System = V("system"), Missing = missing,
-            Cores = physical is { } n ? new(n, true, $"/proc/cpuinfo on {host.Display}")
+            Cores = physical is { } n ? new(n, true, V("physical").Length > 0 ? $"sysctl on {host.Display}" : $"/proc/cpuinfo on {host.Display}")
                                       : new(PhysicalCores.Fallback(logical), false,
                                             $"{host.Display} does not list its physical cores, so half its {logical} logical processors were assumed"),
             MemoryBytes = At(memory, 0) * 1024, AvailableBytes = At(memory, 1) * 1024, CapBytes = At(memory, 2) * 1024, ReserveBytes = At(memory, 3) * 1024,

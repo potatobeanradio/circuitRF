@@ -62,6 +62,7 @@ public sealed class RemoteOpenEmsTests(ITestOutputHelper output) : IDisposable
                    .SelectMany(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Select(t => double.Parse(t, CultureInfo.InvariantCulture))];
 
     [OpenEmsFact]
+    [Trait("Category", "Benchmark")]
     public void EachPortStopsOnItsDecay_ThroughACut_AndTheAnswerIsTheSame()
     {
         var here = Run("here", null);
@@ -92,6 +93,7 @@ public sealed class RemoteOpenEmsTests(ITestOutputHelper output) : IDisposable
     }
 
     [OpenEmsFact]
+    [Trait("Category", "Benchmark")]
     public void LeftDuringItsFirstPort_EveryPortIsDoneThere_AndIsCollected()
     {
         using var close = new CancellationTokenSource();
@@ -113,6 +115,7 @@ public sealed class RemoteOpenEmsTests(ITestOutputHelper output) : IDisposable
     }
 
     [OpenEmsFact]
+    [Trait("Category", "Benchmark")]
     public void AFileChangedOnTheHost_IsRefusedThereBeforeOpenEmsIsStarted()
     {
         // openEMS itself would read what it can and exit 0.

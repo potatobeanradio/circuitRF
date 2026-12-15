@@ -36,6 +36,7 @@ public sealed class RemoteCliTests(ITestOutputHelper output) : IDisposable
     }
 
     [PalaceFact]
+    [Trait("Category", "Benchmark")]
     public void ARunStartedHere_IsListedCollectedAndStopped()
     {
         _host.Profile("CIRCUITRF_PALACE", SolverDiscovery.For(SolverTool.Palace).Find(out _)!.Path);

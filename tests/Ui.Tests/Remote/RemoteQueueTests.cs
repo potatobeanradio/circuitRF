@@ -62,6 +62,7 @@ public sealed class RemoteQueueTests : IDisposable
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void Jobs_RunOneAtATimeInOrder_AndNeverWaitForAnybodyToCollect()
     {
         foreach (char c in "abcd") Send(c);
@@ -97,6 +98,7 @@ public sealed class RemoteQueueTests : IDisposable
     [InlineData("max_jobs = 2\nmax_memory_gb = 39", "max_jobs = 2\nmax_memory_gb = 40", 20, 3600)]
     [InlineData("max_jobs = 2\nmemory_reserve_gb = 25", "max_jobs = 2\nmemory_reserve_gb = 15", 20, 3600)]
     [InlineData("max_small_jobs = 0", "max_small_jobs = 1", 1, 60)]
+    [Trait("Category", "Benchmark")]
     public void ALimit_HoldsAJobBack_UntilTheHostRaisesIt(string before, string after, long memoryGb, long seconds)
     {
         if (OperatingSystem.IsWindows()) return;
@@ -110,6 +112,7 @@ public sealed class RemoteQueueTests : IDisposable
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void AJobWithNoEstimate_RunsAlone_AndASmallOneRunsBesideALargeOne()
     {
         Conf("max_jobs = 3");
@@ -125,6 +128,7 @@ public sealed class RemoteQueueTests : IDisposable
     }
 
     [RemoteFact]
+    [Trait("Category", "Benchmark")]
     public void MemoryGoneWhenItsTurnComes_TheJobWaitsForIt()
     {
         Send('a');

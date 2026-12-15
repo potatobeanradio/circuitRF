@@ -2643,6 +2643,12 @@ internal static class CliDiagnostics
         "job: '{id}' is {state} and has no result yet. Ask job action=status id={id} for its progress, or " +
         "job action=cancel id={id} to stop it.", ("id", id), ("state", state));
 
+    /// <summary>brief-em3d-146 — <c>stop</c>, <c>pause</c> or <c>resume</c> of a run that has none of them.</summary>
+    public static Diagnostic ServeJobCannotHold(string id, string action) => Diagnostic.Create(
+        "serve.job.cannot-hold", DiagnosticSeverity.Error,
+        "job: '{id}' cannot be told to {action}. A running optimization or yield run takes stop, pause and resume, a corner " +
+        "sweep excepted; a planar EM sweep takes stop. job action=cancel ends any run.", ("id", id), ("action", action));
+
     public static Diagnostic ServeCancelled(string tool) => Diagnostic.Create(
         "serve.tool.cancelled", DiagnosticSeverity.Error,
         "{tool} was cancelled.", ("tool", tool));

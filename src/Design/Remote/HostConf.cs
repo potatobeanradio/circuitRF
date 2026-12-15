@@ -28,6 +28,8 @@ public sealed class HostConf
         new("max_cores", "all", "The most cores all jobs together may use.", Whole: true),
         new("accept", "yes", "no: finishes what is there and takes nothing new, for maintenance.", YesNo: true),
         new("work_folder", "~/.circuitrf/runs", "Where jobs are kept while they run. A folder on a larger disk, for field results.", Path: true),
+        new("circuitrf", "the one found there", "The circuitRF that does the runs it solves itself: the program's path. Empty: the installed one is found.", Path: true),
+        new("kits_folder", "none", "A folder holding process kits, each in a folder of its own name. A run uses the kit there instead of a copy sent from here.", Path: true),
     ];
 
     public static HostKey? Key(string name) => Keys.FirstOrDefault(k => k.Name == name);

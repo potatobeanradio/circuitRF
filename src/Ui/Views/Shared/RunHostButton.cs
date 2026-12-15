@@ -1,19 +1,20 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using CircuitRF.Design.Remote;
 using CircuitRF.Ui.Layout.Em;
 using CircuitRF.Ui.ViewModels;
 
 namespace CircuitRF.Ui.Views.Shared;
 
-/// <summary>brief-em3d-145 R-em3d145-9 — "on lab-box" beside Simulate, while 3D EM runs go to another computer: a click opens
-/// Settings ▸ Remote. Not shown when they run here, or for a setup circuitRF solves itself.</summary>
+/// <summary>brief-em3d-145 R-em3d145-9 — "on lab-box" beside Simulate, while runs like the one beside it go to another computer: a
+/// click opens Settings ▸ Remote. Not shown when they run here.</summary>
 public sealed class RunHostButton : Button
 {
-    /// <summary>Whether the setup beside it is one that can go to a host.</summary>
-    public static readonly StyledProperty<bool> AppliesProperty = AvaloniaProperty.Register<RunHostButton, bool>(nameof(Applies));
+    /// <summary>What kind of run Simulate beside it starts; null: none.</summary>
+    public static readonly StyledProperty<RemoteWork?> WorkProperty = AvaloniaProperty.Register<RunHostButton, RemoteWork?>(nameof(Work));
 
-    public bool Applies { get => GetValue(AppliesProperty); set => SetValue(AppliesProperty, value); }
+    public RemoteWork? Work { get => GetValue(WorkProperty); set => SetValue(WorkProperty, value); }
 
     protected override Type StyleKeyOverride => typeof(Button);
 
@@ -43,18 +44,18 @@ public sealed class RunHostButton : Button
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == AppliesProperty) Update();
+        if (change.Property == WorkProperty) Update();
     }
 
     private void OnHostChanged() => Dispatcher.UIThread.Post(Update);
 
     private void Update()
     {
-        var host = Applies ? EmRunHost.Current : null;
+        var host = Work is { } work ? EmRunHost.For(work) : null;
         IsVisible = host is not null;
         if (host is null) return;
         Content = $"on {host.Display}";
-        ToolTip.SetTip(this, $"Solves on {host.Destination}. Everything else stays on this computer. Click to change it (Settings ▸ Remote).");
+        ToolTip.SetTip(this, $"Runs on {host.Destination}. The results come back to this computer. Click to change it (Settings ▸ Remote).");
     }
 
     protected override void OnClick()

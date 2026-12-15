@@ -69,7 +69,17 @@ public static class UpdateSelector
         trust ??= ReleaseTrust.Compiled;
 
         ReleaseInfo? release = SelectRelease(releases, running, includeBetas);
-        if (release is null) return null;
+        return release is null ? null : await AssetOfAsync(feed, release, running, app, platform, arch, ct, trust, shape).ConfigureAwait(false);
+    }
+
+    /// <summary>The one asset of <paramref name="release"/> for a platform, by its signed manifest: the second half of
+    /// <see cref="SelectAsync"/>, and what puts a given release on another computer.</summary>
+    /// <param name="running">The version that would be replaced; null when none is.</param>
+    public static async Task<UpdateCandidate?> AssetOfAsync(
+        IUpdateFeed feed, ReleaseInfo release, SemanticVersion? running, string app, UpdatePlatform platform, Architecture arch,
+        CancellationToken ct, ReleaseTrust? trust = null, InstallShape shape = InstallShape.Flat)
+    {
+        trust ??= ReleaseTrust.Compiled;
 
         string archToken;
         try { archToken = UpdateAssetNames.ArchToken(platform, arch); }
@@ -99,7 +109,7 @@ public static class UpdateSelector
                 // minimumUpgradableFrom is a refusal, not a fallback: a release that says this client
                 // may not jump to it directly means it, and quietly name-matching around that would
                 // defeat the only reason the field exists.
-                if (!m.AllowsUpgradeFrom(running)) return null;
+                if (running is { } from && !m.AllowsUpgradeFrom(from)) return null;
 
                 manifestAsset = m.Select(wantedPrimary) ?? m.Select(wantedFallback);
 

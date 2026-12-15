@@ -31,7 +31,8 @@ internal sealed class SshOpenEmsRunner(Em3dHostRun host, SolverInstallation open
         "program=$1 from=$2 port=$3 model=$4; shift 4\n" +
         "for f in \"$from\"/with/*; do [ -f \"$f\" ] || continue; ln -f \"$f\" . 2>/dev/null || cp -f \"$f\" . || exit 96; done\n" +
         "cp -f \"$from/$port.xml\" \"$model\" || exit 96\n" +
-        "sha256sum -c \"$from/$port.sha256\" >&2 || exit 96\n" +
+        "sums() { if command -v sha256sum >/dev/null 2>&1; then sha256sum \"$@\"; else shasum -a 256 \"$@\"; fi; }\n" +
+        "sums -c \"$from/$port.sha256\" >&2 || exit 96\n" +
         "exec \"$program\" \"$model\" \"$@\"\n";
 
     private const int Damaged = 96;

@@ -131,7 +131,16 @@ public sealed record EmRunResult(
     /// <summary>brief-dfr35-1 R-dfr35-1-5 — what <c>em --mesh-only</c> meshed; a run with this has no data and wrote no result.</summary>
     CircuitRF.Design.Em3d.Em3dMeshOnlyReport? MeshOnly = null,
     /// <summary>brief-cosim-pattern-1 — the result record a finished driven run wrote; a comparison's are in <see cref="Outputs"/>.</summary>
-    string? RecordPath = null);
+    string? RecordPath = null)
+{
+    /// <summary>brief-em3d-146 — every port the run solved, in its order, which a schematic cell is made from; null when the route gives none.</summary>
+    internal IReadOnlyList<EmCoSimPort>? ResultPorts { get; init; }
+
+    private readonly int? _solvedPoints;
+
+    /// <summary>How many of the sweep's points an adaptive planar run solved; the rest are modelled from them.</summary>
+    public int? SolvedPoints { get => PlanarSolve?.SolvedFrequencies.Count ?? _solvedPoints; init => _solvedPoints = value; }
+}
 
 /// <summary>brief-dfr34-4 R-dfr34-4-5 — a page of the user documentation a run's sentence links to: the page under the docs
 /// root, the section's anchor, and what the link says.</summary>
@@ -692,6 +701,12 @@ public static class EmRunService
     {
         try
         {
+            if (target?.Remote is { } away && source is { Technology: not null } && control?.MeshOnly != true)
+            {
+                if (CircuitRF.Design.Em3d.HostEmRun.Run(away, new(setup, resultsRoot, target) { Layout = source, Device = device, EmergeDevice = emergeDevice }, control, ct) is { } there)
+                    return there;
+                if (away.RunHere) target = target with { Remote = null };
+            }
             EmResultPorts? resultPorts = null;
             if (target?.Remote is { } remote && source is { Technology: not null })
                 remote.Record = r => CircuitRF.Design.Em3d.Em3dCollect.KeepLayout(r, setup, source, resultsRoot, target, device, emergeDevice, maxCores);
@@ -701,7 +716,7 @@ public static class EmRunService
             // schematic on makes the _cosim cell in place of _sim: a TermG on a part's port has no part on it.
             result = WithCoSim(WithPassivity(result), setup, resultsRoot, target?.WriteCoSim == false ? null : resultPorts is { ComponentPorts: true } built ? built.Ports : null);
             string? cellDir = source is null ? null : CellFolder.SiblingView(target?.Remote?.OriginalOf(source.AbsolutePath) ?? source.AbsolutePath, ViewType.Layout, ViewType.Schematic).CellDir;
-            return WithCell(result, setup, resultsRoot, cellDir, resultPorts?.Ports,
+            return WithCell(result with { ResultPorts = resultPorts?.Ports }, setup, resultsRoot, cellDir, resultPorts?.Ports,
                             () => source is null ? new Dictionary<int, EmPortFace>() : EmSnpSchematic.FacesOf(source, setup));
         }
         catch (OperationCanceledException)
@@ -755,6 +770,14 @@ public static class EmRunService
         EmRunTarget?       target = null)
     {
         if (control is { Token: var t } && t.CanBeCanceled) ct = t;
+        if (target?.Remote is { } elsewhere && control?.MeshOnly != true && !(setup.IsThermal && fromCem))
+        {
+            if (CircuitRF.Design.Em3d.HostEmRun.Run(elsewhere, new(setup, resultsRoot, target)
+                { Document = document, DocumentPath = documentPath, WorkspaceCws = workspaceCws, FromCem = fromCem, Sets = circuitSets ?? [], Device = device, EmergeDevice = emergeDevice },
+                control, ct) is { } there)
+                return there;
+            if (elsewhere.RunHere) target = target with { Remote = null };
+        }
         // brief-em3d-73 R-em3d73-5a — a thermal setup is never run as an EM one: from a .cem it is refused outright (D1).
         // brief-em3d-74 — embedded, circuitRF's own thermal solver runs it, behind this same door (D2).
         if (setup.IsThermal)
@@ -815,7 +838,7 @@ public static class EmRunService
                 result = result with { Warnings = [.. result.Warnings, $"The run's inputs could not be kept, so its result cannot be called stale: {why}"] };
             result = WithCoSim(WithPassivity(result), setup, resultsRoot, target?.WriteCoSim == false ? null : assembled?.CoSimPorts);
             // R-cp6-2 — a run with component ports makes its _cosim cell: a TermG on a part's port has no part on it.
-            return WithCell(result, setup, resultsRoot, CellFolder.SiblingView(documentPath, ViewType.ThreeD, ViewType.Schematic).CellDir,
+            return WithCell(result with { ResultPorts = assembled?.ResultPorts }, setup, resultsRoot, CellFolder.SiblingView(documentPath, ViewType.ThreeD, ViewType.Schematic).CellDir,
                             assembled?.ResultPorts, () => EmSnpSchematic.FacesOf(document));
         }
         catch (OperationCanceledException)
@@ -838,7 +861,7 @@ public static class EmRunService
     /// </summary>
     /// <param name="cellDir">The cell the EM document belongs to; null for a loose document.</param>
     /// <param name="ports">Every port the run solved, in its order; null when the route gives none (a cross-section run).</param>
-    private static EmRunResult WithCell(EmRunResult result, EmSetup setup, string resultsRoot, string? cellDir,
+    internal static EmRunResult WithCell(EmRunResult result, EmSetup setup, string resultsRoot, string? cellDir,
                                         IReadOnlyList<EmCoSimPort>? ports, Func<IReadOnlyDictionary<int, EmPortFace>> faces)
     {
         if (!setup.CreateSnpSchematic || result.Status != EmRunStatus.Ok || result.MeshOnly is not null) return result;

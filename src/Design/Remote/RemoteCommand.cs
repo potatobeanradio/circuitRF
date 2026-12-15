@@ -13,7 +13,8 @@ public static class RemoteCommand
     /// <summary>What runs first on the host: $1 the marker, $2 the folder, then the program and its arguments. One line, because
     /// not every login shell takes a line break inside quotes.</summary>
     private const string Wrapper =
-        "printf \"\\n%s\\n\" \"$1\"; printf \"\\n%s\\n\" \"$1\" >&2; d=$2; shift 2; if [ -n \"$d\" ]; then cd \"$d\" || exit 97; fi; exec \"$@\"";
+        // A Mac's tar adds a file of its own beside each one that carries attributes, unless it is told not to.
+        "COPYFILE_DISABLE=1; export COPYFILE_DISABLE; printf \"\\n%s\\n\" \"$1\"; printf \"\\n%s\\n\" \"$1\" >&2; d=$2; shift 2; if [ -n \"$d\" ]; then cd \"$d\" || exit 97; fi; exec \"$@\"";
 
     /// <summary>One argument, as the host's shell will hand it to the program: unchanged.</summary>
     public static string Quote(string argument) => "'" + argument.Replace("'", "'\\''") + "'";

@@ -185,9 +185,8 @@ public sealed class DoeRun
     private readonly IReadOnlyList<DoeModelTerm> _model = [];
     private readonly double _sigma = 1;
 
-    private readonly ManualResetEventSlim _resume = new(true);
-    private readonly ManualResetEventSlim _held = new(false);
-    private volatile bool _stop;
+    /// <summary>Pause, Resume and Stop, for whoever shows the run.</summary>
+    public RunHold Hold { get; } = new();
 
     private DoeRun(PreparedCircuit circuit, DoeOptions options)
     {
@@ -367,14 +366,14 @@ public sealed class DoeRun
 
     public long Evaluations => _eval?.Evaluations ?? 0;
 
-    public void Pause() => _resume.Reset();
-    public void Resume() => _resume.Set();
+    public void Pause() => Hold.Pause();
+    public void Resume() => Hold.Resume();
 
     /// <summary>Ends the design after the batch in flight; the runs done are analysed.</summary>
-    public void Stop() { _stop = true; _resume.Set(); }
+    public void Stop() => Hold.Stop();
 
-    public bool IsPaused => _held.IsSet;
-    public WaitHandle Held => _held.WaitHandle;
+    public bool IsPaused => Hold.IsHeld;
+    public WaitHandle Held => Hold.Held;
 
     public DoeResult? Result { get; private set; }
 
@@ -478,14 +477,9 @@ public sealed class DoeRun
             int batch = Math.Max(1, _eval!.Parallelism);
             for (int next = 0; next < unique.Count; next += batch)
             {
-                if (!_resume.IsSet)
-                {
-                    _held.Set();
-                    WaitHandle.WaitAny([_resume.WaitHandle, ct.WaitHandle]);
-                    _held.Reset();
-                }
+                bool stopped = Hold.Wait(ct);
                 ct.ThrowIfCancellationRequested();
-                if (_stop) { reason = $"stopped after {evaluated.Count} of {unique.Count} distinct runs"; break; }
+                if (stopped) { reason = $"stopped after {evaluated.Count} of {unique.Count} distinct runs"; break; }
                 var chunk = unique.Skip(next).Take(batch).ToList();
                 var results = _eval.EvaluateValues([.. chunk.Select(r => new ValuePoint(maps[r]))], keepData: true, ct);
                 for (int j = 0; j < chunk.Count; j++) evaluated[chunk[j]] = results[j];

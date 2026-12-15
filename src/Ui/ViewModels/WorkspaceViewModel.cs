@@ -4051,7 +4051,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     private async Task RunSchematicDocAsync(SchematicDocument activeDoc,
-                                            Core.Design.Analysis? onlyAnalysis = null)
+                                            Core.Design.Analysis? onlyAnalysis = null, bool here = false)
     {
         // The Analyses panel's own Run button reaches this directly rather than through
         // RunAnalysisCommand, so its CanExecute gate does not cover this path. One run at a time:
@@ -4158,6 +4158,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         foreach (var line in plan.Lines)
             Diagnostics.CrashReporter.Note($"run:   {line}");
 
+        var schematicKey = RunResultsWriter.SchematicKey(activeDoc.FilePath, activeDoc.Id);
+        var remote = here ? null : RemoteFor(CircuitRF.Design.Remote.RemoteWork.Circuit);
+        var sent = remote is null ? null : new HostCircuit(netlistPath, File.ReadAllText(netlistPath), activeDoc.FilePath)
+        {
+            Analyses = onlyAnalysisName is null ? [] : [onlyAnalysisName], Title = runLabel, WorkspaceCws = CurrentWorkspacePath,
+            ResultsKey = schematicKey, ResultsFile = activeDoc.ViewModel.EditModel.ResultsFileName,
+        };
+        if (remote is not null) runLabel += $" on {remote.Host.Display}";
+
         // Step 3: run the engine on a background thread so the UI stays responsive — and so Stop has
         // a thread to interrupt.
         var live = Messages.BeginProgress($"Running '{runLabel}'…");
@@ -4173,7 +4182,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             _runCancellation = cancellation;
             live.BindCancellation(cancellation);
 
-            var control = new RunControl
+            RunControl Control() => new()
             {
                 Token = cts.Token,
                 Total = plan.TotalWorkUnits,
@@ -4181,13 +4190,23 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // on the UI thread without the engine knowing anything about threading.
                 Progress = new Progress<RunProgress>(p => ReportRunProgress(live, runLabel, p)),
             };
+            var control = Control();
+            string inFlight = $"the simulation '{testBenchName}'";
 
             // Set INSIDE the try, so no path between here and the finally can leave the run flagged as
             // in flight — which would disable Run and leave Stop pointing at a completed run forever.
             try
             {
                 SetRunning(cts);
-                result = await Task.Run(() => SchematicRunService.Execute(plan, control));
+                if (remote is not null) { _emWorkInFlight.Add(inFlight); _remoteRuns[inFlight] = (remote, cancellation.Cancel); }
+                var there = remote is null ? null : await Task.Run(() => HostCircuitRun.Execute(remote, sent!, plan, control));
+                if (remote is not null && there is null)
+                {
+                    // Asked, the user would rather have it here.
+                    runLabel = runLabel[..^$" on {remote.Host.Display}".Length];
+                    control = Control();
+                }
+                result = there ?? await Task.Run(() => SchematicRunService.Execute(plan, control));
             }
             catch (Exception ex)
             {
@@ -4204,6 +4223,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 cancellation.Finish();
                 _runCancellation = null;
                 SetRunning(null);
+                if (_remoteRuns.Remove(inFlight)) _emWorkInFlight.Remove(inFlight);
                 Diagnostics.CrashReporter.Note($"run: '{runLabel}' left the engine");
             }
         }
@@ -4213,6 +4233,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // trail that stops there.
         Diagnostics.CrashReporter.Note($"run: '{runLabel}' outcome {result.Status}");
 
+        await ShowCircuitRunAsync(result, live, runLabel, baseDir, schematicKey, activeDoc.ViewModel.EditModel.ResultsFileName, activeDoc, runPinNets);
+
+        // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
+        if (remote is { NotRun: true })
+            Messages.PostAction(MessageLevel.Info, $"'{testBenchName}' was not run on {remote.Host.Display}.", "Run Here", () => RunSchematicDocAsync(activeDoc, onlyAnalysis, here: true));
+    }
+
+    /// <summary>A circuit run's result: its messages, its results file and the display of it.</summary>
+    /// <param name="activeDoc">The schematic it is of, where it is open: a run collected from a host may be of one that is not.</param>
+    private async Task ShowCircuitRunAsync(RunResult result, IProgressMessage live, string runLabel, string baseDir, string schematicKey, string? resultsFile,
+                                           SchematicDocument? activeDoc, IReadOnlyList<NetExtractor.PinNet> runPinNets)
+    {
         if (result.Status == RunStatus.Cancelled)
         {
             // Appended, not replaced: "…DC1  1,194 / 2,525 - cancelled" says how far it got, which is
@@ -4237,7 +4269,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         // brief-cosim-pattern-2 R-cp2-8 — a fields analysis refused on a plain SnP: the change, one click, when the result can have a record.
         foreach (var plain in result.PlainSnpFieldsBlocks)
-            if (CircuitRF.Ui.Commands.Schematic.ChangeToEmFieldDataCommand.For(activeDoc.ViewModel, plain) is { } change)
+            if (activeDoc is not null && CircuitRF.Ui.Commands.Schematic.ChangeToEmFieldDataCommand.For(activeDoc.ViewModel, plain) is { } change)
                 Messages.PostAction(MessageLevel.Warning, change.Sentence, "Change to EM Field Data", () =>
                 {
                     change.Apply();
@@ -4269,7 +4301,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case RunStatus.Success:
                 live.Finish(RunMessages.OutcomeLevel(result), result.Summary, keepBar: false);
                 Messages.Info($"Finished '{runLabel}'.");
-                activeDoc.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
+                activeDoc?.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
 
                 // Loadpull / Loadpull-Pursuit outcome counts. Reported per analysis and only for the
                 // ones that actually swept a termination grid — Describe returns null for every other
@@ -4278,13 +4310,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                     if (LoadpullRunSummary.Describe(ar.Data) is { } summary)
                         Messages.Info($"{ar.Name}: {summary}");
 
-                var schematicKey = RunResultsWriter.SchematicKey(activeDoc.FilePath, activeDoc.Id);
                 var written = RunResultsWriter.WriteRun(
                     baseDir,
                     schematicKey,
                     result.GroupedResults,
                     Messages,
-                    activeDoc.ViewModel.EditModel.ResultsFileName);
+                    resultsFile);
                 await RefreshOpenDataDisplaysAsync(written);
                 ExportDataCommand.NotifyCanExecuteChanged();   // a scratch run's first results make Export ▸ Data usable
                 DataDisplayDocument? runDisplay = null;
@@ -9719,6 +9750,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // A both-run that failed on one solver kept the other's result (brief-em3d-10 R-em3d10-4a):
             // it was rewritten, so an open display of it must show the new numbers.
             await PostKeptEmOutputsAsync(result);
+
+            // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
+            if (where.Remote is { NotRun: true } && takenUp is null)
+                Messages.PostAction(MessageLevel.Info, $"{label} '{setup.Name}' was not run on {where.Remote.Host.Display}.", "Run Here",
+                                    () => RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true));
             return false;
         }
 
@@ -10341,12 +10377,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // for DC reports its own DC row as modelled. The count and the requested total are then
         // over the same set of points, which is also what makes the comparison below true when a
         // sweep starting at DC solved everything.
-        if (adaptive && result.PlanarSolve is { } ps && ps.SolvedFrequencies.Count > 0)
-            return ps.SolvedFrequencies.Count >= requestedPoints && requestedPoints > 0
+        if (adaptive && result.SolvedPoints is { } solved and > 0)
+            return solved >= requestedPoints && requestedPoints > 0
                 ? $"solved — {points}, every one solved: adjacent points of " +
                   "this sweep differ by more than the adaptive tolerance, so none could be modelled " +
                   "from its neighbours. A finer sweep is where adaptive sampling saves time"
-                : $"solved — {points}, {ps.SolvedFrequencies.Count:N0} solved and the rest " +
+                : $"solved — {points}, {solved:N0} solved and the rest " +
                   "modelled from those";
 
         // Adaptive was ASKED for but the run did not report a solved set — which is what happens when
@@ -17757,6 +17793,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // document is the active dockable.
         RunAnalysisCommand.NotifyCanExecuteChanged();
         StopAnalysisCommand.NotifyCanExecuteChanged();
+
+        RaiseRunOn();
 
         // Design ▸ Check Design Rules is enabled when a layout document is active, and when a wBond
         // document is — a wirebond design is checked through its reference layout.

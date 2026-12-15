@@ -339,19 +339,19 @@ public sealed partial class YieldPanelViewModel
         OnPropertyChanged(nameof(HasSensRows));
     }
 
-    private void RunSensitivity(PreparedCircuit circuit, string? source)
+    /// <param name="options">The setup in it is null: the one the bench netlists with, the schematic's own tuning block, as the verb reads it.</param>
+    private void RunSensitivity(PreparedCircuit circuit, string? source, SensitivityOptions options)
     {
         var cts = new CancellationTokenSource();
         string? path = source is null ? null : SensitivityRun.ResultPathFor(source);
         SensitivityRun? run = null;
-        run = SensitivityRun.Create(circuit, new SensitivityOptions
+        options = options with
         {
-            // The setup the bench netlists with — the schematic's own tuning block, as `yield sens` reads it.
-            Setup        = null,
             Cancellation = cts.Token,
             ResultPath   = path,
             Progress     = p => { var r = run; PostToUi(() => { if (ReferenceEquals(r, _sensRun)) { StatusText = $"{p.Done} of {p.Total} simulations"; ElapsedText = Clock(p.Elapsed); } }); },
-        });
+        };
+        run = SensitivityRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
             Problem($"Refused: {refusal.Render()}");
@@ -368,11 +368,12 @@ public sealed partial class YieldPanelViewModel
         StatusText   = $"0 of {run.PlannedEvaluations} simulations";
         foreach (var note in run.Notes) ReportMessages?.Invoke($"Sensitivity: {note.Render()}", []);
 
+        var host = AskHost(circuit, cts.Token);
         _task = StartBackground(() =>
         {
             SensitivityResult? result = null;
             string? crash = null;
-            try { result = run.Run(); }
+            try { result = There<SensitivityResult, SensitivityProgress>(host, circuit, options, path, run.Hold, options.Progress) ?? run.Run(); }
             catch (Exception ex) { crash = ex.Message; }
             PostToUi(() => FinishSensitivity(run, result, crash));
         });

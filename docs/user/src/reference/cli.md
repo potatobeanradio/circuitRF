@@ -122,6 +122,7 @@ convention behind both.</p>
 
 | Verb | Takes | Runs | Writes |
 |---|---|---|---|
+| `simulate` | `.cnl` or `.csch` | Every enabled analysis of the bench, as **Simulate** does in the window | `results/<name>.npy`, or `-o` |
 | `sparam` | `.cnl` or `.csch` | The linear S-parameter engine over a frequency sweep | A Touchstone `.sNp`, always |
 | `dc` | `.cnl` or `.csch` | The nonlinear DC engine, or the sweep that wraps it | Node voltages, probe currents and measurements, to stdout; the cubes with `-o` |
 | `hb` | `.cnl` or `.csch` | Harmonic balance, single- or multi-tone | Spectra tables to stdout; `-o .mat/.npy/.txt` |
@@ -238,6 +239,29 @@ read as the file name — and a flag that carries an override, like
 <code class="nowrap">--set</code>, would simply not be applied, giving you a run that answers a
 different question with nothing to say so.</p>
 </div>
+
+---
+
+## `simulate` — the whole bench {#simulate}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf simulate &lt;bench.cnl | bench.csch&gt; [-a name]… [--set var=expr]… [-o out.npy] [--dry-run]</code></pre>
+
+What **Simulate** does in the window: every enabled analysis into one result, with the `measure` lines evaluated across all of them. It writes
+`results/<name>.npy` where the window would, or `-o`. `-a` runs only the analyses named. The other run verbs each run one analysis.
+
+`--dry-run` solves nothing. It prints the nodes, the points and the memory the run would need, or says that only the solve can tell.
+
+Exit codes: **0** done, **1** refused or an analysis failed (what finished is written), **2** an analysis did not converge.
+
+### On another computer: `--host` {#run-host}
+
+`simulate` and every verb below that simulates a circuit, `opt` and `yield` included, take `--host <host>`: the same command, run by the circuitRF on a
+[remote computer](remote-runs.html). It prints the same, writes its files where the command here would, and ends with the same exit code.
+Without the flag, **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** decides, and `--host local` runs here.
+
+- `--host-ignore-unknown` runs although the host's version does not know a setting the design uses. Without it that is a refusal naming the setting.
+- `--send-kit <kit>` agrees to copying that process kit's files to the host.
+- Flags that change the design, such as `--save-preset` and `--apply`, are refused with a host.
 
 ---
 
@@ -611,7 +635,7 @@ EMerge run is `auto` unless `--device` says otherwise, whatever **Settings ▸ S
 CPU, which is as fast as the GPU or faster ([EMerge on a GPU](em-solvers.html#emerge-gpu)); `--device gpu` uses the GPU.
 `--device gpu` is refused on a run that uses neither Palace nor EMerge.
 
-`--host <host>` solves a 3D setup on a [Linux computer](remote-runs.html) over `ssh`; `--host local` solves it here. Without
+`--host <host>` solves the setup on a [remote computer](remote-runs.html) over `ssh`; `--host local` solves it here. Without
 either, **Settings ▸ Remote** decides. With `--dry-run` the host's memory and queue are reported and nothing is sent. Ctrl-C stops
 the run there. A run whose command was ended in another way goes on, and [`remote collect`](#remote) brings it back.
 
@@ -937,7 +961,7 @@ same removal. A build machine installs a solver this way.
 - **`remove <tool>`** removes a copy circuitRF installed, after printing the space it frees; `--all` removes every
   one. Again nothing happens without `--yes`. A program circuitRF did not install is never removed.
 
-- **`list --host <host>`** looks on a [Linux host](remote-runs.html) instead. Installing and removing are for the computer
+- **`list --host <host>`** looks on a [host](remote-runs.html) instead. Installing and removing are for the computer
   the command runs on.
 
 Exit **0** when installed (or already installed) or removed, **1** when refused or failed, with the report on
@@ -945,7 +969,7 @@ stderr, **130** when cancelled.
 
 ---
 
-## `remote` — the Linux computers runs are sent to {#remote}
+## `remote` — the remote computers runs are sent to {#remote}
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf remote check [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]

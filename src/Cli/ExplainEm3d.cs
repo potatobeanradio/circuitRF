@@ -440,6 +440,9 @@ internal static class ExplainEm3d
                : "A floating conductor carries no source current, only the screening current a perfect conductor carries.");
     }
 
+    /// <summary><c>em --dry-run --host</c>: the computer the run would solve on, whose solvers are then the ones reported.</summary>
+    internal static readonly AsyncLocal<CircuitRF.Design.Remote.SshSession?> SolvingOn = new();
+
     /// <summary>
     /// R-em3d6-4c. Each program the setup's solver needs, through <c>SolverDiscovery.ReadinessFor</c> —
     /// the call the run itself makes at its top, so this says what a run would do rather than restating
@@ -447,7 +450,7 @@ internal static class ExplainEm3d
     /// mesher or a solver (gate 6 counts that).
     /// </summary>
     private static IReadOnlyList<Em3dSolverJson> Solvers(Em3dSolverChoice solver, EmSetup setup, PalaceDevice device)
-        => SolverDiscovery.ReadinessFor(solver, setup, device).Select(r => new Em3dSolverJson(
+        => SolverDiscovery.ReadinessFor(solver, setup, device, SolvingOn.Value).Select(r => new Em3dSolverJson(
                r.Name, r.Installation is not null, r.Installation?.Path, r.Installation?.Version,
                r.Installation?.Release, r.Installation?.Validated ?? false,
                r.Installation?.HowFound switch

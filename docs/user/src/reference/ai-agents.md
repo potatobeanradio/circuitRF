@@ -132,7 +132,7 @@ usually needs them:
 | `schematic` | before the first `.csch` | components, wires, variables and analyses, with a worked example |
 | `layout` | before the first `.clay` | shapes, layers, nets, ports |
 | `em-setup` | before the first `.cem` | solver, mesh, ports and sweep |
-| `remote-host` | before setting up a Linux computer to solve on | each step, its command and its check, and what to ask the person first |
+| `remote-host` | before setting up a Linux or macOS computer to solve on | each step, its command and its check, and what to ask the person first |
 | `cmc` | before building a model with the Model Composer | the `.cmc` document: its data sets, conditions and every step's settings |
 | `model-data` | before producing or importing a model's data | what a model needs, what to run in another simulator, and every file format with an example |
 | `cmodel` | before writing a FET model without the Model Composer | every field of a `.cmodel`, the arrays' layout, and complete Python and MATLAB scripts |
@@ -257,7 +257,7 @@ notes. A mesh setting that `Auto` overrides is reported as a warning naming it. 
 acceptable, and only then ask circuitRF to run it. [EM Setup](em-setup.html) describes each mesh
 setting. [EM Solvers](em-solvers.html) explains what each solver costs.
 
-A 3D run too large for this computer can go to a Linux one: `run analysis=em host=<host>`. An agent can set that computer up
+A run too large for this computer can go to another, a circuit's as well as an EM one: `run analysis=em host=<host>`. An agent can set that computer up
 too, with the `remote` tool's `action=check` and the page [Setting up a host](remote-host.html#agents), which says what it must ask
 for first.
 

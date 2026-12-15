@@ -57,6 +57,7 @@ public sealed class RemoteEmergeTests(ITestOutputHelper output) : IDisposable
                         .Select(f => Path.GetFileName(f) + " " + new FileInfo(f).Length).Order()];
 
     [EmergeFact]
+    [Trait("Category", "Benchmark")]
     public void TheAnswerIsTheSame_ThroughACut_AndARunLeftBeforeItsMemoryWasJudgedIsJudgedWhenItIsCollected()
     {
         var here = Run("here", null);
@@ -97,6 +98,7 @@ public sealed class RemoteEmergeTests(ITestOutputHelper output) : IDisposable
     }
 
     [EmergeFact]
+    [Trait("Category", "Benchmark")]
     public void AMeshPastTheHostsLimit_IsRefusedByTheHostsFigure_AndNothingGoesOnThere()
     {
         _host.Memory(2.1, 2.1);     // two of it are always left for the person there

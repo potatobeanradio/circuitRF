@@ -348,15 +348,16 @@ shows how much space that takes, and **Clear** deletes it (anything needed is re
 
 {{ui: settings-remote}}
 
-Linux computers that solve for this one. [Running on another computer](remote-runs.html) walks through it.
+Remote computers, running Linux or macOS, that make runs for this one. [Running on another computer](remote-runs.html) walks through it.
 
 | Control | What it does |
 |---|---|
-| **Run on ▸ 3D EM** | Where Simulate solves a 3D setup: *This computer* or a host. The button beside Simulate changes the same choice. |
+| **Run on** | Where each kind of work is done: *This computer* or a host. **Circuit simulation** is the Optimizer's and Yield's too. **Simulate ▸ Run On** and the button beside an EM setup's Simulate change the same choice. |
 | **Hosts** | The computers you have added. **Add Host…** takes what you type after `ssh`. **Remove** forgets one, and deletes nothing there. |
-| **Test** | Connects, and reports the computer, its solvers and whether runs go on after a lost connection. |
+| **Test** | Connects, and reports the computer, its circuitRF, its solvers and whether runs go on after a lost connection. |
+| **Install** *version* **on** *host* | Shown when a Linux host has no circuitRF, or another version. Puts this version in your account there. It needs no administrator. |
 | **Runs on** *host* | Its queue, and the runs started from this computer, with **Collect**, **Move Back**, and **Stop** or **Remove**. |
-| **This host's limits** | Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. [The list](remote-host.html#limits). |
+| **Host Configuration** (*host*) | The limits of the host selected above, not of this computer. Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. [The list](remote-host.html#limits). |
 
 ## Copy / Image Export {#copy-export}
 

@@ -10,6 +10,9 @@ namespace CircuitRF.Design.Remote;
 /// </summary>
 public sealed record RemoteHost(string Destination, string? Name = null)
 {
+    /// <summary>What a host may be, as every refusal says it.</summary>
+    internal const string Systems = "a host must run 64-bit Linux or macOS";
+
     /// <summary>What is shown: the name, or the destination without the account.</summary>
     [JsonIgnore]
     public string Display => Name is { Length: > 0 } n ? n : Destination[(Destination.LastIndexOf('@') + 1)..];
@@ -36,6 +39,15 @@ public enum RemoteWork
 {
     /// <summary>A 3D EM solve, whichever solver does it.</summary>
     Em3d,
+
+    /// <summary>A schematic's or a netlist's analyses, and the Optimizer and Yield, which run them.</summary>
+    Circuit,
+
+    /// <summary>A planar EM setup.</summary>
+    Planar,
+
+    /// <summary>A 3D view's thermal setup.</summary>
+    Thermal,
 }
 
 /// <summary>
@@ -48,12 +60,21 @@ public sealed class RemoteSettings
     /// <summary>How the command line says "this computer".</summary>
     public const string Local = "local";
 
+    /// <summary>Set for a circuitRF that runs what another computer sent it.</summary>
+    internal const string Hosted = "CIRCUITRF_HOSTED";
+
     public static bool IsLocal(string? host) => string.Equals(host?.Trim(), Local, StringComparison.OrdinalIgnoreCase);
 
     public List<RemoteHost> Hosts { get; set; } = [];
 
     /// <summary>The chosen host's destination for a kind of work; absent: this computer.</summary>
     public Dictionary<RemoteWork, string> RunOn { get; set; } = [];
+
+    /// <summary>The settings a host's circuitRF does not have that the user chose to run without: by design and host, and for that list only.</summary>
+    public Dictionary<string, string> Without { get; set; } = [];
+
+    /// <summary>The kits the user said may be copied to a host, as <c>destination|kit</c>.</summary>
+    public HashSet<string> KitsSent { get; set; } = [];
 
     /// <summary>The hosts Test saw end a program when its login ended (R-em3d145-17).</summary>
     public HashSet<string> EndsAtLogout { get; set; } = [];
@@ -83,6 +104,8 @@ public sealed class RemoteSettings
                                                    .DistinctBy(h => h.Destination)];
                 read.RunOn ??= [];
                 read.EndsAtLogout ??= [];
+                read.Without ??= [];
+                read.KitsSent ??= [];
                 return read;
             }
         }
@@ -103,8 +126,9 @@ public sealed class RemoteSettings
     }
 
     /// <summary>Where <paramref name="work"/> runs: a saved host, or null for this computer.</summary>
+    /// <remarks>A circuitRF that was sent a run does it itself, whatever its own account has chosen: <see cref="Hosted"/> says it was.</remarks>
     public RemoteHost? HostFor(RemoteWork work)
-        => RunOn.TryGetValue(work, out string? d) ? Hosts.FirstOrDefault(h => h.Destination == d) : null;
+        => Environment.GetEnvironmentVariable(Hosted) is { Length: > 0 } ? null : RunOn.TryGetValue(work, out string? d) ? Hosts.FirstOrDefault(h => h.Destination == d) : null;
 
     public void Choose(RemoteWork work, RemoteHost? host)
     {

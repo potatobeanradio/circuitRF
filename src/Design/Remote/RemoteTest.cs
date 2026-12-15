@@ -19,7 +19,7 @@ public static class RemoteTest
 
     public static string EndsAtLogout(RemoteHost host)
         => $"Runs on {host.Display} stop if the connection is lost: that computer ends a user's programs when they log out. " +
-           "An administrator there can change that for your account: loginctl enable-linger <your user name>.";
+           "On Linux an administrator there can change that for your account: loginctl enable-linger <your user name>.";
 
     public static RemoteTestResult Run(SshSession session, CancellationToken ct = default)
     {

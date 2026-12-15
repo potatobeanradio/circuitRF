@@ -69,11 +69,11 @@ public sealed partial class EmSetupEditorViewModel
     /// <summary>True when this setup is a 3D one: the planar controls below are kept but not read.</summary>
     public bool Is3DSetup => !Solver3DChoice.Value.IsNone || IsThermalSetup;
 
-    /// <summary>brief-em3d-145 — a 3D EM solve can go to another computer; circuitRF's own planar and thermal solves run here.</summary>
-    public bool CanRunOnHost => Is3DSetup && !IsThermalSetup;
+    /// <summary>Which kind of run this setup is to Settings ▸ Remote, which says where it goes.</summary>
+    public CircuitRF.Design.Remote.RemoteWork HostWork => IsThermalSetup ? CircuitRF.Design.Remote.RemoteWork.Thermal : Is3DSetup ? CircuitRF.Design.Remote.RemoteWork.Em3d : CircuitRF.Design.Remote.RemoteWork.Planar;
 
     /// <summary>Cores is a setting of this computer, so it is off while the setup is solved on another one.</summary>
-    public bool CoresApply => !CanRunOnHost || EmRunHost.Current is null;
+    public bool CoresApply => EmRunHost.For(HostWork) is null;
 
     // What a 3D run does NOT read is hidden while one is chosen, rather than shown and ignored. What
     // it DOES read stays: the frequency sweep, each port's Z0 (EmSetup.ResolvePortZ0), the solve region
@@ -230,7 +230,7 @@ public sealed partial class EmSetupEditorViewModel
     private void RaiseSolverDependents()
     {
         OnPropertyChanged(nameof(Is3DSetup));
-        OnPropertyChanged(nameof(CanRunOnHost));
+        OnPropertyChanged(nameof(HostWork));
         OnPropertyChanged(nameof(CoresApply));
         OnPropertyChanged(nameof(SolveCoresNote));
         OnPropertyChanged(nameof(IsPalaceSetup));

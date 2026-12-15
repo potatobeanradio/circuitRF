@@ -264,7 +264,7 @@ public static partial class Em3dRunService
         var log = new RunLog(control);
         if (request is null) return On(null, log);
         try { return On(request, log); }
-        catch (RemoteRefusalException e) { return log.Result(EmRunStatus.Refused, e.Diagnostic); }
+        catch (RemoteRefusalException e) { request.NotRun = true; return log.Result(EmRunStatus.Refused, e.Diagnostic); }
         catch (OperationCanceledException) when (request.RunHere) { return On(null, new RunLog(control)); }
     }
 
@@ -297,7 +297,16 @@ public static partial class Em3dRunService
             : Em3dHostRun.Open(remote, setup.Name is { Length: > 0 } title ? title : EmRunService.ResolveResultKey(setup),
                                RunDirectory(resultsRoot, setup, choice.IsCompare ? choice.Reference : choice.Solvers[0]), control, ct, log, out string? unreachable) is { } reached
                 ? reached : throw new RemoteRefusalException(EmDiagnostics.Forwarded(Em3dHostRun.Source, unreachable));
+        if (remote?.FirstNote is { } way) log.Notes.Add(way);
         var readiness = standIn ? [] : SolverDiscovery.ReadinessFor(choice, setup, device, host?.Session);
+        // The document's other setups too, and first: whoever leaves this run going is likely to mean to run them next.
+        if (host is not null && remote is { OthersChecked: false, CollectOnly: false })
+        {
+            remote.OthersChecked = true;
+            if (target?.EmbeddedSetup is { } own)
+                foreach (var gap in Em3dHostSolvers.Missing(Em3dHostSolvers.SetupsIn(target.SetupPath, threeDViewText).Where(s => s.Name != own), host.Session, device))
+                    log.Warnings.Add(gap.Sentence(host.Host));
+        }
         // brief-icp-10 — a mesh-only run starts no Palace: Gmsh makes the mesh, so a missing Palace does not stop it.
         if (control?.MeshOnly == true)
             readiness = [.. readiness.Where(r => r.Proceeds || r.Tool != SolverTool.Palace)];

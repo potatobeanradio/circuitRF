@@ -24,6 +24,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Core.Design;
 using CircuitRF.Design.Circuit;
+using CircuitRF.Design.Remote;
 using CircuitRF.Design.Statistics;
 using CircuitRF.Engine.Statistics;
 using CircuitRF.Render.DataDisplay;
@@ -224,39 +225,42 @@ public sealed partial class YieldPanelViewModel : ITrialSelectionListener
 
         if (Mode == YieldMode.Centering)
         {
-            RunCentering(circuit, source);
+            RunCentering(circuit, source, new());
             return;
         }
         if (Mode == YieldMode.Doe)
         {
-            RunDoe(circuit, source);
+            RunDoe(circuit, source, new());
             return;
         }
         if (Mode == YieldMode.Sensitivity)
         {
-            RunSensitivity(circuit, source);
+            RunSensitivity(circuit, source, new());
             return;
         }
         if (Mode == YieldMode.Corners || Settings.CornerNames is not { Count: 0 })
         {
-            RunCorners(circuit, source);
+            RunCorners(circuit, source, null);
             return;
         }
+        // The setup is the one the bench netlists with — the schematic's own tuning block, extracted exactly as `yield`
+        // reads it from the file — so the panel's result is the verb's, byte for byte (R-ya10-10).
+        RunTrials(circuit, source, new() { Mode = Mode == YieldMode.MonteCarlo ? StatisticalMode.MonteCarlo : StatisticalMode.Yield });
+    }
 
+    private void RunTrials(PreparedCircuit circuit, string? source, StatisticalOptions options)
+    {
         var cts = new CancellationTokenSource();
         string? path = source is null ? null : StatisticalRun.ResultPathFor(source);
         StatisticalRun? run = null;
-        run = StatisticalRun.Create(circuit, new StatisticalOptions
+        options = options with
         {
-            Mode         = Mode == YieldMode.MonteCarlo ? StatisticalMode.MonteCarlo : StatisticalMode.Yield,
-            // The setup the bench netlists with — the schematic's own tuning block, extracted exactly as `yield`
-            // reads it from the file — so the panel's result is the verb's, byte for byte (R-ya10-10).
-            Setup        = null,
             Cancellation = cts.Token,
             ResultPath   = path,
             Progress     = new Inline<StatisticalProgress>(p => { var r = run; PostToUi(() => ApplyProgress(r, p)); }),
             Publish      = data => { var r = run; PostToUi(() => ApplyFrame(r, data)); },
-        });
+        };
+        run = StatisticalRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
             Problem($"Refused: {refusal.Render()}");
@@ -274,14 +278,79 @@ public sealed partial class YieldPanelViewModel : ITrialSelectionListener
         TrialsDoneText = $"0 / {run.Settings.EffectiveTrials}";
         foreach (var note in run.Notes) ReportMessages?.Invoke($"Yield: {note.Render()}", []);
 
+        var host = AskHost(circuit, cts.Token);
         _task = StartBackground(() =>
         {
             StatisticalResult? result = null;
             string? crash = null;
-            try { result = run.Run(); }
+            try { result = There<StatisticalResult, StatisticalProgress>(host, circuit, options, path, run.Hold, options.Progress.Report, options.Publish) ?? run.Run(); }
             catch (Exception ex) { crash = ex.Message; }
             PostToUi(() => Finish(run, result, crash));
         });
+    }
+
+    /// <summary>Where a run goes that is not for this computer (Settings ▸ Remote, Simulate ▸ Run On). Null, or a null answer: here.</summary>
+    public Func<SchematicViewModel, HostStudyAsk, HostStudy?>? OnHost { get; set; }
+
+    /// <summary>The host of one run taken up again; it goes before <see cref="OnHost"/>.</summary>
+    private Func<SchematicViewModel, HostStudyAsk, HostStudy?>? _takeUp;
+
+    /// <summary>Asked before a Push that would write over values changed since the run was sent. Null: it goes ahead.</summary>
+    public Func<string, Task<bool>>? ConfirmPush { get; set; }
+
+    private HostStudy? AskHost(PreparedCircuit circuit, CancellationToken ct)
+    {
+        _drawnThen = null;
+        if (_tuned is not { } tuned || _here) return null;
+        var varied = Mode == YieldMode.Centering && Catalog is { } catalog
+            ? CenterRows.Select(r => r.Tunable).OfType<CircuitRF.Design.Optimization.Tunable>().DistinctBy(t => t.ValueKey).ToDictionary(t => t.ValueKey, t => t.ValueText) : null;
+        // The Sensitivity panel is beside the Yield panel, and each may have a run of the same schematic there.
+        var host = (_takeUp ?? OnHost)?.Invoke(tuned, new(circuit, Mode == YieldMode.Sensitivity ? "sensitivity" : "yield", ct,
+            stage => PostToUi(() => { if (!ct.IsCancellationRequested && IsRunActive && !IsPaused) StatusText = stage; }), varied));
+        _drawnThen = host?.Drawn;
+        return host;
+    }
+
+    private IReadOnlyDictionary<string, string>? _drawnThen;        // the centred values as drawn when the run was sent
+    private bool _here;
+
+    /// <summary>Run, on this computer whatever Run On says.</summary>
+    internal void RunHere()
+    {
+        _here = true;
+        try { if (RunCommand.CanExecute(null)) RunCommand.Execute(null); } finally { _here = false; }
+    }
+
+    /// <summary>The run on its host. Null: there is none, or the user would rather have it here after all.</summary>
+    private static T? There<T, P>(HostStudy? host, PreparedCircuit circuit, object options, string? path, RunHold? hold, Action<P>? progress, Action<DataSet>? picture = null) where T : class
+        => host?.Run<T, P>(circuit, options, path, hold, progress, picture).Result;
+
+    /// <summary>brief-em3d-146 R-em3d146-28 — the run <paramref name="host"/> has of this schematic is followed from where it is, with every
+    /// report it has made.</summary>
+    internal bool TakeUp(string kind, RemoteRunRecord record, Func<SchematicViewModel, HostStudyAsk, HostStudy?> host)
+    {
+        if (_tuned is null || IsRunActive) return false;
+        var circuit = HostStudy.CircuitOf(record);
+        string? source = record.DocumentPath;
+        T Options<T>() where T : new() => HostStudy.OptionsOf<T>(record) ?? new();
+        _takeUp = host;
+        try
+        {
+            switch (kind)
+            {
+                case "trials":
+                    var trials = Options<StatisticalOptions>();
+                    Mode = trials.Mode == StatisticalMode.MonteCarlo ? YieldMode.MonteCarlo : YieldMode.Yield;
+                    RunTrials(circuit, source, trials);
+                    break;
+                case "corners": Mode = YieldMode.Corners; RunCorners(circuit, source, Options<CornerOptions>()); break;
+                case "center": Mode = YieldMode.Centering; RunCentering(circuit, source, Options<CenteringOptions>()); break;
+                case "doe": Mode = YieldMode.Doe; RunDoe(circuit, source, Options<DoeOptions>()); break;
+                case "sensitivity": Mode = YieldMode.Sensitivity; RunSensitivity(circuit, source, Options<SensitivityOptions>()); break;
+            }
+        }
+        finally { _takeUp = null; }
+        return IsRunActive;
     }
 
     private bool CanRun() => _tuned is not null && !IsRunActive && PrepareCircuit is not null;

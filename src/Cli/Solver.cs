@@ -94,7 +94,7 @@ internal static class Solver
             else if (args[i] == "--host" && i + 1 < args.Length)
             {
                 // brief-em3d-145 — what another computer has. The saved choice does not apply: with no --host this lists this one.
-                host = Em3dHostSolvers.HostFor(args[++i], out string? why);
+                host = Em3dHostSolvers.HostFor(args[++i], CircuitRF.Design.Remote.RemoteWork.Em3d, out string? why);
                 if (why is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("solver list: " + why));
             }
             else return JsonRun.Fail(CliDiagnostics.SolverUnknownOption("list", args[i]));

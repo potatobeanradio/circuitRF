@@ -266,6 +266,7 @@ public partial class WorkspaceWindow : Window
             _vm.RecentWorkspacesChanged -= RebuildNativeRecentMenu;
             _vm.WindowMenuChanged       -= RebuildNativeWindowMenu;
             _vm.SaveScopeChanged        -= UpdateNativeSaveHeader;
+            _vm.RunOnChanged            -= FillRunOn;
             _vm.DockersCollapsedChanged -= UpdateNativeDockersHeader;
             _vm.ThreeDMenuVisibilityChanged -= RepaintMenuBarForThreeDMenu;
         }
@@ -289,7 +290,23 @@ public partial class WorkspaceWindow : Window
             _vm.ThreeDMenuVisibilityChanged += RepaintMenuBarForThreeDMenu;
             RebuildNativeRecentMenu();
             RebuildNativeExamplesMenu();
+            _vm.RunOnChanged += FillRunOn;
+            CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
+            CircuitRF.Ui.Layout.Em.EmRunHost.Changed += OnRunHostChanged;
+            FillRunOn();
         }
+    }
+
+    private void OnRunHostChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _vm?.RaiseRunOn());
+
+    /// <summary>brief-em3d-146 R-em3d146-17 — Simulate ▸ Run On, on both surfaces.</summary>
+    private void FillRunOn()
+    {
+        if (_vm is not { } vm) return;
+        Shared.RunOnMenu.Fill(RunOnMenuItem, vm.RunOnWork, vm.OpenRemoteSettings);
+        var simulate = NativeMenu.GetMenu(this)?.Items.OfType<NativeMenuItem>().FirstOrDefault(i => i.Header == "Simulate")?.Menu;
+        if (simulate?.Items.OfType<NativeMenuItem>().FirstOrDefault(i => i.Header == Shared.RunOnMenu.Header)?.Menu is { } native)
+            Shared.RunOnMenu.Fill(native, vm.RunOnWork, vm.OpenRemoteSettings);
     }
 
     /// <summary>
@@ -518,6 +535,7 @@ public partial class WorkspaceWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
         CircuitRF.Ui.ThreeD.GeometryKernelAvailability.Changed -= OnKernelCapabilityChanged;
 
         // This window's floating TOOL panels go with it. Nothing closed them on any per-window path —

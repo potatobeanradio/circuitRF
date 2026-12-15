@@ -34749,6 +34749,23 @@ The design is `em-3d.md` §7.5. These are the traps met while building it.
 - **What a refusal about a host's program tells the user to do is about that host.** "Name it in Settings ▸ Solvers" is this computer's advice.
 - **openEMS's memory is an estimate** (250 MB + 100 bytes a cell), used for the queue and for the refusal. It has not been measured on a large grid.
 
+## Circuits, planar EM, thermal, the Optimizer and Yield on a host, and a Mac as one (brief-em3d-146, 2026-12-15)
+
+The design is `docs/design/cli.md` §48. What was met while building it:
+
+- **An installed release given a verb it does not know opens its window.** Over ssh that is a run which never answers. The trial of a host's circuitRF uses `dc`,
+  which every release has, and `simulate` is asked of its `tools/list` first.
+- **The panel's run object stays, and only its `Run()` is elsewhere.** Validation, refusals, Stop and Pause are the local object's; `OptimizationRun.Adopt` gives it
+  the result, so Snap and polish and Sensitivity work from a result that was made on a host. The five copies of the pause gate became `RunHold`.
+- **Options travel as the options record, not as flags.** The panel has unsaved values no flag can spell. `RunWire` serialises the records themselves, so a new field needs no
+  change there. A cube inside a point's `GoalValues` is left out: only the run that made the point reads it.
+- **The history is complete after a lost connection because progress is data in the kept output**, read again from the last line. The curves are a file instead, and may skip.
+- **macOS has no `flock`, `setsid`, `free` or `nproc`, and no `/proc`.** `lib.sh` writes stand-ins for the run. A job's processes are found by parent, since
+  there is no session to ask for. `caffeinate` keeps the Mac awake while a run is going, not before one arrives.
+- **A child that only sleeps must not hold the lock.** The supervisor's last `sleep 60` had inherited it, so removing a finished run's folder waited out its full
+  three seconds, at the end of every run.
+- **Several installed copies on one host: the newest by time, not the first by name.** A shell's glob sorts by name, which put the oldest first.
+
 ## ABL import and export: nets from names, and what a file does not say (brief ABL-1, 2026-12-15)
 
 Facts and their evidence are in `docs/design/abl-interchange.md`. What was learned building it:

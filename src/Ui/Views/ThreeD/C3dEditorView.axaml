@@ -357,7 +357,7 @@
                     <mi:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18"/>
                 </Button>
                 <!-- brief-em3d-145 R-em3d145-9 — the computer it is solved on, when that is not this one. -->
-                <shared:RunHostButton Applies="{Binding ViewModel.CanRunOnHost}"/>
+                <shared:RunHostButton Work="{Binding ViewModel.HostWork}"/>
                 <!-- brief-dfr36-1 R-dfr36-1-1 — the active setup's mesh with no solve. Greyed in place, with the reason, on a setup with
                      no Gmsh mesh; it is stopped from its progress row in the Messages panel, as a run is. -->
                 <Button IsVisible="{Binding ViewModel.IsEditable}" Command="{Binding ViewModel.MeshActiveCommand}"

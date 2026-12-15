@@ -203,6 +203,20 @@ internal static class ToolCatalog
     private static readonly ToolOption Set = new("set", "--set", OptKind.StrRepeat,
         "Override a global variable, as name=expr. Applied before elaboration.");
 
+    /// <summary>brief-em3d-145, 146 — a run made by another computer. Every kind of run takes them, so the words fit each.</summary>
+    private static readonly ToolOption[] HostOptions =
+    [
+        new("host", "--host", OptKind.Str,
+            "Make the run on a remote host over ssh: a saved host's name, what is typed after ssh, or local for this computer. Default: what "
+          + "Settings > Remote says for this kind of run. The files land where a run here puts them. A host without the solver or the circuitRF a run needs "
+          + "refuses it at once. With dryRun an EM run reports the host's memory and queue and sends nothing. A lost connection does not end the run: "
+          + "'remote action=collect' brings it back."),
+        new("hostIgnoreUnknown", "--host-ignore-unknown", OptKind.Flag,
+            "Run although the host's circuitRF, being another version, does not know settings this design uses: the refusal named them. They are left out."),
+        new("sendKit", "--send-kit", OptKind.StrRepeat,
+            "Copy this process kit's files, those the run reads, to the host, by the name the refusal gave. Ask the person first: the kit's licence may not allow it."),
+    ];
+
     /// <summary>brief-sdl-6 R-sdl6-1 / D5 — the run-wide model switch and the solve limit, on every circuit run.</summary>
     private static readonly ToolOption[] EmOptions =
     [
@@ -293,7 +307,7 @@ internal static class ToolCatalog
         new("output",       "-o",             OptKind.Path,    "The result .npy; default <design>.yield.npy beside the design. With trial: that trial's results."),
         new("corners",      "--corners",      OptKind.StrList, "Run at each of these enabled corners (the statistics line's corners= otherwise), process draws off there; result.corners."),
         // brief-sdl-7 D8: a trial count of EM solves is refused; em=off runs the trials by circuit models.
-        EmOptions[0],
+        EmOptions[0], .. HostOptions,
     ];
 
     private const string OneHost = "Default: the host 3D EM runs use, or the only one saved.";
@@ -557,22 +571,32 @@ internal static class ToolCatalog
             "analysis",
             "Which analysis to run.",
             [
+                // brief-em3d-146: the `simulate` verb — the whole bench, as the window's Simulate runs it.
+                new("simulate", ["simulate"],
+                    [new("path", true, "The .cnl or .csch to run.")],
+                    [Analysis, Set, Output, All, .. Narrowing, .. EmOptions, .. HostOptions,
+                     new("source", "--source", OptKind.Path, "The schematic a .cnl was extracted from: an analysis run by EM finds its layout from it."),
+                     new("dryRun", "--dry-run", OptKind.Flag, "Elaborate and size the run, and solve nothing: result.simulate.Estimate has the nodes, the points and the memory, "
+                       + "or no memory where only the solve can tell.")],
+                    "Every enabled analysis of a bench, or the one name= says, into one result with the measure lines evaluated across all of them: what "
+                  + "Simulate does in the window. Writes results/<name>.npy where the window would, or output. result.simulate has the status, "
+                  + "each analysis's convergence, the notes and the warnings."),
                 // `-a` names the analysis, as for hb; without it, the first enabled S-parameter chain.
                 // `--set` it reads, through hb's own override path.
                 new("sparam", ["sparam"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, .. Narrowing, .. EmOptions,
+                    [Analysis, Set, Output, .. Narrowing, .. EmOptions, .. HostOptions,
                      new("freq", "--freq", OptKind.Str, "Frequency sweep as start:stop:step (1GHz, 100MHz, 1e9).")],
                     "S-parameters. -o writes a Touchstone (.s1p … .s99p) or the cubes (.npy, .mat, .txt); "
                   + "an extension naming neither is refused."),
                 // DcSettingsFrom's own three knobs rather than HB's, and the same `--set`.
                 new("dc", ["dc"],
                     [new("path", true, "The .cnl to run.")],
-                    [Set, .. Narrowing, .. DcOptions, .. EmOptions],
+                    [Set, .. Narrowing, .. DcOptions, .. EmOptions, .. HostOptions],
                     "DC operating point."),
                 new("hb", ["hb"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions],
+                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions, .. HostOptions],
                     "Harmonic balance. Runs the parametric sweep when one wraps it."),
                 // The `env` verb: a MOD_Source's modulated signal through the circuit. Its waveforms and spectrum stay
                 // out of the default document (JsonRun.InlineCubeLimit); all, only or group bring them in.
@@ -596,12 +620,12 @@ internal static class ToolCatalog
                   + "so y=real rather than db10, and its branch axis is named after the IProbes. 'reference simulations' lists every cube."),
                 new("lp", ["lp"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions],
+                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions, .. HostOptions],
                     "Loadpull over the directive's Gamma grid. The default result is one row per grid point "
                   + "plus the shape; ask for the cubes with all, only or group."),
                 new("lpp", ["lpp"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions],
+                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions, .. HostOptions],
                     "Loadpull pursuit: searches for the MXP and MXE terminations. Returns the optima and the "
                   + "result's shape; ask for the cubes with all, only or group."),
                 // brief-sar-9: the `fields` verb — an EM block's per-port fields recombined by the circuit, no EM run.
@@ -648,7 +672,7 @@ internal static class ToolCatalog
                 // brief-trn-1: the `tran` verb — the native transient analysis.
                 new("tran", ["tran"],
                     [new("path", true, "The .cnl or .csch whose transient (type=tran) analyses to run.")],
-                    [Analysis, Set, Output, All,
+                    [Analysis, Set, Output, All, .. HostOptions,
                      new("stop",   "--stop",   OptKind.Str, "End time, s, replacing the directive's Stop."),
                      new("step",   "--step",   OptKind.Str, "Output grid spacing, s, replacing the directive's Step."),
                      new("method", "--method", OptKind.Str, "trap or gear2, replacing the directive's Method."),
@@ -662,7 +686,7 @@ internal static class ToolCatalog
                 // brief NZ-9: the `osc` verb — harmonic balance with the fundamental an unknown, at the circuit's OscProbe.
                 new("osc", ["osc"],
                     [new("path", true, "The .cnl or .csch whose oscillator (type=osc) analysis to run.")],
-                    [Analysis, Set, Output,
+                    [Analysis, Set, Output, .. HostOptions,
                      new("fguess", "--fguess", OptKind.Str, "Where the start-up search is centred, in the directive's Unit, replacing its Fguess."),
                      new("maxHarm", "--maxharm", OptKind.Str, "Harmonics of the oscillation, replacing the directive's MaxHarm."),
                      new("tol", "--tol", OptKind.Str, "Harmonic-balance tolerance in amperes, replacing the directive's Tol."),
@@ -684,7 +708,7 @@ internal static class ToolCatalog
                 // asks for each iteration too.
                 new("optimize", ["opt"],
                     [new("path", true, "The .csch or .cnl whose tune, goal and optimize lines to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("algorithm",  "--algorithm",  OptKind.Str,     "An algorithm id for this run (reference optimizers lists them)."),
                      MaxIter,
                      new("maxEvals",   "--max-evals",  OptKind.Integer, "Evaluation limit for this run."),
@@ -732,7 +756,7 @@ internal static class ToolCatalog
                 // brief-yield-6 R-ya6-6: `yield corners`, the same verb's fourth noun.
                 new("corners", ["yield", "corners"],
                     [new("path", true, "The .csch or .cnl whose corner lines, goals and statistics line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("corners",  "--corners",  OptKind.StrList, "Only these enabled corners."),
                      new("mc",       "--mc",       OptKind.Flag,    "A Monte Carlo (a yield, with a yield goal) at each corner instead of one evaluation; result.corners.yields."),
                      new("generate", "--generate", OptKind.Str,     "Return the corners a cross product makes instead of running, e.g. \"axis=tt,ss;temp=-40,25,85;Vdd=3.0,3.6\" "
@@ -746,7 +770,7 @@ internal static class ToolCatalog
                 // iteration (iteration, best yield, simulations).
                 new("center", ["yield", "center"],
                     [new("path", true, "The .csch or .cnl whose opt=1 ranges, tolerances, use=yield|both goals and center line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("algorithm", "--algorithm", OptKind.Str,     "The search: " + string.Join(", ", CircuitRF.Core.Design.OptimizerAlgorithms.ForNoisyObjective) + " (default cmaes)."),
                      new("trials",    "--trials",    OptKind.Integer, "M, the common trials every candidate is scored on (default 200)."),
                      new("verify",    "--verify",    OptKind.Integer, "Fresh trials the start and the best point are each verified on (default 1000)."),
@@ -771,7 +795,7 @@ internal static class ToolCatalog
                 // brief-yield-14 R-ya14-8: `yield doe`, the same verb's sixth noun. A progress notification per batch of runs.
                 new("doe", ["yield", "doe"],
                     [new("path", true, "The .csch or .cnl whose opt=1 ranges (or stat=1 tolerances), goals, measures and doe line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("design",     "--design",     OptKind.Str,     "full2 (default; at most 10 factors), frac (fractional factorial), pb (Plackett-Burman: screen many factors in 12, 20 or 24 runs) or ccf (face-centred central composite: a quadratic model)."),
                      new("resolution", "--resolution", OptKind.Integer, "frac: 4 (default) or 5."),
                      new("factors",    "--factors",    OptKind.Str,     "opt (default: the opt=1 entries over their ranges) or stat (the stat=1 entries at nominal +- k sigma)."),
@@ -789,7 +813,7 @@ internal static class ToolCatalog
                 // brief-sens-1 R-sens1-7: `yield sens`, the same verb's seventh noun. A progress notification per batch.
                 new("sensitivity", ["yield", "sens"],
                     [new("path", true, "The .csch or .cnl whose tunables, tolerances, goals, measures and sensitivity line to run.")],
-                    [Set, EmOptions[0],
+                    [Set, EmOptions[0], .. HostOptions,
                      new("factors",   "--factors",   OptKind.Str,     "all (default: every tunable — at +-k sigma when it has a tolerance, at +-step otherwise), stat (the stat=1 entries) or opt (the opt=1 entries, at +-step of their value)."),
                      new("step",      "--step",      OptKind.Str,     "The +- step of a value with no tolerance, as a percent of its value (default 1%). A phase steps +-1 deg."),
                      new("sigma",     "--sigma",     OptKind.Number,  "k: a toleranced value steps +-k sigma through its own distribution (default 1)."),
@@ -882,11 +906,7 @@ internal static class ToolCatalog
                        + "are held to it: one reaching it is stopped and the run refused, writing nothing. A planar run's size "
                        + "is checked against it before anything is filled. Default: this machine's memory; a run started "
                        + "with force past its size check keeps none."),
-                     new("host", "--host", OptKind.Str,
-                         "Solve a 3D setup on a Linux host over ssh: a saved host's name, what is typed after ssh, or local for this "
-                       + "computer. Default: what Settings > Remote says. Meshing with Gmsh and reading the results stay here, and the "
-                       + "files land where a run here puts them. With dryRun, the host's memory and queue are reported and nothing is sent. "
-                       + "A lost connection does not end the run: 'remote action=collect' brings it back."),
+                     .. HostOptions,
                      new("cores", "--cores", OptKind.Integer,
                          "How many Palace processes or solver threads this run may use: Settings ▸ Solvers ▸ Cores for this run only. "
                        + "Default: one per physical core; 'solver' says how many this machine has, and more than that is refused. Each "
@@ -2257,13 +2277,13 @@ internal static class ToolCatalog
                     [new("capability", "--capability", OptKind.Str,
                          "gpu: also ask whether Palace solves on a GPU (a one-element solve, so only when asked)."),
                      new("host", "--host", OptKind.Str,
-                         "Ask a Linux host instead of this computer: a saved host's name, or what is typed after ssh.")], ""),
+                         "Ask a remote host instead of this computer: a saved host's name, or what is typed after ssh.")], ""),
             ]),
 
-        // brief-em3d-145 — Linux computers EM runs are sent to over SSH. Each action is the CLI's own noun. Nothing here needs, or runs,
+        // brief-em3d-145 — the remote computers runs are sent to over SSH. Each action is the CLI's own noun. Nothing here needs, or runs,
         // a command with administrator rights: 'check' prints those for the person.
         new("remote",
-            "Linux computers 3D EM runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
+            "The remote computers (Linux or macOS) runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
           + "that are there. To set up a host read 'reference remote-host', call action=check, apply what it lists, and call it again "
           + "until it is clean. Ask the person before any command check marks as needing administrator rights, before anything that "
           + "touches the SSH server, keys or accounts, and before stopping or removing a run you did not start.",

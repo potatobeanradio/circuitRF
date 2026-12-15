@@ -71,6 +71,7 @@ public static class Em3dCollect
         string? Some(string key) => O(key) is { Length: > 0 } v ? v : null;
         try
         {
+            if (record.Options.ContainsKey("key")) return HostEmRun.Collect(request ?? new RemoteRunRequest(record.Host) { Collect = record, Work = record.Work }, control, ct);
             var setup = EmSetupPersistence.Deserialize(record.SetupText);
             var target = new EmRunTarget
             {

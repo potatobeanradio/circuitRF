@@ -63,6 +63,7 @@ public sealed class RemotePalaceTests(ITestOutputHelper output) : IDisposable
         => string.Join('\n', File.ReadLines(snp).Where(l => !l.StartsWith('!')));
 
     [PalaceFact]
+    [Trait("Category", "Benchmark")]
     public void TheAnswerIsTheSame_ThroughCutsWhileSolvingAndWhileTheFieldsComeBack()
     {
         var here = Run(Workspace("here", fields: true), null);
@@ -104,6 +105,7 @@ public sealed class RemotePalaceTests(ITestOutputHelper output) : IDisposable
     }
 
     [PalaceFact]
+    [Trait("Category", "Benchmark")]
     public void FieldsCutShort_LeaveNoPartialFolder_AndTheResultsStand()
     {
         var control = new RunControl
@@ -120,6 +122,7 @@ public sealed class RemotePalaceTests(ITestOutputHelper output) : IDisposable
     }
 
     [PalaceFact]
+    [Trait("Category", "Benchmark")]
     public void CircuitRfClosedMidSolve_TheRunIsCollectedAsItWasSent()
     {
         var reference = Run(Workspace("reference"), null);

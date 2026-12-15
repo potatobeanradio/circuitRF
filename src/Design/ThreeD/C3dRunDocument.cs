@@ -116,6 +116,9 @@ public sealed class C3dRunInputs
         return new C3dRunInputs(C3dPersistence.SerializeForRun(document), [.. files.Values]);
     }
 
+    /// <summary><paramref name="document"/> with inputs hashed earlier.</summary>
+    internal static C3dRunInputs Of(C3dDocument document, IReadOnlyList<C3dRunInput> files) => new(C3dPersistence.SerializeForRun(document), files);
+
     /// <summary>These inputs with <paramref name="more"/>'s files added (a circuit's, for a circuit-driven thermal run).</summary>
     public C3dRunInputs With(C3dRunInputs more)
         => new(DocumentText, [.. Files.Concat(more.Files).GroupBy(f => f.Path, StringComparer.Ordinal).Select(g => g.First()).OrderBy(f => f.Path, StringComparer.Ordinal)]);
@@ -266,10 +269,10 @@ public static class C3dRunDocument
             ? full : rel.Replace(Path.DirectorySeparatorChar, '/');
     }
 
-    private static string Resolve(string stored, string? root)
+    internal static string Resolve(string stored, string? root)
         => Path.IsPathRooted(stored) || root is null ? stored : Path.GetFullPath(Path.Combine(root, stored.Replace('/', Path.DirectorySeparatorChar)));
 
-    private static C3dRunDocument.Manifest? ReadManifest(string runDirectory)
+    internal static C3dRunDocument.Manifest? ReadManifest(string runDirectory)
     {
         string f = InputsPathIn(runDirectory);
         if (!File.Exists(f)) return null;

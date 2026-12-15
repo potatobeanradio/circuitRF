@@ -32,7 +32,12 @@ namespace CircuitRF.Engine;
 /// stage change ignores it; a progress row shows it after the stage. Cleared by every new stage.</param>
 public sealed record RunProgress(
     string Stage, long Completed, long Total, long StageCompleted = 0, long StageTotal = 0,
-    string StageUnit = "", string StageDetail = "");
+    string StageUnit = "", string StageDetail = "")
+{
+    /// <summary>The run's own account of itself, where it has one beyond these numbers: an optimization's best values, a yield's
+    /// trials. For a circuitRF that shows the run from another computer (brief-em3d-146).</summary>
+    public System.Text.Json.Nodes.JsonObject? Data { get; init; }
+}
 
 /// <summary>
 /// brief-dfr27-5 R-dfr27-5-3 — one sentence a run has to say, the moment it is known: a note (the run explaining itself) or a
@@ -122,7 +127,7 @@ public sealed class RunControl
     public Action<RunNote>? Notes { get; init; }
 
     /// <summary>Total leaf work units for the WHOLE run, across every analysis. 0 = indeterminate.</summary>
-    public long Total { get; init; }
+    public long Total { get; set; }
 
     /// <summary>
     /// Floor on how often an observation is actually delivered. A 20,000-point sweep completing in
@@ -256,6 +261,17 @@ public sealed class RunControl
     /// longer one. The outer loop reads the stop and stops adding POINTS; the inner one always runs
     /// the point it was given to completion.</para>
     public RunControl Child() => new() { Token = Token, Total = Total };
+
+    /// <summary>Shows progress made elsewhere as this run's own: a host's, which counts there.</summary>
+    public void Show(RunProgress p)
+    {
+        Total = p.Total;
+        Interlocked.Exchange(ref _completed, p.Completed);
+        Interlocked.Exchange(ref _stageCompleted, p.StageCompleted);
+        Interlocked.Exchange(ref _stageTotal, p.StageTotal);
+        (_stage, _stageUnit, _stageDetail) = (p.Stage, p.StageUnit, p.StageDetail);
+        ReportNow();
+    }
 
     private void ReportNow() => ReportNow(Completed);
 
