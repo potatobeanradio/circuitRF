@@ -119,42 +119,41 @@
                           Click="OnCloseClick"/>
             </Grid>
 
-            <!-- Frequency — committed on Enter, snapped to nearest data point;
+            <!-- Frequency — label + box on one row; committed on Enter, snapped to nearest data point;
                  hidden for contour and spectrum markers -->
-            <StackPanel Orientation="Horizontal" Spacing="10">
-                <StackPanel Spacing="3" IsVisible="{Binding ShowFrequencyField}">
-                    <TextBlock Text="{Binding FreqUnitLabel, StringFormat='Frequency ({0})'}"
-                               Classes="label"/>
-                    <TextBox x:Name="FreqTextBox"
-                             Text="{Binding FreqDisplayText}"
-                             Width="120"
-                             HorizontalAlignment="Left"
-                             KeyDown="OnFreqTextBoxKeyDown"/>
-                </StackPanel>
+            <Grid ColumnDefinitions="Auto,8,*" IsVisible="{Binding ShowFrequencyField}">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding FreqUnitLabel, StringFormat='Frequency ({0})'}"
+                           Classes="label"/>
+                <TextBox Grid.Column="2"
+                         x:Name="FreqTextBox"
+                         Text="{Binding FreqDisplayText}"
+                         KeyDown="OnFreqTextBoxKeyDown"/>
+            </Grid>
 
-                <!-- Same as: sit at another marker's frequency and go where it goes (discussion #125). The closed box has
-                     the name alone; the list says which trace each marker is on. -->
-                <StackPanel Spacing="3" IsVisible="{Binding ShowSameFrequency}">
-                    <TextBlock Text="Same frequency as" Classes="label"/>
-                    <ComboBox x:Name="SameFrequencyBox"
-                              ItemsSource="{Binding SameFrequencyItems}"
-                              SelectedItem="{Binding SameFrequency}"
-                              IsEnabled="{Binding CanPickSameFrequency}"
-                              Width="90" MinWidth="0" HorizontalAlignment="Left"
-                              ToolTip.Tip="Keep this marker at another marker's frequency. Move this one yourself and it lets go.">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SameFrequencyItem">
-                                <TextBlock Text="{Binding Label}" FontSize="10"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                        <ComboBox.SelectionBoxItemTemplate>
-                            <DataTemplate x:DataType="vm:SameFrequencyItem">
-                                <TextBlock Text="{Binding Name}" FontSize="10"/>
-                            </DataTemplate>
-                        </ComboBox.SelectionBoxItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-            </StackPanel>
+            <!-- Same as: sit at another marker's frequency and go where it goes (discussion #125) — label + box on one row.
+                 The closed box has the name alone; the list says which trace each marker is on. -->
+            <Grid ColumnDefinitions="Auto,8,*" IsVisible="{Binding ShowSameFrequency}">
+                <TextBlock Grid.Column="0" Text="Same frequency as" Classes="label"/>
+                <ComboBox Grid.Column="2"
+                          x:Name="SameFrequencyBox"
+                          ItemsSource="{Binding SameFrequencyItems}"
+                          SelectedItem="{Binding SameFrequency}"
+                          IsEnabled="{Binding CanPickSameFrequency}"
+                          MinWidth="0" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Keep this marker at another marker's frequency. Move this one yourself and it lets go.">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SameFrequencyItem">
+                            <TextBlock Text="{Binding Label}" FontSize="10"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                    <ComboBox.SelectionBoxItemTemplate>
+                        <DataTemplate x:DataType="vm:SameFrequencyItem">
+                            <TextBlock Text="{Binding Name}" FontSize="10"/>
+                        </DataTemplate>
+                    </ComboBox.SelectionBoxItemTemplate>
+                </ComboBox>
+            </Grid>
 
             <!-- Data readout block — card-styled, read-only live values -->
             <Border Background="{DynamicResource SystemChromeLowColor}"
