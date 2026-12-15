@@ -221,6 +221,24 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public (Trace Trace, Marker Marker, PlotType PlotType)? DeltaReference { get; set; }
 
+        // ---- At another marker's frequency (discussion #125) -------------
+
+        /// <summary>
+        /// The id of the marker this one takes its frequency from, or null for none. <see cref="MarkerFollow"/> puts it at
+        /// its own trace's nearest sample on every link pass; an id no marker has any more leaves it where it is. A
+        /// hand-written <c>.cdd</c> may give the marker's name, which the first pass turns into its id.
+        /// </summary>
+        public string? FreqFrom { get; set; }
+
+        private string? _followedName;
+
+        /// <summary>The name of the marker this one is following now, for its box's <c>freq=</c> row; null when it follows
+        /// none, or the one it names is gone. Never saved.</summary>
+        public string? FollowedName { get => FreqFrom is null ? null : _followedName; set => _followedName = value; }
+
+        /// <summary>The user moved this marker themselves: it keeps the place they gave it.</summary>
+        public void StopFollowing() => (FreqFrom, _followedName) = (null, null);
+
         // ---- Display strings (no Trace access needed) -------------------
 
         public string MarkerString => Name;
@@ -263,6 +281,8 @@ namespace CircuitRF.Render.DataDisplay
         {
             Id                     = src.Id;
             DeltaTo                = src.DeltaTo;
+            FreqFrom               = src.FreqFrom;
+            FollowedName           = src.FollowedName;
             Name                   = src.Name;
             Index                  = src.Index;
             Freq                   = src.Freq;

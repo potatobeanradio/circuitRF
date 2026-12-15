@@ -216,6 +216,7 @@ public static class PlotConfigLoader
                     Id                     = Guid.TryParse(mc.Id, out var id) ? id : Guid.NewGuid(),
                     Name                   = mc.Name,
                     DeltaTo                = mc.DeltaTo,
+                    FreqFrom               = mc.FreqFrom,
                     MatrixFormat           = mc.MatrixFormat,
                     MatrixFormatImpedance  = mc.MatrixFormatImpedance,
                     Style                  = mc.Style,

@@ -26,6 +26,10 @@ public sealed class LinkDocument
 
     public LinkDocument(IReadOnlyList<Tab> tabs) => Tabs = tabs;
 
+    /// <summary>The markers the last link pass moved to their leader's frequency (<see cref="MarkerFollow"/>), for the
+    /// window to redraw. They are derived: nothing about them is an edit.</summary>
+    public List<MarkerSite> FollowedMarkers { get; } = [];
+
     /// <summary>
     /// The id and name of the trial selection as a link source (brief-ddl-4 R-ddl4-5). Not a marker: it is one per
     /// source FILE, so it resolves against each consumer's own source, and it never goes away. The name is reserved —

@@ -790,6 +790,11 @@ public sealed class MarkerConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DeltaTo { get; set; }
 
+    /// <summary>The id, or in a hand-written file the name, of the marker this one takes its frequency from
+    /// (<c>Marker.FreqFrom</c>); written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FreqFrom { get; set; }
+
     // For stability-circle markers: snapped world position.
     public float PositionStaticX { get; set; }
     public float PositionStaticY { get; set; }

@@ -31,6 +31,8 @@ public static class LinkResolve
     /// (brief-ddl-2 R-ddl2-3).</param>
     public static IReadOnlyList<Trace> Resolve(LinkDocument doc, IPlotDataSources sources, bool released = true)
     {
+        // Markers first: a trace may be pinned by a marker that itself sits at another's frequency.
+        MarkerFollow.Apply(doc);
         var graph = LinkGraph.Build(doc);
         var done  = new List<Trace>(graph.Order.Count);
         // Visibility first (brief-ddl-6 R-ddl6-5): it changes no data, so a trace whose shown state moved is handed
@@ -116,6 +118,9 @@ public static class LinkResolve
             SummaryResolve.Rebuild(plot, ds, ContourResolve.GroupFor(views, plot.SummaryLoadpullGroup));
             done.AddRange(plot.Traces.Where(x => x.IsSummaryColumn));
         }
+
+        // A trace that followed a link may have other samples now, under a leader or a follower on it.
+        if (graph.Order.Count > 0) MarkerFollow.Apply(doc);
 
         // Readouts last: they show sources as the traces they sit on now stand (brief-ddl-6 R-ddl6-3).
         ReadoutResolve.Apply(doc, sources);

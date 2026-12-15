@@ -295,6 +295,11 @@ source's id. A marker's coordinates come from the SAMPLE it sits on (`Trace.Mark
 nearest frequency index of a network trace, the position-resolved sample of a cube trace, the curve
 index of a family. Nothing re-derives a sample by comparing doubles with `==`.
 
+**A marker at another marker's frequency** (`Marker.FreqFrom`, saved only when set) is resolved in the same pass, by
+`MarkerFollow.Apply`, before the trace links and again after them. It is one-way, and a marker the user moves stops
+following. `LinkDocument.FollowedMarkers` lists what moved; it is kept apart from the returned traces because the
+window must take only those markers into the undo checkpoint, not their plots (`src/Ui/RESOLVED.md`).
+
 **Identity: links are by id, shown by name.** `Marker.Id` is saved (`MarkerConfig.Id`, always written;
 a file without one gets fresh ids, since nothing could have linked to them). The copy constructor and
 re-pointing a marker at another trace keep it; a paste makes a new marker and a fresh id. A link stores

@@ -217,7 +217,12 @@ public sealed partial class DisplayVariables
                          + (axisUnit.Length > 0 ? $" ({axisUnit})" : ", which has no unit") + $", not in {unit}.");
             sample = t.NearestSampleTo(value);
         }
-        bool Change() => t.PlaceMarkerAtSample(site.Marker, sample);
+        bool Change()
+        {
+            if (!t.PlaceMarkerAtSample(site.Marker, sample)) return false;
+            site.Marker.StopFollowing();   // put somewhere itself, it no longer sits where another marker is
+            return true;
+        }
         bool placed = _writer is { } w ? w.WriteMarker(site, Change) : Change();
         if (placed) return VariableSetResult.Ok;
         return new(VariableSetStatus.Refused, $"{name}'s trace has samples 0..{count - 1}.");

@@ -4595,6 +4595,17 @@ namespace CircuitRF.Render.DataDisplay
         public List<(string Text, bool Bold)> BuildMarkerBoxLines(Marker m, FreqUnit freqUnit,
             bool showFilePrefix = true, IReadOnlyList<Trace>? plotTraces = null, List<int>? coordinateIndices = null)
         {
+            var lines = MarkerBoxLines(m, freqUnit, showFilePrefix, plotTraces, coordinateIndices);
+            // A marker at another's frequency says whose, as a linked trace's label does: "freq=2.4 GHz @ m1".
+            if (m.FollowedName is { Length: > 0 } leader
+                && lines.FindIndex(l => l.Text.StartsWith("freq=", StringComparison.Ordinal)) is >= 0 and var row)
+                lines[row] = ($"{lines[row].Text} @ {leader}", lines[row].Bold);
+            return lines;
+        }
+
+        private List<(string Text, bool Bold)> MarkerBoxLines(Marker m, FreqUnit freqUnit,
+            bool showFilePrefix, IReadOnlyList<Trace>? plotTraces, List<int>? coordinateIndices)
+        {
             if (m.Unavailable) return [(m.MarkerString, true), ("No visible samples", false)];
             // A FREELY-PLACED MARKER READS ITS OWN POSITION, in the two spellings that position has
             // on a Γ plane: the reflection coefficient and the impedance it stands for. There is no

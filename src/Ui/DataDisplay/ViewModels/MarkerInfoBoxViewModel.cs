@@ -82,6 +82,7 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
         double beforeFrequency = Marker.Freq;
         var beforePosition = Marker.PositionStatic;
         var beforeFunction = Marker.Function;
+        string? beforeFreqFrom = Marker.FreqFrom;
         var resolved = DisplayMarker;
         if (resolved.Unavailable) return false;
         Marker.Freq = resolved.Freq;
@@ -94,11 +95,12 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
         }
         if (beforeFunction is MarkerFunction.Minimum or MarkerFunction.Maximum)
             Marker.Function = MarkerFunction.Normal;
+        if (beforeFrequency != Marker.Freq || beforePosition != Marker.PositionStatic) Marker.StopFollowing();
         double afterFrequency = Marker.Freq;
         var afterPosition = Marker.PositionStatic;
         if (beforeFrequency != afterFrequency || beforePosition != afterPosition || beforeFunction != Marker.Function)
             Container.PushUndoCommand(new MoveMarkerFrequencyCommand(this, beforeFrequency, beforePosition,
-                afterFrequency, afterPosition, beforeFunction, Marker.Function));
+                afterFrequency, afterPosition, beforeFunction, Marker.Function, beforeFreqFrom));
         OnMarkerMoved();
         return true;
     }
@@ -164,6 +166,8 @@ public partial class MarkerInfoBoxViewModel : CanvasBoxViewModel
             Id                     = marker.Id,
             Name                   = marker.Name,
             DeltaTo                = marker.DeltaTo,
+            FreqFrom               = marker.FreqFrom,
+            FollowedName           = marker.FollowedName,
             Style                  = marker.Style,
             MatrixFormat           = marker.MatrixFormat,
             MaximumFractionDigits  = marker.MaximumFractionDigits,

@@ -43595,3 +43595,13 @@ stays: it is held back for v2, not replaced. **Ctrl/⌘+O stays on Open Workspac
 Open File… briefly and moved back, because opening a workspace is what users do most; Open File… has no
 shortcut. `FileMenuRestructureTests` pins the new band; `OpenFileMenuTests.CtrlO_IsOpenWorkspace` pins the
 gesture.
+
+## A marker at another marker's frequency: the checkpoint takes the marker, not the plot
+
+A followed TRACE is absorbed into its plot's edit checkpoint whole (`AfterLinksFollowed`), because following is not an
+edit. Doing the same for a followed MARKER breaks undo: leader and follower are usually on one plot, so the leader's
+own drag would be absorbed with it and could not be undone. `CheckpointFollowedMarkers` therefore patches only the
+follower's place and leader id into the checkpoint, and it runs before any redraw is requested, since a redraw reports
+a content change. The plot being edited is exempt, so making the link and the move it causes are one step.
+`MarkerFollowTests.DraggingTheLeader_TakesItsFollowers_AndUndoTakesThemAllBack` holds it, with one follower on the
+leader's plot and one on another.

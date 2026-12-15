@@ -447,6 +447,7 @@ internal static class RenderDataDisplay
         => tab.Plots.Any(p => p.Traces.Any(t =>
                t.CubeSlice.Any(s => s.Link is not null || s.LinkName is not null)
                || t.ShownBy is not null
+               || t.Markers.Any(m => m.FreqFrom is not null)   // a marker at another's frequency (discussion #125)
                || (t.Expression is { } e && LinkGraph.OperandNames(e).Count > 0)))
            || (tab.Controls ?? []).Any(c => c is ReadoutControl);
 

@@ -57,6 +57,19 @@ public partial class DataDisplayViewModel
     /// </summary>
     internal void RebaseEditHistory() => _editCheckpoint = SavedForms();
 
+    /// <summary>Takes where <paramref name="markers"/> are now into <paramref name="c"/>'s checkpoint, and nothing else of
+    /// the plot: they followed another marker, which is not an edit of theirs.</summary>
+    private void CheckpointFollowedMarkers(PlotContainerViewModel c, IReadOnlyCollection<Marker> markers)
+    {
+        if (!_editCheckpoint.TryGetValue(c, out var form)
+            || JsonSerializer.Deserialize<PlotContainerConfig>(form, JsonOpts) is not { } was) return;
+        var now = BuildPlotContainerConfig(c, "", Library).Traces.SelectMany(t => t.Markers).ToDictionary(m => m.Id ?? "");
+        foreach (var mc in was.Traces.SelectMany(t => t.Markers))
+            if (mc.Id is { } id && markers.Any(m => m.Id.ToString("D") == id) && now.TryGetValue(id, out var at))
+                (mc.Freq, mc.PositionStaticX, mc.PositionStaticY, mc.FreqFrom) = (at.Freq, at.PositionStaticX, at.PositionStaticY, at.FreqFrom);
+        _editCheckpoint[c] = JsonSerializer.Serialize(was, JsonOpts);
+    }
+
     /// <summary>
     /// Records whatever changed in the plots since the last checkpoint as one undo step. A plot that
     /// was added or removed is not an edit here: those have commands of their own.

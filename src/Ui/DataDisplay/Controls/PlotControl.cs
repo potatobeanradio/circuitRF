@@ -2141,7 +2141,11 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                         var mCols   = TableRenderer.BuildColumns(_plot);
                         var mValCol = mCols.FirstOrDefault(c => c.Kind == TableColKind.TraceValue && c.FirstTraceIndex == mti);
                         if (mValCol != null && hitResult.RowIndex >= 0 && hitResult.RowIndex < mValCol.XValues.Length)
-                            _tableDraggingMarker.Freq = mValCol.XValues[hitResult.RowIndex];
+                        {
+                            double x = mValCol.XValues[hitResult.RowIndex];
+                            if (_tableDraggingMarker.Freq != x) _tableDraggingMarker.StopFollowing();
+                            _tableDraggingMarker.Freq = x;
+                        }
                     }
 
                     if (traceChanged)
@@ -2208,6 +2212,10 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             // ---- Marker symbol drag ----
             if (_draggingMarker is not null && _draggingTrace is not null)
             {
+                // A marker at another's frequency lets go when it is dragged, so a click that slips a pixel is not a drag.
+                if (_draggingMarker.FollowedName is not null
+                    && Math.Abs(current.X - _dragStartScreen.X) <= 4 && Math.Abs(current.Y - _dragStartScreen.Y) <= 4) return;
+                _draggingMarker.StopFollowing();
                 if (_draggingMarker.Function is MarkerFunction.Minimum or MarkerFunction.Maximum)
                 {
                     var resolved = _plot.ResolveMarker(_draggingTrace, _draggingMarker);
@@ -3203,6 +3211,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     PlotChanged?.Invoke(this, EventArgs.Empty);
                 },
                 linkTargets: ContainerProvider?.Invoke()?.LinkTargetsFor(marker),
+                frequencySources: ContainerProvider?.Invoke()?.FrequencySourcesFor(marker),
+                setFrequencySource: id => ContainerProvider?.Invoke()?.SetSameFrequencyAs(marker, id),
                 onSnapToggled: () =>
                 {
                     InvalidateVisual();
