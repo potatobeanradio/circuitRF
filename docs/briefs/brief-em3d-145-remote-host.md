@@ -2,11 +2,15 @@
 
 **Tag:** `R-em3d145-n`
 **Design:** `docs/design/em-3d.md` §7.3 (the *Remote host* row) and §7.5. Discussion #124.
-**Area:** a new `src/Design/Em3d/Remote/`; `src/Design/Em3d/PalaceRunner.cs` (`IPalaceRunner`), `src/Design/Em3d/Wsl/` (what
-it shares), `src/Design/Em3d/PalaceRun.cs` (`RunProcess`), `src/Design/Em3d/OpenEmsRun.cs` (`RunPort`),
-`src/Design/Em3d/SolverDiscovery.cs`, the three legs under `src/Design/Em3d/Solvers/`, `src/Cli`'s `em` and `solver` verbs,
-and `src/Ui/Views/Dialogs/Em3dSolverSettingsView.axaml`.
-Findings go in `src/Design/RESOLVED.md` and, for the Settings page, `src/Ui/RESOLVED.md`.
+**Followed by:** `brief-em3d-146-remote-circuitrf.md`, which runs circuit simulation, planar EM and thermal on the same
+hosts. The connection, the saved hosts and the Settings page are built here and shared, so nothing in them is about 3D EM.
+**Area:** a new `src/Design/Remote/` (the hosts, the connection, staging, the supervisor);
+`src/Design/Em3d/PalaceRunner.cs` (`IPalaceRunner`), `src/Design/Em3d/Wsl/` (what it shares),
+`src/Design/Em3d/PalaceRun.cs` (`RunProcess`), `src/Design/Em3d/OpenEmsRun.cs` (`RunPort`),
+`src/Design/Em3d/SolverDiscovery.cs`, the three legs under `src/Design/Em3d/Solvers/`, `src/Cli`'s `em` and `solver`
+verbs, a new `src/Ui/Views/Dialogs/RemoteSettingsView.axaml`, `SettingsView.Topics.cs`, and `Em3dSolverSettingsView.axaml`
+(what it shows while a host is chosen). Findings go in `src/Design/RESOLVED.md` and, for the Settings page,
+`src/Ui/RESOLVED.md`.
 
 Three milestones, each shippable alone: **M1** the host, the SSH layer and Palace; **M2** EMerge; **M3** openEMS.
 
@@ -36,9 +40,11 @@ probes read every half second and the `ABORT` file written when they have decaye
 
 ## Decisions made
 
-**D1. The host is a place, not a solver setting.** One choice, *This computer* or a named host, applies to all three
-solvers. It is per user, stored with the application's preferences. It is never written to a `.c3d` or a `.cem`: those
-travel to people who do not have that host, and a result does not depend on where it was computed.
+**D1. The host is a place, not a solver setting.** A host is saved once and any kind of work can be sent to it. Each kind
+of work has one choice, *This computer* or a saved host. 3D EM is the one kind this brief adds, and its choice applies to
+Palace, EMerge and openEMS alike; brief 146 adds circuit simulation, planar EM and thermal. Hosts and choices are per
+user, stored with the application's preferences. They are never written to a `.c3d` or a `.cem`: those travel to people
+who do not have that host, and a result does not depend on where it was computed.
 
 **D2. circuitRF runs the `ssh` already on the computer, and holds no credential.** No SSH library and no new dependency.
 The host is what the user would type after `ssh`: an alias from their SSH configuration, or `user@host`. Port, key, jump
@@ -60,7 +66,7 @@ lost connection leaves nothing running on someone else's workstation.
 
 **D6. A lost connection fails the run, and says so.** The message names the host, how long the run had gone, and that the
 solver was stopped. Sleeping the computer for more than two minutes does the same. Keeping a run going and attaching to it
-again is a later brief; D5's supervisor is where it would be added.
+again is brief 146's M3, built on D5's supervisor.
 
 **D7. Automatic never picks a host.** A solve goes to another computer only because the user chose it.
 
@@ -69,7 +75,9 @@ again is a later brief; D5's supervisor is where it would be added.
 - **R-em3d145-1 The session.** Lift what the subsystem code asks of a Linux system into one interface: run a command and
   read it, start a supervised program, send files, list files with sizes, bring files back as one `tar` stream, cores,
   available memory. `WslSession` and the new `SshSession` both implement it, and discovery, the MPI launcher search and the
-  field stream are written once against it. The subsystem keeps its share-copy fallback.
+  field stream are written once against it. The subsystem keeps its share-copy fallback. `SshSession`, the saved hosts, the
+  quoting, the staging and the supervisor live in `src/Design/Remote/` and name no solver; only the 3D runners know Palace,
+  EMerge or openEMS.
 - **R-em3d145-2 Quoting.** Unlike `wsl.exe --exec`, `ssh` joins its arguments with spaces and hands the result to the remote
   login shell. One function builds the remote command, single-quoting every argument. A host beginning with `-` is
   refused, and `--` goes before the destination.
@@ -86,15 +94,25 @@ again is a later brief; D5's supervisor is where it would be added.
   the memory **available** on the host, since others may be using it, and the sentence names the host. The supervisor ends
   the run when the host's available memory or the staging volume's free space falls below the floors a local run is held to.
   A remote solve does not count against the solves running on this computer (`ActiveSolves`).
-- **R-em3d145-8 Settings.** At the top of the Solvers page, above the solvers: **Run 3D EM on**, a list of *This computer*,
-  the saved hosts, and *Add host…*. Adding asks for one thing, the host, and a **Test** button that reports in one line each:
-  connected, cores and memory, and which solvers were found with their versions. A saved host can be tested again or
-  removed. With a host chosen, each solver's status line describes the one on the host, and its path, location and install
-  controls are greyed, since they describe this computer. Nothing on the page moves when the choice changes.
+- **R-em3d145-8 Settings ▸ Remote.** One new topic, after *Solvers*, holds everything about running elsewhere. It has two
+  parts, and a user with no host sees only *Add host…* and one line saying what a host is for.
+  - **Hosts.** A list of saved hosts with *Add host…*, *Test* and *Remove*. Adding asks for one thing, what would be typed
+    after `ssh`, with an optional name to show instead, and runs Test at once. Test fills in a small table for the selected
+    host: connected; cores and memory; then one line each for Palace, EMerge and openEMS, with the version or *not found*.
+    A line not found links to that solver's installation page. A failed connection is one of R-em3d145-11's sentences.
+  - **Run on.** One row per kind of work, each a list of *This computer* and the saved hosts. This brief adds the first row,
+    **3D EM (Palace, EMerge, openEMS)**; brief 146 adds three more below it. Every row starts at *This computer*. Removing a
+    host that a row uses puts the row back to *This computer*, and the confirmation says so.
+
+  The *Solvers* page stays about this computer. While 3D EM runs on a host, one line at its top says so and opens the Remote
+  page. Nothing on either page moves when a choice changes, and Test never blocks the window.
 - **R-em3d145-9 Say where.** The solve stage, the run's first note and the result's provenance name the host:
-  `solving (Palace on lab-box)`. The 3D EM panel shows the host beside its Simulate button when it is not *This computer*.
+  `solving (Palace on lab-box)`. The 3D EM panel shows the host beside its Simulate button when it is not *This computer*;
+  clicking it opens Settings ▸ Remote.
 - **R-em3d145-10 CLI.** `circuitrf em … --host <host>` runs there and `--host local` runs here, either one overriding the
-  setting. `circuitrf solver list --host <host>` reports what Test does. `--dry-run` checks the host and stages nothing.
+  setting. `--host` takes a saved host's name or what would be typed after `ssh`, and brief 146 gives the circuit verbs
+  the same flag with the same meaning. `circuitrf solver list --host <host>` reports what Test does. `--dry-run` checks
+  the host and stages nothing.
 - **R-em3d145-11 Refusals.** Each of these has its own sentence with the action that fixes it: no `ssh` program; host not
   found or not answering; host key unknown or changed; authentication would have prompted; not 64-bit Linux; solver not
   found; solver version not supported; not enough memory; staging folder not writable or full.
@@ -124,8 +142,9 @@ again is a later brief; D5's supervisor is where it would be added.
 ## Docs
 
 - **R-em3d145-19** `em-3d.md` §7.3 and §7.5 say what was built and that it covers all three solvers. The user's 3D EM page
-  gains one section: set up a key, check that `ssh <host>` works in a terminal, add the host, Test, Simulate. `cli.md` gains
-  the flag. The Settings page's table gains the row.
+  gains a link to a new page, **Running on another computer**: set up a key, check that `ssh <host>` works in a terminal, add
+  the host, Test, choose it under *Run on*, Simulate. The page is general, so brief 146 adds to it. `cli.md` gains the flag.
+  The Settings page's table gains *Remote*.
 
 ## Gates
 
@@ -149,13 +168,13 @@ on any Linux or macOS machine with no network, as the fake `wsl.exe` does for th
 
 | # | Question | Default here |
 |---|---|---|
-| O1 | Should a lost connection stop the run, or leave it running to attach to later? | Stop it (D6). Attaching is its own brief. |
+| O1 | Should a lost connection stop the run, or leave it running to attach to later? | Stop it (D6). Brief 146 keeps its runs going and reattaches (its M3); a solver run could follow it there. |
 | O2 | Build all three milestones, or ship M1 and wait for feedback? | Ship M1, then M2 and M3. |
 
 ## Out of scope
 
-- Batch queues and multi-node clusters: a queue needs submit, wait and fetch, which is O1's later brief and more.
+- Batch queues and multi-node clusters: a queue needs submit, wait and fetch, which is more than reattaching.
 - Windows or macOS hosts. A Windows workstation is reachable when its Linux subsystem runs an SSH server of its own.
 - Installing a solver on the host, and meshing for Palace there.
 - Splitting one problem, or the points of a sweep, across several hosts.
-- Thermal and planar solves, which run inside circuitRF itself.
+- Circuit simulation, planar EM and thermal. circuitRF solves those itself, so they need circuitRF on the host: brief 146.
