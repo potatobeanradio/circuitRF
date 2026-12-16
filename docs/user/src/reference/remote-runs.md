@@ -98,6 +98,9 @@ change where runs go. *This computer* under **Run on** brings everything back.
 | 3D EM with EMerge or openEMS | The solver | Builds the model |
 | 3D EM with Palace | Palace | Builds the model. Makes the mesh too when the host has no [Gmsh](em-setup.html#install-3d-solvers) |
 
+**circuitRF does not have to be open on the host**, only installed: each run starts it without a window, and it closes when the run ends. A Windows host needs
+circuitRF for every kind of run, and does not run Palace.
+
 **You do not need the solver here.** Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem.
 
 When the host has circuitRF as well as the solver, and Gmsh for Palace, it makes the whole 3D run, model and mesh included, and this computer needs nothing. The run's first
