@@ -96,10 +96,9 @@ change where runs go. *This computer* under **Run on** brings everything back.
 | Planar EM | circuitRF | |
 | Thermal | circuitRF and Gmsh | |
 | 3D EM with EMerge or openEMS | The solver | Builds the model |
-| 3D EM with Palace | Palace | Builds the model and makes the mesh, with [Gmsh](em-setup.html#install-3d-solvers) |
+| 3D EM with Palace | Palace | Builds the model. Makes the mesh too when the host has no [Gmsh](em-setup.html#install-3d-solvers) |
 
-**You do not need the solver here.** Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem: Gmsh runs on
-Windows itself.
+**You do not need the solver here.** Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem.
 
 When the host has circuitRF as well as the solver, and Gmsh for Palace, it makes the whole 3D run, model and mesh included, and this computer needs nothing. The run's first
 line says which way it goes.
@@ -108,6 +107,22 @@ line says which way it goes.
 too, so a list of solves does not stop at the third while you are away.
 
 **Tuning** always runs here.
+
+### The mesh {#mesh}
+
+The host makes the mesh, and it stays there while the host solves on it. To look at it before the solve is done, use the buttons on the run's row in Messages, or
+on its row in Settings ▸ Remote:
+
+- **Job Status** asks the host how the run is doing, and whether its mesh is ready.
+- **Retrieve Mesh** copies the mesh here. It is greyed out until the host has made one. The button then reads **Plot Mesh**, and shows it in the 3D view.
+
+| Solver | Mesh |
+|---|---|
+| Palace, EMerge, thermal | Retrieved from the host |
+| openEMS | Its grid is worked out on this computer, so **Plot Mesh** is there from the start |
+| Planar EM | Made on this computer when you press **Plot Mesh**, and shown in the layout |
+
+A run on this computer has **Plot Mesh** too, from the moment its mesh is made. In a terminal: `circuitrf remote mesh <run>`.
 
 **The files.** What a run reads is sent, not the workspace: the netlist and the files it names, or the layout, its technology and the setup. Unsaved changes go as they are in
 the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them.

@@ -100,6 +100,14 @@ public partial class MessagesView : UserControl
     /// prompt SHOULD be pressable again — that is the user changing their mind, not a double
     /// click.</para>
     /// </summary>
+    private async void OnRunButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: MessageButton button }) return;
+        e.Handled = true;
+        try { await button.Invoke(); }
+        catch (Exception) { /* as below */ }
+    }
+
     private async void OnActionButtonClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Control { DataContext: MessageEntry { ActionInvoke: { } action } }) return;

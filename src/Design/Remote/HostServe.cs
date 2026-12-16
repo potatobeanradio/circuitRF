@@ -180,7 +180,9 @@ public sealed class HostServe
 
     private static HostAnswer Started(Em3dHostRun host, RemoteRunRequest request, HostCall call, Em3dRunService.RunLog log, RunControl? control, CancellationToken ct)
     {
-        HostAnswer? Unfit(string why) => call.Optional ? new(null, null) { Unfit = why } : null;
+        // A 3D run can also be sent solve by solve, which takes a host with sh.
+        bool other = call.Optional && !host.Status.IsWindows;
+        HostAnswer? Unfit(string why) => other ? new(null, null) { Unfit = why } : null;
         var app = HostApp.Find(host.Session, out string? none, ct);
         if (app is null) return Unfit($"{host.Host} has no circuitRF") ?? Refused(none! + " Install it there (Settings ▸ Remote), or run this on this computer.", log);
         if (call.Needs.Length > 0 && app.Tables.Runs.Count > 0 && !app.Tables.Runs.ContainsKey(call.Needs))
@@ -191,12 +193,12 @@ public sealed class HostServe
 
         var inputs = call.Inputs(host.Status.Rid);
         if (inputs.Refusals.Count > 0) return Unfit(string.Join(" ", inputs.Refusals).TrimEnd('.')) ?? Refused($"This run cannot go to {host.Host}. " + string.Join(" ", inputs.Refusals), log);
-        if (Kits(host, request, inputs, call.Optional, ct) is { } kit) return Unfit(kit) ?? Refused(kit, log);
+        if (Kits(host, request, inputs, other, ct) is { } kit) return Unfit(kit) ?? Refused(kit, log);
 
         string top = host.Status.WorkFolder.TrimEnd('/') + "/" + RemoteJob.KeyFor(call.Key) + "/files/" + In;
         var fit = new HostFit(app.Tables);
         var files = fit.Fit(inputs.Files(top));
-        if (call.Optional && fit.Gaps.Count > 0) return Unfit($"its circuitRF {app.Version} does not have {string.Join("; ", fit.Gaps.Select(g => g.What))}")!;
+        if (other && fit.Gaps.Count > 0) return Unfit($"its circuitRF {app.Version} does not have {string.Join("; ", fit.Gaps.Select(g => g.What))}")!;
         if (Lacking(host, request, call, app, fit, log) is { } lacks) return request.RunHere ? throw new OperationCanceledException() : Refused(lacks, log);
         if (app.Version != HostApp.Here) log.Notes.Add($"Ran on {host.Host} with circuitRF {app.Version} (this computer has {HostApp.Here}).");
 
@@ -242,7 +244,7 @@ public sealed class HostServe
             ["places"] = JsonSerializer.Serialize(places), ["fingerprint"] = host.Fingerprint, ["version"] = app.Version,
         });
         if (call.Estimates && call.Verb is null && !job.Joined && Estimate(host, job, call, app, more, arguments, top, control, ct) is { } large)
-            return call.Optional ? Unfit("the run is too large for it as it is")! : throw new RemoteRefusalException(large);
+            return other ? Unfit("the run is too large for it as it is")! : throw new RemoteRefusalException(large);
         return Follow(host, job, step, call, places, app.Version, log, control, ct);
     }
 
@@ -284,7 +286,7 @@ public sealed class HostServe
     {
         string named = host.Status.Conf.Value("kits_folder");
         if (named.StartsWith("~/", StringComparison.Ordinal)) named = host.Status.Home + named[1..];
-        return named.StartsWith('/') ? named : null;
+        return RemoteHost.Rooted(named) ? named.Replace('\\', '/') : null;
     }
 
     /// <summary>R-em3d146-14: the host's own copy of a kit when it has the same one, else a copy from here once the user has said it may go.</summary>
@@ -293,7 +295,7 @@ public sealed class HostServe
         string there = KitsFolder(host) ?? "";
         foreach (var kit in inputs.Kits)
         {
-            if (there.StartsWith('/'))
+            if (RemoteHost.Rooted(there))
                 foreach (string name in new[] { Path.GetFileName(kit.Folder), kit.Name }.Distinct())
                     if (SameKit(host.Session, kit.Folder, there.TrimEnd('/') + "/" + name, ct)) { inputs.KitIsThere(kit, there.TrimEnd('/') + "/" + name); goto next; }
             string allowed = request.Host.Destination + "|" + kit.Name;
@@ -321,7 +323,7 @@ public sealed class HostServe
     /// <summary>The same kit in the same version is the same files: each one's name and length.</summary>
     private static bool SameKit(SshSession session, string here, string there, CancellationToken ct)
     {
-        var run = session.Run(["sh", "-c", "cd \"$1\" 2>/dev/null || exit 1; find . -type f ! -path './.git/*' | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"${f#./}\"; done", "sh", there],
+        var run = session.Run(["sh", "-c", "cd \"$1\" 2>/dev/null || exit 1; find . -type f ! -path './.git/*' | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"${f#./}\"; done", "kit-files", there],
                               timeout: TimeSpan.FromMinutes(2), ct: ct);
         if (!run.Ok) return false;
         var theirs = run.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
@@ -470,7 +472,7 @@ public sealed class HostServe
             {
                 try
                 {
-                    var run = job.Link.Session.Run(["sh", "-c", "[ -f \"$1\" ] && cksum < \"$1\" | tr ' ' _ && echo && cat \"$1\"", "sh", job.FilesFolder + "/" + In + "/" + name], ct: _over.Token);
+                    var run = job.Link.Session.Run(["sh", "-c", "[ -f \"$1\" ] && cksum < \"$1\" | tr ' ' _ && echo && cat \"$1\"", "sum", job.FilesFolder + "/" + In + "/" + name], ct: _over.Token);
                     int at = Array.IndexOf(run.Stdout, (byte)'\n');
                     if (!run.Ok || at < 0 || System.Text.Encoding.ASCII.GetString(run.Stdout, 0, at) is var print && print == _last) return;
                     _last = print;

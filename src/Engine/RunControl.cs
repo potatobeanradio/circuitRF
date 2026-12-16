@@ -121,6 +121,16 @@ public sealed class RunControl
     /// and nothing else — which is exactly what <see cref="Child"/> produces.</summary>
     public IProgress<RunProgress>? Progress { get; init; }
 
+    /// <summary>Called on the run's thread with the mesh file, the moment there is a whole one on this computer: it can be looked at while
+    /// the solve goes on.</summary>
+    public Action<string>? MeshMade { get; init; }
+
+    /// <summary>The same for a planar run, whose mesh is in memory: called once it is the one the sweep solves.</summary>
+    public Action<Mom.PlanarMeshReport>? PlanarMeshMade { get; init; }
+
+    /// <summary>Called on the run's thread when the mesh is made on another computer and stays there.</summary>
+    public Action? MeshMadeElsewhere { get; init; }
+
     /// <summary>brief-dfr27-5 R-dfr27-5-3 — where a run's notes and warnings go as they are known, on the run's own thread.
     /// Null keeps them for the result only. A run whose steps can take hours (a 3D solver) said nothing until it ended:
     /// which solver, where each port went, why the grid is the size it is — all arrived at once, after a Cancel's own line.</summary>

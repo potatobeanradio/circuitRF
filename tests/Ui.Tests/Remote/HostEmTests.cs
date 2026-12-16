@@ -129,12 +129,14 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
 
     /// <summary>Gate 1, thermal, with the currents of a circuit simulated on the way, and gate 9: circuitRF is closed while the host solves, and
     /// the result collected later is the one the run would have had. A host with no circuitRF refuses the run before anything is sent.</summary>
-    [RemoteFact]
+    [RemoteTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "Benchmark")]
-    public void AThermalRun_LeftGoing_GivesTheSameFiles_HereAndFromTheHost()
+    public void AThermalRun_LeftGoing_GivesTheSameFiles_HereAndFromTheHost(bool windows)
     {
         if (Gmsh is not { } gmsh) return;
-        using var fake = new FakeHost(solversHere: false);
+        using var fake = new FakeHost(solversHere: false, windows: windows);
         string a = Example("Thermal Output Wires", "a"), b = Example("Thermal Output Wires", "b"), c3d = Path.Combine("Output", "3d", "Output.c3d");
         foreach (string ws in new[] { a, b })
         {

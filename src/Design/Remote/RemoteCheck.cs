@@ -41,36 +41,37 @@ public static class RemoteCheck
         else
         {
             status = ThisHost.Status();
-            if (status is null) return [new(Machine, "The computer", CheckState.Missing, $"This computer runs Windows; {RemoteHost.Systems}.")];
+            if (status is null) return [new(Machine, "The computer", CheckState.Missing, "This computer could not be asked what it has.")];
             ThisHost.Script("check.sh", out string more);
             facts = Facts(more);
         }
         var s = status!;
         string user = s.User.Length > 0 ? s.User : "<user>";
         string F(string k) => facts.GetValueOrDefault(k, "");
-        bool can = s.IsMac || s.System is "Linux x86_64" or "Linux aarch64" or "Linux arm64";
+        bool can = s.IsMac || s.IsWindows || s.System is "Linux x86_64" or "Linux aarch64" or "Linux arm64";
         items.Add(can
-            ? new(Machine, "The computer", CheckState.Ok, $"{(s.IsMac ? "macOS" : "64-bit Linux")}, {s.Cores.Count} cores, {Size(s.MemoryBytes)} of memory.")
+            ? new(Machine, "The computer", CheckState.Ok, $"{(s.IsMac ? "macOS" : s.IsWindows ? "Windows" : "64-bit Linux")}, {s.Cores.Count} cores, {Size(s.MemoryBytes)} of memory.")
             : new(Machine, "The computer", CheckState.Missing, $"It runs {(s.System.Length > 0 ? s.System : "an unknown system")}; {RemoteHost.Systems}."));
         if (!can) return items;
 
         items.Add(s.Missing.Count == 0
-            ? new(Tools, "Standard tools", CheckState.Ok, s.IsMac ? "macOS has what circuitRF needs." : "flock, setsid, free, ps, awk, tar and df are there.")
+            ? new(Tools, "Standard tools", CheckState.Ok, s.IsMac ? "macOS has what circuitRF needs." : s.IsWindows ? "circuitRF does there what other systems have tools for." : "flock, setsid, free, ps, awk, tar and df are there.")
             : new(Tools, "Standard tools", CheckState.Missing, $"Missing: {string.Join(", ", s.Missing)}.", Install(F("os"), "util-linux procps tar"), Administrator: true));
 
         items.Add(session is not null ? new(SshServer, "SSH server", CheckState.Ok, "This connection uses it.")
                 : F("sshd") == "active" ? new(SshServer, "SSH server", CheckState.Ok, "It is running.")
-                : F("sshd") == "inactive" ? new(SshServer, "SSH server", CheckState.Missing, "No SSH server is running.", s.IsMac ? MacServer : Server(F("os")), Administrator: true)
+                : F("sshd") == "inactive" ? new(SshServer, "SSH server", CheckState.Missing, "No SSH server is running.", s.IsMac ? MacServer : s.IsWindows ? WindowsServer : Server(F("os")), Administrator: true)
                 : new(SshServer, "SSH server", CheckState.NotChecked, "circuitRF could not ask this system whether one is running.", "ssh localhost true", Required: false));
 
         items.Add(F("uid") == "0" ? new(Account, "Account", CheckState.Missing, "You are signed in as the administrator (root). Use an ordinary account for each person.",
-                                        s.IsMac ? "System Settings ▸ Users & Groups ▸ Add User" : "adduser <name>", Administrator: true)
+                                        s.IsMac ? "System Settings ▸ Users & Groups ▸ Add User" : s.IsWindows ? "Settings ▸ Accounts ▸ Other users ▸ Add account" : "adduser <name>", Administrator: true)
                 : F("admin").Length > 0 ? new(Account, "Account", CheckState.Ok, $"'{user}', which may also act as administrator ({F("admin")}). Runs need no such rights.", Required: false)
                 : new(Account, "Account", CheckState.Ok, $"'{user}', an ordinary account."));
 
         items.Add(session is not null ? new(Keys, "Signing in", CheckState.Ok, "ssh connects without asking for anything.")
                 : long.TryParse(F("keys"), out long n) && n > 0 ? new(Keys, "Signing in", CheckState.Ok, $"'{user}' accepts {n} key{(n == 1 ? "" : "s")}.")
-                : new(Keys, "Signing in", CheckState.Missing, $"'{user}' has no keys yet (~/.ssh/authorized_keys).", $"ssh-copy-id {user}@<this computer>   (run on the other computer)"));
+                : new(Keys, "Signing in", CheckState.Missing, $"'{user}' has no keys yet ({(s.IsWindows ? F("admin").Length > 0 ? @"%ProgramData%\ssh\administrators_authorized_keys, which Windows reads for an administrator" : @"%USERPROFILE%\.ssh\authorized_keys" : "~/.ssh/authorized_keys")}).",
+                      s.IsWindows ? "add the other computer's public key to that file, one key a line" : $"ssh-copy-id {user}@<this computer>   (run on the other computer)"));
 
         items.AddRange(solvers(s));
         if (session is null) items.Add(new(App, "circuitRF", CheckState.Ok, $"Version {HostApp.Here}.", Required: false));
@@ -94,7 +95,7 @@ public static class RemoteCheck
                     : new(WorkFolder, "Run folder", CheckState.Ok, $"{s.WorkFolder}, on a disk with {Size(s.DiskFreeBytes)} free."));
 
         // A Mac lets a program go on, and has no setting to change.
-        string? linger = s.IsMac ? null : $"sudo loginctl enable-linger {user}";
+        string? linger = s.IsMac || s.IsWindows ? null : $"sudo loginctl enable-linger {user}";
         items.Add(s.Lingers ? new(Logout, "After logout", CheckState.Ok, "Runs are services of this account, which go on after it logs out.")
                 : outlives == true ? new(Logout, "After logout", CheckState.Ok, "A program started there went on after its connection ended.")
                 : outlives == false ? new(Logout, "After logout", CheckState.Missing, "That computer ended a program when its connection ended, so a run stops if the connection is lost.",
@@ -103,6 +104,7 @@ public static class RemoteCheck
 
         items.Add(s.SharedQueue ? new(Queue, "One queue for everybody", CheckState.Ok, $"Every account here waits in {s.QueueFolder}.")
                 : new(Queue, "One queue for everybody", CheckState.NotChecked, "Each account has a queue of its own. If several people use this computer, the command below gives them one.",
+                      s.IsWindows ? @"mkdir %ProgramData%\circuitrf\queue && icacls %ProgramData%\circuitrf\queue /grant *S-1-5-32-545:(OI)(CI)M" :
                       "sudo mkdir -p /var/lib/circuitrf && sudo install -d -m 1777 /var/lib/circuitrf/queue && sudo install -m 666 /dev/null /var/lib/circuitrf/queue/.lock", Required: false, Administrator: true));
 
         items.Add(s.Conf.Accepts ? new(Accepting, "Taking runs", CheckState.Ok, "It takes new runs.")
@@ -128,6 +130,7 @@ public static class RemoteCheck
     private static string Size(long bytes) => Em3d.MachineMemory.Format(bytes);
 
     private static string InstallApp(HostStatus s) => s.IsMac ? $"install circuitRF {HostApp.Here} for macOS there, as its installation page says"
+        : s.IsWindows ? $"install circuitRF {HostApp.Here} for Windows there, as its installation page says"
         : $"install circuitRF {HostApp.Here} for Linux there, or let this computer do it: Settings ▸ Remote ▸ Install {HostApp.Here} on {s.Host.Display}";
 
     private static string Install(string os, string packages)
@@ -135,6 +138,8 @@ public static class RemoteCheck
          : os.Contains("suse") ? $"sudo zypper install {packages}"
          : os.Contains("arch") ? $"sudo pacman -S {packages.Replace("procps", "procps-ng")}"
          : $"sudo dnf install {packages.Replace("procps", "procps-ng")}";
+
+    private const string WindowsServer = "in an administrator's PowerShell: Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Set-Service sshd -StartupType Automatic; Start-Service sshd";
 
     private const string MacServer = "System Settings ▸ General ▸ Sharing ▸ Remote Login, on";
 
@@ -150,13 +155,14 @@ public static class ThisHost
 {
     /// <summary>Its state, as an <see cref="SshSession.Status"/> of it would be read. Null on a system with no shell to ask.</summary>
     public static HostStatus? Status()
-        => Script("info.sh", out string text) ? HostStatus.Parse(new RemoteHost("this-computer", "this computer"), text) : null;
+        => OperatingSystem.IsWindows() ? HostStatus.Parse(new RemoteHost("this-computer", "this computer"), string.Join('\n', Hosted.HostedCommands.InfoLines()))
+         : Script("info.sh", out string text) ? HostStatus.Parse(new RemoteHost("this-computer", "this computer"), text) : null;
 
     /// <summary>One of the host scripts, run here.</summary>
     internal static bool Script(string name, out string text)
     {
         text = "";
-        if (OperatingSystem.IsWindows()) return false;
+        if (OperatingSystem.IsWindows()) { text = name == "check.sh" ? Hosted.HostedCommands.CheckText() : ""; return text.Length > 0; }
         try
         {
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-s"])

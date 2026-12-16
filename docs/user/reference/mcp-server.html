@@ -191,7 +191,7 @@ the same documents.</p>
 </tr>
 <tr>
 <td><code>remote</code></td>
-<td><a href="cli.html#remote"><code>remote</code></a> <code>check</code>, <code>status</code>, <code>config</code>, <code>runs</code>, <code>collect</code>, <code>stop</code>, <code>later</code> or <code>remove</code>, chosen by <code>action</code> — the Linux computers 3D runs are sent to. <a href="remote-host.html#agents">Setting up a host</a> says what an agent asks for first</td>
+<td><a href="cli.html#remote"><code>remote</code></a> <code>check</code>, <code>status</code>, <code>config</code>, <code>runs</code>, <code>mesh</code>, <code>collect</code>, <code>stop</code>, <code>later</code> or <code>remove</code>, chosen by <code>action</code> — the remote computers runs are sent to. <a href="remote-host.html#agents">Setting up a host</a> says what an agent asks for first</td>
 </tr>
 <tr>
 <td><code>reference</code></td>
@@ -203,7 +203,7 @@ the same documents.</p>
 </tr>
 <tr>
 <td><code>job</code></td>
-<td>No verb: the status, cancellation and result of a run started with <code>async=true</code></td>
+<td>No verb: the status, cancellation and result of a run started with <code>async=true</code>. An optimization or a yield run also takes <code>stop</code>, which keeps what it has found, <code>pause</code> and <code>resume</code></td>
 </tr>
 <tr>
 <td><code>batch</code></td>

@@ -409,11 +409,21 @@ public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
     {
         foreach (var (here, there) in Pairs.OrderByDescending(p => p.There.Length))
         {
+            if (RemoteHost.OnDrive(there)) { text = FromDrive(text, here, there); continue; }
             if (!text.Contains(there, StringComparison.Ordinal)) continue;
             text = Path.DirectorySeparatorChar == '/' ? text.Replace(there, here, StringComparison.Ordinal)
                  : Regex.Replace(text, Regex.Escape(there) + "([^\\s'\"<>|*?]*)", m => here + m.Groups[1].Value.Replace('/', '\\'));
         }
         return text;
+    }
+
+    /// <summary>A Windows host writes a path with either separator, whichever way it was given it, and in either case.</summary>
+    private static string FromDrive(string text, string here, string there)
+    {
+        string at = string.Join(@"[/\\]+", there.Split('/').Select(Regex.Escape));
+        // A text that is one path may have spaces in its names; inside a sentence a space ends it.
+        string rest = Regex.IsMatch(text, "^" + at + @"[^'""<>|*?\r\n]*$", RegexOptions.IgnoreCase) ? @"([^\r\n]*)" : @"([/\\][^\s'""<>|*?]*)?";
+        return Regex.Replace(text, at + @"(?![\w-])" + rest, m => here + m.Groups[1].Value.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar), RegexOptions.IgnoreCase);
     }
 
     /// <summary>What a folder here is called there.</summary>

@@ -43613,3 +43613,9 @@ leader's plot and one on another.
 - **The place is shown where the action is**: *on lab-box* beside Simulate, and the computer's name at the end of each progress stage.
 - **With a host chosen the panel must not grey a 3D solver that is missing here**, and Cores, which is this computer's, is off. The host's
   own check refuses a solver it does not have.
+
+## A run's own buttons in Messages: Job Status, Retrieve Mesh, Plot Mesh (2026-12-15)
+
+`RunMeshButtons` is the one state behind a run's row in Messages and in Settings ▸ Remote. The buttons come before the progress bar: after it, every change of the progress text
+moved them. They are greyed out rather than hidden, with the reason in the tooltip. A local planar run hands its mesh over as soon as the sweep has one (`RunControl.PlanarMeshMade`),
+and it is put in the layout only when asked for: adopting it at once opened the layout's tab in the middle of a run. Look: `UiSnapshot --messages --run-buttons -o out.png`.

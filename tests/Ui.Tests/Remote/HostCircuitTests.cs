@@ -46,11 +46,13 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
     }
 
     /// <summary>Gate 1, circuits: the results file is the same, byte for byte, here and from the host; gate 7: nothing is left there.</summary>
-    [RemoteFact]
+    [RemoteTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "Benchmark")]
-    public void ACircuitRun_GivesTheSameResultsFile_HereAndFromTheHost()
+    public void ACircuitRun_GivesTheSameResultsFile_HereAndFromTheHost(bool windows)
     {
-        using var fake = new FakeHost();
+        using var fake = new FakeHost(windows: windows);
         Install(fake);
         const string cell = "PowerAmplifier";
         string ws = Example("Harmonic Balance"), csch = Path.Combine(ws, cell, "schematic", cell + ".csch");
@@ -206,11 +208,13 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
     }
 
     /// <summary>Gates 7 and 9: Stop leaves nothing there and publishes nothing; a connection cut in the middle changes nothing.</summary>
-    [RemoteFact]
+    [RemoteTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "Benchmark")]
-    public void ARunThatIsCutOff_GoesOn_AndOneThatIsStopped_IsGone()
+    public void ARunThatIsCutOff_GoesOn_AndOneThatIsStopped_IsGone(bool windows)
     {
-        using var fake = new FakeHost();
+        using var fake = new FakeHost(windows: windows);
         Install(fake);
         string ws = Example("Pulsed Radar"), csch = Path.Combine(ws, "PulsedPA", "schematic", "PulsedPA.csch");
         var here = CircuitEvaluation.Execute(Bench(ws, csch).Plan);
@@ -233,11 +237,13 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
     }
 
     /// <summary>Gate 9, with circuitRF closed: the run goes on, and is collected with the result it would have had; a design changed since is said.</summary>
-    [RemoteFact]
+    [RemoteTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "Benchmark")]
-    public void ARunLeftGoing_IsCollectedLater()
+    public void ARunLeftGoing_IsCollectedLater(bool windows)
     {
-        using var fake = new FakeHost();
+        using var fake = new FakeHost(windows: windows);
         Install(fake);
         string ws = Example("Pulsed Radar"), csch = Path.Combine(ws, "PulsedPA", "schematic", "PulsedPA.csch");
         var here = CircuitEvaluation.Execute(Bench(ws, csch).Plan);

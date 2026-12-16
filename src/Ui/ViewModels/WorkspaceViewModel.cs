@@ -9475,7 +9475,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// mesh's size and what a solve of it would need.</param>
     private async Task<bool> RunEmSetupAsync(EmSetupEditorViewModel vm, EmSetup? runSetup,
                                              Func<EmSetup, RunControl, string, EmRunPlace, EmRunResult>? run, bool meshOnly = false,
-                                             string? resultsRootOverride = null, CircuitRF.Design.Em3d.RemoteRunRequest? takenUp = null, bool here = false)
+                                             string? resultsRootOverride = null, CircuitRF.Design.Em3d.RemoteRunRequest? takenUp = null, bool here = false,
+                                             Func<Task>? plotMesh = null)
     {
         var baseDir = CurrentWorkspacePath is { } cws
             ? Path.GetDirectoryName(cws)!
@@ -9554,6 +9555,29 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // brief-em3d-145 — the computer it is solved on: a run taken up again goes back to its own, and any other follows Settings ▸ Remote.
         var where = new EmRunPlace(takenUp ?? (here ? null : RemoteFor(setup, meshOnly)));
 
+        PlanarMeshReport? solving = null;
+        if (plotMesh is null && takenUp is null && !setup.Is3D && !thermal)
+            plotMesh = () =>
+            {
+                // While it solves, the mesh it solves; afterwards its result has brought the mesh, with the currents on it.
+                if (vm.IsRunning && solving is { } made && vm.PlanarMeshReport != made)
+                {
+                    vm.AdoptCurrentDensity(null, []);               // an earlier mesh's, which this one cannot carry
+                    vm.AdoptPlanarResult(made, null);
+                }
+                return ShowPlanarMeshAsync(vm);
+            };
+        var buttons = meshOnly ? null : MeshButtonsFor(vm, setup, where.Remote, plotMesh);
+        if (buttons is not null) sweepLive.SetButtons(buttons.All);
+        bool meshing = false;
+        // A run by the host's own circuitRF says only its stage: the one after meshing is when there is a mesh to look for.
+        void MeshStage(string stage)
+        {
+            bool now = stage.StartsWith("Meshing", StringComparison.OrdinalIgnoreCase);
+            if (meshing && !now) _ = buttons?.LookAsync();
+            meshing = now;
+        }
+
         EmRunResult result;
         // brief-dfr27-5 R-dfr27-5-3 — what the run says, posted the moment it says it (a 3D run's steps take hours), and
         // recorded so the end of the run posts each sentence once. Nothing is posted once Cancel is pressed: its own line is
@@ -9571,6 +9595,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             {
                 Token = cts.Token,
                 MeshOnly = meshOnly,
+                MeshMade = _ => buttons?.Here(),
+                MeshMadeElsewhere = () => buttons?.There(),
+                PlanarMeshMade = report => Dispatcher.UIThread.Post(() =>
+                {
+                    solving = report;
+                    buttons?.Here();
+                }),
                 // Adaptive sampling decides how many points it actually solves as it goes, so there
                 // is no honest denominator for it — it is reported indeterminate with a live count
                 // rather than against a budget the run will usually stop well short of.
@@ -9580,8 +9611,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // A thermal run counts its sweep points as stages ("solving point 2 of 5"), never a frequency.
                 Total    = adaptive || setup.Is3D || thermal ? 0 : pointCount,
                 Progress = new Progress<RunProgress>(
-                    p => ReportEmProgress(sweepLive, stageLive, setup.Name, p, adaptive,
-                                          control!.StopRequested, label)),
+                    p =>
+                    {
+                        ReportEmProgress(sweepLive, stageLive, setup.Name, p, adaptive, control!.StopRequested, label);
+                        if (where.Remote is not null) MeshStage(p.Stage);
+                    }),
                 Notes = note =>
                 {
                     if (cts.IsCancellationRequested) return;
@@ -9682,6 +9716,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 vm.StopIsCancel    = false;
                 // brief-em3d-28 R-em3d28-3b: a Palace run leaves a mesh; an open 3D view offers it now.
                 if (setup.Is3D || setup.IsThermal) Refresh3DViewOverlays(vm.FilePath);
+                buttons?.Over(MeshIsHere(vm, setup, resultsRoot));
             }
         }
 

@@ -110,7 +110,7 @@ public static partial class Em3dRunService
                 var (mpirun, how) = home is null ? (null, "its home folder could not be read") : Wsl.WslPalace.FindMpiLauncher(host.Session, home, p.Path);
                 _runner = new SshPalaceRunner(host, p, mpirun, how, PalaceConfigWriter.FieldDirectories(settings));
                 _memory = host.Memory;
-                log.Notes.Add($"Palace runs on {host.Host}; the mesh is made here, and the results come back to the run directory here. MPI: " +
+                log.Notes.Add($"Palace runs on {host.Host}; the mesh is made {(readiness.Single(r => r.Tool == SolverTool.Gmsh).Installation?.Host is null ? $"here, because {host.Host} has no Gmsh circuitRF can use" : "there too")}, and the results come back to the run directory here. MPI: " +
                               $"{(mpirun is { } m ? $"{SpackInstalls.FoldPadding(m)}" : "none, so Palace runs on one process")}.");
             }
             else if (p?.Distribution is not null)
@@ -248,15 +248,21 @@ public static partial class Em3dRunService
         PalaceStep meshed;
         // brief-emb-2 R-emb2-1 — a script that curves its elements gets a straight-sided twin, made only if the cap is reached.
         GmshLowering Straight() => GmshGeoWriter.Write(problem, settings with { StraightSided = true });
-        if (!PalaceRun.HasMeshOf(runDir, lowering, Straight, out _))
+        // On a host with a Gmsh the mesh is made there, unless this computer has it already: then it is sent, and not made twice.
+        var there = plan.Gmsh.Host is not null && runner is SshPalaceRunner onHost && (run.Host!.WasMeshedThere || !PalaceRun.HasMeshOf(runDir, lowering, Straight, out _)) ? onHost : null;
+        // What the host's queue is told until the mesh is counted: the estimate made from the geometry.
+        if (there is not null && EstimatePalace(problem, settings) is { Tetrahedra: > 0 } guess)
+            there.Ask = there.Ask with { Size = guess.Tetrahedra, MemoryBytes = MeshMemoryVerdict(guess.Tetrahedra, settings, physical, plan.Memory, problem.IsStatic, null).EstimateBytes ?? 0 };
+        if (there is null && !PalaceRun.HasMeshOf(runDir, lowering, Straight, out _))
         {
             if (PalaceRun.HasBuiltGeometry(runDir, lowering)) log.Notes.Add($"The geometry is unchanged since the last run, so it was read from {runDir} and not built again.");
             else if (GmshGeoWriter.BuildTimeNote(lowering) is { } buildTime) log.Notes.Add(buildTime);
         }
         try
         {
-            meshed = PalaceRun.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical,
-                                    GmshGeoWriter.Curves(lowering) ? Straight : null, settings.MeshCurvingMinutes);
+            var flat = GmshGeoWriter.Curves(lowering) ? Straight : (Func<GmshLowering>?)null;
+            meshed = there is null ? PalaceRun.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical, flat, settings.MeshCurvingMinutes)
+                                   : there.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical, flat, settings.MeshCurvingMinutes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -276,7 +282,7 @@ public static partial class Em3dRunService
         }
         log.Notes.Add(meshed.Reused
             ? $"The geometry script is unchanged since the last run, so its mesh was reused ({runDir})."
-            : $"Meshed with Gmsh in {runDir}.");
+            : there is not null ? $"Meshed with Gmsh on {run.Host!.Host}." : $"Meshed with Gmsh in {runDir}.");
         if (meshed.Note is { } curvingNote) log.Notes.Add(curvingNote);
 
         // brief-emb-2 R-emb2-4 — the mesh itself, before Palace: a zero-volume or inverted element, or a surface triangle that is
@@ -321,10 +327,10 @@ public static partial class Em3dRunService
         // brief-em3d-145 — what the host's queue is told, from the mesh as it is. After TakeIterativeIfChosen's answer, below.
         void TellHost()
         {
-            if (runner is not SshPalaceRunner there) return;
+            if (runner is not SshPalaceRunner sent) return;
             long size = meshed.Tetrahedra ?? Em3dMeshCheck.Check(Path.Combine(runDir, GmshGeoWriter.MeshFile), lowering.Groups)?.Tetrahedra ?? 0;
             string kind = $"palace {palace.DescribeVersion()} {problem.Type} o{settings.ElementOrder} r{settings.AdaptiveMaxIterations} {settings.LinearSolver} {plan.Device}".ToLowerInvariant();
-            there.Ask = new("palace", kind, size, processes,
+            sent.Ask = new("palace", kind, size, processes,
                             size > 0 ? MeshMemoryVerdict(size, settings, physical, plan.Memory, problem.IsStatic, cpu ? processes : null).EstimateBytes ?? 0 : 0);
         }
         // brief-dfr32-3 R-dfr32-3-2 (owner decision D1 b) — what the saved fields will weigh, beside the memory figure, before Palace.
@@ -374,6 +380,7 @@ public static partial class Em3dRunService
         log.Warnings.AddRange(tracker.Warnings);
         if (solved.MemoryNote is not null) log.Warnings.Add(solved.MemoryNote);
         if (solved.Cancelled) return Cancelled();
+        if (!solved.Ok) run.Host?.BringMesh(runDir, control, ct);       // what it stopped on is looked at there
         if (solved.Stopped is { } solveStop)
             return StoppedLeg(Me, "Palace", solveStop, limits, memory.Last?.Remedies ?? [], Path.Combine(runDir, PalaceRun.PalaceLogFile));
         if (!solved.Ok) return Failed(solved.Message!);
@@ -388,6 +395,7 @@ public static partial class Em3dRunService
         // The saved fields come over once the results are written, never before: they only feed the 3D view's field plots.
         void BringFields(string? written)
         {
+            run.Host?.BringMesh(runDir, control, ct);
             if (!runner.FieldsPending(runDir)) return;
             if (written is not null) log.Notes.Add($"The results are written to {written}; the saved fields come next.");
             var copied = runner.BringFields(runDir, control, ct);

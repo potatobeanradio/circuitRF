@@ -224,7 +224,7 @@ public sealed class MeshBeforeSolveTests : IDisposable
     public void MeshButton_RefusesWhatGmshDoesNotMesh()
     {
         Assert.StartsWith("This setup is a planar analysis", Em3dRunService.MeshButtonRefusal(new EmSetup()), StringComparison.Ordinal);
-        Assert.StartsWith("Mesh makes the mesh Gmsh writes for Palace",
+        Assert.StartsWith("Mesh makes a tetrahedral mesh",
                           Em3dRunService.MeshButtonRefusal(new EmSetup { Solver3D = Em3dSolverId.OpenEms }), StringComparison.Ordinal);
         Assert.Null(Em3dRunService.MeshButtonRefusal(new EmSetup { Solver3D = Em3dSolverId.Palace }));
         Assert.Null(Em3dRunService.MeshButtonRefusal(new EmSetup { Problem3D = Em3dProblemType.Thermal }));

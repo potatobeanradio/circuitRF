@@ -37,7 +37,7 @@
   </div>
 
   <h1>Running on another computer</h1>
-  <p class="lede">Send a 3D EM solve to a Linux workstation you can reach with ssh, keep working or close circuitRF while it runs, and collect the results from wherever you are.</p>
+  <p class="lede">Send a simulation, an optimization or an EM solve to a faster computer you can reach with ssh, keep working or close circuitRF while it runs, and collect the results from wherever you are.</p>
 
 <nav class="toc">
 <h2>On this page</h2>
@@ -46,6 +46,7 @@
 <li><a href="#key">A key, so that nothing asks for a password</a></li>
 <li><a href="#add">Adding the host</a></li>
 <li><a href="#what-runs-where">What runs where</a></li>
+<li><a href="#versions">When the two versions of circuitRF differ</a></li>
 <li><a href="#queue">When the host is busy</a></li>
 <li><a href="#leaving">Leaving a run, and collecting it later</a></li>
 <li><a href="#memory">Memory, cores and limits</a></li>
@@ -89,39 +90,125 @@ Windows:</p>
 <ol>
 <li>Open <strong>Settings ▸ Remote</strong> and press <strong>Add Host…</strong>.</li>
 <li>Type what you type after <code>ssh</code>: <code>you@lab-box</code>, or a name from your ssh configuration. <strong>Show as</strong> is an optional shorter name.</li>
-<li>The host is tested at once: the connection, its cores and memory, and which of Palace, EMerge and openEMS it has. <strong>Test</strong> asks again.</li>
-<li>Under <strong>Run on</strong>, set <strong>3D EM</strong> to the host.</li>
+<li>The host is tested at once: the connection, its cores and memory, its circuitRF, and which of Palace, EMerge and openEMS it has. <strong>Test</strong> asks again.</li>
+<li>Under <strong>Run on</strong>, choose the host for each kind of work that should go there: <strong>Circuit simulation</strong>, <strong>Planar EM</strong>, <strong>Thermal</strong> and <strong>3D EM</strong>. The Optimizer and
+Yield follow <strong>Circuit simulation</strong>.</li>
 </ol>
-<p>From then on <strong>Simulate</strong> solves there. The EM Setup panel and the 3D view show <strong>on lab-box</strong> beside their Simulate button. Click it to
+<p>From then on <strong>Simulate</strong> solves there. <strong>Simulate ▸ Run On</strong> changes the same choice: a short run is faster on this computer, since sending it takes seconds. The EM Setup panel and the 3D view show <strong>on lab-box</strong> beside their Simulate button. Click it to
 change where runs go. <em>This computer</em> under <strong>Run on</strong> brings everything back.</p>
 <p><strong>Settings ▸ Solvers</strong> is about solving on this computer only.</p>
 <h2 id="what-runs-where">What runs where</h2>
 <table>
 <thead>
 <tr>
-<th></th>
-<th>Computer</th>
+<th>Kind of work</th>
+<th>What the host needs</th>
+<th>What this computer does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Building the model, meshing for Palace with Gmsh, reading and checking the results</td>
-<td>This one</td>
+<td>Circuit simulation, Optimizer, Yield</td>
+<td>circuitRF</td>
+<td>Writes the netlist, as for a run here</td>
 </tr>
 <tr>
-<td>Palace, EMerge (which makes its own mesh) and openEMS</td>
-<td>The host</td>
+<td>Planar EM</td>
+<td>circuitRF</td>
+<td></td>
 </tr>
 <tr>
-<td>The results, the run folder and the logs</td>
-<td>This one, in the same places as for a run here</td>
+<td>Thermal</td>
+<td>circuitRF and Gmsh</td>
+<td></td>
+</tr>
+<tr>
+<td>3D EM with EMerge or openEMS</td>
+<td>The solver</td>
+<td>Builds the model</td>
+</tr>
+<tr>
+<td>3D EM with Palace</td>
+<td>Palace</td>
+<td>Builds the model. Makes the mesh too when the host has no <a href="em-setup.html#install-3d-solvers">Gmsh</a></td>
 </tr>
 </tbody>
 </table>
+<p><strong>You do not need the solver here.</strong> Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem.</p>
+<p>When the host has circuitRF as well as the solver, and Gmsh for Palace, it makes the whole 3D run, model and mesh included, and this computer needs nothing. The run's first
+line says which way it goes.</p>
+<p><strong>A solver the host does not have is reported at once</strong>, before anything is meshed or sent. When the <code>.c3d</code> has other setups that need one it lacks, they are named
+too, so a list of solves does not stop at the third while you are away.</p>
+<p><strong>Tuning</strong> always runs here.</p>
+<h3 id="mesh">The mesh</h3>
+<p>The host makes the mesh, and it stays there while the host solves on it. To look at it before the solve is done, use the buttons on the run's row in Messages, or
+on its row in Settings ▸ Remote:</p>
+<ul>
+<li><strong>Job Status</strong> asks the host how the run is doing, and whether its mesh is ready.</li>
+<li><strong>Retrieve Mesh</strong> copies the mesh here. It is greyed out until the host has made one. The button then reads <strong>Plot Mesh</strong>, and shows it in the 3D view.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Solver</th>
+<th>Mesh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Palace, EMerge, thermal</td>
+<td>Retrieved from the host</td>
+</tr>
+<tr>
+<td>openEMS</td>
+<td>Its grid is worked out on this computer, so <strong>Plot Mesh</strong> is there from the start</td>
+</tr>
+<tr>
+<td>Planar EM</td>
+<td>Made on this computer when you press <strong>Plot Mesh</strong>, and shown in the layout</td>
+</tr>
+</tbody>
+</table>
+<p>A run on this computer has <strong>Plot Mesh</strong> too, from the moment its mesh is made. In a terminal: <code>circuitrf remote mesh &lt;run&gt;</code>.</p>
+<p><strong>The files.</strong> What a run reads is sent, not the workspace: the netlist and the files it names, or the layout, its technology and the setup. Unsaved changes go as they are in
+the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them.</p>
+<ul>
+<li>A <strong>compiled model</strong> needs its source, or a build for the host's system beside it. Otherwise the run is refused and the model is named.</li>
+<li>Files of a <strong>process kit</strong> are sent only after you agree, once for each kit and host. Check that the kit's licence allows it.</li>
+</ul>
 <p>A run says where it is: each stage ends in <em>this computer</em> or the host's name. The result's Touchstone file names the host too.</p>
-<p>Planar EM, thermal and circuit simulation run on this computer.</p>
 <p>The results come back first. The saved fields, which can be many gigabytes, are copied after the results are written. If that copy
 fails, the results stand and the run says that there is no field to plot.</p>
+<h3 id="panels">The Optimizer and Yield</h3>
+<p>The whole run is on the host, and the panel follows it as it would a run here: the cost, the best values, the goals and the trials. <strong>Stop</strong>, <strong>Pause</strong> and <strong>Resume</strong> work there. The status
+line names the host and the cores it uses. Curves of the best point come at most every two seconds.</p>
+<p>Nothing on the host changes your design. <strong>Push</strong>, presets and corners are yours to use when the results are back. If a value has changed since the run was
+sent, <strong>Push</strong> names it and asks first.</p>
+<h2 id="versions">When the two versions of circuitRF differ</h2>
+<p>The run goes ahead, and one note says which version made it. Before it is sent, circuitRF compares what <strong>your design</strong> uses with what the host's version knows:</p>
+<table>
+<thead>
+<tr>
+<th>The host's version does not know</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Something your design leaves at its default</td>
+<td>Nothing. The result is the same without it.</td>
+</tr>
+<tr>
+<td>A setting your design uses</td>
+<td>You are asked: <strong>Run Anyway</strong> without it, <strong>Run Here</strong> or <strong>Cancel</strong>.</td>
+</tr>
+<tr>
+<td>An analysis or a component your design uses</td>
+<td>The run is refused, and names it.</td>
+</tr>
+</tbody>
+</table>
+<p>Two versions can differ in a result's last digits. For the same version on both, use <strong>Install</strong> <em>version</em> <strong>on</strong> <em>host</em> in Settings ▸ Remote: it needs no administrator. On a Mac host, install it there.</p>
 <h2 id="queue">When the host is busy</h2>
 <p>A host solves one run at a time unless its limits say otherwise. The others wait their turn. Before a run that would wait is sent, circuitRF
 says how many are ahead and when yours would start, and offers <strong>Send</strong>, <strong>Run Here</strong> and <strong>Cancel</strong>.</p>
@@ -152,10 +239,12 @@ or until openEMS's own energy criterion ends it, and then the next port starts.<
 <h2 id="memory">Memory, cores and limits</h2>
 <p>The memory check is made against <strong>the host's</strong> memory. A run too large for it is refused with both figures before anything is sent. EMerge is the
 exception: it makes its mesh on the host, and is checked there before it solves.</p>
-<p>The <strong>Cores</strong> and <strong>Memory limit</strong> settings are for this computer only. A host has its own limits, shown under <strong>This host's limits</strong> in Settings ▸ Remote. You can
+<p>The <strong>Cores</strong> and <strong>Memory limit</strong> settings are for this computer only. A host has its own limits, shown under <strong>Host Configuration</strong> in Settings ▸ Remote. You can
 change the ones its administrator has not set. They apply to every run there under your account, from any computer. <a href="remote-host.html#limits">Setting up a host</a> lists them.</p>
 <h2 id="cli">From a terminal</h2>
-<pre><code>circuitrf em board.cem --host lab-box            solve there, whatever Settings says
+<pre><code>circuitrf simulate amp.csch --host lab-box       what Simulate runs, there
+circuitrf opt amp.csch --host lab-box            an optimization there; yield too
+circuitrf em board.cem --host lab-box            solve there, whatever Settings says
 circuitrf em board.cem --host local              solve here
 circuitrf em board.cem --host lab-box --dry-run  its size, against that host's memory and queue; sends nothing
 circuitrf solver list --host lab-box             which solvers it has
@@ -164,7 +253,9 @@ circuitrf remote runs                            your runs there
 circuitrf remote collect all                     bring back everything that is done, waiting for the rest
 </code></pre>
 <p><code>--host</code> takes a saved host's name or whatever you would type after <code>ssh</code>. <a href="cli.html">The command line</a> has the rest.</p>
+<p>A setting the host's version does not know is a refusal here, unless <code>--host-ignore-unknown</code> is given, and so are a process kit's files without <code>--send-kit &lt;kit&gt;</code>.</p>
 <h2 id="problems">When it does not connect</h2>
+<p>A run is never moved to this computer by itself. The message says why the host did not take it, and offers <strong>Run Here</strong>.</p>
 <p>Try <code>ssh you@lab-box hostname</code> in a terminal first. circuitRF runs the same program, so what goes wrong there goes wrong here.</p>
 <table>
 <thead>

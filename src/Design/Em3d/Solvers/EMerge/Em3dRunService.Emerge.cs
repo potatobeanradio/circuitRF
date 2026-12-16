@@ -165,7 +165,7 @@ public static partial class Em3dRunService
             {
                 // An earlier run's arrays would be read as this one's if this one stopped before writing its own.
                 Directory.CreateDirectory(dir);
-                foreach (string old in new[] { EmergeResults.FrequencyFile, EmergeResults.SFile, EmergeResults.Z0File,
+                foreach (string old in new[] { GmshGeoWriter.MeshFile, EmergeResults.FrequencyFile, EmergeResults.SFile, EmergeResults.Z0File,
                                                EmergeResults.GammaFile, EmergeResults.ModesFile, EmergeResults.QFile, EmergeResults.RunFile,
                                                EmergeTerminalS.TVFile, EmergeTerminalS.WFile, EmergeTerminalS.GpFile, EmergeTerminalS.VFile,
                                                EmergeScattering.FarFile, EmergeScattering.ThetaFile, EmergeScattering.PhiFile,
@@ -192,9 +192,14 @@ public static partial class Em3dRunService
                 tookIterative ??= check.TookIterative;
                 if (tooBig is not null) throw new OperationCanceledException();
             }
+            void MeshMade()
+            {
+                string made = Path.Combine(dir, GmshGeoWriter.MeshFile);
+                if (run.Host is not null) control?.MeshMadeElsewhere?.Invoke(); else if (File.Exists(made)) control?.MeshMade?.Invoke(made);
+            }
             tracker = new EmergeStageTracker(control, eigen)
             {
-                OnMeshed = mesh => { check.Admit(mesh, tracker); After(); },
+                OnMeshed = mesh => { MeshMade(); check.Admit(mesh, tracker); After(); },
                 OnAnalyzed = analysis => { check.AdmitAnalysis(analysis, tracker); After(); },
             };
             bool meshOnly = control?.MeshOnly == true;
@@ -231,6 +236,7 @@ public static partial class Em3dRunService
             // brief-icf-1 R-icf1-8 — a mesh-only run stops with the driver's mesh: the count and EMerge's warnings, no solve.
             if (meshOnly)
             {
+                MeshMade();
                 var made = EmergeLog.MeshReport(ran.Tail);
                 return (new Leg(Me, EmRunStatus.Ok, null, null, null, null, $"EMerge {emerge.Release ?? ""}".TrimEnd())
                 {
@@ -257,6 +263,7 @@ public static partial class Em3dRunService
         // The saved fields come over once the results are written, never before: they only feed the 3D view's field plots.
         void BringFields(string? written)
         {
+            run.Host?.BringMesh(dir, control, run.Ct);
             if (!runner.FieldsPending(dir)) return;
             if (written is not null) log.Notes.Add($"The results are written to {written}; the saved fields come next.");
             var copied = runner.BringFields(dir, control, run.Ct);

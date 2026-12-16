@@ -393,10 +393,12 @@ public sealed partial class SolverDiscovery
     /// <inheritdoc cref="ReadinessFor(Em3dSolverChoice)"/>
     public static IReadOnlyList<SolverReadiness> ReadinessFor(Em3dSolverChoice solver, EmSetup? setup,
                                                               PalaceDevice device = PalaceDevice.Cpu, Remote.SshSession? host = null)
-        // brief-em3d-145 D4 — on a host, the solver is the host's and the mesh is still made here.
-        => ToolsFor(solver).Select(t => host is not null && t != SolverTool.Gmsh
-                                            ? For(t).CheckOn(host, CapabilitiesFor(t, setup, device))
-                                            : For(t).Check(CapabilitiesFor(t, setup, device))).ToList();
+        // On a host the mesh is made there too, where it has a Gmsh: a mesh is large, and is not sent. Otherwise it is made here.
+        => ToolsFor(solver).Select(t =>
+        {
+            var there = host is null ? null : For(t).CheckOn(host, CapabilitiesFor(t, setup, device));
+            return there is not null && (t != SolverTool.Gmsh || there.Proceeds) ? there : For(t).Check(CapabilitiesFor(t, setup, device));
+        }).ToList();
 
     // ── per-instance data ────────────────────────────────────────────────────────────────────
 

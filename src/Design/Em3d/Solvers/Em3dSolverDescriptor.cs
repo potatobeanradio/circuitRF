@@ -38,6 +38,9 @@ public sealed record Em3dSolverCapabilities
     /// <summary>Its run directory keeps the Gmsh mesh it solved on, which the 3D view can show.</summary>
     public bool GmshMesh { get; init; }
 
+    /// <summary>A run leaves its mesh as a file in its run directory, which the 3D view draws.</summary>
+    public bool MeshFile { get; init; }
+
     /// <summary>It reads a problem's mesh regions (they size a Gmsh mesh; a solver that grids on its own ignores them).</summary>
     public bool MeshRegions { get; init; }
 }

@@ -43,6 +43,9 @@ public sealed class RemoteRunRequest(RemoteHost host)
 
     public bool CollectOnly => Collect is not null;
 
+    /// <summary>The run, once it is on the host.</summary>
+    public RemoteRunRecord? Following { get; internal set; }
+
     /// <summary>An answer the user gave is remembered; one a command line's flag gave is for that run.</summary>
     public bool KeepsAnswers { get; init; } = true;
 
@@ -145,6 +148,12 @@ internal sealed class Em3dHostRun : IDisposable
 
     public bool CollectOnly => _request.CollectOnly;
 
+    /// <summary>The record's word for a run whose mesh was made on the host.</summary>
+    public const string MeshedThere = "meshedThere";
+
+    /// <summary>Whether the run already there, if one is, was meshed there: taken up again it must go the same way, whatever mesh is here by now.</summary>
+    public bool WasMeshedThere => RemoteRunRecord.Load(_key)?.Options.GetValueOrDefault(MeshedThere) == "1";
+
     /// <summary>The memory a run there can have, for the check a local run makes of this computer's.</summary>
     public Em3dMemoryScope Memory => new(Math.Max(1, Status.CapBytes), Host + "'s", null) { Firm = true };
 
@@ -199,7 +208,7 @@ internal sealed class Em3dHostRun : IDisposable
             if (!CollectOnly && earlier is not null && earlier.Folder == job.Folder) earlier.Write(); else _record?.Forget();
             throw;
         }
-        _request.Sent = true;
+        (_request.Sent, _request.Following) = (true, _record);
         if (job.Joined)
             _log.Notes.Add($"This run was already on {Host}, started {(_record?.Started ?? DateTimeOffset.Now).ToLocalTime():yyyy-MM-dd HH:mm}: its results are collected, and nothing is solved twice.");
         else if (!Status.Lingers && RemoteSettings.Load().EndsAtLogout.Contains(Session.Host.Destination))
@@ -257,6 +266,22 @@ internal sealed class Em3dHostRun : IDisposable
             undo();
             return new(null, $"The saved fields were not copied from {Host}: the run was stopped while they were. {Lost}");
         }
+    }
+
+    private readonly Dictionary<string, (RemoteJob Job, string Folder)> _meshes = new(StringComparer.Ordinal);
+
+    /// <summary>The mesh of the run in <paramref name="runDirectory"/> is in <paramref name="folder"/> of the run's files there.</summary>
+    public void MeshIn(string runDirectory, RemoteJob job, string folder) => _meshes[runDirectory] = (job, folder);
+
+    /// <summary>Brings the mesh home last, when nothing waits for it any more: the 3D view draws it, and the next run of an unchanged geometry
+    /// uses it. Not when it was asked for during the run and is here already.</summary>
+    public void BringMesh(string runDirectory, RunControl? control, CancellationToken ct)
+    {
+        if (!_meshes.Remove(runDirectory, out var at) || File.Exists(Path.Combine(runDirectory, GmshGeoWriter.MeshFile))) return;
+        string? why;
+        try { why = HostMesh.Bring(at.Job, at.Folder, runDirectory, Host, control, ct); }
+        catch (OperationCanceledException) { why = "the run was stopped while it was"; }
+        if (why is not null) _log.Warnings.Add($"The mesh was not copied from {Host} ({why.TrimEnd('.')}). The 3D view has no mesh to draw from this run.");
     }
 
     /// <summary>The ask with its time, and its memory where nobody else knows it, from this host's earlier runs.</summary>

@@ -29,7 +29,7 @@ public static class PalaceSolver
             },
             RadiationPattern = true,
             Gpu = true,
-            GmshMesh = true,
+            GmshMesh = true, MeshFile = true,
             MeshRegions = true,
         },
         // Palace meshes through Gmsh (em-3d.md §6.1).

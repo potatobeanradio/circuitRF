@@ -22,14 +22,10 @@ public static class Em3dHostSolvers
     public static IReadOnlyList<SolverReadiness> Check(SshSession session)
         => [.. Tools.Select(t => SolverDiscovery.For(t).CheckOn(session, SolverDiscovery.CapabilitiesFor(t)))];
 
-    /// <summary><paramref name="onHost"/> with the Gmsh a Palace run sent there would use: this computer's, or the host's where its circuitRF makes
-    /// the whole run and there is none here.</summary>
-    public static IReadOnlyList<SolverReadiness> ForRuns(SshSession session, IReadOnlyList<SolverReadiness> onHost)
-    {
-        var gmsh = SolverDiscovery.Gmsh.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh));
-        if (!gmsh.Proceeds && onHost.FirstOrDefault(r => r.Tool == SolverTool.Gmsh) is { Proceeds: true } there && HostApp.Find(session, out _) is not null) gmsh = there;
-        return [.. onHost.Where(r => r.Tool != SolverTool.Gmsh), gmsh];
-    }
+    /// <summary><paramref name="onHost"/> with the Gmsh a run sent there would use: the host's, or this computer's where it has none.</summary>
+    public static IReadOnlyList<SolverReadiness> ForRuns(IReadOnlyList<SolverReadiness> onHost)
+        => onHost.Any(r => r is { Tool: SolverTool.Gmsh, Proceeds: true }) ? onHost
+         : [.. onHost.Where(r => r.Tool != SolverTool.Gmsh), SolverDiscovery.Gmsh.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh))];
 
     private static IReadOnlyList<SolverReadiness> CheckHere()
         => [.. Tools.Select(t => SolverDiscovery.For(t).Check(SolverDiscovery.CapabilitiesFor(t)))];
@@ -41,14 +37,16 @@ public static class Em3dHostSolvers
     /// <summary>One item a solver. One of them is enough, so with one there the others are not required.</summary>
     internal static IReadOnlyList<RemoteCheckItem> Items(SshSession? session)
     {
-        var found = session is null ? CheckHere() : Check(session);
+        bool windows = session is null ? OperatingSystem.IsWindows() : Remote.Hosted.HostedLine.Is(session.Host);
+        // A Windows host runs no Palace, and has circuitRF, which is enough for circuits and planar EM.
+        var found = (session is null ? CheckHere() : Check(session)).Where(r => !windows || r.Tool != SolverTool.Palace).ToList();
         bool any = found.Any(r => r.Proceeds && r.Tool != SolverTool.Gmsh);
-        bool circuitRf = session is null || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
+        bool circuitRf = session is null || Remote.Hosted.HostedLine.Is(session.Host) || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
         return [.. found.Select(r => r.Proceeds
             ? new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Ok, $"{Line(r)} at {r.Installation!.Path}.")
-            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Thermal runs there need it; Palace's mesh is made on the sender's computer." : "Not found." : r.Refusal ?? "It cannot be used.",
+            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Thermal runs there need it, and without it Palace's mesh is made on the sender's computer and sent." : "Not found." : r.Refusal ?? "It cannot be used.",
                                   circuitRf ? $"circuitrf solver install {Install.SolverHomes.ToolId(r.Tool)} --yes"
-                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && r.Tool != SolverTool.Gmsh))];
+                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && !windows && r.Tool != SolverTool.Gmsh))];
     }
 
     /// <summary>R-em3d145-36 — everything setting up a host puts in place, for <paramref name="session"/>'s host or this computer.</summary>
@@ -88,7 +86,7 @@ public static class Em3dHostSolvers
                 var needs = SolverDiscovery.CapabilitiesFor(tool, setup, device);
                 string key = tool + ":" + string.Join(",", needs.Order());
                 if (!found.TryGetValue(key, out var at))
-                    found[key] = at = (tool == SolverTool.Gmsh ? SolverDiscovery.For(tool).Check(needs) : SolverDiscovery.For(tool).CheckOn(session, needs), []);
+                    found[key] = at = (SolverDiscovery.For(tool).CheckOn(session, needs) is var there && (tool != SolverTool.Gmsh || there.Proceeds) ? there : SolverDiscovery.For(tool).Check(needs), []);
                 at.Setups.Add(setup.Name);
             }
         // One sentence for one thing wrong, whichever capability it was met under.

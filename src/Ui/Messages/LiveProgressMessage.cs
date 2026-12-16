@@ -92,6 +92,9 @@ internal sealed class LiveProgressMessage(MessageEntry entry, Action<Action> mar
     public void SetProgressTip(string? tip)
         => marshal(() => Entry.ProgressTip = tip);
 
+    public void SetButtons(System.Collections.Generic.IReadOnlyList<MessageButton> buttons)
+        => marshal(() => Entry.SetButtons(buttons));
+
     public void Complete(MessageLevel level, string text)
         => marshal(() =>
         {

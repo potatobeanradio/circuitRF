@@ -1,7 +1,7 @@
 namespace CircuitRF.Design.Remote;
 
 /// <summary>Why a host could not be reached.</summary>
-public enum SshTrouble { NoProgram, NotFound, NotAnswering, HostKeyUnknown, HostKeyChanged, Authentication, NoCommands, Lost }
+public enum SshTrouble { NoProgram, NotFound, NotAnswering, HostKeyUnknown, HostKeyChanged, Authentication, NoCommands, Lost, Windows }
 
 /// <summary>
 /// brief-em3d-145 R-em3d145-11 — a connection that did not work: which of the known reasons, and the sentence with what fixes it.
@@ -45,8 +45,11 @@ public sealed record SshFailure(SshTrouble Trouble, string Sentence)
     {
         // Its SSH server hands a command to cmd or to PowerShell, and both say this of `sh`.
         if (said.Contains("not recognized", StringComparison.OrdinalIgnoreCase) || said.Contains("CommandNotFoundException", StringComparison.Ordinal))
-            return new(SshTrouble.NoCommands, $"{host.Display} runs Windows, which cannot be a host: {RemoteHost.Systems}. Its Linux subsystem (WSL 2) can be one, " +
-                                              "with an SSH server of its own.");
+            return new(SshTrouble.Windows, $"{host.Display} runs Windows.");
+        if (said.Contains(Hosted.HostedLine.NoApp, StringComparison.Ordinal))
+            return new(SshTrouble.NoCommands, $"{host.Display} runs Windows and has no circuitRF. Install circuitRF {HostApp.Here} there: on Windows it is what runs the jobs.");
+        if (said.Contains($"'{Hosted.HostedCall.Noun}'", StringComparison.Ordinal))
+            return new(SshTrouble.NoCommands, $"{host.Display} runs Windows, and its circuitRF is too old to be a host. Install circuitRF {HostApp.Here} there.");
         string last = Last(said);
         return new(SshTrouble.NoCommands, $"{host.Display} let you in but did not run circuitRF's command{(last.Length > 0 ? $" (it said: {last})" : "")}. " +
             "The account needs an ordinary shell. Ask whoever looks after that computer.");

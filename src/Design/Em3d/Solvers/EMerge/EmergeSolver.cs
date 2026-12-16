@@ -79,7 +79,7 @@ public static class EmergeSolver
         Capabilities = new()
         {
             Problems = new HashSet<Em3dProblemType> { Em3dProblemType.Driven, Em3dProblemType.Eigenmode },
-            MeshRegions = true,
+            MeshRegions = true, MeshFile = true,
             // brief-emi-7 — in the .vtu layout Palace's fields are read in, and a far field on an absorbing box
             Fields = true,
             RadiationPattern = true,

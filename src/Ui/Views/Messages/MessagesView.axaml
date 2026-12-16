@@ -166,6 +166,23 @@
                                  to 16 px so they fit inside a 17 px row instead of overlapping
                                  the rows either side. A control added here needs the same pair:
                                  a fixed Height and the margin that goes with it. -->
+                            <!-- A run's own buttons (RunMeshButtons): the same size and pointer as the action above, for its reasons.
+                                 Before the bar and its words, which change as the run goes on: here nothing moves them. -->
+                            <InlineUIContainer BaselineAlignment="Center">
+                                <ItemsControl ItemsSource="{Binding Buttons}" IsVisible="{Binding HasButtons}" Margin="2,-3.5,2,-3.5" Height="16" Cursor="Arrow">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="msg:MessageButton">
+                                            <Button Content="{Binding Label}" IsEnabled="{Binding IsEnabled}" MinWidth="{Binding MinWidth}"
+                                                    ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True" Click="OnRunButtonClick"
+                                                    Padding="8,0" MinHeight="0" Height="16" FontSize="11" Cursor="Arrow"
+                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </InlineUIContainer>
                             <!-- Progress bar for a LIVE message (a running simulation). Absent — not
                                  merely empty — on every ordinary message, so the log is unchanged
                                  when nothing is running. Indeterminate while the work has no honest

@@ -10,6 +10,11 @@ namespace CircuitRF.Ui.Tests.Remote;
 public sealed class RemoteHostCollection;
 
 /// <summary>A test that needs the fake host: a shell script standing in for <c>ssh</c>, which Windows has no shell for.</summary>
+public sealed class RemoteTheoryAttribute : TheoryAttribute
+{
+    public RemoteTheoryAttribute() { if (OperatingSystem.IsWindows()) Skip = "The fake ssh is a shell script."; }
+}
+
 public sealed class RemoteFactAttribute : FactAttribute
 {
     public RemoteFactAttribute() { if (OperatingSystem.IsWindows()) Skip = "The fake ssh is a shell script."; }
@@ -33,7 +38,7 @@ public sealed class FakeHost : IDisposable
     public static string Source([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "fake-host");
 
     /// <param name="solversHere">False: this computer's installed solvers are not found here, as on one that only sends runs away.</param>
-    public FakeHost(long memoryGb = 64, long availableGb = 60, bool solversHere = true, bool mac = false)
+    public FakeHost(long memoryGb = 64, long availableGb = 60, bool solversHere = true, bool mac = false, bool windows = false)
     {
         foreach (string d in new[] { "home", "pids", "etc/circuitrf", "bin" }) Directory.CreateDirectory(Path.Combine(Root, d));
         foreach (string f in Directory.GetFiles(Path.Combine(Source(), "programs")))
@@ -49,6 +54,8 @@ public sealed class FakeHost : IDisposable
             foreach (string f in new[] { "flock", "setsid", "free", "nproc", "loginctl" }) File.Delete(Path.Combine(Root, "bin", f));
             File.WriteAllText(Path.Combine(Root, "system"), "Darwin\n");
         }
+        CircuitRF.Design.Remote.Hosted.HostedLine.Forget(Host);       // one fake host after another has the same name
+        if (windows) File.WriteAllText(Path.Combine(Root, "windows"), "");
         File.WriteAllText(Path.Combine(Root, "env"), "SHELL=/bin/bash; export SHELL\n");
         string ssh = Path.Combine(Root, "ssh");
         File.Copy(Path.Combine(Source(), "ssh"), ssh);

@@ -474,6 +474,8 @@ public sealed class PlanarKernel
                 meshSettings, aimOn);
         }
 
+        control?.PlanarMeshMade?.Invoke(report);
+
         // D5 — the heat map rides along with the sweep the panel already pays for: default to port 1
         // at the lowest swept frequency, which is where a user starts looking. Both are selectable
         // (PlanarSolveSettings), and a caller that wants no map passes 0.

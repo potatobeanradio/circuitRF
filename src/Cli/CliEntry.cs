@@ -3345,7 +3345,7 @@ static int PrintHelp()
     Console.WriteLine($"  solver list            ({string.Join(", ", CircuitRF.Design.Em3d.CircuitSolvers.AllTools.Select(t => CircuitRF.Design.Em3d.SolverDiscovery.For(t).Name))}: found where, which version, what they can do)");
     Console.WriteLine($"  solver install <{string.Join("|", Solver.ToolIds)}> [--yes]  (from its own upstream; without --yes,");
     Console.WriteLine("                          prints what it would fetch and where it would go, and exits 1)");
-    Console.WriteLine("  remote check|status|config|runs|collect|stop|later|remove [--host <host>]");
+    Console.WriteLine("  remote check|status|config|runs|mesh|collect|stop|later|remove [--host <host>]");
     Console.WriteLine("                          (a remote computer runs are sent to: setting it up, its queue, your runs)");
     Console.WriteLine("  serve   --root <dir>   (a protocol server on stdin/stdout, for an external client)");
     Console.WriteLine("  --version              (the version of this build, and nothing else)");

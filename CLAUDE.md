@@ -5,11 +5,10 @@ loadpull/sourcepull). See `docs/PRD.md` for scope - may not be update to date.
 
 ## Searching this repo
 
-**Use `grep` (or ripgrep) directly whenever possible instead of spawning a search agent.** This
-repo's structure is well-known and its files are plain text — a targeted `grep -n` finds a
-symbol, class, or XAML control faster and far cheaper than delegating a "find X" task to an
-agent. Reach for an agent only when the search genuinely needs multi-step reasoning across many
-unrelated locations, not for straightforward lookups.
+Avoid reading the entire repo source code - it is generally not necessary.  Instead, **use `grep` (or ripgrep)
+directly whenever possible to find the general areas in the code.  Also, do not spawn a search agent read the code.** This repo's structure is well-known and its files are plain text — a targeted `grep -n` finds a symbol, class, or XAML control faster and far cheaper than
+delegating a "find X" task to an agent or reading all the code yourself. Reach for an agent only when the search genuinely needs
+multi-step reasoning across many unrelated locations, not for straightforward lookups.
 
 ## Resolving Issues
 If significant findings were found during bug fixes or changes, write to the relevant RESOLVED.md 
@@ -412,6 +411,8 @@ Moving `Benchmark` tests to a separate runner outside `dotnet test` discovery en
 wouldn't even need an opt-in filter) was considered and not done — restructuring the ~19 tagged methods
 across 3 files into a standalone project/entry point is more than the brief's "stop and report if not
 cheap" threshold, and the `--settings` opt-in already satisfies the brief's gates without it.
+
+Keep tests to a minimum and keep test time low.
 
 Add `--no-build` after the first build of a session.
 

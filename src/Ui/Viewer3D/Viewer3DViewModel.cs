@@ -1138,15 +1138,7 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IDisposable
     public string? MeshPath()
     {
         if (_lastSetup is not { } setup || _resultsRoot() is not { } root) return null;
-        // brief-em3d-75 — a thermal run keeps its Gmsh mesh in its own directory.
-        if (setup.IsThermal)
-        {
-            string tm = Path.Combine(CircuitRF.Design.Thermal.ThermalRunService.RunDirectory(root, setup), GmshGeoWriter.MeshFile);
-            return File.Exists(tm) ? tm : null;
-        }
-        if (Em3dSolvers.FirstWith(setup.Solver3D, c => c.GmshMesh) is not { } meshed) return null;
-        string p = Path.Combine(Em3dRunService.RunDirectory(root, setup, meshed.Id), GmshGeoWriter.MeshFile);
-        return File.Exists(p) ? p : null;
+        return HostMesh.RunDirectories(setup, root).Select(d => Path.Combine(d, GmshGeoWriter.MeshFile)).FirstOrDefault(File.Exists);
     }
 
     /// <summary>
@@ -1181,6 +1173,8 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IDisposable
         GridAvailable = _lastSetup is { } gridSetup && Em3dSolvers.Of(gridSetup.Solver3D).Any(d => d.Method == Em3dSolverFit.Fdtd)
                         && Scene.Problem is not null;
         if (!GridAvailable && ShowGrid) ShowGrid = false;
+        // A solver on a grid leaves no mesh file: its grid is what there is to show.
+        if (GridAvailable && ShowMeshWhenAvailable && HostMesh.RunDirectories(_lastSetup!, "").Count == 0) { ShowMeshWhenAvailable = false; ShowGrid = true; }
         ScheduleClipOverlays();
         RefreshFields();
     }

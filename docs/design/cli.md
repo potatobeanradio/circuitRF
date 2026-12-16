@@ -5416,11 +5416,11 @@ argument probe.
 
 ## 48. `simulate`, `remote`, and `--host` — runs on a remote host (brief-em3d-145, 146)
 
-`circuitrf remote check|status|config|runs|collect|stop|later|remove [--host <host>] …`, `em --host <host>|local` and
+`circuitrf remote check|status|config|runs|mesh|collect|stop|later|remove [--host <host>] …`, `em --host <host>|local` and
 `solver list --host <host>`. `em-3d.md` §7.5 is the design.
 
 - **The verb owns nothing.** `src/Cli/Remote.cs` parses, refuses and reports. `check` is `Em3dHostSolvers.CheckHost`, `status` and `config`
-  are `HostReport` and `HostConf`, `runs`/`stop`/`later`/`remove` are `RemoteRuns` and `collect` is `Em3dCollect.Run`: the functions
+  are `HostReport` and `HostConf`, `runs`/`stop`/`later`/`remove` are `RemoteRuns`, `mesh` is `HostMesh` and `collect` is `Em3dCollect.Run`: the functions
   Settings ▸ Remote calls.
 - **Which host.** `--host` is a saved host's name or an ssh destination, and an unsaved one works. With none, the host 3D EM runs use, then the only one
   saved. `check` alone takes none to mean this computer, since that is how a host's own administrator runs it.

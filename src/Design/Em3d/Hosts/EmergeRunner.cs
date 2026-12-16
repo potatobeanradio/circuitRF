@@ -74,7 +74,8 @@ internal sealed class SshEmergeRunner(Em3dHostRun host, SolverInstallation emerg
 
         control?.BeginStage($"copying the results from {host.Host}");
         var all = job.List(slot, ["."], ct).Select(f => (Relative: f.Relative.StartsWith("./", StringComparison.Ordinal) ? f.Relative[2..] : f.Relative, f.Length))
-                     .Where(f => !inputs.Contains(f.Relative)).ToList();
+                     .Where(f => !inputs.Contains(f.Relative) && f.Relative != GmshGeoWriter.MeshFile).ToList();
+        host.MeshIn(runDir, job, slot);
         string fields = PalaceConfigWriter.OutputDirectory + "/";
         if (job.Bring(slot, [.. all.Where(f => !f.Relative.StartsWith(fields, StringComparison.Ordinal))], runDir, control, $"copying the results from {host.Host}", ct) is { } why)
             return ran with { ExitCode = -1, Stopped = new ProcessStop(ProcessStopReason.Host, 0, 0, false) { Words = $"EMerge finished on {host.Host}, but its results could not be copied back ({why})." } };

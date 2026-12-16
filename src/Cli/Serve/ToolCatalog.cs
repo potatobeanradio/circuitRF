@@ -2300,6 +2300,8 @@ internal static class ToolCatalog
                     "Read the host's limits, or change the account's own. One the administrator has set is refused."),
                 new("runs", ["remote", "runs"], [], [RemoteHostOption(OneHost)],
                     "This computer's runs there: running, waiting, finished and not collected yet."),
+                new("mesh", ["remote", "mesh"], [RemoteRun], [RemoteHostOption(OneHost)],
+                    "Copy a run's mesh here, also while it is still solving. 'runs' first says how the run is doing; a run that has not meshed yet is said to be so."),
                 new("collect", ["remote", "collect"], [RemoteRun], [RemoteHostOption(OneHost)],
                     "Bring a run's results back, waiting for it when it is still going. The files land where its own run would have put them."),
                 new("stop", ["remote", "stop"], [RemoteRun], [RemoteHostOption(OneHost)], "Stop a run there. What it had done is lost."),

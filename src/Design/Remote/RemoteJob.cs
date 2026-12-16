@@ -186,7 +186,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
             .. RemoteScripts.Staged.Select(s => RemoteFile.Of(s, RemoteScripts.Text(s))),
         ];
         // The fingerprint goes in last, so a folder the connection was lost in the middle of is never taken for a whole one.
-        Send("umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && cd \"$1\" && rm -f print && tar -xzf - && date +%s > created && cp created contact && printf '%s\\n' \"$2\" > print",
+        Send("put-run", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && cd \"$1\" && rm -f print && tar -xzf - && date +%s > created && cp created contact && printf '%s\\n' \"$2\" > print",
              [Folder, _print], all, control, ct);
         Launch(ct);
     }
@@ -204,7 +204,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
         if (joinOnly && !there.Exists)
             throw new RemoteRefusalException(RemoteDiagnostics.Gone(link.Host));
         string label = control?.Stage ?? "";
-        Send("umask 077; cd \"$1\" && rm -rf \"files/$2\" && mkdir -p \"files/$2\" && cd \"files/$2\" && tar -xzf - && printf '%s\\n' \"$3\" > .print",
+        Send("put-files", "umask 077; cd \"$1\" && rm -rf \"files/$2\" && mkdir -p \"files/$2\" && cd \"files/$2\" && tar -xzf - && printf '%s\\n' \"$3\" > .print",
              [Folder, folder, print], files, control, ct);
         if (label.Length > 0) control?.BeginStage(label);
         return print;
@@ -226,14 +226,14 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
     }
 
     /// <summary>Sends <paramref name="files"/> as one archive into <paramref name="script"/>, again if the connection is lost on the way.</summary>
-    private void Send(string script, IReadOnlyList<string> arguments, IReadOnlyList<RemoteFile> files, RunControl? control, CancellationToken ct)
+    private void Send(string name, string script, IReadOnlyList<string> arguments, IReadOnlyList<RemoteFile> files, RunControl? control, CancellationToken ct)
     {
         long total = files.Sum(f => f.Length);
         var run = link.Ask(c =>
         {
             var progress = new CopyProgress(control, total);
             control?.BeginStage($"sending the run to {link.Host}", progress.TotalMb, "MB");
-            return link.Session.Run(["sh", "-c", script, "sh", .. arguments], timeout: TimeSpan.FromHours(12), input: s => Pack(s, files, progress), ct: c);
+            return link.Session.Run(["sh", "-c", script, name, .. arguments], timeout: TimeSpan.FromHours(12), input: s => Pack(s, files, progress), ct: c);
         }, ct);
         if (run.Ok) return;
         string said = run.Message;
@@ -295,12 +295,14 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
             string at = step.Folder.Length == 0 ? "files" : "files/" + step.Folder, dir = "steps/" + step.Name;
             RemoteFile[] files =
             [
-                RemoteFile.Of(dir + "/cmd.sh", step.Script), RemoteFile.Of(dir + "/cwd", at + "\n"),
+                RemoteFile.Of(dir + "/cmd.sh", step.Script),
+                // The same, for a host with no sh.
+                RemoteFile.Of(dir + "/cmd.json", System.Text.Json.JsonSerializer.Serialize(new Hosted.HostedCall("", "", step.Argv, step.Environment, step.Clear))), RemoteFile.Of(dir + "/cwd", at + "\n"),
                 .. step.Counts ? new[] { RemoteFile.Of(dir + "/counts", "") } : [],
                 .. step.Files.Select(f => f with { Name = at + "/" + f.Name }),
             ];
             string label = control?.Stage ?? "";
-            Send("umask 077; cd \"$1\" && rm -rf \"$2\" && mkdir -p \"$2\" \"$3\" && tar -xzf - && printf '%s\\n' \"$4\" > \"$2/print\"", [Folder, dir, at, print], files, control, ct);
+            Send("put-step", "umask 077; cd \"$1\" && rm -rf \"$2\" && mkdir -p \"$2\" \"$3\" && tar -xzf - && printf '%s\\n' \"$4\" > \"$2/print\"", [Folder, dir, at, print], files, control, ct);
             if (label.Length > 0) control?.BeginStage(label);
             if (!alive) Launch(ct);
             alive = true;
@@ -518,7 +520,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
     public IReadOnlyList<(string Relative, long Length)> List(string folder, IReadOnlyList<string> names, CancellationToken ct, string? newerThan = null)
     {
         var run = link.Ask(c => link.Session.Run(
-            ["sh", "-c", "n=$1; shift; if [ -n \"$n\" ]; then find \"$@\" -type f -newer \"$n\" 2>/dev/null; else find \"$@\" -type f 2>/dev/null; fi | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"$f\"; done", "sh", newerThan ?? "", .. names],
+            ["sh", "-c", "n=$1; shift; if [ -n \"$n\" ]; then find \"$@\" -type f -newer \"$n\" 2>/dev/null; else find \"$@\" -type f 2>/dev/null; fi | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"$f\"; done", "list", newerThan ?? "", .. names],
             cwd: At(folder), timeout: TimeSpan.FromMinutes(10), ct: c), ct);
         return [.. run.Text.Split('\n').Select(l => l.Split(' ', 2)).Where(f => f.Length == 2)
                        .Select(f => (f[1], long.TryParse(f[0], out long n) ? n : -1)).Where(f => f.Item2 >= 0)];

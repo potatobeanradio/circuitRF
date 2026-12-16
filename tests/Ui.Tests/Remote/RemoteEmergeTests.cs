@@ -46,6 +46,21 @@ public sealed class RemoteEmergeTests(ITestOutputHelper output) : IDisposable
         return r;
     }
 
+    /// <summary>EMerge leaves its mesh where the 3D view looks for it: the elements it counted, in the units a Gmsh mesh is drawn in.</summary>
+    [EmergeFact]
+    public void TheMeshIsAFile_TheViewCanDraw()
+    {
+        string? made = null;
+        var run = Run("mesh", null, new RunControl { MeshOnly = true, MeshMade = f => made = f });
+        Assert.Equal(EmRunStatus.Ok, run.Status);
+        string file = Path.Combine(run.MeshOnly!.RunDirectory, GmshGeoWriter.MeshFile);
+        var mesh = MshReader.Read(file);
+        Assert.Equal(run.MeshOnly.Elements, mesh.TetCount);
+        Assert.True(mesh.TriangleCount > 0);
+        Assert.InRange(mesh.Nodes.Max(), 1000, 100_000);        // a board of millimetres, in micrometres
+        Assert.Equal(file, made);
+    }
+
     private void Said(EmRunResult r)
     {
         output.WriteLine($"── {r.Status}");

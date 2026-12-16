@@ -4,6 +4,7 @@ using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Remote;
 using CircuitRF.Engine;
+using CircuitRF.Engine.Em3d;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Ui.Tests.Em3d;
 using Xunit;
@@ -102,6 +103,49 @@ public sealed class RemotePalaceTests(ITestOutputHelper output) : IDisposable
         // Nothing of the run is left, there or here.
         Assert.Empty(Directory.GetDirectories(Path.Combine(_host.Home, ".circuitrf", "runs")));
         Assert.Empty(RemoteRunRecord.All());
+    }
+
+    /// <summary>With a Gmsh on the host the mesh is made there, none is sent, and Palace starts on it; it can be had while the solve goes on. Stopped there:
+    /// the solve is not what is asked.</summary>
+    [PalaceFact]
+    public void AHostWithGmsh_MakesTheMeshItSolves()
+    {
+        string? gmsh = SolverDiscovery.Gmsh.Find(out _)?.Path;
+        if (gmsh is null) return;
+        _host.Profile("CIRCUITRF_GMSH", gmsh);
+        using var enough = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        var stages = new List<string>();
+        string[] meshes = [];
+        HostMeshFound? found = null;
+        string? why = "not asked";
+        int here = -1;
+        bool told = false;
+        var run = Run(Workspace("there"), new RemoteRunRequest(_host.Host), new RunControl
+        {
+            Token = enough.Token, MinReportIntervalMs = 0, MeshMadeElsewhere = () => told = true,
+            Progress = new Immediate(p =>
+            {
+                if (stages.Count == 0 || stages[^1] != p.Stage) stages.Add(p.Stage);
+                if (!p.Stage.Contains("unknowns") || enough.IsCancellationRequested) return;
+                meshes = Directory.GetFiles(_host.Home, "*.msh", SearchOption.AllDirectories);
+                here = Directory.GetFiles(_root, "*.msh", SearchOption.AllDirectories).Length;
+                var record = Assert.Single(RemoteRunRecord.All());
+                found = HostMesh.Look(record, out _);
+                if (found is not null) why = HostMesh.Bring(record, found, null, default);
+                enough.Cancel();
+            }),
+        }, enough.Token);
+        Said(run);
+        output.WriteLine(string.Join('\n', stages));
+        Assert.Equal("model.msh", Path.GetFileName(Assert.Single(meshes)));
+        Assert.Contains(stages, s => s.StartsWith("Meshing", StringComparison.Ordinal) && s.EndsWith(" · lab-box"));
+        Assert.DoesNotContain(stages, s => s.StartsWith("Meshing", StringComparison.Ordinal) && s.EndsWith("this computer"));
+        Assert.Equal(0, here);
+        Assert.True(told);
+        Assert.Null(why);
+        Assert.Equal(found!.Length, new FileInfo(found.Path).Length);
+        Assert.True(MshReader.Read(found.Path).TetCount > 0);
+        Assert.Equal(found.RunDirectory, Path.Combine(_root, "there", "results", "ms.palace"));
     }
 
     [PalaceFact]

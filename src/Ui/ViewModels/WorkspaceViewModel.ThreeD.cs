@@ -666,7 +666,15 @@ public partial class WorkspaceViewModel
             elaborator: elaborator,
             target: fromCem ? place.Remote is null ? null : new EmRunTarget { Remote = place.Remote }
                             : new EmRunTarget { SetupPath = held?.FilePath ?? path, EmbeddedSetup = setupName ?? c3d.ActiveSetupName, Remote = place.Remote }),
-            meshOnly, resultsRootOverride);
+            meshOnly, resultsRootOverride, plotMesh: () =>
+            {
+                string? shownSetup = fromCem ? null : setupName ?? c3d.ActiveSetupName;
+                if (held is null && File.Exists(path)) { ShowC3dMesh(path, shownSetup); return Task.CompletedTask; }
+                if (shownSetup is not null) c3d.SetActiveSetup(shownSetup);
+                c3d.Viewer.ShowMeshWhenAvailable = true;
+                c3d.Viewer.RefreshSolverOverlays();
+                return Task.CompletedTask;
+            });
         if (ok && meshOnly && (setupName is null || setupName == c3d.ActiveSetupName)) c3d.Viewer.ShowMeshWhenAvailable = true;
         // brief-em3d-98 R-em3d98-6 — whichever setup ran, and however it ended (a cancelled run's status changed too).
         if (ok) c3d.RunFinished();

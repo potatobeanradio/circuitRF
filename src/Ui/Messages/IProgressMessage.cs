@@ -92,6 +92,9 @@ public interface IProgressMessage
     /// <summary>brief-dfr31-5 R-dfr31-5-5 — what the bar measures, as its tooltip; null for none. A row with no bar
     /// ignores it.</summary>
     void SetProgressTip(string? tip) { }
+
+    /// <summary>Gives the row buttons of its own, which keep working once it has settled. A sink with no row has nowhere for them.</summary>
+    void SetButtons(System.Collections.Generic.IReadOnlyList<MessageButton> buttons) { }
 }
 
 /// <summary>

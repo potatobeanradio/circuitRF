@@ -5,18 +5,20 @@ using CircuitRF.Design.Remote;
 namespace CircuitRF.Cli;
 
 /// <summary>
-/// <c>circuitrf remote &lt;check|status|config|runs|collect|stop|later|remove&gt;</c> — brief-em3d-145: a remote computer runs are sent
+/// <c>circuitrf remote &lt;check|status|config|runs|mesh|collect|stop|later|remove&gt;</c> — brief-em3d-145: a remote computer runs are sent
 /// to. ONE verb with nouns. It owns nothing but its arguments and its printing: each noun calls the <c>src/Design/Remote</c>
 /// function Settings ▸ Remote calls, and <c>collect</c> is <see cref="Em3dCollect"/>, which opening the workspace calls.
 /// Exit codes: 0 done, 1 refused, failed or a required step of <c>check</c> missing, 130 cancelled.
 /// </summary>
 internal static class Remote
 {
-    private static readonly string[] Nouns = ["check", "status", "config", "runs", "collect", "stop", "later", "remove"];
+    private static readonly string[] Nouns = ["check", "status", "config", "runs", "mesh", "collect", "stop", "later", "remove"];
 
     public static int Run(string[] args, Func<RemoteRunRecord, int> collect)
     {
         string noun = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+        // What a Windows host is asked to do by the computer a run comes from. It is for circuitRF alone, so nothing lists it.
+        if (noun == CircuitRF.Design.Remote.Hosted.HostedCall.Noun && args.Length == 2) return CircuitRF.Design.Remote.Hosted.HostedCommands.Run(args[1]);
         if (!Nouns.Contains(noun))
         {
             JsonRun.Report(CliDiagnostics.RemoteArgs(noun.Length == 0 ? $"remote: say what to do: {string.Join(", ", Nouns)}."
@@ -25,7 +27,7 @@ internal static class Remote
             Console.Error.WriteLine("       circuitrf remote status  [--host <host>|local]");
             Console.Error.WriteLine("       circuitrf remote config  [--host <host>|local] [key=value ...]");
             Console.Error.WriteLine("       circuitrf remote runs    [--host <host>]");
-            Console.Error.WriteLine("       circuitrf remote collect|stop|later|remove [--host <host>] <run>|all");
+            Console.Error.WriteLine("       circuitrf remote mesh|collect|stop|later|remove [--host <host>] <run>|all");
             return 1;
         }
         JsonRun.Verb = "remote " + noun;
@@ -55,7 +57,7 @@ internal static class Remote
         SshFailure? failure = null;
         var status = session is null ? ThisHost.Status() : session.Status(out failure, ct);
         if (status is null)
-            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? "This computer runs Windows, so it cannot be a host: one must run 64-bit Linux or macOS."));
+            return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? "This computer could not be asked what it has."));
         return noun switch
         {
             "status" => rest.Count > 0 ? Extra(noun, rest[0]) : Status(status),
@@ -172,6 +174,30 @@ internal static class Remote
 
     // ── the runs ──────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>Copies the mesh of each run here, whether or not it has ended. With 'all', a run with none yet is said and passed over.</summary>
+    private static int Mesh(IReadOnlyList<RemoteRunRow> chosen, bool all, string host, CancellationToken ct)
+    {
+        var brought = new JsonArray();
+        int exit = 0;
+        foreach (var r in chosen)
+        {
+            string title = r.Record.Title;
+            var found = HostMesh.Look(r.Record, out var failure, ct);
+            if (failure is not null) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure.Sentence));
+            if (found is null)
+            {
+                string none = HostMesh.RunDirectories(r.Record).Count == 0 ? $"{title}: this run makes no mesh file." : $"{title} has no mesh on {host} now: the run is {r.Words}.";
+                if (all) Console.WriteLine(none); else exit = JsonRun.Fail(CliDiagnostics.RemoteFailed(none));
+                continue;
+            }
+            if (HostMesh.Bring(r.Record, found, null, ct) is { } why) { exit = JsonRun.Fail(CliDiagnostics.RemoteFailed($"{title}: the mesh was not copied ({why.TrimEnd('.')}).")); continue; }
+            Console.WriteLine(found.Path);
+            brought.Add(new JsonObject { ["run"] = r.Id, ["title"] = title, ["mesh"] = found.Path, ["bytes"] = found.Length });
+        }
+        JsonRun.Remote = new JsonObject { ["host"] = host, ["mesh"] = brought };
+        return exit;
+    }
+
     private static int Runs(SshSession session, HostStatus status, string noun, List<string> named, Func<RemoteRunRecord, int> collect, CancellationToken ct)
     {
         if (RemoteRuns.List(session, status, out var failure, ct) is not { } rows) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure!.Sentence));
@@ -190,6 +216,7 @@ internal static class Remote
             return JsonRun.Fail(CliDiagnostics.RemoteArgs($"remote {noun}: no run started from this computer is called '{named[0]}' on {host}. 'remote runs' lists them."));
         if (named[0] != "all" && chosen.Count > 1)
             return JsonRun.Fail(CliDiagnostics.RemoteArgs($"remote {noun}: '{named[0]}' names {chosen.Count} runs: {string.Join(", ", chosen.Select(r => r.Id))}."));
+        if (noun == "mesh") return Mesh(chosen, named[0] == "all", host, ct);
         // 'all' means those the word can apply to; a run named is told why it cannot be.
         bool Applies(RemoteRunRow r) => noun switch
         {

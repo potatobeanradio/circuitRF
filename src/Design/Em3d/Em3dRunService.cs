@@ -297,6 +297,10 @@ public static partial class Em3dRunService
             : Em3dHostRun.Open(remote, setup.Name is { Length: > 0 } title ? title : EmRunService.ResolveResultKey(setup),
                                RunDirectory(resultsRoot, setup, choice.IsCompare ? choice.Reference : choice.Solvers[0]), control, ct, log, out string? unreachable) is { } reached
                 ? reached : throw new RemoteRefusalException(EmDiagnostics.Forwarded(Em3dHostRun.Source, unreachable));
+        // A Windows host runs a 3D setup whole, with its own circuitRF, and that came before this. What is left cannot be sent so.
+        if (host?.Status.IsWindows == true)
+            throw new RemoteRefusalException(EmDiagnostics.Forwarded(Em3dHostRun.Source,
+                $"{host.Host} runs Windows, where a 3D EM run is made by its own circuitRF from a saved 3D view or EM setup. Save this one first, or run it on this computer."));
         if (remote?.FirstNote is { } way) log.Notes.Add(way);
         var readiness = standIn ? [] : SolverDiscovery.ReadinessFor(choice, setup, device, host?.Session);
         // The document's other setups too, and first: whoever leaves this run going is likely to mean to run them next.
@@ -928,7 +932,7 @@ public static partial class Em3dRunService
     /// <summary>brief-dfr35-1 R-dfr35-1-5 — why a setup with no Palace leg has nothing for <c>--mesh-only</c> to make.</summary>
     /// <param name="asked">What was asked for, as the caller spells it: the option, or the 3D view's button.</param>
     public static string MeshOnlyRefusal(string solver, string asked = "--mesh-only")
-        => $"{asked} makes the mesh Gmsh writes for Palace, and this setup runs on {solver}, which meshes in its own run or not at all.";
+        => $"{asked} makes a tetrahedral mesh, and this setup runs on {solver}, which solves on a grid. The 3D view shows the grid without a run.";
 
     /// <summary>brief-dfr36-1 R-dfr36-1-1 — why a 3D view's Mesh cannot run <paramref name="setup"/>, or null: a thermal setup is
     /// meshed by Gmsh too, and an EM setup needs a solver Gmsh meshes for.</summary>
@@ -936,7 +940,7 @@ public static partial class Em3dRunService
     {
         if (setup.IsThermal) return null;
         if (!setup.Is3D) return $"This setup is a planar analysis, and {C3dSetups.PlanarRefusal}.";
-        return Em3dSolvers.FirstWith(setup.Solver3D, c => c.GmshMesh) is not null ? null
+        return Em3dSolvers.FirstWith(setup.Solver3D, c => c.MeshFile) is not null ? null
             : MeshOnlyRefusal(Em3dSolvers.Names(Em3dSolvers.Of(setup.Solver3D)), "Mesh");
     }
 
@@ -944,6 +948,7 @@ public static partial class Em3dRunService
     /// in its folder: the script it would write against the one that mesh was made from.</summary>
     public static Em3dMeshCurrency MeshCurrency(Em3dProblem problem, EmSetup setup, string resultsRoot)
     {
+        if (Em3dSolvers.FirstWith(setup.Solver3D, c => c.GmshMesh) is null) return Em3dMeshCurrency.Unknown;      // EMerge meshes anew in every run
         var settings = PalaceSettings.Resolve(setup.Palace);
         var lowering = GmshGeoWriter.Write(problem, settings);
         if (!lowering.Ok) return Em3dMeshCurrency.Stale;

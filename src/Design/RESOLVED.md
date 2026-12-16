@@ -34782,3 +34782,23 @@ Facts and their evidence are in `docs/design/abl-interchange.md`. What was learn
 - **An instance of a cell with Terms and no Pin works only because extraction takes the Terms for ports.** A file that keeps them as Terms gives a cell with no ports, and the instance is skipped.
 - **`.xml` is now a schematic extension**, so a drag of any `.xml` over a schematic is accepted and one that is not a design is an error line on the drop. It names two formats here
   (ABL and IPC-2581), and the root element decides.
+
+## Meshing on the host, the mesh during a run, and Windows as a host (2026-12-15)
+
+- **Palace's mesh is made on the host when the host has Gmsh** (`SshPalaceRunner.Mesh`, `Scripts/mesh.sh`). The check of a mesh stays `Em3dMeshCheck`'s: the script only counts,
+  and brings a mesh home when it finds something wrong, so the sentence and the place are the same as for a mesh made here. `model.msh` is there only once it is whole.
+- **A mesh made here already is sent; one made there is never replaced by it.** The run's record keeps which (`meshedThere`), so a run taken up again after its mesh was
+  retrieved goes on with the host's.
+- **`HostMesh` reads a run's folder without taking hold of the run.** A run by the host's own circuitRF moves its mesh in and then writes the hash beside it: without the
+  hash the file may be half there. A mesh is copied beside the run directory and moved in, so a view never reads half of one.
+- **EMerge's Gmsh model is in metres once it is meshed**, though it is built in micrometres. The driver writes `model.msh` scaled back, or the view drew it a million times too small.
+- **A Windows host has no `sh`, so its circuitRF answers the same commands** (`Remote/Hosted`, `circuitrf remote hosted <word>`). `SshSession` is the only caller that knows:
+  a command given in place carries its name as `sh -c`'s `$0`, and a script's is its file name. The first command a Windows shell refuses marks the host as one.
+- **PowerShell only starts circuitRF, on its own standard streams.** Anything piped through PowerShell 5.1 is decoded and written again as text, which breaks an archive.
+  `-InputFormat None` keeps it from reading the standard input meant for circuitRF.
+- **`hosted` is under `remote`, not a verb of its own**, because an older release given an unknown verb opens its window, and one given an unknown word of `remote` says so.
+- **The Windows SSH server ends a login's programs with the login.** The supervisor leaves that job object, and where it may not, WMI starts it. Test's "After logout" item tries it.
+- **`dotnet test ... -- RunConfiguration.TestCaseFilter=` does not narrow a run that names a settings file**: the whole tier starts. A settings file with its own filter does.
+
+Not tried on a real Windows computer: the PowerShell line, the two ways out of the job object, and the memory and process counts. The tests run the same commands on a fake
+Windows host, with a shell that knows no `sh`.

@@ -1318,7 +1318,7 @@ stderr, <strong>130</strong> when cancelled.</p>
 <span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
 <span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
-<span class="prompt">$ </span>circuitrf remote collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
+<span class="prompt">$ </span>circuitrf remote mesh|collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
 <p><a href="remote-runs.html">Running on another computer</a> says what a host is. <code>--host</code> takes a saved host's name or what you type
 after <code>ssh</code>. Without it, the host 3D EM runs use, or the only one saved.</p>
 <ul>
@@ -1329,6 +1329,8 @@ required step is missing.</li>
 <li><strong><code>config</code></strong> prints the <a href="remote-host.html#limits">limits</a> and which file each comes from. <code>key=value</code> changes your account's own, and
 <code>key=</code> puts its default back. One the administrator has set is refused.</li>
 <li><strong><code>runs</code></strong> lists the runs this computer started there.</li>
+<li><strong><code>mesh</code></strong> copies a run's mesh to where a run here would have put it, also while it is still solving, and prints its path. A run that has not
+meshed yet is said to be so, and the exit code is <strong>1</strong>.</li>
 <li><strong><code>collect</code></strong> brings a run's results back to where a run here would have written them, waiting for it if it is still going.</li>
 <li><strong><code>stop</code></strong> ends a run. <strong><code>later</code></strong> puts a waiting one at the end of the queue. <strong><code>remove</code></strong> deletes one that has ended, with any
 results not collected.</li>

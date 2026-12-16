@@ -34,7 +34,7 @@ fixes it, or *not checked*. It changes nothing. Run it on the host, or from anot
 
 ## The computer {#machine}
 
-64-bit Linux, x64 or arm64, or a Mac. Memory decides how large a problem it can take. Check:
+64-bit Linux, x64 or arm64, a Mac, or Windows 10 or 11. Memory decides how large a problem it can take. Check:
 
 ```
 uname -sm          # Linux x86_64, Linux aarch64, Darwin arm64 or Darwin x86_64
@@ -44,7 +44,26 @@ nproc; free -g     # on a Mac: sysctl -n hw.physicalcpu hw.memsize
 **A Mac must be awake when a run is sent to it.** While a run is going, circuitRF keeps it awake. In System Settings ▸ Energy, turn on
 *Prevent automatic sleeping when the display is off*.
 
-**A Windows computer cannot be a host.** It can send runs to one.
+### On Windows {#windows}
+
+A Windows host runs everything but Palace: circuits, planar EM, thermal, and 3D EM with EMerge or openEMS. It needs two things:
+
+1. **circuitRF**, installed as usual. It does there what the tools below do on Linux, so nothing else is needed for circuits and planar EM.
+2. **The SSH server**, once, in an administrator's PowerShell:
+
+```
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+```
+
+Each person's public key goes in `%USERPROFILE%\.ssh\authorized_keys`, one key a line. For an account that may act as administrator, Windows reads
+`%ProgramData%\ssh\administrators_authorized_keys` instead.
+
+Install the solvers there with `circuitrf solver install`, or in that computer's Settings ▸ Solvers. The limits are in `%USERPROFILE%\.config\circuitrf\host.conf`,
+and an administrator's in `%ProgramData%\circuitrf\host.conf`. Folder names in it are written with a drive: `work_folder = D:/runs`.
+
+A 3D EM run is sent whole, from a saved 3D view or EM setup.
 
 ## Standard tools {#tools}
 
@@ -57,7 +76,7 @@ sudo dnf install util-linux procps-ng tar        # Fedora, RHEL and relatives
 
 Check: `command -v flock setsid free ps awk tar df` prints seven paths.
 
-On a Mac there is nothing to install: circuitRF brings what macOS lacks with each run.
+On Windows and on a Mac there is nothing to install. On a Mac, circuitRF brings what macOS lacks with each run.
 
 ## The SSH server {#ssh-server}
 
@@ -121,8 +140,8 @@ circuitrf solver install openems --yes
 export CIRCUITRF_PALACE=/opt/palace/bin/palace
 ```
 
-**Gmsh** is needed for thermal runs, and for a Palace run to be made on the host from start to finish. Without Gmsh here, Palace's mesh is made on the
-sender's computer, which then needs it.
+**Gmsh** is needed for thermal runs, and for Palace's mesh to be made on the host, where it need not be copied. Without Gmsh here, that mesh is made on the
+sender's computer, which then needs it, and is sent.
 
 Check: `circuitrf solver list --host you@lab-box`, from the other computer.
 

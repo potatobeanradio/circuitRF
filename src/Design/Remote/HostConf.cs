@@ -76,7 +76,7 @@ public sealed class HostConf
     public static string? Refusal(HostKey key, string value)
     {
         if (key.YesNo) return value is "yes" or "no" ? null : $"{key.Name} is yes or no, not '{value}'.";
-        if (key.Path) return value.StartsWith('/') || value.StartsWith("~/", StringComparison.Ordinal) ? null : $"{key.Name} is a full path, not '{value}'.";
+        if (key.Path) return RemoteHost.Rooted(value) || value.StartsWith("~/", StringComparison.Ordinal) ? null : $"{key.Name} is a full path, not '{value}'.";
         if (key.Shown == "all" && value == "all") return null;
         bool number = double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double v) && v >= 0;
         if (!number) return $"{key.Name} is a number, not '{value}'.";

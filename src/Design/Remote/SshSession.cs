@@ -1,3 +1,4 @@
+using CircuitRF.Design.Remote.Hosted;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -22,6 +23,10 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
     private HostStatus? _status;
 
     public RemoteHost Host => host;
+
+    /// <summary>What a Windows host said of its solvers.</summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, string> Answers { get; } = new(StringComparer.Ordinal);
+
     public string Name => host.Display;
     public string Where => "on " + host.Display;
     public string CacheKey => "ssh:" + host.Destination;
@@ -39,7 +44,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
             UseShellExecute = false, CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (string a in RemoteCommand.SshArguments(host, RemoteCommand.Line(marker, cwd, argv))) psi.ArgumentList.Add(a);
+        foreach (string a in RemoteCommand.SshArguments(host, HostedLine.Is(host) ? HostedLine.For(marker, cwd, argv) : RemoteCommand.Line(marker, cwd, argv))) psi.ArgumentList.Add(a);
         return new(psi, marker);
     }
 
@@ -47,6 +52,16 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
     /// <param name="input">Writes the command's standard input; none: it reads an empty one.</param>
     public SshOutput Run(IReadOnlyList<string> argv, string? cwd = null, TimeSpan? timeout = null, Action<Stream>? input = null,
                          CancellationToken ct = default)
+    {
+        bool known = HostedLine.Is(host);
+        var run = Once(argv, cwd, timeout, input, ct);
+        // Its shell knew no sh: asked again in the words of a Windows host, as it is from now on.
+        if (known || run.Connection is not { Trouble: SshTrouble.Windows }) return run;
+        HostedLine.Found(host);
+        return Once(argv, cwd, timeout, input, ct);
+    }
+
+    private SshOutput Once(IReadOnlyList<string> argv, string? cwd, TimeSpan? timeout, Action<Stream>? input, CancellationToken ct)
     {
         if (SshProgram.Find() is null) return new(-1, [], [], SshFailure.NoProgram);
         var command = Stream(argv, cwd);
@@ -110,8 +125,12 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
     /// <summary>Runs one of circuitRF's own scripts with nothing staged: its text goes in on standard input.</summary>
     public SshOutput Script(string name, IReadOnlyList<string>? arguments = null, CancellationToken ct = default)
     {
+        if (HostedLine.Is(host)) return Run(["sh", name, .. arguments ?? []], ct: ct);
         byte[] text = Encoding.UTF8.GetBytes(RemoteScripts.Standalone(name));
-        return Run(["sh", "-s", "--", .. arguments ?? []], input: s => s.Write(text), ct: ct);
+        var run = Once(["sh", "-s", "--", .. arguments ?? []], null, null, s => s.Write(text), ct);
+        if (run.Connection is not { Trouble: SshTrouble.Windows }) return run;
+        HostedLine.Found(host);
+        return Script(name, arguments, ct);
     }
 
     // ── what the host says about itself ──────────────────────────────────────────────────────
@@ -153,7 +172,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
         var ask = new List<string>();
         lock (_gate) foreach (string p in paths) { if (_there.Contains(p)) found.Add(p); else ask.Add(p); }
         if (ask.Count == 0) return found;
-        var run = Run(["sh", "-c", "for p do if [ -e \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done", "sh", .. ask]);
+        var run = Run(["sh", "-c", "for p do if [ -e \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done", "exists", .. ask]);
         foreach (string line in run.Text.Split('\n').Where(l => l.Length > 0)) found.Add(line);
         // Only a yes is kept: what is missing may be installed a minute later.
         lock (_gate) _there.UnionWith(found);
@@ -161,7 +180,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
     }
 
     public IReadOnlyList<string> Directories(IReadOnlyList<string> paths)
-        => [.. Run(["sh", "-c", "for d do for e in \"$d\"/*/; do if [ -d \"$e\" ]; then printf '%s\\n' \"${e%/}\"; fi; done; done", "sh", .. paths])
+        => [.. Run(["sh", "-c", "for d do for e in \"$d\"/*/; do if [ -d \"$e\" ]; then printf '%s\\n' \"${e%/}\"; fi; done; done", "folders", .. paths])
                .Text.Split('\n').Where(l => l.Length > 0)];
 
     public IReadOnlyDictionary<string, string> ReadTexts(IReadOnlyList<string> paths)
@@ -170,7 +189,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
         var ask = new List<string>();
         lock (_gate) foreach (string p in paths) { if (_texts.TryGetValue(p, out string? t)) read[p] = t; else ask.Add(p); }
         if (ask.Count == 0) return read;
-        var run = Run(["sh", "-c", "for p do if [ -f \"$p\" ] && [ -r \"$p\" ]; then printf '%s %s\\n' $(wc -c < \"$p\") \"$p\"; cat \"$p\"; fi; done", "sh", .. ask]);
+        var run = Run(["sh", "-c", "for p do if [ -f \"$p\" ] && [ -r \"$p\" ]; then printf '%s %s\\n' $(wc -c < \"$p\") \"$p\"; cat \"$p\"; fi; done", "texts", .. ask]);
         foreach (var (path, bytes) in Framed(run.Stdout)) read[path] = Encoding.UTF8.GetString(bytes);
         lock (_gate) foreach (string p in ask) if (read.TryGetValue(p, out string? t)) _texts[p] = t;
         return read;
@@ -195,7 +214,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
     public string? WriteText(string path, string text)
     {
         byte[] bytes = new UTF8Encoding(false).GetBytes(text);
-        var run = Run(["sh", "-c", "umask 077; mkdir -p \"${1%/*}\" && cat > \"$1.new\" && mv -f \"$1.new\" \"$1\"", "sh", path], input: s => s.Write(bytes));
+        var run = Run(["sh", "-c", "umask 077; mkdir -p \"${1%/*}\" && cat > \"$1.new\" && mv -f \"$1.new\" \"$1\"", "write-text", path], input: s => s.Write(bytes));
         lock (_gate) { _texts.Remove(path); if (run.Ok) _there.Add(path); }
         return run.Ok ? null : run.Failure ?? run.Message;
     }

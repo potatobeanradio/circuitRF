@@ -447,7 +447,7 @@ for (int i = 0; i < args.Length; i++)
         case "--pick" when i + 1 < args.Length: csymPick = args[++i]; break;
         case "--dark": dark = true; break;
         case "--figure" when i + 1 < args.Length: figureId = args[++i]; break;
-        case "--messages" or "--film-prompt" or "--run-progress" or "--copy-midway": break;
+        case "--messages" or "--film-prompt" or "--run-progress" or "--copy-midway" or "--run-buttons": break;
         case "--run-messages" when i + 1 < args.Length: i++; break;
         case "--category" when i + 1 < args.Length: paletteCategory = args[++i]; break;
         case "--search" when i + 1 < args.Length: paletteSearch = args[++i]; break;
@@ -615,6 +615,7 @@ if (args.Contains("--messages") && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+    if (args.Contains("--run-buttons")) return ShowRunButtons(output, sizeGiven ? width : 860, sizeGiven ? height : 330);
     return ShowMessagesPanel(output, sizeGiven ? width : 700, sizeGiven ? height : 260);
 }
 if (dxfMappingDialog is not null && output is not null)
@@ -3312,6 +3313,40 @@ static int ShowRunProgress(string path, double w, double h)
     var window = new Window { Width = w, Height = h, Content = new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } };
     window.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+    window.CaptureRenderedFrame()!.Save(path);
+    Console.WriteLine($"wrote {path}");
+    return 0;
+}
+
+// --run-buttons: a run's row in Messages in each state of its two buttons, and the same run's row in Settings ▸ Remote.
+static int ShowRunButtons(string path, double w, double h)
+{
+    var tool = new MessagesTool();
+    void Row(string text, string? host, Action<CircuitRF.Ui.Messages.RunMeshButtons> state, bool settle = false)
+    {
+        var live = tool.BeginProgress(text);
+        live.Update(text, "solving", 40);
+        var b = new CircuitRF.Ui.Messages.RunMeshButtons(host, () => null, () => tool, () => Task.CompletedTask, a => a());
+        live.SetButtons(b.All);
+        state(b);
+        if (settle) live.Finish(MessageLevel.Success, "solved 1 point", keepBar: false);
+    }
+    tool.Post(MessageLevel.Info, "Plain message before");
+    Row("EM 'patch'", null, b => b.Over(true), settle: true);
+    tool.Post(MessageLevel.Info, "Plain message between");
+    Row("EM 'local, meshing'", null, _ => { });
+    Row("EM 'local, meshed'", null, b => b.Here());
+    Row("EM 'remote, meshing'", "lab-box", _ => { });
+    Row("EM 'remote, meshed'", "lab-box", b => b.There(new("in", 45_300_000, "/tmp")));
+    Row("EM 'remote, mesh here'", "lab-box", b => b.Here());
+    var rows = new StackPanel { Margin = new(12), Spacing = 4 };
+    var settings = new CircuitRF.Ui.Views.Dialogs.RemoteSettingsView();
+    foreach (var (title, state, words) in new[] { ("patch", CircuitRF.Design.Remote.RemoteRunState.Running, "running"), ("filter", CircuitRF.Design.Remote.RemoteRunState.Waiting, "waiting, 1 ahead") })
+        rows.Children.Add(settings.RunRow(new(new(title, CircuitRF.Design.Remote.RemoteHost.Parse("lab-box", null, out _)!, CircuitRF.Design.Remote.RemoteWork.Em3d, title, DateTimeOffset.Now), state, words, null)));
+    var window = new Window { Width = w, Height = h, Content = new DockPanel { Children = { rows, new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } } } };
+    DockPanel.SetDock(rows, Avalonia.Controls.Dock.Bottom);
+    window.Show();
+    for (int k = 0; k < 8; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
     window.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}");
     return 0;

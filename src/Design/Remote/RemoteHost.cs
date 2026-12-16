@@ -11,7 +11,12 @@ namespace CircuitRF.Design.Remote;
 public sealed record RemoteHost(string Destination, string? Name = null)
 {
     /// <summary>What a host may be, as every refusal says it.</summary>
-    internal const string Systems = "a host must run 64-bit Linux or macOS";
+    internal const string Systems = "a host must run 64-bit Linux, macOS or Windows";
+
+    /// <summary>Whether a host's path is a full one: from the root, or on Windows from a drive.</summary>
+    internal static bool Rooted(string path) => path.StartsWith('/') || OnDrive(path);
+
+    internal static bool OnDrive(string path) => path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '/' or '\\';
 
     /// <summary>What is shown: the name, or the destination without the account.</summary>
     [JsonIgnore]

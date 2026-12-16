@@ -27,6 +27,17 @@ CIRCUITRF_QUEUE="$R/shared-queue"; export CIRCUITRF_QUEUE
 cd "$HOME" || exit 255
 # `truncate`: a copy that comes back ends after that many bytes, with nothing said.
 [ -f "$R/truncate" ] && case "$*" in *-cf*) sh -c "$*" | head -c "$(cat "$R/truncate")"; rm -f "$R/pids/$$"; exit 0 ;; esac
+# `windows`: cmd knows no sh, and runs PowerShell, whose script starts the circuitRF it finds. What the script would do is done here.
+if [ -f "$R/windows" ]; then
+  case "$*" in
+    powershell*)
+      w=$(printf '%s' "${*##* }" | base64 -D 2>/dev/null | tr -d '\000' | sed -n "s/.*remote hosted \([A-Za-z0-9_-]*\)'.*/\1/p")
+      CIRCUITRF_HOST_APP="$HOME/.local/bin/circuitrf"; export CIRCUITRF_HOST_APP
+      [ -x "$CIRCUITRF_HOST_APP" ] || { echo circuitrf-not-installed >&2; rm -f "$R/pids/$$"; exit 90; }
+      set -- "'$CIRCUITRF_HOST_APP' remote hosted $w" ;;
+    *) echo "'sh' is not recognized as an internal or external command," >&2; rm -f "$R/pids/$$"; exit 1 ;;
+  esac
+fi
 # As sshd does: every argument joined by spaces and handed to the account's shell. TERM is the connection being cut.
 sh -c "$*" <&0 &
 c=$!

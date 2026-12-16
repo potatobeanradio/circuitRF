@@ -29,8 +29,59 @@ internal sealed class SshPalaceRunner(Em3dHostRun host, SolverInstallation palac
     {
         var job = host.Job(Ask);
         string slot = Em3dHostRun.Slot(runDir);
+        if (_meshed.TryGetValue(runDir, out string? made)) return (job, slot, made);
         string inputs = job.Put(slot, [new RemoteFile(GmshGeoWriter.MeshFile, Path.Combine(runDir, GmshGeoWriter.MeshFile))], host.CollectOnly, control, ct);
         return (job, slot, inputs);
+    }
+
+    // ── the mesh, where the host has a Gmsh ──────────────────────────────────────────────────
+
+    /// <summary>The run directories meshed on the host, with what stands for that mesh in the steps that read it.</summary>
+    private readonly Dictionary<string, string> _meshed = new(StringComparer.Ordinal);
+
+    /// <summary>What the host's look at the last mesh counted: null when it could not read it.</summary>
+    private long? _tetrahedra;
+
+    /// <summary>
+    /// Makes <paramref name="runDir"/>'s mesh on the host. The script and the solids it imports go there; the entity table comes back, and
+    /// the mesh itself only when the look at it there found something, for the checks here to say what and where.
+    /// </summary>
+    public PalaceStep Mesh(string runDir, GmshLowering lowering, string gmsh, RunControl? control, CancellationToken ct, ProcessLimits limits, long physicalBytes,
+                           Func<GmshLowering>? straight, double curvingMinutes)
+    {
+        _tetrahedra = null;
+        host.Job(Ask);          // first, so the meshing is shown on the host from its start
+        var step = PalaceRun.Mesh(runDir, lowering, gmsh, control, ct, limits, physicalBytes, straight, curvingMinutes,
+                                  (stage, log, watch, stop) => Gmsh(runDir, stage, gmsh, log, watch, control, stop));
+        return step.Ok && _tetrahedra is { } n ? step with { Tetrahedra = n } : step;
+    }
+
+    private PalaceRun.ProcessRun Gmsh(string runDir, string stage, string gmsh, string log, ProcessWatch watch, RunControl? control, CancellationToken ct)
+    {
+        var job = host.Job(Ask);
+        string slot = Em3dHostRun.Slot(runDir), geo = File.ReadAllText(Path.Combine(stage, GmshGeoWriter.GeoFile)), id = RemoteJob.Hash([geo])[..6];
+        // What does not change between one attempt and the next goes once: a second script must not take the first one's files away.
+        string solids = job.Put(slot, [.. Directory.GetFiles(stage).Where(f => Path.GetFileName(f) is var n && n != GmshGeoWriter.GeoFile && n != GmshGeoWriter.EntitiesFile && n != GmshGeoWriter.FacesFile
+                                                                                  && !n.StartsWith(GmshGeoWriter.BuiltPrefix, StringComparison.Ordinal) && !n.EndsWith(".msh", StringComparison.Ordinal))
+                                                                      .Select(f => new RemoteFile(Path.GetFileName(f), f))], host.CollectOnly, control, ct);
+        string kept = $"flawed-{id}.msh", found = "";
+        var step = new RemoteStep(slot + "mesh" + id, "Meshing", ["sh", "mesh.sh", gmsh, kept], slot,
+                                  [RemoteFile.Of(GmshGeoWriter.GeoFile, geo), RemoteFile.Of("mesh.sh", RemoteScripts.Text("mesh.sh"))]) { Inputs = solids };
+        var run = host.Run(job, step, "Gmsh", log, control, ct,
+                           line => { if (line.StartsWith("crf-mesh ", StringComparison.Ordinal)) found = line; else watch.OnLine?.Invoke(line); }, watch.OnTick);
+        if (run.Cancelled || run.Stopped is not null) return run;
+        string[] counts = found.Split(' ');
+        bool read = counts.Length == 6 && long.TryParse(counts[1], out _);
+        _tetrahedra = read ? long.Parse(counts[1], System.Globalization.CultureInfo.InvariantCulture) : null;
+        bool whole = read && counts[2..].All(c => c == "0");
+        var back = job.List(slot, [GmshGeoWriter.EntitiesFile, GmshGeoWriter.FacesFile, .. run.ExitCode == 0 && !whole ? new[] { kept } : []], ct);
+        if (job.Bring(slot, back, stage, control, $"copying from {host.Host}", ct) is { } why)
+            return new(-1, false, $"it ran on {host.Host}, and what it made could not be copied back: {why}", run.Tail);
+        if (File.Exists(Path.Combine(stage, kept))) File.Move(Path.Combine(stage, kept), Path.Combine(stage, GmshGeoWriter.MeshFile), overwrite: true);
+        host.MeshIn(runDir, job, slot);
+        _meshed[runDir] = RemoteJob.Hash([solids, geo]);
+        host.Note(new() { [Em3dHostRun.MeshedThere] = "1" });
+        return run;
     }
 
     public PalaceStep Solve(string runDir, string configJson, string program, int processes, RunControl? control, CancellationToken ct, out string? note,

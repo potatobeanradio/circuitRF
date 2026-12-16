@@ -68,11 +68,30 @@ public sealed partial class SolverDiscovery
     /// </summary>
     public SolverReadiness CheckOn(SshSession session, IReadOnlySet<SolverCapability> required)
     {
+        if (Remote.Hosted.HostedLine.Is(session.Host)) return AskWindows(session, required);
         var rejected = new List<string>();
         var found = FindIn(session, rejected);
         return found is null
             ? new SolverReadiness(Tool, Name, null, rejected, [], DescribeNotOnHost(session, rejected))
             : Judge(found, rejected, required, session);
+    }
+
+    /// <summary>A Windows host is asked through its own circuitRF, which looks as it does for a run started there.</summary>
+    private SolverReadiness AskWindows(SshSession session, IReadOnlySet<SolverCapability> required)
+    {
+        string host = session.Host.Display;
+        SolverReadiness No(string why) => new(Tool, Name, null, [], [], why);
+        if (Tool == SolverTool.Palace) return No($"Palace runs on Linux and macOS, and {host} runs Windows. Choose EMerge or openEMS for this setup, or another host.");
+        // Asked once a connection: looking starts each program to ask its version.
+        string key = Tool + ":" + string.Join(",", required.Order());
+        var asked = session.Answers.GetOrAdd(key, _ => session.Run(["solvers", Tool.ToString(), .. required.Order().Select(c => c.ToString())], timeout: TimeSpan.FromMinutes(3)).Text);
+        Remote.Hosted.HostedSolver? r = null;
+        try { r = System.Text.Json.JsonSerializer.Deserialize<Remote.Hosted.HostedSolver>(asked); }
+        catch (System.Text.Json.JsonException) { session.Answers.TryRemove(key, out _); }
+        if (r is null) return No($"{host} did not say whether it has {Name}.");
+        var there = r.Path is null ? null
+            : new SolverInstallation(Tool, r.Path, r.Version ?? "", r.Companion, "", SolverHowFound.Path, $"found by circuitRF on {host}", r.Release) { Host = session.Host };
+        return new(Tool, Name, there, [], [], r.Refusal is null ? null : $"On {host}: {r.Refusal}", r.Warning);
     }
 
     /// <summary>The refusal for a host without this solver: which, where, where circuitRF looked, and what to read.</summary>

@@ -975,7 +975,7 @@ stderr, **130** when cancelled.
 <span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
 <span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
-<span class="prompt">$ </span>circuitrf remote collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
+<span class="prompt">$ </span>circuitrf remote mesh|collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
 
 [Running on another computer](remote-runs.html) says what a host is. `--host` takes a saved host's name or what you type
 after `ssh`. Without it, the host 3D EM runs use, or the only one saved.
@@ -987,6 +987,8 @@ after `ssh`. Without it, the host 3D EM runs use, or the only one saved.
 - **`config`** prints the [limits](remote-host.html#limits) and which file each comes from. `key=value` changes your account's own, and
   `key=` puts its default back. One the administrator has set is refused.
 - **`runs`** lists the runs this computer started there.
+- **`mesh`** copies a run's mesh to where a run here would have put it, also while it is still solving, and prints its path. A run that has not
+  meshed yet is said to be so, and the exit code is **1**.
 - **`collect`** brings a run's results back to where a run here would have written them, waiting for it if it is still going.
 - **`stop`** ends a run. **`later`** puts a waiting one at the end of the queue. **`remove`** deletes one that has ended, with any
   results not collected.

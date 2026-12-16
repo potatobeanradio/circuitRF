@@ -61,7 +61,7 @@ public static class Em3dSolverInstallState
         {
             var session = new CircuitRF.Design.Remote.SshSession(host);
             if (session.Status(out _) is not { Unusable: null }) return null;
-            return Em3dHostSolvers.ForRuns(session, Em3dHostSolvers.Check(session));
+            return Em3dHostSolvers.ForRuns(Em3dHostSolvers.Check(session));
         });
         if (found is not null) SetOnHost(host, found);
     }

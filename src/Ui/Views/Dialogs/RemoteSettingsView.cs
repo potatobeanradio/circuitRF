@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Remote;
+using CircuitRF.Ui.Messages;
 using Material.Icons;
 using Material.Icons.Avalonia;
 
@@ -231,7 +232,7 @@ public sealed class RemoteSettingsView : UserControl
                 seen.App = await Task.Run(() => HostApp.Check(session));
                 ShowHost();
                 seen.Solvers = await Task.Run(() => Em3dHostSolvers.Check(session));
-                CircuitRF.Ui.Layout.Em.Em3dSolverInstallState.SetOnHost(host, await Task.Run(() => Em3dHostSolvers.ForRuns(session, seen.Solvers)));
+                CircuitRF.Ui.Layout.Em.Em3dSolverInstallState.SetOnHost(host, await Task.Run(() => Em3dHostSolvers.ForRuns(seen.Solvers)));
                 seen.Runs = await Task.Run(() => RemoteRuns.List(session, test.Status!, out _));
             }
         }
@@ -356,13 +357,45 @@ public sealed class RemoteSettingsView : UserControl
         foreach (var run in runs) _runsBody.Children.Add(RunRow(run));
     }
 
-    private Control RunRow(RemoteRunRow run)
+    /// <summary>By run, so a row drawn again keeps what its buttons know.</summary>
+    private readonly Dictionary<string, RunMeshButtons> _meshButtons = new(StringComparer.Ordinal);
+
+    internal Control RunRow(RemoteRunRow run)
     {
-        var grid = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto,Auto,Auto") };
         var text = Text($"{run.Record.Title}, started {run.Record.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}: {run.Words}");
         text.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(text);
         bool going = run.State is RemoteRunState.Running or RemoteRunState.Waiting;
+        // The same two a run has in Messages. Their answers are posted there too.
+        {
+            string key = run.Record.Key;
+            if (!_meshButtons.TryGetValue(key, out var pair))
+            {
+                pair = new(run.Record.Host.Display, () => RemoteRunRecord.Load(key), () => WorkspaceLocator.For(this)?.Messages,
+                           () => WorkspaceLocator.For(this)?.ShowMeshOfAsync(run.Record) ?? Task.CompletedTask, a => Avalonia.Threading.Dispatcher.UIThread.Post(a));
+                _meshButtons[key] = pair;
+                var dirs = HostMesh.RunDirectories(run.Record);
+                if (run.Record.Work == RemoteWork.Circuit) pair.Mesh.Tip = "A circuit has no mesh";
+                // A planar mesh and an FDTD grid are made here when asked for; any other is here only if it came from this run.
+                else if (dirs.Count == 0 || dirs.Select(d => Path.Combine(d, GmshGeoWriter.MeshFile)).Any(f => File.Exists(f) && File.GetLastWriteTimeUtc(f) > run.Record.Started.UtcDateTime))
+                    pair.Here();
+            }
+            _ = pair.LookAsync();
+            int at = 1;
+            foreach (var button in pair.All)
+            {
+                var b = Small(button.Label, button.Tip ?? "");
+                (b.Margin, b.MinWidth, b.HorizontalContentAlignment, b.DataContext) = (new(6, 0, 0, 0), button.MinWidth + 12, HorizontalAlignment.Center, button);
+                b.Bind(ContentControl.ContentProperty, new Avalonia.Data.Binding(nameof(button.Label)));
+                b.Bind(IsEnabledProperty, new Avalonia.Data.Binding(nameof(button.IsEnabled)));
+                b.Bind(ToolTip.TipProperty, new Avalonia.Data.Binding(nameof(button.Tip)));
+                ToolTip.SetShowOnDisabled(b, true);
+                b.Click += async (_, _) => { await button.Invoke(); if (button == pair.Status) await AskAsync(); };
+                Grid.SetColumn(b, at++);
+                grid.Children.Add(b);
+            }
+        }
         void Act(int column, string label, string tip, bool enabled, Func<Task> act)
         {
             var b = Small(label, tip);
@@ -372,14 +405,14 @@ public sealed class RemoteSettingsView : UserControl
             Grid.SetColumn(b, column);
             grid.Children.Add(b);
         }
-        Act(1, "Collect", run.Followed ? "This run is being followed now, and its results come back by themselves." : "Follow this run and bring its results back",
+        Act(3, "Collect", run.Followed ? "This run is being followed now, and its results come back by themselves." : "Follow this run and bring its results back",
             run.CanCollect, () =>
             {
                 if (WorkspaceLocator.For(this) is { } workspace) _ = workspace.CollectRemoteRunAsync(run.Record);
                 return Task.Delay(500);
             });
-        Act(2, "Move Back", "Put this run behind the others waiting there", run.State == RemoteRunState.Waiting, () => Task.Run(() => RemoteRuns.Later(run.Record)));
-        Act(3, going ? "Stop" : "Remove", going ? "End this run and remove it from the host" : "Remove this run and its results from the host", true,
+        Act(4, "Move Back", "Put this run behind the others waiting there", run.State == RemoteRunState.Waiting, () => Task.Run(() => RemoteRuns.Later(run.Record)));
+        Act(5, going ? "Stop" : "Remove", going ? "End this run and remove it from the host" : "Remove this run and its results from the host", true,
             () => Task.Run(() => RemoteRuns.Remove(run.Record)));
         return grid;
     }

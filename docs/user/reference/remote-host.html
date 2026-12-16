@@ -37,9 +37,9 @@
   </div>
 
   <h1>Setting up a host</h1>
-  <p class="lede">Make a Linux workstation ready to take 3D EM runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.</p>
+  <p class="lede">Make a Linux or macOS computer ready to take runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.</p>
 
-<p>A host is a Linux computer that solves runs sent from other people's circuitRF. There is no circuitRF service to install or keep running. Each run arrives over
+<p>A host is a computer running Linux or macOS that makes runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
 SSH under the account of the person who sent it, and takes its turn in a queue.</p>
 <p><strong><code>circuitrf remote check</code> is this page as a command.</strong> It goes through the same steps in the same order and reports each as <em>ok</em>, <em>missing</em> with the command that
 fixes it, or <em>not checked</em>. It changes nothing. Run it on the host, or from another computer with <code>--host you@lab-box</code>.</p>
@@ -52,6 +52,7 @@ fixes it, or <em>not checked</em>. It changes nothing. Run it on the host, or fr
 <li><a href="#account">An account for each person</a></li>
 <li><a href="#keys">Their keys</a></li>
 <li><a href="#solver">A solver</a></li>
+<li><a href="#circuitrf">circuitRF</a></li>
 <li><a href="#limits">Limits: host.conf</a></li>
 <li><a href="#work-folder">Where runs are kept</a></li>
 <li><a href="#logout">After logout</a></li>
@@ -61,25 +62,45 @@ fixes it, or <em>not checked</em>. It changes nothing. Run it on the host, or fr
 <p>Then: <a href="#test">Test it from the other computer</a> · <a href="#looking-after">Updating, and removing it all</a> · <a href="#agents">For an AI agent</a></p>
 </nav>
 <h2 id="machine">The computer</h2>
-<p>64-bit Linux, x64 or arm64. Memory decides how large a problem it can take. Check:</p>
-<pre><code>uname -sm          # Linux x86_64, or Linux aarch64
-nproc; free -g
+<p>64-bit Linux, x64 or arm64, a Mac, or Windows 10 or 11. Memory decides how large a problem it can take. Check:</p>
+<pre><code>uname -sm          # Linux x86_64, Linux aarch64, Darwin arm64 or Darwin x86_64
+nproc; free -g     # on a Mac: sysctl -n hw.physicalcpu hw.memsize
 </code></pre>
+<p><strong>A Mac must be awake when a run is sent to it.</strong> While a run is going, circuitRF keeps it awake. In System Settings ▸ Energy, turn on
+<em>Prevent automatic sleeping when the display is off</em>.</p>
+<h3 id="windows">On Windows</h3>
+<p>A Windows host runs everything but Palace: circuits, planar EM, thermal, and 3D EM with EMerge or openEMS. It needs two things:</p>
+<ol>
+<li><strong>circuitRF</strong>, installed as usual. It does there what the tools below do on Linux, so nothing else is needed for circuits and planar EM.</li>
+<li><strong>The SSH server</strong>, once, in an administrator's PowerShell:</li>
+</ol>
+<pre><code>Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+</code></pre>
+<p>Each person's public key goes in <code>%USERPROFILE%\.ssh\authorized_keys</code>, one key a line. For an account that may act as administrator, Windows reads
+<code>%ProgramData%\ssh\administrators_authorized_keys</code> instead.</p>
+<p>Install the solvers there with <code>circuitrf solver install</code>, or in that computer's Settings ▸ Solvers. The limits are in <code>%USERPROFILE%\.config\circuitrf\host.conf</code>,
+and an administrator's in <code>%ProgramData%\circuitrf\host.conf</code>. Folder names in it are written with a drive: <code>work_folder = D:/runs</code>.</p>
+<p>A 3D EM run is sent whole, from a saved 3D view or EM setup.</p>
 <h2 id="tools">Standard tools</h2>
 <p><code>flock</code>, <code>setsid</code>, <code>free</code>, <code>ps</code>, <code>awk</code>, <code>tar</code> and <code>df</code>. Almost every distribution has them already.</p>
 <pre><code>sudo apt-get install util-linux procps tar       # Debian, Ubuntu
 sudo dnf install util-linux procps-ng tar        # Fedora, RHEL and relatives
 </code></pre>
 <p>Check: <code>command -v flock setsid free ps awk tar df</code> prints seven paths.</p>
+<p>On Windows and on a Mac there is nothing to install. On a Mac, circuitRF brings what macOS lacks with each run.</p>
 <h2 id="ssh-server">The SSH server</h2>
 <pre><code>sudo apt-get install openssh-server &amp;&amp; sudo systemctl enable --now ssh      # Debian, Ubuntu
 sudo dnf install openssh-server &amp;&amp; sudo systemctl enable --now sshd         # Fedora, RHEL and relatives
 </code></pre>
+<p>On a Mac: System Settings ▸ General ▸ Sharing ▸ <strong>Remote Login</strong>.</p>
 <p>Check, from another computer: <code>ssh you@lab-box hostname</code>. If it does not answer, look at the firewall (port 22).</p>
 <p>People who will connect from outside need the same way in as for any other work on that machine, such as a VPN. circuitRF adds none.</p>
 <h2 id="account">An account for each person</h2>
 <pre><code>sudo adduser alex
 </code></pre>
+<p>On a Mac: System Settings ▸ Users &amp; Groups ▸ <strong>Add User</strong>, as a <em>Standard</em> user, who is then allowed under Remote Login.</p>
 <p>An ordinary account, with <strong>no administrator rights</strong>. Runs never need any.</p>
 <p><strong>Not one shared account.</strong> Everyone using it could read and stop everyone else's runs and see their designs. With an account each, a run's
 folder is readable by its owner only, and the queue shows other people only that a run is there, not whose it is or what it is of.</p>
@@ -92,7 +113,8 @@ folder is readable by its owner only, and the queue shows other people only that
 <p><strong>Removing someone's access:</strong> delete their line from <code>authorized_keys</code>, or lock the account with <code>sudo usermod -L -e 1 alex</code>. Runs already going are not
 stopped by that. <code>sudo pkill -u alex</code> does it.</p>
 <h2 id="solver">A solver</h2>
-<p>At least one of <strong>Palace</strong>, <strong>EMerge</strong> and <strong>openEMS</strong>, on the host. Each person's circuitRF looks, in this order, in the place its environment variable
+<p>For 3D EM: at least one of <strong>Palace</strong>, <strong>EMerge</strong> and <strong>openEMS</strong>, on the host. The people who send runs need none of them on their own computers.
+A host without the solver a run asks for refuses the run before anything is meshed or sent. Each person's circuitRF looks, in this order, in the place its environment variable
 names (<code>CIRCUITRF_PALACE</code>, <code>CIRCUITRF_EMERGE</code>, <code>CIRCUITRF_OPENEMS</code>, set in the login profile), in copies circuitRF installed in that account, in Spack trees,
 in conda environments, and on the <code>PATH</code> of a login shell. EMerge is taken only from the first two.</p>
 <p><strong>With circuitRF on the host</strong>, from its Linux package, in the account that will use the solver:</p>
@@ -104,11 +126,26 @@ circuitrf solver install openems --yes
 <p><strong>One copy for everybody:</strong> install it in a folder all accounts can read, and name the program in <code>/etc/profile.d/circuitrf.sh</code>:</p>
 <pre><code>export CIRCUITRF_PALACE=/opt/palace/bin/palace
 </code></pre>
-<p>Gmsh is not needed. The meshes Palace solves are made on the sender's computer.</p>
+<p><strong>Gmsh</strong> is needed for thermal runs, and for Palace's mesh to be made on the host, where it need not be copied. Without Gmsh here, that mesh is made on the
+sender's computer, which then needs it, and is sent.</p>
 <p>Check: <code>circuitrf solver list --host you@lab-box</code>, from the other computer.</p>
+<h2 id="circuitrf">circuitRF</h2>
+<p>Circuit simulation, the Optimizer, Yield, planar EM and thermal are solved by circuitRF itself, so they need it on the host. A 3D EM run does not, but
+with it the whole run is made there, and goes on to its results with nobody connected.</p>
+<p>Install the <a href="mcp-server.html#install">package for that system</a>. It needs no desktop and never opens a window there. Or let the sender do it: in <strong>Settings ▸ Remote</strong>,
+<strong>Install</strong> <em>version</em> <strong>on</strong> <em>host</em> downloads the release to their computer, checks it, and puts it in <code>~/.circuitrf/app</code> in their account on a Linux host.
+It needs no administrator and leaves the host's own installation alone. The two newest are kept.</p>
+<p><strong>The version may differ</strong> from the sender's. <a href="remote-runs.html#versions">What happens then</a>.</p>
+<p>Also, where they are used:</p>
+<ul>
+<li><strong>a C compiler</strong>, for designs with Verilog-A models that come as source;</li>
+<li><strong>process kits</strong>, in a folder named by <code>kits_folder</code> in the <a href="#limits">limits</a>. Senders are asked before a kit's files are copied here, so one that is already
+here saves the question.</li>
+</ul>
+<p>Check: <code>circuitrf --version</code> in a terminal on the host. <code>circuitrf remote check</code> goes further and solves a one-resistor circuit.</p>
 <h2 id="limits">Limits: host.conf</h2>
 <p>Every limit has a default, so this file is optional. The administrator's is <code>/etc/circuitrf/host.conf</code>, and a key set there cannot be changed by anyone else.
-Each account may set the others in <code>~/.config/circuitrf/host.conf</code>, or in circuitRF under <strong>Settings ▸ Remote ▸ This host's limits</strong>.</p>
+Each account may set the others in <code>~/.config/circuitrf/host.conf</code>, or in circuitRF under <strong>Settings ▸ Remote ▸ Host Configuration</strong>.</p>
 <pre><code># /etc/circuitrf/host.conf
 max_memory_gb = 200
 memory_reserve_gb = 16
@@ -168,6 +205,16 @@ keep_results_days = 14
 <td><code>~/.circuitrf/runs</code></td>
 <td>Where runs are kept.</td>
 </tr>
+<tr>
+<td><code>circuitrf</code></td>
+<td>the one found there</td>
+<td>The circuitRF that makes the runs it solves itself: the program's path.</td>
+</tr>
+<tr>
+<td><code>kits_folder</code></td>
+<td>none</td>
+<td>A folder of process kits, each in a folder of its own name. A run uses the kit there instead of a copy sent to the host.</td>
+</tr>
 </tbody>
 </table>
 <p>A change applies at once, to runs already there too. Leave <code>max_jobs</code> at 1 unless there is memory for two: each solver uses every core it is given, so two at once are
@@ -185,6 +232,7 @@ echo 'work_folder = /data/circuitrf' | sudo tee -a /etc/circuitrf/host.conf
 <p>A run must go on when its sender disconnects. Some systems end everything an account started when it logs out. One command for each account turns that off for it:</p>
 <pre><code>sudo loginctl enable-linger alex
 </code></pre>
+<p>macOS does not do this, so there is nothing to turn off.</p>
 <p>Check, from the other computer: <strong>Test</strong> in Settings ▸ Remote, or <code>circuitrf remote check --host alex@lab-box</code>. Both start a small program, disconnect, and look whether it is still there.</p>
 <h2 id="shared-queue">One queue for everybody</h2>
 <p>Without this, each account has a queue of its own, and two people's runs start at the same time. One folder that everyone can write to makes it one queue:</p>
@@ -210,6 +258,8 @@ sudo install -m 666 /dev/null /var/lib/circuitrf/queue/.lock
 <h2 id="agents">For an AI agent</h2>
 <p>This page is <code>circuitrf reference remote-host</code>, and the MCP server's <code>remote</code> tool has the same actions as the command. The route is: <code>action=check</code>, apply what it lists,
 <code>action=check</code> again, until nothing required is missing.</p>
+<p><strong>The other way round</strong> is an agent that works with a design that lies on the host. It needs no runs to be sent: register <code>ssh you@lab-box circuitrf serve --root &lt;folder&gt;</code>
+as its MCP server, and every tool works on that computer.</p>
 <p><strong>Do yourself:</strong> anything inside the account you were given. That is installing a solver there, writing <code>~/.config/circuitrf/host.conf</code>, and looking at the queue.</p>
 <p><strong>Ask the person first, each time</strong>, showing the exact command:</p>
 <ul>
