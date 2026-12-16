@@ -5428,7 +5428,7 @@ argument probe.
   choice for its own kind. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds. Ctrl-C during `remote collect`
   stops the following and not the run, which can be collected again; `remote stop` ends it.
 - **`--dry-run` sends nothing.** It asks the host for its memory and queue and judges the estimate against them.
-- **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a host*, in order, with the same ids; a test
+- **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a remote host*, in order, with the same ids; a test
   holds the two together.
 - **An administrator's command is printed, never run.**
 - **MCP:** the `remote` tool, `action=` the noun, and `host` on `run analysis=em` and `solver`. `--set key=value` is `config`'s positional in the

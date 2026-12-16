@@ -107,7 +107,7 @@ public static partial class ThermalRunService
 
     private static EmRunResult RunCore(EmSetup setup, C3dDocument document, string documentPath, string? workspaceCws, string resultsRoot,
                                        CancellationToken ct, RunControl? control, IReadOnlyList<(string Name, string Expr)>? circuitSets,
-                                       LegRecord record)
+                                       LegRecord record, List<string>? toSend = null)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(document);
@@ -148,12 +148,16 @@ public static partial class ThermalRunService
 
             // ── 2. Gmsh ──
             var gmsh = SolverDiscovery.Gmsh.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh));
-            if (!gmsh.Proceeds)
+            // Sent here by a computer that made the mesh, since this one has no Gmsh (HostEmRun).
+            bool sent = !gmsh.Proceeds && control?.MeshOnly != true && Environment.GetEnvironmentVariable(Remote.RemoteSettings.Hosted) is { Length: > 0 } &&
+                        File.Exists(Path.Combine(RunDirectory(resultsRoot, setup), GmshGeoWriter.MeshFile));
+            if (!gmsh.Proceeds && !sent)
                 return Stop(EmRunStatus.Refused, EmDiagnostics.SolverUnavailable(gmsh.Name, gmsh.Refusal!, Em3d.Install.SolverInstaller.OfferFor(gmsh)));
-            notes.Add($"Solver: circuitRF thermal (steady conduction, second-order tetrahedra by default); mesher: Gmsh " +
-                      $"{gmsh.Installation!.DescribeVersion()} at {gmsh.Installation.Path}.");
+            string? mesher = sent ? null : gmsh.Installation!.Path;
+            notes.Add("Solver: circuitRF thermal (steady conduction, second-order tetrahedra by default); " +
+                      (sent ? "the mesh was sent with the run." : $"mesher: Gmsh {gmsh.Installation!.DescribeVersion()} at {mesher}."));
             // brief-em3d-135 R-em3d135-1e — an untested Gmsh runs, and the run says so among its Warnings.
-            if (gmsh.Warning is { } untested) warnings.Add(untested);
+            if (!sent && gmsh.Warning is { } untested) warnings.Add(untested);
 
             // ── brief-em3d-79: a setup driven from a circuit runs the circuit's HB first; its pins' currents become the ports' ──
             ThermalCircuitDrive? circuit = null;
@@ -182,7 +186,7 @@ public static partial class ThermalRunService
             notes.AddRange(lowering.Notes);
             string runDir = RunDirectory(resultsRoot, setup);
             // brief-dfr36-1 — no status.json for a mesh: it is not a run's result, and beginning one drops the record of the result here.
-            bool meshOnly = control?.MeshOnly == true;
+            bool meshOnly = control?.MeshOnly == true || toSend is not null;
             if (!meshOnly)
             {
                 record.Started = C3dRunStatus.Begin(runDir);
@@ -195,16 +199,21 @@ public static partial class ThermalRunService
                       "An effective block over a via field, or fewer elements (Through thickness, Across a source), is what makes it smaller." : null;
             var sized = new ThermalSolveOptions { Solver = SolverOf(t) };
             if (TooLarge(ThermalSizeEstimate.Of(lowering.Input, sized), Em3dMemoryVerdict.SevereFraction) is { } large) return Refuse(large);
-            var meshed = Mesh(runDir, lowering, gmsh.Installation.Path, control, ct, notes, out var mesh, out string? meshError);
+            var meshed = Mesh(runDir, lowering, mesher, control, ct, notes, out var mesh, out string? meshError);
             if (meshed.Cancelled) return Stop(EmRunStatus.Cancelled, EmDiagnostics.Cancelled());
             if (meshed.Refused) return Refuse(meshed.Message!);
             if (mesh is null) return Stop(EmRunStatus.EngineError, EmDiagnostics.SolveFailed(meshError ?? meshed.Message ?? "the mesh could not be read."));
             // brief-dfr36-1 R-dfr36-1-2 — stopped here, after the mesh is read, with what a solve of it would need.
+            if (toSend is not null)
+            {
+                toSend.Add(runDir);
+                if (OthersToSend(t, lowering, document, e, path, workspaceCws, resultsRoot, mesher!, runDir, toSend, control, ct) is { } other) return other;
+            }
             if (meshOnly)
             {
                 var size = ThermalSizeEstimate.Of(mesh.TetCount, mesh.NodeCount, sized);
                 notes.Add($"At {mesh.NodeCount:N0} unknowns a solve takes about {size.MemoryBytes / 1e6:N0} MB on the {size.Solver.ToString().ToLowerInvariant()} solver.");
-                return new EmRunResult(EmRunStatus.Ok, null, null, null, null, null, null, warnings, KernelName: $"Gmsh {gmsh.Installation.DescribeVersion()}", Notes: notes,
+                return new EmRunResult(EmRunStatus.Ok, null, null, null, null, null, null, warnings, KernelName: $"Gmsh {gmsh.Installation!.DescribeVersion()}", Notes: notes,
                                        Errors: errors,
                                        MeshOnly: new Em3dMeshOnlyReport(mesh.TetCount, ThermalSizeEstimate.Of(lowering.Input, sized).Elements, meshed.Reused, runDir,
                                                                         PalaceRun.GmshWarningLines(Path.Combine(runDir, PalaceRun.GmshLogFile))));
@@ -418,7 +427,7 @@ public static partial class ThermalRunService
             {
                 ct.ThrowIfCancellationRequested();
                 control?.BeginStage("the mesh-convergence check");
-                notes.AddRange(ConvergenceCheck(document, e, t, gmsh.Installation.Path, runDir, conductivity, points[0], path, reads[0],
+                notes.AddRange(ConvergenceCheck(document, e, t, mesher, runDir, conductivity, points[0], path, reads[0],
                                                 fields[0].Where(double.IsFinite).DefaultIfEmpty(0).Min(),
                                                 fields[0].Where(double.IsFinite).DefaultIfEmpty(0).Max(),
                                                 options, control, ct, global is null ? null : new ThermalField(global.Mesh, global.Temperatures[0])));
@@ -530,22 +539,61 @@ public static partial class ThermalRunService
         return PalaceRun.HasMeshOf(RunDirectory(resultsRoot, setup), lowering.Gmsh, null, out _) ? Em3dMeshCurrency.Current : Em3dMeshCurrency.Stale;
     }
 
-    private static PalaceStep Mesh(string runDir, ThermalLowering lowering, string gmsh, RunControl? control, CancellationToken ct,
+    /// <summary>Makes every mesh a run of <paramref name="setup"/> solves on, in the run directories here, for a host that has no Gmsh.</summary>
+    /// <param name="directories">The directories they are in: the run's, its mesh-convergence check's, and the same of a submodel's whole model.</param>
+    /// <returns>The run's own answer: not Ok when it was refused or cancelled before its meshes were made.</returns>
+    internal static EmRunResult MeshToSend(EmSetup setup, C3dDocument document, string documentPath, string? workspaceCws, string resultsRoot,
+                                           RunControl? control, CancellationToken ct, List<string> directories)
+        => RunCore(setup, document, documentPath, workspaceCws, resultsRoot, ct, control, null, new LegRecord(), directories);
+
+    /// <summary>The setup <paramref name="setup"/> is a submodel of, or null.</summary>
+    internal static EmSetup? WholeModelOf(EmSetup setup, C3dDocument document, string path)
+        => setup.Thermal?.Submodel is { } sm && C3dSetups.Select(document, sm.From).Setup is { } from ? C3dSetups.ForRun(from, path) : null;
+
+    /// <summary>The meshes a run makes after its first one. Null: they are made. A check's that cannot be made is left to the run to report.</summary>
+    private static EmRunResult? OthersToSend(CemThermal t, ThermalLowering lowering, C3dDocument document, C3dElaboration e, string path, string? workspaceCws,
+                                             string resultsRoot, string gmsh, string runDir, List<string> toSend, RunControl? control, CancellationToken ct)
+    {
+        bool conductionOnly = lowering.Wires.Count == 0 && lowering.PortContacts.Count == 0 && !(t.Currents ?? []).Any(c => c.Harmonics is { Count: > 0 });
+        if (t.Mesh?.Check == true && conductionOnly && ThermalLowerings.Build(document, e, t, CheckScale, out _) is { } fine)
+        {
+            string check = Path.Combine(runDir, "check");
+            var step = Mesh(check, fine, gmsh, control, ct, [], out var mesh, out _);
+            if (step.Cancelled) throw new OperationCanceledException(ct);
+            if (mesh is not null) toSend.Add(check);
+        }
+        if (t.Submodel is not { } sm || C3dSetups.Select(document, sm.From).Setup is not { Thermal.Submodel: null } from) return null;
+        var whole = MeshToSend(C3dSetups.ForRun(from, path), document, path, workspaceCws, resultsRoot, control, ct, toSend);
+        return whole.Status == EmRunStatus.Ok ? null : whole;
+    }
+
+    /// <param name="gmsh">Null: the mesh was sent here with the run, and is used if it is this geometry's.</param>
+    private static PalaceStep Mesh(string runDir, ThermalLowering lowering, string? gmsh, RunControl? control, CancellationToken ct,
                                    List<string> notes, out ThermalMesh? mesh, out string? error)
     {
         mesh = null;
         error = null;
-        control?.BeginStage("meshing with Gmsh");
+        var script = lowering.Gmsh;
+        if (gmsh is null)
+        {
+            if (!File.Exists(Path.Combine(runDir, GmshGeoWriter.MeshFile))) return new PalaceStep(false, false, true, "the host has no Gmsh, and no mesh of it was sent.");
+            if (PalaceRun.OfSentMesh(runDir, script) is not { } same)
+                return new PalaceStep(false, false, true, $"The host has no Gmsh, and the mesh sent to it is not of the geometry its circuitRF {Remote.HostApp.Here} makes of this design, " +
+                                                          "so it is not used. Install Gmsh on the host, or the same circuitRF there as on the computer that sent the run.");
+            script = same;
+        }
+        else control?.BeginStage("meshing with Gmsh");
         PalaceStep step;
-        try { step = PalaceRun.Mesh(runDir, lowering.Gmsh, gmsh, control, ct); }
+        try { step = PalaceRun.Mesh(runDir, script, gmsh ?? "", control, ct); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
             error = $"the mesh could not be staged in '{runDir}' ({x.Message}).";
             return new PalaceStep(false, false, false, error);
         }
         if (!step.Ok) return step;
-        notes.Add(step.Reused ? $"The geometry script is unchanged since the last run, so its mesh was reused ({runDir})."
-                              : $"Meshed with Gmsh in {runDir}.");
+        if (gmsh is not null)
+            notes.Add(step.Reused ? $"The geometry script is unchanged since the last run, so its mesh was reused ({runDir})."
+                                  : $"Meshed with Gmsh in {runDir}.");
         try { mesh = ReadMesh(Path.Combine(runDir, GmshGeoWriter.MeshFile), lowering, out error); }
         catch (InvalidDataException x) { error = x.Message; }
         if (mesh is not null) mesh = Split(mesh, lowering, notes);
@@ -966,7 +1014,7 @@ public static partial class ThermalRunService
 
     /// <summary>R-em3d74-5e — mesh a second time with every size × 0.7, solve the first point, and say how far each probe
     /// moved. A report, not a refinement loop.</summary>
-    private static IEnumerable<string> ConvergenceCheck(C3dDocument doc, C3dElaboration e, CemThermal t, string gmsh, string runDir,
+    private static IEnumerable<string> ConvergenceCheck(C3dDocument doc, C3dElaboration e, CemThermal t, string? gmsh, string runDir,
                                                         List<ThermalConductivity> k, List<(string Var, double Value)> point, string path,
                                                         Dictionary<string, ProbeRead> coarse, double coarseMinC, double coarseMaxC, ThermalSolveOptions options,
                                                         RunControl? control, CancellationToken ct, ThermalField? global = null)

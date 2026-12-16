@@ -173,6 +173,90 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
         Assert.True(C3dSolveStatus.AllCurrent(C3dSolveStatus.OfRun(setup, "FromHB", document, Path.Combine(b, c3d), Path.Combine(b, "results"))));
     }
 
+    /// <summary>A copper block heated on top, with a mesh-convergence check, and a submodel of it: about 2 s.</summary>
+    private string Block(string side)
+    {
+        const long um = 1000;
+        string ws = Path.Combine(_root, side), path = Path.Combine(ws, "Cell", "3d", "Cell.c3d");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        TechPersistence.SaveToFile(Path.Combine(ws, "tech.ctech"), new Technology { Name = "tech", Materials = [new TechMaterial { Name = "Copper", Sigma20 = 5.8e7, ThermalK = 400 }] });
+        WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), new CwsFile { DefaultTechRef = "tech.ctech" });
+        System.Text.Json.JsonElement Setup(string name, CemThermal t) => EmSetupPersistence.ToEmbedded(new EmSetup { Name = name, Problem3D = CircuitRF.Engine.Em3d.Em3dProblemType.Thermal, Thermal = t });
+        C3dPersistence.SaveToFile(path, new C3dDocument
+        {
+            Objects = [new C3dBox { Name = "block", Material = "Copper", Min = new C3dPoint3(0, 0, 0), Size = new C3dPoint3(1000 * um, 1000 * um, 200 * um) }],
+            HeatSources = [new C3dHeatSource { Name = "fingers", Power = "1", Sheet = new C3dHeatSheet
+                { Plane = C3dPlane.XY, Offset = 200 * um, Rect = new() { Min = new C3dPoint2(450 * um, 450 * um), Size = new C3dPoint2(100 * um, 100 * um) } } }],
+            MeshRegions = [new C3dMeshRegion { Name = "near", Min = new(300 * um, 300 * um, 50 * um), Size = new(400 * um, 400 * um, 200 * um), SizeUm = 50 }],
+            Setups =
+            [
+                Setup("Whole", new CemThermal { Boundaries = [new CemThermalBoundary { Face = "block/zmin", Kind = ThermalBoundaryKind.FixedT, TempC = "25" }], Mesh = new CemThermalMesh { Check = true } }),
+                Setup("Sub", new CemThermal { Submodel = new CemThermalSubmodel { From = "Whole", Region = "near" } }),
+            ],
+        });
+        return ws;
+    }
+
+    /// <summary>A host without Gmsh solves on meshes made here and sent: the submodel's own, its whole model's, and that one's convergence check's.
+    /// The answer is the one a run here has, and the mesh here is the one it was solved on.</summary>
+    [RemoteTheory]
+    [InlineData("Sub", false)]
+    [InlineData("Whole", true)]
+    [Trait("Category", "Benchmark")]
+    public void AThermalRun_OnAHostWithoutGmsh_IsMeshedHere(string name, bool windows)
+    {
+        using var fake = new FakeHost(windows: windows);
+        if (Gmsh is null) return;
+        HostCircuitTests.Install(fake);
+        fake.Profile("CIRCUITRF_GMSH", "/nowhere/gmsh");
+        string a = Block("a"), b = Block("b"), c3d = Path.Combine("Cell", "3d", "Cell.c3d");
+        var here = View(a, c3d, name, null);
+        Assert.True(here.Status == EmRunStatus.Ok, here.Error);
+        var there = View(b, c3d, name, new(fake.Host) { Work = RemoteWork.Thermal });
+        SameData(here, there);
+        Assert.Contains("The mesh was made on this computer and sent: lab-box has no Gmsh", there.Notes![0]);
+        Assert.Contains("the mesh was sent with the run", there.Notes[1]);
+        IEnumerable<string> Check(EmRunResult r) => r.Notes!.SkipWhile(n => !n.Contains("every element size"));
+        Assert.Equal(Check(here), Check(there));
+        Assert.Equal(name == "Whole", Check(here).Any());
+        string path = Path.Combine(b, c3d);
+        var document = C3dPersistence.LoadFromFile(path);
+        var setup = C3dSetups.ForRun(C3dSetups.Select(document, name).Setup!, path);
+        Assert.Equal(Em3dMeshCurrency.Current, CircuitRF.Design.Thermal.ThermalRunService.MeshCurrency(setup, document, path, Path.Combine(b, ".cws"), Path.Combine(b, "results")));
+    }
+
+    /// <summary>An older circuitRF on the host makes the run as it always did where there is Gmsh beside it. Only without one is it refused, with
+    /// what to do about it, and nothing is sent.</summary>
+    [RemoteFact]
+    [Trait("Category", "Benchmark")]
+    public void AnOlderCircuitRf_WithGmsh_Runs_AndWithoutOneIsRefused()
+    {
+        using var fake = new FakeHost();
+        if (Gmsh is not { } gmsh) return;
+        HostCircuitTests.Install(fake, says: "sed s/thermalMesh/nothing/");
+        string ws = Block("a"), c3d = Path.Combine("Cell", "3d", "Cell.c3d");
+        fake.Profile("CIRCUITRF_GMSH", "/nowhere/gmsh");
+        Assert.Contains("cannot use a mesh made on this computer", View(ws, c3d, "Whole", new(fake.Host) { Work = RemoteWork.Thermal }).Error);
+        Assert.DoesNotContain(fake.Log, l => l.Contains("tar -xzf"));
+        Assert.False(Directory.Exists(Path.Combine(ws, "results")));
+        fake.Profile("CIRCUITRF_GMSH", gmsh);
+        var there = View(ws, c3d, "Whole", new(fake.Host) { Work = RemoteWork.Thermal });
+        Assert.True(there.Status == EmRunStatus.Ok, there.Error);
+        Assert.DoesNotContain(there.Notes!, n => n.Contains("made on this computer"));
+    }
+
+    /// <summary>Two computers may write a number's last digit differently, and that is still the same geometry. Nothing else is.</summary>
+    [Fact]
+    public void ASentMeshIsOfTheSameGeometry_ToTheLastDigit()
+    {
+        const string geo = "p1 = newp; Point(p1) = {70.71067811865476, -1.2E-16, 5};\nPhysical Volume(\"a 1\", 3) = {s12[]};\n";
+        Assert.True(PalaceRun.SameScript(geo, geo.Replace("65476", "65474").Replace("-1.2E-16", "0")));
+        Assert.False(PalaceRun.SameScript(geo, geo.Replace("70.71067811865476", "70.711")));
+        Assert.False(PalaceRun.SameScript(geo, geo.Replace(", 3)", ", 4)")));
+        Assert.False(PalaceRun.SameScript(geo, geo.Replace("s12", "s13")));
+        Assert.False(PalaceRun.SameScript(geo, geo + "Coherence;\n"));
+    }
+
     /// <summary>Gate 1, 3D: a host with circuitRF, the solver and Gmsh makes the whole run, and this computer needs neither program. One without
     /// circuitRF gets the solves by themselves, and the run says which it was and why.</summary>
     [PalaceFact]

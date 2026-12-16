@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>circuitRF — Setting up a host</title>
+<title>circuitRF — Setting up a remote host</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
 <!--
@@ -29,17 +29,17 @@
 
 <main class="page">
   <div class="page-top">
-    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Setting up a host</p>
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Setting up a remote host</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="remote-runs.html" title="Previous: Running on another computer"><span class="arrow">‹</span><span class="name">Running on another computer</span></a>
+      <a class="prev" href="remote-runs.html" title="Previous: Remote Simulation"><span class="arrow">‹</span><span class="name">Remote Simulation</span></a>
       <a class="next" href="palace-windows.html" title="Next: Installing Palace on Windows"><span class="name">Installing Palace on Windows</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
-  <h1>Setting up a host</h1>
-  <p class="lede">Make a Linux, macOS or Windows computer ready to take runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.</p>
+  <h1>Setting up a remote host</h1>
+  <p class="lede">Make a Linux, macOS or Windows computer act as host and solve runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.</p>
 
-<p>A host is a computer running Linux, macOS or Windows that makes runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
+<p>A host is a computer running Linux, macOS or Windows that solves runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
 SSH under the account of the person who sent it, and takes its turn in a queue.</p>
 <p><strong><code>circuitrf remote check</code> is this page as a command.</strong> It goes through the same steps in the same order and reports each as <em>ok</em>, <em>missing</em> with the command that
 fixes it, or <em>not checked</em>. It changes nothing. Run it on the host, or from another computer with <code>--host you@lab-box</code>.</p>
@@ -126,12 +126,12 @@ circuitrf solver install openems --yes
 <p><strong>One copy for everybody:</strong> install it in a folder all accounts can read, and name the program in <code>/etc/profile.d/circuitrf.sh</code>:</p>
 <pre><code>export CIRCUITRF_PALACE=/opt/palace/bin/palace
 </code></pre>
-<p><strong>Gmsh</strong> is needed for thermal runs, and for Palace's mesh to be made on the host, where it need not be copied. Without Gmsh here, that mesh is made on the
-sender's computer, which then needs it, and is sent.</p>
+<p><strong>Gmsh</strong> makes the mesh of a Palace or a thermal run on the host, where it need not be copied. Without Gmsh here, that mesh is made on the sender's computer,
+which then needs it, and is sent. A thermal run that takes its currents from a circuit always needs Gmsh on the host.</p>
 <p>Check: <code>circuitrf solver list --host you@lab-box</code>, from the other computer.</p>
 <h2 id="circuitrf">circuitRF</h2>
 <p>Circuit simulation, the Optimizer, Yield, planar EM and thermal are solved by circuitRF itself, so they need it on the host. A 3D EM run does not, but
-with it the whole run is made there, and goes on to its results with nobody connected.</p>
+with circuitRF there, everything is computed on the host, through to the results, with nobody connected.</p>
 <p>Install the <a href="mcp-server.html#install">package for that system</a>. It needs no desktop and never opens a window there. Or let the sender do it: in <strong>Settings ▸ Remote</strong>,
 <strong>Install</strong> <em>version</em> <strong>on</strong> <em>host</em> downloads the release to their computer, checks it, and puts it in <code>~/.circuitrf/app</code> in their account on a Linux host.
 It needs no administrator and leaves the host's own installation alone. The two newest are kept.</p>
@@ -208,7 +208,7 @@ keep_results_days = 14
 <tr>
 <td><code>circuitrf</code></td>
 <td>the one found there</td>
-<td>The circuitRF that makes the runs it solves itself: the program's path.</td>
+<td>The path of the circuitRF to use on this host.</td>
 </tr>
 <tr>
 <td><code>kits_folder</code></td>
@@ -249,7 +249,7 @@ sudo install -m 666 /dev/null /var/lib/circuitrf/queue/.lock
 <h2 id="test">Test it from the other computer</h2>
 <pre><code>circuitrf remote check --host you@lab-box
 </code></pre>
-<p>When every step is <em>ok</em>, or <em>not required</em>, add the host in <strong>Settings ▸ Remote</strong> and send a small run. <a href="remote-runs.html">Running on another computer</a> is the page for the people who will use it.</p>
+<p>When every step is <em>ok</em>, or <em>not required</em>, add the host in <strong>Settings ▸ Remote</strong> and send a small run. <a href="remote-runs.html">Remote Simulation</a> is the page for the people who will use it.</p>
 <h2 id="looking-after">Updating, and removing it all</h2>
 <p><strong>Updating a solver:</strong> pause the host, wait until <code>circuitrf remote status</code> shows nothing running, install the new version, and open it again.</p>
 <p><strong>After a restart</strong>, runs that were going are lost and say so. Their senders start them again.</p>
@@ -270,7 +270,7 @@ as its MCP server, and every tool works on that computer.</p>
 <p>Do not ask for a password, and do not put one in a command. If <code>ssh</code> would ask for one, the step to fix is <a href="#keys">the key</a>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="remote-runs.html"><span class="dir">Previous</span><span class="name">Running on another computer</span></a>
+  <a class="prev" href="remote-runs.html"><span class="dir">Previous</span><span class="name">Remote Simulation</span></a>
   <a class="next" href="palace-windows.html"><span class="dir">Next</span><span class="name">Installing Palace on Windows</span></a>
 </nav>
 </main>

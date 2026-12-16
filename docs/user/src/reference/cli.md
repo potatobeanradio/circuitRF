@@ -977,10 +977,10 @@ stderr, **130** when cancelled.
 <span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote mesh|collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
 
-[Running on another computer](remote-runs.html) says what a host is. `--host` takes a saved host's name or what you type
+[Remote Simulation](remote-runs.html) says what a host is. `--host` takes a saved host's name or what you type
 after `ssh`. Without it, the host 3D EM runs use, or the only one saved.
 
-- **`check`** goes through [Setting up a host](remote-host.html) and reports each step as *ok*, *missing* with the command that
+- **`check`** goes through [Setting up a remote host](remote-host.html) and reports each step as *ok*, *missing* with the command that
   fixes it, or *not checked*. Without `--host` it checks the computer it runs on. It changes nothing. Exit **1** when a
   required step is missing.
 - **`status`** prints the host's cores, memory and limits, and its queue with the times it expects.

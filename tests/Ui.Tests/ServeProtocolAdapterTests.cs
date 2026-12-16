@@ -1061,6 +1061,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["remote/status"]      = [],
             ["remote/config"]      = [],
             ["remote/runs"]        = [],
+            ["remote/mesh"]        = ["run"],
             ["remote/collect"]     = ["run"],
             ["remote/stop"]        = ["run"],
             ["remote/later"]       = ["run"],

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>circuitRF — Running on another computer</title>
+<title>circuitRF — Remote Simulation</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
 <!--
@@ -29,14 +29,14 @@
 
 <main class="page">
   <div class="page-top">
-    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Running on another computer</p>
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Remote Simulation</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="em-3d.html" title="Previous: 3D EM"><span class="arrow">‹</span><span class="name">3D EM</span></a>
-      <a class="next" href="remote-host.html" title="Next: Setting up a host"><span class="name">Setting up a host</span><span class="arrow">›</span></a>
+      <a class="next" href="remote-host.html" title="Next: Setting up a remote host"><span class="name">Setting up a remote host</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
-  <h1>Running on another computer</h1>
+  <h1>Remote Simulation</h1>
   <p class="lede">Send a simulation, an optimization or an EM solve to a faster computer you can reach with ssh, keep working or close circuitRF while it runs, and collect the results from wherever you are.</p>
 
 <nav class="toc">
@@ -46,7 +46,7 @@
 <li><a href="#key">A key, so that nothing asks for a password</a></li>
 <li><a href="#add">Adding the host</a></li>
 <li><a href="#what-runs-where">What runs where</a></li>
-<li><a href="#versions">When the two versions of circuitRF differ</a></li>
+<li><a href="#versions">When local and host circuitRF versions differ</a></li>
 <li><a href="#queue">When the host is busy</a></li>
 <li><a href="#leaving">Leaving a run, and collecting it later</a></li>
 <li><a href="#memory">Memory, cores and limits</a></li>
@@ -59,7 +59,7 @@
 login of its own. It runs the <code>ssh</code> program on your computer, with the keys and settings you already have,
 and stores no password.</p>
 <p>Ask whoever looks after the workstation for two things: an ordinary account, and the computer's name or
-address. They can set it up from <a href="remote-host.html">Setting up a host</a>. It needs no administrator rights
+address. They can set it up from <a href="remote-host.html">Setting up a remote host</a>. It needs no administrator rights
 from you, and circuitRF never asks for any.</p>
 <h2 id="key">A key, so that nothing asks for a password</h2>
 <p>A run connects many times, so <code>ssh</code> must connect without asking for anything. That takes a key. If you already have one
@@ -119,8 +119,8 @@ change where runs go. <em>This computer</em> under <strong>Run on</strong> bring
 </tr>
 <tr>
 <td>Thermal</td>
-<td>circuitRF and Gmsh</td>
-<td></td>
+<td>circuitRF</td>
+<td>Makes the mesh when the host has no <a href="em-setup.html#install-3d-solvers">Gmsh</a></td>
 </tr>
 <tr>
 <td>3D EM with EMerge or openEMS</td>
@@ -130,20 +130,22 @@ change where runs go. <em>This computer</em> under <strong>Run on</strong> bring
 <tr>
 <td>3D EM with Palace</td>
 <td>Palace</td>
-<td>Builds the model. Makes the mesh too when the host has no <a href="em-setup.html#install-3d-solvers">Gmsh</a></td>
+<td>Builds the model. Makes the mesh too when the host has no Gmsh</td>
 </tr>
 </tbody>
 </table>
 <p><strong>circuitRF does not have to be open on the host</strong>, only installed: each run starts it without a window, and it closes when the run ends. A Windows host needs
 circuitRF for every kind of run, and does not run Palace.</p>
-<p><strong>You do not need the solver here.</strong> Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem.</p>
-<p>When the host has circuitRF as well as the solver, and Gmsh for Palace, it makes the whole 3D run, model and mesh included, and this computer needs nothing. The run's first
-line says which way it goes.</p>
+<p>When the host has circuitRF as well as the solver, and Gmsh for Palace, everything is computed on the host (including the mesh) and your local machine needs no
+solver or Gmsh installed.</p>
 <p><strong>A solver the host does not have is reported at once</strong>, before anything is meshed or sent. When the <code>.c3d</code> has other setups that need one it lacks, they are named
 too, so a list of solves does not stop at the third while you are away.</p>
 <p><strong>Tuning</strong> always runs here.</p>
 <h3 id="mesh">The mesh</h3>
-<p>The host makes the mesh, and it stays there while the host solves on it. To look at it before the solve is done, use the buttons on the run's row in Messages, or
+<p>The host makes the mesh, and it stays there while the host solves on it. Without Gmsh there, the mesh of a Palace or a thermal run is made on this computer, which
+then needs Gmsh, and is sent. A thermal run needs Gmsh on the host when it takes its currents from a circuit, or when the host's circuitRF is too old to take
+a mesh; the run says so before anything is sent.</p>
+<p>To look at the mesh before the solve is done, use the buttons on the run's row in Messages, or
 on its row in Settings ▸ Remote:</p>
 <ul>
 <li><strong>Job Status</strong> asks the host how the run is doing, and whether its mesh is ready.</li>
@@ -187,7 +189,7 @@ fails, the results stand and the run says that there is no field to plot.</p>
 line names the host and the cores it uses. Curves of the best point come at most every two seconds.</p>
 <p>Nothing on the host changes your design. <strong>Push</strong>, presets and corners are yours to use when the results are back. If a value has changed since the run was
 sent, <strong>Push</strong> names it and asks first.</p>
-<h2 id="versions">When the two versions of circuitRF differ</h2>
+<h2 id="versions">When local and host circuitRF versions differ</h2>
 <p>The run goes ahead, and one note says which version made it. Before it is sent, circuitRF compares what <strong>your design</strong> uses with what the host's version knows:</p>
 <table>
 <thead>
@@ -222,7 +224,7 @@ says how many are ahead and when yours would start, and offers <strong>Send</str
 </ul>
 <p>Settings ▸ Remote lists your runs there, with <strong>Collect</strong>, <strong>Move Back</strong> and <strong>Stop</strong>.</p>
 <h2 id="leaving">Leaving a run, and collecting it later</h2>
-<p><strong>A run does not need the connection.</strong> Close the laptop, lose the network or quit circuitRF, and the host goes on. Quitting asks whether to leave
+<p><strong>A run does not need a network connection after it starts.</strong> Close your laptop, lose the network connection or quit circuitRF, and the host continues solving. Quitting asks whether to leave
 the run going or stop it.</p>
 <p><strong>The results come back when circuitRF can reach the host again:</strong></p>
 <ul>
@@ -243,7 +245,7 @@ or until openEMS's own energy criterion ends it, and then the next port starts.<
 <p>The memory check is made against <strong>the host's</strong> memory. A run too large for it is refused with both figures before it takes a place there. Where the size is known
 only from the mesh, as with EMerge, the host makes the mesh, checks it and refuses the run before it solves. Nothing starts past a host's limit, whatever you answer.</p>
 <p>The <strong>Cores</strong> and <strong>Memory limit</strong> settings are for this computer only. A host has its own limits, shown under <strong>Host Configuration</strong> in Settings ▸ Remote. You can
-change the ones its administrator has not set. They apply to every run there under your account, from any computer. <a href="remote-host.html#limits">Setting up a host</a> lists them.</p>
+change the ones its administrator has not set. They apply to every run there under your account, from any computer. <a href="remote-host.html#limits">Setting up a remote host</a> lists them.</p>
 <h2 id="cli">From a terminal</h2>
 <pre><code>circuitrf simulate amp.csch --host lab-box       what Simulate runs, there
 circuitrf opt amp.csch --host lab-box            an optimization there; yield too
@@ -297,7 +299,7 @@ circuitrf remote collect all                     bring back everything that is d
 
 <nav class="page-nav">
   <a class="prev" href="em-3d.html"><span class="dir">Previous</span><span class="name">3D EM</span></a>
-  <a class="next" href="remote-host.html"><span class="dir">Next</span><span class="name">Setting up a host</span></a>
+  <a class="next" href="remote-host.html"><span class="dir">Next</span><span class="name">Setting up a remote host</span></a>
 </nav>
 </main>
 

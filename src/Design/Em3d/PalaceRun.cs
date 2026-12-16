@@ -365,6 +365,41 @@ public static class PalaceRun
         return true;
     }
 
+    /// <summary>The files of a mesh sent to a host that has no Gmsh, the script it was made from and what checks it included.</summary>
+    internal static readonly string[] SentFiles =
+        [GmshGeoWriter.GeoFile, GmshGeoWriter.MeshFile, GmshGeoWriter.EntitiesFile, GmshGeoWriter.GroupsFile, MeshHashFile, GmshLogFile];
+
+    /// <summary><paramref name="lowering"/> with the script the mesh sent to <paramref name="runDir"/> was made from, when it is the same
+    /// geometry: another computer's arithmetic may differ in a number's last digit, and nothing else may. Null: it is not, or none was sent.</summary>
+    internal static GmshLowering? OfSentMesh(string runDir, GmshLowering lowering)
+    {
+        string geo = Path.Combine(runDir, GmshGeoWriter.GeoFile);
+        if (lowering.Geo is null || !File.Exists(geo) || !File.Exists(Path.Combine(runDir, GmshGeoWriter.MeshFile))) return null;
+        string sent = File.ReadAllText(geo);
+        return SameScript(sent, lowering.Geo) ? lowering with { Geo = sent } : null;
+    }
+
+    internal static bool SameScript(string a, string b)
+    {
+        if (a == b) return true;
+        var x = ScriptNumber.Matches(a);
+        var y = ScriptNumber.Matches(b);
+        if (x.Count != y.Count) return false;
+        int i = 0, j = 0;
+        for (int n = 0; n < x.Count; n++)
+        {
+            if (!a.AsSpan(i, x[n].Index - i).SequenceEqual(b.AsSpan(j, y[n].Index - j))) return false;
+            (i, j) = (x[n].Index + x[n].Length, y[n].Index + y[n].Length);
+            if (x[n].ValueSpan.SequenceEqual(y[n].ValueSpan)) continue;
+            double p = double.Parse(x[n].ValueSpan, CultureInfo.InvariantCulture), q = double.Parse(y[n].ValueSpan, CultureInfo.InvariantCulture);
+            // The script is in micrometres: what the absolute part lets by is far below an atom.
+            if (!(Math.Abs(p - q) <= 1e-9 + 1e-12 * Math.Max(Math.Abs(p), Math.Abs(q)))) return false;
+        }
+        return a.AsSpan(i).SequenceEqual(b.AsSpan(j));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ScriptNumber = new(@"(?<![\w.])-?\d+(\.\d+)?([eE][-+]?\d+)?", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private static bool HasDelaunaySurfaces(string geo) => geo.EndsWith(GmshGeoWriter.DelaunaySurfacesLine + "\n", StringComparison.Ordinal);
 
     private static string Joined(string? first, string second) => first is null ? second : first + " " + second;

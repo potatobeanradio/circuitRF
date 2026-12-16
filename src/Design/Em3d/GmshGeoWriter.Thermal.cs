@@ -299,7 +299,12 @@ public static partial class GmshGeoWriter
               $"{Um(clip.Max.Y - clip.Min.Y)}, {Um(clip.Max.Z - clip.Min.Z)}}};");
             for (int i = 0; i < input.Solids.Count; i++)
                 L($"s{i}[] = BooleanIntersection{{ Volume{{s{i}[]}}; Delete; }}{{ Volume{{cb}}; }};");
-            L("Recursive Delete { Volume{cb}; }");
+            // A region wholly inside one solid: what is left of that solid IS the box, and has its tag.
+            L("box[] = {cb};");
+            for (int i = 0; i < input.Solids.Count; i++) L($"box[] -= s{i}[];");
+            L("If (#box[] > 0)");
+            L("  Recursive Delete { Volume{box[]}; }");
+            L("EndIf");
         }
         L();
 

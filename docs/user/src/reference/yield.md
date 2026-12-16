@@ -181,7 +181,7 @@ yield, its interval as a bar with the target marked on it, and how many trials d
 open Data Display holding the result follows the run live, with a **Yield** chip.
 
 **On another computer.** With **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** set to a host, every mode runs there and this panel follows it.
-[Running on another computer](remote-runs.html#panels).
+[Remote Simulation](remote-runs.html#panels).
 
 **Reading the yield.** The yield is the fraction of trials that met every spec, and the interval
 around it is where the true yield lies, at the chosen confidence, given only that many trials: 86.4 %

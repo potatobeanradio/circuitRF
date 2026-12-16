@@ -1319,10 +1319,10 @@ stderr, <strong>130</strong> when cancelled.</p>
 <span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
 <span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
 <span class="prompt">$ </span>circuitrf remote mesh|collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
-<p><a href="remote-runs.html">Running on another computer</a> says what a host is. <code>--host</code> takes a saved host's name or what you type
+<p><a href="remote-runs.html">Remote Simulation</a> says what a host is. <code>--host</code> takes a saved host's name or what you type
 after <code>ssh</code>. Without it, the host 3D EM runs use, or the only one saved.</p>
 <ul>
-<li><strong><code>check</code></strong> goes through <a href="remote-host.html">Setting up a host</a> and reports each step as <em>ok</em>, <em>missing</em> with the command that
+<li><strong><code>check</code></strong> goes through <a href="remote-host.html">Setting up a remote host</a> and reports each step as <em>ok</em>, <em>missing</em> with the command that
 fixes it, or <em>not checked</em>. Without <code>--host</code> it checks the computer it runs on. It changes nothing. Exit <strong>1</strong> when a
 required step is missing.</li>
 <li><strong><code>status</code></strong> prints the host's cores, memory and limits, and its queue with the times it expects.</li>

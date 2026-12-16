@@ -34837,3 +34837,23 @@ Windows host, with a shell that knows no `sh`.
 - **Ctrl-C during `remote collect` stops the following, not the run.** For `em --host` it still cancels the run.
 
 Not tried on a real Windows or Ubuntu computer.
+
+## A thermal run on a host without Gmsh is meshed here and sent (2026-12-15)
+
+- It was refused, where a Palace run meshes here. `HostEmRun.NoThermalMesh` decides: a host with Gmsh makes the mesh whatever its circuitRF's version, and only a host without one is asked
+  anything more. `HostCall.Make` meshes once every question has been answered and before anything is sent.
+- **The host recomputes the geometry script, and its last digits may differ.** Numbers are written to round-trip, and another processor's sine or cosine may end one digit away, so the
+  hash a reused mesh is known by would not match. `PalaceRun.OfSentMesh` compares the two scripts number by number and then uses the one that was sent. A real difference is refused. The
+  entity table is checked as for any mesh.
+- **A run may solve on several meshes**: its own, the mesh-convergence check's, and both of those for the setup a submodel is cut from. All are made and sent.
+- **A setup driven from a circuit still needs Gmsh there**: the circuit is simulated before the mesh is made.
+- **Whether the host's circuitRF can use a sent mesh is in its `initialize` reply** (`capabilities.experimental.circuitrf.thermalMesh`), not worked out from its version, and is not kept
+  with the tables kept by version: a build may be replaced by another of the same number.
+
+Tried on the fake host only, where both sides are one computer.
+
+## A thermal submodel whose region lies wholly inside one solid did not mesh (2026-12-15)
+
+Gmsh stopped with "Unknown OpenCASCADE entity of dimension 3". Each solid is intersected with the region's box and the box is then deleted. A solid that holds the whole box is cut to
+exactly the box, and OpenCASCADE returns the box itself, under its tag, so the deletion took the solid. The box is now deleted only when no solid has become it. Submodels are meshed once
+more, since their script changed.

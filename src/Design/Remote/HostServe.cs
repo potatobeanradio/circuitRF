@@ -53,7 +53,11 @@ public sealed record HostCall(string Key, string Title, string Kind, Func<string
     public string? Called { get; init; }
 
     /// <summary>What else the host must have, looked for before anything is sent: a program the run starts there. Null: nothing is missing.</summary>
-    public Func<SshSession, CancellationToken, string?>? Check { get; init; }
+    public Func<SshSession, HostApp, CancellationToken, string?>? Check { get; init; }
+
+    /// <summary>Makes here what the host cannot, once nothing is left to ask and before anything is sent, and adds it with
+    /// <see cref="RunInputs.Data"/>. False: it could not, and the run is not made.</summary>
+    public Func<RunInputs, bool>? Make { get; init; }
 
     /// <summary>There is another way to make this run on that host, so whatever keeps its circuitRF from doing it is an answer
     /// (<see cref="HostAnswer.Unfit"/>) and nobody is asked anything.</summary>
@@ -208,7 +212,7 @@ public sealed class HostServe
             return Unfit($"its circuitRF {app.Version} cannot do this run") ?? Refused($"circuitRF {app.Version} on {host.Host} is older than this computer's {HostApp.Here} and cannot do this run ('{call.Needs}'). Install {HostApp.Here} there (Settings ▸ Remote), or run this on this computer.", log);
 
         if (app.Trial(host.Session, ct: ct) is { } bad) return Unfit(bad.TrimEnd('.')) ?? Refused(bad, log);
-        if (call.Check?.Invoke(host.Session, ct) is { } missing) return Unfit(missing.TrimEnd('.')) ?? Refused(missing, log);
+        if (call.Check?.Invoke(host.Session, app, ct) is { } missing) return Unfit(missing.TrimEnd('.')) ?? Refused(missing, log);
 
         var inputs = call.Inputs(host.Status.Rid);
         if (inputs.Refusals.Count > 0) return Unfit(string.Join(" ", inputs.Refusals).TrimEnd('.')) ?? Refused($"This run cannot go to {host.Host}. " + string.Join(" ", inputs.Refusals), log);
@@ -219,6 +223,11 @@ public sealed class HostServe
         var files = fit.Fit(inputs.Files(top));
         if (other && fit.Gaps.Count > 0) return Unfit($"its circuitRF {app.Version} does not have {string.Join("; ", fit.Gaps.Select(g => g.What))}")!;
         if (Lacking(host, request, call, app, fit, log) is { } lacks) return request.RunHere ? throw new OperationCanceledException() : Refused(lacks, log);
+        if (call.Make is { } make)
+        {
+            if (!make(inputs)) throw new OperationCanceledException();
+            files = [.. files, .. inputs.DataFiles];
+        }
         if (app.Version != HostApp.Here) log.Notes.Add($"Ran on {host.Host} with circuitRF {app.Version} (this computer has {HostApp.Here}).");
 
         var places = inputs.Places(top);

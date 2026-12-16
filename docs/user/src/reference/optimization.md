@@ -559,7 +559,7 @@ it continuously, a paused best between two standard values cannot be locked in, 
 Tuning until Stop has snapped it.
 
 **On another computer.** With **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** set to a host, the whole run is there and this panel follows it.
-Pause, Stop and everything below work the same. [Running on another computer](remote-runs.html#panels).
+Pause, Stop and everything below work the same. [Remote Simulation](remote-runs.html#panels).
 
 When the run ends, the best point is simulated once more with every enabled analysis and saved as the
 schematic's results, so every plot is current.

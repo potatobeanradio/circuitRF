@@ -93,6 +93,14 @@ public sealed partial class RunInputs
     /// <summary>Whether <paramref name="path"/> is sent, itself or what goes in its place.</summary>
     internal bool Has(string path) => _files.ContainsKey(path) || _instead.ContainsKey(path);
 
+    private readonly List<(string From, string As)> _data = [];
+
+    /// <summary>One more file, sent as its bytes are and not read for what it names: one made here for this run.</summary>
+    /// <param name="at">Where the host's run looks for it, as that place is called here.</param>
+    internal void Data(string from, string at) => _data.Add((Path.GetFullPath(from), Path.GetFullPath(at)));
+
+    internal IReadOnlyList<RemoteFile> DataFiles => [.. _data.Select(d => new RemoteFile(NameOf(d.As), d.From))];
+
     // ── finding ──────────────────────────────────────────────────────────────────────────────
 
     private void ReadWorkspace()
@@ -400,6 +408,7 @@ public sealed partial class RunInputs
         foreach (var (kit, folder) in _kitThere) pairs.Add(new(kit, folder, RunPlaceKind.Kit));
         top = top.TrimEnd('/');
         pairs.AddRange(Paths.Select(p => new RunPlace(p, top + "/" + NameOf(p))));
+        pairs.AddRange(_data.Select(d => new RunPlace(d.From, top + "/" + NameOf(d.As))));
         pairs.AddRange(_kits.Select(k => new RunPlace(k.Folder, top + "/" + NameOf(k.Folder), RunPlaceKind.Kit)));
         pairs.AddRange(Roots.Select(r => new RunPlace(r.Value.TrimEnd('\\', '/'), top + (Roots.Count > 1 && r.Key.Length > 1 ? "/drive-" + char.ToLowerInvariant(r.Key[0]) : ""), RunPlaceKind.Folder)));
         return new(top, pairs) { Workspace = _workspace };

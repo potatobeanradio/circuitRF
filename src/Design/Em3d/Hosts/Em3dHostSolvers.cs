@@ -16,7 +16,7 @@ public sealed record Em3dSetupGap(SolverReadiness Solver, IReadOnlyList<string> 
 
 public static class Em3dHostSolvers
 {
-    /// <summary>The programs a host is asked for: the solvers, then Gmsh, which a thermal run there needs and a Palace run can do without.</summary>
+    /// <summary>The programs a host is asked for: the solvers, then Gmsh, which a thermal or a Palace run there can do without.</summary>
     public static IReadOnlyList<SolverTool> Tools { get; } = [.. Em3dSolvers.Tools.Where(t => t != SolverTool.Gmsh), SolverTool.Gmsh];
 
     public static IReadOnlyList<SolverReadiness> Check(SshSession session)
@@ -44,7 +44,7 @@ public static class Em3dHostSolvers
         bool circuitRf = session is null || Remote.Hosted.HostedLine.Is(session.Host) || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
         return [.. found.Select(r => r.Proceeds
             ? new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Ok, $"{Line(r)} at {r.Installation!.Path}.")
-            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Thermal runs there need it, and without it Palace's mesh is made on the sender's computer and sent." : "Not found." : r.Refusal ?? "It cannot be used.",
+            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Without it the mesh of a thermal or a Palace run is made on the sender's computer and sent." : "Not found." : r.Refusal ?? "It cannot be used.",
                                   circuitRf ? $"circuitrf solver install {Install.SolverHomes.ToolId(r.Tool)} --yes"
                                             : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && !windows && r.Tool != SolverTool.Gmsh))];
     }

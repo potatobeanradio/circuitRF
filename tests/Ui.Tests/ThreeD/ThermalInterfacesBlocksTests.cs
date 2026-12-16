@@ -674,6 +674,24 @@ public sealed class ThermalInterfacesBlocksTests(ITestOutputHelper output) : IDi
         Assert.Contains(small.Warnings, w => w.Contains("Enlarge the region"));
     }
 
+    /// <summary>A region wholly inside one solid, its top on that solid's: the solid cut to the box is the box, and was deleted with it.</summary>
+    [GmshFact]
+    public void ASubmodelInsideOneSolid_IsMeshed()
+    {
+        string ws = Workspace();
+        var whole = Thermal("Whole", new CemThermal { Boundaries = [Fixed("layer1/zmin")] });
+        var sub = Thermal("Sub", new CemThermal { Submodel = new CemThermalSubmodel { From = "Whole", Region = "near" } });
+        string path = WriteC3d(ws, new C3dDocument
+        {
+            Objects = [Box("layer1", "Cu", 0, 0, -200, 1000, 1000, 200)],
+            HeatSources = [Sheet("src", 0, 450, 450, 100, 100, "1")],
+            MeshRegions = [new C3dMeshRegion { Name = "near", Min = new(300 * Um, 300 * Um, -150 * Um), Size = new(400 * Um, 400 * Um, 150 * Um), SizeUm = 50 }],
+            Setups = [EmSetupPersistence.ToEmbedded(whole), EmSetupPersistence.ToEmbedded(sub)],
+        });
+        var r = RunFile(ws, path, "Sub");
+        Assert.True(r.Status == EmRunStatus.Ok, r.Error);
+    }
+
     /// <summary>
     /// brief-em3d-87 R-em3d87-4 — a submodel reuses its From setup's stored solution only while that solution's inputs are
     /// the model's: after an edit to a file the whole model was solved from (here Cu's k in the technology), the From setup is

@@ -5,14 +5,14 @@ namespace CircuitRF.Design.Remote;
 public enum CheckState { Ok, Missing, NotChecked }
 
 /// <summary>One step of setting up a host, as it was found.</summary>
-/// <param name="Id">The step's name: the anchor of its section on the page Setting up a host.</param>
+/// <param name="Id">The step's name: the anchor of its section on the page Setting up a remote host.</param>
 /// <param name="Fix">The command that puts it right, or what to read; null when there is nothing to do.</param>
 /// <param name="Required">Whether runs need it. A step that is not required is reported and fails nothing.</param>
 /// <param name="Administrator">Whether the command needs administrator rights on that computer. circuitRF prints it and never runs it.</param>
 public sealed record RemoteCheckItem(string Id, string Name, CheckState State, string Detail, string? Fix = null, bool Required = true, bool Administrator = false);
 
 /// <summary>
-/// brief-em3d-145 R-em3d145-36 — the page Setting up a host as a command: the same list, in the same order, each step found to be
+/// brief-em3d-145 R-em3d145-36 — the page Setting up a remote host as a command: the same list, in the same order, each step found to be
 /// in place, missing with the command that fixes it, or not checked. It changes nothing.
 /// </summary>
 public static class RemoteCheck

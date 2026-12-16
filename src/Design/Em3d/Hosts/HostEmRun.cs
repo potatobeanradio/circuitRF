@@ -66,6 +66,8 @@ public static class HostEmRun
         Action<string>? warn = null;
         var late = new List<string>();
         warn = late.Add;
+        bool meshHere = false;
+        EmRunResult? unmade = null;
 
         var answer = HostServe.Run(request, new HostCall(Path.Combine(em.ResultsRoot, EmRunService.ResolveResultKey(em.Setup) + "." + em.Kind), title, em.Kind, rid =>
             {
@@ -74,7 +76,18 @@ public static class HostEmRun
                 return inputs;
             }, call)
         {
-            Needs = "run em", Optional = whole, Check = (session, _) => Lacks(em, session, request, warn),
+            Needs = "run em", Optional = whole, Check = (session, app, stop) => Lacks(em, session, app, request, warn, out meshHere, stop),
+            Make = inputs =>
+            {
+                if (!meshHere) return true;
+                var made = new List<string>();
+                var r = ThermalRunService.MeshToSend(em.Setup, em.Document!, em.DocumentPath!, em.WorkspaceCws, em.ResultsRoot, control, ct, made);
+                if (r.Status != EmRunStatus.Ok) { unmade = r; return false; }
+                foreach (string dir in made)
+                    foreach (string f in PalaceRun.SentFiles.Select(n => Path.Combine(dir, n)).Where(File.Exists))
+                        inputs.Data(f, Path.Combine(em.DefaultResults, Path.GetRelativePath(em.ResultsRoot, f)));
+                return true;
+            },
             Ask = new(em.Kind, em.Kind == "3d" ? "3D EM" : em.Kind + " EM", 0, 1, 0),
             Outputs = touchstone is null ? new Dictionary<string, string>() : new() { [HostServe.Own + "/out"] = Path.GetDirectoryName(Path.GetFullPath(touchstone))! },
             Skip = Unwanted,
@@ -89,6 +102,8 @@ public static class HostEmRun
                 },
             },
         }, control, ct);
+        // What kept the mesh from being made is the run's own refusal, not the host's.
+        if (unmade is not null) { answer.Clear(); return unmade; }
         if (answer.RunHere) { answer.Clear(); return null; }
         if (answer.Unfit is { } why)
         {
@@ -96,7 +111,8 @@ public static class HostEmRun
             return null;
         }
         request.NotRun = answer is { Refusal: not null, Started: false };
-        return Result(answer with { Warnings = [.. answer.Warnings, .. late] }, em, read?.Files, request.Host.Display);
+        if (meshHere && answer.Refusal is null) answer = answer with { Notes = [$"The mesh was made on this computer and sent: {request.Host.Display} has no Gmsh it can use.", .. answer.Notes] };
+        return Result(answer with { Warnings = [.. answer.Warnings, .. late.Distinct()] }, em, read?.Files, request.Host.Display);
     }
 
     /// <summary>R-em3d146-7: the result of a run sent earlier, as that run would have returned it.</summary>
@@ -181,10 +197,17 @@ public static class HostEmRun
     }
 
     /// <summary>What the host must have besides circuitRF: Gmsh for a thermal run, and each solver and the mesher for a whole 3D one.</summary>
-    private static string? Lacks(HostEm em, SshSession session, RemoteRunRequest request, Action<string> warn)
+    private static string? Lacks(HostEm em, SshSession session, HostApp app, RemoteRunRequest request, Action<string> warn, out bool meshHere, CancellationToken ct)
     {
         string? Blocked(SolverReadiness r) => r.Proceeds ? null : r.Refusal;
-        if (em.Setup.IsThermal) return Blocked(SolverDiscovery.Gmsh.CheckOn(session, SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh)));
+        meshHere = false;
+        if (em.Setup.IsThermal)
+        {
+            bool circuit = DrivenFromCircuit(em.Setup) || em.Document is { } d && ThermalRunService.WholeModelOf(em.Setup, d, em.DocumentPath!) is { } whole && DrivenFromCircuit(whole);
+            string? none = NoThermalMesh(circuit, session, app, out meshHere, out string? untested, ct);
+            if (untested is not null) warn(untested);
+            return none;
+        }
         if (!em.Setup.Is3D) return null;
         var missing = SolverDiscovery.ToolsFor(em.Setup.Solver3D).Select(t => Blocked(SolverDiscovery.For(t).CheckOn(session, SolverDiscovery.CapabilitiesFor(t, em.Setup, em.Device)))).FirstOrDefault(r => r is not null);
         if (missing is null && em.Embedded is { } own && !request.OthersChecked)
@@ -197,8 +220,29 @@ public static class HostEmRun
 
     /// <summary>What keeps <paramref name="session"/>'s host from a planar or thermal run, which its circuitRF makes; null: nothing.</summary>
     public static string? Missing(EmSetup setup, SshSession session, CancellationToken ct = default)
-        => HostApp.Find(session, out string? none, ct) is null ? none
-         : setup.IsThermal && SolverDiscovery.Gmsh.CheckOn(session, SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh)) is { Proceeds: false } gmsh ? gmsh.Refusal : null;
+        => HostApp.Find(session, out string? none, ct) is not { } app ? none
+         : setup.IsThermal ? NoThermalMesh(DrivenFromCircuit(setup), session, app, out _, out _, ct) : null;
+
+    private static bool DrivenFromCircuit(EmSetup setup) => (setup.Thermal?.Currents ?? []).Any(c => c.FromCircuit is not null);
+
+    /// <summary>Why a thermal run on <paramref name="session"/>'s host could have no mesh; null: it can. A host with Gmsh makes it, whatever its
+    /// circuitRF's version. For one without, this computer does (<paramref name="here"/>), as for a Palace run.</summary>
+    /// <param name="untested">What to say of the Gmsh here.</param>
+    private static string? NoThermalMesh(bool circuit, SshSession session, HostApp app, out bool here, out string? untested, CancellationToken ct)
+    {
+        (here, untested) = (false, null);
+        var needs = SolverDiscovery.CapabilitiesFor(SolverTool.Gmsh);
+        var there = SolverDiscovery.Gmsh.CheckOn(session, needs);
+        if (there.Proceeds) return null;
+        if (circuit)
+            return there.Refusal + " This setup takes its currents from a circuit, which is simulated before the mesh is made, so its mesh cannot be made on this computer and sent.";
+        var own = SolverDiscovery.Gmsh.Check(needs);
+        if (!own.Proceeds) return there.Refusal + " This computer has no Gmsh it can use either, so the mesh cannot be made here and sent.";
+        if (!app.Takes(HostApp.ThermalMesh, session, out string? lost, ct))
+            return lost ?? there.Refusal + $" Its circuitRF {app.Version} cannot use a mesh made on this computer either: install Gmsh there, or a newer circuitRF.";
+        (here, untested) = (true, own.Warning);
+        return null;
+    }
 
     // ── what comes back ──────────────────────────────────────────────────────────────────────
 

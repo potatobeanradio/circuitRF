@@ -1,13 +1,13 @@
 ---
-title: Setting up a host
+title: Setting up a remote host
 slug: reference/remote-host.html
 doc-kind: Reference Guide
-breadcrumb: Docs > Reference > Setting up a host
-lede: Make a Linux, macOS or Windows computer ready to take runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.
+breadcrumb: Docs > Reference > Setting up a remote host
+lede: Make a Linux, macOS or Windows computer act as host and solve runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.
 keywords: host, server, workstation, administrator, Linux, macOS, Mac, Windows, ssh, sshd, account, authorized_keys, host.conf, queue, linger, systemd, limits, max_memory_gb, work_folder, remote check, AI agent, MCP
 ---
 
-A host is a computer running Linux, macOS or Windows that makes runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
+A host is a computer running Linux, macOS or Windows that solves runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
 SSH under the account of the person who sent it, and takes its turn in a queue.
 
 **`circuitrf remote check` is this page as a command.** It goes through the same steps in the same order and reports each as *ok*, *missing* with the command that
@@ -140,15 +140,15 @@ circuitrf solver install openems --yes
 export CIRCUITRF_PALACE=/opt/palace/bin/palace
 ```
 
-**Gmsh** is needed for thermal runs, and for Palace's mesh to be made on the host, where it need not be copied. Without Gmsh here, that mesh is made on the
-sender's computer, which then needs it, and is sent.
+**Gmsh** makes the mesh of a Palace or a thermal run on the host, where it need not be copied. Without Gmsh here, that mesh is made on the sender's computer,
+which then needs it, and is sent. A thermal run that takes its currents from a circuit always needs Gmsh on the host.
 
 Check: `circuitrf solver list --host you@lab-box`, from the other computer.
 
 ## circuitRF {#circuitrf}
 
 Circuit simulation, the Optimizer, Yield, planar EM and thermal are solved by circuitRF itself, so they need it on the host. A 3D EM run does not, but
-with it the whole run is made there, and goes on to its results with nobody connected.
+with circuitRF there, everything is computed on the host, through to the results, with nobody connected.
 
 Install the [package for that system](mcp-server.html#install). It needs no desktop and never opens a window there. Or let the sender do it: in **Settings ▸ Remote**,
 **Install** *version* **on** *host* downloads the release to their computer, checks it, and puts it in `~/.circuitrf/app` in their account on a Linux host.
@@ -187,7 +187,7 @@ keep_results_days = 14
 | `max_cores` | all | The most cores all runs together may use. |
 | `accept` | yes | `no` finishes what is there and takes nothing new. |
 | `work_folder` | `~/.circuitrf/runs` | Where runs are kept. |
-| `circuitrf` | the one found there | The circuitRF that makes the runs it solves itself: the program's path. |
+| `circuitrf` | the one found there | The path of the circuitRF to use on this host. |
 | `kits_folder` | none | A folder of process kits, each in a folder of its own name. A run uses the kit there instead of a copy sent to the host. |
 
 A change applies at once, to runs already there too. Leave `max_jobs` at 1 unless there is memory for two: each solver uses every core it is given, so two at once are
@@ -250,7 +250,7 @@ Senders are told, and runs waiting in the queue still get their turn. Remove the
 circuitrf remote check --host you@lab-box
 ```
 
-When every step is *ok*, or *not required*, add the host in **Settings ▸ Remote** and send a small run. [Running on another computer](remote-runs.html) is the page for the people who will use it.
+When every step is *ok*, or *not required*, add the host in **Settings ▸ Remote** and send a small run. [Remote Simulation](remote-runs.html) is the page for the people who will use it.
 
 ## Updating, and removing it all {#looking-after}
 

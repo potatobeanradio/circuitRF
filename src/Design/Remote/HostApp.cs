@@ -106,6 +106,27 @@ public sealed record HostApp(string Path, string Version)
         ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "circuitrf", ["version"] = Here },
     }) + "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
 
+    /// <summary>It can solve a thermal run on a mesh sent with it, having no Gmsh of its own.</summary>
+    public const string ThermalMesh = "thermalMesh";
+
+    /// <summary>Whether it says it can do <paramref name="what"/>. Asked of it once a connection and not remembered with its tables: a host's
+    /// circuitRF may be replaced by another of the same version.</summary>
+    public bool Takes(string what, SshSession session, out string? lost, CancellationToken ct = default)
+    {
+        lost = null;
+        string key = "takes:" + Path;
+        if (!session.Answers.TryGetValue(key, out string? said))
+        {
+            byte[] text = Encoding.UTF8.GetBytes(Initialize);
+            var run = session.Run([Path, "serve", "--root", "."], input: s => s.Write(text), timeout: TimeSpan.FromMinutes(1), ct: ct);
+            if (run.Connection is { } c) { lost = c.Sentence; return false; }
+            said = run.Text.Split('\n').FirstOrDefault(l => l.StartsWith('{')) ?? "";
+            if (said.Length > 0) session.Answers[key] = said;
+        }
+        try { return (bool?)JsonNode.Parse(said)?["result"]?["capabilities"]?["experimental"]?["circuitrf"]?[what] == true; }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return false; }
+    }
+
     /// <summary>What <c>serve</c> is told to make one call of <paramref name="tool"/>, whose reply is the one called <c>run</c>.</summary>
     public static string Call(string tool, JsonObject arguments)
         => Initialize + Request("run", "tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments, ["_meta"] = new JsonObject { ["progressToken"] = "run" } });

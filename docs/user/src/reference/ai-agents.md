@@ -258,7 +258,7 @@ acceptable, and only then ask circuitRF to run it. [EM Setup](em-setup.html) des
 setting. [EM Solvers](em-solvers.html) explains what each solver costs.
 
 A run too large for this computer can go to another, a circuit's as well as an EM one: `run analysis=em host=<host>`. An agent can set that computer up
-too, with the `remote` tool's `action=check` and the page [Setting up a host](remote-host.html#agents), which says what it must ask
+too, with the `remote` tool's `action=check` and the page [Setting up a remote host](remote-host.html#agents), which says what it must ask
 for first.
 
 ## Where agents go wrong {#traps}

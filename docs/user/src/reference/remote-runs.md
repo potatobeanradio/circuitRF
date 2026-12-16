@@ -1,8 +1,8 @@
 ---
-title: Running on another computer
+title: Remote Simulation
 slug: reference/remote-runs.html
 doc-kind: Reference Guide
-breadcrumb: Docs > Reference > Running on another computer
+breadcrumb: Docs > Reference > Remote Simulation
 lede: Send a simulation, an optimization or an EM solve to a faster computer you can reach with ssh, keep working or close circuitRF while it runs, and collect the results from wherever you are.
 keywords: remote, host, server, workstation, ssh, key, ssh-agent, queue, estimate, reconnect, collect, Palace, EMerge, openEMS, optimizer, yield, planar EM, thermal, version, lab computer, VPN, remote run, offline, sleep, laptop
 ---
@@ -14,7 +14,7 @@ keywords: remote, host, server, workstation, ssh, key, ssh-agent, queue, estimat
 <li><a href="#key">A key, so that nothing asks for a password</a></li>
 <li><a href="#add">Adding the host</a></li>
 <li><a href="#what-runs-where">What runs where</a></li>
-<li><a href="#versions">When the two versions of circuitRF differ</a></li>
+<li><a href="#versions">When local and host circuitRF versions differ</a></li>
 <li><a href="#queue">When the host is busy</a></li>
 <li><a href="#leaving">Leaving a run, and collecting it later</a></li>
 <li><a href="#memory">Memory, cores and limits</a></li>
@@ -30,7 +30,7 @@ login of its own. It runs the `ssh` program on your computer, with the keys and 
 and stores no password.
 
 Ask whoever looks after the workstation for two things: an ordinary account, and the computer's name or
-address. They can set it up from [Setting up a host](remote-host.html). It needs no administrator rights
+address. They can set it up from [Setting up a remote host](remote-host.html). It needs no administrator rights
 from you, and circuitRF never asks for any.
 
 ## A key, so that nothing asks for a password {#key}
@@ -94,17 +94,15 @@ change where runs go. *This computer* under **Run on** brings everything back.
 |---|---|---|
 | Circuit simulation, Optimizer, Yield | circuitRF | Writes the netlist, as for a run here |
 | Planar EM | circuitRF | |
-| Thermal | circuitRF and Gmsh | |
+| Thermal | circuitRF | Makes the mesh when the host has no [Gmsh](em-setup.html#install-3d-solvers) |
 | 3D EM with EMerge or openEMS | The solver | Builds the model |
-| 3D EM with Palace | Palace | Builds the model. Makes the mesh too when the host has no [Gmsh](em-setup.html#install-3d-solvers) |
+| 3D EM with Palace | Palace | Builds the model. Makes the mesh too when the host has no Gmsh |
 
 **circuitRF does not have to be open on the host**, only installed: each run starts it without a window, and it closes when the run ends. A Windows host needs
 circuitRF for every kind of run, and does not run Palace.
 
-**You do not need the solver here.** Palace, EMerge and openEMS can all be on the host only. On Windows that also means no Linux subsystem.
-
-When the host has circuitRF as well as the solver, and Gmsh for Palace, it makes the whole 3D run, model and mesh included, and this computer needs nothing. The run's first
-line says which way it goes.
+When the host has circuitRF as well as the solver, and Gmsh for Palace, everything is computed on the host (including the mesh) and your local machine needs no
+solver or Gmsh installed.
 
 **A solver the host does not have is reported at once**, before anything is meshed or sent. When the `.c3d` has other setups that need one it lacks, they are named
 too, so a list of solves does not stop at the third while you are away.
@@ -113,7 +111,11 @@ too, so a list of solves does not stop at the third while you are away.
 
 ### The mesh {#mesh}
 
-The host makes the mesh, and it stays there while the host solves on it. To look at it before the solve is done, use the buttons on the run's row in Messages, or
+The host makes the mesh, and it stays there while the host solves on it. Without Gmsh there, the mesh of a Palace or a thermal run is made on this computer, which
+then needs Gmsh, and is sent. A thermal run needs Gmsh on the host when it takes its currents from a circuit, or when the host's circuitRF is too old to take
+a mesh; the run says so before anything is sent.
+
+To look at the mesh before the solve is done, use the buttons on the run's row in Messages, or
 on its row in Settings ▸ Remote:
 
 - **Job Status** asks the host how the run is doing, and whether its mesh is ready.
@@ -147,7 +149,7 @@ line names the host and the cores it uses. Curves of the best point come at most
 Nothing on the host changes your design. **Push**, presets and corners are yours to use when the results are back. If a value has changed since the run was
 sent, **Push** names it and asks first.
 
-## When the two versions of circuitRF differ {#versions}
+## When local and host circuitRF versions differ {#versions}
 
 The run goes ahead, and one note says which version made it. Before it is sent, circuitRF compares what **your design** uses with what the host's version knows:
 
@@ -172,7 +174,7 @@ Settings ▸ Remote lists your runs there, with **Collect**, **Move Back** and *
 
 ## Leaving a run, and collecting it later {#leaving}
 
-**A run does not need the connection.** Close the laptop, lose the network or quit circuitRF, and the host goes on. Quitting asks whether to leave
+**A run does not need a network connection after it starts.** Close your laptop, lose the network connection or quit circuitRF, and the host continues solving. Quitting asks whether to leave
 the run going or stop it.
 
 **The results come back when circuitRF can reach the host again:**
@@ -199,7 +201,7 @@ The memory check is made against **the host's** memory. A run too large for it i
 only from the mesh, as with EMerge, the host makes the mesh, checks it and refuses the run before it solves. Nothing starts past a host's limit, whatever you answer.
 
 The **Cores** and **Memory limit** settings are for this computer only. A host has its own limits, shown under **Host Configuration** in Settings ▸ Remote. You can
-change the ones its administrator has not set. They apply to every run there under your account, from any computer. [Setting up a host](remote-host.html#limits) lists them.
+change the ones its administrator has not set. They apply to every run there under your account, from any computer. [Setting up a remote host](remote-host.html#limits) lists them.
 
 ## From a terminal {#cli}
 

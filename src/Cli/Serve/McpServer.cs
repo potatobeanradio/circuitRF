@@ -238,6 +238,8 @@ internal sealed class McpServer
                 // (R-aut-9, R-aut6-4). The `reference` TOOL offers the same bytes for the clients
                 // that do not surface resources to the model at all.
                 ["resources"] = new JsonObject { ["listChanged"] = false, ["subscribe"] = false },
+                // What another circuitRF asks of this one before it sends a run, where the version alone would not say.
+                ["experimental"] = new JsonObject { ["circuitrf"] = new JsonObject { [CircuitRF.Design.Remote.HostApp.ThermalMesh] = true } },
             },
             ["serverInfo"]   = new JsonObject { ["name"] = "circuitrf", ["version"] = Version() },
             // Terse, English, invariant (R-aut5-7). It says the three things a client cannot learn
