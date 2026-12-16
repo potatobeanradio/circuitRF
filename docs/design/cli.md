@@ -5425,7 +5425,8 @@ argument probe.
 - **Which host.** `--host` is a saved host's name or an ssh destination, and an unsaved one works. With none, the host 3D EM runs use, then the only one
   saved. `check` alone takes none to mean this computer, since that is how a host's own administrator runs it.
 - **`em` follows the saved choice with no flag**, as Simulate does, and `--host local` overrides it. A planar or thermal run follows the
-  choice for its own kind. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds.
+  choice for its own kind. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds. Ctrl-C during `remote collect`
+  stops the following and not the run, which can be collected again; `remote stop` ends it.
 - **`--dry-run` sends nothing.** It asks the host for its memory and queue and judges the estimate against them.
 - **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a host*, in order, with the same ids; a test
   holds the two together.

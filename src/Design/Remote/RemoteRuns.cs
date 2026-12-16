@@ -73,8 +73,10 @@ public static class RemoteRuns
         }
         if (b.Alive && b.Steps.Count == 0 && b.State is "idle" or "parked")
             return new(r, RemoteRunState.Waiting, "sent, and not started yet: Collect starts it", null);
-        if (b.Steps.FirstOrDefault(s => !s.ByItself) is { } stopped) return new(r, RemoteRunState.Failed, "failed: " + Why(stopped.Why), at);
-        if (b.Steps.FirstOrDefault(s => s.ExitCode != 0) is { } bad) return new(r, RemoteRunState.Failed, $"failed: the solver ended with exit code {bad.ExitCode}", at);
+        // A step ended with "kill" had given what was wanted of it.
+        var ended = b.Steps.Where(s => s.Why != "kill").ToList();
+        if (ended.FirstOrDefault(s => !s.ByItself) is { } stopped) return new(r, RemoteRunState.Failed, "failed: " + Why(stopped.Why), at);
+        if (ended.FirstOrDefault(s => s.ExitCode != 0) is { } bad) return new(r, RemoteRunState.Failed, $"failed: the solver ended with exit code {bad.ExitCode}", at);
         if (!b.Alive && (b.Steps.Count == 0 || b.State.StartsWith("running", StringComparison.Ordinal) || b.State.StartsWith("waiting", StringComparison.Ordinal)))
             return new(r, RemoteRunState.Failed, b.Boot ? "failed: it ended there without finishing" : "failed: that computer was restarted", at);
         return new(r, RemoteRunState.Finished, "finished", at);
@@ -83,7 +85,7 @@ public static class RemoteRuns
     private static string Why(string why) => why switch
     {
         "memory" => "stopped for memory", "disk" => "stopped for disk space", "unattended" => "stopped, nobody had connected to it",
-        "kill" or "stop" => "stopped", _ => why,
+        "stop" => "stopped", _ => why,
     };
 
     /// <summary>Stops a run if it is going and removes it from its host; here too. The connection's failure when it could not be asked:

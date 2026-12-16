@@ -34819,3 +34819,21 @@ Windows host, with a shell that knows no `sh`.
 - **Asking whether a file is locked locks it for a moment.** On Windows a supervisor starting at that moment took the question for another supervisor and ended. It tries for a second.
 - **Closing with "Stop" while the host is slow kept the run.** What is still going after ten seconds is now recorded as owed a stop. A close given up at the save question no longer leaves
   its runs marked to be left going, where a later Stop did nothing.
+
+## Runs on a host, reviewed a second time (brief-em3d-145 and 146, 2026-12-15)
+
+- **`kill -TERM -- "-<group>"` is an error in dash**, the `sh` of Debian and Ubuntu, and its message was turned away. A solver was never asked to end: five seconds later it was killed.
+  `kill -s TERM -- "-<group>"` works in every shell. The fake host's `sh` is now dash where the computer has one; bash had hidden this.
+- **A step sent again while its first start still ran shared its folder with it.** The new files replaced the old start's `group`, so it could not be stopped, and what it wrote on its
+  way out was read as the new start's. `RemoteJob.Run` now waits for the first one to end.
+- **Results that could not be copied here were deleted on the host**, beside a message saying they could be collected. `Em3dHostRun.Kept` leaves the run's folder and its record.
+  A refusal after the run had started is also no longer reported as a run that was not made (`HostAnswer.Started`).
+- **A ustar archive takes no file name over 100 characters** and throws. Runs are sent in the GNU format, which every `tar` in use reads.
+- **A design names any path it likes, and the files it names are sent.** Outside the design's own folders, a file in a hidden folder (keys, sign-ins) is sent only when it is a kind of file
+  designs read (`RunInputs.MayRead`).
+- **With files on two drives there is no folder for what a run writes above both.** `RunPlaces.HereFrom` returned no such thing and threw; it returns null.
+- **ssh is told to forward nothing** (`-a -x`, `ClearAllForwardings`): the user's own configuration may forward an agent, and a host may be shared.
+- **A shared queue on Windows that this account cannot write in was waited for without end.** It is passed over, as `lib.sh` does.
+- **Ctrl-C during `remote collect` stops the following, not the run.** For `em --host` it still cancels the run.
+
+Not tried on a real Windows or Ubuntu computer.

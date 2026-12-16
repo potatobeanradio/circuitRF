@@ -78,7 +78,7 @@ internal sealed class SshEmergeRunner(Em3dHostRun host, SolverInstallation emerg
         host.MeshIn(runDir, job, slot);
         string fields = PalaceConfigWriter.OutputDirectory + "/";
         if (job.Bring(slot, [.. all.Where(f => !f.Relative.StartsWith(fields, StringComparison.Ordinal))], runDir, control, $"copying the results from {host.Host}", ct) is { } why)
-            return ran with { ExitCode = -1, Stopped = new ProcessStop(ProcessStopReason.Host, 0, 0, false) { Words = $"EMerge finished on {host.Host}, but its results could not be copied back ({why})." } };
+            return ran with { ExitCode = -1, Stopped = new ProcessStop(ProcessStopReason.Host, 0, 0, false) { Words = $"EMerge finished on {host.Host}, but its results could not be copied back ({why}). {host.Kept()}" } };
         if (all.Where(f => f.Relative.StartsWith(fields, StringComparison.Ordinal)).ToList() is { Count: > 0 } saved) _fields[runDir] = (slot, saved);
         return ran;
     }

@@ -990,6 +990,7 @@ after `ssh`. Without it, the host 3D EM runs use, or the only one saved.
 - **`mesh`** copies a run's mesh to where a run here would have put it, also while it is still solving, and prints its path. A run that has not
   meshed yet is said to be so, and the exit code is **1**.
 - **`collect`** brings a run's results back to where a run here would have written them, waiting for it if it is still going.
+  Interrupting it leaves the run on the host, to be collected again.
 - **`stop`** ends a run. **`later`** puts a waiting one at the end of the queue. **`remove`** deletes one that has ended, with any
   results not collected.
 

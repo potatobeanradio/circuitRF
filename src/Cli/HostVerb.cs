@@ -149,13 +149,21 @@ internal static class HostVerb
         finally { if (RunHost.Control is null) Console.CancelKeyPress -= interrupt; }
     }
 
+    /// <summary>Following a run taken up again. Interrupted, it goes on there, as it did before anybody collected it: <c>remote stop</c> ends it.</summary>
+    internal static RemoteRunRequest Collecting(RemoteRunRecord record)
+    {
+        var request = new RemoteRunRequest(record.Host) { Collect = record, Work = record.Work };
+        request.LeaveRunning();
+        return request;
+    }
+
     /// <summary><c>remote collect</c> of a run by the host's own circuitRF: a command's output and files, or a window's circuit run.</summary>
     internal static int Collect(RemoteRunRecord record)
     {
         Console.Error.WriteLine($"[circuitRF] collecting '{record.Title}' from {record.Host.Display}");
         var control = new RunControl { Token = RunHost.Cancellation, MinReportIntervalMs = 1000, Progress = new Line() };
         if (record.Options.GetValueOrDefault("verb") != "1") return Simulate.Collect(record, control);
-        var answer = HostServe.Collect(new RemoteRunRequest(record.Host) { Collect = record, Work = record.Work }, null, control, control.Token);
+        var answer = HostServe.Collect(Collecting(record), null, control, control.Token);
         if (answer.Cancelled) return 130;
         return answer.Refusal is { } why ? JsonRun.Fail(CliDiagnostics.RemoteFailed(why)) : Publish(answer);
     }

@@ -93,7 +93,7 @@ internal sealed class SshOpenEmsRunner(Em3dHostRun host, SolverInstallation open
                      .Where(f => !sent.Contains(f.Relative)).ToLookup(f => IsField(f.Relative));
         string label = $"copying the results from {host.Host}";
         if (job.Bring(slot, [.. all[false]], dir, control, label, ct) is { } why)
-            return Because(ran, $"openEMS finished on {host.Host}, but its results could not be copied back ({why}).");
+            return Because(ran, $"openEMS finished on {host.Host}, but its results could not be copied back ({why}). {host.Kept()}");
         if (all[true].Any()) _fields.Add((slot, dir, [.. all[true]]));
         return ran;
     }

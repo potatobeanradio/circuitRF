@@ -2286,7 +2286,7 @@ static int CollectRemote(CircuitRF.Design.Remote.RemoteRunRecord record)
     if (record.Work == CircuitRF.Design.Remote.RemoteWork.Circuit) return HostVerb.Collect(record);
     var setup = EmSetupPersistence.Deserialize(record.SetupText);
     Console.Error.WriteLine($"[circuitRF] collecting '{record.Title}' from {record.Host.Display}");
-    return ReportEmRun(CircuitRF.Design.Em3d.Em3dCollect.Run(record, EmProgressToStderr(), RunHost.Cancellation), setup,
+    return ReportEmRun(CircuitRF.Design.Em3d.Em3dCollect.Run(record, EmProgressToStderr(), RunHost.Cancellation, HostVerb.Collecting(record)), setup,
                        record.Options.GetValueOrDefault("setupPath") is { Length: > 0 } path ? path : record.DocumentPath);
 }
 

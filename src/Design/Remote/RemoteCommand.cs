@@ -27,10 +27,11 @@ public static class RemoteCommand
     public static string NewMarker() => "circuitrf-" + Guid.NewGuid().ToString("N");
 
     /// <summary>The arguments of <c>ssh</c> itself. <c>BatchMode</c> makes anything that would prompt fail instead, the two
-    /// alive options end a connection that has gone quiet, and <c>--</c> keeps the host from being read as an option.</summary>
+    /// alive options end a connection that has gone quiet, and <c>--</c> keeps the host from being read as an option. Nothing the user's own
+    /// configuration forwards goes along: a host may be shared, and its other users have no business with this computer's keys.</summary>
     public static IReadOnlyList<string> SshArguments(RemoteHost host, string line) =>
     [
-        "-T", "-o", "BatchMode=yes", "-o", $"ConnectTimeout={ConnectSeconds}", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+        "-T", "-a", "-x", "-o", "ClearAllForwardings=yes", "-o", "BatchMode=yes", "-o", $"ConnectTimeout={ConnectSeconds}", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
         "--", host.Destination, line,
     ];
 

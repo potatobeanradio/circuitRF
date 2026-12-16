@@ -3932,7 +3932,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case WBond.WBondDocument wbd: wbd.RequestZoomToFit(); break;
             // General designer feedback round 14 — a 3D view answered "no document is focused": it is the 3D pane's own Fit.
             case ThreeD.C3dEditorDocument or Viewer3D.Viewer3DDocument: ThreeDFit(); break;
-            default: Messages.Info("Zoom to Fit: no document is focused."); break;
+            case DataDisplay.DataDisplayDocument dd: dd.ViewModel.Window.FitAllCommand.Execute(null); break;      // its toolbar's Fit All
+            case null: Messages.Info("Zoom to Fit: no document is focused."); break;
+            default: Messages.Info("Zoom to Fit does not apply to this document."); break;
         }
     }
     // HideShowDockers lives in WorkspaceViewModel.Docking.cs — it is a real full-canvas toggle now.

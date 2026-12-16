@@ -209,13 +209,21 @@ public sealed partial class RunInputs
             string before = value.StartsWith(VerilogAFileResolver.Prefix, StringComparison.Ordinal) ? VerilogAFileResolver.Prefix : "";
             value = value[before.Length..];
             bool plain = json || PathLike(value) || IsIncluded(text, m.Index);
-            if (!plain || Resolve(value, dir, json) is not { } found || visit(found) is not { } instead || instead == value) continue;
+            if (!plain || Resolve(value, dir, json) is not { } found || !MayRead(found) || visit(found) is not { } instead || instead == value) continue;
             into.Append(text, at, g.Index - at);
             string put = before + instead;
             into.Append(json ? JsonSerializer.Serialize(put)[1..^1] : put);
             at = g.Index + g.Length;
         }
         return at == 0 ? text : into.Append(text, at, text.Length - at).ToString();
+    }
+
+    /// <summary>A design may come from somebody else and name any path of this computer: what lies in a hidden folder outside the design's own
+    /// (keys, sign-ins) is sent only when it is a kind of file designs read.</summary>
+    private bool MayRead(string path)
+    {
+        if (new[] { _workspace, Path.GetDirectoryName(Main) }.Any(d => d is not null && (path == d || Under(path, d))) || KitOf(path) is not null) return true;
+        return Directory.Exists(path) || RunPlaces.IsDesignFile(path) || !path.Split('/', '\\').Any(s => s.Length > 1 && s[0] == '.');
     }
 
     private static bool IsIncluded(string text, int at)
@@ -435,6 +443,9 @@ public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
         Models = [".cir", ".ckt", ".cmodel", ".csv", ".gam", ".inc", ".include", ".l", ".lib", ".mat", ".mdl", ".mod", ".model", ".net", ".npy", ".osdi", ".par", ".param", ".prm",
                   ".scs", ".sp", ".spi", ".spice", ".spl", ".lpcwave", ".sub", ".subckt", ".ts", ".tsv", ".txt", ".va", ".vams", ".vah", ".cnl", ".cemr", ".wasm", ".brep", ".map", ".step", ".stp", ".stl"];
 
+    /// <summary>Whether a file's extension says it is one a design reads.</summary>
+    internal static bool IsDesignFile(string path) => IsMeasured(path) || Models.Contains(Path.GetExtension(path).ToLowerInvariant()) || DocumentFileRefs.IsDocument(path);
+
     private static bool IsMeasured(string path)
         => Path.GetExtension(path).ToLowerInvariant() is var e && (Measured.Contains(e) || Regex.IsMatch(e, @"^\.s\d+p$"));
 
@@ -454,7 +465,8 @@ public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
     /// <summary>Where a file the run wrote there is to be put here; null where a run here would have written no such file.</summary>
     public string? Destination(string name)
     {
-        string there = Top + "/" + name, to = HereFrom(name);
+        string there = Top + "/" + name;
+        if (HereFrom(name) is not { } to) return null;
         var output = Pairs.Where(p => p.Kind == RunPlaceKind.Output && (there == p.There || there.StartsWith(p.There + "/", StringComparison.Ordinal))).MaxBy(p => p.There.Length);
         if (output is not null && there == output.There) return to;
         static bool IsResults(string folder) => Path.GetFileName(folder.TrimEnd('/', '\\')) == DocumentFileRefs.ResultsFolder;
@@ -468,7 +480,7 @@ public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
     /// <summary>Whether <paramref name="path"/>, a file here the host says it lacks, is one the run could be meant to read.</summary>
     public bool MaySend(string path)
     {
-        if (!IsMeasured(path) && !Models.Contains(Path.GetExtension(path).ToLowerInvariant()) && !DocumentFileRefs.IsDocument(path)) return false;
+        if (!IsDesignFile(path)) return false;
         // A kit's file goes through the question every kit's files do.
         var kit = Pairs.FirstOrDefault(p => p.Kind == RunPlaceKind.Kit && Below(path, p.Here));
         string? folder = kit?.Here ?? DesignFolder(path, (p, d) => string.Equals(Path.GetDirectoryName(p), d, Same));
@@ -506,11 +518,12 @@ public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
         return path == here ? there : there + "/" + Path.GetRelativePath(here, path).Replace('\\', '/');
     }
 
-    /// <summary>Where a file the run wrote there belongs here, by its name below <see cref="Top"/>.</summary>
-    public string HereFrom(string name)
+    /// <summary>Where a file the run wrote there belongs here, by its name below <see cref="Top"/>. Null: in no folder of this computer's, as
+    /// when the files sent are on two drives and this one is in neither's.</summary>
+    public string? HereFrom(string name)
     {
         string there = Top + "/" + name;
-        var (here, at) = Pairs.Where(p => there == p.There || there.StartsWith(p.There + "/", StringComparison.Ordinal)).MaxBy(p => p.There.Length)!;
+        if (Pairs.Where(p => there == p.There || there.StartsWith(p.There + "/", StringComparison.Ordinal)).MaxBy(p => p.There.Length) is not var (here, at)) return null;
         return Path.GetFullPath(here + there[at.Length..].Replace('/', Path.DirectorySeparatorChar));
     }
 }

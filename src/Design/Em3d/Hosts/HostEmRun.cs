@@ -95,7 +95,7 @@ public static class HostEmRun
             request.FirstNote = $"The mesh is made on this computer and each solve is sent to {request.Host.Display} by itself, so the run needs this computer: {why}.";
             return null;
         }
-        request.NotRun = answer.Refusal is not null;
+        request.NotRun = answer is { Refusal: not null, Started: false };
         return Result(answer with { Warnings = [.. answer.Warnings, .. late] }, em, read?.Files, request.Host.Display);
     }
 

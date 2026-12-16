@@ -48,6 +48,8 @@ public sealed class FakeHost : IDisposable
             MakeExecutable(to);
         }
         Memory(memoryGb, availableGb);
+        // The sh of Debian and Ubuntu, which takes less than the bash that is sh here.
+        if (!mac && File.Exists("/bin/dash")) File.CreateSymbolicLink(Path.Combine(Root, "bin", "sh"), "/bin/dash");
         // A Mac has none of these: what circuitRF gives it instead is what runs.
         if (mac)
         {

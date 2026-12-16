@@ -32,9 +32,22 @@ internal static class HostedQueue
     public static (string Folder, bool Shared) Folder()
     {
         string all = Shared_ + "/queue";
-        if (OperatingSystem.IsWindows() && Directory.Exists(all)) return (all, true);
+        if (OperatingSystem.IsWindows() && Directory.Exists(all) && Writable(all)) return (all, true);
         Directory.CreateDirectory(Own + "/queue");
         return (Own + "/queue", false);
+    }
+
+    private static bool? _writable;
+
+    /// <summary>One this account cannot write in would be waited for without end (<see cref="Locked"/>).</summary>
+    private static bool Writable(string folder)
+    {
+        if (_writable is { } known) return known;
+        string probe = $"{folder}/.probe{Environment.ProcessId}";
+        try { File.WriteAllText(probe, ""); File.Delete(probe); _writable = true; }
+        catch (UnauthorizedAccessException) { _writable = false; }
+        catch (IOException) { return true; }
+        return _writable.Value;
     }
 
     public static HostConf Conf() => new(HostedFiles.Read(AdminConf), HostedFiles.Read(UserConf), UserConf);

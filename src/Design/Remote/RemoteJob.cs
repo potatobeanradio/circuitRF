@@ -244,11 +244,12 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
     private static void Pack(Stream to, IReadOnlyList<RemoteFile> files, CopyProgress progress)
     {
         using var zip = new GZipStream(to, CompressionLevel.Fastest, leaveOpen: true);
-        using var tar = new TarWriter(zip, TarEntryFormat.Ustar);
+        using var tar = new TarWriter(zip, TarEntryFormat.Gnu);
         foreach (var f in files)
         {
             using var read = f.Open();
-            tar.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, f.Name)
+            // The one format every tar reads that has no limit on a name: ustar takes no file name over 100 characters.
+            tar.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, f.Name)
             {
                 DataStream = new CountingStream(read, progress.Add), Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
                 // Long ago, whatever the two clocks say: a file the run writes there is then always the newer one.
@@ -282,7 +283,13 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
         if (!ordered && !(same && mine!.State == "done"))
         {
             if (joinOnly && !there.Exists) return new(-1, "gone", 0, 0, null, "");
-            if (mine is { State: "running" or "ordered" } && alive) Order("kill " + step.Name, null, ct);
+            if (mine is { State: "running" or "ordered" } && alive)
+            {
+                Order("kill " + step.Name, null, ct);
+                // Its folder is made anew below. Before it has ended, what it still writes there would be taken for the new one's.
+                for (int i = 0; i < 60 && Look(ct) is { Alive: true } now && now.Steps.Any(s => s.Name == step.Name && s.State is "running" or "ordered"); i++)
+                    ct.WaitHandle.WaitOne(250);
+            }
             Begin(step, print);
         }
         foreach (var s in then ?? [])

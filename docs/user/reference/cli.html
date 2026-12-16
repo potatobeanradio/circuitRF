@@ -1331,7 +1331,8 @@ required step is missing.</li>
 <li><strong><code>runs</code></strong> lists the runs this computer started there.</li>
 <li><strong><code>mesh</code></strong> copies a run's mesh to where a run here would have put it, also while it is still solving, and prints its path. A run that has not
 meshed yet is said to be so, and the exit code is <strong>1</strong>.</li>
-<li><strong><code>collect</code></strong> brings a run's results back to where a run here would have written them, waiting for it if it is still going.</li>
+<li><strong><code>collect</code></strong> brings a run's results back to where a run here would have written them, waiting for it if it is still going.
+Interrupting it leaves the run on the host, to be collected again.</li>
 <li><strong><code>stop</code></strong> ends a run. <strong><code>later</code></strong> puts a waiting one at the end of the queue. <strong><code>remove</code></strong> deletes one that has ended, with any
 results not collected.</li>
 </ul>

@@ -234,7 +234,13 @@ internal static class Remote
         int exit = 0;
         foreach (var r in chosen)
         {
-            if (noun == "collect") { exit = Math.Max(exit, collect(r.Record)); continue; }
+            if (noun == "collect")
+            {
+                int one = collect(r.Record);
+                exit = Math.Max(exit, one);
+                if (one == 130) break;
+                continue;
+            }
             string? bad = noun == "later" ? RemoteRuns.Later(r.Record, ct) is { Ok: false } o ? o.Failure ?? o.Message : null : RemoteRuns.Remove(r.Record, ct)?.Sentence;
             if (bad is not null) { exit = JsonRun.Fail(CliDiagnostics.RemoteFailed($"{r.Record.Title}: {bad}")); continue; }
             Console.WriteLine($"{r.Record.Title}: {(noun == "stop" ? "stopped, and removed" : noun == "later" ? "moved behind your other runs" : "removed")} from {host}."

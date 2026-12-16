@@ -120,7 +120,7 @@ internal static class Simulate
     internal static int Collect(RemoteRunRecord record, RunControl control)
     {
         string O(string key) => record.Options.GetValueOrDefault(key) ?? "";
-        var result = HostCircuitRun.Collect(new RemoteRunRequest(record.Host) { Collect = record, Work = record.Work }, control);
+        var result = HostCircuitRun.Collect(HostVerb.Collecting(record), control);
         return Report(result, null, grouped => ResultsWriter.WriteRun(record.ResultsRoot, O("results"), grouped, O("file") is { Length: > 0 } f ? f : null));
     }
 

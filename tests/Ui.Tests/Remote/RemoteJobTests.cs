@@ -170,6 +170,35 @@ public sealed class RemoteJobTests
         Assert.False(Directory.Exists(job.Folder));
     }
 
+    /// <summary>A step sent again with other inputs while its first start still runs: that one is asked to end, has the time to, and nothing it
+    /// does on its way out is taken for the new one's.</summary>
+    [RemoteFact]
+    public void AStepSentAgain_EndsTheFirstStartCleanly_AndAnswersForItself()
+    {
+        using var h = new FakeHost();
+        var job = Job(h);
+        job.Open(Facts(), _ => true, false, null, default);
+        using var stop = new CancellationTokenSource();
+        string ended = Path.Combine(h.Home, "ended");
+        Assert.ThrowsAny<OperationCanceledException>(() => job.Run(Step($"trap 'sleep 1; echo x > {ended}; exit 7' TERM; echo up; while :; do sleep 0.1; done"),
+            new RemoteStepWatch { OnLine = _ => stop.Cancel() }, false, null, stop.Token));
+        var (result, lines) = Run(job, Step("echo new"));
+        Assert.Equal((0, "-"), (result.ExitCode, result.Why));
+        Assert.Equal(["new"], lines);
+        Assert.True(File.Exists(ended));
+    }
+
+    [RemoteFact]
+    public void AFileArrives_WhateverItsNameIs()
+    {
+        using var h = new FakeHost();
+        var job = Job(h);
+        job.Open(Facts(), _ => true, false, null, default);
+        string[] names = [new string('n', 120) + ".s2p", string.Concat(Enumerable.Repeat("a folder of some thirty letters/", 9)) + "x.lib", "Verstärker µ.lib"];
+        job.Put("in", [.. names.Select(n => RemoteFile.Of(n, "x"))], false, null, default);
+        Assert.All(names, n => Assert.True(File.Exists(Path.Combine(job.FilesFolder, "in", n)), n));
+    }
+
     /// <summary>A Mac is a host with nothing added to it: what it says of itself, a program that outlives its login, files both ways, and a stop
     /// that reaches a child in a process group of its own, which a Mac's ps cannot name by session.</summary>
     [RemoteFact]

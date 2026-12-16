@@ -76,7 +76,7 @@ internal sealed class SshPalaceRunner(Em3dHostRun host, SolverInstallation palac
         bool whole = read && counts[2..].All(c => c == "0");
         var back = job.List(slot, [GmshGeoWriter.EntitiesFile, GmshGeoWriter.FacesFile, .. run.ExitCode == 0 && !whole ? new[] { kept } : []], ct);
         if (job.Bring(slot, back, stage, control, $"copying from {host.Host}", ct) is { } why)
-            return new(-1, false, $"it ran on {host.Host}, and what it made could not be copied back: {why}", run.Tail);
+            return new(-1, false, $"it ran on {host.Host}, and the files it made could not be copied back: {why.TrimEnd('.')}. {host.Kept()}", run.Tail);
         if (File.Exists(Path.Combine(stage, kept))) File.Move(Path.Combine(stage, kept), Path.Combine(stage, GmshGeoWriter.MeshFile), overwrite: true);
         host.MeshIn(runDir, job, slot);
         _meshed[runDir] = RemoteJob.Hash([solids, geo]);
@@ -119,7 +119,7 @@ internal sealed class SshPalaceRunner(Em3dHostRun host, SolverInstallation palac
         string prefix = PalaceConfigWriter.OutputDirectory + "/";
         var wanted = WslPalaceRunner.CopyOut(all.Select(f => f.Relative[prefix.Length..]), fieldDirectories).Select(f => prefix + f).ToHashSet(StringComparer.Ordinal);
         if (job.Bring(slot, [.. all.Where(f => wanted.Contains(f.Relative))], runDir, control, $"copying the results from {host.Host}", ct) is { } why)
-            return new(false, false, false, $"Palace finished on {host.Host}, but its results could not be copied back ({why}).");
+            return new(false, false, false, $"Palace finished on {host.Host}, but its results could not be copied back ({why}). {host.Kept()}");
         var fields = all.Where(f => TarStream.UnderAny(f.Relative, [.. fieldDirectories.Select(d => prefix + d)])).ToList();
         if (fields.Count > 0) _fields[runDir] = fields;
         return PalaceStep.Done() with { PeakResidentBytes = run.PeakResident, PeakFootprintBytes = run.PeakFootprint };

@@ -89,6 +89,7 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
             }
             // The other end went away while it was being written to: its exit says why.
             catch (IOException) { try { p.StandardInput.Dispose(); } catch (IOException) { } }
+            catch { Kill(p); throw; }
             p.WaitForExit();
             // A connection the user's configuration keeps open may hold the streams after ssh itself has ended.
             try { Task.WaitAll([copyOut, copyErr], TimeSpan.FromSeconds(5)); }

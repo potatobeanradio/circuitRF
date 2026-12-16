@@ -48,6 +48,22 @@ public sealed class RunInputsTests(ITestOutputHelper o) : IDisposable
         Assert.False(RemoteJob.Inside("C:/b"));
     }
 
+    /// <summary>A design from somebody else can name any path of this computer.</summary>
+    [Fact]
+    public void WhatLiesInAHiddenFolder_IsNotSent_UnlessDesignsReadSuchFiles()
+    {
+        string ws = Path.Combine(_root, "ws"), key = Path.Combine(_root, ".ssh", "id_rsa"), model = Path.Combine(_root, ".models", "a.lib"), own = Path.Combine(ws, ".cache", "table");
+        foreach (string f in new[] { key, model, own }) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
+        var sent = RunInputs.Of(Path.Combine(ws, "main.cnl"), $".include \"{key}\"\n.include \"{model}\"\n.include \"{own}\"\n", [], "linux-x64");
+        Assert.False(sent.Has(key));
+        Assert.True(sent.Has(model));
+        Assert.True(sent.Has(own));
+        // With files on two drives, what the run wrote above both belongs nowhere here.
+        var two = new RunPlaces("/r", [new("/c", "/r/drive-c", RunPlaceKind.Folder), new("/d", "/r/drive-d", RunPlaceKind.Folder)]);
+        Assert.Null(two.HereFrom("run.npy"));
+        Assert.Null(two.Destination("run.npy"));
+    }
+
     /// <summary>Every bench the examples ship starts in a folder holding only what would be sent, and never names the folder it came from.</summary>
     [Fact]
     [Trait("Category", "Benchmark")]

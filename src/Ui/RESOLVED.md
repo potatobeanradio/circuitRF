@@ -43627,3 +43627,8 @@ and it is put in the layout only when asked for: adopting it at once opened the 
 - **`SystemChromeLowColor` and `SystemChromeMediumLowColor` are the same #F2F2F2 in light mode.** A card of either on the window showed only its border. `CrfCardBrush` is the card
   colour on a window: #FCFCFC in light, the medium-low grey in dark. `SystemRegionColor` and `SystemAltHighColor` are pure black in dark mode and are for neither.
 - **An Expander's header is black in dark mode** through the theme's `ExpanderHeaderBackground`, which is overridden beside `CrfCardBrush`.
+
+## View ▸ Zoom to Fit on a Data Display said no document was focused (2026-12-15)
+
+`WorkspaceViewModel.ZoomToFit` switches on the kind of document, and a kind it does not list fell into the sentence for none at all. A Data Display now runs its own Fit All. Any other
+kind is told the command does not apply to it. Gate: `DataDisplayZoomToFitTests`.

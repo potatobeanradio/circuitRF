@@ -431,6 +431,16 @@ internal sealed class Em3dHostRun : IDisposable
     /// <summary>Everything the run had on the host is here.</summary>
     public void Finished() => _finished = true;
 
+    private bool _kept;
+
+    /// <summary>The results are there and did not come here: the run's folder stays on the host, and its record here, so nothing has to be
+    /// solved again for a full disk or a copy that failed. What the user is told of it.</summary>
+    public string Kept()
+    {
+        _kept = true;
+        return $"They are kept on {Host}: run it again, or collect it in Settings ▸ Remote, and nothing is solved twice.";
+    }
+
     /// <summary>
     /// The run is over here: its folder on the host goes, and whatever is still going there stops first. Not when circuitRF is
     /// closing and the run was left going; and when the host cannot be reached, that is kept and delivered later.
@@ -447,7 +457,7 @@ internal sealed class Em3dHostRun : IDisposable
     {
         if (_job is not { } job) return;
         _job = null;
-        if (_request.Leaving && !_finished) return;
+        if (_kept || _request.Leaving && !_finished) return;
         if (job.TryRemove() is null) { _record?.Forget(); return; }
         ((_record ?? new(_key, Session.Host, _request.Work, _title, DateTimeOffset.Now)) with { Folder = job.Folder, Debt = RemoteDebt.Remove }).Write();
         _log.Notes.Add(_finished ? $"The run's folder on {Host} is removed when that computer can be reached again."

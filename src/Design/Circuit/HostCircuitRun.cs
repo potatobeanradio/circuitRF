@@ -88,7 +88,7 @@ public static class HostCircuitRun
             },
             Skip = f => ("/" + f).Contains("/em-cache/", StringComparison.Ordinal),
         }, control, control?.Token ?? CancellationToken.None);
-        request.NotRun = answer.Refusal is not null;
+        request.NotRun = answer is { Refusal: not null, Started: false };
         return Result(answer);
     }
 

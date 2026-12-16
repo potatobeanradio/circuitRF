@@ -140,7 +140,7 @@ used_kb() { members "$1" | awk '{ s += $2 } END { printf "%d\n", s }'; }
 stop_group() {
   case "$1" in ''|0|1|*[!0-9]*) return ;; esac
   sg=$(members "$1" | awk '{ print $1 }')      # known before they lose the parent that says whose they are
-  kill -TERM -- "-$1" 2>/dev/null
+  kill -s TERM -- "-$1" 2>/dev/null           # not "kill -TERM --": dash, the sh of Debian and Ubuntu, reads that as a bad option
   i=0
   while [ $i -lt 20 ] && for p in $sg; do kill -0 "$p" 2>/dev/null && break; done; do sleep 0.25; i=$((i + 1)); done
   for p in $sg $(members "$1" | awk '{ print $1 }'); do kill -KILL "$p" 2>/dev/null; done

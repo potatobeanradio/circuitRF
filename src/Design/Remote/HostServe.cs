@@ -75,6 +75,9 @@ public sealed record HostAnswer(JsonObject? Document, string? Refusal)
     /// <summary>Why the host's circuitRF does not do an <see cref="HostCall.Optional"/> run.</summary>
     public string? Unfit { get; init; }
     public bool RunHere { get; init; }
+
+    /// <summary>It was started there, so a refusal is of how it ended and not of the run.</summary>
+    public bool Started { get; init; }
     public RunPlaces Places { get; init; } = new("", []);
     public string Version { get; init; } = "";
 
@@ -108,9 +111,14 @@ public sealed record HostAnswer(JsonObject? Document, string? Refusal)
                 if (!("/" + name).Contains("/" + ReservedFolders.GeneratedCells + "/", StringComparison.Ordinal)) left.Add(name);
                 continue;
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Move(copy, to, overwrite: true);
-            written.Add(to);
+            // One that is open in another program, say, costs that one and not the rest.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Move(copy, to, overwrite: true);
+                written.Add(to);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warn?.Invoke($"{to} was not written: {e.Message}"); }
         }
         Clear();
         if (left.Count > 0)
@@ -170,7 +178,7 @@ public sealed class HostServe
         string words = string.Join("\n", answer.Said.Select(d => d.Text).Append(answer.Output ?? "").Append(answer.Words));
         return [.. System.Text.RegularExpressions.Regex.Matches(words, "'([^'\n]+)'|\"([^\"\n]+)\"|: +((?:/|[A-Za-z]:\\\\)[^\n]+)").Select(m => (m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value).Trim())
                    .Where(t => t.Contains('.') && t.IndexOfAny(Path.GetInvalidPathChars()) < 0)
-                   .Select(t => Path.GetFullPath(Path.IsPathRooted(t) ? t : answer.Places.HereFrom(t))).Where(f => answer.Places.MaySend(f) && File.Exists(f) && !sent.Has(f)).Distinct(StringComparer.Ordinal)];
+                   .Select(t => Path.IsPathRooted(t) ? t : answer.Places.HereFrom(t)).OfType<string>().Select(Path.GetFullPath).Where(f => answer.Places.MaySend(f) && File.Exists(f) && !sent.Has(f)).Distinct(StringComparer.Ordinal)];
     }
 
     private static HostAnswer Once(RemoteRunRequest request, HostCall call, RunControl? control, CancellationToken ct)
@@ -427,7 +435,7 @@ public sealed class HostServe
                 if (!told && heard && control?.StopRequested == true) { told = true; new HostServe(job, step.Name).Tell("stop"); }
             });
             if (ended.Cancelled) throw new OperationCanceledException(ct);
-            if (ended.Stopped is { } stopped) return Refused(stopped.Words ?? $"The run was stopped on {host.Host}.", log);
+            if (ended.Stopped is { } stopped) return Refused(stopped.Words ?? $"The run was stopped on {host.Host}.", log) with { Started = true };
             string? printed = null;
             if (call.Verb is not null)
             {
@@ -435,7 +443,7 @@ public sealed class HostServe
                 printed = read.Text;
             }
             else if (document is null)
-                return Refused($"circuitRF on {host.Host} ended without an answer (exit code {ended.ExitCode}). " + string.Join(" ", other.TakeLast(5)), log);
+                return Refused($"circuitRF on {host.Host} ended without an answer (exit code {ended.ExitCode}). " + string.Join(" ", other.TakeLast(5)), log) with { Started = true };
 
             string copies = Directory.CreateTempSubdirectory("crf-host-").FullName;
             var wrote = job.List(In, ["."], ct, newerThan: ".print").Select(f => (Relative: f.Relative.StartsWith("./", StringComparison.Ordinal) ? f.Relative[2..] : f.Relative, f.Length))
@@ -443,7 +451,7 @@ public sealed class HostServe
             if (job.Bring(In, wrote, copies, control, $"copying the results from {host.Host}", ct) is { } why)
             {
                 Directory.Delete(copies, recursive: true);
-                return Refused($"The run finished on {host.Host}, and its results could not be copied here ({why}). Run it again to collect them: nothing is solved twice.", log);
+                return Refused($"The run finished on {host.Host}, and its results could not be copied here ({why}). {host.Kept()}", log) with { Started = true };
             }
             host.Finished();
             string own = places.Top + "/" + Own + "/";

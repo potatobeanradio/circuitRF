@@ -80,6 +80,29 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
         return Bench(ws, Path.Combine(ws, "PowerAmplifier", "schematic", "PowerAmplifier.csch"));
     }
 
+    /// <summary>A full disk here, or a copy that fails, loses no run: it stays on the host until it has been brought back.</summary>
+    [RemoteFact]
+    public void ResultsThatCouldNotBeCopied_AreKeptThere_AndCollected()
+    {
+        using var fake = new FakeHost();
+        Install(fake);
+        fake.Set("truncate", "100");
+        var request = new RemoteRunRequest(fake.Host) { Work = RemoteWork.Circuit };
+        var (plan, what) = Amplifier();
+        var failed = HostCircuitRun.Execute(request, what, plan, null)!;
+        Assert.Contains("kept on lab-box", failed.StatusMessage);
+        Assert.False(request.NotRun);
+        var record = Assert.Single(RemoteRunRecord.All());
+        Assert.Equal(RemoteDebt.None, record.Debt);
+
+        fake.Set("truncate", null);
+        var collected = HostCircuitRun.Collect(new(fake.Host) { Work = RemoteWork.Circuit, Collect = record }, null);
+        Assert.True(collected.Status == RunStatus.Success, collected.StatusMessage);
+        Assert.Contains(collected.Notes, n => n.Contains("nothing is solved twice"));
+        Assert.Empty(RemoteRunRecord.All());
+        Assert.Empty(Directory.GetDirectories(Path.Combine(fake.Home, ".circuitrf", "runs")));
+    }
+
     private static RunResult? Send(FakeHost fake, (RunPlan Plan, HostCircuit What) bench, Func<RemoteLacks, RemoteAnswer>? lacks = null, RunControl? control = null)
         => HostCircuitRun.Execute(new(fake.Host) { Work = RemoteWork.Circuit, Lacks = lacks }, bench.What, bench.Plan, control);
 
