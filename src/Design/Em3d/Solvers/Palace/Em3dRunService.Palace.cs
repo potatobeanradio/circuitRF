@@ -128,6 +128,7 @@ public static partial class Em3dRunService
                 }
                 else Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-subsystem", subsystemRefusal));
             }
+            _memory = Em3dMemoryScope.Held(_memory);
             if (Stop is null && settings.Problems() is { Count: > 0 } bad)
                 Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-settings", string.Join(" ", bad)));
             // brief-em3d-21 R-em3d21-3b — an explicit core count past the physical one is refused, never

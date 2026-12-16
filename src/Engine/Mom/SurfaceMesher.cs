@@ -454,6 +454,7 @@ public static class SurfaceMesher
     {
         PlanarMemoryLimitSource.PhysicalMemory =>
             $"this machine's {FormatBytes(limitBytes)} of physical memory",
+        PlanarMemoryLimitSource.HostLimit => $"the {FormatBytes(limitBytes)} that computer lets runs use",
         _ => $"the {FormatBytes(limitBytes)} memory limit set for this machine (Settings ▸ Solvers)",
     };
 
@@ -2750,6 +2751,7 @@ public static class SurfaceMesher
             : $"This mesh has {n:N0} unknowns and needs about {FormatBytes(dut)} at each frequency point, " +
               $"past {LimitOwner(limitBytes, source)}";
         if (!accelerated && aimEstimate is not null) need += AcceleratedClause(dut + standardBytes, aimEstimate);
+        if (source == PlanarMemoryLimitSource.HostLimit) return need + ".";
         return need + ". Simulate asks before starting it (Simulate Anyway); `circuitrf em` starts it only " +
                "with --force." +
                (source == PlanarMemoryLimitSource.PhysicalMemory

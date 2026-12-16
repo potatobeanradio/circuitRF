@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CircuitRF.Design.Em3d;
+using CircuitRF.Design.Workspace;
 using CircuitRF.Engine;
 
 namespace CircuitRF.Design.Remote;
@@ -93,18 +94,28 @@ public sealed record HostAnswer(JsonObject? Document, string? Refusal)
     public IEnumerable<(string Severity, string Text)> Said => (Document?["diagnostics"] as JsonArray ?? [])
         .Select(d => ((string?)d?["severity"] ?? "", Places.Here((string?)d?["message"] ?? "")));
 
-    /// <summary>Puts every file it wrote where a run here would have written it.</summary>
-    public IReadOnlyList<string> Publish()
+    /// <summary>Puts every file it wrote where a run here would have written it. One that a run here would not write is left out
+    /// (<see cref="RunPlaces.Destination"/>), and <paramref name="warn"/> is told.</summary>
+    public IReadOnlyList<string> Publish(Action<string>? warn)
     {
         var written = new List<string>();
+        var left = new List<string>();
         foreach (var (name, copy) in Files)
         {
-            string to = Places.HereFrom(name);
+            if (Places.Destination(name) is not { } to)
+            {
+                // What the host drew for itself is nothing to say.
+                if (!("/" + name).Contains("/" + ReservedFolders.GeneratedCells + "/", StringComparison.Ordinal)) left.Add(name);
+                continue;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Move(copy, to, overwrite: true);
             written.Add(to);
         }
         Clear();
+        if (left.Count > 0)
+            warn?.Invoke($"The host returned {(left.Count == 1 ? "a file that is" : $"{left.Count} files that are")} no result of this run, and {(left.Count == 1 ? "it was" : "they were")} not copied here: " +
+                         string.Join(", ", left.Take(5)) + (left.Count > 5 ? ", …" : "") + ".");
         return written;
     }
 
@@ -159,7 +170,7 @@ public sealed class HostServe
         string words = string.Join("\n", answer.Said.Select(d => d.Text).Append(answer.Output ?? "").Append(answer.Words));
         return [.. System.Text.RegularExpressions.Regex.Matches(words, "'([^'\n]+)'|\"([^\"\n]+)\"|: +((?:/|[A-Za-z]:\\\\)[^\n]+)").Select(m => (m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value).Trim())
                    .Where(t => t.Contains('.') && t.IndexOfAny(Path.GetInvalidPathChars()) < 0)
-                   .Select(t => Path.GetFullPath(Path.IsPathRooted(t) ? t : answer.Places.HereFrom(t))).Where(f => File.Exists(f) && !sent.Has(f)).Distinct(StringComparer.Ordinal)];
+                   .Select(t => Path.GetFullPath(Path.IsPathRooted(t) ? t : answer.Places.HereFrom(t))).Where(f => answer.Places.MaySend(f) && File.Exists(f) && !sent.Has(f)).Distinct(StringComparer.Ordinal)];
     }
 
     private static HostAnswer Once(RemoteRunRequest request, HostCall call, RunControl? control, CancellationToken ct)
@@ -206,7 +217,7 @@ public sealed class HostServe
         places = places with
         {
             Pairs = [.. call.Called is { } called && places.Pairs.FirstOrDefault(p => p.Here == inputs.Main) is { } of ? new[] { of with { Here = called } } : [], .. places.Pairs,
-                     .. call.Outputs.Select(o => new RunPlace(o.Value, top + "/" + o.Key))],
+                     .. call.Outputs.Select(o => new RunPlace(o.Value, top + "/" + o.Key, RunPlaceKind.Output))],
         };
         var arguments = (JsonObject)There(call.Call, inputs, top)!;
         string[] verb = [.. (call.Verb ?? []).Select(a => (string)There(a, inputs, top)!)];
@@ -364,7 +375,9 @@ public sealed class HostServe
         control?.BeginStage($"asking {host.Host} how large the run is");
         var dry = (JsonObject)arguments.DeepClone();
         dry["dryRun"] = true;
-        foreach (string only in new[] { "output", "force" }) if (call.Kind != "circuit") dry.Remove(only);
+        if (call.Kind != "circuit") dry.Remove("output");
+        // Only the run itself is told that it was sent here: without this the estimate would go where that account sends its own runs.
+        if (app.Tables.Runs.GetValueOrDefault("run " + (string?)dry["analysis"])?.Contains("host") == true) dry["host"] = RemoteSettings.Local;
         byte[] text = System.Text.Encoding.UTF8.GetBytes(HostApp.Call("run", dry));
         var run = host.Session.Run([app.Path, "serve", "--root", top, .. more], cwd: top, timeout: TimeSpan.FromMinutes(5), input: s => s.Write(text), ct: ct);
         var document = run.Text.Split('\n').Where(l => l.StartsWith(Reply, StringComparison.Ordinal)).Select(l => HostApp.Document(JsonNode.Parse(l)?["result"])).FirstOrDefault();
@@ -509,7 +522,6 @@ internal static class HostEstimate
         }
         if (result?["explain"]?["em3d"] is JsonObject solid && solid["size"] is JsonArray sizes)
         {
-            // A thermal setup names no solver: its mesh is Gmsh's, as Palace's is, and so is its estimate.
             string solver = (string?)solid["solver"] ?? "";
             var own = sizes.OfType<JsonObject>().Where(r => solver.Contains((string?)r["backend"] ?? "?", StringComparison.OrdinalIgnoreCase)).ToList();
             return own.Count == 0 ? (null, null, null) : (own.Max(r => (long?)r["memoryBytes"]), null, own.Max(r => (double?)r["unknowns"] ?? (double?)r["elements"]));

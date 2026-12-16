@@ -49,6 +49,7 @@ circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer
 - supports heterogeneous integration / Multi-Technology Assembly design
 - one integrated design flow, from system spec design to schematic, layout and EM
 - workspace and document revision control (using git)
+- remote solve (EM, thermal or schematic)
 - Documentation with examples
 - command line and MCP server ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
 

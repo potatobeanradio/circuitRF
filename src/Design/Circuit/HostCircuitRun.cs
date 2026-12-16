@@ -126,9 +126,10 @@ public static class HostCircuitRun
                 string said = string.Join(" ", answer.Said.Where(d => d.Severity == "error").Select(d => d.Text));
                 return new(RunStatus.EngineError, said.Length > 0 ? said : "The host's circuitRF gave no account of the run.", [], [.. answer.Warnings], null, [.. answer.Notes]);
             }
-            (answer with { Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal))] }).Publish();
+            var left = new List<string>();
+            (answer with { Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal))] }).Publish(left.Add);
             var result = report.ToResult(data, answer.Places.Here);
-            return result.WithWarnings(answer.Warnings).WithLeadingNotes(answer.Notes);
+            return result.WithWarnings([.. answer.Warnings, .. left]).WithLeadingNotes(answer.Notes);
         }
         finally { answer.Clear(); }
     }

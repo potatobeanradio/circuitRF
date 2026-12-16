@@ -6,7 +6,7 @@
 #   step <name>    start the step staged in steps/<name>, after those already ordered
 #   say <text>     a line for the solver's standard input
 #   abort <name>   write an ABORT file in that step's folder, while it runs
-#   kill           stop the step, keep the run
+#   kill <name>    stop that step, or take it out of those not started yet; the run is kept
 #   later          go to the end of the queue
 #   need <memory KB> <cores> <seconds> <size>   what the run needs, now that its mesh is made
 #   left <seconds> what the run expects still to need
@@ -79,7 +79,13 @@ read_orders() {
                 WANT="$others $want" ;;
       'say '*)  [ $FD8 = 1 ] && printf '%s\n' "${line#say }" >&8 ;;
       'abort '*) [ -n "$WD" ] && [ "$CUR" = "${line#abort }" ] && : > "$J/$WD/ABORT" ;;
-      kill)     KILL=1 ;;
+      'kill '*) gone=${line#kill }
+                if [ "$CUR" = "$gone" ]; then KILL=1
+                else
+                  others=
+                  for other in $WANT; do [ "$other" = "$gone" ] || others="$others $other"; done
+                  WANT=$others; rm -f "$J/steps/$gone/ordered"
+                fi ;;
       later)    LATER=1 ;;
       'left '*) LEFT=$(int "${line#left }"); [ "$LEFT" -gt 0 ] && LEFT=$(($(now) + LEFT)); [ -n "$N" ] && [ "$STARTED" != 0 ] && ticket running ;;
       'need '*) set -- $line; MEM=$2 CORES=$3 SECS=$4 SIZE=$5; [ -n "$N" ] && if [ "$STARTED" != 0 ]; then ticket running; else ticket waiting; fi ;;
@@ -154,7 +160,8 @@ run_step() {
   floor=$(mem_total | awk '{ f = $1 / 50; if (f > 1953125) f = 1953125; if (f < 131072) f = 131072; printf "%d\n", f }')
   (
     cd "$J/$WD" || exit
-    setsid sh "$S/cmd.sh" <&8 >>"$S/out" 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- &
+    # A circuitRF among them refuses what is larger, once it has the mesh that says so.
+    CIRCUITRF_HOST_MEMORY_KB=$(cap_kb) setsid sh "$S/cmd.sh" <&8 >>"$S/out" 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- &
     p=$!
     put "$S/group" "$p"
     # A Mac left alone goes to sleep, with the solver in it. It stays awake for as long as this one runs.

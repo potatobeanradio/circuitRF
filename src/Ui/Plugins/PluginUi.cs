@@ -19,7 +19,7 @@ internal static class PluginUi
             CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Child = child,
         };
         border.Bind(Border.BorderBrushProperty, border.GetResourceObservable("CrfTileBorderBrush", AsBrush));
-        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("SystemChromeLowColor", AsBrush));
+        border.Bind(Border.BackgroundProperty, border.GetResourceObservable("CrfCardBrush", AsBrush));
         return border;
     }
 

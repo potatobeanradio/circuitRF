@@ -3,11 +3,11 @@ title: Setting up a host
 slug: reference/remote-host.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Setting up a host
-lede: Make a Linux or macOS computer ready to take runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.
-keywords: host, server, workstation, administrator, Linux, macOS, Mac, ssh, sshd, account, authorized_keys, host.conf, queue, linger, systemd, limits, max_memory_gb, work_folder, remote check, AI agent, MCP
+lede: Make a Linux, macOS or Windows computer ready to take runs from other computers - each step with its command and how to check it, for the person who looks after the machine or an AI agent doing it for them.
+keywords: host, server, workstation, administrator, Linux, macOS, Mac, Windows, ssh, sshd, account, authorized_keys, host.conf, queue, linger, systemd, limits, max_memory_gb, work_folder, remote check, AI agent, MCP
 ---
 
-A host is a computer running Linux or macOS that makes runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
+A host is a computer running Linux, macOS or Windows that makes runs sent from other people's circuitRF. There is no circuitRF service to keep running. Each run arrives over
 SSH under the account of the person who sent it, and takes its turn in a queue.
 
 **`circuitrf remote check` is this page as a command.** It goes through the same steps in the same order and reports each as *ok*, *missing* with the command that

@@ -282,7 +282,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
         if (!ordered && !(same && mine!.State == "done"))
         {
             if (joinOnly && !there.Exists) return new(-1, "gone", 0, 0, null, "");
-            if (mine is { State: "running" or "ordered" } && alive) Order("kill", null, ct);
+            if (mine is { State: "running" or "ordered" } && alive) Order("kill " + step.Name, null, ct);
             Begin(step, print);
         }
         foreach (var s in then ?? [])
@@ -379,7 +379,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
             {
                 // Its reader has what it wanted: the step ends, the run does not.
                 killed = true;
-                Post("kill");
+                Post("kill " + step.Name);
             }
         }
 
@@ -451,7 +451,7 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
                         }
                         else if (frames.IsCompleted) break;
                         try { watch.OnTick?.Invoke(); }
-                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { if (!killed) { killed = true; Post("kill"); } }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { if (!killed) { killed = true; Post("kill " + step.Name); } }
                         var now = DateTimeOffset.Now;
                         if (now - heard > Silence || now - looked > RemoteLink.Slept) break;
                         looked = now;
@@ -523,8 +523,11 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
             ["sh", "-c", "n=$1; shift; if [ -n \"$n\" ]; then find \"$@\" -type f -newer \"$n\" 2>/dev/null; else find \"$@\" -type f 2>/dev/null; fi | while IFS= read -r f; do printf '%s %s\\n' $(wc -c < \"$f\") \"$f\"; done", "list", newerThan ?? "", .. names],
             cwd: At(folder), timeout: TimeSpan.FromMinutes(10), ct: c), ct);
         return [.. run.Text.Split('\n').Select(l => l.Split(' ', 2)).Where(f => f.Length == 2)
-                       .Select(f => (f[1], long.TryParse(f[0], out long n) ? n : -1)).Where(f => f.Item2 >= 0)];
+                       .Select(f => (f[1], long.TryParse(f[0], out long n) ? n : -1)).Where(f => f.Item2 >= 0 && Inside(f.Item1))];
     }
+
+    /// <summary>Whether a name the host gave stays below the folder it is put in, whichever separator either computer writes.</summary>
+    internal static bool Inside(string name) => !Path.IsPathRooted(name) && !RemoteHost.Rooted(name) && !name.Split('/', '\\').Contains("..");
 
     private string At(string folder) => folder.Length == 0 ? FilesFolder : FilesFolder + "/" + folder;
 

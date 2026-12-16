@@ -2283,7 +2283,7 @@ internal static class ToolCatalog
         // brief-em3d-145 — the remote computers runs are sent to over SSH. Each action is the CLI's own noun. Nothing here needs, or runs,
         // a command with administrator rights: 'check' prints those for the person.
         new("remote",
-            "The remote computers (Linux or macOS) runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
+            "The remote computers (Linux, macOS or Windows) runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
           + "that are there. To set up a host read 'reference remote-host', call action=check, apply what it lists, and call it again "
           + "until it is clean. Ask the person before any command check marks as needing administrator rights, before anything that "
           + "touches the SSH server, keys or accounts, and before stopping or removing a run you did not start.",

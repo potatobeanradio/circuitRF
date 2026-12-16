@@ -462,6 +462,24 @@ public sealed record Em3dMemoryScope(long Bytes, string Owner, Func<long, Em3dSc
     /// <summary>brief-em3d-145 R-em3d145-7 — a remote host's limit: nothing past it is ever started there, so a run that cannot
     /// fit is refused and nobody is offered to start it anyway.</summary>
     public bool Firm { get; init; }
+
+    /// <summary>What a host's supervisor tells the circuitRF it starts: the memory in KB all runs there may have together.</summary>
+    public const string HostVariable = "CIRCUITRF_HOST_MEMORY_KB";
+
+    /// <summary>The limit of the host this circuitRF was sent a run on, as <see cref="Firm"/> as it is for the computer that sent it. Null for
+    /// a run of this computer's own.</summary>
+    public static Em3dMemoryScope? Hosted => OfHost(Environment.GetEnvironmentVariable(HostVariable));
+
+    internal static Em3dMemoryScope? OfHost(string? kb)
+        => long.TryParse(kb, NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n < long.MaxValue / 1024
+            ? new(Math.Max(1, n * 1024), "that computer's", null) { Firm = true } : null;
+
+    /// <summary>The memory a run in this process is judged against: the host's limit where it was sent here, else this computer's.</summary>
+    public static long Physical => Hosted?.Bytes ?? MachineMemory.PhysicalBytes;
+
+    /// <summary><paramref name="scope"/>, held to the host's limit where the run was sent here: a Linux subsystem there may have more.</summary>
+    public static Em3dMemoryScope? Held(Em3dMemoryScope? scope)
+        => Hosted is not { } host ? scope : scope is null || host.Bytes < scope.Bytes ? host : scope with { Firm = true };
 }
 
 /// <summary>What <see cref="Em3dMemoryScope.Remedy"/> says, and the file it names (null when it names none).</summary>

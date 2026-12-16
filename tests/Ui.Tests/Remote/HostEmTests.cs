@@ -115,7 +115,7 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
         SameData(here, there);
         Same(a, b);
         Assert.Equal(here.Warnings, there.Warnings);
-        static string Untimed(string note) => Regex.Replace(note, @"\d[\d.,]* ?(m?s|min)\b|\d+ core|this machine's \d+", "");   // times, and each computer's own cores
+        static string Untimed(string note) => Regex.Replace(note, @"\d[\d.,]* ?(m?s|min)\b|\d+ core|this machine's \d+|Judged against .*?% of it", "");   // times, and each computer's own cores and memory
         Assert.Equal(here.Notes!.Select(Untimed), there.Notes!.Select(Untimed));
         Assert.Equal(here.SnpSchematic!.Outcome, there.SnpSchematic!.Outcome);
         Assert.Equal((here.KernelName, here.Kind), (there.KernelName, there.Kind));
@@ -216,6 +216,44 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
             Assert.Equal(EmRunStatus.Refused, large.Status);
             Assert.Empty(Directory.GetDirectories(Path.Combine(fake.Home, ".circuitrf", "runs")));
         }
+    }
+
+    /// <summary>The circuitRF a run was sent to holds it to that computer's limit itself, with nobody there to ask: the estimate made before it was
+    /// sent may have been none. The thermal one has a figure of its own now, not an EM solve's of the same geometry.</summary>
+    [Fact]
+    public void ARunSentHere_IsRefusedPastTheHostsLimit()
+    {
+        var limit = Em3dMemoryScope.OfHost("1000000")!;
+        Assert.Equal((1_024_000_000, true), (limit.Bytes, limit.Firm));
+        Assert.Null(Em3dMemoryScope.OfHost(null));
+
+        var warnings = new List<string>();
+        var dense = new CircuitRF.Engine.Mom.PlanarRunSize(20_000, 10_000, false, 2 * limit.Bytes);
+        Assert.Contains("cannot run there", PlanarMemoryCheck.Admitter(_ => true, warnings, limit.Bytes, firm: true)(dense));
+        // One whose memory is not known runs, as it did: the host watches it.
+        Assert.Null(PlanarMemoryCheck.Admitter(null, warnings, limit.Bytes, firm: true)(new(20_000, 10_000, true, null) { PastMachineCeiling = true, CeilingUnknowns = 9_000 }));
+        Assert.Single(warnings);
+
+        string c3d = Path.Combine(Example("Thermal Die to Heatsink", "die"), "Die to Heatsink", "3d", "Die to Heatsink.c3d");
+        var (exit, text, _) = Cli(null, "em", c3d, "--setup", "Steady", "--dry-run", "--json");
+        Assert.Equal(0, exit);
+        var (memory, _, _) = HostEstimate.Of(System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject());
+        Assert.InRange(memory ?? 0, 100_000_000, 1_000_000_000);
+        if (Gmsh is null) return;
+        var (refused, _, why) = Cli("100000", "em", c3d, "--setup", "Steady");
+        Assert.Equal(1, refused);
+        Assert.Contains("cannot run there", why);
+    }
+
+    private static (int Exit, string Out, string Error) Cli(string? limitKb, params string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", [CircuitRF.Ui.Tests.Em.EmCliVerbTests.CliDll(), .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        if (limitKb is not null) psi.Environment[Em3dMemoryScope.HostVariable] = limitKb;
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var error = p.StandardError.ReadToEndAsync();
+        string text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return (p.ExitCode, text, error.Result);
     }
 
     private static string? Gmsh => SolverDiscovery.Gmsh.Find(out _)?.Path;

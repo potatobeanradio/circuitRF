@@ -114,7 +114,7 @@ public sealed class RemoteSettingsView : UserControl
         {
             Children =
             {
-                Group(Title("Hosts"), Text("A remote computer you sign in to with SSH, running Linux or macOS. Runs are made there and their results come back to this computer.", 0.75), _hosts,
+                Group(Title("Hosts"), Text("A remote computer you sign in to with SSH, running Linux, macOS or Windows. Runs are made there and their results come back to this computer.", 0.75), _hosts,
                       new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(0, 8, 0, 0), Children = { add, _test, _remove } }, _table),
                 _runOn, _runs, _limits,
             },
@@ -154,7 +154,7 @@ public sealed class RemoteSettingsView : UserControl
         var body = new StackPanel { Spacing = 2 };
         body.Children.AddRange(children);
         var b = new Border { BorderThickness = new(1), CornerRadius = new(6), Padding = new(10, 8), Margin = new(0, 0, 0, 8), Child = body };
-        b.Bind(Border.BackgroundProperty, b.GetResourceObservable("SystemChromeMediumLowColor", c => c is Color v ? new SolidColorBrush(v) : c));
+        b.Bind(Border.BackgroundProperty, b.GetResourceObservable("CrfCardBrush"));
         b.Bind(Border.BorderBrushProperty, b.GetResourceObservable("CrfTileBorderBrush"));
         return b;
     }

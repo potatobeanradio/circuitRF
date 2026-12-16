@@ -171,11 +171,11 @@
     <Window.Styles>
         <!-- ── The panel language, taken from the Match Designer ──────────────────
              Two tiers, and the whole point is that they are DIFFERENT: a pane is
-             SystemChromeMediumLowColor, a card inside it is SystemChromeLowColor, so a group reads
+             CrfCardBrush, a card inside it is SystemChromeLowColor, so a group reads
              as a thing sitting ON the panel rather than as a rectangle drawn on it. Both carry the
              one tile border the rest of the application uses, at 6 px corners. -->
         <Style Selector="Border.pane">
-            <Setter Property="Background"      Value="{DynamicResource SystemChromeMediumLowColor}"/>
+            <Setter Property="Background"      Value="{DynamicResource CrfCardBrush}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius"    Value="6"/>

@@ -96,7 +96,6 @@ public sealed class PluginWindow : Window
         MinWidth = MinimumWidth;
         MinHeight = MinimumHeight;
         CanResize = true;
-        this.Bind(BackgroundProperty, this.GetResourceObservable("SystemControlBackgroundAltHighBrush"));
 
         // A field whose text cannot be sent: the box's own border turns the error colour. A window style beats the
         // theme's focus and hover styles, so the mark stays while the user types.

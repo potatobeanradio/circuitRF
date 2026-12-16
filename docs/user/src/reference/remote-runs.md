@@ -125,7 +125,8 @@ on its row in Settings ▸ Remote:
 A run on this computer has **Plot Mesh** too, from the moment its mesh is made. In a terminal: `circuitrf remote mesh <run>`.
 
 **The files.** What a run reads is sent, not the workspace: the netlist and the files it names, or the layout, its technology and the setup. Unsaved changes go as they are in
-the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them.
+the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them. A
+file the host returns that is no result of the run, such as one that would replace a schematic, is not copied here, and the run names it.
 
 - A **compiled model** needs its source, or a build for the host's system beside it. Otherwise the run is refused and the model is named.
 - Files of a **process kit** are sent only after you agree, once for each kit and host. Check that the kit's licence allows it.
@@ -191,8 +192,8 @@ or until openEMS's own energy criterion ends it, and then the next port starts.
 
 ## Memory, cores and limits {#memory}
 
-The memory check is made against **the host's** memory. A run too large for it is refused with both figures before anything is sent. EMerge is the
-exception: it makes its mesh on the host, and is checked there before it solves.
+The memory check is made against **the host's** memory. A run too large for it is refused with both figures before it takes a place there. Where the size is known
+only from the mesh, as with EMerge, the host makes the mesh, checks it and refuses the run before it solves. Nothing starts past a host's limit, whatever you answer.
 
 The **Cores** and **Memory limit** settings are for this computer only. A host has its own limits, shown under **Host Configuration** in Settings ▸ Remote. You can
 change the ones its administrator has not set. They apply to every run there under your account, from any computer. [Setting up a host](remote-host.html#limits) lists them.

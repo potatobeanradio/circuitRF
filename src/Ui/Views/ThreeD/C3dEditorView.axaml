@@ -853,7 +853,7 @@
                      preview through per-batch transforms. Accept writes independent copies as one undo entry. -->
                 <Border IsVisible="{Binding ViewModel.ArrayOpen}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
                         Padding="10,8" CornerRadius="4" BorderThickness="1" Width="300"
-                        Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                        Background="{DynamicResource CrfCardBrush}"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
                     <StackPanel Spacing="5">
                         <TextBlock Text="Array" FontWeight="SemiBold"/>
@@ -885,7 +885,7 @@
                      drawn. One row per selected solid in selection order; exactly one is the Blank, every other a Tool. -->
                 <Border IsVisible="{Binding ViewModel.BooleanOpen}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
                         Padding="10,8" CornerRadius="4" BorderThickness="1" Width="340"
-                        Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                        Background="{DynamicResource CrfCardBrush}"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
                     <Border.KeyBindings>
                         <KeyBinding Gesture="Escape" Command="{Binding ViewModel.CancelBooleanCommand}"/>
@@ -933,7 +933,7 @@
                      takes a number or an expression; a name nothing defines is offered as a VAR. OK only once a reply is drawn. -->
                 <Border IsVisible="{Binding ViewModel.FilletOpen}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
                         Padding="10,8" CornerRadius="4" BorderThickness="1" Width="320"
-                        Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                        Background="{DynamicResource CrfCardBrush}"
                         BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
                     <Border.KeyBindings>
                         <KeyBinding Gesture="Escape" Command="{Binding ViewModel.CancelFilletCommand}"/>
@@ -1001,7 +1001,7 @@
                 <Canvas>
                     <Border Canvas.Left="{Binding ViewModel.FieldX}" Canvas.Top="{Binding ViewModel.FieldY}" IsVisible="{Binding ViewModel.FieldOpen}"
                             Padding="6,4" CornerRadius="4" BorderThickness="1" MinWidth="170"
-                            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                            Background="{DynamicResource CrfCardBrush}"
                             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
                         <StackPanel Spacing="3">
                             <TextBlock Text="{Binding ViewModel.FieldLabel}" FontSize="11" Opacity="0.75"/>

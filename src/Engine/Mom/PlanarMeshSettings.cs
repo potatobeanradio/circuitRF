@@ -666,4 +666,6 @@ public enum PlanarMemoryLimitSource
     MachineLimit = 0,
     /// <summary>The machine's physical memory — what a run gets when nothing states a limit.</summary>
     PhysicalMemory,
+    /// <summary>What a remote host lets runs have, when another computer sent this one there. Nobody is there to be asked.</summary>
+    HostLimit,
 }

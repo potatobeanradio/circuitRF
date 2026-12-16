@@ -274,7 +274,7 @@ public sealed partial class RunInputs
     {
         if (!kit.Whole) return;
         foreach (string f in Directory.EnumerateFiles(kit.Folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-            if (!f.Contains("/.git/", StringComparison.Ordinal)) _files.TryAdd(Path.GetFullPath(f), new(Path.GetFullPath(f), null, false));
+            if (!Path.GetRelativePath(kit.Folder, f).Replace('\\', '/').StartsWith(".git/", StringComparison.Ordinal)) _files.TryAdd(Path.GetFullPath(f), new(Path.GetFullPath(f), null, false));
     }
 
     // ── what is sent ─────────────────────────────────────────────────────────────────────────
@@ -389,21 +389,92 @@ public sealed partial class RunInputs
     public RunPlaces Places(string top)
     {
         var pairs = new List<RunPlace>();
-        foreach (var (kit, folder) in _kitThere) pairs.Add(new(kit, folder));
+        foreach (var (kit, folder) in _kitThere) pairs.Add(new(kit, folder, RunPlaceKind.Kit));
         top = top.TrimEnd('/');
         pairs.AddRange(Paths.Select(p => new RunPlace(p, top + "/" + NameOf(p))));
-        pairs.AddRange(_kits.Select(k => new RunPlace(k.Folder, top + "/" + NameOf(k.Folder))));
-        pairs.AddRange(Roots.Select(r => new RunPlace(r.Value.TrimEnd('\\', '/'), top + (Roots.Count > 1 && r.Key.Length > 1 ? "/drive-" + char.ToLowerInvariant(r.Key[0]) : ""))));
-        return new(top, pairs);
+        pairs.AddRange(_kits.Select(k => new RunPlace(k.Folder, top + "/" + NameOf(k.Folder), RunPlaceKind.Kit)));
+        pairs.AddRange(Roots.Select(r => new RunPlace(r.Value.TrimEnd('\\', '/'), top + (Roots.Count > 1 && r.Key.Length > 1 ? "/drive-" + char.ToLowerInvariant(r.Key[0]) : ""), RunPlaceKind.Folder)));
+        return new(top, pairs) { Workspace = _workspace };
     }
 }
 
 /// <summary>A file or a folder here, and what it is called on the host.</summary>
-public sealed record RunPlace(string Here, string There);
+public sealed record RunPlace(string Here, string There, RunPlaceKind Kind = RunPlaceKind.File)
+{
+    public void Deconstruct(out string here, out string there) => (here, there) = (Here, There);
+}
+
+public enum RunPlaceKind
+{
+    /// <summary>A file that was sent.</summary>
+    File,
+
+    /// <summary>The folder the files sent have in common, however far up that is.</summary>
+    Folder,
+
+    Kit,
+
+    /// <summary>A file, or the folder, the user's own command or setup puts results in.</summary>
+    Output,
+}
 
 /// <summary>Turns the host's paths into this computer's. Kept with a run's record, so a run collected later finds its way too.</summary>
 public sealed record RunPlaces(string Top, IReadOnlyList<RunPlace> Pairs)
 {
+    /// <summary>The run's workspace, where it has one.</summary>
+    public string? Workspace { get; init; }
+
+    // What the host says is never taken as far as the paths would lead: the folder all files share may be the home folder or the whole
+    // disk, and the host is another computer, perhaps one other people use. So a file comes back only to where a run here writes, and one
+    // is sent because the host asked for it only from the design's own folders.
+
+    private static readonly StringComparison Same = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    private static readonly string[] Measured = [".npy", ".npz", ".mat", ".ts", ".cemr", ".spl", ".lpcwave"],
+        Written = [".txt", ".csv", ".tsv", ".log", ".json", ".svg", ".png", ".pdf", ".html", ".md"],
+        Models = [".cir", ".ckt", ".cmodel", ".csv", ".gam", ".inc", ".include", ".l", ".lib", ".mat", ".mdl", ".mod", ".model", ".net", ".npy", ".osdi", ".par", ".param", ".prm",
+                  ".scs", ".sp", ".spi", ".spice", ".spl", ".lpcwave", ".sub", ".subckt", ".ts", ".tsv", ".txt", ".va", ".vams", ".vah", ".cnl", ".cemr", ".wasm", ".brep", ".map", ".step", ".stp", ".stl"];
+
+    private static bool IsMeasured(string path)
+        => Path.GetExtension(path).ToLowerInvariant() is var e && (Measured.Contains(e) || Regex.IsMatch(e, @"^\.s\d+p$"));
+
+    private static bool Below(string path, string folder) => path.StartsWith(folder.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, Same);
+
+    private static bool Hidden(string path, string folder) => Path.GetRelativePath(folder, path).Split('/', '\\').Any(s => s.StartsWith('.'));
+
+    /// <summary>The folder a path may be in by itself: the workspace with all below it, else exactly that of a file that was sent. Null: neither.</summary>
+    private string? DesignFolder(string path, Func<string, string, bool> near)
+    {
+        if (Workspace is { } ws && Below(path, ws)) return ws;
+        return Pairs.Where(p => p.Kind == RunPlaceKind.File).Select(p => Path.GetDirectoryName(p.Here)!).Distinct().FirstOrDefault(d => near(path, d));
+    }
+
+    private bool InKit(string path) => Pairs.Any(p => p.Kind == RunPlaceKind.Kit && Below(path, p.Here));
+
+    /// <summary>Where a file the run wrote there is to be put here; null where a run here would have written no such file.</summary>
+    public string? Destination(string name)
+    {
+        string there = Top + "/" + name, to = HereFrom(name);
+        var output = Pairs.Where(p => p.Kind == RunPlaceKind.Output && (there == p.There || there.StartsWith(p.There + "/", StringComparison.Ordinal))).MaxBy(p => p.There.Length);
+        if (output is not null && there == output.There) return to;
+        static bool IsResults(string folder) => Path.GetFileName(folder.TrimEnd('/', '\\')) == DocumentFileRefs.ResultsFolder;
+        string? folder = output is not null ? Below(to, output.Here) ? output.Here : null
+                       : InKit(to) ? null : DesignFolder(to, (p, d) => string.Equals(Path.GetDirectoryName(p), d, Same) || Below(p, Path.Combine(d, DocumentFileRefs.ResultsFolder)));
+        if (folder is null || Hidden(to, folder)) return null;
+        if (IsResults(folder) || Below(to, Path.Combine(folder, DocumentFileRefs.ResultsFolder))) return to;
+        return IsMeasured(to) || Written.Contains(Path.GetExtension(to).ToLowerInvariant()) && !File.Exists(to) ? to : null;
+    }
+
+    /// <summary>Whether <paramref name="path"/>, a file here the host says it lacks, is one the run could be meant to read.</summary>
+    public bool MaySend(string path)
+    {
+        if (!IsMeasured(path) && !Models.Contains(Path.GetExtension(path).ToLowerInvariant()) && !DocumentFileRefs.IsDocument(path)) return false;
+        // A kit's file goes through the question every kit's files do.
+        var kit = Pairs.FirstOrDefault(p => p.Kind == RunPlaceKind.Kit && Below(path, p.Here));
+        string? folder = kit?.Here ?? DesignFolder(path, (p, d) => string.Equals(Path.GetDirectoryName(p), d, Same));
+        return folder is not null && !Hidden(path, folder);
+    }
+
     /// <summary><paramref name="text"/> from the host, with this computer's paths in it.</summary>
     public string Here(string text)
     {

@@ -57,7 +57,7 @@ public static class HostEmRun
         C3dRunInputs? read = null;
         string title = em.Setup.Name is { Length: > 0 } n ? n : EmRunService.ResolveResultKey(em.Setup);
         string aside = em.Setup.SnpOutputPathOverride is { Length: > 0 } o && Path.IsPathRooted(o) ? o : "";
-        var call = new JsonObject { ["analysis"] = "em", ["path"] = em.Path, ["force"] = true };
+        var call = new JsonObject { ["analysis"] = "em", ["path"] = em.Path };
         if (em.Embedded is { } embedded) call["setup"] = embedded;
         if (em.Sets.Count > 0) call["set"] = new JsonArray([.. em.Sets.Select(s => (JsonNode)$"{s.Name}={s.Expr}")]);
         if (whole && (em.Device == PalaceDevice.Gpu || em.EmergeDevice == EmergeDevice.Gpu)) call["device"] = "gpu";
@@ -213,12 +213,14 @@ public static class HostEmRun
             }
             // Where the results are here, whatever folder the host wrote them in.
             string there = answer.Places.There(em.DefaultResults);
-            var pairs = new List<RunPlace> { new(Path.GetFullPath(em.ResultsRoot), there) };
-            if (em.Setup.SnpOutputPathOverride is { Length: > 0 } o && Path.IsPathRooted(o)) pairs.Add(new(Path.GetDirectoryName(Path.GetFullPath(o))!, there + "/" + Aside));
+            var pairs = new List<RunPlace> { new(Path.GetFullPath(em.ResultsRoot), there, RunPlaceKind.Output) };
+            if (em.Setup.SnpOutputPathOverride is { Length: > 0 } o && Path.IsPathRooted(o)) pairs.Add(new(Path.GetDirectoryName(Path.GetFullPath(o))!, there + "/" + Aside, RunPlaceKind.Output));
             answer = answer with { Places = answer.Places with { Pairs = [.. pairs, .. answer.Places.Pairs] } };
 
             var report = EmRunReport.Of(answer);
-            var written = (answer with { Folder = null, Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal) || f.Name.StartsWith(HostServe.Own + "/out/", StringComparison.Ordinal))] }).Publish();
+            var left = new List<string>();
+            var written = (answer with { Folder = null, Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal) || f.Name.StartsWith(HostServe.Own + "/out/", StringComparison.Ordinal))] }).Publish(left.Add);
+            answer = answer with { Warnings = [.. answer.Warnings, .. left] };
             foreach (string file in written) Settle(file, em, read, answer.Places, host, report);
             var result = report.ToResult(answer);
             if (em.Kind == "3d") result = result with { Notes = [$"The whole run was made on {host}, by its circuitRF {answer.Version}: the mesh, the solve and the checks.", .. result.Notes ?? []] };

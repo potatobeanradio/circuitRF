@@ -41,7 +41,7 @@ public static class PlanarMemoryCheck
         if (machineLimitBytes is > 0 and { } machine)
             return mesh with { MemoryLimitBytes = machine, MemoryLimitSource = PlanarMemoryLimitSource.MachineLimit };
         if (physicalBytes > 0)
-            return mesh with { MemoryLimitBytes = physicalBytes, MemoryLimitSource = PlanarMemoryLimitSource.PhysicalMemory };
+            return mesh with { MemoryLimitBytes = physicalBytes, MemoryLimitSource = Em3dMemoryScope.Hosted is null ? PlanarMemoryLimitSource.PhysicalMemory : PlanarMemoryLimitSource.HostLimit };
         return mesh with { MemoryLimitBytes = null };
     }
 
@@ -126,7 +126,7 @@ public static class PlanarMemoryCheck
     /// accelerated run has no closed-form estimate and always fits.</summary>
     public static Em3dMemoryVerdict Evaluate(PlanarRunSize size, long physicalBytes, bool machineLimit = false)
     {
-        string owner = machineLimit ? "this machine's memory limit of" : "this machine's";
+        string owner = machineLimit ? "this machine's memory limit of" : Em3dMemoryScope.Hosted?.Owner ?? "this machine's";
 
         // CAP-1 follow-up — an accelerated run has no dense figure; the one thing it is asked about is a mesh past
         // the unknown count the machine's memory sizes.
@@ -191,13 +191,21 @@ public static class PlanarMemoryCheck
     /// The <see cref="PlanarSolveSettings.Admit"/> a run is given: a warning is added to <paramref name="warnings"/>,
     /// and a run past <see cref="ConfirmFraction"/> is asked about through <paramref name="confirm"/> — declined, or
     /// with no one to ask, it is not started.
+    /// <para>On a host (<paramref name="firm"/>) nobody can be asked: a run whose figure is past the limit is refused, and one that only might be
+    /// is started with the warning, since the host stops a run that takes its memory.</para>
     /// </summary>
     public static Func<PlanarRunSize, string?> Admitter(Func<Em3dMemoryVerdict, bool>? confirm, List<string> warnings,
-                                                        long physicalBytes, bool machineLimit = false)
+                                                        long physicalBytes, bool machineLimit = false, bool firm = false)
         => size =>
         {
             var verdict = Evaluate(size, physicalBytes, machineLimit);
             if (verdict.Text is not { } text) return null;
+            if (firm && verdict.Level == Em3dMemoryLevel.Severe)
+            {
+                if ((size.AcceleratedResidentBytes ?? size.DenseResidentBytes) > physicalBytes) return text + " It cannot run there.";
+                warnings.Add(text);
+                return null;
+            }
             if (verdict.Level != Em3dMemoryLevel.Severe) { warnings.Add(text); return null; }
             if (confirm?.Invoke(verdict) != true)
                 return text + " It was not started. To start it anyway, confirm it when Simulate asks, or pass " +

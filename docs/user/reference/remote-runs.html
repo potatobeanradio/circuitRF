@@ -171,7 +171,8 @@ on its row in Settings ▸ Remote:</p>
 </table>
 <p>A run on this computer has <strong>Plot Mesh</strong> too, from the moment its mesh is made. In a terminal: <code>circuitrf remote mesh &lt;run&gt;</code>.</p>
 <p><strong>The files.</strong> What a run reads is sent, not the workspace: the netlist and the files it names, or the layout, its technology and the setup. Unsaved changes go as they are in
-the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them.</p>
+the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them. A
+file the host returns that is no result of the run, such as one that would replace a schematic, is not copied here, and the run names it.</p>
 <ul>
 <li>A <strong>compiled model</strong> needs its source, or a build for the host's system beside it. Otherwise the run is refused and the model is named.</li>
 <li>Files of a <strong>process kit</strong> are sent only after you agree, once for each kit and host. Check that the kit's licence allows it.</li>
@@ -237,8 +238,8 @@ the run going or stop it.</p>
 <p>An openEMS run ends a port once its signals have died away, and that is decided on your computer. With no connection, a port can go on to its step limit,
 or until openEMS's own energy criterion ends it, and then the next port starts.</p>
 <h2 id="memory">Memory, cores and limits</h2>
-<p>The memory check is made against <strong>the host's</strong> memory. A run too large for it is refused with both figures before anything is sent. EMerge is the
-exception: it makes its mesh on the host, and is checked there before it solves.</p>
+<p>The memory check is made against <strong>the host's</strong> memory. A run too large for it is refused with both figures before it takes a place there. Where the size is known
+only from the mesh, as with EMerge, the host makes the mesh, checks it and refuses the run before it solves. Nothing starts past a host's limit, whatever you answer.</p>
 <p>The <strong>Cores</strong> and <strong>Memory limit</strong> settings are for this computer only. A host has its own limits, shown under <strong>Host Configuration</strong> in Settings ▸ Remote. You can
 change the ones its administrator has not set. They apply to every run there under your account, from any computer. <a href="remote-host.html#limits">Setting up a host</a> lists them.</p>
 <h2 id="cli">From a terminal</h2>

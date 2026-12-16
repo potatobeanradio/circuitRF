@@ -104,7 +104,7 @@ public static partial class Em3dRunService
 
         public override Leg Execute(Em3dProblem problem, string snpBase, RunContext run)
             => ExecuteOpenEms(_plan!, problem, run.Setup, run.ResultsRoot, snpBase, run.Ct, run.Control, run.MaxCores, run.Log,
-                              run.Limits(MachineMemory.PhysicalBytes), run, run.Dc);
+                              run.Limits(Em3dMemoryScope.Physical), run, run.Dc);
     }
 
     // ── openEMS (brief-em3d-9) ────────────────────────────────────────────────────────────────
@@ -211,14 +211,14 @@ public static partial class Em3dRunService
 
         // ── brief-em3d-145 — on a host: what its queue is told, and whether it fits there at all ───────────
         SshOpenEmsRunner? away = null;
+        long memory = OpenEmsMemoryBytes(grid.Cells);
+        if ((run.Host?.Memory ?? Em3dMemoryScope.Hosted) is { } limit && memory > limit.Bytes)
+            return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(MemoryRefusalSource,
+                $"openEMS needs about {MachineMemory.Format(memory)} for {grid.Cells:N0} cells, more than {limit.Owner} {MachineMemory.Format(limit.Bytes)}, so it cannot " +
+                "run there. A larger smallest cell (the openEMS section's MinCellUm), fewer cells per wavelength or a smaller air box makes the grid smaller."));
         if (run.Host is { } host)
         {
             int cores = maxCores ?? host.Session.Cores().Count;
-            long memory = OpenEmsMemoryBytes(grid.Cells);
-            if (memory > host.Memory.Bytes)
-                return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(MemoryRefusalSource,
-                    $"openEMS needs about {MachineMemory.Format(memory)} for {grid.Cells:N0} cells, more than {host.Memory.Owner} {MachineMemory.Format(host.Memory.Bytes)}, so it cannot " +
-                    "run there. A larger smallest cell (the openEMS section's MinCellUm), fewer cells per wavelength or a smaller air box makes the grid smaller."));
             // Earlier runs there say how long one port takes, the estimate does when there are none; the place is for all of them.
             var one = host.Expected(new HostAsk("openems", $"openems {openEms.DescribeVersion()}".ToLowerInvariant(), (double)grid.Cells * grid.Steps, cores, memory));
             double seconds = one.ExpectedSeconds > 0 ? (double)one.ExpectedSeconds * Math.Max(1, n) : OpenEmsTimeEstimate.Seconds(grid, n, cores);

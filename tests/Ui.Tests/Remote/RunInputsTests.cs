@@ -14,6 +14,40 @@ public sealed class RunInputsTests(ITestOutputHelper o) : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("crf-inputs-").FullName;
 
+    /// <summary>A host is another computer: what it says it wrote, and what it says it lacks, is taken only as far as a run here would go.
+    /// A model beside the home folder's own files makes that folder the one all files share, which is the case to hold.</summary>
+    [Fact]
+    public void WhatAHostReturnsOrAsksFor_KeepsToTheDesignsFolders()
+    {
+        string home = Path.Combine(_root, "home"), ws = Path.Combine(home, "ws"), kit = Path.Combine(_root, "kit");
+        void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
+        Put(Path.Combine(ws, ".cws"), "{}");
+        Put(Path.Combine(home, "a.lib"), "* a model");
+        Put(Path.Combine(home, "taxes.pdf"), "");
+        Put(Path.Combine(home, "notes.txt"), "");
+        Put(Path.Combine(home, ".ssh", "id.txt"), "");
+        Put(Path.Combine(home, "private", "b.lib"), "");
+        Put(Path.Combine(ws, "models", "b.lib"), "");
+        Put(Path.Combine(ws, ".git", "config.txt"), "");
+        Put(Path.Combine(ws, "cell", "cell.csch"), "{}");
+        string main = Path.Combine(ws, "main.cnl");
+        var sent = RunInputs.Of(main, ".include \"../a.lib\"\n", [], "linux-x64").Places("/r");
+        var places = sent with { Pairs = [.. sent.Pairs, new(Path.Combine(home, "out.npy"), "/r/.circuitrf-run/0/out.npy", RunPlaceKind.Output), new(kit, "/r/kits/k", RunPlaceKind.Kit)] };
+        Assert.Equal(Path.Combine(home, "ws", "x.npy"), places.HereFrom("ws/x.npy"));        // the home folder is what they share
+
+        string?[] kept = [.. new[] { "ws/results/main.npy", "ws/results/run/palace/mesh.geo", "ws/main.yield.npy", ".circuitrf-run/0/out.npy", "a.s2p" }.Select(places.Destination)];
+        Assert.All(kept, Assert.NotNull);
+        foreach (string no in new[] { ".zshrc", "Library/LaunchAgents/x.plist", "private/x.npy", "notes.txt", "a.lib", "ws/.git/hooks/pre-commit", "ws/.cws", "ws/cell/cell.csch", "ws/cell/new.py",
+                                      "ws/results/../../.zshrc", "../../etc/x.npy", "kits/k/x.npy" })
+            Assert.True(places.Destination(no) is null, no);
+
+        foreach (string yes in new[] { Path.Combine(ws, "models", "b.lib"), Path.Combine(ws, "cell", "cell.csch"), Path.Combine(home, "notes.txt") }) Assert.True(places.MaySend(yes), yes);
+        foreach (string no in new[] { "taxes.pdf", ".ssh/id.txt", "private/b.lib", "ws/.git/config.txt" }) Assert.False(places.MaySend(Path.Combine(home, no)), no);
+        Assert.False(RemoteJob.Inside("a/../../b"));
+        Assert.False(RemoteJob.Inside(@"..\b"));
+        Assert.False(RemoteJob.Inside("C:/b"));
+    }
+
     /// <summary>Every bench the examples ship starts in a folder holding only what would be sent, and never names the folder it came from.</summary>
     [Fact]
     [Trait("Category", "Benchmark")]

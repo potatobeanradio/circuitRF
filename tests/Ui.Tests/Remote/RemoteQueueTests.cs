@@ -44,7 +44,7 @@ public sealed class RemoteQueueTests : IDisposable
     }
 
     private static RemoteStep Step(char letter)
-        => new("solve", "The solve", ["sh", "-c", $"echo {letter} >> $HOME/said; while [ ! -f $HOME/go-{letter} ]; do sleep 0.1; done; echo result {letter}; echo {letter}. >> $HOME/said"], "", []) { Counts = true };
+        => new("solve", "The solve", ["sh", "-c", $"echo $CIRCUITRF_HOST_MEMORY_KB > $HOME/cap; echo {letter} >> $HOME/said; while [ ! -f $HOME/go-{letter} ]; do sleep 0.1; done; echo result {letter}; echo {letter}. >> $HOME/said"], "", []) { Counts = true };
 
     /// <summary>The job's program ends. Nobody collects it: the queue goes on without that.</summary>
     private void Finish(char letter) { File.WriteAllText(Path.Combine(_h.Home, "go-" + letter), ""); Says(letter + "."); }
@@ -59,6 +59,24 @@ public sealed class RemoteQueueTests : IDisposable
     {
         string cpu = string.Concat(Enumerable.Range(0, 32).Select(i => $"cpu processor\t: {i}\ncpu physical id\t: {i / 8 % 2}\ncpu core id\t\t: {i % 8}\n"));
         Assert.Equal(16, HostStatus.Parse(new RemoteHost("me@lab-box"), "system Linux x86_64\n" + cpu + "logical 32\n").Cores.Count);
+    }
+
+    /// <summary>The order to stop a step is of that step: one that still waits its turn is never started, and the one running goes on. And a
+    /// program is told the memory runs may have there, which a circuitRF among them judges its run by.</summary>
+    [RemoteFact]
+    [Trait("Category", "Benchmark")]
+    public void AStepStoppedWhileItWaits_IsNeverStarted()
+    {
+        Send('a');
+        Says("a");
+        var b = Send('b');
+        b.Order("kill solve", null, default);
+        b.Order("kill other", null, default);
+        Finish('a');
+        Send('c');
+        Says("c");
+        Assert.DoesNotContain("b", Said);
+        Assert.Equal(Status.CapBytes, 1024 * long.Parse(File.ReadAllText(Path.Combine(_h.Home, "cap"))));
     }
 
     [RemoteFact]

@@ -348,7 +348,7 @@ shows how much space that takes, and **Clear** deletes it (anything needed is re
 
 {{ui: settings-remote}}
 
-Remote computers, running Linux or macOS, that make runs for this one. [Running on another computer](remote-runs.html) walks through it.
+Remote computers, running Linux, macOS or Windows, that make runs for this one. [Running on another computer](remote-runs.html) walks through it.
 
 | Control | What it does |
 |---|---|

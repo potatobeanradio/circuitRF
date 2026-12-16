@@ -81,7 +81,7 @@ public partial class WorkspaceViewModel
                 foreach (string w in answer.Warnings) Messages.Warning(w);
                 if (answer.Refusal is { } why) { live.Finish(MessageLevel.Error, why, keepBar: false); return false; }
                 if (answer.Cancelled) { live.Finish(MessageLevel.Warning, "cancelled, no results written", keepBar: false); return false; }
-                var files = answer.Publish();
+                var files = answer.Publish(w => Messages.Warning(w));
                 live.Finish(answer.Exit == 0 ? MessageLevel.Success : MessageLevel.Warning, answer.Exit == 0 ? "finished" : $"ended with exit code {answer.Exit}", keepBar: false);
                 foreach (string f in files) Messages.Success("Wrote", f);
                 return true;
@@ -192,6 +192,8 @@ public partial class WorkspaceViewModel
                 foreach (var (_, cancel) in _remoteRuns.Values.ToList()) cancel();
                 // Each tells its host, or keeps the order for when the host can be reached again.
                 for (int i = 0; i < 100 && _remoteRuns.Count > 0; i++) await Task.Delay(100);
+                foreach (var (request, _) in _remoteRuns.Values) request.StopLater();
+                _remoteRuns.Clear();
                 return true;
             default: return false;
         }
@@ -201,6 +203,12 @@ public partial class WorkspaceViewModel
     internal void LeaveRemoteRunsGoing()
     {
         foreach (var (request, _) in _remoteRuns.Values) if (request.Sent) request.LeaveRunning();
+    }
+
+    /// <summary>The window stays open after all.</summary>
+    internal void FollowRemoteRuns()
+    {
+        foreach (var (request, _) in _remoteRuns.Values) request.KeepFollowing();
     }
 
     /// <summary>Settings on its Remote page, from the host beside Simulate.</summary>

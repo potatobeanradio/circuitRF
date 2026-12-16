@@ -188,6 +188,13 @@ public static partial class ThermalRunService
                 record.Started = C3dRunStatus.Begin(runDir);
                 record.Directory = runDir;
             }
+            // A host starts nothing past its limit: twice, since the estimate made before there is a mesh errs high.
+            string? TooLarge(ThermalSizeEstimate size, double share)
+                => !meshOnly && Em3dMemoryScope.Hosted is { } limit && size.MemoryBytes > share * limit.Bytes
+                    ? $"This thermal run may need about {MachineMemory.Format(size.MemoryBytes)} for {size.Unknowns:N0} unknowns, more than {limit.Owner} {MachineMemory.Format(limit.Bytes)}, so it cannot run there. " +
+                      "An effective block over a via field, or fewer elements (Through thickness, Across a source), is what makes it smaller." : null;
+            var sized = new ThermalSolveOptions { Solver = SolverOf(t) };
+            if (TooLarge(ThermalSizeEstimate.Of(lowering.Input, sized), Em3dMemoryVerdict.SevereFraction) is { } large) return Refuse(large);
             var meshed = Mesh(runDir, lowering, gmsh.Installation.Path, control, ct, notes, out var mesh, out string? meshError);
             if (meshed.Cancelled) return Stop(EmRunStatus.Cancelled, EmDiagnostics.Cancelled());
             if (meshed.Refused) return Refuse(meshed.Message!);
@@ -195,14 +202,15 @@ public static partial class ThermalRunService
             // brief-dfr36-1 R-dfr36-1-2 — stopped here, after the mesh is read, with what a solve of it would need.
             if (meshOnly)
             {
-                var sizing = new ThermalSolveOptions { Solver = SolverOf(t) };
-                var size = ThermalSizeEstimate.Of(mesh.TetCount, mesh.NodeCount, sizing);
+                var size = ThermalSizeEstimate.Of(mesh.TetCount, mesh.NodeCount, sized);
                 notes.Add($"At {mesh.NodeCount:N0} unknowns a solve takes about {size.MemoryBytes / 1e6:N0} MB on the {size.Solver.ToString().ToLowerInvariant()} solver.");
                 return new EmRunResult(EmRunStatus.Ok, null, null, null, null, null, null, warnings, KernelName: $"Gmsh {gmsh.Installation.DescribeVersion()}", Notes: notes,
                                        Errors: errors,
-                                       MeshOnly: new Em3dMeshOnlyReport(mesh.TetCount, ThermalSizeEstimate.Of(lowering.Input, sizing).Elements, meshed.Reused, runDir,
+                                       MeshOnly: new Em3dMeshOnlyReport(mesh.TetCount, ThermalSizeEstimate.Of(lowering.Input, sized).Elements, meshed.Reused, runDir,
                                                                         PalaceRun.GmshWarningLines(Path.Combine(runDir, PalaceRun.GmshLogFile))));
             }
+
+            if (TooLarge(ThermalSizeEstimate.Of(mesh.TetCount, mesh.NodeCount, sized), 1) is { } larger) return Refuse(larger);
 
             // ── the problem's fixed parts: conductivities and the mesh's measures ──
             var tech = e.Technology;

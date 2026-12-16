@@ -146,7 +146,7 @@
 
             <!-- ── DC body ──────────────────────────────────────────────────────── -->
             <Border x:Name="DcBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="12,10">
                 <TextBlock Text="Operating point — no additional configuration required."
@@ -157,7 +157,7 @@
 
             <!-- ── S-Parameter body ─────────────────────────────────────────────── -->
             <Border x:Name="SpBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="0,10"
                     IsVisible="False">
@@ -166,7 +166,7 @@
 
             <!-- ── Harmonic Balance body ─────────────────────────────────────────── -->
             <Border x:Name="HbBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -175,7 +175,7 @@
 
             <!-- ── Loadpull body ─────────────────────────────────────────────────── -->
             <Border x:Name="LpBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -184,7 +184,7 @@
 
             <!-- ── Loadpull-Pursuit body ─────────────────────────────────────────── -->
             <Border x:Name="LppBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -193,7 +193,7 @@
 
             <!-- ── Fields body (brief-sar-9): an EM block's per-port fields recombined by this circuit ──── -->
             <Border x:Name="FieldsBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -245,7 +245,7 @@
 
             <!-- ── TRL body (brief-de-4): three measured standards in, two fixture files out ──────────── -->
             <Border x:Name="TrlBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -254,7 +254,7 @@
 
             <!-- ── Transient body (brief-trn-1): Stop, Step, method, initial state, solver; the rest under More ── -->
             <Border x:Name="TranBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -263,7 +263,7 @@
 
             <!-- ── Oscillator body (brief NZ-9): the OscProbe, the start-up search, the HB keys ──────────── -->
             <Border x:Name="OscBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">
@@ -272,7 +272,7 @@
 
             <!-- ── Envelope body ─────────────────────────────────────────────────── -->
             <Border x:Name="EnvBodyPanel"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,10"
                     IsVisible="False">

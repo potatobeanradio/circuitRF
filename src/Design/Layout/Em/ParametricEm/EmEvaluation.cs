@@ -251,11 +251,11 @@ public static partial class EmEvaluation
             return new EmEvaluationResult(null, null, false, refusal);
         if (g.CachedSnp is { } hit) return new EmEvaluationResult(g, hit, true, null);
         // brief-sdl-8 D8 — a 3D solve whose estimate is past this machine's memory is refused before any solve, counted or not.
-        if (g.ThreeD?.Estimate is { MemoryBytes: > 0 } big && big.MemoryBytes > CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes
-            && CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes > 0)
+        if (g.ThreeD?.Estimate is { MemoryBytes: > 0 } big && big.MemoryBytes > CircuitRF.Design.Em3d.Em3dMemoryScope.Physical
+            && CircuitRF.Design.Em3d.Em3dMemoryScope.Physical > 0)
             return new EmEvaluationResult(g, null, false,
                 $"the EM solve of '{target.CellName}' needs about {CircuitRF.Design.Em3d.MachineMemory.Format(big.MemoryBytes)} " +
-                $"({big.Kernel}'s estimate), more than this machine's {CircuitRF.Design.Em3d.MachineMemory.Format(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes)}",
+                $"({big.Kernel}'s estimate), more than {CircuitRF.Design.Em3d.Em3dMemoryScope.Hosted?.Owner ?? "this machine's"} {CircuitRF.Design.Em3d.MachineMemory.Format(CircuitRF.Design.Em3d.Em3dMemoryScope.Physical)}",
                 big);
         if (countOnly) return new EmEvaluationResult(g, null, false, null, estimate ? Estimate(g) : null);
 

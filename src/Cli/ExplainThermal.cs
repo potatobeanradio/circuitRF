@@ -40,6 +40,36 @@ internal static class ExplainThermal
         return 0;
     }
 
+    private static CircuitRF.Design.Thermal.ThermalSizeEstimate Estimate(CircuitRF.Design.Em3d.GmshThermalInput input, CemThermal t)
+        => CircuitRF.Design.Thermal.ThermalSizeEstimate.Of(input, new CircuitRF.Thermal.ThermalSolveOptions
+        {
+            Solver = t.Mesh?.Solver switch
+            {
+                ThermalMeshSolver.Direct => CircuitRF.Thermal.ThermalSolverKind.Direct,
+                ThermalMeshSolver.Iterative => CircuitRF.Thermal.ThermalSolverKind.Iterative,
+                _ => CircuitRF.Thermal.ThermalSolverKind.Auto,
+            },
+        });
+
+    /// <summary>A thermal setup's row of <c>em3d.size</c>: what its own solver takes, where Palace's and openEMS's would be an EM solve's
+    /// of the same geometry. A host's queue is told this figure.</summary>
+    internal static Em3dSizeJson Size(Em3dSetupSource src)
+    {
+        Em3dSizeJson None(string why) => new(Backend, "unavailable", null, null, null, null, why);
+        C3dDocument doc;
+        try { doc = C3dPersistence.LoadFromFile(src.Path); }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or UnauthorizedAccessException or InvalidDataException) { return None(ex.Message); }
+        var t = src.Setup.Thermal ?? new CemThermal();
+        var e = src.Elaboration ?? C3dElaborator.ElaborateOnce(doc, src.Path, null);
+        if (!e.Ok) return None(string.Join(" ", e.Refusals));
+        if (CircuitRF.Design.Thermal.ThermalLowerings.Build(doc, e, t, 1, out string? why) is not { } low) return None(why ?? "the run refuses it.");
+        var size = Estimate(low.Input, t);
+        return new(Backend, "estimate", size.Elements, size.Unknowns, null, size.MemoryBytes,
+            $"about {size.Elements:N0} tetrahedra and {size.Unknowns:N0} unknowns, about {CircuitRF.Design.Em3d.MachineMemory.Format(size.MemoryBytes)} for the solve");
+    }
+
+    internal const string Backend = "thermal";
+
     private static void Setup(C3dDocument doc, string full, string name, EmSetup setup, C3dElaboration e,
                               IReadOnlyList<(string Name, string Expr)> sets, List<ResolutionStepJson> walks)
     {
@@ -91,16 +121,7 @@ internal static class ExplainThermal
                 walks.Add(new ResolutionStepJson($"{at}: size", null, $"not estimated: {lowWhy}", "the run refuses the same"));
             else
             {
-                var options = new CircuitRF.Thermal.ThermalSolveOptions
-                {
-                    Solver = t.Mesh?.Solver switch
-                    {
-                        ThermalMeshSolver.Direct => CircuitRF.Thermal.ThermalSolverKind.Direct,
-                        ThermalMeshSolver.Iterative => CircuitRF.Thermal.ThermalSolverKind.Iterative,
-                        _ => CircuitRF.Thermal.ThermalSolverKind.Auto,
-                    },
-                };
-                var size = CircuitRF.Design.Thermal.ThermalSizeEstimate.Of(low.Input, options);
+                var size = Estimate(low.Input, t);
                 walks.Add(new ResolutionStepJson($"{at}: size", null,
                     $"about {size.Elements.ToString("N0", CultureInfo.InvariantCulture)} tetrahedra of order {low.Input.Sizing.Order}, " +
                     $"{size.Unknowns.ToString("N0", CultureInfo.InvariantCulture)} unknowns; the " +

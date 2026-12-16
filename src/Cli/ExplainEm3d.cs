@@ -37,6 +37,7 @@ internal static class ExplainEm3d
         if (RunHost.Control is { } control) { control.ThrowIfCancellationRequested(); control.BeginStage("sizing the 3D problem for each solver"); }
         var r = BuildCore(src, device);
         RunHost.Control?.ThrowIfCancellationRequested();
+        if (src.Setup.IsThermal) r = r with { Solver = ExplainThermal.Backend, Size = [ExplainThermal.Size(src)] };
         if (Device(src.Setup, device, r.Solvers, maxCores) is { } d) r = r with { Device = d };
         if (Em3dSolvers.Any(src.Setup.Solver3D, c => c.Gpu)
             && Em3dRunService.PalaceRankRefusal(device, maxCores, CircuitRF.Engine.Em3d.PhysicalCores.Current, r.Device?.Processes) is { } tooMany)

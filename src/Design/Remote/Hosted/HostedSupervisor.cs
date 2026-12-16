@@ -29,7 +29,10 @@ internal sealed class HostedSupervisor(string job)
     private int Run()
     {
         if (!File.Exists(At("job.conf"))) return 64;
-        if ((_alive = HostedFiles.Hold(At("alive"))) is null) return 0;        // another supervisor already holds this run
+        // Whoever asks whether a supervisor is there holds the file for that moment, so one refusal is not yet another supervisor.
+        for (int i = 0; (_alive = HostedFiles.Hold(At("alive"))) is null; i++)
+            if (i == 20) return 0;        // another supervisor already holds this run
+            else Thread.Sleep(50);
         HostedFiles.Put(At("boot"), HostedSystem.Boot());
         using (var me = Process.GetCurrentProcess()) HostedFiles.Put(At("pid"), HostedSystem.Named(me));
         var facts = HostedCommands.Facts(At("job.conf"));
@@ -122,7 +125,10 @@ internal sealed class HostedSupervisor(string job)
                     catch (IOException) { }         // the program has ended, or reads no more
                     break;
                 case "abort": if (_folder is not null && _current == rest) File.WriteAllText(_folder + "/ABORT", ""); break;
-                case "kill": _kill = true; break;
+                case "kill":
+                    if (_current == rest) _kill = true;
+                    else { _want.Remove(rest); HostedFiles.Remove(At($"steps/{rest}/ordered")); }
+                    break;
                 case "later": _later = true; break;
                 case "left": _left = Long(rest.Split('.')[0]) is > 0 and var l ? Now + l : 0; if (_started != 0) Ticket(); break;
                 case "need" when rest.Split(' ') is [var m, var c, var s, var size, ..]:
@@ -295,6 +301,8 @@ internal sealed class HostedSupervisor(string job)
             foreach (string k in psi.Environment.Keys.Where(k => name.EndsWith('*') ? k.StartsWith(name[..^1], StringComparison.OrdinalIgnoreCase) : k.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList())
                 psi.Environment.Remove(k);
         foreach (var (k, v) in call.Environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
+        // A circuitRF refuses what is larger, once it has the mesh that says so.
+        psi.Environment[Em3d.Em3dMemoryScope.HostVariable] = HostedQueue.Cap(HostedQueue.Conf(), HostedSystem.Memory().Total).ToString(CultureInfo.InvariantCulture);
         return Process.Start(psi)!;
     }
 }

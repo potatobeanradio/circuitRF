@@ -163,7 +163,7 @@ internal static class HostVerb
     /// <summary>Puts the files where they belong, prints what the command printed there, and returns its exit code.</summary>
     internal static int Publish(HostAnswer answer)
     {
-        answer.Publish();
+        answer.Publish(w => JsonRun.Report(CliDiagnostics.RemoteWarning(w)));
         var places = answer.Places;
         // The command there names its outputs by the short paths it was given, which is how it prints them.
         string own = places.Top + "/" + HostServe.Own + "/";

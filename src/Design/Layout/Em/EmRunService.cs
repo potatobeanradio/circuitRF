@@ -476,7 +476,7 @@ public static class EmRunService
 
         PlanarMeshReport report;
         var preMesh = PlanarMemoryCheck.WithMachineCeiling(setup.PlanarMesh, memoryCeilingBytes,
-                                                           CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes);
+                                                           CircuitRF.Design.Em3d.Em3dMemoryScope.Physical);
         try
         {
             report = SurfaceMesher.Mesh(
@@ -517,7 +517,7 @@ public static class EmRunService
             PlanarMemoryCheck.Evaluate(
                 new PlanarRunSize(report.UnknownCount, report.CellCount, false, report.RunResidentBytes)
                 { StandardBytes = report.StandardResidentBytes },
-                memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes,
+                memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical,
                 machineLimit: memoryCeilingBytes is not null).Text is { } memory)
             findings.Add(EmFinding.Warn(memory));
 
@@ -1480,9 +1480,9 @@ public static class EmRunService
                 // which every solver is held to.
                 Admit = StandardsFallback(drawnPortsUncalibrated, portLabels.Shapes,
                     PlanarMemoryCheck.Admitter(confirmMemory, warnings,
-                                               memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes,
-                                               machineLimit: memoryCeilingBytes is not null),
-                    memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes, memoryCeilingBytes is not null),
+                                               memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical,
+                                               machineLimit: memoryCeilingBytes is not null, firm: CircuitRF.Design.Em3d.Em3dMemoryScope.Hosted is not null),
+                    memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical, memoryCeilingBytes is not null),
             };
             // ANT-9 — the one combination the panel can express and the engine cannot honour. The
             // search bisects toward a zero crossing of Im(Z_in) that it finds in the interpolant
@@ -1515,7 +1515,7 @@ public static class EmRunService
             // down in the mesh settings, so the engine stays a pure function of what it is given; the
             // provenance stamp below still reads setup.PlanarMesh, and a limit is in no hash anyway.
             var meshSettings = PlanarMemoryCheck.WithMachineCeiling(
-                setup.PlanarMesh, memoryCeilingBytes, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes);
+                setup.PlanarMesh, memoryCeilingBytes, CircuitRF.Design.Em3d.Em3dMemoryScope.Physical);
             solved = kernel.Solve(problem, meshSettings, ports.Ports, freqs, solveSettings, ct, control,
                                   lengthFormat);
         }

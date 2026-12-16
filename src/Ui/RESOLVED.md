@@ -43619,3 +43619,11 @@ leader's plot and one on another.
 `RunMeshButtons` is the one state behind a run's row in Messages and in Settings ▸ Remote. The buttons come before the progress bar: after it, every change of the progress text
 moved them. They are greyed out rather than hidden, with the reason in the tooltip. A local planar run hands its mesh over as soon as the sweep has one (`RunControl.PlanarMeshMade`),
 and it is put in the layout only when asked for: adopting it at once opened the layout's tab in the middle of a run. Look: `UiSnapshot --messages --run-buttons -o out.png`.
+
+## Dialogs were pure black in dark mode and pure white in light (2026-12-15)
+
+- **A `Window` with no `Background` gets the theme's, which is #000000 or #FFFFFF.** Only the workspace window and a few editors set one, so almost every dialog differed from the window
+  it opened over. One `Window` style in `CircuitRfStyles.axaml` now gives them all `SystemChromeLowColor`. A dialog written later needs nothing.
+- **`SystemChromeLowColor` and `SystemChromeMediumLowColor` are the same #F2F2F2 in light mode.** A card of either on the window showed only its border. `CrfCardBrush` is the card
+  colour on a window: #FCFCFC in light, the medium-low grey in dark. `SystemRegionColor` and `SystemAltHighColor` are pure black in dark mode and are for neither.
+- **An Expander's header is black in dark mode** through the theme's `ExpanderHeaderBackground`, which is overridden beside `CrfCardBrush`.

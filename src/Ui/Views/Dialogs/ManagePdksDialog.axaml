@@ -71,7 +71,7 @@
         <Border Grid.Row="3"
                 x:Name="ResultPanel"
                 IsVisible="False"
-                Background="{DynamicResource SystemChromeLowColor}"
+                Background="{DynamicResource CrfCardBrush}"
                 BorderBrush="{DynamicResource CrfTileBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="4"

@@ -31,7 +31,7 @@ internal interface IEmergeRunner
 
 internal sealed class NativeEmergeRunner(string python, int? maxCores) : IEmergeRunner
 {
-    public Em3dMemoryScope? Memory => null;
+    public Em3dMemoryScope? Memory => Em3dMemoryScope.Hosted;
 
     public PalaceRun.ProcessRun Solve(string runDir, long? gpuFrom, bool meshOnly, RunControl? control, CancellationToken ct,
                                       EmergeStageTracker tracker, long physicalBytes, ProcessLimits? limits)

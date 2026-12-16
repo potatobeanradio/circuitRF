@@ -30,7 +30,7 @@
 
             <!-- Mode toggle — shown only when scratch schematics need cells -->
             <Border x:Name="ModeToggleArea"
-                    Background="{DynamicResource SystemRegionColor}"
+                    Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="10,8"
                     IsVisible="False">

@@ -170,7 +170,7 @@ public sealed class HostStudy(RemoteRunRequest request, HostCircuit what, RunCon
             var wire = new RunWire(Path.GetDirectoryName(copy));
             var result = wire.Read<T>(document["result"], answer.Places);
             var full = wire.Read<DataSet>(document["full"]);
-            (answer with { Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal) || answer.Places.HereFrom(f.Name) is var to && !to.Contains(HostServe.Own, StringComparison.Ordinal))] }).Publish();
+            (answer with { Files = [.. answer.Files.Where(f => !f.Name.StartsWith(HostServe.Own + "/", StringComparison.Ordinal) || answer.Places.HereFrom(f.Name) is var to && !to.Contains(HostServe.Own, StringComparison.Ordinal))] }).Publish(w => Say?.Invoke(true, w));
             return new(result, full);
         }
         finally { answer.Clear(); }

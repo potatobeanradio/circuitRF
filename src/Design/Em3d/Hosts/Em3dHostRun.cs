@@ -70,6 +70,15 @@ public sealed class RemoteRunRequest(RemoteHost host)
     /// <summary>circuitRF is closing and the run goes on: a cancelled token then leaves everything on the host as it is.</summary>
     public void LeaveRunning() => Interlocked.Exchange(ref _leave, 1);
 
+    /// <summary>It is not closing after all: a Stop is a Stop again.</summary>
+    public void KeepFollowing() => Interlocked.Exchange(ref _leave, 0);
+
+    /// <summary>circuitRF closes before the host took the order to stop: it is kept, and delivered when a workspace is next opened.</summary>
+    public void StopLater()
+    {
+        if (Following is { } r && RemoteRunRecord.Load(r.Key) is { } kept) (kept with { Debt = RemoteDebt.Remove }).Write();
+    }
+
     /// <summary>The run is on the host, so closing circuitRF loses nothing of it.</summary>
     public bool Sent { get; internal set; }
 

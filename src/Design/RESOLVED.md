@@ -34802,3 +34802,20 @@ Facts and their evidence are in `docs/design/abl-interchange.md`. What was learn
 
 Not tried on a real Windows computer: the PowerShell line, the two ways out of the job object, and the memory and process counts. The tests run the same commands on a fake
 Windows host, with a shell that knows no `sh`.
+
+## A host is another computer: its memory limit, its files and its questions (review of brief-em3d-145 and 146, 2026-12-15)
+
+- **A whole 3D run was accepted past the host's memory.** It was sent with `force`, since nobody can answer a question there, and `force` also lifts every refusal. The estimate made
+  before it is sent does not cover that: EMerge has none until it has meshed. The supervisor now tells each step the host's limit (`CIRCUITRF_HOST_MEMORY_KB`), and
+  `Em3dMemoryScope.Hosted` makes it the limit of Palace, EMerge, openEMS, planar, EM cells and thermal there, as firm as it is for a solve sent by itself. The
+  supervisor sets it, not the sender: a step's fingerprint covers its environment, and a changed one would not join a run that is going.
+- **A thermal run told the queue no size.** Its setup names no solver, so the rows of `explain` were Palace's and openEMS's figures for an EM solve of that geometry, and neither
+  was read. `em3d.size` of a thermal setup is now one `thermal` row, the solver's own estimate.
+- **The host's word on paths was taken as it came.** The folder all sent files share can be the home folder (one model file beside the workspace is enough), and a file the host
+  listed went to the matching place below it, over whatever was there; a path in the host's error text was read here and sent. Both now pass `RunPlaces.Destination` and
+  `RunPlaces.MaySend`: results folders and the outputs the user named, else result files in the design's folders; never a name that starts with a dot, a design document, a program or
+  a kit's file. `RemoteJob.List` drops names that leave their folder.
+- **"kill" names its step.** An order to stop the step that was about to be replaced was read while that step still waited, and forgotten when it started.
+- **Asking whether a file is locked locks it for a moment.** On Windows a supervisor starting at that moment took the question for another supervisor and ended. It tries for a second.
+- **Closing with "Stop" while the host is slow kept the run.** What is still going after ten seconds is now recorded as owed a stop. A close given up at the save question no longer leaves
+  its runs marked to be left going, where a later Stop did nothing.

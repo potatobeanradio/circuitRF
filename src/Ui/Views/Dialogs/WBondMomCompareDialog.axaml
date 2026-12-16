@@ -32,7 +32,7 @@
                  Text="The lumped model carries one current and one charge basis function per wire; the distributed (MoM) model carries one current unknown per segment. They must agree on the series inductance at low frequency — that is an identity, not a coincidence — and they must NOT agree on the capacitance, because charge concentrates at a wire's ends and the lumped model spreads it uniformly."/>
 
       <!-- (a) The mesh report. -->
-      <Border Background="{DynamicResource SystemChromeLowColor}"
+      <Border Background="{DynamicResource CrfCardBrush}"
               BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
               CornerRadius="6" Padding="10,8">
         <StackPanel Spacing="6">
@@ -51,7 +51,7 @@
       </Border>
 
       <!-- (b) The frequency grid — the export dialog's controls, same shape, same validation. -->
-      <Border Background="{DynamicResource SystemChromeLowColor}"
+      <Border Background="{DynamicResource CrfCardBrush}"
               BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
               CornerRadius="6" Padding="10,8">
         <Grid ColumnDefinitions="Auto,110,Auto,110,Auto,110,Auto,Auto,Auto,110"

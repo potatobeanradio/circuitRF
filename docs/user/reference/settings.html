@@ -1437,8 +1437,8 @@ shows how much space that takes, and <strong>Clear</strong> deletes it (anything
 						</text></g></g><clipPath id="settings-remote-dark_cl_130"><rect x="920" y="763" width="80" height="25" /></clipPath><g clip-path="url(#settings-remote-dark_cl_130)"><use xlink:href="#settings-remote-dark_d9" fill="#0078D7" transform="translate(920 763)" /><clipPath id="settings-remote-dark_cl_131"><rect x="944" y="768" width="32" height="15" /></clipPath><g clip-path="url(#settings-remote-dark_cl_131)"><text fill="white" transform="translate(944 768)" font-size="12" font-family="Inter" x="0, 8.73, 11.57, 18.73, 25.01" y="11.63">
 								Close
 						</text></g></g></g></svg></span>
-</span><figcaption>Settings, Remote: a Linux host with its cores, memory and solvers, where 3D EM runs, the host&#39;s queue, and its limits, one of them set by its administrator.</figcaption></figure>
-<p>Linux computers that solve for this one. <a href="remote-runs.html">Running on another computer</a> walks through it.</p>
+</span><figcaption>Settings, Remote: a remote host with its cores, memory, circuitRF and solvers, where each kind of work runs, the host&#39;s queue, and its configuration, one of them set by its administrator.</figcaption></figure>
+<p>Remote computers, running Linux, macOS or Windows, that make runs for this one. <a href="remote-runs.html">Running on another computer</a> walks through it.</p>
 <table>
 <thead>
 <tr>
@@ -1448,8 +1448,8 @@ shows how much space that takes, and <strong>Clear</strong> deletes it (anything
 </thead>
 <tbody>
 <tr>
-<td><strong>Run on ▸ 3D EM</strong></td>
-<td>Where Simulate solves a 3D setup: <em>This computer</em> or a host. The button beside Simulate changes the same choice.</td>
+<td><strong>Run on</strong></td>
+<td>Where each kind of work is done: <em>This computer</em> or a host. <strong>Circuit simulation</strong> is the Optimizer's and Yield's too. <strong>Simulate ▸ Run On</strong> and the button beside an EM setup's Simulate change the same choice.</td>
 </tr>
 <tr>
 <td><strong>Hosts</strong></td>
@@ -1457,15 +1457,19 @@ shows how much space that takes, and <strong>Clear</strong> deletes it (anything
 </tr>
 <tr>
 <td><strong>Test</strong></td>
-<td>Connects, and reports the computer, its solvers and whether runs go on after a lost connection.</td>
+<td>Connects, and reports the computer, its circuitRF, its solvers and whether runs go on after a lost connection.</td>
+</tr>
+<tr>
+<td><strong>Install</strong> <em>version</em> <strong>on</strong> <em>host</em></td>
+<td>Shown when a Linux host has no circuitRF, or another version. Puts this version in your account there. It needs no administrator.</td>
 </tr>
 <tr>
 <td><strong>Runs on</strong> <em>host</em></td>
 <td>Its queue, and the runs started from this computer, with <strong>Collect</strong>, <strong>Move Back</strong>, and <strong>Stop</strong> or <strong>Remove</strong>.</td>
 </tr>
 <tr>
-<td><strong>This host's limits</strong></td>
-<td>Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. <a href="remote-host.html#limits">The list</a>.</td>
+<td><strong>Host Configuration</strong> (<em>host</em>)</td>
+<td>The limits of the host selected above, not of this computer. Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. <a href="remote-host.html#limits">The list</a>.</td>
 </tr>
 </tbody>
 </table>

@@ -649,7 +649,7 @@ public partial class WorkspaceWindow : Window
             return true;
         }
 
-        if (!await _vm.PromptSaveBeforeClose(this, "closing")) return false;
+        if (!await _vm.PromptSaveBeforeClose(this, "closing")) { _vm.FollowRemoteRuns(); return false; }
 
         _vm.OnCleanExit();
         _closingConfirmed = true;
