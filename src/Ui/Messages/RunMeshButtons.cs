@@ -24,7 +24,7 @@ internal sealed class RunMeshButtons
     private readonly Func<Task> _plot;
     private readonly Action<Action> _ui;
     private HostMeshFound? _found;
-    private bool _here, _over;
+    private bool _here, _over, _copying;
 
     public RunMeshButtons(string? host, Func<RemoteRunRecord?> record, Func<IMessageSink?> messages, Func<Task> plot, Action<Action> ui)
     {
@@ -54,7 +54,7 @@ internal sealed class RunMeshButtons
     public void There(HostMeshFound? found = null) => _ui(() =>
     {
         _found = found ?? _found;
-        if (_here || _over) return;
+        if (_here || _over || _copying) return;
         (Mesh.Label, Mesh.IsEnabled) = (Retrieve, true);
         Mesh.Tip = $"Copy the mesh from {_host} to this computer" + (_found is { } f ? $" ({Math.Max(0.1, f.Length / 1e6):0.#} MB)" : "");
     });
@@ -104,14 +104,16 @@ internal sealed class RunMeshButtons
     private async Task PressMeshAsync()
     {
         if (_here) { await _plot(); return; }
-        if (_record() is not { } record) return;
+        if (_copying || _record() is not { } record) return;
+        _copying = true;                 // an answer that arrives meanwhile does not offer it a second time
         (Mesh.IsEnabled, Mesh.Tip) = (false, $"Copying the mesh from {_host}…");
         var (found, why) = await Task.Run(() =>
         {
             if (HostMesh.Look(record, out var bad) is not { } at) return ((HostMeshFound?)null, bad?.Sentence ?? $"{_host} has no mesh of this run.");
             try { return (at, HostMesh.Bring(record, at, null, default)); }
-            catch (Exception e) when (e is IOException or RemoteRefusalException or InvalidOperationException) { return (at, e.Message); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or RemoteRefusalException or InvalidOperationException) { return (at, e.Message); }
         });
+        _copying = false;
         if (why is null) { Here(); return; }
         _messages()?.Warning($"The mesh was not copied from {_host}: {why.TrimEnd('.')}.");
         There(found);

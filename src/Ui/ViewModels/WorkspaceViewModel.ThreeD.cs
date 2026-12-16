@@ -640,9 +640,12 @@ public partial class WorkspaceViewModel
         }
         var (setup, fromCem, refusal) = c3d.RunSetupFor(setupName);
         if (setup is null) { Messages.Warning(refusal ?? "Nothing to simulate."); return; }
+        // Which setup this run is of, settled now: another may be the active one by the time the run ends or its mesh is asked for.
+        string? ran = setupName ?? c3d.ActiveSetupName;
+        string? ranCem = fromCem ? c3d.ExternalSetup?.Path : null;
         if (meshOnly && CircuitRF.Design.Em3d.Em3dRunService.MeshButtonRefusal(setup) is { } noMesh) { Messages.Warning(noMesh); return; }
         // brief-em3d-98 R-em3d98-7 — one line before replacing a complete, current result (the setup run, active or not).
-        if (!meshOnly && !fromCem && (setupName ?? c3d.ActiveSetupName) is { } embedded && !await ConfirmRerunAsync(c3d, embedded)) return;
+        if (!meshOnly && !fromCem && ran is { } embedded && !await ConfirmRerunAsync(c3d, embedded)) return;
         var document = c3d.RunDocument();
         string path = c3d.RunPath;
         string? cws = CurrentWorkspacePath;
@@ -651,36 +654,45 @@ public partial class WorkspaceViewModel
         var held = c3d.Source as CircuitRF.Ui.ThreeD.Hzn.HznDesignSource;
         string? resultsRootOverride = held is null ? null : CircuitRF.Design.Interchange.Hzn.HznEmergeRun.ResultsRoot(held.FilePath);
         var elaborator = held is null ? null : c3d.NewRunElaborator();
-        if (held?.Translation is { } translation && !fromCem && (setupName ?? c3d.ActiveSetupName) is { } chosen
+        if (held?.Translation is { } translation && !fromCem && ran is { } chosen
             && CircuitRF.Design.Interchange.Hzn.HznEmergeRun.UnusedNote(translation, translation.Provenance.Setups.GetValueOrDefault(chosen, chosen)) is { } unused)
             Messages.Info(unused, held.FilePath);
         // The panel whose Simulate/Cancel reflect the run: the setup editor when it shows this setup, else a transient one.
         var panel = c3d.SetupEditor?.ViewModel is { IsEmbedded: true } shown && !fromCem &&
                     C3dSetups.ForRun(shown.Working, path).Name == setup.Name
             ? shown : new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel(path, setup.Clone(), embedded: true);
-        bool ok = await RunEmSetupAsync(panel, setup, (s, control, root, place) => EmRunService.RunThreeDView(
-            s, document, path, cws, root, default, control, place.Cores, ConfirmEmMemory, fromCem,
-            device: CircuitRF.Ui.Layout.Em.EmPalaceDevicePreference.Preferred,
-            memoryCeilingBytes: place.MemoryCeiling,
-            emergeDevice: place.EmergeOn,
-            elaborator: elaborator,
-            target: fromCem ? place.Remote is null ? null : new EmRunTarget { Remote = place.Remote }
-                            : new EmRunTarget { SetupPath = held?.FilePath ?? path, EmbeddedSetup = setupName ?? c3d.ActiveSetupName, Remote = place.Remote }),
-            meshOnly, resultsRootOverride, plotMesh: () =>
-            {
-                string? shownSetup = fromCem ? null : setupName ?? c3d.ActiveSetupName;
-                if (held is null && File.Exists(path)) { ShowC3dMesh(path, shownSetup); return Task.CompletedTask; }
-                if (shownSetup is not null) c3d.SetActiveSetup(shownSetup);
-                c3d.Viewer.ShowMeshWhenAvailable = true;
-                c3d.Viewer.RefreshSolverOverlays();
-                return Task.CompletedTask;
-            });
-        if (ok && meshOnly && (setupName is null || setupName == c3d.ActiveSetupName)) c3d.Viewer.ShowMeshWhenAvailable = true;
-        // brief-em3d-98 R-em3d98-6 — whichever setup ran, and however it ended (a cancelled run's status changed too).
-        if (ok) c3d.RunFinished();
-        else c3d.RefreshSolveStatusNow();
-        // a thermal run's answer is its temperature field, which only the 3D view draws
-        if (ok && !meshOnly && setup.IsThermal && (setupName is null || setupName == c3d.ActiveSetupName)) c3d.ShowTemperatureAfterRun();
+        await RunAsync(here: false);
+
+        // A run answered with "Run Here" afterwards comes through here too, so the view is told of its results as of any other's.
+        async Task RunAsync(bool here)
+        {
+            bool ok = await RunEmSetupAsync(panel, setup, (s, control, root, place) => EmRunService.RunThreeDView(
+                s, document, path, cws, root, default, control, place.Cores, ConfirmEmMemory, fromCem,
+                device: CircuitRF.Ui.Layout.Em.EmPalaceDevicePreference.Preferred,
+                memoryCeilingBytes: place.MemoryCeiling,
+                emergeDevice: place.EmergeOn,
+                elaborator: elaborator,
+                target: fromCem ? place.Remote is null ? null : new EmRunTarget { Remote = place.Remote }
+                                : new EmRunTarget { SetupPath = held?.FilePath ?? path, EmbeddedSetup = ran, Remote = place.Remote }),
+                meshOnly, resultsRootOverride, here: here, runHere: () => RunAsync(here: true), plotMesh: () =>
+                {
+                    if (ranCem is not null) { ShowCemMesh(ranCem); return Task.CompletedTask; }
+                    if (held is null && File.Exists(path)) { ShowC3dMesh(path, ran); return Task.CompletedTask; }
+                    if (ran is not null) c3d.SetActiveSetup(ran);
+                    c3d.Viewer.ShowMeshWhenAvailable = true;
+                    c3d.Viewer.RefreshSolverOverlays();
+                    return Task.CompletedTask;
+                });
+            // The view open on it now: it may have been closed and opened again since.
+            var view = held is null && OpenC3dEditorFor(path) is { } open ? open : c3d;
+            bool active = ran == view.ActiveSetupName;
+            if (ok && meshOnly && active) view.Viewer.ShowMeshWhenAvailable = true;
+            // brief-em3d-98 R-em3d98-6 — whichever setup ran, and however it ended (a cancelled run's status changed too).
+            if (ok) view.RunFinished();
+            else view.RefreshSolveStatusNow();
+            // a thermal run's answer is its temperature field, which only the 3D view draws
+            if (ok && !meshOnly && setup.IsThermal && active) view.ShowTemperatureAfterRun();
+        }
     }
 
     /// <summary>Simulate ▸ Mesh Only: the 3D view's active setup. Refused with its reason, in Messages, on a setup with no Gmsh mesh.</summary>

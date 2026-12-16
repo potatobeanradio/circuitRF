@@ -31,10 +31,19 @@ public partial class WorkspaceViewModel
         return buttons;
     }
 
-    /// <summary>Whether the run left its mesh where a view can draw it.</summary>
-    private static bool MeshIsHere(EmSetupEditorViewModel vm, EmSetup setup, string resultsRoot)
-        => !(setup.Is3D || setup.IsThermal) ? vm.IsPlanarAnalysis
-         : HostMesh.RunDirectories(setup, resultsRoot) is var dirs && (dirs.Count == 0 || dirs.Any(d => File.Exists(Path.Combine(d, GmshGeoWriter.MeshFile))));
+    /// <summary>The mesh files in <paramref name="setup"/>'s run directories, each with what tells it from a later one.</summary>
+    internal static IReadOnlyDictionary<string, (DateTime Written, long Length)> MeshFiles(EmSetup setup, string resultsRoot)
+        => HostMesh.RunDirectories(setup, resultsRoot).Select(d => new FileInfo(Path.Combine(d, GmshGeoWriter.MeshFile))).Where(f => f.Exists)
+                   .ToDictionary(f => f.FullName, f => (f.LastWriteTimeUtc, f.Length));
+
+    /// <summary>Whether a 3D or thermal run that has ended left a mesh of its own here. An earlier run's, still there because this one stopped before
+    /// it meshed, is not. A run that makes a mesh here, uses the one that is here or copies it from its host says so itself
+    /// (<see cref="Engine.RunControl.MeshMade"/>): this is for one whose mesh came back among a host's results.</summary>
+    /// <param name="before">The mesh files there were when it started.</param>
+    /// <param name="takenUp">When a run taken up again was first started: its mesh may have been here before it was.</param>
+    internal static bool LeftAMesh(EmSetup setup, string resultsRoot, IReadOnlyDictionary<string, (DateTime Written, long Length)> before, DateTime? takenUp)
+        => HostMesh.RunDirectories(setup, resultsRoot).Count == 0
+           || MeshFiles(setup, resultsRoot).Any(f => !before.TryGetValue(f.Key, out var was) || was != f.Value || f.Value.Written > takenUp);
 
     private Task ShowMeshOfAsync(EmSetupEditorViewModel vm, EmSetup setup, RemoteRunRecord? taken)
         => taken is not null ? ShowMeshOfAsync(taken) : setup.Is3D || setup.IsThermal ? Shown(() => ShowCemMesh(vm.FilePath)) : ShowPlanarMeshAsync(vm);

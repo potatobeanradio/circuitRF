@@ -290,9 +290,11 @@ public sealed partial class C3dEditorViewModel
     /// <summary>R-em3d49-1c — Show 3D from a <c>.cem</c> pointing here: that <c>.cem</c> joins the list, read-only, active.</summary>
     public void ShowExternalSetup(string cemPath, EmSetup setup)
     {
+        string? was = IsExternalActive ? ActiveSetupName : null;
         ExternalSetup = (Path.GetFullPath(cemPath), setup);
         RebuildSetupItems();
         SetActiveSetup(ExternalItemName);
+        if (was == ExternalItemName) Viewer.SetRunSetup(ActiveRunSetup);      // active already: its mesh may be new all the same
         SelectedSetupItem = SetupItems.FirstOrDefault(i => i.IsExternal);
     }
 

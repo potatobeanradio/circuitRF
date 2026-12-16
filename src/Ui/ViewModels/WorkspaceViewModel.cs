@@ -9475,10 +9475,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     /// <param name="meshOnly">brief-dfr36-1 — the run's path as far as its mesh: <see cref="RunControl.MeshOnly"/>, and the outcome is the
     /// mesh's size and what a solve of it would need.</param>
+    /// <param name="runHere">What "Run Here" does on a run its host did not make, for a caller with more to do once a run ends.</param>
     private async Task<bool> RunEmSetupAsync(EmSetupEditorViewModel vm, EmSetup? runSetup,
                                              Func<EmSetup, RunControl, string, EmRunPlace, EmRunResult>? run, bool meshOnly = false,
                                              string? resultsRootOverride = null, CircuitRF.Design.Em3d.RemoteRunRequest? takenUp = null, bool here = false,
-                                             Func<Task>? plotMesh = null)
+                                             Func<Task>? plotMesh = null, Func<Task>? runHere = null)
     {
         var baseDir = CurrentWorkspacePath is { } cws
             ? Path.GetDirectoryName(cws)!
@@ -9558,8 +9559,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var where = new EmRunPlace(takenUp ?? (here ? null : RemoteFor(setup, meshOnly)));
 
         PlanarMeshReport? solving = null;
-        if (plotMesh is null && takenUp is null && !setup.Is3D && !thermal)
-            plotMesh = () =>
+        var plot = plotMesh;
+        if (plot is null && takenUp is null && !setup.Is3D && !thermal)
+            plot = () =>
             {
                 // While it solves, the mesh it solves; afterwards its result has brought the mesh, with the currents on it.
                 if (vm.IsRunning && solving is { } made && vm.PlanarMeshReport != made)
@@ -9569,8 +9571,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 }
                 return ShowPlanarMeshAsync(vm);
             };
-        var buttons = meshOnly ? null : MeshButtonsFor(vm, setup, where.Remote, plotMesh);
+        var buttons = meshOnly ? null : MeshButtonsFor(vm, setup, where.Remote, plot);
         if (buttons is not null) sweepLive.SetButtons(buttons.All);
+        var meshesBefore = MeshFiles(setup, resultsRoot);
         bool meshing = false;
         // A run by the host's own circuitRF says only its stage: the one after meshing is when there is a mesh to look for.
         void MeshStage(string stage)
@@ -9718,7 +9721,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 vm.StopIsCancel    = false;
                 // brief-em3d-28 R-em3d28-3b: a Palace run leaves a mesh; an open 3D view offers it now.
                 if (setup.Is3D || setup.IsThermal) Refresh3DViewOverlays(vm.FilePath);
-                buttons?.Over(MeshIsHere(vm, setup, resultsRoot));
+                buttons?.Over(setup.Is3D || thermal ? LeftAMesh(setup, resultsRoot, meshesBefore, takenUp?.Collect?.Started.UtcDateTime)
+                                                    : vm.IsPlanarAnalysis);
+                solving = null;          // this row's button, pressed during a later run, must not bring this run's mesh back
             }
         }
 
@@ -9727,7 +9732,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             stageLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — runs on this computer instead");
             sweepLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — not sent to {where.Remote.Host.Display}");
-            return await RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true);
+            return await RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true, plotMesh: plotMesh);
         }
 
         // ── A FAILED run: the error is the LAST line, and nothing follows it ───────────────────
@@ -9791,7 +9796,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
             if (where.Remote is { NotRun: true } && takenUp is null)
                 Messages.PostAction(MessageLevel.Info, $"{label} '{setup.Name}' was not run on {where.Remote.Host.Display}.", "Run Here",
-                                    () => RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true));
+                                    runHere ?? (() => RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true, plotMesh: plotMesh)));
             return false;
         }
 

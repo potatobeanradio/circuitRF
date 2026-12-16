@@ -49,6 +49,27 @@ public sealed class MeshBeforeSolveTests : IDisposable
         Assert.Contains("mesh-only pass", viewer.MeshTip, StringComparison.Ordinal);
     }
 
+    /// <summary>A .cem on a 3D view that is open on that .cem already: the mesh its run has just made is shown when asked for.</summary>
+    [Fact]
+    public void TheMeshOfACemAlreadyShown_IsShownWhenAskedFor()
+    {
+        string path = Path.Combine(_root, "m.c3d"), cem = Path.Combine(_root, "P.cem");
+        C3dPersistence.SaveToFile(path, new C3dDocument());
+        using var c3d = new C3dEditorViewModel(path, C3dPersistence.LoadFromFile(path), () => new RecordingBackend(), () => null, a => a())
+        {
+            ResultsRootProvider = () => _root,
+        };
+        var setup = new EmSetup { Name = "P", Solver3D = Em3dSolverId.Palace };
+        c3d.ShowExternalSetup(cem, setup);
+        string dir = Em3dRunService.RunDirectory(_root, setup, Em3dSolverId.Palace);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, GmshGeoWriter.MeshFile), "");
+
+        c3d.Viewer.ShowMeshWhenAvailable = true;          // as OpenOrActivate3DView does for Plot Mesh
+        c3d.ShowExternalSetup(cem, setup);
+        Assert.True(c3d.Viewer.ShowMesh);
+    }
+
     /// <summary>Moving the clip plane never moves the mesh's plane, nor the reverse; the mesh's plane cuts the solids only while the clip
     /// plane is off, and a field's slice stays on the clip plane throughout.</summary>
     [Fact]

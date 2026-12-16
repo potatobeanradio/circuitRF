@@ -43632,3 +43632,19 @@ and it is put in the layout only when asked for: adopting it at once opened the 
 
 `WorkspaceViewModel.ZoomToFit` switches on the kind of document, and a kind it does not list fell into the sentence for none at all. A Data Display now runs its own Fit All. Any other
 kind is told the command does not apply to it. Gate: `DataDisplayZoomToFitTests`.
+
+## Plot Mesh and "Run Here": which view, and which setup (2026-12-15)
+
+- **A run started again with "Run Here" forgot which view its mesh opens in.** Both restarts in `RunEmSetupAsync` dropped `plotMesh`, and the fallback took a `.c3d` for a `.cem`.
+- **A `.cem` on a 3D view already open on it did not show a new mesh.** `SetActiveSetup` returns when nothing changes, and only a change read the run's folder again.
+  `ShowExternalSetup` now reads it in that case too. The setup's Mesh button goes the same way.
+- **Retrieve Mesh came back on while the mesh was being copied**, when Job Status or the look after meshing answered meanwhile, and a folder that could not be written left it off for good.
+- **An earlier planar run's button, pressed during a later run, put the earlier mesh in the layout.** A run's mesh is let go when it ends.
+- **A 3D view's run read which setup it was of when it ended, and when its button was pressed**, so choosing another setup meanwhile showed that one's mesh. `RunC3dSetupAsync` settles it
+  at the start. A run from a `.cem` opens its mesh through that `.cem`.
+- **A run made by "Run Here" did not tell its 3D view it had ended**: the button started `RunEmSetupAsync` alone, without what `RunC3dSetupAsync` does afterwards. It now takes the caller's
+  own way to run again (`runHere`). The view told is the one open on the file then, which may not be the one the run was started from.
+- **A run that stopped before it meshed offered the mesh an earlier run had left.** The button is on at the end only for a mesh this run made, used or brought back. A run by the host's own
+  circuitRF brings its mesh among its results and says nothing of it, so the files before and after are compared (`LeftAMesh`).
+
+Gates: `HostMeshButtonsTests`, `MeshBeforeSolveTests.TheMeshOfACemAlreadyShown_IsShownWhenAskedFor`.
