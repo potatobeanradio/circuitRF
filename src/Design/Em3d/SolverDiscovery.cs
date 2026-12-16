@@ -422,7 +422,7 @@ public sealed partial class SolverDiscovery
         InstalledOnly       = installedOnly;
         _versionTimeout     = tool == SolverTool.Emerge ? EmergeSolver.ProbeTimeout : VersionTimeout;
         // brief-em3d-26 — on Windows, Palace is also looked for inside the Linux subsystem.
-        Subsystem           = tool == SolverTool.Palace && OperatingSystem.IsWindows() ? new Wsl.WslExe() : null;
+        Subsystem           = tool == SolverTool.Palace && Wsl.WslExe.Possible ? new Wsl.WslExe() : null;
     }
 
     public SolverTool Tool { get; }

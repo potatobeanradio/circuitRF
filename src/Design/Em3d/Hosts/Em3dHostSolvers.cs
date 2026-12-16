@@ -38,13 +38,15 @@ public static class Em3dHostSolvers
     internal static IReadOnlyList<RemoteCheckItem> Items(SshSession? session)
     {
         bool windows = session is null ? OperatingSystem.IsWindows() : Remote.Hosted.HostedLine.Is(session.Host);
-        // A Windows host runs no Palace, and has circuitRF, which is enough for circuits and planar EM.
-        var found = (session is null ? CheckHere() : Check(session)).Where(r => !windows || r.Tool != SolverTool.Palace).ToList();
+        // A Windows host has circuitRF, which is enough for circuits and planar EM, so it needs none of these.
+        var found = session is null ? CheckHere() : Check(session);
         bool any = found.Any(r => r.Proceeds && r.Tool != SolverTool.Gmsh);
         bool circuitRf = session is null || Remote.Hosted.HostedLine.Is(session.Host) || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
         return [.. found.Select(r => r.Proceeds
             ? new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Ok, $"{Line(r)} at {r.Installation!.Path}.")
-            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? "Not found. Without it the mesh of a thermal or a Palace run is made on the sender's computer and sent." : "Not found." : r.Refusal ?? "It cannot be used.",
+            : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? windows ? "Not found. A Palace run needs it there. The mesh of a thermal run is made on the sender's computer without it, and sent."
+                                                               : "Not found. Without it the mesh of a thermal or a Palace run is made on the sender's computer and sent."
+                                                               : windows && r.Tool == SolverTool.Palace ? r.Refusal ?? "Not found." : "Not found." : r.Refusal ?? "It cannot be used.",
                                   circuitRf ? $"circuitrf solver install {Install.SolverHomes.ToolId(r.Tool)} --yes"
                                             : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && !windows && r.Tool != SolverTool.Gmsh))];
     }

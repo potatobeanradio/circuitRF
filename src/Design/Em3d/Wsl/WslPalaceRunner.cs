@@ -339,6 +339,7 @@ internal sealed class WslPalaceRunner(WslSession session, string linuxHome, stri
         var psi = session.Wsl.StartInfo(session.Arguments(
             WslProcessGroup.Wrap(pidFile, ["env", "OMP_NUM_THREADS=1", .. argv]), linuxCwd));
         PalaceRun.CountPalace();
+        using var noted = Remote.Hosted.HostedSubsystem.Note(session.Distribution, pidFile, plan.LinuxRunDirectory);
         return PalaceRun.RunProcess(psi, logPath, Em3dProcessKind.Solver, control, ct, watch,
                                     kill: _ => WslProcessGroup.Stop(session, pidFile, Grace), sampleMemory: false);
     }

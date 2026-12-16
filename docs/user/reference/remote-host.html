@@ -69,7 +69,7 @@ nproc; free -g     # on a Mac: sysctl -n hw.physicalcpu hw.memsize
 <p><strong>A Mac must be awake when a run is sent to it.</strong> While a run is going, circuitRF keeps it awake. In System Settings ▸ Energy, turn on
 <em>Prevent automatic sleeping when the display is off</em>.</p>
 <h3 id="windows">On Windows</h3>
-<p>A Windows host runs everything but Palace: circuits, planar EM, thermal, and 3D EM with EMerge or openEMS. It needs two things:</p>
+<p>A Windows host runs circuits, planar EM, thermal, and 3D EM with EMerge, openEMS or <a href="#windows-palace">Palace</a>. It needs two things:</p>
 <ol>
 <li><strong>circuitRF</strong>, installed as usual. It does there what the tools below do on Linux, so nothing else is needed for circuits and planar EM.</li>
 <li><strong>The SSH server</strong>, once, in an administrator's PowerShell:</li>
@@ -83,6 +83,21 @@ Start-Service sshd
 <p>Install the solvers there with <code>circuitrf solver install</code>, or in that computer's Settings ▸ Solvers. The limits are in <code>%USERPROFILE%\.config\circuitrf\host.conf</code>,
 and an administrator's in <code>%ProgramData%\circuitrf\host.conf</code>. Folder names in it are written with a drive: <code>work_folder = D:/runs</code>.</p>
 <p>A 3D EM run is sent whole, from a saved 3D view or EM setup.</p>
+<h3 id="windows-palace">Palace on a Windows host</h3>
+<p>Palace is a Linux program, so on Windows it runs in the Linux subsystem (WSL 2). Besides the two things above, the host needs:</p>
+<ul>
+<li><strong>Palace in the subsystem of the account that is signed in to.</strong> Windows gives each account its own Linux distributions, so each person who
+sends Palace runs needs it in theirs. Sign in to Windows as that account and follow <a href="palace-windows.html">Installing Palace on Windows</a>.</li>
+<li><strong>Gmsh</strong>, installed on Windows itself: <code>circuitrf solver install gmsh --yes</code>. The mesh is made there.</li>
+<li><strong>A current WSL.</strong> Older ones do not start from an SSH login. <code>wsl --update</code>, run at that computer, brings it up to date.</li>
+<li><strong>circuitRF there as new as this page.</strong> An older one is refused for Palace, because it could not stop a run.</li>
+</ul>
+<p>The subsystem gets about half of the computer's memory unless <code>.wslconfig</code> says otherwise, and a run larger than that is refused.
+<a href="em-setup.html#palace-windows">Palace on Windows</a> explains how to give it more.</p>
+<p>Check, from the other computer:</p>
+<pre><code>ssh alex@winbox &quot;wsl.exe -- uname -a&quot;          # Linux winbox …
+circuitrf solver list --host alex@winbox       # Palace: found
+</code></pre>
 <h2 id="tools">Standard tools</h2>
 <p><code>flock</code>, <code>setsid</code>, <code>free</code>, <code>ps</code>, <code>awk</code>, <code>tar</code> and <code>df</code>. Almost every distribution has them already.</p>
 <pre><code>sudo apt-get install util-linux procps tar       # Debian, Ubuntu
@@ -127,7 +142,7 @@ circuitrf solver install openems --yes
 <pre><code>export CIRCUITRF_PALACE=/opt/palace/bin/palace
 </code></pre>
 <p><strong>Gmsh</strong> makes the mesh of a Palace or a thermal run on the host, where it need not be copied. Without Gmsh here, that mesh is made on the sender's computer,
-which then needs it, and is sent. A thermal run that takes its currents from a circuit always needs Gmsh on the host.</p>
+which then needs it, and is sent. A Palace run on a Windows host always needs Gmsh there. A thermal run that takes its currents from a circuit always needs Gmsh on the host.</p>
 <p>Check: <code>circuitrf solver list --host you@lab-box</code>, from the other computer.</p>
 <h2 id="circuitrf">circuitRF</h2>
 <p>Circuit simulation, the Optimizer, Yield, planar EM and thermal are solved by circuitRF itself, so they need it on the host. A 3D EM run does not, but

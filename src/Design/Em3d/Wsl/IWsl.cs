@@ -52,14 +52,33 @@ public sealed class WslExe : IWsl
     /// Store on Windows 10). The older <c>\\wsl$</c> spelling names the same share.</summary>
     public const string SharePrefix = @"\\wsl.localhost\";
 
+    private static string Exe => Named ?? (Login && File.Exists(Installed) ? Installed : System32);
+
+    /// <summary>Names the program to run in place of wsl.exe. On a computer without Windows, its Linux paths are that computer's own.</summary>
+    public const string Variable = "CIRCUITRF_WSL";
+
+    private static string? Named => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } n ? n : null;
+
+    /// <summary>Set where this process was started through a login from another computer, or by one that was.</summary>
+    internal static bool InLogin { get; set; }
+
+    private static bool Login => InLogin || Environment.GetEnvironmentVariable(Remote.RemoteSettings.Hosted) is { Length: > 0 };
+
+    // Outside a desktop session, as in an SSH login, the one in System32 may not reach an installed WSL; the installed program itself does.
+    private static string Installed => Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") is { Length: > 0 } p ? p
+        : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WSL", "wsl.exe");
+
+    /// <summary>Whether this computer can have a Linux subsystem at all.</summary>
+    internal static bool Possible => OperatingSystem.IsWindows() || Named is not null;
+
     // wsl.exe exists only in the 64-bit System32. A 32-bit process (the x86 build) asking for System32 is
     // redirected to SysWOW64, which has none, so the subsystem read as "not enabled" on a computer where it
     // is; Sysnative is the alias such a process reaches the real System32 through.
-    private static string Exe => Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess
+    private static string System32 => Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Sysnative", "wsl.exe")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wsl.exe");
 
-    public bool Available => OperatingSystem.IsWindows() && File.Exists(Exe);
+    public bool Available => Possible && File.Exists(Exe);
 
     public ProcessStartInfo StartInfo(IReadOnlyList<string> arguments)
     {
@@ -107,7 +126,8 @@ public sealed class WslExe : IWsl
         }
     }
 
-    public string WindowsPath(string distribution, string linuxPath) => WslPaths.ToWindows(distribution, linuxPath);
+    public string WindowsPath(string distribution, string linuxPath)
+        => OperatingSystem.IsWindows() ? WslPaths.ToWindows(distribution, linuxPath) : linuxPath;
 }
 
 /// <summary>How wsl.exe's own output is decoded.</summary>

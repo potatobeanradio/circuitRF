@@ -479,7 +479,12 @@ public sealed record Em3dMemoryScope(long Bytes, string Owner, Func<long, Em3dSc
 
     /// <summary><paramref name="scope"/>, held to the host's limit where the run was sent here: a Linux subsystem there may have more.</summary>
     public static Em3dMemoryScope? Held(Em3dMemoryScope? scope)
-        => Hosted is not { } host ? scope : scope is null || host.Bytes < scope.Bytes ? host : scope with { Firm = true };
+        => Hosted is not { } host ? scope : scope is null || host.Bytes < scope.Bytes ? host : scope with
+        {
+            Firm = true,
+            // It is read on another computer, where the file it names is not.
+            Remedy = e => scope.Remedy?.Invoke(e) is { } r ? new(r.Text.Replace("this computer", "that computer"), null) : null,
+        };
 }
 
 /// <summary>What <see cref="Em3dMemoryScope.Remedy"/> says, and the file it names (null when it names none).</summary>

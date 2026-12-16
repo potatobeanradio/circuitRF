@@ -46,7 +46,7 @@ nproc; free -g     # on a Mac: sysctl -n hw.physicalcpu hw.memsize
 
 ### On Windows {#windows}
 
-A Windows host runs everything but Palace: circuits, planar EM, thermal, and 3D EM with EMerge or openEMS. It needs two things:
+A Windows host runs circuits, planar EM, thermal, and 3D EM with EMerge, openEMS or [Palace](#windows-palace). It needs two things:
 
 1. **circuitRF**, installed as usual. It does there what the tools below do on Linux, so nothing else is needed for circuits and planar EM.
 2. **The SSH server**, once, in an administrator's PowerShell:
@@ -64,6 +64,26 @@ Install the solvers there with `circuitrf solver install`, or in that computer's
 and an administrator's in `%ProgramData%\circuitrf\host.conf`. Folder names in it are written with a drive: `work_folder = D:/runs`.
 
 A 3D EM run is sent whole, from a saved 3D view or EM setup.
+
+### Palace on a Windows host {#windows-palace}
+
+Palace is a Linux program, so on Windows it runs in the Linux subsystem (WSL 2). Besides the two things above, the host needs:
+
+- **Palace in the subsystem of the account that is signed in to.** Windows gives each account its own Linux distributions, so each person who
+  sends Palace runs needs it in theirs. Sign in to Windows as that account and follow {{anchor: palace-windows.html|Installing Palace on Windows}}.
+- **Gmsh**, installed on Windows itself: `circuitrf solver install gmsh --yes`. The mesh is made there.
+- **A current WSL.** Older ones do not start from an SSH login. `wsl --update`, run at that computer, brings it up to date.
+- **circuitRF there as new as this page.** An older one is refused for Palace, because it could not stop a run.
+
+The subsystem gets about half of the computer's memory unless `.wslconfig` says otherwise, and a run larger than that is refused.
+[Palace on Windows](em-setup.html#palace-windows) explains how to give it more.
+
+Check, from the other computer:
+
+```
+ssh alex@winbox "wsl.exe -- uname -a"          # Linux winbox …
+circuitrf solver list --host alex@winbox       # Palace: found
+```
 
 ## Standard tools {#tools}
 
@@ -141,7 +161,7 @@ export CIRCUITRF_PALACE=/opt/palace/bin/palace
 ```
 
 **Gmsh** makes the mesh of a Palace or a thermal run on the host, where it need not be copied. Without Gmsh here, that mesh is made on the sender's computer,
-which then needs it, and is sent. A thermal run that takes its currents from a circuit always needs Gmsh on the host.
+which then needs it, and is sent. A Palace run on a Windows host always needs Gmsh there. A thermal run that takes its currents from a circuit always needs Gmsh on the host.
 
 Check: `circuitrf solver list --host you@lab-box`, from the other computer.
 

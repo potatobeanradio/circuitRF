@@ -13,7 +13,8 @@ using CircuitRF.Engine.Em3d;
 namespace CircuitRF.Design.Remote.Hosted;
 
 /// <summary>One solver as the host's own circuitRF finds it.</summary>
-internal sealed record HostedSolver(string Name, string? Path, string? Version, string? Companion, string? Release, string? Refusal, string? Warning);
+/// <param name="Distribution">The Linux subsystem distribution it is in. A circuitRF that does not say it cannot stop a solve there.</param>
+internal sealed record HostedSolver(string Name, string? Path, string? Version, string? Companion, string? Release, string? Refusal, string? Warning, string? Distribution = null, IReadOnlyList<string>? Tried = null);
 
 public static class HostedCommands
 {
@@ -41,6 +42,7 @@ public static class HostedCommands
     public static int Run(string word)
     {
         if (HostedCall.Unpack(word) is not { Argv.Count: > 0 } call) return Fail("That is not a command of circuitRF's.", 64);
+        Em3d.Wsl.WslExe.InLogin = true;
         if (call.Marker.Length > 0) { Say(Out, "\n" + call.Marker); Say(Error, "\n" + call.Marker); }
         try
         {
@@ -325,7 +327,7 @@ public static class HostedCommands
     {
         var tool = Enum.Parse<SolverTool>(a[0]);
         var r = SolverDiscovery.For(tool).Check(a.Skip(1).Select(Enum.Parse<SolverCapability>).ToHashSet());
-        Say(JsonSerializer.Serialize(new HostedSolver(r.Name, r.Installation?.Path, r.Installation?.Version, r.Installation?.Companion, r.Installation?.Release, r.Refusal, r.Warning)));
+        Say(JsonSerializer.Serialize(new HostedSolver(r.Name, r.Installation?.Path, r.Installation?.Version, r.Installation?.Companion, r.Installation?.Release, r.Refusal, r.Warning, r.Installation?.Distribution, r.Rejected)));
         return 0;
     }
 
@@ -425,7 +427,11 @@ public static class HostedCommands
             Wait(30, () => !HostedFiles.Held(j + "/alive"));
         }
         if (HostedFiles.Read(j + "/boot") == HostedSystem.Boot())
-            foreach (string s in Steps(j)) if (File.Exists(s + "/group") && !File.Exists(s + "/code")) HostedSystem.Stop(s + "/group");
+            foreach (string s in Steps(j))
+            {
+                if (File.Exists(s + "/group") && !File.Exists(s + "/code")) HostedSystem.Stop(s + "/group");
+                HostedSubsystem.Stop(s);
+            }
         return HostedFiles.Remove(j) ? 0 : Fail($"{j} could not be removed: a program there still uses it.");
     }
 

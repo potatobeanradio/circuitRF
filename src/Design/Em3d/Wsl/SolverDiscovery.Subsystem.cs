@@ -81,16 +81,21 @@ public sealed partial class SolverDiscovery
     {
         string host = session.Host.Display;
         SolverReadiness No(string why) => new(Tool, Name, null, [], [], why);
-        if (Tool == SolverTool.Palace) return No($"Palace runs on Linux and macOS, and {host} runs Windows. Choose EMerge or openEMS for this setup, or another host.");
-        // Asked once a connection: looking starts each program to ask its version.
+        // Asked once a connection: looking starts each program to ask its version, and the Linux subsystem for Palace.
         string key = Tool + ":" + string.Join(",", required.Order());
-        var asked = session.Answers.GetOrAdd(key, _ => session.Run(["solvers", Tool.ToString(), .. required.Order().Select(c => c.ToString())], timeout: TimeSpan.FromMinutes(3)).Text);
+        var asked = session.Answers.GetOrAdd(key, _ => session.Run(["solvers", Tool.ToString(), .. required.Order().Select(c => c.ToString())], timeout: TimeSpan.FromMinutes(5)).Text);
         Remote.Hosted.HostedSolver? r = null;
         try { r = System.Text.Json.JsonSerializer.Deserialize<Remote.Hosted.HostedSolver>(asked); }
         catch (System.Text.Json.JsonException) { session.Answers.TryRemove(key, out _); }
         if (r is null) return No($"{host} did not say whether it has {Name}.");
+        if (r.Path is null && Tool == SolverTool.Palace)
+            return No($"Palace was not found on {host}, which runs Windows: it is looked for in the Linux subsystem (WSL 2) of the account you sign in to there. " +
+                      $"In that account, run 'circuitrf solver install {Install.SolverHomes.ToolId(Tool)}'." +
+                      (r.Tried is { Count: > 0 } tried ? $" Tried there: {string.Join("; ", tried.Select(t => t.TrimEnd('.')))}." : ""));
+        if (r is { Path: { } linux, Distribution: null } && linux.StartsWith('/') && Tool == SolverTool.Palace)
+            return No($"The circuitRF on {host} is too old to run Palace for another computer. Install circuitRF {Remote.HostApp.Here} there.");
         var there = r.Path is null ? null
-            : new SolverInstallation(Tool, r.Path, r.Version ?? "", r.Companion, "", SolverHowFound.Path, $"found by circuitRF on {host}", r.Release) { Host = session.Host };
+            : new SolverInstallation(Tool, r.Path, r.Version ?? "", r.Companion, "", SolverHowFound.Path, $"found by circuitRF on {host}" + (r.Distribution is { } d ? $" in its Linux subsystem distribution '{d}'" : ""), r.Release) { Host = session.Host };
         return new(Tool, Name, there, [], [], r.Refusal is null ? null : $"On {host}: {r.Refusal}", r.Warning);
     }
 

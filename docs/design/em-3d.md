@@ -1195,7 +1195,7 @@ Linux workstation or a cluster has the full Palace, including multi-node MPI, wi
 locally at all. circuitRF holds no credential for it, on the terms `history`'s network operations
 already follow: it uses whatever SSH is configured with, and a prompt is a refusal, not a hang.
 
-*Built in brief-em3d-145* for Palace, EMerge and openEMS. One host is one computer running Linux, macOS or Windows (all but Palace); a cluster's scheduler and multi-node MPI
+*Built in brief-em3d-145* for Palace, EMerge and openEMS. One host is one computer running Linux, macOS or Windows (Palace there in its Linux subsystem, driven by its own circuitRF); a cluster's scheduler and multi-node MPI
 are not built.
 
 - **Two parts.** `src/Design/Remote/` is the transport, the host's limits, its queue and the jobs on it, and names no solver.

@@ -34803,6 +34803,21 @@ Facts and their evidence are in `docs/design/abl-interchange.md`. What was learn
 Not tried on a real Windows computer: the PowerShell line, the two ways out of the job object, and the memory and process counts. The tests run the same commands on a fake
 Windows host, with a shell that knows no `sh`.
 
+### Palace on a Windows host (2026-12-16)
+
+The host's own circuitRF makes the whole run, so it finds and drives the Palace in its Linux subsystem as it does for a run started there. What a supervised run added:
+
+- **Ending the Windows programs leaves Palace running.** The supervisor kills the run's process tree, and the Linux processes `wsl.exe` started are not in it. The run notes each
+  solve (distribution, pid file, staging folder) in `steps/<step>/subsystem`, which the supervisor names in `CIRCUITRF_HOST_SUBSYSTEM`; however a step ends, the supervisor stops what is
+  still noted there and removes its staging folder. `lost` does the same for a supervisor that is gone.
+- **Their memory is not in the tree either**, so a Palace run would have shown almost none and taught the host's history that figure. It is `ps -s <session>` inside, asked every 5 s off the loop.
+- **An older circuitRF on the host answers for Palace too, but cannot stop it.** Only one that names the distribution in its answer is sent a Palace run.
+- **`System32\wsl.exe` may not reach an installed WSL from session 0**, where an SSH login runs (microsoft/WSL issue 9231); `Program Files\WSL\wsl.exe` does. Work started through a login uses
+  that one where it is there.
+- `CIRCUITRF_WSL` names a stand-in for `wsl.exe`, also on a computer without Windows. The tests' stand-in lets what it started outlive it, as the real one does.
+
+Not tried on a real Windows computer: `wsl.exe` and the `\\wsl.localhost` share from an SSH login and from a program that has left it.
+
 ## A host is another computer: its memory limit, its files and its questions (review of brief-em3d-145 and 146, 2026-12-15)
 
 - **A whole 3D run was accepted past the host's memory.** It was sent with `force`, since nobody can answer a question there, and `force` also lifts every refusal. The estimate made

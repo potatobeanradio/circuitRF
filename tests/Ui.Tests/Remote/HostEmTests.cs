@@ -263,16 +263,7 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
     [Trait("Category", "Benchmark")]
     public void A3DRun_IsMadeWholeOnTheHost_OrStepByStep_AndSaysWhich()
     {
-        EmRunResult Run(string cem, FakeHost? fake)
-        {
-            string ws = Path.GetDirectoryName(cem)!;
-            var setup = EmSetupPersistence.LoadFromFile(cem);
-            var source = EmSetupResolver.Resolve(cem, setup.LayoutRef, Path.Combine(ws, ".cws"), new TechnologyCache()).Source;
-            var r = EmRunService.Run(setup, source, Path.Combine(ws, "results"), default, null, maxCores: 2,
-                                     target: new() { SetupPath = cem, Remote = fake is null ? null : new(fake.Host) { Work = RemoteWork.Em3d } });
-            foreach (string n in (r.Notes ?? []).Concat(r.Warnings).Append(r.Error ?? "")) o.WriteLine(n);
-            return r;
-        }
+        EmRunResult Run(string cem, FakeHost? fake) => Whole(cem, fake);
         string palace = SolverDiscovery.For(SolverTool.Palace).Find(out _)!.Path, gmsh = Gmsh!;
         var here = Run(PalaceBackendTests.SmallWorkspace(_root, "here"), null);
         Assert.Equal(EmRunStatus.Ok, here.Status);
@@ -300,6 +291,84 @@ public sealed class HostEmTests(ITestOutputHelper o) : IDisposable
             Assert.Equal(EmRunStatus.Refused, large.Status);
             Assert.Empty(Directory.GetDirectories(Path.Combine(fake.Home, ".circuitrf", "runs")));
         }
+        using (var fake = new FakeHost(solversHere: false, windows: true))
+        {
+            Subsystem(fake, palace, gmsh);
+            var whole = Run(PalaceBackendTests.SmallWorkspace(_root, "windows"), fake);
+            Assert.True(whole.Status == EmRunStatus.Ok, whole.Error);
+            Assert.Contains(whole.Notes!, n => n.Contains("the Linux subsystem distribution 'Ubuntu'"));
+            Assert.Equal(RemotePalaceTests.Numbers(here.SnpPath!), RemotePalaceTests.Numbers(whole.SnpPath!));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(fake.Home, ".circuitrf", "runs")));
+        }
+    }
+
+    private EmRunResult Whole(string cem, FakeHost? fake, RunControl? control = null)
+    {
+        string ws = Path.GetDirectoryName(cem)!;
+        var setup = EmSetupPersistence.LoadFromFile(cem);
+        var source = EmSetupResolver.Resolve(cem, setup.LayoutRef, Path.Combine(ws, ".cws"), new TechnologyCache()).Source;
+        var r = EmRunService.Run(setup, source, Path.Combine(ws, "results"), control?.Token ?? default, control, maxCores: 2,
+                                 target: new() { SetupPath = cem, Remote = fake is null ? null : new(fake.Host) { Work = RemoteWork.Em3d } });
+        foreach (string n in (r.Notes ?? []).Concat(r.Warnings).Append(r.Error ?? "")) o.WriteLine(n);
+        return r;
+    }
+
+    /// <summary>Gives a Windows host circuitRF, Gmsh, and a Linux subsystem with Palace in it.</summary>
+    private static void Subsystem(FakeHost fake, string palace, string gmsh)
+    {
+        HostCircuitTests.Install(fake);
+        fake.Profile("CIRCUITRF_GMSH", gmsh);
+        fake.Profile("CRF_FAKE_WSL_PALACE", palace);
+        fake.Profile(CircuitRF.Design.Em3d.Wsl.WslExe.Variable, Path.Combine(fake.Root, "bin", "wsl"));
+    }
+
+    /// <summary>On a Windows host Palace runs in the Linux subsystem, where the end of the Windows program that started it does not reach: its memory
+    /// is counted there, and a stop ends it there. Without one, the run is refused with what to install.</summary>
+    [PalaceFact]
+    [Trait("Category", "Benchmark")]
+    public void PalaceOnAWindowsHost_IsCountedAndStopped_InItsLinuxSubsystem()
+    {
+        string palace = SolverDiscovery.For(SolverTool.Palace).Find(out _)!.Path, cem = PalaceBackendTests.SmallWorkspace(_root, "stopped");
+        using var fake = new FakeHost(solversHere: false, windows: true);
+        HostCircuitTests.Install(fake);
+        fake.Profile("CIRCUITRF_GMSH", Gmsh!);
+        string none = Whole(cem, fake).Error!;
+        Assert.Contains("circuitrf solver install palace", none);
+        Subsystem(fake, palace, Gmsh!);
+
+        string runs = Path.Combine(fake.Home, ".circuitrf", "runs");
+        using var stop = new CancellationTokenSource();
+        int group = 0;
+        long used = 0;
+        Environment.SetEnvironmentVariable(CircuitRF.Design.Em3d.Wsl.WslExe.Variable, Path.Combine(fake.Root, "bin", "wsl"));
+        try
+        {
+            var run = Whole(cem, fake, new RunControl
+            {
+                Token = stop.Token, MinReportIntervalMs = 0,
+                Progress = new RemotePalaceTests.Immediate(_ =>
+                {
+                    if (stop.IsCancellationRequested || !Directory.Exists(runs)) return;
+                    if (Directory.GetFiles(runs, CircuitRF.Design.Em3d.Wsl.WslPalaceRunner.PidFile, SearchOption.AllDirectories) is not [var pid]) return;
+                    string step = Path.GetDirectoryName(Directory.GetDirectories(runs, "subsystem", SearchOption.AllDirectories).Single())!;
+                    FakeHost.Until(() => (used = CircuitRF.Design.Remote.Hosted.HostedSubsystem.UsedKb(step)) > 20_000, 10);
+                    group = int.Parse(File.ReadAllText(pid));
+                    stop.Cancel();
+                }),
+            });
+            Assert.Equal(EmRunStatus.Cancelled, run.Status);
+        }
+        finally { Environment.SetEnvironmentVariable(CircuitRF.Design.Em3d.Wsl.WslExe.Variable, null); }
+        Assert.True(used > 20_000, $"{used} KB");
+        Assert.True(group > 1);
+        bool Alive()
+        {
+            using var kill = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/kill", ["-0", "--", "-" + group]) { RedirectStandardError = true })!;
+            kill.WaitForExit();
+            return kill.ExitCode == 0;
+        }
+        Assert.True(FakeHost.Until(() => !Alive(), 3));
+        Assert.True(FakeHost.Until(() => Directory.GetDirectories(runs).Length == 0), string.Join("\n", Directory.GetDirectories(runs)));
     }
 
     /// <summary>The circuitRF a run was sent to holds it to that computer's limit itself, with nobody there to ask: the estimate made before it was

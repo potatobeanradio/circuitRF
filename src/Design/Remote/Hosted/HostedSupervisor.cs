@@ -11,7 +11,8 @@ internal sealed class HostedSupervisor(string job)
 {
     private FileStream? _alive, _ticketLock;
     private string _queue = "", _kind = "", _what = "";
-    private long _memory, _seconds, _size, _used, _peak, _left, _started, _finished;
+    private long _memory, _seconds, _size, _used, _peak, _left, _started, _finished, _asked, _linuxKb;
+    private Task<long> _linux = Task.FromResult(0L);
     private int _cores, _done;
     private int? _number;
     private readonly List<string> _want = [];
@@ -203,14 +204,14 @@ internal sealed class HostedSupervisor(string job)
         foreach (string old in new[] { "/exit", "/code", "/group" }) HostedFiles.Remove(s + old);
         HostedFiles.Remove(_folder + "/ABORT");
         long began = Now, ticks = 0;
-        (_kill, _peak, _used) = (false, 0, 0);
+        (_kill, _peak, _used, _linux, _linuxKb, _asked) = (false, 0, 0, Task.FromResult(0L), 0, began);
         var (total, _) = HostedSystem.Memory();
         long floor = Math.Clamp(total / 50, 131072, 1953125);
         string why = "-", detail = "";
         int code;
         using var output = new FileStream(s + "/out", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         Process p;
-        try { p = Start(call, _folder); }
+        try { p = Start(call, _folder, HostedSubsystem.Folder(s)); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             output.Write(System.Text.Encoding.UTF8.GetBytes($"The program did not start: {e.Message}\n"));
@@ -236,7 +237,7 @@ internal sealed class HostedSupervisor(string job)
                 ticks++;
                 if (_stop) why = "stop";
                 else if (_kill) why = "kill";
-                else if (ticks % 2 == 0) (why, detail) = Over(p, floor, began);
+                else if (ticks % 2 == 0) (why, detail) = Over(p, s, floor, began);
                 if (ticks % 10 == 0) Ticket();
                 if (why == "-") continue;
                 HostedSystem.Stop(p);
@@ -244,6 +245,8 @@ internal sealed class HostedSupervisor(string job)
                 break;
             }
             HostedSystem.StayAwake(false);
+            // However it ended: what it had going in the Linux subsystem does not end with it.
+            HostedSubsystem.Stop(s);
             // A program it left behind may hold the streams open after it.
             said.Wait(TimeSpan.FromSeconds(5));
             code = p.HasExited ? p.ExitCode : -1;
@@ -272,9 +275,12 @@ internal sealed class HostedSupervisor(string job)
     }
 
     /// <summary>What ends a running step: the memory, the disk, or nobody asking after it.</summary>
-    private (string Why, string Detail) Over(Process p, long floor, long began)
+    private (string Why, string Detail) Over(Process p, string step, long floor, long began)
     {
-        _used = HostedSystem.UsedKb(p);
+        // The Linux subsystem is asked through a program of its own, so not at every look, and nothing waits for the answer.
+        if (_linux.IsCompletedSuccessfully) _linuxKb = _linux.Result;
+        if (_linux.IsCompleted && Now - _asked >= 5) (_linux, _asked) = (Task.Run(() => HostedSubsystem.UsedKb(step)), Now);
+        _used = HostedSystem.UsedKb(p) + _linuxKb;
         _peak = Math.Max(_peak, _used);
         HostedFiles.Put(At("used"), _used.ToString(CultureInfo.InvariantCulture));
         long available = HostedSystem.Memory().Available;
@@ -286,7 +292,7 @@ internal sealed class HostedSupervisor(string job)
         return conf.Number("unattended_days", 3) is > 0 and var days && Now - Math.Max(Contact, began) > days * 86400 ? ("unattended", "") : ("-", "");
     }
 
-    private static Process Start(HostedCall call, string folder)
+    private static Process Start(HostedCall call, string folder, string subsystem)
     {
         var argv = HostedCall.Named(call.Argv);
         bool own = HostedCommands.Knows(argv[0]);
@@ -303,6 +309,7 @@ internal sealed class HostedSupervisor(string job)
         foreach (var (k, v) in call.Environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
         // A circuitRF refuses what is larger, once it has the mesh that says so.
         psi.Environment[Em3d.Em3dMemoryScope.HostVariable] = HostedQueue.Cap(HostedQueue.Conf(), HostedSystem.Memory().Total).ToString(CultureInfo.InvariantCulture);
+        psi.Environment[HostedSubsystem.Variable] = subsystem;
         return Process.Start(psi)!;
     }
 }
