@@ -1774,7 +1774,8 @@ order a pane presents them, with the rules each one follows.
   moved, rotated and copied from its right-click menu or *3D ▸ Modify*. **G** moves it: click a **base
   point**, then a **target point**, both snapped, and the selection moves by the difference — two clicks
   put a pad's corner exactly on a trace's corner. Pressed with the cursor over the selection, **G** takes the
-  snapped point under the cursor as the base at once. While moving, **X**, **Y** or **Z** holds the move to
+  snapped point under the cursor as the base at once. With nothing to snap to, the selection slides parallel to
+  the drawing plane at the base point's own height, and a dot marks where the base point has got to. While moving, **X**, **Y** or **Z** holds the move to
   that axis (a snap still decides how far) and **Shift+X/Y/Z** to the plane across it; press the same key to
   let go. Type a digit to enter the distance (`dx`, `dy`, `dz`, or one distance along a held axis). **R**
   rotates about the drawing plane's normal (X, Y or Z changes the axis) through the selection's centre, or

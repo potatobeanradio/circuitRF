@@ -13,7 +13,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-    <Grid RowDefinitions="*,Auto" Margin="14">
+    <Grid RowDefinitions="*,Auto">
 
         <!-- Button.ToolActive — copied from LayoutEditorView.axaml so the Theme buttons are the same
              control the Layout Editor's tool buttons are, down to the accent fill. Scoped, never a
@@ -71,6 +71,12 @@
             </Style>
         </Grid.Styles>
 
+        <!-- The topic list's panel: its own shade, to the window's left, top and bottom edges. Its width is the list's column plus the
+             margin on its left and half the gap on its right. -->
+        <Border Grid.Row="0" Grid.RowSpan="2" Width="233" HorizontalAlignment="Left"
+                Background="{DynamicResource CrfSidebarBrush}"
+                BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="0,0,1,0"/>
+
         <!-- ── Topics on the left, the chosen topic's page on the right ─────────
              The list replaced a tab strip that had run out of width at eight headers (owner,
              2026-12-13): a list grows downwards, so a new topic is one row. The rows are built in
@@ -83,7 +89,7 @@
              The search box tints every control on every page whose text, list entries or tooltip
              holds all the words typed, dims the topics with none, and counts each topic's hits in a
              slot every row reserves, so no row moves as you type. -->
-        <Grid Grid.Row="0" ColumnDefinitions="210,18,*">
+        <Grid Grid.Row="0" ColumnDefinitions="210,18,*" Margin="14,14,14,0">
 
             <DockPanel Grid.Column="0">
                 <TextBox DockPanel.Dock="Top" Name="SearchBox" Classes="clearButton" FontSize="12"
@@ -100,9 +106,6 @@
                 <ListBox Name="TopicList" SelectionMode="Single,AlwaysSelected" Background="Transparent"
                          SelectionChanged="OnTopicSelected"/>
             </DockPanel>
-
-            <Border Grid.Column="1" Width="1" HorizontalAlignment="Center"
-                    Background="{DynamicResource CrfTileBorderBrush}"/>
 
         <!-- Every page is inset the same on all four sides (owner, 2026-12-13), so no box or line of
              text meets the divider, the window's edge or the footer. -->
@@ -728,7 +731,7 @@
              the dialog widened and it became hard to find there (owner, 2026-12-13); a wider gap keeps
              it from reading as one of the actions. Revert sits with Cancel and Close (owner,
              2026-09-03): it is a destructive action on the settings. -->
-        <DockPanel Grid.Row="1" Margin="0,10,0,0">
+        <DockPanel Grid.Row="1" Margin="14,10,14,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button Name="HelpButton" Padding="6,3" VerticalAlignment="Center" Margin="0,0,8,0"
                         Click="OnHelpClick"

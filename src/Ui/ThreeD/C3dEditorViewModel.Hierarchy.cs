@@ -725,7 +725,9 @@ public sealed partial class C3dEditorViewModel
         foreach (var inst in Document.Instances)
         {
             if (!ExternalCellRef.TryParse(inst.CellRef, out string alias, out _) || !_lastBounds.TryGetValue(inst.Name, out var b)) continue;
-            overlay.Labels.Add((new Point3(b.X0, b.Y0, b.Z1), $"[{alias}]"));
+            var at = new Point3(b.X0, b.Y0, b.Z1);
+            bool moves = Viewer.View.Preview is { } preview && SceneObjectsOf(new C3dTarget(true, Document.Instances.IndexOf(inst))).Any(o => preview.IsMoving(o.Id));
+            overlay.Labels.Add((PreviewShift(moves)?.Invoke(at) ?? at, $"[{alias}]"));
         }
 
         static void Box(List<DrawSegment> into, (double X0, double Y0, double Z0, double X1, double Y1, double Z1) b)

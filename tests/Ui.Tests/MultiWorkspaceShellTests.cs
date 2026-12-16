@@ -314,6 +314,20 @@ public sealed class MultiWorkspaceShellTests
         Assert.False(FloatingPanelsOnTop.FloatsWhile(null, a));
     }
 
+    /// <summary>A dialog stays above its owner while the owner, the dialog, or a dialog of the dialog is active; not while another window or
+    /// another application is.</summary>
+    [Fact]
+    public void AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive()
+    {
+        var owners = new Dictionary<string, string?> { ["shell"] = null, ["other"] = null, ["settings"] = "shell", ["picker"] = "settings" };
+        bool OnTop(string? active, string window) => CircuitRF.Ui.Views.OwnedWindowsOnTop.OnTopWhile(active, window, w => owners[w]);
+
+        foreach (var active in new[] { "shell", "settings", "picker" }) Assert.True(OnTop(active, "settings"), active);
+        Assert.False(OnTop("other", "settings"));
+        Assert.False(OnTop(null, "settings"));
+        Assert.False(OnTop("shell", "shell"));
+    }
+
     // ── Messages takes the panels tabbed with it ─────────────────────────────────────────────
 
     private static WorkspaceViewModel Shell(CwsDockLayout layout)

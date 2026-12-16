@@ -43676,3 +43676,40 @@ Gate: `SelectAllMovePreviewTests.AfterSelectAll_MoveAndDelete_TakeThePortsToo`.
 - Tests that build a `WorkspaceViewModel` from a new parallel test class make a race in the UI library's property registry likelier ("same key … MenuItem"); these are in `MultiWorkspaceShellTests` for that.
 
 Gate: `MultiWorkspaceShellTests`, the three Messages tests.
+
+## G on a selection above or below the drawing plane jumped it, or did not move it at all (2026-12-15)
+
+- The base is the snapped point under the cursor, anywhere in space; the target was the cursor's point on the DRAWING plane. With the base 2.3 mm below it the selection jumped 4 mm before the mouse
+  moved, then followed that plane's grid. The target is now on the plane through the base parallel to the drawing plane (`IC3dDrawHost.MovePoint`), and the grid snap goes with it (`_moveBase`).
+- **In a view edge-on to the drawing plane every target was refused**, so nothing moved, and off geometry no base could be taken. Both use the depth of the base, or of the selection, there.
+- **No snap marker after Select All, sometimes**: pressed over the selection, G takes the base at once and what moves attracts no snap, which after Select All is everything; a grid cross is left,
+  and edge-on not even that. The point grabbed is now marked where it has got to. Pressed off the parts, G asks for a base and every marker shows.
+
+Gate: `SelectAllMovePreviewTests.G_OffTheDrawingPlane_FollowsTheCursorFromWhereTheSelectionIs`.
+
+## Clicking the workspace behind Settings or Component Parameters flashed the dialog (2026-12-15)
+
+Both are owned and not modal. On macOS the click raises the workspace over them; Avalonia orders owned windows front again only from `windowDidBecomeKey`, after the window's whole `Activated` handler has run.
+Measured on the real application with the workspace ordered front ahead of a posted click: the dialog was covered 13-33 ms per click, and visibly so in a screen recording.
+
+- **`OwnedWindowsOnTop` (macOS)**: an owned window is `Topmost` while its own group is active, so its owner cannot cover it: never covered in the same measurement. Dropping the level as another
+  application comes forward leaves it behind that application and above its owner (measured). Every owned window gets this, nested dialogs included.
+- **Not on Windows or X11**: both keep an owned window above its owner, and on Windows leaving `Topmost` raises a window over other applications'. What can flash there is ours:
+  `RaiseFloatingToolWindows` activated every floating panel and then the workspace on each click. It stands down while the workspace has a dialog open. Not tried on either platform.
+- An event posted to one's own process does not reorder windows as a hardware click does; a harness has to order the window front itself, or it measures nothing.
+
+Gate: `MultiWorkspaceShellTests.AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive`.
+
+## A 3D move left the port numbers, thermal names and boundary tints behind, and port sheets flashed back on the drop (2026-12-15)
+
+- Port numbers took no account of a move at all. The port sheets drawn over the geometry took the Move TOOL's shift, and the tool is gone the moment it commits, while `PortResults` is still the old
+  scene's: they went back to where they were until the rebuilt scene was adopted. The overlay now asks the PREVIEW (`PreviewShift`), which is held exactly that long.
+- The same for what is drawn on an object: a heat source in a solid, a probe of a face, a solid or a wire, a component port's name, a referenced cell's `[alias]` tag, a selected boundary's outline.
+- A boundary's tint is a scene record of its own, as a face image is, and stood still until the drop too (`FaceRecordsFollow`).
+- The move gizmo came back at the OLD place on the drop, for as long: it too is now where the preview has the selection, and a duplicate shows none until its copies are up.
+- A test that turned 3D snapping off saved that into the developer's own preferences, and every view opened after showed no snap glyph. The whole test project now uses the in-memory store
+  (`Snap3DPreferenceNeverSaved`).
+- **Not moved, on purpose**: point, spot and line probes, heat sheets, mesh regions, effective blocks and lumped elements hold coordinates of their own, which a move of the objects does not change. A
+  symmetry plane is drawn across the model, so it is redrawn at the rebuilt model's extent.
+
+Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`, which draw the overlay between every step from the drag to the adopted scene.

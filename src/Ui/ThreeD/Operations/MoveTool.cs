@@ -6,8 +6,10 @@
 //   * X, Y or Z locks the move to that world axis (again unlocks); the displacement is then how far along the axis
 //     the cursor says — a geometry snap projected onto the axis, so a snap still decides HOW FAR, or else the point
 //     of the axis nearest the cursor's ray, on the grid. Shift+X/Y/Z locks it to the plane NORMAL to that axis;
-//   * with nothing locked the target is the snapped point, or the drawing-plane point when nothing is snapped (a
-//     wire point's move holds its depth instead, HoldsDepth);
+//   * with nothing locked the target is the snapped point, or when nothing is snapped the cursor's point on the plane
+//     through the BASE parallel to the drawing plane (a wire point's move holds its depth instead, HoldsDepth). On the
+//     drawing plane itself, a base above or below it jumped the selection there on the first hover, and a view edge-on
+//     to it refused every target;
 //     holding SHIFT (3D editor bugs round 3) holds it to the world axis whose line through the base passes nearest
 //     the cursor — an axis lock for as long as Shift is down, chosen by where the cursor went;
 //   * digits open the typed field: dx, dy, dz, or one distance along a locked axis — exact in DBU.
@@ -161,7 +163,7 @@ public sealed class MoveTool : C3dOperationTool
             return OnAxis(nearest, input, out refusal);
         }
         if (HoldsDepth && Host.DepthPoint(_base, input) is { } q) return (q, input.Snap is null || !input.SnapOnGeometry || input.SnapExact);
-        if (Host.FreePoint(input, out refusal) is not { } p) return null;
+        if ((Host.MovePoint(_base, input) ?? Host.FreePoint(input, out refusal)) is not { } p) return null;
         return (p, input.Snap is null || !input.SnapOnGeometry || input.SnapExact);
     }
 
@@ -215,11 +217,15 @@ public sealed class MoveTool : C3dOperationTool
         return AxisLocked is { } a ? [DrawingPlane.Get(d, a)] : [d.X, d.Y, d.Z];
     }
 
+    /// <summary>The base the cursor states: the snapped point or the drawing plane's, or with that plane edge-on the cursor's point at
+    /// the selection's depth.</summary>
+    public C3dPoint3? BasePoint(in C3dDrawInput input, out string? refusal) => Host.FreePoint(input, out refusal) ?? Host.DepthPoint(Pivot, input);
+
     public override C3dToolStep Click(in C3dDrawInput input)
     {
         if (Step == 0)
         {
-            if (Host.FreePoint(input, out var why) is not { } p) return C3dToolStep.Refuse(why!);
+            if (BasePoint(input, out var why) is not { } p) return C3dToolStep.Refuse(why!);
             SetBase(p, input.Snap is null || !input.SnapOnGeometry || input.SnapExact);
             return C3dToolStep.Next;
         }
@@ -244,6 +250,9 @@ public sealed class MoveTool : C3dOperationTool
     {
         if (Step == 0) return;
         fixedPoints.Add(M(_base));
-        if (Target(input, out _) is { } t) rubber.Add(new DrawSegment(M(_base), M(t.Target)));
+        if (Target(input, out _) is not { } t) return;
+        rubber.Add(new DrawSegment(M(_base), M(t.Target)));
+        // Where the base point has got to. With everything selected there is nothing left to snap to, so no snap marker says it.
+        if (!FromGizmo) fixedPoints.Add(M(t.Target));
     }
 }

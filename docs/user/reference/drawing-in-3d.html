@@ -2403,7 +2403,8 @@ extrudes to a flat ribbon when it is a straight line along an axis of its plane.
 moved, rotated and copied from its right-click menu or <em>3D ▸ Modify</em>. <strong>G</strong> moves it: click a <strong>base
 point</strong>, then a <strong>target point</strong>, both snapped, and the selection moves by the difference — two clicks
 put a pad's corner exactly on a trace's corner. Pressed with the cursor over the selection, <strong>G</strong> takes the
-snapped point under the cursor as the base at once. While moving, <strong>X</strong>, <strong>Y</strong> or <strong>Z</strong> holds the move to
+snapped point under the cursor as the base at once. With nothing to snap to, the selection slides parallel to
+the drawing plane at the base point's own height, and a dot marks where the base point has got to. While moving, <strong>X</strong>, <strong>Y</strong> or <strong>Z</strong> holds the move to
 that axis (a snap still decides how far) and <strong>Shift+X/Y/Z</strong> to the plane across it; press the same key to
 let go. Type a digit to enter the distance (<code>dx</code>, <code>dy</code>, <code>dz</code>, or one distance along a held axis). <strong>R</strong>
 rotates about the drawing plane's normal (X, Y or Z changes the axis) through the selection's centre, or

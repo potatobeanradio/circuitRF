@@ -43,6 +43,9 @@ public partial class HarmonicaApp : Application
         // A tooltip never outlives the click that opens a dialog, or its window losing activation.
         Controls.ToolTipDismissGuard.Install();
 
+        // Clicking a window with a dialog open over it must not flash the dialog.
+        Views.OwnedWindowsOnTop.Install();
+
         // brief-wsc — Copy Window's shortcut, in every window this process opens.
         Capture.WindowCaptureShortcut.Install();
 

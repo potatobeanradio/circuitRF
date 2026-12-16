@@ -188,6 +188,8 @@
                 <SolidColorBrush x:Key="CrfDataDisplayCanvasBrush" Color="#FCFCFC"/>
                 <!-- A card on a window or dialog. The light chrome greys are the same colour, so one of them would not show on the other. -->
                 <SolidColorBrush x:Key="CrfCardBrush"              Color="#FCFCFC"/>
+                <!-- A dialog's side list (Settings' topics): a shade off the page, darker here and lighter in the dark theme. -->
+                <SolidColorBrush x:Key="CrfSidebarBrush"           Color="#E8E8E8"/>
                 <SolidColorBrush x:Key="ExpanderHeaderBackground"  Color="#FCFCFC"/>
                 <SolidColorBrush x:Key="SolveBadgeBrush"           Color="#1F5FAD"/>
                 <SolidColorBrush x:Key="SolveBadgeFadedBrush"      Color="#6F8DB3"/>
@@ -197,6 +199,7 @@
                 <SolidColorBrush x:Key="CrfCurrentRowTextBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
                 <SolidColorBrush x:Key="CrfDataDisplayCanvasBrush" Color="#171717"/>
                 <SolidColorBrush x:Key="CrfCardBrush"              Color="{DynamicResource SystemChromeMediumLowColor}"/>
+                <SolidColorBrush x:Key="CrfSidebarBrush"           Color="#212121"/>
                 <SolidColorBrush x:Key="ExpanderHeaderBackground"  Color="{DynamicResource SystemChromeMediumLowColor}"/>
                 <SolidColorBrush x:Key="SolveBadgeBrush"           Color="#7DB7F5"/>
                 <SolidColorBrush x:Key="SolveBadgeFadedBrush"      Color="#6684A6"/>

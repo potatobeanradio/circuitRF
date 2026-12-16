@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Render.Scene3D;
@@ -73,6 +74,135 @@ public sealed class SelectAllMovePreviewTests
         Assert.Empty(vm.Document.Ports);
         vm.UndoRedo.Undo();
         Assert.Equal((2, 1, 2), (vm.Document.Objects.Count, vm.Document.Instances.Count, vm.Document.Ports.Count));
+    }
+
+    /// <summary>G with the cursor on a point off the drawing plane: the selection stays under a still cursor and then follows it at that
+    /// point's height, and the grid snap is on that plane. Seen edge-on to the drawing plane, it follows the cursor too.</summary>
+    [KernelFact]
+    public void G_OffTheDrawingPlane_FollowsTheCursorFromWhereTheSelectionIs()
+    {
+        using var vm = Open();
+        uint housing = vm.SceneObject("housing")!.Id;
+        C3dTransform At(float x)
+        {
+            vm.Viewer.Hover(x, 150);
+            vm.Viewer.OnPicked(housing, 0, Vector3.Zero, true);
+            return vm.Tool is MoveTool m ? Assert.NotNull(m.Current(vm.CursorInput(), out _)).Transform : default;
+        }
+        foreach (var view in new[] { StandardView3D.Iso, StandardView3D.Front })
+        {
+            vm.Viewer.StandardViewCommand.Execute(view);
+            vm.Viewer.FitCommand.Execute(null);
+            vm.Viewer.SelectAllObjects();
+            At(200);
+            vm.StartMove();
+            var from = Assert.NotNull(Assert.IsType<MoveTool>(vm.Tool).Base);
+            Assert.NotEqual(0, from.Z);
+
+            var still = At(200);
+            var moved = At(260);
+            double Length(C3dTransform t) => Math.Sqrt(t.Tx * t.Tx + t.Ty * t.Ty + t.Tz * t.Tz);
+            Assert.True(Length(still) < 0.2 * Length(moved), $"{view}: {Length(still)} of {Length(moved)} with the cursor still");
+            if (view == StandardView3D.Iso)
+            {
+                Assert.Equal(0, moved.Tz);
+                Assert.Equal(from.Z, vm.Viewer.SnapGrid.OffsetDbu);
+            }
+            vm.Disarm();
+            Assert.Equal(0, vm.Viewer.SnapGrid.OffsetDbu);
+        }
+    }
+
+    /// <summary>The ports' numbers and sheets are drawn where the move puts them, with the metal: while it follows the cursor, between the
+    /// drop and the rebuilt scene, and after.</summary>
+    [KernelFact]
+    public void MovingEverything_ThePortNumbersAndSheetsFollow_ThroughTheDrop()
+    {
+        var posted = new BlockingCollection<Action>();
+        using var vm = Open("3D Connector", "Launch", posted);
+        vm.Viewer.SelectAllObjects();
+        FollowsThroughTheDrop(vm, posted, _ => true, sheets: 2);
+    }
+
+    /// <summary>What is drawn on an object follows it: a probe's and a heat source's name, and the tints on its faces. A probe placed by
+    /// its own coordinates does not, since the move leaves it where it is.</summary>
+    [KernelFact]
+    public void MovingAnObject_TheThermalNamesOnItFollow_ThroughTheDrop()
+    {
+        var posted = new BlockingCollection<Action>();
+        using var vm = Open("Thermal Channel vs Surface", "One Finger", posted);
+        vm.Viewer.SetSelection([Scene3DItem.OfObject(vm.SceneObject("channel")!.Id)]);
+        FollowsThroughTheDrop(vm, posted, text => text.StartsWith("channel_T", StringComparison.Ordinal) || text.StartsWith("hot_spot", StringComparison.Ordinal), sheets: 0);
+    }
+
+    private static void FollowsThroughTheDrop(C3dEditorViewModel vm, BlockingCollection<Action> posted, Func<string, bool> follows, int sheets)
+    {
+        (List<(string Text, double X)> Labels, List<double> Sheets) Drawn()
+        {
+            var o = new CircuitRF.Ui.Viewer3D.Viewer3DDrawOverlay();
+            vm.FillDrawOverlay(o);
+            // a symmetry plane spans the model, so its corner goes where the rebuilt model's extent puts it
+            return ([.. o.Labels.Where(l => !l.Text.StartsWith("Symmetry", StringComparison.Ordinal)).Select(l => (l.Text, l.At.X * 1e6))], [.. o.Ports.Select(p => p.Corners[0].X * 1e6)]);
+        }
+        var before = Drawn();
+        double gizmo = Assert.NotNull(vm.GizmoPivot).X * 1e6;
+        Assert.Contains(before.Labels, l => follows(l.Text));
+        Assert.Equal(sheets, before.Sheets.Count);
+        void At(double by)
+        {
+            var now = Drawn();
+            Assert.Equal(before.Labels.Select(l => l.Text), now.Labels.Select(l => l.Text));
+            Assert.All(before.Labels.Zip(now.Labels), p => Assert.Equal(p.First.X + (follows(p.First.Text) ? by : 0), p.Second.X, 0.05));
+            Assert.All(before.Sheets.Zip(now.Sheets), p => Assert.Equal(p.First + by, p.Second, 0.05));
+        }
+
+        vm.Viewer.StandardViewCommand.Execute(StandardView3D.Iso);
+        vm.Viewer.FitCommand.Execute(null);
+        vm.StartMove(C3dMoveLock.AxisX);
+        var move = Assert.IsType<MoveTool>(vm.Tool);
+        move.SetBase(new C3dPoint3(0, 0, 0), exact: true);
+        vm.Viewer.Hover(260, 150);
+        vm.Viewer.OnPicked(0, 0, Vector3.Zero, false);
+        double by = Assert.NotNull(move.Current(vm.CursorInput(), out _)).Transform.Tx / vm.Document.DbuPerMicron;
+        Assert.True(Math.Abs(by) > 1, $"{by} µm");
+        At(by);
+        var preview = vm.Viewer.View.Preview!;
+        foreach (var tint in vm.Viewer.Scene.Objects.Where(o => o.Tint && vm.Viewer.Selection.Any(s => o.Name.Contains(vm.Viewer.Scene.Objects[s.Object - 1].Name + "/", StringComparison.Ordinal))))
+            Assert.True(preview.IsMoving(tint.Id), tint.Name);
+
+        vm.DrawClick(Avalonia.Input.KeyModifiers.None, 1);
+        Assert.Null(vm.Tool);
+        Assert.NotEqual(vm.AdoptedGeneration, vm.Viewer.Source.Requested);
+        void Dropped()
+        {
+            At(by);
+            Assert.Equal(gizmo + by, Assert.NotNull(vm.GizmoPivot).X * 1e6, 0.6);       // its pivot is rounded to the snap grid's unit
+        }
+        Dropped();                                          // the old scene still up
+        Settle(vm, posted, Dropped);
+        Assert.Null(vm.Viewer.View.Preview);
+    }
+
+    /// <summary>Runs what the editor posts until the scene last asked for is adopted; <paramref name="each"/> after every one, as a frame
+    /// drawn between them would see it.</summary>
+    private static void Settle(C3dEditorViewModel vm, BlockingCollection<Action> posted, Action? each = null)
+    {
+        while (vm.AdoptedGeneration != vm.Viewer.Source.Requested)
+        {
+            Assert.True(posted.TryTake(out var run, TimeSpan.FromSeconds(120)));
+            run!();
+            each?.Invoke();
+        }
+    }
+
+    private static C3dEditorViewModel Open(string example, string cell, BlockingCollection<Action> posted)
+    {
+        string ws = Path.Combine(PalaceBackendTests.RepoRoot(), "examples", example), c3d = Path.Combine(ws, cell, "3d", cell + ".c3d");
+        var vm = new C3dEditorViewModel(c3d, C3dPersistence.LoadFromFile(c3d), () => new PatchRecordingBackend(), () => Path.Combine(ws, ".cws"), posted.Add);
+        vm.Viewer.Resized(400, 300);
+        vm.Start();
+        Settle(vm, posted);
+        return vm;
     }
 
     private static C3dEditorViewModel Open()

@@ -1751,30 +1751,20 @@ public sealed partial class C3dEditorViewModel
     {
         // By number: the records view resolves copies of the document's port records.
         var selected = SelectedPorts().SelectMany(C3dPorts.Numbers).ToHashSet();
-        var moving = _tool is Operations.MoveTool { Ports.Count: > 0 } mt ? mt.Ports.SelectMany(C3dPorts.Numbers).ToHashSet() : [];
-        Point3 shift = default;
-        if (moving.Count > 0 && ((Operations.MoveTool)_tool!).Current(CursorInput(), out _) is { } t)
-        {
-            double per = C3dLowering.Metres(1, dbu);
-            shift = new Point3(t.Transform.Tx * per, t.Transform.Ty * per, t.Transform.Tz * per);
-        }
         foreach (var r in PortResults)
         {
             if (r.Port.Cylinder is not null || !C3dPorts.Numbers(r.Port).Any(n => IsPortShown(C3dPorts.ProblemName(n)))) continue;
+            var moved = PreviewShift(PreviewMoves(r.Port));
+            Point3[] Shift(Point3[] q) => moved is null ? q : [.. q.Select(moved)];
             if (r.Port.Annulus is not null)
             {
                 // brief-cxp-2 R-cxp2-4 — a ring: its two circles, the gap between them filled
                 var ring = RingCircles(r.Port, dbu);
-                bool movedRing = C3dPorts.Numbers(r.Port).Any(moving.Contains);
-                Point3[] Shift(Point3[] q) => movedRing ? [.. q.Select(c => new Point3(c.X + shift.X, c.Y + shift.Y, c.Z + shift.Z))] : q;
-                overlay.PortRings.Add((Shift(ring.Outer), Shift(ring.Inner), movedRing || C3dPorts.Numbers(r.Port).Any(selected.Contains)));
+                overlay.PortRings.Add((Shift(ring.Outer), Shift(ring.Inner), moved is not null || C3dPorts.Numbers(r.Port).Any(selected.Contains)));
                 continue;
             }
             Point3[] corners = r.Resolved?.Quad is { } q ? [q.A, q.B, q.C, q.D] : RectCorners(r.Port, dbu);
-            var numbers = C3dPorts.Numbers(r.Port);
-            bool moved = numbers.Any(moving.Contains);
-            if (moved) corners = [.. corners.Select(c => new Point3(c.X + shift.X, c.Y + shift.Y, c.Z + shift.Z))];
-            overlay.Ports.Add((corners, moved || numbers.Any(selected.Contains)));
+            overlay.Ports.Add((Shift(corners), moved is not null || C3dPorts.Numbers(r.Port).Any(selected.Contains)));
         }
     }
 
@@ -1791,43 +1781,51 @@ public sealed partial class C3dEditorViewModel
         // Each component port's refdes at its sheet, as a port's number is at its own.
         foreach (var (part, result) in ComponentPortResults)
             if (result?.Resolved is { } cp && IsPortShown(cp.Name))
-                overlay.Labels.Add((Centre(cp.Min, cp.Max), part.Port?.Name ?? part.Refdes));
+                Label(Centre(cp.Min, cp.Max), part.Port?.Name ?? part.Refdes, PreviewShift(PreviewMoves(cp.Name)));
         foreach (var r in PortResults)
         {
             // A port unticked shows nothing of itself: no number, no refusal, no red outline.
             if (!C3dPorts.Numbers(r.Port).Any(n => IsPortShown(C3dPorts.ProblemName(n)))) continue;
+            // One on a cylinder goes where its cylinder does, so its own sheet says whether it moves.
+            var moved = PreviewShift(PreviewMoves(r.Port) || C3dPorts.Numbers(r.Port).Any(n => PreviewMoves(C3dPorts.ProblemName(n))));
             // brief-em3d-114 R-em3d114-3c — each terminal's number at the head of its arrow (the scene draws the arrow, reference
             // to conductor, in the port colour)
             // brief-hzn-20 R-hzn20-4 — a hollow guide of several modes: one label at its centre, naming the port and its modes (each
             // mode's polarity line is drawn by the scene)
             if (r.Terminals is { } ms && ms[0].HollowMode is { } hm)
             {
-                overlay.Labels.Add((Centre(ms[0].Min, ms[0].Max), $"{C3dPorts.Label(r.Port)} ({hm.Modes} modes)"));
+                Label(Centre(ms[0].Min, ms[0].Max), $"{C3dPorts.Label(r.Port)} ({hm.Modes} modes)", moved);
                 continue;
             }
             if (r.Terminals is { } ts)
             {
                 foreach (var t in ts.Where(t => IsPortShown(t.Name) && t.VoltagePath is not null))
-                    overlay.Labels.Add((t.VoltagePath!.Value.To, t.Number.ToString(CultureInfo.InvariantCulture)));
+                    Label(t.VoltagePath!.Value.To, t.Number.ToString(CultureInfo.InvariantCulture), moved);
                 continue;
             }
             if (r.Resolved is { } p)
             {
-                overlay.Labels.Add((Centre(p.Min, p.Max), r.Port.Number.ToString(CultureInfo.InvariantCulture)));
+                Label(Centre(p.Min, p.Max), r.Port.Number.ToString(CultureInfo.InvariantCulture), moved);
                 continue;
             }
             if (r.Port.Annulus is not null)
             {
                 var ring = RingCircles(r.Port, dbu);
+                int rings = overlay.Crossing.Count;
                 AddLoop(overlay.Crossing, ring.Outer);
                 AddLoop(overlay.Crossing, ring.Inner);
-                overlay.Labels.Add((ring.Centre, $"{C3dPorts.Label(r.Port)}: refused"));
+                ShiftFrom(overlay.Crossing, rings, moved);
+                Label(ring.Centre, $"{C3dPorts.Label(r.Port)}: refused", moved);
                 continue;
             }
             var (min, max) = Rectangle(r.Port, dbu);
+            int from = overlay.Crossing.Count;
             AddRect(overlay.Crossing, r.Port, dbu);
-            overlay.Labels.Add((Centre(min, max), $"{C3dPorts.Label(r.Port)}: refused"));
+            ShiftFrom(overlay.Crossing, from, moved);
+            Label(Centre(min, max), $"{C3dPorts.Label(r.Port)}: refused", moved);
         }
+
+        void Label(Point3 at, string text, Func<Point3, Point3>? shift) => overlay.Labels.Add((shift?.Invoke(at) ?? at, text));
     }
 
     /// <summary>The port tool's preview: the port it would add, its + and − ends, or why it cannot be one.</summary>

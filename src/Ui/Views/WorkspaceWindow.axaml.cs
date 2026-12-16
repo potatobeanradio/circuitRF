@@ -497,6 +497,10 @@ public partial class WorkspaceWindow : Window
         // 2026-09-21, where the window in front was a torn-off document rather than a panel.
         if (ModalPromptFront.HasOpenPrompt(this)) return;
 
+        // Nor while a dialog of this window is open (Settings, Component Parameters): activating each panel and then this window again
+        // reorders the dialog with them, on every click. FloatingPanelsOnTop still brings the panels forward.
+        if (OwnedWindows.Any(w => w.IsVisible && w is not CircuitRF.Ui.ViewModels.Dock.CrfHostWindow)) return;
+
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
 
         var tools = desktop.Windows

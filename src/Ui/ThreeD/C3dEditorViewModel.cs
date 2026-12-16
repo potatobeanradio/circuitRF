@@ -1033,7 +1033,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     /// </summary>
     private void ApplySnapGrid()
     {
-        Viewer.SnapGrid = new Snap3DGrid(_plane.Plane, _plane.OffsetDbu, SnapPitch, Document.DbuPerMicron);
+        // A move's grid is on the plane it moves in, the one through its base (MovePoint): the marker and the status line say where.
+        Viewer.SnapGrid = new Snap3DGrid(_plane.Plane, _moveBase is { } b ? _plane.W(b) : _plane.OffsetDbu, SnapPitch, Document.DbuPerMicron);
         ApplyDrawingGrid();
         RefreshSnapDistance();
     }

@@ -186,7 +186,7 @@ public sealed partial class C3dEditorViewModel
         var tool = new MoveTool(this, targets, PivotOf(targets), lockTo: lockTo) { Ports = MovablePorts(SelectedPorts()) };
         // With the cursor over the selection, the snapped point under it is the base, at once (R-em3d46-2a).
         var over = Viewer.LastPick.Object;
-        if (over != 0 && targets.SelectMany(SceneObjectsOf).Any(o => o.Id == over) && FreePoint(CursorInput(), out _) is { } p)
+        if (over != 0 && targets.SelectMany(SceneObjectsOf).Concat(PortSceneObjects(tool.Ports)).Any(o => o.Id == over) && tool.BasePoint(CursorInput(), out _) is { } p)
             tool.SetBase(p, !Viewer.Snap.IsSnap || ToDocumentPoint(Viewer.Snap).Exact);
         BeginOperation(tool);
     }
@@ -217,7 +217,7 @@ public sealed partial class C3dEditorViewModel
         _portMoveTargets = [];
         var tool = new MoveTool(this, _portMoveTargets, pivot, lockTo: lockTo) { Ports = movable };
         var over = Viewer.LastPick.Object;
-        if (over != 0 && PortSceneObjects(movable).Any(o => o.Id == over) && FreePoint(CursorInput(), out _) is { } p)
+        if (over != 0 && PortSceneObjects(movable).Any(o => o.Id == over) && tool.BasePoint(CursorInput(), out _) is { } p)
             tool.SetBase(p, !Viewer.Snap.IsSnap || ToDocumentPoint(Viewer.Snap).Exact);
         BeginOperation(tool);
     }
@@ -309,6 +309,7 @@ public sealed partial class C3dEditorViewModel
     private void OperationChanged()
     {
         if (_tool is not C3dOperationTool op) return;
+        SetMoveBase(op is MoveTool { Base: { } at } ? at : null);
         var now = op.Current(CursorInput(), out _);
         if (now is { } t)
         {
@@ -323,7 +324,10 @@ public sealed partial class C3dEditorViewModel
                 _opExcluding = true;
             }
             if (op is MoveTool { Ports.Count: > 0 } pm)
+            {
+                if (_previewPorts.Count == 0) _previewPorts.UnionWith(pm.Ports.SelectMany(C3dPorts.Numbers));
                 ShowPreview(op.Targets, [t.Transform], false, movingOf: null, extra: PortSceneObjects(pm.Ports));
+            }
             else if (op is MoveTool { PlaneWave: not null })
                 ShowPreview(_portMoveTargets, [t.Transform], false, movingOf: null,
                             extra: new[] { SceneObject(Scene3DBuilder.PlaneWaveName) }.OfType<Scene3DObject>());
@@ -331,6 +335,16 @@ public sealed partial class C3dEditorViewModel
         }
         OnPropertyChanged(nameof(ToolPrompt));
         Viewer.RequestFrame();
+    }
+
+    /// <summary>The base of the Move in progress, once it has one: the snap's grid is on the plane through it.</summary>
+    private C3dPoint3? _moveBase;
+
+    private void SetMoveBase(C3dPoint3? at)
+    {
+        if (_moveBase == at) return;
+        _moveBase = at;
+        ApplySnapGrid();
     }
 
     /// <summary>The targets drawn under <paramref name="transforms"/> (world DBU), and also where they are when
@@ -351,7 +365,7 @@ public sealed partial class C3dEditorViewModel
         {
             var moving = new bool[scene.Objects.Length];
             foreach (var o in targets.SelectMany(movingOf ?? SceneObjectsOf).Concat(extra ?? [])) moving[o.Id - 1] = true;
-            FaceImagesFollow(scene, moving);
+            FaceRecordsFollow(scene, moving, tints: !keepOriginal);
             preview = new Scene3DPreview(moving, new Matrix4x4[transforms.Count], keepOriginal);
             _previewTargets = targets;
         }
@@ -362,18 +376,59 @@ public sealed partial class C3dEditorViewModel
 
     private IReadOnlyList<C3dTarget>? _previewTargets;
 
+    /// <summary>The numbers of the ports the preview moves, kept as long as it is: a refused port has no sheet in the scene to ask.</summary>
+    private readonly HashSet<int> _previewPorts = [];
+
+    private void EndPreview()
+    {
+        _previewPorts.Clear();
+        Viewer.SetPreview(null);
+    }
+
+    /// <summary>Where the overlay draws a point (world, metres) of something the preview moves. Asked of the preview, not of the tool: the
+    /// preview outlives the tool until the committed scene is up, and what the overlay draws is still the old scene's until then.</summary>
+    private Func<Point3, Point3>? PreviewShift(bool moves)
+    {
+        if (!moves || Viewer.View.Preview is not { KeepOriginal: false, Copies: [var m, ..] }) return null;
+        var (ox, oy, oz) = Viewer.Scene.Origin;
+        return p =>
+        {
+            var v = Vector3.Transform(new Vector3((float)(p.X - ox), (float)(p.Y - oy), (float)(p.Z - oz)), m);
+            return new Point3(v.X + ox, v.Y + oy, v.Z + oz);
+        };
+    }
+
+    /// <summary>The segments from <paramref name="first"/> on, put where the preview has them.</summary>
+    private static void ShiftFrom(List<DrawSegment> segments, int first, Func<Point3, Point3>? shift)
+    {
+        if (shift is null) return;
+        for (int k = first; k < segments.Count; k++) segments[k] = new DrawSegment(shift(segments[k].A), shift(segments[k].B));
+    }
+
+    private bool PreviewMoves(C3dPort port) => _previewPorts.Count > 0 && C3dPorts.Numbers(port).Any(_previewPorts.Contains);
+
+    private bool PreviewMoves(string sceneName) => Viewer.View.Preview is { } p && SceneObject(sceneName) is { } o && p.IsMoving(o.Id);
+
     /// <summary>brief-em3d-101 — a face image is a record of its own in the scene (<c>image:object/face</c>), so the objects a
     /// preview moves did not take it: it stayed where its object was until the drop. Each one on a moving object moves with it
-    /// (its image draw follows its record's id). Matched by scene name, so a placed cell's own face images follow it too.</summary>
-    private static void FaceImagesFollow(Scene3DModel scene, bool[] moving)
+    /// (its image draw follows its record's id). Matched by scene name, so a placed cell's own face images follow it too.
+    /// A boundary's tint is such a record as well (<c>boundary:object/face</c>); a duplicate takes none, as the copy has no boundary.</summary>
+    private static void FaceRecordsFollow(Scene3DModel scene, bool[] moving, bool tints)
     {
-        if (scene.PlacedFaceImages.Count == 0) return;
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var o in scene.Objects) if (moving[o.Id - 1]) names.Add(o.Name);
         foreach (var o in scene.Objects)
         {
-            if (!o.Tint || !o.Name.StartsWith(C3dImages.FacePrefix, StringComparison.Ordinal)) continue;
-            if (names.Contains(C3dModelled.ObjectOfFace(o.Name[C3dImages.FacePrefix.Length..]))) moving[o.Id - 1] = true;
+            if (!o.Tint) continue;
+            string face = o.Name;
+            if (face.StartsWith(C3dImages.FacePrefix, StringComparison.Ordinal)) face = face[C3dImages.FacePrefix.Length..];
+            else if (tints && face.StartsWith(Scene3DBuilder.FaceTintPrefix, StringComparison.Ordinal))
+            {
+                face = face[Scene3DBuilder.FaceTintPrefix.Length..];
+                if (face.StartsWith(ThermalTintPrefix, StringComparison.Ordinal)) face = face[ThermalTintPrefix.Length..];
+            }
+            else continue;
+            if (names.Contains(C3dModelled.ObjectOfFace(face))) moving[o.Id - 1] = true;
         }
     }
 
@@ -399,8 +454,9 @@ public sealed partial class C3dEditorViewModel
     {
         _opExcluding = false;
         _previewTargets = null;
+        SetMoveBase(null);
         ClearSnapExclusion();
-        if (_holdPreviewUntil < 0) Viewer.SetPreview(null);
+        if (_holdPreviewUntil < 0) EndPreview();
     }
 
     /// <summary>A new scene was adopted: a preview held for a commit's scene ends once that scene is up.</summary>
@@ -409,7 +465,7 @@ public sealed partial class C3dEditorViewModel
         if (_holdPreviewUntil >= 0 && generation >= _holdPreviewUntil)
         {
             _holdPreviewUntil = -1;
-            if (_tool is not C3dOperationTool && !ArrayOpen) Viewer.SetPreview(null);
+            if (_tool is not C3dOperationTool && !ArrayOpen) EndPreview();
         }
         if (_selectAfterAdopt is { } names)
         {
@@ -952,6 +1008,9 @@ public sealed partial class C3dEditorViewModel
             if (targets.Count == 0) return null;
             if (_gizmoPivot is not { } g || !ReferenceEquals(g.Targets, targets))
                 _gizmoPivot = g = (targets, DrawGeometry.Metres(PivotOf(targets), Document.DbuPerMicron));
+            // Committed, and its scene not up yet: the targets are still the old scene's. The gizmo is where the preview has them; a
+            // duplicate's is on its copies, which are not selected before then, so it shows none.
+            if (_holdPreviewUntil >= 0 && Viewer.View.Preview is not null) return PreviewShift(true)?.Invoke(g.Pivot);
             return g.Pivot;
         }
     }

@@ -919,6 +919,8 @@ public sealed partial class C3dEditorViewModel
 
     // ── drawing the places (R-em3d75-1b) ─────────────────────────────────────────────────────
 
+    /// <summary>A record drawn ON an object (a heat source in a solid, a probe of a face, a solid or a wire) goes where a move's preview has
+    /// that object; one placed by its own coordinates stays, since the move leaves it there.</summary>
     private void FillThermalOverlay(Viewer3DDrawOverlay overlay)
     {
         int dbu = Document.DbuPerMicron;
@@ -945,8 +947,12 @@ public sealed partial class C3dEditorViewModel
                 else if (h.Solid is { } solid && SceneObject(solid) is { } so)
                 {
                     var (mn, mx) = Viewer.Scene.ToWorld(so.Min) is var w0 && Viewer.Scene.ToWorld(so.Max) is var w1 ? (w0, w1) : default;
+                    var moved = PreviewShift(PreviewMoves(solid));
+                    int first = into.Count;
                     AddBox(into, new Point3(mn.X, mn.Y, mn.Z), new Point3(mx.X, mx.Y, mx.Z));
-                    overlay.Labels.Add((new Point3((mn.X + mx.X) / 2, (mn.Y + mx.Y) / 2, mx.Z), $"{h.Name} (in {solid})"));
+                    ShiftFrom(into, first, moved);
+                    var top = new Point3((mn.X + mx.X) / 2, (mn.Y + mx.Y) / 2, mx.Z);
+                    overlay.Labels.Add((moved?.Invoke(top) ?? top, $"{h.Name} (in {solid})"));
                 }
             }
         // The realistic view draws the probes only when its Look shows them (Show ▸ Probes), as it does the ports.
@@ -971,11 +977,12 @@ public sealed partial class C3dEditorViewModel
                 }
                 // General designer feedback round 14 — a face probe marks its FACE: at its solid's centre, die/zmax and two probes on
                 // flange/zmin sat on the die and flange centres, one above the other, and nothing said which face each one reads.
-                else if (p.Face is [var face, ..] && FaceCentre(face) is { } fc) at = fc;
+                else if (p.Face is [var face, ..] && FaceCentre(face) is { } fc) at = PreviewShift(PreviewMoves(C3dModelled.ObjectOfFace(face)))?.Invoke(fc) ?? fc;
                 else if ((p.Solid ?? p.Wire ?? (p.Face is [var f0, ..] ? f0[..Math.Max(0, f0.LastIndexOf('/'))] : null)) is { } target && SceneObject(target) is { } so)
                 {
-                    var c = Viewer.Scene.ToWorld(so.Centroid);
-                    at = new Point3(c.X, c.Y, c.Z);
+                    var (cx, cy, cz) = Viewer.Scene.ToWorld(so.Centroid);
+                    var c = new Point3(cx, cy, cz);
+                    at = PreviewShift(PreviewMoves(target))?.Invoke(c) ?? c;
                 }
                 if (at is { } a)
                 {
@@ -1052,6 +1059,7 @@ public sealed partial class C3dEditorViewModel
         };
         if (name is null || SceneObject(name) is not { } tint || !Viewer.View.IsVisible(tint.Id)) return;
         var scene = Viewer.Scene;
+        int first = overlay.Selected.Count;
         foreach (var b in scene.LineBatches)
         {
             if (b.ObjectId != tint.Id) continue;
@@ -1062,6 +1070,7 @@ public sealed partial class C3dEditorViewModel
                 overlay.Selected.Add(new DrawSegment(new Point3(ax, ay, az), new Point3(bx, by, bz)));
             }
         }
+        ShiftFrom(overlay.Selected, first, PreviewShift(PreviewMoves(name)));
     }
 
     /// <summary>The area-weighted centre of face <paramref name="face"/> (<c>solid/name</c>), world metres, or null when there is none.</summary>
