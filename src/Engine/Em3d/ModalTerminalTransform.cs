@@ -27,7 +27,8 @@
 //    entry's). On a non-degenerate face G = 1: fitting it there moves S by ≤ 5.5e-4 and is not physics.
 //  - g is REAL. A complex g lands on a wrong root with zero residual (6° of phase on 124's air pair).
 //  - K uses REAL parts. Palace builds the Robin term and every mode's n×H from Re kₙ; the complex form misses what loss
-//    does by 0.0085 against openEMS, the real form by 0.0004.
+//    does by 0.0085 against openEMS, the real form by 0.0004. Palace 0.20 builds them from the complex kₙ, and the K measured
+//    on its uniform coupled line is still nearer the real form (src/Design/Em3d/RESOLVED.md §Palace 0.20.0).
 //
 // A one-entry face (an ungrouped wave port) has G = 1 and K = 1, and the transform reduces to referring that port to a mode
 // whose voltage along its path is real (the phase of its fitted M, brief-em3d-141) and renormalising it from its Z_PV to its
@@ -102,10 +103,13 @@ public static class ModalTerminalTransform
     /// <summary>
     /// The terminal S of one frequency. <paramref name="faces"/> lists each face's entries as indices into the sample's port
     /// order, the Active entry first; every port is on exactly one face (an ungrouped wave port is a face of one).
-    /// <paramref name="z0"/> is each port's reference, real and positive.
+    /// <paramref name="z0"/> is each port's reference, real and positive. <paramref name="reactionPairing"/> is for a solver whose
+    /// modal amplitudes come from the unconjugated reaction ∫(E × H)·n (Palace 0.20): the currents then pair with the voltages
+    /// by M⁻ᵀ, where the power pairing ∫(E × H*)·n gives M⁻ᴴ. The two are one for a lossless mode, whose M is real.
     /// </summary>
     public static ModalTerminalResult Solve(ModalTerminalSample sample, IReadOnlyList<IReadOnlyList<int>> faces, double[] z0,
-                                            ModalGramForm gram = ModalGramForm.Fit, ModalRobinForm robin = ModalRobinForm.RealParts)
+                                            ModalGramForm gram = ModalGramForm.Fit, ModalRobinForm robin = ModalRobinForm.RealParts,
+                                            bool reactionPairing = false)
     {
         ArgumentNullException.ThrowIfNull(sample);
         ArgumentNullException.ThrowIfNull(faces);
@@ -188,7 +192,7 @@ public static class ModalTerminalTransform
             for (int j = 0; j < n; j++)
                 D[i, j] = robin == ModalRobinForm.SharedWavenumber ? K[i] * ((i == j ? 2 : 0) - C[i, j])
                                                                    : (i == j ? 2 : 0) - K[i] * C[i, j];
-        var I = M.Inverse().ConjugateTranspose() * D;
+        var I = (reactionPairing ? M.Inverse().Transpose() : M.Inverse().ConjugateTranspose()) * D;
         var U = M * P;                      // V, less the dropped off-face part
 
         var A = new Mat<Complex>(n, n);     // incident:  U + Z0·I

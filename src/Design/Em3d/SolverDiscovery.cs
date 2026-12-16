@@ -59,7 +59,7 @@ public enum SolverCapability
 }
 
 /// <summary>
-/// One version circuitRF has run its references through and will therefore run.
+/// One version circuitRF has run its references through.
 /// </summary>
 /// <param name="Release">The release name a person recognises, e.g. <c>0.18.1</c>.</param>
 /// <param name="Identity">What the program itself prints for that release — for Palace and openEMS a
@@ -144,7 +144,7 @@ public sealed record SolverCapabilityVerdict(SolverCapability Capability, bool A
 /// was not taken, what it can do, and the refusal — null when the run may proceed.
 /// </summary>
 /// <param name="Warning">brief-em3d-135 R-em3d135-1b — set when the run proceeds with a program circuitRF has not
-/// tested (Gmsh and openEMS, <see cref="SolverDiscovery.UntestedRuns"/>): <see cref="SolverDiscovery.DescribeUntested"/>.
+/// tested: <see cref="SolverDiscovery.DescribeUntested"/>.
 /// A run puts it in its Warnings.</param>
 public sealed record SolverReadiness(
     SolverTool Tool, string Name, SolverInstallation? Installation, IReadOnlyList<string> Rejected,
@@ -194,10 +194,9 @@ public sealed record SolverReadiness(
 /// </list>
 ///
 /// <para><b>Found and validated are separate answers.</b> The first program that STARTS and identifies
-/// itself is the one found, whatever its version — the Settings row shows it and says it is not
-/// validated, and <see cref="Check"/> refuses to run it naming the validated list (R-em3d6-2b), or, for a
-/// tool whose <see cref="UntestedRuns"/> is set (Gmsh, openEMS), runs it with a warning naming the tested list
-/// (brief-em3d-135, brief-sar-1). Walking on past it to a validated copy elsewhere would run a different program from
+/// itself is the one found, whatever its version — the Settings row shows it and says whether it is tested,
+/// and <see cref="Check"/> lets it run with a warning naming the tested list when it is not
+/// (brief-em3d-135, brief-sar-1). Walking on past it to a tested copy elsewhere would run a different program from
 /// the one the user's own shell runs, with nothing on screen saying so.</para>
 /// </summary>
 public sealed partial class SolverDiscovery
@@ -266,9 +265,14 @@ public sealed partial class SolverDiscovery
             versionArguments: ["--serial", "--version"],
             // docs/design/em-3d-f0-findings.md §6 — built from the v0.18.1 tag, which is changeset
             // 0dc74cd. Palace prints the hash and the schema, never "0.18.1" (Q9). A release tarball built
-            // without its git history is not validated: it was never run, and nothing it prints could be
+            // without its git history is not tested: it was never run, and nothing it prints could be
             // shown to identify it.
-            validated: [new SolverValidatedVersion("0.18.1", "0dc74cd", "1-7-0")],
+            validated: [
+                new SolverValidatedVersion("0.18.1", "0dc74cd", "1-7-0"),
+                // src/Design/Em3d/RESOLVED.md §Palace 0.20.0 — compared with 0.18.1. A Spack build prints the whole
+                // hash, which ParseVersion shortens; a build from a checkout with its tags prints the tag.
+                new SolverValidatedVersion("0.20.0", "517fb78", null, ("v0.20.0", null)),
+            ],
             extraDirectories: [], spackPackage: "palace"),
 
         SolverTool.Gmsh => new(
@@ -295,7 +299,7 @@ public sealed partial class SolverDiscovery
                 // version's entity tables are compared with; also upstream's archive and circuitRF's Linux arm64 recipe.
                 new SolverValidatedVersion("4.15.2", "4.15.2", null),
             ],
-            extraDirectories: [], spackPackage: "gmsh", untestedRuns: true),
+            extraDirectories: [], spackPackage: "gmsh"),
 
         SolverTool.OpenEms => new(
             SolverTool.OpenEms, "openEMS", "CIRCUITRF_OPENEMS", ["openEMS"],
@@ -309,7 +313,7 @@ public sealed partial class SolverDiscovery
                 // brief-sar-1 R-sar1-1 — testdata/em3d/f0 re-run on it (em-3d-f0-findings.md §6).
                 new SolverValidatedVersion("0.37.0", "305df56", "c46e320", ("v0.37.0", "v0.7.0")),
             ],
-            extraDirectories: [Path.Combine(Home(), "opt", "openEMS", "bin")], spackPackage: "openems", untestedRuns: true),
+            extraDirectories: [Path.Combine(Home(), "opt", "openEMS", "bin")], spackPackage: "openems"),
 
         SolverTool.Emerge => new(
             SolverTool.Emerge, "EMerge", "CIRCUITRF_EMERGE", EmergeSolver.ProgramNames,
@@ -322,7 +326,7 @@ public sealed partial class SolverDiscovery
             validated: [
                 new SolverValidatedVersion("3.0.10", "3.0.10", null),
             ],
-            extraDirectories: [], untestedRuns: true, installedOnly: true),
+            extraDirectories: [], installedOnly: true),
 
         SolverTool.Ngspice => new(
             SolverTool.Ngspice, "ngspice", "CIRCUITRF_NGSPICE",
@@ -340,7 +344,7 @@ public sealed partial class SolverDiscovery
             extraDirectories: OperatingSystem.IsLinux() ? ["/usr/bin"] : [],
             windowsDirectories: [@"C:\Spice64\bin",
                                  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Spice64", "bin")],
-            spackPackage: "ngspice", untestedRuns: true),
+            spackPackage: "ngspice"),
 
         _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "No such solver program."),
     };
@@ -405,7 +409,7 @@ public sealed partial class SolverDiscovery
     internal SolverDiscovery(
         SolverTool tool, string name, string environmentVariable, IReadOnlyList<string> candidates,
         IReadOnlyList<string> versionArguments, IReadOnlyList<SolverValidatedVersion> validated,
-        IReadOnlyList<string> extraDirectories, string? spackPackage = null, bool untestedRuns = false, bool installedOnly = false,
+        IReadOnlyList<string> extraDirectories, string? spackPackage = null, bool installedOnly = false,
         IReadOnlyList<string>? windowsDirectories = null)
     {
         Tool                = tool;
@@ -418,7 +422,6 @@ public sealed partial class SolverDiscovery
             ? [.. (windowsDirectories ?? []).Where(d => d.Length > 0 && Path.IsPathRooted(d))]
             : DefaultSearchDirectories(extraDirectories);
         SpackPackage        = spackPackage;
-        UntestedRuns        = untestedRuns;
         InstalledOnly       = installedOnly;
         _versionTimeout     = tool == SolverTool.Emerge ? EmergeSolver.ProbeTimeout : VersionTimeout;
         // brief-em3d-26 — on Windows, Palace is also looked for inside the Linux subsystem.
@@ -472,18 +475,11 @@ public sealed partial class SolverDiscovery
     /// </summary>
     public IReadOnlyList<string> CondaBases { get; set; } = DefaultCondaBases();
 
-    /// <summary>The versions this tool is validated at — a short list, data in one place (R-em3d6-2a). For a
-    /// tool whose <see cref="UntestedRuns"/> is set, the versions it has been TESTED at.</summary>
-    public IReadOnlyList<SolverValidatedVersion> ValidatedVersions { get; }
-
     /// <summary>
-    /// brief-em3d-135 R-em3d135-1a — whether a version off <see cref="ValidatedVersions"/> runs, with a warning,
-    /// rather than being refused. Gmsh: what a different Gmsh could break, the entity table guards by
-    /// construction. openEMS: the owner's decision (brief-sar-1) — its list says what has been tested, not what
-    /// may run. Palace stays strict, because a key read differently between its versions gives a plausible
-    /// wrong answer and nothing downstream would notice.
+    /// The versions circuitRF has run its own checks on, oldest first: data in one place (R-em3d6-2a). It says what has been
+    /// TESTED, never what may run: any other version runs too, with <see cref="DescribeUntested"/> as a warning.
     /// </summary>
-    public bool UntestedRuns { get; }
+    public IReadOnlyList<SolverValidatedVersion> ValidatedVersions { get; }
 
     /// <summary>
     /// brief-emi-2 R-emi2-3a — whether the ONLY unprompted route is "installed by circuitRF": no <c>PATH</c>, no default
@@ -492,13 +488,6 @@ public sealed partial class SolverDiscovery
     /// names it in Settings or with <see cref="EnvironmentVariable"/>.
     /// </summary>
     public bool InstalledOnly { get; }
-
-    /// <summary>Whether a run would use <paramref name="installation"/>: a validated version, or any version of
-    /// a tool whose <see cref="UntestedRuns"/> is set.</summary>
-    public bool Runs(SolverInstallation installation) => installation.Validated || UntestedRuns;
-
-    /// <summary>What user-facing text calls a version on <see cref="ValidatedVersions"/>: "tested" for Gmsh and openEMS.</summary>
-    public string ListWord => UntestedRuns ? "tested" : "validated";
 
     /// <summary>The path named in Settings, or null. Installed by <c>src/Ui</c>
     /// (<c>Em3dSolverPathInstaller</c>); read at the moment it is needed, so a changed setting is seen.</summary>
@@ -715,10 +704,8 @@ public sealed partial class SolverDiscovery
 
     /// <summary>
     /// Finds the program, checks its version, and probes the capabilities a run needs — in that order,
-    /// stopping at the first refusal. An unvalidated program is not probed: what its build can do is
-    /// moot when it will not be run, and a probe configuration is itself only known to mean what it
-    /// says at a validated version. An untested program of an <see cref="UntestedRuns"/> tool WILL be run,
-    /// so it goes through the rest of the check like a tested one and carries a warning (R-em3d135-1b).
+    /// stopping at the first refusal. A version circuitRF has not tested is checked like a tested one and
+    /// carries a warning (R-em3d135-1b); it is never refused for its version.
     /// </summary>
     public SolverReadiness Check(IReadOnlySet<SolverCapability> required)
         => Check(required, OperatingSystem.IsWindows());
@@ -734,8 +721,6 @@ public sealed partial class SolverDiscovery
     private SolverReadiness Judge(SolverInstallation found, IReadOnlyList<string> rejected, IReadOnlySet<SolverCapability> required,
                                   Remote.SshSession? host)
     {
-        if (!Runs(found))
-            return new SolverReadiness(Tool, Name, found, rejected, [], DescribeUnvalidated(found));
         // brief-emi-12 — an EMerge older than the driver is written for runs nothing, and says how to upgrade it
         if (Tool == SolverTool.Emerge && EmergeSolver.TooOldRefusal(found) is { } tooOld)
             return new SolverReadiness(Tool, Name, found, rejected, [], tooOld);
@@ -839,7 +824,7 @@ public sealed partial class SolverDiscovery
     }
 
     /// <summary>
-    /// The Settings row's status line (R-em3d6-4a): what was found, where, which version, validated or
+    /// The Settings row's status line (R-em3d6-4a): what was found, where, which version, tested or
     /// not, and how it was found — or, when nothing was, every candidate tried and why.
     /// </summary>
     public string DescribeForSettings(SolverInstallation? found, IReadOnlyList<string> rejected)
@@ -853,12 +838,10 @@ public sealed partial class SolverDiscovery
                    "the default directories, in a Spack installation or in a conda environment.";
 
         string validity = found.Validated
-            ? ListWord
-            : UntestedRuns
-                ? "not tested"
-                : $"NOT validated — a 3D run will refuse it; circuitRF runs {string.Join(", ", ValidatedVersions.Select(v => v.ToString()))}";
+            ? "tested"
+            : "not tested";
         // brief-em3d-135 R-em3d135-1e — an untested Gmsh's row ends with the warning a run gives, word for word.
-        string untested = found.Validated || !UntestedRuns ? "" : " " + DescribeUntested(found);
+        string untested = found.Validated ? "" : " " + DescribeUntested(found);
 
         // brief-emi-2 R-emi2-4 — EMerge's row: the version and whether it is validated, the speed tier, then where.
         // brief-emi-3 R-emi3-4 — the tier is EmergeAccelerator's sentence, which also says what would make it faster.
@@ -888,7 +871,7 @@ public sealed partial class SolverDiscovery
     }
 
     /// <summary>
-    /// brief-em3d-135 R-em3d135-1c — the warning for a program an <see cref="UntestedRuns"/> tool runs although
+    /// brief-em3d-135 R-em3d135-1c — the warning for a program a run uses although
     /// circuitRF has not tested its version. <b>The one sentence</b> a 3D run, a thermal run, <c>explain</c>, the
     /// Settings row and <c>solver list</c> all give, so they cannot disagree.
     /// </summary>
@@ -902,23 +885,12 @@ public sealed partial class SolverDiscovery
         => installation.Host is { } h ? $"with {EnvironmentVariable} in your account's profile on {h.Display}"
                                       : $"in Settings ▸ Solvers or with {EnvironmentVariable}";
 
-    /// <summary>The refusal for a program found at a version circuitRF has not validated (R-em3d6-2b). For an
-    /// <see cref="UntestedRuns"/> tool no run reaches it (<see cref="DescribeUntested"/> instead); the install
-    /// assistant still does, when what a recipe built is not the version the recipe names.</summary>
+    /// <summary>What the install assistant says when what a recipe built is not a version circuitRF has tested. No run says
+    /// this: it runs any version, with <see cref="DescribeUntested"/>.</summary>
     public string DescribeUnvalidated(SolverInstallation installation)
-    {
-        string list = string.Join(", ", ValidatedVersions.Select(v => v.ToString()));
-        if (UntestedRuns)
-            return $"{Name} at '{installation.Where}' ({installation.HowFoundText}) reports version " +
-                   $"{installation.DescribeVersion()}, which circuitRF has not tested. Tested: {list}.";
-        // Palace is the one strict tool: Gmsh, openEMS and EMerge are UntestedRuns, and were answered above.
-        const string why = "Palace's configuration changes meaning between versions, and a key read differently " +
-                           "produces a plausible wrong answer rather than an error.";
-        return $"{Name} at '{installation.Where}' ({installation.HowFoundText}) reports version " +
-               $"{installation.DescribeVersion()}, which circuitRF has not validated, so this 3D setup will not run. " +
-               $"Validated: {list}. {why} Point circuitRF at a validated {Name} {NamedIn(installation)}; “{ManualInstallSection}” in the EM Setup reference ({ManualInstallPage}) " +
-               "says how each was installed.";
-    }
+        => $"{Name} at '{installation.Where}' ({installation.HowFoundText}) reports version " +
+           $"{installation.DescribeVersion()}, which circuitRF has not tested. Tested: " +
+           $"{string.Join(", ", ValidatedVersions.Select(v => v.ToString()))}.";
 
     /// <summary>The refusal for a build that lacks something the setup needs (R-em3d6-3c).</summary>
     public string DescribeMissingCapability(SolverInstallation installation, SolverCapabilityVerdict verdict)
@@ -1246,7 +1218,10 @@ public sealed partial class SolverDiscovery
                 var v = PalaceVersion.Match(output);
                 if (!v.Success) return null;
                 var s = PalaceSchema.Match(output);
-                return new ParsedVersion(v.Groups[1].Value, s.Success ? s.Groups[1].Value : null,
+                // From 0.19 a Spack build prints the whole changeset hash; it is shortened to git's seven characters.
+                string version = v.Groups[1].Value;
+                if (version.Length == 40 && version.All(char.IsAsciiHexDigit)) version = version[..7];
+                return new ParsedVersion(version, s.Success ? s.Groups[1].Value : null,
                                          s.Success ? $"{v.Value.Trim()}, {s.Value.Trim()}" : v.Value.Trim());
             }
             case SolverTool.Ngspice:

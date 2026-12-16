@@ -506,12 +506,9 @@ public partial class Em3dSolverSettingsView : UserControl
                                   : running ? $"{(updateTo is null ? "Installing" : "Updating")} {discovery.Name}… (see Messages)"
                                   : updateTo is not null ? $"Update to {discovery.Name} {updateTo}…"
                                   : $"Install {discovery.Name}…";
-                if (emerge)
-                {
-                    _emergeInstallTip ??= ToolTip.GetTip(install);
-                    ToolTip.SetTip(install, updateTo is null ? _emergeInstallTip
-                        : $"Installs {discovery.Name} {updateTo} beside the version you have. Shows what it will download first. If it fails, the version you have keeps working; when it succeeds, new runs use {updateTo} and you can remove the older one here.");
-                }
+                if (!_installTips.TryGetValue(discovery.Tool, out object? installTip)) _installTips[discovery.Tool] = installTip = ToolTip.GetTip(install);
+                ToolTip.SetTip(install, updateTo is null ? installTip
+                    : $"Installs {discovery.Name} {updateTo} beside the version you have. Shows what it will download first. If it fails, the version you have keeps working; when it succeeds, new runs use {updateTo} and you can remove the older one here.");
             });
         });
     }
@@ -594,7 +591,7 @@ public partial class Em3dSolverSettingsView : UserControl
             EmergeAccelerate.Content = _accelerateWatching ? $"Waiting for {prerequisite.Name}…" : $"Install {prerequisite.Name}…";
     }
 
-    private object? _emergeInstallTip;
+    private readonly Dictionary<SolverTool, object?> _installTips = [];
 
     /// <summary>One watch per process: a second Settings window must not start the installer twice.</summary>
     private static bool _accelerateWatching;

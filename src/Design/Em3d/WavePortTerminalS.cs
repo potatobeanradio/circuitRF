@@ -75,7 +75,7 @@ public static class WavePortTerminalS
     /// frequency, when a row cannot be transformed.
     /// </summary>
     public static WavePortTerminalOutcome? Convert(WavePortModalSamples samples, IReadOnlyList<Em3dPort> ports, ModalRobinForm robin,
-                                                   out string? error)
+                                                   out string? error, bool reactionPairing = false)
     {
         error = null;
         var faces = Faces(ports);
@@ -84,7 +84,7 @@ public static class WavePortTerminalS
         var mats = new System.Numerics.Complex[samples.Samples.Length][,];
         for (int k = 0; k < results.Length; k++)
         {
-            results[k] = ModalTerminalTransform.Solve(samples.Samples[k], faces, z0, robin: robin);
+            results[k] = ModalTerminalTransform.Solve(samples.Samples[k], faces, z0, robin: robin, reactionPairing: reactionPairing);
             if (results[k].Error is { } why)
             {
                 error = $"At {Fmt(samples.FrequenciesHz[k] / 1e9)} GHz: {why}";

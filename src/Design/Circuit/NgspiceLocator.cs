@@ -25,7 +25,7 @@ public static class NgspiceLocator
     public static NgspiceProgram? Find()
     {
         var d = SolverDiscovery.Ngspice;
-        return d.Find(out _) is { } found && d.Runs(found) ? new NgspiceProgram(found.Path, found.Version) : null;
+        return d.Find(out _) is { } found ? new NgspiceProgram(found.Path, found.Version) : null;
     }
 
     /// <summary>circuitRF's version as a deck's header names it.</summary>

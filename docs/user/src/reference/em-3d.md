@@ -99,7 +99,7 @@ subsystem. The build is long but runs in the background, with its progress in th
 
 <div class="callout note">
 <span class="label">Palace's licence note</span>
-<p>A default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. If
+<p>Up to 0.19, a default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If
 you build Palace, you accept those terms. circuitRF distributes no copy of Palace, so it passes on none.</p>
 </div>
 
@@ -114,8 +114,8 @@ Palace run. [Remote Simulation](remote-runs.html) sets it up.
 **By hand.** If you prefer to build the solvers yourself, circuitRF finds them on `PATH`, in a Spack
 install tree, in a conda environment, or where you name them in **Settings ▸ Solvers**. An EMerge of your
 own is never taken from `PATH`: name its Python, or its virtual environment's folder, in that row or in
-`CIRCUITRF_EMERGE`. It runs only the Palace versions it has validated; any Gmsh, openEMS or EMerge runs,
-with a warning when it is not a version circuitRF has tested. The exact versions and the three build problems met on macOS are in
+`CIRCUITRF_EMERGE`. Any version runs, with a warning when it is not one
+circuitRF has tested. The exact versions and the three build problems met on macOS are in
 [EM Setup ▸ Installing the 3D solvers by hand](em-setup.html#install-3d-solvers).
 
 **Removing them.** **Uninstall …** in **Settings ▸ Solvers**, or `circuitrf solver remove palace --yes`.

@@ -944,15 +944,15 @@ analyse. Point this EM setup at a layout that exists.
 The install assistant of **Settings ▸ Solvers**, with no window: the same recipes, the same install record, the
 same removal. A build machine installs a solver this way.
 
-- **`list`** prints what each Settings row shows: found or not, the version and whether circuitRF has validated or
+- **`list`** prints what each Settings row shows: found or not, the version and whether circuitRF has
   tested it, where it is and how it was found, and the command that would install it here. EMerge's line adds the
   sparse solver it would use (*fast sparse solver*, or the single-threaded baseline with what to install) and
   whether its GPU sparse solver is installed. `--capability gpu` also asks Palace whether it solves on a GPU, which
   costs a one-element solve. Read-only: it installs and builds nothing.
 - **`list`** ends with this machine's physical and logical cores and its memory (`machine` in `--json`), which is what
   [`em --cores`](#em-inputs) is chosen against.
-- **`list`** adds an `update:` line for an EMerge circuitRF installed when it has tested a newer one (`update` in
-  `--json`). `solver install emerge --yes` installs it beside the older one, and new runs use it.
+- **`list`** adds an `update:` line for an EMerge or a Palace circuitRF installed when it has tested a newer one (`update` in
+  `--json`). `solver install <tool> --yes` installs it beside the older one, and new runs use it.
 - **`install <tool>`** prints what it would fetch, from where, where it would go and what it cost when measured,
   and exits **1** having fetched nothing. **`--yes`** agrees and installs. `circuitrf solver install emerge --yes`
   installs EMerge into a Python of its own, with its sparse solvers. **`--gpu`** adds nothing to the install, since EMerge's GPU

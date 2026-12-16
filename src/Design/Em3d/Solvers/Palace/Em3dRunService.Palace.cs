@@ -177,7 +177,11 @@ public static partial class Em3dRunService
     private sealed record PalacePlan(PalaceSettings Settings, GmshLowering Lowering, string ConfigJson,
                                      SolverInstallation? Palace, SolverInstallation Gmsh, IPalaceRunner Runner,
                                      Em3dMemoryScope? Memory, bool FarField = false,
-                                     PalaceDevice Device = PalaceDevice.Cpu, int? Gpus = null);
+                                     PalaceDevice Device = PalaceDevice.Cpu, int? Gpus = null)
+    {
+        /// <summary>What the installed Palace expects and writes; 0.18's when none is (a mesh-only run).</summary>
+        public PalaceConventions Conventions { get; } = PalaceConventions.Of(Palace?.Companion);
+    }
 
     private static PalacePlan? PreparePalace(Em3dProblem problem, PalaceSettings settings, IReadOnlyList<SolverReadiness> readiness,
                                              IPalaceRunner runner, Em3dMemoryScope? memoryScope, RunLog log, out Stop? stop,
@@ -194,7 +198,9 @@ public static partial class Em3dRunService
             log.Notes.Add(noFarField);
             farField = false;
         }
-        var config = PalaceConfigWriter.Write(problem, lowering.Groups, settings, farField, device);
+        var palace = readiness.FirstOrDefault(r => r.Tool == SolverTool.Palace && r.Proceeds)?.Installation;
+        var conventions = PalaceConventions.Of(palace?.Companion);
+        var config = PalaceConfigWriter.Write(problem, lowering.Groups, settings, farField, device, conventions);
         if (!config.Ok) { stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-lowering", config.Refusal)); return null; }
 
         // F0 Q6 — the void model is the flat-surface impedance: low by up to 10 % on a conductor whose
@@ -209,8 +215,7 @@ public static partial class Em3dRunService
         foreach (var row in Em3dFidelity.For(problem, Em3dFidelitySolver.Palace, null, GmshGeoWriter.SmallestRequestedSizeM(problem, settings)))
             (row.Severity == Em3dFidelitySeverity.Warning ? log.Warnings : log.Notes).Add(row.Sentence);
 
-        return new PalacePlan(settings, lowering, config.Json!,
-                              readiness.FirstOrDefault(r => r.Tool == SolverTool.Palace && r.Proceeds)?.Installation,
+        return new PalacePlan(settings, lowering, config.Json!, palace,
                               readiness.Single(r => r.Tool == SolverTool.Gmsh).Installation!, runner, memoryScope, farField,
                               device, gpus);
     }
@@ -230,7 +235,7 @@ public static partial class Em3dRunService
         {
             if (!memory.UseIterative || settings.LinearSolver != PalaceLinearSolver.Direct) return;
             settings = settings with { LinearSolver = PalaceLinearSolver.Iterative };
-            configJson = PalaceConfigWriter.Write(problem, lowering.Groups, settings, plan.FarField, plan.Device).Json ?? configJson;
+            configJson = PalaceConfigWriter.Write(problem, lowering.Groups, settings, plan.FarField, plan.Device, plan.Conventions).Json ?? configJson;
         }
         TakeIterativeIfChosen();
         var wall = System.Diagnostics.Stopwatch.StartNew();
@@ -371,7 +376,11 @@ public static partial class Em3dRunService
                         PalaceTerminalS.DegenerateRefusal(ordered[face[0]].FaceGroupLabel ?? ordered[face[0]].Name, kn, centre)));
             }
         }
-        try { solved = runner.Solve(runDir, configJson, palace.Path, processes, control, ct, out mpiNote, tracker, physical, limits); }
+        try
+        {
+            plan.Conventions.Write(runDir, palace);
+            solved = runner.Solve(runDir, configJson, palace.Path, processes, control, ct, out mpiNote, tracker, physical, limits);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return Failed($"Palace could not be staged in '{runDir}' ({e.Message}).");
@@ -446,11 +455,12 @@ public static partial class Em3dRunService
                               $"solved on their own (Palace's 2D mode solve of the face) at {string.Join(", ", knots.Select(f => Fmt(f / 1e9)))} GHz " +
                               "and interpolated between, on the effective permittivity.");
             }
-            var samples = PalaceTerminalS.Read(post, modes, [.. ports.Select(p => p.Number)], out string? terminalError, needed);
+            var samples = PalaceTerminalS.Read(post, modes, [.. ports.Select(p => p.Number)], out string? terminalError, needed,
+                                               plan.Conventions.DrivenAmplitudeScale);
             if (samples is null) return Failed(terminalError!);
             if (SweepRows(samples.FrequenciesHz, requestedHz) is { } rows && samples.FrequenciesHz.Length > requestedHz.Length)
                 samples = new WavePortModalSamples([.. rows.Select(k => samples.FrequenciesHz[k])], [.. rows.Select(k => samples.Samples[k])]);
-            var outcome = PalaceTerminalS.Convert(samples, ports, out terminalError);
+            var outcome = PalaceTerminalS.Convert(samples, ports, out terminalError, plan.Conventions.ReactionPairing);
             if (outcome is null) return Failed(terminalError!);
             terminal = (samples, outcome);
             s = outcome.S;

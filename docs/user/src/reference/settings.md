@@ -249,7 +249,7 @@ A 3D EM setup runs one of three separately installed solvers — **EMerge** (FEM
 programs. The page starts with the solvers a new setup starts with, then the **Memory limit**, which holds every solver and
 mesher alike, and the **Scratch folder**, then gives each
 program a panel of its own, and each says what circuitRF found: the version, whether
-it is one circuitRF has validated (for Gmsh, openEMS and EMerge, tested), where the program is, and how it was found.
+it is one circuitRF has tested, where the program is, and how it was found.
 Beside each program's name, a green check and **Installed** means a run would find it; a grey **Not Installed**
 means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.
 
@@ -272,7 +272,7 @@ an uninstall completes.
 | **Scratch folder** | the system temp folder | Where Gmsh makes a mesh before it is moved into the run's folder, and where a 3D view that has never been saved runs. A mesh can take several GB while it is being made. **Choose…** picks a folder, for example on an external drive when the startup disk is short of space; **Default** goes back to the system temp folder. If the folder you chose is not there when a run starts (its drive is not connected), the run is refused rather than written to the startup disk. A saved design's results are still written to its workspace's `results` folder. The command line's `em` uses the same folder and says which in its output. It belongs to this computer, not to a setup. |
 | **Path** (one per program) | blank | The program to run. **Browse…** opens at the folder of the program the row found. **Blank means search**: the environment variable (`CIRCUITRF_PALACE`, `CIRCUITRF_GMSH`, `CIRCUITRF_OPENEMS`), then a copy circuitRF installed, then `PATH`, then the usual install folders (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `~/opt/openEMS/bin` for openEMS), then Spack's install record, which is where a Palace built with Palace's own recipe is found, then conda environments. A path you name here always wins, and if it does not work circuitRF says so rather than using a different one it found somewhere else. EMerge's row searches less, below. |
 | **Location** (Palace, Windows only) | Automatic | Where Palace is looked for. **Automatic** uses a native Palace if there is one, then the Linux subsystem (WSL 2), trying each distribution in the order `wsl -l` lists them. **Native** looks on this computer only, and **Linux subsystem: *name*** looks in that one distribution only. **Install Palace …** builds it in the distribution chosen here, or in the default one. See [Palace on Windows](em-setup.html#palace-windows). |
-| **Install …** (one per program) | shown when it would help | Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and nothing validated (for Gmsh, openEMS and EMerge, tested) was found. See [Letting circuitRF install them](em-setup.html#install-assistant). |
+| **Install …** (one per program) | shown when it would help | Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and no tested version was found. For an EMerge or a Palace circuitRF installed, it reads **Update to …** when circuitRF has tested a newer one: that installs beside the older version, and new runs use it. See [Letting circuitRF install them](em-setup.html#install-assistant). |
 | **Uninstall …** (one per version circuitRF installed) | shown when there is one | Removes that copy, after showing the space it frees. An older version reads **Remove older …**. A Palace installed in the Linux subsystem names its distribution, and one whose distribution was removed reads **Clean up … (missing)**. See [Removing the 3D solvers](em-setup.html#uninstall-solvers). |
 | **Remove all solvers …** | shown when there is one | Removes every solver circuitRF installed for you, ngspice included, after one confirmation. Nothing is removed if one of them is in use. On macOS and with a Linux `.deb`, removing circuitRF leaves the solvers behind, so use this first to get the space back ([Uninstalling circuitRF](em-setup.html#uninstall-circuitrf)). |
 | **…** (one per program) | shown when it is found | Shows where the program is, in Finder, Explorer or your file manager: the whole folder when circuitRF installed it, otherwise the program itself in its folder. |
@@ -282,14 +282,12 @@ an uninstall completes.
 assistant put there, and it has an **Uninstall …** button. Anything else reads *Found at …*, and
 circuitRF never offers to remove it.
 
-**A Palace version circuitRF has not validated is refused, not just flagged.** Palace's configuration changes
-meaning between versions, and a setting read the wrong way gives an answer that looks plausible. The row says
-which versions are validated. **Gmsh, openEMS and EMerge are only flagged**: an untested version runs, and the row and
-every run say, in the same words, which versions are tested. The same check runs at the start of every
+**A version circuitRF has not tested still runs.** The row and every run say, in the same words, that it is not
+tested and which versions are. The same check runs at the start of every
 3D run and in `circuitrf explain`, so all three always agree.
 
-The Palace row also carries its licence note: a default Palace build includes ParMETIS, which may be
-used commercially for evaluation only. If you build Palace, you accept those terms.
+The Palace row also carries its licence note: up to 0.19, a default Palace build includes ParMETIS, which may be
+used commercially for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If you build Palace, you accept those terms.
 
 **The EMerge row names a Python, not a program.** EMerge runs as a Python package, so its path is a
 Python interpreter that has EMerge installed, or the folder of the virtual environment it is installed

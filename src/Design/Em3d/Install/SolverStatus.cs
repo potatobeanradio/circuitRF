@@ -7,8 +7,7 @@ namespace CircuitRF.Design.Em3d.Install;
 /// <see cref="Of"/></b>, so the window and the terminal cannot disagree about a machine.
 /// </summary>
 /// <param name="Summary">The row's sentence — <see cref="SolverDiscovery.DescribeForSettings"/>.</param>
-/// <param name="Capabilities">Each capability a run could ask, probed — empty unless a run would use the
-/// program (<see cref="SolverDiscovery.Runs"/>; an unvalidated build is not probed, as a run does not probe it).</param>
+/// <param name="Capabilities">Each capability a run could ask, probed — empty when no program was found.</param>
 /// <param name="Recipe">The recipe this machine would install, or null when it has none.</param>
 /// <param name="OfferInstall">Whether <i>Install …</i> is offered — <see cref="SolverInstaller.OfferFor"/>'s rule.</param>
 public sealed record SolverStatus(
@@ -16,7 +15,7 @@ public sealed record SolverStatus(
     IReadOnlyList<SolverCapabilityVerdict> Capabilities, SolverRecipe? Recipe, bool OfferInstall)
 {
     /// <summary>Whether <i>Update to …</i> is offered in place of <i>Install …</i>: <see cref="SolverInstaller.OffersUpdate"/>, for
-    /// EMerge, whose install takes minutes. <see cref="Recipe"/> is what it installs.</summary>
+    /// EMerge and Palace. <see cref="Recipe"/> is what it installs.</summary>
     public bool OfferUpdate { get; init; }
 
     /// <summary>True when the program found is one circuitRF installed — the only kind brief 25 may remove.</summary>
@@ -39,7 +38,7 @@ public sealed record SolverStatus(
         var found = d.Find(out var rejected);
         var asked = SolverInstaller.CapabilitiesToCheck(tool).ToList();
         if (gpu && tool == SolverTool.Palace) asked.Add(SolverCapability.Gpu);
-        var capabilities = found is not null && d.Runs(found)
+        var capabilities = found is not null
             ? asked.Select(c => d.Probe(found, c)).ToList()
             : [];
         var recipe = SolverRecipes.For(tool);
@@ -56,7 +55,7 @@ public sealed record SolverStatus(
             summary += " " + emulated;
         return new SolverStatus(tool, d.Name, found, rejected, summary, capabilities, recipe, offer)
         {
-            OfferUpdate = tool == SolverTool.Emerge && SolverInstaller.OffersUpdate(d, found, recipe),
+            OfferUpdate = tool is SolverTool.Emerge or SolverTool.Palace && SolverInstaller.OffersUpdate(d, found, recipe),
         };
     }
 }

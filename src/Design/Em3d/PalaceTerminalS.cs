@@ -35,9 +35,11 @@ public static class PalaceTerminalS
     public static bool Lossless(Em3dProblem problem) => WavePortTerminalS.Lossless(problem);
 
     /// <summary>The terminal S of every row with Palace's Robin form, <see cref="ModalRobinForm.RealParts"/>
-    /// (<see cref="WavePortTerminalS.Convert"/>).</summary>
-    public static WavePortTerminalOutcome? Convert(WavePortModalSamples samples, IReadOnlyList<Em3dPort> ports, out string? error)
-        => WavePortTerminalS.Convert(samples, ports, ModalRobinForm.RealParts, out error);
+    /// (<see cref="WavePortTerminalS.Convert"/>), its modes paired as <paramref name="reactionPairing"/>
+    /// (<see cref="PalaceConventions.ReactionPairing"/>) says.</summary>
+    public static WavePortTerminalOutcome? Convert(WavePortModalSamples samples, IReadOnlyList<Em3dPort> ports, out string? error,
+                                                   bool reactionPairing = false)
+        => WavePortTerminalS.Convert(samples, ports, ModalRobinForm.RealParts, out error, reactionPairing);
 
     /// <inheritdoc cref="WavePortTerminalS.RouteNotes"/>
     public static IEnumerable<string> RouteNotes(IReadOnlyList<Em3dPort> ports, WavePortTerminalOutcome outcome)
@@ -55,10 +57,11 @@ public static class PalaceTerminalS
     /// The run's samples: <c>port-S.csv</c>, <c>port-V.csv</c>'s V_wp and <c>port-Z.csv</c>'s Z_PV in <paramref name="post"/>,
     /// row for row, and each row's kₙ from <paramref name="modes"/> (<see cref="KnAt"/>). <paramref name="ports"/> are the
     /// wave ports' numbers in the run's order; <paramref name="knNeeded"/> those whose kₙ the transform reads (a terminal
-    /// face's entries; null is all of them). Null, with the reason, when a file or a frequency is missing.
+    /// face's entries; null is all of them). <paramref name="voltageScale"/> (<see cref="PalaceConventions.DrivenAmplitudeScale"/>)
+    /// puts V_wp at the drive where |V|² is Z_PV, which the transform reads it at. Null, with the reason, when a file or a frequency is missing.
     /// </summary>
     public static WavePortModalSamples? Read(string post, IReadOnlyList<PalaceWaveModeSample> modes, IReadOnlyList<int> ports, out string? error,
-                                           IReadOnlyCollection<int>? knNeeded = null)
+                                           IReadOnlyCollection<int>? knNeeded = null, double voltageScale = 1)
     {
         var s = PalaceRun.ReadPortS(Path.Combine(post, PalaceRun.PortSFile), ports, out error);
         if (error is not null) return null;
@@ -83,9 +86,18 @@ public static class PalaceTerminalS
             if (kn is null) return null;
             int next = 0;
             Complex[] all = [.. ports.Select(p => needed.Contains(p) ? kn[next++] : Complex.One)];
-            samples[k] = new ModalTerminalSample(s.S[k], v.Value.V[k], [.. z[k].Select(c => c.Real)], all);
+            samples[k] = new ModalTerminalSample(s.S[k], Scaled(v.Value.V[k], voltageScale), [.. z[k].Select(c => c.Real)], all);
         }
         return new WavePortModalSamples(s.FrequenciesHz, samples);
+    }
+
+    private static Complex[,] Scaled(Complex[,] v, double k)
+    {
+        if (k == 1) return v;
+        var r = (Complex[,])v.Clone();
+        for (int i = 0; i < r.GetLength(0); i++)
+            for (int j = 0; j < r.GetLength(1); j++) r[i, j] *= k;
+        return r;
     }
 
     /// <summary>

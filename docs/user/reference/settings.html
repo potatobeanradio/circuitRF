@@ -1008,7 +1008,7 @@ workspace.</p>
 programs. The page starts with the solvers a new setup starts with, then the <strong>Memory limit</strong>, which holds every solver and
 mesher alike, and the <strong>Scratch folder</strong>, then gives each
 program a panel of its own, and each says what circuitRF found: the version, whether
-it is one circuitRF has validated (for Gmsh, openEMS and EMerge, tested), where the program is, and how it was found.
+it is one circuitRF has tested, where the program is, and how it was found.
 Beside each program's name, a green check and <strong>Installed</strong> means a run would find it; a grey <strong>Not Installed</strong>
 means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.</p>
 <p><strong>Circuit</strong> comes last, below the 3D solvers, with one program: <strong>ngspice</strong>, the second solver of a transient analysis
@@ -1063,7 +1063,7 @@ an uninstall completes.</p>
 <tr>
 <td><strong>Install …</strong> (one per program)</td>
 <td>shown when it would help</td>
-<td>Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and nothing validated (for Gmsh, openEMS and EMerge, tested) was found. See <a href="em-setup.html#install-assistant">Letting circuitRF install them</a>.</td>
+<td>Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and no tested version was found. For an EMerge or a Palace circuitRF installed, it reads <strong>Update to …</strong> when circuitRF has tested a newer one: that installs beside the older version, and new runs use it. See <a href="em-setup.html#install-assistant">Letting circuitRF install them</a>.</td>
 </tr>
 <tr>
 <td><strong>Uninstall …</strong> (one per version circuitRF installed)</td>
@@ -1090,13 +1090,11 @@ an uninstall completes.</p>
 <p><strong>Each row says which kind of program it found.</strong> <em>Installed by circuitRF</em> is a copy the install
 assistant put there, and it has an <strong>Uninstall …</strong> button. Anything else reads <em>Found at …</em>, and
 circuitRF never offers to remove it.</p>
-<p><strong>A Palace version circuitRF has not validated is refused, not just flagged.</strong> Palace's configuration changes
-meaning between versions, and a setting read the wrong way gives an answer that looks plausible. The row says
-which versions are validated. <strong>Gmsh, openEMS and EMerge are only flagged</strong>: an untested version runs, and the row and
-every run say, in the same words, which versions are tested. The same check runs at the start of every
+<p><strong>A version circuitRF has not tested still runs.</strong> The row and every run say, in the same words, that it is not
+tested and which versions are. The same check runs at the start of every
 3D run and in <code>circuitrf explain</code>, so all three always agree.</p>
-<p>The Palace row also carries its licence note: a default Palace build includes ParMETIS, which may be
-used commercially for evaluation only. If you build Palace, you accept those terms.</p>
+<p>The Palace row also carries its licence note: up to 0.19, a default Palace build includes ParMETIS, which may be
+used commercially for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If you build Palace, you accept those terms.</p>
 <p><strong>The EMerge row names a Python, not a program.</strong> EMerge runs as a Python package, so its path is a
 Python interpreter that has EMerge installed, or the folder of the virtual environment it is installed
 in. <strong>Blank searches <code>CIRCUITRF_EMERGE</code>, then the copy circuitRF installed, and never <code>PATH</code></strong>: a Python

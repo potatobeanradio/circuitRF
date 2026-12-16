@@ -547,13 +547,12 @@ whatever runs them.
 
 ### 5.3 The contract circuitRF holds
 
-- **A short list of validated versions of each solver.** The user installs the solver (§7.1), so
-  circuitRF cannot choose the version — it can only refuse one it has not validated. It writes input
-  for the version it finds, checks the executable's version before every run, and refuses an
-  unvalidated one **naming the versions that are validated**, rather than letting a silently-misread
-  key produce a plausible wrong answer. The list is kept short: every entry is a writer to keep and a
-  validation set to re-run. Palace embeds a JSON schema for its
-  configuration; circuitRF's writer is tested against that schema for the pinned version. openEMS has
+- **A short list of tested versions of each solver.** The user installs the solver (§7.1), so
+  circuitRF cannot choose the version. Any version runs; one that is not on the list runs with a warning
+  **naming the versions that are tested**. What is known to differ between versions is one record
+  (`PalaceConventions`), read from the schema version the program prints, so an untested build gets the
+  right one too. Palace embeds a JSON schema for its
+  configuration; circuitRF's writer is tested against that schema for each tested version. openEMS has
   no schema; its writer is tested against the pinned version's own parse of the XML.
 - **circuitRF computes openEMS's S-parameters itself.** The engine writes port voltage and current
   time series; the transform to the frequency domain, the incident/reflected split and the
@@ -922,9 +921,8 @@ misuse**:
   only once that record exists), `PATH`, the default directories, Spack's install database, then
   **conda environments** (`$CONDA_PREFIX/bin`, and `envs/*/bin` under the conda installers' default
   folders) — the route that picks up a community Palace package with no circuitRF change.
-- **Version check before every run** against the validated versions (§5.3). An unvalidated version is
-  a refusal naming the versions that are validated — for Palace this matters, because its
-  configuration changes meaning across versions.
+- **Version check before every run** against the tested versions (§5.3). An untested version is a warning
+  naming the versions that are tested.
 - **A capability probe, not just a version string.** Palace built without an eigensolver cannot solve
   wave ports; circuitRF finds that out at setup time and refuses a wave-port setup by saying so, rather
   than letting the solver fail minutes into a run. *Decided in brief-em3d-23:* at 0.18.1 no build lacks

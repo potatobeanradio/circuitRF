@@ -914,8 +914,8 @@ internal static class ExplainEm3d
                 Console.WriteLine($"    {s.Tool,-10} not found");
             else
                 Console.WriteLine($"    {s.Tool,-10} {s.Version}" +
-                                  (s.Release is not { } rel ? (s.Warning is null ? ", NOT validated" : ", not tested")
-                                   : (rel == s.Version ? ", " : $" = {rel}, ") + (s.Tool == SolverDiscovery.Palace.Name ? SolverDiscovery.Palace.ListWord : "tested")) +
+                                  (s.Release is not { } rel ? ", not tested"
+                                   : (rel == s.Version ? ", " : $" = {rel}, ") + "tested") +
                                   $" — {(s.Path is { } path ? SpackInstalls.FoldPadding(path) : null)} ({s.HowFound})");   // --json keeps the full path
             foreach (var c in s.Capabilities)
                 Console.WriteLine($"    {"",-10} {c.Capability}: {(c.Available ? "yes" : "no")}" +

@@ -28,7 +28,7 @@ namespace CircuitRF.Render.Scene3D.Fields;
 /// <summary>
 /// brief-em3d-100 — the drive a driven step was solved at: the driven port (the result's number), its reference impedance in
 /// the run (null when the run kept none), its reflection at the step's frequency (null, with <see cref="NoReflection"/>, when the
-/// run recorded none there), and the complex scale the step's arrays are loaded with (1 for Palace). <see cref="Referred"/>
+/// run recorded none there), and the complex scale the step's arrays are loaded with (for Palace, PalaceConventions' scale: 1 up to 0.19). <see cref="Referred"/>
 /// false: an openEMS run that kept no port record, drawn in relative values.
 /// </summary>
 public sealed record FieldPortDrive(int Port, Complex? Z0, Complex? Reflection, Complex DumpScale, bool Referred, string? NoReflection = null);
@@ -84,6 +84,7 @@ public static class FieldDrive
         if (steps.All(s => s.Kind != FieldProblemKind.Driven)) return steps;
         var (resistance, excited) = PalaceConfigPorts(runDir);
         var document = RunPortZ0s(runDir);
+        double scale = PalaceConventions.ReadIn(runDir).DrivenAmplitudeScale;     // Γ below is a ratio, and needs none
         string csv = Path.Combine(runDir, PalaceConfigWriter.OutputDirectory, PalaceRun.PortVFile);
         var tables = new Dictionary<int, (double[] F, double[][] Inc, Complex[][] Tot)?>();
         var list = new List<FieldSolution>(steps.Count);
@@ -91,7 +92,7 @@ public static class FieldDrive
         {
             if (s.Kind != FieldProblemKind.Driven) { list.Add(s); continue; }
             int port = s.Excitation > 0 ? s.Excitation : excited.Count == 1 ? excited[0] : 0;
-            if (port <= 0) { list.Add(s with { Drive = new FieldPortDrive(0, null, null, 1, true, null) }); continue; }
+            if (port <= 0) { list.Add(s with { Drive = new FieldPortDrive(0, null, null, scale, true, null) }); continue; }
             Complex? z0 = document is not null && document.TryGetValue(port, out var dz) ? dz : resistance.TryGetValue(port, out double r) ? r : null;
             if (!tables.TryGetValue(port, out var table))
                 tables[port] = table = File.Exists(csv) ? PalaceRun.ReadPortV(csv, [port], out _) : null;
@@ -108,7 +109,7 @@ public static class FieldDrive
                     gamma = (t.Tot[row][0] - vi) / vi;
                 else why = $"Palace's port voltage for port {port} at {G(s.Timestep)} GHz has no incident wave, so the accepted power is not known; Incident still works.";
             }
-            list.Add(s with { Drive = new FieldPortDrive(port, z0, gamma, 1, true, why) });
+            list.Add(s with { Drive = new FieldPortDrive(port, z0, gamma, scale, true, why) });
         }
         return list;
     }

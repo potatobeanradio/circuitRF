@@ -76,6 +76,36 @@ public sealed class FieldDriveTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(PalaceDrive.IncidentPowerW, 0.5 * vInc * iInc, 9);          // ½·Re(V·I*), circuitRF's peak convention
     }
 
+    /// <summary>Palace 0.20.0 (schema 6-0-0) drives a port at 1 W time-averaged and writes energy densities as time averages: a
+    /// run that says so is loaded to read as an older Palace's does; a run folder that says nothing is an older Palace's.</summary>
+    [Fact]
+    public void Gate1b_ANewerPalacesFields_AreLoadedToReadAsAnOlderOnes()
+    {
+        string from = Path.Combine(PalaceBackendTests.RepoRoot(), "testdata", "em3d", "fields", "cavity"), run = Path.Combine(_root, "newer");
+        foreach (string f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            string to = Path.Combine(run, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        var sol = FieldRun.OpenPalace(run)!.Solutions[0];
+        Assert.Equal((Complex.One, 1.0), (sol.DumpScale, sol.PowerScale));
+        var old = FieldStep.Open(sol.VolumePvtu!, 1, sol.DumpScale, sol.PowerScale);
+
+        var newer = PalaceConventions.Of("6-0-0");
+        newer.Write(run, new SolverInstallation(SolverTool.Palace, "/x/palace", "517fb78", "6-0-0", "", SolverHowFound.Path, "", "0.20.0"));
+        Assert.Equal(newer, PalaceConventions.ReadIn(run));
+        sol = FieldRun.OpenPalace(run)!.Solutions[0];
+        Assert.Equal((Complex.One, 2.0), (sol.DumpScale, sol.PowerScale));      // a mode: no port drives it
+
+        var driven = FieldStep.Open(sol.VolumePvtu!, 1, newer.DrivenAmplitudeScale);
+        float[] e = old.Load("E")!.Re, u = old.Load("U_e")!.Re;
+        int at = Array.IndexOf(e, e.Max()), au = Array.IndexOf(u, u.Max());
+        Assert.Equal(Math.Sqrt(0.5), driven.Load("E")!.Re[at] / e[at], 6);
+        Assert.Equal(u[au], driven.Load("U_e")!.Re[au]);
+        Assert.Equal(2 * u[au], FieldStep.Open(sol.VolumePvtu!, 1, sol.DumpScale, sol.PowerScale).Load("U_e")!.Re[au]);
+    }
+
     // ── 2 + 3 + 9. openEMS referred to its incident wave ─────────────────────────────────────
 
     [Fact]

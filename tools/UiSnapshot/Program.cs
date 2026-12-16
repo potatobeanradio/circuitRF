@@ -3569,7 +3569,14 @@ static int ShowSettingsSolvers(string path, double w, double h)
     // The rows ask discovery off the UI thread, and EMerge's probe starts a Python: pump until its row has answered.
     var install = view.FindControl<Button>("EmergeInstall")!;
     var status = view.FindControl<SelectableTextBlock>("EmergeStatus")!;
-    for (int k = 0; k < 600 && (string.IsNullOrEmpty(status.Text) || status.Text == "Checking…"); k++) { Dispatcher.UIThread.RunJobs(); System.Threading.Thread.Sleep(100); }
+    var palace = view.FindControl<SelectableTextBlock>("PalaceStatus")!;
+    // The rows are asked twice as the view opens, so an answer counts once it has stood for two seconds.
+    for (int k = 0, stood = 0; k < 1800 && stood < 20; k++)
+    {
+        stood = new[] { status, palace }.Any(t => string.IsNullOrEmpty(t.Text) || t.Text == "Checking…") ? 0 : stood + 1;
+        Dispatcher.UIThread.RunJobs();
+        System.Threading.Thread.Sleep(100);
+    }
     for (int k = 0; k < 20; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); System.Threading.Thread.Sleep(50); }
     status.BringIntoView();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }

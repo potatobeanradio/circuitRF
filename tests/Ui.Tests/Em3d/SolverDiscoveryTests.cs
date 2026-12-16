@@ -103,33 +103,28 @@ public sealed class SolverDiscoveryTests : IDisposable
         Assert.Equal(0, d.VersionProbesRun);
     }
 
-    // ── 3. an unvalidated version is a refusal naming the validated list ────────────────────────
+    // ── 3. an untested version runs, with a warning ─────────────────────────────────────────────
 
+    /// <summary>A Palace on no list is asked what it can do like a tested one, and runs with the warning; both tested releases
+    /// are known by what each prints, 0.20.0 by its whole changeset hash.</summary>
     [Fact]
-    public void Gate3_AnUnvalidatedVersionIsFound_ButEveryRunIsRefusedNamingTheValidatedList()
+    public void Gate3_AnUntestedPalace_Proceeds_WithAWarningNamingTheTestedList()
     {
-        string newer = FakePrinting("newer", "Palace version: 9abcdef\nSchema version: 1-8-0");
+        string newer = FakePrinting("newer", "Palace version: 9abcdef\nSchema version: 7-0-0\nDry-run: No errors detected");
         var d = Discovery(SolverTool.Palace, preferred: newer, env: null);
-
-        var found = d.Find(out _);
-        Assert.NotNull(found);
-        Assert.False(found!.Validated);
-        Assert.Equal("9abcdef", found.Version);
-
         var readiness = d.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Palace));
-        Assert.False(readiness.Proceeds);
-        Assert.Contains("not validated", readiness.Refusal);
-        Assert.Contains("0.18.1 (0dc74cd)", readiness.Refusal);
-        Assert.Contains(newer, readiness.Refusal);
-        Assert.Empty(readiness.Capabilities);                     // an unvalidated build is not probed
-        Assert.Equal(0, d.CapabilityProbesRun);
+        Assert.True(readiness.Proceeds, readiness.Refusal);
+        Assert.False(readiness.Installation!.Validated);
+        Assert.Equal(1, d.CapabilityProbesRun);
+        Assert.Contains("which circuitRF has not tested; tested: 0.18.1 (0dc74cd), 0.20.0 (517fb78).", readiness.Warning);
+        Assert.EndsWith(readiness.Warning!, d.DescribeForSettings(readiness.Installation, []));
 
-        // The Settings row says the same, and says the run will refuse it.
-        Assert.Contains("NOT validated", d.DescribeForSettings(found, []));
+        string latest = FakePrinting("latest", "Palace version: 517fb78665f824d9603a1efd0a5f2f494685f924\nSchema version: 6-0-0");
+        Assert.Equal("0.20.0", Discovery(SolverTool.Palace, preferred: latest, env: null).Find(out _)!.Release);
     }
 
     /// <summary>brief-em3d-135 — Gmsh's list is of TESTED versions: an untested one runs, with one warning naming the
-    /// list, which the Settings row repeats word for word. brief-sar-1 — openEMS's is too (Palace stays strict, Gate3).</summary>
+    /// list, which the Settings row repeats word for word. brief-sar-1 — openEMS's is too.</summary>
     [Fact]
     public void Gate3b_AnUntestedGmshOrOpenEms_Proceeds_WithAWarningNamingTheTestedList()
     {

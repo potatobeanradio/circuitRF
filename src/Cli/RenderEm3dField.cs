@@ -199,8 +199,8 @@ internal static class RenderEm3dField
         FieldStep? volume, boundary;
         try
         {
-            volume = item.Solution.VolumePvtu is { } v ? FieldStep.Open(v, item.Run.ToMetres, item.Solution.DumpScale) : null;
-            boundary = item.Solution.BoundaryPvtu is { } b ? FieldStep.Open(b, item.Run.ToMetres, item.Solution.DumpScale) : null;
+            volume = item.Solution.VolumePvtu is { } v ? FieldStep.Open(v, item.Run.ToMetres, item.Solution.DumpScale, item.Solution.PowerScale) : null;
+            boundary = item.Solution.BoundaryPvtu is { } b ? FieldStep.Open(b, item.Run.ToMetres, item.Solution.DumpScale, item.Solution.PowerScale) : null;
         }
         catch (Exception e) when (e is FieldReadException or IOException or UnauthorizedAccessException)
         { return JsonRun.Fail(CliDiagnostics.RenderFieldUnreadable(plot.Name, e.Message)); }

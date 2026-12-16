@@ -171,10 +171,13 @@ public sealed class SolverInstaller
     /// </summary>
     public static bool OffersUpdate(SolverDiscovery discovery, SolverInstallation? found, SolverRecipe? recipe)
     {
-        if (found is not { HowFound: SolverHowFound.Installed, Distribution: null } || recipe is null || recipe.Version == found.Version) return false;
+        if (found is not { HowFound: SolverHowFound.Installed, Distribution: null } || recipe is null) return false;
+        // Palace and openEMS print a git hash, so the release it is known as comes first.
+        string? version = found.Release ?? found.Version;
+        if (recipe.Version == version) return false;
         var tested = discovery.ValidatedVersions.Select(v => v.Release).ToList();
         int newest = tested.IndexOf(recipe.Version);
-        return newest >= 0 && tested.IndexOf(found.Version ?? "") < newest;
+        return newest >= 0 && tested.IndexOf(version ?? "") < newest;
     }
 
     // ── R-em3d24-2a: consent ─────────────────────────────────────────────────────────────────────
@@ -209,7 +212,8 @@ public sealed class SolverInstaller
         if (Target.Distribution is null)
             foreach (var older in new SolverUninstaller([Root]) { Discovery = Discovery }.Installed(recipe.Tool).Where(r => r.Version != recipe.Version))
                 sb.AppendLine($"{name} {older.Version}, already installed, stays where it is. New runs use {recipe.Version}, and Settings ▸ Solvers offers to remove {older.Version}.");
-        if (recipe.Tool == SolverTool.Palace) sb.AppendLine(ParmetisNote);
+        // From 0.20 ParMETIS is optional, and circuitRF's recipe leaves it out.
+        if (recipe.Tool == SolverTool.Palace && recipe.SpackSpec?.Contains("~parmetis", StringComparison.Ordinal) != true) sb.AppendLine(ParmetisNote);
         foreach (string note in recipe.ConsentNotes) sb.AppendLine(note);
         if (recipe.EmulationNote is { } emulated) sb.AppendLine(emulated);
         // brief-emi-3 R-emi3-2 — the optional tail is part of what is agreed to here; nothing asks again later.

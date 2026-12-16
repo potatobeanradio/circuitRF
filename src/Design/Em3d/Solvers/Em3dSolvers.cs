@@ -78,7 +78,7 @@ public static class Em3dSolvers
     /// </summary>
     public static IReadOnlyDictionary<Em3dSolverId, bool> Installed()
     {
-        var found = Tools.ToDictionary(t => t, t => SolverDiscovery.For(t) is var d && d.Find(out _) is { } i && d.Runs(i));
+        var found = Tools.ToDictionary(t => t, t => SolverDiscovery.For(t).Find(out _) is not null);
         return All.ToDictionary(d => d.Id, d => d.Tools.All(t => found[t]));
     }
 

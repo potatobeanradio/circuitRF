@@ -181,27 +181,32 @@ public sealed class PalaceProgressTests(ITestOutputHelper output) : IDisposable
 
         // circuitRF excites every port, and Palace samples and sweeps each excitation on its own (its
         // v0.18.1 source: "Adding excitation index k (i/n):" and "Sweeping excitation index k (i/n):",
-        // printed only when n > 1). Each one's bar starts again from its own first error.
-        var two = new List<string> { " elements    1    1    1    100", "Beginning PROM construction offline phase:" };
-        foreach (int x in new[] { 1, 2 })
+        // printed only when n > 1). Each one's bar starts again from its own first error. 0.20's online phase leaves (i/n)
+        // out, and names the excitation on each frequency instead.
+        foreach (bool newer in new[] { false, true })
         {
-            two.Add($"Adding excitation index {x} ({x}/2):");
-            two.Add("Greedy iteration 1 (n = 4): ω* = 1.000e+01 GHz (1.000e+00), error = 1.000e-02, memory = 0/2");
-            two.Add("Greedy iteration 2 (n = 6): ω* = 1.000e+01 GHz (1.000e+00), error = 1.000e-06, memory = 1/2");
-            two.Add("Adaptive sampling converged with 3 frequency samples:");
+            var two = new List<string> { " elements    1    1    1    100", "Beginning PROM construction offline phase:" };
+            foreach (int x in new[] { 1, 2 })
+            {
+                two.Add($"Adding excitation index {x} ({x}/2):");
+                two.Add("Greedy iteration 1 (n = 4): ω* = 1.000e+01 GHz (1.000e+00), error = 1.000e-02, memory = 0/2");
+                two.Add("Greedy iteration 2 (n = 6): ω* = 1.000e+01 GHz (1.000e+00), error = 1.000e-06, memory = 1/2");
+                two.Add("Adaptive sampling converged with 3 frequency samples:");
+            }
+            two.Add("Beginning fast frequency sweep online phase");
+            foreach (int x in new[] { 1, 2 })
+            {
+                two.Add(newer ? $"Sweeping excitation index {x}:" : $"Sweeping excitation index {x} ({x}/2):");
+                string named = newer ? $", excitation {x}" : "";
+                two.AddRange(Enumerable.Range(1, 3).Select(k => $"It {k}/3{named}: ω/2π = {k}.000e+00 GHz (total elapsed time = 1.00e+00 s)"));
+            }
+            var (both, steps) = FeedLines(two, 0, 1e-4);
+            Assert.True(both.Summary.LogRecognised);
+            Assert.Equal([0L, 1000], steps.Where(p => p.Stage.StartsWith("Adaptive sweep, port 2 of 2", StringComparison.Ordinal))
+                                          .GroupBy(p => p.Stage).Select(g => g.Last().StageCompleted));
+            Assert.Equal(3, steps.Last(p => p.Stage == PalaceStageTracker.EvaluatingLabel + ", port 1 of 2").StageCompleted);
+            Assert.Equal(3, steps.Last(p => p.Stage == PalaceStageTracker.EvaluatingLabel + ", port 2 of 2").StageCompleted);
         }
-        two.Add("Beginning fast frequency sweep online phase");
-        foreach (int x in new[] { 1, 2 })
-        {
-            two.Add($"Sweeping excitation index {x} ({x}/2):");
-            two.AddRange(Enumerable.Range(1, 3).Select(k => $"It {k}/3: ω/2π = {k}.000e+00 GHz (total elapsed time = 1.00e+00 s)"));
-        }
-        var (both, steps) = FeedLines(two, 0, 1e-4);
-        Assert.True(both.Summary.LogRecognised);
-        Assert.Equal([0L, 1000], steps.Where(p => p.Stage.StartsWith("Adaptive sweep, port 2 of 2", StringComparison.Ordinal))
-                                      .GroupBy(p => p.Stage).Select(g => g.Last().StageCompleted));
-        Assert.Equal(3, steps.Last(p => p.Stage == PalaceStageTracker.EvaluatingLabel + ", port 1 of 2").StageCompleted);
-        Assert.Equal(3, steps.Last(p => p.Stage == PalaceStageTracker.EvaluatingLabel + ", port 2 of 2").StageCompleted);
     }
 
     /// <summary>Mesh refinement solves every port again on each pass, so a sweep's stage names the pass with the port: the count

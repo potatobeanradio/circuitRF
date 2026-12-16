@@ -41,6 +41,23 @@ public sealed class ModalTerminalTransformTests
         for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) Assert.True((a.S![i, j] - b.S![i, j]).Magnitude < 1e-12);
     }
 
+    /// <summary>Palace 0.20 reads its modal amplitudes off the unconjugated reaction, so a lossy line's modal S is reciprocal
+    /// with a complex M: paired the same way its terminal S is reciprocal too, and paired by power it is not.</summary>
+    [Fact]
+    public void AReciprocalModalSWithAComplexMIsAReciprocalTerminalS_PairedByReaction()
+    {
+        Complex[,] s = { { new(0.02, 0.01), new(0.7, -0.6) }, { new(0.7, -0.6), new(-0.03, 0.02) } };
+        Complex[,] m = { { new(4.8, 0.2), new(-4.7, 0.1) }, { new(5.1, -0.1), new(2.9, 0.15) } };
+        var sample = new ModalTerminalSample(s, Mul(m, Add(s, Id2)), [23, 10], [142, 142]);
+        double Off(bool reaction)
+        {
+            var r = ModalTerminalTransform.Solve(sample, [[0, 1]], [50, 50], ModalGramForm.Identity, ModalRobinForm.None, reaction);
+            return (r.S![0, 1] - r.S[1, 0]).Magnitude;
+        }
+        Assert.True(Off(true) < 1e-12, $"{Off(true)}");
+        Assert.True(Off(false) > 1e-3, $"{Off(false)}");
+    }
+
     /// <summary>A face whose two kₙ differ by more than the tolerance takes G = 1 and K = Re k₁ / Re k₂; within it, it is
     /// degenerate and fitted.</summary>
     [Fact]

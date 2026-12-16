@@ -82,6 +82,12 @@ public sealed class EmergeInstallTests : IDisposable
         var downgrade = SolverRecipes.For(SolverTool.Emerge, null, RecipePlatform.Linux, RecipeArchitecture.X64, SolverRecipes.All)! with { Version = older };
         Assert.False(SolverInstaller.OffersUpdate(discovery, Own(newest), downgrade));
         Assert.False(SolverInstaller.OffersUpdate(discovery, Own(older), null));
+
+        // Palace prints a changeset hash, so its release is what is compared.
+        var palace = SolverRecipes.For(SolverTool.Palace, null, RecipePlatform.MacOS, RecipeArchitecture.Arm64, SolverRecipes.All);
+        SolverInstallation Palace(string hash, string release) => new(SolverTool.Palace, "/x/bin/palace", hash, null, "", SolverHowFound.Installed, "found", release);
+        Assert.True(SolverInstaller.OffersUpdate(SolverDiscovery.Palace, Palace("0dc74cd", "0.18.1"), palace));
+        Assert.False(SolverInstaller.OffersUpdate(SolverDiscovery.Palace, Palace("517fb78", "0.20.0"), palace));
     }
 
     // ── 2. the probe ────────────────────────────────────────────────────────────────────────────

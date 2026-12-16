@@ -369,7 +369,7 @@ public sealed class SolverInstallTests : IDisposable
     // ── 9. the conda route ──────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Gate9_APalaceInACondaEnvironmentIsFoundAsConda_AndAnUnvalidatedOneIsRefusedByVersion()
+    public void Gate9_APalaceInACondaEnvironmentIsFoundAsConda_AndAnUntestedOneIsWarnedAbout()
     {
         string conda = Path.Combine(_tmp, "miniforge3");
         string bin   = Path.Combine(conda, "envs", "x", "bin");
@@ -391,9 +391,8 @@ public sealed class SolverInstallTests : IDisposable
         Script(palace, "Palace version: deadbee\nSchema version: 1-7-0");
         var readiness = d.Check(new HashSet<SolverCapability> { SolverCapability.DrivenLumpedPorts });
         Assert.Equal(SolverHowFound.Conda, readiness.Installation!.HowFound);
-        Assert.False(readiness.Proceeds);
-        Assert.Contains("has not validated", readiness.Refusal);
-        Assert.Equal(0, d.CapabilityProbesRun);
+        Assert.Contains("has not tested", readiness.Warning);
+        Assert.Equal(1, d.CapabilityProbesRun);
     }
 
     // ── 10. consent headless ────────────────────────────────────────────────────────────────────
@@ -412,7 +411,6 @@ public sealed class SolverInstallTests : IDisposable
             foreach (var s in recipe.Sources) Assert.Contains(s.Url, run.StdErr);
             Assert.Contains("nothing was downloaded", run.StdErr);
             Assert.Contains("--yes", run.StdErr);
-            if (recipe.Tool == SolverTool.Palace) Assert.Contains("ParMETIS", run.StdErr);
         }
         Assert.Equal("", run.StdOut);
         Assert.False(Directory.Exists(state), "declining consent created the state directory");

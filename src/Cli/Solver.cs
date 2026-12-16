@@ -118,8 +118,8 @@ internal static class Solver
             Console.WriteLine($"  {s.Summary}");
             if (s.Found is { } found)
             {
-                // brief-em3d-135 — Gmsh's list is of TESTED versions; the JSON key stays "validated" (a contract).
-                Console.WriteLine($"  route: {Route(found.HowFound)}; {SolverDiscovery.For(tool).ListWord}: {(found.Validated ? "yes" : "no")}");
+                // brief-em3d-135 — the list is of TESTED versions; the JSON key stays "validated" (a contract).
+                Console.WriteLine($"  route: {Route(found.HowFound)}; tested: {(found.Validated ? "yes" : "no")}");
                 JsonRun.AddOutput("solver", found.Path);
                 // brief-emi-2 R-emi2-5 — a probed program's own line (EMerge's).
                 if (found.Emerge is { } probe)
@@ -138,7 +138,7 @@ internal static class Solver
                                   (home.Distribution is { } d ? $" in the Linux subsystem distribution '{d}'" : "") + "; " +
                                   $"remove: circuitrf solver remove {SolverHomes.ToolId(tool)} --version {home.Version}");
             if (s.OfferUpdate)
-                Console.WriteLine($"  update: circuitrf solver install {SolverHomes.ToolId(tool)}   ({s.Found?.Version} to {s.Recipe?.Version})");
+                Console.WriteLine($"  update: circuitrf solver install {SolverHomes.ToolId(tool)}   ({s.Found?.Release ?? s.Found?.Version} to {s.Recipe?.Version})");
             if (s.OfferInstall)
                 Console.WriteLine($"  install: circuitrf solver install {SolverHomes.ToolId(tool)}" +
                                   (s.Recipe is { } r ? $"   (recipe {r.Id})" : "   (inside the Linux subsystem)"));

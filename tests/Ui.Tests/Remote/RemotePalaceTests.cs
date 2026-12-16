@@ -230,10 +230,7 @@ public sealed class RemotePalaceTests(ITestOutputHelper output) : IDisposable
         }
         Assert.Contains("Palace was not found on lab-box", Refusal());
         _host.Profile("CIRCUITRF_PALACE", _host.WriteProgram("opt/palace", "#!/bin/sh\necho 'Palace version: 1234abc'\necho 'Schema version: 1-7-0'\n"));
-        string old = Refusal();
-        Assert.Contains("1234abc", old);
-        Assert.Contains("profile on lab-box", old);
-        Assert.DoesNotContain("Settings ▸ Solvers", old);
+        Assert.Contains("palace on lab-box' cannot run", Refusal());     // any version is asked; this one answers no dry run
         _host.Set("etc/host.conf", "work_folder = /dev/null/runs\n");
         Assert.Contains("/dev/null/runs", Refusal());
     }

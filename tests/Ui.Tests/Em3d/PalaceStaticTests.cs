@@ -63,10 +63,9 @@ public sealed class PalaceStaticTests(ITestOutputHelper output) : IDisposable
         foreach (var (file, text) in files)
             Assert.Equal(File.ReadAllBytes(Path.Combine(dir, file)), System.Text.Encoding.UTF8.GetBytes(text));
 
-        using var schemaDoc = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(PalaceBackendTests.RepoRoot(), "testdata", "em3d", "palace-schema", "0.18.1.json")));
         using var doc = JsonDocument.Parse(cfg.Json!);
-        Assert.Empty(new DraftSevenSchema(schemaDoc.RootElement).Validate(doc.RootElement));
+        foreach (string release in new[] { "0.18.1", "0.20.0" })
+            Assert.Empty(PalaceBackendTests.Schema(release).Validate(doc.RootElement));
 
         // What each problem says, read off the configuration rather than restated.
         var b = doc.RootElement.GetProperty("Boundaries");
