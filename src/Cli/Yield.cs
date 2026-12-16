@@ -342,6 +342,7 @@ internal static partial class Yield
             : PreparedCircuit.FromFile(full, Path.GetDirectoryName(full));
         if (circuit.ReadError is not null || circuit.Lib is null || circuit.Tb is not { } tb)
             return JsonRun.Fail(CliDiagnostics.RunFailed(circuit.ReadError ?? "the design could not be read"));
+        if (output is not null) CliEntry.EnsureOutputDirectory(output);
 
         if (noun == "sens")
             return RunSens(input, full, circuit, tb, sets, output, quiet, vars, goals, new SensFlags(factors, step, sigma, ports, responses, parallel, top, snp, snpExclude, by, em));

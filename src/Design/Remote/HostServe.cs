@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CircuitRF.Design.Em3d;
+using CircuitRF.Design.Statistics;
 using CircuitRF.Design.Workspace;
 using CircuitRF.Engine;
 
@@ -228,12 +229,15 @@ public sealed class HostServe
             if (!make(inputs)) throw new OperationCanceledException();
             files = [.. files, .. inputs.DataFiles];
         }
+        // Not every verb makes the folder its output goes in, and one that does not ends with its results lost. So it is there before the run is.
+        files = [.. files, .. call.Outputs.Keys.Select(o => o[..o.LastIndexOf('/')]).Where(d => d != Own).Distinct().Select(d => RemoteFile.Of(d + "/.folder", ""))];
         if (app.Version != HostApp.Here) log.Notes.Add($"Ran on {host.Host} with circuitRF {app.Version} (this computer has {HostApp.Here}).");
 
         var places = inputs.Places(top);
         places = places with
         {
-            Pairs = [.. call.Called is { } called && places.Pairs.FirstOrDefault(p => p.Here == inputs.Main) is { } of ? new[] { of with { Here = called } } : [], .. places.Pairs,
+            Pairs = [.. call.Called is { } called && places.Pairs.FirstOrDefault(p => p.Here == inputs.Main) is { } of
+                            ? new[] { of with { Here = called } }.Concat(call.Verb is null ? [] : Beside(called, of.There)) : [], .. places.Pairs,
                      .. call.Outputs.Select(o => new RunPlace(o.Value, top + "/" + o.Key, RunPlaceKind.Output))],
         };
         var arguments = (JsonObject)There(call.Call, inputs, top)!;
@@ -296,6 +300,12 @@ public sealed class HostServe
         };
         return Follow(host, job, step, call, JsonSerializer.Deserialize<RunPlaces>(O("places"))!, O("version"), log, control, ct);
     }
+
+    /// <summary>The results a command puts beside the design when it is not told where: beside the schematic here, and there beside the netlist that
+    /// was sent for it, which is in another folder.</summary>
+    private static IEnumerable<RunPlace> Beside(string called, string netlist)
+        => new Func<string, string>[] { StatisticalRun.ResultPathFor, CornerRun.ResultPathFor, DoeRun.ResultPathFor, SensitivityRun.ResultPathFor }
+           .Select(f => new RunPlace(f(called), netlist[..(netlist.LastIndexOf('/') + 1)] + Path.GetFileName(f(netlist)), RunPlaceKind.Output));
 
     private static string Print(RemoteFile f) { using var s = f.Open(); return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)); }
 

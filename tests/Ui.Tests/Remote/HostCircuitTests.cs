@@ -208,6 +208,16 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
         Assert.True(File.Exists(Path.Combine(ws, "results", "PowerAmplifier.npy")));
         Assert.DoesNotContain(fake.Root, there2);
 
+        // A Monte Carlo: where -o says, in a folder that is not there yet, and with none beside the schematic.
+        string yield = Path.Combine(Example("Yield"), "BandpassYield", "schematic", "BandpassYield.csch"), beside = Path.ChangeExtension(yield, ".yield.npy");
+        string[] mc = ["yield", "mc", yield, "--trials", "12"];
+        Assert.Equal(0, Cli([.. mc, "-o", Path.Combine(_root, "c", "mc.npy"), "--host", "local"]).Exit);
+        Assert.Equal(0, Cli([.. mc, "-o", Path.Combine(_root, "d", "mc.npy"), "--host", "lab-box"]).Exit);
+        Assert.Contains(beside, Cli([.. mc, "--host", "lab-box"]).Out);
+        byte[] trials = File.ReadAllBytes(Path.Combine(_root, "c", "mc.npy"));
+        Assert.Equal(trials, File.ReadAllBytes(Path.Combine(_root, "d", "mc.npy")));
+        Assert.Equal(trials, File.ReadAllBytes(beside));
+
         Install(fake, "1.3.0", "sed 's/MaxHarm/Unheard/g'");
         Assert.Contains("--host-ignore-unknown", Cli("hb", csch, "--host", "lab-box").Err);
         Assert.Equal(0, Cli("hb", csch, "--host", "lab-box", "--host-ignore-unknown").Exit);

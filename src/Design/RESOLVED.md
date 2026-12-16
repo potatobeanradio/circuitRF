@@ -34838,6 +34838,17 @@ Windows host, with a shell that knows no `sh`.
 
 Not tried on a real Windows or Ubuntu computer.
 
+### A `yield` command on a host: where its results file went (2026-12-15)
+
+Monte Carlo, yield, corners, DOE, centering and sensitivity run on a host from the Yield panel, the CLI and MCP. From the panel the file was right. From `yield … --host` it was not, in two ways:
+
+- **With `-o` it was lost, and the exit code was 0.** The sender names the output `.circuitrf-run/<n>/<file>` and nothing made that folder. Every other verb makes
+  the folder of its `-o`; `yield` only warned that it could not write. The folder is now sent with the run, so an older host is right too, and `yield` makes the folder of its `-o` here as well.
+- **Without `-o` it came back to the workspace folder**, beside where the netlist stood in for the schematic, and not beside the schematic. Displays look beside the schematic, and two cells of one
+  name shared a file. `HostServe.Beside` pairs the four `ResultPathFor` names with their place beside the schematic.
+
+Gate: `HostCircuitTests.ACommandWithAHost_IsTheSameCommand`.
+
 ## A thermal run on a host without Gmsh is meshed here and sent (2026-12-15)
 
 - It was refused, where a Palace run meshes here. `HostEmRun.NoThermalMesh` decides: a host with Gmsh makes the mesh whatever its circuitRF's version, and only a host without one is asked
