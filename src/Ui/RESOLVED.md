@@ -43648,3 +43648,31 @@ kind is told the command does not apply to it. Gate: `DataDisplayZoomToFitTests`
   circuitRF brings its mesh among its results and says nothing of it, so the files before and after are compared (`LeftAMesh`).
 
 Gates: `HostMeshButtonsTests`, `MeshBeforeSolveTests.TheMeshOfACemAlreadyShown_IsShownWhenAskedFor`.
+
+## Select All in a 3D view left a placed cell unselected in the Object Tree (2026-12-15)
+
+- The view selected the cell's parts, and the tree selected the parts' rows: out of sight while the cell is collapsed, so the cell looked missed. `CollapseToInstances` makes the cell's own row the
+  selected one when every shown part is selected, as `CollapseToGroups` does for a group.
+- **Copy did miss it.** A part's row does not copy, and a row that cannot is named only when nothing else was copied: Select All, Copy, Paste lost the board without a word.
+- A cell with a part already hidden is still its row. H then acts on the parts the view selected (`SelectedPartsOf`); read over the whole cell the state was Mixed, and H would have shown the hidden part.
+
+Gate: `SelectAllMovePreviewTests.SelectAll_SelectsAPlacedCellsRow`.
+
+### Select All and the marquee take ports, and Move and Delete act on a mixed selection
+
+- Ports were left out as "not objects to act on", though they move, copy and delete. Select All then Move took the metal away from under its ports.
+- Move and Delete each took objects or ports, never both: with ports selected too, a Move left them and Delete removed ONLY them. `MoveTool.Ports` now rides beside its targets, in the preview and
+  in one undo entry (`MoveWithPorts`); `DeleteMixedSelection` deletes objects, placed cells selected whole, and ports as one. Inside an entered boolean Delete is still about its operands.
+- Rotate, Duplicate and Array still act on objects and cells alone.
+
+Gate: `SelectAllMovePreviewTests.AfterSelectAll_MoveAndDelete_TakeThePortsToo`.
+
+## The Messages button hid Messages and left DRC and LVS holding the lower section open (2026-12-15)
+
+- The button now hides every panel docked in the same tab group, and the next press brings the same ones back in the same order with Messages in front (`HideCompanions`, `RestoreCompanions`).
+  A panel closed on its own stays closed.
+- Which panels went with it is on each one's remembered place (`CwsDockPanel.HiddenWith`), so it is in the `.cws` and the press works in the next session.
+- **A DRC run while the section was hidden would have opened its results in a floating window**, the fallback for a panel in no tree. One hidden this way goes back to its dock instead.
+- Tests that build a `WorkspaceViewModel` from a new parallel test class make a race in the UI library's property registry likelier ("same key … MenuItem"); these are in `MultiWorkspaceShellTests` for that.
+
+Gate: `MultiWorkspaceShellTests`, the three Messages tests.

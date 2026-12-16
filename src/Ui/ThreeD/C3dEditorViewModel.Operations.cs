@@ -183,7 +183,7 @@ public sealed partial class C3dEditorViewModel
             return;
         }
         if (!HaveMovableTargets(out var targets)) return;
-        var tool = new MoveTool(this, targets, PivotOf(targets), lockTo: lockTo);
+        var tool = new MoveTool(this, targets, PivotOf(targets), lockTo: lockTo) { Ports = MovablePorts(SelectedPorts()) };
         // With the cursor over the selection, the snapped point under it is the base, at once (R-em3d46-2a).
         var over = Viewer.LastPick.Object;
         if (over != 0 && targets.SelectMany(SceneObjectsOf).Any(o => o.Id == over) && FreePoint(CursorInput(), out _) is { } p)
@@ -199,7 +199,7 @@ public sealed partial class C3dEditorViewModel
     public void StartPortMove(IReadOnlyList<C3dPort> ports, C3dMoveLock lockTo = C3dMoveLock.None)
     {
         if (IsViewOnly) return;
-        var movable = ports.Where(p => p.Cylinder is null).Distinct().ToList();
+        var movable = MovablePorts(ports);
         if (movable.Count == 0)
         {
             StatusMessage = "A port on a cylinder is a patch of that cylinder: move or resize the cylinder instead.";
@@ -221,6 +221,9 @@ public sealed partial class C3dEditorViewModel
             tool.SetBase(p, !Viewer.Snap.IsSnap || ToDocumentPoint(Viewer.Snap).Exact);
         BeginOperation(tool);
     }
+
+    /// <summary>The ports a Move carries: one on a cylinder goes where its cylinder goes.</summary>
+    private static List<C3dPort> MovablePorts(IReadOnlyList<C3dPort> ports) => [.. ports.Where(p => p.Cylinder is null).Distinct()];
 
     /// <summary>The empty target list a port Move previews under: one list per operation, so the preview's mask is built once.</summary>
     private IReadOnlyList<C3dTarget> _portMoveTargets = [];
@@ -320,7 +323,7 @@ public sealed partial class C3dEditorViewModel
                 _opExcluding = true;
             }
             if (op is MoveTool { Ports.Count: > 0 } pm)
-                ShowPreview(_portMoveTargets, [t.Transform], false, movingOf: null, extra: PortSceneObjects(pm.Ports));
+                ShowPreview(op.Targets, [t.Transform], false, movingOf: null, extra: PortSceneObjects(pm.Ports));
             else if (op is MoveTool { PlaneWave: not null })
                 ShowPreview(_portMoveTargets, [t.Transform], false, movingOf: null,
                             extra: new[] { SceneObject(Scene3DBuilder.PlaneWaveName) }.OfType<Scene3DObject>());
@@ -448,7 +451,7 @@ public sealed partial class C3dEditorViewModel
         {
             var d = new C3dPoint3((long)Math.Round(t.Transform.Tx, MidpointRounding.AwayFromZero), (long)Math.Round(t.Transform.Ty, MidpointRounding.AwayFromZero),
                                   (long)Math.Round(t.Transform.Tz, MidpointRounding.AwayFromZero));
-            if (MovePorts(pm.Ports, d, t.Exact)) HoldPreviewForCommit();
+            if (op.Targets.Count == 0 ? MovePorts(pm.Ports, d, t.Exact) : MoveWithPorts(op.Targets, pm.Ports, t, d)) HoldPreviewForCommit();
             SetTool(null);
             return;
         }
@@ -466,6 +469,23 @@ public sealed partial class C3dEditorViewModel
             : ApplyTransform(targets, t.Transform, t.Exact, op.TranslationOnly, $"{op.Name} {Describe(targets)}");
         if (changed) HoldPreviewForCommit();
         SetTool(null);
+    }
+
+    /// <summary>Objects and ports selected together, moved together: one undo entry. A refused move of the objects moves no port.</summary>
+    private bool MoveWithPorts(IReadOnlyList<C3dTarget> targets, IReadOnlyList<C3dPort> ports, C3dOperationTransform t, C3dPoint3 d)
+    {
+        string what = $"Move {targets.Count + ports.Count} items";
+        BeginGroup(what);
+        try
+        {
+            if (!ApplyTransform(targets, t.Transform, t.Exact, translationOnly: true, what)) return false;
+            string said = StatusMessage;
+            MovePorts(ports, d, t.Exact);
+            OperationCommits--;         // the two are one
+            StatusMessage = said;
+            return true;
+        }
+        finally { EndGroup(); }
     }
 
     /// <summary>The committed scene is the next one: the preview stays until it lands.</summary>
@@ -950,7 +970,7 @@ public sealed partial class C3dEditorViewModel
             ? (new C3dPoint3((long)Math.Round(e.X0), (long)Math.Round(e.Y0), (long)Math.Round(e.Z0)),
                new C3dPoint3((long)Math.Round(e.X1), (long)Math.Round(e.Y1), (long)Math.Round(e.Z1)), e.Exact)
             : ((C3dPoint3, C3dPoint3, bool)?)null;
-        var tool = new MoveTool(this, targets, pivot, lockTo: lockTo) { FromGizmo = true, Extent = extent };
+        var tool = new MoveTool(this, targets, pivot, lockTo: lockTo) { FromGizmo = true, Extent = extent, Ports = MovablePorts(SelectedPorts()) };
         // The base: the point on the axis nearest the cursor at the press — or where the cursor meets the plane.
         var input = CursorInput();
         C3dPoint3 b = pivot;

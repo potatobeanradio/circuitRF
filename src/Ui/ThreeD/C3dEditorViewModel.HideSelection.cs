@@ -101,8 +101,16 @@ public sealed partial class C3dEditorViewModel
         List<C3dTreeItem> rows = SelectedTreeItems.Count > 0
             ? [.. SelectedTreeItems]
             : [.. Viewer.SelectedObjects().Select(o => IsViewOnly ? ViewTreeItemOf(o) : RowOf(o)).OfType<C3dTreeItem>().Distinct()];
-        return [.. CollapseToGroups(rows).Where(r => !r.IsFeature)];
+        var selected = Viewer.SelectedObjects().Select(o => o.Name).ToHashSet();
+        return [.. CollapseToGroups(rows).Where(r => !r.IsFeature).SelectMany(r => SelectedPartsOf(r, selected))];
     }
+
+    /// <summary>A placed cell's row that stands for some of its parts (the rest were hidden when the view selected it): those parts,
+    /// so H hides them rather than showing the hidden ones. Any other row is itself.</summary>
+    private IEnumerable<C3dTreeItem> SelectedPartsOf(C3dTreeItem row, HashSet<string> selected)
+        => row.InstanceIndex >= 0 && row.Children.Any(c => selected.Contains(c.Name)) &&
+           row.Children.Any(c => !selected.Contains(c.Name) && SceneObject(c.Name) is not null)
+            ? row.Children.Where(c => selected.Contains(c.Name)) : [row];
 
     private static C3dSelectionVisibility StateOf(IReadOnlyList<C3dTreeItem> rows)
     {

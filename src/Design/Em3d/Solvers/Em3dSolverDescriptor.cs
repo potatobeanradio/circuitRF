@@ -90,9 +90,6 @@ public sealed class Em3dSolverDescriptor
     /// <summary>The programs it needs found, in the order they are reported. <see cref="SolverDiscovery"/> checks each.</summary>
     public required IReadOnlyList<SolverTool> Tools { get; init; }
 
-    /// <summary>The 3D panel's sentence under the Solver picker when this solver is chosen alone.</summary>
-    public required string SetupDescription { get; init; }
-
     /// <summary>What it does with a frequency sweep, as the Messages panel's sweep row says it.</summary>
     public required Func<EmSetup, string> SweepText { get; init; }
 

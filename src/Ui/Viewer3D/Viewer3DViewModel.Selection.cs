@@ -1017,19 +1017,21 @@ public sealed partial class Viewer3DViewModel
 
     /// <summary>
     /// 3D menu cleanup — 3D ▸ Select All Objects, and Ctrl/Cmd+A on the pane: Object mode, then every object that is SHOWN —
-    /// solids, sheets, wires and instances' parts. A hidden object is left out (Select All is what a marquee over the whole
-    /// view would take); ports, the air box's faces and air are not objects to act on, so they are left out too.
+    /// solids, sheets, wires, instances' parts and ports. A port is on the metal it feeds: a Move of everything that left it
+    /// behind took it off its copper. A hidden object is left out (Select All is what a marquee over the whole view would
+    /// take); the air box's faces and air are not objects to act on, so they are left out too.
     /// </summary>
     public void SelectAllObjects()
     {
         SelectMode = Scene3DSelectMode.Object;
         HitCycle.Reset();
         CycleText = "";
-        SetSelection(Scene.Objects
-            .Where(o => o.Pickable && !o.PickLast && o.Kind is not (Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Air)
-                        && View.IsVisible(o.Id))
-            .Select(o => Scene3DItem.OfObject(o.Id)));
+        SetSelection(Scene.Objects.Where(IsShownObject).Select(o => Scene3DItem.OfObject(o.Id)));
     }
+
+    /// <summary>Whether <paramref name="o"/> is one Select All takes.</summary>
+    internal bool IsShownObject(Scene3DObject o)
+        => o.Pickable && !o.PickLast && o.Kind is not (Scene3DKind.Boundary or Scene3DKind.Air) && View.IsVisible(o.Id);
 
     public void ShowAll()
     {

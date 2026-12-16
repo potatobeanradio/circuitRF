@@ -688,8 +688,10 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     {
         if (Viewer.SelectMode != Scene3DSelectMode.Object) return false;
         if (DeletePlaneWaveIfSelected()) return true;   // brief-hzn-12 — the wave is the setup's: Delete returns it to its ports
+        // Two or three of objects, whole placed cells and ports: all of it goes, as one entry.
+        if (DeleteMixedSelection()) return true;
         // brief-em3d-49 — a selected port is a document record: deleted as one.
-        if (SelectedPorts() is { Count: > 0 } ports) { DeletePorts(ports); return true; }
+        if (SelectedPorts() is { Count: > 0 } ports && !Viewer.SelectedObjects().Any(o => OperandIndexOf(o) >= 0)) { DeletePorts(ports); return true; }
         // brief-em3d-90 — so is a selected boundary's tint: the boundary goes, the face stays
         if (SelectedTints() is { Count: > 0 } tints) { DeleteTints(tints); return true; }
         // brief-em3d-101 R-em3d101-9b — a selected face image is a record: removed as one, its face stays
@@ -716,6 +718,29 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
             return objects.Count > 0;
         }
         DeleteObjects(indices);
+        return true;
+    }
+
+    /// <summary>Deletes a selection of more than one kind: the objects, the placed cells selected whole (their own rows are selected) and
+    /// the ports. False for one kind alone, and inside an entered boolean, whose operands are what Delete is about there.</summary>
+    private bool DeleteMixedSelection()
+    {
+        if (_entered is not null) return false;
+        var ports = SelectedPorts();
+        var members = Viewer.SelectedObjects().Select(DocumentIndex).Where(i => i >= 0 && !IsOperandIndex(i)).Select(i => new C3dMemberRef(false, i))
+            .Concat(SelectedTreeItems.Where(r => r.InstanceIndex >= 0).SelectMany(MembersOfRow))
+            .Concat(SelectedUnits().Where(u => u.IsGroup).SelectMany(u => C3dGroups.MembersOf(Document, u.GroupPath!))).Distinct().ToList();
+        if (members.Count == 0) return false;
+        // Objects with placed cells and no port: one group is deleted by its name below.
+        if (ports.Count == 0 && (members.All(m => m.Instance) || !members.Any(m => m.Instance) || SelectedGroupPath() is not null)) return false;
+        string what = $"Delete {members.Count + ports.Count} items";
+        BeginGroup(what);
+        try
+        {
+            if (ports.Count > 0) DeletePorts(ports);
+            DeleteMembers(members, what);
+        }
+        finally { EndGroup(); }
         return true;
     }
 
@@ -1556,8 +1581,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
             {
                 // 3D editor round 5 — every selected object's row is selected in the tree, not only the first's.
                 var rows = Viewer.SelectedObjects().Select(o => IsViewOnly ? ViewTreeItemOf(o) : RowOf(o)).OfType<C3dTreeItem>().Distinct().ToList();
-                // A group selected whole is its own row (C3dGroups).
-                SetTreeRows(CollapseToGroups(rows));
+                // A placed cell selected whole is its own row, and so is a group (C3dGroups).
+                SetTreeRows(CollapseToGroups(CollapseToInstances(rows)));
             }
             finally { _syncingTree = false; }
             if (SelectedTreeItem is { } shown) TreeRevealRequested?.Invoke(shown);

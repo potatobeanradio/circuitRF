@@ -51,8 +51,8 @@ public sealed class MoveTool : C3dOperationTool
 
     public C3dMoveLock Lock { get; private set; }
 
-    /// <summary>brief-dfr34-1 R-dfr34-1-1 — the ports this Move carries instead of objects (its <see cref="C3dOperationTool.Targets"/>
-    /// are then empty): their rectangles are translated on the commit. Empty on every other Move.</summary>
+    /// <summary>brief-dfr34-1 R-dfr34-1-1 — the ports this Move carries, with its <see cref="C3dOperationTool.Targets"/> or alone: their
+    /// rectangles are translated on the commit.</summary>
     public IReadOnlyList<C3dPort> Ports { get; init; } = [];
 
     /// <summary>brief-hzn-12 — the plane wave this Move carries instead of objects (its targets are then empty): the commit moves its

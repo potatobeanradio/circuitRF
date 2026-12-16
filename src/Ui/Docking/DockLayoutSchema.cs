@@ -87,6 +87,11 @@ public sealed class CwsDockPanel
     /// </summary>
     public bool Inboard { get; set; }
 
+    /// <summary>On a closed panel: the id of the panel it was put away WITH, and comes back with — the Messages button hides everything
+    /// tabbed with Messages. Null for a panel closed on its own, which stays closed when that button is pressed again.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? HiddenWith { get; set; }
+
     /// <summary>
     /// <b>The panel is AUTO-HIDDEN</b> — collapsed to a labelled strip on its own side of the window,
     /// from which it flies out on demand. Dock's own name for it is <i>pinned</i>

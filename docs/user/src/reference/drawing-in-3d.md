@@ -1697,7 +1697,7 @@ Every step above has a command-line spelling, and none of them needs a solver ex
 |---|---|
 | **O**, **E**, **F**, **V** | Select objects, edges (Edge mode, for Fillet… and Chamfer…), faces, vertices |
 | **B**, **Shift+B** | The next thing behind the selection; back toward you |
-| **Ctrl/Cmd+A** | Select every shown object (*3D ▸ Select All Objects*); hidden ones are left out |
+| **Ctrl/Cmd+A** | Select every shown object and port (*3D ▸ Select All Objects*); hidden ones are left out. A Move then takes the ports along |
 | **H** | Hide the selection; show it if any of it is hidden (*3D ▸ Hide / Show Selection*). In the view or the object tree |
 | **Shift+A** then a letter | Box, Sheet, polyGon, polyLine, cYlinder, sphEre, ellipsOid, Port, Capacitor (lumped element), Wire, Heat source, Temperature probe, Mesh region |
 | **W** | The Wire tool; again puts it away |

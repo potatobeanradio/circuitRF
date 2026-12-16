@@ -34,9 +34,6 @@ public static class PalaceSolver
         },
         // Palace meshes through Gmsh (em-3d.md §6.1).
         Tools = [SolverTool.Palace, SolverTool.Gmsh],
-        SetupDescription =
-            "Generates a 3D model from the layout, its technology and any bond wires, meshes it with Gmsh and " +
-            "solves it with Palace, both installed separately (Settings ▸ Solvers).",
         SweepText = SweepText,
         SavedFieldsGHz = setup => setup.Palace?.SaveFieldsGHz,
         SetSavedFieldsGHz = (setup, ghz) =>

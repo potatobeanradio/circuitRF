@@ -182,20 +182,6 @@ public sealed partial class EmSetupEditorViewModel
     /// <summary>True when openEMS's section is shown (brief-em3d-9 R-em3d9-6).</summary>
     public bool IsOpenEmsSetup => !IsThermalSetup && Working.Solver3D.Runs(CircuitRF.Design.Em3d.OpenEmsSolver.Id);
 
-    private const string PlanarHiddenNote =
-        "The planar-only settings are hidden; they are kept, and come back if you switch to Planar.";
-
-    public string Solver3DDescription => Solver3DChoice.IsThermal
-        ? "Temperature, solved by circuitRF's own thermal solver on a mesh Gmsh makes (Settings ▸ Solvers): the heat sources, " +
-          "boundaries and probes drawn in this view, their values below."
-        : Solver3DChoice.Value is { IsNone: true } ? "circuitRF's own planar and cross-section solvers, chosen under Analysis."
-        : Working.Solver3D.IsCompare
-            ? "Generates one 3D model from the layout, its technology and any bond wires and solves it with " +
-              string.Join(", then with ", CircuitRF.Design.Em3d.Em3dSolvers.Of(Working.Solver3D).Select(d => d.DisplayName)) +
-              " (Settings ▸ Solvers), writing each solver's result and a comparison of each against the reference, " +
-              CircuitRF.Design.Em3d.Em3dSolvers.Get(Working.Solver3D.Reference).DisplayName + ". " + PlanarHiddenNote
-            : CircuitRF.Design.Em3d.Em3dSolvers.Get(Working.Solver3D.Reference).SetupDescription + " " + PlanarHiddenNote;
-
     partial void OnSolver3DChoiceChanged(Em3dSolverPickerRow value)
     {
         RaiseSolverDependents();
@@ -226,7 +212,7 @@ public sealed partial class EmSetupEditorViewModel
         Refresh();
     }
 
-    /// <summary>What the solver choice decides on screen: the sections shown, the description, and the Run gate.</summary>
+    /// <summary>What the solver choice decides on screen: the sections shown and the Run gate.</summary>
     private void RaiseSolverDependents()
     {
         OnPropertyChanged(nameof(Is3DSetup));
@@ -240,7 +226,6 @@ public sealed partial class EmSetupEditorViewModel
         OnPropertyChanged(nameof(ShowOpenEmsTitle));
         OnPropertyChanged(nameof(ShowEmergeTitle));
         OnPropertyChanged(nameof(IsSarSetup));
-        OnPropertyChanged(nameof(Solver3DDescription));
         OnPropertyChanged(nameof(IsCompareSetup));
         OnPropertyChanged(nameof(CompareBlockingReason));
         OnPropertyChanged(nameof(BlockingReason));

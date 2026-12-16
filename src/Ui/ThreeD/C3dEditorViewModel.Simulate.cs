@@ -1569,7 +1569,8 @@ public sealed partial class C3dEditorViewModel
     private IEnumerable<Viewer3DMenuItem> SimulateMenuItems()
     {
         var sel = Viewer.Selection;
-        if (Viewer.SelectMode == Scene3DSelectMode.Object && SelectedPorts() is { Count: > 0 } ports)
+        // With objects selected too, the menu is the selection's: its Move and Delete take the ports along.
+        if (Viewer.SelectMode == Scene3DSelectMode.Object && Targets().Count == 0 && SelectedPorts() is { Count: > 0 } ports)
         {
             // brief-em3d-114 R-em3d114-3d — a multi-terminal port: its reference, and each selected terminal's own Flip and Z0
             if (ports is [{ Terminals: { Count: > 0 } } multi])

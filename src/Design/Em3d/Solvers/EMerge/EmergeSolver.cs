@@ -87,9 +87,6 @@ public static class EmergeSolver
             PlaneWave = true,
         },
         Tools = [SolverTool.Emerge],
-        SetupDescription =
-            "Generates a 3D model from the layout, its technology and any bond wires and solves it with EMerge, which meshes " +
-            "it with its own Gmsh; installed separately (Settings ▸ Solvers).",
         SweepText = SweepText,
         SavedFieldsGHz = setup => setup.Emerge?.SaveFieldsGHz,
         SetSavedFieldsGHz = (setup, ghz) =>
