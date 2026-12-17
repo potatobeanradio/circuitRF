@@ -180,7 +180,7 @@ public static class LayoutToSchematicGenerator
             {
                 if (EditableComponent.PackageValuesOf(generatorId) is not { } values) return false;
                 bool changed = false;
-                foreach (var (name, value) in new[] { (PackageModel.PackageParameter, values.Package), (PackageModel.DensityParameter, values.Density) })
+                foreach (var (name, value) in values)
                     if (c.Parameters.FirstOrDefault(p => p.Name == name) is { } row && !string.Equals(row.Expression, value, StringComparison.OrdinalIgnoreCase))
                     {
                         chain = Chain(chain, new Commands.Schematic.EditParameterCommand(schematic, row, value, row.Unit));
@@ -188,7 +188,7 @@ public static class LayoutToSchematicGenerator
                     }
                 if (changed)
                     lines.Add(new SchematicLayoutPlanner.ReportLine(c.InstanceName,
-                        $"{c.InstanceName} — package set to {values.Package}, {values.Density} lands (from layout)",
+                        $"{c.InstanceName} — package set to {values[0].Value}, {values[1].Value} lands, {values[2].Value} flange (from layout)",
                         SchematicLayoutPlanner.ReportSeverity.Info));
                 return changed;
             }
@@ -421,9 +421,8 @@ public static class LayoutToSchematicGenerator
                 // is exactly the spelling a Footprint parameter takes.
                 if (kind == SymbolKind.Package && EditableComponent.PackageValuesOf(origin.GeneratorId) is { } package)
                 {
-                    foreach (var p in comp.Parameters)
-                        if (p.Name == PackageModel.PackageParameter) p.Expression = package.Package;
-                        else if (p.Name == PackageModel.DensityParameter) p.Expression = package.Density;
+                    foreach (var (name, value) in package)
+                        if (comp.Parameters.FirstOrDefault(p => p.Name == name) is { } row) row.Expression = value;
                 }
                 else if (layoutFirstPart is not null)
                     comp.Parameters.Add(new EditableParameter

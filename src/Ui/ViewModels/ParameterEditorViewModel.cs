@@ -437,7 +437,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 return;
 
             case FootprintSection.BuiltIn when choice.BuiltIn is { } builtIn:
-                ApplyFootprint((builtIn with { Density = DensityAt(FootprintDensityIndex) }).WithPadsOf(StoredFootprint).ToString());
+                ApplyFootprint((builtIn with { Density = DensityAt(FootprintDensityIndex) }).WithChoicesOf(StoredFootprint).ToString());
                 return;
 
             // A workspace cell's density is the VIEW it is, not a control — an imported part's three
@@ -454,7 +454,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         // R-fp2-4c: the density writes the '@' suffix of the SAME parameter. There is no second one.
         if ((uint)FootprintIndex >= (uint)_footprintRows.Count) return;
         if (_footprintRows[FootprintIndex] is not { Section: FootprintSection.BuiltIn, BuiltIn: { } builtIn }) return;
-        ApplyFootprint((builtIn with { Density = DensityAt(newValue) }).WithPadsOf(StoredFootprint).ToString());
+        ApplyFootprint((builtIn with { Density = DensityAt(newValue) }).WithChoicesOf(StoredFootprint).ToString());
     }
 
     // ── Which pads are which port ─────────────────────────────────────────────
@@ -483,7 +483,40 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     {
         ShowFootprintPads = stored?.Package is not null && _target?.Symbol != SymbolKind.Package;   // a package's pads are its pins
         FootprintPadsText = stored?.Pads ?? "";
+        ShowFootprintFlange = ShowFootprintPads && stored!.HasFlangeChoice;
+        FootprintFlangeIndex = FlangeIndexOf(stored);
         FootprintPadsNote = stored?.Package is null || _target is null ? "" : PadsNote(stored, PortNamesOf(_target));
+    }
+
+    // ── A DFN's or QFN's frame thickness, for the body in 3D ──────────────────
+
+    /// <summary>The Flange row: for a footprint that is a DFN or a QFN.</summary>
+    [ObservableProperty] private bool _showFootprintFlange;
+    [ObservableProperty] private int _footprintFlangeIndex;
+
+    public static string[] FootprintFlangeOptions { get; } = [.. PackageFlange.Names];
+
+    /// <summary>The thickness at a row of <see cref="FootprintFlangeOptions"/>; null for the type's own.</summary>
+    internal static int? FlangeAt(int index) => index > 0 && index <= PackageFlange.Mils.Count ? PackageFlange.Mils[index - 1] : null;
+
+    internal static int FlangeIndexOf(FootprintRef? reference)
+        => reference?.FlangeMil is { } mil ? PackageFlange.Mils.ToList().IndexOf(mil) + 1 : 0;
+
+    partial void OnFootprintFlangeIndexChanged(int value)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null || StoredFootprint is not { HasFlangeChoice: true } stored) return;
+        ApplyFootprint(stored.WithFlange(FlangeAt(value)).ToString());
+    }
+
+    /// <summary>A Package part's Flange row, greyed for a type that has no such choice.</summary>
+    private void ConfigurePackageRows()
+    {
+        if (_target?.PackageType() is not { } type) return;
+        foreach (var row in Rows.Where(r => r.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter))
+        {
+            string? reason = PackageBodies.Find(type.Name)?.FlangeMil is null ? "DFN and QFN only." : null;
+            row.SetDisabledByMode(reason is not null, reason);
+        }
     }
 
     private IReadOnlyList<string> PortNamesOf(EditableComponent comp)
@@ -1389,6 +1422,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             foreach (var row in built.Where(r => !r.IsFilePathParam && !IsFloatedChoice(r))) Rows.Add(row);
             foreach (var row in built.Where(IsOwnOverride)) Rows.Add(row);
             ConfigureTestPadRows();
+            ConfigurePackageRows();
             ConfigureFilterRows();
             GroupRows(comp.Symbol);
         }
@@ -2549,6 +2583,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         foreach (var row in Rows.Concat(SwitchRows).Concat(VariableRows))
             row.RefreshFromModel();
         ConfigureTestPadRows();
+        ConfigurePackageRows();
         ConfigureFilterRows();
         _isRefreshing = false;
         // A READOUT of the instance, so it follows every change to it — including an undo of a

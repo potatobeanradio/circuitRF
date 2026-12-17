@@ -113,6 +113,7 @@ public static class DxfExport
 
         var unresolvedRefs = new List<string>();
         var structures = new List<InterchangeStructure>();
+        var designators = InterchangeHierarchy.WithDesignators(walk, tech);
         foreach (var node in walk.All)
         {
             var view = node.View;
@@ -133,7 +134,7 @@ public static class DxfExport
             // brief-footprint-4b R-fp4b-4b — mirrors GdsiiExport.CollectHierarchy exactly, and out of
             // the same one function: a structure carries the designators of its OWN placements.
             var shapes = new List<LayoutShape>(view.Shapes);
-            shapes.AddRange(FootprintLabel.ShapesFor(view, layoutDir, tech, null));
+            if (designators.Contains(node)) shapes.AddRange(FootprintLabel.ShapesFor(view, layoutDir, tech, null));
 
             structures.Add(new InterchangeStructure(nameOf[node], shapes, instances));
         }

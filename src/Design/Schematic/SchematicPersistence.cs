@@ -747,6 +747,10 @@ public static class SchematicPersistence
             foreach (var cp in cc.Parameters)
                 c.Parameters.Add(new EditableParameter
                     { Name = cp.Name, Expression = cp.ReadExpression(), Unit = cp.Unit, ShowOnSchematic = cp.ShowOnSchematic, Dimension = cp.Dimension });
+            // A Package drawn before it had a flange choice gets the row, so the choice can be made on it.
+            if (c.Symbol == SymbolKind.Package && !c.Parameters.Exists(p => p.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter))
+                c.Parameters.Insert(c.Parameters.FindIndex(p => p.Name == CircuitRF.Core.Devices.PackageModel.DensityParameter) + 1, new EditableParameter
+                    { Name = CircuitRF.Core.Devices.PackageModel.FlangeParameter, Expression = CircuitRF.Core.Packages.PackageFlange.Typical, ShowOnSchematic = false });
             if (cc.LabelOffsets is not null)
                 foreach (var lo in cc.LabelOffsets)
                     if (lo.Length >= 2) c.LabelOffsets.Add((lo[0], lo[1]));

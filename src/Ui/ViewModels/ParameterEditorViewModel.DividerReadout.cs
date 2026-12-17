@@ -108,7 +108,8 @@ public partial class ParameterEditorViewModel
     internal static string PackageReadout(PackageType p)
     {
         static string N(double v, string f) => v.ToString(f, CultureInfo.InvariantCulture);
-        string text = $"Body {N(p.BodyXMm, "0.##")} × {N(p.BodyYMm, "0.##")} × {N(p.HeightMm, "0.##")} mm";
+        string text = $"Body {N(p.BodyXMm, "0.##")} × {N(p.BodyYMm, "0.##")} × {N(p.HeightMm, "0.##")} mm"
+                    + (p.FlangeMm > 0 ? $", flange {N(p.FlangeMm, "0.##")} mm" : "");
         foreach (var same in p.Leads.Select((l, i) => (Lead: l, Number: i + 1))
                                     .GroupBy(x => (N(x.Lead.Inductance * 1e9, "0.##"), N(x.Lead.Capacitance * 1e12, "0.##"))))
         {

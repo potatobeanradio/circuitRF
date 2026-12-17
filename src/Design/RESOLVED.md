@@ -1,5 +1,15 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Three leadless packages had a frame too thin (2026-12-17)
+
+DFN-7x10-10 was 0.25 mm and DFN-7x6.5-6 and QFN-6x6-20 were 0.2 mm; all three default to 20 mil (0.5 mm) now.
+
+- **The 0.25 mm printed beside a lead in a side view can be the gap under it, not its thickness.** Where a frame is half etched from below at the body's edge,
+  the end of a contact is a thin bar with mold under it. A lead drawn clear of the seating plane is the sign. Nothing states the full
+  thickness; it is the top of the bar above the seating plane.
+- **The thickness is part of the footprint reference** (`+20mil`), since the reference is all a placed package keeps of its schematic part. The type's own
+  thickness is never spelled, so one body has one reference and one generated cell.
+
 ## Bond wires to packages, and what is inside one (2026-12-17)
 
 `PackageBonds` is where a wire can land on a placed package; `PackageInterior` is which parts a schematic draws inside one.
@@ -9,7 +19,27 @@
   counts only for a package on that side.
 - **A part standing on the pad has a copper partition of its own.** Its pads may share the board's layer key, and the pad's land is under them.
   It joins the package by its wires, and by its grounded back, which is the pad's inside pin. Nothing else connects the two.
-- **A die in the board's layout is at the board's height in 3D**, not the pad's, so a wire to it is refused there with where to put it instead.
+- **A part inside a package stands on the highest solid under it that is neither mold nor a lid** (`InsideParts`): the pad or flange, a lead or a
+  ceramic frame it reaches over, or another part. It is left out of the board's flatten (`EmLayoutSource.Without`) and lowered as a layout child
+  of its own, with its own stackup. One with nothing under it, no technology, or a land pattern for a cell stays at the board's height, and a wire to
+  it is refused with the reason.
+- **Which of two overlapping parts is lower is the layout's instance order**, the order they are drawn in. No field says it; Bring to Front and Send to
+  Back reorder the list. An unnamed instance is known by its index, so reordering renames it.
+- **A part stands on its lowest SOLID, not on the bottom of its stackup.** A chip technology's backside metal is often bound to no drawing layer, and
+  its undrawn thickness was a gap between the die and the flange. Likewise its top: an air gap in the stackup is a dielectric layer and holds nothing up.
+- **A placed cell is a chip on the board when the metal it draws means something else in its own technology** (`ChipCells.IsChip`). Flattened, a chip's
+  Metal1 became the board's top copper, because both are layer 1. It needs no package and no pins. Never one: a generated cell, which is drawn in the
+  technology of the layout that places it; a cell whose artwork is on layers its own technology does not have, which is a land pattern following a
+  workspace default that has since changed; a cell whose metal layers read the same in both.
+- **The designators inside a chip are not drawn on the board** (`ChipCells.InnerDesignatorsShown`): at board text size they covered it. Inside a module of
+  board parts they are, as they are the board's silkscreen. `LayoutInstance.ShowInnerRefDes` overrides either, and the screen, Gerber, DRC, GDSII and DXF
+  all follow it. GDSII and DXF write a cell once, so there one placement that shows the inside is enough.
+- **It stands on what 3D draws there**, so an undrawn ground plane holds nothing up: a placed layout brings only the copper it draws.
+- Only 3D and the layout editor's wire heights know a chip on the board. Planar EM, DRC, LVS and Gerber flatten it by layer number as before.
+- **A layout that names no technology changes with the workspace default.** New Technology and Import Technology changed the default without the
+  confirmation Set as Workspace Default gives; they share it now. A cell's 3D view, which does name its technology, warns when its layout is read in another.
+- **The parts are lowered before the board**, so a wire on a part's pad wins over the coat it passes through.
+- The layout editor's foot height reads the stackup, 3D the solids. They differ by a film the stackup has and the artwork does not use.
 - **A wire is refused by the pad it is on, not by its own state.** `Shown` and `Hidden` both leave the lead's name in `NotModelled`. A `.cem` has no
   bodies at all and refuses in `Em3dWires`.
 - **Crossing a wBond is per array.** One wBond may hold the whole board's wires; crossing it whole put the board inside the package.

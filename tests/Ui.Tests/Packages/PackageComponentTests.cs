@@ -73,6 +73,39 @@ public sealed class PackageComponentTests : IDisposable
         Assert.Equal("DFN-4.5x4-6", drawn.PackageType()!.Name);
     }
 
+    /// <summary>A DFN's flange: picked on the schematic, it survives the netlist, follows Update Layout, and is the thickness the pad and the
+    /// contacts have in 3D.</summary>
+    [Fact]
+    public void TheFlangePickedOnTheSchematicIsTheOneIn3D()
+    {
+        var tech = ShippedTechnologies.Load("pcb-2layer_FR-4_70mil_1oz");
+        TechPersistence.SaveToFile(Path.Combine(_root, "t.ctech"), tech);
+        WorkspacePersistence.SaveToFile(Path.Combine(_root, ".cws"), new CwsFile { DefaultTechRef = "t.ctech" });
+        string cellDir = CellFolder.CreateCellFolder(_root, "Board");
+        string schematicDir = CellFolder.SubFolderPath(cellDir, ViewType.Schematic), layoutDir = CellFolder.SubFolderPath(cellDir, ViewType.Layout);
+        var model = new SchematicEditModel { SchematicDirectory = schematicDir };
+        var part = Package("DFN-6x5-8");
+        model.Components.Add(part);
+        var target = new LayoutView();
+
+        double before = part.PackageType()!.Leads[0].Inductance;
+        foreach (var (flange, mm) in new[] { ("Typical", 0.2), ("10 mil", 0.254), ("20 mil", 0.508) })
+        {
+            part.Parameters.Single(p => p.Name == "Flange").Expression = flange;
+            SchematicToLayoutGenerator.Run(model, target, schematicDir, _root, layoutDir, tech, "t.ctech", null).Command?.Execute();
+            var body = Assert.Single(PlacedPackages.Of(target.Instances, layoutDir, tech)).Body;
+            var metal = CircuitRF.Design.Layout.Em3d.PackageSolids.Of(body).Where(s => s.IsMetal).Select(s => CircuitRF.Engine.Em3d.Em3dProblem.Bounds(s.Primitive)).ToList();
+            Assert.Equal(9, metal.Count);
+            Assert.All(metal, m => Assert.Equal((0, mm * 1e-3), (m.Item3, Math.Round(m.Item6, 9))));
+        }
+
+        var (lib, bench) = new CnlReader().Read(CnlWriter.Write(NetExtractor.Extract(model, "t").TestBench));
+        var back = NetlistSchematic.Build(lib, bench).Schematic!.Components.Single(c => c.Symbol == SymbolKind.Package);
+        Assert.Equal("smt:DFN-6x5-8+20mil@N", back.Footprint);
+        var model3 = (PackageModel)new CircuitRF.Core.Elaboration.Elaborator(lib).Elaborate(bench).Components.Single(c => c.Model is PackageModel).Model;
+        Assert.True(model3.Package.Leads[0].Inductance < before);
+    }
+
     /// <summary>The die and its wires are drawn in the package's open middle: what is there is clicked, not the package.</summary>
     [Fact]
     public void ThePackageIsClickedOnItsLeadsAndNotInItsMiddle()

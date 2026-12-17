@@ -1726,6 +1726,10 @@ public sealed class LayoutCanvas : Control
         // cannot appear on one and not the other.
         AddAvailItem("Duplicate…", _viewModel.DuplicateAvailability).Click += async (_, _) => await ShowDuplicateDialogAsync();
 
+        var orderAvail = _viewModel.OrderAvailability;
+        AddAvailItem("Bring to Front", orderAvail).Click += (_, _) => { _viewModel.BringSelectionToFront(); InvalidateVisual(); };
+        AddAvailItem("Send to Back", orderAvail).Click   += (_, _) => { _viewModel.SendSelectionToBack();   InvalidateVisual(); };
+
         Sep();
         var boolAvail = _viewModel.BooleanOpAvailability;
         AddAvailItem("Union", boolAvail).Click      += (_, _) => { _viewModel.ApplyUnion(); InvalidateVisual(); };

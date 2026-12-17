@@ -7839,16 +7839,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 if (!File.Exists(libPath)) File.WriteAllText(libPath, json);
             }
 
-            if (result.SetAsDefault)
-            {
-                CwsFile cws;
-                try   { cws = WorkspacePersistence.LoadFromFile(CurrentWorkspacePath); }
-                catch { cws = new CwsFile(); }
-                cws.DefaultTechRef = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath));
-                WorkspacePersistence.SaveToFileAtomic(CurrentWorkspacePath, cws);
-                _techCache.Invalidate(techPath);
-                RefreshAllOpenLayoutTech();
-            }
+            // The layouts drawn on the old default change with it, so they are named first, as for Set as Workspace Default.
+            if (result.SetAsDefault && await ConfirmWorkspaceDefaultTechChangeAsync(workspaceDir, techPath))
+                ApplyWorkspaceDefaultTech(workspaceDir, techPath);
 
             _factory.ProjectTreeTool?.Refresh();
             OpenOrActivateTech(techPath);
@@ -8111,16 +8104,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             if (await WriteImportedTechnologyAsync(window, techPath, tech, "Import Technology") is not { } written) return;
             tech = written;
 
-            if (choice.SetAsDefault)
-            {
-                CwsFile cws;
-                try   { cws = WorkspacePersistence.LoadFromFile(CurrentWorkspacePath); }
-                catch { cws = new CwsFile(); }
-                cws.DefaultTechRef = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath));
-                WorkspacePersistence.SaveToFileAtomic(CurrentWorkspacePath, cws);
-                _techCache.Invalidate(techPath);
-                RefreshAllOpenLayoutTech();
-            }
+            // The layouts drawn on the old default change with it, so they are named first, as for Set as Workspace Default.
+            if (choice.SetAsDefault && await ConfirmWorkspaceDefaultTechChangeAsync(workspaceDir, techPath))
+                ApplyWorkspaceDefaultTech(workspaceDir, techPath);
 
             _factory.ProjectTreeTool?.Refresh();
             OpenOrActivateTech(techPath);
@@ -15718,7 +15704,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         string? difference = ExternalWorkspaceGate.CompareTechnologies(currentDefault, newTechPath, _techCache);
         if (difference is null) return true;   // same table: nothing changes meaning
 
-        var affected = ExternalWorkspaceGate.LayoutsFollowingWorkspaceDefault(workspaceDir);
+        // Not the generated cells: each is drawn in the technology of the layout that places it.
+        string generated = Path.Combine(workspaceDir, ReservedFolders.GeneratedCells) + Path.DirectorySeparatorChar;
+        var affected = ExternalWorkspaceGate.LayoutsFollowingWorkspaceDefault(workspaceDir)
+                                            .Where(p => !p.StartsWith(generated, StringComparison.OrdinalIgnoreCase)).ToList();
         if (affected.Count == 0) return true;
 
         var window = ResolveOwner(null);
@@ -17900,6 +17889,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
+        BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
+        SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
         ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();
@@ -18239,6 +18230,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
+        BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
+        SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
         ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();

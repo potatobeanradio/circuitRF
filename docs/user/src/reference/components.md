@@ -1572,6 +1572,10 @@ exposed pad has no capacitance until you state one. Coupling between leads is no
 **Update Layout** places the land pattern of a surface-mount package, joined at its outside pins. `Density` sets how much
 solder its lands allow.
 
+**Flange thickness.** A DFN or QFN is made from one sheet of copper, usually 8 mil (0.2 mm) thick. You can
+change the thickness in `Flange`: 8, 10 or 20 mil. *Typical* follows the type. After **Update Layout** the pad and contacts have that thickness in 3D, and a die or a
+bond wire stands on top of it.
+
 **What you draw inside is not on the board.** Every part you can reach from the inside pins, without crossing the package or
 ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
 *and* to the board is reported with its net: only the leads join the two.
@@ -1594,8 +1598,11 @@ says how deep the carrier's pocket is, and warns when the board is too thick for
 them and leaves them out of a solve, *In solve* solves them too, *Hidden* does neither. With *In solve*, set `L` and `C` to 0 on
 the schematic, or the leads count twice.
 
-Bond wires stand on the body's own leads and pad. Solving them needs *In solve*. A die placed in the board's layout is drawn at the
-board's height, so for 3D place it in the 3D view instead, on the pad.
+Bond wires stand on the body's own leads and pad. Solving them needs *In solve*.
+
+**Dies.** A die placed in the layout inside a package stands on the pad or flange in 3D, with the thickness its own technology states.
+Where two dies overlap, the one in front stands on the other: **Edit ▸ Bring to Front** and **Send to Back** in the layout editor set
+which. A package with no pad under the die leaves it at the board's height.
 
 {{table: components/Package}}
 

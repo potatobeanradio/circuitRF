@@ -92,6 +92,12 @@ starting at (1,0), so resolving against the wrong one would silently reinterpret
 design.</p>
 </div>
 
+**A chip on a board.** Give the board and the chip each its own technology with **Change Technology…**. Placed on the board, the chip
+keeps its own layers and thickness in 3D and stands on the board's copper. A planar EM run, DRC and Gerber export still read its artwork as
+the board's layers. The names of the parts inside the chip are not drawn; to see them, select the chip and tick **Inside: Show
+designators** in Properties.
+
+
 Two starter technologies ship. They differ **only in data**, never in code path:
 
 | | PCB starter | MMIC starter |
@@ -399,6 +405,12 @@ bottom one, a part still flips: its silkscreen is simply not drawn while it is o
 Messages panel says so once for that part. Flipping it back restores it. A loose shape selected on such
 a layer is different — it would be lost — so Flip is refused while one is selected, and the message
 names it. A blind or buried via in the selection is refused the same way.
+
+## Front and back {#front-back}
+
+**Edit ▸ Bring to Front** and **Send to Back** (also on the right-click menu) put the selected cells over or under the other placed
+cells. The one in front is drawn and picked first. Where two dies overlap, the one in front also stands on the other in 3D, which is how to
+stack dies.
 
 The **Layers** panel controls the bottom layers as it does the top: hiding **Silk Bottom** hides a
 bottom part's designator, and hiding **Bottom Copper** hides its lands.

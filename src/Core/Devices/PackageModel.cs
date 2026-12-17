@@ -23,6 +23,9 @@ public sealed class PackageModel : ComponentModel, ILumpedNetwork
     /// <summary>The parameter naming the package type, and the density its land pattern is drawn at (artwork only).</summary>
     public const string PackageParameter = "Package", DensityParameter = "Density";
 
+    /// <summary>The parameter naming a DFN's or QFN's frame thickness (<see cref="PackageFlange"/>); any other package ignores it.</summary>
+    public const string FlangeParameter = "Flange";
+
     public const double LeadOhms = 1e-3, PadOhms = 1e-4;
 
     private readonly double[] _l, _c;
@@ -42,12 +45,18 @@ public sealed class PackageModel : ComponentModel, ILumpedNetwork
     /// <summary>The model a part's parameters state: <c>L</c> and <c>C</c> for every lead that does not state its own
     /// <c>L[k]</c> or <c>C[k]</c>, and the package's estimate where neither is given. <c>L[k]</c> of the pad's number is the
     /// pad's own inductance, 0 unless stated.</summary>
-    public static PackageModel Create(string? packageName, Func<string, double?> real)
+    public static PackageModel Create(string? packageName, Func<string, double?> real, string? flange = null)
     {
         var package = PackageTypes.Find(string.IsNullOrWhiteSpace(packageName) ? PackageTypes.DefaultName : packageName)
             ?? throw new ParameterRefusalException(Diagnostic.Create("package.type.unknown", DiagnosticSeverity.Error,
                 "Package: there is no package type '{type}'. The types are {types}.",
                 ("type", packageName ?? ""), ("types", string.Join(", ", PackageTypes.Names))));
+
+        if (!PackageFlange.TryParse(flange, out int? mil))
+            throw new ParameterRefusalException(Diagnostic.Create("package.flange.unknown", DiagnosticSeverity.Error,
+                "Package: there is no flange thickness '{flange}'. The choices are {choices}.",
+                ("flange", flange!), ("choices", string.Join(", ", PackageFlange.Names))));
+        package = PackageTypes.WithFlange(package, mil);
 
         double Value(string name, int k, double estimate)
         {

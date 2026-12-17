@@ -11,4 +11,9 @@ public sealed record EmLayoutSource(
     string      AbsolutePath,
     LayoutView  View,
     Technology? Technology,
-    int         DbuPerMicron);
+    int         DbuPerMicron)
+{
+    /// <summary>Placed instances the flatten leaves out, by path: the parts inside a package, which a 3D view lowers with their own
+    /// stackups (<see cref="Footprints.InsideParts"/>). Null leaves out none.</summary>
+    public IReadOnlySet<string>? Without { get; init; }
+}

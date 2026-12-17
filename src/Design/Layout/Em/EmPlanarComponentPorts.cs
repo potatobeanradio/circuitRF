@@ -263,6 +263,7 @@ public static class EmPlanarComponentPorts
         sb.Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(LayoutPersistence.Serialize(source.View)))));
         foreach (var f in LayoutFlatten.FilesRead(source.View, source.AbsolutePath))
             sb.Append('|').Append(f).Append('@').Append(File.GetLastWriteTimeUtc(f).Ticks);
+        foreach (string left in source.Without?.Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>()) sb.Append("|-").Append(left);
         return sb.ToString();
     }
 
@@ -326,7 +327,7 @@ public static class EmPlanarComponentPorts
         var cut = cuts.Count > 0 ? EmCellCutout.Apply(setup, source, cuts, instances, footprintPads) : null;
 
         // ── The copper, one region per connected piece on each layer a pad is on ──────────────────────
-        var flat = cut?.Shapes ?? EmGeometry.Flatten(view, source.AbsolutePath, source.Technology).Shapes;
+        var flat = cut?.Shapes ?? EmGeometry.Flatten(view, source.AbsolutePath, source.Technology, source.Without).Shapes;
         var padLayers = placed.Parts.SelectMany(p => p.Pads).Select(p => p.Layer).OfType<LayerKey>().ToHashSet();
         // brief-icp-4 — a pin-referenced cut port is LCP's strip and delta gap between two faces, read against the same copper.
         if (cut is not null && !threeD) padLayers.UnionWith(cut.Pins.Where(p => p.HasPort && p.Reference is not null).Select(p => p.Layer));

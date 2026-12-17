@@ -1759,8 +1759,8 @@ public sealed partial class Elaborator
                 result[ov.Name] = new Value(Unquote(ov.Expression));
                 continue;
             }
-            // A package's type is a name with dashes and dots in it; its density is the land pattern's and stamps nothing.
-            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter
+            // A package's type is a name with dashes and dots in it; its density is the land pattern's and stamps nothing, and its flange is one of a few names.
+            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter or Devices.PackageModel.FlangeParameter
                 && inst.Reference.Equals(Devices.PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
             {
                 result[ov.Name] = new Value(Unquote(ov.Expression));

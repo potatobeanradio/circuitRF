@@ -216,7 +216,7 @@ public sealed partial class LayoutEditorViewModel
     /// through the spatial index (the hit stack), so a hover costs what a click's hit test does.</summary>
     private void RefreshViaNetHover(long x, long y)
     {
-        ViaNetHoverText = ViaNetMismatchAt(x, y) ?? (WireOverlay is { IsAtDepth: false } overlay ? (overlay.FootOn ?? Bonds.At(x, y))?.Name : null) ?? "";
+        ViaNetHoverText = ViaNetMismatchAt(x, y) ?? (WireOverlay is { IsAtDepth: false } overlay ? overlay.FootOn?.Name ?? Bonds.SeatAt(x, y)?.Name : null) ?? "";
     }
 
     /// <summary>The sentence for a drill at (<paramref name="x"/>, <paramref name="y"/>) on one net over copper of another, or

@@ -207,6 +207,11 @@ public sealed class LayoutFirstPartTests : IDisposable
         Assert.True(cell.Vm.RetargetSelectedInstanceToFootprint(new FootprintRef(CircuitRF.Core.Packages.SmtPackageTable.Find("QFN-5x5-20")!, DensityLevel.Least)));
         Run(cell).Command!.Execute();
         Assert.Equal("smt:QFN-5x5-20@L", part.Footprint);
+
+        cell.Vm.SelectInstance(0);
+        Assert.True(cell.Vm.RetargetSelectedInstanceToFootprint(cell.Vm.SelectedInstanceFootprint!.WithFlange(20)));
+        Run(cell).Command!.Execute();
+        Assert.Equal("20 mil", part.Parameters.Single(p => p.Name == "Flange").Expression);
     }
 
     // ══ 7. Linking TRANSFERS the name; it does not copy it ══════════════════════════════════════

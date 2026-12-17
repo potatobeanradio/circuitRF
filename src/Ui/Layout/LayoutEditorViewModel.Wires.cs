@@ -256,10 +256,20 @@ public sealed partial class LayoutEditorViewModel
 
     /// <summary>The bond spots of the packages this layout places. Read again after any edit.</summary>
     internal PackageBonds Bonds
-        => _bonds ??= PackageBonds.Of(PlacedPackages.Of(Model.Instances, InstanceBaseDir, Technology), Technology, Model.DbuPerMicron);
+    {
+        get
+        {
+            if (_bonds is not null) return _bonds;
+            var packages = PlacedPackages.Of(Model.Instances, InstanceBaseDir, Technology);
+            return _bonds = PackageBonds.Of(packages, Technology, Model.DbuPerMicron,
+                () => InsideParts.Of(Model.Instances, InstanceBaseDir, Technology, packages, Model.DbuPerMicron,
+                                     (techRef, clay) => ResolveTechAt?.Invoke(techRef, System.IO.Path.GetDirectoryName(clay)!).Tech,
+                                     without => CircuitRF.Design.Layout.Em.EmGeometry.Flatten(Model, System.IO.Path.Combine(InstanceBaseDir, "x.clay"), Technology, without).Shapes));
+        }
+    }
 
     internal string? BondSpotAt(CircuitRF.WBond.Point3 foot)
-        => Bonds.At(WBondSnap.ToDbu(foot.X, Model.DbuPerMicron), WBondSnap.ToDbu(foot.Y, Model.DbuPerMicron), foot.Z)?.Name;
+        => Bonds.SeatAt(WBondSnap.ToDbu(foot.X, Model.DbuPerMicron), WBondSnap.ToDbu(foot.Y, Model.DbuPerMicron), foot.Z)?.Name;
 
     /// <summary>The layout under the wires changed: a package may have moved, and the plane under its wires with it.</summary>
     private void RefreshBonds()

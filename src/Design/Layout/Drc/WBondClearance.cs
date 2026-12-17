@@ -61,6 +61,9 @@ public sealed class WBondLayerHeights
     /// <summary>The artwork height for a drawing layer, in nanometres. Zero when unresolved.</summary>
     public long ZNmOf(LayerKey key) => _zByLayer.TryGetValue(key, out long z) ? z : 0L;
 
+    /// <summary>The bottom of the stackup, in nanometres.</summary>
+    public long StackBottomNm { get; private set; }
+
     /// <summary>
     /// Walks the stackup top-to-bottom accumulating thickness, then re-references every conductor's
     /// top surface to the lowest ground-designated conductor's top surface.
@@ -118,6 +121,8 @@ public sealed class WBondLayerHeights
                          "in the Technology Editor's Stackup tab.");
             groundTopDbu = 0;
         }
+
+        heights.StackBottomNm = -DbuToNm(groundTopDbu.Value);
 
         foreach (var (layer, topDbu) in conductorTops)
         {

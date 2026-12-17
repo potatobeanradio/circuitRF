@@ -2227,6 +2227,7 @@ public static class ComponentTypeRegistry
                                                + "signal layer.",
         (SymbolKind.Package, "Package") => "The package type. Its leads, its symbol and its land pattern follow it.",
         (SymbolKind.Package, "Density") => "Land size on the board: Nominal, Most or Least solder.",
+        (SymbolKind.Package, "Flange") => "DFN and QFN: thickness of the exposed pad and contacts. Check your part's drawing.",
         (SymbolKind.Package, "L") => "Inductance of every lead. Empty: estimated from each lead's size.",
         (SymbolKind.Package, "C") => "Capacitance of every lead to the pad. Empty: estimated.",
         (SymbolKind.Package, var p) when p.StartsWith("L[", StringComparison.Ordinal) =>
@@ -5104,6 +5105,7 @@ public static class ComponentTypeRegistry
             case SymbolKind.Package:
                 return [new(CircuitRF.Core.Devices.PackageModel.PackageParameter, PackageTypes.DefaultName, "", true, UnitDimension.None),
                         new(CircuitRF.Core.Devices.PackageModel.DensityParameter, "Nominal", "", false, UnitDimension.None),
+                        new(CircuitRF.Core.Devices.PackageModel.FlangeParameter, PackageFlange.Typical, "", false, UnitDimension.None),
                         new("L", "", "nH", false, UnitDimension.Inductance),
                         new("C", "", "pF", false, UnitDimension.Capacitance)];
             case SymbolKind.GsgPad:
@@ -5734,6 +5736,7 @@ public static class ComponentTypeRegistry
         (SymbolKind.Circulator, "Direction")                      => CirculatorDirectionOptions,
         (SymbolKind.Package, "Package")                           => PackageTypes.Names,
         (SymbolKind.Package, "Density")                           => PackageDensityOptions,
+        (SymbolKind.Package, "Flange")                            => PackageFlange.Names,
         (SymbolKind.PhasedArray, "Mode")                          => PhasedArrayModeOptions,
         (SymbolKind.PropagationChannel, _) when ChannelWordOptions(paramName) is { } channelWords => channelWords,
         (SymbolKind.PhasedArray, "Level")                         => PhasedArrayLevelOptions,

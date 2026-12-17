@@ -105,6 +105,13 @@ cells and Update Layout serve both. Several pads can be one port: `smt:DFN-6x5-8
 
 Checked against the one mounting footprint the source documents print (SOIC-8 with exposed pad): the land has the same 1.40 mm length, lies 0.15 to 0.24 mm further out on each side, and is 0.56 mm wide against 0.76.
 
+**Frame thickness of the leadless types.** The pad and the contacts are one sheet. Its thickness is dimension A3 of an outline drawing, 0.20 mm (8 mil) for reference in the
+JEDEC outlines (MO-220 for QFN, MO-229 for DFN). It can be changed to 8, 10 or 20 mil: `Flange` on the component, `+20mil` in the reference
+(`smt:DFN-6x5-8+20mil@N`), and the land pattern does not change with it. Defaults: DFN 4.5×4-6 is 10 mil; DFN 7×6.5-6, DFN 7×10-10 and QFN 6×6-20 are 20 mil; the others
+are 8 mil. The default of QFN 8×8-20 is not confirmed. The 3D body draws the contacts full thickness to the body's edge, with no half etch.
+
+SOT-23-6 (MO-178, lead 0.08 to 0.22 mm) and SOIC-8 (MS-012, 0.17 to 0.25 mm) are drawn at 0.15 and 0.20 mm. Neither has a flange. The pad of SOIC-8-EP is the lead frame's 0.20 mm.
+
 The 15 cutout types use the same scheme (`smt:TO-248-4@N`), from `PackageBodies`: an opening on the board outline layer and one land per lead. The flange has no land.
 
 Not done: vias and a divided paste opening in the exposed pad, and reading a package name
@@ -131,6 +138,7 @@ One schematic component, `Package`, whose type is a parameter. Pins, symbol, lea
 - **3D body**: a layout placed in a 3D view brings its packages' bodies, from the same dimension table (`PackageBodies`) the estimates read. *Shown* ones are drawn and left out of a solve.
 - **Bond spots** (`PackageBonds`): the top of each lead inside the body, and of the pad or flange, with a height and an inside pin. They are a property of the placed package and no layer holds them, so DRC, Gerber, the pour and planar EM see nothing. The layout editor snaps a foot to one, LVS joins it to the inside pin, and 3D stands it on the body's own solid. Inside pins are compared only for a package a wire lands on.
 - **What is inside** (`PackageInterior`): followed from the inside pins through parts and each wBond array, never through ground, a package, or a net an outside pin is on. Update Layout and LVS both leave those parts out unless the layout already holds them.
+- **Parts on the pad** (`InsideParts`): a part placed inside a package stands on the highest solid under it that is not mold or a lid, with its own stackup. Overlapping parts stack in the layout's drawing order. With no package, a cell of another technology stands on the board the same way.
 - **Not built**: dimensions as parameters; a layout of the package's inside.
 
 ## 6. For the Doherty Designer

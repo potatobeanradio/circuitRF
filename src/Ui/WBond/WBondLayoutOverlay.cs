@@ -328,15 +328,15 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     /// <summary>The spot the foot being drawn or dragged is on, or null.</summary>
     public PackageBondSpot? FootOn { get; private set; }
 
-    /// <summary>The height a foot put at a point takes: its bond spot's top, else <see cref="FootZNm"/>.</summary>
+    /// <summary>The height a foot put at a point takes: the top of its bond spot or of the part inside the package there, else <see cref="FootZNm"/>.</summary>
     private Point3 Foot(long xNm, long yNm)
-        => new(xNm, yNm, GeometrySnapEnabled && SnapEnabled ? SpotAt(xNm, yNm)?.TopNm ?? FootZNm : FootZNm);
+        => new(xNm, yNm, GeometrySnapEnabled && SnapEnabled ? SeatAt(xNm, yNm)?.TopNm ?? FootZNm : FootZNm);
 
-    private PackageBondSpot? SpotAt(long xNm, long yNm)
-        => Bonds?.Invoke().At(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron));
+    private FootSeat? SeatAt(long xNm, long yNm)
+        => Bonds?.Invoke().SeatAt(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron));
 
-    /// <summary>The bond spot each end of a wire was on when the drag began, by flat wire index.</summary>
-    private readonly Dictionary<int, (PackageBondSpot? Start, PackageBondSpot? End, Point3 From, Point3 To)> _feetBefore = [];
+    /// <summary>What each end of a wire stood on when the drag began, by flat wire index.</summary>
+    private readonly Dictionary<int, (FootSeat? Start, FootSeat? End, Point3 From, Point3 To)> _feetBefore = [];
 
     private void RememberFeet()
     {
@@ -345,7 +345,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         var wires = _vm.Design.AllWires().ToList();
         foreach (int w in _vm.Selection.TouchedWires())
             if (w >= 0 && w < wires.Count && wires[w].Points is { Count: > 1 } p)
-                _feetBefore[w] = (SpotAt(p[0].X, p[0].Y), SpotAt(p[^1].X, p[^1].Y), p[0], p[^1]);
+                _feetBefore[w] = (SeatAt(p[0].X, p[0].Y), SeatAt(p[^1].X, p[^1].Y), p[0], p[^1]);
     }
 
     /// <summary>Gives every foot the drag moved the height of what it is now on: a bond spot's top, or the ordinary foot height for one
@@ -367,10 +367,10 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         _feetBefore.Clear();
         if (seated.Count > 0) _vm.CommitPointMove(seated);
 
-        long Height(Point3 now, Point3 before, PackageBondSpot? from)
+        long Height(Point3 now, Point3 before, FootSeat? from)
             => now.X == before.X && now.Y == before.Y ? now.Z
-             : SpotAt(now.X, now.Y) is { } on ? on.TopNm
-             : from is not null && now.Z == from.TopNm ? FootZNm : now.Z;
+             : SeatAt(now.X, now.Y) is { } on ? on.TopNm
+             : from is { } was && now.Z == was.TopNm ? FootZNm : now.Z;
     }
 
     /// <summary>
@@ -1134,7 +1134,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         {
             if (w < 0 || w >= wires.Count || wires[w].Points is not { Count: > 1 } p) continue;
             var (from, to) = (p[0] with { X = p[0].X - dx, Y = p[0].Y - dy }, p[^1] with { X = p[^1].X - dx, Y = p[^1].Y - dy });
-            _feetBefore[w] = (SpotAt(from.X, from.Y), SpotAt(to.X, to.Y), from, to);
+            _feetBefore[w] = (SeatAt(from.X, from.Y), SeatAt(to.X, to.Y), from, to);
         }
         SeatFeet();
     }
@@ -1448,10 +1448,11 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
             : null;
 
         // A foot near a bond spot lands on it. On the spot itself the ordinary snaps still apply, as long as they stay on it: the copper
-        // around a lead is the board's, and lies under it.
+        // around a lead is the board's, and lies under it. On a part inside the package the snaps are the part's own.
         FootOn = null;
         if ((_drawArmed || _grabbedEnd) && Bonds?.Invoke() is { Any: true } bonds
-            && bonds.Near(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron), Math.Max(_pointerTolDbu, WBondSnap.ToDbu(SnapToleranceNm, DbuPerMicron))) is { } near)
+            && bonds.Near(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron), Math.Max(_pointerTolDbu, WBondSnap.ToDbu(SnapToleranceNm, DbuPerMicron))) is { } near
+            && bonds.SeatAt(near.X, near.Y)?.Name == near.Spot.Name)
         {
             FootOn = near.Spot;
             (long nx, long ny) = (WBondSnap.ToNm(near.X, DbuPerMicron), WBondSnap.ToNm(near.Y, DbuPerMicron));

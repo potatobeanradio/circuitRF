@@ -198,6 +198,8 @@
                         <NativeMenuItemSeparator/>
                         <!-- brief-bsp-2. No Gesture: a bare B as a menu key equivalent would take the letter from every text field. -->
                         <NativeMenuItem Header="Flip to Other Side" Command="{Binding FlipLayoutSelectionCommand}" ToolTip="B. The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document."/>
+                        <NativeMenuItem Header="Bring to Front" Command="{Binding BringLayoutSelectionToFrontCommand}" ToolTip="Over the other placed cells. Where parts overlap inside a package, the front one stands on the other in 3D. Requires an active layout document."/>
+                        <NativeMenuItem Header="Send to Back" Command="{Binding SendLayoutSelectionToBackCommand}" ToolTip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document."/>
                         <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                              (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.
                         <NativeMenuItem Header="Paste Image as Schematic" Command="{Binding PasteImageAsSchematicCommand}" ToolTip="Read the picture on the clipboard as a schematic and paste it, selected, into the schematic in focus, with the picture under it. Enabled when a schematic is in focus and the clipboard holds a picture. Design > Create > Schematic from Image has the options."/>
@@ -1246,6 +1248,16 @@
                           InputGesture="B"
                           ToolTip.Tip="The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="SwapVerticalVariant" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Bring to F_ront"
+                          Command="{Binding BringLayoutSelectionToFrontCommand}"
+                          ToolTip.Tip="Over the other placed cells. Where parts overlap inside a package, the front one stands on the other in 3D. Requires an active layout document.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrangeBringToFront" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Send to Bac_k"
+                          Command="{Binding SendLayoutSelectionToBackCommand}"
+                          ToolTip.Tip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrangeSendToBack" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                      (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.

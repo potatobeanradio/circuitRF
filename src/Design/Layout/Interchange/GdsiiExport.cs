@@ -135,6 +135,7 @@ public static class GdsiiExport
 
         var unresolvedRefs = new List<string>();
         var structures = new List<InterchangeStructure>();
+        var designators = InterchangeHierarchy.WithDesignators(walk, tech);
         foreach (var node in walk.All)
         {
             var view = node.View;
@@ -163,7 +164,7 @@ public static class GdsiiExport
             // GDSII keeps the hierarchy, and the parent of a placement is the structure that holds it.
             // A variant's placements carry their composed side, so their designators land on its face.
             var shapes = new List<LayoutShape>(view.Shapes);
-            shapes.AddRange(FootprintLabel.ShapesFor(view, layoutDir, tech, null));
+            if (designators.Contains(node)) shapes.AddRange(FootprintLabel.ShapesFor(view, layoutDir, tech, null));
 
             structures.Add(new InterchangeStructure(nameOf[node], shapes, instances));
         }

@@ -209,21 +209,23 @@ public static class DocTables
     {
         var sb = new StringBuilder();
         sb.AppendLine("<table class=\"param-table\">");
-        sb.AppendLine("<thead><tr><th>Package</th><th>Body</th><th>Leads</th><th>Exposed pad</th><th>Pads</th></tr></thead><tbody>");
+        sb.AppendLine("<thead><tr><th>Package</th><th>Body</th><th>Leads</th><th>Exposed pad</th><th>Flange</th><th>Pads</th></tr></thead><tbody>");
         foreach (var p in SmtPackageTable.All)
         {
             string pad = p.ExposedPad is { } e
                 ? $"{Mm(e.Max(v => v.X) - e.Min(v => v.X))} x {Mm(e.Max(v => v.Y) - e.Min(v => v.Y))} mm" : "none";
             sb.AppendLine($"<tr><td class=\"nowrap\"><b>{E(p.Code)}</b></td>"
                         + $"<td class=\"nowrap\">{Mm(p.BodyXMm)} x {Mm(p.BodyYMm)} mm</td>"
-                        + $"<td>{p.LeadCount}</td><td class=\"nowrap\">{pad}</td><td>{p.PadCount}</td></tr>");
+                        + $"<td>{p.LeadCount}</td><td class=\"nowrap\">{pad}</td><td class=\"nowrap\">{Flange(PackageBodies.Find(p.Code)!)}</td><td>{p.PadCount}</td></tr>");
         }
         foreach (var b in PackageBodies.All.Where(b => b.Cutout))
             sb.AppendLine($"<tr><td class=\"nowrap\"><b>{E(b.Name)}</b></td>"
                         + $"<td class=\"nowrap\">{Mm(b.BodyXMm)} x {Mm(b.BodyYMm)} mm</td>"
-                        + $"<td>{b.Leads.Count}</td><td class=\"nowrap\">flange, board cutout</td><td>{b.Leads.Count}</td></tr>");
+                        + $"<td>{b.Leads.Count}</td><td class=\"nowrap\">flange, board cutout</td><td class=\"nowrap\">{Flange(b)}</td><td>{b.Leads.Count}</td></tr>");
         sb.AppendLine("</tbody></table>");
         return sb.ToString();
+
+        static string Flange(PackageBody b) => b.Pad is null ? "none" : $"{Mm(b.PadTopMm)} mm";
     }
 
     /// <summary>

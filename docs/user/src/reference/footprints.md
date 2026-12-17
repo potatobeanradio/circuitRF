@@ -126,7 +126,8 @@ its metric twin and its millimetres, and why a bare four-digit token arriving fr
 ## The packages circuitRF generates {#packages}
 
 Packages with more than two pins, chosen in the same picker and written the same way:
-`smt:SOIC-8@N`, `smt:QFN-4x4-20@N`.
+`smt:SOIC-8@N`, `smt:QFN-4x4-20@N`. A DFN or QFN can state its [flange thickness](components.html#package), 8, 10 or 20 mil, where it is
+not the one in the table: `smt:DFN-6x5-8+20mil@N`. The lands are the same; the body in 3D is not.
 
 {{table: packages}}
 

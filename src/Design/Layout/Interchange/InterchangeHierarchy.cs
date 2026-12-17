@@ -111,6 +111,21 @@ internal static class InterchangeHierarchy
         return new Walk(topOrder, variantOrder, notes.Distinct().ToList());
     }
 
+    /// <summary>The cells whose own placements' designators are written: the root, and each one a placement shows the inside of
+    /// (<see cref="Footprints.ChipCells.InnerDesignatorsShown"/>). A cell is written once, so one placement that shows it is enough.</summary>
+    internal static IReadOnlySet<Node> WithDesignators(Walk walk, Technology? tech)
+    {
+        var shown = new HashSet<Node> { walk.Tops[0] };
+        var queue = new Queue<Node>(shown);
+        var stored = walk.Tops.ToDictionary(n => n.Dir, n => n.View);   // a bottom variant's layers are the board's, swapped
+        while (queue.TryDequeue(out var node))
+            for (int i = 0; i < node.Targets.Count; i++)
+                if (node.Targets[i] is { } target && !shown.Contains(target)
+                    && Footprints.ChipCells.InnerDesignatorsShown(node.View.Instances[i], stored[target.Dir], target.Dir, tech))
+                { shown.Add(target); queue.Enqueue(target); }
+        return shown;
+    }
+
     /// <summary>
     /// The cell folder a placement names, as THIS run resolves it — or null when it names nothing.
     ///

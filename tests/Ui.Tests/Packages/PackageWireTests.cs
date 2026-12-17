@@ -214,6 +214,153 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("In solve", plain);
     }
 
+    /// <summary>Two dies placed in the layout, one over the other's end: the first stands on the pad and the second on the first, in 3D and for a
+    /// foot put on either in the layout editor. Bring to Front turns them over, and undo turns them back.</summary>
+    [Theory]
+    [InlineData("DFN-4x4-8")]
+    [InlineData("SOIC-8-EP")]
+    [InlineData("TO-248-4")]
+    [InlineData("CER-780S-4")]
+    public void ADieStandsOnWhatIsUnderIt(string code)
+    {
+        var (view, clay, tech, placed, cellDir, _, die) = Board(code);
+        view.Instances.Add(new LayoutInstance { CellRef = view.Instances[1].CellRef, X = placed.X + 500 * Dbu, Y = placed.Y, RefDes = "U2", SchematicId = "U2" });
+        // Dies of a chip technology, drawn on its lower metal: no backside metal under the semiconductor, and the air gap above is no solid.
+        var chip = ShippedTechnologies.Load("mmic-GaAs_2LM_100um");
+        TechPersistence.SaveToFile(Path.Combine(Path.GetDirectoryName(die)!, "chip.ctech"), chip);
+        string dieClay = Path.Combine(CellFolder.SubFolderPath(die, ViewType.Layout), "Die.clay");
+        var drawn = LayoutPersistence.LoadFromFile(dieClay);
+        drawn.TechRef = Path.Combine("..", "..", "chip.ctech");
+        var metal1 = chip.Stackup.Layers.Single(l => l.Name == "Metal1").DrawingLayers[0];
+        foreach (var shape in drawn.Shapes) shape.Layer = metal1;
+        foreach (var pin in drawn.Pins) pin.Layer = metal1;
+        LayoutPersistence.SaveToFile(dieClay, drawn);
+
+        var vm = new CircuitRF.Ui.Layout.LayoutEditorViewModel(view, clay)
+            { Technology = tech, ResolveTechAt = (techRef, _) => new(techRef!.EndsWith("chip.ctech") ? chip : tech, null, TechResolutionSource.None, []) };
+        string root = Path.GetDirectoryName(cellDir)!, c3d = Path.Combine(root, "View", "3d", "View.c3d"), cws = Path.Combine(root, ".cws");
+        var doc = new C3dDocument { Instances = [new C3dInstance { Name = "M", CellRef = "../../Amp", View = C3dInstanceView.Layout, PackageBodies = C3dPackageBodies.InSolve }] };
+
+        void Check(string lower, string upper)
+        {
+            LayoutPersistence.SaveToFile(clay, view);
+            // A pad of each that the other does not cover.
+            Point3 OnDie(string name, int xUm)
+            {
+                var inst = view.Instances.Single(i => i.RefDes == name);
+                long x = inst.X + xUm * Dbu, y = inst.Y;
+                var seat = vm.Bonds.SeatAt(x, y)!.Value;
+                Assert.Equal(name, seat.Name);
+                return new(LayoutUnits.DbuToNm(x, Dbu), LayoutUnits.DbuToNm(y, Dbu), seat.TopNm);
+            }
+            Point3 OnLead(int k)
+            {
+                var b = Clipper2Lib.Clipper.GetBounds(vm.Bonds.Spots.ElementAt(k).Region);
+                return new(LayoutUnits.DbuToNm((b.left + b.right) / 2, Dbu), LayoutUnits.DbuToNm((b.top + b.bottom) / 2, Dbu), vm.Bonds.Spots.ElementAt(k).TopNm);
+            }
+            var (on1, on2) = (OnDie("U1", -300), OnDie("U2", 300));
+            WBondIo.WriteFile(Path.ChangeExtension(clay, ".wBond"), new WBondDesign { Arrays = { Wire("G1", OnLead(0), on1), Wire("G2", OnLead(1), on2) } });
+
+            var e = C3dElaborator.ElaborateOnce(doc, c3d, cws);
+            Assert.True(e.Ok, string.Join(" ", e.Refusals));
+            (double Min, double Max) Z(string prefix)
+            {
+                var all = e.Solids.Where(s => s.Name.StartsWith(prefix) && !s.Name.EndsWith("/Air")).Select(s => Em3dProblem.Bounds(s.Primitive)).ToList();
+                return (all.Min(b => b.Item3), all.Max(b => b.Item6));
+            }
+            double pad = Z($"M/PKG1/{vm.Bonds.Spots.Last().Pin[..^1]}").Max;
+            output.WriteLine($"{code}: pad {pad * 1e3:F4}, {lower} {Z($"M/{lower}/")}, {upper} {Z($"M/{upper}/")}");
+            Assert.Equal(pad, Z($"M/{lower}/").Min, 1e-12);
+            Assert.Equal(Z($"M/{lower}/").Max, Z($"M/{upper}/").Min, 1e-12);
+
+            // The wires land on the dies, and the layout editor put their feet at the same heights, but for a thin film the chip's stackup has and
+            // its artwork does not use: the layout editor reads the stackup, 3D the solids.
+            var (w1, w2) = (e.Wires.Single(w => w.Name.EndsWith("G1/1")), e.Wires.Single(w => w.Name.EndsWith("G2/1")));
+            Assert.StartsWith("M/U1/", w1.End.Pad);
+            Assert.StartsWith("M/U2/", w2.End.Pad);
+            Assert.Equal((on2.Z - on1.Z) * 1e-9, w2.End.PadTopM - w1.End.PadTopM, 0.5e-6);
+            Assert.Equal((on1.Z - OnLead(0).Z) * 1e-9, w1.End.PadTopM - w1.Start.PadTopM, 0.5e-6);
+
+            var solved = C3dProblemAssembly.Assemble(new EmSetup { Solver3D = Em3dSolverId.Palace, Problem3D = Em3dProblemType.Eigenmode }, doc, c3d, cws);
+            Assert.True(solved.Problem is not null, solved.Refusal);
+        }
+
+        Check("U1", "U2");
+        vm.SelectInstance(1);
+        vm.BringSelectionToFront();
+        Assert.Equal(["PKG1", "U2", "U1"], view.Instances.Select(i => i.RefDes));
+        Assert.Equal("U1", vm.SingleSelectedInstance?.RefDes);
+        Check("U2", "U1");
+        vm.UndoRedo.Undo();
+        Assert.Equal(["PKG1", "U1", "U2"], view.Instances.Select(i => i.RefDes));
+        Assert.Equal("U1", vm.SingleSelectedInstance?.RefDes);
+    }
+
+    /// <summary>With no package: a chip of another technology stands on the board's copper, on its laminate, on the chip drawn before it, or hangs under
+    /// the board, and the layout editor puts a wire's foot where 3D draws the metal. A cell of the board's own technology stays artwork.</summary>
+    [Fact]
+    public void AChipOfAnotherTechnologyStandsOnTheBoard()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N")[..8])).FullName;
+        var (board, chip) = (ShippedTechnologies.Load("pcb-4layer_FR-4_62mil_1oz"), ShippedTechnologies.Load("mmic-GaAs_2LM_100um"));
+        TechPersistence.SaveToFile(Path.Combine(root, "board.ctech"), board);
+        TechPersistence.SaveToFile(Path.Combine(root, "chip.ctech"), chip);
+        string cws = Path.Combine(root, ".cws");
+        WorkspacePersistence.SaveToFile(cws, new CwsFile { DefaultTechRef = "chip.ctech" });
+        var copper = board.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0];
+        var metal1 = chip.Stackup.Layers.Single(l => l.Name == "Metal1").DrawingLayers[0];
+
+        string Cell(string name, LayerKey layer, string? techRef, params LayoutInstance[] placed)
+        {
+            string dir = CellFolder.CreateCellFolder(root, name);
+            var v = new LayoutView { DbuPerMicron = Dbu, TechRef = techRef };
+            if (placed.Length == 0) v.Shapes.Add(new RectShape { Layer = layer, X1 = -500 * Dbu, Y1 = -500 * Dbu, X2 = 500 * Dbu, Y2 = 500 * Dbu });
+            v.Instances.AddRange(placed);
+            CellCreate.WriteLayoutView(dir, name, v);
+            return dir;
+        }
+        LayoutInstance At(string cell, string name, int xUm, PlacementSide side = PlacementSide.Top)
+            => new() { CellRef = "../../" + cell, X = xUm * Dbu, Y = 0, RefDes = name, SchematicId = name, Side = side };
+        Cell("Chip", metal1, null);                       // follows the workspace's default, the chip's
+        Cell("Pad", copper, "../../board.ctech");
+        Cell("Module", copper, "../../board.ctech", At("Chip", "U5", 0));
+
+        string cellDir = CellFolder.CreateCellFolder(root, "Board");
+        var view = new LayoutView { DbuPerMicron = Dbu, TechRef = "../../board.ctech" };
+        view.Instances.AddRange([At("Pad", "X1", 0), At("Chip", "U1", 200), At("Chip", "U2", 600), At("Chip", "U3", 5000), At("Chip", "U4", 9000, PlacementSide.Bottom), At("Module", "X2", 13000)]);
+        string clay = CellCreate.WriteLayoutView(cellDir, "Board", view);
+        string c3d = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.ThreeD), "Board.c3d");
+        var doc = new C3dDocument { TechRef = "../../board.ctech", Instances = [new C3dInstance { Name = "M", CellRef = "..", View = C3dInstanceView.Layout }] };
+
+        var e = C3dElaborator.ElaborateOnce(doc, c3d, cws);
+        Assert.True(e.Ok, string.Join(" ", e.Refusals));
+        (double Min, double Max) Z(string prefix)
+        {
+            var all = e.Solids.Where(s => s.Name.StartsWith(prefix) && !s.Name.EndsWith("/Air")).Select(s => Em3dProblem.Bounds(s.Primitive)).ToList();
+            return (all.Min(b => b.Item3), all.Max(b => b.Item6));
+        }
+        var pad = Z("M/Top Copper");
+        Assert.Equal(pad.Max, Z("M/U1/").Min, 1e-12);
+        Assert.Equal(Z("M/U1/").Max, Z("M/U2/").Min, 1e-12);
+        Assert.Equal(pad.Min, Z("M/U3/").Min, 1e-12);          // bare laminate
+        Assert.Equal(pad.Min, Z("M/X2/U5/").Min, 1e-12);
+        Assert.Equal(e.Solids.Where(s => !s.Name.Contains("/U")).Min(s => Em3dProblem.Bounds(s.Primitive).Item3), Z("M/U4/").Max, 1e-12);
+        Assert.Single(e.Solids, s => s.Name.StartsWith("M/Top Copper"));
+        Assert.DoesNotContain(e.Warnings, w => w.Contains("Change Technology"));
+
+        var vm = new CircuitRF.Ui.Layout.LayoutEditorViewModel(view, clay)
+            { Technology = board, ResolveTechAt = (techRef, _) => new(techRef is null ? chip : board, null, TechResolutionSource.None, []) };
+        FootSeat Seat(int xUm, long? z = null) => vm.Bonds.SeatAt(xUm * Dbu, 0, z)!.Value;
+        Assert.Equal(("U1", "U2", "X2/U5", "U4"), (Seat(-200).Name, Seat(600).Name, Seat(13000).Name, Seat(9000, -5_000_000).Name));
+        Assert.Null(vm.Bonds.SeatAt(-400 * Dbu, 0));            // the board's own pad
+        Assert.Equal(Z("M/U2/").Max - Z("M/U3/").Max, (Seat(600).TopNm - Seat(5000).TopNm) * 1e-9, 0.5e-6);
+
+        // The same board with no technology named follows the default, so 3D says which technology it was drawn in.
+        view.TechRef = null;
+        LayoutPersistence.SaveToFile(clay, view);
+        Assert.Contains(C3dElaborator.ElaborateOnce(doc, c3d, cws).Warnings, w => w.Contains("'chip'") && w.Contains("Change Technology"));
+    }
+
     /// <summary>In by lead 1, a bond wire to a capacitor, a bond wire back out by lead 7: the same S-parameters as the circuit with the package
     /// replaced by its leads' inductances and capacitances.</summary>
     [Fact]

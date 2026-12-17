@@ -25,6 +25,9 @@ public sealed record PackageBondSpot(PlacedPackage Package, string Pin, int Port
         => Clipper.PointInPolygon(new Point64(x, y), Region) != PointInPolygonResult.IsOutside;
 }
 
+/// <summary>What a wire's foot stands on: the height of its top, as a wire's points state heights, and its name.</summary>
+public readonly record struct FootSeat(long TopNm, string Name);
+
 /// <summary>The bond spots of every package a layout places, at any depth.</summary>
 public sealed class PackageBonds
 {
@@ -32,7 +35,15 @@ public sealed class PackageBonds
 
     private readonly (PackageBondSpot Spot, Rect64 Box)[] _spots;
 
-    private PackageBonds(IEnumerable<PackageBondSpot> spots) => _spots = [.. spots.Select(s => (s, Clipper.GetBounds(s.Region)))];
+    private readonly Lazy<InsideParts> _parts;
+    private readonly Func<PlacedPackage?, long> _datum;
+
+    private PackageBonds(IEnumerable<PackageBondSpot> spots, Func<InsideParts>? parts = null, Func<PlacedPackage?, long>? datum = null)
+    {
+        _spots = [.. spots.Select(s => (s, Clipper.GetBounds(s.Region)))];
+        _parts = new(parts ?? (() => InsideParts.None));
+        _datum = datum ?? (_ => 0);
+    }
 
     public bool Any => _spots.Length > 0;
 
@@ -41,22 +52,30 @@ public sealed class PackageBonds
     public static PackageBonds Of(LayoutView view, string? clayPath, Technology? tech)
         => Of(PlacedPackages.Of(view, clayPath, tech), tech, view.DbuPerMicron);
 
-    public static PackageBonds Of(IReadOnlyList<PlacedPackage> packages, Technology? tech, int dbuPerMicron)
+    /// <param name="parts">The parts inside those packages and the chips on the board, asked for when a foot is put somewhere. Null knows of none.</param>
+    public static PackageBonds Of(IReadOnlyList<PlacedPackage> packages, Technology? tech, int dbuPerMicron, Func<InsideParts>? parts = null)
     {
-        if (packages.Count == 0) return None;
+        if (packages.Count == 0 && parts is null) return None;
         var heights = WBondLayerHeights.Resolve(tech);
-        return new PackageBonds(packages.SelectMany(p => SpotsOf(p, heights, tech, dbuPerMicron)));
+        return new PackageBonds(packages.SelectMany(p => SpotsOf(p, heights, tech, dbuPerMicron)), parts,
+                                p => p is null ? heights.StackBottomNm : UndersideNm(p, heights, tech));
+    }
+
+    /// <summary>The height of a package's underside. One on the bottom hangs from the underside of the copper its lands are on.</summary>
+    private static long UndersideNm(PlacedPackage p, WBondLayerHeights heights, Technology? tech)
+    {
+        long seat = heights.ZNmOf(p.LandLayer);
+        if (p.OnBottom && tech?.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Contains(p.LandLayer)) is { } copper)
+            seat -= LayoutUnits.DbuToNm(copper.ThicknessDbu, LayoutUnits.DefaultDbuPerMicron);
+        return seat + (p.OnBottom ? -1 : 1) * (long)(p.Body.SeatMm * 1_000_000m);
     }
 
     private static IEnumerable<PackageBondSpot> SpotsOf(PlacedPackage p, WBondLayerHeights heights, Technology? tech, int dbuPerMicron)
     {
         var body = p.Body;
         if (PackageTypes.Find(body.Name) is not { } type) yield break;
-        // A package on the bottom hangs from the underside of the copper its lands are on.
-        long seat = heights.ZNmOf(p.LandLayer);
-        if (p.OnBottom && tech?.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Contains(p.LandLayer)) is { } copper)
-            seat -= LayoutUnits.DbuToNm(copper.ThicknessDbu, LayoutUnits.DefaultDbuPerMicron);
-        long Top(decimal mm) => seat + (p.OnBottom ? -1 : 1) * (long)((body.SeatMm + mm) * 1_000_000m);
+        long under = UndersideNm(p, heights, tech);
+        long Top(decimal mm) => under + (p.OnBottom ? -1 : 1) * (long)(mm * 1_000_000m);
         Path64 Region(IReadOnlyList<(decimal X, decimal Y)> plan) => [.. plan.Select(q =>
         {
             var (x, y) = p.At(q.X, q.Y, dbuPerMicron);
@@ -87,31 +106,23 @@ public sealed class PackageBonds
         return pad;
     }
 
-    /// <summary>The placed parts that stand inside a package the same layout places, by name and extent. The layout draws them at the board's
-    /// height, which is not where they are.</summary>
-    public static IReadOnlyList<(string Path, Bbox Box)> PartsInside(LayoutView view, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages)
+    /// <summary>What a foot at a point stands on: a bond spot, or a part inside the package or on the board where that is higher. Null off both.</summary>
+    public FootSeat? SeatAt(long x, long y, long? zNm = null)
     {
-        var found = new List<(string, Bbox)>();
-        if (packages.Count == 0) return found;
-        for (int i = 0; i < view.Instances.Count; i++)
+        FootSeat? seat = At(x, y, zNm) is { } spot ? new FootSeat(spot.TopNm, spot.Name) : null;
+        foreach (var part in _parts.Value.Parts)
         {
-            var inst = view.Instances[i];
-            if (CellHierarchy.InstanceBbox(inst, baseDir) is not { IsEmpty: false } box) continue;
-            foreach (var p in packages)
-            {
-                if (p.RootIndex == i || p.Path.Contains('/') || p.Placement.Side != inst.Side) continue;
-                var body = PackageBodies.Rect(p.Body.BodyXMm, p.Body.BodyYMm).Select(q => p.At(q.X, q.Y, view.DbuPerMicron))
-                                        .Select(q => new Point64((long)Math.Round(q.X), (long)Math.Round(q.Y))).ToList();
-                if (!new[] { (box.MinX, box.MinY), (box.MaxX, box.MinY), (box.MaxX, box.MaxY), (box.MinX, box.MaxY) }
-                        .All(c => Clipper.PointInPolygon(new Point64(c.Item1, c.Item2), [.. body]) != PointInPolygonResult.IsOutside)) continue;
-                if (CellLayoutResolver.Resolve(inst, baseDir, tech) is { State: CellLayoutState.Resolved, View: { } cell }
-                    && CellPins.Resolve(cell, tech).Count > 0 && !Lvs.LayoutReadBodies.IsGroundVia(cell, tech))
-                    found.Add((LayoutDesignFlatten.PathOf(inst, i), box));
-                break;
-            }
+            if (part.OnBottom && zNm is >= 0 || !part.Covers(x, y)) continue;
+            int up = part.OnBottom ? -1 : 1;
+            long top = _datum(part.Package) + up * part.TopAt(x, y);
+            if (seat is null || up * top > up * seat.Value.TopNm) seat = new FootSeat(top, part.Path);
         }
-        return found;
+        return seat;
     }
+
+    /// <summary>The placed parts that stand inside a package the same cell places, by name and extent.</summary>
+    public static IReadOnlyList<(string Path, Bbox Box)> PartsInside(LayoutView view, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages)
+        => packages.Count == 0 ? [] : [.. InsideParts.Find(view.Instances, baseDir, tech, packages, view.DbuPerMicron).Select(f => (f.Path, f.Box))];
 
     /// <summary>The nearest point of the nearest spot within <paramref name="tolerance"/>, DBU: the point itself when it is on one.</summary>
     public (PackageBondSpot Spot, long X, long Y)? Near(long x, long y, long tolerance)

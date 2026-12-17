@@ -3064,13 +3064,31 @@ on the inside one and the board's ground on the outside one. Draw the die and it
 <code>L</code> or <code>C</code> to set every lead, or add <code>L[k]</code> and <code>C[k]</code> with <strong>+</strong> for pin <em>k</em> alone. <code>0</code> removes it. A package with no
 exposed pad has no capacitance until you state one. Coupling between leads is not included.</p>
 <p><strong>Update Layout</strong> places the land pattern of a surface-mount package, joined at its outside pins. <code>Density</code> sets how much
-solder its lands allow. The parts you draw inside the package are not on the board, so Update Layout skips them and LVS
-reports them as missing.</p>
+solder its lands allow.</p>
+<p><strong>Flange thickness.</strong> A DFN or QFN is made from one sheet of copper, usually 8 mil (0.2 mm) thick. You can
+change the thickness in <code>Flange</code>: 8, 10 or 20 mil. <em>Typical</em> follows the type. After <strong>Update Layout</strong> the pad and contacts have that thickness in 3D, and a die or a
+bond wire stands on top of it.</p>
+<p><strong>What you draw inside is not on the board.</strong> Every part you can reach from the inside pins, without crossing the package or
+ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
+<em>and</em> to the board is reported with its net: only the leads join the two.</p>
+<p><strong>Bond wires.</strong> Wire a <a href="#wbond">wBond</a> to the inside pins. In the layout each lead and the pad show a thin outline, the spot a
+wire can land on. A foot drawn or dragged near one snaps to it and takes its height, and the status bar names it: <em>PKG1 G1i</em>. A
+foot can go anywhere else too; turn off geometry snap to place it by hand. To bond to a die, place the die's cell in the layout
+over the pad. LVS then compares those wires and that die.</p>
 <div class="callout note">
 <span class="label">Typical dimensions</span>
-<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers. Those that
-sit in a board cutout have no land pattern yet, and no package brings its 3D body yet.</p>
+<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers.</p>
 </div>
+<p><strong>In a board cutout.</strong> Packages with straight leads go through a hole in the board onto a carrier. Their land pattern draws the
+hole and a land for each lead. The flange <code>S</code> has no land, because the carrier grounds it: put it on ground. <strong>Update Layout</strong>
+says how deep the carrier's pocket is, and warns when the board is too thick for the flange to reach it.</p>
+<p><strong>In 3D.</strong> A layout placed in a 3D view shows its packages' bodies. Under <strong>Package bodies</strong> in its properties: <em>Shown</em> draws
+them and leaves them out of a solve, <em>In solve</em> solves them too, <em>Hidden</em> does neither. With <em>In solve</em>, set <code>L</code> and <code>C</code> to 0 on
+the schematic, or the leads count twice.</p>
+<p>Bond wires stand on the body's own leads and pad. Solving them needs <em>In solve</em>.</p>
+<p><strong>Dies.</strong> A die placed in the layout inside a package stands on the pad or flange in 3D, with the thickness its own technology states.
+Where two dies overlap, the one in front stands on the other: <strong>Edit ▸ Bring to Front</strong> and <strong>Send to Back</strong> in the layout editor set
+which. A package with no pad under the die leaves it at the board's height.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -3122,6 +3140,7 @@ sit in a board cutout have no land pattern yet, and no package brings its 3D bod
 <tbody>
 <tr><td>Package</td><td><code>QFN-4x4-20</code></td><td>&mdash;</td><td>shown</td><td>The package type. Its leads, its symbol and its land pattern follow it.</td></tr>
 <tr><td>Density</td><td><code>Nominal</code></td><td>&mdash;</td><td>&mdash;</td><td>Land size on the board: Nominal, Most or Least solder.</td></tr>
+<tr><td>Flange</td><td><code>Typical</code></td><td>&mdash;</td><td>&mdash;</td><td>DFN and QFN: thickness of the exposed pad and contacts. Check your part&#39;s drawing.</td></tr>
 <tr><td>L</td><td>&mdash;</td><td>nH</td><td>&mdash;</td><td>Inductance of every lead. Empty: estimated from each lead&#39;s size.</td></tr>
 <tr><td>C</td><td>&mdash;</td><td>pF</td><td>&mdash;</td><td>Capacitance of every lead to the pad. Empty: estimated.</td></tr>
 </tbody></table>

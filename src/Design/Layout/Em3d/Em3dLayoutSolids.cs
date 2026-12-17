@@ -78,7 +78,20 @@ public sealed record Em3dLayoutSolidsOptions(double? FMaxHz, double TempC, bool 
     /// problem, where the wall carries the heat, keeps it. Off (the wall as the technology states it) for a picture with no
     /// setup and for a thermal run.</summary>
     public bool SolidVias { get; init; }
+
+    /// <summary>The parts inside the layout's packages, each built from its own layout and technology. The source's
+    /// <see cref="EmLayoutSource.Without"/> names the same ones.</summary>
+    public IReadOnlyList<(InsidePart Part, Em3dLayoutSolidsResult Solids)> Inside { get; init; } = [];
+
+    /// <summary>The parts inside a package that stay at the board's height.</summary>
+    public IReadOnlyList<UnseatedPart> Unseated { get; init; } = [];
 }
+
+/// <summary>A part standing inside a package of a placed layout.</summary>
+/// <param name="Part">Its path without an array element.</param>
+/// <param name="Path">Its path, one per element of an array.</param>
+/// <param name="ToLayout">Its own frame, the bottom of its stackup at z = 0, carried into the layout's (metres, the stackup's z).</param>
+public sealed record Em3dInsidePart(string Part, string Path, ThreeD.C3dTransform ToLayout);
 
 /// <summary>One solid of a placed package, in the layout's own frame (metres, the stackup's z).</summary>
 /// <param name="Name">The placement's path and the part: <c>PKG1/body</c>, <c>PKG1/G1</c>.</param>
@@ -135,6 +148,9 @@ public sealed record Em3dLayoutSolidsResult(
     /// <summary>The bodies, leads and pads of the packages the layout places, for an instance (<see cref="PlacedPackages"/>). Kept
     /// apart from <see cref="Solids"/>: whether they are drawn, solved or neither is the instance's to say.</summary>
     public IReadOnlyList<Em3dPackageSolid> Packages { get; init; } = [];
+
+    /// <summary>Where each of <see cref="Em3dLayoutSolidsOptions.Inside"/> stands. Their solids are not among these.</summary>
+    public IReadOnlyList<Em3dInsidePart> Inside { get; init; } = [];
 
     /// <summary>The bottom of the stackup, metres — what an instance's z places (overview §1i).</summary>
     public double StackBottomM { get; init; }
@@ -320,7 +336,7 @@ public static class Em3dLayoutSolids
             // elaborator hands its own layout the .cem's region (C3dElaborator.LayoutRegions).
             var geometry = options.RegionSetup is { } regionSetup
                 ? EmGeometry.ForSetup(regionSetup, source)
-                : EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology);
+                : EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology, source.Without);
             Notes.AddRange(geometry.Notes);
             if (geometry.RegionRefusal is { } regionRefusal) return regionRefusal;
 
@@ -778,7 +794,11 @@ public static class Em3dLayoutSolids
                 _bodies.Add((body, on.TopM, on.TopM + body.ThicknessDbu * StackPerDbu, polys));
             }
 
-            if (options.Instance) PlacePackages(conductorBinding);
+            if (options.Instance)
+            {
+                PlacePackages(conductorBinding);
+                PlaceInside();
+            }
 
             // ── Bond wires (brief-em3d-4): the stem-paired .wBond, landed on this problem's pieces ──
             var wireSource = wires;
@@ -860,17 +880,19 @@ public static class Em3dLayoutSolids
         private Func<CircuitRF.WBond.Point3, Em3dPackageLanding?>? PackageLandings(double zOrigin)
         {
             var packages = PlacedPackages.Of(source.View, source.AbsolutePath, tech);
-            if (packages.Count == 0) return null;
+            if (packages.Count == 0 && options.Inside.Count == 0 && options.Unseated.Count == 0) return null;
             int dbu = source.DbuPerMicron;
             var bonds = PackageBonds.Of(packages, tech, dbu);
-            var inside = PackageBonds.PartsInside(source.View, Path.GetDirectoryName(source.AbsolutePath) ?? "", tech, packages);
             return foot =>
             {
                 long x = LayoutUnits.NmToDbu(foot.X, dbu), y = LayoutUnits.NmToDbu(foot.Y, dbu);
                 var spot = bonds.At(x, y, foot.Z);
-                if (spot is not { IsPad: false } && inside.FirstOrDefault(p => p.Box.Contains(x, y)) is { Path: { } part })
-                    return new Em3dPackageLanding(null, $"lands on {part}, which stands inside a package and is drawn at the board's height here. " +
-                                                        "Place it in the 3D view instead, on the package's pad.");
+                if (spot is not { IsPad: false } && options.Unseated.FirstOrDefault(p => p.Box.Contains(x, y)) is { } left)
+                    return new Em3dPackageLanding(null, $"lands on {left.Path}, which {(left.InPackage ? "is inside a package" : "has its own technology")} but stays at the board's height: it {left.Why}.");
+                // A part's pads, where it is higher than the lead or pad beside it. Under the board, wires are refused below.
+                if (spot is not { Package.OnBottom: true } && PartLanding(x, y, spot is { IsPad: false } ? _packageZ.GetValueOrDefault(spot.Package.Path)
+                        + (double)((spot.Package.Body.LeadZMm + spot.Package.Body.LeadTMm) / 1000m) : double.NegativeInfinity) is { } onPart)
+                    return onPart;
                 if (spot is null) return null;
                 var p = spot.Package;
                 string pin = spot.Pin[..^PackageType.InsideSuffix.Length];
@@ -906,6 +928,58 @@ public static class Em3dLayoutSolids
                                                               s.IsMetal ? LandNet(p, s.Name, lands) : null));
                 }
             }
+        }
+
+        private readonly List<Em3dInsidePart> _inside = [];
+        private readonly List<(InsidePart Part, List<Em3dWirePad> Pads)> _insidePads = [];
+
+        /// <summary>Stands each part on what is under it, and takes the tops of its metal as pads.</summary>
+        private void PlaceInside()
+        {
+            foreach (var left in options.Unseated.Where(p => !p.InPackage))
+                Notes.Add($"{left.Path} has its own technology but {left.Why}, so it is drawn on this layout's layers.");
+            foreach (var (part, solids) in options.Inside)
+            {
+                if (part.Package is null)
+                    Notes.Add($"{part.Path} is drawn in '{part.Tech.Name}', so it stands on this board as a part, with its own stackup.");
+                var pads = new List<Em3dWirePad>();
+                foreach (var (path, t) in part.Frames(Datum(part)))
+                {
+                    _inside.Add(new Em3dInsidePart(part.Path, path, t));
+                    if (part.OnBottom) continue;
+                    foreach (var s in solids.Solids.Where(s => s.Role == Em3dRole.Conductor))
+                        if (s.Primitive is Em3dBox b)
+                            Pad(s.Name, [new(b.Min.X, b.Min.Y), new(b.Max.X, b.Min.Y), new(b.Max.X, b.Max.Y), new(b.Min.X, b.Max.Y)], [], b.Max.Z);
+                        else if (s.Primitive is Em3dExtrudedPolygon e) Pad(s.Name, e.Outline, e.Holes, e.ZTop);
+                    foreach (var s in solids.Sheets) Pad(s.Name, s.Outline, s.Holes, s.Z);
+
+                    void Pad(string name, IReadOnlyList<Point2> outline, IReadOnlyList<IReadOnlyList<Point2>> holes, double z)
+                        => pads.Add(new Em3dWirePad($"{path}/{name}", new PlanarPolygon(Ring(outline), [.. holes.Select(Ring)]), t.M22 * (z - solids.StackBottomM) + t.Tz));
+                    List<EmPoint> Ring(IReadOnlyList<Point2> r) => [.. r.Select(q => new EmPoint(t.M00 * q.X + t.M01 * q.Y + t.Tx, t.M10 * q.X + t.M11 * q.Y + t.Ty))];
+                }
+                _insidePads.Add((part, pads));
+            }
+        }
+
+        /// <summary>The height a part's own is measured from: its package's underside, or the bottom of the board's stackup as it is built here,
+        /// where a conductor can be a sheet.</summary>
+        private double Datum(InsidePart part)
+        {
+            if (part.Package is { } package) return _packageZ.GetValueOrDefault(package.Path);
+            var (layer, bottomNm, topNm) = InsideParts.Bands(tech).First(b => ReferenceEquals(b.Layer, part.On));
+            if (Bands.FirstOrDefault(b => ReferenceEquals(b.Layer, layer)) is not { } band) return Bands.Min(b => b.BottomM);
+            double seat = Pieces.GetValueOrDefault(band.Index)?.FirstOrDefault() is { IsSheet: true } sheet ? sheet.SheetZ : part.OnBottom ? band.BottomM : band.TopM;
+            return seat - (part.OnBottom ? bottomNm : topNm) * 1e-9;
+        }
+
+        /// <summary>The pad of the highest part under a foot, or null when none there is higher than <paramref name="above"/>.</summary>
+        private Em3dPackageLanding? PartLanding(long x, long y, double above)
+        {
+            var under = _insidePads.Where(p => !p.Part.OnBottom && p.Part.Covers(x, y))
+                                   .Select(p => (p.Part, Top: Datum(p.Part) + p.Part.TopNm * 1e-9, p.Pads)).OrderByDescending(p => p.Top).ToList();
+            if (under.Count == 0 || under[0].Top <= above) return null;
+            var pad = under[0].Pads.Where(p => p.Poly.Contains(x * _perDbu, y * _perDbu)).MaxBy(p => p.TopM);
+            return pad is not null ? new(pad, null) : new(null, $"lands on {under[0].Part.Path}, where it has no metal.");
         }
 
         /// <summary>The net of the copper under a lead's outer end, or under the pad's middle.</summary>
@@ -1463,6 +1537,7 @@ public static class Em3dLayoutSolids
             StackBottomM = Bands.Count > 0 ? Bands.Min(b => b.BottomM) : 0,
             PadRefusal = PadRefusal,
             Packages = PackageSolidList,
+            Inside = _inside,
         };
 
         // ── Materials resolved at T (R-em3d3-4) ──────────────────────────────────────────────────

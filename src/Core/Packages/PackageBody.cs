@@ -5,7 +5,8 @@
 // package's underside: the seating plane of a surface package, the flange's underside of one that sits in a cutout.
 //
 // Typical values. A surface type's plan dimensions are SmtPackage's own and are not repeated here; its row adds what a land
-// pattern does not need. Not stated by any outline drawing, and so assumed: a molded package's slug thickness, the length of
+// pattern does not need. A DFN's or QFN's frame thickness is dimension A3 of its drawing, 0.20 mm in the JEDEC outlines (MO-220, MO-229);
+// it can be changed (PackageFlange), and a few rows here default to another. Not stated by any outline drawing, and so assumed: a molded package's slug thickness, the length of
 // its leads inside the mold (LeadIn, VideoIn), the wide inner end of a power lead (InnerWidth, ShelfMm), a ceramic
 // package's wall and lid, OM-1230-4-2's video lead position, SOIC's and SOT's lead height, and the 0.4 mm input leads of
 // TO-270WB-14-gull.
@@ -40,6 +41,34 @@ public readonly record struct PackageSlot(decimal XMm, decimal RadiusMm, decimal
 public sealed record PackageLeadBody(string Name, SmtSide Side, decimal CentreMm, decimal WidthMm, decimal InnerWidthMm,
                                      IReadOnlyList<(decimal X, decimal Y)> Plan, IReadOnlyList<(decimal X, decimal Y)> Bond);
 
+/// <summary>The frame thicknesses a leadless package can be given: the pad and the contacts are one sheet. 8 mil is the JEDEC outlines'
+/// 0.20 mm.</summary>
+public static class PackageFlange
+{
+    /// <summary>The choice that follows the package type.</summary>
+    public const string Typical = "Typical";
+
+    public static IReadOnlyList<int> Mils { get; } = [8, 10, 20];
+
+    /// <summary>What a picker lists: <see cref="Typical"/>, then each thickness.</summary>
+    public static IReadOnlyList<string> Names { get; } = [Typical, .. Mils.Select(Name)];
+
+    public static string Name(int mil) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{mil} mil");
+
+    public static decimal Mm(int mil) => mil == 8 ? 0.2m : mil * 0.0254m;
+
+    /// <summary>Reads <c>20 mil</c> or <c>20mil</c>, quoted or not. Blank and <see cref="Typical"/> are null; false for anything else.</summary>
+    public static bool TryParse(string? text, out int? mil)
+    {
+        mil = null;
+        string s = (text ?? "").Trim().Trim('"').Replace(" ", "");
+        if (s.Length == 0 || s.Equals(Typical, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (int m in Mils)
+            if (s.Equals(Name(m).Replace(" ", ""), StringComparison.OrdinalIgnoreCase)) { mil = m; return true; }
+        return false;
+    }
+}
+
 /// <summary>One package type's outline dimensions, millimetres.</summary>
 /// <param name="BodyXMm">The mold, or the ceramic frame, along x.</param>
 /// <param name="StandoffMm">The underside of the mold above the package's own.</param>
@@ -72,6 +101,13 @@ public sealed record PackageBody(string Name, PackageFamily Family,
     public (decimal X, decimal Y) CavityMm { get; init; }
 
     public PackageSlot? Slot { get; init; }
+
+    /// <summary>The frame thickness in mils of a package where it can be changed (<see cref="PackageFlange"/>); null for any other.</summary>
+    public int? FlangeMil { get; init; }
+
+    /// <summary>This package with a frame <paramref name="mil"/> thick; itself where that is null or its thickness is not a choice.</summary>
+    public PackageBody WithFlange(int? mil)
+        => mil is not { } m || FlangeMil is null || m == FlangeMil ? this : this with { FlangeMil = m, LeadTMm = PackageFlange.Mm(m) };
 
     /// <summary>In pin order, the pad or flange not among them.</summary>
     public IReadOnlyList<PackageLeadBody> Leads { get; init; } = [];
@@ -111,7 +147,12 @@ public static class PackageBodies
     [
         // ── leadless: contacts and pad are SmtPackage's ─────────────────────────────────────────
         .. SmtPackageTable.All.Where(p => p.Style == SmtLeadStyle.NoLead)
-                              .Select(p => Leadless(p, p.Code is "DFN-4.5x4-6" or "DFN-7x10-10" ? 0.25m : 0.2m)),
+                              .Select(p => Leadless(p, p.Code switch
+                              {
+                                  "DFN-7x6.5-6" or "DFN-7x10-10" or "QFN-6x6-20" => 20,
+                                  "DFN-4.5x4-6" => 10,
+                                  _ => 8,
+                              })),
 
         // ── formed leads:     standoff  lead_t  lead_z  lead_in  bend
         Formed("SOIC-8",         0.15m,   0.20m,  0.80m,  0.5m,    0.10m),
@@ -216,15 +257,15 @@ public static class PackageBodies
         => videoX == 0m ? leads
          : [.. leads.Where(l => l.Side == SmtSide.Bottom), video("V2", 1), .. leads.Where(l => l.Side != SmtSide.Bottom), video("V1", -1)];
 
-    private static PackageBody Leadless(SmtPackage p, decimal leadT)
-        => new(p.Code, PackageFamily.Leadless, p.BodyXMm, p.BodyYMm, p.HeightMm, 0m, 0m, 0m, 0m, leadT, 0m, p.ContactMm, 0m, 0m, 0m)
-            { Pad = p.ExposedPad, Leads = Numbered(p, l => p.SpanOn(l.Side) / 2, side => p.SpanOn(side) / 2 - p.ContactMm, side => p.SpanOn(side) / 2) };
+    private static PackageBody Leadless(SmtPackage p, int mil)
+        => new(p.Code, PackageFamily.Leadless, p.BodyXMm, p.BodyYMm, p.HeightMm, 0m, 0m, 0m, 0m, PackageFlange.Mm(mil), 0m, p.ContactMm, 0m, 0m, 0m)
+            { FlangeMil = mil, Pad = p.ExposedPad, Leads = Numbered(p, l => p.SpanOn(l.Side) / 2, side => p.SpanOn(side) / 2 - p.ContactMm, side => p.SpanOn(side) / 2) };
 
     private static PackageBody Formed(string code, decimal standoff, decimal leadT, decimal leadZ, decimal leadIn, decimal bend, decimal slugT = 0m)
     {
         var p = SmtPackageTable.Find(code)!;
         return new PackageBody(code, slugT > 0 ? PackageFamily.Overmold : PackageFamily.Leaded, p.BodyXMm, p.BodyYMm, p.HeightMm, standoff,
-                               0m, 0m, slugT > 0 ? slugT : p.ExposedPad is null ? 0m : standoff + leadT,
+                               0m, 0m, slugT > 0 ? slugT : 0m,
                                leadT, leadZ, leadIn, 0m, p.SpanMm, p.ContactMm)
             { BendMm = bend, Pad = p.ExposedPad, Leads = Numbered(p, _ => p.SpanMm / 2, side => Half(side) - leadIn, Half) };
 

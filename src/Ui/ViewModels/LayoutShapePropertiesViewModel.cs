@@ -1401,6 +1401,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// this reads true for every placement that has never been touched.</summary>
     [ObservableProperty] private bool? _instanceShowRefDesValue;
 
+    /// <summary>Whether the designators of the parts inside the instance's cell are drawn; null when it places none.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InstanceHasInnerParts))] private bool? _instanceShowInnerRefDesValue;
+
+    public bool InstanceHasInnerParts => InstanceShowInnerRefDesValue is not null;
+
     /// <summary>True when this placement's designator has been dragged off its automatic position,
     /// which is exactly when Reset has something to do (R-fp4b-6b).</summary>
     [ObservableProperty] private bool _instanceDesignatorIsManual;
@@ -1456,6 +1461,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     [ObservableProperty] private int _instanceFootprintIndex;
     [ObservableProperty] private int _instanceFootprintDensityIndex;
 
+    /// <summary>The Flange row: for an instance that is a DFN or a QFN.</summary>
+    [ObservableProperty] private bool _showInstanceFlange;
+    [ObservableProperty] private int _instanceFlangeIndex;
+    public static string[] InstanceFlangeOptions => ParameterEditorViewModel.FootprintFlangeOptions;
+
     /// <summary>False for a PCell that draws its own artwork and is not a land pattern — MLIN, a
     /// coupled line, a via array. Both the case picker and the density picker go away with it,
     /// because neither describes such a part: a microstrip's outline comes from its width and
@@ -1475,7 +1485,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// what they are, and the two-terminal cases for an instance that is not a built-in pattern.</summary>
     private static IReadOnlyList<FootprintRef> FootprintChoicesFor(FootprintRef? current)
         => [.. LayoutEditorViewModel.BuiltInFootprints.Where(r => current is null ? r.Case is not null : r.PadCount == current.PadCount)
-                                                  .Select(r => r.WithPadsOf(current))];
+                                                  .Select(r => r.WithChoicesOf(current))];
 
     // A PICK IS APPLIED AFTER THE COMBOBOX HAS FINISHED SELECTING (field report, 2026-09-27: the layout
     // crashed opening a dropdown after footprints had been changed). These two handlers run INSIDE the
@@ -1494,16 +1504,23 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     partial void OnInstanceFootprintIndexChanged(int oldValue, int newValue)
     {
         if (_isRefreshing || _vm is null) return;
-        PostInstanceFootprint(newValue, InstanceFootprintDensityIndex);
+        PostInstanceFootprint(newValue, InstanceFootprintDensityIndex, null);
     }
 
     partial void OnInstanceFootprintDensityIndexChanged(int oldValue, int newValue)
     {
         if (_isRefreshing || _vm is null) return;
-        PostInstanceFootprint(InstanceFootprintIndex, newValue);
+        PostInstanceFootprint(InstanceFootprintIndex, newValue, null);
     }
 
-    private void PostInstanceFootprint(int rowIndex, int densityIndex)
+    partial void OnInstanceFlangeIndexChanged(int value)
+    {
+        if (_isRefreshing || _vm is null) return;
+        PostInstanceFootprint(InstanceFootprintIndex, InstanceFootprintDensityIndex, value);
+    }
+
+    /// <param name="flangeIndex">The flange picked, or null to keep the one the instance has.</param>
+    private void PostInstanceFootprint(int rowIndex, int densityIndex, int? flangeIndex)
     {
         // The row index means something only against the rows AND the instance it was picked from; a
         // selection that changed before the post ran drops the pick rather than re-pointing another part.
@@ -1514,11 +1531,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         PostToUi(() =>
         {
             if (!ReferenceEquals(vm, _vm) || target is null || !ReferenceEquals(target, SingleSelectedInstance)) return;
-            ApplyInstanceFootprint(rowIndex, densityIndex, hadCurrentRow, choices);
+            ApplyInstanceFootprint(rowIndex, densityIndex, flangeIndex, hadCurrentRow, choices);
         });
     }
 
-    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, bool hadCurrentRow, IReadOnlyList<FootprintRef> choices)
+    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, int? flangeIndex, bool hadCurrentRow, IReadOnlyList<FootprintRef> choices)
     {
         int caseIndex = hadCurrentRow ? rowIndex - 1 : rowIndex;
         if ((uint)caseIndex >= (uint)choices.Count) return;
@@ -1527,6 +1544,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         {
             Density = densityIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal },
         };
+        if (flangeIndex is { } picked) reference = reference.WithFlange(ParameterEditorViewModel.FlangeAt(picked));
 
         SelectPinned();
         _vm!.RetargetSelectedInstanceToFootprint(reference);
@@ -1588,6 +1606,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             DensityLevel.Least => 2,
             _ => 0,
         };
+        ShowInstanceFlange = current?.HasFlangeChoice == true;
+        InstanceFlangeIndex = ParameterEditorViewModel.FlangeIndexOf(current);
     }
 
     private LayoutInstance? SingleSelectedInstance =>
@@ -1665,6 +1685,14 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         SelectPinned();
         _vm.SetSelectedInstancesSide(newValue == 1 ? PlacementSide.Bottom : PlacementSide.Top);
         RefreshFromVm();   // a refusal puts the combo back on the side the parts are actually on
+    }
+
+    partial void OnInstanceShowInnerRefDesValueChanged(bool? oldValue, bool? newValue)
+    {
+        if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstancesShowInnerRefDes(newValue.Value);
+        RefreshFromVm();
     }
 
     partial void OnInstanceShowRefDesValueChanged(bool? oldValue, bool? newValue)
@@ -1819,6 +1847,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
                 ? "Drawn on silkscreen. Drag it on the canvas to move it."
                 : "This part's designator comes from the schematic. Rename it there and re-run Update Layout.";
             InstanceShowRefDesValue = inst.DesignatorShown;
+            InstanceShowInnerRefDesValue = _vm.InnerDesignatorsShown(inst);
             InstanceDesignatorIsManual = inst.LabelDx is not null || inst.LabelDy is not null || inst.LabelRotDeg is not null;
             SetTextIfNotFocused("InstanceMag", inst.Mag.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), () => InstanceMagText, v => InstanceMagText = v);
             SetTextIfNotFocused("InstanceRows", inst.Rows.ToString(System.Globalization.CultureInfo.InvariantCulture), () => InstanceRowsText, v => InstanceRowsText = v);
@@ -1851,7 +1880,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             var locks = indices.Select(i => _vm!.EffectiveInstanceAt(i).Locked).Distinct().ToList();
             InstanceLockedValue = locks.Count == 1 ? locks[0] : null;
             InstanceRefDesText = ""; InstanceRefDesEditable = false; InstanceRefDesHint = "";
-            InstanceShowRefDesValue = null; InstanceDesignatorIsManual = false;
+            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceDesignatorIsManual = false;
             InstanceMagText = ""; InstanceRowsText = ""; InstanceColsText = "";
             InstancePitchXText = ""; InstancePitchYText = ""; InstanceArrayCountText = "";
             if (InstanceFootprintOptions.Count > 0) InstanceFootprintOptions.Clear();

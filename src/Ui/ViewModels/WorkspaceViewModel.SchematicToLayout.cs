@@ -466,6 +466,14 @@ public partial class WorkspaceViewModel
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
     private void FlipLayoutSelection() => ActiveLayoutDocument?.ActiveViewModel.FlipSelection();
 
+    /// <summary>Edit ▸ Bring to Front: the active layout's selected placements over the others.</summary>
+    [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
+    private void BringLayoutSelectionToFront() => ActiveLayoutDocument?.ActiveViewModel.BringSelectionToFront();
+
+    /// <summary>Edit ▸ Send to Back: the active layout's selected placements under the others.</summary>
+    [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
+    private void SendLayoutSelectionToBack() => ActiveLayoutDocument?.ActiveViewModel.SendSelectionToBack();
+
     /// <summary>View ▸ Show Ratsnest (R-dfr22-3-5): the active layout's guide lines between pins that share a net and
     /// are not yet joined by copper, on or off. An overlay — nothing is drawn into the layout.</summary>
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]

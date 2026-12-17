@@ -3776,6 +3776,9 @@ public static class NetExtractor
             .Select(p =>
             {
                 var unit = UnitNormalizer.ToEngineUnit(p.Unit);
+                // A package's flange is a name with a space in it, "20 mil": quoted, so it is not read as a length.
+                if (comp.Symbol == SymbolKind.Package && p.Name == Core.Devices.PackageModel.FlangeParameter && !p.Expression.TrimStart().StartsWith('"'))
+                    return new ParameterAssignment(p.Name, "\"" + p.Expression.Trim() + "\"", null);
                 // A Phased Antenna Array's Record is a path, and its Off a list that may hold spaces: both quoted, as an SnP's File is.
                 if (comp.Symbol == SymbolKind.PhasedArray && p.Name is "Record" or "Off" && !p.Expression.TrimStart().StartsWith('"'))
                     return new ParameterAssignment(p.Name, "\"" + p.Expression.Trim() + "\"", null);

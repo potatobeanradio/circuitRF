@@ -155,7 +155,7 @@ public static class EmCellCutout
         }
         var excluded = cutting.Select(c => c.Instance.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var flat = EmGeometry.Flatten(view, source.AbsolutePath, tech, excluded);
+        var flat = EmGeometry.Flatten(view, source.AbsolutePath, tech, source.Without is { Count: > 0 } without ? [.. excluded, .. without] : excluded);
         notes.AddRange(flat.Notes);
         var shapes = new List<LayoutShape>(flat.Shapes);
         int leftWith = EmComponentPorts.Find(view, source.AbsolutePath, tech).Count -

@@ -22,9 +22,10 @@ public sealed record PackageLead(string Name, SmtSide Side, double Inductance, d
 /// <param name="BodyXMm">The body along x.</param>
 /// <param name="BodyYMm">The body along y.</param>
 /// <param name="HeightMm">Overall height.</param>
+/// <param name="FlangeMm">The exposed pad's or flange's thickness; 0 where the package has none.</param>
 /// <param name="Surface">The surface-mount row it is drawn on a board from, or null for a package that sits in a cutout.</param>
 public sealed record PackageType(string Name, IReadOnlyList<PackageLead> Leads, string? PadName,
-                                 double BodyXMm, double BodyYMm, double HeightMm, SmtPackage? Surface)
+                                 double BodyXMm, double BodyYMm, double HeightMm, double FlangeMm, SmtPackage? Surface)
 {
     /// <summary>What an inside pin's name adds to its lead's.</summary>
     public const string InsideSuffix = "i";
@@ -55,15 +56,24 @@ public static class PackageTypes
     public const string DefaultName = "QFN-4x4-20";
 
     private const double Mu0 = 4e-7 * Math.PI, Eps0 = 8.8541878128e-12, C0 = 299_792_458.0;
-    private const double MoldEr = 3.8, CeramicEr = 9.8, SurfaceLeadMm = 0.2;
+    private const double MoldEr = 3.8, CeramicEr = 9.8;
 
     private static readonly PackageType[] _all =
     [
-        .. SmtPackageTable.All.Select(Surface),
+        .. SmtPackageTable.All.Select(p => Surface(PackageBodies.Find(p.Code)!, p)),
         .. PackageBodies.All.Where(b => b.Cutout).Select(b => b.Family == PackageFamily.Ceramic ? Ceramic(b) : Molded(b)),
     ];
 
+    private static readonly Dictionary<(string Name, int Mil), PackageType> _byFlange =
+        (from b in PackageBodies.All where b.FlangeMil is not null
+         from mil in PackageFlange.Mils where mil != b.FlangeMil
+         select (b.Name, mil, Type: Surface(b.WithFlange(mil), SmtPackageTable.Find(b.Name)!))).ToDictionary(t => (t.Name, t.mil), t => t.Type);
+
     public static IReadOnlyList<PackageType> All => _all;
+
+    /// <summary>The type with a frame <paramref name="mil"/> thick: the type itself where that is null, or no choice it has.</summary>
+    public static PackageType WithFlange(PackageType type, int? mil)
+        => mil is { } m && _byFlange.TryGetValue((type.Name, m), out var other) ? other : type;
 
     public static IReadOnlyList<string> Names { get; } = _all.Select(p => p.Name).ToArray();
 
@@ -102,10 +112,11 @@ public static class PackageTypes
 
     private static PackageType Type(PackageBody b, Func<PackageLeadBody, (double L, double C)> estimate)
         => new(b.Name, [.. b.Leads.Select(l => { var (h, c) = estimate(l); return new PackageLead(l.Name, l.Side, h, c); })],
-               b.PadName, (double)b.BodyXMm, (double)b.BodyYMm, (double)b.HeightMm, null);
+               b.PadName, (double)b.BodyXMm, (double)b.BodyYMm, (double)b.HeightMm, (double)b.PadTopMm, null);
 
-    private static PackageType Surface(SmtPackage p)
+    private static PackageType Surface(PackageBody b, SmtPackage p)
     {
+        double leadT = (double)b.LeadTMm;
         var leads = new List<PackageLead>(p.LeadCount);
         var pad = p.ExposedPad;
         foreach (var side in SmtPackage.PinOrder)
@@ -128,13 +139,13 @@ public static class PackageTypes
                     c = EdgeToEdge(gap, gull ? inside : contact, w, MoldEr);
                 }
                 leads.Add(new PackageLead((leads.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), side,
-                                          Bar(length, w, SurfaceLeadMm), c));
+                                          Bar(length, w, leadT), c));
             }
         }
         // The exposed pad is numbered after the leads, as a land pattern's pins are.
         return new PackageType(p.Code, leads,
             pad is null ? null : (leads.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            (double)p.BodyXMm, (double)p.BodyYMm, (double)p.HeightMm, p);
+            (double)p.BodyXMm, (double)p.BodyYMm, (double)p.HeightMm, pad is null ? 0.0 : (double)b.PadTopMm, p);
     }
 
     // ── the estimates (millimetres in, henries and farads out) ──────────────────────────────────

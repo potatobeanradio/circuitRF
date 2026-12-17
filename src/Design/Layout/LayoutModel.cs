@@ -1085,6 +1085,11 @@ public sealed class LayoutInstance
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ShowRefDes { get; set; }
 
+    /// <summary>Whether the designators of the parts INSIDE this placement's cell are drawn. Null decides by the cell
+    /// (<c>ChipCells.InnerDesignatorsShown</c>): shown for a module of board parts, not for a chip.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowInnerRefDes { get; set; }
+
     /// <summary><b>The designator — the ONE accessor anything outside persistence may use</b>
     /// (R-fp4b-1c), in the shape <see cref="RotationDegrees"/> already established. Null when this
     /// placement has no identity to draw, which is not the same as an empty one: an instance

@@ -1063,16 +1063,22 @@ public sealed class EditableComponent
     /// <summary>The package type a Package part's parameter names, the default where it names none; null for every other kind.</summary>
     public PackageType? PackageType()
         => Symbol != SymbolKind.Package ? null
-         : PackageTypes.Find(ParamText(CircuitRF.Core.Devices.PackageModel.PackageParameter)) ?? PackageTypes.Default;
+         : PackageTypes.WithFlange(PackageTypes.Find(ParamText(CircuitRF.Core.Devices.PackageModel.PackageParameter)) ?? PackageTypes.Default, PackageFlangeMil());
 
-    /// <summary>The Package and Density values that name a built-in land pattern; null where it is not a package's.</summary>
-    public static (string Package, string Density)? PackageValuesOf(string? footprint)
-        => FootprintRef.TryParse(footprint, out var r, out _) && r!.PackageName is { } package ? (package, r.Density.ToString()) : null;
+    /// <summary>The frame thickness a Package part states, in mils; null where it follows the type, or does not read.</summary>
+    private int? PackageFlangeMil()
+        => PackageFlange.TryParse(ParamText(CircuitRF.Core.Devices.PackageModel.FlangeParameter), out int? mil) ? mil : null;
 
-    /// <summary>A Package part's land pattern: its own type's, at its own density. Never a stored Footprint, which could name
+    /// <summary>The parameter values that name a built-in land pattern, by parameter name; null where it is not a package's.</summary>
+    public static IReadOnlyList<(string Name, string Value)>? PackageValuesOf(string? footprint)
+        => !FootprintRef.TryParse(footprint, out var r, out _) || r!.PackageName is not { } package ? null
+         : [(CircuitRF.Core.Devices.PackageModel.PackageParameter, package), (CircuitRF.Core.Devices.PackageModel.DensityParameter, r.Density.ToString()),
+            (CircuitRF.Core.Devices.PackageModel.FlangeParameter, r.FlangeMil is { } mil ? PackageFlange.Name(mil) : PackageFlange.Typical)];
+
+    /// <summary>A Package part's land pattern: its own type's, at its own density and flange. Never a stored Footprint, which could name
     /// another package than the one drawn and simulated.</summary>
     private string PackageFootprint(PackageType package)
-        => FootprintRef.For(package, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).ToString();
+        => FootprintRef.For(package, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).WithFlange(PackageFlangeMil()).ToString();
 
     /// <summary>
     /// What the third label reads: the case code alone (<c>0402</c>), a Custom <c>.clay</c>'s file

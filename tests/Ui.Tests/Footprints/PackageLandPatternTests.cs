@@ -74,6 +74,10 @@ public sealed class PackageLandPatternTests
     [InlineData("smt:SOIC-8@N:1//3", null)]         // a port with none
     [InlineData("smt:SOIC-8@N:1/9", null)]          // no such pad
     [InlineData("smt:0402@N:1/2", null)]            // a two-pad chip has nothing to assign
+    [InlineData("smt:dfn-6x5-8+20MIL@L:4/5-9/1-3", "smt:DFN-6x5-8+20mil@L:4/5-9/1-3")]
+    [InlineData("smt:DFN-7x10-10+20mil", "smt:DFN-7x10-10@N")]   // the type's own flange is not stated
+    [InlineData("smt:DFN-6x5-8+15mil@N", null)]     // not one of the choices
+    [InlineData("smt:SOIC-8-EP+20mil@N", null)]     // no choice of flange
     public void AReferenceSaysWhichPadsAreWhichPort(string text, string? canonical)
     {
         Assert.Equal(canonical is not null, FootprintRef.TryParse(text, out var r, out string? refusal));

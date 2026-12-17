@@ -11,7 +11,7 @@ namespace CircuitRF.Design.Layout.Footprints;
 /// <summary>One package placed in a layout, one entry per element of an array.</summary>
 /// <param name="Path">Its name from the layout down: <c>PKG1</c>, <c>X1/PKG1</c>, <c>PKG1[0,1]</c> for an array's element.</param>
 /// <param name="Reference">The land pattern it was placed as.</param>
-/// <param name="Body">Its type's dimensions.</param>
+/// <param name="Body">Its type's dimensions, at the flange thickness it was placed with.</param>
 /// <param name="Placement">Its placement in the layout's own frame, every level above it composed in; never an array.</param>
 /// <param name="LandLayer">The copper its lands are on: the bottom copper for one placed on the bottom.</param>
 /// <param name="RootIndex">The index, in the layout's own instances, of the one it is or is inside.</param>
@@ -67,7 +67,7 @@ public static class PlacedPackages
             if (res is not { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } dir } || holdsNone.Contains(dir)) return false;
             var reference = cell.PCellOrigin is { } origin && FootprintRef.IsBuiltInReference(origin.GeneratorId)
                             && FootprintRef.TryParse(origin.GeneratorId, out var r, out _) ? r : null;
-            var body = PackageBodies.Find(reference?.PackageName);
+            var body = reference?.Body;
             bool any = body is not null;
             if (body is null && cell.Instances.Count == 0) { holdsNone.Add(dir); return false; }
 

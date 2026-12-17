@@ -734,7 +734,8 @@ public static class NetlistSchematic
             // brief-paa-3 — a Phased Antenna Array's Record is a path, made relative as every File is; its Off a list, stored bare and
             // quoted again at extraction.
             if (kind == SymbolKind.PhasedArray && o.Name == "Record") expr = RelativeFile(expr, FileBase(schematicDirectory));
-            if (kind == SymbolKind.PhasedArray && o.Name == "Off") expr = expr.Trim('"');
+            if (kind == SymbolKind.PhasedArray && o.Name == "Off" || kind == SymbolKind.Package && o.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter)
+                expr = expr.Trim('"');
             // A layer NAME is stored bare in a schematic — the extraction reads it raw and quotes it as it writes the
             // .cnl — so the .cnl's quotes are its line syntax, not part of the name ("Top Copper (1 oz)").
             if (IsLayerName(o.Name) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
