@@ -383,6 +383,10 @@ as soft breakpoints (the step is limited across them, not forced to land).
 ### 7.2 Initial conditions
 
 `IC=` on a capacitor (its voltage) and on an inductor (its current), applied in the operating-point solve (§4.5).
+`InitC:<name> net V=` states a net's voltage from the schematic. The elaborator records it
+(`ElaboratedNetlist.InitialVoltages`) and builds no model. `TransientRunner` and the deck writer merge it under the analysis's
+`IC`, which wins; harmonic balance's transient seed does not read it. Disagreeing InitCs, or a grounded capacitor whose `IC`
+disagrees with the net's, are refused.
 The SPICE-dialect reader keeps `IC=` instead of noting and dropping it (`spice-models.md` §8.6), and stimuli
 become the matching type instead of `Vdc` at their DC value (§9.3 of that note): `PULSE` → `V_Pulse`, `PWL` → `V_PWL`,
 `EXP` → `V_Exp`, `SFFM` → `V_SFFM`, `SIN` → `V_1Tone` with `Delay` and `Damping`, a DC current source → `Idc`, and the

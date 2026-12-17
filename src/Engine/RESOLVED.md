@@ -5901,3 +5901,14 @@ evaluated, and a composed model's exception is a refusal like an external device
 - **The rule:** read `RealValues` or `ComplexValues` into a local before a loop.
 - Gates: `TransientCliTests.ARunThatStopsBeforeStop_Exits2_WithItsOutputWritten`, `TransientCliTests.TheSummary_ReadsTheCubeOnce`,
   `TsvWriterTests.TsvWriter_ReadsTheCubeOnce` (allocated bytes, not time).
+
+## InitC, and where a starting voltage is merged (2026-12-16)
+
+- `InitC` is recorded on the elaborated netlist (`InitialVoltages`) and merged under the analysis's `IC` in `TransientRunner`
+  and `SpiceDeckWriter`, **not in `TransientEngine`**: the engine also runs harmonic balance's transient seed and the
+  oscillator's, which a starting voltage must not move.
+- Two InitCs that disagree are refused when a transient run asks, not at elaboration, so DC, S-parameter and HB runs of the
+  same design are unaffected.
+- A grounded capacitor's `IC` and a held net are the same quantity. Both were held by equal stiff conductances, so when they
+  disagreed the native run started **between the two values without saying so**, where the ngspice deck refused. Both refuse now.
+- LVS read a VProbe as a device with no artwork. `SchematicRead` now leaves out both parts that only mark a net.

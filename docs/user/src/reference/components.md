@@ -46,7 +46,7 @@ An ideal, frequency-independent resistor. `R` is the resistance.
 
 An ideal inductor. `L` is the inductance. Couple two inductors with a [Mutual](#mutual) element.
 `IC` is its starting current in a transient analysis (amperes, flowing from pin 1 to pin 2); every
-other analysis ignores it.
+other analysis ignores it. Left blank, the default, the inductor starts at its operating point. It is not shown on the schematic unless you tick its box.
 
 {{table: components/Inductor}}
 
@@ -56,7 +56,8 @@ other analysis ignores it.
 
 An ideal, linear capacitor. `C` is the capacitance. For a voltage-dependent capacitance, see
 [NonlinearC](#nonlinearc). `IC` is its starting voltage in a transient analysis (pin 1 over pin 2);
-every other analysis ignores it.
+every other analysis ignores it. Left blank, the default, the capacitor starts at its operating point. It is not shown on the schematic unless you tick its box. To set
+a net's starting voltage instead, use an [InitC](#initc).
 
 {{table: components/Capacitor}}
 
@@ -853,6 +854,27 @@ the same way, and a wire dragged out from under a probe simply leaves it behind.
 Select the probe **and** its wire together and they move as one, so the probe stays on the net.
 
 {{table: components/VProbe}}
+
+### Initial Condition (InitC) {#initc}
+
+{{symbol: initc}}
+
+Sets the voltage a net starts at in a [transient analysis](transient.html#initial). Drop it anywhere on a wire, as you would a
+[VProbe](#vprobe), and set `V`: a number, or an expression of the design's variables or the cell's parameters. The net is
+held at that voltage, over ground, while the operating point is solved, and released at t = 0.
+
+It builds no model, and every other analysis ignores it. It does not name its net. Inside a cell it applies to every instance
+of the cell. To leave it out of a run, disable it.
+
+- If the transient analysis's own `IC` names the same net, the analysis wins, so two analyses can start differently.
+- Two InitCs on one net with different voltages stop the transient run, and so does one that disagrees with the `IC` of a
+  capacitor from that net to ground.
+- One that touches nothing, or sits on ground, sets nothing and is reported in the Messages panel.
+
+For a voltage between two nets, set `IC` on the [capacitor](#capacitor) between them. For a starting current, set `IC` on the
+[inductor](#inductor).
+
+{{table: components/InitC}}
 
 ### Stability Probe (WSProbe) {#wsprobe}
 

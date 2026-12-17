@@ -107,14 +107,18 @@ t = 0, which is how a start-up from power-on is simulated.
 
 Initial conditions set the stored energy the run starts with:
 
+- **On the schematic**, an [InitC](components.html#initc) placed on a wire holds that net at its `V` while the operating
+  point is solved, and releases it at t = 0.
 - **On the analysis**, `IC="out=5.518"` holds net `out` at 5.518 V while the operating point is solved, and releases it
-  at t = 0.
-- **On a part**, a capacitor's `IC` is its starting voltage and an inductor's `IC` its starting current.
+  at t = 0. For a net that also has an InitC, this value is the one used.
+- **On a part**, a capacitor's `IC` is its starting voltage and an inductor's `IC` its starting current. Both are in the
+  part's parameter editor, blank until you set them.
 
-Both apply under either `InitialState`. Their use is to skip a start-up when only the steady state is wanted: the [Buck
+All three apply under either `InitialState`. With ngspice, an inductor's `IC`, or one on a capacitor between two nets, needs
+`InitialState=zero`. Their use is to skip a start-up when only the steady state is wanted: the [Buck
 Converter](../examples/buck-converter/index.html) example reads the output voltage and the inductor current at the start
 of a switching cycle from a run from rest, and starts a second bench there, steady from its first cycle, in 10 µs
-instead of 200 µs. Setting one of the two alone does not work: the energy left out rings through the filter again.
+instead of 200 µs. Setting only the voltage or only the current does not work: the energy left out rings through the filter again.
 
 ## The output grid and the step {#grid}
 

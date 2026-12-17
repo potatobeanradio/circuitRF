@@ -96,6 +96,7 @@ public static class SymbolArtworkGenerator
         (SymbolKind.Pin,             "pin",               1),
         (SymbolKind.IProbe,          "iprobe",            2),
         (SymbolKind.VProbe,          "vprobe",            1),
+        (SymbolKind.InitC,           "initc",             1),
         (SymbolKind.WSProbe,         "wsprobe",           2),
         (SymbolKind.OscProbe,        "oscprobe",          2),
         (SymbolKind.Tline,           "tline",             2),

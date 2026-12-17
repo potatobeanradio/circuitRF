@@ -234,6 +234,9 @@ the component's pins connect to (order = the component's pin order); the `key=va
   appear. Its name must not collide with a net name or with another VProbe: either refuses the run. A
   VProbe naming a net nothing else reaches reports nothing and says so.
 
+- `InitC:InitC1 out V=5.5` — net `out` starts a transient analysis at 5.5 V. It stamps nothing, and every other analysis
+  ignores it ([InitC](components.html#initc)).
+
 #### A Phased Antenna Array line, and a Phase Shifter's {#w-phased-array}
 
 The [Phased Antenna Array](phased-array.html) is one line. In Feed mode it names one net (`F`); in Elements mode one net per

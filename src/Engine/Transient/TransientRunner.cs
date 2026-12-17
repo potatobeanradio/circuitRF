@@ -131,6 +131,7 @@ public static class TransientRunner
     {
         if (p.Solver == TransientSolver.Ngspice)
             return NgspiceRunner.Run(p, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+        p = p with { IcNets = WithInitC(p, nl) };
         // brief MTR-2 — a modulated bench keeps its envelopes by default
         bool modulated = nl.Components.Any(c => c.Model is Core.Devices.ModSourceModel);
         var store = p.Store == TransientStore.Auto ? (modulated ? TransientStore.Baseband : TransientStore.Rf) : p.Store;
@@ -143,6 +144,35 @@ public static class TransientRunner
             p = p with { StepS = Math.Min(p.StopS / 1000, 1 / (20 * fHi)) };
         }
         return Pack(new TransientEngine(nl, settings).Run(p, control), nl, p.Name);
+    }
+
+    /// <summary>The analysis's own IC nets, plus every net an <c>InitC</c> gives a voltage that the analysis does not, checked against the grounded
+    /// capacitors' own IC. Merged here
+    /// and not in the engine, which also runs harmonic balance's transient seed: a starting voltage is a transient analysis's.</summary>
+    private static Dictionary<string, double> WithInitC(TransientParams p, ElaboratedNetlist nl)
+    {
+        var ic = new Dictionary<string, double>(p.IcNets, StringComparer.Ordinal);
+        if (nl.InitialVoltages.Count == 0 && ic.Count == 0) return ic;
+        var stated = ic.Keys.Select(net => nl.Nodes.TryGetIndex(net, out int nd) ? nd : 0).ToHashSet();
+        try
+        {
+            foreach (var (node, v) in nl.StartingVoltages(stated)) ic[nl.Nodes.NameOf(node)] = v;
+        }
+        catch (InvalidOperationException ex) { throw new TransientRefusedException(ex.Message); }
+
+        // A capacitor to ground states the same quantity. Held at both, the net would start between the two.
+        var held = new Dictionary<int, double>();
+        foreach (var (net, v) in ic) if (nl.Nodes.TryGetIndex(net, out int nd)) held[nd] = v;
+        foreach (var ec in nl.Components)
+        {
+            if (ec.Model is not Core.Devices.CapacitorModel || ec.Nodes.Length < 2 || (ec.Nodes[0] == 0) == (ec.Nodes[1] == 0)) continue;
+            if (!ec.Parameters.TryGetValue("IC", out var icv) || icv.Kind != Core.Expressions.ValueKind.Real) continue;
+            int node = ec.Nodes[0] == 0 ? ec.Nodes[1] : ec.Nodes[0];
+            double v = ec.Nodes[0] == 0 ? -icv.AsReal() : icv.AsReal();
+            if (held.TryGetValue(node, out double other) && other != v)
+                throw new TransientRefusedException(InitialConditionDiagnostics.CapacitorDisagrees(ec.InstancePath, nl.Nodes.NameOf(node), v, other).Render());
+        }
+        return ic;
     }
 
     /// <summary>The DataSet of one run of the analysis <paramref name="name"/>.</summary>

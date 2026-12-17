@@ -93,7 +93,7 @@ editor. Units accept SI prefixes (<code>pF</code>, <code>nH</code>, <code>GHz</c
 </span><figcaption>L</figcaption></figure>
 <p>An ideal inductor. <code>L</code> is the inductance. Couple two inductors with a <a href="#mutual">Mutual</a> element.
 <code>IC</code> is its starting current in a transient analysis (amperes, flowing from pin 1 to pin 2); every
-other analysis ignores it.</p>
+other analysis ignores it. Left blank, the default, the inductor starts at its operating point. It is not shown on the schematic unless you tick its box.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -116,7 +116,8 @@ other analysis ignores it.</p>
 </span><figcaption>C</figcaption></figure>
 <p>An ideal, linear capacitor. <code>C</code> is the capacitance. For a voltage-dependent capacitance, see
 <a href="#nonlinearc">NonlinearC</a>. <code>IC</code> is its starting voltage in a transient analysis (pin 1 over pin 2);
-every other analysis ignores it.</p>
+every other analysis ignores it. Left blank, the default, the capacitor starts at its operating point. It is not shown on the schematic unless you tick its box. To set
+a net's starting voltage instead, use an <a href="#initc">InitC</a>.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -1671,6 +1672,38 @@ the same way, and a wire dragged out from under a probe simply leaves it behind.
 <p>Select the probe <strong>and</strong> its wire together and they move as one, so the probe stays on the net.</p>
 <p class="small">One terminal, <code>v</code> — an instance line writes a single net. One terminal, at the arrow&#39;s tip. It taps the net it touches and names it after the instance; there is no second terminal to get the wrong way round, and nothing it can short together.</p>
 <p class="small">No parameters.</p>
+<h3 id="initc">Initial Condition (InitC)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><ellipse fill="none" stroke="#2D14C3" stroke-width="3.59" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="24.42" ry="24.42" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="18.68" ry="18.68" /><text fill="#2D14C3" transform="translate(128.62 48.42)" font-size="22.99" font-family="IBM Plex Sans" x="-11.34, 2.65" y="8.62">
+			V₀
+	</text><path fill="none" stroke="#2D14C3" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M117.85 69.97L100.61 105.17" /><path fill="#2D14C3" d="M92.7 120.25L95.58 102.3L105.63 107.32L92.7 120.25Z" /><rect fill="none" stroke="#CE4A24" stroke-width="1.44" stroke-miterlimit="4" x="86.96" y="114.51" width="11.49" height="11.49" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="102.74, 109.08, 117.9, 122.03, 127.64" y="172.32">
+			InitC
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><ellipse fill="none" stroke="#9684FA" stroke-width="3.59" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="24.42" ry="24.42" /><ellipse fill="none" stroke="#9684FA" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="18.68" ry="18.68" /><text fill="#9684FA" transform="translate(128.62 48.42)" font-size="22.99" font-family="IBM Plex Sans" x="-11.34, 2.65" y="8.62">
+			V₀
+	</text><path fill="none" stroke="#9684FA" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M117.85 69.97L100.61 105.17" /><path fill="#9684FA" d="M92.7 120.25L95.58 102.3L105.63 107.32L92.7 120.25Z" /><rect fill="none" stroke="#F07846" stroke-width="1.44" stroke-miterlimit="4" x="86.96" y="114.51" width="11.49" height="11.49" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="102.74, 109.08, 117.9, 122.03, 127.64" y="172.32">
+			InitC
+	</text></svg></span>
+</span><figcaption>InitC</figcaption></figure>
+<p>Sets the voltage a net starts at in a <a href="transient.html#initial">transient analysis</a>. Drop it anywhere on a wire, as you would a
+<a href="#vprobe">VProbe</a>, and set <code>V</code>: a number, or an expression of the design's variables or the cell's parameters. The net is
+held at that voltage, over ground, while the operating point is solved, and released at t = 0.</p>
+<p>It builds no model, and every other analysis ignores it. It does not name its net. Inside a cell it applies to every instance
+of the cell. To leave it out of a run, disable it.</p>
+<ul>
+<li>If the transient analysis's own <code>IC</code> names the same net, the analysis wins, so two analyses can start differently.</li>
+<li>Two InitCs on one net with different voltages stop the transient run, and so does one that disagrees with the <code>IC</code> of a
+capacitor from that net to ground.</li>
+<li>One that touches nothing, or sits on ground, sets nothing and is reported in the Messages panel.</li>
+</ul>
+<p>For a voltage between two nets, set <code>IC</code> on the <a href="#capacitor">capacitor</a> between them. For a starting current, set <code>IC</code> on the
+<a href="#inductor">inductor</a>.</p>
+<p class="small">One terminal, <code>v</code> — an instance line writes a single net. One terminal, at the arrow&#39;s tip: the net a transient run starts at V, over ground.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>V</td><td><code>0</code></td><td>V</td><td>shown</td><td>The voltage over ground this net starts a transient analysis at: held while the operating point is solved, released at t = 0. Every other analysis ignores it.</td></tr>
+</tbody></table>
 <h3 id="wsprobe">Stability Probe (WSProbe)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M67.42 89.2L83.2 89.2" /><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M156.8 89.2L172.58 89.2" /><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M83.2 119.69L83.2 58.7Q83.2 58.55 83.2 58.39Q83.21 58.24 83.23 58.08Q83.24 57.93 83.26 57.78Q83.29 57.62 83.32 57.47Q83.35 57.32 83.39 57.17Q83.42 57.02 83.47 56.87Q83.51 56.72 83.56 56.58Q83.62 56.43 83.68 56.29Q83.74 56.14 83.8 56Q83.87 55.86 83.94 55.73Q84.01 55.59 84.09 55.46Q84.17 55.32 84.26 55.2Q84.35 55.07 84.44 54.94Q84.53 54.82 84.63 54.7Q84.73 54.58 84.83 54.46Q84.93 54.35 85.04 54.24Q85.15 54.13 85.27 54.03Q85.38 53.92 85.5 53.82Q85.62 53.73 85.75 53.63Q85.87 53.54 86 53.46Q86.13 53.37 86.26 53.29Q86.39 53.21 86.53 53.14Q86.67 53.06 86.81 53Q86.95 52.93 87.09 52.87Q87.23 52.81 87.38 52.76Q87.53 52.71 87.67 52.66Q87.82 52.62 87.97 52.58Q88.12 52.54 88.27 52.51Q88.43 52.48 88.58 52.46Q88.73 52.44 88.89 52.42Q89.04 52.41 89.2 52.4Q89.35 52.39 89.51 52.39L150.5 52.39Q150.65 52.39 150.8 52.4Q150.96 52.41 151.11 52.42Q151.27 52.44 151.42 52.46Q151.57 52.48 151.73 52.51Q151.88 52.54 152.03 52.58Q152.18 52.62 152.33 52.66Q152.48 52.71 152.62 52.76Q152.77 52.81 152.91 52.87Q153.05 52.93 153.19 53Q153.33 53.06 153.47 53.14Q153.61 53.21 153.74 53.29Q153.87 53.37 154 53.46Q154.13 53.54 154.25 53.63Q154.38 53.73 154.5 53.82Q154.62 53.92 154.73 54.03Q154.85 54.13 154.96 54.24Q155.07 54.35 155.17 54.46Q155.27 54.58 155.37 54.7Q155.47 54.82 155.56 54.94Q155.66 55.07 155.74 55.2Q155.83 55.32 155.91 55.46Q155.99 55.59 156.06 55.73Q156.13 55.86 156.2 56Q156.26 56.14 156.32 56.29Q156.38 56.43 156.44 56.58Q156.49 56.72 156.53 56.87Q156.58 57.02 156.62 57.17Q156.65 57.32 156.68 57.47Q156.71 57.62 156.74 57.78Q156.76 57.93 156.77 58.08Q156.79 58.24 156.8 58.39Q156.8 58.55 156.8 58.7L156.8 119.69Q156.8 119.85 156.8 120Q156.79 120.16 156.77 120.31Q156.76 120.46 156.74 120.62Q156.71 120.77 156.68 120.92Q156.65 121.07 156.62 121.22Q156.58 121.37 156.53 121.52Q156.49 121.67 156.44 121.82Q156.38 121.96 156.32 122.11Q156.26 122.25 156.2 122.39Q156.13 122.53 156.06 122.67Q155.99 122.8 155.91 122.93Q155.83 123.07 155.74 123.2Q155.66 123.33 155.56 123.45Q155.47 123.57 155.37 123.69Q155.27 123.81 155.17 123.93Q155.07 124.04 154.96 124.15Q154.85 124.26 154.73 124.37Q154.62 124.47 154.5 124.57Q154.38 124.67 154.25 124.76Q154.13 124.85 154 124.94Q153.87 125.02 153.74 125.1Q153.61 125.18 153.47 125.26Q153.33 125.33 153.19 125.39Q153.05 125.46 152.91 125.52Q152.77 125.58 152.62 125.63Q152.48 125.68 152.33 125.73Q152.18 125.77 152.03 125.81Q151.88 125.85 151.73 125.88Q151.57 125.91 151.42 125.93Q151.27 125.95 151.11 125.97Q150.96 125.99 150.8 125.99Q150.65 126 150.5 126L89.51 126Q89.35 126 89.2 125.99Q89.04 125.99 88.89 125.97Q88.73 125.95 88.58 125.93Q88.43 125.91 88.27 125.88Q88.12 125.85 87.97 125.81Q87.82 125.77 87.67 125.73Q87.53 125.68 87.38 125.63Q87.23 125.58 87.09 125.52Q86.95 125.46 86.81 125.39Q86.67 125.33 86.53 125.26Q86.39 125.18 86.26 125.1Q86.13 125.02 86 124.94Q85.87 124.85 85.75 124.76Q85.62 124.67 85.5 124.57Q85.38 124.47 85.27 124.37Q85.15 124.26 85.04 124.15Q84.93 124.04 84.83 123.93Q84.73 123.81 84.63 123.69Q84.53 123.57 84.44 123.45Q84.35 123.33 84.26 123.2Q84.17 123.07 84.09 122.93Q84.01 122.8 83.94 122.67Q83.87 122.53 83.8 122.39Q83.74 122.25 83.68 122.11Q83.62 121.96 83.56 121.82Q83.51 121.67 83.47 121.52Q83.42 121.37 83.39 121.22Q83.35 121.07 83.32 120.92Q83.29 120.77 83.26 120.62Q83.24 120.46 83.23 120.31Q83.21 120.16 83.2 120Q83.2 119.85 83.2 119.69Z" /><text fill="#2D14C3" transform="translate(100.02 89.2)" font-size="27.34" font-family="IBM Plex Sans" x="-9.5" y="10.25">
@@ -8828,6 +8861,7 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#pin">Pin</a></td><td>Pin</td><td>Terminals</td></tr>
 <tr><td><a href="#iprobe">IProbe</a></td><td>IProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#vprobe">VProbe</a></td><td>VProbe</td><td>Terminals</td></tr>
+<tr><td><a href="#initc">InitC</a></td><td>InitC</td><td>Terminals</td></tr>
 <tr><td><a href="#wsprobe">WSProbe</a></td><td>WSProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#oscprobe">OscProbe</a></td><td>OscProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#tline">TLIN</a></td><td>Tline</td><td>TransmissionLine</td></tr>

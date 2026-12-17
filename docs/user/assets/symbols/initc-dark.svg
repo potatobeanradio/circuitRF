@@ -1,0 +1,9 @@
+<!-- GENERATED FILE - do not edit. Regenerate every component symbol with:
+     dotnet run ––project src/Ui –– ––generate-symbols docs/user/assets/symbols
+     (the flags above are ordinary double hyphens; XML comments cannot contain them.)
+     Source: src/Ui/Diagnostics/SymbolArtworkGenerator.cs -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><ellipse fill="none" stroke="#9684FA" stroke-width="3.59" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="24.42" ry="24.42" /><ellipse fill="none" stroke="#9684FA" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="18.68" ry="18.68" /><text fill="#9684FA" transform="translate(128.62 48.42)" font-size="22.99" font-family="IBM Plex Sans" x="-11.34, 2.65" y="8.62">
+			V₀
+	</text><path fill="none" stroke="#9684FA" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M117.85 69.97L100.61 105.17" /><path fill="#9684FA" d="M92.7 120.25L95.58 102.3L105.63 107.32L92.7 120.25Z" /><rect fill="none" stroke="#F07846" stroke-width="1.44" stroke-miterlimit="4" x="86.96" y="114.51" width="11.49" height="11.49" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="102.74, 109.08, 117.9, 122.03, 127.64" y="172.32">
+			InitC
+	</text></svg>

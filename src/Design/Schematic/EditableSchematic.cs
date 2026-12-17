@@ -209,6 +209,7 @@ public static class SymbolPortDefs
             // VProbe: ONE terminal, at the tip of the arrow that points down-left out of the dial.
             // On grid (a multiple of 100 from the body centre) so it lands on wire vertices.
             case SymbolKind.VProbe:  return [("v", -100f, 100f)];
+            case SymbolKind.InitC:   return [("v", -100f, 100f)];   // the VProbe's, so the two place alike
             // WSProbe: two terminals 100 apart on ONE horizontal line through the body, at y=0 —
             // deliberately NOT the IProbe's dropped pins (owner, 2026-09-08). Both are placed into a
             // wire the same way and both need their pins on one straight segment, but an IProbe hangs
@@ -1308,8 +1309,14 @@ public sealed class EditableComponent
             // defect. Nothing in the application writes it with the flag set (both the placement
             // path and the picker clear it), but EditableParameter's own default is true, so a
             // hand-written .csch or an import would reach exactly that.
+            // A blank IC states nothing, so it draws nothing: the editor offers the row on every C and L.
             : Parameters.Where(p => p.ShowOnSchematic &&
-                                    !ArtworkParameters.IsArtworkOnly(p.Name));
+                                    !ArtworkParameters.IsArtworkOnly(p.Name) &&
+                                    !IsBlankInitialCondition(p));
+
+    /// <summary>An unstated starting voltage or current (<see cref="ComponentTypeRegistry.InitialConditionParameter"/>).</summary>
+    public bool IsBlankInitialCondition(EditableParameter p)
+        => string.IsNullOrWhiteSpace(p.Expression) && ComponentTypeRegistry.InitialConditionParameter(Symbol)?.Name == p.Name;
 
     /// <summary>
     /// Number of schematic ports on this symbol.

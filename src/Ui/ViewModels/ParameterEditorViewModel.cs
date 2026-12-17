@@ -1234,6 +1234,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             if (comp.Symbol == SymbolKind.SpiceModel) AdoptSpiceModelDeclaredParameters(comp);
             if (comp.Symbol == SymbolKind.ComposedFET) AdoptComposedFetSwitches(comp);
             if (comp.Symbol == SymbolKind.Tfr) AdoptTfrFilm(comp);
+            AdoptInitialCondition(comp);
 
             var built = new List<ParameterRowViewModel>();
             foreach (var param in comp.Symbol == SymbolKind.Filter ? FilterRowParameters(comp) : comp.Parameters)
@@ -1454,6 +1455,18 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             Unit            = d.Unit,
             Dimension       = d.Dimension,
             ShowOnSchematic = d.ShowOnSchematic,
+        });
+    }
+
+    /// <summary>Offers a capacitor's starting voltage or an inductor's starting current as a blank row, which is the part as it
+    /// is. Same rule as <see cref="AdoptDefaultSnpParameters"/>: no undo entry, and an existing value is never touched.</summary>
+    private static void AdoptInitialCondition(EditableComponent comp)
+    {
+        if (ComponentTypeRegistry.InitialConditionParameter(comp.Symbol) is not { } d || !string.IsNullOrEmpty(comp.CellRef)) return;
+        if (comp.Parameters.Any(p => p.Name.Equals(d.Name, StringComparison.OrdinalIgnoreCase))) return;
+        comp.Parameters.Add(new EditableParameter
+        {
+            Name = d.Name, Expression = d.Expression, Unit = d.Unit, Dimension = d.Dimension, ShowOnSchematic = d.ShowOnSchematic,
         });
     }
 

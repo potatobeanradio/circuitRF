@@ -266,6 +266,7 @@ public static class SpiceDeckWriter
                 _maxStep = Eval("MaxStep", a.MaxStepExpr, maxAuto);
                 if (!(_maxStep > 0)) _maxStep = maxAuto;
                 _fMax = 1 / (2 * _maxStep);
+                var icNodes = new HashSet<int>();
                 foreach (var item in a.IcExpr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     int eq = item.IndexOf('=');
@@ -279,7 +280,9 @@ public static class SpiceDeckWriter
                         continue;
                     }
                     _ic[_nl.Nodes.NameOf(icIdx)] = Eval("IC", item[(eq + 1)..], 0);
+                    icNodes.Add(icIdx);
                 }
+                foreach (var (node, v) in _nl.StartingVoltages(icNodes)) _ic[_nl.Nodes.NameOf(node)] = v;   // the InitC parts
                 string lineFreq = a.SpiceLineFreq.Trim();
                 _lineHz = lineFreq.Length == 0 || lineFreq.Equals("auto", StringComparison.OrdinalIgnoreCase)
                     ? (fSrc > 0 ? fSrc : null)
@@ -532,7 +535,7 @@ public static class SpiceDeckWriter
                 double v = ec.Nodes[0] == 0 ? -ic : ic;
                 if (_ic.TryGetValue(net, out double other) && other != v)
                 {
-                    Refuse(ec, $"its IC={N(ic)} disagrees with IC {net}={N(other)} on the analysis.");
+                    Refuse(ec, $"its IC={N(ic)} disagrees with the {N(other)} V that the analysis's IC, an InitC or another capacitor gives net {net}.");
                     return null;
                 }
                 _ic[net] = v;

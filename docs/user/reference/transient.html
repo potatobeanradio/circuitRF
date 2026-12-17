@@ -345,14 +345,18 @@ With <code>InitialState=zero</code> every voltage and current starts at zero and
 t = 0, which is how a start-up from power-on is simulated.</p>
 <p>Initial conditions set the stored energy the run starts with:</p>
 <ul>
+<li><strong>On the schematic</strong>, an <a href="components.html#initc">InitC</a> placed on a wire holds that net at its <code>V</code> while the operating
+point is solved, and releases it at t = 0.</li>
 <li><strong>On the analysis</strong>, <code>IC=&quot;out=5.518&quot;</code> holds net <code>out</code> at 5.518 V while the operating point is solved, and releases it
-at t = 0.</li>
-<li><strong>On a part</strong>, a capacitor's <code>IC</code> is its starting voltage and an inductor's <code>IC</code> its starting current.</li>
+at t = 0. For a net that also has an InitC, this value is the one used.</li>
+<li><strong>On a part</strong>, a capacitor's <code>IC</code> is its starting voltage and an inductor's <code>IC</code> its starting current. Both are in the
+part's parameter editor, blank until you set them.</li>
 </ul>
-<p>Both apply under either <code>InitialState</code>. Their use is to skip a start-up when only the steady state is wanted: the <a href="../examples/buck-converter/index.html">Buck
+<p>All three apply under either <code>InitialState</code>. With ngspice, an inductor's <code>IC</code>, or one on a capacitor between two nets, needs
+<code>InitialState=zero</code>. Their use is to skip a start-up when only the steady state is wanted: the <a href="../examples/buck-converter/index.html">Buck
 Converter</a> example reads the output voltage and the inductor current at the start
 of a switching cycle from a run from rest, and starts a second bench there, steady from its first cycle, in 10 µs
-instead of 200 µs. Setting one of the two alone does not work: the energy left out rings through the filter again.</p>
+instead of 200 µs. Setting only the voltage or only the current does not work: the energy left out rings through the filter again.</p>
 <h2 id="grid">The output grid and the step</h2>
 <p>The engine takes steps of its own size, short where the circuit moves fast, long where it does not, and reports every
 waveform on a uniform grid from <code>Start</code> to <code>Stop</code> at <code>Step</code>, interpolated within each accepted step at the integration's

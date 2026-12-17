@@ -174,6 +174,8 @@ public static class SchematicRead
             if (excludeInstances is not null && excludeInstances.Contains(inst.InstanceName)) continue;
 
             var comp = components.GetValueOrDefault(inst.InstanceName);
+            // A VProbe and an InitC mark a net and stamp nothing: no artwork answers to them.
+            if (comp is not null && ComponentTypeRegistry.AttachesLikeALabel(comp.Symbol)) continue;
             var type = comp is null ? DeviceType.Unknown : DeviceTypes.OfSchematic(comp, model.SchematicDirectory, kitLayoutGenerator);
 
             // R-lvs4-4c. Excluded, and REMEMBERED: their nets are what the boundary is made of.

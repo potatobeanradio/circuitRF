@@ -466,6 +466,10 @@ public static class ComponentTypeRegistry
             Category: ComponentCategory.Terminals,
             SearchTerms: ["VProbe", "V", "voltmeter", "voltage", "probe", "meter", "net name", "label"],
             IsCommon: true),
+        // InitC: a net's initial voltage in a transient run. One pin, placed like a VProbe; stamps nothing.
+        [SymbolKind.InitC]         = new("InitC", "InitC",
+            Category: ComponentCategory.Terminals,
+            SearchTerms: ["InitC", "IC", "initial condition", "initial voltage", "V0", "transient", "start", "uic"]),
         // WSProbe: the stability probe of T. A. Winslow, General Circuit Analysis Using The WSProbe
         // (2023). Electrically an IProbe — a 0 V series short — but its value is the run's `wsp`
         // matrix and every quantity the document derives from it. Instance name (WSP1, WSP2, ...) is
@@ -1071,7 +1075,13 @@ public static class ComponentTypeRegistry
     /// nothing from this: the two move by the same delta, so the pin is still on the wire when the
     /// gesture ends. This governs only the case where they move by DIFFERENT amounts.</para>
     /// </summary>
-    public static bool DetachesFreely(SymbolKind kind) => kind is SymbolKind.VProbe;
+    /// <remarks>An <see cref="SymbolKind.InitC"/> too: it is placed and picked up the same way, and one left on nothing is
+    /// reported at extraction likewise.</remarks>
+    public static bool DetachesFreely(SymbolKind kind) => AttachesLikeALabel(kind);
+
+    /// <summary>The one-pin parts that mark a net and stamp nothing. Their pin joins a wire anywhere along it, as a net label
+    /// does, where a device's pin joins only at a vertex; and one on nothing is reported and left out of the netlist.</summary>
+    public static bool AttachesLikeALabel(SymbolKind kind) => kind is SymbolKind.VProbe or SymbolKind.InitC;
 
     /// <summary>
     /// True when this component type owns a "Num" parameter that must be unique across the WHOLE
@@ -1423,6 +1433,9 @@ public static class ComponentTypeRegistry
           + "instance; there is no second terminal to get the wrong way round, and nothing it can "
           + "short together.",
 
+        SymbolKind.InitC =>
+            "One terminal, at the arrow's tip: the net a transient run starts at V, over ground.",
+
         SymbolKind.WSProbe =>
             "G is the generator-side terminal, L the load-side. ZG looks out of G, ZL out of L; "
           + "swapping them swaps every G/L-labelled output and negates nothing else.",
@@ -1506,6 +1519,7 @@ public static class ComponentTypeRegistry
         // line DOES reach the .cnl and the elaborator -- unlike VAR/MEAS -- but the elaborator turns
         // it into a net-name alias and builds no model, which is what makes it free of the circuit.
         SymbolKind.VProbe        => "VProbe",
+        SymbolKind.InitC         => "InitC",  // likewise: the elaborator records a starting voltage and builds no model
         SymbolKind.Sdd           => "SDD",
         SymbolKind.ZPort         => "Z_Port",
         SymbolKind.Ground        => "GND",
@@ -1712,7 +1726,32 @@ public static class ComponentTypeRegistry
     /// the user can choose, not a typing slip to revert.
     /// </summary>
     public static bool HasEmptyDefault(SymbolKind kind, string parameterName)
-        => DefaultParameters(kind, 2).Any(d => string.Equals(d.Name, parameterName, StringComparison.Ordinal) && d.Expression.Length == 0);
+        => InitialConditionParameter(kind) is { } ic && ic.Name == parameterName
+           || DefaultParameters(kind, 2).Any(d => string.Equals(d.Name, parameterName, StringComparison.Ordinal) && d.Expression.Length == 0);
+
+    /// <summary>
+    /// The starting state a capacitor (volts) or an inductor (amperes) may state for a transient run, or null for a kind that
+    /// stores none. Offered blank by the parameter editor and not among <see cref="DefaultParameters"/>: a placed part carries
+    /// no row for it until its editor is opened. Blank is the absent key, dropped at extraction and drawn nowhere; a set value is drawn only
+    /// when its Show on Schematic box is ticked, which it is not by default.
+    /// </summary>
+    public static DefaultParam? InitialConditionParameter(SymbolKind kind) => kind switch
+    {
+        SymbolKind.Capacitor => new("IC", "", "V", false, UnitDimension.Voltage),
+        SymbolKind.Inductor  => new("IC", "", "A", false, UnitDimension.Current),
+        _ => null,
+    };
+
+    private static string InitialConditionDescription(SymbolKind kind, string parameterName) => (kind, parameterName) switch
+    {
+        (SymbolKind.Capacitor, "IC") => "Initial voltage, pin 1 over pin 2, a transient analysis starts from. Blank: the operating "
+                                      + "point's own. Every other analysis ignores it.",
+        (SymbolKind.Inductor, "IC") => "Initial current, pin 1 to pin 2, a transient analysis starts from. Blank: the operating "
+                                     + "point's own. Every other analysis ignores it.",
+        (SymbolKind.InitC, "V") => "The voltage over ground this net starts a transient analysis at: held while the operating point is "
+                                 + "solved, released at t = 0. Every other analysis ignores it.",
+        _ => "",
+    };
 
     /// <summary>
     /// The parameter a part's noise switch is written as: <c>Noise=no</c> makes it noiseless in the S-parameter noise
@@ -1857,6 +1896,7 @@ public static class ComponentTypeRegistry
          : DeviceNoiseParameterDescription(kind, parameterName) is { Length: > 0 } nzDesc ? nzDesc
          : PhaseNoiseParameterDescription(kind, parameterName) is { Length: > 0 } pnDesc ? pnDesc
          : WaveformParameterDescription(kind, parameterName) is { Length: > 0 } wfDesc ? wfDesc
+         : InitialConditionDescription(kind, parameterName) is { Length: > 0 } icDesc ? icDesc
          : kind is SymbolKind.ComposedFET ? ComposedFetParameterDescription(parameterName)
          : kind is SymbolKind.Deembed ? DeembedParameterDescription(parameterName)
          : kind is SymbolKind.PropagationChannel ? ChannelParameterDescription(parameterName)
@@ -3335,6 +3375,7 @@ public static class ComponentTypeRegistry
             case SymbolKind.Resistor:  return [new("R",   "1", "Ω",   true, UnitDimension.Resistance)];
             case SymbolKind.Inductor:  return [new("L",   "1", "nH",  true, UnitDimension.Inductance)];
             case SymbolKind.Capacitor: return [new("C",   "1", "pF",  true, UnitDimension.Capacitance)];
+            case SymbolKind.InitC:     return [new("V",   "0", "V",   true, UnitDimension.Voltage)];
             // SRLC / PRLC carry all three, all shown: the reason to place one instead of a plain C
             // is that the R and the L are the interesting numbers, so hiding either would defeat it.
             case SymbolKind.Srlc:
@@ -5170,6 +5211,7 @@ public static class ComponentTypeRegistry
             case "IP":     kind = SymbolKind.IProbe;        return true;
             case "VPROBE":
             case "VP":     kind = SymbolKind.VProbe;        return true;
+            case "INITC":  kind = SymbolKind.InitC;         return true;
             case "WSPROBE":
             case "WSP":    kind = SymbolKind.WSProbe;       return true;
             case "OSCPROBE":

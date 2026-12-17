@@ -575,7 +575,7 @@ public static class NetExtractor
         // class; before naming, so the probe's net is the run's net.
         foreach (var comp in model.Components)
         {
-            if (comp.Symbol != SymbolKind.VProbe) continue;
+            if (!ComponentTypeRegistry.AttachesLikeALabel(comp.Symbol)) continue;   // an InitC likewise
             if (comp.Disable is DisableState.Open or DisableState.Short) continue;
             var vdefs = GetEffectivePortDefs(model, comp, cellRefResolutions);
             if (vdefs.Count == 0 || comp.IsPortDetached(vdefs[0].PortIndex)) continue;
@@ -660,6 +660,11 @@ public static class NetExtractor
             {
                 conflicts.Add(
                     $"VProbe {comp.InstanceName} is not connected and will not report any results.");
+                continue;
+            }
+            if (comp.Symbol == SymbolKind.InitC && !IsVProbeConnected(model, comp, uf, QK, cellRefResolutions))
+            {
+                conflicts.Add($"InitC {comp.InstanceName} is not connected and sets no initial voltage.");
                 continue;
             }
 
@@ -2606,7 +2611,7 @@ public static class NetExtractor
 
         private static readonly HashSet<string> ReservedInstanceTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "V", "SDD", "Z_Port", "Tuner", "Pin", "VProbe", ExtDeviceReference,
+            "V", "SDD", "Z_Port", "Tuner", "Pin", "VProbe", "InitC", ExtDeviceReference,
         };
 
         /// <summary>Library name → cell key, for every cell named during this extraction.</summary>
@@ -3309,7 +3314,7 @@ public static class NetExtractor
         foreach (var other in model.Components)
         {
             if (ReferenceEquals(other, probe))     continue;
-            if (other.Symbol == SymbolKind.VProbe) continue;
+            if (ComponentTypeRegistry.AttachesLikeALabel(other.Symbol)) continue;
             if (other.Disable is DisableState.Open) continue;
             foreach (var d in GetEffectivePortDefs(model, other, cellRefResolutions))
             {
@@ -3762,6 +3767,8 @@ public static class NetExtractor
                           && string.IsNullOrWhiteSpace(comp.Parameters.FirstOrDefault(q => q.Name == "NF")?.Expression)))
             // A source's phase-noise mask (brief NZ-7) is placed blank and dropped the same way.
             .Where(p => !(p.Name is "PhaseNoise" or "PhaseNoiseFloor" && string.IsNullOrWhiteSpace(p.Expression)))
+            // A capacitor's or inductor's IC is offered blank (no starting value) and dropped likewise, as is an InitC's cleared V.
+            .Where(p => !comp.IsBlankInitialCondition(p) && !(comp.Symbol == SymbolKind.InitC && string.IsNullOrWhiteSpace(p.Expression)))
             // A Phased Antenna Array's Level, Off and Z0 are placed blank (blank = follow the record, none off) and dropped likewise.
             .Where(p => !(comp.Symbol == SymbolKind.PhasedArray && string.IsNullOrWhiteSpace(p.Expression)))
             .Select(p =>

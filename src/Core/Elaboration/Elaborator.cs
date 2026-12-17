@@ -48,6 +48,10 @@ public sealed partial class Elaborator
     /// </summary>
     private readonly List<(string Path, string Net)> _voltageProbes = [];
 
+    /// <summary>Every <c>InitC</c>, as (its instance path, its net, its voltage). Resolved after the walk for the reason
+    /// <see cref="_voltageProbes"/> is: it must never mint the net it names.</summary>
+    private readonly List<(string Path, string Net, double Volts)> _initialVoltages = [];
+
     /// <summary>
     /// The netlist's user-defined expression functions, kept for models that evaluate at stamp time.
     /// Held per-Elaborator rather than globally so two designs open at once cannot see each other's.
@@ -158,6 +162,7 @@ public sealed partial class Elaborator
         foreach (var fn in _functions)
             _evaluator.RegisterFunction(fn);
         _voltageProbes.Clear();
+        _initialVoltages.Clear();
         // A trial's draws ride on the bench (TestBench.StatisticalDraws), so an engine's own re-elaboration of
         // it draws the same values; one set on this elaborator wins.
         _evaluator.Statistics ??= tb.StatisticalDraws;
@@ -237,6 +242,7 @@ public sealed partial class Elaborator
 
         // Voltage probes, now that every net that exists has a name and an index.
         RegisterVoltageProbes(netlist);
+        RegisterInitialVoltages(netlist);
 
         // Populate ResolvedGlobals — used by the HB engine to resolve analysis directives
         // and re-evaluate sweep-dependent expressions at each sweep step.
@@ -1011,6 +1017,23 @@ public sealed partial class Elaborator
                         $"VProbe '{childPath}' names no net and will not report any results.");
                 else
                     _voltageProbes.Add((childPath, ResolveNet(inst.NetBindings[0])));
+                continue;
+            }
+
+            // InitC: a net's starting voltage for a transient run. Recorded, never stamped, for the same reason.
+            if (inst.Reference.Equals("InitC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (inst.NetBindings.Count == 0 || inst.Overrides.FirstOrDefault(o => o.Name == "V") is not { } volts)
+                {
+                    netlist.AddWarning(InitialConditionDiagnostics.StatesNothing(childPath, inst.NetBindings.Count == 0 ? "net" : "V").Render());
+                    continue;
+                }
+                var value = EvalOverride(inst, volts, currentScope);
+                double v = value.Kind == ValueKind.Real ? value.AsReal()
+                         : value.Kind == ValueKind.Complex && value.AsComplex().Imaginary == 0 ? value.AsComplex().Real : double.NaN;
+                if (!double.IsFinite(v))
+                    throw new InvalidOperationException(InitialConditionDiagnostics.NotAVoltage(childPath).Render());
+                _initialVoltages.Add((childPath, ResolveNet(inst.NetBindings[0]), v));
                 continue;
             }
 
@@ -3552,6 +3575,20 @@ public sealed partial class Elaborator
             netlist.Nodes.LabeledNames.Add(path);
             if (namesItsOwnNet) continue;
             netlist.Nodes.AddAlias(path, node);
+        }
+    }
+
+    /// <summary>Records every <c>InitC</c> whose net exists. One on ground, or on a net nothing else reaches, is a warning.</summary>
+    private void RegisterInitialVoltages(ElaboratedNetlist netlist)
+    {
+        foreach (var (path, net, volts) in _initialVoltages)
+        {
+            if (!netlist.Nodes.TryGetIndex(net, out int node))
+                netlist.AddWarning(InitialConditionDiagnostics.UnreachedNet(path, net).Render());
+            else if (node == 0)
+                netlist.AddWarning(InitialConditionDiagnostics.OnGround(path).Render());
+            else
+                netlist.InitialVoltages.Add(new InitialVoltage(path, node, volts));
         }
     }
 

@@ -90,6 +90,7 @@ public static class BuiltInSymbols
     private static readonly Symbol _pin          = BuildPin();
     private static readonly Symbol _iprobe       = BuildIProbe();
     private static readonly Symbol _vprobe       = BuildVProbe();
+    private static readonly Symbol _initc        = BuildInitC();
     private static readonly Symbol _wsprobe      = BuildWSProbe();
     private static readonly Symbol _oscprobe     = BuildOscProbe();
     private static readonly Symbol _var          = BuildVar();
@@ -374,6 +375,7 @@ public static class BuiltInSymbols
             case SymbolKind.Pin:        return _pin;
             case SymbolKind.IProbe:     return _iprobe;
             case SymbolKind.VProbe:     return _vprobe;
+            case SymbolKind.InitC:      return _initc;
             case SymbolKind.WSProbe:    return _wsprobe;
             case SymbolKind.OscProbe:   return _oscprobe;
             case SymbolKind.Var:        return _var;
@@ -1458,6 +1460,15 @@ public static class BuiltInSymbols
         L(-65, 30, -89, 79),                                            // shaft: ring edge -> head
         Poly(true, -100, 100, -96, 75, -82, 82),                        // arrowhead, tip AT the pin
     ], SymbolKind.VProbe);
+
+    // InitC: the VProbe's dial and arrow, reading V₀. One string, not a V and a small 0, so a rotated part still reads V₀.
+    private static Symbol BuildInitC() => Sym([
+        Circ(-50, 0, 34, filled: false, tier: SymbolStrokeTier.Thick),
+        Circ(-50, 0, 26, filled: false, tier: SymbolStrokeTier.Thin),
+        Txt("V₀", -50, 0, fontSize: 32),
+        L(-65, 30, -89, 79),
+        Poly(true, -100, 100, -96, 75, -82, 82),
+    ], SymbolKind.InitC);
 
     // ── WSProbe — the stability probe (Winslow 2023, Fig. 15) ────────────────
     //

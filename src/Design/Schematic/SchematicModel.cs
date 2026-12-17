@@ -47,6 +47,14 @@ public enum SymbolKind
     VProbe,
 
     /// <summary>
+    /// A net's initial voltage for transient analyses — one pin, placed on a wire as a <see cref="VProbe"/> is (engine
+    /// "InitC", a sentinel: no <c>ComponentModelFactory</c> entry exists). The elaborator records its <c>V</c> in
+    /// <c>ElaboratedNetlist.InitialVoltages</c> and builds no model, so every other analysis is unchanged by it. It does not
+    /// name its net. The same net stated in the transient analysis's own <c>IC</c> takes that value instead.
+    /// </summary>
+    InitC,
+
+    /// <summary>
     /// The WSProbe — T. A. Winslow, <i>General Circuit Analysis Using The WSProbe</i> (2023),
     /// Fig. 15/16 (engine "WSProbe", <see cref="CircuitRF.Core.Devices.WSProbeModel"/>).
     ///

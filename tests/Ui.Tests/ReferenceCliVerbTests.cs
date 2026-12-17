@@ -368,7 +368,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     [Fact]
     public void EveryDrawnTypeTheEngineCannotBuild_IsReportedAsSuch()
     {
-        string[] expected = ["GND", "MEAS", "Pin", "SpiceModel", "VAR", "VProbe"];
+        string[] expected = ["GND", "InitC", "MEAS", "Pin", "SpiceModel", "VAR", "VProbe"];
 
         var measured = Enum.GetValues<SymbolKind>()
             .Where(k => !LibraryCatalog.InternalOnlyKinds.Contains(k))
