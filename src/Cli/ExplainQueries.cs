@@ -644,7 +644,7 @@ internal static class ExplainQueries
             string? resolvedTo = r.State switch
             {
                 FootprintCatalog.FootprintState.BuiltIn =>
-                    $"{r.Case!.Display}, {DensityVariant.Label(r.Density)} — generated",
+                    $"{r.BuiltIn!.BodyDisplay}, {DensityVariant.Label(r.Density)} — generated",
                 FootprintCatalog.FootprintState.Cell => r.ResolvedPath,
                 _ => null,
             };
@@ -655,7 +655,7 @@ internal static class ExplainQueries
                 r.State == FootprintCatalog.FootprintState.BuiltIn
                     ? techName ?? "nothing resolved: no workspace default"
                     : null,
-                r.Refusal));
+                r.Refusal, r.PortCount));
         }
 
         walks.Add(new ResolutionStepJson(

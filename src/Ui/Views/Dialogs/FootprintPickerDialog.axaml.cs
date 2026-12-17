@@ -27,7 +27,7 @@ public partial class FootprintPickerDialog : Window
         // Every row reads its metric twin and its millimetres (the series overview's §1e): 0201
         // imperial is 0.60 x 0.30 mm and 0201 METRIC is 0.25 x 0.125 mm — a 2.4x error with nothing
         // to notice it by, so the twin is part of the row, not a tooltip.
-        CaseList.ItemsSource = LayoutEditorViewModel.FootprintCases.Select(c => c.Display).ToList();
+        CaseList.ItemsSource = LayoutEditorViewModel.BuiltInFootprints.Select(r => r.BodyDisplay).ToList();
         CaseList.SelectedIndex = IndexOfDefaultCase();
 
         DensityCombo.ItemsSource = ViewModels.ParameterEditorViewModel.FootprintDensityOptions;
@@ -40,7 +40,7 @@ public partial class FootprintPickerDialog : Window
 
     private static int IndexOfDefaultCase()
     {
-        var cases = LayoutEditorViewModel.FootprintCases;
+        var cases = LayoutEditorViewModel.BuiltInFootprints;
         for (int i = 0; i < cases.Count; i++)
             if (cases[i].Code == FootprintDefaults.DefaultCaseCode) return i;
         return 0;
@@ -49,10 +49,11 @@ public partial class FootprintPickerDialog : Window
     private void Accept()
     {
         int index = CaseList.SelectedIndex;
-        if ((uint)index >= (uint)LayoutEditorViewModel.FootprintCases.Count) return;
+        if ((uint)index >= (uint)LayoutEditorViewModel.BuiltInFootprints.Count) return;
 
-        Close(FootprintRef.For(
-            LayoutEditorViewModel.FootprintCases[index],
-            DensityCombo.SelectedIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal }));
+        Close(LayoutEditorViewModel.BuiltInFootprints[index] with
+        {
+            Density = DensityCombo.SelectedIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal },
+        });
     }
 }

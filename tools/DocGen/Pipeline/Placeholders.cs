@@ -197,13 +197,14 @@ public sealed class Placeholders
             // should re-type into a page, and the imperial/metric twin is the column that stops a
             // reader taking a code the other way (brief-footprint-0 §1e).
             ["footprints"]           => DocTables.FootprintCases(),
+            ["packages"]             => DocTables.FootprintPackages(),
             // The Optimizer's algorithm menu, from the registry the menu itself reads (TO-12).
             ["optimizers"]           => DocTables.Optimizers(),
             // The propagation registry (brief PCH-12): every model, and each one's parameters or the added losses.
             ["propagation-models"]   => DocTables.PropagationModels(),
             ["propagation", var m]   => DocTables.PropagationParameters(m),
             _ => throw new InvalidOperationException(
-                    $"unknown table '{spec}'. Supported: components, components/<SymbolKind>, footprints, optimizers, "
+                    $"unknown table '{spec}'. Supported: components, components/<SymbolKind>, footprints, packages, optimizers, "
                   + "propagation-models, propagation/<model or losses>."),
         };
     }

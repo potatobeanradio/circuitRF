@@ -32,7 +32,7 @@ public enum FootprintSection
     /// <summary>No artwork. Always the first row.</summary>
     None,
 
-    /// <summary>One of the case sizes <see cref="SmtCaseTable"/> generates.</summary>
+    /// <summary>One of the case sizes and packages circuitRF generates (<see cref="FootprintRef.All"/>).</summary>
     BuiltIn,
 
     /// <summary>A layout view of a cell already in this workspace — including every part
@@ -71,7 +71,8 @@ public sealed record FootprintChoice(
     string? ViewFile = null,
     string? Variant = null,
     bool IsPrimaryView = true,
-    string? NotPlaceable = null);
+    string? NotPlaceable = null,
+    FootprintRef? BuiltIn = null);
 
 /// <summary>One layout view of one cell in the workspace — the raw result of the walk, before it is
 /// filtered by pad count and turned into rows.</summary>
@@ -81,7 +82,11 @@ public sealed record FootprintCellView(
     string ViewFile,
     string Variant,
     bool IsPrimary,
-    int PadCount);
+    int PadCount)
+{
+    /// <summary>How many ports a part on it has: <see cref="PadCount"/>, less where pads share a port.</summary>
+    public int PortCount { get; init; } = PadCount;
+}
 
 /// <summary>
 /// The rows, and whether the walk that produced them saw everything.
@@ -125,7 +130,7 @@ public static class FootprintCatalog
     /// about. Keyed by mtime rather than invalidated, so an edited view is re-read and an untouched
     /// one never is.
     /// </remarks>
-    private static readonly Dictionary<(string Path, DateTime Mtime), int> _pads = new();
+    private static readonly Dictionary<(string Path, DateTime Mtime), (int Pads, int Ports)> _pads = new();
 
     private static readonly object _lock = new();
 
@@ -159,19 +164,23 @@ public static class FootprintCatalog
     /// one component may have.</para>
     /// </param>
     public static FootprintCatalogResult Build(
-        string? workspaceRoot, string? referenceDir, int portCount, int maxDepth = DefaultDepth)
+        string? workspaceRoot, string? referenceDir, int portCount, int maxDepth = DefaultDepth, bool sharedPads = false)
     {
         var rows = new List<FootprintChoice>();
         rows.Add(new FootprintChoice(FootprintSection.None, null, NoneRow, -1));
 
-        // Built-ins: one row per case, at the density the caller's own density control carries. Two
-        // pads on every one of them — SmtCaseTable holds two-terminal parts only (chips, moulded
-        // tantalums, two-pad crystals and the wire jumper), which is brief 1 §8's scope.
-        if (portCount <= 0 || portCount == BuiltInPadCount)
-            foreach (var c in SmtCaseTable.All)
+        // Built-ins: one row per case size and per package, at the density the caller's own density
+        // control carries, under the same pad-count rule as a workspace cell.
+        foreach (var r in FootprintRef.All)
+            if (portCount <= 0 || portCount == r.PadCount)
                 rows.Add(new FootprintChoice(
-                    FootprintSection.BuiltIn, FootprintRef.For(c).ToString(), c.Display,
-                    BuiltInPadCount, Case: c));
+                    FootprintSection.BuiltIn, r.ToString(), r.BodyDisplay, r.PadCount, Case: r.Case, BuiltIn: r));
+
+        if (sharedPads && portCount > 0)
+            foreach (var r in FootprintRef.All)
+                if (r.Package is not null && r.PadCount > portCount)
+                    rows.Add(new FootprintChoice(
+                        FootprintSection.BuiltIn, r.ToString(), r.BodyDisplay, r.PadCount, BuiltIn: r));
 
         bool stoppedShort = false;
         string? note = null;
@@ -183,7 +192,7 @@ public static class FootprintCatalog
 
             foreach (var v in views)
             {
-                if (portCount > 0 && v.PadCount != portCount) continue;
+                if (portCount > 0 && v.PortCount != portCount) continue;
                 if (StoredReferenceFor(referenceDir, v) is not { } reference) continue;
 
                 rows.Add(new FootprintChoice(
@@ -201,11 +210,6 @@ public static class FootprintCatalog
         rows.Add(new FootprintChoice(FootprintSection.Custom, null, CustomRow, -1));
         return new FootprintCatalogResult(rows, stoppedShort, note);
     }
-
-    /// <summary>Every built-in land pattern has two pads: <see cref="SmtCaseTable"/> holds
-    /// two-terminal parts only, and <see cref="ChipLandPatternGenerator"/> emits pin "1" and pin
-    /// "2". Named rather than written as <c>2</c> in three places.</summary>
-    public const int BuiltInPadCount = 2;
 
     /// <summary>The <b>None</b> row's text — index 0, always.</summary>
     public const string NoneRow = "None";
@@ -343,7 +347,7 @@ public static class FootprintCatalog
         {
             string name = Path.GetFileName(file);
 
-            int pads = PadsOfCached(file);
+            var (pads, ports) = PadsOfCached(file);
             if (pads < 0) continue;   // an unreadable view is `check`'s finding, not a picker's
 
             // The view's own density suffix, read through the one vocabulary (R-fp4-2c) so an
@@ -356,7 +360,7 @@ public static class FootprintCatalog
 
             found.Add(new FootprintCellView(
                 cellName, cellDir, name, variant,
-                string.Equals(primary, name, StringComparison.OrdinalIgnoreCase), pads));
+                string.Equals(primary, name, StringComparison.OrdinalIgnoreCase), pads) { PortCount = ports });
         }
     }
 
@@ -467,7 +471,12 @@ public static class FootprintCatalog
         SmtCase? Case = null,
         DensityLevel Density = DensityLevel.Nominal,
         string? ResolvedPath = null,
-        string? Refusal = null);
+        string? Refusal = null,
+        FootprintRef? BuiltIn = null)
+    {
+        /// <summary>How many ports a part on it has: <see cref="PadCount"/>, less where pads share a port.</summary>
+        public int PortCount { get; init; } = PadCount;
+    }
 
     /// <summary>
     /// Resolves one stored <c>Footprint</c> against <paramref name="referenceDir"/> — the same walk
@@ -491,7 +500,8 @@ public static class FootprintCatalog
                 s, FootprintState.BuiltIn,
                 "the built-in case table, because the value starts with 'smt:' — generated on demand, " +
                 "not read from a file",
-                BuiltInPadCount, Case: parsed!.Case, Density: parsed.Density);
+                parsed!.PadCount, Case: parsed.Case, Density: parsed.Density, BuiltIn: parsed)
+                { PortCount = parsed.PortCount };
         }
 
         string walk = referenceDir is { Length: > 0 }
@@ -517,7 +527,7 @@ public static class FootprintCatalog
                     s, FootprintState.Unresolved, walk, -1, ResolvedPath: resolved,
                     Refusal: $"footprint '{s}' not found.");
 
-            int pads = PadsOf(resolved);
+            var (pads, ports) = PadsOf(resolved);
             string owningCell = Path.GetDirectoryName(Path.GetDirectoryName(resolved) ?? "") ?? "";
             string? primary = null;
             try { primary = CellFolder.ResolvePrimary(owningCell, ViewType.Layout).ResolvedName; }
@@ -529,7 +539,7 @@ public static class FootprintCatalog
                   "instance draws the primary.";
 
             return new FootprintResolution(
-                s, FootprintState.Cell, walk, pads, ResolvedPath: resolved, Refusal: notPrimary);
+                s, FootprintState.Cell, walk, pads, ResolvedPath: resolved, Refusal: notPrimary) { PortCount = ports };
         }
 
         if (!Directory.Exists(resolved))
@@ -547,30 +557,32 @@ public static class FootprintCatalog
                 Refusal: $"footprint '{s}' has no layout view.");
 
         string viewPath = Path.Combine(CellFolder.SubFolderPath(resolved, ViewType.Layout), res.ResolvedName!);
+        var (padCount, portCount) = PadsOf(viewPath);
         return new FootprintResolution(
-            s, FootprintState.Cell, walk, PadsOf(viewPath), ResolvedPath: viewPath);
+            s, FootprintState.Cell, walk, padCount, ResolvedPath: viewPath) { PortCount = portCount };
     }
 
-    private static int PadsOf(string clayPath)
+    /// <summary>A layout's pads, and the ports they are: fewer where several pads share one.</summary>
+    private static (int Pads, int Ports) PadsOf(string clayPath)
     {
-        try { return LayoutPersistence.LoadFromFile(clayPath).Pins.Count; }
-        catch { return -1; }
+        try { var pins = LayoutPersistence.LoadFromFile(clayPath).Pins; return (pins.Count, SchematicLayoutOrientation.TerminalCount(pins)); }
+        catch { return (-1, -1); }
     }
 
     /// <summary>The same, memoised by path and mtime — the walk's own reader. <c>-1</c> is not
     /// cached: an unreadable file is asked again immediately, for <c>CellStat</c>'s reason (a share
     /// that blinks must not fill a picker with absences that persist after it recovers).</summary>
-    private static int PadsOfCached(string clayPath)
+    private static (int Pads, int Ports) PadsOfCached(string clayPath)
     {
         DateTime mtime;
         try { mtime = File.GetLastWriteTimeUtc(clayPath); }
-        catch { return -1; }
+        catch { return (-1, -1); }
 
         var key = (clayPath, mtime);
-        lock (_lock) if (_pads.TryGetValue(key, out int hit)) return hit;
+        lock (_lock) if (_pads.TryGetValue(key, out var hit)) return hit;
 
-        int pads = PadsOf(clayPath);
-        if (pads >= 0) lock (_lock) _pads[key] = pads;
+        var pads = PadsOf(clayPath);
+        if (pads.Pads >= 0) lock (_lock) _pads[key] = pads;
         return pads;
     }
 

@@ -356,6 +356,10 @@ public static class PlacedPins
         // ever said VDD.
         if (portCount == 0) return idx;
 
+        // Pads that share ports are named by the port's own number, so the number is the answer.
+        if (SchematicLayoutOrientation.SharedPads(pins) is { } shared && shared.Max() == portCount)
+            return [.. shared.Select(t => t - 1)];
+
         // R-ab1-4a. By NAME first — ordinal, case-insensitive, the comparison PdnMountingLoop already
         // uses for refdes and net.
         int hits = 0;

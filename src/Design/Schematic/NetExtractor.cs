@@ -3771,6 +3771,8 @@ public static class NetExtractor
             .Where(p => !comp.IsBlankInitialCondition(p) && !(comp.Symbol == SymbolKind.InitC && string.IsNullOrWhiteSpace(p.Expression)))
             // A Phased Antenna Array's Level, Off and Z0 are placed blank (blank = follow the record, none off) and dropped likewise.
             .Where(p => !(comp.Symbol == SymbolKind.PhasedArray && string.IsNullOrWhiteSpace(p.Expression)))
+            // A package's L and C are placed blank (blank = the type's own estimate) and dropped likewise.
+            .Where(p => !(comp.Symbol == SymbolKind.Package && string.IsNullOrWhiteSpace(p.Expression)))
             .Select(p =>
             {
                 var unit = UnitNormalizer.ToEngineUnit(p.Unit);

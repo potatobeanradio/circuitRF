@@ -1468,6 +1468,15 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// index 1. Kept rather than re-derived so the two handlers below cannot disagree about it.</summary>
     private bool _instanceFootprintHasCurrentRow;
 
+    /// <summary>The land patterns the rows offer, in row order.</summary>
+    private IReadOnlyList<FootprintRef> _instanceFootprintChoices = [];
+
+    /// <summary>What one placed instance may be re-pointed to: the patterns with as many pads as the one it has, so its pins stay
+    /// what they are, and the two-terminal cases for an instance that is not a built-in pattern.</summary>
+    private static IReadOnlyList<FootprintRef> FootprintChoicesFor(FootprintRef? current)
+        => [.. LayoutEditorViewModel.BuiltInFootprints.Where(r => current is null ? r.Case is not null : r.PadCount == current.PadCount)
+                                                  .Select(r => r.WithPadsOf(current))];
+
     // A PICK IS APPLIED AFTER THE COMBOBOX HAS FINISHED SELECTING (field report, 2026-09-27: the layout
     // crashed opening a dropdown after footprints had been changed). These two handlers run INSIDE the
     // ComboBox's own two-way SelectedIndex write-back, and applying the pick there re-points the instance,
@@ -1500,22 +1509,24 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         // selection that changed before the post ran drops the pick rather than re-pointing another part.
         var vm = _vm;
         bool hadCurrentRow = _instanceFootprintHasCurrentRow;
+        var choices = _instanceFootprintChoices;
         var target = SingleSelectedInstance;
         PostToUi(() =>
         {
             if (!ReferenceEquals(vm, _vm) || target is null || !ReferenceEquals(target, SingleSelectedInstance)) return;
-            ApplyInstanceFootprint(rowIndex, densityIndex, hadCurrentRow);
+            ApplyInstanceFootprint(rowIndex, densityIndex, hadCurrentRow, choices);
         });
     }
 
-    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, bool hadCurrentRow)
+    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, bool hadCurrentRow, IReadOnlyList<FootprintRef> choices)
     {
         int caseIndex = hadCurrentRow ? rowIndex - 1 : rowIndex;
-        if ((uint)caseIndex >= (uint)LayoutEditorViewModel.FootprintCases.Count) return;
+        if ((uint)caseIndex >= (uint)choices.Count) return;
 
-        var reference = FootprintRef.For(
-            LayoutEditorViewModel.FootprintCases[caseIndex],
-            densityIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal });
+        var reference = choices[caseIndex] with
+        {
+            Density = densityIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal },
+        };
 
         SelectPinned();
         _vm!.RetargetSelectedInstanceToFootprint(reference);
@@ -1543,7 +1554,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         _instanceFootprintHasCurrentRow = current is null;
 
-        var rows = new List<string>(LayoutEditorViewModel.FootprintCases.Count + 1);
+        _instanceFootprintChoices = FootprintChoicesFor(current);
+        var rows = new List<string>(_instanceFootprintChoices.Count + 1);
         if (_instanceFootprintHasCurrentRow)
         {
             string name = inst.CellRef is { Length: > 0 } r
@@ -1551,7 +1563,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
                 : "(no cell)";
             rows.Add(name);
         }
-        foreach (var c in LayoutEditorViewModel.FootprintCases) rows.Add(c.Display);
+        foreach (var r in _instanceFootprintChoices) rows.Add(r.BodyDisplay);
 
         // Rebuilt only when the rows actually differ. This runs on every frame of a move drag, and a
         // Clear-and-refill of a ComboBox's ItemsSource recycles every one of its item containers — the
@@ -1564,8 +1576,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         int index = 0;
         if (current is not null)
-            for (int i = 0; i < LayoutEditorViewModel.FootprintCases.Count; i++)
-                if (string.Equals(LayoutEditorViewModel.FootprintCases[i].Code, current.Case.Code,
+            for (int i = 0; i < _instanceFootprintChoices.Count; i++)
+                if (string.Equals(_instanceFootprintChoices[i].Code, current.Code,
                                   System.StringComparison.OrdinalIgnoreCase))
                 { index = i; break; }
 

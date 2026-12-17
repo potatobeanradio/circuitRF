@@ -175,9 +175,12 @@ public static class PlacementOverlaps
                 var cellPins = CellPins.Resolve(cell, technology);
                 for (int k = 1; k <= nets.Count; k++)
                 {
-                    if (nets[k - 1] is not { Length: > 0 } net || SchematicLayoutOrientation.CellPinFor(k, cellPins) is not { } pin) continue;
-                    var (x, y) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
-                    pins.Add((x, y, pin.Layer, net));
+                    if (nets[k - 1] is not { Length: > 0 } net) continue;
+                    foreach (var pin in SchematicLayoutOrientation.CellPinsFor(k, cellPins))
+                    {
+                        var (x, y) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
+                        pins.Add((x, y, pin.Layer, net));
+                    }
                 }
                 partNets[i] = pins.Select(p => p.Net).ToHashSet(StringComparer.Ordinal);
             }

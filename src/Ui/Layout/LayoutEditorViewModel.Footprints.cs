@@ -145,10 +145,10 @@ public sealed partial class LayoutEditorViewModel
         }
     }
 
-    /// <summary>Every built-in land pattern, in table order, each reading its metric twin and its
+    /// <summary>Every built-in land pattern, in table order (the case sizes, then the packages), a case reading its metric twin and its
     /// millimetres — the overview's §1e spelling, which is not decoration: <c>0201</c> imperial and
     /// <c>0201</c> metric are two real case sizes differing by 2.4x.</summary>
-    public static IReadOnlyList<SmtCase> FootprintCases => SmtCaseTable.All;
+    public static IReadOnlyList<FootprintRef> BuiltInFootprints => FootprintRef.All;
 
     private string? ResolveFootprintCellRef(FootprintRef reference)
         => ResolvePCellCellRef(reference.ToString(), new Dictionary<string, PCellValue>());

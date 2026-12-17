@@ -561,6 +561,11 @@ public static class ComponentTypeRegistry
         // ComponentCategory.Other, per the brief's own instruction not to invent a category for one
         // component. It is neither a data file (the `.wBond` is a design, not measured data) nor a
         // lumped element, and a "Packaging" category with a single member reads as an oversight.
+        // A device package: its leads between the board and the bond wires, and its land pattern. Beside the wire it is used with.
+        [SymbolKind.Package]       = new("Package", "PKG",
+            Category: ComponentCategory.Other,
+            SearchTerms: ["Package", "lead frame", "leadframe", "QFN", "DFN", "SOIC", "SOT", "TO-248", "TO-270", "TO-272",
+                          "TO-288", "OM-1230", "ceramic", "air cavity", "overmold", "flange", "exposed pad", "footprint"]),
         [SymbolKind.WBond]         = new("wBond", "W",
             Category: ComponentCategory.Other,
             SearchTerms: ["wBond", "wirebond", "wire bond", "bondwire", "bond wire", "wire",
@@ -1150,6 +1155,8 @@ public static class ComponentTypeRegistry
         SymbolKind.Mlad                                      => "Sections",
         // Drawn metal: one pin per PinX[k] row, k = 1, 2, … to the first missing one (MShapeModel.PinCountOf).
         SymbolKind.MShape                                    => "PinX[k]",
+        // Two pins per lead and for the pad, outside and inside: the package type says how many.
+        SymbolKind.Package                                   => CircuitRF.Core.Devices.PackageModel.PackageParameter,
         _                                                    => null,
     };
 
@@ -1195,6 +1202,10 @@ public static class ComponentTypeRegistry
         SymbolKind.MCLineN =>
             "Terminals 1 to N are the strips' near ends, top strip first, and N + 1 to 2N their far ends, so strip k "
           + "runs from terminal k to terminal N + k and N sets how many there are.",
+
+        SymbolKind.Package =>
+            "The outside of every lead in pin order, then the exposed pad or flange: the board's side. Then the inside of each in the "
+          + "same order, named with an i (1i, 2i, G1i): where the bond wires land.",
 
         SymbolKind.Atten or SymbolKind.Filter or SymbolKind.Delay or SymbolKind.PhaseShifter =>
             "The two terminals are interchangeable — this block is symmetric, and its parameters "
@@ -1566,6 +1577,7 @@ public static class ComponentTypeRegistry
         SymbolKind.ViaGnd        => "VIAGND",
         SymbolKind.TestPad       => "TESTPAD",
         SymbolKind.GsgPad        => "GSGPAD",
+        SymbolKind.Package       => CircuitRF.Core.Devices.PackageModel.TypeName,
         SymbolKind.Mwpd          => ComponentModelFactory.WilkinsonTypeName,
         SymbolKind.Mblc          => ComponentModelFactory.BranchLineTypeName,
         SymbolKind.Mrrc          => ComponentModelFactory.RatRaceTypeName,
@@ -2213,6 +2225,14 @@ public static class ComponentTypeRegistry
         (SymbolKind.Mrpad, "SignalLayer") => "The conductor the interconnect is on. Empty: the technology's top conductor.",
         (SymbolKind.Mrpad, "GroundReference") => "The plane under it. Empty: the nearest ground-designated conductor below the "
                                                + "signal layer.",
+        (SymbolKind.Package, "Package") => "The package type. Its leads, its symbol and its land pattern follow it.",
+        (SymbolKind.Package, "Density") => "Land size on the board: Nominal, Most or Least solder.",
+        (SymbolKind.Package, "L") => "Inductance of every lead. Empty: estimated from each lead's size.",
+        (SymbolKind.Package, "C") => "Capacitance of every lead to the pad. Empty: estimated.",
+        (SymbolKind.Package, var p) when p.StartsWith("L[", StringComparison.Ordinal) =>
+            "This pin's own inductance, by pin number. Empty: estimated.",
+        (SymbolKind.Package, var p) when p.StartsWith("C[", StringComparison.Ordinal) =>
+            "This lead's own capacitance to the pad, by pin number. Empty: estimated.",
         (SymbolKind.GsgPad, "W") => "Width of the line leaving the signal pad. Placed: the 50 Ω width on the technology.",
         (SymbolKind.GsgPad, "L") => "Length of the line, from the signal pad's edge to terminal 2.",
         (SymbolKind.GsgPad, "Pitch") => "Probe pitch: centre of the signal pad to the centre of each ground pad. The probe's, "
@@ -2413,6 +2433,10 @@ public static class ComponentTypeRegistry
             "MTEE, MLIN and MBEND, the interconnect the layout draws, stamped together; the resistors are the parts on its "
           + "sites. MTEE's closed forms are calibrated at εr 9.9 and say so on any other board. The site values are the "
           + "matched pads' closed forms, exact with the interconnect left out.",
+        SymbolKind.Package =>
+            "AN ESTIMATE, from typical dimensions. Each lead is a series L (and 1 mΩ) with its C to the pad or flange, half at each "
+          + "end; a package with no pad has no C until one is stated. No coupling between leads. Set L and C from a measurement "
+          + "or an EM solve where it matters.",
         SymbolKind.GsgPad =>
             "MLIN, twice: half the signal pad (PadW wide, PadL/2 long, from the tip to its edge), then the line, "
           + "cascaded, with MLIN's validity. The ground pads are ideal ground at the probe's reference plane; their "
@@ -5076,6 +5100,12 @@ public static class ComponentTypeRegistry
                         new("C",    "1",   "pF", false, UnitDimension.Capacitance),
                         new("G",    "0.5", "mm", false, UnitDimension.Length),
                         .. SignalGroundLayerParams];
+            // L and C are blank: the type's own estimate, lead by lead.
+            case SymbolKind.Package:
+                return [new(CircuitRF.Core.Devices.PackageModel.PackageParameter, PackageTypes.DefaultName, "", true, UnitDimension.None),
+                        new(CircuitRF.Core.Devices.PackageModel.DensityParameter, "Nominal", "", false, UnitDimension.None),
+                        new("L", "", "nH", false, UnitDimension.Inductance),
+                        new("C", "", "pF", false, UnitDimension.Capacitance)];
             case SymbolKind.GsgPad:
                 return [new("W",     "2.9", "mm", true, UnitDimension.Length),
                         new("L",     "100", "µm", true, UnitDimension.Length),
@@ -5253,6 +5283,8 @@ public static class ComponentTypeRegistry
             case "VIA":      kind = SymbolKind.Via;          return true;
             case "VIAGND":   kind = SymbolKind.ViaGnd;       return true;
             case "TESTPAD":  kind = SymbolKind.TestPad;      return true;
+            case "PACKAGE":
+            case "PKG":      kind = SymbolKind.Package;      return true;
             case "GSGPAD":
             case "GSG":      kind = SymbolKind.GsgPad;       return true;
             case "MWPD":
@@ -5483,6 +5515,16 @@ public static class ComponentTypeRegistry
             FirstAddIndex:   1,
             SkipIndices:     null),
 
+        // Package: one pin's own L and C, blank until typed; "+" adds the next pin's.
+        SymbolKind.Package => new IndexedParamGroup(
+            NameFormats:     ["L[{0}]", "C[{0}]"],
+            DefaultUnits:    ["nH", "pF"],
+            ShowOnSchematic: [false, false],
+            Dimensions:      [UnitDimension.Inductance, UnitDimension.Capacitance],
+            FirstAddIndex:   1,
+            SkipIndices:     null,
+            DefaultExpressions: ["", ""]),
+
         // MSHAPE: its vertices, X[i]/Y[i] in um; "+" adds the next one. The first two stay, as a path needs them.
         SymbolKind.MShape => new IndexedParamGroup(
             NameFormats:     ["X[{0}]", "Y[{0}]"],
@@ -5559,6 +5601,8 @@ public static class ComponentTypeRegistry
     };
 
     // ── Named-value parameters: a closed set of NAMES, offered as a picker ────
+
+    private static readonly string[] PackageDensityOptions = ["Nominal", "Most", "Least"];
 
     private static readonly string[] FilterResponseOptions =
         [nameof(FilterResponse.Butterworth), nameof(FilterResponse.Chebyshev),
@@ -5688,6 +5732,8 @@ public static class ComponentTypeRegistry
     public static IReadOnlyList<string>? NamedParamOptions(SymbolKind kind, string paramName) => (kind, paramName) switch
     {
         (SymbolKind.Circulator, "Direction")                      => CirculatorDirectionOptions,
+        (SymbolKind.Package, "Package")                           => PackageTypes.Names,
+        (SymbolKind.Package, "Density")                           => PackageDensityOptions,
         (SymbolKind.PhasedArray, "Mode")                          => PhasedArrayModeOptions,
         (SymbolKind.PropagationChannel, _) when ChannelWordOptions(paramName) is { } channelWords => channelWords,
         (SymbolKind.PhasedArray, "Level")                         => PhasedArrayLevelOptions,

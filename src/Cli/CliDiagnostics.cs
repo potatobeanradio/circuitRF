@@ -1858,7 +1858,7 @@ internal static class CliDiagnostics
     public static Diagnostic CheckFootprintPadCount(
         string path, string component, string stored, int pads, int ports) => Diagnostic.Create(
         "check.footprint.pad-count", DiagnosticSeverity.Warning,
-        "{path}: '{component}' states footprint '{stored}', which has {pads} pad(s), and the "
+        "{path}: '{component}' states footprint '{stored}', which is for {pads} port(s), and the "
         + "component has {ports} port(s). Update Layout would report it and place nothing.",
         ("path", path), ("component", component), ("stored", stored),
         ("pads", pads), ("ports", ports));

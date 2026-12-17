@@ -139,7 +139,8 @@ public static class SchematicHitTest
             if (i >= editModel.Components.Count) continue;
             var comp = editModel.Components[i];
             var (gMinX, gMinY, gMaxX, gMaxY) = GetCompGlyphBb(comp, editModel);
-            if (worldX >= gMinX && worldX <= gMaxX && worldY >= gMinY && worldY <= gMaxY)
+            if (worldX >= gMinX && worldX <= gMaxX && worldY >= gMinY && worldY <= gMaxY
+                && !WithinOpening(comp, worldX, worldY, worldX, worldY))
                 return new HitResult(HitKind.Component, comp.Id);
         }
 
@@ -256,7 +257,8 @@ public static class SchematicHitTest
             if (i >= editModel.Components.Count) continue;
             var comp = editModel.Components[i];
             var (gMinX, gMinY, gMaxX, gMaxY) = GetCompGlyphBb(comp, editModel);
-            if (worldX >= gMinX && worldX <= gMaxX && worldY >= gMinY && worldY <= gMaxY)
+            if (worldX >= gMinX && worldX <= gMaxX && worldY >= gMinY && worldY <= gMaxY
+                && !WithinOpening(comp, worldX, worldY, worldX, worldY))
                 results.Add(new HitResult(HitKind.Component, comp.Id));
         }
 
@@ -443,7 +445,7 @@ public static class SchematicHitTest
             if (i >= editModel.Components.Count) continue;
             var comp = editModel.Components[i];
             var (gMinX, gMinY, gMaxX, gMaxY) = GetCompGlyphBb(comp, editModel);
-            if (Fits(gMinX, gMinY, gMaxX, gMaxY))
+            if (Fits(gMinX, gMinY, gMaxX, gMaxY) && !WithinOpening(comp, minX, minY, maxX, maxY))
                 results.Add(new HitResult(HitKind.Component, comp.Id));
         }
 
@@ -729,6 +731,17 @@ public static class SchematicHitTest
                 if (SchematicGeometry.CoincidentPoints(x, y, px, py, SchematicEditModel.ConnectTolerance))
                     return true;
         return false;
+    }
+
+    /// <summary>Whether a region is inside a package's open middle, where the die and its wires are drawn: what is there is hit,
+    /// never the package round it.</summary>
+    private static bool WithinOpening(EditableComponent comp, double minX, double minY, double maxX, double maxY)
+    {
+        if (comp.PackageType() is not { } package) return false;
+        var frame = PackageFrame.Of(package);
+        var (ax, ay) = SchematicGeometry.LocalToWorld(-frame.HalfX, -frame.HalfY, comp.X, comp.Y, comp.Rotation, comp.MirrorX);
+        var (bx, by) = SchematicGeometry.LocalToWorld(frame.HalfX, frame.HalfY, comp.X, comp.Y, comp.Rotation, comp.MirrorX);
+        return minX >= Math.Min(ax, bx) && maxX <= Math.Max(ax, bx) && minY >= Math.Min(ay, by) && maxY <= Math.Max(ay, by);
     }
 
     private static (double MinX, double MinY, double MaxX, double MaxY) GetCompGlyphBb(

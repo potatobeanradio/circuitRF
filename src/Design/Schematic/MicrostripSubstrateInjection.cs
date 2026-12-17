@@ -76,8 +76,13 @@ public static class MicrostripSubstrateInjection
         if (FootprintRef.IsBuiltInReference(footprint))
         {
             if (!FootprintRef.TryParse(footprint, out var reference, out refusal)) return null;
+            if (reference!.Case is not { } smtCase)
+            {
+                refusal = $"footprint '{footprint}' has {reference.PadCount} pins; a site's part has two";
+                return null;
+            }
             int dbuPerMicron = LayoutUnits.DefaultDbuPerMicron;
-            var pattern = LandPattern.For(reference!.Case, reference.Density, dbuPerMicron);
+            var pattern = LandPattern.For(smtCase, reference.Density, dbuPerMicron);
             // Pad centres ±pitch/2, each pad ±width/2 about its centre, in whole DBU as the generator draws them.
             return (2 * (pattern.PadPitchDbu / 2) + 2 * (pattern.PadWidthDbu / 2)) / (dbuPerMicron * 1e6);
         }

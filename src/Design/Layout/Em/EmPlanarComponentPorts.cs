@@ -424,7 +424,7 @@ public static class EmPlanarComponentPorts
             if (padWhy is not null) { results.Add(Refused(rd, padWhy)); continue; }
 
             if (EmPartPads.Pair(rd, lands, l => l.Pad, l => l.Pad.Net ?? "", l => IsGround(l.Pad),
-                                (a, b) => a.Pad.Layer == b.Pad.Layer, entry.Reference, out var pairs) is { } pairWhy)
+                                (a, b) => a.Pad.Layer == b.Pad.Layer, (a, b) => ReferenceEquals(a.Region, b.Region), entry.Reference, out var pairs) is { } pairWhy)
             {
                 results.Add(Refused(rd, pairWhy));
                 continue;
@@ -450,7 +450,7 @@ public static class EmPlanarComponentPorts
                     Conductor = source.Technology?.Stackup.Layers
                         .FirstOrDefault(l => l.Kind == StackupKind.Conductor && pos.Pad.Layer is { } pl && l.DrawingLayers.Contains(pl))?.Name,
                     Nets = (pos.Pad.Net, neg.Pad.Net),
-                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId, SchematicChain = part.SchematicChain,
+                    PartPins = [.. part.Pads.Select(pd => pd.Pin).Distinct(StringComparer.OrdinalIgnoreCase)], SchematicId = part.SchematicId, SchematicChain = part.SchematicChain,
                     ClayPath = source.AbsolutePath, Connector = connector,
                 });
                 if (ReferenceEquals(pos.Region, neg.Region))

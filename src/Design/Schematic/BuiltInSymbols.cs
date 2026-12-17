@@ -307,6 +307,7 @@ public static class BuiltInSymbols
             case SymbolKind.ViaGnd:     return _viaGnd;
             case SymbolKind.TestPad:    return _testPad;
             case SymbolKind.GsgPad:     return _gsgPad;
+            case SymbolKind.Package:    return PrimitivesForPackage(PackageTypes.Default);
             case SymbolKind.Mwpd:
             {
                 int n = CircuitRF.Core.Devices.Microstrip.WilkinsonPlan.SectionsForPinCount(portCount);
@@ -1952,6 +1953,49 @@ public static class BuiltInSymbols
             prims.Add(Txt($"{n + k}", 180, yp - 25, fontSize: MixerPortFontSize));
         }
         return Sym(prims, SymbolKind.MCLineN, 2 * n);
+    }
+
+    // Package — the body seen from above, its leads crossing the outline: a wire in from the board, the lead, and its inner end
+    // where the bond wire lands. The middle is left open for the die. VARIANT on the package type, cached per type.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Symbol> _packageCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One package type's symbol (<see cref="PackageFrame"/>).</summary>
+    public static Symbol PrimitivesForPackage(PackageType package) => _packageCache.GetOrAdd(package.Name, _ => BuildPackage(package));
+
+    private static Symbol BuildPackage(PackageType package)
+    {
+        const float body = 200f, leadIn = 60f, leadOut = 140f, halfWidth = 35f;
+        var f = PackageFrame.Of(package);
+        var prims = new List<SymbolPrimitive> { RRect(0, 0, 2 * (f.HalfX + body), 2 * (f.HalfY + body), 20) };
+
+        // Pin 1's corner.
+        prims.Add(Circ(-f.HalfX - body + 45, -f.HalfY - body + 45, 14, filled: true));
+
+        for (int k = 0; k < f.Slots.Count; k++)
+        {
+            var slot = f.Slots[k];
+            bool upright = slot.Side is SmtSide.Top or SmtSide.Bottom, pad = package.PadName is not null && k == f.Slots.Count - 1;
+            var (ix, iy) = slot.Point(f, 0);
+            var (ax, ay) = slot.Point(f, leadIn);
+            var (bx, by) = slot.Point(f, leadOut);
+            var (ox, oy) = slot.Point(f, PackageFrame.LeadLength);
+            prims.Add(L(ix, iy, ax, ay));
+            prims.Add(L(bx, by, ox, oy));
+            // The pad is a plate wider than a lead.
+            float w = pad ? 80f : halfWidth;
+            prims.Add(upright ? Poly(pad, ax - w, ay, ax + w, ay, bx + w, by, bx - w, by)
+                              : Poly(pad, ax, ay - w, ax, ay + w, bx, by + w, bx, by - w));
+            string label = pad && package.Surface is not null ? "PAD" : slot.Name;
+            var (tx, ty) = slot.Point(f, body + 10);
+            prims.Add(slot.Side switch
+            {
+                SmtSide.Left  => Txt(label, tx, ty - 30, MixerPortFontSize, SymbolTextAlign.Right),
+                SmtSide.Right => Txt(label, tx, ty - 30, MixerPortFontSize, SymbolTextAlign.Left),
+                SmtSide.Top   => Txt(label, tx + 12, ty - 30, MixerPortFontSize, SymbolTextAlign.Left),
+                _             => Txt(label, tx + 12, ty + 35, MixerPortFontSize, SymbolTextAlign.Left),
+            });
+        }
+        return Sym(prims, SymbolKind.Package, defs: f.Pins());
     }
 
     // MCLA — a box round three staggered strips, 1 and 2 leading in from the sides and each end pin (E1, E2, …) from the

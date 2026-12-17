@@ -2,6 +2,7 @@
 //
 //     smt:<case>            density defaults to N
 //     smt:<case>@<density>  density is M, N or L
+//     smt:<package>@<density>:<pads>  which pads are which port (PadAssignment)
 //
 // The parser is TOTAL: it returns a refusal sentence, never throws and never falls back. An unknown
 // case lists the codes it does know, which is the rule `--tech` already follows.
@@ -14,10 +15,60 @@
 namespace CircuitRF.Design.Layout.Footprints;
 
 /// <summary>
-/// A reference to one of circuitRF's built-in land patterns: a case size and a density level.
+/// A reference to one of circuitRF's built-in land patterns: a two-terminal case size or a multi-pin package, and a density
+/// level. Exactly one of <see cref="Case"/> and <see cref="Package"/> is set.
 /// </summary>
-public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
+public sealed record FootprintRef
 {
+    public FootprintRef(SmtCase c, DensityLevel density) { Case = c; Density = density; }
+    public FootprintRef(SmtPackage p, DensityLevel density) { Package = p; Density = density; }
+
+    /// <summary>The two-terminal case, or null for a package.</summary>
+    public SmtCase? Case { get; }
+
+    /// <summary>The multi-pin package, or null for a two-terminal case.</summary>
+    public SmtPackage? Package { get; }
+
+    public DensityLevel Density { get; init; }
+
+    /// <summary>Which pads are which port, in <see cref="PadAssignment.Canonical"/>'s spelling; null when pad k is port k.</summary>
+    public string? Pads { get; private init; }
+
+    /// <summary>The pads of each port in port order, or null when pad k is port k.</summary>
+    public IReadOnlyList<IReadOnlyList<int>>? PadsByPort
+        => Pads is not null && PadAssignment.TryParse(Pads, PadCount, out var ports, out _) ? ports : null;
+
+    /// <summary>How many ports a part on this pattern has: its pads, or the ports they are assigned to.</summary>
+    public int PortCount => PadsByPort?.Count ?? PadCount;
+
+    /// <summary>This pattern with the pads assigned as <paramref name="text"/> says; blank is pad k to port k. Null and a
+    /// sentence when the text does not read.</summary>
+    public FootprintRef? WithPads(string? text, out string? refusal)
+    {
+        refusal = null;
+        if (string.IsNullOrWhiteSpace(text)) return this with { Pads = null };
+        if (Package is null) { refusal = $"{Code} has one pad for each port."; return null; }
+        return PadAssignment.TryParse(text, PadCount, out var ports, out refusal)
+            ? this with { Pads = PadAssignment.Canonical(ports, PadCount) } : null;
+    }
+
+    /// <summary>This pattern carrying <paramref name="other"/>'s pad assignment, where both have the same pads to assign.</summary>
+    public FootprintRef WithPadsOf(FootprintRef? other)
+        => other?.Pads is { } pads && Package is not null && other.PadCount == PadCount ? this with { Pads = pads } : this;
+
+    /// <summary>The case code or the package's name: what a label on a drawing reads.</summary>
+    public string Code => Package?.Code ?? Case!.Code;
+
+    /// <summary>The picker's row, with no density in it.</summary>
+    public string BodyDisplay => Package?.Display ?? Case!.Display;
+
+    /// <summary>How many pads the pattern has.</summary>
+    public int PadCount => Package?.PadCount ?? 2;
+
+    /// <summary>Every built-in pattern at the default density: the case sizes, then the packages.</summary>
+    public static IReadOnlyList<FootprintRef> All { get; } =
+        [.. SmtCaseTable.All.Select(c => new FootprintRef(c, DefaultDensity)), .. SmtPackageTable.All.Select(p => new FootprintRef(p, DefaultDensity))];
+
     /// <summary>
     /// Reserved (R-fp1-5c). A user's own <c>.clay</c> named <c>smt:something</c> cannot exist —
     /// <c>:</c> is not a path character on Windows and is a foot-gun on the others — so the built-in
@@ -44,11 +95,11 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
     /// <summary>The canonical spelling, density always stated: <c>smt:0402@N</c>. This is the
     /// generator id, so two densities of one case are two ids and therefore two generated cells
     /// (R-fp1-2b) rather than one that silently serves both.</summary>
-    public override string ToString() => $"{Scheme}{Case.Code}@{DensityCode}";
+    public override string ToString() => $"{Scheme}{Code}@{DensityCode}{(Pads is null ? "" : ":" + Pads)}";
 
     /// <summary>What a list, a tooltip or a refusal reads — the case's own §1e spelling with the
     /// density named.</summary>
-    public string Display => $"{Case.Display}   density {DensityCode}";
+    public string Display => $"{BodyDisplay}   density {DensityCode}";
 
     public static string CodeOf(DensityLevel d) => d switch
     {
@@ -95,6 +146,9 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
             return false;
         }
 
+        string? pads = null;
+        if (body.IndexOf(':') is >= 0 and var colon) (body, pads) = (body[..colon].TrimEnd(), body[(colon + 1)..]);
+
         string casePart = body;
         var density = DefaultDensity;
 
@@ -125,15 +179,11 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
             return false;
         }
 
-        var found = SmtCaseTable.Find(casePart);
-        if (found is null)
-        {
-            refusal = $"'{casePart}' is not a case size circuitRF knows. " + CodeList();
-            return false;
-        }
-
-        reference = new FootprintRef(found, density);
-        return true;
+        if (SmtCaseTable.Find(casePart) is { } found) reference = new FootprintRef(found, density);
+        else if (SmtPackageTable.Find(casePart) is { } package) reference = new FootprintRef(package, density);
+        else refusal = $"'{casePart}' is not a case size or package circuitRF knows. " + CodeList();
+        if (reference is not null && pads is not null) reference = reference.WithPads(pads, out refusal);
+        return reference is not null;
     }
 
     /// <summary>The reference for a case at a density, with no parsing — for a picker, which has the
@@ -154,7 +204,8 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
     }
 
     private static string CodeList()
-        => "The case sizes circuitRF generates are: " + string.Join(", ", SmtCaseTable.Codes) + ".";
+        => "The case sizes circuitRF generates are: " + string.Join(", ", SmtCaseTable.Codes) +
+           ". The packages are: " + string.Join(", ", SmtPackageTable.Codes) + ".";
 
     private static string DensityList()
         => "IPC-7351B density levels are M (most land protrusion), N (nominal — the default) and " +

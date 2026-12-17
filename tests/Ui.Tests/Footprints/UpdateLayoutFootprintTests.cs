@@ -70,6 +70,59 @@ public sealed class UpdateLayoutFootprintTests : IDisposable
         Assert.Equal(3, target.Instances.Select(i => i.CellRef).Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
+    /// <summary>A multi-pin package goes the same way: an eight-port part with a reference node is nine terminals, the eight
+    /// leads and the exposed pad.</summary>
+    [Fact]
+    public void AnEightPortPartWithAReferenceNodePlacesASoicWithItsExposedPad()
+    {
+        var (schematicDir, layoutDir, tech) = MakeCell("BoardPkg");
+        var comp = WithFootprint(Snp("S8P1", ports: 8), "smt:SOIC-8-EP");
+        comp.Parameters.Add(new EditableParameter { Name = "RefNode", Expression = "true" });
+        var model = new SchematicEditModel { SchematicDirectory = schematicDir };
+        model.Components.Add(comp);
+
+        var target = new LayoutView();
+        var result = Run(model, target, schematicDir, layoutDir, tech);
+        Assert.Empty(result.NoLayoutWarnings);
+        result.Command!.Execute();
+
+        var view = ResolvedView(Assert.Single(target.Instances), layoutDir);
+        Assert.Equal("smt:SOIC-8-EP@N", view.PCellOrigin!.GeneratorId);
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => i.ToString()), view.Pins.Select(p => p.Name));
+    }
+
+    /// <summary>A three-port part on a nine-pad package: placed only once the pads are assigned, with every pad of the grounded
+    /// port taken to the plane and the exposed pad's via in the pad, where no lead is.</summary>
+    [Fact]
+    public void PadsThatShareAPortPlaceAndGroundTogether()
+    {
+        var (schematicDir, layoutDir, tech) = MakeCell("BoardShared");
+        LayoutView Place(string footprint, out string[] warnings)
+        {
+            var model = new SchematicEditModel { SchematicDirectory = schematicDir };
+            model.Components.Add(WithFootprint(Snp("Q1", ports: 3), footprint));
+            var target = new LayoutView();
+            var result = Run(model, target, schematicDir, layoutDir, tech);
+            warnings = [.. result.NoLayoutWarnings];
+            result.Command?.Execute();
+            return target;
+        }
+
+        Assert.Empty(Place("smt:DFN-6x5-8@N", out var refused).Instances);
+        Assert.Contains("Set Pads", Assert.Single(refused));
+
+        var target = Place("smt:DFN-6x5-8@N:4/5-8/1-3,9", out var none);
+        Assert.Empty(none);
+        var view = ResolvedView(Assert.Single(target.Instances), layoutDir);
+        Assert.Equal(["1", "2", "2", "2", "2", "3", "3", "3", "3"], view.Pins.Select(p => p.Name));
+
+        var ground = CircuitRF.Design.Layout.PCells.GroundArtwork.Plan(target, tech, layoutDir, target.Instances,
+            [new CircuitRF.Design.Layout.PCells.GroundPin("Q1", 3)], new HashSet<string> { "Q1" });
+        Assert.Equal(4, ground.ViasPlaced);
+        var inst = target.Instances[0];
+        Assert.Single(ground.Add.OfType<ViaShape>(), v => v.X == inst.X && v.Y == inst.Y);
+    }
+
     // ══ 2. The pad-count contract, both rows ════════════════════════════════════════════════════
 
     [Fact]
@@ -266,10 +319,10 @@ public sealed class UpdateLayoutFootprintTests : IDisposable
         var placed = Assert.Single(vm.Model.Instances);
         Assert.Null(placed.SchematicId);
         string before = placed.CellRef;
-        Assert.Equal("0402", vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal("0402", vm.SelectedInstanceFootprint?.Code);
 
         Assert.True(vm.RetargetSelectedInstanceToFootprint(FootprintRef.For(SmtCaseTable.Find("0603")!)));
-        Assert.Equal("0603", vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal("0603", vm.SelectedInstanceFootprint?.Code);
         Assert.Null(vm.Model.Instances[0].SchematicId);   // R-fp3-6d's half: nothing invents one
 
         // ONE undo takes the re-point back, and the placement is still there behind it.

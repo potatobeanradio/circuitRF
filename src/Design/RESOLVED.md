@@ -1,5 +1,36 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The Package component (2026-12-17)
+
+`PackageTypes` (`src/Core/Packages`) is the one list of types: the symbol, model, net contract and land pattern all read it. `SmtPackage` moved to Core for that.
+
+- **The component has twice as many pins as its land pattern has pads.** `EffectivePortCount` is the outside count, for anything that
+  compares with artwork; `PortCount` is every pin. The outside pins come first, so terminal k is pad k.
+- **Its land pattern is `Package` + `Density`, never a `Footprint` parameter.** A re-point on the board writes those two back.
+- **An ideal lead is singular** when its two ends are tied elsewhere, which grounding a lead on both sides does. Hence the 1 mΩ.
+- **The symbol's middle is not clickable** (`SchematicHitTest.WithinOpening`): the die and wires are drawn there.
+
+## Land patterns of multi-pin packages (2026-12-17)
+
+`smt:` names a package as well as a chip case: `SmtPackageTable` beside `SmtCaseTable`, one `FootprintRef` holding either.
+`FootprintRef.Case` is therefore NULL for a package; use `Code`, `BodyDisplay` and `PadCount`, which hold for both.
+
+- **The heel is measured from the nominal contact**, not the worst case `LandPattern.For` uses for a chip. Smallest span with
+  the longest foot at both ends is a part nobody makes, and the land it gives runs under the body towards the exposed pad.
+- **The exposed pad's land is the pad itself.** Growing it only takes clearance from the leads: several types leave 0.2 mm.
+- **A placed instance can be re-pointed only to a pattern with as many pads**, so its pins stay what they are.
+- A site's `Footprint` (a planned passive's) refuses a package by its pin count.
+
+**Several pads on one port.** `smt:DFN-6x5-8@N:4/5-8/1-3,9` (`PadAssignment`). The generator names every pad of a port with the port's
+number, so `SchematicLayoutOrientation.SharedPads` is the one test for it: all names are numbers, 1 to n with none missing, one used
+twice. `CellPinFor` gives a port's first pad and `CellPinsFor` all of them; a reader that wants "the copper of this port" needs the
+second. An unassigned pad has copper and no pin. `FootprintRef.PadCount` is the package's, `PortCount` what a part must match.
+
+- **`with { Density = … }` on a picker row drops the assignment**: the row is the bare package. Use `WithPadsOf(stored)`.
+- **EM builds one port for a pin**, at the pad nearest a ground pad, and refuses a pin whose pads no copper joins.
+- **The exposed pad's ground via goes in the pad.** Beside it, where every other pad's goes, is where a QFN's leads are: the tie
+  ran across the top row and shorted it.
+
 ## HZN — Hertzon `.hzn` projects
 
 Everything the HZN series (`docs/briefs/brief-hzn-*.md`) relies on about the format, and the experiment that

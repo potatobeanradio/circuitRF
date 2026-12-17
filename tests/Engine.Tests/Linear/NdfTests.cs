@@ -945,6 +945,7 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["TestPadModel"]          = Activity.Passive,
         // GSGPAD (brief REV-6): MLIN twice, the pad's half and the line, cascaded — passive as MLIN is.
         ["GsgPadModel"]           = Activity.Passive,
+        ["PackageModel"]          = Activity.Passive,
         // The four MMIC passives (AA-1): R, L and C networks of non-negative elements with a
         // dielectric loss, all stamped as a plain admittance block — passive by construction.
         ["MimCapModel"]           = Activity.Passive,

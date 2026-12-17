@@ -669,9 +669,9 @@ internal static class Check
             // Pad count against port count is the contract (the series overview §1f), and the one
             // that bites is an SnP with RefNode set: it has one more port than its file has, so a
             // 2-port S2P with RefNode is three ports and does not fit a two-pad chip land.
-            if (resolution.PadCount >= 0 && resolution.PadCount != comp.EffectivePortCount)
+            if (resolution.PortCount >= 0 && resolution.PortCount != comp.EffectivePortCount)
                 f.Add(CliDiagnostics.CheckFootprintPadCount(
-                    path, who, stored, resolution.PadCount, comp.EffectivePortCount));
+                    path, who, stored, resolution.PortCount, comp.EffectivePortCount));
         }
 
         // brief-pk-2 R-pk2-3: a placed process-kit device inside the range its kit validates — the kit's Devices entry,

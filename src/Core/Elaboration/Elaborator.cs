@@ -1759,6 +1759,13 @@ public sealed partial class Elaborator
                 result[ov.Name] = new Value(Unquote(ov.Expression));
                 continue;
             }
+            // A package's type is a name with dashes and dots in it; its density is the land pattern's and stamps nothing.
+            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter
+                && inst.Reference.Equals(Devices.PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            {
+                result[ov.Name] = new Value(Unquote(ov.Expression));
+                continue;
+            }
             // A ring's Corner (MWPD, MRRC, MGPD, MBPD) is Curve, Miter or Square, a coupler's Compensation (MCLC) None,
             // Capacitive, Inductive or Wiggly, and a phase shifter's Reference (MSPS) Straight, Curve, Miter or Square:
             // enum names, kept as such; so are a delay line's Corner and Style (MDLY).

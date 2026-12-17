@@ -2760,7 +2760,7 @@ internal static class Explain
             {
                 Console.WriteLine($"    {fp.Component,-14} {fp.Stated,-22} {fp.State}"
                                   + $"   {fp.Pads} pad(s) / {fp.Ports} port(s)"
-                                  + (fp.Pads >= 0 && fp.Pads != fp.Ports ? "   MISMATCH" : ""));
+                                  + (fp.FootprintPorts >= 0 && fp.FootprintPorts != fp.Ports ? "   MISMATCH" : ""));
                 Console.WriteLine($"      {"",-12} via {fp.Walk}");
                 if (fp.ResolvedTo is { } to)  Console.WriteLine($"      {"",-12} → {to}");
                 if (fp.Technology is { } tch) Console.WriteLine($"      {"",-12} against technology {tch}");

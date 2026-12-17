@@ -1552,6 +1552,35 @@ are the probe's, so no technology changes them.
 
 {{table: components/GsgPad}}
 
+### Package (Package) {#package}
+
+{{symbol: package}}
+
+A device package: what connects a die to the board. Choose its type in `Package`; the symbol, the leads' values and the
+land pattern follow it.
+
+Each lead has two pins. The **outside** pin is the board's. The **inside** pin, named with an `i` (`1i`, `G1i`), is where
+the bond wire lands. The filled lead at the bottom is the exposed pad or flange, with two pins as well: put the die's ground
+on the inside one and the board's ground on the outside one. Draw the die and its wires in the open middle.
+
+Pins are numbered counter-clockwise from the top left. Power packages name theirs: `G` gate, `D` drain, `V` video, `S` the flange.
+
+Each lead is a small inductance with a capacitance to the pad, **estimated** from the package's typical dimensions. Type
+`L` or `C` to set every lead, or add `L[k]` and `C[k]` with **+** for pin *k* alone. `0` removes it. A package with no
+exposed pad has no capacitance until you state one. Coupling between leads is not included.
+
+**Update Layout** places the land pattern of a surface-mount package, joined at its outside pins. `Density` sets how much
+solder its lands allow. The parts you draw inside the package are not on the board, so Update Layout skips them and LVS
+reports them as missing.
+
+<div class="callout note">
+<span class="label">Typical dimensions</span>
+<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers. Those that
+sit in a board cutout have no land pattern yet, and no package brings its 3D body yet.</p>
+</div>
+
+{{table: components/Package}}
+
 ### Wirebond (wBond) {#wbond}
 
 {{symbol: wbond}}

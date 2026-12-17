@@ -72,6 +72,8 @@ public static class InstanceNetContract
         TestPadModel                                                                          => 2,
         // A GSG probe pad: pin 1 the signal tip, pin 2 the line's far end, over the implicit reference.
         GsgPadModel                                                                           => 2,
+        // A device package: every lead and the pad, outside then inside.
+        PackageModel package                                                                  => package.PortCount,
         // The MMIC passives (AA-1): two terminals over the implicit reference, as MLIN; the air bridge
         // three — its two landings and the line it crosses.
         MimCapModel or SpiralInductorModel or ThinFilmResistorModel                          => 2,
@@ -274,6 +276,9 @@ public static class InstanceNetContract
         [EmFieldDataRecord.TypeName] =
             "One net per port of the result record its File names, in the record's order, or one more where the extra trailing net " +
             "is a floating reference, as on an SnP. The record states the count, so there is none until one is chosen.",
+        [PackageModel.TypeName] =
+            "Two nets per pin of the package type its Package names: the outside of every lead and then the exposed pad or flange, "
+          + "in pin order, then the inside of each in the same order. QFN-4x4-20, the default, binds 42.",
         [PhasedArrayModel.TypeName] =
             "Elements mode binds one net per element, Rows × Cols of them, row-major from the top left seen from boresight, each over " +
             "ground. The count follows Rows and Cols, so it is the instance's to state. Feed mode (Mode=feed) binds one net, the feed F.",

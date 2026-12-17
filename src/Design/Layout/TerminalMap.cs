@@ -488,7 +488,9 @@ public static class TerminalMap
         refusal = null;
 
         if (symbolPinNames.Count == 0)
-            return [.. generatorPinNames.Select((n, i) => new Terminal(i + 1, n, [n]))];
+            // Several pins of one name are one terminal (a package whose pads share a port); an unnamed pin is its own.
+            return [.. generatorPinNames.Where((n, i) => n.Length == 0 || !generatorPinNames.Take(i).Contains(n, System.StringComparer.OrdinalIgnoreCase))
+                                        .Select((n, i) => new Terminal(i + 1, n, [n]))];
 
         var generated = new Dictionary<string, List<string>>(System.StringComparer.OrdinalIgnoreCase);
         foreach (string name in generatorPinNames.Where(n => n.Length > 0))

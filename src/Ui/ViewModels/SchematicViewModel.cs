@@ -4482,6 +4482,7 @@ public sealed partial class SchematicViewModel : ObservableObject
     /// </summary>
     private void ApplyDefaultFootprint(EditableComponent comp)
     {
+        if (comp.Symbol == SymbolKind.Package) return;   // its Package parameter names its land pattern
         var technology = SchematicTechnology.Of(EditModel);
         if (FootprintDefaults.For(comp.Symbol, technology) is not { Length: > 0 } value) return;
         if (comp.Parameters.Any(p => p.Name.Equals(ArtworkParameters.FootprintName,

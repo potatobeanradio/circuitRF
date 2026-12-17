@@ -1573,6 +1573,13 @@ public static partial class SchematicLayoutPlanner
                 out pcellParams, out generatorId, out resolveWarning, out pcellDiagnostics,
                 out footprintRefusal);
 
+        // A package that sits in a board cutout: its opening and lands are not drawn yet, and "no layout view" would say nothing.
+        if (comp.PackageType() is { Surface: null } cutout)
+        {
+            resolveWarning = $"{cutout.Name} has no land pattern yet";
+            return null;
+        }
+
         // An imported kit's part is a VIRTUAL reference, and treating it as a path is what made this
         // report "referenced cell not found" for every one of them — which is false and sends the
         // user looking for a missing folder. The part IS loaded; what it may lack is a layout
@@ -2128,14 +2135,17 @@ public static partial class SchematicLayoutPlanner
         }
 
         int ports = comp.EffectivePortCount;
-        if (pads != ports)
+        int terminals = SchematicLayoutOrientation.TerminalCount(view.Pins);
+        if (terminals != ports)
         {
             // R-fp3-5d: reported and skipped, never placed-and-flagged. Artwork on the board with the
             // wrong pad count is artwork somebody routes to.
             footprintRefusal =
                 $"{comp.InstanceName} states footprint {EditableComponent.FootprintDisplayName(footprint)}, " +
-                $"which has {pads} pad{(pads == 1 ? "" : "s")}, and the component has " +
-                $"{ports} port{(ports == 1 ? "" : "s")}. Nothing was placed.";
+                $"which has {pads} pad{(pads == 1 ? "" : "s")}{(terminals == pads ? "" : $" for {terminals} port{(terminals == 1 ? "" : "s")}")}, " +
+                $"and the component has {ports} port{(ports == 1 ? "" : "s")}. Nothing was placed." +
+                (FootprintRef.TryParse(footprint, out var sharing, out _) && sharing!.Package is not null && sharing.PadCount > ports
+                    ? " Set Pads under Footprint." : "");
             return null;
         }
 

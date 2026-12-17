@@ -432,9 +432,11 @@ public static class EmPartPads
     /// own ground pad otherwise. <paramref name="reference"/> (the entry's <c>Reference</c>) names the negative end, by pin
     /// or by the conductor a pad lands on. Returns why no pairing exists, or null with <paramref name="pairs"/> filled.
     /// </summary>
+    /// <param name="joined">Whether two pads lie on one connected piece of copper. Several pads of one pin are one port, built at
+    /// the pad nearest a ground pad, and only copper that joins them makes that port the pin's.</param>
     /// <param name="sameCopper">Whether a signal pad and a ground pad lie on one copper layer, so a gap port can join them.</param>
     public static string? Pair<T>(string rd, IReadOnlyList<T> lands, Func<T, PartPad> pad, Func<T, string> conductor,
-                                  Func<T, bool> isGround, Func<T, T, bool> sameCopper, string? reference,
+                                  Func<T, bool> isGround, Func<T, T, bool> sameCopper, Func<T, T, bool> joined, string? reference,
                                   out List<(T Pos, T Neg)> pairs)
     {
         pairs = [];
@@ -458,8 +460,15 @@ public static class EmPartPads
         if (grounds.Count == 0)
             return $"{rd} has {lands.Count} pads and none is its ground pin (no pad is on {string.Join("/", GroundNames.Take(3))} or the " +
                    "setup's ground): name the pin its signals return through with Reference.";
-        foreach (var sig in lands.Where(l => !grounds.Any(gp => ReferenceEquals(pad(gp), pad(l)))))
+        foreach (var pin in lands.Where(l => !grounds.Any(gp => ReferenceEquals(pad(gp), pad(l)))).GroupBy(l => pad(l).Pin, StringComparer.OrdinalIgnoreCase))
         {
+            if (pin.Skip(1).Any(l => !joined(pin.First(), l)))
+            {
+                pairs.Clear();
+                return $"{rd}'s pin {pin.Key} is {pin.Count()} pads and no copper joins them all, so one port cannot stand for the pin.";
+            }
+            var sig = pin.OrderBy(l => grounds.Where(gp => Facing(pad(l), pad(gp)) is not null && sameCopper(l, gp))
+                                              .Select(gp => Dist(pad(l), pad(gp))).DefaultIfEmpty(double.PositiveInfinity).Min()).First();
             // The ground pad that faces this signal pad most nearly, on the same copper.
             var facing = grounds.Where(gp => Facing(pad(sig), pad(gp)) is not null && sameCopper(sig, gp))
                                 .OrderBy(gp => Dist(pad(sig), pad(gp))).ToList();

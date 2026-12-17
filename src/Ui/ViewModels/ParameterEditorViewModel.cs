@@ -337,7 +337,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     /// by what the part physically is, not a list of kinds that happen to have no default (R-fp2-2
     /// still holds for everything else).
     /// </summary>
-    public bool ShowFootprintRow => IsNotEmptyState && !IsWBond
+    public bool ShowFootprintRow => IsNotEmptyState && !IsWBond && _target?.Symbol != SymbolKind.Package   // its Package row names it
         && (_target is null || FootprintDefaults.IsOffered(_target.Symbol) || IsSiteFootprintTarget);
 
     /// <summary>A planned passive whose <c>Footprint</c> names the part on its sites and sets their span
@@ -436,8 +436,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 _ = PickFootprintFileAndApplyAsync(oldValue);
                 return;
 
-            case FootprintSection.BuiltIn when choice.Case is { } smtCase:
-                ApplyFootprint(FootprintRef.For(smtCase, DensityAt(FootprintDensityIndex)).ToString());
+            case FootprintSection.BuiltIn when choice.BuiltIn is { } builtIn:
+                ApplyFootprint((builtIn with { Density = DensityAt(FootprintDensityIndex) }).WithPadsOf(StoredFootprint).ToString());
                 return;
 
             // A workspace cell's density is the VIEW it is, not a control — an imported part's three
@@ -453,8 +453,57 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         if (_isRefreshing || _target is null || _schematicVm is null) return;
         // R-fp2-4c: the density writes the '@' suffix of the SAME parameter. There is no second one.
         if ((uint)FootprintIndex >= (uint)_footprintRows.Count) return;
-        if (_footprintRows[FootprintIndex] is not { Section: FootprintSection.BuiltIn, Case: { } c }) return;
-        ApplyFootprint(FootprintRef.For(c, DensityAt(newValue)).ToString());
+        if (_footprintRows[FootprintIndex] is not { Section: FootprintSection.BuiltIn, BuiltIn: { } builtIn }) return;
+        ApplyFootprint((builtIn with { Density = DensityAt(newValue) }).WithPadsOf(StoredFootprint).ToString());
+    }
+
+    // ── Which pads are which port ─────────────────────────────────────────────
+
+    /// <summary>The Pads row: for a package. A two-pad chip has one pad for each port and nothing to say.</summary>
+    [ObservableProperty] private bool _showFootprintPads;
+
+    /// <summary>The assignment as stored, <c>4/5-9/1-3</c>; blank is one pad for each port, in order.</summary>
+    [ObservableProperty] private string _footprintPadsText = "";
+
+    /// <summary>What the assignment says in words, or what is missing or wrong with it.</summary>
+    [ObservableProperty] private string _footprintPadsNote = "";
+
+    private FootprintRef? StoredFootprint => FootprintRef.TryParse(_footprintStored, out var parsed, out _) ? parsed : null;
+
+    /// <summary>Writes the Pads box. Text that does not read stays in the box with the reason under it, and nothing is stored.</summary>
+    public void CommitFootprintPads(string? text)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null || StoredFootprint is not { Package: not null } stored) return;
+        if (stored.WithPads(text, out string? refusal) is not { } next) { FootprintPadsNote = char.ToUpperInvariant(refusal![0]) + refusal[1..]; return; }
+        if (next.Pads == stored.Pads) { RefreshFootprintPads(stored); return; }
+        ApplyFootprint(next.ToString());
+    }
+
+    private void RefreshFootprintPads(FootprintRef? stored)
+    {
+        ShowFootprintPads = stored?.Package is not null && _target?.Symbol != SymbolKind.Package;   // a package's pads are its pins
+        FootprintPadsText = stored?.Pads ?? "";
+        FootprintPadsNote = stored?.Package is null || _target is null ? "" : PadsNote(stored, PortNamesOf(_target));
+    }
+
+    private IReadOnlyList<string> PortNamesOf(EditableComponent comp)
+    {
+        var symbol = comp.ExternalSymbolRef is { } symRef
+            ? CellSymbolResolver.Resolve(symRef, _schematicVm?.EditModel.SchematicDirectory) : null;
+        return [.. comp.ToRenderComponent(null, symbol).Ports.Select(p => p.Name ?? "")];
+    }
+
+    /// <summary>The line under the Pads box: each port's pads and the unused ones, or the two counts when they differ.</summary>
+    internal static string PadsNote(FootprintRef reference, IReadOnlyList<string> portNames)
+    {
+        int ports = portNames.Count;
+        if (reference.PortCount != ports)
+            return $"{reference.PadCount} pads, {ports} ports. " + (ports == 3 ? "Example: 4/5-8/1-3" : "List each port's pads: 1/2-4/…");
+        if (reference.PadsByPort is not { } assigned) return "";
+        string Port(int i) => portNames[i].Length == 0 ? (i + 1).ToString() : portNames[i];
+        var left = Enumerable.Range(1, reference.PadCount).Except(assigned.SelectMany(p => p)).ToList();
+        return string.Join("   ", assigned.Select((pads, i) => $"{Port(i)}: {PadAssignment.Pads(pads)}"))
+             + (left.Count == 0 ? "" : $"   Unused: {PadAssignment.Pads(left)}");
     }
 
     private static DensityLevel DensityAt(int index) => index switch
@@ -542,7 +591,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         var catalog = FootprintCatalog.Build(
             _schematicVm?.KitWorkspaceRoot,
             _schematicVm?.EditModel.SchematicDirectory,
-            IsSiteFootprintTarget ? 2 : _target.EffectivePortCount);
+            IsSiteFootprintTarget ? 2 : _target.EffectivePortCount,
+            sharedPads: !IsSiteFootprintTarget && !FootprintDefaults.IsDiscreteRlc(_target.Symbol));
 
         FootprintOptions.Clear();
         _footprintRows.Clear();
@@ -563,8 +613,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             if (FootprintRef.TryParse(stored, out var parsed, out _))
             {
                 int caseIndex = IndexOfRow(c =>
-                    c.Section == FootprintSection.BuiltIn && c.Case is { } sc &&
-                    string.Equals(sc.Code, parsed!.Case.Code, StringComparison.OrdinalIgnoreCase));
+                    c.Section == FootprintSection.BuiltIn && c.BuiltIn is { } b &&
+                    string.Equals(b.Code, parsed!.Code, StringComparison.OrdinalIgnoreCase));
                 if (caseIndex >= 0) { index = caseIndex; density = parsed!.Density; isBuiltIn = true; }
             }
             else
@@ -607,6 +657,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         // R-fp2-4c: the density is meaningless for None, a workspace cell and Custom, so it is
         // disabled there rather than reading a value that writes nothing.
         IsFootprintDensityEnabled = isBuiltIn;
+        RefreshFootprintPads(isBuiltIn ? StoredFootprint : null);
 
         // The machine spelling, plus anything the row itself has to say: a view that is not its
         // cell's primary cannot be placed as it stands, and a walk that stopped at its depth bound
@@ -1287,6 +1338,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 if (IsVendorModelComponent(comp) && param.Name == CellCorner.SelectorParameter) continue;
 
                 var row = new ParameterRowViewModel(param, _schematicVm, comp.Symbol, comp);
+                if (comp.Symbol == SymbolKind.Package && param.Name[0] is 'L' or 'C') row.ExpressionPlaceholder = "estimated";
                 if (row.IsFilePathParam) row.PickFileAsync = IsArrayRecordRow(row) ? PickArrayRecordAsync : PickModelFileAsync;
                 if (comp.Symbol == SymbolKind.WBond)
                 {

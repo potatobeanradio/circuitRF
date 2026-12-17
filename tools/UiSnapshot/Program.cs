@@ -44,6 +44,7 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]
 // UiSnapshot --review-panel checks|result|many|mmic -o <out.png> [--size WxH]
 // UiSnapshot --symbol <stem> [-o <dir>]
+// UiSnapshot --footprint-picker <row, e.g. 0402 or QFN-4x4-20> -o <out.png>
 // UiSnapshot --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--marker]... [--library-button] [--report-dialog] [--size WxH] [steps]
 //
 // Opens the display through DisplayWindowViewModel.LoadAllAsync — the GUI's own Open — and photographs one
@@ -596,6 +597,19 @@ if ((ipc2581Steps ?? ipc2581Report) is { } ipcFile && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ipc2581Steps is not null ? ShowIpc2581Steps(ipcFile, output) : ShowIpc2581Report(ipcFile, output, sizeGiven ? width : 760, sizeGiven ? height : 420);
+}
+if (args.SkipWhile(a => a != "--footprint-picker").Skip(1).FirstOrDefault() is { } pickerRow && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var picker = new CircuitRF.Ui.Views.Dialogs.FootprintPickerDialog();
+    picker.Show();
+    Dispatcher.UIThread.RunJobs();
+    var list = picker.FindControl<ListBox>("CaseList")!;
+    list.SelectedItem = list.Items.Cast<string>().FirstOrDefault(r => r.StartsWith(pickerRow, StringComparison.OrdinalIgnoreCase)) ?? list.SelectedItem;
+    for (int k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); picker.UpdateLayout(); }
+    picker.CaptureRenderedFrame()!.Save(output);
+    return 0;
 }
 if (args.SkipWhile(a => a != "--run-messages").Skip(1).FirstOrDefault() is { } runMessagesCsch && output is not null)
 {

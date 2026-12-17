@@ -1,5 +1,6 @@
 using System.Globalization;
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Ui.Commands;
 using CircuitRF.Design.Layout.PCells;
@@ -173,6 +174,24 @@ public static class LayoutToSchematicGenerator
             if (stated is not null && FootprintRef.TryParse(stated, out var parsed, out _)
                 && string.Equals(parsed!.ToString(), generatorId, StringComparison.OrdinalIgnoreCase))
                 return false;
+
+            // A package's land pattern is its Package and Density.
+            if (c.Symbol == SymbolKind.Package)
+            {
+                if (EditableComponent.PackageValuesOf(generatorId) is not { } values) return false;
+                bool changed = false;
+                foreach (var (name, value) in new[] { (PackageModel.PackageParameter, values.Package), (PackageModel.DensityParameter, values.Density) })
+                    if (c.Parameters.FirstOrDefault(p => p.Name == name) is { } row && !string.Equals(row.Expression, value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        chain = Chain(chain, new Commands.Schematic.EditParameterCommand(schematic, row, value, row.Unit));
+                        changed = true;
+                    }
+                if (changed)
+                    lines.Add(new SchematicLayoutPlanner.ReportLine(c.InstanceName,
+                        $"{c.InstanceName} — package set to {values.Package}, {values.Density} lands (from layout)",
+                        SchematicLayoutPlanner.ReportSeverity.Info));
+                return changed;
+            }
 
             // No Footprint row: the component reaches its artwork another way (a cell of its own), and
             // adding one beside it would give it two.
@@ -400,7 +419,13 @@ public static class LayoutToSchematicGenerator
                 // Schematic would report the brand-new component as having no artwork — while its
                 // artwork sits on the board. The value is the land pattern's own generator id, which
                 // is exactly the spelling a Footprint parameter takes.
-                if (layoutFirstPart is not null)
+                if (kind == SymbolKind.Package && EditableComponent.PackageValuesOf(origin.GeneratorId) is { } package)
+                {
+                    foreach (var p in comp.Parameters)
+                        if (p.Name == PackageModel.PackageParameter) p.Expression = package.Package;
+                        else if (p.Name == PackageModel.DensityParameter) p.Expression = package.Density;
+                }
+                else if (layoutFirstPart is not null)
                     comp.Parameters.Add(new EditableParameter
                     {
                         Name            = ArtworkParameters.FootprintName,

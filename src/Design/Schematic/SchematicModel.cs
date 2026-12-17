@@ -803,6 +803,10 @@ public enum SymbolKind
     /// − (0,+200). A short to the signal; seen only by the noise analyses. A circle holding + and − and an "n". Appended so
     /// no existing kind's ordinal moves.</summary>
     Vnoise,
+    /// <summary>A device package (engine "Package"): its body seen from above, every lead with a pin outside for the board and one
+    /// inside for the bond wires, drawn from the type its Package parameter names (<see cref="PackageFrame"/>). Appended so no
+    /// existing kind's ordinal moves.</summary>
+    Package,
 }
 
 public enum PortConnectionState { Unconnected, Connected }
@@ -864,7 +868,11 @@ public sealed class SchematicComponent
     /// <see cref="LabelBaseOffsetX"/>.
     /// </summary>
     public static double LabelBaseXFor(SymbolKind symbol)
-        => IsAnnotationSymbol(symbol) ? -AnnotationBodyHalfW : LabelBaseOffsetX;
+        => IsAnnotationSymbol(symbol) ? -AnnotationBodyHalfW
+         : symbol == SymbolKind.Package ? PackageLabelX : LabelBaseOffsetX;
+
+    /// <summary>Right of the pad's pin, so a ground symbol on it is clear of the labels.</summary>
+    private const double PackageLabelX = 150;
 
     /// <summary>
     /// The offset for label row <paramref name="i"/>, falling back to the LAST stored offset rather

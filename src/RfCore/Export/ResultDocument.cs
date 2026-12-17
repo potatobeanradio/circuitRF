@@ -3003,6 +3003,7 @@ namespace RfCore.Export
     /// generated: a land pattern resolves its copper, mask and silkscreen BY ROLE against this, and
     /// the shipped technologies disagree about every layer key. Absent for a cell, whose artwork is
     /// already on disk on keys of its own.</param>
+    /// <param name="FootprintPorts">How many ports the footprint is for: fewer than <c>Pads</c> when several pads are one port.</param>
     public sealed record ExplainFootprintJson(
         string  Component,
         string  Stated,
@@ -3015,7 +3016,8 @@ namespace RfCore.Export
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? Technology,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Refusal);
+        string? Refusal,
+        int FootprintPorts = -1);
 
     public sealed record ExplainReportJson(
         string                              Path,

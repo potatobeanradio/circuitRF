@@ -64,7 +64,7 @@ public sealed partial class LayoutEditorViewModel
             // FootprintDefaults.For, never instead of it: that call is what decides whether this kind
             // may be dropped at all and whether this technology has a board to drop it onto, and a
             // remembered case must not be able to answer either question.
-            generatorId = LastFootprintChoice?.ToString() ?? footprint;
+            generatorId = kind == SymbolKind.Package ? footprint : LastFootprintChoice?.ToString() ?? footprint;
             isPart = true;
             return true;
         }

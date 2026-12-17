@@ -44,7 +44,7 @@ public sealed class FootprintRowVisibilityAndDragTests : IDisposable
     {
         var (vm, props) = PanelOver(LandPatternCell(out var reference));
         Assert.True(props.ShowInstanceFootprintRow);
-        Assert.Equal(reference.Case.Code, vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal(reference.Code, vm.SelectedInstanceFootprint?.Code);
 
         (_, props) = PanelOver(GeneratedCellStore.GetOrCreate(
             _root, "MLIN", SchematicLayoutPlanner.ResolveDefaultParameters(SymbolKind.Mlin, 0),

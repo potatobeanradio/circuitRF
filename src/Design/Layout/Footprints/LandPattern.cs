@@ -212,6 +212,21 @@ internal readonly record struct FilletGoals(decimal ToeMm, decimal HeelMm, decim
         };
     }
 
+    /// <summary>A multi-pin package's goals. A formed lead takes a fillet at its toe, its heel and both sides. A no-lead contact
+    /// sits under the body, so it takes one at the toe only, and its land is slightly narrower than the widest contact to keep
+    /// neighbouring lands apart at a 0.5 mm pitch.</summary>
+    public static FilletGoals For(SmtLeadStyle style, DensityLevel density) => (style, density) switch
+    {
+        //                                                  toe     heel    side   courtyard
+        (SmtLeadStyle.GullWing, DensityLevel.Most)    => new(0.55m,  0.45m,  0.05m,  0.50m),
+        (SmtLeadStyle.GullWing, DensityLevel.Nominal) => new(0.35m,  0.35m,  0.03m,  0.25m),
+        (SmtLeadStyle.GullWing, DensityLevel.Least)   => new(0.15m,  0.25m,  0.01m,  0.10m),
+        (SmtLeadStyle.NoLead, DensityLevel.Most)      => new(0.40m,  0.00m, -0.04m,  0.50m),
+        (SmtLeadStyle.NoLead, DensityLevel.Nominal)   => new(0.30m,  0.00m, -0.04m,  0.25m),
+        (SmtLeadStyle.NoLead, DensityLevel.Least)     => new(0.20m,  0.00m, -0.04m,  0.10m),
+        _ => throw new ArgumentOutOfRangeException(nameof(density), density, null),
+    };
+
     /// <summary>
     /// A crystal's electrodes and a wire jumper's lands, where <b>the metallization is on the
     /// underside and does not wrap</b>.

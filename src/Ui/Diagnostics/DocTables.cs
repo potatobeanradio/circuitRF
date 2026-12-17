@@ -204,6 +204,24 @@ public static class DocTables
         return sb.ToString();
     }
 
+    /// <summary>Every package the built-in generator draws a land pattern for, read from <see cref="SmtPackageTable"/>.</summary>
+    public static string FootprintPackages()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("<table class=\"param-table\">");
+        sb.AppendLine("<thead><tr><th>Package</th><th>Body</th><th>Leads</th><th>Exposed pad</th><th>Pads</th></tr></thead><tbody>");
+        foreach (var p in SmtPackageTable.All)
+        {
+            string pad = p.ExposedPad is { } e
+                ? $"{Mm(e.Max(v => v.X) - e.Min(v => v.X))} x {Mm(e.Max(v => v.Y) - e.Min(v => v.Y))} mm" : "none";
+            sb.AppendLine($"<tr><td class=\"nowrap\"><b>{E(p.Code)}</b></td>"
+                        + $"<td class=\"nowrap\">{Mm(p.BodyXMm)} x {Mm(p.BodyYMm)} mm</td>"
+                        + $"<td>{p.LeadCount}</td><td class=\"nowrap\">{pad}</td><td>{p.PadCount}</td></tr>");
+        }
+        sb.AppendLine("</tbody></table>");
+        return sb.ToString();
+    }
+
     /// <summary>
     /// Every case size the built-in generator draws a land pattern for, read from
     /// <see cref="SmtCaseTable"/> itself.

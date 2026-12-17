@@ -124,6 +124,8 @@ public static class ComponentModelFactory
             "TESTPAD",
             // A ground-signal-ground probe pad and its line, MLIN under the hood (brief-review-6 follow-up).
             "GSGPAD",
+            // A device package's leads, two nets per pin: the board's side and the bond wires' (PackageTypes).
+            PackageModel.TypeName,
             // The four MMIC passives (brief-agent-authoring-overview.md AA-1), each bound to the
             // technology's stackup at extraction as MLIN is.
             "MIMCAP", "SPIRAL", "OSPIRAL", "TFR", "AIRBRIDGE",
@@ -336,6 +338,10 @@ public static class ComponentModelFactory
             return new TestPadModel(ReadTestPadGeometry(parameters));
         if (typeName.Equals("GSGPAD", StringComparison.OrdinalIgnoreCase))
             return CreateGsgPadModel(parameters);
+        if (typeName.Equals(PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return PackageModel.Create(
+                parameters.TryGetValue(PackageModel.PackageParameter, out var package) && package.Kind == ValueKind.String ? package.AsString() : null,
+                name => parameters.ContainsKey(name) ? GetReal(parameters, name, 0.0) : null);
         if (typeName.Equals("MIMCAP", StringComparison.OrdinalIgnoreCase))
             return CreateMimCapModel(parameters);
         if (typeName.Equals("SPIRAL", StringComparison.OrdinalIgnoreCase))

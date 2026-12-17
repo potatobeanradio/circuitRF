@@ -185,7 +185,9 @@ public static class SchematicRead
             var terminals = new List<LvsTerminal>(inst.NetBindings.Count + 1);
             var names = TerminalNamesOf(inst, lib, resolved);
 
-            for (int k = 0; k < inst.NetBindings.Count; k++)
+            // A package's inside pins take bond wires, not copper: only the outside ones are on the board.
+            int drawn = comp?.PackageType()?.OuterPinCount ?? inst.NetBindings.Count;
+            for (int k = 0; k < Math.Min(drawn, inst.NetBindings.Count); k++)
             {
                 int net = nets.Of(inst.NetBindings[k]);
                 terminals.Add(new LvsTerminal(k + 1, k < names.Count ? names[k] : "", net));

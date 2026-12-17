@@ -13,6 +13,7 @@ keywords: footprint, land pattern, SMT, surface mount, case size, package, pad, 
 <li><a href="#what">A footprint is a layout view of a cell</a></li>
 <li><a href="#choose">Choosing one on a component</a></li>
 <li><a href="#cases">The case sizes circuitRF generates</a></li>
+<li><a href="#packages">The packages circuitRF generates</a></li>
 <li><a href="#density">The three density levels</a></li>
 <li><a href="#drawn">What gets drawn, and on which layers</a></li>
 <li><a href="#board">Onto the board</a></li>
@@ -35,7 +36,7 @@ A component's `Footprint` parameter names one of three things:
 
 | What you point at | Written as | Where the artwork comes from |
 |---|---|---|
-| A **built-in case size** | `smt:0402@N` | Generated on demand from the case table — it is not a file, and nothing ships a `.clay` per case |
+| A **built-in case size or package** | `smt:0402@N`, `smt:QFN-4x4-20@N` | Generated on demand from a table — it is not a file, and nothing ships a `.clay` per case |
 | A **cell in this workspace** | a relative path, e.g. `parts/Widget9` | That cell's own layout view, including every part [`import part`](cli.html#import) has ever written here |
 | **Your own `.clay`** | a relative path to the file | Exactly the artwork in it |
 
@@ -60,8 +61,8 @@ beside it where a unit would go, and the checkbox in the display column.
 
 | Control | What it does |
 |---|---|
-| **Footprint** picker | **None**, then every built-in case size, then every layout view of every cell in this workspace, then **Custom…** — which opens a file picker over `.clay`. One list; there is no separate place to look for an imported part. |
-| **Density** | `M` / `N` / `L` for a built-in case, greyed out for anything else — an imported cell's density is whatever its author drew. See [below](#density). |
+| **Footprint** picker | **None**, then every built-in case size and package, then every layout view of every cell in this workspace, then **Custom…** — which opens a file picker over `.clay`. One list; there is no separate place to look for an imported part. |
+| **Density** | `M` / `N` / `L` for a built-in case or package, greyed out for anything else — an imported cell's density is whatever its author drew. See [below](#density). |
 | The checkbox | Draws the footprint's case code on the schematic as a third label, after the parameters. Off by default, and nothing is drawn when the footprint is None whatever it says. |
 
 **The label reads `0402`, not `smt:0402@N`.** The reference is machine spelling; a drawing gets the
@@ -70,7 +71,9 @@ case code, or a cell's folder name, or a custom file's name without its extensio
 <div class="callout note">
 <span class="label">The list is filtered by port count</span>
 <p>A row is offered only when its pad count <em>equals</em> the component's port count, so the
-built-in case sizes — which are all two-pad — do not appear at all on a four-port part, and a
+built-in case sizes, which are all two-pad, appear only on a two-port part, a
+<a href="#packages">package</a> only on a part with no more ports than it has pads
+(<a href="#shared-pads">several pads can be one port</a>), and a
 nine-pad cell you imported appears only on a nine-port one. Offering the rest would be offering a
 <a href="#board">refusal</a>: the pad-count contract would report it at Update Layout and place
 nothing, which is a worse way to learn it.</p>
@@ -119,6 +122,43 @@ sign of trouble is a board. That is why every case row in every picker, tooltip 
 its metric twin and its millimetres, and why a bare four-digit token arriving from a BOM is
 <a href="#imported">reported as ambiguous rather than guessed</a>.</p>
 </div>
+
+## The packages circuitRF generates {#packages}
+
+Surface-mount packages with more than two pins, chosen in the same picker and written the same way:
+`smt:SOIC-8@N`, `smt:QFN-4x4-20@N`.
+
+{{table: packages}}
+
+<div class="callout warn">
+<span class="label">Typical sizes</span>
+<p>Check them against your part's drawing. DFN, QFN and SOIC bodies are close to standard, but the exposed pad varies.
+Power packages vary more: every maker builds them slightly differently.</p>
+</div>
+
+To draw a die and its bond wires inside one of these, place a [Package](components.html#package): its leads and its land
+pattern follow the type you choose.
+
+- **Pin 1 is marked with a dot** on the silkscreen. Pins count counter-clockwise from it, seen from above, and an
+  **exposed pad is the last pin**.
+- **The lands follow the [density level](#density)**, with goals of their own: a formed lead gets a toe, a heel and side
+  fillets, and a contact under the body gets a toe only. The exposed pad's land is the pad itself.
+- **The exposed pad gets one ground via** when its port is grounded. Add more in the layout for heat.
+
+### Several pads on one port {#shared-pads}
+
+List each port's pads in the **Pads** box under Footprint, in port order, ports separated by `/`:
+
+| Pads | Meaning |
+|---|---|
+| `4/5-8/1-3,9` | Port 1 is pad 4, port 2 is pads 5 to 8, port 3 is pads 1 to 3 and 9 |
+| blank | Pad 1 is port 1, pad 2 is port 2, and so on |
+
+- A pad you leave out is soldered but connected to nothing.
+- Update Layout grounds every pad of a grounded port. Join the other shared pads with copper yourself;
+  LVS reports any that are not joined.
+- It is stored with the footprint: `smt:DFN-6x5-8@N:4/5-8/1-3,9`.
+- In a footprint you draw, give the pads of one port the same number.
 
 ## The three density levels {#density}
 
@@ -286,9 +326,10 @@ footprint that no longer resolves and a pad/port disagreement as warnings, on th
   **Custom…** means *point at one*, never *draw one here*.
 - **Not a parts database.** The picker lists case sizes and the cells already in your workspace. It
   knows nothing about part numbers, manufacturers, stock, or a vendor's recommended pattern.
-- **Not multi-pin packages.** Every built-in is two-pad. A QFN, a SOIC or a four-pad crystal is a
-  different land-pattern problem; import one, or draw it, and it is a first-class choice in the same
-  picker.
+- **Not every package.** Other sizes and pin counts, and four-pad crystals, are not in the tables. Import one, or
+  draw it, and it is a first-class choice in the same picker.
+- **Not packages that sit in a cutout.** Straight-lead power packages go through a hole in the board onto a
+  carrier. Their land pattern needs that cutout, and is not generated.
 - **No parameter handles.** A case size is a discrete choice from a table, not a dimension to drag —
   a grip would let you pull an 0402 into a shape no case code names, and the stored reference would
   then lie about what the artwork is.

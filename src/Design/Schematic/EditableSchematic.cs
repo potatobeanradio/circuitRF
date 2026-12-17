@@ -103,6 +103,8 @@ public static class SymbolPortDefs
             case SymbolKind.TestPad: return [("1", 0f, -200f), ("2", 0f, 200f)];
             // GSGPAD: on MLIN's left/right convention — 1 the probe tip at the left, 2 the line's end at the right —
             // and a grid step shorter than MLIN, pin to pin 300 rather than 400.
+            // The default type's pins: a part's own come from its type, For(EditableComponent), which its pin count cannot name.
+            case SymbolKind.Package: return PackageFrame.Of(PackageTypes.Default).Pins();
             case SymbolKind.GsgPad:  return [("1", -200f, 0f), ("2", 100f, 0f)];
             // MWPD: the input at the left, the outputs at the right's top and bottom corners, and R2/R3 between them
             // 400 apart — a resistor's own pin span, so one dropped on R2-R3 lands on both with no wire. VARIADIC on the
@@ -631,7 +633,9 @@ public static class SymbolPortDefs
     /// at hand asks this: the count alone cannot tell MWPD's lumped T from its six-section ring, both fifteen pins.
     /// </summary>
     public static (string Name, float LocalX, float LocalY)[] For(EditableComponent comp)
-        => comp.LumpedLayout() is { } lumped ? LumpedPins(lumped) : For(comp.Symbol, comp.PortCount);
+        => comp.LumpedLayout() is { } lumped ? LumpedPins(lumped)
+         : comp.PackageType() is { } package ? PackageFrame.Of(package).Pins()
+         : For(comp.Symbol, comp.PortCount);
 
     /// <summary>
     /// A lumped layout's pins on a box: each series site's two pins along the top, 400 apart (a resistor's own span, so a
@@ -1048,12 +1052,27 @@ public sealed class EditableComponent
     {
         get
         {
+            if (PackageType() is { } package) return package.Surface is null ? null : PackageFootprint(package);
             if (Symbol == SymbolKind.WBond || !FootprintDefaults.IsOffered(Symbol)) return null;
             var p = Parameters.FirstOrDefault(q =>
                 q.Name.Equals(ArtworkParameters.FootprintName, StringComparison.OrdinalIgnoreCase));
             return string.IsNullOrWhiteSpace(p?.Expression) ? null : p!.Expression;
         }
     }
+
+    /// <summary>The package type a Package part's parameter names, the default where it names none; null for every other kind.</summary>
+    public PackageType? PackageType()
+        => Symbol != SymbolKind.Package ? null
+         : PackageTypes.Find(ParamText(CircuitRF.Core.Devices.PackageModel.PackageParameter)) ?? PackageTypes.Default;
+
+    /// <summary>The Package and Density values that name a built-in land pattern; null where it is not a package's.</summary>
+    public static (string Package, string Density)? PackageValuesOf(string? footprint)
+        => FootprintRef.TryParse(footprint, out var r, out _) && r!.Package is { } package ? (package.Code, r.Density.ToString()) : null;
+
+    /// <summary>A Package part's land pattern: its own type's, at its own density. Never a stored Footprint, which could name
+    /// another package than the one drawn and simulated.</summary>
+    private string PackageFootprint(PackageType package)
+        => new FootprintRef(package.Surface!, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).ToString();
 
     /// <summary>
     /// What the third label reads: the case code alone (<c>0402</c>), a Custom <c>.clay</c>'s file
@@ -1084,7 +1103,7 @@ public sealed class EditableComponent
 
         if (FootprintRef.IsBuiltInReference(reference))
             return FootprintRef.TryParse(reference, out var parsed, out _)
-                ? parsed!.Case.Code
+                ? parsed!.Code
                 // A malformed or unknown built-in is shown AS ITSELF rather than hidden, for the
                 // same reason the picker keeps an unresolvable row (R-fp2-4e).
                 : reference.Trim();
@@ -1145,7 +1164,8 @@ public sealed class EditableComponent
     /// is a copy that disagrees the first time the pin generation changes.</para>
     /// </summary>
     public int EffectivePortCount =>
-        IsSnpBox ? GetEffectiveSnpPortDefs().Length : PortCount;
+        // A package meets the board at its outside pins; its inside ones are the bond wires'.
+        IsSnpBox ? GetEffectiveSnpPortDefs().Length : PackageType() is { } package ? package.OuterPinCount : PortCount;
 
     /// <summary>The kinds drawn as the Touchstone box: pins from the port count, and for an SnP also from its layout parameters.</summary>
     internal bool IsSnpBox => Symbol is SymbolKind.Snp or SymbolKind.EmFieldData or SymbolKind.Deembed;
@@ -1273,6 +1293,7 @@ public sealed class EditableComponent
         // A lumped realisation or a resistive pad: its layout's box, from its own words, never from its pin count alone.
         SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc or SymbolKind.Mcbl or SymbolKind.Mrpad
             when LumpedLayout() is { } lumped => BuiltInSymbols.PrimitivesForLumped(Symbol, lumped),
+        SymbolKind.Package    => BuiltInSymbols.PrimitivesForPackage(PackageType()!),
         SymbolKind.VerilogA   => BuiltInSymbols.PrimitivesForVerilogA(
             PortCount,
             VerilogAModelIntrospection.CachedTerminalLabels(
@@ -1395,6 +1416,9 @@ public sealed class EditableComponent
             // Drawn metal draws one pin per PinX[k] row, k = 1, 2, … to the first missing one (brief-pcd-3 D2).
             if (Symbol is SymbolKind.MShape)
                 return CircuitRF.Core.Devices.MShapeModel.PinCountOf(Parameters.Select(q => q.Name));
+
+            // A package's leads and its pad, outside and inside.
+            if (PackageType() is { } package) return package.PinCount;
 
             // A Phased Antenna Array in Elements mode draws one pin per element, Rows × Cols of them.
             if (Symbol is SymbolKind.PhasedArray) return ArrayGlyph().PinCount;

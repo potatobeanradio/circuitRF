@@ -142,7 +142,12 @@ public static class FootprintTokens
         // reach a wrong answer or the generic sentence.
         if (FootprintRef.IsBuiltInReference(s))
             return FootprintRef.TryParse(s, out var canonical, out string? refusal)
-                ? Matched(raw, canonical!.Case.Code, canonical.Case, canonical.Density)
+                ? canonical!.Case is { } smtCase
+                    ? Matched(raw, smtCase.Code, smtCase, canonical.Density)
+                    // This column describes two-terminal parts; a package is a real footprint and not one of them.
+                    : new FootprintTokenMatch(
+                          raw, canonical.Code, FootprintTokenOutcome.Unmatched, null, canonical.Density, null,
+                          $"'{raw}' is a package with {canonical.PadCount} pads, not a two-terminal case size.")
                 : new FootprintTokenMatch(
                       raw, raw, FootprintTokenOutcome.Unmatched, null, DensityLevel.Nominal, null,
                       $"'{raw}' claims to be a built-in footprint reference and is not one: {refusal}");

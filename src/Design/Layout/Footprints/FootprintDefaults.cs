@@ -67,8 +67,10 @@ public static class FootprintDefaults
     /// </summary>
     public static string? For(SymbolKind symbol, Technology? technology)
     {
-        if (!IsDiscreteRlc(symbol)) return null;
+        if (!IsDiscreteRlc(symbol) && symbol != SymbolKind.Package) return null;
         if (!LandPatternLayers.IsBoardTechnology(technology)) return null;
+        // A package's own type names its land pattern; this is the one a newly dropped part takes.
+        if (symbol == SymbolKind.Package) return new FootprintRef(PackageTypes.Default.Surface!, FootprintRef.DefaultDensity).ToString();
 
         var found = SmtCaseTable.Find(DefaultCaseCode);
         return found is null ? null : FootprintRef.For(found).ToString();
