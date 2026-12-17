@@ -473,7 +473,7 @@ public partial class Em3dSolverSettingsView : UserControl
                                           gpu: CircuitRF.Ui.Layout.Em.EmPalaceDevicePreference.Preferred == PalaceDevice.Gpu);
                 text  = row.GpuLine is { } gpuLine ? row.Summary + Environment.NewLine + gpuLine : row.Summary;
                 offer = row.OfferInstall;
-                updateTo = row.OfferUpdate ? row.Recipe?.Version : null;
+                updateTo = row.Update?.Version;
                 found = row.Found is not null;
                 located = Locate(row.Found?.Path, row.Found?.Distribution, discovery.Tool);
                 if (emerge) accelerate = EmergeAccelerator.InstallerFor(row.Found);

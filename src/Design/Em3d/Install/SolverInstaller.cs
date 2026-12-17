@@ -164,14 +164,14 @@ public sealed class SolverInstaller
     }
 
     /// <summary>
-    /// Whether <i>Update to … </i> is offered: what discovery found is circuitRF's own install, on this machine, of a version older
-    /// on the tested list than the recipe it would install now. On every platform that has a recipe. The update is the ordinary
+    /// Whether <i>Update to … </i> is offered: what discovery found is circuitRF's own install, on this machine or in its Linux
+    /// subsystem, of a version older on the tested list than <paramref name="recipe"/>, the one that installs beside it. The update is the ordinary
     /// install of that recipe, beside the older home: discovery takes the newest, a failed install leaves the older one working,
     /// and the older one stays until it is removed (R-em3d25-3). Named routes are the user's own choice and are not offered one.
     /// </summary>
     public static bool OffersUpdate(SolverDiscovery discovery, SolverInstallation? found, SolverRecipe? recipe)
     {
-        if (found is not { HowFound: SolverHowFound.Installed, Distribution: null } || recipe is null) return false;
+        if (found is not { HowFound: SolverHowFound.Installed } || recipe is null) return false;
         // Palace and openEMS print a git hash, so the release it is known as comes first.
         string? version = found.Release ?? found.Version;
         if (recipe.Version == version) return false;

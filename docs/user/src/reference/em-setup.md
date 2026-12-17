@@ -2265,8 +2265,8 @@ There are three ways to start an install, and they all do the same thing:
 | openEMS 0.37.0 | yes. It is built by openEMS's own script. | yes. It is built by openEMS's own script. | yes, from openEMS's own archive |
 
 **Updating Palace.** When circuitRF has tested a newer Palace than the one it installed for you, the row in
-Settings ▸ Solvers offers **Update to Palace …** (for a Palace in the Linux subsystem on Windows, run
-`circuitrf solver install palace --yes` instead). It installs the new version beside the old one. New runs then use
+Settings ▸ Solvers offers **Update to Palace …**; `circuitrf solver install palace --yes` does the same. It installs
+the new version beside the old one, on Windows in the same Linux subsystem distribution. New runs then use
 the new one, and the old one stays until you remove it. To go on using the old one, name its program in the row's
 **Path** box; `circuitrf solver list` prints where each version is.
 

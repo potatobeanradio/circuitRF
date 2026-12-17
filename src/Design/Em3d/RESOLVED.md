@@ -466,3 +466,10 @@ line at order 3 (K = (2 − d)/C, d from the line's own telegrapher relation), m
 
 **Two log lines changed**, and only a real log showed it: an adaptive sweep's online phase prints `Sweeping excitation index k:` without
 `(i/n)`, and `It k/N, excitation e: …`. The parser counts the ports itself there.
+
+**On Windows the update was never offered in Settings** (found 2026-12-17, shipped that way in 1.10.12). `OffersUpdate` took only an install
+outside a distribution and this computer's own recipe. A Palace on Windows is always in a distribution and Windows has no Palace recipe, so
+both tests failed; the test covered macOS only. `SolverStatus.Update` now holds the recipe for where the older install is (Linux's, at the
+distribution's architecture), and the Settings row and `solver list` both read it. With Location on Automatic the install went to the DEFAULT
+distribution even when the older Palace was in another, where discovery could go on finding the old one; `SolverInstallPlan.SubsystemLocation`
+now sends it beside the older one. Seen in the real Settings page over a fake `wsl.exe`; not run on Windows.

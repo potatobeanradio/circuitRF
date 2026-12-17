@@ -17,7 +17,7 @@ public sealed record SolverInstallPlan(SolverRecipe Recipe, SolverInstaller Inst
     {
         refusal = null;
         if (InSubsystem(tool) is { } wsl)
-            return Wsl.WslPalaceInstall.Plan(wsl, version, SolverDiscovery.For(tool).PreferredLocation?.Invoke(),
+            return Wsl.WslPalaceInstall.Plan(wsl, version, SubsystemLocation(SolverDiscovery.For(tool)),
                                              SolverHomes.DefaultRoot, out refusal);
         return SolverRecipes.For(tool, version) is { } recipe ? new SolverInstallPlan(recipe, new SolverInstaller(), null) : null;
     }
@@ -29,6 +29,18 @@ public sealed record SolverInstallPlan(SolverRecipe Recipe, SolverInstaller Inst
     /// </summary>
     public static bool HasRoute(SolverTool tool)
         => InSubsystem(tool) is { } wsl ? wsl.Available : SolverRecipes.For(tool) is not null;
+
+    /// <summary>
+    /// The distribution an install goes to: the one the location setting names; with none named, the one that already has a
+    /// circuitRF install, so an update lands beside the older version. Null or Automatic: the default distribution.
+    /// </summary>
+    internal static PalaceLocation? SubsystemLocation(SolverDiscovery discovery)
+    {
+        var chosen = discovery.PreferredLocation?.Invoke();
+        if (chosen is { Kind: PalaceLocationKind.Subsystem }) return chosen;
+        return discovery.Find(out _) is { HowFound: SolverHowFound.Installed, Distribution: { } there }
+            ? PalaceLocation.Subsystem(there) : chosen;
+    }
 
     /// <summary>The subsystem a tool installs into here, or null when it installs natively.</summary>
     private static Wsl.IWsl? InSubsystem(SolverTool tool)
