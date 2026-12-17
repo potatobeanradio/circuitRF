@@ -875,7 +875,7 @@ public sealed class ContourTraceConfig
     public ContourFillKind SelectedFillKind { get; set; } = ContourFillKind.TopoMap;
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public ContourColorMap ColorMap { get; set; } = ContourColorMap.Hot;
+    public ContourColorMap ColorMap { get; set; } = ContourColorMap.Bone;
 
     public double LabelSpacing { get; set; } = 1.0;
 
@@ -884,13 +884,17 @@ public sealed class ContourTraceConfig
     public bool    DisplayMxe        { get; set; }
     public bool    DisplayGridPoints { get; set; }
     public uint    GridPointColor    { get; set; } = 0xFF000000u; // SKColors.Black ARGB
-    public uint    LabelForeground   { get; set; } = 0xFFFFFFFFu; // SKColors.White ARGB
+    /// <summary>Omitted: black on the colormap's own label background, white on a <see cref="LabelBackground"/> the file states.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint?   LabelForeground   { get; set; }
 
     // ---- Iso-line style ----------------------------------------------
     public uint   LineColor          { get; set; } = 0xDCFFFFFFu; // white, 220 alpha
     public float  StrokeWidth        { get; set; } = 1.5f;
     public bool   LineColorOverridden { get; set; }
-    public uint   LabelBackground    { get; set; } = 0x8C000000u; // black, 140 alpha
+    /// <summary>Omitted: the colormap's default (<see cref="ContourData.DefaultLabelBackground"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint?  LabelBackground    { get; set; }
     public double GridPointSize      { get; set; } = 3.0;
     public double LevelFontSize      { get; set; } = 9.0;
     public bool   FadeLineOpacity    { get; set; }

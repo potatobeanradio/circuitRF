@@ -1,5 +1,15 @@
 # DataDisplay — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## 2026-12-16 — a marker on a loadpull gave no load when the result came from a CLI run
+
+`lp -o` writes one analysis's cubes ungrouped, and `DataSet` lets `LP1.GammaLoad` read `GammaLoad` there.
+`LoadpullLinks` compared the name's own prefix with the file's groups instead, so the marker supplied no position: an At
+marker table read NaN, and a curve linked to the marker stayed at its stored load with nothing said. Both sides now ask
+`DataSet.GroupOf`, the same rule the cube lookup follows.
+
+`render` resolves links only for a display that holds any, and did not count an At marker table or a contour whose
+frequency follows a source (`RenderDataDisplay.HoldsLinks`).
+
 ## 2026-12-15 — a table exported as .txt held one row of NaN (issue #126)
 
 `PlotExporter.WriteTabText` walked `Trace.Data.Frequencies`. A trace of a run keeps its values in a cube, and its

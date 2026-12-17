@@ -17430,7 +17430,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         for (int i = 0; i < metrics.Count; i++)
         {
             var target = i == 0 ? leftPlot : dataDisplay.AddPlot(
-                plotType, left: left0 + w + gap, top: top0, width: w, height: h);
+                plotType, left: left0 + w + gap, top: top0, width: w, height: h,
+                card: CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots);   // as the seeded first plot took it
 
             if (i == 0)
             {

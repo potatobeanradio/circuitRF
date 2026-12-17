@@ -92,7 +92,7 @@ public static class LoadpullLinks
         int dot = cn.LastIndexOf('.');
         string bare = dot >= 0 ? cn[(dot + 1)..] : cn;
         if (bare != "GammaLoad") return false;
-        group = dot >= 0 ? cn[..dot] : "";
+        group = ds.GroupOf(cn);
         string g = group;
         return LoadpullRecognition.FindLoadpullViews(ds).Any(v => (v.Group ?? "") == g);
     }
@@ -127,7 +127,7 @@ public static class LoadpullLinks
     {
         index = slice[pinIndex].Index;
         synthesis = null;
-        if (!SameLoadpull(t, pos) || LoadpullLinks.Surface(ds, pos.Group ?? "") is not { } surface) return ReadKind.NotLoadpull;
+        if (!SameLoadpull(t, pos, ds) || LoadpullLinks.Surface(ds, pos.Group ?? "") is not { } surface) return ReadKind.NotLoadpull;
         int freq = Math.Clamp(pos.FreqIndex, 0, surface.Frequencies.Count - 1);
 
         // R-ddl3-6: the consumer reads at the position's frequency, unless its own frequency pin follows a link.
@@ -212,14 +212,14 @@ public static class LoadpullLinks
 
     /// <summary>Whether <paramref name="value"/> is a position on the loadpull <paramref name="t"/> reads, offered to its
     /// load axis — what <see cref="Read"/> answers, which the generic match by value cannot see.</summary>
-    internal static bool Fits(LinkValue value, Trace t, Axis axis)
-        => axis.Name == "gridPoint" && value.Position is { } pos && SameLoadpull(t, pos);
+    internal static bool Fits(LinkValue value, Trace t, Axis axis, DataSet? ds)
+        => axis.Name == "gridPoint" && value.Position is { } pos && ds is not null && SameLoadpull(t, pos, ds);
 
     /// <summary>Whether the consumer reads the same loadpull — the same file and the same group.</summary>
-    private static bool SameLoadpull(Trace t, LinkPosition pos)
+    private static bool SameLoadpull(Trace t, LinkPosition pos, DataSet ds)
         => pos.IsLoadpull && t.CubeName is { } cn
            && string.Equals(t.SourcePath, pos.SourcePath, StringComparison.OrdinalIgnoreCase)
-           && (cn.LastIndexOf('.') is var dot && dot >= 0 ? cn[..dot] : "") == (pos.Group ?? "");
+           && ds.GroupOf(cn) == (pos.Group ?? "");
 
     private static string Bare(string spec)
     {

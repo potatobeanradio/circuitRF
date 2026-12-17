@@ -131,6 +131,7 @@ public sealed class AutoCreateLoadpullContoursTests : IDisposable
         // Explicit, non-overlapping positions with a real gap — never the same slot.
         Assert.True(right.Left > left.Left + left.Width, "right plot must not overlap the left plot");
         Assert.Equal(left.Top, right.Top);
+        Assert.Equal(left.PlotVM.Plot.Card, right.PlotVM.Plot.Card);   // both follow the Background cards setting
     }
 
     // §4a: an impedance-grid loadpull produces the same two plots as Rect.

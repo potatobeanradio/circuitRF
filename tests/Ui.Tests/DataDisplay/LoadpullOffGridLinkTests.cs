@@ -256,6 +256,29 @@ public sealed class LoadpullOffGridLinkTests : IDisposable
         Assert.Equal(z, zl);
     }
 
+    /// <summary>A display made from a Simulate result (<c>LP1.</c> names) reads its marker on a CLI result of the same
+    /// bench, whose cubes are ungrouped: the linked curve and the table both follow m1.</summary>
+    [Fact]
+    public void QualifiedNames_OverAFlatResult_FollowTheMarker()
+    {
+        string cdd = Cdd(Run(), new Complex(-0.3, -0.3), free: true, table: true);
+        var config = JsonSerializer.Deserialize<DataDisplayConfig>(
+            File.ReadAllText(cdd).Replace("\"GammaLoad\"", "\"LP1.GammaLoad\"").Replace("\"CubeName\": \"Pout_dBm\"", "\"CubeName\": \"LP1.Pout_dBm\"")
+                .Replace("\"Pout_dBm[", "\"LP1.Pout_dBm["), DataDisplayJson.Options)!;
+        Assert.Equal("LP1.Pout_dBm", config.Tabs[0].Plots[1].Traces[0].CubeName);
+        var (sources, _) = CddSources.Bind(cdd, config, config.Tabs, [0], []);
+        var plots = config.Tabs[0].Plots.Select(pc => PlotConfigLoader.LoadPlot(pc, sources!)).ToList();
+        LinkResolve.Resolve(new LinkDocument([new LinkDocument.Tab("Tab 1", plots)]), sources!);
+
+        Assert.True(plots[1].Traces[0].IsSynthesized);
+        Assert.All(plots[2].Traces.Where(t => t.SummaryColumn!.Kind == SummaryColumnKind.Metric),
+                   t => Assert.True(double.IsFinite(t.SummaryColumn!.CellsReal![0])));
+
+        // The table alone makes the display a linked one, for a render that resolves links only when there are any.
+        config.Tabs[0].Plots.RemoveAt(1);
+        Assert.True(CircuitRF.Cli.RenderDataDisplay.HoldsLinks(config.Tabs[0]));
+    }
+
     /// <summary>Gate 6: a `.cdd` with a free m1 draws the same synthesised curve headlessly as in the window.</summary>
     [Fact]
     public async Task Gate6_HeadlessDrawsTheSameModel()

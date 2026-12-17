@@ -50,7 +50,7 @@ public static class LinkCatalog
             string id = site.Marker.Id.ToString("D");
             var value = MarkerLinkSource.Resolve(site, sources);
             bool matches = axis is not null && (LinkMatch.Match(value, axis, 0, data).IsLive
-                                                || LoadpullLinks.Fits(value, consumer, axis));
+                                                || LoadpullLinks.Fits(value, consumer, axis, data));
             items.Add(new LinkSourceItem(id, site.Marker.Name, Where(doc, site, tab), matches,
                                          LinkMatch.Supplies(value), WouldCycle(doc, consumer, sliceIndex, id)));
         }

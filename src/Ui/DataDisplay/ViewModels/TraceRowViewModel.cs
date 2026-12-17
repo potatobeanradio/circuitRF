@@ -443,7 +443,10 @@ public partial class TraceRowViewModel : ViewModelBase
     partial void OnContourColorMapChanged(ContourColorMap value)
     {
         if (_suppressContourCallback || _trace.ContourData is not { } cd) return;
+        // A label background still at the old colormap's default moves to the new one's; a chosen one stays.
+        bool defaultLabels = cd.LabelBackground == ContourData.DefaultLabelBackground(cd.ColorMap);
         cd.ColorMap = value;
+        if (defaultLabels) ContourLabelBackground = ContourData.DefaultLabelBackground(value);
         cd.LineColorOverridden = false;
         OnPropertyChanged(nameof(ContourLineColorEffective));   // swatch follows the new auto-derived color
         _parent.Notify();

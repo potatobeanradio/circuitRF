@@ -193,7 +193,7 @@ namespace CircuitRF.Render.DataDisplay
             using var dejaVuRegular    = new SKFont(SkiaFonts.DejaVuRegular,  fs);
             using var dejaVuBold       = new SKFont(SkiaFonts.DejaVuBold,     fs);
 
-            DrawRowBackgrounds(canvas, tableSize, layout, theme);
+            DrawRowBackgrounds(canvas, tableSize, layout, theme, onCard: plot.Card);
             DrawMarkerHighlights(canvas, layout, plot, theme, selectedMarkers, selectionColor);
             DrawCellBorders(canvas, tableSize, layout, theme);
             DrawHeaderRow(canvas, layout, plot, theme, boldFont, dejaVuBold, regularFont, showFilePrefix);
@@ -1328,7 +1328,7 @@ namespace CircuitRF.Render.DataDisplay
 
         private static void DrawRowBackgrounds(
             SKCanvas canvas, (double W, double H) canvasSize,
-            TableLayout layout, RenderTheme theme)
+            TableLayout layout, RenderTheme theme, bool onCard)
         {
             using var evenPaint = new SKPaint { Color = theme.BackgroundColor, IsAntialias = false };
             using var oddPaint  = new SKPaint
@@ -1337,8 +1337,8 @@ namespace CircuitRF.Render.DataDisplay
                 IsAntialias = false,
             };
 
-            // Fill entire canvas with even-row background
-            canvas.DrawRect(0, 0, (float)canvasSize.W, (float)canvasSize.H, evenPaint);
+            // Fill entire canvas with even-row background; on a card, the card is that background.
+            if (!onCard) canvas.DrawRect(0, 0, (float)canvasSize.W, (float)canvasSize.H, evenPaint);
 
             float canvasH  = (float)canvasSize.H;
             float gridRight = GridRight(layout, canvasSize.W);

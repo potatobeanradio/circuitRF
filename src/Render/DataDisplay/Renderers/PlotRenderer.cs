@@ -510,6 +510,7 @@ namespace CircuitRF.Render.DataDisplay
                     stemMode: plotIsRect && (ghost.IsHarmonicStem || ghost.IsMixIndexStem));
 
             // ---- Traces --------------------------------------------------
+            var lastContour = plot.Traces.LastOrDefault(t => t.IsContourTrace && !t.IsHidden);
             foreach (var trace in plot.Traces)
             {
                 if (trace.IsHidden) continue;
@@ -520,12 +521,10 @@ namespace CircuitRF.Render.DataDisplay
                     if (polylines != null && cd.ShowIsoLines)
                         ContourRenderer.DrawIsoLines(
                             canvas, canvasSize, polylines, tf,
-                            cd.LineColor, cd.LineColorOverridden, cd.StrokeWidth, cd.DrawLabels,
-                            cd.LabelBackground, cd.LabelForeground, cd.LabelSpacing,
-                            cd.ColorMap, (float)cd.LevelFontSize, cd.FadeLineOpacity);
-                    if (cd.DisplayGridPoints && cd.Scatter is { } scPts)
-                        ContourRenderer.DrawGridPoints(canvas, canvasSize, scPts, tf, cd.GridPointColor, (float)cd.GridPointSize);
-                    ContourRenderer.DrawOptimaMarkers(canvas, cd, tf, canvasSize);
+                            cd.LineColor, cd.LineColorOverridden, cd.StrokeWidth, cd.ColorMap, cd.FadeLineOpacity);
+                    // Labels, points and optima wait for the last contour's lines, so no contour's line crosses them.
+                    if (ReferenceEquals(trace, lastContour))
+                        DrawContourMarks(canvas, canvasSize, plot, tf);
                     continue;
                 }
                 // On a Smith or polar plot the viewport is the square that bounds the unit circle, so
@@ -751,6 +750,23 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>How far past the viewport an overlay on a Smith or polar plot may draw, in canvas pixels:
         /// a gripper ring's radius and its hovered stroke, so a handle on the rim is whole.</summary>
         public const float OverlayBleedPx = 6f;
+
+        /// <summary>What every visible contour draws over the iso-lines: all the labels, then each one's points and optima.</summary>
+        private static void DrawContourMarks(SKCanvas canvas, (double W, double H) canvasSize, Plot plot, TransformSet tf)
+        {
+            var contours = plot.Traces.Where(t => t.IsContourTrace && !t.IsHidden).Select(t => t.ContourData!).ToList();
+            var optima   = contours.SelectMany(cd => ContourRenderer.OptimaCentres(cd, tf)).ToList();
+            foreach (var cd in contours)
+                if (cd.ShowIsoLines && cd.DrawLabels && cd.GetPolylines() is { } polylines)
+                    ContourRenderer.DrawIsoLineLabels(canvas, canvasSize, polylines, tf, cd.LabelBackground,
+                        cd.LabelForeground, cd.LabelSpacing, (float)cd.LevelFontSize, cd.FadeLineOpacity, optima);
+            foreach (var cd in contours)
+            {
+                if (cd.DisplayGridPoints && cd.Scatter is { } points)
+                    ContourRenderer.DrawGridPoints(canvas, canvasSize, points, tf, cd.GridPointColor, (float)cd.GridPointSize);
+                ContourRenderer.DrawOptimaMarkers(canvas, cd, tf, canvasSize);
+            }
+        }
 
         /// <summary>
         /// How far past the viewport one trace on a Smith or polar plot may draw: half its line, or its

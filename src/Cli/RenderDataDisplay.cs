@@ -443,10 +443,12 @@ internal static class RenderDataDisplay
         => tab.Plots.Any(p => p.Traces.Any(t => t.Markers.Count > 0));
 
     // A trace shown by a control and a readout (brief-ddl-6 R-ddl6-3, R-ddl6-5) are resolved by the link pass too.
-    private static bool HoldsLinks(TabConfig tab)
-        => tab.Plots.Any(p => p.Traces.Any(t =>
+    // So are a summary table read at a marker and a contour whose frequency follows a source.
+    internal static bool HoldsLinks(TabConfig tab)
+        => tab.Plots.Any(p => p.TableOptimum == TableOptimum.AtMarker || p.Traces.Any(t =>
                t.CubeSlice.Any(s => s.Link is not null || s.LinkName is not null)
                || t.ShownBy is not null
+               || t.ContourTrace is { } c && (c.FreqLink is not null || c.FreqLinkName is not null)
                || t.Markers.Any(m => m.FreqFrom is not null)   // a marker at another's frequency (discussion #125)
                || (t.Expression is { } e && LinkGraph.OperandNames(e).Count > 0)))
            || (tab.Controls ?? []).Any(c => c is ReadoutControl);
