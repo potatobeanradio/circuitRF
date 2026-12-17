@@ -2276,8 +2276,10 @@ as `xcode-select --install`, `brew install …` or `sudo apt-get update && sudo 
 run it yourself.
 circuitRF never runs `sudo` and never asks for your password.
 
-**The install runs in the background.** Its progress is in the Messages panel. A Palace build shows
-*package k of N* as each of its libraries is built. **Cancel** stops the install at any point.
+**The install runs in the background.** Its progress is in the Messages panel from the moment you click: the
+step, the time so far and the time to expect. An update reads *Update Palace 0.18.1 to 0.20.0*. A Palace build
+shows *package k of N* as each of its libraries is built. From a terminal, `circuitrf solver install` prints the
+same, a line at least every 30 seconds. **Cancel** stops the install at any point.
 Cancelling installs nothing, and the next attempt removes whatever the cancelled one left behind.
 
 **An install is only reported as done once it has been checked.** circuitRF checks the installed

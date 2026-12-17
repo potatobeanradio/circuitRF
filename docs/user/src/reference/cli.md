@@ -958,6 +958,8 @@ same removal. A build machine installs a solver this way.
   installs EMerge into a Python of its own, with its sparse solvers. **`--gpu`** adds nothing to the install, since EMerge's GPU
   sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
   [Getting the most speed from EMerge](em-solvers.html#emerge-speed).
+- While it installs it prints a line per step with the time so far, and never stays quiet for more than 30 seconds.
+  It says first how long to expect. **Ctrl-C** cancels.
 - **`remove <tool>`** removes a copy circuitRF installed, after printing the space it frees; `--all` removes every
   one. Again nothing happens without `--yes`. A program circuitRF did not install is never removed.
 

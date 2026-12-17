@@ -244,6 +244,26 @@ static void pass_standard_handles(STARTUPINFOW *si)
     si->hStdError  = err;
 }
 
+#ifdef CRF_CONSOLE
+/*
+ * Ctrl+C reaches every process attached to the console. A command attaches itself (src/Ui/WindowsConsole.cs) and cancels
+ * cleanly - a solver install stops the build it started, inside the Linux subsystem too - so this process must outlive it
+ * rather than end first and take it down with the job. A child that is NOT attached (the window) hears nothing, so there
+ * Ctrl+C ends this process, and with it the child, as before.
+ */
+static DWORD child_id;
+
+static BOOL WINAPI on_console_event(DWORD event)
+{
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) return FALSE;
+    DWORD attached[64];
+    DWORD n = GetConsoleProcessList(attached, 64);
+    for (DWORD i = 0; i < n && i < 64; i++)
+        if (attached[i] == child_id) return TRUE;
+    return FALSE;
+}
+#endif
+
 static int run(void)
 {
     wchar_t dir[CRF_MAX];
@@ -293,9 +313,8 @@ static int run(void)
     pass_standard_handles(&si);
 
 #ifdef CRF_CONSOLE
-    /* Ctrl+C in the console reaches THIS process and not the child, which is GUI-subsystem and has
-     * no console to receive it. Without this, Ctrl+C ends the .com and leaves the child solving in
-     * the background, still printing into the console. A kill-on-close job ties the child's life
+    /* When this process is ended - the console window closed, or Ctrl+C with a child that is not attached
+     * to the console (on_console_event) - the child must not go on solving in the background. A kill-on-close job ties the child's life
      * to ours; SILENT_BREAKAWAY_OK keeps the tie to the DIRECT child only, so something IT starts -
      * a device worker, or the successor of the GUI's own Relaunch - is never killed along with it.
      * Best effort: if the job cannot be made, the child simply runs as it would have. */
@@ -326,6 +345,8 @@ static int run(void)
     }
 
 #ifdef CRF_CONSOLE
+    child_id = pi.dwProcessId;
+    SetConsoleCtrlHandler(on_console_event, TRUE);
     if (job)
     {
         AssignProcessToJobObject(job, pi.hProcess);   /* best effort; see above */

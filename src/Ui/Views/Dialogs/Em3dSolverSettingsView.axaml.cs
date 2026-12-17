@@ -467,7 +467,7 @@ public partial class Em3dSolverSettingsView : UserControl
             {
                 // brief-emi-3 R-emi3-3 — Settings being shown is one of the two points circuitRF finishes EMerge's faster
                 // sparse solver once what it needs has appeared. Never asks: the install it belongs to was agreed to.
-                if (emerge) EmergeAccelerator.FinishIfDue(discovery.Find(out _));
+                if (emerge) SolverInstallRunner.FinishEmergeIfDue(discovery.Find(out _));
                 // brief-em3d-136 R-em3d136-4b — the GPU line only for a user who chose GPU: a CPU user pays no GPU solve.
                 var row = SolverStatus.Of(discovery.Tool, discovery,
                                           gpu: CircuitRF.Ui.Layout.Em.EmPalaceDevicePreference.Preferred == PalaceDevice.Gpu);

@@ -3398,8 +3398,10 @@ If one is missing, nothing is downloaded. circuitRF names the one command to run
 as <code>xcode-select --install</code>, <code>brew install …</code> or <code>sudo apt-get update &amp;&amp; sudo apt-get install …</code>, and you
 run it yourself.
 circuitRF never runs <code>sudo</code> and never asks for your password.</p>
-<p><strong>The install runs in the background.</strong> Its progress is in the Messages panel. A Palace build shows
-<em>package k of N</em> as each of its libraries is built. <strong>Cancel</strong> stops the install at any point.
+<p><strong>The install runs in the background.</strong> Its progress is in the Messages panel from the moment you click: the
+step, the time so far and the time to expect. An update reads <em>Update Palace 0.18.1 to 0.20.0</em>. A Palace build
+shows <em>package k of N</em> as each of its libraries is built. From a terminal, <code>circuitrf solver install</code> prints the
+same, a line at least every 30 seconds. <strong>Cancel</strong> stops the install at any point.
 Cancelling installs nothing, and the next attempt removes whatever the cancelled one left behind.</p>
 <p><strong>An install is only reported as done once it has been checked.</strong> circuitRF checks the installed
 program the same way it checks one before a run: its version, and for Palace every capability a 3D

@@ -1303,6 +1303,9 @@ installs EMerge into a Python of its own, with its sparse solvers. <strong><code
 sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
 <a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</p>
 </li>
+<li><p>While it installs it prints a line per step with the time so far, and never stays quiet for more than 30 seconds.
+It says first how long to expect. <strong>Ctrl-C</strong> cancels.</p>
+</li>
 <li><p><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
 one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</p>
 </li>

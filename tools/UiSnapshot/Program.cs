@@ -3380,6 +3380,20 @@ static int ShowMessagesPanel(string path, double w, double h)
     var live = tool.BeginProgress("S-parameter analysis SP1");
     live.Update("S-parameter analysis SP1", "12 / 51", 24);
     var window = new Window { Width = w, Height = h, Content = new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } };
+    if (Environment.GetCommandLineArgs().Contains("--install-rows"))
+    {
+        // A solver install's and a removal's live rows (SolverInstallRunner.LiveRow), mid-build and settled.
+        var update = new CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.LiveRow(tool.BeginProgress("Update Palace"), "Update Palace 0.18.1 to 0.20.0", 24);
+        update.Report(new CircuitRF.Engine.RunProgress("Build Palace and its dependencies: package 13 of 24 — libxsmm", 13, 16, 13, 24,
+                                                      "package(s)", "building openmpi (autoreconf), libxsmm (install)"));
+        var gmsh = tool.BeginProgress("Install Gmsh");
+        using (var row = new CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.LiveRow(gmsh, "Install Gmsh 4.15.2", 0.5))
+            row.Report(new CircuitRF.Engine.RunProgress("Download Gmsh 4.15.2", 1, 4, StageDetail: "19.2 MB of 34.6 MB"));
+        for (int k = 0; k < 3; k++) Dispatcher.UIThread.RunJobs();
+        gmsh.Complete(MessageLevel.Success, "Installed Gmsh 4.15.2 at ~/.circuitRF/solvers/gmsh/4.15.2/bin/gmsh, in 18 s (0.10 GB). It passed the version check.");
+        var pending = tool.BeginProgress("Install Palace");
+        pending.Update("Install Palace", "checking the Linux subsystem", indeterminate: true);
+    }
     window.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
     if (Environment.GetCommandLineArgs().Contains("--copy-midway"))

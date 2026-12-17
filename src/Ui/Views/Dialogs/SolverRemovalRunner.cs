@@ -44,8 +44,13 @@ internal static class SolverRemovalRunner
                     owner, title, $"{title}?", planned.Confirmation, $"_Remove ({SolverUninstaller.Size(planned.TotalBytes)})"))
                 return null;
 
-            var outcome = await Task.Run(() => uninstaller.Remove(planned));
-            messages?.Post(outcome.Status switch
+            var live = messages?.BeginProgress(title);
+            using var row = new SolverInstallRunner.LiveRow(live, title, null);
+            row.Report(new CircuitRF.Engine.RunProgress($"removing {SolverUninstaller.Size(planned.TotalBytes)}", 0, 0));
+            RemovalOutcome outcome;
+            try { outcome = await Task.Run(() => uninstaller.Remove(planned)); }
+            catch (Exception e) { live?.Complete(MessageLevel.Error, $"{title}: {e.Message}"); throw; }
+            live?.Complete(outcome.Status switch
             {
                 RemovalStatus.Removed => MessageLevel.Success,
                 RemovalStatus.Refused => MessageLevel.Warning,

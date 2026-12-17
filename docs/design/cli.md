@@ -3590,6 +3590,13 @@ Two routes reach the CLI on Windows, and `packaging/windows/stub/circuitrf-stub.
 2. **A person typing `circuitrf` in cmd or PowerShell.** A GUI-subsystem executable gets no console
    and neither shell waits for it. So the same source is compiled a second time with `-DCRF_CONSOLE`
    for the CONSOLE subsystem and installed as `circuitRF.com` beside `circuitRF.exe` in both scopes.
+   **Windows starts the GUI-subsystem child with NO console and drops the console handles it is
+   given** (they arrive as 0), so `Program.Main` attaches to the caller's console before a verb runs
+   (`src/Ui/WindowsConsole.cs`): the parent's, else the shell behind the per-user launcher stub. Only
+   missing handles are replaced, so a pipe, a file and `NUL` are untouched, and text goes through
+   `WriteConsoleW`, so no code page is changed. It lives in the application because an update never
+   replaces the `.com`. The `.com` ignores Ctrl+C while the child is attached to its console, so the
+   child cancels cleanly; with a child that is not (the window), Ctrl+C ends both as before.
    `PATHEXT` puts `.COM` before `.EXE`, so a typed `circuitrf` reaches it, while shortcuts, every
    association (`TargetFile="CircuitRfExe"`) and `CreateProcess("circuitrf")` — which appends `.exe`
    — still reach the `.exe`. With no `current` file (a per-machine install) it starts the
@@ -3598,6 +3605,9 @@ Two routes reach the CLI on Windows, and `packaging/windows/stub/circuitrf-stub.
    the direct child, so the GUI's own Relaunch successor and the device workers are never killed
    with it. Both stub builders read the subsystem back out of the PE and refuse a wrong one — 2 for
    the stub, 3 for the `.com`.
+Checked from a real console on Windows 11 arm64 (2026-12-17): cmd and PowerShell, per-user and
+per-machine layouts, the `.com` and the `.exe` typed, `>file`, `2>nul`, `| findstr`, the exit code,
+and Ctrl+C on a running install.
 
 Both MSIs add `INSTALLFOLDER` to `PATH` (`Part="last"`): the user's for per-user, the system's for
 per-machine, removed on uninstall. It is the folder that never changes across updates — never an
@@ -3721,10 +3731,16 @@ parsing, the consent refusal, progress on stderr and reporting; a comment-stripp
 - **A missing prerequisite is a refusal before any download**, naming the one command the user runs for
   the detected distribution (`solver.install.refused`). circuitRF never runs `sudo`.
 - **Progress** is one stderr row per stage, keyed on the stage's name, and the stage's live figure (bytes
-  downloaded, the Spack package being built) at most every two seconds. A Palace build prints
-  *package k of N*, N from Spack's own plan.
+  downloaded, the Spack packages being built) at most every two seconds. A Palace build prints
+  *package k of N*, N from Spack's own plan. Every row carries the time so far, and **nothing is ever
+  quiet for more than 30 s**: a `still running:` row follows (`InstallProgress`). Before anything slow
+  it says what it is doing (the Linux subsystem can take a minute to answer), and once the install
+  starts, how long to expect: the recipe's measured time, else the range measured for the same program
+  installed the same way elsewhere (`SolverInstaller.ExpectedTime`). `list` and `remove` say what they
+  are doing too. An update says *Updating Palace 0.18.1 to 0.20.0*.
 - **Ctrl-C cancels cleanly**: the running step's process tree is stopped and nothing is published. A
-  second Ctrl-C ends the process at once.
+  second Ctrl-C ends the process at once. On Windows this needs the `circuitRF.com` of a current
+  installer (§20.3); an older one ends the command at once.
 - **Exit codes.** 0 installed or already installed (the program's path on stdout and in `--json`
   `outputs`); 1 refused or failed, with the report on stderr (`solver.install.failed` carries `step` and
   `log`); 130 cancelled.

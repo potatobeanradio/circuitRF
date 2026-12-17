@@ -3827,3 +3827,24 @@ unchanged. Gate: `MeasuresOfAnalysesNotRunTests`.
   `remote collect` finds. The record is written before the first byte is sent, so a run closed during the upload is collected as well.
 - **A repeated MCP option cannot fill a repeated positional.** `remote config key=value …` has no option spelling, so the verb also takes
   `--set key=value` and the tool advertises that.
+
+---
+
+## `solver install` said nothing on Windows; on every platform it went quiet for minutes (2026-12-17)
+
+**On Windows every verb printed nothing in a console**, `--version` included, and the prompt came back when the command
+ended. The `.com` hands its console handles to `circuitRF.exe` with `STARTF_USESTDHANDLES`, but a GUI-subsystem process
+starts attached to no console and receives those handles as 0 (read back in the child: all three were 0, type 0). Pipes
+were never affected, which is why `CliSmoke` and every MCP client passed. `src/Ui/WindowsConsole.cs` attaches to the caller's
+console before a verb runs. The fix had to be in the application: an update replaces `app-<version>`, never the installed
+`.com`. Detail in `docs/design/cli.md` §20.3.
+
+**Quiet stretches, measured on macOS (Palace 0.20.0):** planning the build 30 s with no line, one package compiling for
+minutes with no line, and on Windows the Linux subsystem's first answer before even the consent text. `InstallProgress`
+puts the time on every row and adds a `still running:` row after 30 s of silence; the Spack detail now lists every package
+being built, not the last one that printed. Both output streams feed the Spack reader, each on its own thread, so it locks.
+
+**A relocatable install always failed on Windows** at the publishing rename, `Access to the path '…\41.partial' is denied`
+(ngspice, 3 of 3), while the same rename by hand a moment later worked: something holds a file of the fresh tree for a few
+seconds after the version check. The rename is retried for up to two minutes on Windows. The failure was also reported
+against the last step ("Unpack"), because the step name outlived the steps.

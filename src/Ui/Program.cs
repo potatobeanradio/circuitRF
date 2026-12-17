@@ -56,6 +56,7 @@ sealed class Program
         // ProgramHarmonica and ProgramWBond deliberately do not do this (out of AUT-13's scope).
         if (args.Length > 0 && CircuitRF.Cli.CliEntry.IsVerb(args[0]))
         {
+            WindowsConsole.AttachForCommandLine();   // before anything prints
             // `plugin` refuses on an administrator's no-plugins marker beside the install, found as the window finds it.
             CircuitRF.Cli.CliEntry.InstallRoot = () => Updates.UpdateInstallSite.Detect().Root;
             CircuitRF.Cli.CliEntry.ReleasePublicKey = Updates.ReleaseKeys.PublicKeySpkiBase64;
