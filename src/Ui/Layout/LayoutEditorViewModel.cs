@@ -297,6 +297,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     partial void OnTechnologyChanged(Technology? value)
     {
         _conductorCache.Clear();
+        RefreshBonds();
         OnPropertyChanged(nameof(HasBottomSurface));
         OnPropertyChanged(nameof(TechNameText));
         OnPropertyChanged(nameof(LayerCountText));
@@ -635,6 +636,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         Model.Changed += (_, info) =>
         {
             _conductorCache.Clear();
+            RefreshBonds();
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(ShapeCountText));
             OnPropertyChanged(nameof(InstanceCountText));

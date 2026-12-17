@@ -100,6 +100,9 @@ what they are: a wire flies *over* a layout, it does not replace it.
 The wires follow the layout's own **snap pitch and display unit**. There is one Snap box and one Unit
 box in that editor and they govern the wires too — see [Units](units.html).
 
+**Over a [package](components.html#package)**, the leads and the pad show thin outlines. A foot near one snaps to it and takes its
+height, and the status bar names the pin. With geometry snap off, or away from the outlines, a foot goes where you put it.
+
 A wire is a **polyline**: its points *are* its shape. There is no separate named loop object a wire
 binds to, so two wires never share a shape by reference and any wire can be reshaped on its own.
 
@@ -660,7 +663,9 @@ The two assumptions behind the array reduction are good, and they are assumption
 - **Proximity effect is not in the shipped resistance.** The Bessel term is the *isolated* wire. Real
   arrays at 4–8 mil pitch with 1 mil wire sit at s/a ≈ 8–16, where neighbour currents raise R above the
   isolated value. The mesher warns when any wire pair falls below **s/a = 6**.
-- **The ground plane is infinite, flat and perfect.** A stepped or split ground under the wires is a
+- **The ground plane is infinite, flat and perfect.** An array with every foot on one package is computed over that package's pad
+  instead of the board's ground, and the **Array Inductance** panel says so. Coupling between arrays over planes at different
+  heights is approximate. A stepped or split ground under the wires is a
   first-order error — 30–50% on L for a plane split — which is why the reference conductor is not
   optional. The MoM kernel shares this assumption; a [FEM or FDTD](#fem) run does not, because it solves the
   ground you drew.

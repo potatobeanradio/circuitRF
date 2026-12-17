@@ -47,6 +47,16 @@ public sealed partial class C3dEditorViewModel
         if (slots.Count > 0) Push(new C3dEdit(description, slots, ApplySlots));
     }
 
+    /// <summary>Writes what a layout instance does with its packages' bodies, as one undo entry.</summary>
+    public void SetPackageBodies(int instance, C3dPackageBodies value)
+    {
+        if (instance < 0 || instance >= Document.Instances.Count || Document.Instances[instance].PackageBodies == value) return;
+        string before = C3dPersistence.SerializeInstance(Document.Instances[instance]);
+        var copy = C3dPersistence.DeserializeInstance(before);
+        copy.PackageBodies = value;
+        Push(new C3dEdit($"Package bodies of {copy.Name}", [new C3dEditSlot(true, instance, before, C3dPersistence.SerializeInstance(copy))], ApplySlots));
+    }
+
     /// <summary>The members' objects and instances as <see cref="SetModel"/> takes them.</summary>
     private (List<int> Objects, List<int> Instances) ModelTargets(IEnumerable<C3dMemberRef> members)
     {

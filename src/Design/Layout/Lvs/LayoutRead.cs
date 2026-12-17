@@ -127,7 +127,8 @@ public static class LayoutRead
         IReadOnlyList<AssemblyWBond>? wbonds = null,
         Pdn.PdnSchematicNets? schematicParts = null,
         IReadOnlySet<string>? notFitted = null,
-        IReadOnlyDictionary<string, string>? drawnCells = null)
+        IReadOnlyDictionary<string, string>? drawnCells = null,
+        PackageWires? packageWires = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         geometry = LvsGeometry.None;
@@ -217,6 +218,14 @@ public static class LayoutRead
         // R-lvs9-2d: a module read as a cell keeps its internals, and only its declared boundary
         // pads join this level's copper. With no hierarchy this is every shape the flatten made,
         // byte for byte as before.
+        // What stands inside a package a wire lands on is above the board, and is partitioned apart from it.
+        var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech);
+        if (insides.Paths.Count > 0)
+        {
+            insides.Read(view, flat.Shapes, LayoutReadHierarchy.CopperFor(
+                [.. shapes.Where(t => insides.Paths.Contains(t.InstancePath))], view, modules, pads, origins), tech);
+            shapes = [.. shapes.Where(t => !insides.Paths.Contains(t.InstancePath))];
+        }
         var copper = LayoutReadHierarchy.CopperFor(shapes, view, modules, pads, origins);
 
         // AA-2: what tier-3 recognition may look at, and the copper its copper-body rules take out
@@ -236,7 +245,7 @@ public static class LayoutRead
         }
 
         var pieces = CopperPieces.Build(copper, tech, view.Shapes, cut: cut);
-        bodies.ReadPins(pads, origins, pieces, hierarchy);
+        bodies.ReadPins(pads, origins, pieces, hierarchy, insides);
 
         // R-lvs9-5a2's third counter. CopperPieces unions once per call, by LayerRegions.Build's
         // own construction, so counting the calls IS counting the unions — and what the brief
@@ -260,7 +269,8 @@ public static class LayoutRead
 
         // ── R-lvs9-3: undeclared contact is reported, never absorbed ───────────────────────────
         LayoutReadHierarchy.ReportUndeclaredContact(
-            view, flat.Shapes, pads, origins, modules, pieces, tech, hierarchy, notes, naming);
+            view, flat.Shapes, pads, origins,
+            insides.Paths.Count == 0 ? modules : modules.Where(m => !insides.Holds(m.Key)).ToDictionary(), pieces, tech, hierarchy, notes, naming);
 
         // (instance, row, col, pin key) -> the pads that key names. A LIST because one terminal may
         // legitimately be several pads of one name — a bonded ground, a FET's two sources.
@@ -379,11 +389,20 @@ public static class LayoutRead
                     int net = ResolveTerminal(
                         terminal, instIndex, r, c, path,
                         padsByPin, pads, origins, pieces, tech, nets, notes,
-                        deviceIndex, terminals.Count, padGeometry, hierarchy, bodies);
+                        deviceIndex, terminals.Count, padGeometry, hierarchy, bodies, insides);
 
                     terminals.Add(new LvsTerminal(terminal.Port, terminal.Name, net));
                     nets.Attach(net, deviceIndex, terminals.Count - 1);
                 }
+
+                // A package a wire lands on has its inside pins too: the wires' feet are what is on them.
+                if (packageWires?.At(path) is { } package && PackageTypes.Find(package.Body.Name) is { } packageType)
+                    for (int port = packageType.OuterPinCount + 1; port <= packageType.PinCount; port++)
+                    {
+                        int net = insides.NetOfSpot(package, port, nets);
+                        terminals.Add(new LvsTerminal(port, packageType.PinNames[port - 1], net));
+                        nets.Attach(net, deviceIndex, terminals.Count - 1);
+                    }
 
                 // A VIAGND's far end is the plane, not a pin: the copper under its landing pad — a drawn plane or pour —
                 // else the undrawn reference, which is what the schematic's ground is.
@@ -451,7 +470,7 @@ public static class LayoutRead
         // byte for byte as it was, and a design that places no wBond passes through untouched.
         if (wbonds is { Count: > 0 })
             AssemblyRead.Emit(
-                wbonds, pieces, view.DbuPerMicron, document, nets, devices, padGeometry, notes, naming);
+                wbonds, pieces, view.DbuPerMicron, document, nets, devices, padGeometry, notes, naming, insides, bodies);
 
         // ── R-lvs9-5d: a pathological design costs a message, not a hang ───────────────────────
         //
@@ -560,7 +579,7 @@ public static class LayoutRead
         IReadOnlyList<PlacedPin> pads, IReadOnlyList<PlacedPinOrigin> origins,
         CopperPieces pieces, Technology? tech, NetTable nets, List<Diagnostic> notes,
         int deviceIndex, int terminalIndex, List<LvsPadGeometry> padGeometry,
-        LvsHierarchyContext? hierarchy, LayoutReadBodies bodies)
+        LvsHierarchyContext? hierarchy, LayoutReadBodies bodies, PackageInsides insides)
     {
         var reached = new List<int>();
 
@@ -577,6 +596,14 @@ public static class LayoutRead
                         deviceIndex, terminalIndex, pads[p].X, pads[p].Y,
                         origins[p].Layer, origins[p].WidthDbu, bodyPiece));
                     if (!reached.Contains(bodyNet)) reached.Add(bodyNet);
+                    continue;
+                }
+
+                if (insides.Holds(instIndex) && insides.NetAtPin(instIndex, pads[p].X, pads[p].Y, origins[p].Layer, tech, nets) is >= 0 and var insideNet)
+                {
+                    padGeometry.Add(new LvsPadGeometry(
+                        deviceIndex, terminalIndex, pads[p].X, pads[p].Y, origins[p].Layer, origins[p].WidthDbu, -1));
+                    if (!reached.Contains(insideNet)) reached.Add(insideNet);
                     continue;
                 }
 

@@ -116,7 +116,41 @@ public static class DrcEngine
         // brief-pk-3 R-pk3-3: whatever the run did, the rules it could not check ride on its result, so
         // every surface that reports it can say so — including the early returns below.
         var result = RunRules(shapes, tech, waivers, settings, wires);
+        if (tech is not null && CopperInOpenings(shapes, tech) is { Count: > 0 } milled)
+            result = result with { Violations = Sorted([.. result.Violations, .. ApplyWaivers(milled, waivers)]) };
         return tech?.UncheckedRules is { Count: > 0 } notChecked ? result with { Unchecked = notChecked } : result;
+    }
+
+    /// <summary>The name the built-in check of copper against the board's openings reports under.</summary>
+    public const string CopperInOpeningRule = "Copper in a board opening";
+
+    /// <summary>
+    /// Copper over an opening in the board (<see cref="BoardShape"/>): milled away with it. Checked whether or not the technology states
+    /// a rule, as overlapping wires are, because no process can keep it.
+    /// </summary>
+    private static List<DrcViolation> CopperInOpenings(IReadOnlyList<LayoutShape> shapes, Technology tech)
+    {
+        var keys = Em3d.Em3dGenerator.BoardOutlineLayers(tech);
+        var outline = shapes.Where(s => BoardShape.IsPackageOpening(s) || keys.Contains(s.Layer)).ToList();
+        if (outline.Count == 0) return [];
+        var drills = shapes.OfType<ViaShape>().Where(v => v.DrillSize > 0).Select(v => ((double)v.X, (double)v.Y, v.DrillSize / 2.0)).ToList();
+        var openings = BoardShape.Read(outline, tech, 1.0, notBoard: r => drills.Any(d => Em3d.Em3dLayoutSolids.Builder.WithinDrill(r, d))).Openings;
+        if (openings.Count == 0) return [];
+
+        var into = new List<DrcViolation>();
+        var holes = BoardShape.Grown(openings, 0);
+        var copper = tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).SelectMany(l => l.DrawingLayers).ToHashSet();
+        var onCopper = shapes.Where(s => copper.Contains(s.Layer) && DrcRegions.IsCheckable(s) && openings.Any(o => Near(LayoutGeometry.BboxOf(s), o)));
+        foreach (var (layer, region) in DrcLayerGeometry.Build(onCopper, tech, _ => long.MaxValue, []).Regions.OrderBy(kv => kv.Key.Layer).ThenBy(kv => kv.Key.Datatype))
+            foreach (var piece in ConductorsOf(Clipper.Intersect(region, holes, FillRule.NonZero)))
+                into.Add(Make(new DrcRule { Name = CopperInOpeningRule, Kind = DrcRuleKind.MustBeEmpty, Severity = DrcSeverity.Error, Layer = layer }, piece.Paths, null, null));
+        return into;
+
+        static bool Near(Bbox b, Engine.Mom.PlanarPolygon o)
+        {
+            var (x0, y0, x1, y1) = o.Bounds();
+            return b.MinX < x1 && b.MaxX > x0 && b.MinY < y1 && b.MaxY > y0;
+        }
     }
 
     private static DrcRunResult RunRules(

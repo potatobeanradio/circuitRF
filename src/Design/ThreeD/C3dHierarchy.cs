@@ -528,6 +528,13 @@ public static class C3dHierarchy
                 if (values is null || C3dProblemAssembly.ObjectMaterial(tech, n) is not null) stated = false;
                 // One new material per row, named after it, even where rows agree: each slab keeps saying which row it is. A
                 // second flatten of the same cell finds them by name and adds nothing.
+                // A package's material is the generic library's, so it is added whole, with what a thermal run reads.
+                else if (e.PackageMaterials.Contains(n) && PackageSolids.Materials.FindMaterial(n.Split('@')[0]) is { } generic)
+                {
+                    var copy = MaterialLibraryPersistence.Deserialize(MaterialLibraryPersistence.Serialize([generic]))[0];
+                    copy.Name = n;
+                    missing.Add(copy);
+                }
                 else missing.Add(MaterialOf(n, values));
             }
             else rename[n] = match;
@@ -557,6 +564,7 @@ public static class C3dHierarchy
             if (made is null) return C3dFlattenResult.Refuse($"'{NameOf(item)}' of '{inst.Name}' has a shape a 3D view's objects cannot hold.");
             made.Name = Unique(Flat(NameOf(item)), used);
             made.Material = rename[made.Material!];
+            if (e.ShownPackageSolids.Contains(NameOf(item))) made.Model = false;             // a body that was only drawn stays so
             made.DrawingLayer = e.Origins.GetValueOrDefault(NameOf(item))?.DrawingLayer;   // drawn in its layer's colour, as it was
             made.FlattenedFrom = inst.CellRef;                                               // brief-sdl-8 D2: a copy, said so
             objects.Add(made);
@@ -1091,6 +1099,7 @@ public static class C3dHierarchy
         string c3dPath = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.ThreeD), cellName + C3dPersistence.Extension);
         var (resolved, _) = TechnologyResolver.ResolveForDocument(source.View.TechRef, clay, workspaceCws, cache ?? new TechnologyCache());
         var doc = DocumentFor(source.View, cellDir, c3dPath, resolved);
+        doc.Instances[0].PackageBodies = C3dPackageBodies.Hidden;   // a .cem has no such choice: it is solved without them
 
         var ports = new Dictionary<int, C3dPort>();
         var leftOut = new List<string>();

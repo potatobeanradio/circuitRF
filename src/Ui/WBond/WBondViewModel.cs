@@ -701,6 +701,8 @@ public sealed partial class WBondViewModel : ObservableObject
     {
         try
         {
+            RefreshPlanes();
+
             // Inside a gesture the capacitance is refreshed only when the frame budget allows it; when
             // it does not it is marked stale, and EndGesture pays for it once. See
             // RefreshCapacitanceDuringGesture.
@@ -735,6 +737,46 @@ public sealed partial class WBondViewModel : ObservableObject
             _lastPublishRefusal = ex.Message;
             RefuseEdit(ex);
         }
+    }
+
+    /// <summary>The plane under an array, which only the layout it is drawn in knows: a package's pad, or null for the board's
+    /// plane at z = 0. Null where there is no layout, and then nothing here changes what the design states.</summary>
+    public Func<WireArray, (long ZNm, string Name)?>? PlaneOf { get; set; }
+
+    /// <summary>What a foot at a point lands on, where the layout has a name for it: <c>PKG1 G1i</c>.</summary>
+    public Func<Point3, string?>? LandingAt { get; set; }
+
+    /// <summary>Asks <see cref="PlaneOf"/> again for every array, after an edit to the layout under the wires.</summary>
+    /// <returns>Whether a plane moved.</returns>
+    public bool UpdatePlanes()
+    {
+        if (!ReadPlanes()) return false;
+        CommitStructuralChange();
+        DirtyChanged?.Invoke();
+        return true;
+    }
+
+    private bool ReadPlanes()
+    {
+        if (PlaneOf is not { } planeOf) return false;
+        bool moved = false;
+        foreach (var array in _design.Arrays)
+        {
+            var plane = array.Wires.Count > 0 ? planeOf(array) : null;
+            moved |= array.PlaneZNm != plane?.ZNm;
+            (array.PlaneZNm, array.PlaneName) = (plane?.ZNm, plane?.Name);
+        }
+        return moved;
+    }
+
+    /// <summary>Wires moved into or out of a package are over another plane, so every filament of theirs changed.</summary>
+    private void RefreshPlanes()
+    {
+        if (!ReadPlanes()) return;
+        _mesh = WireMesh.Build(_design);
+        _fill = IncrementalFill.Create(_mesh);
+        _fillHeld = false;
+        RebuildCount++;
     }
 
     /// <summary>True while the present geometry cannot be evaluated — see <see cref="Republish"/>.</summary>

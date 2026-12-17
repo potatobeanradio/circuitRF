@@ -214,13 +214,23 @@ public sealed class WireArray
     /// (brief-em3d-4 R-em3d4-1b). Null defers to the assembly process. Read only by the 3D model.
     /// </summary>
     public long? FootLengthNm { get; set; }
+
+    /// <summary>
+    /// The height of the ground plane under this array, in nanometres above the design's z = 0; null for z = 0 itself. Inside a
+    /// package the return is the pad or flange, not the board's plane. Arrays on planes of different heights are computed as if
+    /// those planes were level: each array sees its own at the right distance, and only the coupling between the two is approximate.
+    /// </summary>
+    public long? PlaneZNm { get; set; }
+
+    /// <summary>What <see cref="PlaneZNm"/> is the top of, for the readout: <c>PKG1 pad</c>. Not stored.</summary>
+    public string? PlaneName { get; set; }
 }
 
 /// <summary>
 /// The ground plane the method of images reflects in (wbond.md §3.2).
 ///
 /// <para>The plane is at z = 0 by construction — the model's z origin <i>is</i> the ground
-/// reference — so there is no height field here. Disabling it removes the image contribution
+/// reference — so there is no height field here; an array inside a package states its own (<see cref="WireArray.PlaneZNm"/>). Disabling it removes the image contribution
 /// entirely, at which point the return path must come from wires declared as the reference
 /// (WB20, and that refusal belongs to WB-B).</para>
 /// </summary>
@@ -341,6 +351,9 @@ public sealed class WBondDesign
     /// that never set one round-trips byte-identically.</para>
     /// </summary>
     public string? AssemblyRef { get; set; }
+
+    /// <summary>The height of the plane under <paramref name="array"/>, nanometres. 0 with the ground plane off: there is none to be over.</summary>
+    public long PlaneZNmOf(WireArray array) => GroundPlane.Enabled ? array.PlaneZNm ?? 0 : 0;
 
     /// <summary>Every wire in the design, in array order then member order.</summary>
     public IEnumerable<Wire> AllWires() => Arrays.SelectMany(a => a.Wires);

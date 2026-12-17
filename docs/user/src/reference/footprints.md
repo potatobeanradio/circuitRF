@@ -125,10 +125,15 @@ its metric twin and its millimetres, and why a bare four-digit token arriving fr
 
 ## The packages circuitRF generates {#packages}
 
-Surface-mount packages with more than two pins, chosen in the same picker and written the same way:
+Packages with more than two pins, chosen in the same picker and written the same way:
 `smt:SOIC-8@N`, `smt:QFN-4x4-20@N`.
 
 {{table: packages}}
+
+The straight-lead packages at the end of the table sit in a **board cutout**. Their pattern draws the opening on the board
+outline layer, with round corners for a 1 mm router bit, and a land for each lead round it. The laminate, every plane, the
+ground pour and vias stop at the opening, and design rules report copper inside it. Draw the board's outline as usual:
+the opening is a hole in it.
 
 <div class="callout warn">
 <span class="label">Typical sizes</span>
@@ -328,8 +333,6 @@ footprint that no longer resolves and a pad/port disagreement as warnings, on th
   knows nothing about part numbers, manufacturers, stock, or a vendor's recommended pattern.
 - **Not every package.** Other sizes and pin counts, and four-pad crystals, are not in the tables. Import one, or
   draw it, and it is a first-class choice in the same picker.
-- **Not packages that sit in a cutout.** Straight-lead power packages go through a hole in the board onto a
-  carrier. Their land pattern needs that cutout, and is not generated.
 - **No parameter handles.** A case size is a discrete choice from a table, not a dimension to drag —
   a grip would let you pull an 0402 into a shape no case code names, and the stored reference would
   then lie about what the artwork is.

@@ -172,13 +172,14 @@ public static class FootprintCatalog
         // Built-ins: one row per case size and per package, at the density the caller's own density
         // control carries, under the same pad-count rule as a workspace cell.
         foreach (var r in FootprintRef.All)
-            if (portCount <= 0 || portCount == r.PadCount)
+            // Not a resistor, capacitor or inductor: two leads either side of a hole in the board are no chip's land.
+            if (portCount <= 0 || portCount == r.PadCount && (r.Cutout is null || sharedPads))
                 rows.Add(new FootprintChoice(
                     FootprintSection.BuiltIn, r.ToString(), r.BodyDisplay, r.PadCount, Case: r.Case, BuiltIn: r));
 
         if (sharedPads && portCount > 0)
             foreach (var r in FootprintRef.All)
-                if (r.Package is not null && r.PadCount > portCount)
+                if (r.Package is not null && r.PadCount > portCount)   // a cutout package's leads are not interchangeable pads
                     rows.Add(new FootprintChoice(
                         FootprintSection.BuiltIn, r.ToString(), r.BodyDisplay, r.PadCount, BuiltIn: r));
 

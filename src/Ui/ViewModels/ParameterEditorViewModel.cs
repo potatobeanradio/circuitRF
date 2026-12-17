@@ -591,7 +591,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         var catalog = FootprintCatalog.Build(
             _schematicVm?.KitWorkspaceRoot,
             _schematicVm?.EditModel.SchematicDirectory,
-            IsSiteFootprintTarget ? 2 : _target.EffectivePortCount,
+            IsSiteFootprintTarget ? 2 : _target.BoardPortCount,
             sharedPads: !IsSiteFootprintTarget && !FootprintDefaults.IsDiscreteRlc(_target.Symbol));
 
         FootprintOptions.Clear();

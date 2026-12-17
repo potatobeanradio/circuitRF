@@ -91,6 +91,7 @@ public static class WBondIo
         {
             Name = a.Name,
             FootLengthNm = a.FootLengthNm,
+            PlaneZNm = a.PlaneZNm,
             Wires = [.. a.Wires.Select(w => new WireDto
             {
                 DiameterNm = w.DiameterNm,
@@ -142,7 +143,7 @@ public static class WBondIo
 
         foreach (var a in doc.Arrays ?? [])
         {
-            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm };
+            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm };
             foreach (var w in a.Wires ?? [])
             {
                 var wire = new Wire
@@ -222,6 +223,9 @@ public static class WBondIo
 
         /// <summary>See <see cref="WireArray.FootLengthNm"/>. Additive and nullable — no version bump.</summary>
         public long? FootLengthNm { get; set; }
+
+        /// <summary>See <see cref="WireArray.PlaneZNm"/>. Additive and nullable — no version bump.</summary>
+        public long? PlaneZNm { get; set; }
 
         public List<WireDto>? Wires { get; set; }
     }

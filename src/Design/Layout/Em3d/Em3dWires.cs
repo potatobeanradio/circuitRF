@@ -114,6 +114,11 @@ public sealed record Em3dWireSource(WBondDesign Design, WireBondWorkspace Worksp
 /// <summary>A conductor piece a wire can land on: its name, its outline (metres) and its top.</summary>
 public sealed record Em3dWirePad(string Name, PlanarPolygon Poly, double TopM);
 
+/// <summary>A foot over a placed package: the lead or pad it lands on, and why a solve cannot have it there.</summary>
+/// <param name="Pad">Null where the foot has nothing in the problem under it.</param>
+/// <param name="Why">Follows <c>Wire X's start</c>. Null when the landing is solvable.</param>
+internal sealed record Em3dPackageLanding(Em3dWirePad? Pad, string? Why);
+
 /// <summary>
 /// brief-em3d-50 R-em3d50-1a — one wire, as resolution takes it: whatever it was read from.
 /// </summary>
@@ -206,7 +211,8 @@ public static class Em3dWires
     internal static Em3dWireBuild Build(Em3dWireSource source, IReadOnlyList<Em3dWirePad> pads, double zOriginM,
                                         Technology tech, double tempC, Func<Em3dMaterial, bool, string> addMaterial,
                                         bool padsOptional = false,
-                                        Func<string, Point3, IReadOnlyList<string>>? coversAt = null)
+                                        Func<string, Point3, IReadOnlyList<string>>? coversAt = null,
+                                        Func<CircuitRF.WBond.Point3, Em3dPackageLanding?>? inPackage = null)
     {
         var build  = new Em3dWireBuild();
         var design = source.Design;
@@ -247,10 +253,20 @@ public static class Em3dWires
                 var pts = wire.Points.Select(q => new Point3(q.X * 1e-9, q.Y * 1e-9, zOriginM + q.Z * 1e-9)).ToList();
                 Em3dWirePad? PadUnder(Point3 q) =>
                     pads.Where(p => p.Poly.Contains(q.X, q.Y)).OrderByDescending(p => p.TopM).FirstOrDefault();
-                var startPad = PadUnder(pts[0]);
-                var endPad   = PadUnder(pts[^1]);
+                // Over a package the foot is on its lead or its pad, not on the board's land beneath.
+                var startIn = inPackage?.Invoke(wire.Points[0]);
+                var endIn   = inPackage?.Invoke(wire.Points[^1]);
+                var startPad = startIn is { } si ? si.Pad : PadUnder(pts[0]);
+                var endPad   = endIn is { } ei ? ei.Pad : PadUnder(pts[^1]);
+                foreach (var (landed, end) in new[] { (startIn, "start"), (endIn, "end") })
+                    if (landed is { Why: { } cannot })
+                    {
+                        string said = $"Wire {name}'s {end} {cannot}";
+                        if (!padsOptional) { build.Refusal = said; return build; }
+                        build.PadRefusal ??= said;
+                    }
                 foreach (var (pad, end, q) in new[] { (startPad, "start", pts[0]), (endPad, "end", pts[^1]) })
-                    if (pad is null)
+                    if (pad is null && (end == "start" ? startIn : endIn) is null)
                     {
                         string noPad = $"Wire {name}'s {end} at ({Um(q.X * 1e6)}, {Um(q.Y * 1e6)}) µm is over no conductor " +
                                      "in this problem, so there is no pad for it to be bonded to. A 3D model does not put " +
@@ -293,7 +309,7 @@ public static class Em3dWires
                 // the solve would connect the wire through the cover. The sentence a wire drawn in a .c3d gets.
                 if (coversAt is not null)
                     foreach (var (pad, at, which) in new[] { (startPad!, pts[0], "start"), (endPad!, pts[^1], "end") })
-                        if (pad.Name != "(no pad)" && coversAt(pad.Name, at) is { Count: > 0 } covers)
+                        if ((which == "start" ? startIn : endIn) is null && pad.Name != "(no pad)" && coversAt(pad.Name, at) is { Count: > 0 } covers)
                             build.Warnings.Add(C3dWires.CoveredEnd(name, which, pad.Name, covers));
 
                 bool hasWedge = report.Start.Style == BondStyle.Wedge || report.End.Style == BondStyle.Wedge;

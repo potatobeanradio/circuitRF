@@ -240,7 +240,9 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         if (_focusedField != "FootLength")
             FootLengthText = wire.FootLengthNm is { } foot ? Format(foot) : "";
 
-        WireSummary = $"{wire.Points.Count} points";
+        WireSummary = (_vm.LandingAt?.Invoke(wire.Points[0]), _vm.LandingAt?.Invoke(wire.Points[^1])) is var (from, to) && (from ?? to) is not null
+            ? $"{wire.Points.Count} points, {from ?? "—"} to {to ?? "—"}"
+            : $"{wire.Points.Count} points";
 
         if (_focusedField != "LoopHeight") LoopHeightText = Format(wire.LoopHeightNm);
         if (_focusedField != "Span")

@@ -258,6 +258,8 @@ public static class LayoutBooleans
             var pieces = LayoutClipper.FromClipperTree(tree, operand.Layer, operand.Net);
 
             if (pieces.Count == 0) { removed++; continue; }
+            if (BoardShape.IsPackageOpening(operand))
+                foreach (var piece in pieces) piece.Generated = operand.Generated;   // untagged, what is left of a hole reads as board
             shapes.AddRange(pieces);
             changed++;
         }

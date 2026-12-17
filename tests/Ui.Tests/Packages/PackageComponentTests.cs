@@ -47,12 +47,10 @@ public sealed class PackageComponentTests : IDisposable
             Assert.All(type.Leads, l => Assert.InRange(l.Inductance, 0.02e-9, 3e-9));
             Assert.All(type.Leads, l => Assert.InRange(l.Capacitance, 0, 10e-12));
 
-            if (type.Surface is { } surface)
-            {
-                Assert.Equal($"smt:{type.Name}@N", comp.Footprint);
-                Assert.Equal(type.OuterPinCount, surface.PadCount);
-            }
-            else Assert.Null(comp.Footprint);
+            Assert.Equal($"smt:{type.Name}@N", comp.Footprint);
+            Assert.True(FootprintRef.TryParse(comp.Footprint, out var lands, out _));
+            Assert.Equal(type.BoardPinCount, lands!.PadCount);
+            Assert.Equal(comp.BoardPortCount, lands.PadCount);
         }
     }
 
@@ -92,7 +90,7 @@ public sealed class PackageComponentTests : IDisposable
         Assert.Equal(package.Id, SchematicHitTest.Test(edit, render, index, -frame.HalfX - 100, 0).Id);
     }
 
-    /// <summary>Update Layout places the type's land pattern on its outside pins; a cutout package says it has none yet.</summary>
+    /// <summary>Update Layout places the type's land pattern on its outside pins; a cutout package's one line says how deep its carrier's pocket is.</summary>
     [Fact]
     public void UpdateLayoutPlacesTheTypesLandPattern()
     {
@@ -111,9 +109,13 @@ public sealed class PackageComponentTests : IDisposable
         var result = SchematicToLayoutGenerator.Run(model, target, schematicDir, _root, layoutDir, tech, "tech/t.ctech", null);
         result.Command!.Execute();
 
-        var inst = Assert.Single(target.Instances);
-        Assert.Equal("PKG1", inst.SchematicId);
-        Assert.Contains("DFN-4x4-8@N", inst.CellRef);
-        Assert.Contains("TO-248-4 has no land pattern yet", Assert.Single(result.NoLayoutWarnings));
+        Assert.Empty(result.NoLayoutWarnings);
+        Assert.Equal(["PKG1", "PKG2"], target.Instances.Select(i => i.SchematicId));
+        Assert.Contains("DFN-4x4-8@N", target.Instances[0].CellRef);
+        Assert.Contains("TO-248-4@N", target.Instances[1].CellRef);
+        // 70 mil of board is more than the lead stands above the flange's base.
+        Assert.Contains(result.Lines, l => l.Text.Contains("PKG2") && l.Text.Contains("thick") && l.Severity == CircuitRF.Design.Layout.SchematicSync.SchematicLayoutPlanner.ReportSeverity.Warning);
+        // The flange's own pin hangs on no ground here, and the board has nothing to join it with.
+        Assert.Contains(result.Lines, l => l.Text.Contains("PKG2 pin S") && l.Severity == CircuitRF.Design.Layout.SchematicSync.SchematicLayoutPlanner.ReportSeverity.Warning);
     }
 }

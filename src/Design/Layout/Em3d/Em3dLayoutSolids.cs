@@ -28,6 +28,7 @@
 using System.Globalization;
 using Clipper2Lib;
 using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Engine.Mom;
 using WireMaterial = CircuitRF.WBond.WireMaterial;
@@ -79,6 +80,13 @@ public sealed record Em3dLayoutSolidsOptions(double? FMaxHz, double TempC, bool 
     public bool SolidVias { get; init; }
 }
 
+/// <summary>One solid of a placed package, in the layout's own frame (metres, the stackup's z).</summary>
+/// <param name="Name">The placement's path and the part: <c>PKG1/body</c>, <c>PKG1/G1</c>.</param>
+/// <param name="Package">The placement's path.</param>
+/// <param name="Type">The package's type.</param>
+/// <param name="Net">A lead's or pad's: the net of the land under it, null where that copper states none.</param>
+public sealed record Em3dPackageSolid(string Name, string Package, string Type, PackageSolid Solid, Em3dPrimitive Primitive, string? Net);
+
 /// <summary>A layout's geometry as the 3D problem's vocabulary: solids, sheets and materials, and where
 /// each came from. No air box, port, sweep, air solid or solve region (R-em3d42-2a).</summary>
 public sealed record Em3dLayoutSolidsResult(
@@ -123,6 +131,10 @@ public sealed record Em3dLayoutSolidsResult(
     public IReadOnlyList<Em3dWireReport> Wires { get; init; } = [];
     public IReadOnlyList<string> NoAlpha { get; init; } = [];
     public IReadOnlyList<string> UnknownTemperature { get; init; } = [];
+
+    /// <summary>The bodies, leads and pads of the packages the layout places, for an instance (<see cref="PlacedPackages"/>). Kept
+    /// apart from <see cref="Solids"/>: whether they are drawn, solved or neither is the instance's to say.</summary>
+    public IReadOnlyList<Em3dPackageSolid> Packages { get; init; } = [];
 
     /// <summary>The bottom of the stackup, metres — what an instance's z places (overview §1i).</summary>
     public double StackBottomM { get; init; }
@@ -255,6 +267,10 @@ public static class Em3dLayoutSolids
         /// <summary>PSV-4 — a dielectric's band index → the conformal cover directly below it, whose topography it fills.</summary>
         private readonly Dictionary<int, int> _fillsConformal = [];
         private readonly List<PlanarPolygon> _outline = [];
+
+        /// <summary>The openings milled through the board (<see cref="BoardShape.Openings"/>): already out of <see cref="_outline"/>, and out
+        /// of every slab, conductor and via whether or not an outline is drawn.</summary>
+        private readonly List<PlanarPolygon> _milled = [];
 
         /// <summary>Where <see cref="ClipDisc"/> cut a board edge, for <see cref="ShareCutVertices"/>.</summary>
         private readonly HashSet<EmPoint> _cutVertices = [];
@@ -610,18 +626,19 @@ public static class Em3dLayoutSolids
             // ── Board outline (R-em3d3-5c) ────────────────────────────────────────────────────
             if (outlineShapes.Count > 0 || _closedOutlineStrokes.Count > 0)
             {
-                var drawnOutline = new List<PlanarPolygon>(_closedOutlineStrokes);
-                if (outlineShapes.Count > 0)
-                    foreach (var (shape, _) in PlanarExtractor.MergeOverlapping(
-                                 [.. outlineShapes.Select(s => (s, 0))], tech, out _, out _))
-                        drawnOutline.AddRange(PlanarExtractor.ToPolygons(shape, tech, _perDbu));
                 var drills = _viaSpans.Select(v => Drill(v.Shape)).Concat(_holeSpans.Select(h => Drill(h.Shape)))
                                       .OfType<(double X, double Y, double R)>().ToList();
                 int drilledAway = 0;
-                var regions = BoardRegions(drawnOutline, out int lines);
-                foreach (var region in regions)
-                    if (drills.Any(d => WithinDrill(region, d))) drilledAway++;
-                    else _outline.Add(RobustBoard(region));
+                var board = BoardShape.Read(outlineShapes, tech, _perDbu, _closedOutlineStrokes, notBoard: region =>
+                {
+                    if (!drills.Any(d => WithinDrill(region, d))) return false;
+                    drilledAway++;
+                    return true;
+                });
+                int lines = board.Lines;
+                _outline.AddRange(board.Regions.Select(RobustBoard));
+                _milled.AddRange(board.Openings);
+                if (_milled.Count > 0) MillConductors();
                 if (lines > 0)
                     Notes.Add($"{lines} shape(s) on the board-outline layer are a line drawn around the board (a Gerber " +
                               "outline's strokes, merged): the board is the region the line encloses, not the line.");
@@ -761,6 +778,8 @@ public static class Em3dLayoutSolids
                 _bodies.Add((body, on.TopM, on.TopM + body.ThicknessDbu * StackPerDbu, polys));
             }
 
+            if (options.Instance) PlacePackages(conductorBinding);
+
             // ── Bond wires (brief-em3d-4): the stem-paired .wBond, landed on this problem's pieces ──
             var wireSource = wires;
             if (wireSource is null)
@@ -788,7 +807,7 @@ public static class Em3dLayoutSolids
                     ? $".wBond '{Path.GetFileName(wbPath)}' Materials" : "the .wBond's Materials";
                 WireBuild = Em3dWires.Build(wireSource, pads, zOrigin, tech, tempC,
                                             (m, fromWBond) => Add(m, fromWBond ? wbondSource : TechnologySource(m.Name)),
-                                            options.PadsOptional, CoversAt);
+                                            options.PadsOptional, CoversAt, PackageLandings(zOrigin));
                 Notes.AddRange(WireBuild.Notes);
                 WarningList.AddRange(WireBuild.Warnings);
                 if (WireBuild.Refusal is { } wireRefusal)
@@ -813,6 +832,97 @@ public static class Em3dLayoutSolids
 
             Extent();
             return null;
+        }
+
+        /// <summary>The copper an opening takes away with the board: each piece is what is left of it, under its own name.</summary>
+        private void MillConductors()
+        {
+            foreach (var (band, pieces) in Pieces)
+            {
+                var left = new List<Piece>(pieces.Count);
+                foreach (var p in pieces)
+                {
+                    var cut = BoardShape.Cut([p.Poly], _milled);
+                    if (cut is [var one]) left.Add(ReferenceEquals(one, p.Poly) ? p : p with { Poly = one });
+                    else left.AddRange(cut.Select((q, k) => p with { Poly = q, Name = $"{p.Name}/{k + 1}" }));
+                }
+                pieces.Clear();
+                pieces.AddRange(left);
+            }
+        }
+
+        public List<Em3dPackageSolid> PackageSolidList { get; } = [];
+
+        /// <summary>The height of each drawn package's underside, by its path.</summary>
+        private readonly Dictionary<string, double> _packageZ = new(StringComparer.Ordinal);
+
+        /// <summary>What a wire's foot lands on where it is over a package, or null when the layout places none.</summary>
+        private Func<CircuitRF.WBond.Point3, Em3dPackageLanding?>? PackageLandings(double zOrigin)
+        {
+            var packages = PlacedPackages.Of(source.View, source.AbsolutePath, tech);
+            if (packages.Count == 0) return null;
+            int dbu = source.DbuPerMicron;
+            var bonds = PackageBonds.Of(packages, tech, dbu);
+            var inside = PackageBonds.PartsInside(source.View, Path.GetDirectoryName(source.AbsolutePath) ?? "", tech, packages);
+            return foot =>
+            {
+                long x = LayoutUnits.NmToDbu(foot.X, dbu), y = LayoutUnits.NmToDbu(foot.Y, dbu);
+                var spot = bonds.At(x, y, foot.Z);
+                if (spot is not { IsPad: false } && inside.FirstOrDefault(p => p.Box.Contains(x, y)) is { Path: { } part })
+                    return new Em3dPackageLanding(null, $"lands on {part}, which stands inside a package and is drawn at the board's height here. " +
+                                                        "Place it in the 3D view instead, on the package's pad.");
+                if (spot is null) return null;
+                var p = spot.Package;
+                string pin = spot.Pin[..^PackageType.InsideSuffix.Length];
+                bool drawn = _packageZ.TryGetValue(p.Path, out double under);
+                double top = drawn ? under + (double)((spot.IsPad ? p.Body.PadTopMm : p.Body.LeadZMm + p.Body.LeadTMm) / 1000m) : zOrigin + spot.TopNm * 1e-9;
+                var pad = new Em3dWirePad($"{p.Path}/{pin}", new PlanarPolygon([.. spot.Region.Select(q => new EmPoint(q.X * _perDbu, q.Y * _perDbu))]), top);
+                return p.OnBottom ? new(null, $"lands on {spot.Name}, under the board. Wires are built above their pads only.")
+                     : drawn ? new(pad, null)
+                     : new(pad, $"lands on {spot.Name}. A package's body is solved only in a 3D view that places this layout, with Package bodies: In solve.");
+            };
+        }
+
+        /// <summary>Every placed package's solids, its leads standing on the top of the copper its lands are on (hanging from the underside of
+        /// the bottom copper). A magnified placement has none: no real part is that size.</summary>
+        private void PlacePackages(IReadOnlyDictionary<LayerKey, PlanarExtractor.StackBand> conductorBinding)
+        {
+            foreach (var p in PlacedPackages.Of(source.View, source.AbsolutePath, tech))
+            {
+                if (p.Placement.Mag != 1.0)
+                {
+                    Notes.Add($"{p.Path} is placed at {p.Placement.Mag.ToString("G4", CultureInfo.InvariantCulture)} times its size, so its {p.Body.Name} body is not drawn.");
+                    continue;
+                }
+                if (!conductorBinding.TryGetValue(p.LandLayer, out var band)) continue;   // its lands are on no copper of this stackup
+                var lands = Pieces.GetValueOrDefault(band.Index) ?? [];
+                double seat = lands.FirstOrDefault() is { IsSheet: true } sheet ? sheet.SheetZ : p.OnBottom ? band.BottomM : band.TopM;
+                var t = p.Transform(seat, source.DbuPerMicron);
+                _packageZ[p.Path] = t.Tz;
+                foreach (var s in PackageSolids.Of(p.Body))
+                {
+                    var placed = ThreeD.C3dLowering.Transform(s.Primitive, s.Faces, t, "");
+                    PackageSolidList.Add(new Em3dPackageSolid($"{p.Path}/{s.Name}", p.Path, p.Body.Name, s with { Faces = placed.FaceNames }, placed.Solid!,
+                                                              s.IsMetal ? LandNet(p, s.Name, lands) : null));
+                }
+            }
+        }
+
+        /// <summary>The net of the copper under a lead's outer end, or under the pad's middle.</summary>
+        private string? LandNet(PlacedPackage p, string pin, IReadOnlyList<Piece> lands)
+        {
+            decimal x = 0m, y = 0m;
+            if (p.Body.Leads.FirstOrDefault(l => l.Name == pin) is { } lead)
+            {
+                bool right = lead.Side == SmtSide.Right, left = lead.Side == SmtSide.Left;
+                decimal end = lead.Side is SmtSide.Bottom ? lead.Plan.Min(q => q.Y) : lead.Plan.Max(q => q.Y);
+                if ((right || left) && p.Body.Family == PackageFamily.Leadless)
+                    (x, y) = (right ? lead.Plan.Max(q => q.X) - 0.05m : lead.Plan.Min(q => q.X) + 0.05m, lead.CentreMm);
+                else (x, y) = (lead.CentreMm, end + (lead.Side is SmtSide.Bottom ? 0.05m : -0.05m));
+            }
+            else if (p.Body.Cutout) return null;
+            var (dx, dy) = p.At(x, y, source.DbuPerMicron);
+            return lands.FirstOrDefault(l => l.Poly.Contains(dx * _perDbu, dy * _perDbu))?.Net;
         }
 
         /// <summary>
@@ -873,6 +983,9 @@ public static class Em3dLayoutSolids
             }
             foreach (var list in Pieces.Values) foreach (var p in list) Grow(p.Poly);
             foreach (var p in _outline) Grow(p);
+            // With no outline the slabs end at what is drawn, and a board goes round its opening.
+            if (_outline.Count == 0)
+                foreach (var p in SlabLateralBound.Inflate(_milled, MilledRimM)) Grow(p);
             foreach (var list in _filmPolys.Values) foreach (var p in list) Grow(p);
             foreach (var bd in _bodies) foreach (var p in bd.Polys) Grow(p);
             // R-dfr28-3-0a — an edge-cut drill bounds the content by the part of it that is built (ClipDisc), so a zero-padded
@@ -955,6 +1068,11 @@ public static class Em3dLayoutSolids
                 IReadOnlyList<PlanarPolygon>? lateral =
                     _filmPolys.TryGetValue(b.Index, out var film) ? film : bound ? Bounded(b.Layer.Name)
                     : _outline.Count > 0 ? _outline : null;
+                if (_milled.Count > 0 && !ReferenceEquals(lateral, _outline))
+                {
+                    if (lateral is null && fullExtent is not null) unboundedDielectrics++;
+                    lateral = BoardShape.Cut(lateral ?? [new PlanarPolygon([new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)])], _milled);
+                }
                 if (_openings.TryGetValue(b.Index, out var opened))
                 {
                     // PSV-2 — the slab's outline as it would be without the field, less the openings: one solid with
@@ -1344,6 +1462,7 @@ public static class Em3dLayoutSolids
             UnknownTemperature = _unknownTemperature,
             StackBottomM = Bands.Count > 0 ? Bands.Min(b => b.BottomM) : 0,
             PadRefusal = PadRefusal,
+            Packages = PackageSolidList,
         };
 
         // ── Materials resolved at T (R-em3d3-4) ──────────────────────────────────────────────────
@@ -1658,8 +1777,10 @@ public static class Em3dLayoutSolids
         /// holes of a line nested once more are islands again. A hole under <see cref="OutlineGapFraction"/> of its
         /// line's largest is a gap between corner marks, not a board.
         /// </summary>
-        internal static List<PlanarPolygon> BoardRegions(IReadOnlyList<PlanarPolygon> drawn, out int lines)
+        /// <param name="fromLines">How many of the regions, the last ones, are a line's holes.</param>
+        internal static List<PlanarPolygon> BoardRegions(IReadOnlyList<PlanarPolygon> drawn, out int lines, out int fromLines)
         {
+            fromLines = 0;
             var regions = new List<PlanarPolygon>();
             var ink = new List<PlanarPolygon>();
             foreach (var p in drawn) (IsLine(p) ? ink : regions).Add(p);
@@ -1683,6 +1804,7 @@ public static class Em3dLayoutSolids
                 foreach (var b in boards)
                     if (Encloses(b.Outer, c)) { b.Cutouts.Add(c); break; }
             regions.AddRange(boards.Select(b => new PlanarPolygon(b.Outer, b.Cutouts.Count > 0 ? b.Cutouts : null)));
+            fromLines = boards.Count;
             return regions;
 
             static bool IsLine(PlanarPolygon p)
@@ -1693,14 +1815,17 @@ public static class Em3dLayoutSolids
             }
         }
 
+        /// <summary>The same, for a reader that does not ask which came from a line.</summary>
+        internal static List<PlanarPolygon> BoardRegions(IReadOnlyList<PlanarPolygon> drawn, out int lines) => BoardRegions(drawn, out lines, out _);
+
         /// <summary>
         /// Whether a drill of radius <paramref name="r"/> at (<paramref name="x"/>, <paramref name="y"/>), metres, lies wholly
         /// on the board — always, with no outline. A drill that is not is built by <see cref="ClipDisc"/> (R-dfr28-1-1).
         /// </summary>
         private bool OnBoard(double x, double y, double r)
         {
-            if (_outline.Count == 0) return true;
             double reach = r * (1 - 1e-9);
+            if (_outline.Count == 0) return _milled.All(m => !m.Contains(x, y) && RingDistance(m.Outer, x, y) >= reach);
             foreach (var region in _outline)
                 if (region.Contains(x, y) &&
                     new[] { region.Outer }.Concat(region.HoleRings).All(ring => RingDistance(ring, x, y) >= reach))
@@ -1727,7 +1852,9 @@ public static class Em3dLayoutSolids
                 foreach (var ring in new[] { region.Outer }.Concat(region.HoleRings))
                     board.Add(new Path64(ring.Select(q => P(q.X, q.Y))));
             var tree = new PolyTree64();
-            Clipper.BooleanOp(ClipType.Intersection, [disc], board, tree, FillRule.EvenOdd);
+            if (_outline.Count == 0)
+                foreach (var m in _milled) board.Add(new Path64(m.Outer.Select(q => P(q.X, q.Y))));
+            Clipper.BooleanOp(_outline.Count == 0 ? ClipType.Difference : ClipType.Intersection, [disc], board, tree, FillRule.EvenOdd);
 
             var drawn = new HashSet<(long, long)>(disc.Concat(board.SelectMany(path => path)).Select(q => (q.X, q.Y)));
             var result = new List<PlanarPolygon>();
@@ -1786,6 +1913,9 @@ public static class Em3dLayoutSolids
             double reach = d.R * 1.001;
             return region.Outer.All(p => (p.X - d.X) * (p.X - d.X) + (p.Y - d.Y) * (p.Y - d.Y) <= reach * reach);
         }
+
+        /// <summary>How far the slabs go round an opening when nothing else bounds them, metres.</summary>
+        private const double MilledRimM = 1e-3;
 
         /// <summary>A holed outline shape narrower than this fraction of its smaller extent is a line (<see cref="BoardRegions"/>).</summary>
         internal const double OutlineLineFraction = 0.05;

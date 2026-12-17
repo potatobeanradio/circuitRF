@@ -116,7 +116,7 @@ public partial class ParameterEditorViewModel
             string which = names.Count == p.Leads.Count ? "Each lead" : names.Count > 4 ? $"{names.Count} leads" : string.Join(", ", names);
             text += $"\n{which}: {same.Key.Item1} nH" + (same.First().Lead.Capacitance > 0 ? $", {same.Key.Item2} pF" : "") + " (estimated)";
         }
-        return text + (p.Surface is null ? "\nApproximate. Check your part's drawing.\nNo land pattern yet."
+        return text + (p.Surface is null ? "\nApproximate. Check your part's drawing."
                                          : "\nTypical size. Check your part's drawing.");
     }
 

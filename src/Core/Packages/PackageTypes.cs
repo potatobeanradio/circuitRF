@@ -1,6 +1,6 @@
 // Every package type the Package component offers: the surface-mount ones (SmtPackageTable) and the ones that sit in a board
-// cutout. For each, its leads in pin order, the side each leaves on, and an ESTIMATE of each lead's inductance and capacitance
-// from its typical dimensions. Adding a package is adding a row.
+// cutout (PackageBodies). For each, its leads in pin order, the side each leaves on, and an ESTIMATE of each lead's inductance
+// and capacitance from its typical dimensions. Adding a package is adding a row to one of those tables.
 
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Devices.Planar;
@@ -32,6 +32,10 @@ public sealed record PackageType(string Name, IReadOnlyList<PackageLead> Leads, 
     /// <summary>The leads, and the exposed pad or flange where there is one: the pins a board sees.</summary>
     public int OuterPinCount => Leads.Count + (PadName is null ? 0 : 1);
 
+    /// <summary>The outside pins the board itself joins: all of them, less a cutout package's flange, which the carrier beneath the
+    /// board grounds.</summary>
+    public int BoardPinCount => Surface is null ? Leads.Count : OuterPinCount;
+
     /// <summary>Every lead and the pad, outside and inside.</summary>
     public int PinCount => 2 * OuterPinCount;
 
@@ -56,28 +60,7 @@ public static class PackageTypes
     private static readonly PackageType[] _all =
     [
         .. SmtPackageTable.All.Select(Surface),
-
-        // ── overmolded power packages, in a board cutout ────────────────────────────────────────
-        Overmold("TO-248-4",    20.6, 9.9,  3.8, Power(2, 2, 3.8, 6.35, 0)),
-        Overmold("TO-248-4-2",  20.6, 9.9,  3.8, Power(2, 2, 3.8, 6.35, 2)),
-        Overmold("TO-248-6-2",  20.6, 9.9,  3.8, Power(3, 3, 2.5, 4.2, 2)),
-        Overmold("TO-288-6-2",  25.4, 9.8,  3.0, [.. Row("G", SmtSide.Bottom, 3, 2.0, 3.35),
-                                                  new("V2", SmtSide.Top, 1.5, 1.5), new("D3", SmtSide.Top, 2.0, 3.35),
-                                                  new("D2", SmtSide.Top, 2.0, 3.35), new("D1", SmtSide.Top, 2.0, 3.35),
-                                                  new("V1", SmtSide.Top, 1.5, 1.5)]),
-        Overmold("OM-1230-4",   32.3, 10.0, 3.8, Power(2, 2, 11.3, 12.7, 0)),
-        Overmold("OM-1230-4-2", 32.3, 10.0, 3.8, Power(2, 2, 11.3, 12.7, 2)),
-        WideBody("TO-270WB-16", 17.5),
-        WideBody("TO-272WB-16", 23.6),
-
-        // ── air-cavity ceramic packages: S earless, B with bolt slots ───────────────────────────
-        Ceramic("CER-360S-2",   9.15, 5.85, 3.35, 0.0, Power(1, 1, 5.45, 5.45, 0)),
-        Ceramic("CER-360B-2",   9.15, 5.85, 3.95, 0.0, Power(1, 1, 5.45, 5.45, 0)),
-        Ceramic("CER-780S-2",   20.0, 9.5,  4.7,  1.1, Power(1, 1, 12.8, 14.9, 0)),
-        Ceramic("CER-780S-4",   19.8, 9.4,  3.8,  1.1, Power(2, 2, 3.8, 6.35, 0)),
-        Ceramic("CER-780S-4-2", 19.8, 9.4,  3.8,  1.1, Power(2, 2, 3.8, 6.35, 2)),
-        Ceramic("CER-1230S-4",  31.2, 9.4,  4.5,  1.1, Power(2, 2, 11.7, 12.7, 0)),
-        Ceramic("CER-1230B-4",  31.2, 9.4,  4.5,  1.1, Power(2, 2, 11.7, 12.7, 0)),
+        .. PackageBodies.All.Where(b => b.Cutout).Select(b => b.Family == PackageFamily.Ceramic ? Ceramic(b) : Molded(b)),
     ];
 
     public static IReadOnlyList<PackageType> All => _all;
@@ -91,55 +74,35 @@ public static class PackageTypes
 
     // ── the rows ────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>A lead as stated: its width at the body's edge and inside, where the wires land. Millimetres.</summary>
-    private readonly record struct Stated(string Name, SmtSide Side, double WidthMm, double InnerMm);
-
-    private static IEnumerable<Stated> Row(string prefix, SmtSide side, int n, double w, double wi)
-        => Enumerable.Range(1, n).Select(k => new Stated(n == 1 ? prefix : $"{prefix}{k}", side, w, wi));
-
-    /// <summary>Gates along the bottom from the left, then drains along the top, then the video leads: V2 on the right, V1 on the
-    /// left. Counter-clockwise, so the drains run from the right; they are NUMBERED from the left, opposite their gates.</summary>
-    private static Stated[] Power(int gates, int drains, double w, double wi, int video)
-        => [.. Row("G", SmtSide.Bottom, gates, w, wi),
-            .. video == 0 ? Array.Empty<Stated>() : [new("V2", SmtSide.Right, 1.0, 1.0)],
-            .. Row("D", SmtSide.Top, drains, w, wi).Reverse(),
-            .. video == 0 ? Array.Empty<Stated>() : [new("V1", SmtSide.Left, 1.0, 1.0)]];
-
-    private static PackageType Overmold(string name, double x, double y, double h, IReadOnlyList<Stated> leads)
-        => Molded(name, x, y, h, leads, insideMm: 0.8, shelfMm: 0.6, leadZMm: 1.55, slugMm: 1.0, toSlugMm: 0.0);
-
-    private static PackageType WideBody(string name, double x)
-    {
-        string N(int k) => k.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        double[] input = [1, .35, .35, .35, .35, 1, .35, .35, .35, .35, 1], output = [1, .35, 5.8, .35, 1];
-        return Molded(name, x, 9.0, 2.6,
-            [.. input.Select((w, i) => new Stated(N(i + 1), SmtSide.Bottom, w, w)),
-             .. output.Select((w, i) => new Stated(N(input.Length + i + 1), SmtSide.Top, w, w))],
-            insideMm: 0.7, shelfMm: 0.0, leadZMm: 1.05, slugMm: 0.5, toSlugMm: 0.35);
-    }
-
     /// <summary>A lead held in mold compound: over the ground level with the flange's underside, and its inner edge facing the
     /// flange's.</summary>
-    private static PackageType Molded(string name, double x, double y, double h, IReadOnlyList<Stated> leads,
-                                      double insideMm, double shelfMm, double leadZMm, double slugMm, double toSlugMm)
-        => new(name, [.. leads.Select(l =>
-            {
-                double shelf = l.InnerMm > l.WidthMm ? shelfMm : 0.0;
-                var (l1, c1) = OverPlane(l.WidthMm, insideMm - shelf, leadZMm, MoldEr);
-                var (l2, c2) = OverPlane(l.InnerMm, shelf, leadZMm, MoldEr);
-                double gap = Math.Sqrt(toSlugMm * toSlugMm + (leadZMm - slugMm) * (leadZMm - slugMm));
-                return new PackageLead(l.Name, l.Side, l1 + l2, c1 + c2 + EdgeToEdge(gap, insideMm, l.InnerMm, MoldEr));
-            })], "S", x, y, h, null);
+    private static PackageType Molded(PackageBody b)
+    {
+        double inside = (double)b.LeadInMm, z = (double)b.LeadZMm, down = z - (double)b.SlugTMm;
+        double across = Math.Max(0.0, (double)(b.BodyYMm / 2 - b.LeadInMm - b.SlugYMm / 2));
+        double gap = Math.Sqrt(across * across + down * down);
+        return Type(b, l =>
+        {
+            double w = (double)l.WidthMm, wi = (double)l.InnerWidthMm, shelf = wi > w ? (double)b.ShelfMm : 0.0;
+            var (l1, c1) = OverPlane(w, inside - shelf, z, MoldEr);
+            var (l2, c2) = OverPlane(wi, shelf, z, MoldEr);
+            return (l1 + l2, c1 + c2 + EdgeToEdge(gap, inside, wi, MoldEr));
+        });
+    }
 
-    /// <summary>A lead on a ceramic frame 0.55 mm above the flange: through a 1.5 mm wall (1.0 mm with no shelf), then on a
-    /// shelf inside it where the wires land.</summary>
-    private static PackageType Ceramic(string name, double x, double y, double h, double shelfMm, IReadOnlyList<Stated> leads)
-        => new(name, [.. leads.Select(l =>
-            {
-                var (l1, c1) = OverPlane(l.WidthMm, shelfMm > 0 ? 1.5 : 1.0, 0.55, CeramicEr);
-                var (l2, c2) = OverPlane(l.InnerMm, shelfMm, 0.55, CeramicEr);
-                return new PackageLead(l.Name, l.Side, l1 + l2, c1 + c2);
-            })], "S", x, y, h, null);
+    /// <summary>A lead on a ceramic frame above the flange: through the wall, then over a shelf inside it where the wires land.</summary>
+    private static PackageType Ceramic(PackageBody b)
+        => Type(b, l =>
+        {
+            const double frame = (double)PackageBody.FrameHeightMm;
+            var (l1, c1) = OverPlane((double)l.WidthMm, (double)b.WallMm, frame, CeramicEr);
+            var (l2, c2) = OverPlane((double)l.InnerWidthMm, (double)b.ShelfMm, frame, CeramicEr);
+            return (l1 + l2, c1 + c2);
+        });
+
+    private static PackageType Type(PackageBody b, Func<PackageLeadBody, (double L, double C)> estimate)
+        => new(b.Name, [.. b.Leads.Select(l => { var (h, c) = estimate(l); return new PackageLead(l.Name, l.Side, h, c); })],
+               b.PadName, (double)b.BodyXMm, (double)b.BodyYMm, (double)b.HeightMm, null);
 
     private static PackageType Surface(SmtPackage p)
     {

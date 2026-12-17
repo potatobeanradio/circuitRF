@@ -15,19 +15,28 @@
 namespace CircuitRF.Design.Layout.Footprints;
 
 /// <summary>
-/// A reference to one of circuitRF's built-in land patterns: a two-terminal case size or a multi-pin package, and a density
-/// level. Exactly one of <see cref="Case"/> and <see cref="Package"/> is set.
+/// A reference to one of circuitRF's built-in land patterns: a two-terminal case size, a multi-pin surface-mount package or a package
+/// that sits in a board cutout, and a density level. Exactly one of <see cref="Case"/>, <see cref="Package"/> and
+/// <see cref="Cutout"/> is set.
 /// </summary>
 public sealed record FootprintRef
 {
     public FootprintRef(SmtCase c, DensityLevel density) { Case = c; Density = density; }
     public FootprintRef(SmtPackage p, DensityLevel density) { Package = p; Density = density; }
+    public FootprintRef(PackageBody cutout, DensityLevel density) { Cutout = cutout; Density = density; }
 
     /// <summary>The two-terminal case, or null for a package.</summary>
     public SmtCase? Case { get; }
 
-    /// <summary>The multi-pin package, or null for a two-terminal case.</summary>
+    /// <summary>The multi-pin surface-mount package, or null for anything else.</summary>
     public SmtPackage? Package { get; }
+
+    /// <summary>The package that sits in a board cutout, or null for anything else. Its flange is grounded by the carrier, so its
+    /// pattern has a pad for each lead and none for <c>S</c>.</summary>
+    public PackageBody? Cutout { get; }
+
+    /// <summary>Whether this is a package of either sort rather than a two-terminal case.</summary>
+    public bool IsPackage => Package is not null || Cutout is not null;
 
     public DensityLevel Density { get; init; }
 
@@ -57,17 +66,25 @@ public sealed record FootprintRef
         => other?.Pads is { } pads && Package is not null && other.PadCount == PadCount ? this with { Pads = pads } : this;
 
     /// <summary>The case code or the package's name: what a label on a drawing reads.</summary>
-    public string Code => Package?.Code ?? Case!.Code;
+    public string Code => PackageName ?? Case!.Code;
+
+    /// <summary>The package type's name, or null for a two-terminal case.</summary>
+    public string? PackageName => Package?.Code ?? Cutout?.Name;
 
     /// <summary>The picker's row, with no density in it.</summary>
-    public string BodyDisplay => Package?.Display ?? Case!.Display;
+    public string BodyDisplay => Package?.Display ?? Cutout?.Display ?? Case!.Display;
 
     /// <summary>How many pads the pattern has.</summary>
-    public int PadCount => Package?.PadCount ?? 2;
+    public int PadCount => Package?.PadCount ?? Cutout?.Leads.Count ?? 2;
 
     /// <summary>Every built-in pattern at the default density: the case sizes, then the packages.</summary>
     public static IReadOnlyList<FootprintRef> All { get; } =
-        [.. SmtCaseTable.All.Select(c => new FootprintRef(c, DefaultDensity)), .. SmtPackageTable.All.Select(p => new FootprintRef(p, DefaultDensity))];
+        [.. SmtCaseTable.All.Select(c => new FootprintRef(c, DefaultDensity)), .. SmtPackageTable.All.Select(p => new FootprintRef(p, DefaultDensity)),
+         .. PackageBodies.All.Where(b => b.Cutout).Select(b => new FootprintRef(b, DefaultDensity))];
+
+    /// <summary>The package type <paramref name="type"/>'s land pattern.</summary>
+    public static FootprintRef For(PackageType type, DensityLevel density = DefaultDensity)
+        => type.Surface is { } surface ? new(surface, density) : new(PackageBodies.Find(type.Name)!, density);
 
     /// <summary>
     /// Reserved (R-fp1-5c). A user's own <c>.clay</c> named <c>smt:something</c> cannot exist —
@@ -181,6 +198,7 @@ public sealed record FootprintRef
 
         if (SmtCaseTable.Find(casePart) is { } found) reference = new FootprintRef(found, density);
         else if (SmtPackageTable.Find(casePart) is { } package) reference = new FootprintRef(package, density);
+        else if (PackageBodies.Find(casePart) is { } cutout) reference = new FootprintRef(cutout, density);
         else refusal = $"'{casePart}' is not a case size or package circuitRF knows. " + CodeList();
         if (reference is not null && pads is not null) reference = reference.WithPads(pads, out refusal);
         return reference is not null;
@@ -205,7 +223,7 @@ public sealed record FootprintRef
 
     private static string CodeList()
         => "The case sizes circuitRF generates are: " + string.Join(", ", SmtCaseTable.Codes) +
-           ". The packages are: " + string.Join(", ", SmtPackageTable.Codes) + ".";
+           ". The packages are: " + string.Join(", ", PackageBodies.All.Select(b => b.Name)) + ".";
 
     private static string DensityList()
         => "IPC-7351B density levels are M (most land protrusion), N (nominal — the default) and " +

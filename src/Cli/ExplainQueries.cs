@@ -651,7 +651,7 @@ internal static class ExplainQueries
 
             rows.Add(new ExplainFootprintJson(
                 who, stored, r.State.ToString().ToLowerInvariant(), r.Walk,
-                r.PadCount, comp.EffectivePortCount, resolvedTo,
+                r.PadCount, comp.BoardPortCount, resolvedTo,
                 r.State == FootprintCatalog.FootprintState.BuiltIn
                     ? techName ?? "nothing resolved: no workspace default"
                     : null,

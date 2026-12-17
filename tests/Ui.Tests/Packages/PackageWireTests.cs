@@ -1,0 +1,461 @@
+using CircuitRF.Core.Elaboration;
+using CircuitRF.Core.Netlist;
+using CircuitRF.Core.Packages;
+using CircuitRF.Design.Cells;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Footprints;
+using CircuitRF.Design.Layout.Lvs;
+using CircuitRF.Design.Layout.PCells;
+using CircuitRF.Design.Layout.SchematicSync;
+using CircuitRF.Ui.Layout;
+using CircuitRF.Design.Schematic;
+using CircuitRF.Design.ThreeD;
+using CircuitRF.Design.Workspace;
+using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Engine;
+using CircuitRF.Engine.Em3d;
+using CircuitRF.Ui.Schematic;
+using CircuitRF.Diagnostics;
+using CircuitRF.Ui.WBond;
+using CircuitRF.WBond;
+using Point3 = CircuitRF.WBond.Point3;
+using RfCore.Data;
+using Xunit.Abstractions;
+
+namespace CircuitRF.Ui.Tests.Packages;
+
+/// <summary>Bond wires that land on a package's leads, on its pad, and on a die standing on that pad.</summary>
+public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("crf-pkgwire-").FullName;
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
+
+    private const int Dbu = 400;   // not the default, where a nanometre and a database unit are one number
+
+    /// <summary>One wire from lead to lead, one from lead to pad, one from lead to a die on the pad, with the die's pads on the board's own
+    /// top copper layer. Then the same wires with one thing moved at a time.</summary>
+    [Theory]
+    [InlineData("DFN-4x4-8")]
+    [InlineData("SOIC-8-EP")]
+    [InlineData("TO-248-4")]
+    [InlineData("CER-780S-4")]
+    public void AFootIsOnThePinItLandsOn(string code)
+    {
+        var clean = Run(code);
+        Assert.DoesNotContain(clean, d => d.Severity >= DiagnosticSeverity.Warning);
+
+        // Lead to lead, landed one lead along: both pins are named.
+        var moved = Run(code, firstEndsOn: 2);
+        string inside(int k) => PackageTypes.Find(code)!.Leads[k].Name + "i";
+        Assert.Contains(moved, d => d.Severity == DiagnosticSeverity.Error);
+        string said = string.Join("\n", moved);
+        Assert.Contains(inside(1), said);
+        Assert.Contains(inside(2), said);
+
+        // The foot is on the lead and not on the land under it: wired to the outside pin, the two disagree.
+        Assert.Contains(Run(code, firstStartsOutside: true), d => d.Severity == DiagnosticSeverity.Error);
+
+        // A package moved from under its wires leaves them on nothing.
+        Assert.Contains(Run(code, shiftMm: 40), d => d.Id == "lvs.wbond.foot-on-nothing");
+    }
+
+    /// <summary>In the layout editor a foot put near a lead lands on it at its height, an array inside one package is computed over that
+    /// package's pad, and a foot taken away to the board is an ordinary one again.</summary>
+    [Fact]
+    public void AFootDrawnNearALeadLandsOnIt()
+    {
+        var (view, clay, tech, placed, _, _, _) = Board("CER-780S-4");
+        var vm = new CircuitRF.Ui.Layout.LayoutEditorViewModel(view, clay) { Technology = tech };
+        vm.AttachWireDesign(new WBondDesign(), Path.ChangeExtension(clay, ".wBond"));
+        var overlay = vm.WireOverlay!;
+        (overlay.SnapToleranceNm, overlay.GridPitchNm, overlay.FootZNm) = (100_000, 0, 12_700);
+        var spots = vm.Bonds.Spots.ToList();
+        var (g1, g2, pad) = (Clipper2Lib.Clipper.GetBounds(spots[0].Region), Clipper2Lib.Clipper.GetBounds(spots[1].Region), spots[^1]);
+        const long tol = 20 * Dbu;
+        void Click(long x, long y) => overlay.OnPointerPressed(x, y, tol, default, 1);
+
+        overlay.WireDrawArmed = true;
+        long away = 60 * Dbu;   // off the lead by less than the tolerance
+        Click((g1.left + g1.right) / 2, g1.bottom + away);
+        Click((g2.left + g2.right) / 2, g2.bottom + away);
+        overlay.WireDrawArmed = false;
+        var array = Assert.Single(vm.WireEditor!.Design.Arrays);
+        var wire = Assert.Single(array.Wires);
+        Assert.Equal((spots[0].TopNm, spots[1].TopNm), (wire.Points[0].Z, wire.Points[^1].Z));
+        Assert.Equal("PKG1 G1i", vm.WireEditor.LandingAt!(wire.Points[0]));
+        Assert.Equal((pad.TopNm, "PKG1 flange"), (array.PlaneZNm, array.PlaneName));
+        vm.SetCursorWorld((g1.left + g1.right) / 2.0, (g1.top + g1.bottom) / 2.0);
+        Assert.Equal("PKG1 G1i", vm.ViaNetHoverText);
+        double inside = vm.WireEditor.Readout.Rows[0].PartialPicoHenries;
+
+        // The wire over the flange alone is the wire over a plane at that height.
+        var same = new WBondDesign { Arrays = { new WireArray { Name = "G1", Wires = { new Wire { DiameterNm = wire.DiameterNm, Material = wire.Material,
+            Points = [.. wire.Points.Select(p => p with { Z = p.Z - pad.TopNm })] } } } } };
+        Assert.Equal(new WBondViewModel(same).Readout.Rows[0].PartialPicoHenries, inside, 6);
+
+        // The far foot, dragged clear of the package.
+        (long fx, long fy) = (LayoutUnits.NmToDbu(wire.Points[^1].X, Dbu), LayoutUnits.NmToDbu(wire.Points[^1].Y, Dbu));
+        Click(fx, fy);
+        overlay.OnPointerMoved(fx + 4000 * Dbu, fy + 9000 * Dbu, tol, true, default);
+        overlay.OnPointerReleased(fx + 4000 * Dbu, fy + 9000 * Dbu);
+        wire = vm.WireEditor.Design.Arrays[0].Wires[0];
+        Assert.Equal((spots[0].TopNm, 12_700L), (wire.Points[0].Z, wire.Points[^1].Z));
+        Assert.Null(vm.WireEditor.Design.Arrays[0].PlaneZNm);
+        vm.WireEditor.Undo();
+        Assert.Equal(pad.TopNm, vm.WireEditor.Design.Arrays[0].PlaneZNm);
+
+        // A copy dragged off the package by its body stands on the board; the original stays.
+        wire = vm.WireEditor.Design.Arrays[0].Wires[0];
+        var middle = wire.Points[wire.Points.Count / 2];
+        (long bx, long by) = (LayoutUnits.NmToDbu(middle.X, Dbu), LayoutUnits.NmToDbu(middle.Y, Dbu));
+        vm.WireEditor.SelectAllWires();
+        overlay.OnPointerPressed(bx, by, tol, Avalonia.Input.KeyModifiers.Alt, 1);
+        overlay.OnPointerMoved(bx + 40_000 * Dbu, by, tol, true, Avalonia.Input.KeyModifiers.Alt);
+        overlay.OnPointerReleased(bx + 40_000 * Dbu, by);
+        var both = vm.WireEditor.Design.AllWires().ToList();
+        Assert.Equal(2, both.Count);
+        Assert.Equal([spots[0].TopNm, spots[1].TopNm, 12_700L, 12_700L], both.SelectMany(w => new[] { w.Points[0].Z, w.Points[^1].Z }));
+        vm.WireEditor.Undo();
+
+        // The package taken away: the same feet are on nothing, and over the board's plane.
+        placed.X += 40_000 * Dbu;
+        view.NotifyChanged();
+        Assert.Null(vm.WireEditor.LandingAt!(wire.Points[0]));
+        Assert.Null(vm.WireEditor.Design.Arrays[0].PlaneZNm);
+    }
+
+    /// <summary>In 3D the same wires stand on the tops of the package's own leads and pad, as does one drawn in the view from a lead to a die
+    /// placed on the pad. In solve takes them; a body that is only drawn, or hidden, is refused by name, and so is a run with no bodies.</summary>
+    [Theory]
+    [InlineData("DFN-4x4-8")]
+    [InlineData("SOIC-8-EP")]
+    [InlineData("TO-248-4")]
+    [InlineData("CER-780S-4")]
+    public void In3DAFootStandsOnTheLeadItself(string code)
+    {
+        var (view, clay, tech, placed, cellDir, _, die) = Board(code);
+        view.Instances.RemoveAt(1);   // the die is placed in 3D
+        LayoutPersistence.SaveToFile(clay, view);
+        var type = PackageTypes.Find(code)!;
+        var spots = PackageBonds.Of(view, clay, tech).Spots.ToList();
+        Point3 On(int k)
+        {
+            var b = Clipper2Lib.Clipper.GetBounds(spots[k].Region);
+            return new(LayoutUnits.DbuToNm((b.left + b.right) / 2, Dbu), LayoutUnits.DbuToNm((b.top + b.bottom) / 2, Dbu), spots[k].TopNm);
+        }
+        var bare = On(spots.Count - 1);
+        bare = bare with { X = bare.X + 900_000 };
+        var design = new WBondDesign { Arrays = { Wire("G1", On(0), On(1)), Wire("G2", On(3), bare) } };
+        WBondIo.WriteFile(Path.ChangeExtension(clay, ".wBond"), design);
+
+        string root = Path.GetDirectoryName(cellDir)!, c3d = Path.Combine(root, "View", "3d", "View.c3d"), cws = Path.Combine(root, ".cws");
+        C3dDocument Doc(C3dPackageBodies bodies) => new()
+            { Instances = [new C3dInstance { Name = "U1", CellRef = "../../Amp", View = C3dInstanceView.Layout, PackageBodies = bodies }] };
+        C3dElaboration Elaborate(C3dDocument d) => C3dElaborator.ElaborateOnce(d, c3d, cws);
+        static (double Min, double Max) Z(C3dElaboration e, string name)
+        {
+            var b = Em3dProblem.Bounds(e.Solids.Single(s => s.Name == name).Primitive);
+            return (b.Item3, b.Item6);
+        }
+
+        var doc = Doc(C3dPackageBodies.InSolve);
+        var e = Elaborate(doc);
+        Assert.True(e.Ok, string.Join(" ", e.Refusals));
+        string lead0 = $"U1/PKG1/{type.Leads[0].Name}", lead3 = $"U1/PKG1/{type.Leads[3].Name}", padName = $"U1/PKG1/{spots[^1].Pin[..^1]}";
+        double leadTop = Z(e, lead0).Max, padTop = Z(e, padName).Max;
+        output.WriteLine($"{code}: lead top {leadTop * 1e3:F4} mm, pad top {padTop * 1e3:F4} mm");
+        var (g1, g2) = (e.Wires.Single(w => w.Name.EndsWith("G1/1")), e.Wires.Single(w => w.Name.EndsWith("G2/1")));
+        Assert.Equal((lead0, lead3, padName), (g1.Start.Pad, g2.Start.Pad, g2.End.Pad));
+        Assert.Equal(leadTop, Z(e, g1.Name).Min, 1e-9);                         // on it: no gap, no overlap
+        Assert.Equal(Math.Min(leadTop, padTop), Z(e, g2.Name).Min, 1e-9);
+        Assert.Equal(padTop, g2.End.PadTopM, 1e-9);
+
+        // A die standing on the pad, and a wire drawn in the view from a lead to it.
+        var padBox = Em3dProblem.Bounds(e.Solids.Single(s => s.Name == padName).Primitive);
+        var leadBox = Em3dProblem.Bounds(e.Solids.Single(s => s.Name == lead0).Primitive);
+        static long Nm(double m) => (long)Math.Round(m * 1e9);
+        var (px, py) = (Nm((padBox.Item1 + padBox.Item4) / 2), Nm((padBox.Item2 + padBox.Item5) / 2));
+        doc.Instances.Add(new C3dInstance { Name = "D1", CellRef = "../../Die", View = C3dInstanceView.Layout, Placement = new C3dPlacement { Origin = new C3dPoint3(px, py, Nm(padTop)) } });
+        var withDie = Elaborate(doc);
+        Assert.True(withDie.Ok, string.Join(" ", withDie.Refusals));
+        var metal = withDie.Solids.Where(s => s.Name.StartsWith("D1/") && s.Role == Em3dRole.Conductor).MaxBy(s => Em3dProblem.Bounds(s.Primitive).Item6)!;
+        long dieTop = Nm(Em3dProblem.Bounds(metal.Primitive).Item6);
+        var spot0 = On(0);
+        doc.Objects.Add(new C3dWire { Name = "w1", Material = "Gold", DiameterUm = 25.4, Points =
+            [new(spot0.X, spot0.Y, Nm(leadTop)), new((spot0.X + px) / 2, (spot0.Y + py) / 2, Math.Max(dieTop, Nm(leadTop)) + 300_000), new(px, py, dieTop)] });
+        var all = Elaborate(doc);
+        Assert.True(all.Ok, string.Join(" ", all.Refusals));
+        var w1 = all.Wires.Single(w => w.Name == "w1");
+        Assert.Equal(lead0, w1.Start.Pad);
+        Assert.StartsWith("D1/", w1.End.Pad);
+        Assert.Equal(Math.Min(leadTop, dieTop * 1e-9), Z(all, "w1").Min, 1e-9);
+
+        Em3dGenerationResult Problem(C3dDocument d) => C3dProblemAssembly.Assemble(
+            new EmSetup { Solver3D = Em3dSolverId.Palace, Problem3D = Em3dProblemType.Eigenmode }, d, c3d, cws);
+        var solved = Problem(doc);
+        Assert.True(solved.Problem is not null, solved.Refusal);
+        var by = Em3dPrecedence.Of(solved.Problem!);
+        int Order(string name) => by.Of(solved.Problem!.Solids.Single(s => s.Name == name));
+        var fills = solved.Problem!.Solids.Where(s => s.Name.StartsWith("U1/PKG1/") && s.Role != Em3dRole.Conductor).ToList();
+        Assert.NotEmpty(fills);
+        Assert.All(fills, f => Assert.True(Order("w1") > by.Of(f) && Order(lead0) > by.Of(f), f.Name));
+
+        foreach (var bodies in new[] { C3dPackageBodies.Shown, C3dPackageBodies.Hidden })
+        {
+            string? why = Problem(Doc(bodies)).Refusal;
+            Assert.Contains(lead0, why);
+            Assert.Contains("In solve", why);
+        }
+        string? plain = Em3dGenerator.Generate(new EmSetup { Solver3D = Em3dSolverId.Palace, Problem3D = Em3dProblemType.Eigenmode },
+                                               new EmLayoutSource(clay, view, tech, Dbu), tech).Refusal;
+        output.WriteLine(plain);
+        Assert.Contains("PKG1 " + spots[0].Pin, plain);
+        Assert.Contains("In solve", plain);
+    }
+
+    /// <summary>In by lead 1, a bond wire to a capacitor, a bond wire back out by lead 7: the same S-parameters as the circuit with the package
+    /// replaced by its leads' inductances and capacitances.</summary>
+    [Fact]
+    public void ThePackageIsItsLeadsToTheSimulation()
+    {
+        var m = new SchematicEditModel { SchematicDirectory = _root };
+        var pkg = Place(m, SymbolKind.Package, "PKG1", 0);
+        pkg.Parameters.Single(p => p.Name == "Package").Expression = "DFN-4x4-8";
+        var wires = new WBondDesign { Arrays = { Wire("G1", new(0, 0, 25_400), new(800_000, 0, 125_400)), Wire("G2", new(1_000_000, 0, 125_400), new(1_900_000, 0, 25_400)) } };
+        var wb = WBondPlacement.BuildCarrying(wires, "W1");
+        (wb.X, wb.Y) = (6000, 0);
+        wb.Parameters.Single(p => p.Name == "RefPin").Expression = "false";
+        m.Components.Add(wb);
+        foreach (var (pin, net) in new[] { (0, "in"), (6, "out"), (8, "0"), (9, "g1"), (15, "g2") }) Name(m, pkg, pin, net);
+        foreach (var (pin, net) in new[] { (0, "g1"), (1, "mid"), (2, "mid"), (3, "g2") }) Name(m, wb, pin, net);
+        string cnl = CnlWriter.Write(NetExtractor.Extract(m, "t").TestBench)
+                   + "\nC:C1 mid 0 C=2 pF\nTerm:T1 in 0 Num=1 Z=50 Ohm\nTerm:T2 out 0 Num=2 Z=50 Ohm\n";
+
+        var type = PackageTypes.Find("DFN-4x4-8")!;
+        var lines = cnl.Split('\n').ToList();
+        int at = lines.FindIndex(l => l.StartsWith("Package:PKG1"));
+        string[] nets = lines[at].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..(type.PinCount + 1)];
+        lines.RemoveAt(at);
+        static string N(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        (string outer, string inner) = (nets[8], nets[17]);
+        lines.Add($"R:RP {outer} {inner} R=0.0001 Ohm");
+        for (int k = 0; k < type.Leads.Count; k++)
+        {
+            var (a, b, lead) = (nets[k], nets[type.OuterPinCount + k], type.Leads[k]);
+            lines.Add($"R:R{k} {a} x{k} R=0.001 Ohm");
+            lines.Add($"L:L{k} x{k} {b} L={N(lead.Inductance)}");
+            lines.Add($"C:CA{k} {a} {outer} C={N(lead.Capacitance / 2)}");
+            lines.Add($"C:CB{k} {b} {inner} C={N(lead.Capacitance / 2)}");
+        }
+        double[] f = [0.5e9, 2e9, 6e9, 12e9];
+        DataCube S(string text)
+        {
+            var (lib, bench) = new CircuitRF.Core.Netlist.CnlReader().Read(text);
+            return SParameterEngine.Run(new Elaborator(lib).Elaborate(bench), f).Cubes["S"];
+        }
+        var (with, without) = (S(cnl), S(string.Join('\n', lines)));
+        Assert.Equal(without.ComplexValues.Length, with.ComplexValues.Length);
+        for (int i = 0; i < with.ComplexValues.Length; i++)
+            Assert.True((with.ComplexValues[i] - without.ComplexValues[i]).Magnitude < 1e-9, $"{i}: {with.ComplexValues[i]} {without.ComplexValues[i]}");
+        Assert.InRange(with.ComplexValues[2].Magnitude, 0.05, 0.9999);
+    }
+
+    /// <summary>Two inductors, a capacitor and a die inside a DFN: Update Layout leaves them out in one line and LVS is clean without them. The
+    /// capacitor wired to the board as well is named with its net, and wired to the outside pins alone it is a board part.</summary>
+    [Fact]
+    public void WhatIsDrawnInsideIsNotOnTheBoard()
+    {
+        var (view, clay, tech, _, cellDir, schematicDir, die) = Board("DFN-4x4-8");
+        view.Instances.Clear();
+        string root = Path.GetDirectoryName(cellDir)!;
+        SchematicEditModel Draw(string c1From, string c1To)
+        {
+            var m = new SchematicEditModel { SchematicDirectory = schematicDir };
+            var pkg = Place(m, SymbolKind.Package, "PKG1", 0);
+            pkg.Parameters.Single(p => p.Name == "Package").Expression = "DFN-4x4-8";
+            foreach (var (pin, net) in new[] { (0, "in"), (6, "out"), (9, "gate"), (15, "drain"), (17, "pad") }) Name(m, pkg, pin, net);
+            var (gx, gy) = m.PortWorldOf(pkg, m.PortDefsOf(pkg)[8]);
+            m.Components.Add(new EditableComponent { InstanceName = "GND1", Symbol = SymbolKind.Ground, X = gx, Y = gy });
+            var u1 = new EditableComponent { InstanceName = "U1", Symbol = SymbolKind.Generic, X = 8000, CellRef = Path.GetRelativePath(schematicDir, die) };
+            m.Components.Add(u1);
+            foreach (var (part, a, b) in new[] { (Place(m, SymbolKind.Inductor, "L1", 12000), "gate", "mid"), (Place(m, SymbolKind.Inductor, "L2", 16000), "d", "drain"),
+                                                 (Place(m, SymbolKind.Capacitor, "C1", 20000), c1From, c1To), (u1, "mid", "d") })
+            {
+                if (part != u1) part.Parameters.Add(new EditableParameter { Name = "Footprint", Expression = "smt:0402@N" });
+                Name(m, part, 0, a);
+                Name(m, part, 1, b);
+            }
+            return m;
+        }
+        (LayoutView Layout, IReadOnlyList<SchematicLayoutPlanner.ReportLine> Lines, IReadOnlyList<string> None) Update(SchematicEditModel m)
+        {
+            var target = new LayoutView { DbuPerMicron = Dbu, TechRef = view.TechRef };
+            var r = SchematicToLayoutGenerator.Run(m, target, schematicDir, root, Path.GetDirectoryName(clay)!, tech, "t.ctech", DiskCellResolver.Instance);
+            r.Command!.Execute();
+            foreach (var l in r.Lines) output.WriteLine($"{l.Severity} {l.Text}");
+            return (target, r.Lines, r.NoLayoutWarnings);
+        }
+        IReadOnlyList<Diagnostic> Compare(SchematicEditModel m, LayoutView layout)
+        {
+            LayoutPersistence.SaveToFile(clay, layout);
+            var found = LvsRun.Run(layout, clay, cellDir, tech, m, Path.Combine(schematicDir, "Amp.csch")).Diagnostics;
+            foreach (var d in found) output.WriteLine($"{d.Severity} {d.Id} {d}");
+            return found;
+        }
+
+        var model = Draw("mid", "pad");
+        var (made, lines, none) = Update(model);
+        Assert.Empty(none);
+        Assert.DoesNotContain(lines, l => l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning);
+        Assert.Single(lines, l => l.Text == "4 parts inside PKG1 are not on the board");
+        Assert.Equal(["PKG1"], made.Instances.Select(i => i.SchematicId).OfType<string>());
+        var lvs = Compare(model, made);
+        Assert.DoesNotContain(lvs, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Contains("4 parts inside PKG1 are not on the board: C1, L1, L2, U1", Assert.Single(lvs, d => d.Id == "lvs.package.inside").ToString());
+
+        // To the board as well: an error in the drawing.
+        model = Draw("mid", "out");
+        (made, lines, _) = Update(model);
+        Assert.Single(lines, l => l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning && l.Text.StartsWith("C1 ") && l.Text.Contains("'mid'") && l.Text.Contains("'out'"));
+        var crossed = Assert.Single(Compare(model, made), d => d.Id == "lvs.package.crossed");
+        Assert.Equal((DiagnosticSeverity.Error, true), (crossed.Severity, crossed.ToString().Contains("C1") && crossed.ToString().Contains("'out'")));
+
+        // On the outside pins it is a board part.
+        (made, lines, _) = Update(Draw("in", "out"));
+        Assert.Single(lines, l => l.Text == "3 parts inside PKG1 are not on the board");
+        Assert.Contains("C1", made.Instances.Select(i => i.SchematicId));
+    }
+
+    private IReadOnlyList<Diagnostic> Run(string code, int firstEndsOn = 1, bool firstStartsOutside = false, double shiftMm = 0)
+    {
+        var (view, clay, tech, placed, cellDir, schematicDir, die) = Board(code);
+        var type = PackageTypes.Find(code)!;
+        var bonds = PackageBonds.Of(view, clay, tech);
+        Assert.Equal(type.OuterPinCount, bonds.Spots.Count());
+        Point3 On(int lead)
+        {
+            var spot = bonds.Spots.ElementAt(lead);
+            Assert.Equal(type.PinNames[type.OuterPinCount + lead], spot.Pin);
+            var b = Clipper2Lib.Clipper.GetBounds(spot.Region);
+            return At((b.left + b.right) / 2, (b.top + b.bottom) / 2, spot.TopNm);
+        }
+        static Point3 At(long x, long y, long zNm) => new(LayoutUnits.DbuToNm(x, Dbu), LayoutUnits.DbuToNm(y, Dbu), zNm);
+        var pad = On(type.Leads.Count);
+        // The pad's own foot stands clear of the die.
+        var bare = pad with { X = pad.X + 900_000 };
+        var dieTop = At(placed.X - 300 * Dbu, placed.Y, pad.Z + 100_000);
+
+        var design = new WBondDesign();
+        design.Arrays.Add(Wire("G1", On(0), On(firstEndsOn)));
+        design.Arrays.Add(Wire("G2", On(3), bare));
+        design.Arrays.Add(Wire("G3", On(3), dieTop));
+        placed.X += (long)(shiftMm * 1000 * Dbu);
+
+        var m = new SchematicEditModel { SchematicDirectory = schematicDir };
+        var pkg = Place(m, SymbolKind.Package, "PKG1", 0);
+        pkg.Parameters.Single(p => p.Name == "Package").Expression = code;
+        var wb = WBondPlacement.BuildCarrying(design, "W1");
+        (wb.X, wb.Y) = (6000, 0);
+        wb.Parameters.Single(p => p.Name == "RefPin").Expression = "false";
+        m.Components.Add(wb);
+        m.Components.Add(new EditableComponent { InstanceName = "U1", Symbol = SymbolKind.Generic, X = 12000, CellRef = Path.GetRelativePath(schematicDir, die) });
+
+        int outer = type.OuterPinCount;
+        Name(m, pkg, firstStartsOutside ? 0 : outer, "n1"); Name(m, wb, 0, "n1");
+        Name(m, pkg, outer + 1, "n2"); Name(m, wb, 1, "n2");
+        Name(m, pkg, outer + 3, "n3"); Name(m, wb, 2, "n3"); Name(m, wb, 4, "n3");
+        Name(m, pkg, 2 * outer - 1, "n4"); Name(m, wb, 3, "n4");
+        Name(m, wb, 5, "n5"); Name(m, m.Components[^1], 0, "n5");
+        if (type.Surface is null) m.Components.Add(new EditableComponent { InstanceName = "GND1", Symbol = SymbolKind.Ground,
+            X = m.PortWorldOf(pkg, m.PortDefsOf(pkg)[outer - 1]).X, Y = m.PortWorldOf(pkg, m.PortDefsOf(pkg)[outer - 1]).Y });
+
+        var lvs = LvsRun.Run(view, clay, cellDir, tech, m, Path.Combine(schematicDir, "Amp.csch"));
+        output.WriteLine($"── {code} {firstEndsOn} {firstStartsOutside} {shiftMm}");
+        foreach (var d in lvs.Diagnostics) output.WriteLine($"{d.Severity} {d.Id} {d}");
+        return lvs.Diagnostics;
+    }
+
+    private (LayoutView View, string Clay, Technology Tech, LayoutInstance Package, string CellDir, string SchematicDir, string Die) Board(string code)
+    {
+        string root = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N")[..8])).FullName;
+        var tech = ShippedTechnologies.Load("pcb-4layer_FR-4_62mil_1oz");
+        TechPersistence.SaveToFile(Path.Combine(root, "t.ctech"), tech);
+        WorkspacePersistence.SaveToFile(Path.Combine(root, ".cws"), new CwsFile { DefaultTechRef = "t.ctech" });
+        var top = tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0];
+        string die = Die(root, top);
+
+        string cellDir = CellFolder.CreateCellFolder(root, "Amp");
+        string schematicDir = CellFolder.SubFolderPath(cellDir, ViewType.Schematic), layoutDir = CellFolder.SubFolderPath(cellDir, ViewType.Layout);
+        Directory.CreateDirectory(schematicDir);
+        string land = GeneratedCellStore.GetOrCreate(root, $"smt:{code}@N", new Dictionary<string, PCellValue>(), tech, null, PCellLayerSelection.Default, out _);
+
+        // Turned and mirrored, so a spot that ignored its placement would be somewhere else.
+        var view = new LayoutView { DbuPerMicron = Dbu, TechRef = Path.Combine("..", "..", "t.ctech") };
+        var placed = new LayoutInstance
+        {
+            CellRef = ExternalCellRef.MakeCellRef(layoutDir, land), X = 3000 * Dbu, Y = -2000 * Dbu, RotationDegrees = 90, MirrorX = true,
+            RefDes = "PKG1", SchematicId = "PKG1",
+        };
+        view.Instances.Add(placed);
+        view.Instances.Add(new LayoutInstance
+            { CellRef = ExternalCellRef.MakeCellRef(layoutDir, die), X = placed.X, Y = placed.Y, RefDes = "U1", SchematicId = "U1" });
+        string clay = CellCreate.WriteLayoutView(cellDir, "Amp", view);
+        return (view, clay, tech, placed, cellDir, schematicDir, die);
+    }
+
+    private static WireArray Wire(string name, Point3 from, Point3 to)
+    {
+        var apex = new Point3((from.X + to.X) / 2, (from.Y + to.Y) / 2, Math.Max(from.Z, to.Z) + 300_000);
+        return new WireArray { Name = name, Wires = { new Wire { DiameterNm = 25_400, Points = [from, apex, to] } } };
+    }
+
+    private static void Name(SchematicEditModel m, EditableComponent c, int port, string net)
+    {
+        var (x, y) = m.PortWorldOf(c, m.PortDefsOf(c)[port]);
+        var wire = new EditableWire();
+        wire.Points.Add((x, y));
+        wire.Points.Add((x + (x < c.X ? -10 : 10), y));
+        m.Wires.Add(wire);
+        m.NetLabels.Add(new EditableNetLabel { X = wire.Points[1].X, Y = y, Name = net });
+    }
+
+    private static EditableComponent Place(SchematicEditModel m, SymbolKind kind, string name, double x)
+    {
+        var c = new EditableComponent { InstanceName = name, Symbol = kind, X = x };
+        foreach (var dp in ComponentTypeRegistry.DefaultParameters(kind, 0))
+            c.Parameters.Add(new EditableParameter { Name = dp.Name, Expression = dp.Expression, Unit = dp.Unit, Dimension = dp.Dimension });
+        m.Components.Add(c);
+        return c;
+    }
+
+    /// <summary>Two bond pads joined by a strip, in a cell with a drawing of its own.</summary>
+    private static string Die(string root, LayerKey metal)
+    {
+        string cellDir = CellFolder.CreateCellFolder(root, "Die"), schematicDir = CellFolder.SubFolderPath(cellDir, ViewType.Schematic);
+        var view = new LayoutView { DbuPerMicron = Dbu, TechRef = Path.Combine("..", "..", "t.ctech") };
+        RectShape Box(double x1, double y1, double x2, double y2)
+            => new() { Layer = metal, X1 = (long)(x1 * Dbu), Y1 = (long)(y1 * Dbu), X2 = (long)(x2 * Dbu), Y2 = (long)(y2 * Dbu) };
+        view.Shapes.AddRange([Box(-400, -100, -200, 100), Box(200, -100, 400, 100), Box(-250, -20, 250, 20)]);
+        view.Pins.Add(new LayoutPin { Name = "A", X = -300 * Dbu, WidthDbu = 150 * Dbu, Layer = metal });
+        view.Pins.Add(new LayoutPin { Name = "B", X = 300 * Dbu, WidthDbu = 150 * Dbu, Layer = metal });
+        CellCreate.WriteLayoutView(cellDir, "Die", view);
+
+        var m = new SchematicEditModel();
+        foreach (var (name, n, x) in new[] { ("A", 1, -400.0), ("B", 2, 400.0) })
+            m.Components.Add(new EditableComponent { InstanceName = name, Symbol = SymbolKind.Pin, X = x,
+                                                     Parameters = { new EditableParameter { Name = "Num", Expression = n.ToString() } } });
+        var wire = new EditableWire();
+        foreach (var c in m.Components) wire.Points.Add(m.PortWorldOf(c, m.PortDefsOf(c)[0]));
+        m.Wires.Add(wire);
+        Directory.CreateDirectory(schematicDir);
+        File.WriteAllText(Path.Combine(schematicDir, "Die.csch"), SchematicPersistence.Serialize(m));
+        CircuitRF.Design.Symbol.SymbolPersistence.SaveToFile(Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Symbol), "Die.csym"),
+            new CircuitRF.Design.Symbol.Symbol([], [new(-200, 0, 1, "A"), new(200, 0, 2, "B")], 2));
+        string ccell = Path.Combine(cellDir, CellFolder.CcellFileName);
+        var file = CellPersistence.LoadFromFile(ccell);
+        file.NumPorts = 2;
+        CellPersistence.SaveToFile(ccell, file);
+        return cellDir;
+    }
+}

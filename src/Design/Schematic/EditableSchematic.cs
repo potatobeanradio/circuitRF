@@ -1052,7 +1052,7 @@ public sealed class EditableComponent
     {
         get
         {
-            if (PackageType() is { } package) return package.Surface is null ? null : PackageFootprint(package);
+            if (PackageType() is { } package) return PackageFootprint(package);
             if (Symbol == SymbolKind.WBond || !FootprintDefaults.IsOffered(Symbol)) return null;
             var p = Parameters.FirstOrDefault(q =>
                 q.Name.Equals(ArtworkParameters.FootprintName, StringComparison.OrdinalIgnoreCase));
@@ -1067,12 +1067,12 @@ public sealed class EditableComponent
 
     /// <summary>The Package and Density values that name a built-in land pattern; null where it is not a package's.</summary>
     public static (string Package, string Density)? PackageValuesOf(string? footprint)
-        => FootprintRef.TryParse(footprint, out var r, out _) && r!.Package is { } package ? (package.Code, r.Density.ToString()) : null;
+        => FootprintRef.TryParse(footprint, out var r, out _) && r!.PackageName is { } package ? (package, r.Density.ToString()) : null;
 
     /// <summary>A Package part's land pattern: its own type's, at its own density. Never a stored Footprint, which could name
     /// another package than the one drawn and simulated.</summary>
     private string PackageFootprint(PackageType package)
-        => new FootprintRef(package.Surface!, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).ToString();
+        => FootprintRef.For(package, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).ToString();
 
     /// <summary>
     /// What the third label reads: the case code alone (<c>0402</c>), a Custom <c>.clay</c>'s file
@@ -1166,6 +1166,10 @@ public sealed class EditableComponent
     public int EffectivePortCount =>
         // A package meets the board at its outside pins; its inside ones are the bond wires'.
         IsSnpBox ? GetEffectiveSnpPortDefs().Length : PackageType() is { } package ? package.OuterPinCount : PortCount;
+
+    /// <summary>How many pads a land pattern for this component has: its ports, less a cutout package's flange
+    /// (<see cref="CircuitRF.Core.Packages.PackageType.BoardPinCount"/>).</summary>
+    public int BoardPortCount => PackageType()?.BoardPinCount ?? EffectivePortCount;
 
     /// <summary>The kinds drawn as the Touchstone box: pins from the port count, and for an SnP also from its layout parameters.</summary>
     internal bool IsSnpBox => Symbol is SymbolKind.Snp or SymbolKind.EmFieldData or SymbolKind.Deembed;

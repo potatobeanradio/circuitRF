@@ -1570,14 +1570,32 @@ Each lead is a small inductance with a capacitance to the pad, **estimated** fro
 exposed pad has no capacitance until you state one. Coupling between leads is not included.
 
 **Update Layout** places the land pattern of a surface-mount package, joined at its outside pins. `Density` sets how much
-solder its lands allow. The parts you draw inside the package are not on the board, so Update Layout skips them and LVS
-reports them as missing.
+solder its lands allow.
+
+**What you draw inside is not on the board.** Every part you can reach from the inside pins, without crossing the package or
+ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
+*and* to the board is reported with its net: only the leads join the two.
+
+**Bond wires.** Wire a [wBond](#wbond) to the inside pins. In the layout each lead and the pad show a thin outline, the spot a
+wire can land on. A foot drawn or dragged near one snaps to it and takes its height, and the status bar names it: *PKG1 G1i*. A
+foot can go anywhere else too; turn off geometry snap to place it by hand. To bond to a die, place the die's cell in the layout
+over the pad. LVS then compares those wires and that die.
 
 <div class="callout note">
 <span class="label">Typical dimensions</span>
-<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers. Those that
-sit in a board cutout have no land pattern yet, and no package brings its 3D body yet.</p>
+<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers.</p>
 </div>
+
+**In a board cutout.** Packages with straight leads go through a hole in the board onto a carrier. Their land pattern draws the
+hole and a land for each lead. The flange `S` has no land, because the carrier grounds it: put it on ground. **Update Layout**
+says how deep the carrier's pocket is, and warns when the board is too thick for the flange to reach it.
+
+**In 3D.** A layout placed in a 3D view shows its packages' bodies. Under **Package bodies** in its properties: *Shown* draws
+them and leaves them out of a solve, *In solve* solves them too, *Hidden* does neither. With *In solve*, set `L` and `C` to 0 on
+the schematic, or the leads count twice.
+
+Bond wires stand on the body's own leads and pad. Solving them needs *In solve*. A die placed in the board's layout is drawn at the
+board's height, so for 3D place it in the 3D view instead, on the pad.
 
 {{table: components/Package}}
 

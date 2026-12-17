@@ -142,6 +142,11 @@
                  selected ports or a heat source. Indeterminate where the members differ; a click writes every one, one undo entry. -->
             <CheckBox Content="Model" IsVisible="{Binding HasModel}" IsChecked="{Binding ModelChecked}" IsThreeState="False"
                       ToolTip.Tip="{Binding ModelTip}"/>
+            <StackPanel IsVisible="{Binding HasPackageBodies}" Spacing="2">
+                <TextBlock Text="Package bodies" FontSize="11" Opacity="0.7"/>
+                <ComboBox ItemsSource="{x:Static t3:C3dPropertiesViewModel.PackageBodyChoices}" SelectedItem="{Binding PackageBodies}"
+                          HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static t3:C3dPropertiesViewModel.PackageBodiesTip}"/>
+            </StackPanel>
             <!-- brief-hzn-18 R-hzn18-1 — a lossy sheet's metal as one surface impedance for both faces; one undo entry per click. -->
             <CheckBox Content="One-sided" IsVisible="{Binding HasOneSided}" IsChecked="{Binding OneSidedChecked}"
                       ToolTip.Tip="{Binding OneSidedTip}"/>

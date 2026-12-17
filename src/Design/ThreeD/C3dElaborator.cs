@@ -167,6 +167,10 @@ public sealed record C3dInstanceFrame(string Path, C3dTransform World, string Do
 public sealed record C3dWalkStep(string Subject, string Detail);
 
 /// <summary>A <c>.c3d</c>, elaborated. The geometry is in construction order, metres.</summary>
+/// <summary>A package placed in a layout the view places: <see cref="Path"/> its full name in the view (<c>U1/PKG1</c>),
+/// <see cref="Instance"/> the layout instance's, <see cref="Type"/> the package's.</summary>
+public sealed record C3dPlacedPackage(string Path, string Instance, string Type, bool InSolve);
+
 public sealed record C3dElaboration(
     IReadOnlyList<Em3dSolid>                      Solids,
     IReadOnlyList<Em3dSheet>                      Sheets,
@@ -280,6 +284,16 @@ public sealed record C3dElaboration(
     /// lid that does not build, an instance whose cell is missing): the editor shows them, and a solve, which leaves that
     /// content out, does not refuse for them.</summary>
     public IReadOnlyList<string> NotModelledRefusals { get; init; } = [];
+
+    /// <summary>Every package a placed layout's land patterns stand for, whose instance does not hide them.</summary>
+    public IReadOnlyList<C3dPlacedPackage> Packages { get; init; } = [];
+
+    /// <summary>The solids of the packages that are drawn and not solved (<see cref="C3dPackageBodies.Shown"/>): all of them are in
+    /// <see cref="NotModelled"/> too, and <see cref="C3dModelled.WithoutShownPackages"/> takes them out before a run reads anything.</summary>
+    public IReadOnlySet<string> ShownPackageSolids { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>The materials only packages brought: no drawn object and no technology in the view has them.</summary>
+    public IReadOnlySet<string> PackageMaterials { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>brief-em3d-101 R-em3d101-4a — every image sheet's image, by elaborated name: its file resolved against the
     /// <c>.c3d</c> that holds the sheet (an instance's content against the CHILD document, R-em3d101-5c) and where its corners
@@ -933,6 +947,10 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                                $"{d.Key} εr {d.Value.Epsr:G4}, σ {d.Value.Sigma:G4} S/m"))) + ".");
 
             var (materials, sources, walkMaterials) = Materials();
+            if (_packages.Any(p => p.InSolve))
+                _notes.Add($"Package bodies in the solve: {string.Join(", ", _packages.Where(p => p.InSolve).Select(p => p.Path))}. " +
+                           "Set L and C to 0 on each one's schematic Package.");
+            OrderPackages();
             var solids = new List<Em3dSolid>(_solids);
             var sheets = new List<Em3dSheet>(_sheets);
             var records = new Dictionary<string, (Technology Technology, string Material)>(StringComparer.Ordinal);
@@ -987,6 +1005,9 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 CylinderSheets = cylinderSheets,
                 NotModelled = _notModelled,
                 NotModelledRefusals = _notModelledRefusals,
+                Packages = _packages,
+                ShownPackageSolids = _shownPackageSolids,
+                PackageMaterials = _packageMaterials,
                 Images = _images,
                 FaceImages = _faceImages,
                 Technology = tech.Tech,
@@ -1779,8 +1800,11 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 if (inst.Appearance is { } look) _instanceAppearances = [new Appearance.AppearanceInstanceStatement(prefix + inst.Name, look), .. outerAppearances];
                 _instances.Add(new C3dInstanceFrame(elementPath, w, viewPath, Path.GetFileName(cellDir), Layout: true));
                 Know(layout.Tech, layout.TechName);
-                Layout(layout, solids, layout.TechName, viewPath, elementPath, w,
-                       exact && integral && layout.DbuPerMicron == _topDbu);
+                bool onGrid = exact && integral && layout.DbuPerMicron == _topDbu;
+                Layout(layout, solids, layout.TechName, viewPath, elementPath, w, onGrid);
+                if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(solids, elementPath);
+                else
+                    Packages(solids, viewPath, elementPath, w, onGrid, inst.PackageBodies == C3dPackageBodies.InSolve);
             }
             (_opacity, _instanceAppearances) = (outerOpacity, outerAppearances);
         }
@@ -1959,6 +1983,86 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             }
         }
 
+        private readonly List<C3dPlacedPackage> _packages = [];
+        private readonly HashSet<string> _shownPackageSolids = new(StringComparer.Ordinal), _packageMaterials = new(StringComparer.Ordinal);
+
+        /// <summary>The solids in <see cref="_solids"/> that are packages', and whether each is solved.</summary>
+        private readonly List<(int Index, bool InSolve)> _packageSolids = [];
+
+        /// <summary>The bodies of the packages a placed layout holds, each named <c>U1/PKG1/body</c>, in the layout instance's frame.</summary>
+        /// <summary>A wire that lands on a package whose body is hidden has no pad in the model: named as one that is drawn and not solved is.</summary>
+        private void HiddenPads(Em3dLayoutSolidsResult layout, string instPath)
+        {
+            var landed = layout.Wires.SelectMany(w => new[] { w.Start.Pad, w.End.Pad }).ToHashSet(StringComparer.Ordinal);
+            foreach (var p in layout.Packages.Where(p => landed.Contains(p.Name)))
+            {
+                string package = $"{instPath}/{p.Package}";
+                if (!_packages.Any(q => q.Path == package)) _packages.Add(new C3dPlacedPackage(package, instPath, p.Type, false));
+                _shownPackageSolids.Add($"{instPath}/{p.Name}");
+                _notModelled.Add($"{instPath}/{p.Name}");
+            }
+        }
+
+        private void Packages(Em3dLayoutSolidsResult layout, string viewPath, string instPath, C3dTransform world, bool exact, bool inSolve)
+        {
+            if (layout.Packages.Count == 0) return;
+            var t = (C3dTransform.Identity with { Tz = -layout.StackBottomM }).Then(world);
+            var library = PackageSolids.Materials;
+            _techObjects.TryAdd(PackageSolids.MaterialSource, library);
+            foreach (var p in layout.Packages)
+            {
+                string name = $"{instPath}/{p.Name}", package = $"{instPath}/{p.Package}";
+                if (_packages.Count == 0 || _packages[^1].Path != package)
+                    _packages.Add(new C3dPlacedPackage(package, instPath, p.Type, inSolve));
+                var values = Resolve(library.FindMaterial(p.Solid.Material)!, out string note);
+                string key = Register(PackageSolids.MaterialSource, p.Solid.Material, values, "the generic material library" + note);
+                var lowered = C3dLowering.Transform(p.Primitive, p.Solid.Faces, t, KindOf(p.Primitive));
+                _uses.Add((_solids.Count, false, PackageSolids.MaterialSource, p.Solid.Material));
+                _packageSolids.Add((_solids.Count, inSolve));
+                _solids.Add(new Em3dSolid(name, key, p.Solid.Role, lowered.Solid!, 0));
+                _provenance[name] = new C3dProvenance(instPath, viewPath, p.Name, lowered.FaceNames)
+                    { Exact = exact, Element = t, Opacity = _opacity, InstanceAppearances = _instanceAppearances };
+                _origins[name] = new Em3dObjectOrigin(p.Solid.Role switch
+                {
+                    Em3dRole.Conductor => Em3dObjectKind.Conductor, Em3dRole.Air => Em3dObjectKind.Air, _ => Em3dObjectKind.Body,
+                }, null, null, null);
+                _walkLowering.Add(new C3dWalkStep(name, $"{lowered.Kind} (the body of a {p.Type}, drawn from its land pattern)"));
+                if (!inSolve)
+                {
+                    _shownPackageSolids.Add(name);
+                    _notModelled.Add(name);
+                    continue;
+                }
+                MarkOff(name);
+                if (p.Net is { } net) Net(name, net);
+            }
+        }
+
+        /// <summary>
+        /// Who wins where a package's solids overlap something else. What fills (mold, frame, the air inside) goes under everything
+        /// the view holds, so a die, a board or a wire drawn inside it is never swallowed; what conducts goes on top. The ones that
+        /// are only drawn take no place of their own: every other solid keeps the order it has without them.
+        /// </summary>
+        private void OrderPackages()
+        {
+            if (_packageSolids.Count == 0) return;
+            var fills = _packageSolids.Where(p => p.InSolve && _solids[p.Index].Role != Em3dRole.Conductor).Select(p => p.Index).ToList();
+            var packaged = _packageSolids.Select(p => p.Index).ToHashSet();
+            if (fills.Count > 0)
+            {
+                for (int i = 0; i < _solids.Count; i++)
+                    if (!packaged.Contains(i)) _solids[i] = _solids[i] with { Order = _solids[i].Order + fills.Count };
+                for (int i = 0; i < _sheets.Count; i++) _sheets[i] = _sheets[i] with { Order = _sheets[i].Order + fills.Count };
+                for (int i = 0; i < _cylinderSheets.Count; i++) _cylinderSheets[i] = _cylinderSheets[i] with { Order = _cylinderSheets[i].Order + fills.Count };
+                _order += fills.Count;
+                for (int k = 0; k < fills.Count; k++) _solids[fills[k]] = _solids[fills[k]] with { Order = k + 1 };
+            }
+            int firstMetal = _solids.Where((s, i) => !packaged.Contains(i) && s.Role == Em3dRole.Conductor).Select(s => s.Order)
+                                    .Concat(_sheets.Select(s => s.Order)).DefaultIfEmpty(1).Min();
+            foreach (var (index, inSolve) in _packageSolids)
+                if (_solids[index].Role == Em3dRole.Conductor) _solids[index] = _solids[index] with { Order = inSolve ? ++_order : firstMetal };
+        }
+
         private static IReadOnlyList<string> FaceNamesOf(Em3dPrimitive p) => p switch
         {
             Em3dBox => Em3dTessellation.BoxFaces,
@@ -2049,7 +2153,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             var list = new List<Em3dMaterial>();
             var sources = new Dictionary<string, string>(StringComparer.Ordinal);
             var walk = new List<C3dWalkStep>();
-            foreach (var group in _materials.GroupBy(m => m.Name, StringComparer.Ordinal))
+            foreach (var group in _materials.Where(m => m.Tech != PackageSolids.MaterialSource).GroupBy(m => m.Name, StringComparer.Ordinal))
             {
                 var sets = new List<(Em3dMaterial Values, List<string> Techs, string Source, List<string> Sources)>();
                 foreach (var m in group)
@@ -2081,6 +2185,19 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 }
                 _notes.Add($"Material '{group.Key}' has different values in {sets.Count} technologies, so each is kept under its own " +
                            $"name: {string.Join(", ", described)}.");
+            }
+            // A package's own materials go last and never rename one of the view's: each is the view's where the values agree, and
+            // otherwise stands beside it.
+            foreach (var (tech, name, values, source) in _materials.Where(m => m.Tech == PackageSolids.MaterialSource))
+            {
+                var same = list.FirstOrDefault(m => (m.Name == name || m.Name.StartsWith(name + "@", StringComparison.Ordinal)) && Same(m, values));
+                string key = same?.Name ?? (list.Any(m => m.Name == name) ? name + "@package" : name);
+                _final[(tech, name)] = key;
+                if (same is not null) continue;
+                list.Add(values with { Name = key });
+                sources[key] = source;
+                _packageMaterials.Add(key);
+                walk.Add(new C3dWalkStep(key, $"a package's, from {source}"));
             }
             return (list, sources, walk);
 

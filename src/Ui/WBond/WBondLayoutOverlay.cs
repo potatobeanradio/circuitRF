@@ -318,6 +318,61 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     /// </summary>
     public long FootZNm { get; set; }
 
+    /// <summary>The bond spots of the packages under the wires. They are drawn, and while geometry snap is on a foot near one snaps to it
+    /// and takes its height. Nothing keeps a foot on one.</summary>
+    public Func<PackageBonds>? Bonds { get; set; }
+
+    /// <summary>How near the pointer is to something it is said to be on, at the present zoom.</summary>
+    private long _pointerTolDbu;
+
+    /// <summary>The spot the foot being drawn or dragged is on, or null.</summary>
+    public PackageBondSpot? FootOn { get; private set; }
+
+    /// <summary>The height a foot put at a point takes: its bond spot's top, else <see cref="FootZNm"/>.</summary>
+    private Point3 Foot(long xNm, long yNm)
+        => new(xNm, yNm, GeometrySnapEnabled && SnapEnabled ? SpotAt(xNm, yNm)?.TopNm ?? FootZNm : FootZNm);
+
+    private PackageBondSpot? SpotAt(long xNm, long yNm)
+        => Bonds?.Invoke().At(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron));
+
+    /// <summary>The bond spot each end of a wire was on when the drag began, by flat wire index.</summary>
+    private readonly Dictionary<int, (PackageBondSpot? Start, PackageBondSpot? End, Point3 From, Point3 To)> _feetBefore = [];
+
+    private void RememberFeet()
+    {
+        _feetBefore.Clear();
+        if (Bonds?.Invoke().Any != true) return;
+        var wires = _vm.Design.AllWires().ToList();
+        foreach (int w in _vm.Selection.TouchedWires())
+            if (w >= 0 && w < wires.Count && wires[w].Points is { Count: > 1 } p)
+                _feetBefore[w] = (SpotAt(p[0].X, p[0].Y), SpotAt(p[^1].X, p[^1].Y), p[0], p[^1]);
+    }
+
+    /// <summary>Gives every foot the drag moved the height of what it is now on: a bond spot's top, or the ordinary foot height for one
+    /// taken off a spot. A foot that was at another height of its own keeps it away from the spots.</summary>
+    private void SeatFeet()
+    {
+        if (_feetBefore.Count == 0 || !GeometrySnapEnabled || !SnapEnabled) return;
+        var wires = _vm.Design.AllWires().ToList();
+        var seated = new List<int>();
+        foreach (var (w, was) in _feetBefore)
+        {
+            if (w >= wires.Count || wires[w].Points.Count < 2) continue;
+            var p = wires[w].Points;
+            long a = Height(p[0], was.From, was.Start), b = Height(p[^1], was.To, was.End);
+            if (a == p[0].Z && b == p[^1].Z) continue;
+            WireEdits.SetFootHeights(wires[w], a, b);
+            seated.Add(w);
+        }
+        _feetBefore.Clear();
+        if (seated.Count > 0) _vm.CommitPointMove(seated);
+
+        long Height(Point3 now, Point3 before, PackageBondSpot? from)
+            => now.X == before.X && now.Y == before.Y ? now.Z
+             : SpotAt(now.X, now.Y) is { } on ? on.TopNm
+             : from is not null && now.Z == from.TopNm ? FootZNm : now.Z;
+    }
+
     /// <summary>
     /// The instances descended through to reach the frame on screen (WB27) — empty at the base cell.
     /// While non-empty the wires are a dimmed, locked reference: drawn in the sub-cell's frame, and
@@ -417,6 +472,8 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
             // landed on one. LayoutViewport.Zoom is already device pixels per DBU.
             _lastZoomPxPerDbu = viewport.Zoom;
 
+            if (!IsAtDepth && Bonds?.Invoke() is { Any: true } bonds) WBondRenderer.DrawBondSpots(canvas, viewport, Theme, bonds);
+
             var transform = WBondDescent.FrameTransform(DescentChain, DbuPerMicron);
 
             WBondRenderer.Draw(
@@ -455,6 +512,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     public bool OnPointerPressed(long worldX, long worldY, long tolDbu, KeyModifiers modifiers, int clickCount)
     {
         _pressWasEmptySpace = false;
+        _pointerTolDbu = tolDbu;
 
         // Whatever the last gesture snapped to is not this one's answer. Cleared here rather than at
         // the end of a gesture because a press is the one event that always precedes a new one.
@@ -482,7 +540,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
             if (_drawStart is null)
             {
                 var (fx, fy) = SnapPoint(xNm, yNm);
-                _drawStart = new Point3(fx, fy, FootZNm);
+                _drawStart = Foot(fx, fy);
                 OverlayChanged?.Invoke();
                 return true;
             }
@@ -492,7 +550,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
             var (cx, cy) = Constrain(_drawStart.Value, xNm, yNm, modifiers);
             var (sx, sy) = SnapPoint(cx, cy);
 
-            _vm.AddWire(_drawStart.Value, new Point3(sx, sy, FootZNm),
+            _vm.AddWire(_drawStart.Value, Foot(sx, sy),
                         WBondDefaults.DiameterNm, WBondDefaults.Material,
                         points: WBondDefaults.Points);
 
@@ -828,6 +886,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     public bool OnPointerMoved(long worldX, long worldY, long tolDbu, bool leftButtonDown,
                                KeyModifiers modifiers)
     {
+        _pointerTolDbu = tolDbu;
         if (_drawStart is { } start)
         {
             var (cx, cy) = Constrain(start,
@@ -835,7 +894,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
                                      WBondSnap.ToNm(worldY, DbuPerMicron),
                                      modifiers);
             var (ex, ey) = SnapPoint(cx, cy);
-            _drawGhost = LoopShape.CreateSeedWire(start, new Point3(ex, ey, FootZNm),
+            _drawGhost = LoopShape.CreateSeedWire(start, Foot(ex, ey),
                                                   WBondDefaults.DiameterNm, WBondDefaults.Material,
                                                   WBondViewModel.DefaultNewWireLoopHeightNm,
                                                   WBondDefaults.Points);
@@ -896,6 +955,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
             // The threshold is crossed: NOW open the gesture, so a click leaves nothing behind.
             _dragging = true;
+            RememberFeet();
             _vm.BeginGesture();
             _controller.BeginDrag();
         }
@@ -1065,6 +1125,18 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
         if (_vm.CopySelection() is not { } payload) return;
         _vm.PasteWires(payload, dx, dy);
+
+        // Each copy's feet take the height of what they are on, as if the original had been dragged there.
+        _feetBefore.Clear();
+        if (Bonds?.Invoke().Any != true) return;
+        var wires = _vm.Design.AllWires().ToList();
+        foreach (int w in _vm.Selection.TouchedWires())
+        {
+            if (w < 0 || w >= wires.Count || wires[w].Points is not { Count: > 1 } p) continue;
+            var (from, to) = (p[0] with { X = p[0].X - dx, Y = p[0].Y - dy }, p[^1] with { X = p[^1].X - dx, Y = p[^1].Y - dy });
+            _feetBefore[w] = (SpotAt(from.X, from.Y), SpotAt(to.X, to.Y), from, to);
+        }
+        SeatFeet();
     }
 
     /// <summary>
@@ -1155,6 +1227,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
             // BEFORE EndGesture, deliberately: the paste has to land inside the open gesture or it
             // becomes a second undo entry, and undoing an alt-drag would then leave the copies behind.
             if (wasDuplicating) CommitDuplicate();
+            else SeatFeet();
 
             _vm.EndGesture();
         }
@@ -1166,6 +1239,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         }
 
         _deferredPress = null;
+        FootOn = null;
         OverlayChanged?.Invoke();
     }
 
@@ -1232,6 +1306,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     {
         _drawStart = null;
         _drawGhost = null;
+        FootOn = null;
     }
 
     // ---------------------------------------------------------------- rotate about end point (WB26a)
@@ -1371,6 +1446,20 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         HashSet<int>? moving = _dragging || _rotating
             ? [.. _vm.Selection.TouchedWires()]
             : null;
+
+        // A foot near a bond spot lands on it. On the spot itself the ordinary snaps still apply, as long as they stay on it: the copper
+        // around a lead is the board's, and lies under it.
+        FootOn = null;
+        if ((_drawArmed || _grabbedEnd) && Bonds?.Invoke() is { Any: true } bonds
+            && bonds.Near(WBondSnap.ToDbu(xNm, DbuPerMicron), WBondSnap.ToDbu(yNm, DbuPerMicron), Math.Max(_pointerTolDbu, WBondSnap.ToDbu(SnapToleranceNm, DbuPerMicron))) is { } near)
+        {
+            FootOn = near.Spot;
+            (long nx, long ny) = (WBondSnap.ToNm(near.X, DbuPerMicron), WBondSnap.ToNm(near.Y, DbuPerMicron));
+            var grid = GridPitchNm > 0 ? (X: Round(nx, GridPitchNm), Y: Round(ny, GridPitchNm)) : (X: nx, Y: ny);
+            bool onGrid = near.Spot.Covers(WBondSnap.ToDbu(grid.X, DbuPerMicron), WBondSnap.ToDbu(grid.Y, DbuPerMicron));
+            _snapMarker = new SnapCandidate(SnapFeatureKind.Nearest, near.X, near.Y, default, false, -1);
+            return onGrid ? grid : (nx, ny);
+        }
 
         var snap = WBondSnap.Snap(ReferenceLayout, ReferenceTechnology, ReferenceBaseDir,
                                   xNm, yNm, SnapToleranceNm,

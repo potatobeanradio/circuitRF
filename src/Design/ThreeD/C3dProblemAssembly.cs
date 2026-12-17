@@ -183,6 +183,25 @@ public static class C3dProblemAssembly
     public const string EverythingOff =
         "Every object of this 3D view is turned off (Model), so there is nothing to solve. Turn one on.";
 
+    /// <summary>A part that is both in the solve as a package body and replaced by a component port or a cut, naming both; null when none
+    /// is. The two would count its leads twice.</summary>
+    private static string? PackageAndPort(EmSetup setup, C3dElaboration drawn, C3dComponentPortBuild? components)
+    {
+        string[] parts = [.. setup.ComponentPorts.Where(c => c.Cell is null).Select(c => c.Refdes.Trim()).Concat(components?.Ports.Select(p => p.Refdes) ?? []).Concat(components?.Portless.Select(p => p.Refdes) ?? []).Distinct()];
+        foreach (var package in drawn.Packages.Where(p => p.InSolve))
+        {
+            string inLayout = package.Path[(package.Instance.Length + 1)..];
+            if (parts.FirstOrDefault(p => Names(p, package.Path) || Names(p, inLayout)) is { } part)
+                return $"'{package.Path}' is in the solve (Package bodies on '{package.Instance}') and component port '{part}' takes its place. " +
+                       "Choose Shown, or remove the port.";
+        }
+        return null;
+
+        static bool Names(string part, string path) => path.Equals(part, StringComparison.OrdinalIgnoreCase)
+                                                    || path.StartsWith(part + "/", StringComparison.OrdinalIgnoreCase)
+                                                    || path.StartsWith(part + "[", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>brief-em3d-93 — a face boundary on an object that is not modelled, naming both; null when none is.</summary>
     public static string? NotModelledBoundary(C3dDocument document, C3dElaboration drawn)
     {
@@ -483,7 +502,7 @@ public static class C3dProblemAssembly
             Conductors = setup.Conductors,
             SolidVias = setup.Problem3D != Em3dProblemType.Thermal,
         };
-        var drawn = elab.Elaborate(document, path, workspaceCws, options);
+        var drawn = C3dModelled.WithoutShownPackages(elab.Elaborate(document, path, workspaceCws, options));
         // brief-icp-3 R-icp3-1 — the cell instances the setup cuts out, per placed layout (ICP-2's cut, in each layout's own frame), and
         // the layouts lowered again without them: the cut is known only once the elaboration has said which layouts are placed where.
         C3dCellCutPlan? cuts = null;
@@ -493,7 +512,7 @@ public static class C3dProblemAssembly
             if (cuts is { Refusal: { } cutWhy }) return No(cutWhy);
             if (cuts is { Cuts: true })
             {
-                drawn = elab.Elaborate(document, path, workspaceCws, options with { LayoutCuts = cuts.LayoutCuts });
+                drawn = C3dModelled.WithoutShownPackages(elab.Elaborate(document, path, workspaceCws, options with { LayoutCuts = cuts.LayoutCuts }));
                 // brief-icf-1 R-icf1-1 — a gap sheet that cannot be built in the cut model falls back to ground, as Planar's strip does.
                 if (drawn.Ok) cuts = C3dCellCuts.FallBackToGround(cuts, drawn, document);
             }
@@ -514,6 +533,7 @@ public static class C3dProblemAssembly
             // The pads come from the layout the copper came from: an open editor's, when the elaborator was handed one.
             components = C3dComponentPorts.Build(setup, document, drawn, FirstComponentPortNumber(document),
                                                  layoutsInMemory: elaborator?.LayoutsInMemory, layoutRegions: elaborator?.LayoutRegions, cuts: cuts);
+            if (PackageAndPort(setup, drawn, components) is { } twice) return No(twice, e.Warnings) with { ComponentPorts = components };
             // A part whose port cannot be built is left out with a warning; the run refuses only when the build itself cannot be
             // made, or when nothing is left to drive.
             if (components is { Refusal: { } whole }) return No(whole, e.Warnings) with { ComponentPorts = components };
@@ -782,7 +802,7 @@ public static class C3dProblemAssembly
         for (int i = 0; i < solids.Count; i++)
         {
             var s = solids[i];
-            if (s.Role != Em3dRole.Dielectric || !wanted.Contains(s.Name) || s.Primitive is not Em3dExtrudedPolygon { Holes.Count: 0, Outline.Count: 4 } ep)
+            if (s.Role != Em3dRole.Dielectric || !wanted.Contains(s.Name) || s.Primitive is not Em3dExtrudedPolygon { Outline.Count: 4 } ep)
                 continue;
             double x0 = ep.Outline.Min(q => q.X), x1 = ep.Outline.Max(q => q.X), y0 = ep.Outline.Min(q => q.Y), y1 = ep.Outline.Max(q => q.Y);
             bool rect = ep.Outline.All(q => (Math.Abs(q.X - x0) <= tol || Math.Abs(q.X - x1) <= tol) && (Math.Abs(q.Y - y0) <= tol || Math.Abs(q.Y - y1) <= tol));

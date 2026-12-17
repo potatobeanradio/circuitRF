@@ -998,6 +998,12 @@ configurations:
   RW14). The reduction then runs on the remaining arrays with the nominated arrays as reference, and
   the ground wires get their real inductance and coupling instead of a free perfect plane.
 
+**WB20b. The plane may differ per array** (2026-12-17). `WireArray.PlaneZNm` is the height of the plane an array returns in, null for the
+one at z = 0. The layout editor sets it when every foot of the array is on one package, to the top of that package's pad. It can be
+per array because the plane enters the closed forms, the capacitance and the MoM only as each filament's height above it: the mesh is
+built with that height, so a pair is still computed one way and the matrices stay symmetric and positive definite. What is approximate is the
+coupling **between** arrays over planes of different heights: each is taken at its own height over one common plane.
+
 Reporting "the inductance of this bond wire" without a stated return path is the single most common way
 a bondwire model is wrong, and the UI states the active return in the panel header at all times.
 

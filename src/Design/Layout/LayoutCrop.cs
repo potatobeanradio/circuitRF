@@ -46,7 +46,7 @@ public static class LayoutCrop
     /// <para><b>The board outline is rebuilt, not clipped.</b> An imported outline is a STROKE drawn round the
     /// board, and clipping that stroke keeps only the bits of line that cross the rectangle — on a crop well inside
     /// the board, none at all, and the 3D view then has no board to build. The outline becomes the board the 3D
-    /// view reads (<see cref="Em3dLayoutSolids.Builder.BoardRegions"/>, the same rule) intersected with the
+    /// view reads (<see cref="BoardShape"/>, the same rule) intersected with the
     /// rectangle, drawn the way it was: a line along the new edge at the old line's width, or a region.</para>
     /// </summary>
     public static LayoutCropResult Crop(
@@ -54,7 +54,8 @@ public static class LayoutCrop
     {
         var stencil = new RectShape { X1 = rect.MinX, Y1 = rect.MinY, X2 = rect.MaxX, Y2 = rect.MaxY };
         var outlineKeys = tech is null ? [] : Em3dGenerator.BoardOutlineLayers(tech);
-        bool IsOutline(LayoutShape s) => outlineKeys.Contains(s.Layer) && LayoutBooleans.IsClipperOperand(s);
+        // A package's opening is clipped as any other shape: rebuilt with the board it would be an edge, and no longer the package's.
+        bool IsOutline(LayoutShape s) => outlineKeys.Contains(s.Layer) && LayoutBooleans.IsClipperOperand(s) && !BoardShape.IsPackageOpening(s);
 
         var outline = shapes.Where(IsOutline).ToList();
         var newOutline = outline.Count > 0 ? RebuildOutline(outline, rect, tech!) : [];
@@ -133,20 +134,16 @@ public static class LayoutCrop
     internal static List<LayoutShape> RebuildOutline(List<LayoutShape> outline, Bbox rect, Technology tech)
     {
         var layer = outline[0].Layer;
-        var merged = LayoutBooleans.Union(outline, tech).Shapes;
-        var drawn = merged.SelectMany(s => PlanarExtractor.ToPolygons(s, tech, 1.0)).ToList();
-        var boards = Em3dLayoutSolids.Builder.BoardRegions(drawn, out int lines);
+        var line = outline.OfType<PathShape>().MaxBy(p => p.Width);
+        var board = BoardShape.Read(outline, tech, 1.0, inflateLines: true);
+        if (board.Lines == 0) line = null;
 
         var paths = new Paths64();
-        foreach (var b in boards)
+        foreach (var b in board.Regions)
         {
             paths.Add(Oriented(b.Outer, positive: true));
             foreach (var h in b.HoleRings) paths.Add(Oriented(h, positive: false));
         }
-
-        var line = lines > 0 ? outline.OfType<PathShape>().MaxBy(p => p.Width) : null;
-        if (line is not null)
-            paths = Clipper.InflatePaths(paths, line.Width / 2.0, JoinType.Miter, EndType.Polygon);
 
         var box = new Paths64
         {

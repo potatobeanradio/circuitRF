@@ -234,6 +234,12 @@ public static partial class SchematicLayoutPlanner
             if (target.Instances[i].SchematicId is { Length: > 0 } sid && !existingBySchematicId.ContainsKey(sid))
                 existingBySchematicId[sid] = (i, target.Instances[i]);
 
+        // What is drawn inside a package is not on the board. A part of it the layout already holds, a die that takes bond wires, is kept
+        // up to date like any other.
+        var interior = PackageInterior.Of(model.Components, extraction.TestBench);
+        var placedIds = existingBySchematicId.Keys.ToHashSet(StringComparer.Ordinal);
+        physical.RemoveAll(c => interior.Parts.ContainsKey(c.InstanceName) && !placedIds.Contains(c.InstanceName));
+
         // Every component resolves once, here or in the loop — the rename pairing below needs a
         // newcomer's cell before the loop reaches it, and resolving generates PCell artwork.
         var resolved = new Dictionary<EditableComponent, Resolution>(ReferenceEqualityComparer.Instance);
@@ -256,6 +262,7 @@ public static partial class SchematicLayoutPlanner
         foreach (string id in lockedResnap)
             // Run-level (no instance name), so it is said even when the run changes nothing: it answers the user's own Re-snap.
             lines.Add(new ReportLine("", $"{id} — locked, so Re-snap left it as it is (unlock it to re-snap it)", ReportSeverity.Info) { Ids = [id] });
+        lines.AddRange(InsideReport(interior, placedIds, target, targetLayoutBaseDir, technology));
         var layoutKept = new List<(string SchematicId, string Parameter)>();   // brief-sdl-6 D4
         var noLayoutWarnings = new List<string>();
         var noLayout = new List<EditableComponent>();   // brief-sdl-3: parts joined only through one of these are placed apart
@@ -323,6 +330,14 @@ public static partial class SchematicLayoutPlanner
                 foreach (var d in pcellDiagnostics)
                     lines.Add(new ReportLine(schematicId, $"{schematicId} — {d}",
                         LandPatternLayers.IsInformational(d) ? ReportSeverity.Info : ReportSeverity.Warning));
+
+            if (comp.PackageType() is { Surface: null } inCutout)
+            {
+                if (CutoutPackages.Pocket(inCutout, technology) is var (text, fits))
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} — {text}", fits ? ReportSeverity.Info : ReportSeverity.Warning));
+                if (CutoutPackages.UngroundedFlange(comp, extraction.TestBench.Instances.FirstOrDefault(i => i.InstanceName == schematicId)?.NetBindings) is { } flangeNet)
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} {CutoutPackages.FlangeWarning.Replace("{net}", flangeNet)}", ReportSeverity.Warning));
+            }
 
             bool hasExisting = existingBySchematicId.TryGetValue(schematicId, out var existing);
 
@@ -1573,13 +1588,6 @@ public static partial class SchematicLayoutPlanner
                 out pcellParams, out generatorId, out resolveWarning, out pcellDiagnostics,
                 out footprintRefusal);
 
-        // A package that sits in a board cutout: its opening and lands are not drawn yet, and "no layout view" would say nothing.
-        if (comp.PackageType() is { Surface: null } cutout)
-        {
-            resolveWarning = $"{cutout.Name} has no land pattern yet";
-            return null;
-        }
-
         // An imported kit's part is a VIRTUAL reference, and treating it as a path is what made this
         // report "referenced cell not found" for every one of them — which is false and sends the
         // user looking for a missing folder. The part IS loaded; what it may lack is a layout
@@ -2134,7 +2142,7 @@ public static partial class SchematicLayoutPlanner
             return null;
         }
 
-        int ports = comp.EffectivePortCount;
+        int ports = comp.BoardPortCount;
         int terminals = SchematicLayoutOrientation.TerminalCount(view.Pins);
         if (terminals != ports)
         {
@@ -2227,6 +2235,25 @@ public static partial class SchematicLayoutPlanner
         string artwork = Path.GetFullPath(CircuitRF.Core.RefPath.Resolve(schematicDir, source));
         return !string.Equals(artwork, Path.GetFullPath(targetLayoutPath),
                               OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The parts inside each package that the layout does not hold, one line a package; the ones it holds somewhere else than in
+    /// that package; and those the drawing puts on both sides.</summary>
+    private static IEnumerable<ReportLine> InsideReport(PackageInterior interior, IReadOnlySet<string> placed, LayoutView target,
+                                                        string baseDir, Technology? technology)
+    {
+        foreach (var (package, parts) in interior.NotIn(placed))
+            yield return new ReportLine("", PackageInterior.Left(package, parts.Count), ReportSeverity.Info) { Ids = parts };
+        foreach (var c in interior.Crossings)
+            yield return new ReportLine(c.Part, c.ToString(), ReportSeverity.Warning);
+        if (!interior.Parts.Keys.Any(placed.Contains)) yield break;
+
+        var within = PackageBonds.PartsInside(target, baseDir, technology, PlacedPackages.Of(target.Instances, baseDir, technology))
+                                 .Select(p => p.Path).ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < target.Instances.Count; i++)
+            if (target.Instances[i] is { SchematicId: { } id } inst && interior.Parts.TryGetValue(id, out string? package)
+                && target.Instances.Any(p => p.SchematicId == package) && !within.Contains(LayoutDesignFlatten.PathOf(inst, i)))
+                yield return new ReportLine(id, $"{id} is inside {package} in the schematic, and stands on the board in the layout", ReportSeverity.Warning);
     }
 
     /// <summary>R-as6-7's one run-level line.</summary>

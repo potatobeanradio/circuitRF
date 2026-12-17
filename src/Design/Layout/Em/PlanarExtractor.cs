@@ -375,6 +375,9 @@ public static class PlanarExtractor
         var clipped = ClipFilmsToMetal([.. filmShapes.Select(f => (f.Shape, f.Band.Index))],
                                        [.. conductorShapes.Select(c => (c.Shape, c.Band.Index))], tech, out int filmsCovered);
         if (filmsCovered > 0) notes.Add(FilmsCoveredNote(filmsCovered));
+        if (shapes.Count(BoardShape.IsPackageOpening) is > 0 and var milled)
+            notes.Add(EmFinding.Warn($"{milled} package opening(s) are milled through this board, and a planar run cannot represent one: its " +
+                                     "laminate and planes reach across the hole. Draw the region to leave the package out, or solve it in 3D."));
         var filmPieces = clipped.Select(c => (c.Shape, Band: bandByIndex[c.Level])).ToList();
         foreach (var (shape, band) in filmPieces) conductorShapes.Add((shape, band));
 

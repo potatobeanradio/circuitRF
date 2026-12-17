@@ -301,6 +301,11 @@ public sealed partial class WBondDocumentViewModel : ObservableObject
         Overlay.ReferenceLayout = value?.Model;
         Overlay.ReferenceTechnology = value?.Technology;
         Overlay.ReferenceBaseDir = value?.InstanceBaseDir;
+        // A layout that shows no package says nothing about the planes the design states.
+        Overlay.Bonds = value is null ? null : () => value.Bonds;
+        Editor.LandingAt = value is null ? null : value.BondSpotAt;
+        Editor.PlaneOf = value is null ? null : a => value.Bonds.Any ? value.Bonds.PlaneOf(a, value.Model.DbuPerMicron)
+                                                   : a.PlaneZNm is { } z ? (z, a.PlaneName ?? "a plane") : null;
 
         if (value is null) { LayoutDocument = null; return; }
 

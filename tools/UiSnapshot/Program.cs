@@ -1127,6 +1127,7 @@ else if (clay is not null)
     layoutVm.Technology = resolution.Tech;   // ApplyTechResolution is internal; TechRefFrom falls back to the stored TechRef
     layoutVm.OpenCreatedLayout = p => { Console.WriteLine($"opens {p}"); return Task.CompletedTask; };
     layoutVm.ShowLayerList = layerList;
+    CircuitRF.Ui.WBond.WBondCellAttach.TryAttach(layoutVm, clay, Console.WriteLine);   // the cell's bond wires, as opening the layout brings them
     foreach (var (name, hide) in layerToggles)
     {
         // The Ports row (brief-dfr33-1) governs every port label whatever its layer; it is not one of LayerRows.

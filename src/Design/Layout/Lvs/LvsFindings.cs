@@ -141,6 +141,9 @@ public static class LvsFindingIds
         "lvs.terminal.split-across-nets",
         "lvs.terminal.not-drawn",
         "lvs.pin.no-copper",
+        "lvs.package.flange",
+        "lvs.package.inside",
+        "lvs.package.crossed",
 
         // nets
         "lvs.net.short",
@@ -185,6 +188,7 @@ public static class LvsFindingIds
         // the assembly's bond wires (brief 13)
         "lvs.wbond.wires-read",
         "lvs.wbond.foot-on-nothing",
+        "lvs.wbond.foot-in-cell",
         "lvs.wbond.array-drift",
         "lvs.wbond.payload-drift",
 

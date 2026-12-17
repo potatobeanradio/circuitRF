@@ -255,9 +255,9 @@ public sealed class PanelReadout
         {
             Rows = rows,
             ReturnPath = design.GroundPlane.Enabled
-                ? "image plane at z = 0"
+                ? ReturnPlanes(design)
                 : "UNDECLARED — the ground plane is disabled and no array is nominated as the return",
-            ReturnPathIsDefault = design.GroundPlane.Enabled,
+            ReturnPathIsDefault = design.GroundPlane.Enabled && design.Arrays.All(a => a.PlaneZNm is null),
             ReadoutFrequencyGHz = design.ReadoutFrequencyGHz,
             CapacitanceIncluded = includeCapacitance,
             CapacitanceRequested = design.IncludeCapacitance,
@@ -269,6 +269,15 @@ public sealed class PanelReadout
                   "not meaningful here."
                 : "",
         };
+    }
+
+    /// <summary>Which plane the wires are over, array by array where they differ.</summary>
+    private static string ReturnPlanes(WBondDesign design)
+    {
+        if (design.Arrays.All(a => a.PlaneZNm is null)) return "image plane at z = 0";
+        return string.Join("; ", design.Arrays.GroupBy(a => (a.PlaneZNm, a.PlaneName)).Select(g =>
+            string.Join(", ", g.Select(a => a.Name)) + " over " + (g.Key.PlaneZNm is not { } z ? "the plane at z = 0"
+                : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{g.Key.PlaneName ?? "a plane"} at z = {z * 1e-6:0.###} mm"))));
     }
 
     /// <summary>One wire's foot-to-foot span IN XY, in whole nanometres — the unit everything else is

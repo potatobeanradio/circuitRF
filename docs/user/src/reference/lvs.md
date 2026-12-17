@@ -192,6 +192,11 @@ indices, and never a coordinate where a name exists. These are the ones you will
 | `lvs.terminal.wrong-net` | A terminal is on one net in the drawing and reaches a different one in the artwork, **naming both** |
 | `lvs.property.mismatch` | A value disagrees, **with both values and the tolerance that was applied** |
 | `lvs.pin.no-copper` | A pad that lands on nothing at all |
+| `lvs.package.flange` | The flange of a package in a board cutout is on a net other than ground. The carrier grounds it, and no copper reaches it |
+| `lvs.package.inside` | How many parts are drawn inside a package, and so are not on the board. A note |
+| `lvs.package.crossed` | A part is wired inside a package and to the board as well, **naming the part and both nets** |
+| `lvs.wbond.foot-on-nothing` | A bond wire's foot is on no copper, no lead and no pad |
+| `lvs.wbond.foot-in-cell` | A bond wire's foot is on a package that a placed cell holds. Draw the wire in that cell |
 
 **Parts placed end for end are listed together, with one button to fix them.** Two identical lands
 look the same whichever way round a resistor or capacitor sits, so a board can easily have dozens of

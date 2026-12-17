@@ -99,6 +99,9 @@ public static class ChipLandPatternGenerator
             return PackageLandPatternGenerator.Draw(package, reference.Density, roles, copper,
                                                     diagnostics.Count > 0 ? diagnostics : null, unread, reference.PadsByPort);
 
+        if (reference.Cutout is { } cutout)
+            return CutoutLandPatternGenerator.Draw(cutout, reference.Density, roles, copper, technology, diagnostics, unread);
+
         int dbuPerMicron = LayoutUnits.DefaultDbuPerMicron;
         var smtCase = reference.Case!;
         var pattern = LandPattern.For(smtCase, reference.Density, dbuPerMicron);

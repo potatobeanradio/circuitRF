@@ -1,5 +1,54 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Bond wires to packages, and what is inside one (2026-12-17)
+
+`PackageBonds` is where a wire can land on a placed package; `PackageInterior` is which parts a schematic draws inside one.
+
+- **A foot over a lead is above the board's land for the OUTSIDE pin.** Read in the board's copper, it would leave the lead's inductance out and still
+  compare. LVS (`PackageInsides.TryFoot`) and 3D (`PackageLandings`) both ask the package before the copper. A foot under the board's top
+  counts only for a package on that side.
+- **A part standing on the pad has a copper partition of its own.** Its pads may share the board's layer key, and the pad's land is under them.
+  It joins the package by its wires, and by its grounded back, which is the pad's inside pin. Nothing else connects the two.
+- **A die in the board's layout is at the board's height in 3D**, not the pad's, so a wire to it is refused there with where to put it instead.
+- **A wire is refused by the pad it is on, not by its own state.** `Shown` and `Hidden` both leave the lead's name in `NotModelled`. A `.cem` has no
+  bodies at all and refuses in `Em3dWires`.
+- **Crossing a wBond is per array.** One wBond may hold the whole board's wires; crossing it whole put the board inside the package.
+- **A net an outside pin is on ends the inside.** A net that reaches the board some other way does not: the rule sees only packages.
+- **The package's inside is left out of `physical` before anything is resolved**, so no ground via, chain or PCell is made for it.
+- **EM by the layout (`model=em`) does not know the inside.** Such a part still has to have a layout or a component port there.
+
+## Board openings and cutout packages (2026-12-17)
+
+`BoardShape` is the one reading of the board-outline layers: regions with holes, openings, and how much of it was a line.
+
+- **The union must not see nested shapes together.** Joined in one union an inner outline disappears into the outer one, which is how an
+  opening drawn inside the board was ignored. Shapes are grouped by how many others enclose them, and each group is joined on its own.
+- **A package's opening is told by its tag** (`BoardShape.GeneratedTag`), never by where it is. Alone on the outline layer it would be read as the
+  board. Anything that cuts shapes up must carry the tag over (`LayoutBooleans.ClipCore` does). It is lost in Gerber, where the outline encloses it.
+- **Openings overlap, so they are cut one at a time.** Two rings read even-odd together leave the part they share.
+- **A fabricator's drilled target is dropped before nesting**, or it counts as an opening.
+- **Copper in an opening is a built-in DRC check**, run whether or not the technology has rules.
+- **The pour reaches round an opening it touches.** Stopping there split the plane into an input and an output half.
+- Readers that do not use it: `GerberImportPlanes` wants only the board's area, for a 50 % coverage test; `DxfBoardReading` already fills nested loops
+  even-odd into one shape with holes; `ReviewLayers` names the layers and reads nothing on them; the rail mesher takes its outline from
+  `RailBoardInputs.BoardOutline`, which nothing sets. `PlanarExtractor` cannot represent a hole and warns when a package opening is in its region.
+- **The shipped technologies name no Gerber file function for the board outline**, so an exported profile read back with no technology is an unidentified
+  layer. The contours are exact.
+
+**Cutout types**: `FootprintRef.Cutout`, a third kind beside `Case` and `Package`. Pads are the leads; the flange `S` has no land.
+`PackageType.BoardPinCount` is what artwork is compared with and `OuterPinCount` is what the symbol shows; they differ by `S`.
+Lead names repeat their numbers (`G1`, `D1`), so `CellPinFor` falls back to position, which is why the lands must keep the component's order.
+
+## Package bodies in 3D (2026-12-17)
+
+`PackageBodies` (`src/Core/Packages`) is the dimension table; `PackageSolids` draws it and `PackageTypes` estimates from it.
+
+- **`Shown` bodies are stripped before a problem is built**, in the assembly and in the ports' context, so a run's input is the same as with `Hidden`.
+- **Mold is ordered below everything the board has**, and the leads above it. Without that a via or a trace under the body was filled with mold.
+- **A package's copper is `Copper@package` when the board's copper is another material.** Same name with different values is a conflict otherwise.
+- **The estimates did not move**: a video lead is estimated as a straight one, and a surface-mount lead by the rule it had, though both are drawn with their shape.
+- **A component port on a package whose body is in the solve is refused.** The port replaces the part and the solve already has it.
+
 ## The Package component (2026-12-17)
 
 `PackageTypes` (`src/Core/Packages`) is the one list of types: the symbol, model, net contract and land pattern all read it. `SmtPackage` moved to Core for that.

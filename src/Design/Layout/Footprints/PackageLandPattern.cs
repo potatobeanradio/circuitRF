@@ -6,7 +6,11 @@ using CircuitRF.Design.Layout.PCells;
 namespace CircuitRF.Design.Layout.Footprints;
 
 /// <summary>One lead's land: its rectangle in DBU, the pin it is, and the side it leaves the package on.</summary>
-public sealed record PackageLand(string Pin, SmtSide Side, long X1, long Y1, long X2, long Y2);
+public sealed record PackageLand(string Pin, SmtSide Side, long X1, long Y1, long X2, long Y2)
+{
+    /// <summary>The land's own outline as x, y pairs where it is no rectangle; the rectangle is then its box.</summary>
+    public long[]? Outline { get; init; }
+}
 
 /// <summary>The computed lands of one package at one density.</summary>
 public sealed record PackageLandPattern(SmtPackage Package, DensityLevel Density, IReadOnlyList<PackageLand> Lands,
@@ -112,34 +116,25 @@ internal static class PackageLandPatternGenerator
 
         long grow = roles.Soldermask is null ? 0 : Mm(ChipLandPatternGenerator.MaskExpansionMm);
         if (roles.Soldermask is { } mask) Lands(mask, grow);
-        if (roles.Silkscreen is { } silk) Silkscreen(package, pattern, silk, grow, shapes);
-
-        if (roles.Assembly is { } assembly)
-        {
-            long hx = pattern.CourtyardHalfXDbu, hy = pattern.CourtyardHalfYDbu;
-            shapes.Add(new PathShape
-            {
-                Layer = assembly, Xy = [-hx, -hy, hx, -hy, hx, hy, -hx, hy, -hx, -hy],
-                Width = Mm(ChipLandPatternGenerator.CourtyardLineWidthMm), End = PathEndStyle.Flush,
-            });
-        }
+        if (roles.Silkscreen is { } silk) Silkscreen(Mm(package.BodyXMm) / 2, Mm(package.BodyYMm) / 2, pattern.Lands, silk, grow, shapes);
+        if (roles.Assembly is { } assembly) shapes.Add(Courtyard(assembly, pattern.CourtyardHalfXDbu, pattern.CourtyardHalfYDbu));
         if (padsByPort is not null) pins = [.. pins.OrderBy(p => int.Parse(p.Name, System.Globalization.CultureInfo.InvariantCulture))];
         return new PCellResult(shapes, pins, diagnostics, Handles: [], UnreadParameters: unread);
     }
 
     /// <summary>The body's outline, broken where a land's mask opening is: each side keeps the two pieces at its ends, or its
     /// whole length where it has no lands. Then a dot beyond pin 1's toe.</summary>
-    private static void Silkscreen(SmtPackage package, PackageLandPattern pattern, LayerKey silk, long maskGrow, List<LayoutShape> shapes)
+    internal static void Silkscreen(long bodyHalfX, long bodyHalfY, IReadOnlyList<PackageLand> lands, LayerKey silk, long maskGrow, List<LayoutShape> shapes)
     {
         long half = Mm(ChipLandPatternGenerator.SilkLineWidthMm) / 2, clear = maskGrow + Mm(ChipLandPatternGenerator.SilkClearanceMm);
-        long hx = Mm(package.BodyXMm) / 2 + clear, hy = Mm(package.BodyYMm) / 2 + clear, shortest = Mm(ShortestSilkMm);
+        long hx = bodyHalfX + clear, hy = bodyHalfY + clear, shortest = Mm(ShortestSilkMm);
 
         foreach (bool horizontal in new[] { true, false })
         foreach (int sign in new[] { -1, 1 })
         {
             long at = sign * (horizontal ? hy : hx), end = (horizontal ? hx : hy) + half;
             long lo = end, hi = -end;                       // the stretch the lands take out of this side
-            foreach (var l in pattern.Lands)
+            foreach (var l in lands)
             {
                 var (a, b, near, far) = horizontal ? (l.X1, l.X2, l.Y1, l.Y2) : (l.Y1, l.Y2, l.X1, l.X2);
                 if (near - clear >= at + half || far + clear <= at - half) continue;
@@ -158,13 +153,19 @@ internal static class PackageLandPatternGenerator
             }
         }
 
-        var one = pattern.Lands[0];
+        var one = lands[0];
         long r = Mm(Pin1DotMm) / 2, cx = (one.X1 + one.X2) / 2, cy = (one.Y1 + one.Y2) / 2;
         if (one.Side == SmtSide.Left) cx = one.X1 - clear - r; else cy = one.Y1 - clear - r;
         shapes.Add(new CircleShape { Layer = silk, Cx = cx, Cy = cy, R = r });
     }
 
-    private static double Outward(SmtSide side) => side switch
+    internal static PathShape Courtyard(LayerKey layer, long hx, long hy) => new()
+    {
+        Layer = layer, Xy = [-hx, -hy, hx, -hy, hx, hy, -hx, hy, -hx, -hy],
+        Width = Mm(ChipLandPatternGenerator.CourtyardLineWidthMm), End = PathEndStyle.Flush,
+    };
+
+    internal static double Outward(SmtSide side) => side switch
     {
         SmtSide.Right => 0.0, SmtSide.Top => 90.0, SmtSide.Left => 180.0, _ => 270.0,
     };

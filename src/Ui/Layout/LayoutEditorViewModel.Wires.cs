@@ -183,7 +183,8 @@ public sealed partial class LayoutEditorViewModel
     {
         ArgumentNullException.ThrowIfNull(design);
 
-        WireEditor = new WBondViewModel(design);
+        WireEditor = new WBondViewModel(design) { PlaneOf = a => Bonds.PlaneOf(a, Model.DbuPerMicron), LandingAt = BondSpotAt };
+        WireEditor.UpdatePlanes();
         WireDesignPath = wBondPath;
 
         WireOverlay = new WBondLayoutOverlay(WireEditor)
@@ -199,6 +200,7 @@ public sealed partial class LayoutEditorViewModel
             // (owner, 2026-08-17). Read at attach: a preference change applies to the next document
             // opened, like every other creation default.
             FootZNm = WBondDefaults.FootZNm,
+            Bonds = () => Bonds,
 
             // An armed drawing tool takes the canvas — the overlay is offered every press first, so
             // without this arming Rectangle over a wirebond cell would start a wire marquee.
@@ -248,6 +250,22 @@ public sealed partial class LayoutEditorViewModel
         // before it fires. Attaching a session that is already ON SCREEN is the ordinary case now that
         // Update Layout from Schematic seeds the sidecar into an open document (wbond.md §9.5).
         WireDesign = design;
+    }
+
+    private PackageBonds? _bonds;
+
+    /// <summary>The bond spots of the packages this layout places. Read again after any edit.</summary>
+    internal PackageBonds Bonds
+        => _bonds ??= PackageBonds.Of(PlacedPackages.Of(Model.Instances, InstanceBaseDir, Technology), Technology, Model.DbuPerMicron);
+
+    internal string? BondSpotAt(CircuitRF.WBond.Point3 foot)
+        => Bonds.At(WBondSnap.ToDbu(foot.X, Model.DbuPerMicron), WBondSnap.ToDbu(foot.Y, Model.DbuPerMicron), foot.Z)?.Name;
+
+    /// <summary>The layout under the wires changed: a package may have moved, and the plane under its wires with it.</summary>
+    private void RefreshBonds()
+    {
+        _bonds = null;
+        WireEditor?.UpdatePlanes();
     }
 
     /// <summary>

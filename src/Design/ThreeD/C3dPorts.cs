@@ -116,6 +116,7 @@ public sealed class C3dPortContext
     /// conductors. A PEC air-box face is always in it.</param>
     public C3dPortContext(C3dElaboration elaboration, int dbuPerMicron, Em3dAirBox? box, IEnumerable<string> ground)
     {
+        elaboration = C3dModelled.WithoutShownPackages(elaboration);
         Box = box;
         NotModelled = elaboration.NotModelled;
         DbuPerMicron = dbuPerMicron;

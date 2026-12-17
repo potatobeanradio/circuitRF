@@ -51,7 +51,8 @@ public sealed class FootprintGeneratorResolver : Wire.IPCellGeneratorResolver
     /// </summary>
     public string? ContentKeyFor(string generatorId)
         => !FootprintRef.TryParse(generatorId, out var r, out _) ? null
-         : r!.Package is null ? "smt" + ChipLandPatternGenerator.AlgorithmVersion
+         : r!.Cutout is not null ? "cutout" + CutoutLandPatternGenerator.AlgorithmVersion
+         : r.Package is null ? "smt" + ChipLandPatternGenerator.AlgorithmVersion
          : "smtpkg" + PackageLandPatternGenerator.AlgorithmVersion;
 
     private static bool Owns(string generatorId)

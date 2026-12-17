@@ -204,7 +204,7 @@ public static class DocTables
         return sb.ToString();
     }
 
-    /// <summary>Every package the built-in generator draws a land pattern for, read from <see cref="SmtPackageTable"/>.</summary>
+    /// <summary>Every package the built-in generator draws a land pattern for, read from <see cref="SmtPackageTable"/> and <see cref="PackageBodies"/>.</summary>
     public static string FootprintPackages()
     {
         var sb = new StringBuilder();
@@ -218,6 +218,10 @@ public static class DocTables
                         + $"<td class=\"nowrap\">{Mm(p.BodyXMm)} x {Mm(p.BodyYMm)} mm</td>"
                         + $"<td>{p.LeadCount}</td><td class=\"nowrap\">{pad}</td><td>{p.PadCount}</td></tr>");
         }
+        foreach (var b in PackageBodies.All.Where(b => b.Cutout))
+            sb.AppendLine($"<tr><td class=\"nowrap\"><b>{E(b.Name)}</b></td>"
+                        + $"<td class=\"nowrap\">{Mm(b.BodyXMm)} x {Mm(b.BodyYMm)} mm</td>"
+                        + $"<td>{b.Leads.Count}</td><td class=\"nowrap\">flange, board cutout</td><td>{b.Leads.Count}</td></tr>");
         sb.AppendLine("</tbody></table>");
         return sb.ToString();
     }

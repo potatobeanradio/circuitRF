@@ -57,6 +57,11 @@ public enum C3dAxis { X, Y, Z }
 /// <see cref="C3dInstance.Design"/> the design).</summary>
 public enum C3dInstanceView { ThreeD, Layout, Hertzon }
 
+/// <summary>What a placed layout does with the bodies, leads and pads of its packages (<see cref="Layout.Em3d.PackageSolids"/>).
+/// <see cref="Shown"/> draws them and leaves them out of every run; <see cref="InSolve"/> puts them in the run; <see cref="Hidden"/>
+/// has none.</summary>
+public enum C3dPackageBodies { Shown, InSolve, Hidden }
+
 // ── Placement ─────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>One rotation of a placement: about a world axis through the object's origin, right-handed,
@@ -1075,6 +1080,10 @@ public sealed class C3dInstance
     /// every part of it out of every run. Written only when false.</summary>
     [DefaultValue(true)]
     public bool Model { get; set; } = true;
+
+    /// <summary>What becomes of the packages a <see cref="C3dInstanceView.Layout"/> instance's layout places. Omitted: Shown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public C3dPackageBodies PackageBodies { get; set; }
 
     /// <summary>
     /// brief-em3d-51 R-em3d51-2e — overrides of the placed cell's PARAMETERS, each an expression evaluated in THIS

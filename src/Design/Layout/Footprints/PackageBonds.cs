@@ -1,0 +1,160 @@
+// Where a bond wire can land on the packages a layout places: each lead's inner end and the pad, with its height and its inside pin.
+//
+// A bond spot helps and never restricts: a foot may be put anywhere. It is not copper on a layer either, so no copper reader sees
+// one; whoever reads a wire's foot asks here first.
+
+using CircuitRF.Design.Layout.Drc;
+using CircuitRF.WBond;
+using Clipper2Lib;
+
+namespace CircuitRF.Design.Layout.Footprints;
+
+/// <summary>One bond spot of a placed package.</summary>
+/// <param name="Pin">Its inside pin: <c>1i</c>, <c>G1i</c>, <c>Si</c>.</param>
+/// <param name="Port">That pin's number on the Package component, from 1.</param>
+/// <param name="Region">Its outline in the layout's frame, DBU.</param>
+/// <param name="TopNm">The height of its top, as a wire's points state heights (<see cref="WBondLayerHeights"/>). Below zero where the
+/// slug of a cutout package hangs under the board's ground plane.</param>
+/// <param name="IsPad">The pad or flange, which a die can stand on.</param>
+public sealed record PackageBondSpot(PlacedPackage Package, string Pin, int Port, Path64 Region, long TopNm, bool IsPad)
+{
+    /// <summary><c>PKG1 G1i</c>.</summary>
+    public string Name => $"{Package.Path} {Pin}";
+
+    public bool Covers(long x, long y)
+        => Clipper.PointInPolygon(new Point64(x, y), Region) != PointInPolygonResult.IsOutside;
+}
+
+/// <summary>The bond spots of every package a layout places, at any depth.</summary>
+public sealed class PackageBonds
+{
+    public static readonly PackageBonds None = new([]);
+
+    private readonly (PackageBondSpot Spot, Rect64 Box)[] _spots;
+
+    private PackageBonds(IEnumerable<PackageBondSpot> spots) => _spots = [.. spots.Select(s => (s, Clipper.GetBounds(s.Region)))];
+
+    public bool Any => _spots.Length > 0;
+
+    public IEnumerable<PackageBondSpot> Spots => _spots.Select(s => s.Spot);
+
+    public static PackageBonds Of(LayoutView view, string? clayPath, Technology? tech)
+        => Of(PlacedPackages.Of(view, clayPath, tech), tech, view.DbuPerMicron);
+
+    public static PackageBonds Of(IReadOnlyList<PlacedPackage> packages, Technology? tech, int dbuPerMicron)
+    {
+        if (packages.Count == 0) return None;
+        var heights = WBondLayerHeights.Resolve(tech);
+        return new PackageBonds(packages.SelectMany(p => SpotsOf(p, heights, tech, dbuPerMicron)));
+    }
+
+    private static IEnumerable<PackageBondSpot> SpotsOf(PlacedPackage p, WBondLayerHeights heights, Technology? tech, int dbuPerMicron)
+    {
+        var body = p.Body;
+        if (PackageTypes.Find(body.Name) is not { } type) yield break;
+        // A package on the bottom hangs from the underside of the copper its lands are on.
+        long seat = heights.ZNmOf(p.LandLayer);
+        if (p.OnBottom && tech?.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Contains(p.LandLayer)) is { } copper)
+            seat -= LayoutUnits.DbuToNm(copper.ThicknessDbu, LayoutUnits.DefaultDbuPerMicron);
+        long Top(decimal mm) => seat + (p.OnBottom ? -1 : 1) * (long)((body.SeatMm + mm) * 1_000_000m);
+        Path64 Region(IReadOnlyList<(decimal X, decimal Y)> plan) => [.. plan.Select(q =>
+        {
+            var (x, y) = p.At(q.X, q.Y, dbuPerMicron);
+            return new Point64((long)Math.Round(x), (long)Math.Round(y));
+        })];
+
+        for (int k = 0; k < body.Leads.Count; k++)
+            yield return new PackageBondSpot(p, type.PinNames[type.OuterPinCount + k], type.OuterPinCount + k + 1,
+                                             Region(body.Leads[k].Bond), Top(body.LeadZMm + body.LeadTMm), false);
+        if (body.PadBond is { } pad)
+            yield return new PackageBondSpot(p, type.PinNames[^1], type.PinCount, Region(pad), Top(body.PadTopMm), true);
+    }
+
+    /// <summary>The spot a wire's foot at (<paramref name="x"/>, <paramref name="y"/>) is on, or null. Leads before pads, because a lead
+    /// can overhang the pad under it. A package under the board takes only a foot below the board's ground plane: above it, the foot
+    /// is on whatever the top holds there.</summary>
+    /// <param name="zNm">The foot's height; null asks by position alone.</param>
+    public PackageBondSpot? At(long x, long y, long? zNm = null)
+    {
+        PackageBondSpot? pad = null;
+        foreach (var (spot, box) in _spots)
+        {
+            if (x < box.left || x > box.right || y < box.top || y > box.bottom || !spot.Covers(x, y)) continue;
+            if (spot.Package.OnBottom && zNm is >= 0) continue;
+            if (!spot.IsPad) return spot;
+            pad ??= spot;
+        }
+        return pad;
+    }
+
+    /// <summary>The placed parts that stand inside a package the same layout places, by name and extent. The layout draws them at the board's
+    /// height, which is not where they are.</summary>
+    public static IReadOnlyList<(string Path, Bbox Box)> PartsInside(LayoutView view, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages)
+    {
+        var found = new List<(string, Bbox)>();
+        if (packages.Count == 0) return found;
+        for (int i = 0; i < view.Instances.Count; i++)
+        {
+            var inst = view.Instances[i];
+            if (CellHierarchy.InstanceBbox(inst, baseDir) is not { IsEmpty: false } box) continue;
+            foreach (var p in packages)
+            {
+                if (p.RootIndex == i || p.Path.Contains('/') || p.Placement.Side != inst.Side) continue;
+                var body = PackageBodies.Rect(p.Body.BodyXMm, p.Body.BodyYMm).Select(q => p.At(q.X, q.Y, view.DbuPerMicron))
+                                        .Select(q => new Point64((long)Math.Round(q.X), (long)Math.Round(q.Y))).ToList();
+                if (!new[] { (box.MinX, box.MinY), (box.MaxX, box.MinY), (box.MaxX, box.MaxY), (box.MinX, box.MaxY) }
+                        .All(c => Clipper.PointInPolygon(new Point64(c.Item1, c.Item2), [.. body]) != PointInPolygonResult.IsOutside)) continue;
+                if (CellLayoutResolver.Resolve(inst, baseDir, tech) is { State: CellLayoutState.Resolved, View: { } cell }
+                    && CellPins.Resolve(cell, tech).Count > 0 && !Lvs.LayoutReadBodies.IsGroundVia(cell, tech))
+                    found.Add((LayoutDesignFlatten.PathOf(inst, i), box));
+                break;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>The nearest point of the nearest spot within <paramref name="tolerance"/>, DBU: the point itself when it is on one.</summary>
+    public (PackageBondSpot Spot, long X, long Y)? Near(long x, long y, long tolerance)
+    {
+        if (At(x, y) is { } on) return (on, x, y);
+        (PackageBondSpot Spot, long X, long Y)? best = null;
+        double bestD2 = (double)tolerance * tolerance;
+        foreach (var (spot, box) in _spots)
+        {
+            if (x < box.left - tolerance || x > box.right + tolerance || y < box.top - tolerance || y > box.bottom + tolerance) continue;
+            for (int i = 0; i < spot.Region.Count; i++)
+            {
+                var (a, b) = (spot.Region[i], spot.Region[(i + 1) % spot.Region.Count]);
+                double dx = b.X - a.X, dy = b.Y - a.Y, n = dx * dx + dy * dy;
+                double t = n == 0 ? 0 : Math.Clamp(((x - a.X) * dx + (y - a.Y) * dy) / n, 0, 1);
+                double px = a.X + t * dx, py = a.Y + t * dy, d2 = (px - x) * (px - x) + (py - y) * (py - y);
+                if (d2 > bestD2) continue;
+                bestD2 = d2;
+                // Rounding can put a point of a slanted edge outside; two units towards the middle cannot.
+                double mx = (box.left + box.right) / 2.0 - px, my = (box.top + box.bottom) / 2.0 - py, m = Math.Max(1, Math.Sqrt(mx * mx + my * my));
+                best = (spot, (long)Math.Round(px + 2 * mx / m), (long)Math.Round(py + 2 * my / m));
+            }
+        }
+        return best;
+    }
+
+    /// <summary>The plane under <paramref name="array"/>: the top of a package's pad when every foot of every wire is inside that one
+    /// package, or null for the board's own.</summary>
+    public (long ZNm, string Name)? PlaneOf(WireArray array, int dbuPerMicron)
+    {
+        PlacedPackage? package = null;
+        foreach (var wire in array.Wires)
+        {
+            if (wire.Points.Count < 2) return null;
+            foreach (var foot in new[] { wire.Points[0], wire.Points[^1] })
+            {
+                if (At(LayoutUnits.NmToDbu(foot.X, dbuPerMicron), LayoutUnits.NmToDbu(foot.Y, dbuPerMicron), foot.Z) is not { } spot
+                    || package is not null && !ReferenceEquals(package, spot.Package)) return null;
+                package = spot.Package;
+            }
+        }
+        // A package on the bottom has its pad above its wires, and the wires' images are taken below them.
+        return package is { OnBottom: false } && Spots.FirstOrDefault(s => s.IsPad && ReferenceEquals(s.Package, package)) is { } pad
+            ? (pad.TopNm, $"{package.Path} {(package.Body.Cutout ? "flange" : "pad")}") : null;
+    }
+}

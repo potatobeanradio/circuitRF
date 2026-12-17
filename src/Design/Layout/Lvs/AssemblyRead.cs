@@ -157,7 +157,8 @@ internal static class AssemblyRead
     public static void Emit(
         IReadOnlyList<AssemblyWBond> wbonds, CopperPieces pieces, int dbuPerMicron,
         string document, LayoutRead.NetTable nets, List<LvsDevice> devices,
-        List<LvsPadGeometry> padGeometry, List<Diagnostic> notes, LvsGeometryNaming naming)
+        List<LvsPadGeometry> padGeometry, List<Diagnostic> notes, LvsGeometryNaming naming,
+        PackageInsides insides, LayoutReadBodies bodies)
     {
         foreach (var wbond in wbonds)
         {
@@ -192,6 +193,20 @@ internal static class AssemblyRead
                         long y = LayoutUnits.NmToDbu(foot.Y, dbuPerMicron);
 
                         if (!anchored) { (anchorX, anchorY, anchored) = (x, y, true); }
+
+                        // Over a package, the foot is on what is inside it and never on the land beneath.
+                        if (insides.TryFoot(x, y, foot.Z, nets, i => bodies.NetNearest(i, x, y, nets), out int insideNet, out var elsewhere))
+                        {
+                            padGeometry.Add(new LvsPadGeometry(deviceIndex, terminals.Count, x, y, default,
+                                LayoutUnits.NmToDbu(array.Wires[w].DiameterNm, dbuPerMicron), -1));
+                            if (elsewhere is not null)
+                                notes.Add(LvsDiagnostics.WBondFootInCell(wbond.Path, array.Name, w + 1, input ? "start" : "end", elsewhere.Name, x, y));
+                            else if (insideNet < 0)
+                                notes.Add(LvsDiagnostics.WBondFootOnNothing(
+                                    wbond.Path, array.Name, w + 1, input ? "start" : "end", naming.Format.Point(x, y), x, y));
+                            else if (!reached.Contains(insideNet)) reached.Add(insideNet);
+                            continue;
+                        }
 
                         int index = pieces.IndexAt(x, y, layer: null);
                         int piece = index < 0 ? -1 : pieces.NetOfPiece(index);

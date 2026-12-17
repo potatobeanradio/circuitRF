@@ -9,6 +9,23 @@ namespace CircuitRF.WBond;
 /// </summary>
 public static class WireEdits
 {
+    /// <summary>Puts a wire's two feet at the given heights. Every point between keeps its height above the line joining the feet, so the
+    /// loop keeps its shape.</summary>
+    public static void SetFootHeights(Wire wire, long startZNm, long endZNm)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        if (wire.Points.Count < 2) return;
+        var (start, end) = (wire.Points[0], wire.Points[^1]);
+        long a = startZNm - start.Z, b = endZNm - end.Z;
+        for (int i = 1; i < wire.Points.Count - 1; i++)
+        {
+            var p = wire.Points[i];
+            wire.Points[i] = p with { Z = p.Z + a + (long)Math.Round((b - a) * ChordParameter(start, end, p)) };
+        }
+        wire.Points[0] = start with { Z = startZNm };
+        wire.Points[^1] = end with { Z = endZNm };
+    }
+
     // ---------------------------------------------------------------- alt-drag (§6.2.1)
 
     /// <summary>

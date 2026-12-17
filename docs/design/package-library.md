@@ -92,10 +92,9 @@ A product is then a cell holding a package, dies and wires. The board places the
 
 What follows from it:
 
-- The **land pattern draws the cutout** on the board outline layer: the body plus a clearance, with corner relief for the router. Copper, ground pour and vias keep away from it. An
-  opening drawn inside a closed outline is ignored in 3D today, and one with no outline is read as board: `docs/briefs/brief-package-3d-bodies-and-cutouts.md`.
-- The **3D placement** puts the leads on the copper instead of the seating plane. This needs a mounting height on the package, or every cutout package floats 1.55 mm above its board.
-- **The carrier pocket's depth** = `lead_z` − solder − board and copper thickness. The Place command reports it. A board thicker than `lead_z` allows is an error: the slug would not reach the heatsink.
+- The **land pattern draws the cutout** on the board outline layer: the body plus a clearance, with corner relief for the router. Copper, ground pour and vias keep away from it. Built: `CutoutLandPattern`, read through `BoardShape`.
+- The **3D placement** puts the leads on the copper instead of the seating plane. Built: `PackageBody.SeatMm`.
+- **The carrier pocket's depth** = `lead_z` − solder − board and copper thickness. Update Layout reports it. A board thicker than `lead_z` allows is a warning: the slug would not reach the heatsink.
 - **RF ground goes through the carrier**, not through vias under the part, so the ground current crosses the gap between the board's edge and the slug. EM of the product must include the carrier, the gap and the cutout.
 - Some small packages can be mounted either way (SOIC-8-EP), so there the mount is a choice on the instance.
 
@@ -106,7 +105,9 @@ cells and Update Layout serve both. Several pads can be one port: `smt:DFN-6x5-8
 
 Checked against the one mounting footprint the source documents print (SOIC-8 with exposed pad): the land has the same 1.40 mm length, lies 0.15 to 0.24 mm further out on each side, and is 0.56 mm wide against 0.76.
 
-Not done: vias and a divided paste opening in the exposed pad, the cutout types, and reading a package name
+The 15 cutout types use the same scheme (`smt:TO-248-4@N`), from `PackageBodies`: an opening on the board outline layer and one land per lead. The flange has no land.
+
+Not done: vias and a divided paste opening in the exposed pad, and reading a package name
 from a bill of materials.
 
 ## 5. Pins and circuit model
@@ -124,10 +125,13 @@ in the parameter editor, because they decide the lead's inductance and capacitan
 
 One schematic component, `Package`, whose type is a parameter. Pins, symbol, lead values and land pattern follow the type.
 
-- **Pins**: the outside pins first, the pad or flange last of them, then the inside pins in the same order with an `i` (`1i`, `G1i`). Only the outside pins are the board's: Update Layout and LVS read no others.
+- **Pins**: the outside pins first, the pad or flange last of them, then the inside pins in the same order with an `i` (`1i`, `G1i`). Only the outside pins are the board's, less a cutout type's flange: Update Layout and LVS read no others.
 - **Model**: per pin a series inductance with 1 mΩ (0.1 mΩ for the pad), and a capacitance to the pad split between the lead's ends. The resistance keeps DC solvable when a lead is grounded at both ends. No coupling between leads yet.
 - **Values** are estimated from the type's dimensions. `L` and `C` set every lead, `L[k]` and `C[k]` one. The estimate for the TO-248 lead reads 20 to 25 % below the 3D solution, so the correction factors above are still wanted.
-- **Not built** (`docs/briefs/brief-package-3d-bodies-and-cutouts.md`): the cutout land patterns, the 3D body, dimensions as parameters, and parts drawn inside the package, which Update Layout skips and LVS reports as missing. Nor do wBond wires land on a lead in the layout: a foot over a lead joins the board's land under it.
+- **3D body**: a layout placed in a 3D view brings its packages' bodies, from the same dimension table (`PackageBodies`) the estimates read. *Shown* ones are drawn and left out of a solve.
+- **Bond spots** (`PackageBonds`): the top of each lead inside the body, and of the pad or flange, with a height and an inside pin. They are a property of the placed package and no layer holds them, so DRC, Gerber, the pour and planar EM see nothing. The layout editor snaps a foot to one, LVS joins it to the inside pin, and 3D stands it on the body's own solid. Inside pins are compared only for a package a wire lands on.
+- **What is inside** (`PackageInterior`): followed from the inside pins through parts and each wBond array, never through ground, a package, or a net an outside pin is on. Update Layout and LVS both leave those parts out unless the layout already holds them.
+- **Not built**: dimensions as parameters; a layout of the package's inside.
 
 ## 6. For the Doherty Designer
 

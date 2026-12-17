@@ -61,6 +61,7 @@ public sealed class PackageLandPatternTests
         Assert.Equal(["QFN-4x4-20", "QFN-5x5-20", "QFN-6x6-20", "QFN-8x8-20"], Offered(21));
         Assert.Equal(SmtCaseTable.Codes, Offered(2));
 
+        Assert.Contains(FootprintCatalog.Build(null, null, 2, sharedPads: true).Choices, c => c.BuiltIn?.Code == "CER-360S-2");
         var shared = FootprintCatalog.Build(null, null, 3, sharedPads: true).Choices;
         Assert.Contains(shared, c => c.BuiltIn?.Code == "DFN-6x5-8");
     }
