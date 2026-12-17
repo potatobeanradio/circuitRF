@@ -225,7 +225,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 <tbody>
 <tr>
 <td><code>FormatVersion</code></td>
-<td><code>1</code>. A file from a newer circuitRF is refused, saying so.</td>
+<td><code>1</code>, or <code>2</code> when <code>Network.SizeParameters</code> is present. A file from a newer circuitRF is refused, saying so.</td>
 </tr>
 <tr>
 <td><code>Kind</code>, <code>Terminals</code></td>
@@ -249,7 +249,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>Network</code></td>
-<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>. See <a href="#network">The extrinsic network</a>.</td>
+<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>. <code>SizeParameters</code> (format 2): which of <code>N</code>, <code>W</code>, <code>N0</code>, <code>W0</code> the block takes as the device's size, so its variables may be expressions of them. See <a href="#network">The extrinsic network</a>.</td>
 </tr>
 <tr>
 <td><code>Core.Constituents</code></td>
@@ -393,26 +393,46 @@ the gate several volts. Limit its argument, as the example does with <code>min(v
 end extrinsic
 </code></pre>
 <ul>
-<li><strong>Six pins, in order</strong>: the extrinsic gate, drain and source, then the intrinsic gate, drain and source. The block's
+<li><p><strong>Six pins, in order</strong>: the extrinsic gate, drain and source, then the intrinsic gate, drain and source. The block's
 name and the pin names are yours; inside the device the last three are always called <code>gi</code>, <code>di</code> and <code>si</code>. A pin
-named <code>0</code> is refused, and <code>0</code> inside the block is ground.</li>
-<li><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
-line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</li>
-<li><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
+named <code>0</code> is refused, and <code>0</code> inside the block is ground.</p>
+</li>
+<li><p><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
+line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</p>
+</li>
+<li><p><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
 (× N0/N), <code>perPeriphery</code> (× N·W/(N0·W0)), <code>perPeripheryInverse</code> (× N0·W0/(N·W)), <code>perWidthPerFingerInverse</code>
 (× W·N0/(W0·N)), <code>perWidth</code> (× W/W0), <code>perEffectivePeriphery</code> (× N·(W+ΔW)/(N0·(W0+ΔW)), as the core) or
 <code>perEffectivePeripheryInverse</code> (its inverse), with <code>W</code> the instance's unit gate width, <code>W0</code> the base periphery's and
 ΔW its <code>WidthOffset</code> (0 when none is stated). The usual choice is the gate
 resistance <code>perWidthPerFingerInverse</code>, source and drain resistances <code>perPeripheryInverse</code>, intrinsic capacitances
 <code>perPeriphery</code>, and pad capacitances and lead inductances <code>fixed</code> when every size has the same pads, or <code>perFinger</code> and
-<code>perFingerInverse</code> when bond pads and wires grow with the fingers. A rule naming no variable is refused.</li>
-<li><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
-element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</li>
-<li><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first
+<code>perFingerInverse</code> when bond pads and wires grow with the fingers. A rule naming no variable is refused.</p>
+</li>
+<li><p><strong><code>SizeParameters</code></strong>, such as <code>[&quot;N&quot;, &quot;W&quot;, &quot;N0&quot;, &quot;W0&quot;]</code>, names the block's parameters that are the device's size: <code>N</code> and
+<code>W</code> the instance's fingers and unit gate width, <code>N0</code> and <code>W0</code> the base periphery's. The reader gives them their values,
+in fingers and metres; the numbers on the <code>parameters</code> line are only defaults. A variable whose expression reads one of them
+is a <strong>law</strong>, evaluated at the size of each instance, with functions and conditionals if it needs them:</p>
+<pre><code class="language-netlist">define extrinsic (G D S gi di si)
+  parameters N=4  N0=4  Lfix=1E-11 H  Lf=4.2E-11 H  …
+  Ld = Lfix + Lf*N0/N
+  L:LD  D d1  L=Ld
+  …
+</code></pre>
+<p>A rule on a size parameter, on a law or on a variable a law reads is refused. A law that is not a finite number at an instance's
+size is refused where the device is placed, naming both. Without <code>SizeParameters</code> a variable called <code>N</code> is an
+ordinary one. An older circuitRF refuses a format 2 file rather than reading its network at the base size.</p>
+</li>
+<li><p><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
+element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</p>
+</li>
+<li><p><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first
 three pins may not have those names. No element may be called <code>core</code>. With self-heating, no element may be called
-<code>Rth</code> or <code>Cth</code> (<code>Rth1</code>, <code>Cth1</code>, … for a ladder) and no net <code>t</code> (<code>t_1</code>, … for a ladder).</li>
-<li><strong>A network with nothing in it</strong> still needs a path from each extrinsic pin to its intrinsic one. A resistor of a few
-milliohms is the usual stand-in.</li>
+<code>Rth</code> or <code>Cth</code> (<code>Rth1</code>, <code>Cth1</code>, … for a ladder) and no net <code>t</code> (<code>t_1</code>, … for a ladder).</p>
+</li>
+<li><p><strong>A network with nothing in it</strong> still needs a path from each extrinsic pin to its intrinsic one. A resistor of a few
+milliohms is the usual stand-in.</p>
+</li>
 </ul>
 <h2 id="npy">Arrays: the .npy entries</h2>
 <p><code>Table</code> and <code>ANN</code> constituents keep their numbers in <code>arrays/&lt;name&gt;.npy</code>, one array per entry, where <code>&lt;name&gt;</code> is the name

@@ -348,15 +348,14 @@ public static partial class ModelValidationReport
         if (program is not null && options.PaModes)
         {
             var bias = paBias = PaBias(ctx, program, options);
-            int n0 = ctx.Model.BasePeriphery.Fingers;
-            var drain = ComposedClassLoads.DrainTwoPort(ComposedNetworkTemplate.Build(ctx.Model.Network), n0, n0, 1.0,
-                                                        bias.FrequencyHz, options.MaxHarmonic);
+            var drain = ctx.DrainTwoPort(bias.FrequencyHz, options.MaxHarmonic);
             foreach (var mode in options.Modes)
             {
                 rc?.ThrowIfCancellationRequested();
                 sections.Add(Mode(ctx, program, mode, bias, drain, options));
             }
         }
+        if (ctx.Composed is { Network: not null } composed) sections.Add(NetworkSection(composed, ctx));
         if (validation.Notes.Count > 0)
             sections.Add(Note("Notes", [.. validation.Notes]) with
             {
@@ -545,6 +544,34 @@ public static partial class ModelValidationReport
             ModelValidation.Mark(g.All(i => i.Passed)),
         ]).ToList();
         return new ReportTable("", ["Size", .. keys.Select(Header), "All pass"], rows);
+    }
+
+    /// <summary>
+    /// The extrinsic network as a table: each value at the base size, the formula it follows — a rule's, or the law the network
+    /// draws — and, when the model is placed at another size, what that gives there.
+    /// </summary>
+    private static ReportSection NetworkSection(ComposedModel model, ModelValidation.Context ctx)
+    {
+        var t = ComposedNetworkTemplate.Build(model);
+        int n0 = model.BasePeriphery.Fingers;
+        bool away = ctx.N != n0 || ctx.WidthRatio != 1;
+        string Value(string name, double v) => t.UnitOf(name) is { } unit ? ConservationCheck.Si(v, unit == "Ohm" ? "Ω" : unit) : G(v);
+        var (at, here) = (t.LawValues(n0, n0), t.LawValues(ctx.N, n0, ctx.WidthRatio));
+        var rows = new List<IReadOnlyList<string>>();
+        foreach (var (name, v, rule) in t.Variables)
+        {
+            string scaling = t.Laws.Coefficients.TryGetValue(name, out var laws) ? $"in {string.Join(", ", laws)}"
+                : rule == PeripheryScaling.Fixed ? "fixed" : $"× {PeripheryScaling.Formula(rule)}";
+            rows.Add([name, Value(name, v), scaling, .. away ? [Value(name, v * PeripheryScaling.Factor(rule, ctx.N, n0, ctx.WidthRatio, ctx.OffsetRatio))] : Array.Empty<string>()]);
+        }
+        foreach (var law in t.Laws.Laws)
+            rows.Add([law.Name, Value(law.Name, at[law.Name]), $"= {law.Expression}", .. away ? [Value(law.Name, here[law.Name])] : Array.Empty<string>()]);
+        foreach (var (element, parameter, expression) in t.Laws.OnElements)
+            rows.Add([$"{element}.{parameter}", "", $"= {expression}", .. away ? [""] : Array.Empty<string>()]);
+        return Note("Extrinsic network", [.. rows.Select(r => $"{r[0]}: {(r[1].Length > 0 ? r[1] + ", " : "")}{r[2]}{(away && r[3].Length > 0 ? $"; {r[3]} as placed" : "")}")]) with
+        {
+            ResultTables = [new ReportTable("", ["Value", "At the base size", "Scaling", .. away ? ["As placed"] : Array.Empty<string>()], rows)],
+        };
     }
 
     private static ReportSection Note(string name, params string[] lines) => new(name, new DataSet(), lines, new Dictionary<string, string>());
@@ -1320,7 +1347,9 @@ public static partial class ModelValidationReport
         double V(string node) => nl.Nodes.IndexOf(node) is var i and > 0 ? dc.NodeVoltages[i - 1] : 0.0;
         double vgsi = V("X1.gi") - V("X1.si"), vdsi = V("X1.di") - V("X1.si");
         double tj = t + (ctx.Model.Thermal is null ? 0 : V("X1.t"));
-        return (ChargeFit.Capacitances(program, vgsi, vdsi, tj).C22, vgsi, vdsi);
+        // The program is the base core's; the device placed is its core factor times it.
+        double core = PeripheryScaling.CoreFactor(ctx.N, ctx.Model.BasePeriphery.Fingers, ctx.WidthRatio, ctx.OffsetRatio);
+        return (ChargeFit.Capacitances(program, vgsi, vdsi, tj).C22 * core, vgsi, vdsi);
     }
 
     /// <summary>The loadpull disc about <paramref name="centre"/>: its centre, then <c>rings × spokes</c> points out to

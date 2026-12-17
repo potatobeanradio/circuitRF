@@ -750,6 +750,9 @@ network value gets the rule that carries the base value to every other size with
 </tr>
 </tbody>
 </table>
+<p>A value that is a fixed part plus a scaled one (a lead of a fixed length feeding fingers in parallel) follows none of
+these. Draw it as a <a href="model-composer.html#network-laws">law</a> in the network's cell, <code>Ld = Lfix + Lf*N0/N</code>, and fit the sizes
+in one document: <code>model scale</code> leaves a law and the values it reads alone.</p>
 <p>Run it with <code>dryRun=true</code> first and read each line: the rule, its RMS error across the sizes, the next
 best, and any rules the sizes cannot tell apart. Then export the base size again.</p>
 </li>

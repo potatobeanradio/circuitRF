@@ -164,7 +164,7 @@ public static class CmodelVerilogA
         if (model.Traps is { } traps && VaTraps.Find(traps.Model) is null)
             refusals.Add(("Traps.Model", $"the trap model '{traps.Model}' has no Verilog-A writer, so a model with traps cannot be exported."));
 
-        var network = VaNetwork.Build(model.Network, refusals);
+        var network = VaNetwork.Build(model.Network, model.BasePeriphery.Fingers, CmodelFile.UnitWidthMetres(model.BasePeriphery.UnitWidth) ?? double.NaN, refusals);
         var names = new Names(refusals);
         var w = new Writer(model, module, modelSha, options.SourceName, network, names, refusals);
         w.Plan();
@@ -357,9 +357,11 @@ public static class CmodelVerilogA
                                   PeripheryScaling.PerWidth => ", scaled x W/W0 (perWidth)",
                                   PeripheryScaling.PerEffectivePeriphery => ", scaled x N*(W+dW)/(N0*(W0+dW)) (perEffectivePeriphery)",
                                   PeripheryScaling.PerEffectivePeripheryInverse => ", scaled x N0*(W0+dW)/(N*(W+dW)) (perEffectivePeripheryInverse)",
-                                  _ => "",
+                                  _ => v.Feeds is { } law ? $", a coefficient of {law}" : "",
                               });
                 }
+                foreach (var law in network.Laws)
+                    names.Claim("Network.Netlist", law.Name, "the network's computed value", parameter: false);
             }
 
             foreach (var (name, c) in Constituents(model.Core))
@@ -761,7 +763,7 @@ public static class CmodelVerilogA
             sb.Append("  // the d_ outputs; a table or ANN is evaluated at the nearest point of its training domain and continued.\n\n");
             foreach (string f in _functions) sb.Append(f).Append('\n');
 
-            var scaled = network.Variables.Where(v => v.Scaled != v.Name).Select(v => v.Scaled).ToList();
+            var scaled = network.Variables.Where(v => v.Scaled != v.Name).Select(v => v.Scaled).Concat(network.Laws.Select(l => l.Name)).ToList();
             sb.Append("  real kN, Tdev, vgs, vds, ugs, uds, id, igs, igd, qg, qd, swap;\n");
             if (_range) sb.Append($"  real {T};\n");
             if (_thermal is not null) sb.Append("  real Tamb, th_rf, th_cf, pw;\n");

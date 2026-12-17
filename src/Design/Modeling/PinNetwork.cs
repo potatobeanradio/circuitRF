@@ -14,6 +14,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Core.Netlist;
@@ -37,6 +38,15 @@ public enum NetworkElementKind { Other, Resistance, Inductance, Capacitance, Mut
 /// <summary>One variable of a network's VAR block: its expression as written, and its value in base SI.</summary>
 public sealed record NetworkVariable(string Name, string Expression, string? Unit, double Value, NetworkElementKind Kind);
 
+/// <summary>A variable the network computes from the device's size (<see cref="NetworkLaws"/>): as drawn, its value at the base
+/// size in base SI, and the coefficients it names.</summary>
+public sealed record NetworkLaw(string Name, string Expression, string? Unit, double Value, NetworkElementKind Kind,
+                                IReadOnlyList<string> Coefficients)
+{
+    /// <summary><c>Lfix + Lf*N0/N</c>, with its unit when it states one.</summary>
+    public string Text => string.IsNullOrEmpty(Unit) ? Expression : $"{Expression} {Unit}";
+}
+
 /// <summary>One mutual of a network: its two inductors' value expressions and its own, each with its site unit.</summary>
 public sealed record NetworkMutual(string Inductor1, string Inductor2, string M, string? Unit1, string? Unit2, string? MUnit);
 
@@ -46,8 +56,17 @@ public abstract class PinNetwork
     /// <summary>What reading a network produced: the netlist text a run consumes, and what it says about itself.</summary>
     protected sealed record Loaded(string Path, string Cnl, string? ReferenceBase, IReadOnlyList<string> PinNets,
                                    IReadOnlyList<NetworkVariable> Variables, IReadOnlyList<NetworkMutual> Mutuals,
-                                   IReadOnlyDictionary<string, string?> StandInUnits);
+                                   IReadOnlyDictionary<string, string?> StandInUnits)
+    {
+        public DeviceSize? Base { get; init; }
+        public IReadOnlyList<string> SizeParameters { get; init; } = [];
+        public NetworkLaws Sizing { get; init; } = NetworkLaws.None;
+        public IReadOnlyList<NetworkLaw> Laws { get; init; } = [];
+        public IReadOnlyDictionary<string, double> CellDefaults { get; init; } = new Dictionary<string, double>();
+        public IReadOnlyDictionary<string, double> SizeBase { get; init; } = new Dictionary<string, double>();
+    }
 
+    private readonly IReadOnlyDictionary<string, double> _sizeBase;
     private readonly string _cnl;
     private readonly string? _referenceBase;
     private readonly IReadOnlyDictionary<string, string?> _standInUnits;
@@ -61,14 +80,36 @@ public abstract class PinNetwork
         Variables = l.Variables;
         Mutuals = l.Mutuals;
         _standInUnits = l.StandInUnits;
+        Base = l.Base;
+        SizeParameters = l.SizeParameters;
+        Sizing = l.Sizing;
+        Laws = l.Laws;
+        CellDefaults = l.CellDefaults;
+        _sizeBase = l.SizeBase;
     }
+
+    /// <summary>The base size the network was read at, or null when its document states none (the cell's defaults then
+    /// stand).</summary>
+    public DeviceSize? Base { get; }
+
+    /// <summary>The size parameters the network's cell declares; empty for a network sized by rules alone.</summary>
+    public IReadOnlyList<string> SizeParameters { get; }
+
+    /// <summary>The variables computed from the size, each after those it names. None of them is in <see cref="Variables"/>.</summary>
+    public IReadOnlyList<NetworkLaw> Laws { get; }
+
+    /// <summary>Which variables are laws and which their coefficients.</summary>
+    public NetworkLaws Sizing { get; }
+
+    /// <summary>What the cell itself gives each size parameter, base SI.</summary>
+    public IReadOnlyDictionary<string, double> CellDefaults { get; }
 
     public string SchematicPath { get; }
 
     /// <summary>The net each pin is on, pin 1 first.</summary>
     public IReadOnlyList<string> PinNets { get; }
 
-    /// <summary>The VAR block, in the order written.</summary>
+    /// <summary>The VAR block, in the order written: every value that is a number. Neither a size parameter nor a law is one.</summary>
     public IReadOnlyList<NetworkVariable> Variables { get; }
 
     /// <summary>Each mutual: its two inductors' value expressions and its own (for the coupling constraint).</summary>
@@ -86,7 +127,9 @@ public abstract class PinNetwork
     /// once — or, with <paramref name="pins"/> 0, as many as it has, numbered 1…N. A wrong count, or a duplicated or
     /// missing number, is a refusal that lists the pins found.
     /// </summary>
-    protected static Loaded Read(string cschPath, int pins, string role)
+    /// <remarks>With <paramref name="sized"/> the size parameters the network's cell declares are read as such, at
+    /// <paramref name="baseSize"/>; otherwise every variable is an ordinary one.</remarks>
+    protected static Loaded Read(string cschPath, int pins, string role, bool sized = false, DeviceSize? baseSize = null)
     {
         string name = Path.GetFileName(cschPath);
         if (!File.Exists(cschPath)) throw new ModelingException(name, "the file does not exist.");
@@ -94,7 +137,8 @@ public abstract class PinNetwork
         try { model = SchematicPersistence.LoadFromFile(cschPath).model; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new ModelingException(name, $"it is not a readable schematic ({ex.Message})."); }
-        return Read(cschPath, model, SchematicCircuit.ReferenceBaseOf(cschPath), pins, role);
+        var sizes = sized ? NetworkCell.Declared(cschPath).Select(p => p.Name).Except(NetworkCell.Drawn(model)).ToList() : [];
+        return Read(cschPath, model, SchematicCircuit.ReferenceBaseOf(cschPath), pins, role, sizes, baseSize);
     }
 
     /// <summary>
@@ -107,10 +151,11 @@ public abstract class PinNetwork
         try { model = SchematicPersistence.Deserialize(json).model; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new ModelingException(name, $"it is not a readable schematic ({ex.Message})."); }
-        return Read(name, model, null, pins, role);
+        return Read(name, model, null, pins, role, [], null);
     }
 
-    private static Loaded Read(string cschPath, SchematicEditModel model, string? refBase, int pins, string role)
+    private static Loaded Read(string cschPath, SchematicEditModel model, string? refBase, int pins, string role,
+                               IReadOnlyList<string> sizes, DeviceSize? baseSize)
     {
         string name = Path.GetFileName(cschPath);
 
@@ -145,11 +190,33 @@ public abstract class PinNetwork
                 throw new ModelingException(name, $"pin {k + 1} shares its net with another pin, or reaches no element; " +
                                                   "join two pins through an element (a Short), never directly.");
 
-        var (vars, mutuals) = Describe(cschPath, lib, tb);
         var scope = new Scope("network");
         foreach (var v in tb.GlobalVariables) scope.Bind(v.Name, v.Expression, v.Unit);
         var standIn = tb.GlobalVariables.ToDictionary(v => v.Name, v => Evaluator.BaseUnitStandIn(v.Name, scope), StringComparer.Ordinal);
-        return new Loaded(cschPath, cnl, refBase, extracted.CellPorts, vars, mutuals, standIn);
+        if (sizes.Count == 0)
+        {
+            var (plain, coupled) = Describe(cschPath, lib, tb);
+            return new Loaded(cschPath, cnl, refBase, extracted.CellPorts, plain, coupled, standIn) { Base = baseSize };
+        }
+
+        // The document's base size in place of the cell's own defaults, so every value read is the base device's.
+        var defaults = ResolveGlobals(cschPath, lib, tb).Where(kv => sizes.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        if (sizes.FirstOrDefault(z => !defaults.ContainsKey(z)) is { } bad)
+            throw new ModelingException(name, $"its cell's size parameter {bad} is not a real number.");
+        var sizeBase = baseSize is { } b
+            ? NetworkSize.Values(sizes, b.Fingers, b.UnitWidth, b.Fingers, b.UnitWidth).ToDictionary(x => x.Name, x => x.Value, StringComparer.Ordinal)
+            : defaults;
+        Override(tb, sizeBase, n => standIn.GetValueOrDefault(n));
+        var sizing = NetworkLaws.Of(sizes, [.. tb.GlobalVariables.Where(v => !sizes.Contains(v.Name))], tb.Instances);
+        var (all, mutuals) = Describe(cschPath, lib, tb, sizing);
+        var byName = all.ToDictionary(v => v.Name, StringComparer.Ordinal);
+        return new Loaded(cschPath, cnl, refBase, extracted.CellPorts,
+                          [.. all.Where(v => !sizes.Contains(v.Name) && !sizing.IsLaw(v.Name))], mutuals, standIn)
+        {
+            Base = baseSize, SizeParameters = sizes, Sizing = sizing, CellDefaults = defaults, SizeBase = sizeBase,
+            Laws = [.. sizing.Laws.Select(l => new NetworkLaw(l.Name, l.Expression, l.Unit, byName[l.Name].Value, byName[l.Name].Kind,
+                                                              [.. sizing.Coefficients.Where(c => c.Value.Contains(l.Name)).Select(c => c.Key)]))],
+        };
 
         static (int, string) Key(string s) => (int.TryParse(s, out int n) ? n : int.MaxValue, s);
     }
@@ -165,7 +232,25 @@ public abstract class PinNetwork
         ["PRLC"] = [R_, L_, C_], ["PRL"] = [R_, L_], ["PRC"] = [R_, C_], ["PLC"] = [L_, C_],
     };
 
-    private static (IReadOnlyList<NetworkVariable>, IReadOnlyList<NetworkMutual>) Describe(string path, Library lib, TestBench tb)
+    /// <summary>Each named variable replaced by its number, base SI, stated in its stand-in unit so a unit-bearing variable
+    /// stays one (<see cref="StandInUnit"/>).</summary>
+    private static void Override(TestBench tb, IReadOnlyDictionary<string, double> numbers, Func<string, string?> unit)
+    {
+        for (int i = 0; i < tb.GlobalVariables.Count; i++)
+            if (numbers.TryGetValue(tb.GlobalVariables[i].Name, out double v))
+                tb.GlobalVariables[i] = new Variable(tb.GlobalVariables[i].Name, v.ToString("R", CultureInfo.InvariantCulture),
+                                                     unit(tb.GlobalVariables[i].Name));
+    }
+
+    private static NetworkElementKind KindOfUnit(string? unit) => string.IsNullOrEmpty(unit) ? NetworkElementKind.Other
+        : Units.BaseUnit(unit) switch
+        {
+            "H" => NetworkElementKind.Inductance, "F" => NetworkElementKind.Capacitance, "Ohm" => NetworkElementKind.Resistance,
+            _ => NetworkElementKind.Other,
+        };
+
+    private static (IReadOnlyList<NetworkVariable>, IReadOnlyList<NetworkMutual>) Describe(string path, Library lib, TestBench tb,
+                                                                                          NetworkLaws? sizing = null)
     {
         // Which element each variable is the value of — by the identifiers in that element's own value.
         var kinds = new Dictionary<string, NetworkElementKind>(StringComparer.Ordinal);
@@ -191,6 +276,21 @@ public abstract class PinNetwork
                 mutuals.Add(new NetworkMutual(l1.Expression, l2.Expression, m?.Expression ?? "0", l1.Unit, l2.Unit, m?.Unit));
         }
 
+        // A coefficient is the kind of its own unit, or else of the law it feeds. The last law first: a law over a law hands
+        // its kind down before the one it names does.
+        if (sizing is not null)
+        {
+            var units = tb.GlobalVariables.ToDictionary(v => v.Name, v => v.Unit, StringComparer.Ordinal);
+            foreach (var law in sizing.Laws.Reverse())
+                foreach (Match m in Regex.Matches(law.Expression, @"[A-Za-z_][A-Za-z0-9_]*"))
+                {
+                    if (!units.TryGetValue(m.Value, out string? unit) || NetworkSize.IsName(m.Value)) continue;
+                    var own = KindOfUnit(unit);
+                    var fed = kinds.GetValueOrDefault(law.Name);
+                    kinds.TryAdd(m.Value, own == NetworkElementKind.Other || (own, fed) is (NetworkElementKind.Inductance, NetworkElementKind.Mutual) ? fed : own);
+                }
+        }
+
         var values = ResolveGlobals(path, lib, tb);
         var vars = tb.GlobalVariables
             .Select(v => new NetworkVariable(v.Name, v.Expression, v.Unit,
@@ -212,13 +312,91 @@ public abstract class PinNetwork
         { throw new ModelingException(Path.GetFileName(path), $"it does not elaborate ({ex.Message})."); }
     }
 
-    /// <summary>The variables' values, in base SI, with <paramref name="overrides"/> in place of the file's own.</summary>
+    /// <summary>The variables' values, in base SI, with <paramref name="overrides"/> in place of the file's own. A law is not one:
+    /// what a document still states for a variable since drawn as a law is not read.</summary>
     public IReadOnlyDictionary<string, double> Values(IReadOnlyDictionary<string, double>? overrides = null)
     {
         var d = Variables.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal);
-        if (overrides is not null) foreach (var (k, v) in overrides) d[k] = v;
+        if (overrides is not null) foreach (var (k, v) in overrides)
+                if (SizeParameters.Count == 0 || d.ContainsKey(k)) d[k] = v;
         return d;
     }
+
+    /// <summary>
+    /// The network at <paramref name="size"/>, every variable a number in base SI: each of <paramref name="values"/> (at the base
+    /// size) times its rule's factor, the size parameters at that size, and the laws evaluated over them. THE one place that
+    /// knows how a network follows the size, rules and laws together. At the base size, or with
+    /// <paramref name="size"/> null, a network with no size parameter returns the values themselves.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> AtSize(IReadOnlyDictionary<string, double> values, Func<string, string> rules, DeviceSize? size)
+    {
+        bool scaled = size is not null && Base is not null && !size.Same(Base);
+        if (SizeParameters.Count == 0) return scaled ? DeviceSizes.Scaled(values, rules, size!, Base!) : values;
+        var own = Values(values);
+        return Complete(scaled ? DeviceSizes.Scaled(own, rules, size!, Base!) : own, size);
+    }
+
+    /// <summary><paramref name="values"/>, already those of <paramref name="size"/>, with that size's parameters and laws added.</summary>
+    internal IReadOnlyDictionary<string, double> Complete(IReadOnlyDictionary<string, double> values, DeviceSize? size)
+    {
+        if (SizeParameters.Count == 0) return values;
+        var all = new Dictionary<string, double>(values, StringComparer.Ordinal);
+        foreach (var (name, v) in _sizeBase)
+            all[name] = size is null ? v : name switch { NetworkSize.N => size.Fingers, NetworkSize.W => size.UnitWidth, _ => v };
+        if (Laws.Count == 0) return all;
+
+        var scope = new Scope("network");
+        foreach (var (k, v) in all) scope.Bind(k, v.ToString("R", CultureInfo.InvariantCulture), StandInUnit(k));
+        foreach (var law in Laws) scope.Bind(law.Name, law.Expression, law.Unit);
+        var evaluator = new Evaluator();
+        foreach (var law in Laws)
+        {
+            double x;
+            try { x = evaluator.Resolve(law.Name, scope) is { Kind: ValueKind.Real } v ? v.AsReal() : double.NaN; }
+            catch (ExpressionException) { x = double.NaN; }
+            if (!double.IsFinite(x))
+                throw new ModelingException(Path.GetFileName(SchematicPath), $"{law.Name} = {law.Text} is not a finite number at {size ?? Base}.");
+            all[law.Name] = x;
+        }
+        return all;
+    }
+
+    /// <summary>Every element value that is a number, by <c>element.parameter</c>, at variables <paramref name="values"/> (each
+    /// named, base SI), as the engine reads the fields.</summary>
+    internal IReadOnlyDictionary<string, double> ElementValues(IReadOnlyDictionary<string, double> values)
+    {
+        var scope = new Scope("network");
+        foreach (var (k, v) in values) scope.Bind(k, v.ToString("R", CultureInfo.InvariantCulture), StandInUnit(k));
+        var evaluator = new Evaluator();
+        var found = new Dictionary<string, double>(StringComparer.Ordinal);
+        var (_, tb) = new CnlReader().Read(_cnl, "network", _referenceBase);
+        foreach (var inst in tb.Instances)
+            foreach (var ov in inst.Overrides)
+                try
+                {
+                    if (evaluator.Eval(ov.Expression, scope, string.IsNullOrEmpty(ov.Unit) ? null : ov.Unit) is { Kind: ValueKind.Real } v)
+                        found[$"{inst.InstanceName}.{ov.Name}"] = v.AsReal();
+                }
+                catch (ExpressionException) { }   // a name or a path, not a value
+        return found;
+    }
+
+    /// <summary>The size the network is read at: the document's, else the cell's own defaults.</summary>
+    public DeviceSize SizeNow => Base ?? new DeviceSize(
+        (int)Math.Round(_sizeBase.TryGetValue(NetworkSize.N, out double n) || _sizeBase.TryGetValue(NetworkSize.N0, out n) ? n : 1),
+        _sizeBase.TryGetValue(NetworkSize.W, out double w) || _sizeBase.TryGetValue(NetworkSize.W0, out w) ? w : 1e-4);
+
+    /// <summary><c>Ld = Lfix + Lf*N0/N</c>: the law called <paramref name="name"/> in <see cref="NetworkLaws.Coefficients"/>.</summary>
+    public string LawText(string name) => Laws.FirstOrDefault(l => l.Name == name) is { } law ? $"{name} = {law.Text}"
+        : Sizing.OnElements.FirstOrDefault(e => $"{e.Element}.{e.Parameter}" == name) is { Element: not null } at ? $"{name} = {at.Expression}" : name;
+
+    /// <summary>The laws as text, and the base size they are read at: what a step's record and the intrinsic cache depend on
+    /// beside the values, since an edit to a law that changes nothing at the base size still changes every other size. Empty for
+    /// a network with no law.</summary>
+    public string SizingKey => Laws.Count == 0 && Sizing.OnElements.Count == 0 ? "" :
+        string.Join("\n", [.. _sizeBase.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"size {kv.Key}={kv.Value.ToString("R", CultureInfo.InvariantCulture)}"),
+                           .. Laws.Select(l => $"law {l.Name}={l.Text}"),
+                           .. Sizing.OnElements.Select(e => $"law {e.Element}.{e.Parameter}={e.Expression}")]) + "\n";
 
     /// <summary>
     /// A fresh circuit of the network: every pin's net renamed through <paramref name="pinNet"/> (null keeps it), each
@@ -242,12 +420,8 @@ public abstract class PinNetwork
         tb.Instances.AddRange(extra);
         tb.Analyses.Clear();
         tb.Measurements.Clear();
-        // An override is base SI, stated in its stand-in unit so a unit-bearing variable stays one (StandInUnit).
-        if (overrides is { Count: > 0 })
-            for (int i = 0; i < tb.GlobalVariables.Count; i++)
-                if (overrides.TryGetValue(tb.GlobalVariables[i].Name, out double v))
-                    tb.GlobalVariables[i] = new Variable(tb.GlobalVariables[i].Name, v.ToString("R", CultureInfo.InvariantCulture),
-                                                         StandInUnit(tb.GlobalVariables[i].Name));
+        if (_sizeBase.Count > 0) Override(tb, _sizeBase, StandInUnit);
+        if (overrides is { Count: > 0 }) Override(tb, overrides, StandInUnit);
         try { return new Elaborator(lib).Elaborate(tb); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new ModelingException(Path.GetFileName(SchematicPath), $"it does not elaborate ({ex.Message})."); }
@@ -259,6 +433,9 @@ public abstract class PinNetwork
     /// element as the schematic extracts
     /// it: what a <c>.cmodel</c>'s <c>Network.Netlist</c> carries (MC-11 R-mc11-1). <c>\n</c> line ends on every system,
     /// so the same network writes the same model bytes.
+    ///
+    /// <para>A network with size parameters is written as drawn: they and the numbers on the <c>parameters</c> line, then each
+    /// law as a variable line holding its expression.</para>
     /// </summary>
     public string DefineBlock(string name, IReadOnlyDictionary<string, double>? values = null)
     {
@@ -266,6 +443,9 @@ public abstract class PinNetwork
         var resolved = Values(values);
         var cell = new Cell(name);
         cell.Ports.AddRange(PinNets);
+        foreach (string size in SizeParameters)
+            cell.Parameters.Add(new ParameterDeclaration(size, _sizeBase[size].ToString("R", CultureInfo.InvariantCulture), StandInUnit(size)));
+        foreach (var l in Laws) cell.Variables.Add(new Variable(l.Name, l.Expression, l.Unit));
         foreach (var v in Variables)
             cell.Parameters.Add(new ParameterDeclaration(v.Name, resolved[v.Name].ToString("R", CultureInfo.InvariantCulture),
                                                          StandInUnit(v.Name)));

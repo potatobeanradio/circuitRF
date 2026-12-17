@@ -620,9 +620,11 @@
                                             <DataTemplate x:DataType="mc:NetworkValueRow">
                                                 <Grid ColumnDefinitions="*,130" Margin="0,1">
                                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                    <ComboBox Grid.Column="1" ItemsSource="{Binding $parent[ItemsControl].((mc:ModelComposerViewModel)DataContext).ScalingRules}"
+                                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Rules}"
                                                               SelectedItem="{Binding Scaling}" FontSize="11" MinHeight="0" Padding="4,0"
-                                                              HorizontalAlignment="Stretch"/>
+                                                              HorizontalAlignment="Stretch" IsVisible="{Binding !IsLaw}"/>
+                                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Law}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Law}" IsVisible="{Binding IsLaw}"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

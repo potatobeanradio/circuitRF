@@ -26,17 +26,19 @@ public static class ComposedClassLoads
     /// <summary>
     /// The network as the drain-side two-port at each harmonic of <paramref name="f0"/>: port 1 the extrinsic drain, port 2
     /// the intrinsic drain against the intrinsic source, both gates AC-shorted to their sources. <c>Y[k−1] = (Y11, Y12,
-    /// Y21, Y22)</c>. The network is the one an instance of <paramref name="n"/> fingers and multiplier <paramref name="m"/>
+    /// Y21, Y22)</c>. The network is the one an instance of <paramref name="n"/> fingers of
+    /// <paramref name="widthRatio"/> × W0 and multiplier <paramref name="m"/>
     /// simulates — <see cref="ComposedNetworkTemplate.Synthesize"/>'s own scaling — with the intrinsic gate tied to the
     /// intrinsic source where the core would sit.
     /// </summary>
-    public static C2[] DrainTwoPort(ComposedNetworkTemplate network, int n, int n0, double m, double f0, int maxHarmonic)
+    public static C2[] DrainTwoPort(ComposedNetworkTemplate network, int n, int n0, double m, double f0, int maxHarmonic,
+                                    double widthRatio = 1.0, double offsetRatio = 0.0)
     {
         const string name = "drain_two_port";
         // Synthesize places the core last; a placeholder stands in for it and is removed, and the intrinsic gate is the
         // intrinsic source from then on.
         var placeholder = new Instance(ComposedNetworkTemplate.CoreInstanceName, "R", ["gi", "si"], [new ParameterAssignment("R", "1")]);
-        var cell = network.Synthesize(name, n, n0, m, placeholder);
+        var cell = network.Synthesize(name, n, n0, m, placeholder, widthRatio: widthRatio, offsetRatio: offsetRatio);
         cell.Instances.Remove(placeholder);
         for (int i = 0; i < cell.Instances.Count; i++)
         {
@@ -119,7 +121,8 @@ public static class ComposedClassLoads
         c22 = ctx.DutDevice.Evaluate(new PortVoltages(pv)).Dc[1, 1];
 
         double f0 = ctx.Model.Settings.FrequencyHz;
-        var drain = DrainTwoPort(core.Loaded.Network, core.N, core.Loaded.N0, ctx.Model.Dut.Multiplicity, f0, maxHarmonic);
+        var drain = DrainTwoPort(core.Loaded.Network, core.N, core.Loaded.N0, ctx.Model.Dut.Multiplicity, f0, maxHarmonic,
+                                 core.WidthRatio, core.Loaded.WidthOffsetRatio);
         return ExtrinsicLoads(cls, ctx.Model.Settings.Z0, f0, c22, drain, notes);
     }
 

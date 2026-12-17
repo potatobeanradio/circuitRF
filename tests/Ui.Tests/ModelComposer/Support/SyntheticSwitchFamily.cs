@@ -104,12 +104,13 @@ public static class SyntheticSwitchFamily
 
     /// <summary>One size's data: the pinched-off point and the forward point (gate current flowing in, as a converted point's
     /// forward state is found), as measured common gate.</summary>
-    public static NormalisedData Data(DeviceSize size, double noise, SplitMix64 rng, double[]? freqs = null)
+    public static NormalisedData Data(DeviceSize size, double noise, SplitMix64 rng, double[]? freqs = null,
+                                      IReadOnlyDictionary<string, double>? values = null)
     {
         freqs ??= Freqs;
         double k = DeviceSizes.Ratio(size, Base);
-        var pinch = CommonGateS(size, PinchCore(size), noise, rng, freqs: freqs);
-        var forward = CommonGateS(size, ForwardCore(size), noise, rng, freqs: freqs);
+        var pinch = CommonGateS(size, PinchCore(size), noise, rng, values, freqs);
+        var forward = CommonGateS(size, ForwardCore(size), noise, rng, values, freqs);
         return new NormalisedData
         {
             Points = [new BiasPoint("pinch", -4, 0, -1e-9 * k, 0), new BiasPoint("forward", 0.8, 0, 5e-5 * k, 0)],
@@ -126,7 +127,7 @@ public static class SyntheticSwitchFamily
     /// </summary>
     public static (string Cmc, CmcDocument Doc, Dictionary<string, NormalisedData> Data) Document(
         IReadOnlyList<DeviceSize> sizes, NetworkFitSettings fit, double noise = 1e-4, double startFactor = 1.3, string? heldOut = null,
-        double[]? freqs = null)
+        double[]? freqs = null, Func<DeviceSize, IReadOnlyDictionary<string, double>>? values = null)
     {
         string dir = Directory.CreateTempSubdirectory("crf-mcfam-").FullName;
         string cmc = Path.Combine(dir, "sw.cmc");
@@ -155,7 +156,7 @@ public static class SyntheticSwitchFamily
         }, StringComparer.Ordinal);
         doc = CmcExtrinsic.With(doc, n with { Variables = vars, Fit = fit });
         var rng = new SplitMix64(20261205);
-        var data = sizes.ToDictionary(SetName, z => Data(z, noise, rng, freqs), StringComparer.Ordinal);
+        var data = sizes.ToDictionary(SetName, z => Data(z, noise, rng, freqs, values?.Invoke(z)), StringComparer.Ordinal);
         return (cmc, doc, data);
     }
 }

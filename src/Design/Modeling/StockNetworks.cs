@@ -1,10 +1,13 @@
 // The stock six-pin networks of overview D5 (brief-modelcomposer-4 R-mc4-2). They ship as embedded .csch resources
-// (StockNetworks/*.csch, listed in CircuitRF.Design.csproj); choosing one COPIES it beside the .cmc, so from then on
-// it is an ordinary user file that the user edits like any schematic and the document references by relative path.
+// (StockNetworks/*.csch, listed in CircuitRF.Design.csproj); choosing one makes a CELL of it beside the .cmc, with
+// the size parameters N, W, N0 and W0 declared, so from then on it is an ordinary cell that the user edits, places and
+// simulates like any other and the document references by relative path.
 // The resources were drawn from their netlists by NetlistSchematic, the drawing `netlist --to-schematic` makes, with
 // six numbered pins added.
 
+using System.Text;
 using CircuitRF.Core.Devices.Composed;
+using CircuitRF.Design.Schematic;
 
 namespace CircuitRF.Design.Modeling;
 
@@ -76,14 +79,27 @@ public static class StockNetworks
     }
 
     /// <summary>
-    /// Copies stock network <paramref name="id"/> beside the <c>.cmc</c> and returns the document with a network block
+    /// Makes stock network <paramref name="id"/> a cell in <paramref name="folder"/>, called <c>&lt;id&gt;</c> or
+    /// <c>&lt;id&gt;-2</c> and so on, never over a cell already there: its schematic, a box symbol of its six pins, and the
+    /// size parameters defaulting to <paramref name="b"/>. Returns the schematic's path.
+    /// </summary>
+    public static string CreateCell(string folder, string id, DeviceSize b)
+    {
+        var model = SchematicPersistence.Deserialize(Encoding.UTF8.GetString(Bytes(id)).TrimStart('\uFEFF')).model;
+        return NetworkCell.Create(folder, id, model, b);
+    }
+
+    /// <summary>
+    /// Makes a cell of stock network <paramref name="id"/> beside the <c>.cmc</c> and returns the document with a network block
     /// naming it, every variable at the defaults of R-mc4-2 and the stock D9 scaling rules.
     /// </summary>
     public static CmcDocument Choose(CmcDocument doc, string cmcPath, string id)
     {
         string folder = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
-        string path = CopyInto(folder, id);
-        var network = SixPinNetwork.Load(path);
+        var b = DeviceSizes.Base(doc);
+        // With no base periphery yet the cell still needs a size to stand at; the Network step says so once there is one.
+        string path = CreateCell(folder, id, b ?? new DeviceSize(1, 100e-6));
+        var network = SixPinNetwork.Load(path, b);
         string relative = Path.GetRelativePath(folder, path).Replace('\\', '/');
         var settings = network.DefaultSettings(relative, Find(id).Scaling);
         var keep = CmcExtrinsic.Network(doc);

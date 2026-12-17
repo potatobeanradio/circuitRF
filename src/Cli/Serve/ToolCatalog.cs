@@ -2156,6 +2156,12 @@ internal static class ToolCatalog
                         new("dryRun", "--dry-run", OptKind.Flag,    "Report the choice and write nothing."),
                     ],
                     "Choose each network variable's periphery scaling rule (fixed, perFinger, perFingerInverse, perPeriphery, perPeripheryInverse, perWidthPerFingerInverse, perWidth, perEffectivePeriphery, perEffectivePeripheryInverse) from fitted documents of the same family at other sizes, and write it into the base document. Export again to use it; validate the family model against another size with validate path=<size.cmc> model=<family.cmodel>."),
+                new("laws", ["model", "laws"],
+                    [new("path", true, "The .cmc.")],
+                    [
+                        new("makeCell", "--make-cell", OptKind.Flag, "A network that is a loose .csch: make it a cell first, since a law needs one to declare the device's size in."),
+                    ],
+                    "Write the network's named scaling rules as laws in its own schematic: Ld with perFingerInverse becomes the variable Ld = Ld0*N0/N over a new Ld0 that keeps the value, range, lock, tie and error. The model is the same at every size and no step goes stale. Then edit the expression in the .csch into what the layout follows (Ld = Lfix + Lf*N0/N); explain prints every law. A fit at one size refuses a law whose coefficients one size cannot tell apart, and says which to lock."),
                 new("sweep", ["model", "sweep"],
                     [new("path", true, "The passive .cmc the family is imported into.")],
                     [

@@ -118,7 +118,8 @@ public static class DeviceSizes
     /// <summary>
     /// The network values at <paramref name="size"/>: each of <paramref name="values"/> (base SI, at the base) multiplied by
     /// its variable's rule in <paramref name="rules"/> (a variable not named is fixed). The base size returns the values
-    /// themselves, so a one-size document solves exactly the network it always did.
+    /// themselves, so a one-size document solves exactly the network it always did. The rules alone: a network is taken to a size
+    /// by <see cref="PinNetwork.AtSize"/>, which adds its laws.
     /// </summary>
     public static IReadOnlyDictionary<string, double> Scaled(IReadOnlyDictionary<string, double> values,
                                                              Func<string, string> rules, DeviceSize size, DeviceSize b)

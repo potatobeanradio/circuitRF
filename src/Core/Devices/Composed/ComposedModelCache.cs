@@ -25,7 +25,7 @@ public sealed class LoadedComposedModel
     {
         Path    = path;
         Model   = model;
-        Network = ComposedNetworkTemplate.Build(model.Network);
+        Network = ComposedNetworkTemplate.Build(model);
         Program = ComposedCoreProgram.Compile(model, System.IO.Path.GetFileName(path));
     }
 }

@@ -3,7 +3,9 @@
 **Tag:** `R-mcsize-<n>`. One brief, five phases; no series overview. **Depends on:** PK-6 (unit width, the named rules,
 `model scale`), MC-FAM (the joint family fit), MC-11 (export), MC-28 (Verilog-A export).
 
-**Status (2026-12-16): not started.**
+**Status (2026-12-16): all five phases done.** Gate 4 holds at 5 % with three sizes of one unit width, 2, 4 and 8 fingers. It did not with
+2 × 50, 4 × 50 and 8 × 100 µm under chosen rules: one pad capacitance took the wrong rule and the split came back off by 6 %; with the
+rules stated those sizes are within 0.2 %.
 
 Read:
 - `src/Core/Devices/Composed/ComposedNetworkTemplate.cs` (`Build`, `Synthesize`): how a `.cmodel`'s network becomes numbers at

@@ -56,6 +56,7 @@
 <li><a href="#trap-model">How traps work in the model</a></li>
 <li><a href="#trap-data">Traps, and what pulsed data allows</a></li>
 <li><a href="#scaling">Periphery scaling</a></li>
+<li><a href="#network-laws">Laws drawn in the network</a></li>
 <li><a href="#passive-models">Passive models</a></li>
 <li><a href="#diode-models">Diode models</a></li>
 <li><a href="#example">The example</a></li>
@@ -1363,6 +1364,54 @@ sizes and the next-best rule; <code>--dry-run</code> writes nothing. Sizes that 
 total periphery is checked there; nothing fits it.</p>
 <p><code>model scale</code> works when each size's network is well determined on its own. When it is not, as for a switch measured
 common gate, fit the sizes together instead: <a href="#family">Several sizes in one document</a>.</p>
+<h2 id="network-laws">Laws drawn in the network</h2>
+<p>A named rule is one factor on the whole value. A lead that is a fixed length plus a part shared by the fingers is not:
+<code>Ld = Lfix + Lf*N0/N</code>. Such a value is drawn in the network's own schematic, as an expression of the device's size.</p>
+<p><strong>The size parameters.</strong> The extrinsic network is a cell, and its cell declares four parameters:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>N</code>, <code>W</code></td>
+<td>The placed device's fingers and unit gate width</td>
+</tr>
+<tr>
+<td><code>N0</code>, <code>W0</code></td>
+<td>The fingers and unit gate width of the device the model is built from</td>
+</tr>
+</tbody>
+</table>
+<p>Model Composer supplies all four; they are never fitted. The cell's own defaults matter only when you place the network in
+a schematic by itself, as an ordinary cell with <code>N=8</code> for example. If they are not the document's base periphery, the
+Network panel says so and <strong>Set Defaults</strong> corrects the cell. A stock network is created as such a cell beside the
+document. A loose <code>.csch</code> has no cell to declare them in, so it takes named rules only. A variable the schematic itself
+draws as <code>N</code> or <code>W</code> stays an ordinary variable.</p>
+<p><strong>A law</strong> is a variable whose expression reads the size, directly or through another law. In the schematic's VAR:</p>
+<pre><code>Lfix = 10 pH
+Lf   = 42 pH
+Ld   = Lfix + Lf*N0/N
+</code></pre>
+<p><code>Ld</code> is the law. The Values table shows its expression and its value at the base size, and its pencil opens the schematic;
+it has no lock, range, tie or rule. <code>Lfix</code> and <code>Lf</code> are its <strong>coefficients</strong>: ordinary values, fitted, locked, bounded and
+tied as any other, always with the rule <code>fixed</code>, because the law is what scales them.</p>
+<p><strong>From rules to laws.</strong> The <em>fx</em> button on the Network panel (<code>circuitrf model laws &lt;doc.cmc&gt;</code>) writes every named rule
+as a law: <code>Ld</code> with <code>perFingerInverse</code> becomes <code>Ld = Ld0*N0/N</code> over a new <code>Ld0</code> that keeps the value, range, lock, tie and
+error. The model is the same at every size and no step needs to be run again. Then edit the expression into what the layout
+follows. It is one undo step, schematic and cell included. The two rules that read the width offset stay rules. Another
+document that uses the same network cell is named, since its network changes too.</p>
+<p><strong>What the data must show.</strong> One size gives one number for <code>Lfix + Lf*N0/N</code>, so a fit at one size is refused when two free
+coefficients cannot be told apart there. Lock one (a pad length taken from the drawing), or
+<a href="#family">fit several sizes together</a>. Choose the sizes for the law: for a part that follows the finger count, three
+sizes of one unit width with the fingers spread 4 to 1 separate a fixed part from a per-finger one within 5 %. With finger count and
+width changing together, or a wider spread, a pad capacitance given the wrong rule can take some of the inductance: state the
+rules you know (<code>StatedRules</code>).</p>
+<p><strong>At another size.</strong> A law that is not a finite number at the size a device is placed at is refused, naming the law, its expression
+and the size. One that changes sign between the base size and the placed one is a warning.</p>
 <h2 id="family">Several sizes in one document</h2>
 <p>One <code>.cmc</code> can hold every measured size of a transistor and fit one scalable model to all of them. The document's
 <code>BasePeriphery</code> is the size the model is written at. A data set measured at another size says so with its <code>Fingers</code>
@@ -1386,7 +1435,7 @@ periphery).</li>
 the report says so and that network is kept.</li>
 </ol>
 <p>To keep a value's rule as written, set the fit's <code>Rules</code> to <code>Stated</code> (every rule kept), or list the values in
-<code>StatedRules</code>. <strong>A locked value is not fitted, and its rule is not chosen either</strong>: set that rule yourself. This matters most for pads and
+<code>StatedRules</code>. A law drawn in the network is used as drawn, and its coefficients are fitted. <strong>A locked value is not fitted, and its rule is not chosen either</strong>: set that rule yourself. This matters most for pads and
 leads typed from a drawing. In the GaN two-shell network they start with the finger count; if every measured size has the same
 pads, set them <code>fixed</code>.</p>
 <p>The report gives each value's chosen rule, the next-best rule and how much more it costs. It says when the sizes cannot
@@ -2258,7 +2307,7 @@ imported, it reloads that data, and <strong>Import…</strong> is on the ▾ and
 </tr>
 <tr>
 <td><strong>Values</strong> (right, bottom)</td>
-<td>The network's values: value, lock, min, max, tie, scaling rule, ± error. Widening the panel widens the name column only; narrower than its columns, the table scrolls sideways</td>
+<td>The network's values: value, lock, min, max, tie, scaling rule, ± error; then each <a href="#network-laws">law</a>, its value at the base size and its expression. Widening the panel widens the name column only; narrower than its columns, the table scrolls sideways</td>
 </tr>
 <tr>
 <td>Status strip</td>
@@ -2508,7 +2557,9 @@ colour: S11 to S22, Cgs to Cm, one entry per Vds. A plot of more than twelve loo
 before (dashed) and after (solid) the pads come off.</p>
 <h2 id="network">The Network step</h2>
 <p><strong>The network.</strong> The book button picks a stock network (GaN two-shell, classic single shell, series only) or none; the
-folder button opens a six-pin <code>.csch</code>; the pencil opens the network in the schematic editor. <strong>Copy</strong> puts the network
+folder button opens a six-pin <code>.csch</code>; the pencil opens the network in the schematic editor; <em>fx</em> writes the named scaling
+rules as <a href="#network-laws">laws</a> in the schematic. A stock network is made a cell beside the document, with the device's size as its
+parameters. <strong>Copy</strong> puts the network
 on the clipboard as a schematic selection that pastes into any schematic; <strong>Paste</strong> takes a selection from a schematic
 as the network. A network whose pins are not numbered 1 to 6, each once, is refused in one line, and nothing is written.</p>
 <figure class="figure"><span class="frame">

@@ -50,6 +50,7 @@ internal static class Model
         ("report",       "Writes the Model Validation Report into a folder, with the document's stored options unless flags change them."),
         ("compare",      "Compares two models (--model, --versus) under the document's large-signal conditions, or with no document under --freq and --bias (or --idq, --vds): DC-IV, S at the bias, and each PA class's loadpull and power sweep, the differences drawn as contours. With a document, --model defaults to its current fit and --versus, with the conditions, to the comparison it stores."),
         ("scale",        "Chooses each network variable's periphery scaling rule from the other sizes' fitted documents (--sizes) and writes it; --dry-run writes nothing."),
+        ("laws",         "Writes the network's named scaling rules as laws in its schematic (Ld = Ld0*N0/N), in a cell that declares N, W, N0 and W0; the model is the same at every size."),
         ("sweep",        "Builds a passive family from a --bench: evaluates it over each --vary key (by EM when its analysis runs by EM), writes each point's Touchstone beside the .cmc and imports them."),
     ];
 
@@ -72,6 +73,7 @@ internal static class Model
         ("--z0",             "ohms",                      ["import"]),
         ("--dry-run",        "",                          ["import", "sweep", "scale"]),
         ("--sizes",          "a.cmc,b.cmc",               ["scale"]),
+        ("--make-cell",      "",                          ["laws"]),
         ("--step",           "step|all",                  ["fit"]),
         ("--method",         "method",                    ["fit"]),
         ("--seed",           "n",                         ["fit", "sweep"]),
@@ -112,7 +114,7 @@ internal static class Model
         ("--analysis",       "name",                      ["sweep"]),
         ("--em",             "on|off",                    ["sweep"]),
         ("--em-max-solves",  "N",                         ["sweep"]),
-        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "compare", "sweep", "scale"]),
+        ("-q",               "",                          ["new", "import", "deembed", "fit", "check-charge", "explain", "export", "validate", "report", "compare", "sweep", "scale", "laws"]),
     ];
 
     private sealed class Args
@@ -202,6 +204,7 @@ internal static class Model
                 "compare"      => Compare(path, a, rc),
                 "sweep"        => Sweep(path, a, rc),
                 "scale"        => Scale(path, a),
+                "laws"         => Laws(path, a),
                 _              => ReportNoun(path, a, rc),
             };
         }
@@ -406,6 +409,13 @@ internal static class Model
         var lines = PeripheryScalingFit.Scale(path, sizes, dry);
         bool wrote = !dry && lines.Any(l => l.Kind == "result" && l.Text.Contains("written", StringComparison.Ordinal));
         return Report("scale", path, lines, written: wrote ? [path] : null);
+    }
+
+    /// <summary>The named rules written as laws in the network's schematic (MC-SIZE R6).</summary>
+    private static int Laws(string path, Args a)
+    {
+        var r = NetworkLawRewrite.RunFile(path, a.Given.Contains("--make-cell"));
+        return Report("laws", path, r.Lines, written: [path, .. r.Files.Select(f => f.Path)]);
     }
 
     private static int CheckCharge(string path, Args a, RunControl rc)

@@ -12,7 +12,8 @@ namespace CircuitRF.Design.Modeling.VerilogA;
 /// <see cref="ComposedNetworkTemplate.Synthesize"/>: pins 1–3 are the module's <c>g d s</c>, pins 4–6 its internal
 /// <c>gi di si</c>, and every other net an internal node of the same name. Each variable is a module parameter in base SI
 /// at the base periphery; one with a periphery rule is used through <c>&lt;name&gt;_N</c>, the parameter times the
-/// rule's factor at <c>N</c>.
+/// rule's factor at <c>N</c>. A law of a network with size parameters is a real of its own name, assigned its expression
+/// over the module's <c>N</c> and <c>W</c>.
 ///
 /// <para><c>R</c>, <c>C</c>, <c>L</c>, <c>Mutual</c> and <c>Short</c> translate; anything else is refused by name. A
 /// resistor named by a variable gives that variable the range <c>(0:inf)</c>, so a zero resistance is refused where it is
@@ -29,7 +30,13 @@ internal sealed class VaNetwork
     {
         /// <summary>What the network's elements read: the parameter itself, or its scaled copy.</summary>
         public string Scaled => Rule == PeripheryScaling.Fixed ? Name : Name + "_N";
+
+        /// <summary>The law this is a coefficient of, or null.</summary>
+        public string? Feeds { get; init; }
     }
+
+    /// <summary>A variable computed from the size: its name, its expression as drawn and as Verilog-A.</summary>
+    public sealed record Law(string Name, string Expression, string Text);
 
     public sealed record Element(string Name, string Type, string A, string B, string? Value, string? Inductor1 = null,
                                  string? Inductor2 = null, string? Branch = null)
@@ -39,6 +46,9 @@ internal sealed class VaNetwork
     }
 
     public IReadOnlyList<Variable> Variables { get; }
+
+    /// <summary>The laws, each after those it names.</summary>
+    public IReadOnlyList<Law> Laws { get; }
     public IReadOnlyList<Element> Elements { get; }
 
     /// <summary>The internal nets, in the order the elements first name them.</summary>
@@ -46,16 +56,17 @@ internal sealed class VaNetwork
 
     public bool UsesGround { get; }
 
-    private VaNetwork(IReadOnlyList<Variable> variables, IReadOnlyList<Element> elements, IReadOnlyList<string> nets, bool ground)
+    private VaNetwork(IReadOnlyList<Variable> variables, IReadOnlyList<Law> laws, IReadOnlyList<Element> elements, IReadOnlyList<string> nets, bool ground)
     {
-        Variables = variables; Elements = elements; Nets = nets; UsesGround = ground;
+        Variables = variables; Laws = laws; Elements = elements; Nets = nets; UsesGround = ground;
     }
 
-    /// <summary>The network, or null with every refusal added to <paramref name="refusals"/>.</summary>
-    public static VaNetwork? Build(ExtrinsicNetwork network, List<(string Field, string Sentence)> refusals)
+    /// <summary>The network, or null with every refusal added to <paramref name="refusals"/>. <paramref name="n0"/> and
+    /// <paramref name="w0"/> (metres) are the base size, constants of the module.</summary>
+    public static VaNetwork? Build(ExtrinsicNetwork network, int n0, double w0, List<(string Field, string Sentence)> refusals)
     {
         const string field = "Network.Netlist";
-        var template = ComposedNetworkTemplate.Build(network);
+        var template = ComposedNetworkTemplate.Build(network, w0);
         var (lib, tb) = new CnlReader().Read(network.Netlist, "network");
         var cell = lib.Cells[0];
 
@@ -64,6 +75,7 @@ internal sealed class VaNetwork
         foreach (var v in tb.GlobalVariables) global.Bind(v.Name, v.Expression, v.Unit);
         var local = new Scope("network-cell", global);
         foreach (var p in cell.Parameters) local.Bind(p.Name, p.DefaultExpression, p.Unit);
+        var sizes = NetworkSize.Values(network.SizeParameters, n0, w0, n0, w0).ToDictionary(x => x.Name, x => x.Value, StringComparer.Ordinal);
         foreach (var v in cell.Variables) local.Bind(v.Name, v.Expression, v.Unit);
         var units = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var v in tb.GlobalVariables) units[v.Name] = v.Unit;
@@ -87,7 +99,21 @@ internal sealed class VaNetwork
             return net;
         }
 
-        string Scaled(string name) => known.TryGetValue(name, out var v) && v.Rule != PeripheryScaling.Fixed ? name + "_N" : name;
+        // N is the module's integer: written as a real, so a law's N/2 divides as it does in circuitRF.
+        string Scaled(string name) =>
+            sizes.TryGetValue(name, out double size) ? name switch { NetworkSize.N => "(1.0*N)", NetworkSize.W => "W", _ => Operand(size) }
+            : known.TryGetValue(name, out var v) && v.Rule != PeripheryScaling.Fixed ? name + "_N" : name;
+
+        // An expression in its site unit, as circuitRF reads it; null when the two cannot be made to agree.
+        string? Translate(string expression, string? unit)
+        {
+            double want = evaluator.Eval(expression, local, unit).AsReal();
+            double bare = evaluator.Eval(expression, local).AsReal();
+            string text = VaEquation.Text(Parser.Parse(expression), Scaled);
+            if (Same(want, bare)) return text;
+            double scale = unit is { Length: > 0 } u ? Units.Scale(u) ?? 1.0 : 1.0;
+            return Same(want, bare * scale) ? $"({text})*{Num(scale)}" : null;
+        }
 
         // An element's value: its expression over the scaled variables, the site unit applied as circuitRF applies it —
         // and checked against the number circuitRF folds it to, so a value whose units this cannot follow is refused
@@ -102,13 +128,7 @@ internal sealed class VaNetwork
             }
             try
             {
-                var ast = Parser.Parse(ov.Expression);
-                double want = evaluator.Eval(ov.Expression, local, ov.Unit).AsReal();
-                double bare = evaluator.Eval(ov.Expression, local).AsReal();
-                string text = VaEquation.Text(ast, Scaled);
-                if (Same(want, bare)) return text;
-                double scale = ov.Unit is { Length: > 0 } u ? Units.Scale(u) ?? 1.0 : 1.0;
-                if (Same(want, bare * scale)) return $"({text})*{Num(scale)}";
+                if (Translate(ov.Expression, ov.Unit) is { } text) return text;
             }
             catch (VaUntranslatableException ex)
             {
@@ -167,20 +187,35 @@ internal sealed class VaNetwork
             elements.Add(new Element(inst.InstanceName, kind, a, b, value));
         }
 
+        var laws = new List<Law>();
+        foreach (var law in template.Laws.Laws)
+        {
+            string written = $"{law.Name} = {law.Expression}" + (law.Unit is { Length: > 0 } lu ? $" {lu}" : "");
+            string why = "its value";
+            try
+            {
+                if (Translate(law.Expression, law.Unit) is { } text) { laws.Add(new Law(law.Name, written, text)); continue; }
+            }
+            catch (VaUntranslatableException ex) { why = ex.Message; }
+            catch (Exception) { /* refused below */ }
+            refusals.Add((field, $"the network's {written} uses {why}, which cannot be written as Verilog-A."));
+        }
+
         if (refusals.Count > before) return null;
         var variables = template.Variables
             .Select(v => new Variable(v.Name, v.Value, v.Rule,
                                       units.GetValueOrDefault(v.Name) is { Length: > 0 } u ? Units.BaseUnit(u) : null,
-                                      positive.Contains(v.Name)))
+                                      positive.Contains(v.Name))
+                              { Feeds = template.Laws.Coefficients.TryGetValue(v.Name, out var by) ? by[0] : null })
             .ToList();
-        return new VaNetwork(variables, elements, nets, ground);
+        return new VaNetwork(variables, laws, elements, nets, ground);
     }
 
     private static bool Same(double a, double b) => a == b || Math.Abs(a - b) <= 1e-12 * Math.Max(Math.Abs(a), Math.Abs(b));
 
     private static string Unquote(string? s) => (s ?? "").Trim().Trim('"');
 
-    /// <summary>The scaled copies, one statement each: <c>rg_N = rg*(N0/N)</c>. <paramref name="w0"/> is <c>W0</c> and
+    /// <summary>The scaled copies, one statement each, <c>rg_N = rg*(N0/N)</c>, then the laws over them. <paramref name="w0"/> is <c>W0</c> and
     /// <paramref name="dw"/> the width offset ΔW, each as a Verilog-A operand, metres.</summary>
     public IEnumerable<string> ScalingStatements(int n0, string w0, string dw = "0.0")
     {
@@ -199,6 +234,7 @@ internal sealed class VaNetwork
                 case PeripheryScaling.Fixed: break;
                 default: throw new InvalidOperationException($"no Verilog-A form for the scaling rule '{v.Rule}'.");
             }
+        foreach (var law in Laws) yield return $"{law.Name} = {law.Text};   // {Ascii(law.Expression)}";
     }
 
     /// <summary>The contributions, one or more per element, each with the element's name in a comment.</summary>

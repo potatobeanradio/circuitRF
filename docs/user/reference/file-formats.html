@@ -379,11 +379,11 @@ device, returning through ground. Series resistance in one also drops the bias v
 <tbody>
 <tr>
 <td><code>Schematic</code></td>
-<td>The network, a <code>.csch</code> with exactly six pins: 1, 2, 3 the extrinsic gate, drain and source, 4, 5, 6 the intrinsic ones. Its VAR block's variables are its element values.</td>
+<td>The network, a <code>.csch</code> with exactly six pins: 1, 2, 3 the extrinsic gate, drain and source, 4, 5, 6 the intrinsic ones. Its VAR block's variables are its element values. When it is a cell's schematic and the cell's <code>.ccell</code> declares any of the parameters <code>N</code>, <code>W</code>, <code>N0</code> and <code>W0</code>, those are the device's size, and a variable that reads one is a <a href="model-composer.html#network-laws">law</a>.</td>
 </tr>
 <tr>
 <td><code>Variables</code></td>
-<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code>, <code>perWidthPerFingerInverse</code>, <code>perWidth</code>, <code>perEffectivePeriphery</code> or <code>perEffectivePeripheryInverse</code>; <code>model scale</code> chooses them from several sizes) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value.</td>
+<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code>, <code>perWidthPerFingerInverse</code>, <code>perWidth</code>, <code>perEffectivePeriphery</code> or <code>perEffectivePeripheryInverse</code>; <code>model scale</code> chooses them from several sizes; only <code>fixed</code> for a variable a law reads) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value. A law has no entry: one left from before it was drawn is not read, and <code>model explain</code> says so.</td>
 </tr>
 <tr>
 <td><code>FlatnessBand</code></td>

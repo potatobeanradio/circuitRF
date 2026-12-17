@@ -106,18 +106,18 @@ public sealed class ModelComposerExampleAuthoring(ITestOutputHelper output)
 
     // ── The network, a cell ───────────────────────────────────────────────────
 
-    /// <summary>The stock network the document copied beside itself, made a cell of the workspace and named from there.</summary>
+    /// <summary>The stock network's cell beside the document, made a cell of the workspace and named from there.</summary>
     internal static void UseNetworkCell(string ws, string cmc)
     {
         string cellSch = Path.Combine(ws, Network, "schematic", Network + ".csch");
-        string beside = Path.Combine(Path.GetDirectoryName(cmc)!, "gan-two-shell.csch");
+        string beside = Path.Combine(Path.GetDirectoryName(cmc)!, "gan-two-shell");
         if (!File.Exists(cellSch))
         {
             CellCreate.Create(ws, Network, CellViews.Schematic);
-            var (model, _, _) = SchematicPersistence.LoadFromFile(beside);
+            var (model, _, _) = SchematicPersistence.LoadFromFile(Path.Combine(beside, "schematic", "gan-two-shell.csch"));
             File.WriteAllText(cellSch, SchematicPersistence.Serialize(model, Network));
         }
-        File.Delete(beside);
+        Directory.Delete(beside, recursive: true);
         var doc = CmcFile.Read(cmc);
         string relative = Path.GetRelativePath(Path.GetDirectoryName(cmc)!, cellSch).Replace('\\', '/');
         CmcFile.Write(cmc, CmcExtrinsic.With(doc, CmcExtrinsic.Network(doc) with { Schematic = relative }));

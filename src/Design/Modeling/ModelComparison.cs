@@ -158,8 +158,7 @@ public static partial class ModelComparison
             {
                 var program = ComposedCoreProgram.Compile(reference.Model, StepName);
                 c22Ref = ModelValidationReport.OutputCapacitance(reference, program, reference == a ? vgsA : vgsB, vds, t).C22;
-                drainRef = ComposedClassLoads.DrainTwoPort(ComposedNetworkTemplate.Build(reference.Model.Network), reference.N,
-                                                           reference.Model.BasePeriphery.Fingers, 1.0, f0, o.MaxHarmonic);
+                drainRef = reference.DrainTwoPort(f0, o.MaxHarmonic);
             }
             // Both with intrinsic access: where the other would put each class load itself — the one intrinsic comparison.
             C2[]? drainOther = null; double c22Other = double.NaN;
@@ -167,8 +166,7 @@ public static partial class ModelComparison
             {
                 var program = ComposedCoreProgram.Compile(other.Model, StepName);
                 c22Other = ModelValidationReport.OutputCapacitance(other, program, other == a ? vgsA : vgsB, vds, t).C22;
-                drainOther = ComposedClassLoads.DrainTwoPort(ComposedNetworkTemplate.Build(other.Model.Network), other.N,
-                                                             other.Model.BasePeriphery.Fingers, 1.0, f0, o.MaxHarmonic);
+                drainOther = other.DrainTwoPort(f0, o.MaxHarmonic);
             }
             foreach (var cls in o.Modes)
             {

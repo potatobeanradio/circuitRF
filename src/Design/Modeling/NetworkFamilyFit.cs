@@ -50,6 +50,7 @@ internal static class NetworkFamilyFit
         var b = joint.BaseSize!;
         var sizes = joint.Groups.Select(g => g.Size!).ToList();
         var v = joint.Variables;
+        var network = joint.Network;
         var terms = joint.FinalTerms;
         var settings = joint.Settings;
         var lines = new List<string>();
@@ -79,9 +80,10 @@ internal static class NetworkFamilyFit
             }
         }
 
-        // The variables whose rule the fit chooses: every free one, unless the rules are stated or this one's is.
+        // The variables whose rule the fit chooses: every free one, unless the rules are stated, this one's is, or it is
+        // a law's coefficient, whose scaling is the law.
         var chosen = settings.Rules == RuleChoice.Stated ? []
-            : Enumerable.Range(0, v.Free.Length).Where(j => !settings.StatedRules.Contains(v.Free[j].Name, StringComparer.Ordinal)).ToArray();
+            : Enumerable.Range(0, v.Free.Length).Where(j => !network.Sizing.IsCoefficient(v.Free[j].Name) && !settings.StatedRules.Contains(v.Free[j].Name, StringComparer.Ordinal)).ToArray();
 
         // 4's yardstick: each size's own fit carried to the others as model scale carries it, costed over every size.
         var carried = alone.Select(a => Carried(a.Size, a.Values, alone, stated, chosen, v, b)).ToList();
@@ -98,7 +100,12 @@ internal static class NetworkFamilyFit
         var starts = new List<Start>();
         if (alone.FirstOrDefault(a => a.Size.Same(b)) is { Values: not null } at) starts.Add(new Start($"the {b} size's own fit", at.Values, stated));
         if (alone.Count > 0)
-            starts.Add(new Start("the sizes' geometric mean under the stated rules", GeometricMean(alone.Select(a => (a.Size, a.Values)).ToList(), stated, v, b), stated));
+        {
+            var sized = alone.Select(a => (a.Size, a.Values)).ToList();
+            var mean = GeometricMean(sized, stated, v, b);
+            if (CoefficientCheck.FromSizes(network, v, sized) is { } split) foreach (var (k, x) in split) mean[k] = x;
+            starts.Add(new Start("the sizes' geometric mean under the stated rules", mean, stated));
+        }
         if (guard is { } gs && chosen.Length > 0) starts.Add(new Start(gs.Name + " carried", gs.Values, gs.Rules));
         if (starts.Count == 0) starts.Add(new Start("the document's values", v.Named(v.Compose(v.FreeStart)), stated));
 
@@ -149,6 +156,11 @@ internal static class NetworkFamilyFit
         // The rules, in model scale's words.
         foreach (var (variable, candidates) in best.Choices)
             lines.Add(RuleLine(v.Vars[variable].Name, stated[variable], resultRules[variable], candidates, sizes, b));
+
+        // MC-SIZE: what the network computes itself, beside the rules. The coefficients' errors are the report's own.
+        foreach (var law in network.Laws)
+            lines.Add($"{network.LawText(law.Name)} (as drawn)" +
+                      (law.Coefficients.Count == 0 ? "." : ": " + string.Join(", ", law.Coefficients.Select(c => $"{c} {G(resultValues[c])}")) + "."));
 
         // Which size the family fits worst: each one's own cost, at the family's network and cores.
         if (guard is not { } gw || gw.Cost >= best.Cost)

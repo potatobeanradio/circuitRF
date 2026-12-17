@@ -292,7 +292,7 @@ public static class ChargeFit
         if (toS) result = ChargeSFit.Refine(cmcPath, doc, data, intrinsic, result, current!, rc);
         rc?.ThrowIfCancellationRequested();
         CurrentFit.WriteArrays(cmcPath, CacheFolder, result.Record.Arrays, result.Arrays);
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return result;
     }
 

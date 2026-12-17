@@ -62,7 +62,7 @@ public sealed class MultiBiasNetworkFitTests(ITestOutputHelper output)
         // Flat de-embedded intrinsic elements at the fitted values: at the level the true network reaches on the same
         // noisy data.
         var fitted = NetworkFit.Apply(doc, r);
-        var network = SixPinNetwork.Load(Path.Combine(Path.GetDirectoryName(cmc)!, "gan-two-shell.csch"));
+        var network = SixPinNetwork.Load(Path.Combine(Path.GetDirectoryName(cmc)!, "gan-two-shell", "schematic", "gan-two-shell.csch"));
         double[] Flatness(IReadOnlyDictionary<string, double>? values) =>
             IntrinsicExtraction.Compute(SyntheticFetData.Set("bias", ReferencePlane.Device), data["bias"], PadDeembedding.None,
                                         network, values, band: null, notes: [])["Flatness"].RealValues;

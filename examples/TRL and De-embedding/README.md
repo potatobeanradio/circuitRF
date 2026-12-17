@@ -128,7 +128,7 @@ passive refuses it by name.
 `3 FET Deembed` places the 8-finger GaN device from the Model Composer example (`models/gan_4x125.cmodel`) twice, biased
 as there: −0.8 V on the gate and 8 V on the drain. Its model carries an extrinsic network (pad capacitances, lead
 inductances, access resistances) between its outer gate, drain and source and its intrinsic device. `GaN Extrinsic` is
-that network as a cell, and `Lab Extrinsic` measures it as a 6-port: ports 1 to 3 the outer gate, drain and source, and
+that network as a cell whose parameters are the device's size, and `Lab Extrinsic` places it with `N=8` and measures it as a 6-port: ports 1 to 3 the outer gate, drain and source, and
 4 to 6 the inner ones.
 
 On ports 1 and 2, a Deembed of that 6-port sits between the ports and the device, so the ports see the intrinsic device.
@@ -170,7 +170,7 @@ circuitrf sparam "Lab Thru/schematic/Lab Thru.csch" -o measurements/thru.s2p
 | `Launch B` | Fixture B: 12 mm of 60 Ω line, 0.12 pF shunt, 0.35 nH in series. Port 1 is the part's side |
 | `Line Standard` | 50 Ω line, a quarter wave at 4.5 GHz: 20° at 1 GHz and 160° at 8 GHz |
 | `DUT` | A five-section stepped-impedance low-pass filter, 20 Ω and 110 Ω sections, cut off near 5 GHz |
-| `GaN Extrinsic` | The FET's extrinsic network, its values the elaborated device's at 8 fingers |
+| `GaN Extrinsic` | The FET's extrinsic network: each value at the 4-finger device the model was built from (`Lg0`), and how it follows the size (`Lg = Lg0*N0/N`) |
 | `Lab Thru` | A then B: `measurements/thru.s2p`, 1 to 8 GHz, 141 points |
 | `Lab Reflect` | A into a short, and the same short into B: `measurements/reflect.s2p` |
 | `Lab Line` | A, the Line, then B: `measurements/line.s2p` |

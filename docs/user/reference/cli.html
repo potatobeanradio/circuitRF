@@ -1723,7 +1723,7 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <tbody>
 <tr>
 <td><code>new &lt;doc.cmc&gt; --kind active\|passive\|diode</code></td>
-<td>Creates the document. A diode document takes <code>DcIv</code> and <code>SParams</code>, anode on port 1 (<a href="model-composer.html#diode-models">Diode models</a>). Active: <code>--network</code> a stock network (<code>gan-two-shell</code>, <code>classic-shell</code>, <code>series-only</code>, copied beside the document) or a six-pin <code>.csch</code>; <code>--fingers N0 --unit-width W0</code> (<code>&quot;125 um&quot;</code>), the measured device's periphery.</td>
+<td>Creates the document. A diode document takes <code>DcIv</code> and <code>SParams</code>, anode on port 1 (<a href="model-composer.html#diode-models">Diode models</a>). Active: <code>--network</code> a stock network (<code>gan-two-shell</code>, <code>classic-shell</code>, <code>series-only</code>, made a cell beside the document) or a six-pin <code>.csch</code>; <code>--fingers N0 --unit-width W0</code> (<code>&quot;125 um&quot;</code>), the measured device's periphery.</td>
 </tr>
 <tr>
 <td><code>import &lt;doc.cmc&gt; &lt;source…&gt; --as &lt;kind&gt;</code></td>
@@ -1738,12 +1738,16 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <td><code>network</code>, <code>thermal</code>, <code>current</code>, <code>traps</code>, <code>charge</code>, <code>passive</code>, <code>diode</code>, or <code>all</code> — every step the document needs, in order. The document's own settings, with <code>--method</code> (the step's method: <code>MultiBias</code>, <code>ANN</code>, <code>Table</code>, <code>Equation</code>, a trap model — with no pulsed I–V, written with the <code>Shift</code> coupling), <code>--seed n</code> and, for a passive document, <code>--topology</code> written into them first. To change anything else, edit the step's <code>Settings</code> in the <code>.cmc</code> and fit again. Only DC I–V is needed: with no S data, <code>all</code> holds the network at its values and the charge step writes the capacitances typed in its <code>Settings.Typed</code> (zero when none are).</td>
 </tr>
 <tr>
+<td><code>laws &lt;doc.cmc&gt;</code></td>
+<td>Writes the network's named scaling rules as <a href="model-composer.html#network-laws">laws</a> in its schematic: <code>Ld</code> with <code>perFingerInverse</code> becomes <code>Ld = Ld0*N0/N</code>. The model is the same at every size and no step goes stale. <code>--make-cell</code> makes a loose <code>.csch</code> a cell first, which a law needs. Writes the <code>.cmc</code>, the <code>.csch</code> and its <code>.ccell</code>.</td>
+</tr>
+<tr>
 <td><code>check-charge &lt;doc.cmc&gt;</code></td>
 <td>Checks the fitted charges conserve charge. Also <code>&lt;design.cnl&gt; --device X1 --bias vgs,vds</code>, for any device in a netlist (<code>--region</code> adds the capacitance check over a rectangle). Exit <strong>3</strong> when the spurious DC at the gate is above <code>--threshold</code> (default 0.1 % of the fundamental gate current).</td>
 </tr>
 <tr>
 <td><code>explain &lt;doc.cmc&gt;</code></td>
-<td>The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error and whether it is poorly determined, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing.</td>
+<td>The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error, whether it is poorly determined and the formula it scales by, each law drawn in the network, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing.</td>
 </tr>
 <tr>
 <td><code>export &lt;doc.cmc&gt; -o &lt;out&gt;</code></td>

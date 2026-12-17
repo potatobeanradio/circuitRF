@@ -1044,7 +1044,7 @@ public sealed partial class Elaborator
             {
                 // Noise=no quiets the whole device: its core and every element of its extrinsic network.
                 inst = TakeNoiseSwitch(inst, childPath, out bool composedNoiseOff, out _);
-                var composed = ComposedFetCell(inst, childPath, currentScope, out var switches, out var loadedModel);
+                var composed = ComposedFetCell(inst, childPath, currentScope, netlist, out var switches, out var loadedModel);
                 NoteComposedSwitches(childPath, switches, loadedModel, netlist);
                 var portMap  = new Dictionary<string, string>(StringComparer.Ordinal);
                 for (int i = 0; i < composed.Ports.Count; i++)
@@ -2909,7 +2909,7 @@ public sealed partial class Elaborator
     /// loaded through the cache, its network scaled to <c>N</c> fingers (R-mc1-7), and the
     /// <c>ComposedCore</c> on <c>gi di si</c>. Every refusal names the instance.
     /// </summary>
-    private Cell ComposedFetCell(Instance inst, string childPath, Scope parentScope,
+    private Cell ComposedFetCell(Instance inst, string childPath, Scope parentScope, ElaboratedNetlist netlist,
                                  out ComposedSwitches switches, out LoadedComposedModel loaded)
     {
         string who = $"ComposedFET '{childPath}'";
@@ -3040,10 +3040,17 @@ public sealed partial class Elaborator
         // A thermal resistance that varies with the ambient is taken at the ambient the core is evaluated at.
         var t = loaded.Model.Temperature;
         double ambient = t.Mode == TemperatureMode.Range ? Math.Clamp(deviceC, t.Tmin, t.Tmax) : deviceC;
-        var cell = loaded.Network.Synthesize(
-            widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
-                              : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
-            n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio, loaded.WidthOffsetRatio);
+        Cell cell;
+        try
+        {
+            cell = loaded.Network.Synthesize(
+                widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
+                                  : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
+                n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio, loaded.WidthOffsetRatio);
+        }
+        catch (ParameterRefusalException ex) { throw new ParameterRefusalException($"'{childPath}': {ex.Message}"); }
+        foreach (string line in loaded.Network.SignChanges(n, loaded.N0, widthRatio))
+            netlist.AddWarningOnce($"composed-law:{file}:{line}", $"{childPath}: {line}.");
         _composedCells[key] = cell;
         return cell;
     }

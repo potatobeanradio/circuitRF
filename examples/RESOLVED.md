@@ -960,7 +960,8 @@ every trace of the three displays. All in under a second.
   opens with the order, and the refusal names the bench to run first (`src/Design/RESOLVED.md`).
 - **`ExampleWorkspacesTests`' file-reference gate** accepts a reference that a TRL analysis of the same example writes, as
   it already accepted one an EM setup writes.
-- **The extrinsic values are the elaborated device's at N=8**, read from `circuitrf elab`; the stored `GaNTwoShell` values
+- **The extrinsic values are the elaborated device's at N=8** (since 2026-12-16 `GaN Extrinsic` holds the model's base values and the laws
+  that scale them, and is placed with `N=8`: the same S-parameters to the last digit), read from `circuitrf elab`; the stored `GaNTwoShell` values
   are per finger and differ from the fitted Lg/Ld/Ls besides. The bias chokes are 10 µH, outside the Deembed; below 1 GHz
   they show in Cgs (10 fF at 0.5 GHz), which the README says.
 - **A unit of `m` on a variable-valued length is milli**, as documented (`reference units`): the first Line Standard was

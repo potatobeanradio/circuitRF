@@ -179,6 +179,14 @@ public static class CmodelFile
             }
         }
 
+        var sizeParameters = new List<string>();
+        if (net.TryGetProperty("SizeParameters", out var sp))
+        {
+            if (sp.ValueKind != JsonValueKind.Array || sp.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
+                throw new CmodelFormatException("Network.SizeParameters", "it is not a list of names.");
+            sizeParameters.AddRange(sp.EnumerateArray().Select(e => e.GetString()!));
+        }
+
         var coreObj = Obj(root, "Core");
         var symmetry = DrainSourceSymmetry.None;
         if (coreObj.TryGetProperty("Symmetry", out _))
@@ -253,7 +261,7 @@ public static class CmodelFile
             Temperature   = temperature,
             Thermal       = thermal,
             Traps         = traps,
-            Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling),
+            Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling) { SizeParameters = sizeParameters },
             Core          = new CoreConstituents(One("Id"), One("Ig"), One("Qg"), One("Qd"), idRf)
                             { Symmetry = symmetry, Dispersion = dispersion, Noise = noise },
             Extrapolation = extrapolation,
@@ -533,7 +541,10 @@ public static class CmodelFile
             if (!PeripheryScaling.IsKnown(r.Rule))
                 throw new CmodelFormatException($"Network.Scaling.{r.Variable}",
                     $"'{r.Rule}' is not a known scaling rule; the known rules are {string.Join(", ", PeripheryScaling.Known)}.");
-        var network = ComposedNetworkTemplate.Build(m.Network);
+        if (m.Network.SizeParameters.Count > 0 && m.FormatVersion < ComposedModel.SizedNetworkVersion)
+            throw new CmodelFormatException("Network.SizeParameters",
+                $"a network with size parameters is format {ComposedModel.SizedNetworkVersion}, and this model says {m.FormatVersion}.");
+        var network = ComposedNetworkTemplate.Build(m);
         if (m.Thermal is { } thermal)
         {
             // The names the synthesised cell gives the thermal network must not already mean something in the network.
@@ -1056,6 +1067,12 @@ public static class CmodelFile
             w.WriteStartObject("Scaling");
             foreach (var r in m.Network.Scaling) w.WriteString(r.Variable, r.Rule);
             w.WriteEndObject();
+            if (m.Network.SizeParameters.Count > 0)
+            {
+                w.WriteStartArray("SizeParameters");
+                foreach (string size in m.Network.SizeParameters) w.WriteStringValue(size);
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
 
             w.WriteStartObject("Core");

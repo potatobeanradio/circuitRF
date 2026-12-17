@@ -13,7 +13,22 @@
       "Rotation": "R0",
       "MirrorX": false,
       "Disable": "None",
-      "Parameters": [],
+      "Parameters": [
+        {
+          "Name": "N",
+          "Expression": "8",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "W",
+          "Expression": "125",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
       "CellRef": "../../GaN Extrinsic"
     },
     {

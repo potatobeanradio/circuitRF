@@ -172,7 +172,7 @@ passive refuses it by name.</p>
 <p><code>3 FET Deembed</code> places the 8-finger GaN device from the Model Composer example (<code>models/gan_4x125.cmodel</code>) twice, biased
 as there: −0.8 V on the gate and 8 V on the drain. Its model carries an extrinsic network (pad capacitances, lead
 inductances, access resistances) between its outer gate, drain and source and its intrinsic device. <code>GaN Extrinsic</code> is
-that network as a cell, and <code>Lab Extrinsic</code> measures it as a 6-port: ports 1 to 3 the outer gate, drain and source, and
+that network as a cell whose parameters are the device's size, and <code>Lab Extrinsic</code> places it with <code>N=8</code> and measures it as a 6-port: ports 1 to 3 the outer gate, drain and source, and
 4 to 6 the inner ones.</p>
 <p>On ports 1 and 2, a Deembed of that 6-port sits between the ports and the device, so the ports see the intrinsic device.
 The bias tees are outside the Deembed, so the DC current flows through it. On ports 3 and 4, the same device is measured
@@ -223,7 +223,7 @@ writes one. To make them again, run the bench and export S as Touchstone, or fro
 </tr>
 <tr>
 <td><code>GaN Extrinsic</code></td>
-<td>The FET's extrinsic network, its values the elaborated device's at 8 fingers</td>
+<td>The FET's extrinsic network: each value at the 4-finger device the model was built from (<code>Lg0</code>), and how it follows the size (<code>Lg = Lg0*N0/N</code>)</td>
 </tr>
 <tr>
 <td><code>Lab Thru</code></td>

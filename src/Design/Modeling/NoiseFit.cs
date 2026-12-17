@@ -342,7 +342,7 @@ public static class NoiseFit
     {
         if (measured.Count == 0) throw new ModelingException(StepName, "a bias has no noise data.");
         double[] hz = [.. measured.Select(m => m.Hz)];
-        bool canTg = ComposedNetworkTemplate.Build(model.Network).HasElement(ComposedNoise.GateResistorName);
+        bool canTg = ComposedNetworkTemplate.Build(model).HasElement(ComposedNoise.GateResistorName);
         const double T1 = 1.0, Step = 1000.0;
 
         Mat<Complex>[] Run(double? tg, double td, double? tgri, string tag) =>

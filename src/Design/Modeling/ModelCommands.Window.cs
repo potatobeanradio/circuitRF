@@ -124,7 +124,7 @@ public static partial class ModelCommands
         if (doc.Kind != CmcKind.Active) throw new ModelingException("Network", $"a {doc.Kind} document has no six-pin extrinsic network.");
         string folder = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         string full = Path.GetFullPath(Path.IsPathRooted(cschPath) ? cschPath : Path.Combine(folder, cschPath));
-        var network = SixPinNetwork.Load(full);
+        var network = SixPinNetwork.Load(full, DeviceSizes.Base(doc));
         var settings = network.DefaultSettings(Path.GetRelativePath(folder, full).Replace('\\', '/'));
         return CmcExtrinsic.With(doc, settings with { FlatnessBand = CmcExtrinsic.Network(doc).FlatnessBand });
     }

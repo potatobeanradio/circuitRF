@@ -13,13 +13,17 @@ namespace CircuitRF.Core.Devices.Composed;
 /// </summary>
 public sealed record ComposedModel
 {
-    /// <summary>The newest <see cref="FormatVersion"/> this build reads and the one it writes.</summary>
-    public const int CurrentFormatVersion = 1;
+    /// <summary>The newest <see cref="FormatVersion"/> this build reads.</summary>
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>The version a network with size parameters needs: a reader of version 1 ignores them, and would use the base
+    /// size's values at every size. Every other model is still written as version 1.</summary>
+    public const int SizedNetworkVersion = 2;
 
     /// <summary>The only <see cref="Kind"/> there is so far: a three-terminal FET.</summary>
     public const string FetKind = "Fet";
 
-    public int    FormatVersion { get; init; } = CurrentFormatVersion;
+    public int    FormatVersion { get; init; } = 1;
     public string Kind          { get; init; } = FetKind;
 
     /// <summary>Always <c>G D S</c> for a FET: pins 1, 2 and 3 of the symbol, in that order.</summary>
@@ -120,7 +124,12 @@ public sealed record ThermalPole(double Rth, double Cth);
 /// pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its variables'
 /// values; plus the scaling rule of each variable that is not <c>fixed</c> (D9).
 /// </summary>
-public sealed record ExtrinsicNetwork(string Netlist, IReadOnlyList<ScalingRule> Scaling);
+public sealed record ExtrinsicNetwork(string Netlist, IReadOnlyList<ScalingRule> Scaling)
+{
+    /// <summary>The define block's parameters that are the device's size (<see cref="NetworkSize"/>), supplied where the model
+    /// is placed. Stated, never inferred: a network may have an ordinary value called <c>N</c>.</summary>
+    public IReadOnlyList<string> SizeParameters { get; init; } = [];
+}
 
 /// <summary>One network variable's periphery rule, by name (<see cref="PeripheryScaling"/>).</summary>
 public sealed record ScalingRule(string Variable, string Rule);

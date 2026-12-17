@@ -9,7 +9,7 @@
              x:Class="CircuitRF.Ui.Views.ModelComposer.NetworkPanelView"
              x:DataType="mc:ModelComposerViewModel">
     <Border Classes="pane">
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Classes="panelhdr" Text="{Binding NetworkName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -21,6 +21,9 @@
                     </Button>
                     <Button Classes="tool" Command="{Binding EditNetworkCommand}" IsVisible="{Binding IsActive}" ToolTip.Tip="Edit in the schematic editor">
                         <mi:MaterialIcon Kind="PencilOutline" Width="16" Height="16"/>
+                    </Button>
+                    <Button Classes="tool" Command="{Binding WriteRulesAsLawsCommand}" IsVisible="{Binding IsActive}" ToolTip.Tip="Write the scaling rules as laws in the schematic">
+                        <mi:MaterialIcon Kind="FunctionVariant" Width="16" Height="16"/>
                     </Button>
                     <Border Classes="rule"/>
                     <Button Classes="tool" Command="{Binding CopyNetworkCommand}" ToolTip.Tip="Copy (⌘C)">
@@ -40,6 +43,12 @@
                                  ShowGrid="False" FitOnResize="True" DragDrop.AllowDrop="False" Focusable="True"/>
             <SelectableTextBlock Grid.Row="2" Classes="warn" Text="{Binding NetworkRefusal}"
                        IsVisible="{Binding NetworkRefusal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto"
+                  IsVisible="{Binding NetworkNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <SelectableTextBlock Classes="warn" Text="{Binding NetworkNote}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Set Defaults" Command="{Binding SetNetworkDefaultsCommand}" IsVisible="{Binding NetworkDefaultsDiffer}"
+                        Margin="6,0,0,0" FontSize="11" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Set the cell's defaults to the base periphery"/>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

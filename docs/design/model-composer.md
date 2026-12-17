@@ -315,6 +315,26 @@ under a shared law. Two rules whose factors coincide at every measured size (siz
 them. A variable with a non-positive value at any size, missing from a size, or tied to another is left alone and said
 so. A best rule above 25 % RMS is reported as not explaining the variable. Export again to use the rules.
 
+**Laws drawn in the network (MC-SIZE).** A named rule is one factor on a whole value; a value that is a fixed part plus a
+scaled part follows none. The network cell may therefore take the device's size as cell parameters, `N`, `W`, `N0`, `W0`
+(`NetworkSize`), declared in its `.ccell`, and a variable whose expression reaches one of them is a **law**
+(`NetworkLaws.Of`, used by the composer and by the `.cmodel` reader alike). Declaration decides: a `N` drawn in the schematic
+with no such parameter is an ordinary variable. A law is computed, never fitted, locked, tied or ruled; the variables it reads are
+its coefficients, whose only rule is `fixed`, since a rule on top would scale them twice. Everything else keeps the named rules.
+
+- `PinNetwork.AtSize` is the one function that gives a network at a size, rules and laws both; `ComposedNetworkTemplate`
+  is its counterpart for a `.cmodel`, and the order there is: size, ruled values, laws in dependency order, elements.
+- The `.cmodel` carries the network as drawn with `Network.SizeParameters` and is then format 2, so an older reader refuses it
+  instead of reading every law at the base size. A network without size parameters writes format 1, byte for byte as before.
+- A fit at one size tests whether its data can separate the free coefficients of each law at that size
+  (`CoefficientCheck`), before any solve, and names the pair and what would separate them.
+- The family fit leaves coefficients out of the rule choice, and starts them from the sizes' own fitted values of the law.
+  How well the split comes back depends on the rules around it: on the synthetic switch family, a fixed and a per-finger part
+  of a lead return within 0.2 % from 2, 4 and 8 fingers of one width, but 9 to 15 % low from 2, 4 and 16, where one drain-source pad
+  capacitance was given `fixed` instead of `perFinger`; with the rules stated, 2, 4 and 8 fingers of mixed width are within 0.2 % too.
+- `NetworkLawRewrite` (`model laws`, the panel's *fx*) writes the rules as laws and checks every element value before and after, at the base
+  size and away from it, before it keeps the files.
+
 **The multiplier.** `m` identical devices in parallel multiplies every admittance by `m`. Inductors and
 mutuals are branch elements, which the device multiplier refuses, so their values (`L`, `M`) are divided
 by `m` instead; every other element, and the core, carries `m` and the engine's multiplier applies it.

@@ -118,14 +118,16 @@ public static class CmodelExport
         foreach (var (k, v) in current.Arrays) arrays[k] = v;
         foreach (var (k, v) in charge.Arrays) arrays[k] = v;
 
+        var network = Network(cmcDir, doc);
         var model = new ComposedModel
         {
+            FormatVersion = network.SizeParameters.Count > 0 ? ComposedModel.SizedNetworkVersion : 1,
             BasePeriphery = periphery,
             Temperature = temperature,
             Thermal = thermal,
             // Under a shift coupling the current step's record carries no block: Id₀ is trap-free, the strengths the trap step's.
             Traps = r.Traps ?? TrapFit.ShiftBlock(doc),
-            Network = Network(cmcDir, doc),
+            Network = network,
             Core = new CoreConstituents(r.Id, r.Ig, charge.Record.Qg, charge.Record.Qd, r.IdRF)
             {
                 Symmetry = current.Settings.Symmetry,
@@ -154,17 +156,17 @@ public static class CmodelExport
               $"the original's, or run the {step} step again.");
 
     /// <summary>The network block as <c>model.json</c> carries it: the six-pin define block at the values in use, and every
-    /// variable's rule that is not <c>fixed</c>. No network: each pin joined to its intrinsic one through 1 µΩ.</summary>
+    /// variable's rule that is not <c>fixed</c>; a network with size parameters as drawn, its laws in it. No network: each pin joined to its intrinsic one through 1 µΩ.</summary>
     internal static ExtrinsicNetwork Network(string cmcDir, CmcDocument doc)
     {
         var n = CmcExtrinsic.Network(doc);
         if (n.Schematic is null) return new ExtrinsicNetwork(ChargeFit.IntrinsicNetwork, []);
-        var net = SixPinNetwork.Load(DataImport.ResolveSource(cmcDir, n.Schematic));
+        var net = SixPinNetwork.Of(cmcDir, doc)!;
         var rules = net.Variables
             .Select(v => new ScalingRule(v.Name, n.Variables.GetValueOrDefault(v.Name)?.Scaling ?? PeripheryScaling.Fixed))
             .Where(s => s.Rule != PeripheryScaling.Fixed)
             .ToList();
-        return new ExtrinsicNetwork(net.DefineBlock(NetworkName, n.Values), rules);
+        return new ExtrinsicNetwork(net.DefineBlock(NetworkName, n.Values), rules) { SizeParameters = net.SizeParameters };
     }
 
     /// <summary>The symbol as the <c>.cmodel</c> names it — a <c>.csym</c> relative to the model's folder — or a refusal.</summary>

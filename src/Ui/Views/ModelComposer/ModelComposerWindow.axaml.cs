@@ -193,6 +193,8 @@ public partial class ModelComposerWindow : Window, ICrfDocumentWindow
         vm.AskSaveChanges = question => new SaveChangesDialog(question, saveLabel: "Save", dontSaveLabel: "Don't Save",
                                                               cancelLabel: "Cancel", title: "Unsaved Changes")
                                         .ShowDialog<SaveChangesResult>(this);
+        vm.AskMakeCell = file => TextConfirmDialog.AskAsync(this, "Write Rules as Laws", "Make the network a cell?",
+            $"{file} is a loose schematic. A law reads the device's size, which a cell declares.\n\nThe cell is made beside it, and the file is left as it is.", "Make Cell");
         vm.ShowImporter = importer => new ModelImportDialog(importer).ShowDialog<CmcDataSet?>(this);
         vm.NetworkCopySink = async model =>
         {

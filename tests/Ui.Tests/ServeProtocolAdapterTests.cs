@@ -1042,6 +1042,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["model/report"]       = ["path"],
             ["model/compare"]      = ["path"],
             ["model/scale"]        = ["path"],
+            ["model/laws"]        = ["path"],
             ["model/sweep"]        = ["path"],
             // brief-pcd-7 R-pcd7-5: the `pcell` verb's nouns. `new` takes a workspace and a name, `import` the package.
             ["pcell/new"]          = ["workspace", "name"],

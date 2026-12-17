@@ -85,12 +85,22 @@ public sealed partial class NetworkValueRow : ObservableObject
     private readonly Action<NetworkValueRow, string, string> _commit;
     private bool _loading;
 
-    public NetworkValueRow(string name, NetworkElementKind kind, Action<NetworkValueRow, string, string> commit)
+    public NetworkValueRow(string name, NetworkElementKind kind, Action<NetworkValueRow, string, string> commit, string? law = null)
     {
         Name = name;
         Kind = kind;
+        Law = law ?? "";
         _commit = commit;
     }
+
+    /// <summary>The expression the network computes this value from, or empty: such a row shows it and is not edited here.</summary>
+    public string Law { get; }
+    public bool IsLaw => Law.Length > 0;
+
+    /// <summary>The rules the cell offers: every one, or <c>fixed</c> alone for a law's coefficient — and the rule it states,
+    /// when that is another, so it can be read and changed.</summary>
+    public IReadOnlyList<string> Rules { get => _rules; set => SetProperty(ref _rules, value); }
+    private IReadOnlyList<string> _rules = CircuitRF.Core.Devices.Composed.PeripheryScaling.Known;
 
     public string Name { get; }
     public NetworkElementKind Kind { get; }

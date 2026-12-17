@@ -193,10 +193,11 @@ internal static class ChargeSFit
         string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         var pads = PadDeembedding.Load(CmcExtrinsic.Pads(doc), dir);
         var net = CmcExtrinsic.Network(doc);
-        var network = net.Schematic is null ? null : SixPinNetwork.Load(DataImport.ResolveSource(dir, net.Schematic));
-        var values = net.Values;
+        var network = SixPinNetwork.Of(dir, doc);
+        var resolved = network?.Values(net.Values);
+        var values = network is { SizeParameters.Count: > 0 } ? resolved! : net.Values;
         // MC-FAM R-mcfam-6: over several sizes each point is the base core, times its periphery ratio, inside the network
-        // scaled to its size by the rules — the held-out size's points arrive Excluded and train nothing.
+        // taken to its size — the held-out size's points arrive Excluded and train nothing.
         var baseSize = DeviceSizes.Base(doc);
         var rules = DeviceSizes.Rules(net);
         var zero = Constituent.Equation("0", ChargeFit.VoltageInputs);
@@ -226,7 +227,7 @@ internal static class ChargeSFit
                     string key = string.Join(",", f.Select(x => x.ToString("R", CultureInfo.InvariantCulture)))
                                + (atBase ? "" : " @" + sizes[p].Key);
                     if (!blocks.TryGetValue(key, out nb))
-                        blocks[key] = nb = network.Blocks(f, atBase ? values : DeviceSizes.Scaled(values, rules, sizes[p], baseSize!), rc);
+                        blocks[key] = nb = network.Blocks(f, atBase ? values : network.AtSize(resolved!, rules, sizes[p]), rc);
                 }
                 if (ex[p] != 0 || !double.IsFinite(vgs[p]) || !double.IsFinite(vds[p])) continue;
                 bool image = exchange && vds[p] < 0;

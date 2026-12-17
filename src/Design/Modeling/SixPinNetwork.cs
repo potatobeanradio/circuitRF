@@ -40,7 +40,54 @@ public sealed class SixPinNetwork : PinNetwork
 
     /// <summary>Reads and checks a six-pin network (R-mc4-2): a wrong pin count, or a duplicated or missing number, is a
     /// refusal listing the pins found.</summary>
-    public static SixPinNetwork Load(string cschPath) => new(Read(cschPath, 6, Role));
+    /// <param name="baseSize">The document's base periphery, which a sized network's values are read at; null takes its cell's
+    /// own defaults.</param>
+    public static SixPinNetwork Load(string cschPath, DeviceSize? baseSize = null) => new(Read(cschPath, 6, Role, sized: true, baseSize));
+
+    /// <summary>The network of <paramref name="doc"/> at its base periphery, with what the document says about it checked
+    /// (<see cref="Check"/>); null when it names none. Paths are relative to <paramref name="cmcDir"/>.</summary>
+    public static SixPinNetwork? Of(string cmcDir, CmcDocument doc)
+    {
+        var n = CmcExtrinsic.Network(doc);
+        if (n.Schematic is null) return null;
+        var network = Load(DataImport.ResolveSource(cmcDir, n.Schematic), DeviceSizes.Base(doc));
+        network.Check(n);
+        return network;
+    }
+
+    /// <summary>
+    /// Refuses what a document cannot say about a network with laws. A coefficient's scaling is its law, so a rule of its own
+    /// would apply the size twice, in silence; a tie between a coefficient and a value that takes a rule would make one of
+    /// them follow the size both ways, and a law is computed, so nothing is tied to it.
+    /// </summary>
+    public void Check(NetworkSettings n)
+    {
+        if (SizeParameters.Count == 0) return;
+        foreach (var v in Variables)
+        {
+            if (!n.Variables.TryGetValue(v.Name, out var s)) continue;
+            if (RuleRefusal(v.Name, s.Scaling) is { } why) throw new ModelingException($"Network.Variables.{v.Name}.Scaling", why);
+            if (s.Tie is { } tie && TieRefusal(v.Name, tie.To) is { } no) throw new ModelingException($"Network.Variables.{v.Name}.Tie", no);
+        }
+    }
+
+    /// <summary>Why <paramref name="name"/> cannot take the rule <paramref name="rule"/>, or null.</summary>
+    public string? RuleRefusal(string name, string? rule) =>
+        rule is null or PeripheryScaling.Fixed || !Sizing.Coefficients.TryGetValue(name, out var laws) ? null
+        : $"{name} is a coefficient of {string.Join(" and ", laws)}, which already scales it with the size; the rule {rule} would apply the size twice. Set it to {PeripheryScaling.Fixed}.";
+
+    /// <summary>Why <paramref name="name"/> cannot be tied to <paramref name="to"/>, or null.</summary>
+    public string? TieRefusal(string name, string to)
+    {
+        if (Laws.FirstOrDefault(l => l.Name == to) is { } law)
+            return $"{to} is computed, {to} = {law.Text}; tie {name} to one of its coefficients instead.";
+        if (Sizing.IsCoefficient(name) == Sizing.IsCoefficient(to)) return null;
+        var (coefficient, other) = Sizing.IsCoefficient(name) ? (name, to) : (to, name);
+        return $"{coefficient} is a coefficient of {Sizing.Coefficients[coefficient][0]}, and {other} follows the size by a rule; a tie between them would not hold from one size to the next.";
+    }
+
+    /// <summary>The laws a document still states settings for, from before they were drawn as laws. They are not read.</summary>
+    public IReadOnlyList<string> StatedLaws(NetworkSettings n) => [.. Laws.Select(l => l.Name).Where(n.Variables.ContainsKey)];
 
     /// <summary><see cref="Load"/> for a schematic held as text — a pasted selection before it is written anywhere
     /// (MC-14 R-mc14-8). <paramref name="name"/> stands in for its path in a refusal.</summary>

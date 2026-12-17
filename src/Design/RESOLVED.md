@@ -34898,3 +34898,19 @@ The examples were changed with it. The 8-finger Model Composer benches move by 0
 the old leads: unchanged it lost 2 dB, so `LMI` went from 0.60 to 0.68 nH and `LMO` from 0.932 to 0.975 nH, which restores 48.6 dBm and 53 % PAE at 34 dBm. In the TRL example
 the raw 8-finger device's Cgs no longer bends with frequency, it only reads low, so the test shows the bending on Cgd. `TrapThermalHbConvergenceTests` compares with the retired ampere norm on this model, which no longer converges at one point with
 the new leads, so it holds them fixed; the norm in use converges with either.
+
+## A network takes the device's size as cell parameters: what the work turned up (2026-12-16)
+
+`docs/design/model-composer.md` §4.3 describes the feature. Found on the way:
+
+- **The unit width did not reach every reader.** harmonicaRF's class loads, the validation report's drain two-port and the model comparison built the network at the
+  placed finger count but at the base unit width, so a width rule was ignored there for a device of another `W`. They pass the width ratio and the width offset now
+  (`ComposedClassLoads.DrainTwoPort`).
+- **A law over a unit-bearing name states no unit of its own.** `Ld = Ld0*N0/N` is in henries through `Ld0`, but a name that only refers to one with a unit does not
+  count as carrying it, so an element field with a unit of its own (`R = rg` in ohms, milliohms) scales the law again. `NetworkLawRewrite` gives the law the unit when
+  a field like that reads it, and compares every element value before and after at two sizes: a lost unit is otherwise a factor of 1000 with no message.
+- **That comparison must run away from the base size.** At the base every rule is 1, and a plain network that was not being scaled at all passed there.
+- **The stored value of a name that becomes a law must not win.** An override by name replaced the drawn expression with its number, so the law read as a constant. Laws
+  are left out of the overrides, and `model explain` names a setting the document still holds for one.
+- **A chosen rule can hide a law.** In the family fit the split of a lead into a fixed and a per-finger part came back 6 to 15 % off when a pad capacitance took `fixed`
+  instead of `perFinger`, though the cost favoured it by 9 %. Not the fit of the law: with the rules stated it is within 0.2 % on the same data.

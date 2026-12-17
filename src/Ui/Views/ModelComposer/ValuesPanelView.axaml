@@ -3,7 +3,10 @@
      undo step — and numbers form one right-aligned column.
 
      NAME IS THE ONE COLUMN THAT STRETCHES (owner, review 2): every other column is fixed and flush right, so widening the
-     panel shows more of a long name and nothing else moves. Narrower than the columns, the table scrolls sideways. -->
+     panel shows more of a long name and nothing else moves. Narrower than the columns, the table scrolls sideways.
+
+     A value the network computes from the device's size shows its expression in place of the cells, which it has none of;
+     the pencil opens the schematic it is drawn in. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="using:CircuitRF.Ui.ModelComposer"
@@ -32,16 +35,24 @@
                         <Grid ColumnDefinitions="*,74,28,64,64,60,116,56,14">
                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
-                            <ctl:InlineEditText Grid.Column="1" Text="{Binding Value, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
+                            <ctl:InlineEditText Grid.Column="1" Text="{Binding Value, Mode=TwoWay}" HorizontalContentAlignment="Right" IsVisible="{Binding !IsLaw}"/>
                             <!-- The box alone, 20 px, standing 8 px off the value column: the column is the box and its gap. -->
                             <CheckBox Grid.Column="2" IsChecked="{Binding Lock}" HorizontalAlignment="Left" Margin="8,0,0,0"
-                                      Width="20" MinWidth="0" Padding="0"/>
-                            <ctl:InlineEditText Grid.Column="3" Text="{Binding Min, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
-                            <ctl:InlineEditText Grid.Column="4" Text="{Binding Max, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
-                            <ctl:InlineEditText Grid.Column="5" Text="{Binding Tie, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
-                            <ComboBox Grid.Column="6" ItemsSource="{Binding $parent[ListBox].((mc:ModelComposerViewModel)DataContext).ScalingRules}"
+                                      Width="20" MinWidth="0" Padding="0" IsVisible="{Binding !IsLaw}"/>
+                            <ctl:InlineEditText Grid.Column="3" Text="{Binding Min, Mode=TwoWay}" HorizontalContentAlignment="Right" IsVisible="{Binding !IsLaw}"/>
+                            <ctl:InlineEditText Grid.Column="4" Text="{Binding Max, Mode=TwoWay}" HorizontalContentAlignment="Right" IsVisible="{Binding !IsLaw}"/>
+                            <ctl:InlineEditText Grid.Column="5" Text="{Binding Tie, Mode=TwoWay}" HorizontalContentAlignment="Right" IsVisible="{Binding !IsLaw}"/>
+                            <ComboBox Grid.Column="6" ItemsSource="{Binding Rules}"
                                       SelectedItem="{Binding Scaling}" FontSize="11" MinHeight="0" Padding="4,0"
-                                      HorizontalAlignment="Stretch" Margin="6,0,2,0"/>
+                                      HorizontalAlignment="Stretch" Margin="6,0,2,0" IsVisible="{Binding !IsLaw}"/>
+                            <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsLaw}"/>
+                            <Button Grid.Column="2" Classes="tool" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="2" IsVisible="{Binding IsLaw}"
+                                    ToolTip.Tip="Edit in the schematic editor"
+                                    Command="{Binding $parent[ListBox].((mc:ModelComposerViewModel)DataContext).EditNetworkCommand}">
+                                <mi:MaterialIcon Kind="PencilOutline" Width="13" Height="13"/>
+                            </Button>
+                            <SelectableTextBlock Grid.Column="3" Grid.ColumnSpan="5" Text="{Binding Law}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Law}" IsVisible="{Binding IsLaw}"/>
                             <SelectableTextBlock Grid.Column="7" Text="{Binding Error}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             <mi:MaterialIcon Grid.Column="8" Kind="AlertCircleOutline" Width="12" Height="12"
                                              Foreground="{DynamicResource CrfWarningBrush}"

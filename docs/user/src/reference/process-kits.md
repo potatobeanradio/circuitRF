@@ -458,6 +458,10 @@ it at a few sizes. A family is one model, fitted at one size and scaled to the r
    | `perEffectivePeriphery` | `N·(W + ΔW)/(N0·(W0 + ΔW))` | as the core, with its width offset |
    | `perEffectivePeripheryInverse` | `N0·(W0 + ΔW)/(N·(W + ΔW))` | source and drain resistances with a width offset |
 
+   A value that is a fixed part plus a scaled one (a lead of a fixed length feeding fingers in parallel) follows none of
+   these. Draw it as a [law](model-composer.html#network-laws) in the network's cell, `Ld = Lfix + Lf*N0/N`, and fit the sizes
+   in one document: `model scale` leaves a law and the values it reads alone.
+
    Run it with `dryRun=true` first and read each line: the rule, its RMS error across the sizes, the next
    best, and any rules the sizes cannot tell apart. Then export the base size again.
 3. **Validate the family at every other size:** `model noun=validate path=fits/fet-2x50.cmc

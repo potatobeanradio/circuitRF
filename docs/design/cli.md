@@ -4651,6 +4651,13 @@ nothing else; the model is exported again by `export`. Every document must be Ac
 network; two documents of one size are a refusal naming both. Over MCP it is the `model` tool's `scale` mode. Gate:
 `Pk6TransistorFamiliesTests`.
 
+### 31.5b `laws`: the rules written as laws (MC-SIZE R-mcsize-6)
+
+`model laws <doc.cmc> [--make-cell]` calls `NetworkLawRewrite.RunFile` (`src/Design/Modeling`), the function the Network panel's
+*fx* button calls. One line per law, one per rule that stays a rule, and one per other document on the same network cell; the
+files written follow. A loose `.csch` is a refusal naming the choice the window asks for, which `--make-cell` answers. Any refusal leaves
+every file as it was. Over MCP it is the `model` tool's `laws` mode. Gate: `NetworkLawTests`.
+
 ### 31.6 The gate
 
 `tests/Ui.Tests/ModelComposer/`: `ModelCliVerbTests` (the verb as a process against the in-process functions, byte for

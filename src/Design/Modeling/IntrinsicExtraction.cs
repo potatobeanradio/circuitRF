@@ -59,7 +59,7 @@ public sealed class IntrinsicExtraction
         var netSettings = CmcExtrinsic.Network(doc);
         var pads = PadDeembedding.Load(padsSettings, dir);
         string? netPath = netSettings.Schematic is null ? null : DataImport.ResolveSource(dir, netSettings.Schematic);
-        SixPinNetwork? network = netPath is null ? null : SixPinNetwork.Load(netPath);
+        SixPinNetwork? network = SixPinNetwork.Of(dir, doc);
         // The document's own values (a typed or fitted Value, MC-5) first, then the caller's trial point over them.
         var docValues = netSettings.Values;
         if (values is not null || docValues.Count > 0)
@@ -69,8 +69,11 @@ public sealed class IntrinsicExtraction
             values = merged;
         }
         var resolved = network?.Values(values);
+        // A network with size parameters is solved at its own values alone: the document may still state one for a variable
+        // since drawn as a law.
+        if (network is { SizeParameters.Count: > 0 }) values = resolved;
 
-        string shared = SharedKey(dir, padsSettings, netPath, resolved, netSettings.FlatnessBand);
+        string shared = SharedKey(dir, padsSettings, netPath, resolved, netSettings.FlatnessBand) + network?.SizingKey;
         // MC-FAM R-mcfam-2: a document over several sizes de-embeds each point through the network at its own size, so the
         // rules are part of what an entry depends on. A one-size document's key is what it always was.
         var baseSize = DeviceSizes.Base(doc);
@@ -129,7 +132,7 @@ public sealed class IntrinsicExtraction
 
     /// <summary>
     /// One set of a document over several sizes: its points grouped by size, each group de-embedded through the network at its
-    /// size (each variable times its rule's factor) and its periphery quantities divided by the group's periphery ratio; then
+    /// size (<see cref="PinNetwork.AtSize"/>) and its periphery quantities divided by the group's periphery ratio; then
     /// the groups put back in the set's point order, with each point's ratio, fingers and unit width as cubes.
     /// </summary>
     internal static DataSet ComputeSized(CmcDocument doc, CmcDataSet set, NormalisedData data, PadDeembedding pads, SixPinNetwork? network,
@@ -148,7 +151,7 @@ public sealed class IntrinsicExtraction
         var parts = new List<(int[] Index, DataSet Ds)>();
         foreach (var (size, index) in groups)
         {
-            var values = resolved is null ? null : DeviceSizes.Scaled(resolved, rules, size, baseSize);
+            var values = resolved is null ? null : network!.AtSize(resolved, rules, size);
             // The blocks are shared between sets on one axis AT ONE SIZE: the network differs from size to size.
             var sizeBlocks = size.Same(baseSize) ? blocks : null;
             var sub = index.Length == data.Count ? data : Subset(data, index);

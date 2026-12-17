@@ -26,6 +26,7 @@ using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Design.Circuit;
 using CircuitRF.Engine;
+using CircuitRF.Engine.Modeling;
 using RfCore.Data;
 using RfCore.Loadpull;
 
@@ -477,6 +478,16 @@ public static class ModelValidation
         /// <summary>The unit width placed, metres, or null when it is the model's own W0.</summary>
         public double? W => (At?.UnitWidth ?? (Doc.BasePeriphery is { } bp ? CmodelFile.UnitWidthMetres(bp.UnitWidth) : null)) is { } w
                             && CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) is { } w0 && Math.Abs(w / w0 - 1) > 1e-12 ? w : null;
+        /// <summary>The unit width placed over the model's W0.</summary>
+        public double WidthRatio => W is { } w ? w / CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth)!.Value : 1.0;
+
+        /// <summary>The model's width offset over its unit width, ΔW / W0.</summary>
+        public double OffsetRatio => Model.BasePeriphery.WidthOffset is null ? 0.0
+            : Model.BasePeriphery.WidthOffsetMetres / (CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) ?? double.NaN);
+
+        /// <summary>The composed model's network as the drain-side two-port, at the size placed.</summary>
+        public C2[] DrainTwoPort(double f0, int maxHarmonic) => CircuitRF.Harmonica.ComposedClassLoads.DrainTwoPort(
+            ComposedNetworkTemplate.Build(Model), N, Model.BasePeriphery.Fingers, 1.0, f0, maxHarmonic, WidthRatio, OffsetRatio);
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;
         public IntrinsicResult Intrinsic => _intrinsic ??= new IntrinsicExtraction(CmcPath).Run(Doc, Data, rc: Rc);
