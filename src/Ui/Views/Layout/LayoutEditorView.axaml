@@ -611,7 +611,7 @@
                              moves when the row does not wrap. -->
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="Layer:" VerticalAlignment="Center" FontSize="11" Margin="4,0,0,0"/>
-                            <ComboBox ItemsSource="{Binding ActiveViewModel.AvailableLayers}"
+                            <ComboBox x:Name="LayerCombo" ItemsSource="{Binding ActiveViewModel.AvailableLayers}"
                                       SelectedItem="{Binding ActiveViewModel.CurrentLayerItem, Mode=TwoWay}"
                                       FontSize="11" Padding="6,2" MinHeight="0" VerticalContentAlignment="Center"
                                       VerticalAlignment="Center"

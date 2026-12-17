@@ -6200,3 +6200,12 @@ The load-point labels are chrome and could not be fixed by a bleed, since a box 
 rim hangs half a box past it. `SmithChartChrome.DrawLoadLabels` slides each box sideways to fit inside the
 square, and flips it to the other side of its point when it would leave at the top or bottom. Obstacle
 avoidance runs from the slid position. A point zoomed or panned out of view keeps its label beside it.
+
+## A chip placed on a board drew in the board's colours (2026-12-17)
+
+`DrawInstances` coloured a placed cell's compiled geometry by looking each `LayerKey` up in the HOST's layer table. A chip
+(`ChipCells`: a cell of another technology whose metal means something else) shares layer numbers with the board, so its metal 1
+took Top Copper's colour, its metal 2 Bottom Copper's and its resistor Soldermask Bottom's. A chip now draws in its own
+technology's layer table (`ChipCells.OwnTechnologyOfChip`, cached with the view like `IsChip`), its fill patterns too. A module of
+the board's own technology, and every generated cell, still draws in the board's. Its layers' visibility is its own technology's:
+the board's layer list does not hide a chip's layers.

@@ -43713,3 +43713,16 @@ Gate: `MultiWorkspaceShellTests.AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive`.
   symmetry plane is drawn across the model, so it is redrawn at the rebuilt model's extent.
 
 Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`, which draw the overlay between every step from the drag to the adopted scene.
+
+## Layout: a double-click on a bond wire pushed into the cell under it; the Layer combo blanked after Pop Out (2026-12-17)
+
+- Avalonia raises `DoubleTapped` after the second press however that press was handled, so a double-click that the wire overlay
+  took to select a whole wire also reached `LayoutCanvas.OnDoubleTapped`, which pushed into the instance under the wire (a die
+  the wire bonds to). The canvas now remembers when the overlay took the press for something it hit (`_overlayTookPress`) and
+  leaves the double-tap to it.
+- After a Push In or Pop Out the toolbar Layer combo's `SelectedItem` binding reached the new frame before its `ItemsSource` did,
+  so the frame's item was checked against the other frame's list, cleared, and the two-way binding wrote the blank into the
+  frame returned to. The view now reasserts the frame's layer after the move (`LayoutEditorViewModel.ReassertCurrentLayer`,
+  posted from `OnActiveViewModelChangedForNav`). The same trap as the ComboBox note in `src/Ui/CLAUDE.md`.
+- 3D view: a port taken from a layout whose label has since moved is usually refused (its sheet no longer meets the moved
+  metal); its tree row now says so and names Update Ports from Layout, instead of only "refused".

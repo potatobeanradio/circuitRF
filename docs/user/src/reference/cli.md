@@ -3875,7 +3875,7 @@ live component registry every time you ask, so it cannot go stale — while `com
 site's [Components](components.html) page, which explains what each part is *for*. The catalogue
 answers "what may I write"; the page answers "what does it mean". Ask for both if you want both.
 
-The list above is abridged; the program prints every topic. Three more generated ones answer the
+The list above is abridged; the program prints every topic. More generated ones answer the
 questions a design starts with:
 
 | Topic | What it lists | Name one |
@@ -3884,11 +3884,12 @@ questions a design starts with:
 | `technologies` | every technology that ships, by the id `new workspace --tech` takes, with its stackup top to bottom, the layers drawn on each entry and the material libraries it names | `technologies <id>` |
 | `shipped-materials` | every material in the libraries that ship — role, εr and tanδ or σ₂₀ and α₂₀, thermal conductivity and source — and how a technology uses one | — |
 | `examples` | every [example workspace](#reference-examples) that ships, with what it shows and where it is | `examples <name>` |
+| `packages` | every type the [Package](components.html#package) component's `Package=` takes — body, leads, pad or flange, how it mounts — and how to write one in a `.cnl` | `packages <name>`: its pins in net order and each lead's estimated L and C |
 
-Like `components`, all four are generated from the data they describe every time you ask: the
+Like `components`, all five are generated from the data they describe every time you ask: the
 technologies are read from the embedded `.ctech` files through the same reader as your own, the
-materials from the embedded `.cmat` libraries, and the examples from the index that
-**File ▸ New ▸ Examples** reads.
+materials from the embedded `.cmat` libraries, the examples from the index that
+**File ▸ New ▸ Examples** reads, and the packages from the table the Package component reads.
 
 <h3 id="reference-examples">The example workspaces</h3>
 

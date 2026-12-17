@@ -41,6 +41,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CircuitRF.Design.Layout.Footprints;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -840,6 +841,7 @@ public static partial class LayoutRenderer
             ? opts.CoarseCoverageThreshold : DefaultCoarseCoverageThreshold;
         double devicePxPerDbu = scaleUm * ps.DbuToUm;
         var layerMap = LayerCanvasContrast.DrawnLayerMap(tech, opts.Theme.Background);
+        var chipLayerMaps = new Dictionary<Technology, Dictionary<LayerKey, LayerDef>?>(ReferenceEqualityComparer.Instance);
 
         // Built on first broken instance and shared by every one after it, so a workspace that has
         // lost a whole library pays for one set of paints rather than one per placement — and a
@@ -970,10 +972,17 @@ public static partial class LayoutRenderer
             // survive a ZOrder edit in the technology editor and repaint nothing. Ties break on the
             // key so two layers sharing a ZOrder still paint in one fixed order rather than in
             // whatever order the dictionary walked.
+            // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
+            // the board's top copper colour and every other layer whatever the board numbers that layer.
+            var cellTech = ChipCells.OwnTechnologyOfChip(step.SubView!, step.ResolvedCellDir!, tech);
+            var cellLayerMap = cellTech is null ? layerMap
+                : chipLayerMaps.TryGetValue(cellTech, out var chipMap) ? chipMap
+                : chipLayerMaps[cellTech] = LayerCanvasContrast.DrawnLayerMap(cellTech, opts.Theme.Background);
+            var drawTech = cellTech ?? tech;
             var orderedLayers = new List<(CompiledLayerGeometry Layer, LayerDef Def)>(compiled.Layers.Count);
             foreach (var compiledLayer in compiled.Layers)
                 orderedLayers.Add((compiledLayer,
-                    layerMap is not null && layerMap.TryGetValue(compiledLayer.Key, out var found)
+                    cellLayerMap is not null && cellLayerMap.TryGetValue(compiledLayer.Key, out var found)
                         ? found : FallbackPalette.For(compiledLayer.Key)));
             orderedLayers.Sort(static (x, y) =>
             {
@@ -1005,7 +1014,7 @@ public static partial class LayoutRenderer
                     // width just below: a stipple inside a 10x instance must stay the same size on
                     // screen as the same layer's stipple outside it, or one cell's metal reads as a
                     // different layer from another's.
-                    LayerFillPaint.Create(def, tech?.FindFillPattern(def.FillPattern), color, strokeScale, counters),
+                    LayerFillPaint.Create(def, drawTech?.FindFillPattern(def.FillPattern), color, strokeScale, counters),
                     new SKPaint
                     {
                         IsAntialias = true, Style = SKPaintStyle.Stroke,

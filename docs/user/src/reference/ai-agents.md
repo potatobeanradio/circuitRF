@@ -125,6 +125,7 @@ usually needs them:
 | `statistics` | before writing a tolerance, a yield spec or a `statistics` line | the distributions and their spreads, `goal … use=yield`, the run's options, exit codes and result layout, with an example per mode |
 | `component-index` | when choosing parts | every component type in one line each: nets, category, name |
 | `components <TYPE>` | before using a component type | its nets, terminals and parameters |
+| `packages` | before placing a device package | every `Package=` type with its body, leads and pad; `packages <name>` gives its pins and lead L and C |
 | `units`, `expressions` | when writing values or measurements | SI suffixes, functions, conditionals |
 | `measurements` | when checking against a spec | named quantities computed from a run |
 | `shipped-materials` | before choosing or defining a material | every material that ships, with its properties |

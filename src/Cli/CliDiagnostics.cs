@@ -2500,6 +2500,10 @@ internal static class CliDiagnostics
         "reference.example.unknown", DiagnosticSeverity.Error,
         "No example '{name}'. Examples: {known}", ("name", name), ("known", known));
 
+    public static Diagnostic ReferenceUnknownPackage(string name, string known) => Diagnostic.Create(
+        "reference.package.unknown", DiagnosticSeverity.Error,
+        "No package type '{name}'. Package types: {known}", ("name", name), ("known", known));
+
     public static Diagnostic ReferenceUnknownTechnology(string id, string known) => Diagnostic.Create(
         "reference.technology.unknown", DiagnosticSeverity.Error,
         "No shipped technology '{id}'. Technologies: {known}", ("id", id), ("known", known));

@@ -586,6 +586,23 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         Assert.Contains("reference", result["instructions"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    /// <summary>An agent can find every Package= type and one type's pins without reading the component catalogue.</summary>
+    [Fact]
+    public void Packages_AreDiscoverable_EveryTypeListed()
+    {
+        using var server = Start(Root);
+        string instructions = JsonNode.Parse(server.Request("initialize", new JsonObject()))!["instructions"]!.GetValue<string>();
+        Assert.Contains("'reference packages'", instructions, StringComparison.Ordinal);
+
+        var all = JsonNode.Parse(server.Call("reference", new JsonObject { ["topic"] = "packages" }))!;
+        Assert.Equal(0, all["exitCode"]!.GetValue<int>());
+        string text = all["result"]!["reference"]!["topic"]!["text"]!.GetValue<string>();
+        foreach (string name in CircuitRF.Core.Packages.PackageTypes.Names) Assert.Contains(name, text, StringComparison.Ordinal);
+
+        var one = JsonNode.Parse(server.Call("reference", new JsonObject { ["topic"] = "packages", ["type"] = "SOIC-8-EP" }))!;
+        Assert.Contains("1 2 3 4 5 6 7 8 9 1i 2i 3i 4i 5i 6i 7i 8i 9i", one["result"]!["reference"]!["topic"]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// An agent can learn that circuitRF solves cavity resonances, and whether it can here, without
     /// running one: the instructions name the eigenmode problem and the tool that answers the second

@@ -1953,7 +1953,7 @@ public sealed partial class C3dEditorViewModel
         var rows = PortResults.Select(r => (Off: !r.Port.Model, Row: C3dPorts.HasTerminals(r.Port) ? TerminalPortRow(r) : new C3dTreeItem(this, C3dPorts.ProblemName(r.Port.Number), "Port",
             r.Resolved is { } p ? $"{C3dPorts.Label(r.Port)} {(p.Wall is not null ? WallWords(p) : p.Kind == Em3dPortKind.Wave ? "wave" : "lumped")}: {p.NegativeObject} → {p.PositiveObject}" +
                                   RunsAs(r.Port) + (r.Port.Model ? "" : C3dModelled.Suffix)
-                                : $"{C3dPorts.Label(r.Port)}: {(r.Port.Model ? "refused" : "not modelled")}", -1, -1,
+                                : $"{C3dPorts.Label(r.Port)}: {(!r.Port.Model ? "not modelled" : StaleLayoutPorts.Any(x => x.Number == r.Port.Number) ? "refused, moved in the layout: Update Ports from Layout" : "refused")}", -1, -1,
                                   IsPortShown(C3dPorts.ProblemName(r.Port.Number)))
             { IsReadOnly = true, IsModelled = r.Port.Model })).ToList();
         bool byType = TreeGrouping == C3dTreeGrouping.Primitive;

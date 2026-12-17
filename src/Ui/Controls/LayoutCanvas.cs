@@ -490,9 +490,14 @@ public sealed class LayoutCanvas : Control
 
     // ── Double-tap → push into cell (L3b) ───────────────────────────────────────
 
+    /// <summary>Whether the overlay took the last press for something it hit (a bond wire). Its double-click is the overlay's:
+    /// a double-click selects a whole wire, and the cell under the wire is not pushed into as well.</summary>
+    private bool _overlayTookPress;
+
     private void OnDoubleTapped(object? _, TappedEventArgs e)
     {
         if (EditTarget is null || _viewModel!.ActiveTool != LayoutEditorViewModel.Tool.Select) return;
+        if (_overlayTookPress) { e.Handled = true; return; }
 
         var pos   = e.GetPosition(this);
         double wx = CurrentViewport.ScreenToWorldX(pos.X);
@@ -883,9 +888,11 @@ public sealed class LayoutCanvas : Control
 
             // The overlay is asked first and only consumes what it actually hit — pan and zoom are
             // already handled above, and anything it declines reaches the layout tools untouched.
+            _overlayTookPress = false;
             if (_canvasOverlay?.OnPointerPressed(
                     (long)Math.Round(wx), (long)Math.Round(wy), HitTolDbu(), e.KeyModifiers, e.ClickCount) == true)
             {
+                _overlayTookPress = !_canvasOverlay.ConsumedPressWasEmptySpace;
                 // CAPTURE for the whole gesture (owner, 2026-08-16: "when I drag many wires around in
                 // the layout view, the dragging appears to glitch").
                 //

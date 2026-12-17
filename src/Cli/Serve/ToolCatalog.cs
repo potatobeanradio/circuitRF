@@ -2382,7 +2382,7 @@ internal static class ToolCatalog
             "What may be written in circuitRF's documents: the reference pages, the generated " +
             "catalogue of every netlist primitive (start from 'component-index'), the " +
             "technologies and materials that ship with circuitRF, and its example workspaces " +
-            "('examples': worked designs to study and copy). " +
+            "('examples': worked designs to study and copy), and the device packages ('packages'). " +
             "No arguments lists the topics and their sizes. Reads no file and writes nothing.",
             null, null,
             [
@@ -2390,12 +2390,12 @@ internal static class ToolCatalog
                     [
                         new("topic", false,
                             "Which topic. Omit for the list. 'component-index' lists every primitive in a line each; " +
-                            "'technologies', 'shipped-materials' and 'examples' are what ships.",
+                            "'technologies', 'shipped-materials', 'examples' and 'packages' are what ships.",
                             Required: false),
                         new("type",  false,
                             "With topic 'components', one primitive's .cnl type token — MLIN, SDD, FET_Statz. " +
                             "With 'analyses', one type= token; with 'technologies', one technology id; with 'examples', " +
-                            "one example's name (its README, files, cells and analyses).",
+                            "one example's name (its README, files, cells and analyses); with 'packages', one package type.",
                             Required: false),
                     ],
                     [

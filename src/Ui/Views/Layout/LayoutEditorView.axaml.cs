@@ -817,6 +817,14 @@ public partial class LayoutEditorView : UserControl
             // Same reason as the ruler-unit subscription immediately above: this is a code-behind
             // subscription on the ACTIVE frame's own view model, and a push-in swaps that instance.
             RebindDrcZoomSubscription(doc.ActiveViewModel);
+            // After the combo's two bindings have both moved to the new frame (LayoutEditorViewModel.ReassertCurrentLayer).
+            var vm = doc.ActiveViewModel;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(doc.ActiveViewModel, vm)) return;
+                vm.ReassertCurrentLayer();
+                if (LayerCombo is { } combo && !ReferenceEquals(combo.SelectedItem, vm.CurrentLayerItem)) combo.SelectedItem = vm.CurrentLayerItem;
+            });
         }
         ApplyCanvasOverlay();   // WB40 — pushing into a wirebond cell brings ITS wires with it
         UpdateHierarchyButtonStates();

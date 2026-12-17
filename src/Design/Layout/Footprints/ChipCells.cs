@@ -8,21 +8,24 @@ namespace CircuitRF.Design.Layout.Footprints;
 
 public static class ChipCells
 {
-    private sealed record Known(Technology Host, string? Workspace, DateTime WorkspaceStamp, string? TechPath, DateTime TechStamp, bool Chip);
+    private sealed record Known(Technology Host, string? Workspace, DateTime WorkspaceStamp, string? TechPath, DateTime TechStamp, Technology? Chip);
 
     private static readonly ConditionalWeakTable<LayoutView, Known> _known = new();
 
     /// <summary>Whether <paramref name="cell"/> is a chip where <paramref name="host"/> is the board's technology, its own resolved as opening it
     /// would. Cheap enough for every frame: the answer is kept with the view until the workspace or the technology file changes.</summary>
-    public static bool IsChip(LayoutView cell, string cellDir, Technology? host)
+    public static bool IsChip(LayoutView cell, string cellDir, Technology? host) => OwnTechnologyOfChip(cell, cellDir, host) is not null;
+
+    /// <summary>The chip's own technology when <paramref name="cell"/> is a chip on <paramref name="host"/>, else null: what its layers are drawn in.</summary>
+    public static Technology? OwnTechnologyOfChip(LayoutView cell, string cellDir, Technology? host)
     {
-        if (host is null || cell.PCellOrigin is not null) return false;
+        if (host is null || cell.PCellOrigin is not null) return null;
         string clay = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Layout), "x.clay");   // any file there resolves the same
         string? cws = WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clay));
         if (_known.TryGetValue(cell, out var k) && ReferenceEquals(k.Host, host) && k.Workspace == cws && k.WorkspaceStamp == Stamp(cws) && k.TechStamp == Stamp(k.TechPath))
             return k.Chip;
         var (own, _) = TechnologyResolver.ResolveForDocument(cell.TechRef, clay, null, new TechnologyCache());
-        bool chip = own.Tech is { } tech && IsChip(cell, cellDir, host, tech);
+        var chip = own.Tech is { } tech && IsChip(cell, cellDir, host, tech) ? tech : null;
         _known.AddOrUpdate(cell, new Known(host, cws, Stamp(cws), own.ResolvedPath, Stamp(own.ResolvedPath), chip));
         return chip;
 

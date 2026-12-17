@@ -3589,6 +3589,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         if (value is not null) CurrentLayerKey = value.Key;
     }
 
+    /// <summary>
+    /// Puts the toolbar combo back on <see cref="CurrentLayerKey"/>'s item after a Push In or Pop Out. The combo's selection binding
+    /// reaches the new frame before its item list does, so the frame's item is not in the list it is checked against; the combo
+    /// clears it and the two-way binding writes that blank into the frame the user returns to. The key is untouched.
+    /// </summary>
+    public void ReassertCurrentLayer()
+    {
+        if (CurrentLayerItem is { } item && AvailableLayers.Contains(item)) return;
+        CurrentLayerItem = AvailableLayers.FirstOrDefault(l => l.Key == CurrentLayerKey) ?? DefaultLayerChoice();
+    }
+
     /// <summary>The Via tool's enablement depends on the CURRENT layer, not only on the technology —
     /// see <see cref="ViaToolAvailability"/> — so the toolbar has to be told when it moves.</summary>
     partial void OnCurrentLayerKeyChanged(LayerKey value)

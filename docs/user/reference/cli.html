@@ -4710,7 +4710,7 @@ machine that has no copy of this site. <code>components</code> is the <strong>ge
 live component registry every time you ask, so it cannot go stale — while <code>component-notes</code> is this
 site's <a href="components.html">Components</a> page, which explains what each part is <em>for</em>. The catalogue
 answers &quot;what may I write&quot;; the page answers &quot;what does it mean&quot;. Ask for both if you want both.</p>
-<p>The list above is abridged; the program prints every topic. Three more generated ones answer the
+<p>The list above is abridged; the program prints every topic. More generated ones answer the
 questions a design starts with:</p>
 <table>
 <thead>
@@ -4741,12 +4741,17 @@ questions a design starts with:</p>
 <td>every <a href="#reference-examples">example workspace</a> that ships, with what it shows and where it is</td>
 <td><code>examples &lt;name&gt;</code></td>
 </tr>
+<tr>
+<td><code>packages</code></td>
+<td>every type the <a href="components.html#package">Package</a> component's <code>Package=</code> takes — body, leads, pad or flange, how it mounts — and how to write one in a <code>.cnl</code></td>
+<td><code>packages &lt;name&gt;</code>: its pins in net order and each lead's estimated L and C</td>
+</tr>
 </tbody>
 </table>
-<p>Like <code>components</code>, all four are generated from the data they describe every time you ask: the
+<p>Like <code>components</code>, all five are generated from the data they describe every time you ask: the
 technologies are read from the embedded <code>.ctech</code> files through the same reader as your own, the
-materials from the embedded <code>.cmat</code> libraries, and the examples from the index that
-<strong>File ▸ New ▸ Examples</strong> reads.</p>
+materials from the embedded <code>.cmat</code> libraries, the examples from the index that
+<strong>File ▸ New ▸ Examples</strong> reads, and the packages from the table the Package component reads.</p>
 <h3 id="reference-examples">The example workspaces</h3>
 <p><code>reference examples</code> lists the worked designs that ship with circuitRF, the same ones
 <strong>File ▸ New ▸ Examples</strong> offers, under the same topics (each row's <code>group</code> in <code>--json</code>). <code>reference examples &lt;name&gt;</code> gives one example's README (what each

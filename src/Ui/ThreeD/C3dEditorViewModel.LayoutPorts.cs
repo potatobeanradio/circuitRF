@@ -71,6 +71,8 @@ public sealed partial class C3dEditorViewModel
             if (!_postedStalePorts.Contains(text)) PostMessage?.Invoke(text, true);
         }
         _postedStalePorts = now;
+        // A refused port's row says when it is out of step, which is usually why it is refused.
+        if (_recordsView is not null) RebuildRecordsTree();
         LayoutPortsChecked?.Invoke();
     }
 

@@ -106,6 +106,7 @@ internal static partial class Reference
              "bottom, the layers drawn on it and the material libraries it names. Name one to get just it.",
              ByteLength(TechnologiesText())),
             (ExamplesTopic, ExamplesTitle, ExamplesSummary, ByteLength(ExamplesText())),
+            (PackagesTopic, PackagesTitle, PackagesSummary, ByteLength(PackagesText())),
             (ShippedMaterialsTopic, "Shipped materials",
              "Generated from the material libraries that ship with circuitRF: every material's name, " +
              "role, electrical and thermal values and source, and how a technology uses one.",
@@ -166,6 +167,9 @@ internal static partial class Reference
 
         if (string.Equals(topic, ExamplesTopic, StringComparison.OrdinalIgnoreCase))
             return Examples(item);
+
+        if (string.Equals(topic, PackagesTopic, StringComparison.OrdinalIgnoreCase))
+            return Packages(item);
 
         if (string.Equals(topic, ShippedMaterialsTopic, StringComparison.OrdinalIgnoreCase))
             return item is null ? ShippedMaterials() : JsonRun.Fail(CliDiagnostics.ReferenceItemNotForTopic(topic));
@@ -231,6 +235,7 @@ internal static partial class Reference
         Console.WriteLine("  circuitrf reference analyses <TYPE>     one analysis directive");
         Console.WriteLine("  circuitrf reference technologies <ID>   one shipped technology");
         Console.WriteLine("  circuitrf reference examples <NAME>     one shipped example workspace");
+        Console.WriteLine("  circuitrf reference packages <NAME>     one package type");
         return 0;
     }
 
