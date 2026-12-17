@@ -23,28 +23,28 @@
         },
         {
           "Name": "Lg",
-          "Expression": "44.99606686534066",
+          "Expression": "22.49803343267033",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Ld",
-          "Expression": "51.99394684027272",
+          "Expression": "25.99697342013636",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Ls",
-          "Expression": "6.4952364348079525",
+          "Expression": "3.2476182174039762",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Mgd",
-          "Expression": "1",
+          "Expression": "0.5",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
@@ -72,21 +72,21 @@
         },
         {
           "Name": "Cpga",
-          "Expression": "7",
+          "Expression": "14",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cpda",
-          "Expression": "7",
+          "Expression": "14",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cpdga",
-          "Expression": "0.5",
+          "Expression": "1",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"

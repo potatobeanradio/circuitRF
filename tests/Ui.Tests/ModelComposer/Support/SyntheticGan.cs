@@ -46,7 +46,7 @@ public sealed record GanTruth
     public required double Ld { get; init; }
     public required double Ls { get; init; }
     /// <summary>The network's other values at N0, the stock GaN two-shell network's unless stated: the access resistances
-    /// and the inner capacitances, which scale with the periphery, and the outer (pad-level) capacitances, which do not.</summary>
+    /// and the inner capacitances, which scale with the periphery. The outer (pad-level) shell follows the finger count.</summary>
     public double Rg { get; init; } = 5.2;
     public double Rd { get; init; } = 9.2;
     public double Rs { get; init; } = 6.6;
@@ -158,11 +158,11 @@ public static class SyntheticGan
     {
         double s = (double)n / g.N0;
         return $"define {name} (P1 P2 P3 P4 P5 P6)\n" +
-               $"C:C1 P1 P3 C=7e-15\nC:C4 P1 P2 C=0.5e-15\nC:C6 P2 P3 C=7e-15\n" +
-               $"L:L1 P1 n1 L={R(g.Lg)}\nL:L2 P2 n3 L={R(g.Ld)}\nL:L3 P3 n2 L={R(g.Ls)}\n" +
+               $"C:C1 P1 P3 C={R(7e-15 * s)}\nC:C4 P1 P2 C={R(0.5e-15 * s)}\nC:C6 P2 P3 C={R(7e-15 * s)}\n" +
+               $"L:L1 P1 n1 L={R(g.Lg / s)}\nL:L2 P2 n3 L={R(g.Ld / s)}\nL:L3 P3 n2 L={R(g.Ls / s)}\n" +
                $"R:rg n1 P4 R={R(g.Rg / s)}\nR:rd n3 P5 R={R(g.Rd / s)}\nR:rs n2 P6 R={R(g.Rs / s)}\n" +
                $"C:C2 n1 n2 C={R(g.Cpgi * s)}\nC:C3 n1 n3 C={R(g.Cpdgi * s)}\nC:C5 n3 n2 C={R(g.Cpdi * s)}\n" +
-               "Mutual:M1 Inductor1=\"L1\" Inductor2=\"L2\" M=1e-12\nend\n";
+               $"Mutual:M1 Inductor1=\"L1\" Inductor2=\"L2\" M={R(1e-12 / s)}\nend\n";
     }
 
     /// <summary>

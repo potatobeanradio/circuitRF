@@ -132,6 +132,6 @@ public sealed class PulsedRadarExampleTests(ITestOutputHelper output)
     /// <summary>What the README states, measured on the merged build.</summary>
     private static class Readme
     {
-        public const double TopDbm = 49.07, Droop1Db = 0.259, Droop3Db = 0.303, HeatK = 47.4;
+        public const double TopDbm = 49.15, Droop1Db = 0.287, Droop3Db = 0.334, HeatK = 46.9;
     }
 }

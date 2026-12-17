@@ -240,7 +240,7 @@ rather than <code>freq</code>.</p>
 <p>A worked measurement — the smaller of a probe's two stability margins, and the frequencies at which
 the driving-point locus actually crosses:</p>
 <pre><code class="language-text">measure  SMgate = wsp_stability_margin(SP1.wsp, SP1.idx(&quot;GATE&quot;))
-measure  fosc   = wsp_unstable_freq_kurokawa(1 / SP1.H0(&quot;GATE&quot;))
+measure  fosc   = wsp_unstable_freq_kurokawa(SP1.H0(&quot;GATE&quot;))
 </code></pre>
 <p>An unknown probe label is an error that lists the probes present. Every derived metric of
 <a href="wsprobe.html#metrics">The WSProbe</a> can be written this way, and evaluates identically in the window

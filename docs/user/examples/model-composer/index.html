@@ -87,8 +87,8 @@ data never allows.</p>
 pulses from 10 V that go above 10 V lie beyond their trap-setting bias and are kept for validation only.</li>
 <li><strong>Charge</strong>: adjoint-trained ANN charges from both S sets.</li>
 </ul>
-<p>The exported model is <code>gan_4x125.cmodel</code>. Two test benches place it as an <strong>8-finger</strong> device (<code>N=8</code>), so its core is
-doubled, its series resistances halved and its Rth halved:</p>
+<p>The exported model is <code>gan_4x125.cmodel</code>. Two test benches place it as an <strong>8-finger</strong> device (<code>N=8</code>), so its core and
+its capacitances are doubled, and its series resistances, its lead inductances and its Rth are halved:</p>
 <table>
 <thead>
 <tr>

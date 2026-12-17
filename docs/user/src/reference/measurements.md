@@ -248,7 +248,7 @@ the driving-point locus actually crosses:
 
 ```text
 measure  SMgate = wsp_stability_margin(SP1.wsp, SP1.idx("GATE"))
-measure  fosc   = wsp_unstable_freq_kurokawa(1 / SP1.H0("GATE"))
+measure  fosc   = wsp_unstable_freq_kurokawa(SP1.H0("GATE"))
 ```
 
 An unknown probe label is an error that lists the probes present. Every derived metric of

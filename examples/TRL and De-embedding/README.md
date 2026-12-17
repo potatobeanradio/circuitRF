@@ -140,8 +140,8 @@ Cgs = Im(Y11 + Y12)/ω      Cgd = −Im(Y12)/ω      gm = |Y21 − Y12|      Rds
 ```
 
 The `3 FET Deembed` display plots all four against frequency. After de-embedding they are flat, as an intrinsic device's
-are: Cgs within 0.4 % from 1 to 20 GHz, Rds within 0.01 %. As measured, the lead inductances and pad capacitances bend
-them: Cgs by 17 % and Rds by 57 % over the same band. That is the point of de-embedding to the intrinsic plane. Below
+are: Cgs within 0.4 % from 1 to 20 GHz, Rds within 0.01 %. As measured, the access resistances, lead inductances and pad
+capacitances bend them: Cgd rises by 46 % and Rds falls by 62 % over the same band, and Cgs reads 11 to 13 % low. That is the point of de-embedding to the intrinsic plane. Below
 1 GHz both copies' Cgs dip: the 10 µH gate chokes are outside the Deembed, and at 0.5 GHz theirs is the admittance
 left in Im(Y11).
 

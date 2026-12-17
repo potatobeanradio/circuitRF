@@ -27,6 +27,26 @@ public sealed class Pk6TransistorFamiliesTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
+    // ── The stock GaN network's pads and leads follow the finger count ───────────────────────
+
+    /// <summary>A power bar's bond pads grow with its fingers: the GaN network's outer shell scales by them, and every rule names
+    /// a variable the network has. The classic shell's pads and leads stay fixed.</summary>
+    [Fact]
+    public void TheGanNetwork_ScalesItsPadsAndLeads_WithTheFingers()
+    {
+        Dictionary<string, string?> Rules(string id)
+        {
+            string cmc = Path.Combine(_dir, id + ".cmc");
+            var doc = StockNetworks.Choose(new CmcDocument { Kind = CmcKind.Active }, cmc, id);
+            return CmcExtrinsic.Network(doc).Variables.ToDictionary(v => v.Key, v => v.Value.Scaling);
+        }
+        var gan = Rules("gan-two-shell");
+        foreach (string v in new[] { "Lg", "Ld", "Ls", "M_feedback" }) Assert.Equal(PeripheryScaling.PerFingerInverse, gan[v]);
+        foreach (string v in new[] { "Cpga", "Cpda", "Cpdga" }) Assert.Equal(PeripheryScaling.PerFinger, gan[v]);
+        Assert.All(StockNetworks.Find("gan-two-shell").Scaling.Keys, v => Assert.Contains(v, gan.Keys));
+        Assert.Equal(PeripheryScaling.Fixed, Rules("classic-shell")["Ld"] ?? PeripheryScaling.Fixed);
+    }
+
     // ── R-pk6-1 — the scaling rules are chosen from fitted sizes ─────────────────────────────
 
     /// <summary>

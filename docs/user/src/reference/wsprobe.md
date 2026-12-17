@@ -400,7 +400,7 @@ measure  margin  = wsp_stability_margin(SP1.wsp, SP1.idx("GATE"))
 | `wsp_zop`, `wsp_yop` | Eq. 89, 90 | Ω, S — the open-port immittances |
 | `wsp_loopgain(Y, kind [, Z0])` | Eq. 92, 96–104 | one of eight loop gains |
 | `wsp_nodal_gamma(wsp, idx)` | App. E.7 | the nodal conjugate reflection coefficient |
-| `wsp_unstable_freq_kurokawa(T)` | Eq. 107, 108 | the crossing frequencies, in Hz |
+| `wsp_unstable_freq_kurokawa(T)` | Eq. 107, 108 | the crossing frequencies, in Hz. `T` is `H0` or `Y0` itself, not its inverse: the function inverts it. Check both |
 | `encirculations(SP)`, `enc(SP)` | App. E.3 | the running encirclement count |
 | `wsp_impedance(wsp, i, j [, stimulus])` | Eq. 37, 196, 197 | Ω — the even-mode transfer impedance |
 | `wsp_gain(wsp, S, G, D)` | App. D | dB |
@@ -889,7 +889,7 @@ WSProbe P idx=1  H0(0.5 GHz)=11.597 ∠ -1.4  ZG(0.5 GHz)=10.482 ∠ 17.4
 
 ```text
 measure  SMgate  = wsp_stability_margin(SP1.wsp, SP1.idx("GATE"))
-measure  fosc    = wsp_unstable_freq_kurokawa(1 / SP1.H0("GATE"))
+measure  fosc    = wsp_unstable_freq_kurokawa(SP1.H0("GATE"))
 measure  Kin     = wsp_yparam2(SP1.wsp, SP1.idx("G1"), SP1.idx("D1"), "inner")
 ```
 

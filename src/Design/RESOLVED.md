@@ -34883,3 +34883,18 @@ Tried on the fake host only, where both sides are one computer.
 Gmsh stopped with "Unknown OpenCASCADE entity of dimension 3". Each solid is intersected with the region's box and the box is then deleted. A solid that holds the whole box is cut to
 exactly the box, and OpenCASCADE returns the box itself, under its tag, so the deletion took the solid. The box is now deleted only when no solid has become it. Submodels are meshed once
 more, since their script changed.
+
+## A GaN model placed at more fingers kept its lead inductances (2026-12-16)
+
+The GaN two-shell stock network scaled its resistances and inner capacitances and left `Lg`, `Ld`, `Ls`, their mutual and the outer pad capacitances `fixed`, and so
+did the three GaN models the examples ship. At 100 fingers the 8-finger radar model still had its 52 pH of drain lead, 20 % of its optimum load at 2 GHz against 2 %
+at its own size, so a given load per millimetre was a different load at the channel: 20.5 W/mm at 3 dB compression against 14.1. The rule engine was right; the
+defaults were the cause. The network now starts with the outer shell on the finger count (`perFinger`, `perFingerInverse`), since a power bar's bond pads grow with
+its fingers and take more wires, and with those rules the 25 mm device gives the 2 mm device's 14.1 W/mm. The classic, series-only and switch networks keep
+`fixed` leads, which suits cells measured in one pad frame. Documents and models already written keep the rules stored in them. The three example models also carried
+the older finger-only rules on their resistances and inner capacitances, right at their own unit width only; they now have the stock width rules.
+
+The examples were changed with it. The 8-finger Model Composer benches move by 0.05 dB in Pout over their useful range. In Pulsed Radar (48 fingers) the old match had absorbed
+the old leads: unchanged it lost 2 dB, so `LMI` went from 0.60 to 0.68 nH and `LMO` from 0.932 to 0.975 nH, which restores 48.6 dBm and 53 % PAE at 34 dBm. In the TRL example
+the raw 8-finger device's Cgs no longer bends with frequency, it only reads low, so the test shows the bending on Cgd. `TrapThermalHbConvergenceTests` compares with the retired ampere norm on this model, which no longer converges at one point with
+the new leads, so it holds them fixed; the norm in use converges with either.

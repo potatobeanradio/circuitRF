@@ -1,5 +1,5 @@
-// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.10.1, from gan_4x125.cmodel.
-// Model created 2026-10-20T00:00:00Z by circuitRF 1.0.14; model.json SHA-256 a03a7c198155c45045d664860a1681ff81cad19865f683bbf044f43420a24d3d.
+// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.10.12, from gan_4x125.cmodel.
+// Model created 2026-10-20T00:00:00Z by circuitRF 1.0.14; model.json SHA-256 ffbea552660f94e80ea8b48f888c536196b126b8f41200c0b1508b62147e2a00.
 //
 // Terminals: g (gate), d (drain), s (source), t (thermal: its temperature is the channel's rise above the
 // ambient, K). Leave t unconnected and the model heats on its own network; wire it and whatever is attached
@@ -26,19 +26,19 @@
 //   VgsQ         V       unset                   the INTRINSIC gate-source voltage at the bias point the linear-charge switches freeze at
 //   VdsQ         V       unset                   the INTRINSIC drain-source voltage at the bias point
 //   TjQ          degC    unset                   the junction temperature at the bias point; unset is the device's temperature (for a self-heating device, the ambient plus the DC rise)
-//   Cpga         F       7e-15                   network variable
-//   Cpda         F       7e-15                   network variable
-//   Cpdga        F       5e-16                   network variable
-//   Cpgi         F       4.900000000000001e-15   network variable, scaled x N/N0 (perFinger)
-//   Cpdi         F       2.1000000000000002e-14  network variable, scaled x N/N0 (perFinger)
-//   Cpdgi        F       1e-15                   network variable, scaled x N/N0 (perFinger)
-//   Lg           H       4.499606686534066e-11   network variable
-//   Ld           H       5.199394684027272e-11   network variable
-//   Ls           H       6.4952364348079525e-12  network variable
-//   M_feedback   H       1e-12                   network variable
-//   rg           Ohm     5.2                     network variable, scaled x N0/N (perFingerInverse)
-//   rd           Ohm     9.2                     network variable, scaled x N0/N (perFingerInverse)
-//   rs           Ohm     6.6                     network variable, scaled x N0/N (perFingerInverse)
+//   Cpga         F       7e-15                   network variable, scaled x N/N0 (perFinger)
+//   Cpda         F       7e-15                   network variable, scaled x N/N0 (perFinger)
+//   Cpdga        F       5e-16                   network variable, scaled x N/N0 (perFinger)
+//   Cpgi         F       4.900000000000001e-15   network variable, scaled x N*W/(N0*W0) (perPeriphery)
+//   Cpdi         F       2.1000000000000002e-14  network variable, scaled x N*W/(N0*W0) (perPeriphery)
+//   Cpdgi        F       1e-15                   network variable, scaled x N*W/(N0*W0) (perPeriphery)
+//   Lg           H       4.499606686534066e-11   network variable, scaled x N0/N (perFingerInverse)
+//   Ld           H       5.199394684027272e-11   network variable, scaled x N0/N (perFingerInverse)
+//   Ls           H       6.4952364348079525e-12  network variable, scaled x N0/N (perFingerInverse)
+//   M_feedback   H       1e-12                   network variable, scaled x N0/N (perFingerInverse)
+//   rg           Ohm     5.2                     network variable, scaled x W*N0/(W0*N) (perWidthPerFingerInverse)
+//   rd           Ohm     9.2                     network variable, scaled x N0*W0/(N*W) (perPeripheryInverse)
+//   rs           Ohm     6.6                     network variable, scaled x N0*W0/(N*W) (perPeripheryInverse)
 //   Gx_Id        S       5.152940819955758       the cap on guided extrapolation's added conductance on Id's own branch (ten times the edge's own), at the base periphery
 //   Gx_IgGs      S       16.536007846158178      the cap on guided extrapolation's added conductance on IgGs's own branch (ten times the edge's own), at the base periphery
 //   Gx_IgGd      S       2.020491003112437e-09   the cap on guided extrapolation's added conductance on IgGd's own branch (ten times the edge's own), at the base periphery
@@ -2889,17 +2889,25 @@ module gan_4x125(g, d, s, t);
   real bq_c, bq_e, bq_i0, bq_i1, bq_i2, bq_i3, bq_r, bq_on, bq_y;
   // the equations' gradients, which the core does not read
   real g_vgs, g_vds, g_T, g_phi2;
-  real Cpgi_N, Cpdi_N, Cpdgi_N, rg_N, rd_N, rs_N;
+  real Cpga_N, Cpda_N, Cpdga_N, Cpgi_N, Cpdi_N, Cpdgi_N, Lg_N, Ld_N, Ls_N, M_feedback_N, rg_N, rd_N;
+  real rs_N;
 
   analog begin
     // Periphery: N fingers of W of a device measured at N0 = 4 of W0
     kN = (N/4.0)*(W/0.000125);
-    Cpgi_N = Cpgi*(N/4.0);
-    Cpdi_N = Cpdi*(N/4.0);
-    Cpdgi_N = Cpdgi*(N/4.0);
-    rg_N = rg*(4.0/N);
-    rd_N = rd*(4.0/N);
-    rs_N = rs*(4.0/N);
+    Cpga_N = Cpga*(N/4.0);
+    Cpda_N = Cpda*(N/4.0);
+    Cpdga_N = Cpdga*(N/4.0);
+    Cpgi_N = Cpgi*(N/4.0)*(W/0.000125);
+    Cpdi_N = Cpdi*(N/4.0)*(W/0.000125);
+    Cpdgi_N = Cpdgi*(N/4.0)*(W/0.000125);
+    Lg_N = Lg*(4.0/N);
+    Ld_N = Ld*(4.0/N);
+    Ls_N = Ls*(4.0/N);
+    M_feedback_N = M_feedback*(4.0/N);
+    rg_N = rg*(4.0/N)*(W/0.000125);
+    rd_N = rd*(4.0/N)*(0.000125/W);
+    rs_N = rs*(4.0/N)*(0.000125/W);
 
     // Temperature: the device's own, or the simulator's
     Tdev = (Temp > -273.15) ? Temp : $temperature - `P_CELSIUS0;
@@ -2920,14 +2928,14 @@ module gan_4x125(g, d, s, t);
     flow(ti) <+ potential(ti)/(25.0*th_rf) + ddt((4.0000000000000003e-07*th_cf)*potential(ti));   // Rth || Cth
 
     // Network.Netlist
-    I(g, s) <+ ddt(Cpga*V(g, s));   // C1
-    I(g, d) <+ ddt(Cpdga*V(g, d));   // C4
-    I(d, s) <+ ddt(Cpda*V(d, s));   // C6
-    V(br_L1) <+ Lg*ddt(I(br_L1));   // L1
-    V(br_L1) <+ M_feedback*ddt(I(br_L2));   // M1, coupling L1 to L2
-    V(br_L2) <+ Ld*ddt(I(br_L2));   // L2
-    V(br_L2) <+ M_feedback*ddt(I(br_L1));   // M1, coupling L2 to L1
-    V(br_L3) <+ Ls*ddt(I(br_L3));   // L3
+    I(g, s) <+ ddt(Cpga_N*V(g, s));   // C1
+    I(g, d) <+ ddt(Cpdga_N*V(g, d));   // C4
+    I(d, s) <+ ddt(Cpda_N*V(d, s));   // C6
+    V(br_L1) <+ Lg_N*ddt(I(br_L1));   // L1
+    V(br_L1) <+ M_feedback_N*ddt(I(br_L2));   // M1, coupling L1 to L2
+    V(br_L2) <+ Ld_N*ddt(I(br_L2));   // L2
+    V(br_L2) <+ M_feedback_N*ddt(I(br_L1));   // M1, coupling L2 to L1
+    V(br_L3) <+ Ls_N*ddt(I(br_L3));   // L3
     I(n1, gi) <+ V(n1, gi)/rg_N;   // R1
     I(n3, di) <+ V(n3, di)/rd_N;   // R2
     I(n2, si) <+ V(n2, si)/rs_N;   // R3

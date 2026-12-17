@@ -425,79 +425,79 @@
         "Min": 0,
         "Max": 7E-13,
         "Lock": true,
-        "Scaling": "fixed"
+        "Scaling": "perFinger"
       },
       "Cpdga": {
         "Min": 0,
         "Max": 5E-14,
         "Lock": true,
-        "Scaling": "fixed"
+        "Scaling": "perFinger"
       },
       "Cpdgi": {
         "Min": 0,
         "Max": 1E-13,
         "Lock": true,
-        "Scaling": "perFinger"
+        "Scaling": "perPeriphery"
       },
       "Cpdi": {
         "Min": 0,
         "Max": 2.1000000000000003E-12,
         "Lock": true,
-        "Scaling": "perFinger"
+        "Scaling": "perPeriphery"
       },
       "Cpga": {
         "Min": 0,
         "Max": 7E-13,
         "Lock": true,
-        "Scaling": "fixed"
+        "Scaling": "perFinger"
       },
       "Cpgi": {
         "Min": 0,
         "Max": 4.9E-13,
         "Lock": true,
-        "Scaling": "perFinger"
+        "Scaling": "perPeriphery"
       },
       "Ld": {
         "Min": 0,
         "Max": 4.64E-09,
-        "Scaling": "fixed",
+        "Scaling": "perFingerInverse",
         "Value": 5.199394684027272E-11
       },
       "Lg": {
         "Min": 0,
         "Max": 3.95E-09,
-        "Scaling": "fixed",
+        "Scaling": "perFingerInverse",
         "Value": 4.499606686534066E-11
       },
       "Ls": {
         "Min": 0,
         "Max": 5.249999999999999E-10,
-        "Scaling": "fixed",
+        "Scaling": "perFingerInverse",
         "Value": 6.4952364348079525E-12
       },
       "M_feedback": {
         "Min": 0,
         "Max": 1E-10,
         "Lock": true,
-        "Scaling": "fixed"
+        "Scaling": "perFingerInverse"
       },
       "rd": {
         "Min": 0,
         "Max": 919.9999999999999,
         "Lock": true,
-        "Scaling": "perFingerInverse"
+        "Scaling": "perPeripheryInverse"
       },
       "rg": {
         "Min": 0,
         "Max": 520,
         "Lock": true,
-        "Scaling": "perFingerInverse"
+        "Scaling": "perWidthPerFingerInverse"
       },
       "rs": {
         "Min": 0,
         "Max": 660,
         "Lock": true,
-        "Scaling": "perFingerInverse"
+        "Scaling": "perPeripheryInverse"
       }
     },
     "Fit": {

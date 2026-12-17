@@ -448,9 +448,9 @@ it at a few sizes. A family is one model, fitted at one size and scaled to the r
 
    | Rule | Factor | Typically |
    |---|---|---|
-   | `fixed` | 1 | pad capacitances, inductances |
-   | `perFinger` | `N/N0` | per-finger manifold parasitics |
-   | `perFingerInverse` | `N0/N` | a per-finger resistance |
+   | `fixed` | 1 | pads and leads that are the same at every size |
+   | `perFinger` | `N/N0` | pad capacitances that grow with the fingers |
+   | `perFingerInverse` | `N0/N` | lead inductances, when wires and vias are added with the fingers; a per-finger resistance |
    | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
    | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
    | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |

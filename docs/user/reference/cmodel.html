@@ -404,7 +404,8 @@ line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every varia
 <code>perEffectivePeripheryInverse</code> (its inverse), with <code>W</code> the instance's unit gate width, <code>W0</code> the base periphery's and
 ΔW its <code>WidthOffset</code> (0 when none is stated). The usual choice is the gate
 resistance <code>perWidthPerFingerInverse</code>, source and drain resistances <code>perPeripheryInverse</code>, intrinsic capacitances
-<code>perPeriphery</code>, and pad capacitances and inductances <code>fixed</code>. A rule naming no variable is refused.</li>
+<code>perPeriphery</code>, and pad capacitances and lead inductances <code>fixed</code> when every size has the same pads, or <code>perFinger</code> and
+<code>perFingerInverse</code> when bond pads and wires grow with the fingers. A rule naming no variable is refused.</li>
 <li><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
 element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</li>
 <li><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first

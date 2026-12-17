@@ -18,10 +18,13 @@ public static class StockNetworks
     // A finger's gate resistance grows with its length and the fingers are in parallel, W/N; the source and drain access
     // resistances are in parallel along the whole periphery, 1/(N·W); the inner capacitances grow with it, N·W (PK-6
     // R-pk6-1). At the base unit width each is the finger-count rule D9 set.
-    private static Dictionary<string, string> Rules(string gate, string inverse, string perPeriphery) =>
+    private static Dictionary<string, string> Rules(string gate, string inverse, string perPeriphery,
+                                                    string perFinger = "", string perFingerInverse = "") =>
         Words(gate).Select(v => (v, PeripheryScaling.PerWidthPerFingerInverse))
                    .Concat(Words(inverse).Select(v => (v, PeripheryScaling.PerPeripheryInverse)))
                    .Concat(Words(perPeriphery).Select(v => (v, PeripheryScaling.PerPeriphery)))
+                   .Concat(Words(perFinger).Select(v => (v, PeripheryScaling.PerFinger)))
+                   .Concat(Words(perFingerInverse).Select(v => (v, PeripheryScaling.PerFingerInverse)))
                    .ToDictionary(p => p.v, p => p.Item2, StringComparer.Ordinal);
 
     private static string[] Words(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -30,8 +33,12 @@ public static class StockNetworks
     /// absence of a network, not an entry here.</summary>
     public static IReadOnlyList<StockNetwork> All { get; } =
     [
-        // D9's defaults, by periphery: the series resistors inversely, the inner capacitors with it, the rest fixed.
-        new("gan-two-shell", "GaN two-shell", Rules("rg", "rd rs", "Cpgi Cpdi Cpdgi")),
+        // The series resistors inversely with the periphery, the inner capacitors with it. The outer shell is the cell's own
+        // pads and leads: more fingers need longer bond pads, which add capacitance and take more wires and source vias in
+        // parallel, so it follows the finger count. A family measured in one fixed pad frame wants these `fixed`, which
+        // `model scale` finds from the sizes.
+        new("gan-two-shell", "GaN two-shell", Rules("rg", "rd rs", "Cpgi Cpdi Cpdgi", "Cpga Cpda Cpdga", "Lg Ld Ls M_feedback")),
+        // The measured cell's pads and leads, fixed by default.
         new("classic-shell", "Classic single shell", Rules("Rg", "Rd Rs", "")),
         new("series-only", "Series only", Rules("Rg", "Rd Rs", "")),
         // brief-mc-cg R-mccg-6: a switch transistor's cell carries a large gate-bias resistor in the gate lead (Rgb); without

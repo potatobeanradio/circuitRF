@@ -23,7 +23,10 @@ public sealed class TrapThermalHbConvergenceTests(ITestOutputHelper output)
     /// wanders outside the domain, so its stalls depend on the guide it meets there: under the local law (brief-modelcomposer-29)
     /// its 18 dBm stall moves to the trap row and its <c>Charge=false</c> point no longer converges at all, while the scaled
     /// norm converges at every point under both laws, in as many iterations or fewer (measured, 2026-10-24).
+    /// Its pads and leads are held fixed for the same reason: with them scaled by the fingers, as the example's now are, the ampere norm
+    /// no longer converges at the <c>Charge=false</c> point and the scaled norm does.
     /// </summary>
+    private static readonly string[] PadsAndLeads = ["Cpga", "Cpda", "Cpdga", "Lg", "Ld", "Ls", "M_feedback"];
     private static readonly string ModelPath = GlobalLaw();
 
     private static string GlobalLaw()
@@ -35,7 +38,11 @@ public sealed class TrapThermalHbConvergenceTests(ITestOutputHelper output)
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(dir, true); } catch (IOException) { } };
         string path = Path.Combine(dir, Path.GetFileName(shipped));
         using (var f = File.Create(path))
-            CmodelFile.Write(m with { Extrapolation = m.Extrapolation! with { Mode = ExtrapolationMode.Global } }, f);
+            CmodelFile.Write(m with
+            {
+                Extrapolation = m.Extrapolation! with { Mode = ExtrapolationMode.Global },
+                Network = m.Network with { Scaling = [.. m.Network.Scaling.Where(r => !PadsAndLeads.Contains(r.Variable))] },
+            }, f);
         return path.Replace('\\', '/');
     }
 

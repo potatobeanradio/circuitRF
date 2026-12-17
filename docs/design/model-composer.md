@@ -274,9 +274,9 @@ periphery `N·(W+ΔW)` or its inverse:
 
 | Rule | Factor | Typically |
 |---|---|---|
-| `fixed` (the default) | 1 | pad capacitances, feed and manifold inductances, mutuals |
-| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
-| `perFingerInverse` | `N0/N` | a per-finger resistance in parallel |
+| `fixed` (the default) | 1 | pads and leads that are the same at every size |
+| `perFinger` | `N/N0` | per-finger manifold and pad parasitics; pad capacitances that grow with the fingers |
+| `perFingerInverse` | `N0/N` | a per-finger resistance in parallel; lead inductances, when wires and vias are added with the fingers |
 | `perPeriphery` | `N·W/(N0·W0)` | the intrinsic capacitances, which grow with the gate's total periphery |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | the source and drain access resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | the gate resistance: a finger's own grows with its length, and the fingers are in parallel |
@@ -287,7 +287,9 @@ periphery `N·(W+ΔW)` or its inverse:
 Every rule is 1 at the base periphery; the three that read no `W` are the finger-count rules they always were, so a
 `.cmodel` written before PK-6 means what it meant. The stock networks choose the periphery rules for a new document:
 gate resistance `perWidthPerFingerInverse`, access resistances `perPeripheryInverse`, the GaN two-shell's inner
-capacitances `perPeriphery`. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
+capacitances `perPeriphery`. The GaN two-shell's outer shell follows the finger count, pad capacitances `perFinger`, lead inductances
+and their mutual `perFingerInverse`: it is the network of a power bar, whose bond pads grow with its fingers and take more
+wires and vias. The other stock networks leave theirs `fixed`, which suits cells measured in one pad frame. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
 a finger count.
 
 **The core** scales by `N·W/(N0·W0)` — its currents and charges with total periphery — by construction, or by

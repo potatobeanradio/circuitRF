@@ -882,9 +882,9 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 
 | Rule | Factor | Typically |
 |---|---|---|
-| `fixed` | 1 | pad capacitances, inductances, mutuals |
-| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
-| `perFingerInverse` | `N0/N` | a per-finger resistance |
+| `fixed` | 1 | pads and leads that are the same at every size, such as probe pads |
+| `perFinger` | `N/N0` | pad capacitances, when the bond pads grow with the fingers |
+| `perFingerInverse` | `N0/N` | lead inductances, when wires and source vias are added with the fingers; a per-finger resistance |
 | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
@@ -892,9 +892,17 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 | `perEffectivePeriphery` | `N·(W + ΔW)/(N0·(W0 + ΔW))` | what scales with the channel's own width, as the core does |
 | `perEffectivePeripheryInverse` | `N0·(W0 + ΔW)/(N·(W + ΔW))` | source and drain resistances with a width offset |
 
-A new document's stock network starts with the gate resistance `perWidthPerFingerInverse`, the source and drain
-resistances `perPeripheryInverse`, and (GaN two-shell) the inner capacitances `perPeriphery`; everything else is
-`fixed`. Every rule can be changed per value. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
+A new document's stock network starts with the gate resistance `perWidthPerFingerInverse` and the source and drain
+resistances `perPeripheryInverse`. **GaN two-shell** also scales its inner capacitances `perPeriphery`, its outer pad
+capacitances `perFinger`, and `Lg`, `Ld`, `Ls` and their mutual `perFingerInverse`: a power transistor with more fingers has longer
+bond pads, and those take more wires in parallel. In the other stock networks the pads and leads are `fixed`. Every rule
+can be changed per value.
+
+**Check the leads before you scale far.** A lead inductance left `fixed` becomes a larger part of the load as the device grows: 52 pH at
+2 GHz is 2 % of the optimum load of a 2 mm GaN device and 20 % of that of a 25 mm one, so the same load per millimetre is no longer the
+same load at the channel. Set the leads `fixed` when every size has the same pads, as in a set of on-wafer test devices, or when you draw the
+bond wires separately and the model's inductance is only the part on the die that does not change. With several measured sizes,
+`circuitrf model scale` finds each rule from the data. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
 
 **Width offset.** Fingers conduct a little beyond their drawn width, at their ends, so a family of several unit widths
 carries more current per drawn millimetre on its narrow fingers than on its wide ones. Measured at the same bias, the
@@ -947,7 +955,9 @@ four parts:
    the report says so and that network is kept.
 
 To keep a value's rule as written, set the fit's `Rules` to `Stated` (every rule kept), or list the values in
-`StatedRules`.
+`StatedRules`. **A locked value is not fitted, and its rule is not chosen either**: set that rule yourself. This matters most for pads and
+leads typed from a drawing. In the GaN two-shell network they start with the finger count; if every measured size has the same
+pads, set them `fixed`.
 
 The report gives each value's chosen rule, the next-best rule and how much more it costs. It says when the sizes cannot
 tell two rules apart, as `model scale` does. It also gives each size's cost in the family and the shared cores' base
