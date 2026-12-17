@@ -1,6 +1,6 @@
 # circuitRF — Doherty Designer
 
-**Status:** Draft rev 1, for review. No code is written until this note is approved · **Date:** 2026-12-16 ·
+**Status:** Draft rev 2, after the first review. No code is written until this note is approved · **Date:** 2026-12-17 ·
 **Reads with:** [`plugins.md`](plugins.md) (the tool starts as a plugin, §12), [`harmonicarf.md`](harmonicarf.md) (the
 intrinsic plane and load lines), [`match.md`](match.md) (networks that absorb Cds), [`wbond.md`](wbond.md),
 [`tuning-optimization.md`](tuning-optimization.md), [`harmonic-balance.md`](harmonic-balance.md),
@@ -9,6 +9,10 @@ intrinsic plane and load lines), [`match.md`](match.md) (networks that absorb Cd
 Numbers marked **[study]** come from an architecture study made for this note, in stand-alone code.
 Formulas and numbers marked **[checked]** were computed for this note, and §14 says how. Numbers marked **[HB]** also
 came out of circuitRF's own harmonic balance. Anything unmarked is a design choice or an estimate.
+
+**Rev 2 adds:** the in-package output match with shunt wires, and where absorbing Cds stops working (§8.7); two views of efficiency, at a
+fixed output power and at back-off from the actual peak (§9.2); feedback capacitance before the nonlinear model (§8.8); the combining impedance,
+real and complex, as a design variable (§6.6); and current and temperature limits for wires and board traces (§8.9).
 
 ---
 
@@ -58,8 +62,9 @@ currents and impedances are shown there first, and at the access plane on reques
 **D-3. Each output path is a chain of segments, and each segment is locked or free.** This is how one tool serves all
 four designers.
 
-**D-4. Back-off always means output power, measured from the SPECIFIED peak.** Not drive, and not the peak the amplifier
-happens to reach at that frequency. The difference is large: for the textbook quarter-wave Doherty at 8 dB, the 1 dB
+**D-4. Back-off means output power, measured from the SPECIFIED peak, unless the plot says otherwise.** Not drive, and not the peak the
+amplifier happens to reach at that frequency. So "8 dB back-off" is the same number of watts at every frequency, which is what an amplifier
+must deliver. Back-off from the actual peak at each frequency is a second view, one switch away and always labelled (§9.2). The difference is large: for the textbook quarter-wave Doherty at 8 dB, the 1 dB
 efficiency bandwidth is 28.5 % at fixed drive and 22.8 % at fixed output power **[checked]**. Comparisons that mix the two
 are meaningless.
 
@@ -82,7 +87,17 @@ them later (§9.1). A value changed by hand in the schematic is never replaced w
 places, because that removes the odd mode from the simulation and with it the instability (§7.5).
 
 **D-10. The output network is one network, from the dies to 50 Ω.** Inverter, Cds, wires and transformation are optimized together.
-Designed one after the other they give a narrow amplifier from parts that are each wide (§6.5).
+Designed one after the other they give a narrow amplifier from parts that are each wide (§6.5). **The impedance where the two paths
+combine is one of its variables**, shown and adjustable, and never a by-product (§6.6).
+
+**D-11. The designer chooses the output match; the tool advises.** Absorbing Cds, shunt wires, or both is a setting, because the package often decides it. The tool
+shows what each would give and never switches by itself (§8.7). The same holds for the package (§8.10).
+
+**D-12. Feedback capacitance is in the calculation from phase 3 on.** It changes the input match with drive, so the input and output
+networks are solved together, never one after the other (§8.8).
+
+**D-13. Temperature is a limit, not a report.** Each wire and trace has a maximum temperature. A network that exceeds it is not a candidate, whatever its
+efficiency (§8.9).
 
 ---
 
@@ -166,6 +181,10 @@ package, the bias or the linearizer.
 | **V and I vs drive** | Fundamental and DC current, drain swing against its limit, per device. The axis switches between drive and output power |
 | **Load modulation** | The load each device sees over drive, on a Smith chart normalized to its own Ropt; one locus per frequency |
 | **Efficiency vs output power** | One curve per frequency, with the signal's power distribution behind it, so it is obvious which part of the curve matters |
+| **Efficiency vs frequency** | At a fixed output power, or at back-off from the actual peak; CW, average or linearized (§9.2). Peak power on the same plot |
+| **Combining node** | The load at the node over the band on a Smith chart, real and imaginary, against the load that would be ideal (§6.6) |
+| **Baseband impedance** | Impedance at each current generator from DC to the widest carrier spacing, with its resonances marked (§8.7) |
+| **Current and temperature** | Each wire array and trace: current, temperature and its limit, at average power and at CW peak (§8.9) |
 | **Band map** | Frequency across, back-off down, efficiency as contours, with the peak-power limit drawn on it |
 | **AM-AM, AM-PM** | Gain and phase against output power, per frequency |
 | **Trade-offs** | Bandwidth against back-off efficiency, one point per candidate, with the Pareto front (§6.4) |
@@ -189,6 +208,10 @@ package, the bias or the linearizer.
 | Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
 | Build | Discrete board / package and board / MMIC / module | Sets which segments start locked (§7.1) |
 | Load mismatch | 1.0 | VSWR the output must tolerate. An antenna array's element load moves as the beam steers |
+| Package | none | One from the library, the designer's own 3D view, or typed values. Sets the lead, the cavity and what is locked (§8.10) |
+| Baseband network at the die | **on** with shunt wires, off without | A switch, for each device. Off when there is nowhere to connect it. Its capacitor, inductance and series resistance are set in phase 4 (§8.7) |
+| Temperature limits | Wires 225 °C; traces 40 °C above the baseplate | The wire limit can be raised to 300 °C. In an overmolded package the mold's glass transition, often near 150 °C, is the limit instead (§8.9) |
+| Power for the temperature check | **Average power**, with the signal | CW at peak is shown beside it, as information and not as a failure, unless the designer makes it a limit |
 
 The tool immediately shows first numbers. For the reference target of this design, 48 V GaN with Ropt = 80 Ω·mm at
 10 W/mm, two-way, OBO 8 dB, equal supplies, **before any loss or derating** **[checked]**:
@@ -471,8 +494,8 @@ gain step, small signal to peak  =  10·log10[ βB (1 + αν) ]   dB
 
 - **At the limit αν = 1/βB − 1** θ is 90° and this is the classic inverter: the current ratio is √Λ − 1, the gain is
   flat, and the load is real.
-- **Below it**, less peaking current gives the same back-off, θ leaves 90°, the combining load becomes complex, and the
-  price is gain compression.
+- **Below it**, less peaking current gives the same back-off, θ leaves 90°, and the price is gain compression. This is the design
+  known for its complex combining load. Whether the load at the node itself is complex is a further choice (§6.6).
 - For equal devices and equal supplies this gives exactly the published complex-combining-load design: at 9 dB both
   routes give a load span of 3.97, a normalized load reactance of 1.857 and θ = 43.3° **[checked]**. They are the same
   amplifier.
@@ -623,6 +646,67 @@ and the three-way near 57 %.
 The two-way is built in **first**, the three-way tapped line second, and the sequential balanced type after that if there is demand. The
 circulator types are ranked, not designed.
 
+### 6.6 The combining impedance
+
+The impedance where the two paths meet is the designer's choice. §5 gives 1.27 Ω for the reference design because it connects the
+peaking device straight to the node, so the node swings only as far as the drain does. A peaking path that transforms, such as two quarter-wave
+sections, lets the node swing further, and its impedance rises with the square of the swing.
+
+It matters for two reasons. A higher node is easier to match to 50 Ω. And as the node swing approaches 2.5 times the drain swing at 8 dB, the main's
+inverter has nothing left to transform at back-off and becomes independent of frequency. That is the same effect as the unequal supplies of
+§6.3, **without a second supply**.
+
+**A real node.** 100 W average, 8 dB, ideal lossless devices without Cds, quarter-wave inverter, matching sections to 50 Ω included, one input. Worst
+efficiency at 8 dB over the bands, with peak power within 1 dB **[checked]**:
+
+| Load at the node | Peaking path | B3 + B1, two sections | Low, two sections | B3 + B1 + B7, two sections | B3 + B1 + B7, three sections |
+|---|---|---|---|---|---|
+| 1.27 Ω | direct | 71 % | 63 % | **42 %** | 65 % |
+| 1.27 Ω | 180° | 76 % | 72 % | 66 % | 67 % |
+| 2.9 Ω | 180° | 77 % | 77 % | **77 %** | 76 % |
+| 5.1 Ω | 180° | 77 % | 77 % | **77 %** | 77 % |
+| 8.0 Ω | 180° | 77 % | 77 % | **77 %** | 75 % |
+| 13 Ω | 180° | 77 % | 76 % | 74 % | 68 % |
+
+The best node is **2 to 6 times the direct value**, and the optimum is wide. For one or two close bands it hardly matters. For three bands it is worth more
+than any other single choice in phase 2. The price is in the peaking path, which is 180° long and has to transform the other way, and it is
+shown in the same table once Cds, wires and loss are in.
+
+**A complex node.** The equal-current design of §6.1 is often drawn with a complex load at the node. The load does not have to be complex. The same
+amplifier at centre frequency can be built in many ways, each with its own line lengths, node level and reactance. For equal devices at 8 dB **[checked]**:
+
+| Node swing / drain swing | Main line | Peaking line | Load at the node, over Ropt |
+|---|---|---|---|
+| 1.0 | 105° | 54° | 0.50, **real** |
+| 1.5 | 112° | 54° | 1.10 + j0.18 |
+| 2.0 | 120° | 54° | 1.73 + j0.68 |
+| 2.5 | 129° | 54° | 2.12 + j1.46 |
+
+(The other phase branch of §6.2 has 180° minus these lengths, and the opposite reactance.)
+
+So reactance at the node is a **bandwidth** variable. What counts is how it moves with frequency. Worst efficiency at 8 dB, ideal load
+at the node **[checked]**:
+
+| Design | Node load | B3 + B1 | B3 + B1 + B7 | Low |
+|---|---|---|---|---|
+| Classic, ratio 1.51 | 1.27 Ω, constant | 67 % | 51 % | 60 % |
+| Classic, ratio 1.51 | 1.27 Ω, reactance falling through zero | 78 % | 75 % | 77 % |
+| Classic, ratio 1.51 | 2.9 Ω, reactance rising through zero | 78 % | 77 % | 78 % |
+| Equal currents | 0.50 Ropt, constant | 56 % | 47 % | 48 % |
+| Equal currents | 1.73 + j0.68 Ropt, constant | 51 % | 52 %, 2.7 dB low | 51 % |
+| Equal currents | 1.73 + j0.68 Ropt, reactance rising | **71 %** | **66 %** | **69 %** |
+
+- **A reactance that varies with frequency helps every Doherty**, the classic one too. A rising reactance is an ordinary series
+  resonance. A falling one needs a matching section that overshoots, and can only be approximated.
+- **A fixed complex load is narrow.** The equal-current design reaches its potential only with a higher node and a reactance that moves the right way.
+  This agrees with the published designs, which went from a few per cent of bandwidth to about 20 % by letting the load vary.
+- **The equal-current design still pays 2 dB of gain step**, so it is chosen to save periphery, not for bandwidth.
+
+**What the tool does.** Phase 2 has a **Combining node** control: resistance, reactance, and reactance slope, with **Best for this band**
+beside it. It shows the trade above for the present band, and the line lengths and impedances each choice needs, with the ones that cannot be built
+greyed. In phase 4 the node is no longer set. It is whatever the optimized network gives, and it is drawn over the band against the
+phase 2 target. The study of §6.5 left the node free, so its results contain this effect without showing it.
+
 ---
 
 ## 7. Phase 3 — Devices, and the output chain
@@ -644,14 +728,16 @@ Each device's output path, from its current generator to the combining node, is 
 - A segment's content is any of: an element, a physical line, a wire array, a Touchstone file, an EM result, or a
   circuitRF cell.
 - The combining node can sit at any plane: on the die, in the package, or on the board.
+- **A segment may have a shunt branch.** The usual high-power part has two wire arrays at the drain: series wires to the lead, and shunt wires to
+  an in-package capacitor. Both are drawn in the chain, with the baseband parts behind the second (§8.7).
 
 ### 7.2 Four levels of device
 
 | Level | The device is | Speed | Used for |
 |---|---|---|---|
 | **0 Ideal** | A linear current source with a swing limit | instant | Phase 2 |
-| **1 Class-C** | Conduction-angle current and DC, knee, Cds, off-state loss | instant | Phases 2–4 |
-| **2 Reduced** | Level 1 with laws extracted from the real model: current against drive, phase against drive, effective Cds, off-state admittance | instant, after a short extraction | Phases 3–4 |
+| **1 Class-C** | Conduction-angle current and DC, knee, Cds, Cgd, Cgs and input resistance, off-state loss | instant | Phases 2–4 |
+| **2 Reduced** | Level 1 with laws extracted from the real model: current and phase **against drive and load**, effective Cds, Cgd and input capacitance, off-state admittance | instant, after a short extraction | Phases 3–4 |
 | **3 Full** | The nonlinear model itself, in HB | seconds | Phases 5–6 |
 
 Level 1 matters early. A class-C current is curved from turn-on, so if it is scaled to the right peak the main device is
@@ -723,9 +809,9 @@ inspected:
 | Quantity | How |
 |---|---|
 | Ropt, peak current, knee | DC curves, then a load-line fit at the current generator |
-| Cds, off-state and effective | S-parameters of the pinched-off device at supply; then the reactance that makes the load line closed under drive |
+| Cds and Cgd, off-state and effective | S-parameters of the pinched-off device at supply; then the reactance that makes the load line closed under drive |
 | Off-state loss | Real part of the same off-state admittance. It loads the main below the break point |
-| Current and phase vs drive, for each bias | An HB drive sweep into Ropt. This gives turn-on, gain, and θPM (§6.2) |
+| Current and phase vs drive, for each bias | HB drive sweeps into **several loads, from Ropt to the back-off load**. One load is not enough: feedback makes the phase depend on the load too (§8.8). This gives turn-on, gain, and θPM (§6.2) |
 | Input impedance vs drive | The same sweep. The peaking input changes as it turns on, and it pulls the splitter |
 
 It needs the model's **current-generator plane**. A composed model names it. For another model the designer names the
@@ -930,9 +1016,9 @@ Also in this phase:
 The targets are the loads each device should see at peak and at back-off, at each frequency, and the peaking off-state. The
 steps:
 
-1. **Absorb.** Put Cds, wires and any locked segment into the network as elements. Tuning Cds out instead is the default
-   everywhere and costs a lot: at ω·Cds·Ropt = 1 the lumped inverter gives 18 % with Cds absorbed and 12 % with it
-   resonated **[checked]**.
+1. **Put the device in the network.** Cds, wires and any locked segment are elements of it. Then compare three ways of handling Cds:
+   absorbed into the inverter, resonated by shunt wires, or partly each. For one bare inverter absorbing is the wider (26 % against 19 % at 2 GHz,
+   18 % against 12 % at 5.6 GHz **[checked]**). For a complete high-power network it is often the reverse, so nothing is assumed (§8.7).
 2. **Choose a topology** for each path and the common network from a list: lumped π or T, tee-line, stepped line,
    coupled or multi-section, with short-circuited stubs that double as bias feeds.
 3. **Solve** for starting values in closed form at band centre.
@@ -1122,6 +1208,260 @@ Two of these are easy to get wrong by hand:
 The same reference serves two other places: a class-AB driver shared by several designs, and the **set of amplifiers** of §5.3, where each
 band's amplifier may be its own document.
 
+### 8.7 High-power output match: shunt wires, and baseband
+
+**The usual network for a 25 to 50 mm die.** Two wire arrays leave the drain. Series wires go to the package lead, often through a second in-package
+capacitor. Shunt wires go to a MOS capacitor that blocks DC, and tune out most of Cds:
+
+```
+ drain ──┬── series wires ──┬── series wires ── lead ── board
+         │                  │
+         │ shunt wires      ┴ Cmatch (optional)
+         │
+         ├───────── L baseband ── C baseband, 10 nF or more
+         ┴ Cshunt, 50 to 200 pF: RF ground, DC block
+```
+
+**When Cds can be absorbed, and when it cannot.** The same two-way amplifier at three sizes. Everything from the dies to 50 Ω is optimized together with
+loss, for a realistic build: board lines of 6 Ω or more and 0.05 nH in each lead. Worst efficiency at 8 dB **[checked]**:
+
+| Main die (average power) | Band | Cds absorbed | Shunt stub on the board | Shunt wires | Shunt wires and Cmatch |
+|---|---|---|---|---|---|
+| 12.5 mm (50 W) | B3 + B1 | 76 % | 76 % | 76 % | 76 % |
+| 25 mm (100 W) | B3 + B1 | 75 % | 75 % | 76 % | 75 % |
+| 50 mm (200 W) | B3 + B1 | **70 %** | 74 % | **75 %** | 75 % |
+| 12.5 mm | B3 + B1 + B7 | 75 % | 74 % | 75 % | 74 % |
+| 25 mm | B3 + B1 + B7 | 73 % | 73 % | 74 % | 74 % |
+| 50 mm | B3 + B1 + B7 | **31 %** | 61 % | **72 %** | 72 % |
+
+- **Up to about 25 mm it makes little difference. At 50 mm shunt wires win, and over three bands they are the only answer found.** The optimizer then sets
+  the main's shunt wires at 0.8 to 1.0 times the resonant value. Over two bands it also finds that design from
+  every start, where pure absorption gets there from two in nine.
+- **Cds itself is not what runs out.** ω·Cds·Ropt does not depend on die size: it is 0.35 at 2 GHz for 0.35 pF/mm and 80 Ω·mm. What does not
+  scale is round it. Absorption needs a series inductance of about Ropt/ω, 0.13 nH for 50 mm, and lines of a few ohms, while the lead adds 0.05 nH whatever the
+  die. Without the lead inductance, or with lines down to 3 Ω, the 31 % becomes 65 to 73 %, the first at 2 dB less peak power. So a large Cds is a sign of the
+  problem rather than its cause.
+- **Cds does set a frequency limit.** An inverter of impedance Z_T can absorb it only while ω·Cds·Z_T is below 1. That is 5.7 GHz with the node at the drain's
+  swing. With the node raised to twice that (§6.6) it is 2.8 GHz, so the two choices have to be made together.
+- **Shunt wires help in other ways.** The load at the lead is closer to real and moves less in reactance, the path from generator to lead is electrically
+  shorter, which leaves more of the 90° for the board (§7.4), and the resonance can be placed to help the second harmonic (§8.4).
+- **What they cost:** current that flows at all power levels (§8.9), loss, a capacitor in the package, and the baseband problem below.
+
+**Baseband.** Cshunt is a short at RF and nearly open at 100 MHz, where it resonates with the inductance of the drain feed. That peak sets the signal
+bandwidth (D-7). For a 25 mm main with 0.74 nH shunt wires, 100 pF, and 2 nH to the board's decoupling **[checked]**:
+
+| Cshunt | Inductance to the 10 nF | Drain feed | Impedance stays below 1 Ω up to | First peak above 1 Ω | RF current in the 10 nF branch |
+|---|---|---|---|---|---|
+| 100 pF | no 10 nF | 2 nH | 76 MHz | 297 MHz | — |
+| 200 pF | no 10 nF | 2 nH | 72 MHz | 213 MHz | — |
+| 100 pF | 0.1 nH | 2 nH | 272 MHz | none | **176 %** |
+| 100 pF | 0.3 nH | 2 nH | 233 MHz | 939 MHz | 27 % |
+| 100 pF | 0.5 nH | 2 nH | 207 MHz | 755 MHz | 15 % |
+| 100 pF | 1.0 nH | 2 nH | 168 MHz | 575 MHz | 7 % |
+| 200 pF | 0.3 nH | 2 nH | 231 MHz | 670 MHz | 12 % |
+| 100 pF | 0.3 nH | 0.5 nH | **450 MHz** | 1,007 MHz | 27 % |
+| 100 pF | 0.5 nH | 0.5 nH | **417 MHz** | 835 MHz | 15 % |
+
+(RF current is at 1.98 GHz, as a share of the current in the shunt wires. The 10 nF has 0.15 Ω in series here, less than most designs use. The RF load is left out, and it damps the peaks.)
+
+- **The inductance to the decoupling capacitor is a designed value with an optimum, not a parasitic to remove.** It isolates the capacitor from the passband. Too little is the worst case:
+  at 0.1 nH the branch resonates with Cshunt at 1.6 GHz, carries more RF current than the shunt wires bring, and loses 2.8 W at average power. From 0.3 nH the loss is below 0.1 W.
+- **Too much gives the bandwidth back**, and moves the second resonance, of this inductance with Cshunt, down towards the signal.
+- **A larger Cshunt isolates better and lowers that second resonance.** Without the decoupling capacitor it only makes the first one worse.
+- **The feed outside the package matters as much.** Only the rows with a 0.5 nH feed cover the 365 MHz that B3 and B1 need together.
+- **The capacitor is C, series resistance and self-inductance.** The designer types the inductance or the self-resonance, and the added inductance separately. 10 nF behind a total of 0.3 nH resonates
+  at 92 MHz, and above that the branch is an inductor, which is what the table shows.
+
+- **Cshunt is an input for each device**, 100 pF at first. Its slider runs from 50 to 200 pF and any value can be typed. Like any segment it can be locked, or left free for the optimizer within that range. When it changes, the
+  shunt wires are retuned, because its reactance is in series with them. For the 25 mm main, 10 nF through 0.3 nH and 0.5 Ω, and two 90° bias lines **[checked]**:
+
+| Cshunt | Shunt wires for resonance at 1.98 GHz | Stays below 1 Ω up to | High resonance | RF current in the 10 nF branch | Average efficiency lost there | First resonance with no baseband network |
+|---|---|---|---|---|---|---|
+| 50 pF | 0.96 nH | 198 MHz | 1,215 MHz, 20 Ω | **74 %** | 0.7 points | 394 MHz |
+| 100 pF | 0.82 nH | 212 MHz | 883 MHz, 6.8 Ω | 27 % | 0.1 points | 289 MHz |
+| 150 pF | 0.79 nH | 216 MHz | 715 MHz, 4.3 Ω | 17 % | under 0.1 | 239 MHz |
+| 200 pF | 0.77 nH | 217 MHz | 613 MHz, 3.3 Ω | 12 % | under 0.1 | 209 MHz |
+
+  The 1 Ω bandwidth hardly moves. What changes is the isolation, and how high and how strong the upper resonance is. **A small Cshunt needs more inductance to the 10 nF**: at 50 pF, 0.5 nH in place of 0.3 nH brings the RF current from
+  74 to 35 % and the loss to under 0.2 points. Without a baseband network the choice reverses, and the smaller capacitor gives the higher resonance.
+
+- **How much RF current is acceptable is the designer's decision.** It costs efficiency, so the tool shows the cost beside the current: at 0.15 Ω, 176 % costs 1.2 points of average efficiency and 27 % costs
+  less than 0.1. At 1 Ω, 27 % costs 0.2 points **[checked]**. The designer sets the limit, as a share of current or in points of efficiency.
+
+- **A series resistor smooths what is left.** Designers often add 0 to 1 Ω in series with the decoupling capacitor, most often 0.5 Ω, against other low-frequency resonances in the network. It is an
+  input, 0.5 Ω at first. For 100 pF, 10 nF through 0.3 nH, and one 90° bias line of 30 Ω **[checked]**:
+
+| Total series resistance | Low resonance, 22 to 27 MHz | High resonance, 0.8 to 0.9 GHz | Stays below 1 Ω up to | Average efficiency lost |
+|---|---|---|---|---|
+| 0.02 Ω | 6.5 Ω | 166 Ω | 17 MHz | none |
+| 0.15 Ω | 1.9 Ω | 23 Ω | 18 MHz | under 0.1 points |
+| **0.5 Ω** | **0.8 Ω** | **7.8 Ω** | **184 MHz** | 0.1 points |
+| 1.0 Ω | no peak | 4.7 Ω | 132 MHz | 0.2 points |
+
+  0.5 Ω removes the low resonance as a problem and divides the high one by three, for a tenth of a point. More than that lowers both a little further, but the resistance itself then adds to the
+  impedance and the 1 Ω bandwidth falls. The capacitor's own resistance counts towards the total.
+
+**When there is no baseband network.** Not every design has one, often because there is nowhere to connect it. A switch turns it off for each device. Then:
+
+- Its parts leave the schematic, the layout, the optimizer and the checks. The values are kept, and come back if it is switched on again.
+- The baseband plot stays, now with the bias lines and Cshunt alone, because that is what the linearizer will see. The limit on the first resonance becomes a note rather than a failure, as the designer has no part left to
+  meet it with except the bias lines.
+- **With shunt wires, it matters.** Cshunt and one 90° bias line resonate at 221 MHz, and two at 292 MHz, with nothing to damp them but the RF load. The tool says so once, beside the switch.
+- **Without shunt wires there is no Cshunt and no such resonance.** The first one is at 761 MHz with one 90° line and 987 MHz with two, and the bias lines alone set the impedance below it. So off is the default there **[checked]**.
+
+**Bias lines on the board.** Drain current usually arrives through a quarter-wave line, ended by a capacitor that is series-resonant at RF and followed by the larger baseband capacitors. At a quarter wave it is open at RF
+and does nothing to the match. **Shortened, it is a shunt inductor at the lead**, which tunes out what is left of Cds and widens the match. It also has less inductance at baseband.
+
+The 25 mm main of §5 and its peaking device, 30 Ω bias lines on both sides of each lead, and a simple network, one line for the main, two for the peaking device and two sections to 50 Ω. Everything else is re-optimized for each length.
+Worst efficiency at 8 dB over the band **[checked]**:
+
+| Length of each bias line | B3 + B1, no shunt wires | B3 + B1 + B7, no shunt wires | B3 + B1 + B7, shunt wires at 1.5 × resonance | B3 + B1 + B7, shunt wires at resonance |
+|---|---|---|---|---|
+| 90° | 75 % | 63 % | **72 %** | 63 % |
+| 60° | 75 % | 64 % | 69 % | 53 % |
+| 45° | 76 % | 69 % | 65 % | 26 % |
+| 30° | 76 % | **72 %** | 47 % | 28 % |
+| 20° | 72 % | 63 % | 30 % | 27 % |
+
+- **Over three bands, shortening from 90° to 30° is worth 9 points** when there are no shunt wires. Over two bands this network does not need it.
+- **Shunt wires and a short bias line do the same job.** Together they overcompensate, and the match collapses. So a part with strong shunt wires wants its bias lines near 90°, and a board designer can use
+  the bias line to finish what the package leaves undone. The tool shows the **total** shunt inductance at each drain against the resonant value, so the two are never tuned blindly against each other.
+- **There is a shortest useful length**, about 30° here. Peak power at the band edge also falls a little, from 1.1 to 1.3 dB below the target in the second column.
+
+At baseband, the same 25 mm main with 100 pF Cshunt **[checked]**:
+
+| Length, two 30 Ω lines | Baseband inductance | Below 1 Ω up to, no 10 nF in the package | With 10 nF through 0.3 nH |
+|---|---|---|---|
+| 90° | 1.9 nH | 74 MHz | 231 MHz |
+| 60° | 1.3 nH | 105 MHz | 263 MHz |
+| 45° | 0.95 nH | 132 MHz | 292 MHz |
+| 30° | 0.63 nH | 179 MHz | 345 MHz |
+
+- **Low impedance and more than one line help in the same way.** Two lines at each lead halve the inductance.
+- **A single 90° line has a second trap**: its 3.8 nH resonates with the 10 nF in the package at 22 MHz and reaches 1.9 Ω, inside the signal bandwidth. 0.5 Ω in series cures it.
+- **The length also moves the second harmonic.** A line that is 90° at f₀ shorts 2f₀ if its capacitor still does. Shortened, it no longer does (§8.4).
+
+**What the tool does:**
+
+1. The output chain (§7.1) has a template for each arrangement: series wires only, series and shunt wires, and both with Cmatch. The baseband network is
+   a switch on the last two. A wire array, its capacitor and the baseband parts are free, locked or absent like any segment.
+2. **The designer picks the arrangement**, and that choice is kept. Phase 4 optimizes it, and on request the others the package allows, side by side as in the table above, with how often
+   the search succeeded. If another would do clearly better, a note says by how much. Nothing switches by itself.
+3. **Bias lines are segments** at any lead or at the combining node. For each: one or two lines, length, width, the RF capacitor with its self-resonance, and a list of baseband capacitors with their
+   self-inductance and resistance. They open at 30 Ω, with 12 pF and 10 µF. The 12 pF must be series-resonant near the RF band, so the tool
+   works out the inductance that does it and warns when the part typed resonates elsewhere. Length opens at 90° and is a **slider and a free variable** of the optimizer, separately for the main and peaking devices, with RF efficiency, baseband impedance and second harmonic redrawn together.
+   The line also carries the DC, so its width has the current limit of §8.9.
+4. Baseband impedance is computed with the same elements, at each current generator, from DC to the widest carrier spacing. The optimizer holds the first
+   resonance above a limit, and the RF current in the decoupling branch below the designer's, so RF bandwidth is never bought with signal bandwidth.
+5. Series and shunt wires couple, and so do the main's and the peaking device's. They belong to one wire-array segment (§8.3).
+
+### 8.8 Feedback capacitance
+
+Cgd is in every nonlinear model, but waiting until then is too late. Its main effect is on the **input**, and on a Doherty it is larger than on
+a class-AB amplifier, because the load moves. The input capacitance is about Cgs + Cgd·(1 + voltage gain). Between the break point and peak the main's load falls by 2.5
+times, and its voltage gain with it. With 1.2 and 0.04 pF/mm and 0.25 S/mm, the feedback part falls from 1.04 to 0.44 pF/mm, so the gate is matched
+at one end of the drive range and not at the other.
+
+The 100 W amplifier in harmonic balance at 2 GHz, with Cgs and an input match in both devices and everything else ideal **[HB]**:
+
+| | Peak power | Efficiency at 8 dB | AM-AM | AM-PM |
+|---|---|---|---|---|
+| No Cgd | 609 W | 76 % | 0.7 dB | 0° |
+| 0.02 pF/mm added, nothing else changed | 346 W | 48 % | 2.7 dB | 19° |
+| 0.04 pF/mm added, nothing else changed | **187 W** | 38 % | 4.1 dB | 22° |
+| 0.04 pF/mm, inputs redesigned for efficiency | 603 W | **77 %** | 2.0 dB | **44°** |
+| 0.04 pF/mm, inputs redesigned with AM-PM held to 10° | 649 W | 76 % | 2.0 dB | 10° |
+
+**The power and the efficiency come back completely, and the phase is paid for with gain.** The first redesign needs 6 dB more drive at the main than without Cgd, and
+4 dB more at the peaking device. Its main gate still turns 37° between the break point and peak. Holding AM-PM to 10° takes a further 3 dB at the main and 2 dB at the peaking device,
+from a deliberately detuned input match and a different splitter phase. The sizes depend on the input resistance, 0.5 Ω for 25 mm here. With a lower one they are larger.
+
+So the answer to "is anything needed before the nonlinear model" is yes, four things, all in phases 3 and 4:
+
+1. **Cgd, Cgs and input resistance join the device at level 1** (§7.2), from three numbers per mm. The instant evaluator then solves input and output together.
+2. **The absorbed output capacitance is Cds + Cgd**, about 10 % more than Cds here, and the off-state value depends on what the gate is connected to.
+3. **The input match is designed for the whole load trajectory**, not for one impedance. The tool shows the input impedance from break point to peak, on a Smith chart,
+   with the gain and the phase it causes. Matching at peak, at the break point, or between them is a visible choice.
+4. **The phase it causes is θPM of §6.2.** It can be turned into an advantage by choosing the phase branch, and it is the reason the branch must not be chosen before
+   Cgd is in. The main and peaking devices turn in different ways, since their loads move differently.
+
+Two further effects are checked rather than designed. The drain swing reaches the peaking gate through Cgd while that device is off, about 3 % of it with the gate open and
+more when the gate network resonates, which can turn it on early. And Cgd closes the loops that the stability checks look for (§7.6). Where the process or the layout offers a
+choice, such as a field plate or shield that lowers Cgd and raises Cds, the tool can compare the two devices.
+
+### 8.9 Current and temperature: wires and board traces
+
+A network can be excellent and still burn. High-impedance lines are narrow, shunt wires carry current at every power level, and an optimizer
+uses both freely unless it is told not to.
+
+**Wires.** The limit is **225 °C at average power, with the signal**. It can be raised to 300 °C at most. The temperature in a CW test at peak is shown beside it. circuitRF's wBond component already calculates wire temperature from the currents of a DC, harmonic-balance or
+envelope run, and the tool uses the same calculation. It counts heat flow only along the wire, not into a mold or the air, so it errs on the safe side.
+Current per wire that reaches 225 °C, gold, with the die end at 150 °C and the other end at 110 °C **[checked]**:
+
+| Diameter | Length | DC | 2 GHz, peak amplitude |
+|---|---|---|---|
+| 1 mil | 1 mm | 1.2 A | 1.0 A |
+| 1 mil | 2 mm | 0.6 A | 0.5 A |
+| 1.5 mil | 2 mm | 1.4 A | 0.9 A |
+| 2 mil | 1 mm | 4.9 A | 2.8 A |
+| 2 mil | 2 mm | 2.4 A | 1.4 A |
+| 2 mil | 3 mm | 1.6 A | 0.9 A |
+
+The limit falls in proportion to length. At DC it rises with the square of the diameter, at RF only with about the 1.5th power, because of skin effect. Allowing 300 °C adds about 30 %.
+
+The wires of the 25 mm main of §5 **[checked]**:
+
+| Array | At average power, 8 dB signal | CW at full peak |
+|---|---|---|
+| Series, 12 wires, 2 mil, 2 mm | 150 °C, no rise above the die end | 187 °C |
+| Series, 8 wires | 154 °C | **268 °C** |
+| Shunt, 6 wires, 2 mil, 2.5 mm | 157 °C | 169 °C |
+| Shunt, 4 wires, 1.5 mil, 2.5 mm | **270 °C** | higher |
+
+**The shunt wires are the ones to watch in service.** They carry ω·Cds·V, and the main holds nearly full swing at all levels above the break point. So at average power they
+still carry 80 % of their peak current (3.5 of 4.4 A), while the series wires carry 40 %. The series wires are hottest in a CW test at peak. The 8-wire row passes, since its 268 °C is not at average power, and the tool says that such
+a test would go above 225 °C.
+
+**Board traces.** circuitRF has no quick trace heating calculation today. railRF's via check is a current limit, and the 3D thermal solver needs a 3D model. The tool
+needs a fast one: conductor and dielectric loss per length, against conduction through the board to the baseplate with the heat spreading under the trace. An estimate for
+0.5 mm board, 0.6 W/(m·K), 35 µm copper, baseplate at 85 °C **[checked]**:
+
+| Width | Impedance | Current for a 40 °C rise: DC | 2 GHz, peak amplitude |
+|---|---|---|---|
+| 0.2 mm | 115 Ω | 2.9 A | 1.2 A |
+| 0.5 mm | 79 Ω | 5.7 A | 2.1 A |
+| 1 mm | 54 Ω | 9.9 A | 3.4 A |
+| 2 mm | 34 Ω | 18 A | 6.0 A |
+
+A 0.5 mm drain feed for that main rises 12 °C at average power, and **91 °C in a CW test at peak**. A board that conducts half as well lowers every current by about 30 %.
+
+**What the tool does:**
+
+- Currents come from the evaluator in phase 4 and from HB or envelope in phase 5. They are the currents **at the place along the line where they are highest**, which for a
+  mismatched line or stub is well above the average. DC, fundamental and harmonics are added as heat, and averaged over the signal.
+- **Minimum wire count and minimum trace width are bounds on the optimizer**, worked out from those currents, so a burning network is never proposed (D-13). Since more wires lower
+  the inductance, the bound and the match are solved together.
+- The worst wire array and the worst trace are on the scoreboard, at average power. CW at peak is one click away. Each gives a cure: more wires, thicker wires, shorter
+  ones, a wider trace, or a bias feed in parallel.
+- Capacitors have the same check, since Cshunt carries all the shunt current. Its resistance and the capacitor's rating decide, so both are inputs.
+
+**The trace calculation should be a circuitRF feature, not part of this tool**: a temperature reported by every microstrip part after a DC, HB or envelope run, the way wBond does. Any
+board design would use it. It is checked first against the 3D thermal solver. It gets its own brief, before step 5 of §13.
+
+### 8.10 A fixed package
+
+Often the package is given and the network has to live in it. It decides the lead's width, inductance and capacitance, how long the wires must be, and if there is room for
+Cshunt, Cmatch and the decoupling capacitors at all. That settles most of §8.7 before any optimization.
+
+- **Choosing a package locks its segments** (§7.1) and limits the rest: the space in the cavity bounds the number, length and loop height of wires, and the size of the capacitors. An arrangement that does not fit is greyed
+  with the reason, for example "no room for Cshunt between die and lead".
+- **A package is a circuitRF 3D view** with a few named values. The lead's inductance and capacitance come from an EM run on it, done once and stored, or are typed.
+- **circuitRF ships a small set of generic packages** that any 3D design can use, not only this tool: air-cavity ceramic in two or three lengths, with one or two pairs of leads, and an
+  overmolded one. They are drawn from typical dimensions with every dimension a variable, and belong to no manufacturer.
+- **A manufacturer's STEP file stays in the user's own workspace.** circuitRF imports it as a 3D view. Such files often show only the outside, so the cavity, the floor and the thickness of the lead inside may have to be added.
+
+With a package chosen, the 0.05 nH and 6 Ω assumed in §8.7 are replaced by its own values.
+
 ---
 
 ## 9. Phases 5 and 6 — Circuit, and linearized efficiency
@@ -1170,6 +1510,32 @@ peak power and gain shape. Each EM-backed segment uses circuitRF's existing EM-i
 
 ### 9.2 What is reported
 
+**Two views of efficiency, one switch.** Peak power changes over the band, so "efficiency at 8 dB" has two meanings, and designers want both:
+
+| View | Question | Power at each frequency |
+|---|---|---|
+| **At output power** (default) | What does the amplifier draw while it delivers the watts the system needs? | The same everywhere: the specified average, or any value typed |
+| **At back-off from actual peak** | How good is the combiner, whatever peak it reaches here? | The actual peak at that frequency, less the OBO. It changes over the band |
+
+Each works for CW, average and linearized efficiency, on the efficiency plots, the band map, the scoreboard and the Compare table. A pass or fail against the
+specification always uses the first. The second view labels each point with the power it stands for. A simple design shows why that is needed: classic
+two-way, 100 W average, two-section match, stretched over B3 + B1 + B7 **[checked]**:
+
+| | 1805 MHz | 2026 MHz | 2248 MHz | 2469 MHz | 2690 MHz |
+|---|---|---|---|---|---|
+| Peak power | 443 W | 582 W | 627 W | 529 W | 333 W |
+| Average efficiency delivering 100 W | 45 % | 64 % | 66 % | 58 % | 33 % |
+| Average efficiency at 8 dB below actual peak | 42 % | 63 % | 66 % | 56 % | 29 % |
+| … which delivers | 70 W | 92 W | 99 W | 84 W | **53 W** |
+
+**Neither number is enough alone.** At 2690 MHz the first view looks better only because the signal's peaks are clipped by 2.8 dB, which no linearizer can repair. So the fixed-power view always
+shows the **headroom** beside it, the actual peak over the peak the signal needs, and marks a point that lacks it.
+
+**Linearized, the two views meet.** The definition in §9.3 finds the highest power that passes ACLR and EVM. The tool also gives **linearized efficiency at the specified output power**: the efficiency if
+the limits are met there, and otherwise **not met**, with the shortfall in dB. This is the number to compare amplifiers with, because all of them then do the same job.
+
+**The rest of the report.**
+
 Peak power, gain, drain efficiency, PAE, AM-AM, AM-PM, efficiency and gain against back-off, average efficiency and average
 gain for the signal, dissipation of each device at average power, and worst value over the band for each. Dissipation is
 separate per device because at average power the main carries nearly all of it and sets the thermal design.
@@ -1210,6 +1576,9 @@ Each is in the tool because it has no natural place in a spreadsheet-and-schemat
 | **Drain voltage in class C.** The peaking gate sits far below threshold while the drain swings to twice the supply, which is the worst breakdown case | 3 |
 | **Charge trapping in GaN.** Memory on time scales longer than the signal | 3, 6, when the model has it |
 | **Thermal.** The main heats, the peaking device does not, and their drift differs | 5 |
+| **Wires and traces that overheat**, above all shunt wires in service and drain feeds in a CW test | 4, 5 (§8.9) |
+| **Feedback capacitance.** The gate match moves with the load, and turns the phase | 3, 4 (§8.8) |
+| **Low-frequency resonance** of the in-package DC block with the drain feed | 4 (§8.7) |
 | **Driver stage.** The split's gain loss is paid for by the driver. Lineup efficiency is the fair comparison | 1, 4, 6 (§8.5) |
 | **Harmonics**, at the drains and at the gates | 3, 4, 5 (§8.4) |
 | **Production spread** of threshold, Cds, wires and capacitors | 5 |
@@ -1267,6 +1636,7 @@ plugin. These are the changes it needs. The test for each is that other plugins 
 | X6 | No way to reach circuitRF's matching synthesis | A host call for the absorbing match, as `lineModel` is for lines |
 | X7 | Places schematic, symbol, layout, 3D and EM setup files. A placed cell can only be **replaced whole** | Also data displays and wire-array designs. **Update a placed cell**: change named parameters, giving the value expected there; circuitRF refuses where it finds another and returns it. One undo step. Read placed values back. Double-click on the placed cell opens the document |
 | X8 | A file parameter picks a file by its extension, and knows nothing of what is in it | A **device picker**: models, device cells and kit devices, with their size parameters and the names of their intrinsic nodes |
+| X9 | A plugin cannot ask for wire or trace temperatures | A host call for both: geometry, materials and currents in, temperatures out, from the same code as the components (§8.9) |
 
 **Build it so the decision stays cheap.** The calculations go in one C# library with no UI and no circuitRF references. The
 plugin is a thin shell over it. If the tool becomes built-in, the library moves into `src/Design` unchanged, and only the
@@ -1288,11 +1658,13 @@ Each step is usable on its own.
 | Step | Delivers |
 |---|---|
 | 0 | **Spike:** plugin with load lines and a live drive slider; measures X4 and settles the shape of X1–X3 |
-| 1 | Evaluator library, two-way family, class-C law, phases 1–2, candidates, both ledgers, **periphery and die plan**, driver budget. Checked as §14 |
+| 1 | Evaluator library, two-way family, class-C law, **combining node**, both efficiency views, phases 1–2, candidates, both ledgers, **periphery and die plan**, driver budget. Checked as §14 |
 | 2 | Plugin extensions X1–X4 |
 | 3 | Segments and locks; parallel dies and the odd-mode check; the **Doherty friendly** report. Useful alone to product teams |
 | 4 | Choosing and scaling a model (X8); extraction from it or from load-pull data |
-| 5 | Output and input networks, optimizer on the evaluator, physical segments |
+| — | **Generic packages** as 3D views (§8.10), under their own brief |
+| — | **Trace temperature** in circuitRF's microstrip parts (§8.9), under its own brief. Useful to every board design |
+| 5 | Output and input networks solved together (§8.8), the in-package arrangements, bias lines and baseband (§8.7), temperature limits (§8.9, X9), optimizer on the evaluator, physical segments |
 | — | **Decision: plugin or built-in** |
 | 6 | Place, **Update Schematic** with conflicts and read-back (X7), HB maps, optimizer setups |
 | 7 | **Driver stage**: load choice, interstage network, lineup results; then a Doherty driver by reference |
@@ -1317,6 +1689,13 @@ Each step is usable on its own.
 | Scaling by fingers at fixed gate width | §7.3, in HB, from 2 mm to 25 mm |
 | Architecture study against circuitRF HB | §6.5, for the two B3 + B1 designs. The other architectures, harmonics, stability and EM were not checked |
 | Harmonic loads at drain and gate | §8.4, in HB with ideal devices. To be repeated with a full model |
+| Combining impedance, real and complex | §6.6; a second evaluator, written for rev 2, which first reproduced the §5.3 table to within a point. Node families solved exactly; bandwidths are the best found by search, within 1 to 3 points |
+| Absorbed against shunt wires | §8.7; 9 to 14 starts per case, best found. Fundamental only: no harmonics, coupling between arrays, or EM |
+| Baseband impedance | §8.7; linear circuit without the RF load |
+| Bias-line length | §8.7; 8 starts per case, best found, fundamental only. The same length at both devices |
+| Feedback capacitance | §8.8, in HB with ideal current generators and linear capacitances, at one frequency. To be repeated with a full model |
+| Wire temperature | §8.9, with circuitRF's own wire calculation |
+| Trace temperature | §8.9; closed form, not yet compared with a thermal solver or a measurement |
 | Odd mode of two parallel dies | §7.5; natural frequencies of the half circuit, with assumed device values. Confirmed in circuitRF by WSProbe, NDF and HB, §7.6. To be repeated with a full model |
 | Power ledger and die-plan example | §5.1, §5.2; loss, roll-off and spreads are assumed inputs, not measurements |
 
@@ -1334,7 +1713,7 @@ that can be published. The B3 + B1 case is the first complete example.
    with self-heating off, more than the 10 W/mm used here. Is there a real model at this size, and may its results be shown in the repository?
 3. **The DPD analysis**: its inputs and outputs, and which models it fits. One input is enough; two matter only for research.
 4. **Three-device designs**: is about 3 to 6 points of average efficiency worth a third device, a quarter more periphery and 3 dB of AM-AM?
-5. **Which internal segments** can typically be changed for a packaged product: wire lengths only, capacitors, lead width?
+5. **Which internal segments** can typically be changed for a packaged product? Assumed now: both wire arrays, Cshunt, Cmatch and the baseband parts, but not the lead. Is that right?
 6. **What the linearizer leaves behind** in a typical product. It decides how much of the 1 dB allowance in §5.1 is usable.
 7. **Maximum current per mm**: is it known separately from the 10 W/mm figure? It settles the class-C step.
 8. **100 mm dies**: is there side-by-side data against two 50 mm or four 25 mm dies, or pulsed IV on both?
@@ -1342,3 +1721,5 @@ that can be published. The B3 + B1 case is the first complete example.
 10. **28 V process values**: 4 W/mm and 70 Ω·mm (the maximum-power load) are approximate. Cds per mm and the typical average power are
     still needed.
 11. **Final-stage gain at P3dB** in a typical product, at 2 and 2.7 GHz. It sets the driver's size and its cost.
+12. **Packages** (§8.10): which shapes and sizes should the generic set cover? It also replaces the 6 Ω and 0.05 nH assumed in §8.7.
+13. **Trace limit**: is 40 °C above the baseplate right, or should it be an absolute board temperature?
