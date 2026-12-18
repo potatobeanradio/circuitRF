@@ -60,6 +60,32 @@ internal sealed partial class Npy
         return new Complex(BitConverter.ToDouble(_data, o), BitConverter.ToDouble(_data, o + 8));
     }
 
+    /// <summary>Whether the result has <paramref name="cube"/>.</summary>
+    public bool Has(string cube) => _fields.ContainsKey(cube);
+
+    /// <summary>A real cube's values, flattened in row-major order, with its shape.</summary>
+    public (double[] Values, int[] Shape) Reals(string cube)
+    {
+        var f = _fields[cube];
+        int n = f.Shape.Aggregate(1, (a, b) => a * b);
+        var v = new double[n];
+        for (int i = 0; i < n; i++) v[i] = BitConverter.ToDouble(_data, f.Offset + 8 * i);
+        return (v, f.Shape);
+    }
+
+    /// <summary>A complex cube's values, flattened in row-major order.</summary>
+    public Complex[] Complexes(string cube)
+    {
+        var f = _fields[cube];
+        int n = f.Shape.Aggregate(1, (a, b) => a * b);
+        var v = new Complex[n];
+        for (int i = 0; i < n; i++) v[i] = new Complex(BitConverter.ToDouble(_data, f.Offset + 16 * i), BitConverter.ToDouble(_data, f.Offset + 16 * i + 8));
+        return v;
+    }
+
+    /// <summary>The cube names.</summary>
+    public IReadOnlyCollection<string> Names => _fields.Keys.Where(k => k != "__meta__").ToList();
+
     [GeneratedRegex(@"\('([^']+)',\s*'([^']+)'(?:,\s*\(([^)]*)\))?\)")]
     private static partial Regex Field();
 }

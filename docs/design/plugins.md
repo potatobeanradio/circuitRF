@@ -186,6 +186,7 @@ Parameters are declared once, separately from where they appear, because the CLI
 | `result` | A picker over results (`.sNp`, run `.npy`) | The path, and for a Touchstone file its port count and band |
 | `table` | Rows of typed cells, with Add, Remove, ↑, ↓ and Copy (§3.3) | A list of row objects keyed by column name, each cell as its kind would be sent |
 | `document` | A path to another document of this plugin's type (`…` picks one) | `{"path", "name", "params", "state"}` — that document's resolved parameters and its state, or `null` (§3.2) |
+| `device` | A picker over the workspace's composed models (`.cmodel`), device cells and the devices of the process kits it references; `…` picks a model anywhere; `none` | `{"source", "name", "path", "model", "token", "terminals", "intrinsic", "size", …}`, or `null` for none (below) |
 | `readout` | Nothing — the plugin fills it | Not sent |
 
 Names are identifiers. Units are circuitRF's unit names. A `quantity` with a `min`/`max` is refused by circuitRF
@@ -221,6 +222,20 @@ can build on another design without reading files. A chain that comes back to a 
 naming every document in it (`a.ccascade → b.ccascade → a.ccascade is a loop`). While a panel is open circuitRF
 watches every document referred to, and when one's content changes it sends `event` `{"kind": "reference",
 "path"}` once (an unchanged rewrite sends nothing) — the event's own parameters already carry the new content.
+
+**A device** (`apiVersion` 2, X8, DOH-6b) is a transistor a tool designs with, in one shape whichever way it was
+picked. Its text is a `.cmodel` (relative to the workspace, or absolute), a device cell's folder — a cell whose primary
+schematic places a `ComposedFET` — or a kit device written `"FET-A : ExampleGaAs"`, the device first as a substrate is
+"conductor : technology". The plugin receives `source` (`model`, `cell` or `kit`), `name`, `path` (the model file or
+the cell folder), `model` (the `.cmodel` it places), `token` (`ComposedFET`), `terminals` (the model's, the cell's pins
+in number order, or the kit's), `intrinsic` (the nets at the current generator inside the placed model — `gi di si`,
+and `t` for a self-heating one — so `V(X1.gi)` probes it), `size` (each size parameter: `name`, the model parameter it
+sets as `instance`, `unit`, `default`, and `min`/`max`/`step` where the kit states them; for a bare model `N` and `W`
+from its base periphery), and `base` (`fingers`, `unitWidth` in metres). A kit device adds `kit`, `kind` and
+`validated` (the sizes its process validated). Kit devices are read from the technology of each process kit the
+`.cws` references, as `ProcessKits.ReferencedBy` finds them; nothing else is searched. A value that is not one of the
+choices (a model outside the workspace) is kept, never moved onto a choice. `resolve` with `what: device` returns the
+same object.
 
 **Plot data from the payload** (DOH-1). Any number list in a `plot` or `smith` view's data may instead be
 `{"at": i, "count": n}`: n float64 values, each stored as its bit pattern, at int64 slot i of the reply frame's payload.
@@ -538,10 +553,11 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 | `call` | Arguments | Is | Returns |
 |---|---|---|---|
 | `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis's name (optional when the file has one) | `circuitRF sparam`, `dc` or `hb` on that file, picked by the analysis's kind; a named inner analysis runs its sweep | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain sparam>, cubes: [names], messages}` |
-| `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path, `"conductor : technology"` or the substrate a parameter delivered, a cell folder); for a reference `ref` and `from` (default the workspace) | A technology, substrate or cell is the object a parameter of that kind delivers (§3.1), so a plugin gets one shape either way; a technology with no `name` is the workspace's default. A reference is `explain <from> --ref <ref>` | `{resolved}` — for a reference, `explain --json`'s report, walks and all |
+| `resolve` | `what`: `technology`, `substrate`, `cell`, `device` or `reference`; `name` (a technology path, `"conductor : technology"` or the substrate a parameter delivered, a cell folder); for a reference `ref` and `from` (default the workspace) | A technology, substrate or cell is the object a parameter of that kind delivers (§3.1), so a plugin gets one shape either way; a technology with no `name` is the workspace's default. A reference is `explain <from> --ref <ref>` | `{resolved}` — for a reference, `explain --json`'s report, walks and all |
 | `evaluate` | `expr`; `unit` (a base unit, optional); `path` (optional) | With `path`, `explain <path> --expr` — that document's resolved scope. Without, as a quantity parameter's text is evaluated: a workspace has no variables of its own | `{value, unit}` (with `path`, also `kind` and `text`) |
 | `lineModel` | `line` (`microstrip`, `stripline`, `cpwg`), `substrate`, `width` (m), `gap` (m, CPWG), `freq` (Hz, a number or an array) | The elaborated MLIN, SLIN or CPWG on the substrate the line calculator gives its model column (`LineCalculator.ModelSweep`) | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness` (or a `substrate` object, as a substrate parameter delivers it)`, k, baseC, dc, rf: [{freq, peak, voltage}]}]`; base SI, a wire's currents per array, a trace's at its hottest place | X9 (brief DOH-9): a wire array is the wBond's own solve (`WireConductiveBalance.Advance`), its RF current shared equally; a trace is the solve every microstrip line part reports `TraceTemp` from (`TraceTemperature.AtPlace`); with no `voltage`, a matched line's | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}`; `tempC` is null past runaway |
+| `read` | `path`: a load-pull file (`.spl`, `.lpcwave`, `.satwave`, `.sat`, `.cst`), relative to the workspace | DOH-6b: read by the reader the Data Display opens it with (`LoadpullFiles.Read`) and staged as the `.npy` a run writes, so a plugin reads it with the same code as a result | `{result, cubes, plane?}`: the staged `.npy`, its cube names, and the reference plane the file states |
 
 - **Every host call can be made from the command line** with `circuitRF plugin host <call.json | -> [--workspace <dir>]` (or
   `--call '<json>'`), and from MCP as the `plugin` tool's `host` action: the same JSON in, the same answer out.
@@ -718,7 +734,7 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 - `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
   speaks 1 and 2.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
   `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
-  `cursors`, and the slider without the experimental flag. A version 1 manifest that uses any of them is refused by
+  `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
   name; a version 1 plugin is spoken to exactly as before.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".

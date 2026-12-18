@@ -44,8 +44,11 @@ internal sealed class Inputs
     public string InMatch = "Cgs only";
     public List<ChainRow> Chain = [];
     // Phase 3 (DOH-6): the nonlinear model, its scaling and the level-2 extraction.
-    public string Model = "", Leads = "scale with fingers", Levels = "phase 2 only";
-    public int FingerStep = 2, ExLoads = 4, ExPoints = 10;
+    public double? DeviceMaxFingers;
+    public string LoadPullFile = "";
+    public double LoadPullMm;
+    public string Model = "", Device = "", Leads = "scale with fingers", Levels = "phase 2 only";
+    public int FingerStep = 2, ExLoads = 4, ExPoints = 14;
     public double MainVgs = -2.6, PeakVgs = -7, MainSwing = 6.5, PeakSwing = 12;
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
@@ -149,9 +152,19 @@ internal sealed class Inputs
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);
         o.GmMm = R(p, "gmMm", 0.25); o.CgsMm = R(p, "cgsMm", 1.2); o.CgdMm = R(p, "cgdMm", 0.04); o.RinMm = R(p, "rinMm", 12.5); o.RoffMm = R(p, "roffMm", 0);
         o.InMatch = S(p, "inMatch", "Cgs only");
-        o.Model = p["model"] is JsonValue mv && mv.TryGetValue<string>(out var ms) ? ms.Trim() : p["model"] is JsonObject mo && mo["value"] is JsonValue mov ? ((string?)mov ?? "").Trim() : "";
+        // X8: a device parameter (DOH-6b) — the model file it places, and what it is; a plain path is still read.
+        o.Model = p["model"] is JsonValue mv && mv.TryGetValue<string>(out var ms) ? ms.Trim()
+                : p["model"] is JsonObject mo && mo["model"] is JsonValue mov ? ((string?)mov ?? "").Trim() : "";
+        if (p["model"] is JsonObject dev)
+            o.Device = $"{(string?)dev["source"]} {(string?)dev["name"]}{(dev["kit"] is JsonValue k ? $" ({(string?)k})" : "")}"
+                       + (dev["intrinsic"] is JsonArray ins ? ", intrinsic " + string.Join(" ", ins.Select(n => (string?)n)) : "");
+        if (p["model"] is JsonObject dv && dv["size"] is JsonArray sizes
+            && sizes.OfType<JsonObject>().FirstOrDefault(z => (string?)z["instance"] == "N") is { } nz && nz["max"] is JsonValue mx)
+            o.DeviceMaxFingers = (double)mx;
+        o.LoadPullFile = p["lp"] is JsonValue lv && lv.TryGetValue<string>(out var ls) ? ls.Trim() : "";
+        o.LoadPullMm = R(p, "lpMm", 0);
         o.Leads = S(p, "leads", "scale with fingers"); o.Levels = S(p, "levels", "phase 2 only");
-        o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 10));
+        o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 14));
         o.MainVgs = Q(p, "mainVgs", -2.6); o.PeakVgs = Q(p, "peakVgs", -7); o.MainSwing = Q(p, "mainSwing", 6.5); o.PeakSwing = Q(p, "peakSwing", 12);
         o.MainDies = (int)R(p, "mainDies", 2); o.PeakDies = (int)R(p, "peakDies", 2);
         o.GateL = R(p, "gateL", 0.1); o.DrainL = R(p, "drainL", 0.05); o.GateBridge = R(p, "gateBridge", 0);

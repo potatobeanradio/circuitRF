@@ -58,12 +58,24 @@ internal static class Designer
         // ── buttons ──
         string action = msg["type"]?.GetValue<string>() == "action" ? msg["name"]?.GetValue<string>() ?? "" : "";
         Actions(action, inp, h, set, messages);
-        if (action == "extract" && ModelStep.Extract(inp, h, msg["id"], messages) is { } kept)
+        var kept = action switch
         {
-            state = kept;
+            "extract" => ModelStep.Extract(inp, h, msg["id"], messages),
+            "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
+            _ => null,
+        };
+        if (kept is not null)
+        {
+            // Each button replaces its own part of the state and keeps the rest.
+            var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+            foreach (var (k, v) in kept) merged[k] = v?.DeepClone();
+            state = kept = merged;
             reply["state"] = kept.DeepClone();
-            (laws, stamp, _) = ModelStep.FromState(state);
-            _heavy = h = Compute(inp, laws); _key = inp.HeavyKey() + stamp;
+            if (action == "extract")
+            {
+                (laws, stamp, _) = ModelStep.FromState(state);
+                _heavy = h = Compute(inp, laws); _key = inp.HeavyKey() + stamp;
+            }
         }
 
         if (inp.CentreMode == "best") set["f0"] = JsonValue.Create(h.Arch.Centre);
@@ -74,7 +86,7 @@ internal static class Designer
         reply["readouts"] = Readouts(inp, h);
         ModelStep.Readouts(inp, h, state, (JsonObject)reply["readouts"]!);
         var views = Plots.Views(inp, h, payload);
-        if (ModelStep.LawsViews(h, laws, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
+        if (ModelStep.LawsViews(h, laws, state, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
         ModelStep.Overlay(inp, h, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h);

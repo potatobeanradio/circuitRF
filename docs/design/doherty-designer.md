@@ -831,6 +831,18 @@ The benches short the gate and drain harmonics, so the laws they give hold only 
 comparison against HB must terminate the gate harmonics as the benches did (DOH-6 found a systematic back-off phase offset
 until it did). The laws are tables of current against gate swing, one column per extraction load, read by the drain swing
 each load made; the drain-swing dependence is what carries the load into the phase. DOH-6 extracts at the pins and says so.
+Each load bench resonates the drain's own capacitance with a shunt inductance (DOH-6b), as the design's first shunt
+inductance does, so an extraction load is the load the current generator sees: without it the highest extraction load
+looked like 0.8 of itself at a −38° angle, and the design's main asked for drain swings no sweep had reached. The loads run
+from 0.7·Ropt to the back-off load plus one at twice the back-off load, where the drain sits at the knee from small drive,
+and the sweeps take 14 drives (10 left the knee between rows: 0.35 dB at one back-off point). Level 2 carries its own knee,
+so the level-1 swing limit is not applied to it.
+
+**Load-pull data in place of a model** (DOH-6b). A load-pull file gives level 2 |I1| against gate swing and load (from
+the output power, the load, the power gain and the input impedance), the DC current, the input capacitance under drive and
+the AM-PM. It never gives the phase of I1 to the gate voltage, Cgd, Cds or the device with the drain driven and the gate at
+bias, so those stay the model's (or level 1's). The tool reads the file and draws it against the laws; it does not yet
+build laws from it alone.
 
 **A designer with measurements but no model** can give load-pull data instead: the loads for best power and for best
 efficiency at back-off, and the off-state S22. That is enough for phases 3 and 4.

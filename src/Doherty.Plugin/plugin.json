@@ -162,7 +162,7 @@
     { "name": "verdict",  "label": "Verdict",    "kind": "readout" },
     { "name": "friendly", "label": "Doherty friendly", "kind": "readout" },
 
-    { "name": "model",    "label": "Model",      "kind": "file", "extensions": [".cmodel"], "default": "", "chars": 28 },
+    { "name": "model",    "label": "Device",     "kind": "device", "default": "" },
     { "name": "leads",    "label": "Leads, pads", "kind": "choice", "options": ["scale with fingers", "fixed", "leave out"], "default": "scale with fingers" },
     { "name": "fingerStep","label": "Finger step", "kind": "int", "default": 2, "min": 1, "max": 16, "chars": 3 },
     { "name": "mainVgs",  "label": "Main Vgs",   "kind": "quantity", "unit": "V", "default": "-2.6 V", "min": "-30 V", "max": "5 V", "chars": 6 },
@@ -170,7 +170,10 @@
     { "name": "mainSwing","label": "Main swing", "kind": "quantity", "unit": "V", "default": "6.5 V", "min": "0.5 V", "max": "50 V", "chars": 6 },
     { "name": "peakSwing","label": "Peaking swing", "kind": "quantity", "unit": "V", "default": "12 V", "min": "0.5 V", "max": "50 V", "chars": 6 },
     { "name": "exLoads",  "label": "Loads",      "kind": "int", "default": 4, "min": 1, "max": 6, "chars": 3 },
-    { "name": "exPoints", "label": "Drives",     "kind": "int", "default": 10, "min": 3, "max": 40, "chars": 3 },
+    { "name": "exPoints", "label": "Drives",     "kind": "int", "default": 14, "min": 3, "max": 40, "chars": 3 },
+    { "name": "lp",       "label": "Load-pull file", "kind": "string", "default": "", "chars": 24 },
+    { "name": "lpMm",     "label": "Measured mm", "kind": "real", "default": 0, "min": 0, "max": 1000, "chars": 5 },
+    { "name": "lpInfo",   "label": "From load-pull", "kind": "readout" },
     { "name": "modelInfo","label": "Model",      "kind": "readout" },
     { "name": "scaling",  "label": "Scaling",    "kind": "readout" },
     { "name": "laws",     "label": "Level 2",    "kind": "readout" },
@@ -250,7 +253,10 @@
             { "readout": "scaling", "as": "table" },
             { "group": "Extraction", "children": [ { "param": "mainVgs" }, { "param": "peakVgs" }, { "param": "mainSwing" }, { "param": "peakSwing" }, { "param": "exLoads" }, { "param": "exPoints" } ] },
             { "row": [ { "button": "Extract", "action": "extract" }, { "param": "levels" } ] },
-            { "readout": "laws", "as": "table" }
+            { "readout": "laws", "as": "table" },
+            { "group": "Load-pull", "children": [ { "param": "lp" }, { "param": "lpMm" } ] },
+            { "row": [ { "button": "Read", "action": "readlp" } ] },
+            { "readout": "lpInfo", "as": "text" }
           ]},
           { "id": "chain", "title": "Chain", "column": [
             { "param": "chain" },

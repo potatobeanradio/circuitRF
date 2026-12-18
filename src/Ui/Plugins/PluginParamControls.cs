@@ -158,6 +158,39 @@ public static class PluginParamControls
                 editor = combo;
                 break;
             }
+            case PluginParamKind.Device:
+            {
+                // X8 (DOH-6b): the workspace's models, device cells and kit devices; "…" picks a model anywhere, and
+                // "none" sends null. A value that is not a choice (a model outside the workspace) is kept as one.
+                const string None = "none";
+                var items = new List<string> { None };
+                items.AddRange(PluginParams.ChoicesFor(p, workspaceDir)!);
+                if (initial.Length > 0 && !items.Contains(initial)) items.Add(initial);
+                var combo = new ComboBox { ItemsSource = items, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
+                combo.SelectedItem = initial.Length > 0 ? initial : None;
+                combo.SelectionChanged += (_, _) => Changed();
+                void Put(string t)
+                {
+                    if (t.Length > 0 && !items.Contains(t)) { items.Add(t); combo.ItemsSource = null; combo.ItemsSource = items; }
+                    combo.SelectedItem = t.Length > 0 ? t : None;
+                }
+                var pick = new Button { Content = "…", FontSize = 12, Padding = new Thickness(8, 2) };
+                pick.Click += async (_, _) =>
+                {
+                    if (host()?.StorageProvider is not { } storage) return;
+                    var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+                    {
+                        AllowMultiple = false,
+                        FileTypeFilter = [new FilePickerFileType("Composed model") { Patterns = ["*.cmodel"] }],
+                    });
+                    if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) Put(path);
+                };
+                read = () => combo.SelectedItem as string is { } s && s != None ? s : "";
+                write = Put;
+                editor = combo;
+                trailing = pick;
+                break;
+            }
             case PluginParamKind.Table:
             {
                 // X2: the rows themselves. Its label stands above it (the window lays it out full width).

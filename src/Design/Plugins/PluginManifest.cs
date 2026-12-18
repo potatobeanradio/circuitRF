@@ -31,7 +31,7 @@ public enum PluginKind
 }
 
 /// <summary>The kinds a parameter may be (<c>plugins.md</c> §3.1).</summary>
-public enum PluginParamKind { Quantity, Int, Real, Bool, String, Choice, File, Substrate, Technology, Cell, Result, Readout, Table, Document }
+public enum PluginParamKind { Quantity, Int, Real, Bool, String, Choice, File, Substrate, Technology, Cell, Result, Readout, Table, Document, Device }
 
 /// <summary>A plugin's document type (X1, DOH-3): the extension its files carry and what one is called. circuitRF owns
 /// New, Open, Save, undo and the window's dirty mark; the file holds the parameters and the plugin's own state.</summary>
@@ -395,7 +395,7 @@ public static partial class PluginManifestReader
         if (!TryKind(kindText, out var kind)) { d.Add(new($"{where}.kind", kindText is null ? "is required." : $"'{kindText}' is not a parameter kind.")); return null; }
         if (column && !PluginParam.ColumnKinds.Contains(kind))
         { d.Add(new($"{where}.kind", $"a table's column is one of {string.Join(", ", PluginParam.ColumnKinds.Select(k => k.ToString().ToLowerInvariant()))}.")); return null; }
-        if (kind is PluginParamKind.Table or PluginParamKind.Document && api < PluginApi.Documents)
+        if (kind is PluginParamKind.Table or PluginParamKind.Document or PluginParamKind.Device && api < PluginApi.Documents)
         { d.Add(new($"{where}.kind", $"a {kindText} parameter needs apiVersion {PluginApi.Documents}.")); return null; }
 
         var options = new List<string>();

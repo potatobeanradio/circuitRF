@@ -40,7 +40,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read"];
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -62,6 +62,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "evaluate"  => Evaluate(call, ct),
                 "lineModel" => LineModel(call),
                 "temperature" => Temperature(call),
+                "read"      => Read(call),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -70,6 +71,28 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         {
             return Error($"The {name} call failed: {e.Message}");
         }
+    }
+
+    // ── read (DOH-6b) ────────────────────────────────────────────────────────────
+
+    /// <summary>A measured or exported loadpull file (<c>.spl</c>, <c>.lpcwave</c>, <c>.satwave</c>, <c>.sat</c>,
+    /// <c>.cst</c>) staged as the <c>.npy</c> a run writes, read by the reader the Data Display opens it with — so a
+    /// plugin needs no reader of its own for a format circuitRF already reads.</summary>
+    private JsonObject Read(JsonObject call)
+    {
+        if (Text(call, "path") is not { } named) return Error("read names the file as path.");
+        string full = Path.GetFullPath(named, workspaceDir ?? stagingDir);
+        if (!File.Exists(full)) return Error($"{named} does not exist.");
+        if (RfCore.Loadpull.LoadpullFiles.Classify(full) is null)
+            return Error($"read reads a loadpull file ({string.Join(", ", RfCore.Loadpull.LoadpullFiles.Extensions)}); {Path.GetFileName(full)} is not one.");
+        RfCore.Data.DataSet data;
+        try { data = RfCore.Loadpull.LoadpullFiles.Read(full); }
+        catch (FormatException e) { return Error($"{Path.GetFileName(full)} could not be read: {e.Message}"); }
+        string npy = Path.Combine(stagingDir, Path.GetFileNameWithoutExtension(full) + ".read.npy");
+        using (var fs = File.Create(npy)) RfCore.Export.DataSetExporter.ExportNpy(data, fs);
+        var reply = new JsonObject { ["result"] = npy, ["cubes"] = new JsonArray([.. data.Cubes.Keys.Select(n => (JsonNode)JsonValue.Create(n)!)]) };
+        if (RfCore.Loadpull.LoadpullFiles.StatedReferencePlane(data) is { } plane) reply["plane"] = plane;
+        return reply;
     }
 
     // ── simulate ────────────────────────────────────────────────────────────────
@@ -178,6 +201,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             }
             case "cell":
                 return name is null ? Error("resolve cell names the cell.") : Param(PluginParamKind.Cell, name);
+            case "device":
+                return name is null ? Error("resolve device names the device: a .cmodel, a device cell, or \"device : kit\".") : Param(PluginParamKind.Device, name);
             case "reference":
             {
                 if (Text(call, "ref") is not { } reference) return Error("resolve reference names the reference as ref.");
@@ -191,7 +216,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 return new JsonObject { ["resolved"] = explained.DeepClone(), ["messages"] = Diagnostics(run.Document) };
             }
             default:
-                return Error("resolve resolves a technology, a substrate, a cell or a reference, named as what.");
+                return Error("resolve resolves a technology, a substrate, a cell, a device or a reference, named as what.");
         }
 
         JsonObject Param(PluginParamKind kind, string text)

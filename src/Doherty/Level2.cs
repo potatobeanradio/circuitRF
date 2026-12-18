@@ -50,6 +50,20 @@ public sealed record Level2Laws
     public Complex[] Y22Driven { get; init; } = [];
     /// <summary>Series resistance between the source network and the plane, Ω·mm (zero at the pins: G11 holds it).</summary>
     public double RinOhmMm { get; init; }
+    /// <summary>The drain capacitance, F/mm, a shunt inductance resonated at the pins in every load bench, so that
+    /// <see cref="Loads"/> are what the current generator saw (as in the design, whose first shunt inductance does the
+    /// same). Zero: the loads were at the pins as given.</summary>
+    public double AbsorbedF { get; init; }
+
+    /// <summary>The load at the pins, Ω·mm, that presents <paramref name="z"/> Ω·mm to the generator at
+    /// <paramref name="f"/>: <paramref name="z"/> in parallel with the inductance that resonates <see cref="AbsorbedF"/>
+    /// at <see cref="Frequency"/>.</summary>
+    public Complex AtPins(Complex z, double f)
+    {
+        if (AbsorbedF <= 0 || z == Complex.Zero) return z;
+        double w = 2 * Math.PI * f, w0 = 2 * Math.PI * Frequency;
+        return 1 / (1 / z + new Complex(0, -w0 * w0 * AbsorbedF / w));
+    }
 
     private static Complex AtF(Complex v, double r) => new(v.Real, v.Imaginary * r);
 
@@ -154,7 +168,7 @@ public sealed record Level2Laws
             Source = "level 1", Plane = "generator", Frequency = f, Vdd = d.Vdd, GateBias = d.GateBias, WidthMm = mm, Loads = [],
             Swing = s, DrainSwing = vd, G21 = g21, G11 = g11, Dc = dc,
             Y12 = new Complex(0, -w * d.Cgd / mm), Y22 = new Complex(d.Goff / mm, w * (d.Cds + d.Cgd) / mm),
-            RinOhmMm = d.PerMm.RinOhmMm,
+            RinOhmMm = d.PerMm.RinOhmMm, AbsorbedF = (d.Cds + d.Cgd) / mm,
         };
     }
 }
@@ -167,9 +181,11 @@ public static class Extraction
 {
     /// <summary>Fits laws per mm to <paramref name="sweeps"/> (each a drive sweep into one load, at one bias), at
     /// frequency <paramref name="f"/> and width <paramref name="widthMm"/>. <paramref name="smallSignal"/> gives Y12 and
-    /// Y22 per mm when the sweeps cannot (one load); otherwise they come from the sweeps' lowest drives.</summary>
+    /// Y22 per mm when the sweeps cannot (one load); otherwise they come from the sweeps' lowest drives.
+    /// <paramref name="absorbedF"/> is the drain capacitance, F, the benches resonated (<see cref="Level2Laws.AbsorbedF"/>).</summary>
     public static Level2Laws Fit(IReadOnlyList<LoadSweep> sweeps, double f, double widthMm, double vdd, double gateBias,
-        string source, string plane = "pins", (Complex Y12, Complex Y22)? smallSignal = null, IReadOnlyList<SweepPoint>? drainDriven = null)
+        string source, string plane = "pins", (Complex Y12, Complex Y22)? smallSignal = null, IReadOnlyList<SweepPoint>? drainDriven = null,
+        double absorbedF = 0)
     {
         if (sweeps.Count == 0 || sweeps.Any(s => s.Points.Count < 2)) throw new ArgumentException("Each load needs a sweep of two drives or more.");
         var norm = sweeps.Select(s => s.Points
@@ -214,6 +230,7 @@ public static class Extraction
             Loads = [.. sweeps.Select(s => s.Load)], Swing = grid, DrainSwing = vd, G21 = g21, G11 = g11, Dc = dc,
             Y12 = y12 * k, Y22 = y22 * k,
             DrainDriven = [.. dd.Select(p => p.V)], Y12Driven = [.. dd.Select(p => p.Y12 * k)], Y22Driven = [.. dd.Select(p => p.Y22 * k)],
+            AbsorbedF = absorbedF * k,
         };
     }
 
@@ -245,8 +262,8 @@ public static class Extraction
     }
 }
 
-/// <summary>A level-2 device: <see cref="Level2Laws"/> at a width, with its input path. Its drain may not swing past
-/// Vdd − <see cref="Knee"/> (D-6).</summary>
+/// <summary>A level-2 device: <see cref="Level2Laws"/> at a width, with its input path. The laws carry its knee, so the
+/// level-1 swing limit (D-6) is not applied to it; <see cref="Knee"/> stays for the readouts that quote Vdd − knee.</summary>
 public sealed record Level2Device : IDevice
 {
     public required string Name { get; init; }
@@ -277,8 +294,8 @@ public sealed record Level2Device : IDevice
 }
 
 /// <summary>The joint input and output solve (D-12) for devices given as two-ports at a gate swing. Unknowns are each
-/// device's gate and drain voltage at its plane; each device's Y follows its own gate and drain swing, damped by half, and the swing
-/// limit scales Y21 until the drain is within its limit.</summary>
+/// device's gate and drain voltage at its plane; each device's Y follows its own gate and drain swing, found by Newton
+/// with a damped iteration behind it. No swing limit: the laws already fall with the drain swing.</summary>
 internal static class Level2Evaluator
 {
     public static void Solve(DohertyProblem p, Grid grid, SolveOptions o)
@@ -325,13 +342,12 @@ internal static class Level2Evaluator
                     else { s[k] = e[k].Magnitude; t[k] = 0; }
                     lam[k] = 1;
                 }
-                bool settled = Iterate(dev, net, f, zt, e, s, t, lam, y, vg, vd, limit: false, o);
-                double unclipped = Output(dev, net, y, lam, vg, vd).P;
-                bool over = false;
-                for (int k = 0; k < n; k++) over |= vd[k].Magnitude > dev[k].SwingLimit * (1 + 1e-9);
-                if (o.SwingLimit && over) settled = Iterate(dev, net, f, zt, e, s, t, lam, y, vg, vd, limit: true, o);
-
+                // Level 2 carries its own knee (the laws fall with the drain swing), so the level-1 swing limit is not
+                // applied: imposed on top of the laws it settled on a wrong branch above drive 0.9 (DOH-6).
+                bool settled = Newton(dev, net, f, zt, e, s, t, lam, y, vg, vd)
+                               || Iterate(dev, net, f, zt, e, s, t, lam, y, vg, vd, o);
                 var (pout, vt) = Output(dev, net, y, lam, vg, vd);
+                double unclipped = pout;
                 var cur = new Complex[n];
                 var pdc = new double[n];
                 var zin = new Complex[n];
@@ -353,8 +369,64 @@ internal static class Level2Evaluator
         }
     }
 
+    /// <summary>Newton on each device's gate and drain swing: the residual is the swing the linear solve gives at the
+    /// swings assumed, less the swings assumed; the Jacobian by differences, each step halved until the residual falls.
+    /// The laws are tables, so the residual is piecewise smooth and a step that crosses a kink can stall: false then, and
+    /// the damped iteration takes over from where Newton left the swings.</summary>
+    private static bool Newton(Level2Device[] dev, NetworkPoint net, double f, Complex[] zt, Complex[] e, double[] s, double[] t, double[] lam,
+        (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd)
+    {
+        int n = dev.Length, m = 2 * n;
+        var x = new double[m];
+        for (int k = 0; k < n; k++) { x[k] = s[k]; x[n + k] = t[k]; }
+        double[] R(double[] u)
+        {
+            for (int k = 0; k < n; k++) y[k] = dev[k].Y(Math.Max(u[k], 0), Math.Max(u[n + k], 0), f);
+            Linear(dev, net, zt, e, lam, y, vg, vd);
+            var r = new double[m];
+            for (int k = 0; k < n; k++) { r[k] = vg[k].Magnitude - u[k]; r[n + k] = (vd[k].Magnitude - u[n + k]) * 0.1; }
+            return r;
+        }
+        static double Norm(double[] r) => r.Max(Math.Abs);
+        var r0 = R(x);
+        double scale = Math.Max(1, x.Take(n).DefaultIfEmpty(0).Max()), tol = 1e-10 * scale;
+        bool ok = false;
+        for (int it = 0; it < 60 && !ok; it++)
+        {
+            double nr = Norm(r0);
+            if (nr <= tol) { ok = true; break; }
+            var jac = new Complex[m, m];
+            for (int c = 0; c < m; c++)
+            {
+                double h = 1e-6 * Math.Max(1, Math.Abs(x[c]));
+                var xp = (double[])x.Clone(); xp[c] += h;
+                var rp = R(xp);
+                for (int r = 0; r < m; r++) jac[r, c] = (rp[r] - r0[r]) / h;
+            }
+            Complex[] dx;
+            try { dx = new ComplexLu(jac).Solve([.. r0.Select(v => (Complex)(-v))]); }
+            catch (InvalidOperationException) { break; }
+            if (dx.Any(d => !double.IsFinite(d.Real))) break;
+            double step = 1;
+            double[] xn = x, rn = r0;
+            for (; step >= 1.0 / 1024; step *= 0.5)
+            {
+                xn = [.. x.Select((v, i) => Math.Max(0, v + step * dx[i].Real))];
+                rn = R(xn);
+                if (Norm(rn) < (1 - 1e-4 * step) * nr) break;
+            }
+            if (step < 1.0 / 1024) break;
+            x = xn; r0 = rn;
+        }
+        ok |= Norm(r0) <= tol;
+        for (int k = 0; k < n; k++) { s[k] = x[k]; t[k] = x[n + k]; }
+        for (int k = 0; k < n; k++) y[k] = dev[k].Y(s[k], t[k], f);
+        Linear(dev, net, zt, e, lam, y, vg, vd);
+        return ok;
+    }
+
     private static bool Iterate(Level2Device[] dev, NetworkPoint net, double f, Complex[] zt, Complex[] e, double[] s, double[] t, double[] lam,
-        (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd, bool limit, SolveOptions o)
+        (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd, SolveOptions o)
     {
         int n = dev.Length;
         double beta = 0.5, last = double.MaxValue;
@@ -369,13 +441,6 @@ internal static class Level2Evaluator
                 double ns = (1 - beta) * s[k] + beta * vg[k].Magnitude, nt = (1 - beta) * t[k] + beta * vd[k].Magnitude;
                 moved = Math.Max(moved, Math.Max(Math.Abs(ns - s[k]), Math.Abs(nt - t[k]) * 0.1)); scale = Math.Max(scale, ns);
                 s[k] = ns; t[k] = nt;
-                if (limit)
-                {
-                    double v = vd[k].Magnitude, target = v > 0 ? Math.Min(1, lam[k] * dev[k].SwingLimit / v) : 1;
-                    double nl = 0.5 * lam[k] + 0.5 * Math.Max(target, 1e-6);
-                    moved = Math.Max(moved, Math.Abs(nl - lam[k]) * scale);
-                    lam[k] = nl;
-                }
             }
             if (moved <= 1e-10 * Math.Max(scale, 1e-30)) { settled = true; break; }
             // A drain law that falls steeply with the drain swing (the knee) makes the plain half step oscillate:
@@ -445,18 +510,22 @@ public static class Level2
             double mm = d.WidthMm, ropt = roptOhmMm;
             // The swing that gives the level-1 peak current into Ropt.
             double want = d.PeakCurrent / mm, lo = law.Swing[0], hi = law.Swing[^1];
-            reached[k] = law.CurrentInto(ropt, hi, f0).Magnitude >= want;
+            // Ropt placed at the pins, as DOH-6 gated it. Placing it at the generator (law.AtPins(ropt, f0), with the
+            // generator current |vd|/Ropt) is the truer reading, but on the default design it moved the input match so
+            // the joint solve found the peaking device on at back-off at the low band edge (DOH-6b): left as an open item.
+            var zp = ropt;
+            reached[k] = law.CurrentInto(zp, hi, f0).Magnitude >= want;
             if (reached[k])
                 for (int it = 0; it < 60; it++)
                 {
                     double mid = 0.5 * (lo + hi);
-                    if (law.CurrentInto(ropt, mid, f0).Magnitude < want) lo = mid; else hi = mid;
+                    if (law.CurrentInto(zp, mid, f0).Magnitude < want) lo = mid; else hi = mid;
                 }
             swing[k] = reached[k] ? 0.5 * (lo + hi) : law.Swing[^1];
             // The input is matched where the device works hardest: at that swing, into Ropt, with the feedback the drain
             // swing brings through Y12 (§8.8: a match made without it is detuned under drive).
-            var id = law.CurrentInto(ropt, swing[k], f0);
-            var vd = -ropt * id;
+            var id = law.CurrentInto(zp, swing[k], f0);
+            var vd = -zp * id;
             var y = law.At(swing[k], vd.Magnitude, f0);
             var ig = y.Y11 * swing[k] + y.Y12 * vd;
             var zin = (ig.Magnitude > 0 ? swing[k] / ig / mm : 1 / (y.Y11 * mm)) + law.RinOhmMm / mm;

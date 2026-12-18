@@ -1,7 +1,8 @@
 # DOH-6 — choosing and scaling a model, and level-2 extraction
 
-**Status: done 2026-12-18, in part — scaling, level-2 extraction from HB, the evaluator running level 2 and the overlay are
-built and gated; X8 is a `file` parameter (no new kind) and `.spl` extraction is not started (see Findings).** Series overview: `brief-doh-0-overview.md`. Needs DOH-5. §15 question 2 (a device to
+**Status: done 2026-12-18 (DOH-6b completes it) — scaling, level-2 extraction from HB at the generator's loads, the evaluator running
+level 2 over every drive of the default design, the overlay, a `device` parameter kind (X8), and load-pull files read and shown
+against the laws. Not done: laws built from a load-pull file alone, and generator-plane extraction by probing (see Findings).** Series overview: `brief-doh-0-overview.md`. Needs DOH-5. §15 question 2 (a device to
 develop against) must have an answer, or the shipped synthetic 48 V GaN model is used and labelled.
 
 Read: `docs/design/doherty-designer.md` §7.2, §7.3 (choosing, scaling and extracting a model), §8.8; `docs/design/model-composer.md`;
@@ -96,14 +97,73 @@ P3dB above. In the plugin, the level-1 design converted to level 2 (input matche
 current) runs past the extracted drain swing before full drive on the default design; those drives are not drawn and the note says
 where it stops.
 
+### DOH-6b
+
+**Why level 2 stopped early on the default design** (drawn to drive 0.30, 41 W). Two causes, neither the drive range:
+- **The damped fixed point had not settled.** With its step only ever shortened, it stalled at the knee, at 21 of 41
+  frequencies. The evaluator now runs Newton on each device's gate and drain swing (finite-difference Jacobian, halving line search),
+  with the damped iteration behind it.
+- **An extraction load at the pins is not the load the generator sees.** The design absorbs the drain capacitance in its first
+  shunt inductance; a bench with 2.5·Ropt at the pins showed the generator 0.8 of that at −38°. So the main asked for drain swings
+  past every sweep (55-58 V against 50.7 V) at the low band edge. Each load bench now resonates the capacitance the drain-driven
+  bench measures first (0.735 pF at 8 fingers), so the extraction loads are the design's own; one load at twice the back-off load is
+  added (5 loads), where the drain sits at the knee from small drive. Extending the sweeps alone did not help (a 5·Ropt load at the
+  pins: still drawn to 0.30).
+
+**The swing limit is off for level 2**: the laws carry the knee; on top of them it found the wrong branch above drive 0.9.
+
+**Default design, plugin extraction** (5 loads × 14 drives + the drain-driven bench, 133 s, 0.1 GB): every drive drawn at every
+frequency, 1805-2170 MHz; peak 635-693 W, η at full drive 66-75 %. Gate swing at peak 4.7 / 10.1 V.
+
+**Gate, re-checked once** (same two-way circuit, 5 loads × 14 drives at the generator):
+
+| RL, drive | HB W | ΔP | Δphase | One load ΔP | Δphase |
+|---|---|---|---|---|---|
+| 20 Ω × 0.5 | 8.84 | −0.01 dB | −0.1° | +0.24 | 0.4° |
+| 20 Ω × 0.7 | 31.1 | −0.01 | −0.2 | +0.02 | −0.2 |
+| 20 Ω × 0.9 | 50.0 | −0.08 | 1.2 | −0.35 | 4.0 |
+| 16 Ω × 0.5 | 10.2 | −0.11 | 0.2 | +0.22 | 0.4 |
+| 16 Ω × 0.7 | 32.9 | −0.24 | 0.9 | +0.21 | −0.6 |
+| 16 Ω × 0.9 | 53.1 | −0.03 | **0.7** | +0.30 | −0.2 |
+| 25 Ω × 0.5 | 7.6 | −0.01 | −0.1 | +0.20 | 0.5 |
+| 25 Ω × 0.7 | 27.7 | −0.10 | 0.0 | −0.10 | 0.1 |
+| 25 Ω × 0.9 | 43.1 | +0.07 | 0.1 | −0.58 | 5.9 |
+
+**Met: power within 0.3 dB and phase within 3° at all 9** (16 Ω × 0.9 was 3.2°, now 0.7°). At 10 drives two back-off points were
+−0.35 and −0.30 dB: the knee fell between two rows of the gate-swing table. The plugin's default is now 14 drives.
+**Held out at 2·Ropt**: N = 8 — several loads 0.32°, 0.48 dB; one load 4.0°, 5.3 dB. N = 12 — 0.33°, 0.10 dB against 4.8°, 5.4 dB.
+One load still misses by far more; with the capacitance absorbed its phase error is smaller than before (it was 16°).
+
+**Not met — left as found:** placing Ropt at the generator in the level-1 → level-2 conversion (the peak-swing target and the input
+match) is the truer reading, but it moved the input match so the joint solve found the peaking device on at back-off at the low band
+edge. That step keeps Ropt at the pins, as DOH-6 gated it.
+
+**X8, the `device` parameter kind** (`apiVersion` 2, `docs/design/plugins.md` §3.1): one list of the workspace's `.cmodel` files,
+device cells (a cell whose schematic places a composed FET with a model file) and the devices of the process kits the workspace
+references, as `name : kit`; "…" picks any `.cmodel`. It resolves to the model file, the instance token, terminals, the intrinsic
+node names, the size parameters with their limits and the base fingers and unit width. The Doherty plugin's Device uses it; above a
+kit device's largest finger count the scaling says so (and does not refuse). Checked on the shipped example kit and a scratch
+workspace with a model and a device cell; UiSnapshot shows the list and the readout.
+
+**`.spl` (R-doh6-3).** A load-pull file holds, per load and drive, powers, gains, efficiency, DC bias currents, the load, often the
+input impedance and the AM-PM against the first drive. From it level 2 can take |I1| against gate swing and load (from Pout, the load,
+Gp and Zin), the DC current, Cin under drive and the AM-PM. It cannot give the phase of I1 to the gate voltage, Cgd, Cds, or the
+device with the drain driven and the gate at bias. A new host call `read` stages any load-pull file as `.npy` through the reader the
+Data Display uses; the step's Load-pull group reads one and lists what it holds and what it lacks, and the Level 2 tab draws its
+|I1| and AM-PM against the main's laws at the same loads. Laws are not yet built from a file alone (the missing phase and off-state
+would have to come from the model anyway). The file is named as text: a `file` parameter cannot be left empty, and one in
+error stops every update of the panel, so an optional file cannot be one today. Checked on a 7-load `.spl` of the shipped model
+from `circuitrf lp`, in process and in UiSnapshot.
+
+**Generator-plane extraction by probing the intrinsic nodes: not done.** The loads are at the generator (above); the measured
+currents are still at the pins.
+
 ## For DOH-7/next
 
-- Level 2 in the plugin stops early on the default design: its drain swing leaves the extracted table (the main at 8 dB back-off is
-  asked for more swing than any sweep reached). Either extend the drain-driven and high-load sweeps to the swings the design asks
-  for, or set the extraction loads from the design's own load modulation. The evaluator now leaves such points out (NaN) and warm
-  starts each drive from the one below.
-- The level-1 λ swing limit still applies to level 2, although the laws already carry the knee; on the default design it settled on
-  a wrong branch above drive 0.9 (peaking |vd| 1.6 V). Those points fall outside the extracted swing and are dropped, but the limit
-  should probably be off for level 2. Above the extracted swing G21 is now held as 1/|vd|.
-- Extraction is ~60 s per run on the shipped model at 50/76 fingers per die; it runs only on the button.
-- `.spl` and the X8 kind are still owed.
+- Level 2 covers every drive of the default design; the extraction is 133 s on the button (5 loads × 14 drives).
+- The level-1 → level-2 conversion keeps Ropt at the pins (see DOH-6b); moving it to the generator needs the joint solve's
+  branch choice understood first.
+- `Level2Laws.AtPins` turns a generator load into the pin load the laws take; any new caller of `CurrentInto` with a design load
+  needs it.
+- Laws from a load-pull file alone, and probing the intrinsic nodes, are still owed.
+- A plugin using `device` or `table`/`document` needs `apiVersion` 2.

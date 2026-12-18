@@ -46,7 +46,7 @@ internal static class ModelStep
         var (laws, _, meta) = FromState(state);
         r["modelInfo"] = m is null
             ? (why ?? "No model: devices stay at level 1.") + "\nDevelop on the shipped synthetic 48 V GaN (assumed, §15 q2)."
-            : $"{m.Name}: {m.BaseFingers} × {F(m.UnitWidthUm, "0.#")} µm\nLeads, pads {inp.Leads}\nDevelop on the shipped synthetic 48 V GaN (assumed, §15 q2)"
+            : $"{m.Name}: {m.BaseFingers} × {F(m.UnitWidthUm, "0.#")} µm{(inp.Device.Length > 0 ? "\n" + inp.Device : "")}\nLeads, pads {inp.Leads}\nDevelop on the shipped synthetic 48 V GaN (assumed, §15 q2)"
               + (meta is not null && (string?)meta["sha"] is { } sha && sha != m.Sha ? "\nModel changed since extraction" : "");
 
         var rows = new List<string[]>();
@@ -63,7 +63,8 @@ internal static class ModelStep
                     double l = inp.Leads switch { "fixed" => ld, "leave out" => 0, _ => ld * Scaling.Factor(m.Rules["Ld"], n, m.BaseFingers) };
                     lead = $"{F(l * 1e12, "0.0")} pH, {F(100 * w0 * l / ropt, "0")} %";
                 }
-                string note = n > 4 * m.BaseFingers ? $"{F((double)n / m.BaseFingers, "0")}× the model" : "";
+                string note = inp.DeviceMaxFingers is { } mx && n > mx ? $"above the kit's {F(mx, "0")} fingers"
+                            : n > 4 * m.BaseFingers ? $"{F((double)n / m.BaseFingers, "0")}× the model" : "";
                 rows.Add([Names[k], F(h.Dev.Widths[k], "0.0"), dies.ToString(CultureInfo.InvariantCulture), n.ToString(CultureInfo.InvariantCulture), F(mm, "0.0"), F(ropt, "0.00"), lead, note]);
             }
         }
@@ -85,6 +86,7 @@ internal static class ModelStep
             }
             if (h.Dev.Level2Note is { } note) lr.Add(["", note, "", "", "", "", "", "", ""]);
         }
+        r["lpInfo"] = LoadPullText(state);
         r["laws"] = Designer.Table(["Device", "Extracted at", "Loads Ω", "Cin", "Cgd", "Cds", "Cds at Vdd/2 swing", "Goff", "Rin"],
             ["", "", "", "pF/mm", "pF/mm", "pF/mm", "pF/mm", "mS/mm", "Ω·mm"], [.. lr]);
     }
@@ -129,18 +131,76 @@ internal static class ModelStep
         };
     }
 
+    /// <summary>The Read button (R-doh6-3 from measured data): the load-pull file read by circuitRF through the read host
+    /// call, each load's drive sweep turned into gate swing, |I1| and DC per mm, AM-PM. Returns the state to keep.</summary>
+    public static JsonObject? ReadLoadPull(Inputs inp, JsonNode? id, JsonArray messages)
+    {
+        if (Designer.Host is null) { messages.Add(Designer.Msg("error", "Reading runs inside circuitRF.")); return null; }
+        if (inp.LoadPullFile.Length == 0) { messages.Add(Designer.Msg("error", "Choose a load-pull file.", "lp")); return null; }
+        var reply = Designer.Host(id, new JsonObject { ["call"] = "read", ["path"] = inp.LoadPullFile });
+        if (reply["error"] is JsonValue err) { messages.Add(Designer.Msg("error", (string?)err ?? "Not read.", "lp")); return null; }
+        var r = new Npy((string)reply["result"]!);
+        var m = Info(inp, out _);
+        double mm = inp.LoadPullMm > 0 ? inp.LoadPullMm : m is not null ? m.BaseFingers * m.UnitWidthUm / 1000 : 1;
+        var (can, cannot) = LoadPull.Holds(r.Names);
+        var loads = new JsonArray();
+        if (r.Has("ZLoad") && r.Has("Pout_W") && r.Has("PavlDbm"))
+        {
+            var zl = r.Complexes("ZLoad");
+            var (pout, shape) = r.Reals("Pout_W");
+            int ng = zl.Length, np = pout.Length / Math.Max(1, ng);
+            double[] Or(string c, double v) => r.Has(c) ? r.Reals(c).Values : [.. Enumerable.Repeat(v, pout.Length)];
+            var pavl = Or("PavlDbm", double.NaN); var gp = Or("Gp_dB", double.NaN); var zr = Or("Zin_real", double.NaN); var zi = Or("Zin_imag", double.NaN);
+            var idc = Or("BiasILoad", double.NaN); var ampm = Or("AMPM_deg", double.NaN);
+            for (int g = 0; g < ng; g++)
+            {
+                var pts = Enumerable.Range(0, np).Select(j => g * np + j)
+                    .Where(i => double.IsFinite(pout[i]) && pout[i] > 0)
+                    .Select(i => LoadPull.Point(zl[g], Math.Pow(10, (pavl[i] - 30) / 10), pout[i], gp[i], new Complex(zr[i], zi[i]), idc[i], ampm[i], mm))
+                    .Where(q => double.IsFinite(q.GateSwing)).OrderBy(q => q.GateSwing).ToList();
+                if (pts.Count < 2) continue;
+                static JsonArray A(IEnumerable<double> v) => new([.. v.Select(x => (JsonNode?)(double.IsFinite(x) ? JsonValue.Create(x) : null))]);
+                loads.Add(new JsonObject
+                {
+                    ["z"] = new JsonArray(zl[g].Real, zl[g].Imaginary), ["vg"] = A(pts.Select(q => q.GateSwing)), ["vd"] = A(pts.Select(q => q.DrainSwing)),
+                    ["i"] = A(pts.Select(q => q.Current)), ["dc"] = A(pts.Select(q => q.Dc)), ["ampm"] = A(pts.Select(q => q.AmPmDeg)),
+                });
+            }
+        }
+        messages.Add(Designer.Msg("info", $"Load-pull: {loads.Count} loads read from {Path.GetFileName(inp.LoadPullFile)}."));
+        return new JsonObject
+        {
+            ["loadpull"] = new JsonObject
+            {
+                ["file"] = inp.LoadPullFile, ["plane"] = (string?)reply["plane"], ["mm"] = mm,
+                ["can"] = Designer.Strings(can), ["cannot"] = Designer.Strings(cannot), ["loads"] = loads,
+            },
+        };
+    }
+
+    /// <summary>The Load-pull readout: what the file gave and what it could not.</summary>
+    public static string LoadPullText(JsonNode? state)
+    {
+        if (state?["loadpull"] is not JsonObject lp) return "None read.";
+        string L(string k) => string.Join(", ", (lp[k] as JsonArray ?? []).Select(n => (string?)n));
+        return $"{Path.GetFileName((string?)lp["file"] ?? "")}: {(lp["loads"] as JsonArray)?.Count ?? 0} loads, {F((double?)lp["mm"] ?? 0, "0.###")} mm"
+               + ((string?)lp["plane"] is { } pl ? $", plane {pl}" : "")
+               + $"\nHas: {L("can")}\nNot in it: {L("cannot")} (kept from the model)";
+    }
+
     /// <summary>The Level 2 tab: each device's fundamental current, and its phase, against gate swing at each extraction
     /// load, from the laws; level 1 at the first load beside them (D-1). Two views: magnitude and phase.</summary>
-    public static (JsonObject Magnitude, JsonObject Phase)? LawsViews(Heavy h, Level2Laws[]? laws, List<double> payload)
+    public static (JsonObject Magnitude, JsonObject Phase)? LawsViews(Heavy h, Level2Laws[]? laws, JsonNode? state, List<double> payload)
     {
-        if (laws is null) return null;
+        var lp = state?["loadpull"]?["loads"] as JsonArray;
+        if (laws is null && lp is not { Count: > 0 }) return null;
         var dm = new PlotData(payload);
         var dp = new PlotData(payload);
         var tm = new JsonArray();
         var tp = new JsonArray();
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k < (laws is null ? 0 : 2); k++)
         {
-            var l = laws[k];
+            var l = laws![k];
             var s = l.Swing;
             dm.Axis($"s{k}", "V", s); dp.Axis($"s{k}", "V", s);
             var l1 = h.Dev.Problem?.Devices[k] as Level1Device;
@@ -148,7 +208,7 @@ internal static class ModelStep
             for (int j = 0; j < l.Loads.Length; j++)
             {
                 var z = l.Loads[j] * l.WidthMm;
-                var i2 = s.Select(a => l.CurrentInto(z, a, l.Frequency)).ToArray();
+                var i2 = s.Select(a => l.CurrentInto(l.AtPins(z, l.Frequency), a, l.Frequency)).ToArray();
                 string lab = $"{Names[k]} {F(l.Loads[j].Real, "0.#")} Ω";
                 dm.Real($"A{k}{j}", [$"s{k}"], [.. i2.Select(c => c.Magnitude)], "A/mm");
                 dp.Real($"P{k}{j}", [$"s{k}"], [.. i2.Select(c => c.Magnitude > 1e-3 * l.Vdd / Math.Max(z.Magnitude, 1e-9) ? c.Phase * 180 / Math.PI : double.NaN)], "°");
@@ -158,12 +218,45 @@ internal static class ModelStep
             if (one is not null)
             {
                 var z = l.Loads[0] * l.WidthMm;
-                var i1 = s.Select(a => one.CurrentInto(z, a, l.Frequency)).ToArray();
+                var i1 = s.Select(a => one.CurrentInto(one.AtPins(z, l.Frequency), a, l.Frequency)).ToArray();
                 dm.Real($"L1{k}", [$"s{k}"], [.. i1.Select(c => c.Magnitude)], "A/mm");
                 tm.Add(new JsonObject { ["cube"] = $"L1{k}", ["label"] = $"{Names[k]} level 1" });
             }
         }
-        string at = $"{F(laws[0].Frequency / 1e6, "0")} MHz, at the pins";
+        // Measured load-pull (R-doh6-3): |I1| against gate swing at up to four of its loads, with the main's laws read at
+        // the same load and swings beside it; its AM-PM, which has no absolute phase, placed at the laws' phase at its
+        // first drive (or at 0 with no laws).
+        if (lp is { Count: > 0 })
+        {
+            double mm = (double?)state!["loadpull"]!["mm"] ?? 1;
+            int step = Math.Max(1, (lp.Count + 3) / 4);
+            for (int g = 0; g < lp.Count; g += step)
+            {
+                var o = lp[g]!;
+                double[] D(string key) => [.. (o[key] as JsonArray ?? []).Select(n => (double?)n ?? double.NaN)];
+                var vg = D("vg"); var cur = D("i"); var ampm = D("ampm");
+                var z = new Complex((double)o["z"]![0]!, (double)o["z"]![1]!);
+                string lab = $"load-pull {Designer.Z(z)} Ω";
+                dm.Axis($"m{g}", "V", vg); dp.Axis($"m{g}", "V", vg);
+                dm.Real($"M{g}", [$"m{g}"], cur, "A/mm");
+                tm.Add(new JsonObject { ["cube"] = $"M{g}", ["label"] = lab });
+                double ref0 = 0;
+                if (laws is not null)
+                {
+                    var l = laws[0];
+                    var pred = vg.Select(a => l.CurrentInto(z * mm, a, l.Frequency)).ToArray();
+                    dm.Real($"N{g}", [$"m{g}"], [.. pred.Select(c => c.Magnitude)], "A/mm");
+                    tm.Add(new JsonObject { ["cube"] = $"N{g}", ["label"] = $"main laws at {Designer.Z(z)} Ω" });
+                    ref0 = pred.Length > 0 ? pred[0].Phase * 180 / Math.PI : 0;
+                }
+                if (ampm.Any(double.IsFinite))
+                {
+                    dp.Real($"Q{g}", [$"m{g}"], [.. ampm.Select(a => a + ref0)], "°");
+                    tp.Add(new JsonObject { ["cube"] = $"Q{g}", ["label"] = $"AM-PM {Designer.Z(z)} Ω" });
+                }
+            }
+        }
+        string at = laws is null ? "measured" : $"{F(laws[0].Frequency / 1e6, "0")} MHz, at the pins";
         return (dm.View(new JsonObject
         {
             ["title"] = $"I1 at {at}", ["x"] = new JsonObject { ["label"] = "Gate swing (V)" }, ["y"] = new JsonObject { ["label"] = "I1 (A/mm)" }, ["traces"] = tm,

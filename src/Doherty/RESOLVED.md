@@ -86,3 +86,23 @@ friendly report says so rather than giving 0 %.
   held-out load). The joint evaluator halves its step whenever a step grows, and warm starts each drive from the one below.
 - **Points past the extracted drain swing are NaN, not drawn**: above the table the laws are extrapolation, and on one design the
   joint solve settled there on a wrong branch.
+
+## DOH-6b — the extraction covers the design's swings; level 2 without the swing limit (2026-12-18)
+
+- **An extraction load at the pins is not the load the generator sees.** The design absorbs the drain capacitance in its
+  first shunt inductance, so its main sees 2.5·Ropt at the generator at back-off; a bench with 2.5·Ropt at the pins showed
+  the generator 0.8 of that at −38°. Level 2 on the default design then asked for drain swings past every sweep (55-58 V
+  against 50.7 V) from drive 0.3 at the low band edge. Each load bench now resonates the drain capacitance the drain-driven
+  bench measured (`Benches.Sweep(absorbF)`, `Level2Laws.AbsorbedF`); `Level2Laws.AtPins` turns a generator load back into
+  the pin load `CurrentInto` takes. A load at twice the back-off load is added, so the table holds the knee.
+- **Many "uncovered" points were not past the table at all: the damped fixed point had not settled.** With its step only
+  ever shortened it stalled at the knee. Newton on the gate and drain swings, with a halving line search and the damped
+  iteration behind it, settles them: frequencies with a dropped point went from 21 of 41 to 11 (all at the low band edge,
+  genuinely past the table), and to none with the loads at the generator.
+- **10 drives leave the knee between two rows** of the gate-swing table: −0.35 dB at 16 Ω × 0.5 against HB. 14 drives:
+  −0.11 dB. The plugin's default is 14.
+- **The level-1 swing limit is not applied to level 2.** The laws fall with the drain swing already; on top of them the
+  limit picked a wrong branch above drive 0.9.
+- **The level-1 → level-2 conversion keeps Ropt at the pins.** Reading it at the generator (`AtPins(ropt)`, generator current
+  |vd|/Ropt) moved the input match so the joint solve found the peaking device on at back-off (129 W at drive 0.2, 1805 MHz)
+  and dropped drives at the low band edge; at the pins every drive is drawn. Open, not understood.

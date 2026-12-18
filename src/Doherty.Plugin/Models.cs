@@ -85,14 +85,21 @@ internal static class Extract
     public static Level2Laws Run(Plan p, double f, double vdd, Func<string, string, IReadOnlyList<SweepPoint>> simulate)
     {
         // From a little below Ropt to the back-off load (DOH-6 gate: starting at 0.7·Ropt, the main near peak, whose
-        // load falls below Ropt as the peaking device pulls it, met 3° where starting at Ropt missed by 5.5°).
-        var loads = p.Loads > 1 ? Benches.Loads(0.7 * p.Ropt, p.BackoffRatio / 0.7, p.Loads) : Benches.Loads(p.Ropt, p.BackoffRatio, 1);
+        // load falls below Ropt as the peaking device pulls it, met 3° where starting at Ropt missed by 5.5°), and one
+        // more at twice the back-off load: there the drain is held at the knee from small drive on, so the table reaches
+        // the largest swing the device can make. Off centre the main sees more than the back-off load and asks for it.
+        var loads = p.Loads > 1
+            ? [.. Benches.Loads(0.7 * p.Ropt, p.BackoffRatio / 0.7, p.Loads), 2 * p.BackoffRatio * p.Ropt]
+            : Benches.Loads(p.Ropt, p.BackoffRatio, 1);
+        // The drain-driven bench first: its smallest swing gives the drain's own capacitance, which each load bench then
+        // resonates so the loads are the ones the current generator sees, as in the design.
+        var dd = simulate($"{p.Name}-drain", Benches.DrainDriven(p.Model, f, vdd, p.Vgs, 0.5, 0.92 * vdd, p.Points));
+        double cout = dd.Count > 0 && dd[0].Vd.Magnitude > 0 ? Math.Max(0, (dd[0].Id / dd[0].Vd).Imaginary / (2 * Math.PI * f)) : 0;
         var sweeps = new List<LoadSweep>();
         for (int i = 0; i < loads.Length; i++)
-            sweeps.Add(new LoadSweep(loads[i], simulate($"{p.Name}-load{i + 1}", Benches.Sweep(p.Model, f, vdd, p.Vgs, loads[i], 0.2, p.HighSwing, p.Points))));
-        var dd = simulate($"{p.Name}-drain", Benches.DrainDriven(p.Model, f, vdd, p.Vgs, 0.5, 0.92 * vdd, p.Points));
+            sweeps.Add(new LoadSweep(loads[i], simulate($"{p.Name}-load{i + 1}", Benches.Sweep(p.Model, f, vdd, p.Vgs, loads[i], 0.2, p.HighSwing, p.Points, cout))));
         return Extraction.Fit(sweeps, f, p.Model.WidthMm, vdd, p.Vgs, System.IO.Path.GetFileName(p.Model.File), drainDriven: dd,
-            smallSignal: loads.Length >= 2 ? null : (dd[0].Ig / dd[0].Vd / p.Model.WidthMm, dd[0].Id / dd[0].Vd / p.Model.WidthMm));
+            smallSignal: loads.Length >= 2 ? null : (dd[0].Ig / dd[0].Vd / p.Model.WidthMm, dd[0].Id / dd[0].Vd / p.Model.WidthMm), absorbedF: cout);
     }
 
     /// <summary>The sweep points of a staged result: V("g",1), V("d",1), I("Ig",1), the current into the drain −I("Id",1)
@@ -123,7 +130,7 @@ internal static class LawsJson
         ["g11"] = new JsonArray([.. l.G11.Select(r => (JsonNode)C(r))]),
         ["dc"] = new JsonArray([.. l.Dc.Select(r => (JsonNode)D(r))]),
         ["y12"] = C([l.Y12]), ["y22"] = C([l.Y22]),
-        ["dd"] = D(l.DrainDriven), ["y12d"] = C(l.Y12Driven), ["y22d"] = C(l.Y22Driven),
+        ["dd"] = D(l.DrainDriven), ["y12d"] = C(l.Y12Driven), ["y22d"] = C(l.Y22Driven), ["absorbed"] = l.AbsorbedF,
     };
 
     public static Level2Laws Read(JsonObject o) => new()
@@ -133,5 +140,6 @@ internal static class LawsJson
         DrainSwing = [.. o["vd"]!.AsArray().Select(Dx)], G21 = [.. o["g21"]!.AsArray().Select(Cx)],
         G11 = [.. o["g11"]!.AsArray().Select(Cx)], Dc = [.. o["dc"]!.AsArray().Select(Dx)],
         Y12 = Cx(o["y12"])[0], Y22 = Cx(o["y22"])[0], DrainDriven = Dx(o["dd"]), Y12Driven = Cx(o["y12d"]), Y22Driven = Cx(o["y22d"]),
+        AbsorbedF = (double?)o["absorbed"] ?? 0,
     };
 }

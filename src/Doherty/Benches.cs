@@ -55,8 +55,11 @@ public static class Benches
 
     /// <summary>A drive sweep of <paramref name="points"/> gate swings from <paramref name="lowV"/> to
     /// <paramref name="highV"/> (V peak) into load <paramref name="z"/> at <paramref name="f"/>. Read: V("g",1), V("d",1),
-    /// I("Ig",1), I("Id",1) and I("Id",0) at each point of the sweep over vn.</summary>
-    public static string Sweep(ModelRef m, double f, double vdd, double vgs, Complex z, double lowV, double highV, int points)
+    /// I("Ig",1), I("Id",1) and I("Id",0) at each point of the sweep over vn. With <paramref name="absorbF"/> (farads) a
+    /// shunt inductance resonates that much of the drain's own capacitance at <paramref name="f"/>, as the design's first
+    /// shunt inductance does (<see cref="Level2.FromLevel1"/>): the current generator then sees <paramref name="z"/>, not
+    /// <paramref name="z"/> in parallel with the drain capacitance.</summary>
+    public static string Sweep(ModelRef m, double f, double vdd, double vgs, Complex z, double lowV, double highV, int points, double absorbF = 0)
     {
         double step = points > 1 ? (highV - lowV) / (points - 1) : 1;
         string load = z.Imaginary switch
@@ -79,7 +82,7 @@ public static class Benches
             L:LF sup d1 L=Xs/w0
             C:CT d1 0 C=1/(w0*Xs)
             C:CB d1 r C=1 mF
-            {load}
+            {(absorbF > 0 ? $"L:LA r 0 L=1/(w0*w0*{N(absorbF)})\n" : "")}{load}
             analysis HB1 type=hb Tone=f0 MaxHarm=6 FFTOverSample=4 Tol=1e-7 DriveStepping=IfNecessary
             analysis SW type=parametric_sweep Var=vn Start={N(lowV)} Stop={N(highV)} Step={N(step)} Inner=HB1
 

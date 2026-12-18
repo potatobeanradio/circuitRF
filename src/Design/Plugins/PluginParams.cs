@@ -180,6 +180,7 @@ public static class PluginParams
             case PluginParamKind.Substrate:  return Substrate(t, ctx);
             case PluginParamKind.Cell:       return Cell(t, ctx);
             case PluginParamKind.Result:     return Result(t, ctx);
+            case PluginParamKind.Device:     return PluginDevices.Resolve(t, ctx);
             default: return (null, "this kind is not sent.");
         }
 
@@ -366,6 +367,7 @@ public static class PluginParams
         PluginParamKind.Technology => TechnologyChoices(workspaceDir),
         PluginParamKind.Cell       => CellChoices(workspaceDir),
         PluginParamKind.Result     => ResultChoices(workspaceDir),
+        PluginParamKind.Device     => PluginDevices.Choices(workspaceDir),
         _                          => null,
     };
 
@@ -377,6 +379,8 @@ public static class PluginParams
     public static string StartingText(PluginParam p, string? given, string? workspaceDir)
     {
         string text = given ?? DefaultText(p);
+        // A device may be a model outside the workspace, or none: it is never moved onto a choice.
+        if (p.Kind == PluginParamKind.Device) return text;
         return ChoicesFor(p, workspaceDir) is { Count: > 0 } items && !items.Contains(text) ? items[0] : text;
     }
 
@@ -525,7 +529,7 @@ public static class PluginParams
         return ext.Length >= 4 && ext[1] is 's' or 'S' && ext[^1] is 'p' or 'P' && int.TryParse(ext[2..^1], out _);
     }
 
-    private static IEnumerable<string> Enumerate(string root, string pattern, int depth)
+    internal static IEnumerable<string> Enumerate(string root, string pattern, int depth)
     {
         var pending = new Stack<(string Dir, int Depth)>();
         pending.Push((root, 0));
