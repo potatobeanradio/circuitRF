@@ -574,3 +574,16 @@ Two defects in a packaged two-die design, both silent until the comparison was r
   Gate: `ReductionTests.TwoLandPatternsStandingForCapacitorsInParallelBecomeOne`. **Capacitors only**: keyed the same way,
   resistors of different land patterns merged too, and on the proving board a re-pointed link or a spur that puts two
   resistors in parallel then reported a missing part beside the real fault (`ProvingDesignTests`, F1 and F4).
+
+## A die is a leaf in hierarchical LVS (2026-12-17)
+
+A cell with both a schematic and a layout was descended into and compared on its own. A die drawn in its own technology is such a
+cell, and its schematic is often a device model while its layout is pads: the two-die package reported every model element of
+both dies missing. A chip (`ChipCells.IsChip`) is now a leaf in a hierarchical run as it already was in a flat one: its pins are
+compared at the parent, with one note per cell type (`lvs.hierarchy.chip`), and its inside is compared by running LVS on its own
+cell.
+
+Reading it as a leaf exposed a defect the flat run already had: a chip inside a package kept all its copper in its own partition,
+so a die whose inside joins two pads (the 3D Package example's through line) read its two bond wires as one net, a short.
+`LayoutRead.LeavesIn` now cuts every part inside a package back to its pins, as a module's boundary pads are. The example's LVS is
+clean in both modes. Gate: `Em3dPackageExampleTests.Gate6_TheDfnBoardIsOneCellFromSchematicTo3D`.

@@ -185,7 +185,7 @@ public static class LayoutRead
         }
 
         // ── R-lvs9-2c: which placements are cells of their own ─────────────────────────────────
-        var modules = LayoutReadHierarchy.Classify(view, placed, hierarchy, notes);
+        var modules = LayoutReadHierarchy.Classify(view, placed, hierarchy, notes, tech);
 
         // The stamps are the ROOT's own shapes and never a sub-cell's (R-ab2-2a): a land pattern is
         // one cell shared by every placement of it, so a Net stamped inside a C0402's `.clay` would
@@ -222,7 +222,7 @@ public static class LayoutRead
         {
             insides.Read(view, flat.Shapes, LayoutReadHierarchy.CopperFor(
                 [.. shapes.Where(t => insides.Paths.Contains(t.InstancePath))], view, modules, pads, origins), tech, cellDir,
-                own => LayoutReadHierarchy.CopperFor(own, view, modules, pads, origins));
+                own => LayoutReadHierarchy.CopperFor(own, view, LeavesIn(modules, insides, placed), pads, origins));
             shapes = [.. shapes.Where(t => !insides.Paths.Contains(t.InstancePath))];
         }
         var copper = LayoutReadHierarchy.CopperFor(shapes, view, modules, pads, origins);
@@ -989,5 +989,17 @@ public static class LayoutRead
             _pins.Add([]);
             return _labels.Count - 1;
         }
+    }
+
+    /// <summary>The cells whose copper is cut back to their pins: the modules, and every part inside a package. A chip read there is a
+    /// leaf, its pins its only copper, as a module's boundary pads are: a die whose inside joins two pads (a through line) otherwise read
+    /// its two bond wires as one net.</summary>
+    private static IReadOnlyDictionary<int, string> LeavesIn(IReadOnlyDictionary<int, string> modules, PackageInsides insides,
+                                                            IReadOnlyList<PlacedCell> placed)
+    {
+        var leaves = new Dictionary<int, string>(modules);
+        for (int i = 0; i < placed.Count; i++)
+            if (insides.Holds(i) && placed[i].CellDir is { } dir) leaves.TryAdd(i, dir);
+        return leaves;
     }
 }

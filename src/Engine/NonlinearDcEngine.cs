@@ -1020,8 +1020,9 @@ public sealed class NonlinearDcEngine
         double[] nodeV  = xNew[.._nodeCount];
         // A point the models refuse has no residual to report — asking for one throws the refusal
         // back out of the engine, which turns "did not converge" into an unhandled exception.
-        double finalRes = SafeResidualVector(xNew, 1.0) is { } fv ? L2(fv) : double.PositiveInfinity;
-        bool converged  = ok && finalRes < _settings.NonlinearAbsTol;
+        double[]? fv    = SafeResidualVector(xNew, 1.0);
+        double finalRes = fv is not null ? L2(fv) : double.PositiveInfinity;
+        bool converged  = ok && fv is not null && ResidualConverged(xNew, fv);
 
         if (!converged && throwOnFailure)
             throw new NonlinearDcNotConvergedException(iters, finalRes);
@@ -1108,7 +1109,7 @@ public sealed class NonlinearDcEngine
         double[] fFinal  = SafeResidualVector(x, 1.0) ?? [];
         double   finalRes = fFinal.Length > 0 ? L2(fFinal) : double.PositiveInfinity;
 
-        bool converged = finalRes < _settings.NonlinearAbsTol;
+        bool converged = fFinal.Length > 0 && ResidualConverged(x, fFinal);
 
         CaptureControlBias(x);   // seed SDD.ControlBias for a downstream S-param linearization
         return new DcResult(nodeV, converged, totalIters, finalRes, trace,
@@ -1634,6 +1635,35 @@ public sealed class NonlinearDcEngine
         foreach (var (r, c, v) in triples) tri.At(r, c, v);
         return SparseMatrix.OfIndexed(tri);
     }
+
+    /// <summary>
+    /// Whether the residual <paramref name="f"/> at <paramref name="x"/> is converged: its norm under
+    /// <c>NonlinearAbsTol</c>, or else every row at the rounding floor of the terms it sums.
+    ///
+    /// <para><b>Why the norm alone is not enough.</b> A microstrip junction is one node at DC and
+    /// stamps it as a 1e9 S conductance (a tee, cross, bend, step, plan). With 2.8 A through it, its
+    /// rows sum terms near 3e10 A, and the nearest representable answer leaves about 1e-6 A in them: a
+    /// linear 28 V bias tee into a 10 Ω port stopped every Newton step at 1e-15 V and was still
+    /// reported as not converged, residual 1.08e-6. A row is accepted when what is left is within
+    /// <see cref="RoundoffRows"/> roundings of the largest of its terms, which no solve in double
+    /// precision can improve on.</para>
+    /// </summary>
+    private bool ResidualConverged(double[] x, double[] f)
+    {
+        if (L2(f) < _settings.NonlinearAbsTol) return true;
+        if (!TryBuildResidualAndJacobian(x, 1.0, out _, out var j)) return false;
+        var scale = new double[f.Length];
+        foreach (var (row, col, v) in j)
+            if (row < scale.Length && col < x.Length) scale[row] = Math.Max(scale[row], Math.Abs(v * x[col]));
+        double rowTol = _settings.NonlinearAbsTol / Math.Sqrt(f.Length);
+        for (int i = 0; i < f.Length; i++)
+            if (Math.Abs(f[i]) > rowTol + RoundoffRows * DoubleEpsilon * scale[i]) return false;
+        return true;
+    }
+
+    /// <summary>How many roundings of a row's largest term its residual may keep and still be converged.</summary>
+    private const double RoundoffRows = 64.0;
+    private const double DoubleEpsilon = 2.220446049250313e-16;
 
     private static double L2(double[] v)
     {

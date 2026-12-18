@@ -205,6 +205,8 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
         var lvs = CircuitRF.Design.Layout.Lvs.LvsRun.Run(cell, new CircuitRF.Design.Layout.Lvs.LvsRunOptions { Recognize = true });
         foreach (var d in lvs.Diagnostics) output.WriteLine($"{d.Severity} {d}");
         Assert.DoesNotContain(lvs.Diagnostics, d => d.Severity >= CircuitRF.Diagnostics.DiagnosticSeverity.Error);
+        // The die is a leaf: its pins are compared here, and its inside (a through line) is not read as joining them.
+        Assert.Contains(lvs.Diagnostics, d => d.Id == "lvs.hierarchy.chip");
 
         Directory.CreateDirectory(_tmp);
         var made = C3dHierarchy.NewFromLayout(cell, Path.Combine(cell, "3d", "x.c3d"), Path.Combine(Root(), ".cws"));

@@ -5912,3 +5912,13 @@ evaluated, and a composed model's exception is a refusal like an external device
 - A grounded capacitor's `IC` and a held net are the same quantity. Both were held by equal stiff conductances, so when they
   disagreed the native run started **between the two values without saying so**, where the ngspice deck refused. Both refuse now.
 - LVS read a VProbe as a device with no artwork. `SchematicRead` now leaves out both parts that only mark a net.
+
+## DC: a residual at the rounding floor of its row is converged (2026-12-17)
+
+A 28 V bias tee into a 10 Ω port (two lines and a microstrip tee) reported DC as not converged after 52 iterations, residual
+1.08e-6, while every Newton step had stopped near 1e-15 V. The tee is one node at DC and stamps it as a 1e9 S conductance, as the
+cross, bends, steps, plan and GSG pad do; with amperes through it, its rows sum terms near 1e10 A, and the nearest representable
+answer leaves about 1e-6 A in them, so the absolute norm test (1e-6) could never pass. The final test is now
+`NonlinearDcEngine.ResidualConverged`: the norm under `NonlinearAbsTol`, or else every row within 64 roundings of its largest
+term (plus its share of the tolerance). An HB run's operating point reported the same false failure. Gate:
+`DcRoundingFloorTests.ABiasTeeIntoALowImpedancePortConverges`.

@@ -169,6 +169,7 @@ public static class LvsFindingIds
         // hierarchy (brief 9)
         "lvs.hierarchy.undeclared-contact",
         "lvs.hierarchy.flattened",
+        "lvs.hierarchy.chip",
 
         // geometric recognition (brief 14). Spelled `recognize.` rather than `device.` because
         // every one of them is about the RECOGNITION PASS — a rule, a candidate it rejected, a

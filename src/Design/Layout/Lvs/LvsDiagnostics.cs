@@ -786,6 +786,15 @@ public static class LvsDiagnostics
             + "contents were not compared.",
             ("cellName", cellName), ("placements", placements), ("reason", reason));
 
+    /// <summary>A chip in its own technology was read as a leaf: its pins compared, its inside left to its own cell.
+    /// Info, once per cell type, as <see cref="CellFlattened"/>.</summary>
+    public static Diagnostic ChipLeaf(string cellName, int placements)
+        => Diagnostic.Create(
+            "lvs.hierarchy.chip", DiagnosticSeverity.Info,
+            "'{cellName}' ({placements} placement(s)) is a chip in its own technology: its pins were compared here. "
+            + "Run LVS on its cell to compare its inside.",
+            ("cellName", cellName), ("placements", placements));
+
     /// <summary>
     /// R-lvs9-5d, which is <c>DrcEngine</c>'s bargain reused: a pathological design costs a
     /// message, not a hang — and the message says what it would have needed.
